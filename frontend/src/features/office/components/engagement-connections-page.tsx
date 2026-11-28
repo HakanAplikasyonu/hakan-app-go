@@ -48,6 +48,7 @@ import { usePermission } from "@/providers/permission-provider";
 
 import {
   bankStep,
+  catalogBadgeKey,
   lastDays,
   splitIBANs,
   uploadOnlyBanks,
@@ -220,10 +221,17 @@ function BankCatalog({
             className="border-line flex items-center gap-2 rounded-lg border px-2.5 py-1 text-sm"
           >
             <span>{t(`office.bank.banks.${b.bank_id}`)}</span>
-            <Badge variant={b.live ? "success" : "secondary"}>
-              {b.live
-                ? t("sources.bank.catalog_live")
-                : t("sources.bank.catalog_upload")}
+            <Badge
+              variant={
+                !b.live ? "secondary" : b.verified ? "success" : "warning"
+              }
+              title={
+                b.live && !b.verified
+                  ? t("sources.bank.unverified_note")
+                  : undefined
+              }
+            >
+              {t(catalogBadgeKey(b))}
             </Badge>
           </li>
         ))}
@@ -247,6 +255,8 @@ function AddBankDialog({
   const [bank, setBank] = useState("");
   const [ibans, setIbans] = useState("");
   const chosen = bank || banks[0]?.bank_id || "";
+  const chosenUnverified =
+    banks.find((b) => b.bank_id === chosen)?.verified === false;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -308,6 +318,17 @@ function AddBankDialog({
                   {t("sources.bank.f_ibans_hint")}
                 </p>
               </div>
+              {chosenUnverified ? (
+                <p
+                  role="note"
+                  className="bg-warn-tint text-warn rounded-lg px-3 py-2 text-xs"
+                >
+                  <span className="font-medium">
+                    {t("sources.bank.unverified_note")}.
+                  </span>{" "}
+                  {t("sources.bank.unverified_hint")}
+                </p>
+              ) : null}
               {uploadOnly.length > 0 ? (
                 <p className="text-text-3 text-xs">
                   {t("sources.bank.add_upload_only", {
@@ -362,6 +383,11 @@ function BankCard({
         </StatusPill>
         {conn.environment === "test" ? (
           <StatusPill tone="warn">{t("sources.bank.env_test")}</StatusPill>
+        ) : null}
+        {conn.adapter_verified === false ? (
+          <StatusPill tone="warn">
+            {t("sources.bank.unverified_note")}
+          </StatusPill>
         ) : null}
         <span className="text-text-3 truncate font-mono text-xs">
           {conn.ibans.join(" · ") || t("sources.bank.no_ibans")}

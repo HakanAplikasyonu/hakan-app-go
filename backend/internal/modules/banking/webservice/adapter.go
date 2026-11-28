@@ -27,6 +27,17 @@ const (
 	ReasonBankError          Reason = "bank_error"
 	ReasonRateLimited        Reason = "rate_limited"
 	ReasonInvalidRequest     Reason = "invalid_request"
+	// ReasonUnreadable: the bank answered but the answer has not the shape
+	// the adapter expects (an unverified adapter's guess was wrong, or the
+	// bank changed it). Never turned into an empty list.
+	ReasonUnreadable Reason = "unreadable_answer"
+	// ReasonNotConfigured: the environment's service address is not set
+	// (unverified banks have no production address until the bank gives one).
+	ReasonNotConfigured Reason = "endpoint_missing"
+	// ReasonConsentExpired: the open-banking consent ended (at most 180 days).
+	ReasonConsentExpired Reason = "consent_expired"
+	// ReasonIBANsMissing: the bank queries by IBAN and the connection lists none.
+	ReasonIBANsMissing Reason = "ibans_missing"
 )
 
 // Message is the Turkish text for a reason (20 §5.4).
@@ -46,6 +57,14 @@ func (r Reason) Message() string {
 		return "Bankanın günlük sorgu sınırına ulaşıldı. Yarın otomatik devam edilecek."
 	case ReasonInvalidRequest:
 		return "Banka isteği geçersiz buldu. Destek ekibine bildirildi."
+	case ReasonUnreadable:
+		return "Bankanın yanıtı okunamadı. Bu banka bağlantısı banka test ortamında henüz doğrulanmadığı için yanıt biçimi farklı olabilir. Destek ekibine bildirin."
+	case ReasonNotConfigured:
+		return "Bu bankanın servis adresi henüz tanımlanmadı. Bankanın verdiği adres yönetici tarafından girilince bağlantı çalışır."
+	case ReasonIBANsMissing:
+		return "Bu banka hareketleri IBAN ile sorguluyor. Bağlantıyı mükellefin IBAN'larıyla yeniden oluşturun."
+	case ReasonConsentExpired:
+		return "Bankadaki hesap erişim izninin (rıza) süresi doldu. Mükellefin izni bankada yenilemesi gerekiyor."
 	default:
 		return "Banka geçici olarak yanıt vermiyor. Otomatik tekrar denenecek."
 	}
@@ -96,6 +115,9 @@ type Window struct {
 	Start, End time.Time
 	// Account narrows the query to one account number; empty: all accounts.
 	Account string
+	// IBANs are the connection's accounts (the instruction's list). Banks
+	// that query by IBAN (Denizbank) need them; others ignore them.
+	IBANs []string
 }
 
 // Account is a bank account as the service reports it.
@@ -130,6 +152,22 @@ type Adapter interface {
 	Limits() Limits
 	CredentialFields() []CredentialField
 	Fetch(ctx context.Context, creds Credentials, w Window) (Result, error)
+}
+
+// Verifier is implemented by adapters that report whether they were checked
+// against the bank's test system. An adapter without it counts as verified.
+type Verifier interface {
+	// Verified is false when endpoints or field names come from public
+	// summaries only (araştırma "olası/tahmin") and no real answer was read.
+	Verified() bool
+}
+
+// IsVerified reports whether a was checked against the bank (see Verifier).
+func IsVerified(a Adapter) bool {
+	if v, ok := a.(Verifier); ok {
+		return v.Verified()
+	}
+	return true
 }
 
 // Windows splits [from, to] into consecutive windows of at most days days

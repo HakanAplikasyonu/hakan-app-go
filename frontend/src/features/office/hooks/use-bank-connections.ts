@@ -58,6 +58,19 @@ export function uploadOnlyBanks(catalog: readonly BankCatalogEntry[]) {
   return catalog.filter((b) => !b.live && b.statement_upload);
 }
 
+/**
+ * Katalog rozeti: web servisi, banka test ortamında doğrulanmamış web
+ * servisi (Denizbank, Garanti BBVA, Kuveyt Türk) ya da ekstre yükleme.
+ */
+export function catalogBadgeKey(
+  b: Pick<BankCatalogEntry, "live" | "verified">,
+) {
+  if (!b.live) return "sources.bank.catalog_upload";
+  return b.verified
+    ? "sources.bank.catalog_live"
+    : "sources.bank.catalog_live_unverified";
+}
+
 /** Son n gün (bugün dahil), YYYY-MM-DD: "şimdi çek" aralığı. */
 export function lastDays(n: number, today = new Date()) {
   const iso = (d: Date) =>
@@ -76,11 +89,7 @@ export function useBankConnections(engagement: string) {
   const services = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "bank-services"],
     queryFn: () =>
-      tenantRequest<BankServiceList>(
-        slug,
-        "GET",
-        "/v1/tenant/bank-services",
-      ),
+      tenantRequest<BankServiceList>(slug, "GET", "/v1/tenant/bank-services"),
     staleTime: 5 * 60_000,
   });
   const connections = useQuery({

@@ -5,6 +5,9 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/denizbank"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/garanti"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/kuveytturk"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/vakifbank"
 )
 
@@ -54,5 +57,38 @@ func TestCatalogLiveOnly(t *testing.T) {
 	last := cat[len(cat)-1]
 	if last.BankID != "ornekbank" || !last.Live || last.StatementUpload {
 		t.Fatalf("last %+v", last)
+	}
+}
+
+// Adapters written from public summaries only are live but unverified:
+// the panel shows "Web servisi (doğrulanmadı)". Vakıfbank and upload-only
+// banks stay verified.
+func TestCatalogUnverifiedAdapters(t *testing.T) {
+	reg := webservice.Registry{
+		"vakifbank":   func(string) webservice.Adapter { return vakifbank.New("http://127.0.0.1:1", nil) },
+		"denizbank":   func(string) webservice.Adapter { return denizbank.New("", nil) },
+		"garanti":     func(string) webservice.Adapter { return garanti.New("", "", nil) },
+		"kuveyt_turk": func(string) webservice.Adapter { return kuveytturk.New("", "", nil) },
+	}
+	by := map[string]webservice.CatalogEntry{}
+	for _, e := range reg.Catalog() {
+		by[e.BankID] = e
+	}
+	if v := by["vakifbank"]; !v.Live || !v.Verified {
+		t.Fatalf("vakifbank %+v", v)
+	}
+	for _, id := range []string{"denizbank", "garanti", "kuveyt_turk"} {
+		if e := by[id]; !e.Live || e.Verified || !e.StatementUpload {
+			t.Errorf("%s %+v", id, e)
+		}
+	}
+	if e := by["akbank"]; e.Live || !e.Verified {
+		t.Errorf("akbank %+v", e)
+	}
+	for _, id := range []string{"denizbank", "garanti", "kuveyt_turk"} {
+		a, _ := reg.Get(id, webservice.EnvProduction)
+		if a.BankID() != id || a.SourceSystem() != "bank_"+id {
+			t.Errorf("%s: bank id %q source %q", id, a.BankID(), a.SourceSystem())
+		}
 	}
 }

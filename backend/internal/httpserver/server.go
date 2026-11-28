@@ -52,6 +52,9 @@ import (
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	bankstatement "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	bankws "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/denizbank"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/garanti"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/kuveytturk"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/vakifbank"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/billing"
 	bookkeepingmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bookkeeping"
@@ -570,6 +573,27 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 					return vakifbank.New(vakifbank.TestEndpoint, bankHTTP)
 				}
 				return vakifbank.New(vakifbank.ProductionEndpoint, bankHTTP)
+			},
+			// Doğrulanmamış uyarlayıcılar (banka test ortamında henüz
+			// denenmedi; katalogda "Web servisi (doğrulanmadı)"). Adresler
+			// yapılandırmadan; canlı adres boşsa uyarlayıcı "servis adresi
+			// tanımlı değil" der, tahmini bir adresi çağırmaz.
+			"denizbank": func(env string) bankws.Adapter {
+				if ep := deps.BankEndpoints["denizbank"]; ep != "" {
+					return denizbank.New(ep, bankHTTP)
+				}
+				if env == bankws.EnvTest {
+					return denizbank.New(cfg.Bank.Denizbank.TestURL, bankHTTP)
+				}
+				return denizbank.New(cfg.Bank.Denizbank.ProductionURL, bankHTTP)
+			},
+			"garanti": func(env string) bankws.Adapter {
+				e := bankEnv(cfg.Bank.Garanti, env)
+				return garanti.New(e[0], e[1], bankHTTP)
+			},
+			"kuveyt_turk": func(env string) bankws.Adapter {
+				e := bankEnv(cfg.Bank.KuveytTurk, env)
+				return kuveytturk.New(e[0], e[1], bankHTTP)
 			},
 		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})))
 	taxpayersmodule.RegisterMemberRoutes(mux, tokens, loader, tenantResolver, engagementResolver, taxpayerResolver, memberHandler)
@@ -1095,4 +1119,12 @@ func lucaListsHandler(p *pgxpool.Pool) *lucalistsmodule.Handler {
 		return lucalistsmodule.NewHandler(nil)
 	}
 	return lucalistsmodule.NewHandler(lucalistsmodule.New(p))
+}
+
+// bankEnv picks a bank's service and token URL for a connection environment.
+func bankEnv(e config.BankAPIEndpoints, env string) [2]string {
+	if env == bankws.EnvTest {
+		return [2]string{e.TestURL, e.TestTokenURL}
+	}
+	return [2]string{e.ProductionURL, e.ProductionTokenURL}
 }
