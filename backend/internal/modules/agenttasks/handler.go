@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -66,6 +67,14 @@ func (h *Handler) WithAudit(a Auditor) *Handler {
 	return h
 }
 
+// WithSGK wires the SGK task's notifications and archive (sgk.go).
+func (h *Handler) WithSGK(n Notifier, a Archiver, frontendURL string, log *slog.Logger) *Handler {
+	if h.svc != nil {
+		h.svc.WithSGK(n, a, frontendURL, log)
+	}
+	return h
+}
+
 // Module mounts the routes. Scope runs requests in one row level security
 // transaction (rls.Middleware): the file builders read enforced tables.
 type Module struct {
@@ -112,6 +121,8 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET /v1/tenant/luca-screen-reports", admin, h.listScreenReports, mw...)
 	r.Tenant("GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}", admin, h.getScreenReport, mw...)
 	r.Tenant("POST "+task+"/files/{agentFileUuid}/result", agent, h.fileResult, mw...)
+	// SGK e-Borcu Yoktur (sgk_handler.go).
+	sgkRoutes(r, h, mw...)
 }
 
 func scopeOf(r *http.Request) Scope {
@@ -304,7 +315,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_STATUS", "unknown task status")
 		return
 	}
-	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport {
+	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && f.Kind != KindSGKDebt {
 		response.BadRequest(w, r, "INVALID_KIND", "unknown task kind")
 		return
 	}

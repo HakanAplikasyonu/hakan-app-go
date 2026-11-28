@@ -22,6 +22,7 @@ import (
 	accountrulesrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/repository"
 	accountrulesusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/usecase"
 	agentsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/usecase"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
 	airepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
@@ -285,6 +286,10 @@ func main() {
 		}).SendBlockerAlerts)).
 		WithAgentsOfflineSweep(systemCount(pool, "agents: offline sweep across offices",
 			agentsusecase.New(database.NewQueries(pool), notifSvc, cfg.Auth.FrontendURL, log).SweepOfflineCount)).
+		// SGK güvenlik kodu (luca-ajan-sozlesme 1.7): 5 dakikası dolan kod
+		// resimleri bütün ofislerde silinir, görevin süresi dolar.
+		WithSGKCaptchaSweep(systemCount(pool, "agenttasks: SGK security codes across offices",
+			agenttasks.New(pool, nil).WithSGK(notifSvc, nil, cfg.Auth.FrontendURL, log).SweepSGKCaptchas)).
 		// Okuması takılan fişler (#780): bütün ofisler; servis kendi gerekçeli
 		// satır güvenliği atlamasını açar (başarısızlıklar bir işlemde,
 		// bildirimler ayrı işlemlerde).
@@ -391,6 +396,10 @@ func main() {
 		}
 		if err := queue.RegisterAgentsOfflineSweepSchedule(scheduler); err != nil {
 			log.Error("agents_offline_sweep_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterSGKCaptchaSweepSchedule(scheduler); err != nil {
+			log.Error("sgk_captcha_sweep_scheduler_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterStaleReceiptReadsSchedule(scheduler); err != nil {

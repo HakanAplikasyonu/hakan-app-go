@@ -57,6 +57,8 @@ type Querier interface {
 	// The row stays (foreign keys, audit trail); every personal field is replaced
 	// and the account can never sign in again.
 	AnonymizePrivacyUser(ctx context.Context, arg AnonymizePrivacyUserParams) error
+	// Kullanıcının yazdığı kod (bir kez; süresi geçmişse yazılmaz).
+	AnswerSGKCaptcha(ctx context.Context, arg AnswerSGKCaptchaParams) (int64, error)
 	ApproveAgentTask(ctx context.Context, arg ApproveAgentTaskParams) (AgentTask, error)
 	ApproveBankPosting(ctx context.Context, arg ApproveBankPostingParams) (BankTransactionPosting, error)
 	ApproveJournalDraft(ctx context.Context, arg ApproveJournalDraftParams) (int64, error)
@@ -88,6 +90,8 @@ type Querier interface {
 	// Banka ekranındaki "dışa aktarıldı" işareti: hareket başına çıktı sayısı
 	// ve son çıktı zamanı.
 	BankTransactionExportMarks(ctx context.Context, arg BankTransactionExportMarksParams) ([]BankTransactionExportMarksRow, error)
+	// Kaçıncı kod resmi: yanlış koddan sonra gelen resim bir artar (en çok 20).
+	BumpSGKCaptchaAttempt(ctx context.Context, arg BumpSGKCaptchaAttemptParams) (int32, error)
 	CancelAccountingTransfer(ctx context.Context, arg CancelAccountingTransferParams) (AccountingTransfer, error)
 	CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams) (AgentTask, error)
 	CancelDocumentTask(ctx context.Context, arg CancelDocumentTaskParams) (int64, error)
@@ -217,6 +221,7 @@ type Querier interface {
 	CountOpenBlockersByCode(ctx context.Context, arg CountOpenBlockersByCodeParams) ([]CountOpenBlockersByCodeRow, error)
 	CountOpenChangeRequestsForEntity(ctx context.Context, arg CountOpenChangeRequestsForEntityParams) (int64, error)
 	CountOpenChangeRequestsForPeriod(ctx context.Context, arg CountOpenChangeRequestsForPeriodParams) (int64, error)
+	CountOpenSGKTasksOfWorkplace(ctx context.Context, arg CountOpenSGKTasksOfWorkplaceParams) (int64, error)
 	CountOrganizationMembersByOrg(ctx context.Context, arg CountOrganizationMembersByOrgParams) (int64, error)
 	CountOrganizationOwners(ctx context.Context, organizationID int64) (int64, error)
 	CountOrganizationRoleUsage(ctx context.Context, arg CountOrganizationRoleUsageParams) (int32, error)
@@ -367,6 +372,8 @@ type Querier interface {
 	DeleteExpenseVatLine(ctx context.Context, arg DeleteExpenseVatLineParams) error
 	// Ön muhasebe programından değişen masrafın kırılımı baştan yazılır (#780).
 	DeleteExpenseVatLines(ctx context.Context, arg DeleteExpenseVatLinesParams) error
+	// tenant-lint: cross-org 5 dakikası dolan güvenlik kodları bütün ofislerde silinir (zamanlanmış süpürme)
+	DeleteExpiredSGKCaptchas(ctx context.Context) ([]DeleteExpiredSGKCaptchasRow, error)
 	DeleteForeignInvoice(ctx context.Context, arg DeleteForeignInvoiceParams) (int64, error)
 	// Faturanın fişini siler: yalnız taslak durumundaki, hiç aktarılmamış fiş.
 	// Satırlar ve bağ fişle birlikte gider (ON DELETE CASCADE).
@@ -401,6 +408,7 @@ type Querier interface {
 	DeleteRetailSaleVatLines(ctx context.Context, arg DeleteRetailSaleVatLinesParams) error
 	DeleteRole(ctx context.Context, argUuid uuid.UUID) error
 	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
+	DeleteSGKCaptchasOfTask(ctx context.Context, arg DeleteSGKCaptchasOfTaskParams) error
 	DeleteSecretRecord(ctx context.Context, argUuid uuid.UUID) (int64, error)
 	DeleteStorageShare(ctx context.Context, argUuid uuid.UUID) error
 	DeleteStorageStar(ctx context.Context, arg DeleteStorageStarParams) error
@@ -451,6 +459,8 @@ type Querier interface {
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana oluşturulan belgeler,
 	// bu ayınkiler ve UBL'i (fatura) bekleyenler.
 	EntegratorDocumentProgress(ctx context.Context, arg EntegratorDocumentProgressParams) (EntegratorDocumentProgressRow, error)
+	// tenant-lint: cross-org kodu zamanında yazılmayan görevlerin süresi dolar (zamanlanmış süpürme)
+	ExpireSGKTasks(ctx context.Context, arg ExpireSGKTasksParams) ([]ExpireSGKTasksRow, error)
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
 	ExportBankTransactions(ctx context.Context, arg ExportBankTransactionsParams) ([]ExportBankTransactionsRow, error)
@@ -767,6 +777,10 @@ type Querier interface {
 	GetRoleByID(ctx context.Context, id int64) (Role, error)
 	GetRoleBySlug(ctx context.Context, slug string) (Role, error)
 	GetRoleByUUID(ctx context.Context, argUuid uuid.UUID) (Role, error)
+	GetSGKCaptchaOfTask(ctx context.Context, arg GetSGKCaptchaOfTaskParams) (GetSGKCaptchaOfTaskRow, error)
+	GetSGKDebtTask(ctx context.Context, arg GetSGKDebtTaskParams) (GetSGKDebtTaskRow, error)
+	// tenant-lint: org-wide işyeri uuid ile; read_all yoksa engagement_assignments ile süzülür
+	GetSGKWorkplace(ctx context.Context, arg GetSGKWorkplaceParams) (SgkWorkplace, error)
 	GetSecretRecord(ctx context.Context, argUuid uuid.UUID) (GetSecretRecordRow, error)
 	GetSgkPremiumByPeriod(ctx context.Context, arg GetSgkPremiumByPeriodParams) (SgkPremium, error)
 	GetSgkPremiumByUUID(ctx context.Context, arg GetSgkPremiumByUUIDParams) (SgkPremium, error)
@@ -985,6 +999,9 @@ type Querier interface {
 	// rows: [{"tax_rate","tax_base","tax_amount"}, ...]
 	InsertRetailSaleVatLines(ctx context.Context, arg InsertRetailSaleVatLinesParams) (int64, error)
 	InsertRolePermission(ctx context.Context, arg InsertRolePermissionParams) error
+	// İsteyen kişi görevi onaylamış sayılır (tek onay).
+	InsertSGKAgentTask(ctx context.Context, arg InsertSGKAgentTaskParams) (InsertSGKAgentTaskRow, error)
+	InsertSGKDebtTask(ctx context.Context, arg InsertSGKDebtTaskParams) error
 	InsertSecretRecord(ctx context.Context, arg InsertSecretRecordParams) error
 	// Bordrosu olmayan dönem için elle girilen tahakkuk.
 	InsertSgkPremium(ctx context.Context, arg InsertSgkPremiumParams) (SgkPremium, error)
@@ -1074,6 +1091,8 @@ type Querier interface {
 	ListActivePublicLinks(ctx context.Context) ([]StorageLink, error)
 	ListActivePushDevicesByUser(ctx context.Context, userID int64) ([]PushDevice, error)
 	ListActiveRefreshTokensByUserID(ctx context.Context, userID int64) ([]RefreshToken, error)
+	// tenant-lint: org-wide seçilen mükelleflerin işyerleri; mükellefler zaten süzüldü
+	ListActiveSGKWorkplacesOfEngagements(ctx context.Context, arg ListActiveSGKWorkplacesOfEngagementsParams) ([]SgkWorkplace, error)
 	// Aktif mükellef (D9): ayın herhangi bir gününde ofisle aktif bir
 	// engagement'ı olan mükellef. Aynı mükellef ay içinde ayrılıp dönse de 1 sayılır.
 	ListActiveTaxpayersInPeriod(ctx context.Context, arg ListActiveTaxpayersInPeriodParams) ([]ListActiveTaxpayersInPeriodRow, error)
@@ -1565,6 +1584,10 @@ type Querier interface {
 	ListRolesFiltered(ctx context.Context, arg ListRolesFilteredParams) ([]Role, error)
 	ListRolesForExport(ctx context.Context, q_ pgtype.Text) ([]Role, error)
 	ListRolesForUserIDs(ctx context.Context, userIds []int64) ([]ListRolesForUserIDsRow, error)
+	// tenant-lint: org-wide listedeki görevlerin SGK ayrıntısı; görevler zaten süzüldü
+	ListSGKDebtTasks(ctx context.Context, arg ListSGKDebtTasksParams) ([]ListSGKDebtTasksRow, error)
+	// tenant-lint: org-wide ofis işyeri listesi; read_all yoksa engagement_assignments ile süzülür
+	ListSGKWorkplaces(ctx context.Context, arg ListSGKWorkplacesParams) ([]ListSGKWorkplacesRow, error)
 	// tenant-lint: cross-taxpayer gece taraması (rls.System) bütün ofislerin etkin entegratör bağlantılarını seçer
 	ListScheduledEntegratorConnections(ctx context.Context, sourceSystems []string) ([]ListScheduledEntegratorConnectionsRow, error)
 	// Scoped inbox (issue #333): the caller's in-app notifications for one office
@@ -1722,6 +1745,8 @@ type Querier interface {
 	// tenant-lint: cross-org onay işlemi, token ile bulunan satır kilitlenir
 	LockOnboardingRequest(ctx context.Context, id int64) (TaxpayerOnboardingRequest, error)
 	LockOrganizationRow(ctx context.Context, id int64) (Organization, error)
+	// Aynı işyeri için aynı anda iki görev açılmasın: satır kilitlenir.
+	LockSGKWorkplace(ctx context.Context, arg LockSGKWorkplaceParams) (int64, error)
 	LockTaxpayerByTaxID(ctx context.Context, taxID string) (Taxpayer, error)
 	// tenant-lint: cross-org mükellef yüklemesi için görevi kilitler; taxpayer_id ve aktif engagement ile sınırlı
 	LockTaxpayerDocumentTask(ctx context.Context, arg LockTaxpayerDocumentTaskParams) (LockTaxpayerDocumentTaskRow, error)
@@ -2020,6 +2045,8 @@ type Querier interface {
 	RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) (int64, error)
 	// $1 is the session (session_uuid): the whole session ends (#323).
 	RevokeRefreshTokenByUUIDForUser(ctx context.Context, arg RevokeRefreshTokenByUUIDForUserParams) (int64, error)
+	// "SGK girişini sil": işyeri listeden çıkar, onay kaydı saklanır.
+	RevokeSGKWorkplace(ctx context.Context, arg RevokeSGKWorkplaceParams) (int64, error)
 	RevokeStorageLink(ctx context.Context, argUuid uuid.UUID) (StorageLink, error)
 	RevokeTaxpayerInvitation(ctx context.Context, arg RevokeTaxpayerInvitationParams) (int64, error)
 	RewrapSecretRecord(ctx context.Context, arg RewrapSecretRecordParams) (int64, error)
@@ -2131,6 +2158,7 @@ type Querier interface {
 	// Ofisin seçtiği ay (onay bekleyen taslakta).
 	SetRetailSaleDraftPeriod(ctx context.Context, arg SetRetailSaleDraftPeriodParams) (int64, error)
 	SetRolePermissions(ctx context.Context, roleID int64) error
+	SetSGKDebtDocument(ctx context.Context, arg SetSGKDebtDocumentParams) error
 	SetSourceConnectionCapabilities(ctx context.Context, arg SetSourceConnectionCapabilitiesParams) (int64, error)
 	SetSourceConnectionCompany(ctx context.Context, arg SetSourceConnectionCompanyParams) (SourceConnection, error)
 	SetSourceConnectionCredentialsRef(ctx context.Context, arg SetSourceConnectionCredentialsRefParams) (int64, error)
@@ -2184,6 +2212,8 @@ type Querier interface {
 	// (İstanbul) pencere sayısı ve bitenleri. Hatalı pencere de bitmiş sayılır
 	// (sonraki çalıştırmalar yeniden dener).
 	SyncWindowMonths(ctx context.Context, arg SyncWindowMonthsParams) ([]SyncWindowMonthsRow, error)
+	// Yardımcı kodu alır: satır (resim + kod) aynı anda silinir.
+	TakeSGKCaptchaCode(ctx context.Context, arg TakeSGKCaptchaCodeParams) (string, error)
 	// Ba/Bs: karşı tarafa (VKN / TCKN) göre belge sayısı ve KDV hariç tutar (TL).
 	TaxReturnCounterparties(ctx context.Context, arg TaxReturnCounterpartiesParams) ([]TaxReturnCounterpartiesRow, error)
 	// Beyan öncesi kontrol (#575): dönemin mükelleften beklenen ve gelip
@@ -2393,6 +2423,14 @@ type Querier interface {
 	UpsertReceiptPosting(ctx context.Context, arg UpsertReceiptPostingParams) (ReceiptPosting, error)
 	UpsertRentWithholding(ctx context.Context, arg UpsertRentWithholdingParams) error
 	UpsertReportSchedule(ctx context.Context, arg UpsertReportScheduleParams) (ReportSchedule, error)
+	// Yardımcının yüklediği kod resmi; yeni resim (yanlış kod) eskisinin yerine
+	// geçer, yazılmış kod silinir, süre baştan başlar.
+	UpsertSGKCaptcha(ctx context.Context, arg UpsertSGKCaptchaParams) (UpsertSGKCaptchaRow, error)
+	// SGK e-Borcu Yoktur yazısı (luca-ajan-sozlesme.md 1.7): işyerleri, görev
+	// ayrıntısı ve güvenlik kodu. e-Bildirge şifreleri burada YOKTUR.
+	// Yardımcıda "SGK girişleri"nden eklenen işyeri ve "yetkiliyim" onayı;
+	// aynı işyeri yeniden kaydedilirse ad ve onay (kim, ne zaman) güncellenir.
+	UpsertSGKWorkplace(ctx context.Context, arg UpsertSGKWorkplaceParams) (SgkWorkplace, error)
 	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
 	UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualParams) (SgkPremium, error)
 	// Ön muhasebe programlarından gelen masraflar (#47 Paraşüt): kaynak anahtarıyla

@@ -873,7 +873,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Eksik ekstre takibi (Oğuz'un geri bildirimi): eksik ay belge isteği olur.
 		bankCoverage: bankcoverage.NewHandler(bankcoverage.New(deps.Queries, docTasksSvc)),
 		// Masaüstü yardımcısı (Luca'ya aktar, yeni cari açma): görev kuyruğu.
-		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc).WithAudit(activityRec),
+		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc).WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
 		rlsScope:   rlsScope,
 		taxpayers:  taxpayerResolver,
 	})...); err != nil {

@@ -11027,6 +11027,288 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/sgk-workplaces:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: listSgkWorkplaces
+      summary: SGK workplaces whose e-Bildirge login is on the office computer
+      description: |
+        Requires `tenant.journals.read`. Only the last digits of the workplace
+        registry number, a label and the "Bu mükellefin SGK işlemleri için
+        yetkiliyim" confirmation (who, when, which computer). The e-Bildirge
+        user name, system password and workplace password never reach the
+        server: they stay in the office computer's credential store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: engagement_uuid, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Workplaces
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkWorkplaceList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Agents]
+      operationId: saveSgkWorkplace
+      summary: "Desktop \"SGK girişleri\": record a workplace and the authorization"
+      description: |
+        Requires `tenant.journals.export`. Called by the desktop helper after
+        it saved the login in the computer's credential store; the body has no
+        password. `authorized` must be true. Saving the same workplace again
+        renews the label and the authorization (who, when).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkWorkplaceInput" }
+      responses:
+        "200":
+          description: Workplace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkWorkplace" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/sgk-workplaces/{sgkWorkplaceUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: sgkWorkplaceUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Agents]
+      operationId: revokeSgkWorkplace
+      summary: "Desktop \"SGK girişini sil\": the workplace leaves the list"
+      description: Requires `tenant.journals.export`. The authorization record is kept; a queued task of the workplace fails when claimed (`SGK_LOGIN_REMOVED`).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkRevoked" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/sgk-debt-clearance:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: requestSgkDebtClearance
+      summary: SGK e-Borcu Yoktur letter for the chosen taxpayers (one task per workplace)
+      description: |
+        Requires `tenant.journals.export`; the office's SGK helper switch must
+        be on (`409 HELPER_DISABLED`). One run: a `sgk_debt_clearance` task
+        per registered workplace of the chosen taxpayers (or only the given
+        `workplace_uuids`); the helper takes them in order. A workplace with an
+        open task gets no new one (`skipped`, reason `open_task`); when nothing
+        can be opened `409 SGK_TASK_OPEN`, when no taxpayer has a workplace
+        `409 SGK_NO_WORKPLACE`. `runner_online=false`: the office computer is
+        offline, the tasks wait and the caller is notified.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkDebtRequestInput" }
+      responses:
+        "201":
+          description: Run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkDebtRun" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED`, `SGK_TASK_OPEN` or `SGK_NO_WORKPLACE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/captcha:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Agents]
+      operationId: getSgkCaptcha
+      summary: The waiting SGK security code image (phone)
+      description: |
+        Requires `tenant.journals.export`. The image only; the code is never
+        solved automatically. An expired image ends the task
+        (`409 CAPTCHA_EXPIRED`); no waiting image is `404`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Image
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkCaptchaImage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`CAPTCHA_EXPIRED`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Agents]
+      operationId: submitSgkCaptcha
+      summary: Desktop agent uploads the security code image
+      description: |
+        Requires `tenant.agents.write`; the task must be the agent's open SGK
+        task. PNG, JPEG or GIF, at most 200 KB (a screenshot of the img
+        element). A new image (after a wrong code) replaces the old one,
+        `attempt` grows. The task becomes `waiting_user` and the requester's
+        phone is notified. The image and the code are deleted when the agent
+        takes the code, when the task ends or after 5 minutes.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkCaptchaInput" }
+      responses:
+        "200":
+          description: Waiting code
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkCaptcha" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/answer:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: sgkCaptchaUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: answerSgkCaptcha
+      summary: The code the user typed on the phone
+      description: |
+        Requires `tenant.journals.export`. 3–12 letters or digits (spaces are
+        dropped), once per image. Not logged or audited. `404` when a new
+        image replaced this one.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkCaptchaAnswerInput" }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkCaptchaStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`CAPTCHA_EXPIRED` or `CAPTCHA_ANSWERED`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: sgkCaptchaUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: takeSgkCaptcha
+      summary: Desktop agent polls for the typed code
+      description: |
+        Requires `tenant.agents.write`. `waiting` until the user types it;
+        `answered` gives the code once and deletes the image and the code at
+        the same moment; `expired` (5 minutes) ends the task as
+        `CAPTCHA_EXPIRED`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentTaskClaimInput" }
+      responses:
+        "200":
+          description: Code state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeSgkCaptchaTake" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: saveSgkDocument
+      summary: Desktop agent sends the e-Borcu Yoktur PDF
+      description: |
+        Requires `tenant.agents.write`. Base64 PDF, at most 5 MB. Saved in the
+        taxpayer archive (category `sgk`, "SGK e-Borcu Yoktur – gg.aa.yyyy");
+        the task ends as `done`, the code image is deleted and the requester
+        is notified. A failed task ends through `…/result` (`failed`, with
+        SGK's reason).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkDocumentInput" }
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/luca-screen-reports:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -30014,7 +30296,7 @@ components:
 
     AgentTaskKind:
       type: string
-      enum: [luca_cari_sync, luca_bulk_export]
+      enum: [luca_cari_sync, luca_bulk_export, sgk_debt_clearance]
 
     AgentTaskStatus:
       type: string
@@ -30140,6 +30422,7 @@ components:
         finished_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        sgk: { $ref: "#/components/schemas/SgkTaskInfo" }
 
     AgentTaskPage:
       type: object
@@ -30172,6 +30455,206 @@ components:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/AgentTaskPage" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkWorkplace:
+      type: object
+      required: [uuid, engagement_uuid, taxpayer_title, sicil_suffix, label, authorized_by_name, authorized_at, text_version]
+      properties:
+        uuid: { type: string, format: uuid }
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        sicil_suffix: { type: string, description: "Last 4–8 digits of the workplace registry number", example: "4821" }
+        label: { type: string }
+        authorized_by_name: { type: string }
+        agent_name: { type: string }
+        authorized_at: { type: [string, "null"], format: date-time }
+        text_version: { type: string }
+
+    SgkWorkplaceInput:
+      type: object
+      required: [engagement_uuid, sicil_suffix, text_version, authorized]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        sicil_suffix: { type: string, pattern: "^[0-9]{4,8}$" }
+        label: { type: string, maxLength: 80 }
+        agent_uuid: { type: string, format: uuid }
+        text_version: { type: string, pattern: "^[0-9A-Za-z._-]{1,16}$" }
+        authorized: { type: boolean, description: "\"Bu mükellefin SGK işlemleri için yetkiliyim\"; must be true" }
+
+    SgkWorkplaceList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SgkWorkplace" } }
+
+    EnvelopeSgkWorkplaceList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkWorkplaceList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeSgkWorkplace:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkWorkplace" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeSgkRevoked:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [revoked]
+          properties:
+            revoked: { type: boolean }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkDebtRequestInput:
+      type: object
+      required: [engagement_uuids]
+      properties:
+        engagement_uuids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+        workplace_uuids: { type: array, maxItems: 1000, items: { type: string, format: uuid }, description: "Only these workplaces (empty: every workplace of the taxpayers)" }
+
+    SgkDebtSkip:
+      type: object
+      required: [engagement_uuid, taxpayer_title, reason]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        workplace_uuid: { type: string, format: uuid }
+        sicil_suffix: { type: string }
+        reason: { type: string, enum: [open_task, no_workplace] }
+
+    SgkDebtRun:
+      type: object
+      required: [run_uuid, items, skipped, runner_online]
+      properties:
+        run_uuid: { type: string, format: uuid }
+        items: { type: array, items: { $ref: "#/components/schemas/AgentTask" } }
+        skipped: { type: array, items: { $ref: "#/components/schemas/SgkDebtSkip" } }
+        runner_online: { type: boolean }
+
+    EnvelopeSgkDebtRun:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkDebtRun" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkTaskInfo:
+      type: object
+      required: [workplace_uuid, sicil_suffix, label, document, captcha]
+      properties:
+        workplace_uuid: { type: string, format: uuid }
+        sicil_suffix: { type: string }
+        label: { type: string }
+        document:
+          oneOf:
+            - { $ref: "#/components/schemas/SgkDocument" }
+            - { type: "null" }
+        captcha:
+          oneOf:
+            - { $ref: "#/components/schemas/SgkCaptcha" }
+            - { type: "null" }
+
+    SgkDocument:
+      type: object
+      required: [uuid, title, file_name]
+      properties:
+        uuid: { type: string, format: uuid, description: "The archive document (archive-documents)" }
+        title: { type: string, example: "SGK e-Borcu Yoktur – 29.11.2026" }
+        file_name: { type: string }
+
+    SgkCaptcha:
+      type: object
+      required: [uuid, attempt, expires_at, answered]
+      properties:
+        uuid: { type: string, format: uuid }
+        attempt: { type: integer, format: int32 }
+        expires_at: { type: [string, "null"], format: date-time }
+        answered: { type: boolean }
+
+    EnvelopeSgkCaptcha:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkCaptcha" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkCaptchaImage:
+      type: object
+      required: [uuid, attempt, content_type, image_base64, expires_at, answered]
+      properties:
+        uuid: { type: string, format: uuid }
+        attempt: { type: integer, format: int32 }
+        content_type: { type: string, enum: [image/png, image/jpeg, image/gif] }
+        image_base64: { type: string }
+        expires_at: { type: [string, "null"], format: date-time }
+        answered: { type: boolean }
+
+    EnvelopeSgkCaptchaImage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkCaptchaImage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkCaptchaInput:
+      type: object
+      required: [agent_uuid, image_base64]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        image_base64: { type: string, description: "PNG, JPEG or GIF; at most 200 KB" }
+
+    SgkCaptchaAnswerInput:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 40 }
+
+    EnvelopeSgkCaptchaStatus:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [status]
+          properties:
+            status: { type: string, enum: [answered] }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkCaptchaTake:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [waiting, answered, expired] }
+        code: { type: string, description: "Only with answered; given once" }
+
+    EnvelopeSgkCaptchaTake:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/SgkCaptchaTake" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    SgkDocumentInput:
+      type: object
+      required: [agent_uuid, content_base64]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        content_base64: { type: string, description: "The PDF; at most 5 MB" }
 
     EnvelopeAgentTaskRun:
       type: object

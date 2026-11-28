@@ -77,3 +77,14 @@ test('hrefOf and systemPath', () => {
   assert.equal(notificationUrl({ url: '/t/x/review' }), '/t/x/review');
   assert.equal(notificationUrl({ url: 3 }), null);
 });
+
+test('SGK e-Borcu Yoktur notification opens its task screen', () => {
+  assert.deepEqual(resolveLink(`https://app.example.com/t/demir-smmm/sgk-borcu-yoktur/${TASK.toUpperCase()}?engagement=${ENG}`), {
+    route: '/sgk/[uuid]',
+    params: { uuid: TASK, engagement: ENG },
+    office: 'demir-smmm',
+  });
+  assert.deepEqual(resolveLink(`/t/demir-smmm/sgk-borcu-yoktur/${TASK}`), { route: '/sgk/[uuid]', params: { uuid: TASK }, office: 'demir-smmm' });
+  assert.equal(resolveLink('/t/demir-smmm/sgk-borcu-yoktur/not-a-uuid'), null);
+  assert.equal(systemPath(`/t/demir-smmm/sgk-borcu-yoktur/${TASK}?engagement=${ENG}`), `/sgk/${TASK}?engagement=${ENG}`);
+});

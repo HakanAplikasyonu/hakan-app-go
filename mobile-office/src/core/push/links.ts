@@ -12,6 +12,7 @@
  *   /t/{slug}/review?view=inbox                 → /gelen-kutusu
  *   /t/{slug}/engagements/{eng}/review?view=inbox → /gelen-kutusu (mükellef fişi, #780)
  *   /t/{slug}/engagements/{eng}/expenses        → /clients/{eng}
+ *   /t/{slug}/sgk-borcu-yoktur/{task}?engagement={eng} → /sgk/{task}?engagement={eng}
  * Aynı yollar evrensel bağlantı olarak (`https://{alan}/t/...`), kısa biçimler
  * uygulamanın şemasıyla gelir: `hakanofis://warnings`, `hakanofis://review`,
  * `hakanofis://clients/{eng}`, `hakanofis://tasks/{uuid}?engagement={eng}`.
@@ -92,6 +93,12 @@ function app(parts: string[], query: URLSearchParams): Omit<LinkTarget, 'office'
       if (task && UUID.test(task)) return { route: '/tasks/[uuid]', params: { uuid: lower(task), engagement: lower(id) } };
       return { route: '/clients/[engagement]', params: { engagement: lower(id) } };
     }
+    case 'sgk-borcu-yoktur':
+      // SGK e-Borcu Yoktur görevi: güvenlik kodu ve belge (sözleşme 1.7).
+      if (id === undefined || !UUID.test(id)) return null;
+      return engagement && UUID.test(engagement)
+        ? { route: '/sgk/[uuid]', params: { uuid: lower(id), engagement: lower(engagement) } }
+        : { route: '/sgk/[uuid]', params: { uuid: lower(id) } };
     case 'tasks':
       if (id === undefined || !UUID.test(id) || !engagement || !UUID.test(engagement)) return null;
       return { route: '/tasks/[uuid]', params: { uuid: lower(id), engagement: lower(engagement) } };

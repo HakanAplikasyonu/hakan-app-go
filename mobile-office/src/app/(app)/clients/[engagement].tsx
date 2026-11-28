@@ -23,6 +23,7 @@ import { useArchiveCounts } from '@/features/archive/api';
 import { NextWorkCard } from '@/features/copilot/next-work';
 import { expiryWarning } from '@/features/archive/format';
 import { ForeignInvoicesCard } from '@/features/foreign-invoices/foreign-invoices-card';
+import { SgkCard } from '@/features/sgk/sgk-card';
 import { MonthCards } from '@/features/month/month-cards';
 import { RecordTabs } from '@/features/month/record-tabs';
 import { useOpenReceipt } from '@/features/files/receipt';
@@ -177,6 +178,9 @@ export default function ClientDetailScreen() {
 
       {/* #780: yabancı faturalar / KDV2; ofis ayarı kapalıysa kart kendini gizler. */}
       <ForeignInvoicesCard engagement={engagement} />
+
+      {/* SGK e-Borcu Yoktur (sözleşme 1.7): SGK anahtarı kapalıysa kart kendini gizler. */}
+      <SgkCard engagement={engagement} />
 
       {docTabs.length ? (
         <Card>
