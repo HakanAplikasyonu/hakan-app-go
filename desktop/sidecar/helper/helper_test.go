@@ -624,3 +624,46 @@ func TestStartExportOpen(t *testing.T) {
 		t.Fatalf("409 EXPORT_OPEN tanınmalı: %v", err)
 	}
 }
+
+// Gömülü haritada Fiş Tipi / Belge Türü seçimleri Yükle'den sonraki Fiş Kes
+// penceresindedir; test haritasında after_upload yok (eski akış).
+func TestMapAfterUpload(t *testing.T) {
+	m, err := DefaultLucaMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	au := m.Import.AfterUpload
+	if au == nil || au.Ready == "" || au.Button == "" || len(au.Selects) != 2 || len(m.Import.Selects) != 0 {
+		t.Fatalf("after_upload = %+v, import.selects = %+v", au, m.Import.Selects)
+	}
+	if m.Session.Login.OTP == "" {
+		t.Fatal("giriş haritasında Authenticator kod alanı (otp) olmalı")
+	}
+	if tm := testMap(t, "http://127.0.0.1:1/"); tm.Import.AfterUpload != nil || tm.PlanImport.AfterUpload != nil {
+		t.Fatal("test haritasında after_upload olmamalı")
+	}
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "luca-test.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["import"].(map[string]any)["after_upload"] = map[string]any{"ready": "#pencere"}
+	bad, _ := json.Marshal(doc)
+	if _, err := ParseMap(bad); err == nil || !strings.Contains(err.Error(), "import.after_upload.button") {
+		t.Fatalf("after_upload'da button zorunlu olmalı: %v", err)
+	}
+	doc["import"].(map[string]any)["after_upload"] = map[string]any{"button": "#fis-kes"}
+	bad, _ = json.Marshal(doc)
+	if _, err := ParseMap(bad); err == nil || !strings.Contains(err.Error(), "import.after_upload.ready") {
+		t.Fatalf("after_upload'da ready zorunlu olmalı: %v", err)
+	}
+	doc["import"].(map[string]any)["after_upload"] = map[string]any{"ready": "#pencere", "button": "#fis-kes"}
+	good, _ := json.Marshal(doc)
+	if _, err := ParseMap(good); err != nil {
+		t.Fatalf("eksiksiz after_upload kabul edilmeli: %v", err)
+	}
+}

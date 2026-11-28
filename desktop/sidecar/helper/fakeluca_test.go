@@ -39,6 +39,12 @@ type fakeUpload struct {
 	Size    int
 }
 
+// fakeFisKes Fiş Kes penceresinden gelen bir gönderim.
+type fakeFisKes struct {
+	FisTipi   string
+	BelgeTuru string
+}
+
 type fakeLuca struct {
 	srv *httptest.Server
 
@@ -56,6 +62,17 @@ type fakeLuca struct {
 	wantLogin string
 	captcha   bool
 	noCode    bool
+	// fisKes Yükle'den sonra Fiş Kes penceresi açılır (gerçek Luca gibi);
+	// noWindow pencere hiç gelmez; fisKesNoResult Fiş Kes'ten sonra sonuç
+	// alanı yok. fisKesCalls penceredeki Fiş Kes gönderimleri.
+	fisKes         bool
+	noWindow       bool
+	fisKesNoResult bool
+	fisKesCalls    []fakeFisKes
+	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
+	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
+	twoFactor      bool
+	twoFactorCodes []string
 }
 
 func newFakeLuca(t *testing.T) *fakeLuca {
@@ -81,6 +98,9 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/hesap-plani", fl.plan)
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
+	mux.HandleFunc("/aktarim/fis-kes", fl.fisKesSubmit)
+	mux.HandleFunc("/dogrulama", fl.twoFactorForm)
+	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
 	mux.HandleFunc("/plan-aktarim/sonuc", fl.planResult)
 	mux.HandleFunc("/disari", func(w http.ResponseWriter, _ *http.Request) { htmlPage(w, "<p>Luca dışı sayfa</p>") })
@@ -141,10 +161,33 @@ func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	fl.mu.Lock()
 	fl.passwords = append(fl.passwords, q.Get("sifre")+q.Get("guvenlik_kodu"))
-	want, captcha := fl.wantLogin, fl.captcha
+	want, captcha, twoFactor := fl.wantLogin, fl.captcha, fl.twoFactor
 	fl.mu.Unlock()
 	if (want != "" && q.Get("sifre") != want) || (captcha && q.Get("guvenlik_kodu") == "") {
 		http.Redirect(w, r, "/?hata=1", http.StatusFound)
+		return
+	}
+	if twoFactor {
+		http.Redirect(w, r, "/dogrulama", http.StatusFound)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "oturum", Value: "1", Path: "/"})
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (fl *fakeLuca) twoFactorForm(w http.ResponseWriter, _ *http.Request) {
+	htmlPage(w, `<p>İki aşamalı doğrulama</p><form id="dogrulama" action="/dogrulama-gonder" method="get">`+
+		`<input id="authenticator" name="dogrulama_kodu" autocomplete="one-time-code" inputmode="numeric">`+
+		`<button id="dogrulama-gonder" type="submit">Doğrula</button></form>`)
+}
+
+func (fl *fakeLuca) twoFactorSubmit(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get("dogrulama_kodu")
+	fl.mu.Lock()
+	fl.twoFactorCodes = append(fl.twoFactorCodes, code)
+	fl.mu.Unlock()
+	if code == "" {
+		http.Redirect(w, r, "/dogrulama", http.StatusFound)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "oturum", Value: "1", Path: "/"})
@@ -238,11 +281,41 @@ func (fl *fakeLuca) importResult(w http.ResponseWriter, r *http.Request) {
 	_ = f.Close()
 	fl.mu.Lock()
 	fl.uploads = append(fl.uploads, fakeUpload{Name: hdr.Filename, FisTipi: r.FormValue("fis_tipi"), Kod: r.FormValue("kod"), Size: len(data)})
+	fisKes, noWindow := fl.fisKes, fl.noWindow
 	fl.mu.Unlock()
 	fl.waitHang(r)
+	if fisKes {
+		// Gerçek Luca: kayıtlar yüklendi ama fiş henüz kesilmedi; Fiş Tipi /
+		// Belge Türü Fiş Kes penceresinde seçilir.
+		page := `<div id="ozet">1 fiş yüklendi. Muhasebeleşmeyen kayıtlarınız 24 saat içinde silinecektir.</div>`
+		if !noWindow {
+			page += `<div id="fis-kes-penceresi"><form method="post" action="/aktarim/fis-kes">
+<select id="fk-fis-tipi" name="fis_tipi"><option value="">Seçiniz</option><option value="mahsup">Mahsup</option><option value="acilis">Açılış Fişi</option></select>
+<select id="fk-belge-turu" name="belge_turu"><option value="">Seçiniz</option><option value="fatura">Fatura</option><option value="diger">Diğer</option></select>
+<button id="fis-kes" type="submit">Fiş Kes</button></form></div>`
+		}
+		htmlPage(w, page)
+		return
+	}
 	if strings.Contains(hdr.Filename, "hata") {
 		htmlPage(w, `<div id="sonuc"><span id="basarili">3</span> fiş aktarıldı, 1 fiş aktarılamadı.<table>
 <tr class="hata"><td class="satir">12</td><td class="evrak">ABC2026000000012</td><td class="mesaj">Hesap kodu bulunamadı: 320.01.E99 (VKN 1234567890, tutar 1.250,00)</td></tr></table></div>`)
+		return
+	}
+	htmlPage(w, `<div id="sonuc"><span id="basarili">50</span> fiş aktarıldı.</div>`)
+}
+
+func (fl *fakeLuca) fisKesSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	fl.mu.Lock()
+	fl.fisKesCalls = append(fl.fisKesCalls, fakeFisKes{FisTipi: r.PostFormValue("fis_tipi"), BelgeTuru: r.PostFormValue("belge_turu")})
+	noResult := fl.fisKesNoResult
+	fl.mu.Unlock()
+	if noResult {
+		htmlPage(w, `<p>İşleminiz sürüyor…</p>`)
 		return
 	}
 	htmlPage(w, `<div id="sonuc"><span id="basarili">50</span> fiş aktarıldı.</div>`)
@@ -343,6 +416,8 @@ func userJS(t *testing.T, h *Helper, script string) {
 }
 
 const userLogin = `document.querySelector("#giris-yap").click()`
+const userFisKes = `document.querySelector("#fis-kes").click()`
+const userDogrulama = `(function(){document.querySelector("#authenticator").value="4821";document.querySelector("#dogrulama-gonder").click()})()`
 const userCaptcha = `(function(){document.querySelector("#captcha").value="4821";document.querySelector("#giris-yap").click()})()`
 const userUpload = `(function(){var k=document.querySelector("#kod")||document.querySelector("#plan-kod");k.value="4821";` +
 	`(document.querySelector("#yukle")||document.querySelector("#plan-yukle")).click()})()`
@@ -364,6 +439,10 @@ func autoUser(ctx context.Context, t *testing.T, h *Helper, events chan Event, o
 					userJS(t, h, userLogin)
 				case "login_code":
 					userJS(t, h, userCaptcha)
+				case "login_otp":
+					userJS(t, h, userDogrulama)
+				case "fis_kes_confirm":
+					userJS(t, h, userFisKes)
 				case "upload_code":
 					if onUpload != nil {
 						onUpload()
@@ -920,5 +999,213 @@ func TestImportWithoutCodeWaitsForUser(t *testing.T) {
 	fl.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("yükleme olmamalı: %d", n)
+	}
+}
+
+// --- Fiş Kes penceresi (after_upload) ve iki aşamalı doğrulama -----------------
+
+// useFisKes test haritasına gerçek Luca'daki gibi Yükle'den sonraki Fiş Kes
+// penceresini ekler; seçimler aktarım formundan pencereye taşınır.
+func useFisKes(fl *fakeLuca, h *Helper) {
+	fl.fisKes = true
+	h.Map.Import.Selects = nil
+	h.Map.Import.AfterUpload = &AfterUploadMap{
+		Ready: "#fis-kes-penceresi",
+		Selects: []SelectStep{
+			{Selector: "#fk-fis-tipi", Param: "fis_tipi", Optional: true},
+			{Selector: "#fk-belge-turu", Param: "belge_turu", Optional: true},
+		},
+		Button: "#fis-kes",
+	}
+}
+
+// recordEvents olayları hem autoUser'a hem teste verir.
+func recordEvents(h *Helper, events chan Event) chan Event {
+	seen := make(chan Event, 64)
+	h.Notify = func(ev Event) {
+		select {
+		case seen <- ev:
+		default:
+		}
+		select {
+		case events <- ev:
+		default:
+		}
+	}
+	return seen
+}
+
+func waitedFor(seen chan Event, reason string) (Event, bool) {
+	for len(seen) > 0 {
+		if ev := <-seen; ev.Kind == "waiting_user" && ev.Reason == reason {
+			return ev, true
+		}
+	}
+	return Event{}, false
+}
+
+func (fl *fakeLuca) counts() (uploads int, calls []fakeFisKes) {
+	fl.mu.Lock()
+	defer fl.mu.Unlock()
+	return len(fl.uploads), append([]fakeFisKes{}, fl.fisKesCalls...)
+}
+
+func startSession(ctx context.Context, t *testing.T, h *Helper) {
+	t.Helper()
+	if err := h.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.EnsureSession(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Ofis izni varsa: kodu kullanıcı yazıp Yükle'ye basar, Fiş Kes penceresinde
+// seçimleri ve Fiş Kes'i yardımcı yapar; Fiş Kes tek kez gönderilir.
+func TestImportFisKesAutoClick(t *testing.T) {
+	fl := newFakeLuca(t)
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	useFisKes(fl, h)
+	ctx := testCtx(t)
+	seen := recordEvents(h, events)
+	autoUser(ctx, t, h, events, nil)
+	startSession(ctx, t, h)
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
+		Params: map[string]string{"fis_tipi": "mahsup", "belge_turu": "fatura"}})
+	if err != nil || !res.Clicked || res.Status != FileOK || res.SuccessCount != 50 {
+		t.Fatalf("Fiş Kes'ten sonra sonuç okunmalı: %+v %v", res, err)
+	}
+	n, calls := fl.counts()
+	if n != 1 || len(calls) != 1 || calls[0] != (fakeFisKes{FisTipi: "mahsup", BelgeTuru: "fatura"}) {
+		t.Fatalf("tek yükleme ve tek Fiş Kes beklenirdi: %d %+v", n, calls)
+	}
+	if _, ok := waitedFor(seen, "fis_kes_confirm"); ok {
+		t.Fatal("ofis izni varken Fiş Kes için kullanıcı beklenmemeli")
+	}
+}
+
+// Ofis izni yoksa Fiş Kes'e kullanıcı basar; yardımcı basmaz.
+func TestImportFisKesWaitsForUser(t *testing.T) {
+	fl := newFakeLuca(t)
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	useFisKes(fl, h)
+	ctx := testCtx(t)
+	seen := recordEvents(h, events)
+	autoUser(ctx, t, h, events, nil)
+	startSession(ctx, t, h)
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")),
+		Params: map[string]string{"fis_tipi": "mahsup"}, FisKesMessage: "Dosya 1/1: Luca'da Fiş Kes'e basın."})
+	if err != nil || !res.Clicked || res.Status != FileOK {
+		t.Fatalf("kullanıcı Fiş Kes'e basınca sonuç okunmalı: %+v %v", res, err)
+	}
+	ev, ok := waitedFor(seen, "fis_kes_confirm")
+	if !ok || ev.Message != "Dosya 1/1: Luca'da Fiş Kes'e basın." {
+		t.Fatalf("Fiş Kes için kullanıcı beklenmeli: %+v", ev)
+	}
+	if _, calls := fl.counts(); len(calls) != 1 || calls[0].FisTipi != "mahsup" || calls[0].BelgeTuru != "" {
+		t.Fatalf("Fiş Kes = %+v", calls)
+	}
+}
+
+// Yükle'den sonra pencere hiç gelmezse dosya unknown (needs_check) olur;
+// Fiş Kes'e basılmaz, dosya yeniden yüklenmez.
+func TestImportFisKesNoWindowNeedsCheck(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.noWindow = true
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Opts.UserTimeout = 2 * time.Second
+	useFisKes(fl, h)
+	ctx := testCtx(t)
+	autoUser(ctx, t, h, events, nil)
+	startSession(ctx, t, h)
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true})
+	if err != nil || !res.Clicked || res.Status != FileUnknown || !strings.Contains(res.Message, "Fiş Kes penceresi gelmedi") {
+		t.Fatalf("pencere gelmezse unknown olmalı: %+v %v", res, err)
+	}
+	if n, calls := fl.counts(); n != 1 || len(calls) != 0 {
+		t.Fatalf("tek yükleme, sıfır Fiş Kes beklenirdi: %d %+v", n, calls)
+	}
+}
+
+// Fiş Kes'ten sonra sonuç okunamazsa dosya unknown olur ve Fiş Kes ikinci
+// kez gönderilmez.
+func TestImportFisKesResultUnreadNoSecondClick(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.fisKesNoResult = true
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Opts.UserTimeout = 2 * time.Second
+	useFisKes(fl, h)
+	ctx := testCtx(t)
+	autoUser(ctx, t, h, events, nil)
+	startSession(ctx, t, h)
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
+		Params: map[string]string{"fis_tipi": "mahsup"}})
+	if err != nil || !res.Clicked || res.Status != FileUnknown || !strings.Contains(res.Message, "Fiş Kes sonucu okunamadı") {
+		t.Fatalf("sonuç okunamazsa unknown olmalı: %+v %v", res, err)
+	}
+	if n, calls := fl.counts(); n != 1 || len(calls) != 1 {
+		t.Fatalf("Fiş Kes tek kez gönderilmeli: %d yükleme %+v", n, calls)
+	}
+}
+
+// Kullanıcı Yükle'ye basmazsa pencere beklenirken dosya yüklenmemiş sayılır.
+func TestImportFisKesWithoutUploadClick(t *testing.T) {
+	fl := newFakeLuca(t)
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Opts.UserTimeout = 2 * time.Second
+	useFisKes(fl, h)
+	ctx := testCtx(t)
+	autoUser(ctx, t, h, events, func() {}) // kullanıcı Yükle'ye basmaz
+	startSession(ctx, t, h)
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true})
+	if !errors.Is(err, ErrNotUploaded) || res.Clicked {
+		t.Fatalf("basılmadıysa yüklenmedi sayılmalı: %+v %v", res, err)
+	}
+	if n, calls := fl.counts(); n != 0 || len(calls) != 0 {
+		t.Fatalf("yükleme ya da Fiş Kes olmamalı: %d %+v", n, calls)
+	}
+}
+
+// Paroladan sonra Authenticator kodu istenirse kodu kullanıcı yazar; yardımcı
+// alana yazmaz (kayıtlı girişte de, elle girişte de).
+func TestHelperLoginTwoFactorAsksUser(t *testing.T) {
+	for _, saved := range []bool{true, false} {
+		t.Run(fmt.Sprintf("kayitli=%v", saved), func(t *testing.T) {
+			fl := newFakeLuca(t)
+			fl.twoFactor = true
+			if saved {
+				fl.wantLogin = "s1"
+			}
+			events := make(chan Event, 64)
+			h := newTestHelper(t, fl, events)
+			h.Map.Session.Login.OTP = "#authenticator"
+			ctx := testCtx(t)
+			seen := recordEvents(h, events)
+			autoUser(ctx, t, h, events, nil)
+			if saved {
+				if err := h.SetCredentials(Credentials{User: "ali", Password: "s1"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			startSession(ctx, t, h)
+			ev, ok := waitedFor(seen, "login_otp")
+			if !ok || ev.Message != msgLoginOTP {
+				t.Fatalf("Authenticator kodu için kullanıcı beklenmeli: %+v", ev)
+			}
+			fl.mu.Lock()
+			codes := append([]string{}, fl.twoFactorCodes...)
+			fl.mu.Unlock()
+			if len(codes) != 1 || codes[0] != "4821" {
+				t.Fatalf("kodu yalnızca kullanıcı göndermeli: %q", codes)
+			}
+			if h.LoginInfo().Rejected {
+				t.Fatal("kod adımı kayıtlı girişi reddedilmiş saymamalı")
+			}
+		})
 	}
 }

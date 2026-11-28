@@ -64,6 +64,10 @@ type LoginMap struct {
 	// yardımcı formu doldurur, kodu kullanıcı yazıp girişe basar (otomatik
 	// çözme yok).
 	Captcha string `json:"captcha,omitempty"`
+	// OTP iki aşamalı doğrulama (Google / Microsoft Authenticator) kod alanı.
+	// Görünürse kodu kullanıcı yardımcı pencerede yazar; yardımcı alana
+	// yalnızca odaklanır, değeri asla okumaz, yazmaz ve saklamaz.
+	OTP string `json:"otp,omitempty"`
 	// Error "kullanıcı adı / şifre hatalı" işareti.
 	Error string `json:"error,omitempty"`
 }
@@ -123,6 +127,24 @@ type ImportMap struct {
 	ErrorLine      string `json:"error_line,omitempty"`
 	ErrorRef       string `json:"error_ref,omitempty"`
 	ErrorMessage   string `json:"error_message,omitempty"`
+	// AfterUpload Yükle'den SONRA açılan pencere (Luca Excel Veri Aktarımı:
+	// "Fiş Kes"). İsteğe bağlı: haritada yoksa sonuç Yükle'den hemen sonra
+	// okunur (eski akış).
+	AfterUpload *AfterUploadMap `json:"after_upload,omitempty"`
+}
+
+// AfterUploadMap Yükle'den sonra açılan ikinci adım. Luca'da yüklenen
+// kayıtlar "Fiş Kes" yapılmazsa 24 saat içinde silinir; bu yüzden Fiş Tipi /
+// Belge Türü seçimleri bu pencerede yapılır ve Fiş Kes hemen ardından gelir.
+type AfterUploadMap struct {
+	// Ready pencerenin açıldığını gösteren öğe.
+	Ready string `json:"ready"`
+	// Selects penceredeki seçimler (Fiş Tipi, Belge Türü …).
+	Selects []SelectStep `json:"selects,omitempty"`
+	// Button penceredeki "Fiş Kes" düğmesi. En çok bir kez basılır.
+	Button string `json:"button"`
+	// Result Fiş Kes sonucunun okunduğu alan; boşsa import.result.
+	Result string `json:"result,omitempty"`
 }
 
 // PlanColumn hesap planı aktarım dosyasının bir sütunu.
@@ -187,6 +209,10 @@ func (m *Map) Validate() error {
 		need(name+".file_input", im.FileInput)
 		need(name+".upload_button", im.UploadButton)
 		need(name+".result", im.Result)
+		if im.AfterUpload != nil {
+			need(name+".after_upload.ready", im.AfterUpload.Ready)
+			need(name+".after_upload.button", im.AfterUpload.Button)
+		}
 	}
 	if len(m.AllowedHosts) == 0 {
 		missing = append(missing, "allowed_hosts")

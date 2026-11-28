@@ -653,6 +653,7 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 			Screen: ScreenFis, Path: path, Params: f.Luca, AutoClick: r.consented(),
 			Message:        label + ": Luca'da doğrulama kodunu yazıp Yükle'ye basın.",
 			ConfirmMessage: label + ": Luca'da Yükle'ye basın.",
+			FisKesMessage:  label + ": Luca'da Fiş Kes'e basın.",
 			OnArmed: func() error {
 				return r.State.Arm(ArmedFile{TaskUUID: t.UUID, File: fileUUID, SHA256: sha, At: time.Now().UTC()})
 			},
