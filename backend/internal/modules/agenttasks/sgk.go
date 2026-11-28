@@ -89,11 +89,6 @@ var (
 	captchaCodeRe = regexp.MustCompile(`^[0-9A-Za-z]{3,12}$`)
 )
 
-// Notifier enqueues notifications (notifications usecase.Service).
-type Notifier interface {
-	Enqueue(ctx context.Context, in notifmodel.EnqueueInput) ([]notifmodel.Notification, error)
-}
-
 // Archiver stores a document in the taxpayer archive (archive.Service).
 type Archiver interface {
 	Upload(ctx context.Context, taxpayerID, actorID int64, fileName string, data []byte, in archive.Input) (archive.Document, error)
