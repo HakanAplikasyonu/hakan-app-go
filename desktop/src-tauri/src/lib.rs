@@ -550,7 +550,11 @@ async fn luca_screens_save(
     use tauri_plugin_dialog::DialogExt;
     let bridge = current_bridge(&state).map_err(|e| e.message)?;
     let res = bridge
-        .call("helper.discovery_export", Value::Object(Default::default()), CALL_TIMEOUT)
+        .call(
+            "helper.discovery_export",
+            Value::Object(Default::default()),
+            CALL_TIMEOUT,
+        )
         .await
         .map_err(|e| e.message)?;
     let json = res
@@ -571,7 +575,9 @@ async fn luca_screens_save(
     dialog.save_file(move |p| {
         let _ = tx.send(p);
     });
-    let picked = rx.await.map_err(|_| "Kaydetme penceresi kapandı.".to_string())?;
+    let picked = rx
+        .await
+        .map_err(|_| "Kaydetme penceresi kapandı.".to_string())?;
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(None);
     };
