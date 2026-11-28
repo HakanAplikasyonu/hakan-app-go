@@ -539,14 +539,22 @@ async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|p| p.to_string_lossy().into_owned()))
 }
 
-/// "Luca ekranlarını tanıt" raporunu kullanıcının seçtiği dosyaya yazar.
-/// Kayıt yeri işletim sisteminin kaydetme penceresinden seçilir; ön yüze
-/// dosya sistemi izni verilmez. İptal edilirse `None`.
+/// "Luca / SGK ekranlarını tanıt" raporunu kullanıcının seçtiği dosyaya
+/// yazar. Kayıt yeri işletim sisteminin kaydetme penceresinden seçilir; ön
+/// yüze dosya sistemi izni verilmez. `site` yalnızca önerilen dosya adını ve
+/// pencere başlığını seçer (rapor yardımcıdaki açık keşiften gelir). İptal
+/// edilirse `None`.
 #[tauri::command]
 async fn luca_screens_save(
     app: AppHandle,
     state: State<'_, SidecarState>,
+    site: Option<String>,
 ) -> Result<Option<String>, String> {
+    let (title, file_name) = if site.as_deref() == Some("sgk") {
+        ("SGK ekran raporunu kaydet", "sgk-ekranlar.json")
+    } else {
+        ("Luca ekran raporunu kaydet", "luca-ekranlar.json")
+    };
     use tauri_plugin_dialog::DialogExt;
     let bridge = current_bridge(&state).map_err(|e| e.message)?;
     let res = bridge
@@ -566,8 +574,8 @@ async fn luca_screens_save(
     let mut dialog = app
         .dialog()
         .file()
-        .set_title("Luca ekran raporunu kaydet")
-        .set_file_name("luca-ekranlar.json")
+        .set_title(title)
+        .set_file_name(file_name)
         .add_filter("JSON", &["json"]);
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         dialog = dialog.set_parent(&w);

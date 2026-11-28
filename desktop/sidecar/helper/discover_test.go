@@ -71,7 +71,7 @@ func captureWhenReady(ctx context.Context, t *testing.T, h *Helper, step string)
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		sc, err := h.CaptureScreen(ctx, step)
+		sc, err := h.CaptureScreen(ctx, SiteLuca, step)
 		if err == nil {
 			for _, e := range sc.Elements {
 				if e.Frame == "0.0" && e.ID == "listele" {
@@ -202,11 +202,14 @@ func TestDiscoveryRefusesNonLucaPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	userNavigate(t, h, "about:blank")
-	if _, err := h.CaptureScreen(ctx, "home"); !errors.Is(err, ErrNotLuca) {
+	if _, err := h.CaptureScreen(ctx, SiteLuca, "home"); !errors.Is(err, ErrNotLuca) {
 		t.Fatalf("about:blank: %v", err)
 	}
-	if _, err := h.CaptureScreen(ctx, "olmayan"); err == nil {
+	if _, err := h.CaptureScreen(ctx, SiteLuca, "olmayan"); err == nil {
 		t.Fatal("bilinmeyen adım kabul edildi")
+	}
+	if _, err := h.CaptureScreen(ctx, "gib", "home"); !errors.Is(err, ErrUnknownSite) {
+		t.Fatalf("bilinmeyen site: %v", err)
 	}
 }
 
@@ -229,7 +232,7 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 	if err := h.Open(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.StartDiscovery(); err != nil {
+	if err := r.StartDiscovery(""); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(30 * time.Second)
@@ -240,7 +243,7 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	st := r.Status()
-	if st.Discovery == nil || len(st.Discovery.Steps) != len(DiscoverySteps) || st.Discovery.Steps[0].Captured {
+	if st.Discovery == nil || st.Discovery.Site != SiteLuca || len(st.Discovery.Steps) != len(DiscoverySteps) || st.Discovery.Steps[0].Captured {
 		t.Fatalf("kontrol listesi = %+v", st.Discovery)
 	}
 	var keys []string
@@ -280,7 +283,7 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 		Report    ScreenReport `json:"report"`
 	}
 	lastBody(t, api, screenReportsPath, &body)
-	if body.AgentUUID != "ajan-1" || body.Report.Format != ScreenReportFormat || len(body.Report.Screens) != 1 || body.Report.Screens[0].Step != "import" {
+	if body.AgentUUID != "ajan-1" || body.Report.Format != ScreenReportFormat || body.Report.Site != SiteLuca || len(body.Report.Screens) != 1 || body.Report.Screens[0].Step != "import" {
 		t.Fatalf("gönderilen = %+v", body)
 	}
 	file, err := r.ExportDiscovery()
@@ -316,5 +319,18 @@ func TestCleanURLPath(t *testing.T) {
 	}
 	if got := discLabel("Toplam 12 kayıt · 1.250,00 TL · TR33 0006 1005 1978 6457 8413 26"); got != "Toplam # kayıt · <tutar> TL · <iban>" {
 		t.Errorf("discLabel = %q", got)
+	}
+	// SGK işyeri sicil numarası (23 hane; bitişik ya da gruplu).
+	for in, want := range map[string]string{
+		"İşyeri Sicil No 12345678901234567890123":      "İşyeri Sicil No <sicil>",
+		"Sicil:  46201 0101 1234567 034 1234 · Merkez": "Sicil: <sicil> · Merkez",
+		"Sicil 4.6201.01.01.1234567.034.12.34":         "Sicil <sicil>",
+	} {
+		if got := discLabel(in); got != want {
+			t.Errorf("discLabel(%q) = %q, istenen %q", in, got, want)
+		}
+	}
+	if got := discAttr("isyeri-12345678901234567890123", maxDiscAttr); got != "isyeri-<sicil>" {
+		t.Errorf("discAttr sicil = %q", got)
 	}
 }

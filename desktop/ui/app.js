@@ -60,6 +60,8 @@ const ERROR_TEXT = {
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
   HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
   NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
+  NOT_SGK: "Yardımcı penceredeki sayfa SGK İşveren Sistemi değil. SGK ekranına dönüp yeniden kaydedin.",
+  UNKNOWN_SITE: "Bu site tanıtılamıyor; yalnızca Luca ve SGK ekranları tanıtılabilir.",
   NOT_ADMIN: "Ekran raporunu yalnızca ofis yöneticisi gönderebilir. Raporu dosyaya kaydedip yöneticinize iletebilirsiniz.",
   NO_OFFICE: "Önce HAKAN'da oturum açıp ofis seçin.",
   DISCOVERY_OFF: "Luca ekranlarını tanıtma açık değil.",
@@ -1575,20 +1577,32 @@ $("luca-consent-withdraw").addEventListener("click", async () => {
     show($("luca-login-msg"), errText(e));
   }
 });
-// --- Luca ekranlarını tanıt (keşif, sözleşme 1.5) -----------------------------
-// Yardımcı yalnızca okur: Luca'da tıklama, yazma ve yükleme yok. Kullanıcı
+// --- Luca / SGK ekranlarını tanıt (keşif, sözleşme 1.5) -----------------------
+// Yardımcı yalnızca okur: Luca'da ya da SGK'da tıklama, yazma ve yükleme yok.
+// SGK'da güvenlik kodu resminin yalnızca seçicisi alınır. Kullanıcı
 // ekranı kendisi açar, "Bu ekranı kaydet"e basar; göndermeden önce JSON'un
 // özetini ve tamamını görüp onaylar.
+
+const DISC_SITE = { luca: "Luca", sgk: "SGK" };
+
+function discSite() {
+  return helperStatus?.discovery?.site === "sgk" ? "sgk" : "luca";
+}
 
 function renderDiscovery() {
   const d = helperStatus?.discovery;
   const on = !!d?.active;
   $("disc-toggle").hidden = on;
+  $("disc-toggle-sgk").hidden = on;
   $("disc-body").hidden = !on;
   if (!on) {
+    $("disc-title").textContent = "Luca ve SGK ekranlarını tanıt";
     $("disc-confirm").hidden = true;
     return;
   }
+  const site = DISC_SITE[discSite()];
+  $("disc-title").textContent = `${site} ekranlarını tanıt`;
+  $("disc-steps").setAttribute("aria-label", `Tanıtılacak ${site} ekranları`);
   if (d.message) show($("disc-msg"), d.message, "info");
   const steps = d.steps || [];
   const done = steps.filter((s) => s.captured).length;
@@ -1629,20 +1643,22 @@ async function discoveryCapture(step) {
   $("disc-confirm").hidden = true;
   try {
     helperUpdate(await call("helper.discovery_capture", { step }));
-    show($("disc-msg"), "Ekran kaydedildi. Sıradaki ekranı Luca'da açın.", "ok");
+    show($("disc-msg"), `Ekran kaydedildi. Sıradaki ekranı ${DISC_SITE[discSite()]}'da açın.`, "ok");
   } catch (e) {
     show($("disc-msg"), errText(e));
   }
 }
 
-$("disc-toggle").addEventListener("click", async () => {
+async function discoveryStart(site) {
   show($("disc-msg"), "");
   try {
-    helperUpdate(await call("helper.discovery_start"));
+    helperUpdate(await call("helper.discovery_start", { site }));
   } catch (e) {
     show($("helper-msg"), errText(e));
   }
-});
+}
+$("disc-toggle").addEventListener("click", () => discoveryStart("luca"));
+$("disc-toggle-sgk").addEventListener("click", () => discoveryStart("sgk"));
 $("disc-stop").addEventListener("click", async () => {
   if (helperStatus?.discovery?.steps?.some((s) => s.captured) && !helperStatus.discovery.sent_uuid) {
     if (!(await confirmBox("Kaydedilen ekranlar gönderilmedi ve dosyaya da kaydedilmediyse kaybolur. Bitirilsin mi?", "Bitir"))) return;
@@ -1686,7 +1702,7 @@ $("disc-send").addEventListener("click", async () => {
 $("disc-file").addEventListener("click", async () => {
   show($("disc-msg"), "");
   try {
-    const path = await invoke("luca_screens_save");
+    const path = await invoke("luca_screens_save", { site: discSite() });
     if (path) show($("disc-msg"), `Ekran raporu kaydedildi: ${folderName(path)}`, "ok");
   } catch (e) {
     show($("disc-msg"), errText(e));

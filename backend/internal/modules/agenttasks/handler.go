@@ -622,7 +622,7 @@ func (h *Handler) saveScreenReport(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		actor, id := sc.UserID, info.UUID
 		h.audit.Record(r.Context(), &actor, ActionScreenReport, screenReportResource, &id, map[string]any{
-			"screen_count": info.ScreenCount, "size_bytes": info.SizeBytes, "map_version": info.MapVersion,
+			"site": info.Site, "screen_count": info.ScreenCount, "size_bytes": info.SizeBytes, "map_version": info.MapVersion,
 		}, r)
 	}
 	response.JSON(w, r, http.StatusCreated, info)

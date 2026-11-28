@@ -8461,6 +8461,12 @@ export interface paths {
          *     cells, numbers, cookies, sessions and passwords are never sent;
          *     unknown fields are refused and texts are masked again. Kept for 30
          *     days, at most 20 reports per office. Body ≤ 2 MB.
+         *
+         *     The same mode reads SGK İşveren Sistemi screens ("SGK ekranlarını
+         *     tanıt"): `report.site` is `luca` (also when missing) or `sgk`. An SGK
+         *     report carries img elements (for example the security code image)
+         *     only as a selector, never their address or content; the 23-digit
+         *     workplace registry number is masked as well.
          */
         post: operations["createLucaScreenReport"];
         delete?: never;
@@ -23749,7 +23755,7 @@ export interface components {
             /** @description false for a frame of another origin (not read) */
             accessible: boolean;
         };
-        /** @description An interactive element. It never carries a value. */
+        /** @description An interactive element (or, in an SGK report, an img as a bare selector). It never carries a value. */
         LucaScreenElement: {
             frame: string;
             tag: string;
@@ -23787,6 +23793,11 @@ export interface components {
         LucaScreenReportContent: {
             /** @enum {string} */
             format: "hakan.luca-screens/1";
+            /**
+             * @description Screens of Luca or SGK İşveren Sistemi; missing means luca
+             * @enum {string}
+             */
+            site?: "luca" | "sgk";
             map_version: string;
             /** Format: date-time */
             created_at: string;
@@ -23800,6 +23811,8 @@ export interface components {
         LucaScreenReport: {
             /** Format: uuid */
             uuid: string;
+            /** @enum {string} */
+            site: "luca" | "sgk";
             map_version: string;
             screen_count: number;
             size_bytes: number;

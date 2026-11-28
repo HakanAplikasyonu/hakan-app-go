@@ -18,6 +18,13 @@ package helper
 // metinleri, sayılar. Etiketlerde VKN, TCKN, IBAN, e-posta, telefon ve tutar
 // maskelenir. Çerez, oturum, token ve şifre okunmaz (document.cookie,
 // depolama ve ağ okunmaz).
+//
+// Aynı mod SGK İşveren Sistemi için de çalışır ("SGK ekranlarını tanıt",
+// site=sgk): kontrol listesi SGKDiscoverySteps, izinli alan adı
+// uyg.sgk.gov.tr. SGK'da img öğeleri de kaydedilir ama yalnızca seçicisi
+// (id, name, class, seçici önerisi): resmin adresi (src), içeriği ve alt
+// metni okunmaz; güvenlik kodu resmi böylece yalnızca yeriyle tanınır.
+// SGK etiketlerinde 23 haneli işyeri sicil numarası da maskelenir.
 
 import (
 	"context"
@@ -25,6 +32,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,13 +76,85 @@ var DiscoverySteps = []DiscoveryStep{
 	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi ekranda görünürken kaydedin; çıkışa basmayın."},
 }
 
-func discoveryStep(key string) (DiscoveryStep, bool) {
-	for _, s := range DiscoverySteps {
+// Keşif yapılabilen siteler.
+const (
+	SiteLuca = "luca"
+	SiteSGK  = "sgk"
+)
+
+// SGK İşveren Sistemi'nin adresi. SGK ekran haritası (maps/sgk.json) henüz
+// ana dalda olmadığından keşif bu değerleri kendisi tanımlar; Options'taki
+// SGKHosts / SGKStartURL yalnızca testlerde değiştirilir.
+const sgkDiscoveryStart = "https://uyg.sgk.gov.tr/IsverenSistemi"
+
+var sgkDiscoveryHosts = []string{"uyg.sgk.gov.tr"}
+
+// SGKDiscoverySteps kullanıcının gezeceği SGK İşveren Sistemi ekranları.
+var SGKDiscoverySteps = []DiscoveryStep{
+	{"login", "Giriş sayfası (İşveren Sistemi)", "Giriş formu ve güvenlik kodu resmi görünürken, giriş yapmadan önce kaydedin. Resmin kendisi alınmaz."},
+	{"home", "Giriş sonrası ana sayfa", "İşveren Sistemi'ne girdikten sonra açılan ilk sayfa."},
+	{"debt_menu", "e-Borcu Yoktur menüsü", "e-Borcu Yoktur bağlantısının göründüğü menü açıkken kaydedin."},
+	{"debt_form", "e-Borcu Yoktur belge oluşturma ekranı", "Ekranı açın; belge oluştur ya da sorgula düğmesine basmanız gerekmez."},
+	{"debt_result", "Sonuç / PDF ekranı", "Belgeyi kendiniz oluşturduysanız sonuç ya da PDF indirme bağlantısı görünürken kaydedin; indirmeniz gerekmez."},
+	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi ekranda görünürken kaydedin; çıkışa basmayın."},
+}
+
+// ErrUnknownSite keşif için bilinmeyen site.
+var ErrUnknownSite = errors.New("bilinmeyen site; luca ya da sgk olmalı")
+
+// NormalizeSite boş değeri luca sayar (eski arayüzler site göndermez).
+func NormalizeSite(site string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(site)) {
+	case "", SiteLuca:
+		return SiteLuca, nil
+	case SiteSGK:
+		return SiteSGK, nil
+	}
+	return "", ErrUnknownSite
+}
+
+// siteSteps sitenin kontrol listesi.
+func siteSteps(site string) []DiscoveryStep {
+	if site == SiteSGK {
+		return SGKDiscoverySteps
+	}
+	return DiscoverySteps
+}
+
+func discoveryStep(site, key string) (DiscoveryStep, bool) {
+	for _, s := range siteSteps(site) {
 		if s.Key == key {
 			return s, true
 		}
 	}
 	return DiscoveryStep{}, false
+}
+
+// siteHosts keşifte okunmasına izin verilen alan adları.
+func (h *Helper) siteHosts(site string) []string {
+	if site == SiteSGK {
+		if len(h.Opts.SGKHosts) > 0 {
+			return h.Opts.SGKHosts
+		}
+		return sgkDiscoveryHosts
+	}
+	return h.Map.AllowedHosts
+}
+
+// sgkStartURL SGK İşveren Sistemi giriş sayfası.
+func (h *Helper) sgkStartURL() string {
+	if h.Opts.SGKStartURL != "" {
+		return h.Opts.SGKStartURL
+	}
+	return sgkDiscoveryStart
+}
+
+// notSiteErr sayfa seçilen sitenin alan adlarında değil.
+func notSiteErr(site string) error {
+	if site == SiteSGK {
+		return ErrNotSGK
+	}
+	return ErrNotLuca
 }
 
 // ScreenFrame bir çerçeve ("0" üst belge; "0.1" onun ikinci çerçevesi).
@@ -113,7 +193,7 @@ type ScreenLabel struct {
 	For   string `json:"for,omitempty"`
 }
 
-// Screen kaydedilmiş bir Luca ekranı.
+// Screen kaydedilmiş bir Luca ya da SGK ekranı.
 type Screen struct {
 	Step       string          `json:"step"`
 	CapturedAt time.Time       `json:"captured_at"`
@@ -127,7 +207,9 @@ type Screen struct {
 
 // ScreenReport sunucuya ya da dosyaya giden keşif raporu.
 type ScreenReport struct {
-	Format     string    `json:"format"`
+	Format string `json:"format"`
+	// Site "luca" ya da "sgk".
+	Site       string    `json:"site"`
 	MapVersion string    `json:"map_version"`
 	CreatedAt  time.Time `json:"created_at"`
 	Screens    []Screen  `json:"screens"`
@@ -136,10 +218,15 @@ type ScreenReport struct {
 // ErrNotLuca sayfa Luca alan adlarında değil.
 var ErrNotLuca = errors.New("yardımcı penceredeki sayfa Luca değil; Luca ekranına dönüp yeniden deneyin")
 
+// ErrNotSGK sayfa SGK İşveren Sistemi alan adlarında değil.
+var ErrNotSGK = errors.New("yardımcı penceredeki sayfa SGK İşveren Sistemi değil; SGK ekranına dönüp yeniden deneyin")
+
 // captureJS sayfanın yapısını okur. Hiçbir olay tetiklemez, odaklanmaz,
 // değer okumaz (.value, document.cookie, localStorage yok). Aynı kökenli
-// çerçevelere iner; başka kökenli çerçeve yalnızca adıyla kaydedilir.
-const captureJS = `(function(){
+// çerçevelere iner; başka kökenli çerçeve yalnızca adıyla kaydedilir. IMG
+// doğruysa (SGK) img öğeleri yalnızca seçicileriyle eklenir: src, alt ve
+// resim içeriği okunmaz. Çağrı captureScript ile kurulur.
+const captureJS = `(function(IMG){
 var MAXF=50,MAXE=600,MAXL=400,MAXO=30;
 var out={url:"",title:"",frames:[],elements:[],labels:[],truncated:false};
 function norm(s){s=(s==null?"":String(s)).replace(/\s+/g," ").trim();return s.length>200?s.slice(0,200):s}
@@ -183,6 +270,13 @@ function walk(doc,path,parent){
   var sc=sel(doc,e);
   out.elements.push({frame:path,tag:t,type:ty,id:attr(e,"id"),name:attr(e,"name"),"class":attr(e,"class"),role:role,
    aria_label:attr(e,"aria-label"),title:attr(e,"title"),placeholder:attr(e,"placeholder"),text:text,options:opts,selector:sc[0],unique:sc[1]})}
+ if(IMG){var ims=doc.querySelectorAll("img");
+ for(var p=0;p<ims.length;p++){
+  var im=ims[p];if(im.hasAttribute("role")||im.hasAttribute("onclick"))continue;
+  if(out.elements.length>=MAXE){out.truncated=true;break}
+  var si=sel(doc,im);
+  out.elements.push({frame:path,tag:"img",type:"",id:attr(im,"id"),name:attr(im,"name"),"class":attr(im,"class"),role:"",
+   aria_label:"",title:"",placeholder:"",text:"",options:[],selector:si[0],unique:si[1]})}}
  var lbs=doc.querySelectorAll("label,h1,h2,h3,h4,th");
  for(var j=0;j<lbs.length;j++){
   if(out.labels.length>=MAXL){out.truncated=true;break}
@@ -199,7 +293,12 @@ function walk(doc,path,parent){
 }
 out.url=String(location.href);out.title=norm(document.title);
 walk(document,"0","");
-return out})()`
+return out})`
+
+// captureScript keşif betiği; images yalnızca SGK'da doğru.
+func captureScript(images bool) string {
+	return captureJS + "(" + strconv.FormatBool(images) + ")"
+}
 
 type rawFrame struct {
 	Path       string `json:"path"`
@@ -223,7 +322,19 @@ var (
 	jsessionRe   = regexp.MustCompile(`(?i);jsessionid=[^/?#]*`)
 	discDigitsRe = regexp.MustCompile(`\d+`)
 	discLongNum  = regexp.MustCompile(`\d{6,}`)
+	// discSicil SGK işyeri sicil numarası: 23 hane, arada tek boşluk, nokta,
+	// tire ya da eğik çizgi olabilir.
+	discSicil = regexp.MustCompile(`\b\d(?:[ ./-]?\d){22}\b`)
 )
+
+// maskSicil e-posta ve IBAN'dan sonra 23 haneli işyeri sicil numarasını
+// maskeler (diğer sayı maskeleri sicilin parçalarını ayrı ayrı yemesin).
+func maskSicil(s string) string {
+	s = spaceRe.ReplaceAllString(strings.TrimSpace(s), " ")
+	s = maskEmail.ReplaceAllString(s, "<e-posta>")
+	s = maskIBAN.ReplaceAllString(s, "<iban>")
+	return discSicil.ReplaceAllString(s, "<sicil>")
+}
 
 // cleanURLPath adresin yalnızca alan adı + yolunu bırakır: sorgu, #parça,
 // jsessionid ve kullanıcı bilgisi atılır; yolda uzun sayı varsa maskelenir.
@@ -249,17 +360,15 @@ func cleanURLPath(raw string) string {
 // discLabel görünür etiket metni: maskelenir, kalan sayılar "#" olur,
 // 80 karakterle kesilir.
 func discLabel(s string) string {
-	s = mask(s, 0)
+	s = mask(maskSicil(s), 0)
 	s = discDigitsRe.ReplaceAllString(s, "#")
 	return clip(s, maxDiscText)
 }
 
-// discAttr öznitelik (id, name, class, seçici): e-posta, IBAN, VKN ve uzun
-// sayılar maskelenir.
+// discAttr öznitelik (id, name, class, seçici): e-posta, IBAN, işyeri sicil
+// numarası, VKN ve uzun sayılar maskelenir.
 func discAttr(s string, limit int) string {
-	s = strings.TrimSpace(s)
-	s = maskEmail.ReplaceAllString(s, "<e-posta>")
-	s = maskIBAN.ReplaceAllString(s, "<iban>")
+	s = maskSicil(s)
 	s = discLongNum.ReplaceAllString(s, "#")
 	return clip(s, limit)
 }
@@ -316,9 +425,9 @@ func sanitizeCapture(step string, raw rawCapture, at time.Time) Screen {
 	return sc
 }
 
-// lucaPage adres izinli bir Luca alan adında http(s) sayfası mı (about:blank
+// sitePage adres sitenin izinli alan adında http(s) sayfası mı (about:blank
 // ve hata sayfası kaydedilmez).
-func lucaPage(hosts []string, raw string) bool {
+func sitePage(hosts []string, raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return false
@@ -327,36 +436,65 @@ func lucaPage(hosts []string, raw string) bool {
 }
 
 // CaptureScreen o anki sayfanın yapısını okur. Hiçbir tıklama, yazma ya da
-// gezinme yapmaz. Sayfa Luca alan adlarında değilse ErrNotLuca. Yardımcı
-// başka bir iş yapıyorsa beklemez (ErrBusy).
-func (h *Helper) CaptureScreen(ctx context.Context, step string) (Screen, error) {
-	if _, ok := discoveryStep(step); !ok {
+// gezinme yapmaz. Sayfa seçilen sitenin (luca / sgk) alan adlarında değilse
+// ErrNotLuca / ErrNotSGK. Yardımcı başka bir iş yapıyorsa beklemez (ErrBusy).
+func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, error) {
+	site, err := NormalizeSite(site)
+	if err != nil {
+		return Screen{}, err
+	}
+	if _, ok := discoveryStep(site, step); !ok {
 		return Screen{}, fmt.Errorf("bilinmeyen ekran adımı: %s", step)
 	}
+	hosts := h.siteHosts(site)
 	// Kullanıcı ekranları kendisi geziyor: daha önce Luca dışına çıkıp
-	// döndüyse eski kayıt bu okumayı engellemez; adres aşağıda yeniden
-	// denetlenir.
+	// döndüyse (SGK keşfinde her zaman) eski kayıt bu okumayı engellemez;
+	// adres aşağıda seçilen sitenin alan adlarıyla yeniden denetlenir.
 	h.ResetGuard()
 	var sc Screen
-	err := h.tryOp(ctx, func(ctx context.Context) error {
+	err = h.tryOp(ctx, func(ctx context.Context) error {
 		loc, err := chromedp.Run(ctx, chromedp.Location())
 		if err != nil {
 			return err
 		}
-		if !lucaPage(h.Map.AllowedHosts, loc) {
-			return ErrNotLuca
+		if !sitePage(hosts, loc) {
+			return notSiteErr(site)
 		}
-		raw, err := chromedp.Run(ctx, chromedp.Evaluate[rawCapture](captureJS))
+		raw, err := chromedp.Run(ctx, chromedp.Evaluate[rawCapture](captureScript(site == SiteSGK)))
 		if err != nil {
 			return fmt.Errorf("ekran okunamadı: %w", err)
 		}
-		if !lucaPage(h.Map.AllowedHosts, raw.URL) {
-			return ErrNotLuca
+		if !sitePage(hosts, raw.URL) {
+			return notSiteErr(site)
 		}
 		sc = sanitizeCapture(step, raw, time.Now())
 		return nil
 	})
 	return sc, err
+}
+
+// OpenSGKDiscovery yardımcı tarayıcıyı açar (kapalıysa Luca'ya gitmeden) ve
+// sekmeyi SGK İşveren Sistemi giriş sayfasına götürür. Sayfada hiçbir şeye
+// tıklamaz ve yazmaz; girişi kullanıcı kendisi yapar. Luca alan adı
+// denetimi bu gezinmeyi alan dışı sayar; keşif okuması bu kaydı siler.
+func (h *Helper) OpenSGKDiscovery() error {
+	if err := h.open(false); err != nil {
+		return err
+	}
+	h.ops.Lock()
+	defer h.ops.Unlock()
+	h.mu.Lock()
+	tab := h.tab
+	h.mu.Unlock()
+	if tab == nil {
+		return ErrNotOpen
+	}
+	ctx, cancel := context.WithTimeout(tab, h.Opts.ReadyTimeout)
+	defer cancel()
+	if err := chromedp.Do(ctx, chromedp.Navigate(h.sgkStartURL())); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("SGK giriş sayfası açılamadı: %w", err)
+	}
+	return nil
 }
 
 // DiscoveryLogin keşifte kayıtlı girişi bir kez dener: giriş formu

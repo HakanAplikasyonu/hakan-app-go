@@ -11176,6 +11176,12 @@ paths:
         cells, numbers, cookies, sessions and passwords are never sent;
         unknown fields are refused and texts are masked again. Kept for 30
         days, at most 20 reports per office. Body ≤ 2 MB.
+
+        The same mode reads SGK İşveren Sistemi screens ("SGK ekranlarını
+        tanıt"): `report.site` is `luca` (also when missing) or `sgk`. An SGK
+        report carries img elements (for example the security code image)
+        only as a selector, never their address or content; the 23-digit
+        workplace registry number is masked as well.
       security:
         - bearerAuth: []
       requestBody:
@@ -30052,7 +30058,7 @@ components:
       type: object
       additionalProperties: false
       required: [frame, tag, unique]
-      description: An interactive element. It never carries a value.
+      description: An interactive element (or, in an SGK report, an img as a bare selector). It never carries a value.
       properties:
         frame: { type: string, maxLength: 64 }
         tag: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
@@ -30099,6 +30105,7 @@ components:
       required: [format, map_version, created_at, screens]
       properties:
         format: { type: string, enum: [hakan.luca-screens/1] }
+        site: { type: string, enum: [luca, sgk], description: "Screens of Luca or SGK İşveren Sistemi; missing means luca" }
         map_version: { type: string, maxLength: 64 }
         created_at: { type: string, format: date-time }
         screens: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/LucaScreen" } }
@@ -30112,9 +30119,10 @@ components:
 
     LucaScreenReport:
       type: object
-      required: [uuid, map_version, screen_count, size_bytes, created_by_name, agent_name, created_at, expires_at]
+      required: [uuid, site, map_version, screen_count, size_bytes, created_by_name, agent_name, created_at, expires_at]
       properties:
         uuid: { type: string, format: uuid }
+        site: { type: string, enum: [luca, sgk] }
         map_version: { type: string }
         screen_count: { type: integer }
         size_bytes: { type: integer }

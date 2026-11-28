@@ -104,7 +104,7 @@ func (q *Queries) InsertLucaScreenReport(ctx context.Context, arg InsertLucaScre
 }
 
 const listLucaScreenReports = `-- name: ListLucaScreenReports :many
-SELECT r.uuid, r.map_version, r.screen_count, r.size_bytes, r.expires_at, r.created_at,
+SELECT r.uuid, COALESCE(r.report->>'site', 'luca')::text AS site, r.map_version, r.screen_count, r.size_bytes, r.expires_at, r.created_at,
        btrim(COALESCE(u.name, '') || ' ' || COALESCE(u.surname, ''))::text AS created_by_name, COALESCE(a.name, '')::text AS agent_name
 FROM luca_screen_reports r
 LEFT JOIN users u ON u.id = r.created_by
@@ -116,6 +116,7 @@ LIMIT 50
 
 type ListLucaScreenReportsRow struct {
 	Uuid          uuid.UUID          `json:"uuid"`
+	Site          string             `json:"site"`
 	MapVersion    string             `json:"map_version"`
 	ScreenCount   int32              `json:"screen_count"`
 	SizeBytes     int32              `json:"size_bytes"`
@@ -125,6 +126,7 @@ type ListLucaScreenReportsRow struct {
 	AgentName     string             `json:"agent_name"`
 }
 
+// site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
 func (q *Queries) ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error) {
 	rows, err := q.db.Query(ctx, listLucaScreenReports, organizationID)
 	if err != nil {
@@ -136,6 +138,7 @@ func (q *Queries) ListLucaScreenReports(ctx context.Context, organizationID int6
 		var i ListLucaScreenReportsRow
 		if err := rows.Scan(
 			&i.Uuid,
+			&i.Site,
 			&i.MapVersion,
 			&i.ScreenCount,
 			&i.SizeBytes,

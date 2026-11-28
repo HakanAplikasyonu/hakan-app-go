@@ -103,10 +103,16 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Status(), nil
 	})
-	// "Luca ekranlarını tanıt" (keşif, sözleşme 1.5): yalnızca okur; Luca'da
-	// tıklama, yazma ve yükleme yok.
-	s.Handle("helper.discovery_start", func(context.Context, json.RawMessage) (any, error) {
-		if err := r.StartDiscovery(); err != nil {
+	// "Luca / SGK ekranlarını tanıt" (keşif, sözleşme 1.5): yalnızca okur;
+	// sitede tıklama, yazma ve yükleme yok. site: "luca" (boş) ya da "sgk".
+	s.Handle("helper.discovery_start", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			Site string `json:"site"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := r.StartDiscovery(p.Site); err != nil {
 			return nil, helperErr(err)
 		}
 		return r.Status(), nil
@@ -172,6 +178,8 @@ func helperErr(err error) error {
 		{helper.ErrScreenChanged, helper.CodeScreen},
 		{helper.ErrOutsideHost, helper.CodeDomain},
 		{helper.ErrNotLuca, "NOT_LUCA"},
+		{helper.ErrNotSGK, "NOT_SGK"},
+		{helper.ErrUnknownSite, "UNKNOWN_SITE"},
 		{helper.ErrNotAdmin, "NOT_ADMIN"},
 		{helper.ErrNoAgent, "NO_OFFICE"},
 		{helper.ErrDiscoveryOff, "DISCOVERY_OFF"},
