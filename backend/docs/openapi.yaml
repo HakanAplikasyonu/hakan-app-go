@@ -10751,6 +10751,85 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/agent-tasks/luca-trial-balance:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: startLucaTrialBalance
+      summary: "\"Luca'dan mizan çek\": the helper pulls a taxpayer's trial balance from Luca"
+      description: |
+        Requires `tenant.account_plan.write` (the mizan import's permission).
+        Opens a `luca_trial_balance_export` task for one taxpayer from
+        `period_start` (January when empty; same year) to `period`; the
+        caller's request is the approval. The office's desktop helper selects
+        the firm in Luca, lists the trial balance and exports it to Excel —
+        it never changes a record in Luca — and uploads the file
+        (`…/report-file`); the server reads it with the agent document import
+        and tells the caller. Turkish messages: `409 HELPER_DISABLED` (the
+        helper is off), `409 CONSENT_REQUIRED` (no office consent),
+        `409 NO_HELPER_COMPUTER` ("Ofiste Luca yardımcısı çalışan bilgisayar
+        yok"), `409 REPORT_OPEN` (an open task for the taxpayer and period).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaReportInput" }
+      responses:
+        "201":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/luca-payroll:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: startLucaPayroll
+      summary: "\"Luca'dan bordro çek\": the helper pulls a taxpayer's payroll from Luca"
+      description: |
+        Requires `tenant.payroll.write` (the payroll import's permission).
+        Opens a `luca_payroll_export` task for one taxpayer and month
+        (`period_start` is ignored). Same flow and errors as
+        `startLucaTrialBalance`; the file goes to the payroll import.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaReportInput" }
+      responses:
+        "201":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/agent-tasks/{agentTaskUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -11026,6 +11105,59 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/report-file:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: uploadAgentTaskReport
+      summary: The Excel the helper exported from Luca for a report task
+      description: |
+        Requires `tenant.agents.write`; the task must be a
+        `luca_trial_balance_export` / `luca_payroll_export` claimed by this
+        agent. The file goes through the agent document import (mizan or
+        bordro) in the name of the person who asked: imported → `done` with
+        `result_uuid`, refused → `failed` with `error_code` `IMPORT_FAILED`
+        (or `REPORT_CONFLICT`) and the import's Turkish reason in
+        `error_message`. The asker gets a notification. The helper deletes
+        its downloaded copy afterwards. A finished task answers
+        `409 TASK_STATE`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [agent_uuid, file]
+              properties:
+                agent_uuid: { type: string, format: uuid }
+                file: { type: string, format: binary, description: "Luca's Excel (.xlsx / .xls / .csv), at most 20 MB" }
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413":
+          description: "`UPLOAD_TOO_LARGE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "`STORAGE_UNAVAILABLE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /v1/tenant/luca-screen-reports:
     parameters:
@@ -30014,7 +30146,7 @@ components:
 
     AgentTaskKind:
       type: string
-      enum: [luca_cari_sync, luca_bulk_export]
+      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export]
 
     AgentTaskStatus:
       type: string
@@ -30094,7 +30226,7 @@ components:
 
     AgentTask:
       type: object
-      required: [uuid, run_uuid, sequence, kind, engagement_uuid, taxpayer, period, kinds, status, approved, agent, progress, files, counterparties, server_report, resolution, created_at, updated_at]
+      required: [uuid, run_uuid, sequence, kind, engagement_uuid, taxpayer, period, period_start, kinds, status, approved, agent, progress, files, counterparties, server_report, resolution, result_uuid, created_at, updated_at]
       properties:
         uuid: { type: string, format: uuid }
         run_uuid: { type: [string, "null"], format: uuid }
@@ -30107,7 +30239,8 @@ components:
           properties:
             title: { type: string }
             tax_id: { type: string }
-        period: { type: [string, "null"] }
+        period: { type: [string, "null"], description: "YYYY-MM; a trial balance's last month" }
+        period_start: { type: [string, "null"], description: "First month of a trial balance pulled from Luca; null otherwise" }
         kinds: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileKind" } }
         status: { $ref: "#/components/schemas/AgentTaskStatus" }
         approved: { type: boolean }
@@ -30136,6 +30269,7 @@ components:
         error_code: { type: string }
         error_message: { type: string }
         resolution: { type: [string, "null"], enum: [imported, not_imported, null] }
+        result_uuid: { type: [string, "null"], format: uuid, description: "Report task: the imported trial balance (account plan import) or payroll run" }
         claimed_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
@@ -30180,6 +30314,14 @@ components:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/AgentTaskRun" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    LucaReportInput:
+      type: object
+      required: [engagement_uuid, period]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Payroll month, or the trial balance's last month; not in the future" }
+        period_start: { type: string, pattern: "^([0-9]{4}-(0[1-9]|1[0-2]))?$", description: "Trial balance's first month (same year, not after period); empty = January" }
 
     LucaExportInput:
       type: object

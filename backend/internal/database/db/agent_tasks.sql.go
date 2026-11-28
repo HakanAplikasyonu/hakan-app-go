@@ -47,7 +47,7 @@ const approveAgentTask = `-- name: ApproveAgentTask :one
 UPDATE agent_tasks SET approved_by = $1, approved_at = NOW()
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND status = 'queued' AND approved_at IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type ApproveAgentTaskParams struct {
@@ -90,6 +90,9 @@ func (q *Queries) ApproveAgentTask(ctx context.Context, arg ApproveAgentTaskPara
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -99,7 +102,7 @@ UPDATE agent_tasks
 SET run_uuid = $1, sequence = $2, approved_by = $3, approved_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND kind = 'luca_cari_sync' AND status = 'queued' AND approved_at IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type AttachCariAgentTaskToRunParams struct {
@@ -147,6 +150,9 @@ func (q *Queries) AttachCariAgentTaskToRun(ctx context.Context, arg AttachCariAg
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -155,7 +161,7 @@ const cancelAgentTask = `-- name: CancelAgentTask :one
 UPDATE agent_tasks SET status = 'cancelled', resolved_by = $1, finished_at = NOW()
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND status IN ('queued', 'claimed', 'waiting_user')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type CancelAgentTaskParams struct {
@@ -198,6 +204,9 @@ func (q *Queries) CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -209,7 +218,7 @@ SET status = CASE WHEN status = 'queued' THEN 'claimed' ELSE status END,
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND approved_at IS NOT NULL
   AND (status = 'queued' OR (status IN ('claimed', 'waiting_user', 'running') AND agent_id = $1))
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type ClaimAgentTaskParams struct {
@@ -253,6 +262,9 @@ func (q *Queries) ClaimAgentTask(ctx context.Context, arg ClaimAgentTaskParams) 
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -398,7 +410,7 @@ INSERT INTO agent_tasks (organization_id, engagement_id, kind, requested_by)
 VALUES ($1, $2, 'luca_cari_sync', $3)
 ON CONFLICT (engagement_id) WHERE kind = 'luca_cari_sync' AND status = 'queued' AND approved_at IS NULL
 DO UPDATE SET updated_at = NOW()
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type EnsureCariAgentTaskParams struct {
@@ -436,6 +448,9 @@ func (q *Queries) EnsureCariAgentTask(ctx context.Context, arg EnsureCariAgentTa
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -445,7 +460,7 @@ UPDATE agent_tasks
 SET status = $1, error_code = $2, error_message = $3, finished_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND agent_id = $7 AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type FinishAgentTaskParams struct {
@@ -495,6 +510,9 @@ func (q *Queries) FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -504,7 +522,7 @@ UPDATE agent_tasks
 SET status = $1, error_code = $2, error_message = $3, finished_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type FinishAgentTaskBySystemParams struct {
@@ -552,6 +570,9 @@ func (q *Queries) FinishAgentTaskBySystem(ctx context.Context, arg FinishAgentTa
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -591,8 +612,76 @@ func (q *Queries) FinishLucaWebTransfer(ctx context.Context, arg FinishLucaWebTr
 	return result.RowsAffected(), nil
 }
 
+const finishReportAgentTask = `-- name: FinishReportAgentTask :one
+UPDATE agent_tasks
+SET status = $1, error_code = $2, error_message = $3,
+    agent_document_id = $4, result_uuid = $5, finished_at = NOW()
+WHERE organization_id = $6 AND engagement_id = $7 AND id = $8
+  AND agent_id = $9 AND status IN ('claimed', 'waiting_user', 'running')
+  AND kind IN ('luca_trial_balance_export', 'luca_payroll_export')
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
+`
+
+type FinishReportAgentTaskParams struct {
+	Status          string      `json:"status"`
+	ErrorCode       pgtype.Text `json:"error_code"`
+	ErrorMessage    pgtype.Text `json:"error_message"`
+	AgentDocumentID pgtype.Int8 `json:"agent_document_id"`
+	ResultUuid      pgtype.UUID `json:"result_uuid"`
+	OrganizationID  int64       `json:"organization_id"`
+	EngagementID    int64       `json:"engagement_id"`
+	ID              int64       `json:"id"`
+	AgentID         pgtype.Int8 `json:"agent_id"`
+}
+
+// Yardımcının getirdiği rapor içe aktarıldı (done) ya da reddedildi (failed).
+func (q *Queries) FinishReportAgentTask(ctx context.Context, arg FinishReportAgentTaskParams) (AgentTask, error) {
+	row := q.db.QueryRow(ctx, finishReportAgentTask,
+		arg.Status,
+		arg.ErrorCode,
+		arg.ErrorMessage,
+		arg.AgentDocumentID,
+		arg.ResultUuid,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.ID,
+		arg.AgentID,
+	)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.Kind,
+		&i.RunUuid,
+		&i.Sequence,
+		&i.Period,
+		&i.Kinds,
+		&i.Status,
+		&i.Progress,
+		&i.ServerReport,
+		&i.ErrorCode,
+		&i.ErrorMessage,
+		&i.Resolution,
+		&i.RequestedBy,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ResolvedBy,
+		&i.AgentID,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
+	)
+	return i, err
+}
+
 const getAgentTask = `-- name: GetAgentTask :one
-SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
+SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
        t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
@@ -641,6 +730,9 @@ type GetAgentTaskRow struct {
 	FinishedAt          pgtype.Timestamptz `json:"finished_at"`
 	CreatedAt           pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart         string             `json:"period_start"`
+	AgentDocumentID     pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid          pgtype.UUID        `json:"result_uuid"`
 	EngagementUuid      uuid.UUID          `json:"engagement_uuid"`
 	TaxpayerID          int64              `json:"taxpayer_id"`
 	EngagementStatus    string             `json:"engagement_status"`
@@ -688,6 +780,9 @@ func (q *Queries) GetAgentTask(ctx context.Context, arg GetAgentTaskParams) (Get
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 		&i.EngagementUuid,
 		&i.TaxpayerID,
 		&i.EngagementStatus,
@@ -919,7 +1014,7 @@ VALUES ($1, $2, 'luca_bulk_export', $3, $4, $5, $6,
         $7, $7, NOW())
 ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
 DO NOTHING
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type InsertBulkAgentTaskParams struct {
@@ -968,6 +1063,9 @@ func (q *Queries) InsertBulkAgentTask(ctx context.Context, arg InsertBulkAgentTa
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -1057,6 +1155,71 @@ func (q *Queries) InsertLucaWebTransfer(ctx context.Context, arg InsertLucaWebTr
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertReportAgentTask = `-- name: InsertReportAgentTask :one
+INSERT INTO agent_tasks (organization_id, engagement_id, kind, period, period_start,
+                         requested_by, approved_by, approved_at)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $6, NOW())
+ON CONFLICT (engagement_id, kind, period, period_start)
+    WHERE kind IN ('luca_trial_balance_export', 'luca_payroll_export')
+      AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+DO NOTHING
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
+`
+
+type InsertReportAgentTaskParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	Kind           string      `json:"kind"`
+	Period         pgtype.Text `json:"period"`
+	PeriodStart    string      `json:"period_start"`
+	RequestedBy    pgtype.Int8 `json:"requested_by"`
+}
+
+// Luca'dan mizan / bordro çekme (sözleşme 1.6): açan kişi onaylamış sayılır.
+// Aynı mükellef + tür + dönemin açık görevi varsa satır dönmez (409).
+func (q *Queries) InsertReportAgentTask(ctx context.Context, arg InsertReportAgentTaskParams) (AgentTask, error) {
+	row := q.db.QueryRow(ctx, insertReportAgentTask,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Kind,
+		arg.Period,
+		arg.PeriodStart,
+		arg.RequestedBy,
+	)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.Kind,
+		&i.RunUuid,
+		&i.Sequence,
+		&i.Period,
+		&i.Kinds,
+		&i.Status,
+		&i.Progress,
+		&i.ServerReport,
+		&i.ErrorCode,
+		&i.ErrorMessage,
+		&i.Resolution,
+		&i.RequestedBy,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ResolvedBy,
+		&i.AgentID,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -1163,7 +1326,7 @@ func (q *Queries) ListAgentTaskFiles(ctx context.Context, arg ListAgentTaskFiles
 }
 
 const listAgentTasks = `-- name: ListAgentTasks :many
-SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
+SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
        t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
@@ -1226,6 +1389,9 @@ type ListAgentTasksRow struct {
 	FinishedAt          pgtype.Timestamptz `json:"finished_at"`
 	CreatedAt           pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart         string             `json:"period_start"`
+	AgentDocumentID     pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid          pgtype.UUID        `json:"result_uuid"`
 	EngagementUuid      uuid.UUID          `json:"engagement_uuid"`
 	TaxpayerID          int64              `json:"taxpayer_id"`
 	EngagementStatus    string             `json:"engagement_status"`
@@ -1286,6 +1452,9 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.FinishedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PeriodStart,
+			&i.AgentDocumentID,
+			&i.ResultUuid,
 			&i.EngagementUuid,
 			&i.TaxpayerID,
 			&i.EngagementStatus,
@@ -1698,7 +1867,7 @@ const resolveAgentTask = `-- name: ResolveAgentTask :one
 UPDATE agent_tasks SET resolution = $1, resolved_by = $2
 WHERE organization_id = $3 AND engagement_id = $4 AND id = $5
   AND status = 'needs_check' AND resolution IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type ResolveAgentTaskParams struct {
@@ -1744,6 +1913,9 @@ func (q *Queries) ResolveAgentTask(ctx context.Context, arg ResolveAgentTaskPara
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }
@@ -1793,7 +1965,7 @@ UPDATE agent_tasks
 SET status = $1, progress = $2
 WHERE organization_id = $3 AND engagement_id = $4 AND id = $5
   AND agent_id = $6 AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type SetAgentTaskProgressParams struct {
@@ -1840,6 +2012,9 @@ func (q *Queries) SetAgentTaskProgress(ctx context.Context, arg SetAgentTaskProg
 		&i.FinishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
 	)
 	return i, err
 }

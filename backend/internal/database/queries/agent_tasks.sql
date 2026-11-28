@@ -32,6 +32,29 @@ ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status I
 DO NOTHING
 RETURNING *;
 
+-- name: InsertReportAgentTask :one
+-- Luca'dan mizan / bordro çekme (sözleşme 1.6): açan kişi onaylamış sayılır.
+-- Aynı mükellef + tür + dönemin açık görevi varsa satır dönmez (409).
+INSERT INTO agent_tasks (organization_id, engagement_id, kind, period, period_start,
+                         requested_by, approved_by, approved_at)
+VALUES (@organization_id, @engagement_id, @kind, @period, @period_start,
+        @requested_by, @requested_by, NOW())
+ON CONFLICT (engagement_id, kind, period, period_start)
+    WHERE kind IN ('luca_trial_balance_export', 'luca_payroll_export')
+      AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+DO NOTHING
+RETURNING *;
+
+-- name: FinishReportAgentTask :one
+-- Yardımcının getirdiği rapor içe aktarıldı (done) ya da reddedildi (failed).
+UPDATE agent_tasks
+SET status = @status, error_code = sqlc.narg(error_code), error_message = sqlc.narg(error_message),
+    agent_document_id = sqlc.narg(agent_document_id), result_uuid = sqlc.narg(result_uuid), finished_at = NOW()
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND agent_id = @agent_id AND status IN ('claimed', 'waiting_user', 'running')
+  AND kind IN ('luca_trial_balance_export', 'luca_payroll_export')
+RETURNING *;
+
 -- name: EnsureCariAgentTask :one
 -- Mükellefin onaysız cari görevi: yoksa açılır, varsa o döner.
 INSERT INTO agent_tasks (organization_id, engagement_id, kind, requested_by)

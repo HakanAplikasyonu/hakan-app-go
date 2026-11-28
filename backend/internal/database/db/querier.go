@@ -531,6 +531,8 @@ type Querier interface {
 	// Yardımcının dosya sonucu: aktarıldı ya da hata verdi.
 	FinishLucaWebTransfer(ctx context.Context, arg FinishLucaWebTransferParams) (int64, error)
 	FinishMailMessage(ctx context.Context, arg FinishMailMessageParams) (MailMessage, error)
+	// Yardımcının getirdiği rapor içe aktarıldı (done) ya da reddedildi (failed).
+	FinishReportAgentTask(ctx context.Context, arg FinishReportAgentTaskParams) (AgentTask, error)
 	// Zamanlanmış hatırlatma gitti (ya da ofis ayarı kapalı olduğu için
 	// gönderilmedi): bir daha denenmez.
 	FinishScheduledChannelReminder(ctx context.Context, arg FinishScheduledChannelReminderParams) (int64, error)
@@ -979,6 +981,9 @@ type Querier interface {
 	InsertReconciliationItems(ctx context.Context, arg InsertReconciliationItemsParams) (int64, error)
 	InsertReconciliationLetter(ctx context.Context, arg InsertReconciliationLetterParams) (ReconciliationLetter, error)
 	InsertReconciliationRun(ctx context.Context, arg InsertReconciliationRunParams) (ReconciliationRun, error)
+	// Luca'dan mizan / bordro çekme (sözleşme 1.6): açan kişi onaylamış sayılır.
+	// Aynı mükellef + tür + dönemin açık görevi varsa satır dönmez (409).
+	InsertReportAgentTask(ctx context.Context, arg InsertReportAgentTaskParams) (AgentTask, error)
 	// Mükellef raporu gönderimleri (issue #386).
 	InsertReportDelivery(ctx context.Context, arg InsertReportDeliveryParams) (ReportDelivery, error)
 	InsertRetailSaleDraft(ctx context.Context, arg InsertRetailSaleDraftParams) (RetailSale, error)

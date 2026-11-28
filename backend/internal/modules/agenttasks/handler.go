@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/documents"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/module"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
@@ -36,6 +37,9 @@ const (
 	ActionCancelled     = "agent_task.cancelled"
 	ActionResolved      = "agent_task.resolved"
 	ActionFinished      = "agent_task.finished"
+	// Luca'dan mizan / bordro çekme (reports.go).
+	ActionReportStarted  = "agent_task.luca_report_started"
+	ActionReportReceived = "agent_task.luca_report_received"
 	// The office's Luca consent (consent.go).
 	ActionConsentGiven     = "agent_task.luca_consent_given"
 	ActionConsentWithdrawn = "agent_task.luca_consent_withdrawn"
@@ -112,6 +116,11 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET /v1/tenant/luca-screen-reports", admin, h.listScreenReports, mw...)
 	r.Tenant("GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}", admin, h.getScreenReport, mw...)
 	r.Tenant("POST "+task+"/files/{agentFileUuid}/result", agent, h.fileResult, mw...)
+	// Luca'dan mizan / bordro çekme (sözleşme 1.6): opening needs the
+	// import permission of the report; the helper uploads the Excel.
+	r.Tenant("POST "+base+"/luca-trial-balance", rbac.PermTenantAccountPlanWrite, h.startTrialBalance, mw...)
+	r.Tenant("POST "+base+"/luca-payroll", rbac.PermTenantPayrollWrite, h.startPayroll, mw...)
+	r.Tenant("POST "+task+"/report-file", agent, h.reportFile, mw...)
 }
 
 func scopeOf(r *http.Request) Scope {
@@ -304,7 +313,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_STATUS", "unknown task status")
 		return
 	}
-	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport {
+	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && !IsReport(f.Kind) {
 		response.BadRequest(w, r, "INVALID_KIND", "unknown task kind")
 		return
 	}
@@ -647,4 +656,92 @@ func (h *Handler) getScreenReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, info)
+}
+
+// failReport answers a report pull's refusals in Turkish: the accountant
+// reads them on the phone.
+func (h *Handler) failReport(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrDisabled):
+		response.Conflict(w, r, "HELPER_DISABLED", "Ofiste Luca yardımcısı kapalı; ofis panelinde Luca yardımcısını açın.")
+	case errors.Is(err, ErrConsentRequired):
+		response.Conflict(w, r, "CONSENT_REQUIRED", "Ofis Luca yardımcısına izin vermedi; izni ofis bilgisayarındaki yardımcıdan verin.")
+	case errors.Is(err, ErrNoRunner):
+		response.Conflict(w, r, "NO_HELPER_COMPUTER", "Ofiste Luca yardımcısı çalışan bilgisayar yok.")
+	case errors.Is(err, ErrReportOpen):
+		response.Conflict(w, r, "REPORT_OPEN", "Bu mükellef ve dönem için açık bir Luca görevi var; bitmesini bekleyin.")
+	case errors.Is(err, ErrNotFound):
+		response.NotFound(w, r, "Mükellef bulunamadı ya da erişiminiz yok.")
+	case errors.Is(err, ErrReportsUnavailable):
+		response.Error(w, r, http.StatusServiceUnavailable, "STORAGE_UNAVAILABLE", "Dosya deposu yapılandırılmamış.")
+	default:
+		h.fail(w, r, err)
+	}
+}
+
+func (h *Handler) startReport(w http.ResponseWriter, r *http.Request, kind string) {
+	if !h.ready(w, r) {
+		return
+	}
+	var in ReportInput
+	if !decode(w, r, &in) {
+		return
+	}
+	t, err := h.svc.StartReport(r.Context(), scopeOf(r), kind, in)
+	if err != nil {
+		h.failReport(w, r, err)
+		return
+	}
+	h.record(r, ActionReportStarted, t, map[string]any{"period_start": derefString(t.PeriodStart)})
+	response.JSON(w, r, http.StatusCreated, t)
+}
+
+// startTrialBalance: POST /v1/tenant/agent-tasks/luca-trial-balance.
+func (h *Handler) startTrialBalance(w http.ResponseWriter, r *http.Request) {
+	h.startReport(w, r, KindTrialBalanceExport)
+}
+
+// startPayroll: POST /v1/tenant/agent-tasks/luca-payroll.
+func (h *Handler) startPayroll(w http.ResponseWriter, r *http.Request) {
+	h.startReport(w, r, KindPayrollExport)
+}
+
+// reportFile: POST /v1/tenant/agent-tasks/{agentTaskUuid}/report-file
+// (multipart "agent_uuid", "file"): the Excel the helper exported from Luca.
+func (h *Handler) reportFile(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, documents.MaxFileBytes+(1<<20))
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		response.Error(w, r, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "file is too large or the form is invalid")
+		return
+	}
+	agent, err := uuid.Parse(strings.TrimSpace(r.FormValue("agent_uuid")))
+	if err != nil {
+		response.BadRequest(w, r, "AGENT_REQUIRED", "agent_uuid is required")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		response.Error(w, r, http.StatusBadRequest, "FILE_REQUIRED", "multipart field \"file\" is required")
+		return
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, documents.MaxFileBytes+1))
+	if err != nil {
+		response.Error(w, r, http.StatusBadRequest, "FILE_UNREADABLE", "could not read the file")
+		return
+	}
+	t, err := h.svc.UploadReport(r.Context(), scopeOf(r), id, ReportUpload{AgentUUID: agent, FileName: header.Filename, Data: data})
+	if err != nil {
+		h.failReport(w, r, err)
+		return
+	}
+	h.record(r, ActionReportReceived, t, map[string]any{"error_code": t.ErrorCode, "size_bytes": len(data)})
+	response.JSON(w, r, http.StatusOK, t)
 }

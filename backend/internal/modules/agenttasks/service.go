@@ -11,6 +11,10 @@
 //   - luca_bulk_export: "Luca'ya aktar" for one taxpayer and period: bank,
 //     Z reports, invoices, expenses and journal exports, built when the agent
 //     claims the task (after the taxpayer's cari task of the same run).
+//   - luca_trial_balance_export / luca_payroll_export: pull the taxpayer's
+//     trial balance (mizan) or payroll (bordro) report from Luca as Excel;
+//     the helper only lists and exports the report, uploads the file, and
+//     the server reads it with the existing import (reports.go).
 package agenttasks
 
 import (
@@ -18,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"regexp"
 	"sort"
@@ -38,6 +43,9 @@ import (
 const (
 	KindCariSync   = "luca_cari_sync"
 	KindBulkExport = "luca_bulk_export"
+	// Report pulls (sözleşme 1.6).
+	KindTrialBalanceExport = "luca_trial_balance_export"
+	KindPayrollExport      = "luca_payroll_export"
 )
 
 // Task statuses.
@@ -220,13 +228,16 @@ type CounterpartyView struct {
 
 // Task is the API view of a task.
 type Task struct {
-	UUID            uuid.UUID          `json:"uuid"`
-	RunUUID         *uuid.UUID         `json:"run_uuid"`
-	Sequence        int32              `json:"sequence"`
-	Kind            string             `json:"kind"`
-	EngagementUUID  uuid.UUID          `json:"engagement_uuid"`
-	Taxpayer        TaskTaxpayer       `json:"taxpayer"`
-	Period          *string            `json:"period"`
+	UUID           uuid.UUID    `json:"uuid"`
+	RunUUID        *uuid.UUID   `json:"run_uuid"`
+	Sequence       int32        `json:"sequence"`
+	Kind           string       `json:"kind"`
+	EngagementUUID uuid.UUID    `json:"engagement_uuid"`
+	Taxpayer       TaskTaxpayer `json:"taxpayer"`
+	Period         *string      `json:"period"`
+	// PeriodStart is the first month of a trial balance pulled from Luca
+	// (period is the last); null for the other kinds.
+	PeriodStart     *string            `json:"period_start"`
 	Kinds           []string           `json:"kinds"`
 	Status          string             `json:"status"`
 	Approved        bool               `json:"approved"`
@@ -241,10 +252,13 @@ type Task struct {
 	ErrorCode       string             `json:"error_code,omitempty"`
 	ErrorMessage    string             `json:"error_message,omitempty"`
 	Resolution      *string            `json:"resolution"`
-	ClaimedAt       *time.Time         `json:"claimed_at,omitempty"`
-	FinishedAt      *time.Time         `json:"finished_at,omitempty"`
-	CreatedAt       time.Time          `json:"created_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
+	// ResultUUID is what a report task imported: the trial balance import
+	// (account plan import uuid) or the payroll run.
+	ResultUUID *uuid.UUID `json:"result_uuid"`
+	ClaimedAt  *time.Time `json:"claimed_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // TaskPage is a page of tasks.
@@ -277,6 +291,11 @@ type Service struct {
 	pool    database.Pool
 	q       *db.Queries
 	builder *Builder
+	// Report pulls (reports.go): the import, the asker's notification.
+	reports     ReportImporter
+	notifier    Notifier
+	frontendURL string
+	log         *slog.Logger
 }
 
 // New builds the service. builder makes the files of a bulk export; nil
@@ -519,6 +538,7 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			EngagementStatus: r.EngagementStatus, EngagementStartedAt: r.EngagementStartedAt, TaxpayerUuid: r.TaxpayerUuid,
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, AgentUuid: r.AgentUuid, AgentName: r.AgentName,
 			RequestedByName: r.RequestedByName, ApprovedByName: r.ApprovedByName,
+			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
 		}, files[r.ID], cps[r.ID]))
 	}
 	if f.RunUUID != nil {
@@ -1071,6 +1091,10 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 	if !r.AgentID.Valid || r.AgentID.Int64 != agentID || Terminal(r.Status) {
 		return Task{}, ErrState
 	}
+	if IsReport(r.Kind) && in.Outcome == StatusDone {
+		// A report task is done only by its file (POST …/report-file).
+		return Task{}, fmt.Errorf("%w: a report task ends with its file; send outcome failed or needs_check otherwise", ErrInvalid)
+	}
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		// Only the counterparties the task asked for are written; any other
@@ -1121,7 +1145,31 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 	if err != nil {
 		return Task{}, err
 	}
+	if IsReport(r.Kind) {
+		s.notifyReport(ctx, r, false, reportFailText(code, in.ErrorMessage))
+	}
 	return s.Get(ctx, sc, id)
+}
+
+// reportFailText is the asker's reason for a report the helper could not
+// bring: the helper's message, else a sentence for its error code.
+func reportFailText(code, message string) string {
+	if m := strings.TrimSpace(message); m != "" {
+		return clip(m, 300)
+	}
+	switch code {
+	case "FIRM_NOT_FOUND", "FIRM_MISMATCH":
+		return "Mükellefin firması Luca'da bulunamadı."
+	case "LOGIN_TIMEOUT":
+		return "Ofis bilgisayarında Luca'ya giriş yapılmadı."
+	case "SCREEN_CHANGED":
+		return "Luca'nın rapor ekranı tanınmadı; \"Luca ekranlarını tanıt\" ile ekranları yeniden tanıtın."
+	case "DOWNLOAD_TIMEOUT":
+		return "Luca'dan Excel dosyası inmedi."
+	case "USER_CANCELLED":
+		return "Ofis bilgisayarında işlem durduruldu."
+	}
+	return "Ofis bilgisayarındaki Luca yardımcısı raporu getiremedi."
 }
 
 // cariStatus: every counterparty found or created → done; some failed →
@@ -1230,6 +1278,14 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 	if r.Resolution.Valid {
 		res := r.Resolution.String
 		t.Resolution = &res
+	}
+	if r.PeriodStart != "" {
+		ps := r.PeriodStart
+		t.PeriodStart = &ps
+	}
+	if r.ResultUuid.Valid {
+		u := uuid.UUID(r.ResultUuid.Bytes)
+		t.ResultUUID = &u
 	}
 	if r.AgentUuid.Valid {
 		t.Agent = &TaskAgent{UUID: uuid.UUID(r.AgentUuid.Bytes), Name: r.AgentName.String}
