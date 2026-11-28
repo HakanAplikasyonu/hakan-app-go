@@ -696,6 +696,7 @@ type Querier interface {
 	GetLucaConsentNames(ctx context.Context, organizationID int64) (GetLucaConsentNamesRow, error)
 	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar".
 	GetLucaRunner(ctx context.Context, organizationID int64) (GetLucaRunnerRow, error)
+	GetLucaScreenReport(ctx context.Context, arg GetLucaScreenReportParams) (GetLucaScreenReportRow, error)
 	GetMissingDocumentCandidate(ctx context.Context, arg GetMissingDocumentCandidateParams) (GetMissingDocumentCandidateRow, error)
 	GetNotificationByID(ctx context.Context, id int64) (Notification, error)
 	GetNotificationByUUID(ctx context.Context, argUuid uuid.UUID) (Notification, error)
@@ -940,6 +941,9 @@ type Querier interface {
 	// Luca'ya aktar (Excel) listelerinden giden belge (Oğuz'un geri bildirimi):
 	// gelen / giden fatura, banka hareketi, Z raporu.
 	InsertLucaListExportDocument(ctx context.Context, arg InsertLucaListExportDocumentParams) error
+	// Luca ekran tanıtma raporları (luca-ajan-sozlesme.md 1.5): ofis kapsamlı,
+	// yalnızca ofis yöneticisine açık, süresi sınırlı.
+	InsertLucaScreenReport(ctx context.Context, arg InsertLucaScreenReportParams) (InsertLucaScreenReportRow, error)
 	// Yevmiye çıktısı yardımcıyla Luca'ya; satır dönmezse çıktının açık ya da
 	// aktarılmış görevi var. Görev ajanındadır (claimed).
 	InsertLucaWebTransfer(ctx context.Context, arg InsertLucaWebTransferParams) (AccountingTransfer, error)
@@ -1418,6 +1422,7 @@ type Querier interface {
 	ListLucaListItemSuggestions(ctx context.Context, arg ListLucaListItemSuggestionsParams) ([]ListLucaListItemSuggestionsRow, error)
 	// Dönemin onaylı ve bekleyen Z raporları (reddedilen alınmaz).
 	ListLucaListRetailSales(ctx context.Context, arg ListLucaListRetailSalesParams) ([]ListLucaListRetailSalesRow, error)
+	ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error)
 	ListMessageContacts(ctx context.Context, arg ListMessageContactsParams) ([]ListMessageContactsRow, error)
 	// Dönemin faturalarında cari hafızasında olmayan karşı taraflar: gelen
 	// fatura satıcıdır (320), giden fatura alıcıdır (120).
@@ -1872,6 +1877,8 @@ type Querier interface {
 	// Webhook (issue #385): zamanlanmış bağlantının sıradaki senkronunu şimdiye
 	// çeker ve son bildirim zamanını yazar.
 	PullSourceConnectionNow(ctx context.Context, arg PullSourceConnectionNowParams) (int64, error)
+	// Süresi geçen raporlar ve ofis başına en yeni @keep_count dışındakiler.
+	PurgeLucaScreenReports(ctx context.Context, arg PurgeLucaScreenReportsParams) (int64, error)
 	QueueImportJob(ctx context.Context, argUuid uuid.UUID) (ImportJob, error)
 	QueueReconciliationLetter(ctx context.Context, arg QueueReconciliationLetterParams) (ReconciliationLetter, error)
 	// Her banka hesabının (cash box) dönem sonuna kadarki son hareketinin

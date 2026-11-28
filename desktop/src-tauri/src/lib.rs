@@ -70,6 +70,13 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.consent",
     "helper.withdraw_consent",
     "helper.set_always_on",
+    // "Luca ekranlarını tanıt" (keşif): yalnızca okur. `helper.discovery_export`
+    // listede yok: dosyaya yalnızca kabuk yazar (`luca_screens_save`).
+    "helper.discovery_start",
+    "helper.discovery_capture",
+    "helper.discovery_summary",
+    "helper.discovery_send",
+    "helper.discovery_stop",
 ];
 
 /// Oturum yenileme belirtecinin anahtar zincirindeki adı.
@@ -532,6 +539,49 @@ async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|p| p.to_string_lossy().into_owned()))
 }
 
+/// "Luca ekranlarını tanıt" raporunu kullanıcının seçtiği dosyaya yazar.
+/// Kayıt yeri işletim sisteminin kaydetme penceresinden seçilir; ön yüze
+/// dosya sistemi izni verilmez. İptal edilirse `None`.
+#[tauri::command]
+async fn luca_screens_save(
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let bridge = current_bridge(&state).map_err(|e| e.message)?;
+    let res = bridge
+        .call("helper.discovery_export", Value::Object(Default::default()), CALL_TIMEOUT)
+        .await
+        .map_err(|e| e.message)?;
+    let json = res
+        .get("json")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Ekran raporu hazırlanamadı.".to_string())?
+        .to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Luca ekran raporunu kaydet")
+        .set_file_name("luca-ekranlar.json")
+        .add_filter("JSON", &["json"]);
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        dialog = dialog.set_parent(&w);
+    }
+    dialog.save_file(move |p| {
+        let _ = tx.send(p);
+    });
+    let picked = rx.await.map_err(|_| "Kaydetme penceresi kapandı.".to_string())?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    std::fs::write(&path, json.as_bytes()).map_err(|e| {
+        log::error!("ekran raporu yazılamadı: {e}");
+        "Ekran raporu dosyaya yazılamadı.".to_string()
+    })?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[derive(serde::Serialize)]
 struct ShellSettings {
     autostart: bool,
@@ -908,6 +958,7 @@ pub fn run() {
             set_autostart_enabled,
             set_watch_paused,
             pick_folder,
+            luca_screens_save,
             update_status,
             update_check,
             update_set_channel,

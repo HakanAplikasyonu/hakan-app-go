@@ -59,6 +59,11 @@ const ERROR_TEXT = {
   NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Luca yardımcısı için birini kurun.",
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
   HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
+  NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
+  NOT_ADMIN: "Ekran raporunu yalnızca ofis yöneticisi gönderebilir. Raporu dosyaya kaydedip yöneticinize iletebilirsiniz.",
+  NO_OFFICE: "Önce HAKAN'da oturum açıp ofis seçin.",
+  DISCOVERY_OFF: "Luca ekranlarını tanıtma açık değil.",
+  DISCOVERY_EMPTY: "Henüz kaydedilmiş ekran yok. Önce en az bir ekranı kaydedin.",
 };
 
 const GENERIC_ERROR = "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.";
@@ -1505,6 +1510,7 @@ function renderHelper() {
     ? [c.taxpayer, HELPER_KIND[c.kind], c.waiting ? HELPER_WAIT[c.waiting] || c.message : c.message].filter(Boolean).join(" · ")
     : "";
   show($("helper-current"), cur);
+  renderDiscovery();
   $("helper-recent").replaceChildren(
     ...(h.recent || []).map((t) => {
       const [st, text] = HELPER_OUTCOME[t.outcome] || ["", "Bitti"];
@@ -1564,6 +1570,124 @@ $("luca-consent-withdraw").addEventListener("click", async () => {
     show($("luca-login-msg"), errText(e));
   }
 });
+// --- Luca ekranlarını tanıt (keşif, sözleşme 1.5) -----------------------------
+// Yardımcı yalnızca okur: Luca'da tıklama, yazma ve yükleme yok. Kullanıcı
+// ekranı kendisi açar, "Bu ekranı kaydet"e basar; göndermeden önce JSON'un
+// özetini ve tamamını görüp onaylar.
+
+function renderDiscovery() {
+  const d = helperStatus?.discovery;
+  const on = !!d?.active;
+  $("disc-toggle").hidden = on;
+  $("disc-body").hidden = !on;
+  if (!on) {
+    $("disc-confirm").hidden = true;
+    return;
+  }
+  if (d.message) show($("disc-msg"), d.message, "info");
+  const steps = d.steps || [];
+  const done = steps.filter((s) => s.captured).length;
+  $("disc-review").disabled = done === 0;
+  $("disc-file").disabled = done === 0;
+  $("disc-steps").replaceChildren(
+    ...steps.map((s, i) =>
+      el(
+        "div",
+        { class: "row t-sm", role: "listitem" },
+        el("span", { class: "pill", dataset: s.captured ? { state: "ok" } : {} }, s.captured ? "Kaydedildi" : `${i + 1}`),
+        el(
+          "span",
+          { class: "grow col" },
+          el("span", {}, s.title),
+          el(
+            "span",
+            { class: "t-xs t-3" },
+            s.captured ? [s.url_path, `${s.elements || 0} öğe`, `${s.frames || 0} çerçeve`, s.truncated ? "kısaltıldı" : ""].filter(Boolean).join(" · ") : s.hint,
+          ),
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: s.captured ? "btn btn-sm btn-ghost" : "btn btn-sm",
+            onclick: () => discoveryCapture(s.key),
+          },
+          s.captured ? "Yeniden kaydet" : "Bu ekranı kaydet",
+        ),
+      ),
+    ),
+  );
+}
+
+async function discoveryCapture(step) {
+  show($("disc-msg"), "");
+  $("disc-confirm").hidden = true;
+  try {
+    helperUpdate(await call("helper.discovery_capture", { step }));
+    show($("disc-msg"), "Ekran kaydedildi. Sıradaki ekranı Luca'da açın.", "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+}
+
+$("disc-toggle").addEventListener("click", async () => {
+  show($("disc-msg"), "");
+  try {
+    helperUpdate(await call("helper.discovery_start"));
+  } catch (e) {
+    show($("helper-msg"), errText(e));
+  }
+});
+$("disc-stop").addEventListener("click", async () => {
+  if (helperStatus?.discovery?.steps?.some((s) => s.captured) && !helperStatus.discovery.sent_uuid) {
+    if (!(await confirmBox("Kaydedilen ekranlar gönderilmedi ve dosyaya da kaydedilmediyse kaybolur. Bitirilsin mi?", "Bitir"))) return;
+  }
+  try {
+    helperUpdate(await call("helper.discovery_stop"));
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+$("disc-review").addEventListener("click", async () => {
+  show($("disc-msg"), "");
+  try {
+    const sum = await call("helper.discovery_summary");
+    const kb = Math.max(1, Math.round((sum.bytes || 0) / 1024));
+    const names = (sum.steps || []).filter((s) => s.captured).map((s) => s.title);
+    $("disc-sum").textContent = `${sum.screens} ekran, yaklaşık ${kb} KB: ${names.join(", ")}. Yalnızca ekranların yapısı gider; alan değerleri, tablo içerikleri ve sayılar yoktur.`;
+    $("disc-preview").textContent = sum.preview + (sum.preview_cut ? "\n… (önizleme kısaltıldı; gönderilen bilginin tamamı bu biçimdedir)" : "");
+    $("disc-confirm").hidden = false;
+    $("disc-send").focus();
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+$("disc-cancel").addEventListener("click", () => {
+  $("disc-confirm").hidden = true;
+});
+$("disc-send").addEventListener("click", async () => {
+  $("disc-send").disabled = true;
+  try {
+    const res = await call("helper.discovery_send");
+    $("disc-confirm").hidden = true;
+    helperUpdate(res.status);
+    show($("disc-msg"), "Ekran raporu HAKAN'a gönderildi. Teşekkürler.", "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  } finally {
+    $("disc-send").disabled = false;
+  }
+});
+$("disc-file").addEventListener("click", async () => {
+  show($("disc-msg"), "");
+  try {
+    const path = await invoke("luca_screens_save");
+    if (path) show($("disc-msg"), `Ekran raporu kaydedildi: ${folderName(path)}`, "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+
 $("set-helper-always").addEventListener("change", async (e) => {
   const on = e.target.checked;
   show($("luca-login-msg"), "");

@@ -103,6 +103,53 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Status(), nil
 	})
+	// "Luca ekranlarını tanıt" (keşif, sözleşme 1.5): yalnızca okur; Luca'da
+	// tıklama, yazma ve yükleme yok.
+	s.Handle("helper.discovery_start", func(context.Context, json.RawMessage) (any, error) {
+		if err := r.StartDiscovery(); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
+	s.Handle("helper.discovery_capture", func(ctx context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			Step string `json:"step"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if _, err := r.CaptureDiscovery(ctx, p.Step); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
+	s.Handle("helper.discovery_summary", func(context.Context, json.RawMessage) (any, error) {
+		sum, err := r.SummarizeDiscovery()
+		if err != nil {
+			return nil, helperErr(err)
+		}
+		return sum, nil
+	})
+	s.Handle("helper.discovery_send", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		id, err := r.SendDiscovery(ctx)
+		if err != nil {
+			return nil, helperErr(err)
+		}
+		return map[string]any{"uuid": id, "status": r.Status()}, nil
+	})
+	s.Handle("helper.discovery_stop", func(context.Context, json.RawMessage) (any, error) {
+		r.StopDiscovery()
+		return r.Status(), nil
+	})
+	// Dosyaya kaydet: yalnızca kabuk çağırır (ALLOWED_METHODS'ta yok); kabuk
+	// kullanıcının seçtiği yere yazar.
+	s.Handle("helper.discovery_export", func(context.Context, json.RawMessage) (any, error) {
+		raw, err := r.ExportDiscovery()
+		if err != nil {
+			return nil, helperErr(err)
+		}
+		return map[string]any{"json": string(raw)}, nil
+	})
 	s.Handle("helper.logout_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := r.Helper.LogoutLuca(ctx); err != nil {
 			return nil, helperErr(err)
@@ -124,6 +171,11 @@ func helperErr(err error) error {
 		{helper.ErrCompanyNotFound, helper.CodeFirmNotFound},
 		{helper.ErrScreenChanged, helper.CodeScreen},
 		{helper.ErrOutsideHost, helper.CodeDomain},
+		{helper.ErrNotLuca, "NOT_LUCA"},
+		{helper.ErrNotAdmin, "NOT_ADMIN"},
+		{helper.ErrNoAgent, "NO_OFFICE"},
+		{helper.ErrDiscoveryOff, "DISCOVERY_OFF"},
+		{helper.ErrDiscoveryEmpty, "DISCOVERY_EMPTY"},
 	}
 	for _, c := range codes {
 		if errors.Is(err, c.err) {

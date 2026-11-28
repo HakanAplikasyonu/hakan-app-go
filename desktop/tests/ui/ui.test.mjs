@@ -629,3 +629,35 @@ test("arayüz v1 temeli (#324): tema, yazı tipi ve ortak bileşenler", async ()
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla gönderme ve dosyaya kaydetme", async () => {
+  const { page, errors } = await open();
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ofis paneli" }).click();
+  const card = page.locator("#helper-card");
+  await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).click();
+  const steps = page.getByRole("list", { name: "Tanıtılacak Luca ekranları" });
+  await steps.getByText("Mizan raporu").waitFor();
+  assert.equal(await card.locator("input").count(), 0, "keşifte şifre ya da kod alanı yok");
+  assert.ok(await card.getByRole("button", { name: "Gönder…" }).isDisabled(), "ekran kaydedilmeden gönderilemez");
+
+  await steps.getByRole("listitem").filter({ hasText: "Excel Veri Aktarımı" }).getByRole("button", { name: "Bu ekranı kaydet" }).click();
+  await steps.getByText("Kaydedildi", { exact: true }).waitFor();
+  await steps.getByText("42 öğe", { exact: false }).waitFor();
+
+  // Gönder: önce özet görünür, sunucuya onaydan sonra gider.
+  await card.getByRole("button", { name: "Gönder…" }).click();
+  await card.getByText("1 ekran, yaklaşık 4 KB", { exact: false }).waitFor();
+  assert.ok(!(await page.evaluate(() => window.__mock.calls.some((c) => c.args?.method === "helper.discovery_send"))), "onaysız gönderilmez");
+  await card.getByRole("button", { name: "Onaylıyorum, HAKAN'a gönder" }).click();
+  await card.getByText("Ekran raporu HAKAN'a gönderildi", { exact: false }).waitFor();
+  await assertClean(page, "Luca ekranlarını tanıt");
+
+  await card.getByRole("button", { name: "Dosyaya kaydet" }).click();
+  await card.getByText("Ekran raporu kaydedildi: luca-ekranlar.json").waitFor();
+
+  await card.getByRole("button", { name: "Bitir" }).click();
+  await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
