@@ -7,6 +7,7 @@ pub mod bridge;
 pub mod logmask;
 mod office;
 mod secrets;
+mod sgk;
 pub mod supervisor;
 mod tray;
 pub mod updater;
@@ -77,6 +78,10 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.discovery_summary",
     "helper.discovery_send",
     "helper.discovery_stop",
+    // SGK e-Borcu Yoktur (sözleşme 1.7): yalnızca durum. `helper.sgk_set_logins`,
+    // `helper.sgk_register` ve `helper.sgk_unregister` listede yok: SGK
+    // girişlerini yalnızca kabuk, şifre kasasından okuyup verir.
+    "helper.sgk_status",
 ];
 
 /// Oturum yenileme belirtecinin anahtar zincirindeki adı.
@@ -202,6 +207,7 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                                     Some(ev.data.clone());
                                 resume_session(bridge.clone());
                                 restore_luca_login(bridge.clone());
+                                sgk::restore(bridge.clone());
                             }
                             if !handle_private_event(&ev) {
                                 let _ = app.emit("sidecar://event", ev);
@@ -324,6 +330,11 @@ fn handle_private_event(ev: &bridge::Event) -> bool {
                 }
             }
             true
+        }
+        // SGK şifreyi reddetti: tek deneme işareti şifre kasasındaki dizine.
+        "helper.sgk_rejected" => {
+            sgk::on_rejected(&ev.data);
+            false
         }
         "auth.signed_out" => {
             let _ = secrets::remove(REFRESH_KEY);
@@ -976,6 +987,9 @@ pub fn run() {
             luca_login_status,
             luca_login_save,
             luca_login_delete,
+            sgk::sgk_logins_list,
+            sgk::sgk_login_save,
+            sgk::sgk_login_delete,
             office::office_status,
             office::office_open,
             office::office_reload,
