@@ -63,6 +63,7 @@ CONTRACT_LIVE=1 CONTRACT_NILVERA_API_KEY=... CONTRACT_NILVERA_VKN=... go test -r
 | Turkcell | `TURKCELL_API_KEY` |
 | Sovos | `SOVOS_USERNAME`, `_PASSWORD`, `_VKN`, `_POSTBOX_ALIAS`, `_SENDER_ALIAS` |
 | İşNet | `ISNET_VKN` (sabit çıkış IP'si gerekir) |
+| QNB eFinans (doğrulanmadı) | `QNB_USERNAME`, `_PASSWORD`, `_VKN` (QNB eFinans'tan istenen test kullanıcısı) |
 | Trendyol | `TRENDYOL_USERNAME`, `_PASSWORD`, `_USER_ID`, `_COMPANY_ID` |
 | Paraşüt | `PARASUT_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_COMPANY_ID` |
 | KolayBi | `KOLAYBI_API_KEY`, `KOLAYBI_CHANNEL` |
