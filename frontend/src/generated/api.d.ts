@@ -11406,7 +11406,8 @@ export interface paths {
         /**
          * Banks that can be connected through their web service
          * @description Requires `tenant.bank.read`. `items`: banks with a written adapter
-         *     (#49: Vakıfbank) and the credential fields their form needs.
+         *     (#49: Vakıfbank; unverified: Denizbank, Garanti BBVA, Kuveyt Türk)
+         *     and the credential fields their form needs.
          *     `catalog`: every supported bank, one list for the office panel:
          *     `statement_upload` when a built-in statement layout reads its files,
          *     `live` when its web service can be connected. A bank without `live`
@@ -17424,6 +17425,8 @@ export interface components {
             bank_id: string;
             name: string;
             credential_fields: components["schemas"]["BankCredentialField"][];
+            /** @description False when the adapter was written from public documentation only and has not been checked against the bank's test system (Denizbank, Garanti BBVA, Kuveyt Türk). */
+            verified: boolean;
             limits: {
                 max_range_days: number;
                 max_history_days: number;
@@ -17438,6 +17441,8 @@ export interface components {
             statement_upload: boolean;
             /** @description The bank's web service can be connected (an adapter exists). */
             live: boolean;
+            /** @description With live: false when the adapter has not been checked against the bank's test system (shown as "Web servisi (doğrulanmadı)"). Always true without live. */
+            verified: boolean;
         };
         EnvelopeBankServiceList: {
             /** @enum {boolean} */
@@ -17462,7 +17467,7 @@ export interface components {
             ibans: string[];
             has_credentials: boolean;
             error?: {
-                /** @description ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch */
+                /** @description ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch, unreadable_answer, endpoint_missing, consent_expired, ibans_missing */
                 reason: string;
                 /** @description The bank's own code (e.g. VBH0009) */
                 code?: string;
@@ -17471,6 +17476,8 @@ export interface components {
                 at: string;
             };
             credential_fields: components["schemas"]["BankCredentialField"][];
+            /** @description False when the bank's adapter has not been checked against its test system ("Banka test ortamında doğrulanmadı"). */
+            adapter_verified: boolean;
             /** Format: date-time */
             submitted_at?: string;
             /** Format: date-time */

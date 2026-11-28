@@ -15170,7 +15170,8 @@ paths:
       summary: Banks that can be connected through their web service
       description: |
         Requires `tenant.bank.read`. `items`: banks with a written adapter
-        (#49: Vakıfbank) and the credential fields their form needs.
+        (#49: Vakıfbank; unverified: Denizbank, Garanti BBVA, Kuveyt Türk)
+        and the credential fields their form needs.
         `catalog`: every supported bank, one list for the office panel:
         `statement_upload` when a built-in statement layout reads its files,
         `live` when its web service can be connected. A bank without `live`
@@ -22748,11 +22749,14 @@ components:
         help: { type: string }
     BankService:
       type: object
-      required: [bank_id, name, credential_fields, limits]
+      required: [bank_id, name, credential_fields, verified, limits]
       properties:
         bank_id: { type: string }
         name: { type: string }
         credential_fields: { type: array, items: { $ref: "#/components/schemas/BankCredentialField" } }
+        verified:
+          type: boolean
+          description: False when the adapter was written from public documentation only and has not been checked against the bank's test system (Denizbank, Garanti BBVA, Kuveyt Türk).
         limits:
           type: object
           required: [max_range_days, max_history_days]
@@ -22761,12 +22765,13 @@ components:
             max_history_days: { type: integer }
     BankCatalogEntry:
       type: object
-      required: [bank_id, name, statement_upload, live]
+      required: [bank_id, name, statement_upload, live, verified]
       properties:
         bank_id: { type: string, example: garanti }
         name: { type: string, example: Garanti BBVA }
         statement_upload: { type: boolean, description: A built-in layout reads this bank's statement files. }
         live: { type: boolean, description: The bank's web service can be connected (an adapter exists). }
+        verified: { type: boolean, description: "With live: false when the adapter has not been checked against the bank's test system (shown as \"Web servisi (doğrulanmadı)\"). Always true without live." }
     EnvelopeBankServiceList:
       type: object
       required: [success, data, meta]
@@ -22781,7 +22786,7 @@ components:
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     BankConnection:
       type: object
-      required: [uuid, bank_id, bank_name, environment, setup_state, status, ibans, has_credentials, credential_fields, created_at]
+      required: [uuid, bank_id, bank_name, environment, setup_state, status, ibans, has_credentials, credential_fields, adapter_verified, created_at]
       properties:
         uuid: { type: string, format: uuid }
         bank_id: { type: string }
@@ -22797,11 +22802,12 @@ components:
           type: object
           required: [reason, message, at]
           properties:
-            reason: { type: string, description: "ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch" }
+            reason: { type: string, description: "ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch, unreadable_answer, endpoint_missing, consent_expired, ibans_missing" }
             code: { type: string, description: "The bank's own code (e.g. VBH0009)" }
             message: { type: string }
             at: { type: string, format: date-time }
         credential_fields: { type: array, items: { $ref: "#/components/schemas/BankCredentialField" } }
+        adapter_verified: { type: boolean, description: "False when the bank's adapter has not been checked against its test system (\"Banka test ortamında doğrulanmadı\")." }
         submitted_at: { type: string, format: date-time }
         verified_at: { type: string, format: date-time }
         last_sync_at: { type: string, format: date-time }
