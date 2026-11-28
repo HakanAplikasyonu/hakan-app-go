@@ -15,6 +15,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/mask"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/provider"
 	aiusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/usecase"
 )
@@ -65,6 +66,9 @@ const (
 	FieldCashAmount   = "cash_amount"
 	FieldCardAmount   = "card_amount"
 	FieldReceiptCount = "receipt_count"
+	// İptal ve iade toplamları (Oğuz: Z raporunda iptal ve iadeler).
+	FieldCancelAmount = "cancel_amount"
+	FieldRefundAmount = "refund_amount"
 )
 
 // ZRates are the VAT rates read from a Z report (8 / 18: before 07.2023).
@@ -101,7 +105,7 @@ func VatField(f string) (rate, part string, ok bool) {
 }
 
 // ZFields lists the breakdown fields.
-var ZFields = append([]string{FieldCashAmount, FieldCardAmount, FieldReceiptCount}, VatFields...)
+var ZFields = append([]string{FieldCashAmount, FieldCardAmount, FieldReceiptCount, FieldCancelAmount, FieldRefundAmount}, VatFields...)
 
 // ZVat is one VAT rate line of a Z report or receipt.
 type ZVat struct {
@@ -186,7 +190,7 @@ func ReviewFields(kind string, fields map[string]Value, current map[string]strin
 		if cur, tracked := current[f]; tracked && v.Valid && cur != "" && !sameValue(cur, v.Value) {
 			continue // corrected since
 		}
-		if !v.Valid || v.Confidence < ReviewBelow {
+		if v.NeedsReview() {
 			add(f)
 		}
 	}
@@ -238,6 +242,15 @@ type Value struct {
 	// Reviewed: the office corrected the field in the review queue (set on
 	// the stored copy, receipts.sql UpdateExpenseField).
 	Reviewed bool `json:"reviewed,omitempty"`
+	// Inconsistent: the field failed a read check (validate.go), e.g. the
+	// rates do not add up to it; it is reviewed like a low-confidence field.
+	Inconsistent bool `json:"inconsistent,omitempty"`
+}
+
+// NeedsReview reports whether a read field must be checked by a person:
+// not normalized, read under ReviewBelow, or failing a read check.
+func (v Value) NeedsReview() bool {
+	return !v.Valid || v.Confidence < ReviewBelow || v.Inconsistent
 }
 
 // Result is a read receipt.
@@ -246,6 +259,9 @@ type Result struct {
 	KindConfidence float64          `json:"kind_confidence"`
 	Fields         map[string]Value `json:"fields"`
 	Model          string           `json:"model"`
+	// OCRText is the line-by-line transcript of the photo (the first stage
+	// of the read); kept sealed with the draft's raw payload.
+	OCRText string `json:"-"`
 }
 
 // Get returns a field ("" when absent or invalid).
@@ -312,7 +328,7 @@ func New(ai Completer) *Extractor { return &Extractor{ai: ai} }
 const systemPrompt = `Türkiye'deki bir fiş, yakıt fişi veya Z raporu fotoğrafını okursun. Yalnızca görselde açıkça yazanı aktar; tahmin etme, hesap yapma. Okuyamadığın alanı boş ("") bırak ve confidence 0 ver. Yalnızca şu JSON nesnesini döndür:
 {"kind":"expense_receipt|fuel_receipt|z_report|other","kind_confidence":0.0,"fields":{"date":{"value":"GG.AA.YYYY","confidence":0.0},"vendor_tax_number":{...},"vendor_name":{...},"receipt_number":{...},"total_amount":{...},"tax_amount":{...},"tax_rate":{...},"vehicle_plate":{...},"z_report_number":{...},"okc_serial_number":{...},"payment_method":{...}}}
 total_amount KDV dahil toplamdır (TOPLAM). tax_amount toplam KDV'dir (TOPKDV). tax_rate tek oranlıysa yüzde olarak (20). payment_method: cash, credit_card veya boş. Z raporunda total_amount günlük toplam satış, tax_amount toplam KDV'dir.
-Z raporunda ayrıca fields içine şunları ekle (yoksa boş): "cash_amount" (NAKİT), "card_amount" (KREDİ KARTI / BANKA KARTI toplamı), "receipt_count" (FİŞ SAYISI), her KDV oranı için "vat_<oran>_total" (o oranın KDV dahil toplamı) ve "vat_<oran>_tax" (o oranın KDV'si); oran 0, 1, 8, 10, 18 veya 20 (ör. "vat_20_total", "vat_20_tax").
+Z raporunda ayrıca fields içine şunları ekle (yoksa boş): "cash_amount" (NAKİT), "card_amount" (KREDİ KARTI / BANKA KARTI toplamı), "receipt_count" (FİŞ SAYISI), "cancel_amount" (İPTAL / FİŞ İPTAL toplamı), "refund_amount" (İADE toplamı), her KDV oranı için "vat_<oran>_total" (o oranın KDV dahil toplamı) ve "vat_<oran>_tax" (o oranın KDV'si); oran 0, 1, 8, 10, 18 veya 20 (ör. "vat_20_total", "vat_20_tax").
 Masraf ve yakıt fişinde fişte alıcı (müşteri) bilgisi yazıyorsa (ör. "ALICI", "SAYIN", "MÜŞTERİ VKN/TCKN") "buyer_tax_number" (alıcının VKN ya da TCKN'si) ve "buyer_name" (alıcının adı / unvanı) ekle; satıcıyı alıcı yazma, yoksa hiç ekleme. Yakıt fişinde plaka yazıyorsa vehicle_plate'e aktar.
 Masraf ve yakıt fişinde de fişte KDV oranı satırları varsa (ör. %1, %10, %20 ayrı ayrı) her oran için aynı "vat_<oran>_total" ve "vat_<oran>_tax" alanlarını ekle; fişte yazmayan oranı hiç ekleme. Tutarları birbirinden hesaplayarak doldurma.`
 
@@ -325,8 +341,24 @@ type answer struct {
 	} `json:"fields"`
 }
 
-// Read sends the image and parses the answer; an invalid answer is
-// retried once.
+// Purposes of the two read stages (AI cost report).
+const (
+	PurposeText   = "receipt_ocr_text"
+	PurposeFields = "receipt_ocr"
+)
+
+// MaxOCRText bounds the kept transcript (characters).
+const MaxOCRText = 20_000
+
+const transcribePrompt = `Türkiye'deki bir fiş, yakıt fişi veya Z raporu fotoğrafındaki bütün yazıyı satır satır, görseldeki sırayla aynen yaz. Hiçbir şeyi düzeltme, özetleme, hesaplama ya da yorumlama; tutarları, tarihleri ve numaraları göründüğü gibi yaz. Okuyamadığın karakterin yerine "?" yaz. Siyahla kapatılmış alanlar için sana verilen belirteçleri aynen yaz. Yalnızca dökümü döndür, başka açıklama ekleme.`
+
+// Read reads a receipt in two stages (Oğuz: "önce metne çevir, sonra
+// veriyi oku"): (a) the model writes out every line of the photo
+// (Result.OCRText), (b) it reads the fields from the photo and that
+// transcript. A failed transcript does not stop the read: (b) then works
+// from the photo alone. Both stages share one masker, so a VKN or a name
+// has the same token in the transcript and on the blacked-out photo. An
+// invalid answer of (b) is retried once.
 func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 	if e == nil || e.ai == nil || !e.ai.Enabled() {
 		return Result{}, ErrAIUnavailable
@@ -342,19 +374,34 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 	// The reader gets an upright, 2000–3000 px copy (image.go); the stored
 	// photo is unchanged.
 	img, _ := PrepareImage(req.MediaType, req.Image)
+	photo := provider.ImageBlock(img.MediaType, base64.StdEncoding.EncodeToString(img.Data))
+	m := mask.New()
+
+	transcript := ""
+	if res, err := e.ai.Complete(ctx, aiusecase.Call{
+		OrganizationID: req.OrganizationID, TaxpayerID: tp, UserID: uid, Purpose: PurposeText, Masker: m,
+		System:    []provider.SystemBlock{{Text: transcribePrompt, Cache: true}},
+		Messages:  []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{photo, provider.TextBlock("Görseldeki metni satır satır yaz.")}}},
+		MaxTokens: 3000,
+	}); err == nil {
+		transcript = cleanTranscript(res.Message.Text())
+	} else if ctx.Err() != nil {
+		return Result{}, fmt.Errorf("extract: ai call: %w", err)
+	}
+
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
 		text := hint
+		if transcript != "" {
+			text = "Görselin satır satır metin dökümü (ilk okuma; görselle karşılaştır, çelişirse görsele güven):\n" + transcript + "\n\n" + hint
+		}
 		if lastErr != nil {
 			text += " Önceki yanıt geçersizdi (" + lastErr.Error() + "); yalnızca JSON döndür."
 		}
 		res, err := e.ai.Complete(ctx, aiusecase.Call{
-			OrganizationID: req.OrganizationID, TaxpayerID: tp, UserID: uid, Purpose: "receipt_ocr",
-			System: []provider.SystemBlock{{Text: systemPrompt, Cache: true}},
-			Messages: []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{
-				provider.ImageBlock(img.MediaType, base64.StdEncoding.EncodeToString(img.Data)),
-				provider.TextBlock(text),
-			}}},
+			OrganizationID: req.OrganizationID, TaxpayerID: tp, UserID: uid, Purpose: PurposeFields, Masker: m,
+			System:    []provider.SystemBlock{{Text: systemPrompt, Cache: true}},
+			Messages:  []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{photo, provider.TextBlock(text)}}},
 			MaxTokens: 1536,
 		})
 		if err != nil {
@@ -363,6 +410,7 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 		out, err := Parse(res.Message.Text())
 		if err == nil {
 			out.Model = res.Model
+			out.OCRText = transcript
 			if req.KindHint != "" && out.Kind == KindOther {
 				out.Kind = req.KindHint
 			}
@@ -371,6 +419,22 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 		lastErr = err
 	}
 	return Result{}, fmt.Errorf("extract: invalid answer: %w", lastErr)
+}
+
+// cleanTranscript trims the lines of a transcript and bounds its length.
+func cleanTranscript(s string) string {
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	t := strings.Join(out, "\n")
+	if r := []rune(t); len(r) > MaxOCRText {
+		t = string(r[:MaxOCRText])
+	}
+	return t
 }
 
 // Parse validates and normalizes a model answer.
@@ -440,7 +504,7 @@ func Normalize(field, raw string) (string, bool) {
 			return "", false
 		}
 		return d.String(), true
-	case FieldTotal, FieldTax, FieldCashAmount, FieldCardAmount:
+	case FieldTotal, FieldTax, FieldCashAmount, FieldCardAmount, FieldCancelAmount, FieldRefundAmount:
 		d, ok := parseAmount(raw)
 		if !ok {
 			return "", false

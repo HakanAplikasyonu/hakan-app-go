@@ -18732,6 +18732,8 @@ export interface components {
             valid: boolean;
             /** @description the office corrected the field in the review queue */
             reviewed?: boolean;
+            /** @description the field failed a read check (e.g. the VAT rates do not add up to it); reviewed like a low-confidence field */
+            inconsistent?: boolean;
         };
         ReceiptCapture: {
             /** Format: uuid */
@@ -18765,6 +18767,8 @@ export interface components {
             /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out. */
             checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             in_review?: string[];
+            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
             /** @description The ordered photos of a document captured in parts (a long Z report); absent for one photo. */
             parts?: {
                 part_no: number;
@@ -19032,6 +19036,8 @@ export interface components {
             breakdown_mismatch: boolean;
             /** @description Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ... */
             review_fields: string[];
+            /** @description Read checks a pending photo Z report fails on its current amounts ("okuma kontrol edilmeli"); see ReceiptCapture.read_checks. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
             /**
              * Format: uuid
              * @description The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N.

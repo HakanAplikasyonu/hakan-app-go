@@ -24247,6 +24247,7 @@ components:
         confidence: { type: number, minimum: 0, maximum: 1 }
         valid: { type: boolean }
         reviewed: { type: boolean, description: the office corrected the field in the review queue }
+        inconsistent: { type: boolean, description: "the field failed a read check (e.g. the VAT rates do not add up to it); reviewed like a low-confidence field" }
 
     ReceiptCapture:
       type: object
@@ -24275,6 +24276,10 @@ components:
         in_review:
           type: array
           items: { type: string }
+        read_checks:
+          type: array
+          description: "Read checks a draft failed: the read amounts do not agree (\"okuma kontrol edilmeli\"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
         parts:
           type: array
           description: "The ordered photos of a document captured in parts (a long Z report); absent for one photo."
@@ -24552,6 +24557,10 @@ components:
           type: array
           description: "Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ..."
           items: { type: string }
+        read_checks:
+          type: array
+          description: "Read checks a pending photo Z report fails on its current amounts (\"okuma kontrol edilmeli\"); see ReceiptCapture.read_checks."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
         receipt_uuid: { type: [string, "null"], format: uuid, description: "The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N." }
         part_count: { type: integer, description: "Photos of a Z report captured in parts; 1 for one photo, 0 without a capture." }
         approved_at: { type: [string, "null"], format: date-time }

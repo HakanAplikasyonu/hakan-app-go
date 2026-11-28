@@ -39,6 +39,10 @@ type View struct {
 	// InReview lists the fields sent to the review queue (capture response
 	// and Get of a draft).
 	InReview []string `json:"in_review,omitempty"`
+	// ReadChecks are the failed read checks of the read fields
+	// (READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH,
+	// READ_PAYMENT_MISMATCH): "okuma kontrol edilmeli".
+	ReadChecks []string `json:"read_checks,omitempty"`
 	// Parts are the ordered photos of a document captured in several parts
 	// (a long Z report); empty for a single photo.
 	Parts     []PartView `json:"parts,omitempty"`
@@ -72,6 +76,9 @@ func (s *Service) view(c db.ReceiptCapture, res *extract.Result) View {
 		v.Fields = res.Fields
 	} else {
 		_ = json.Unmarshal(c.Fields, &v.Fields)
+	}
+	if c.Status == StatusDraft && v.Kind != nil {
+		v.ReadChecks = extract.CheckCodes(extract.ReadChecks(*v.Kind, v.Fields))
 	}
 	return v
 }

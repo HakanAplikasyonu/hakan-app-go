@@ -34,3 +34,10 @@ func TestMergeParts(t *testing.T) {
 		t.Fatal("empty merge has nil fields")
 	}
 }
+
+func TestMergeJoinsTranscripts(t *testing.T) {
+	got := Merge(Result{Kind: KindZReport, OCRText: "Z NO 0123"}, Result{Kind: KindZReport}, Result{Kind: KindZReport, OCRText: "TOPLAM 100,00"})
+	if want := "--- parça 1 ---\nZ NO 0123\n--- parça 3 ---\nTOPLAM 100,00"; got.OCRText != want {
+		t.Fatalf("ocr text %q", got.OCRText)
+	}
+}
