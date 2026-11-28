@@ -48,6 +48,10 @@ type IntegratorInfo struct {
 	// IPFiltered: the integrator authorises by the caller's fixed IP and the
 	// taxpayer's VKN; there is no user to enter (İşNet).
 	IPFiltered bool `json:"ip_filtered"`
+	// Unverified: the adapter has not been checked against the
+	// integrator's test system (its operations are partly guesses); the
+	// office sees a "not verified with a test user" note (QNB eFinans).
+	Unverified bool `json:"unverified"`
 }
 
 var (
@@ -71,6 +75,14 @@ var (
 		}},
 		{ID: "trendyol", Name: "Trendyol e-Faturam", Fields: []Field{
 			{Key: "username", Label: "Giriş e-postası", Required: true}, fPass,
+		}},
+		// QNB eFinans gives the live addresses per contract: they are entered
+		// with the user; the test environment uses the known test addresses.
+		{ID: "qnb", Name: "QNB eFinans", Unverified: true, Fields: []Field{fUser, fPass,
+			{Key: "endpoint", Label: "e-Fatura servis adresi (canlı)", Option: true,
+				Help: "QNB eFinans'ın verdiği connectorService adresi. Test ortamında boş bırakın."},
+			{Key: "earchive_endpoint", Label: "e-Arşiv servis adresi (canlı)", Option: true,
+				Help: "QNB eFinans'ın verdiği EarsivWebService adresi. Test ortamında boş bırakın."},
 		}},
 	}
 )
@@ -162,6 +174,7 @@ type ConnectionView struct {
 	State          string           `json:"state"`
 	HasCredentials bool             `json:"has_credentials"`
 	IPFiltered     bool             `json:"ip_filtered"`
+	Unverified     bool             `json:"unverified"`
 	Fields         []Field          `json:"fields"`
 	Error          *ConnectionError `json:"error,omitempty"`
 	LastSuccessAt  *time.Time       `json:"last_success_at,omitempty"`
@@ -248,7 +261,7 @@ func (c *Connections) view(ctx context.Context, row db.SourceConnection) (Connec
 	}
 	v := ConnectionView{
 		UUID: row.Uuid, IntegratorID: id, IntegratorName: info.Name, Environment: m.Environment,
-		HasCredentials: row.CredentialsRef.Valid, IPFiltered: info.IPFiltered, Fields: info.Fields,
+		HasCredentials: row.CredentialsRef.Valid, IPFiltered: info.IPFiltered, Unverified: info.Unverified, Fields: info.Fields,
 		State:     State(row.SetupState, row.Status, row.CredentialsRef.Valid, info.IPFiltered),
 		CreatedAt: row.CreatedAt.Time,
 	}

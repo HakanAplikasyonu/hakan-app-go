@@ -17509,6 +17509,8 @@ export interface components {
             name: string;
             fields: components["schemas"]["EinvoiceIntegratorField"][];
             ip_filtered: boolean;
+            /** @description The adapter has not been checked with the integrator's test user yet (QNB eFinans); the office sees a note */
+            unverified: boolean;
         };
         EnvelopeEinvoiceIntegratorList: {
             /** @enum {boolean} */
@@ -17529,6 +17531,8 @@ export interface components {
             state: "draft" | "waiting" | "active" | "auth_failed" | "rate_limited" | "disabled";
             has_credentials: boolean;
             ip_filtered: boolean;
+            /** @description See EinvoiceIntegrator.unverified */
+            unverified: boolean;
             fields: components["schemas"]["EinvoiceIntegratorField"][];
             error?: {
                 kind?: string;
@@ -17594,8 +17598,11 @@ export interface components {
         };
         EinvoiceConnectionTest: {
             ok: boolean;
-            /** @enum {string} */
-            kind?: "auth" | "permission" | "timeout" | "unavailable" | "rate_limit" | "unknown";
+            /**
+             * @description unexpected_response: the integrator answered in a shape an unverified adapter cannot read (never an empty list); endpoint_missing: a live connection without the service address the integrator gave
+             * @enum {string}
+             */
+            kind?: "auth" | "permission" | "timeout" | "unavailable" | "rate_limit" | "unexpected_response" | "endpoint_missing" | "unknown";
             code?: string;
             /** Format: date-time */
             tested_at: string;

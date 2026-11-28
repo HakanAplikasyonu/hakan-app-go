@@ -262,11 +262,18 @@ function AddDialog({
                   <SelectContent>
                     {list.map((i) => (
                       <SelectItem key={i.id} value={i.id}>
-                        {i.name}
+                        {i.unverified
+                          ? `${i.name} · ${t("sources.einvoice.unverified")}`
+                          : i.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {list.find((i) => i.id === chosen)?.unverified ? (
+                  <p className="text-warn text-xs">
+                    {t("sources.einvoice.unverified_hint")}
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="einvoice-env">
@@ -424,7 +431,18 @@ function EinvoiceCard({
         {conn.environment === "test" ? (
           <StatusPill tone="warn">{t("sources.einvoice.env_test")}</StatusPill>
         ) : null}
+        {conn.unverified ? (
+          <StatusPill tone="warn">
+            {t("sources.einvoice.unverified")}
+          </StatusPill>
+        ) : null}
       </div>
+
+      {conn.unverified ? (
+        <p className="text-text-3 text-sm">
+          {t("sources.einvoice.unverified_hint")}
+        </p>
+      ) : null}
 
       {conn.error ? (
         <p

@@ -22836,12 +22836,13 @@ components:
         help: { type: string }
     EinvoiceIntegrator:
       type: object
-      required: [id, name, fields, ip_filtered]
+      required: [id, name, fields, ip_filtered, unverified]
       properties:
         id: { type: string }
         name: { type: string }
         fields: { type: array, items: { $ref: "#/components/schemas/EinvoiceIntegratorField" } }
         ip_filtered: { type: boolean }
+        unverified: { type: boolean, description: "The adapter has not been checked with the integrator's test user yet (QNB eFinans); the office sees a note" }
     EnvelopeEinvoiceIntegratorList:
       type: object
       required: [success, data, meta]
@@ -22855,7 +22856,7 @@ components:
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     EinvoiceConnection:
       type: object
-      required: [uuid, integrator_id, integrator_name, environment, state, has_credentials, ip_filtered, fields, created_at]
+      required: [uuid, integrator_id, integrator_name, environment, state, has_credentials, ip_filtered, unverified, fields, created_at]
       properties:
         uuid: { type: string, format: uuid }
         integrator_id: { type: string }
@@ -22864,6 +22865,7 @@ components:
         state: { type: string, enum: [draft, waiting, active, auth_failed, rate_limited, disabled] }
         has_credentials: { type: boolean }
         ip_filtered: { type: boolean }
+        unverified: { type: boolean, description: "See EinvoiceIntegrator.unverified" }
         fields: { type: array, items: { $ref: "#/components/schemas/EinvoiceIntegratorField" } }
         error:
           type: object
@@ -22920,7 +22922,10 @@ components:
       required: [ok, tested_at]
       properties:
         ok: { type: boolean }
-        kind: { type: string, enum: [auth, permission, timeout, unavailable, rate_limit, unknown] }
+        kind:
+          type: string
+          enum: [auth, permission, timeout, unavailable, rate_limit, unexpected_response, endpoint_missing, unknown]
+          description: "unexpected_response: the integrator answered in a shape an unverified adapter cannot read (never an empty list); endpoint_missing: a live connection without the service address the integrator gave"
         code: { type: string }
         tested_at: { type: string, format: date-time }
     EnvelopeEinvoiceConnectionTest:
