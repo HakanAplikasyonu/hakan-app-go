@@ -1,11 +1,12 @@
 {
   "name": "luca",
-  "version": "placeholder-1",
+  "version": "placeholder-2",
   "verified": false,
   "placeholder": true,
   "checked_at": "",
   "todo": [
     "Bu dosyadaki tüm seçiciler ve adresler YER TUTUCUDUR. Luca keşfi (tasarım notu §3.1, iş planı adım 3) yapılmadığı için gerçek değerler bilinmiyor.",
+    "28.11.2026: giriş sayfası herkese açık olduğu için incelendi (Mali Müşavir girişi, LUCASSO). start_url, session.login_form ve session.login GERÇEK değerdir. Giriş sonrası ekranlar (oturum işareti, firma, hesap planı, aktarım, çıkış) hâlâ yer tutucudur. Giriş sayfasında ekran klavyesi var; parola alanına doğrudan yazılabildiği canlı denemede doğrulanmalı.",
     "placeholder=true iken yardımcı Luca görevi üstlenmez; keşiften sonra değerler doldurulup placeholder=false, verified=true ve checked_at yazılır.",
     "allowed_hosts ve start_url: Luca web uygulamasının gerçek alan adları (giriş, uygulama ve olası tek oturum açma alanları).",
     "session: oturum açık işareti, giriş formu ve 'çok istek / hata' sayfası işareti.",
@@ -18,11 +19,17 @@
     "logout: Luca çıkış düğmesi."
   ],
   "allowed_hosts": ["luca.com.tr", "*.luca.com.tr"],
-  "start_url": "https://www.luca.com.tr/",
+  "start_url": "https://agiris.luca.com.tr/LUCASSO/giris.erp",
   "session": {
     "logged_in": "[data-hakan-todo='oturum-acik']",
-    "login_form": "[data-hakan-todo='giris-formu']",
-    "throttled": "[data-hakan-todo='cok-istek']"
+    "login_form": "form[name='girisForm']",
+    "throttled": "[data-hakan-todo='cok-istek']",
+    "login": {
+      "customer_input": "#musteriNo",
+      "user_input": "#kullaniciAdi",
+      "password_input": "#parola",
+      "submit": "form[name='girisForm'] input[type='button'][onclick*='girisbtn']"
+    }
   },
   "company": {
     "current_vkn": "[data-hakan-todo='secili-firma-vkn']",
