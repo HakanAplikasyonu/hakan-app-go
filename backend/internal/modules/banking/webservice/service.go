@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -122,6 +123,49 @@ func (s *Service) Banks() []BankInfo {
 		b := BankInfo{BankID: id, Name: a.BankName(), Fields: a.CredentialFields()}
 		b.Limits.MaxRangeDays, b.Limits.MaxHistoryDays = a.Limits().MaxRangeDays, a.Limits().MaxHistoryDays
 		out = append(out, b)
+	}
+	return out
+}
+
+// CatalogEntry is one bank of the office's bank catalog: its statement
+// files are read by a built-in layout (StatementUpload) and/or its web
+// service has an adapter (Live). A bank without Live is offered only as
+// "ekstre yükleme ile"; the catalog never claims a connection that has no
+// adapter.
+type CatalogEntry struct {
+	BankID          string `json:"bank_id"`
+	Name            string `json:"name"`
+	StatementUpload bool   `json:"statement_upload"`
+	Live            bool   `json:"live"`
+}
+
+// Catalog lists every supported bank: the built-in statement layouts first
+// (their order), then live-only banks.
+func (s *Service) Catalog() []CatalogEntry { return s.reg.Catalog() }
+
+// Catalog is the bank catalog of the registry (see Service.Catalog).
+func (r Registry) Catalog() []CatalogEntry {
+	at := map[string]int{}
+	out := []CatalogEntry{}
+	for _, id := range statement.UploadBanks() {
+		at[id] = len(out)
+		out = append(out, CatalogEntry{BankID: id, Name: banking.BankName(id), StatementUpload: true})
+	}
+	ids := make([]string, 0, len(r))
+	for id := range r {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if i, ok := at[id]; ok {
+			out[i].Live = true
+			continue
+		}
+		name := banking.BankName(id)
+		if a, ok := r.Get(id, EnvProduction); ok && a.BankName() != "" {
+			name = a.BankName()
+		}
+		out = append(out, CatalogEntry{BankID: id, Name: name, Live: true})
 	}
 	return out
 }

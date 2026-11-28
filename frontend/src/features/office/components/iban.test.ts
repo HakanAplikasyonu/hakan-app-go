@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { bankFromIban, compactIban, formatIban, isValidTrIban } from "./iban";
+import {
+  BANKS,
+  bankFromIban,
+  compactIban,
+  formatIban,
+  isValidTrIban,
+} from "./iban";
 
 describe("TR IBAN", () => {
   it("accepts a valid IBAN with spaces and lower case", () => {
@@ -21,6 +27,15 @@ describe("TR IBAN", () => {
       "kuveyt_turk",
     );
     expect(bankFromIban("TR12 0099 9")).toBeNull();
+  });
+
+  it("offers Garanti BBVA and TEB in the account form (uydurma IBAN)", () => {
+    const garanti = "TR06 0006 2000 0000 0000 7770 01";
+    expect(isValidTrIban(garanti)).toBe(true);
+    expect(bankFromIban(garanti)).toBe("garanti");
+    expect(BANKS).toContain("garanti");
+    expect(BANKS).toContain("teb");
+    expect(bankFromIban("TR00 0003 2")).toBe("teb");
   });
 
   it("formats in groups of four", () => {
