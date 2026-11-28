@@ -167,30 +167,33 @@ type AgentDocument struct {
 }
 
 type AgentTask struct {
-	ID             int64              `json:"id"`
-	Uuid           uuid.UUID          `json:"uuid"`
-	OrganizationID int64              `json:"organization_id"`
-	EngagementID   int64              `json:"engagement_id"`
-	Kind           string             `json:"kind"`
-	RunUuid        pgtype.UUID        `json:"run_uuid"`
-	Sequence       int32              `json:"sequence"`
-	Period         pgtype.Text        `json:"period"`
-	Kinds          []string           `json:"kinds"`
-	Status         string             `json:"status"`
-	Progress       []byte             `json:"progress"`
-	ServerReport   []byte             `json:"server_report"`
-	ErrorCode      pgtype.Text        `json:"error_code"`
-	ErrorMessage   pgtype.Text        `json:"error_message"`
-	Resolution     pgtype.Text        `json:"resolution"`
-	RequestedBy    pgtype.Int8        `json:"requested_by"`
-	ApprovedBy     pgtype.Int8        `json:"approved_by"`
-	ApprovedAt     pgtype.Timestamptz `json:"approved_at"`
-	ResolvedBy     pgtype.Int8        `json:"resolved_by"`
-	AgentID        pgtype.Int8        `json:"agent_id"`
-	ClaimedAt      pgtype.Timestamptz `json:"claimed_at"`
-	FinishedAt     pgtype.Timestamptz `json:"finished_at"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ID              int64              `json:"id"`
+	Uuid            uuid.UUID          `json:"uuid"`
+	OrganizationID  int64              `json:"organization_id"`
+	EngagementID    int64              `json:"engagement_id"`
+	Kind            string             `json:"kind"`
+	RunUuid         pgtype.UUID        `json:"run_uuid"`
+	Sequence        int32              `json:"sequence"`
+	Period          pgtype.Text        `json:"period"`
+	Kinds           []string           `json:"kinds"`
+	Status          string             `json:"status"`
+	Progress        []byte             `json:"progress"`
+	ServerReport    []byte             `json:"server_report"`
+	ErrorCode       pgtype.Text        `json:"error_code"`
+	ErrorMessage    pgtype.Text        `json:"error_message"`
+	Resolution      pgtype.Text        `json:"resolution"`
+	RequestedBy     pgtype.Int8        `json:"requested_by"`
+	ApprovedBy      pgtype.Int8        `json:"approved_by"`
+	ApprovedAt      pgtype.Timestamptz `json:"approved_at"`
+	ResolvedBy      pgtype.Int8        `json:"resolved_by"`
+	AgentID         pgtype.Int8        `json:"agent_id"`
+	ClaimedAt       pgtype.Timestamptz `json:"claimed_at"`
+	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart     string             `json:"period_start"`
+	AgentDocumentID pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid      pgtype.UUID        `json:"result_uuid"`
 }
 
 type AgentTaskCounterparty struct {

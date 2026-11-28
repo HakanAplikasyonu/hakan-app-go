@@ -74,6 +74,16 @@ var catalog = map[string]pair{
 		tr: Text{"Kritik uyarı", "Bir mükellefinizde engelleyici uyarı açıldı."},
 		en: Text{"Critical warning", "A blocking warning was raised for one of your clients."},
 	},
+	// Luca'dan mizan / bordro çekme (luca-ajan-sozlesme 1.6): isteyen
+	// müşavire. Kilit ekranında mükellef adı ya da dönem görünmez.
+	"luca_report_ready": {
+		tr: Text{"Luca'dan rapor geldi", "İstediğiniz rapor Luca'dan alındı ve HAKAN'a aktarıldı."},
+		en: Text{"Report from Luca", "The report you asked for was pulled from Luca and imported."},
+	},
+	"luca_report_failed": {
+		tr: Text{"Luca'dan rapor alınamadı", "İstediğiniz rapor Luca'dan alınamadı; ayrıntı uygulamada."},
+		en: Text{"Report from Luca failed", "The report you asked for could not be pulled from Luca; see the app."},
+	},
 	"bulk.failed": {
 		tr: Text{"Toplu işlem başarısız", "Bir toplu işlem tamamlanamadı."},
 		en: Text{"Bulk action failed", "A bulk action could not be completed."},

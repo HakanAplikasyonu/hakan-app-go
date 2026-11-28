@@ -8057,6 +8057,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/agent-tasks/luca-trial-balance": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Luca'dan mizan çek": the helper pulls a taxpayer's trial balance from Luca
+         * @description Requires `tenant.account_plan.write` (the mizan import's permission).
+         *     Opens a `luca_trial_balance_export` task for one taxpayer from
+         *     `period_start` (January when empty; same year) to `period`; the
+         *     caller's request is the approval. The office's desktop helper selects
+         *     the firm in Luca, lists the trial balance and exports it to Excel —
+         *     it never changes a record in Luca — and uploads the file
+         *     (`…/report-file`); the server reads it with the agent document import
+         *     and tells the caller. Turkish messages: `409 HELPER_DISABLED` (the
+         *     helper is off), `409 CONSENT_REQUIRED` (no office consent),
+         *     `409 NO_HELPER_COMPUTER` ("Ofiste Luca yardımcısı çalışan bilgisayar
+         *     yok"), `409 REPORT_OPEN` (an open task for the taxpayer and period).
+         */
+        post: operations["startLucaTrialBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/luca-payroll": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Luca'dan bordro çek": the helper pulls a taxpayer's payroll from Luca
+         * @description Requires `tenant.payroll.write` (the payroll import's permission).
+         *     Opens a `luca_payroll_export` task for one taxpayer and month
+         *     (`period_start` is ignored). Same flow and errors as
+         *     `startLucaTrialBalance`; the file goes to the payroll import.
+         */
+        post: operations["startLucaPayroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/agent-tasks/{agentTaskUuid}": {
         parameters: {
             query?: never;
@@ -8324,6 +8389,42 @@ export interface paths {
          *     result for the same file answers `409 TASK_STATE`.
          */
         post: operations["reportAgentTaskFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/report-file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Excel the helper exported from Luca for a report task
+         * @description Requires `tenant.agents.write`; the task must be a
+         *     `luca_trial_balance_export` / `luca_payroll_export` claimed by this
+         *     agent. The file goes through the agent document import (mizan or
+         *     bordro) in the name of the person who asked: imported → `done` with
+         *     `result_uuid`, refused → `failed` with `error_code` `IMPORT_FAILED`
+         *     (or `REPORT_CONFLICT`) and the import's Turkish reason in
+         *     `error_message`. The asker gets a notification. The helper deletes
+         *     its downloaded copy afterwards. A finished task answers
+         *     `409 TASK_STATE`.
+         */
+        post: operations["uploadAgentTaskReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23719,7 +23820,7 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
-        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export";
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export";
         /** @enum {string} */
         AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
         /** @enum {string} */
@@ -23801,7 +23902,10 @@ export interface components {
                 title: string;
                 tax_id: string;
             };
+            /** @description YYYY-MM; a trial balance's last month */
             period: string | null;
+            /** @description First month of a trial balance pulled from Luca; null otherwise */
+            period_start: string | null;
             kinds: components["schemas"]["AgentTaskFileKind"][];
             status: components["schemas"]["AgentTaskStatus"];
             approved: boolean;
@@ -23826,6 +23930,11 @@ export interface components {
             error_message?: string;
             /** @enum {string|null} */
             resolution: "imported" | "not_imported" | null;
+            /**
+             * Format: uuid
+             * @description Report task: the imported trial balance (account plan import) or payroll run
+             */
+            result_uuid: string | null;
             /** Format: date-time */
             claimed_at?: string;
             /** Format: date-time */
@@ -23866,6 +23975,14 @@ export interface components {
             success: true;
             data: components["schemas"]["AgentTaskRun"];
             meta: components["schemas"]["ResponseMeta"];
+        };
+        LucaReportInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** @description Payroll month, or the trial balance's last month; not in the future */
+            period: string;
+            /** @description Trial balance's first month (same year, not after period); empty = January */
+            period_start?: string;
         };
         LucaExportInput: {
             engagement_uuids: string[];
@@ -40988,6 +41105,94 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    startLucaTrialBalance: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaReportInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaPayroll: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaReportInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
     getAgentTask: {
         parameters: {
             query?: never;
@@ -41333,6 +41538,70 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    uploadAgentTaskReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: uuid */
+                    agent_uuid: string;
+                    /**
+                     * Format: binary
+                     * @description Luca's Excel (.xlsx / .xls / .csv), at most 20 MB
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `UPLOAD_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description `STORAGE_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listLucaScreenReports: {

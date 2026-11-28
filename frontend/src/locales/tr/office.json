@@ -4108,6 +4108,8 @@
   "luca_helper.col_summary": "Durum ayrıntısı",
   "luca_helper.kind_luca_cari_sync": "Cari hesap eşitleme",
   "luca_helper.kind_luca_bulk_export": "Luca'ya aktarım",
+  "luca_helper.kind_luca_trial_balance_export": "Luca'dan mizan",
+  "luca_helper.kind_luca_payroll_export": "Luca'dan bordro",
   "luca_helper.status_queued": "Sırada",
   "luca_helper.status_claimed": "Yardımcı aldı",
   "luca_helper.status_waiting_user": "Sizi bekliyor",

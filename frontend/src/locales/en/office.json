@@ -4108,6 +4108,8 @@
   "luca_helper.col_summary": "Details",
   "luca_helper.kind_luca_cari_sync": "Account sync",
   "luca_helper.kind_luca_bulk_export": "Luca transfer",
+  "luca_helper.kind_luca_trial_balance_export": "Trial balance from Luca",
+  "luca_helper.kind_luca_payroll_export": "Payroll from Luca",
   "luca_helper.status_queued": "Queued",
   "luca_helper.status_claimed": "Picked up",
   "luca_helper.status_waiting_user": "Waiting for you",
