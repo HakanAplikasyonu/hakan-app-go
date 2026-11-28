@@ -1427,6 +1427,8 @@ const HELPER_WAIT = {
   login_code: "Luca giriş ekranında güvenlik kodu çıktı; yardımcı pencerede kodu yazıp Giriş'e basın.",
   upload_code: "Yardımcı pencerede doğrulama kodunu yazıp Yükle'ye basın.",
   upload_confirm: "Yardımcı pencerede Yükle'ye basın.",
+  fis_kes_confirm: "Yardımcı pencerede Fiş Kes'e basın.",
+  login_otp: "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz.",
 };
 const HELPER_KIND = { luca_cari_sync: "Cari eşitleme", luca_bulk_export: "Luca'ya aktarım" };
 

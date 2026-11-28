@@ -8,6 +8,13 @@ package helper
 // Sonra sonuç alanı okunur. "Yükle"ye basıldıktan sonra sonuç
 // okunamazsa sonuç "unknown" olur: görev needs_check'e düşer ve asla
 // otomatik tekrar denenmez (§2.1).
+//
+// Haritada after_upload varsa (Luca Excel Veri Aktarımı) Yükle'den sonra
+// "Fiş Kes" penceresi beklenir: Fiş Tipi / Belge Türü orada seçilir ve Fiş
+// Kes hemen yapılır (Luca muhasebeleşmeyen kayıtları 24 saatte siler). Ofis
+// izni varsa Fiş Kes'e yardımcı basar, yoksa kullanıcı basar. Fiş Kes en
+// fazla bir kez basılır. Pencere gelmez ya da sonuç okunamazsa dosya
+// "unknown" olur (needs_check): ne yeniden yüklenir ne yeniden Fiş Kes yapılır.
 
 import (
 	"context"
@@ -45,8 +52,11 @@ type ImportRequest struct {
 	// ConfirmMessage kod istenmeyen ekranda, AutoClick kapalıyken "Yükle"ye
 	// basılması beklenirken gösterilen metin.
 	ConfirmMessage string
+	// FisKesMessage after_upload penceresinde, AutoClick kapalıyken "Fiş
+	// Kes"e basılması beklenirken gösterilen metin.
+	FisKesMessage string
 	// AutoClick ofis izni var: ekranda doğrulama kodu yoksa "Yükle"ye
-	// yardımcı basar.
+	// yardımcı basar; after_upload penceresinde "Fiş Kes"e de yardımcı basar.
 	AutoClick bool
 	// OnArmed "Yükle" düğmesi izlenmeye başlamadan hemen önce çağrılır;
 	// çalıştırıcı yerel kayda "yükleme başlayabilir" yazar.
@@ -163,6 +173,10 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		}
 	}
 	before, _ := textOf(ctx, im.Result)
+	var readyBefore bool
+	if im.AfterUpload != nil {
+		readyBefore, _ = exists(ctx, im.AfterUpload.Ready)
+	}
 	if req.OnArmed != nil {
 		if err := req.OnArmed(); err != nil {
 			return ImportResult{}, err
@@ -218,6 +232,10 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	}
 	defer h.setWaiting("", "Sonuç okunuyor.")
 
+	if im.AfterUpload != nil {
+		return h.afterUpload(ctx, im, req, readyBefore)
+	}
+
 	deadline := time.Now().Add(h.Opts.UserTimeout)
 	for {
 		clicked := h.wasClicked()
@@ -248,6 +266,120 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		}
 		if err := sleep(ctx, h.Opts.PollEvery); err != nil && !h.wasClicked() {
 			return ImportResult{}, ErrNotUploaded
+		}
+	}
+}
+
+// Fiş Kes adımının belirsiz sonuç metinleri (dosya needs_check olur).
+const (
+	msgFisKesNoWindow = "Yükle'ye basıldı ama Fiş Kes penceresi gelmedi. Luca'da Excel Veri Aktarımı ekranına bakın; kayıtlar Fiş Kes yapılmazsa 24 saat içinde silinir."
+	msgFisKesNoResult = "Yükle'ye basıldı ama Fiş Kes sonucu okunamadı. Luca'da fiş listesine bakın; dosya yeniden yüklenmedi."
+	msgFisKesNotDone  = "Dosya Luca'ya yüklendi ama Fiş Kes'e basılmadı. Luca'da Excel Veri Aktarımı ekranından Fiş Kes yapın; kayıtlar 24 saat içinde silinir."
+)
+
+// afterUpload Yükle'den sonraki "Fiş Kes" adımı. Yükle'ye basılmadıysa
+// (kullanıcı basmadı) dosya Luca'ya gitmemiştir: ErrNotUploaded. Basıldıysa
+// bundan sonraki her aksaklık dosyayı "unknown" yapar; hiçbir adım yeniden
+// denenmez.
+func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportRequest, readyBefore bool) (ImportResult, error) {
+	au := *im.AfterUpload
+	unknown := func(msg string) (ImportResult, error) {
+		h.noteUpload(time.Now())
+		return ImportResult{Clicked: true, Status: FileUnknown, Message: msg}, nil
+	}
+
+	// 1. Yükle'ye basılmasını ve Fiş Kes penceresinin açılmasını bekle.
+	deadline := time.Now().Add(h.Opts.UserTimeout)
+	for {
+		clicked := h.wasClicked()
+		if err := h.guardErr(); err != nil {
+			return ImportResult{Clicked: clicked}, err
+		}
+		shown, err := exists(ctx, au.Ready)
+		if err == nil && shown && (clicked || !readyBefore) {
+			break
+		}
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			if clicked {
+				return unknown(msgFisKesNoWindow)
+			}
+			return ImportResult{}, ErrNotUploaded
+		}
+		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
+			if h.wasClicked() {
+				return unknown(msgFisKesNoWindow)
+			}
+			return ImportResult{}, ErrNotUploaded
+		}
+	}
+	// Pencere geldiyse dosya Luca'ya gitmiştir (Yükle'nin dinleyicisi
+	// kaçırmış olsa da).
+	h.setWaiting("", "Dosya yüklendi; Fiş Kes hazırlanıyor.")
+
+	// 2. Penceredeki seçimler (Fiş Tipi, Belge Türü …). Seçim yapılamazsa
+	// Fiş Kes'e basılmaz; kayıtlar Luca'da bekler, dosya needs_check olur.
+	for _, s := range au.Selects {
+		if err := h.choose(ctx, s, req.Params); err != nil {
+			return unknown(msgFisKesNotDone)
+		}
+	}
+	result := au.Result
+	if result == "" {
+		result = im.Result
+	}
+	before, _ := textOf(ctx, result)
+
+	// 3. Fiş Kes: en fazla bir kez. Dinleyici kullanıcının basmasını da
+	// görür; yardımcı basacaksa işaret tıklamadan ÖNCE düşülür.
+	h.armFisKes(true)
+	defer h.armFisKes(false)
+	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(au.Button)+
+		`);if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`(`+js(exposeFisKes)+`)}catch(e){}};`+
+		`b.addEventListener("click",f,true);var fm=b.form||b.closest("form");if(fm)fm.addEventListener("submit",f,true);return true})()`))
+	if err != nil || !hooked {
+		return unknown(msgFisKesNotDone)
+	}
+	if req.AutoClick {
+		if err := h.pace(ctx); err != nil {
+			return unknown(msgFisKesNotDone)
+		}
+		h.markFisKes()
+		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(au.Button)+
+			`);if(!b)return false;b.click();return true})()`))
+		if err == nil && !pressed {
+			return unknown(msgFisKesNotDone)
+		}
+	} else {
+		msg := req.FisKesMessage
+		if msg == "" {
+			msg = "Luca'da Fiş Kes'e basın."
+		}
+		h.setWaiting("fis_kes_confirm", msg)
+	}
+
+	// 4. Fiş Kes sonucunu oku. Sonuç alanı yeni gelmeli ya da değişmeli:
+	// Yükle'nin özeti Fiş Kes sonucu sanılmaz.
+	deadline = time.Now().Add(h.Opts.UserTimeout)
+	for {
+		if err := h.guardErr(); err != nil {
+			h.noteUpload(time.Now())
+			return ImportResult{Clicked: true, Status: FileUnknown, Message: msgFisKesNoResult}, err
+		}
+		cur, err := textOf(ctx, result)
+		if err == nil && cur != nil && strings.TrimSpace(*cur) != "" && (before == nil || *cur != *before) {
+			r, perr := h.readResult(ctx, im, *cur)
+			r.Clicked = true
+			h.noteUpload(time.Now())
+			return r, perr
+		}
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			if !h.wasFisKesClicked() {
+				return unknown(msgFisKesNotDone)
+			}
+			return unknown(msgFisKesNoResult)
+		}
+		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
+			return unknown(msgFisKesNoResult)
 		}
 	}
 }

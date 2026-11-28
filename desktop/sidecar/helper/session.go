@@ -93,7 +93,11 @@ var (
 )
 
 // exposeName sayfada "Yükle"ye basıldığını Go'ya bildiren işlevin adı.
+// Argüman exposeFisKes ise basılan düğme "Fiş Kes"tir.
 const exposeName = "hakanYukleme"
+
+// exposeFisKes "Fiş Kes" düğmesinin bildirimi (exposeName'e argüman).
+const exposeFisKes = "fis_kes"
 
 // Helper yardımcı tarayıcıyı yönetir. Aynı anda tek iş, tek sekme (§5.7).
 type Helper struct {
@@ -121,6 +125,9 @@ type Helper struct {
 	opCancel  context.CancelFunc
 	armed     bool
 	clicked   bool
+	// Fiş Kes (Yükle'den sonraki pencere) için ayrı işaret.
+	fisArmed   bool
+	fisClicked bool
 }
 
 // New yardımcıyı kurar (tarayıcıyı açmaz).
@@ -209,7 +216,11 @@ func (h *Helper) Open() error {
 	if err := chromedp.Listen(tab, h.onEvent); err != nil {
 		return fail(err)
 	}
-	if err := chromedp.Do(tab, chromedp.ExposeFunc(exposeName, func(context.Context, []any) (chromedp.Void, error) {
+	if err := chromedp.Do(tab, chromedp.ExposeFunc(exposeName, func(_ context.Context, args []any) (chromedp.Void, error) {
+		if len(args) > 0 && args[0] == exposeFisKes {
+			h.markFisKes()
+			return chromedp.Void{}, nil
+		}
 		h.markClicked()
 		return chromedp.Void{}, nil
 	})); err != nil {
@@ -332,6 +343,26 @@ func (h *Helper) wasClicked() bool {
 	h.gmu.Lock()
 	defer h.gmu.Unlock()
 	return h.clicked
+}
+
+func (h *Helper) markFisKes() {
+	h.gmu.Lock()
+	if h.fisArmed {
+		h.fisClicked = true
+	}
+	h.gmu.Unlock()
+}
+
+func (h *Helper) armFisKes(on bool) {
+	h.gmu.Lock()
+	h.fisArmed, h.fisClicked = on, false
+	h.gmu.Unlock()
+}
+
+func (h *Helper) wasFisKesClicked() bool {
+	h.gmu.Lock()
+	defer h.gmu.Unlock()
+	return h.fisClicked
 }
 
 // op bir sayfa işi için bağlam: sekmeye bağlı, çağıranın bağlamı bitince ya
@@ -537,7 +568,7 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 		}
 		deadline := time.Now().Add(h.Opts.LoginTimeout)
 		reason, msg := "login", msgLoginManual
-		tried := false
+		tried, otpAsked := false, false
 		for {
 			if err := h.guardErr(); err != nil {
 				return err
@@ -562,11 +593,21 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 					case loginRejected:
 						h.rejectCredentials()
 						reason, msg = "login", msgLoginRejected
+					case loginOTP:
+						reason, msg = "login_otp", msgLoginOTP
 					}
 					continue
 				}
 			}
-			h.setWaiting(reason, msg)
+			if h.otpShown(ctx, !otpAsked) {
+				// Kayıtlı giriş olsun olmasın: Authenticator kodunu kullanıcı
+				// yazar; HAKAN kodu okumaz. Alana yalnızca ilk görüldüğünde
+				// odaklanılır.
+				otpAsked = true
+				h.setWaiting("login_otp", msgLoginOTP)
+			} else {
+				h.setWaiting(reason, msg)
+			}
 			if time.Now().After(deadline) {
 				h.setWaiting("", "")
 				return ErrLoginTimeout

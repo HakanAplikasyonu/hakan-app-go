@@ -12,6 +12,10 @@ package helper
 // alanları doldurur, kodu kullanıcı yazıp girişe basar. Kayıtlı bilgi Luca'da
 // reddedilirse yardımcı bir daha denemez (hesap kilitlenmesin); kullanıcı
 // bilgileri yeniden kaydedene kadar girişi kendisi yapar.
+//
+// Paroladan sonra iki aşamalı doğrulama (Google / Microsoft Authenticator)
+// kodu istenirse de kodu kullanıcı yazar: yardımcı kod alanına yalnızca
+// odaklanır, kodu asla okumaz, yazmaz ve saklamaz.
 
 import (
 	"context"
@@ -110,6 +114,7 @@ const (
 	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
 	msgLoginCaptcha  = "Luca giriş ekranında güvenlik kodu çıktı. Yardımcı pencerede kodu yazıp Giriş'e basın; HAKAN kodu çözmez."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
+	msgLoginOTP      = "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz."
 )
 
 type loginOutcome int
@@ -119,6 +124,7 @@ const (
 	loginOK
 	loginCaptcha
 	loginRejected
+	loginOTP
 )
 
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
@@ -156,6 +162,11 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 		if ok, _ := exists(ctx, l.Error); ok {
 			return loginRejected
 		}
+		if h.otpShown(ctx, true) {
+			// Parola kabul edildi, Authenticator kodu isteniyor: kodu
+			// kullanıcı yazar.
+			return loginOTP
+		}
 		if h.captchaShown(ctx) {
 			// Luca ilk denemeden sonra kod isteyebilir: alanlar yeniden
 			// doldurulur, kodu kullanıcı yazar.
@@ -188,14 +199,32 @@ func (h *Helper) loginFormReady(ctx context.Context) bool {
 }
 
 func (h *Helper) captchaShown(ctx context.Context) bool {
-	sel := h.Map.Session.Login.Captcha
+	return focusShown(ctx, h.Map.Session.Login.Captcha, true)
+}
+
+// otpShown iki aşamalı doğrulama kod alanı görünüyor mu. Alanın değeri
+// okunmaz; focus doğruysa yalnızca alana odaklanılır.
+func (h *Helper) otpShown(ctx context.Context, focus bool) bool {
+	return focusShown(ctx, h.Map.Session.Login.OTP, focus)
+}
+
+// focusShown seçici görünür mü; focus doğruysa alana odaklanır (şifre alanına
+// değil). Değer okunmaz, yazılmaz.
+func focusShown(ctx context.Context, sel string, focus bool) bool {
 	if sel == "" {
 		return false
 	}
 	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(sel)+
 		`);if(!e)return false;if(e.offsetParent===null&&getComputedStyle(e).position!=="fixed")return false;`+
-		`if(e.tagName==="INPUT"&&e.type!=="password")e.focus();return true})()`))
+		`if(`+jsBool(focus)+`&&e.tagName==="INPUT"&&e.type!=="password")e.focus();return true})()`))
 	return err == nil && ok
+}
+
+func jsBool(on bool) string {
+	if on {
+		return "true"
+	}
+	return "false"
 }
 
 func (h *Helper) fillLogin(ctx context.Context, c Credentials) error {
