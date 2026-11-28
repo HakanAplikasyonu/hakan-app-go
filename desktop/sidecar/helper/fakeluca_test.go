@@ -73,6 +73,9 @@ type fakeLuca struct {
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
 	twoFactor      bool
 	twoFactorCodes []string
+	// tiks keşif sayfalarında tetiklenen her olay (tıklama, yazma, odak,
+	// değişiklik, form gönderimi) ve her GET dışı istek.
+	tiks []string
 }
 
 func newFakeLuca(t *testing.T) *fakeLuca {
@@ -103,8 +106,23 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
 	mux.HandleFunc("/plan-aktarim/sonuc", fl.planResult)
+	mux.HandleFunc("/kesif", fl.discoveryPage)
+	mux.HandleFunc("/kesif/", fl.discoveryFrame)
+	mux.HandleFunc("/tik", func(w http.ResponseWriter, r *http.Request) {
+		fl.mu.Lock()
+		fl.tiks = append(fl.tiks, r.URL.RawQuery)
+		fl.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/disari", func(w http.ResponseWriter, _ *http.Request) { htmlPage(w, "<p>Luca dışı sayfa</p>") })
-	fl.srv = httptest.NewServer(mux)
+	fl.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			fl.mu.Lock()
+			fl.tiks = append(fl.tiks, r.Method+" "+r.URL.Path)
+			fl.mu.Unlock()
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(func() {
 		fl.release()
 		fl.srv.Close()

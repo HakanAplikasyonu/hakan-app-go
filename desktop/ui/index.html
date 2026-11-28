@@ -236,6 +236,26 @@
                 <button id="helper-logout" type="button" class="btn btn-sm btn-ghost">Luca oturumunu kapat</button>
               </div>
               <div id="helper-recent" class="col gap-6" role="list" aria-label="Son Luca görevleri"></div>
+              <div id="disc" class="col gap-6" role="region" aria-labelledby="disc-title">
+                <div class="row"><b id="disc-title" class="grow t-sm">Luca ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
+                <span class="t-xs t-2">Yardımcının Luca ekranlarını tanıması için: Luca'ya kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada Luca'da hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, IBAN, e-posta, tutarlar, çerez ve şifre alınmaz.</span>
+                <div id="disc-body" class="col gap-6" hidden>
+                  <p id="disc-msg" class="msg" role="status" hidden></p>
+                  <div id="disc-steps" class="col gap-6" role="list" aria-label="Tanıtılacak Luca ekranları"></div>
+                  <div class="row">
+                    <button id="disc-review" type="button" class="btn btn-sm btn-pri">Gönder…</button>
+                    <button id="disc-file" type="button" class="btn btn-sm">Dosyaya kaydet</button>
+                    <span class="grow"></span>
+                    <button id="disc-stop" type="button" class="btn btn-sm btn-ghost">Bitir</button>
+                  </div>
+                  <div id="disc-confirm" class="col gap-6" role="region" aria-labelledby="disc-sum" hidden>
+                    <span id="disc-sum" class="t-sm"></span>
+                    <details class="disc-preview"><summary class="t-sm">Gönderilecek bilginin tamamı (JSON)</summary><pre id="disc-preview" class="mono t-xs"></pre></details>
+                    <span class="t-xs t-3">Rapor yalnızca ofis yöneticisine açıktır ve HAKAN'da 30 gün saklanır.</span>
+                    <div class="row"><button id="disc-send" type="button" class="btn btn-sm btn-pri">Onaylıyorum, HAKAN'a gönder</button><button id="disc-cancel" type="button" class="btn btn-sm btn-ghost">Vazgeç</button></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
 

@@ -156,6 +156,39 @@
         case "helper.set_always_on":
           this.helper = { ...this.helper, always_on: !!p.on };
           return this.helper;
+        // Luca ekranlarını tanıt (keşif): yalnızca yapı; değer yok.
+        case "helper.discovery_start":
+          this.helper = {
+            ...this.helper,
+            discovery: {
+              active: true,
+              message: "Yardımcı pencerede Luca'ya giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın.",
+              steps: [
+                { key: "home", title: "Giriş sonrası ana sayfa", hint: "Luca'ya girdikten sonra açılan ilk sayfa.", captured: false },
+                { key: "import", title: "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", hint: "Dosya seçmeyin.", captured: false },
+                { key: "mizan", title: "Mizan raporu", hint: "Dönem seçimi ve Excel'e aktar.", captured: false },
+              ],
+            },
+          };
+          return this.helper;
+        case "helper.discovery_capture": {
+          const steps = this.helper.discovery.steps.map((s) =>
+            s.key === p.step ? { ...s, captured: true, url_path: "agiris.luca.com.tr/LUCA/ana.erp", elements: 42, frames: 2, labels: 9 } : s,
+          );
+          this.helper = { ...this.helper, discovery: { ...this.helper.discovery, message: "", steps } };
+          return this.helper;
+        }
+        case "helper.discovery_summary": {
+          const steps = this.helper.discovery.steps;
+          return { screens: steps.filter((s) => s.captured).length, bytes: 4096, preview: '{"format": "hakan.luca-screens/1"}', preview_cut: false, steps };
+        }
+        case "helper.discovery_send":
+          this.discoverySent = true;
+          this.helper = { ...this.helper, discovery: { ...this.helper.discovery, sent_uuid: "33334444-5555-4666-8777-888899990000" } };
+          return { uuid: "33334444-5555-4666-8777-888899990000", status: this.helper };
+        case "helper.discovery_stop":
+          this.helper = { ...this.helper, discovery: undefined };
+          return this.helper;
         case "ping":
           return { pong: true };
         case "source.test":
@@ -189,6 +222,8 @@
           return null;
         case "pick_folder":
           return this.picked;
+        case "luca_screens_save":
+          return "/home/ofis/Belgeler/luca-ekranlar.json";
         case "shell_settings":
           return { autostart: false, paused: false };
         case "set_autostart_enabled":

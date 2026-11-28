@@ -228,6 +228,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/result":                                                   {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","outcome":"done"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/resolve":                                                  {body: `{"imported":false}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/cancel":                                                   {late: true},
+	"POST /v1/tenant/luca-screen-reports":                                                                  {body: `{"report":{"format":"hakan.luca-screens/1","map_version":"tarama","created_at":"2026-11-29T10:00:00Z","screens":[{"step":"home","captured_at":"2026-11-29T10:00:00Z","url_path":"agiris.luca.com.tr/LUCA/ana.erp","frames":[{"path":"0","accessible":true}],"elements":[{"frame":"0","tag":"a","id":"cikis","text":"Çıkış","selector":"#cikis","unique":true}],"labels":[],"truncated":false}]}}`},
 	"PUT /v1/tenant/journal-export-settings":                                                               {body: `{"luca_pull_integrators":["isnet"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-matching":                                           {body: `{"period":"2026-10"}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/bank-transactions/{transactionUuid}/matches":              {body: `{"invoice_uuids":["00000000-0000-0000-0000-000000000001"]}`},

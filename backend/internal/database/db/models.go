@@ -1778,6 +1778,20 @@ type LogPurgeRule struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type LucaScreenReport struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	AgentID        pgtype.Int8        `json:"agent_id"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	MapVersion     string             `json:"map_version"`
+	ScreenCount    int32              `json:"screen_count"`
+	SizeBytes      int32              `json:"size_bytes"`
+	Report         []byte             `json:"report"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type MailMessage struct {
 	ID             int64              `json:"id"`
 	Uuid           uuid.UUID          `json:"uuid"`

@@ -8330,6 +8330,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/luca-screen-reports": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's Luca screen reports (newest first, without content)
+         * @description Requires `tenant.settings.write` (office administrator). Expired reports are not listed.
+         */
+        get: operations["listLucaScreenReports"];
+        put?: never;
+        /**
+         * Send a Luca screen report from the desktop helper's discovery mode
+         * @description Requires `tenant.settings.write` (office administrator). The desktop
+         *     helper's "Luca ekranlarını tanıt" mode only reads the Luca screens the
+         *     user opens and sends their structure: cleaned address path (no query,
+         *     no jsessionid), frame tree, interactive elements (tag, type, id, name,
+         *     class, role, aria-label, title, placeholder), masked visible labels
+         *     (≤ 80 characters) and a CSS selector suggestion. Field values, table
+         *     cells, numbers, cookies, sessions and passwords are never sent;
+         *     unknown fields are refused and texts are masked again. Kept for 30
+         *     days, at most 20 reports per office. Body ≤ 2 MB.
+         */
+        post: operations["createLucaScreenReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-screen-reports/{lucaScreenReportUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                lucaScreenReportUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One Luca screen report with its content
+         * @description Requires `tenant.settings.write` (office administrator).
+         */
+        get: operations["getLucaScreenReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/journal-transfers/pending": {
         parameters: {
             query?: never;
@@ -23564,6 +23630,92 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["DesktopHelperSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LucaScreenFrame: {
+            /** @description "0" is the top document; "0.1" its second frame */
+            path: string;
+            parent?: string;
+            name?: string;
+            id?: string;
+            url_path?: string;
+            /** @description false for a frame of another origin (not read) */
+            accessible: boolean;
+        };
+        /** @description An interactive element. It never carries a value. */
+        LucaScreenElement: {
+            frame: string;
+            tag: string;
+            type?: string;
+            id?: string;
+            name?: string;
+            class?: string;
+            role?: string;
+            aria_label?: string;
+            title?: string;
+            placeholder?: string;
+            /** @description Masked label text (buttons, menu items) */
+            text?: string;
+            options?: string[];
+            selector?: string;
+            unique: boolean;
+        };
+        LucaScreenLabel: {
+            frame: string;
+            tag: string;
+            text: string;
+            for?: string;
+        };
+        LucaScreen: {
+            step: string;
+            /** Format: date-time */
+            captured_at: string;
+            url_path: string;
+            title?: string;
+            frames: components["schemas"]["LucaScreenFrame"][];
+            elements: components["schemas"]["LucaScreenElement"][];
+            labels: components["schemas"]["LucaScreenLabel"][];
+            truncated: boolean;
+        };
+        LucaScreenReportContent: {
+            /** @enum {string} */
+            format: "hakan.luca-screens/1";
+            map_version: string;
+            /** Format: date-time */
+            created_at: string;
+            screens: components["schemas"]["LucaScreen"][];
+        };
+        LucaScreenReportInput: {
+            /** Format: uuid */
+            agent_uuid?: string;
+            report: components["schemas"]["LucaScreenReportContent"];
+        };
+        LucaScreenReport: {
+            /** Format: uuid */
+            uuid: string;
+            map_version: string;
+            screen_count: number;
+            size_bytes: number;
+            created_by_name: string;
+            agent_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            report?: components["schemas"]["LucaScreenReportContent"];
+        };
+        EnvelopeLucaScreenReport: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaScreenReport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaScreenReportList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["LucaScreenReport"][];
+            };
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
@@ -41180,6 +41332,110 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLucaScreenReports: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReportList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createLucaScreenReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaScreenReportInput"];
+            };
+        };
+        responses: {
+            /** @description Stored report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            /** @description `AGENT_UNKNOWN` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLucaScreenReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                lucaScreenReportUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReport"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

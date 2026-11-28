@@ -79,6 +79,8 @@ type RunnerStatus struct {
 	Note      string       `json:"note,omitempty"`
 	LastError string       `json:"last_error,omitempty"`
 	LastRun   *time.Time   `json:"last_run,omitempty"`
+	// Discovery "Luca ekranlarını tanıt" modu açıkken dolu.
+	Discovery *DiscoveryStatus `json:"discovery,omitempty"`
 }
 
 // Runner görev çalıştırıcı.
@@ -103,6 +105,8 @@ type Runner struct {
 	lastError string
 	lastRun   *time.Time
 	office    OfficeInfo
+	// disc keşif modu (discover_runner.go); açıkken görev alınmaz.
+	disc *discovery
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.
@@ -132,6 +136,7 @@ func (r *Runner) Status() RunnerStatus {
 		c := *r.current
 		st.Current = &c
 	}
+	st.Discovery = r.discoveryStatusLocked()
 	if r.lastRun != nil {
 		t := *r.lastRun
 		st.LastRun = &t
@@ -288,6 +293,10 @@ func (r *Runner) setNote(note, lastErr string) {
 
 // RunOnce bir yoklama turu.
 func (r *Runner) RunOnce(ctx context.Context) {
+	if r.discoveryActive() {
+		r.setNote("Luca ekranlarını tanıtma açık; bu sırada yardımcı görev almaz.", "")
+		return
+	}
 	agent := r.AgentUUID()
 	if agent == "" {
 		r.setNote("Önce oturum açıp ofis seçin.", "")

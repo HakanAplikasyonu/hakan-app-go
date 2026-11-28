@@ -11027,6 +11027,84 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/luca-screen-reports:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: createLucaScreenReport
+      summary: Send a Luca screen report from the desktop helper's discovery mode
+      description: |
+        Requires `tenant.settings.write` (office administrator). The desktop
+        helper's "Luca ekranlarını tanıt" mode only reads the Luca screens the
+        user opens and sends their structure: cleaned address path (no query,
+        no jsessionid), frame tree, interactive elements (tag, type, id, name,
+        class, role, aria-label, title, placeholder), masked visible labels
+        (≤ 80 characters) and a CSS selector suggestion. Field values, table
+        cells, numbers, cookies, sessions and passwords are never sent;
+        unknown fields are refused and texts are masked again. Kept for 30
+        days, at most 20 reports per office. Body ≤ 2 MB.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaScreenReportInput" }
+      responses:
+        "201":
+          description: Stored report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaScreenReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404":
+          description: "`AGENT_UNKNOWN`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    get:
+      tags: [Agents]
+      operationId: listLucaScreenReports
+      summary: The office's Luca screen reports (newest first, without content)
+      description: Requires `tenant.settings.write` (office administrator). Expired reports are not listed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaScreenReportList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: lucaScreenReportUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Agents]
+      operationId: getLucaScreenReport
+      summary: One Luca screen report with its content
+      description: Requires `tenant.settings.write` (office administrator).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaScreenReport" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/journal-transfers/pending:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -29815,6 +29893,114 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/DesktopHelperSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    LucaScreenFrame:
+      type: object
+      additionalProperties: false
+      required: [path, accessible]
+      properties:
+        path: { type: string, maxLength: 64, description: "\"0\" is the top document; \"0.1\" its second frame" }
+        parent: { type: string, maxLength: 64 }
+        name: { type: string, maxLength: 200 }
+        id: { type: string, maxLength: 200 }
+        url_path: { type: string, maxLength: 300 }
+        accessible: { type: boolean, description: "false for a frame of another origin (not read)" }
+
+    LucaScreenElement:
+      type: object
+      additionalProperties: false
+      required: [frame, tag, unique]
+      description: An interactive element. It never carries a value.
+      properties:
+        frame: { type: string, maxLength: 64 }
+        tag: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
+        type: { type: string, maxLength: 32 }
+        id: { type: string, maxLength: 200 }
+        name: { type: string, maxLength: 200 }
+        class: { type: string, maxLength: 200 }
+        role: { type: string, maxLength: 64 }
+        aria_label: { type: string, maxLength: 80 }
+        title: { type: string, maxLength: 80 }
+        placeholder: { type: string, maxLength: 80 }
+        text: { type: string, maxLength: 80, description: "Masked label text (buttons, menu items)" }
+        options: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+        selector: { type: string, maxLength: 300 }
+        unique: { type: boolean }
+
+    LucaScreenLabel:
+      type: object
+      additionalProperties: false
+      required: [frame, tag, text]
+      properties:
+        frame: { type: string, maxLength: 64 }
+        tag: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
+        text: { type: string, maxLength: 80 }
+        for: { type: string, maxLength: 200 }
+
+    LucaScreen:
+      type: object
+      additionalProperties: false
+      required: [step, captured_at, url_path, frames, elements, labels, truncated]
+      properties:
+        step: { type: string, pattern: "^[a-z][a-z0-9_]{1,31}$" }
+        captured_at: { type: string, format: date-time }
+        url_path: { type: string, maxLength: 300 }
+        title: { type: string, maxLength: 80 }
+        frames: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/LucaScreenFrame" } }
+        elements: { type: array, maxItems: 600, items: { $ref: "#/components/schemas/LucaScreenElement" } }
+        labels: { type: array, maxItems: 400, items: { $ref: "#/components/schemas/LucaScreenLabel" } }
+        truncated: { type: boolean }
+
+    LucaScreenReportContent:
+      type: object
+      additionalProperties: false
+      required: [format, map_version, created_at, screens]
+      properties:
+        format: { type: string, enum: [hakan.luca-screens/1] }
+        map_version: { type: string, maxLength: 64 }
+        created_at: { type: string, format: date-time }
+        screens: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/LucaScreen" } }
+
+    LucaScreenReportInput:
+      type: object
+      required: [report]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        report: { $ref: "#/components/schemas/LucaScreenReportContent" }
+
+    LucaScreenReport:
+      type: object
+      required: [uuid, map_version, screen_count, size_bytes, created_by_name, agent_name, created_at, expires_at]
+      properties:
+        uuid: { type: string, format: uuid }
+        map_version: { type: string }
+        screen_count: { type: integer }
+        size_bytes: { type: integer }
+        created_by_name: { type: string }
+        agent_name: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        report: { $ref: "#/components/schemas/LucaScreenReportContent" }
+
+    EnvelopeLucaScreenReport:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaScreenReport" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaScreenReportList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/LucaScreenReport" } }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     AgentTaskKind:

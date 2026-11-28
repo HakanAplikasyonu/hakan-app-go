@@ -39,9 +39,16 @@ const (
 	// The office's Luca consent (consent.go).
 	ActionConsentGiven     = "agent_task.luca_consent_given"
 	ActionConsentWithdrawn = "agent_task.luca_consent_withdrawn"
-	auditResource          = "agent_task"
-	settingsResource       = "desktop_helper_settings"
+	// A Luca screen report (screens.go) was sent.
+	ActionScreenReport   = "agent_task.luca_screen_report_sent"
+	screenReportResource = "luca_screen_report"
+	auditResource        = "agent_task"
+	settingsResource     = "desktop_helper_settings"
 )
+
+// ScreenReportPermission guards the Luca screen reports: the office
+// administrator (owner and admin roles) only.
+const ScreenReportPermission = rbac.PermTenantSettingsWrite
 
 // Handler serves the routes.
 type Handler struct {
@@ -99,6 +106,11 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+task+"/progress", agent, h.progress, mw...)
 	r.Tenant("POST "+task+"/result", agent, h.result, mw...)
 	r.Tenant("GET "+task+"/files/{agentFileUuid}/content", agent, h.fileContent, mw...)
+	// Luca screen reports (screens.go): the office administrator only.
+	admin := ScreenReportPermission
+	r.Tenant("POST /v1/tenant/luca-screen-reports", admin, h.saveScreenReport, mw...)
+	r.Tenant("GET /v1/tenant/luca-screen-reports", admin, h.listScreenReports, mw...)
+	r.Tenant("GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}", admin, h.getScreenReport, mw...)
 	r.Tenant("POST "+task+"/files/{agentFileUuid}/result", agent, h.fileResult, mw...)
 }
 
@@ -579,4 +591,60 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// saveScreenReport: POST /v1/tenant/luca-screen-reports. The body may be up
+// to ScreenReportMaxBytes plus the envelope.
+func (h *Handler) saveScreenReport(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	var in ScreenReportInput
+	if err := json.NewDecoder(io.LimitReader(r.Body, ScreenReportMaxBytes+64<<10)).Decode(&in); err != nil {
+		response.BadRequest(w, r, "INVALID_BODY", "request body is not valid JSON")
+		return
+	}
+	sc := scopeOf(r)
+	info, err := h.svc.SaveScreenReport(r.Context(), sc, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if h.audit != nil {
+		actor, id := sc.UserID, info.UUID
+		h.audit.Record(r.Context(), &actor, ActionScreenReport, screenReportResource, &id, map[string]any{
+			"screen_count": info.ScreenCount, "size_bytes": info.SizeBytes, "map_version": info.MapVersion,
+		}, r)
+	}
+	response.JSON(w, r, http.StatusCreated, info)
+}
+
+// listScreenReports: GET /v1/tenant/luca-screen-reports.
+func (h *Handler) listScreenReports(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	items, err := h.svc.ListScreenReports(r.Context(), scopeOf(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, map[string]any{"items": items})
+}
+
+// getScreenReport: GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}.
+func (h *Handler) getScreenReport(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "lucaScreenReportUuid")
+	if !ok {
+		return
+	}
+	info, err := h.svc.GetScreenReport(r.Context(), scopeOf(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, info)
 }
