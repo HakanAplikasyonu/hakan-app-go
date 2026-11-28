@@ -13,6 +13,8 @@
     signedIn: false,
     running: false,
     mfa: true,
+    // true: mükellef listesi yüklenemez (sunucuya ulaşılamadı).
+    engagementsFail: false,
     watches: [],
     targets: [],
     transfer: { recent: [] },
@@ -86,6 +88,7 @@
           this.running = true;
           return this.status();
         case "agent.engagements":
+          if (this.engagementsFail) throw { code: "UNAVAILABLE", message: "dial tcp: connection refused" };
           return { items: ENGAGEMENTS };
         case "watch.add":
           this.watches.push({

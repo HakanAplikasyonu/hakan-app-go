@@ -97,8 +97,12 @@
           <form id="first-form" class="stack" novalidate>
             <div class="field">
               <label for="first-taxpayer">Mükellef</label>
-              <input id="first-taxpayer" type="search" list="first-taxpayers" placeholder="Mükellef adıyla ara" autocomplete="off" />
-              <datalist id="first-taxpayers"></datalist>
+              <!-- datalist değil: öneri açılır listesi WebView'e bağlı
+                   (macOS WKWebView'da güvenilir değil); tam unvan yazılmadan
+                   seçim yapılamıyordu. Klasör ekleme formuyla aynı arama + liste. -->
+              <input id="first-taxpayer" type="search" placeholder="Mükellef adıyla ara" autocomplete="off" />
+              <select id="first-engagement" size="5" aria-label="Mükellef listesi" required></select>
+              <p id="first-engagement-empty" class="t-sm t-3" hidden>Size atanmış etkin mükellef yok.</p>
             </div>
             <div class="col gap-8">
               <span class="label">Klasör</span>
