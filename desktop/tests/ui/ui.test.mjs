@@ -661,3 +661,49 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("SGK girişleri: yetki onayı zorunlu, şifreler arayüze dönmez, silinir", async () => {
+  const { page, errors } = await open();
+  await page.evaluate(() => {
+    window.__mock.sgk = { active: false, map: { version: "placeholder-1", verified: false, placeholder: true }, browser: { open: false }, logins: [], recent: [] };
+  });
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  const card = page.locator("#sgk-card");
+  await card.getByText("SGK ekran haritası henüz doldurulmadı", { exact: false }).waitFor();
+  await card.getByLabel("Mükellef", { exact: true }).selectOption({ label: "Zeytin Gıda Ltd. Şti." });
+  await card.getByLabel("İşyeri sicil no", { exact: false }).fill("4821");
+  await card.getByLabel("İşyeri adı", { exact: false }).fill("Merkez");
+  await card.getByLabel("Kullanıcı adı").fill("isveren1");
+  await card.getByLabel("Sistem şifresi").fill("Sx-81");
+  await card.getByLabel("İşyeri şifresi").fill("Wy-27");
+  // Onay işaretlenmeden form gönderilmez (tarayıcı zorunlu alanı).
+  await card.getByRole("button", { name: "Bu bilgisayarda kaydet" }).click();
+  assert.ok(!(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "sgk_login_save"))));
+  await card.getByLabel("Bu mükellefin SGK işlemleri için yetkiliyim").check();
+  await card.getByRole("button", { name: "Bu bilgisayarda kaydet" }).click();
+  await card.getByText("SGK girişi bu bilgisayarın şifre kasasına kaydedildi.").waitFor();
+  await card.getByText("Zeytin Gıda Ltd. Şti. · sicil …4821 · Merkez").waitFor();
+  assert.equal(await card.getByLabel("Sistem şifresi").inputValue(), "");
+  assert.equal(await card.getByLabel("İşyeri şifresi").inputValue(), "");
+  const text = await page.evaluate(() => document.body.innerText);
+  assert.ok(!text.includes("Sx-81") && !text.includes("Wy-27"), "şifre ekranda görünmemeli");
+  const saved = await page.evaluate(() => window.__mock.calls.find((c) => c.cmd === "sgk_login_save")?.args);
+  assert.deepEqual(saved, {
+    engagementUuid: ZEYTIN,
+    taxpayerTitle: "Zeytin Gıda Ltd. Şti.",
+    sicilSuffix: "4821",
+    label: "Merkez",
+    user: "isveren1",
+    systemPassword: "Sx-81",
+    workplacePassword: "Wy-27",
+    authorized: true,
+  });
+  await assertClean(page, "SGK girişleri");
+
+  await card.getByRole("button", { name: "Sil" }).click();
+  await card.getByText("SGK girişi bu bilgisayardan silindi.").waitFor();
+  assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "sgk_login_delete" && c.args.sicilSuffix === "4821")));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
