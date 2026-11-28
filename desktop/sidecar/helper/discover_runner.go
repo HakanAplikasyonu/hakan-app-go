@@ -58,6 +58,8 @@ type discovery struct {
 
 // Keşif hataları.
 var (
+	// ErrNoSGKHelper SGK yardımcısı kurulmadı.
+	ErrNoSGKHelper    = errors.New("SGK yardımcısı hazır değil")
 	ErrDiscoveryOff   = errors.New("ekran tanıtma açık değil")
 	ErrDiscoveryEmpty = errors.New("henüz kaydedilmiş ekran yok")
 	ErrNoAgent        = errors.New("önce oturum açıp ofis seçin")
@@ -96,6 +98,28 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 	return out
 }
 
+// SetSGKHelper "SGK ekranlarını tanıt" için SGK yardımcısını bağlar (SGK
+// görevlerinin kullandığı aynı tarayıcı profili ve sgk.json haritası).
+func (r *Runner) SetSGKHelper(h *Helper) {
+	r.mu.Lock()
+	r.sgk = h
+	r.mu.Unlock()
+}
+
+// siteHelper sitenin yardımcısı: Luca'da çalıştırıcının yardımcısı, SGK'da
+// SGK yardımcısı.
+func (r *Runner) siteHelper(site string) (*Helper, error) {
+	if site != SiteSGK {
+		return r.Helper, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.sgk == nil {
+		return nil, ErrNoSGKHelper
+	}
+	return r.sgk, nil
+}
+
 func (r *Runner) discoveryActive() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -114,12 +138,16 @@ func (r *Runner) setDiscoveryMessage(msg string) {
 // StartDiscovery keşif modunu açar. site "luca" (boş da luca) ya da "sgk".
 // Luca'da yardımcı tarayıcı Luca giriş sayfasında açılır; kayıtlı giriş
 // varsa ve ofis izin verdiyse mevcut kayıtlı giriş akışı formu bir kez
-// doldurur. SGK'da tarayıcı İşveren Sistemi giriş sayfasına gider ve girişi
-// kullanıcı kendisi yapar (kayıtlı giriş kullanılmaz). Başka bir site için
-// açık keşif varsa kaydedilen ekranları silinip yenisi açılır. Çalışan görev
-// varsa açılmaz.
+// doldurur. SGK'da SGK yardımcısının tarayıcısı (kendi profili) sgk.json'daki
+// İşveren Sistemi giriş sayfasında açılır; girişi kullanıcı kendisi yapar
+// (kayıtlı giriş kullanılmaz). Başka bir site için açık keşif varsa
+// kaydedilen ekranları silinip yenisi açılır. Çalışan görev varsa açılmaz.
 func (r *Runner) StartDiscovery(site string) error {
 	site, err := NormalizeSite(site)
+	if err != nil {
+		return err
+	}
+	sh, err := r.siteHelper(site)
 	if err != nil {
 		return err
 	}
@@ -140,17 +168,11 @@ func (r *Runner) StartDiscovery(site string) error {
 	r.mu.Unlock()
 	r.emit()
 	go func() {
-		if site == SiteSGK {
-			if err := r.Helper.OpenSGKDiscovery(); err != nil {
-				r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error())
-			}
-			return
-		}
-		if err := r.Helper.Open(); err != nil {
+		if err := sh.Open(); err != nil {
 			r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error())
 			return
 		}
-		if !consent {
+		if site == SiteSGK || !consent {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), r.Helper.Opts.LoginTimeout)
@@ -181,7 +203,11 @@ func (r *Runner) CaptureDiscovery(ctx context.Context, step string) (DiscoverySt
 	}
 	site := r.disc.site
 	r.mu.Unlock()
-	sc, err := r.Helper.CaptureScreen(ctx, site, step)
+	sh, err := r.siteHelper(site)
+	if err != nil {
+		return DiscoveryStepStatus{}, err
+	}
+	sc, err := sh.CaptureScreen(ctx, site, step)
 	if err != nil {
 		return DiscoveryStepStatus{}, err
 	}
@@ -211,10 +237,9 @@ func (r *Runner) DiscoveryReport() (ScreenReport, error) {
 		return ScreenReport{}, ErrDiscoveryOff
 	}
 	site := r.disc.site
-	// SGK ekran haritası henüz yok: harita sürümü yalnızca Luca'da yazılır.
-	version := ""
-	if site == SiteLuca {
-		version = r.Helper.Map.Version
+	version := r.Helper.Map.Version
+	if site == SiteSGK && r.sgk != nil {
+		version = r.sgk.Map.Version
 	}
 	rep := ScreenReport{Format: ScreenReportFormat, Site: site, MapVersion: version, CreatedAt: time.Now().UTC(), Screens: []Screen{}}
 	for _, s := range siteSteps(site) {

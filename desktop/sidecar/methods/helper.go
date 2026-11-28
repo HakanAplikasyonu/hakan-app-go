@@ -180,6 +180,7 @@ func helperErr(err error) error {
 		{helper.ErrNotLuca, "NOT_LUCA"},
 		{helper.ErrNotSGK, "NOT_SGK"},
 		{helper.ErrUnknownSite, "UNKNOWN_SITE"},
+		{helper.ErrNoSGKHelper, "NO_SGK_HELPER"},
 		{helper.ErrNotAdmin, "NOT_ADMIN"},
 		{helper.ErrNoAgent, "NO_OFFICE"},
 		{helper.ErrDiscoveryOff, "DISCOVERY_OFF"},

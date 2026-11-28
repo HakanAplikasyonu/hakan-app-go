@@ -39,6 +39,9 @@
     },
     // Kayıtlı Luca girişi (kabukta, OS şifre kasası). Şifre arayüze dönmez.
     lucaLogin: null,
+    // SGK yardımcısı (helper.sgk_status): null iken kart gizli.
+    sgk: null,
+    sgkLogins: [],
     update: {
       enabled: false,
       disabled_reason: "Bu derlemede otomatik güncelleme kapalı: imza anahtarı tanımlanmamış.",
@@ -132,6 +135,10 @@
           return this.status();
         case "helper.status":
           return this.helper;
+        // SGK girişleri (sözleşme 1.7): test `m.sgk` kurmazsa kart görünmez.
+        case "helper.sgk_status":
+          if (!this.sgk) throw { code: "FORBIDDEN_METHOD", message: `izin verilmeyen yöntem: ${method}` };
+          return this.sgk;
         case "helper.start":
           this.helper = { ...this.helper, enabled: true, browser: { open: true, browser: "Google Chrome" }, note: "Bekleyen Luca görevi yok." };
           return this.helper;
@@ -274,6 +281,27 @@
           this.lucaLogin = null;
           this.helper = { ...this.helper, login: { saved: false, rejected: false, supported: false } };
           return { saved: false };
+        case "sgk_logins_list":
+          return this.sgkLogins.map(({ secret, ...l }) => l);
+        case "sgk_login_save": {
+          if (!args.authorized) throw "“Bu mükellefin SGK işlemleri için yetkiliyim” onayını işaretleyin.";
+          if (!/^[0-9]{4,8}$/.test(args.sicilSuffix || "")) throw "İşyeri sicil numarasının son 4–8 hanesini yazın.";
+          const title = args.taxpayerTitle;
+          this.sgkLogins = this.sgkLogins.filter((l) => !(l.engagement_uuid === args.engagementUuid && l.sicil_suffix === args.sicilSuffix));
+          this.sgkLogins.push({
+            engagement_uuid: args.engagementUuid,
+            taxpayer_title: title,
+            sicil_suffix: args.sicilSuffix,
+            label: args.label,
+            workplace_uuid: "dddddddd-0000-4000-8000-000000000001",
+            rejected: false,
+            secret: true,
+          });
+          return this.sgkLogins.map(({ secret, ...l }) => l);
+        }
+        case "sgk_login_delete":
+          this.sgkLogins = this.sgkLogins.filter((l) => !(l.engagement_uuid === args.engagementUuid && l.sicil_suffix === args.sicilSuffix));
+          return this.sgkLogins.map(({ secret, ...l }) => l);
         case "update_set_channel":
           this.update = { ...this.update, channel: args.channel };
           return this.update;

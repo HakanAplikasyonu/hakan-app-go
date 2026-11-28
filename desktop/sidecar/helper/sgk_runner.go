@@ -1,0 +1,440 @@
+package helper
+
+// SGK görev çalıştırıcı (sözleşme 1.7). Luca çalıştırıcısı açıkken
+// (yardımcı açık ya da bu bilgisayar aktarıcı) sunucudaki SGK görevlerini
+// yoklar ve tek tek yapar. Kendi tarayıcı profili vardır (helper-profile-sgk);
+// Luca oturumuna dokunmaz. Ekran haritası placeholder iken görev almaz.
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// SGKAuthTextVersion "Bu mükellefin SGK işlemleri için yetkiliyim" metninin
+// sürümü (sunucuya onayla birlikte yazılır).
+const SGKAuthTextVersion = "1"
+
+const sgkWorkplacesPath = "/v1/tenant/sgk-workplaces"
+
+// sgkTask sunucudaki SGK görevi (AgentTask + sgk).
+type sgkTask struct {
+	Task
+	SGK *struct {
+		WorkplaceUUID string `json:"workplace_uuid"`
+		SicilSuffix   string `json:"sicil_suffix"`
+		Label         string `json:"label"`
+	} `json:"sgk"`
+}
+
+// SGKStatus arayüz için özet (helper.sgk_status).
+type SGKStatus struct {
+	Active    bool           `json:"active"`
+	Map       MapInfo        `json:"map"`
+	Browser   State          `json:"browser"`
+	Logins    []SGKLoginInfo `json:"logins"`
+	Current   *CurrentTask   `json:"current,omitempty"`
+	Recent    []TaskEvent    `json:"recent"`
+	Note      string         `json:"note,omitempty"`
+	LastError string         `json:"last_error,omitempty"`
+}
+
+// SGKWorkplace sunucudaki işyeri kaydı (şifre yok).
+type SGKWorkplace struct {
+	UUID           string `json:"uuid"`
+	EngagementUUID string `json:"engagement_uuid"`
+	TaxpayerTitle  string `json:"taxpayer_title"`
+	SicilSuffix    string `json:"sicil_suffix"`
+	Label          string `json:"label"`
+}
+
+// SGKRunner SGK görev çalıştırıcı.
+type SGKRunner struct {
+	Helper    *Helper
+	Map       *SGKMap
+	API       TaskClient
+	Logins    *SGKLogins
+	AgentUUID func() string
+	// Active Luca çalıştırıcısı açık mı (yoklama ancak o zaman yapılır).
+	Active      func() bool
+	Emit        func(SGKStatus)
+	Interval    time.Duration
+	CaptchaPoll time.Duration
+	// CaptchaWait sunucudaki 5 dakikalık sürenin biraz üstü.
+	CaptchaWait time.Duration
+	// OnReject SGK şifreyi reddetti: kabuk işareti saklar (tek deneme kuralı
+	// uygulama yeniden açılınca da geçerli).
+	OnReject func(engagementUUID, suffix string)
+
+	mu        sync.Mutex
+	current   *CurrentTask
+	recent    []TaskEvent
+	note      string
+	lastError string
+	kick      chan struct{}
+}
+
+// NewSGKRunner çalıştırıcıyı kurar.
+func NewSGKRunner(h *Helper, m *SGKMap, api TaskClient, agentUUID func() string, active func() bool, emit func(SGKStatus)) *SGKRunner {
+	if emit == nil {
+		emit = func(SGKStatus) {}
+	}
+	return &SGKRunner{
+		Helper: h, Map: m, API: api, Logins: NewSGKLogins(), AgentUUID: agentUUID, Active: active, Emit: emit,
+		Interval: DefaultPollInterval, CaptchaPoll: 2 * time.Second, CaptchaWait: 5*time.Minute + 30*time.Second,
+		kick: make(chan struct{}, 1),
+	}
+}
+
+// Status özet.
+func (r *SGKRunner) Status() SGKStatus {
+	r.mu.Lock()
+	st := SGKStatus{
+		Map: r.Map.Info(), Browser: r.Helper.State(), Logins: r.Logins.Info(), Recent: append([]TaskEvent{}, r.recent...),
+		Note: r.note, LastError: r.lastError,
+	}
+	if r.current != nil {
+		c := *r.current
+		st.Current = &c
+	}
+	r.mu.Unlock()
+	st.Active = r.Active != nil && r.Active()
+	sort.Slice(st.Logins, func(i, j int) bool {
+		return st.Logins[i].EngagementUUID+st.Logins[i].SicilSuffix < st.Logins[j].EngagementUUID+st.Logins[j].SicilSuffix
+	})
+	return st
+}
+
+func (r *SGKRunner) emit() { r.Emit(r.Status()) }
+
+// Kick bir sonraki yoklamayı beklemeden çalıştırır.
+func (r *SGKRunner) Kick() {
+	select {
+	case r.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Loop bağlam bitene kadar yoklar.
+func (r *SGKRunner) Loop(ctx context.Context) {
+	for {
+		if r.Active == nil || r.Active() {
+			r.RunOnce(ctx)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(r.Interval):
+		case <-r.kick:
+		}
+	}
+}
+
+func (r *SGKRunner) setNote(note, lastErr string) {
+	r.mu.Lock()
+	changed := r.note != note || r.lastError != lastErr
+	r.note, r.lastError = note, lastErr
+	r.mu.Unlock()
+	if changed {
+		r.emit()
+	}
+}
+
+func (r *SGKRunner) setCurrent(c *CurrentTask) {
+	r.mu.Lock()
+	r.current = c
+	r.mu.Unlock()
+	r.emit()
+}
+
+func (r *SGKRunner) message(msg string) {
+	r.mu.Lock()
+	if r.current != nil {
+		r.current.Message = msg
+	}
+	r.mu.Unlock()
+	r.emit()
+}
+
+func (r *SGKRunner) record(t Task, outcome, reason string) {
+	ev := TaskEvent{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Outcome: outcome, Reason: reason, At: time.Now().UTC()}
+	r.mu.Lock()
+	r.recent = append([]TaskEvent{ev}, r.recent...)
+	if len(r.recent) > maxRecentTasks {
+		r.recent = r.recent[:maxRecentTasks]
+	}
+	r.mu.Unlock()
+	r.emit()
+}
+
+// RunOnce bir yoklama turu.
+func (r *SGKRunner) RunOnce(ctx context.Context) {
+	agent := r.AgentUUID()
+	if agent == "" {
+		return
+	}
+	if r.Map.Placeholder {
+		r.setNote("SGK ekran haritası henüz doldurulmadı; yardımcı SGK görevi almıyor.", "")
+		return
+	}
+	var page struct {
+		Items []sgkTask `json:"items"`
+	}
+	if err := r.API.T.DoJSON(ctx, http.MethodGet, openQuery(agent), nil, &page); err != nil {
+		r.setNote("", "SGK görevleri alınamadı: sunucuya ulaşılamadı ya da oturum kapandı.")
+		return
+	}
+	todo := sgkEligible(page.Items, agent)
+	if len(todo) == 0 {
+		r.setNote("Bekleyen SGK görevi yok.", "")
+		return
+	}
+	r.setNote("", "")
+	for i, t := range todo {
+		if ctx.Err() != nil {
+			return
+		}
+		if stop := r.process(ctx, agent, t, i+1, len(todo)); stop {
+			return
+		}
+	}
+}
+
+// sgkEligible ajanın alabileceği SGK görevleri: kendi açık görevleri önce,
+// sonra onaylı ve sırada olanlar (run_uuid + sequence).
+func sgkEligible(tasks []sgkTask, agent string) []sgkTask {
+	runOrder := map[string]int{}
+	var out []sgkTask
+	for _, t := range tasks {
+		if t.Kind != KindSGKDebt || t.SGK == nil {
+			continue
+		}
+		mine := t.Agent != nil && t.Agent.UUID == agent &&
+			(t.Status == StatusClaimed || t.Status == StatusWaitingUser || t.Status == StatusRunning)
+		if !mine && (t.Status != StatusQueued || !t.Approved) {
+			continue
+		}
+		if _, ok := runOrder[t.run()]; !ok {
+			runOrder[t.run()] = len(runOrder)
+		}
+		out = append(out, t)
+	}
+	isMine := func(t sgkTask) bool { return t.Status != StatusQueued }
+	sort.SliceStable(out, func(i, j int) bool {
+		if isMine(out[i]) != isMine(out[j]) {
+			return isMine(out[i])
+		}
+		if ri, rj := runOrder[out[i].run()], runOrder[out[j].run()]; ri != rj {
+			return ri < rj
+		}
+		return out[i].Sequence < out[j].Sequence
+	})
+	return out
+}
+
+// process bir SGK görevini yapar. stop=true ise bu turda başka görev
+// denenmez (tarayıcı açılamadı, sunucuya ulaşılamadı).
+func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, total int) (stop bool) {
+	login, ok, rejected := r.Logins.Get(t.EngagementUUID, t.SGK.SicilSuffix)
+	if ok && !rejected {
+		if err := r.Helper.Open(); err != nil {
+			r.setNote("", "SGK için tarayıcı açılamadı: "+err.Error())
+			return true
+		}
+	}
+	claimed, err := r.API.Claim(ctx, t.UUID, agent)
+	if err != nil {
+		status, _ := apiStatus(err)
+		if status == 409 || status == 404 {
+			return false // başka görev sürüyor, sıra gelmedi ya da kapandı
+		}
+		r.setNote("", "SGK görevi üstlenilemedi; yeniden denenecek.")
+		return true
+	}
+	switch claimed.Status {
+	case StatusClaimed, StatusWaitingUser, StatusRunning:
+	default:
+		// ör. SGK_LOGIN_REMOVED: sunucu görevi bitirdi.
+		r.record(claimed, claimed.Status, claimed.ErrorCode)
+		return false
+	}
+	t.Task = claimed
+	switch {
+	case !ok:
+		r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeSGKNoLogin,
+			ErrorMessage: "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil."})
+		return false
+	case rejected:
+		// Tek deneme: SGK şifreyi bir kez reddetti; yeniden kaydedilene kadar
+		// giriş denenmez (hesap kilitlenmesin).
+		r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeSGKWrongPassword})
+		return false
+	}
+	label := fmt.Sprintf("%s · sicil …%s", t.Taxpayer.Title, t.SGK.SicilSuffix)
+	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
+		Message: label + " · SGK'ya giriliyor"})
+	defer r.setCurrent(nil)
+	r.progress(ctx, agent, "SGK İşveren Sistemi açılıyor")
+
+	r.Helper.ResetGuard()
+	pdf, err := r.Helper.SGKDebtClearance(ctx, r.Map, login, r.captcha(agent, t.UUID))
+	if err != nil {
+		var se *SGKError
+		switch {
+		case errors.Is(err, ErrCaptchaExpired):
+			// Sunucu görevi CAPTCHA_EXPIRED ile bitirdi; sonuç gönderilmez.
+			r.record(t.Task, OutcomeFailed, CodeSGKCaptchaExpired)
+			return false
+		case errors.As(err, &se):
+			if se.Code == CodeSGKWrongPassword {
+				r.Logins.Reject(t.EngagementUUID, t.SGK.SicilSuffix)
+				if r.OnReject != nil {
+					r.OnReject(t.EngagementUUID, t.SGK.SicilSuffix)
+				}
+			}
+			r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: se.Code, ErrorMessage: se.Reason})
+			return false
+		}
+		res := r.failure(err)
+		r.finish(ctx, agent, t.Task, res)
+		return res.ErrorCode == CodeBrowser
+	}
+	r.progress(ctx, agent, "Belge alındı; arşive gönderiliyor")
+	body := map[string]string{"agent_uuid": agent, "content_base64": base64.StdEncoding.EncodeToString(pdf)}
+	var lastErr error
+	for i := 0; i < 3; i++ {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+		lastErr = r.API.Post(sctx, taskPath(t.UUID)+"/sgk-document", body)
+		cancel()
+		if lastErr == nil || isFinal(lastErr) {
+			break
+		}
+		if sleep(ctx, 5*time.Second) != nil {
+			break
+		}
+	}
+	if lastErr != nil {
+		r.record(t.Task, OutcomeFailed, "Belge sunucuya gönderilemedi.")
+		return !isFinal(lastErr)
+	}
+	r.record(t.Task, OutcomeDone, "")
+	return false
+}
+
+func (r *SGKRunner) failure(err error) TaskResult {
+	switch {
+	case errors.Is(err, ErrOutsideHost):
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeDomain, ErrorMessage: "Tarayıcı SGK dışındaki bir adrese gitti; yardımcı durdu."}
+	case errors.Is(err, ErrScreenChanged), errors.Is(err, errSGKForm):
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "SGK ekranı değişmiş olabilir; yardımcı tahmin etmeden durdu."}
+	}
+	if !r.Helper.State().Open || errors.Is(err, ErrNotOpen) || errors.Is(err, context.Canceled) {
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Yardımcı tarayıcı kapandı."}
+	}
+	return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "SGK ekranında beklenmeyen bir durum oluştu; yardımcı durdu."}
+}
+
+func (r *SGKRunner) progress(ctx context.Context, agent, msg string) {
+	r.message(msg)
+	r.mu.Lock()
+	c := r.current
+	r.mu.Unlock()
+	if c == nil {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	_ = r.API.Progress(pctx, c.TaskUUID, ProgressReport{AgentUUID: agent, Status: StatusRunning, Message: clip(msg, 200)})
+}
+
+func (r *SGKRunner) finish(ctx context.Context, agent string, t Task, res TaskResult) {
+	res.AgentUUID = agent
+	res.ErrorMessage = clip(res.ErrorMessage, 500)
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	_ = r.API.Post(sctx, ResultPath(t.UUID), res)
+	cancel()
+	r.record(t, res.Outcome, res.ErrorCode)
+}
+
+// captcha kod resmini sunucuya yükler ve telefonda yazılan kodu bekler.
+// Kod yalnızca bellekte, yalnızca forma yazılana kadar tutulur.
+func (r *SGKRunner) captcha(agent, task string) CaptchaFunc {
+	return func(ctx context.Context, image []byte, attempt int) (string, error) {
+		var info struct {
+			UUID string `json:"uuid"`
+		}
+		in := map[string]string{"agent_uuid": agent, "image_base64": base64.StdEncoding.EncodeToString(image)}
+		if err := r.API.T.DoJSON(ctx, http.MethodPost, taskPath(task)+"/captcha", in, &info); err != nil || info.UUID == "" {
+			if status, _ := apiStatus(err); status == 404 || status == 409 {
+				return "", ErrCaptchaExpired
+			}
+			return "", fmt.Errorf("%w: güvenlik kodu resmi gönderilemedi", ErrScreenChanged)
+		}
+		if attempt > 1 {
+			r.message("Güvenlik kodu kabul edilmedi; yeni kod telefonda bekleniyor")
+		} else {
+			r.message("Güvenlik kodu telefonda bekleniyor")
+		}
+		take := taskPath(task) + "/captcha/" + url.PathEscape(info.UUID) + "/take"
+		deadline := time.Now().Add(r.CaptchaWait)
+		for {
+			var out struct {
+				Status string `json:"status"`
+				Code   string `json:"code"`
+			}
+			err := r.API.T.DoJSON(ctx, http.MethodPost, take, map[string]string{"agent_uuid": agent}, &out)
+			switch {
+			case err == nil && out.Status == "answered" && strings.TrimSpace(out.Code) != "":
+				r.message("Kod yazıldı; SGK'ya giriliyor")
+				return strings.TrimSpace(out.Code), nil
+			case err == nil && out.Status == "expired":
+				return "", ErrCaptchaExpired
+			case err != nil:
+				if status, _ := apiStatus(err); status == 404 || status == 409 {
+					return "", ErrCaptchaExpired
+				}
+			}
+			if time.Now().After(deadline) {
+				return "", ErrCaptchaExpired
+			}
+			if err := sleep(ctx, r.CaptchaPoll); err != nil {
+				return "", err
+			}
+		}
+	}
+}
+
+// RegisterWorkplace "SGK girişleri"nden eklenen işyerini ve "yetkiliyim"
+// onayını sunucuya yazar. Şifre gönderilmez.
+func (r *SGKRunner) RegisterWorkplace(ctx context.Context, engagementUUID, suffix, label string, authorized bool) (SGKWorkplace, error) {
+	var w SGKWorkplace
+	if !authorized {
+		return w, errors.New("“Bu mükellefin SGK işlemleri için yetkiliyim” onayı gerekli")
+	}
+	agent := r.AgentUUID()
+	if agent == "" {
+		return w, ErrNoAgent
+	}
+	body := map[string]any{
+		"engagement_uuid": engagementUUID, "sicil_suffix": strings.TrimSpace(suffix), "label": strings.TrimSpace(label),
+		"agent_uuid": agent, "text_version": SGKAuthTextVersion, "authorized": true,
+	}
+	err := r.API.T.DoJSON(ctx, http.MethodPost, sgkWorkplacesPath, body, &w)
+	return w, err
+}
+
+// UnregisterWorkplace "SGK girişini sil": işyeri sunucudaki listeden çıkar.
+func (r *SGKRunner) UnregisterWorkplace(ctx context.Context, workplaceUUID string) error {
+	err := r.API.T.DoJSON(ctx, http.MethodDelete, sgkWorkplacesPath+"/"+url.PathEscape(workplaceUUID), nil, nil)
+	if status, _ := apiStatus(err); status == 404 {
+		return nil
+	}
+	return err
+}

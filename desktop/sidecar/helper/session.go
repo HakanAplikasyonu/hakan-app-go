@@ -37,11 +37,6 @@ type Options struct {
 	MaxUploadsPerHour int
 	// PollEvery ekran yoklama aralığı.
 	PollEvery time.Duration
-	// SGKHosts ve SGKStartURL "SGK ekranlarını tanıt" için SGK İşveren
-	// Sistemi'nin alan adları ve giriş sayfası; boşsa uyg.sgk.gov.tr
-	// (yalnızca testlerde değiştirilir).
-	SGKHosts    []string
-	SGKStartURL string
 }
 
 func (o Options) withDefaults() Options {
@@ -164,12 +159,6 @@ func (h *Helper) State() State {
 // Open tarayıcıyı HAKAN profiliyle görünür pencerede açar ve Luca giriş
 // sayfasına gider. Açıksa bir şey yapmaz.
 func (h *Helper) Open() error {
-	return h.open(true)
-}
-
-// open tarayıcıyı açar; lucaStart doğruysa yeni sekme Luca giriş sayfasına
-// gider (SGK keşfi kendi adresine kendisi gider).
-func (h *Helper) open(lucaStart bool) error {
 	h.life.Lock()
 	defer h.life.Unlock()
 	h.mu.Lock()
@@ -254,9 +243,6 @@ func (h *Helper) open(lucaStart bool) error {
 			h.Notify(Event{Kind: "closed", Message: "Yardımcı tarayıcı kapandı."})
 		}
 	}()
-	if !lucaStart {
-		return nil
-	}
 	start, err := h.Map.Resolve(h.Map.StartURL)
 	if err != nil {
 		return err

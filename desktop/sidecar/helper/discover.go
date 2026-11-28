@@ -20,8 +20,9 @@ package helper
 // depolama ve ağ okunmaz).
 //
 // Aynı mod SGK İşveren Sistemi için de çalışır ("SGK ekranlarını tanıt",
-// site=sgk): kontrol listesi SGKDiscoverySteps, izinli alan adı
-// uyg.sgk.gov.tr. SGK'da img öğeleri de kaydedilir ama yalnızca seçicisi
+// site=sgk): kontrol listesi SGKDiscoverySteps; alan adları ve giriş
+// sayfası SGK ekran haritasından (maps/sgk.json) gelir ve okuma SGK'nın
+// kendi tarayıcı profilinde (SGK yardımcısı) yapılır. SGK'da img öğeleri de kaydedilir ama yalnızca seçicisi
 // (id, name, class, seçici önerisi): resmin adresi (src), içeriği ve alt
 // metni okunmaz; güvenlik kodu resmi böylece yalnızca yeriyle tanınır.
 // SGK etiketlerinde 23 haneli işyeri sicil numarası da maskelenir.
@@ -82,13 +83,6 @@ const (
 	SiteSGK  = "sgk"
 )
 
-// SGK İşveren Sistemi'nin adresi. SGK ekran haritası (maps/sgk.json) henüz
-// ana dalda olmadığından keşif bu değerleri kendisi tanımlar; Options'taki
-// SGKHosts / SGKStartURL yalnızca testlerde değiştirilir.
-const sgkDiscoveryStart = "https://uyg.sgk.gov.tr/IsverenSistemi"
-
-var sgkDiscoveryHosts = []string{"uyg.sgk.gov.tr"}
-
 // SGKDiscoverySteps kullanıcının gezeceği SGK İşveren Sistemi ekranları.
 var SGKDiscoverySteps = []DiscoveryStep{
 	{"login", "Giriş sayfası (İşveren Sistemi)", "Giriş formu ve güvenlik kodu resmi görünürken, giriş yapmadan önce kaydedin. Resmin kendisi alınmaz."},
@@ -128,25 +122,6 @@ func discoveryStep(site, key string) (DiscoveryStep, bool) {
 		}
 	}
 	return DiscoveryStep{}, false
-}
-
-// siteHosts keşifte okunmasına izin verilen alan adları.
-func (h *Helper) siteHosts(site string) []string {
-	if site == SiteSGK {
-		if len(h.Opts.SGKHosts) > 0 {
-			return h.Opts.SGKHosts
-		}
-		return sgkDiscoveryHosts
-	}
-	return h.Map.AllowedHosts
-}
-
-// sgkStartURL SGK İşveren Sistemi giriş sayfası.
-func (h *Helper) sgkStartURL() string {
-	if h.Opts.SGKStartURL != "" {
-		return h.Opts.SGKStartURL
-	}
-	return sgkDiscoveryStart
 }
 
 // notSiteErr sayfa seçilen sitenin alan adlarında değil.
@@ -446,10 +421,13 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 	if _, ok := discoveryStep(site, step); !ok {
 		return Screen{}, fmt.Errorf("bilinmeyen ekran adımı: %s", step)
 	}
-	hosts := h.siteHosts(site)
-	// Kullanıcı ekranları kendisi geziyor: daha önce Luca dışına çıkıp
-	// döndüyse (SGK keşfinde her zaman) eski kayıt bu okumayı engellemez;
-	// adres aşağıda seçilen sitenin alan adlarıyla yeniden denetlenir.
+	// Luca keşfi Luca yardımcısında, SGK keşfi SGK yardımcısında çalışır:
+	// alan adları yardımcının kendi haritasındandır (Luca: luca.json, SGK:
+	// sgk.json).
+	hosts := h.Map.AllowedHosts
+	// Kullanıcı ekranları kendisi geziyor: daha önce alan dışına çıkıp
+	// döndüyse eski kayıt bu okumayı engellemez; adres aşağıda yeniden
+	// denetlenir.
 	h.ResetGuard()
 	var sc Screen
 	err = h.tryOp(ctx, func(ctx context.Context) error {
@@ -471,30 +449,6 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 		return nil
 	})
 	return sc, err
-}
-
-// OpenSGKDiscovery yardımcı tarayıcıyı açar (kapalıysa Luca'ya gitmeden) ve
-// sekmeyi SGK İşveren Sistemi giriş sayfasına götürür. Sayfada hiçbir şeye
-// tıklamaz ve yazmaz; girişi kullanıcı kendisi yapar. Luca alan adı
-// denetimi bu gezinmeyi alan dışı sayar; keşif okuması bu kaydı siler.
-func (h *Helper) OpenSGKDiscovery() error {
-	if err := h.open(false); err != nil {
-		return err
-	}
-	h.ops.Lock()
-	defer h.ops.Unlock()
-	h.mu.Lock()
-	tab := h.tab
-	h.mu.Unlock()
-	if tab == nil {
-		return ErrNotOpen
-	}
-	ctx, cancel := context.WithTimeout(tab, h.Opts.ReadyTimeout)
-	defer cancel()
-	if err := chromedp.Do(ctx, chromedp.Navigate(h.sgkStartURL())); err != nil && !errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("SGK giriş sayfası açılamadı: %w", err)
-	}
-	return nil
 }
 
 // DiscoveryLogin keşifte kayıtlı girişi bir kez dener: giriş formu

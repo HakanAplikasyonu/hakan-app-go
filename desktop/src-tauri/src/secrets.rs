@@ -48,7 +48,7 @@ pub(crate) fn remove(key: &str) -> Result<(), String> {
 /// Ön yüzün erişemeyeceği anahtarlar: oturum belirteci ve kayıtlı Luca
 /// girişi yalnızca kabukta.
 fn reserved(key: &str) -> bool {
-    key == "refresh_token" || key == LUCA_LOGIN_KEY
+    key == "refresh_token" || key == LUCA_LOGIN_KEY || crate::sgk::reserved(key)
 }
 
 fn public_key(key: &str) -> Result<(), String> {
@@ -99,6 +99,9 @@ mod tests {
         assert!(secret_set(LUCA_LOGIN_KEY.into(), "x".into()).is_err());
         assert!(secret_exists(LUCA_LOGIN_KEY.into()).is_err());
         assert!(secret_delete(LUCA_LOGIN_KEY.into()).is_err());
+        assert!(secret_get("sgk_logins".into()).is_err());
+        assert!(secret_get("sgk.a.4821".into()).is_err());
+        assert!(secret_set("sgk.x.4821".into(), "x".into()).is_err());
     }
 
     #[test]

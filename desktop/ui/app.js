@@ -61,6 +61,7 @@ const ERROR_TEXT = {
   HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
   NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
   NOT_SGK: "Yardımcı penceredeki sayfa SGK İşveren Sistemi değil. SGK ekranına dönüp yeniden kaydedin.",
+  NO_SGK_HELPER: "SGK yardımcısı hazır değil. Uygulamayı yeniden başlatıp tekrar deneyin.",
   UNKNOWN_SITE: "Bu site tanıtılamıyor; yalnızca Luca ve SGK ekranları tanıtılabilir.",
   NOT_ADMIN: "Ekran raporunu yalnızca ofis yöneticisi gönderebilir. Raporu dosyaya kaydedip yöneticinize iletebilirsiniz.",
   NO_OFFICE: "Önce HAKAN'da oturum açıp ofis seçin.",
@@ -941,6 +942,8 @@ listen("sidecar://event", (e) => {
   if (event === "helper") {
     helperUpdate(data);
   }
+  if (event === "helper_sgk") sgkUpdate(data);
+  if (event === "helper.sgk_rejected") loadSgk();
 });
 listen("sidecar://exit", () => {
   setAgent("wait", "Yerel ajan yeniden başlatılıyor…");
@@ -1459,6 +1462,7 @@ async function loadHelper() {
     /* sunucuya ulaşılamadı */
   }
   loadLucaLogin();
+  loadSgk();
 }
 
 const consentMissing = (h) => !!h?.office?.known && !h.office.consent;
@@ -1593,7 +1597,7 @@ function renderDiscovery() {
   const d = helperStatus?.discovery;
   const on = !!d?.active;
   $("disc-toggle").hidden = on;
-  $("disc-toggle-sgk").hidden = on;
+  $("disc-toggle-sgk").disabled = on;
   $("disc-body").hidden = !on;
   if (!on) {
     $("disc-title").textContent = "Luca ve SGK ekranlarını tanıt";
@@ -1654,11 +1658,19 @@ async function discoveryStart(site) {
   try {
     helperUpdate(await call("helper.discovery_start", { site }));
   } catch (e) {
-    show($("helper-msg"), errText(e));
+    show($(site === "sgk" ? "sgk-msg" : "helper-msg"), errText(e));
   }
 }
 $("disc-toggle").addEventListener("click", () => discoveryStart("luca"));
-$("disc-toggle-sgk").addEventListener("click", () => discoveryStart("sgk"));
+// SGK girişleri kartındaki düğme: keşif açılır, kontrol listesi Ofis
+// panelindeki yardımcı kartında görünür.
+$("disc-toggle-sgk").addEventListener("click", async () => {
+  await discoveryStart("sgk");
+  if (helperStatus?.discovery?.site === "sgk") {
+    selectTab("panel");
+    $("disc").scrollIntoView({ block: "nearest" });
+  }
+});
 $("disc-stop").addEventListener("click", async () => {
   if (helperStatus?.discovery?.steps?.some((s) => s.captured) && !helperStatus.discovery.sent_uuid) {
     if (!(await confirmBox("Kaydedilen ekranlar gönderilmedi ve dosyaya da kaydedilmediyse kaybolur. Bitirilsin mi?", "Bitir"))) return;
@@ -1793,6 +1805,101 @@ for (const r of document.querySelectorAll('input[name="luca-login-mode"]')) {
     }
     renderLucaLogin();
   });
+}
+
+// SGK girişleri (sözleşme 1.7): şifreler kabukta (OS şifre kasası) kalır;
+// burada yalnızca mükellef, sicil son haneleri ve işyeri adı görünür.
+let sgkLogins = [];
+let sgkStatus = null;
+
+function sgkUpdate(st) {
+  sgkStatus = st || null;
+  renderSgk();
+}
+
+function renderSgk() {
+  const card = $("sgk-card");
+  card.hidden = !sgkStatus;
+  if (!sgkStatus) return;
+  const sel = $("sgk-engagement");
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "" }, "Mükellef seçin"), ...engagements.map((e) => el("option", { value: e.id }, e.title)));
+  sel.value = keep;
+  const rejected = new Set((sgkStatus.logins || []).filter((l) => l.rejected).map((l) => `${l.engagement_uuid}.${l.sicil_suffix}`));
+  $("sgk-list").replaceChildren(
+    ...sgkLogins.map((l) => {
+      const bad = l.rejected || rejected.has(`${l.engagement_uuid}.${l.sicil_suffix}`);
+      return el(
+        "div",
+        { class: "row gap-8", role: "listitem" },
+        el("span", { class: "grow t-sm" }, `${l.taxpayer_title || "Mükellef"} · sicil …${l.sicil_suffix}${l.label ? ` · ${l.label}` : ""}`),
+        bad ? el("span", { class: "t-sm", "data-kind": "err" }, "Şifre kabul edilmedi: güncelleyin") : "",
+        el("button", { type: "button", class: "btn btn-sm btn-ghost", onclick: () => deleteSgk(l) }, "Sil"),
+      );
+    }),
+  );
+  const m = sgkStatus.map || {};
+  $("sgk-state").textContent = m.placeholder
+    ? "SGK ekran haritası henüz doldurulmadı; girişler kaydedilir, yardımcı SGK görevini harita doldurulunca alır."
+    : sgkLogins.length
+      ? `${sgkLogins.length} işyeri kayıtlı.`
+      : "Kayıtlı SGK girişi yok.";
+}
+
+async function loadSgk() {
+  try {
+    sgkStatus = await call("helper.sgk_status");
+  } catch {
+    sgkStatus = null;
+  }
+  if (sgkStatus) {
+    try {
+      sgkLogins = (await invoke("sgk_logins_list")) || [];
+    } catch {
+      sgkLogins = [];
+    }
+  }
+  renderSgk();
+}
+
+$("sgk-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  show($("sgk-msg"), "");
+  const secrets = [$("sgk-sys"), $("sgk-wp")];
+  const eng = $("sgk-engagement").value;
+  try {
+    sgkLogins = await invoke("sgk_login_save", {
+      engagementUuid: eng,
+      taxpayerTitle: engagementTitles.get(eng) || "",
+      sicilSuffix: $("sgk-suffix").value.trim(),
+      label: $("sgk-label").value.trim(),
+      user: $("sgk-user").value.trim(),
+      systemPassword: secrets[0].value,
+      workplacePassword: secrets[1].value,
+      authorized: $("sgk-authorized").checked,
+    });
+    show($("sgk-msg"), "SGK girişi bu bilgisayarın şifre kasasına kaydedildi.", "ok");
+    $("sgk-suffix").value = "";
+    $("sgk-label").value = "";
+    $("sgk-user").value = "";
+    $("sgk-authorized").checked = false;
+  } catch (err) {
+    show($("sgk-msg"), errText(err));
+  } finally {
+    for (const s of secrets) s.value = "";
+  }
+  renderSgk();
+});
+
+async function deleteSgk(l) {
+  show($("sgk-msg"), "");
+  try {
+    sgkLogins = await invoke("sgk_login_delete", { engagementUuid: l.engagement_uuid, sicilSuffix: l.sicil_suffix });
+    show($("sgk-msg"), "SGK girişi bu bilgisayardan silindi.", "ok");
+  } catch (err) {
+    show($("sgk-msg"), errText(err));
+  }
+  renderSgk();
 }
 
 $("panel-open").addEventListener("click", () => officeCall("office_open"));

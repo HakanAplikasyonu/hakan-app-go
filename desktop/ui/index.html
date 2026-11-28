@@ -237,8 +237,8 @@
               </div>
               <div id="helper-recent" class="col gap-6" role="list" aria-label="Son Luca görevleri"></div>
               <div id="disc" class="col gap-6" role="region" aria-labelledby="disc-title">
-                <div class="row"><b id="disc-title" class="grow t-sm">Luca ve SGK ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button><button id="disc-toggle-sgk" type="button" class="btn btn-sm">SGK ekranlarını tanıt</button></div>
-                <span class="t-xs t-2">Yardımcının Luca ya da SGK İşveren Sistemi ekranlarını tanıması için: siteye kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada sitede hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, TCKN, IBAN, işyeri sicil numarası, e-posta, tutarlar, çerez ve şifre alınmaz. SGK'da güvenlik kodu resminin kendisi alınmaz, yalnızca sayfadaki yeri kaydedilir.</span>
+                <div class="row"><b id="disc-title" class="grow t-sm">Luca ve SGK ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
+                <span class="t-xs t-2">Yardımcının Luca ya da SGK İşveren Sistemi ekranlarını tanıması için: siteye kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada sitede hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, TCKN, IBAN, işyeri sicil numarası, e-posta, tutarlar, çerez ve şifre alınmaz. SGK'da güvenlik kodu resminin kendisi alınmaz, yalnızca sayfadaki yeri kaydedilir. SGK ekranlarını tanıtmak için: Ayarlar → SGK girişleri → “SGK ekranlarını tanıt”.</span>
                 <div id="disc-body" class="col gap-6" hidden>
                   <p id="disc-msg" class="msg" role="status" hidden></p>
                   <div id="disc-steps" class="col gap-6" role="list" aria-label="Tanıtılacak Luca ekranları"></div>
@@ -469,6 +469,30 @@
               <p id="luca-login-msg" class="msg" role="status" hidden></p>
               <label class="fl switch-row"><span class="grow t-sm">Bu bilgisayar aktarıcı olsun: pencere kapanınca da arka planda çalışsın, bilgisayar açılınca başlasın, başka bilgisayarlardan verilen Luca görevlerini yapsın</span><input id="set-helper-always" type="checkbox" role="switch" class="switch" /></label>
               <div class="row wrap"><span id="luca-consent-state" class="t-sm t-2 grow"></span><button id="luca-consent-withdraw" type="button" class="btn btn-sm btn-ghost" hidden>Ofis iznini geri al</button></div>
+            </div>
+
+            <!-- SGK girişleri (sözleşme 1.7): yardımcı SGK durumunu verince görünür. -->
+            <div id="sgk-card" class="card pad col gap-10" aria-labelledby="sgk-title" hidden>
+              <div class="row"><b id="sgk-title" class="grow">SGK girişleri (yalnızca bu bilgisayar)</b><button id="disc-toggle-sgk" type="button" class="btn btn-sm">SGK ekranlarını tanıt</button></div>
+              <span class="t-xs t-2">“SGK ekranlarını tanıt”: SGK İşveren Sistemi'ne kendiniz girip ekranları sırayla kaydedersiniz; yardımcı yalnızca ekranların yapısını okur, tıklamaz ve yazmaz. Kontrol listesi Ofis paneli → Luca yardımcısı bölümünde açılır.</span>
+              <span class="t-sm t-2">SGK borcu yoktur yazısı için her işyerinin e-Bildirge kullanıcı adı, sistem şifresi ve işyeri şifresi bu bilgisayarın şifre kasasında saklanır; HAKAN sunucusuna ve telefona gitmez. Giriş ekranındaki güvenlik kodunu telefondan siz yazarsınız. Şifre hatalıysa yardımcı ikinci kez denemez.</span>
+              <span id="sgk-state" class="t-sm" role="status"></span>
+              <div id="sgk-list" class="col gap-8" role="list" aria-label="Kayıtlı SGK girişleri"></div>
+              <form id="sgk-form" class="col gap-10" autocomplete="off" aria-label="SGK girişi ekle">
+                <div class="field"><label for="sgk-engagement">Mükellef</label><select id="sgk-engagement" required></select></div>
+                <div class="grid-2">
+                  <div class="field"><label for="sgk-suffix">İşyeri sicil no (son 4–8 hane)</label><input id="sgk-suffix" class="mono" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required /></div>
+                  <div class="field"><label for="sgk-label">İşyeri adı (isteğe bağlı)</label><input id="sgk-label" maxlength="80" /></div>
+                </div>
+                <div class="field"><label for="sgk-user">Kullanıcı adı</label><input id="sgk-user" maxlength="128" autocomplete="off" required /></div>
+                <div class="grid-2">
+                  <div class="field"><label for="sgk-sys">Sistem şifresi</label><input id="sgk-sys" type="password" maxlength="256" autocomplete="new-password" required /></div>
+                  <div class="field"><label for="sgk-wp">İşyeri şifresi</label><input id="sgk-wp" type="password" maxlength="256" autocomplete="new-password" required /></div>
+                </div>
+                <label class="row gap-8 t-sm"><input id="sgk-authorized" type="checkbox" required /><span>Bu mükellefin SGK işlemleri için yetkiliyim</span></label>
+                <div class="row wrap"><button id="sgk-save" type="submit" class="btn btn-pri">Bu bilgisayarda kaydet</button></div>
+              </form>
+              <p id="sgk-msg" class="msg" role="status" hidden></p>
             </div>
 
             <div class="card list">

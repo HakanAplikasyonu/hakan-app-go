@@ -100,6 +100,41 @@ func main() {
 	})
 	defer runner.Disable()
 	methods.RegisterHelper(srv, runner)
+	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca
+	// çalıştırıcısı açıkken SGK görevlerini yoklar. Harita placeholder iken
+	// görev almaz.
+	sgkMap, err := helper.DefaultSGKMap()
+	if err != nil {
+		log.Error("SGK ekran haritası okunamadı", "err", err)
+		os.Exit(1)
+	}
+	sgkHelper := helper.New(sgkMap.BrowserMap(), helper.Options{
+		ProfileDir: filepath.Join(dir, "helper-profile-sgk"),
+		ActionGap:  1500 * time.Millisecond,
+	}, nil)
+	defer sgkHelper.Close()
+	// "SGK ekranlarını tanıt" aynı SGK profilinde ve sgk.json alanlarında okur.
+	runner.SetSGKHelper(sgkHelper)
+	sgkRunner := helper.NewSGKRunner(sgkHelper, sgkMap, helper.TaskClient{T: rt.Client}, func() string {
+		if !rt.Client.SignedIn() {
+			return ""
+		}
+		return rt.State.Snapshot().AgentUUID
+	}, func() bool {
+		// Ekran tanıtma (keşif) açıkken SGK görevi de alınmaz.
+		st := runner.Status()
+		return st.Enabled && st.Discovery == nil
+	}, func(st helper.SGKStatus) {
+		if err := srv.Emit("helper_sgk", st); err != nil {
+			log.Warn("olay yazılamadı", "event", "helper_sgk", "err", err)
+		}
+	})
+	// Şifre reddedildi: kabuk işareti şifre kasasındaki dizine yazar.
+	sgkRunner.OnReject = func(engagementUUID, suffix string) {
+		_ = srv.Emit("helper.sgk_rejected", map[string]string{"engagement_uuid": engagementUUID, "sicil_suffix": suffix})
+	}
+	go sgkRunner.Loop(ctx)
+	methods.RegisterSGK(srv, sgkRunner)
 	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)
 	// başlar; tarayıcı ilk görevde açılır. Ofis izni yoksa görev alınmaz.
 	if helperState.AlwaysOn() {
