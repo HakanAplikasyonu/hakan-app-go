@@ -1,6 +1,6 @@
 import { getLocales } from 'expo-localization';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { PeriodChips } from '@/components/period-chips';
@@ -65,20 +65,18 @@ export function LucaReportCard({ engagement, title }: { engagement: string; titl
   const items = tasks.data ?? [];
   const watched = watching ? items.find((t) => t.uuid === watching) : undefined;
 
+  // Bitişi bir kez işlemek için (effect içinde state değiştirilmez).
+  const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (!watched) return;
-    const phase = phaseOf(watched.status);
-    if (phase === 'done') {
-      const kind = watched.kind as ReportKind;
-      setWatching(null);
-      void refresh(kind);
-      router.push({
-        pathname: '/belgeler/[engagement]',
-        params: { engagement, title, tab: kind === 'luca_payroll_export' ? 'payroll' : 'mizan' },
-      });
-    } else if (phase === 'failed') {
-      setWatching(null);
-    }
+    if (!watched || handled.current === watched.uuid) return;
+    if (phaseOf(watched.status) !== 'done') return;
+    handled.current = watched.uuid;
+    const kind = watched.kind as ReportKind;
+    void refresh(kind);
+    router.push({
+      pathname: '/belgeler/[engagement]',
+      params: { engagement, title, tab: kind === 'luca_payroll_export' ? 'payroll' : 'mizan' },
+    });
   }, [watched, engagement, title, router, refresh]);
 
   if (!canTrial && !canPayroll) return null;
