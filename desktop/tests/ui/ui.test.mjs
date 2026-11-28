@@ -116,8 +116,14 @@ test("kurulum 3: ilk klasör mükellef adıyla bağlanır, sonra ana pencere", a
   await page.getByRole("button", { name: "Kaydet" }).click();
   await page.getByRole("heading", { name: "İlk klasörü bağla" }).waitFor();
   await page.getByRole("button", { name: "Bitir ve tepsiye geç" }).click();
-  await page.getByText("Listeden bir mükellef seçin.").waitFor();
-  await page.locator("#first-taxpayer").fill("Zeytin Gıda Ltd. Şti.");
+  // datalist yok: mükellef görünür listeden seçilir; tam unvan yazmak gerekmez.
+  assert.equal(await page.locator("#view-first datalist").count(), 0, "WebView'e bağlı datalist olmamalı");
+  const first = page.locator("#first-engagement");
+  assert.deepEqual(await first.locator("option").allTextContents(), ["Ahmet Yılmaz", "Zeytin Gıda Ltd. Şti."]);
+  await page.locator("#first-taxpayer").fill("zeyt");
+  assert.deepEqual(await first.locator("option").allTextContents(), ["Zeytin Gıda Ltd. Şti."], "küçük harfle, unvanın bir parçasıyla aranır");
+  await page.locator("#first-taxpayer").fill("");
+  await first.selectOption({ label: "Zeytin Gıda Ltd. Şti." });
   await page.getByRole("button", { name: "Bitir ve tepsiye geç" }).click();
   await page.getByText("İzlenecek klasörü seçin.").waitFor();
   await page.getByRole("button", { name: /Klasör seç ya da pencereye sürükle/ }).click();
@@ -128,6 +134,41 @@ test("kurulum 3: ilk klasör mükellef adıyla bağlanır, sonra ana pencere", a
   assert.deepEqual(add.args.params, { path: "/home/ofis/E-Faturalar/Zeytin", engagement_uuid: ZEYTIN, label: "", taxpayer_title: "Zeytin Gıda Ltd. Şti." });
   assert.equal(await page.locator("#office-name").textContent(), "Atlas YMM");
   await page.locator("#agent-card").getByText("Muhasebe masası").waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("mükellef listesi yüklenemezse hata görünür, boş liste sanılmaz; yeniden açınca gelir", async () => {
+  const { page, errors } = await open();
+  await page.evaluate(() => (window.__mock.engagementsFail = true));
+  await login(page);
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await page.getByRole("heading", { name: "İlk klasörü bağla" }).waitFor();
+  await page.locator("#first-msg").getByText("Sunucuya ulaşılamadı.", { exact: false }).waitFor();
+  assert.equal(await page.locator("#first-engagement-empty").isVisible(), false, "hata 'atanmış mükellef yok' diye gösterilmemeli");
+  await page.getByRole("button", { name: "Şimdilik atla" }).click();
+  await page.getByRole("heading", { name: "İzlenen klasörler" }).waitFor();
+
+  // Belge bırakma: hata pencerede yazar, Yükle kapalı.
+  await page.evaluate(() => window.__mock.emit("tauri://drag-drop", { paths: ["/home/ofis/Ekim/fatura.pdf"] }));
+  const dlg = page.getByRole("dialog", { name: "Belge yükle" });
+  await dlg.getByText("Sunucuya ulaşılamadı.", { exact: false }).waitFor();
+  assert.equal(await dlg.getByText("Size atanmış etkin mükellef yok.").count(), 0);
+  assert.equal(await dlg.getByRole("button", { name: "Yükle" }).isDisabled(), true);
+  await dlg.getByRole("button", { name: "Vazgeç" }).click();
+
+  // Bağlantı gelince pencere her açılışta listeyi yeniden ister.
+  await page.evaluate(() => (window.__mock.engagementsFail = false));
+  await page.evaluate(() => window.__mock.emit("tauri://drag-drop", { paths: ["/home/ofis/Ekim/fatura.pdf"] }));
+  await dlg.getByLabel("Mükellef").selectOption({ label: "Zeytin Gıda Ltd. Şti." });
+  assert.equal(await dlg.getByRole("button", { name: "Yükle" }).isDisabled(), false);
+  assert.equal(await page.locator("#drop-msg").isVisible(), false);
+  await dlg.getByRole("button", { name: "Vazgeç" }).click();
+
+  // Klasör ekleme formu da açılışta tazelenir.
+  await page.getByRole("button", { name: "+ Klasör ekle" }).first().click();
+  assert.deepEqual(await page.locator("#engagement option").allTextContents(), ["Ahmet Yılmaz", "Zeytin Gıda Ltd. Şti."]);
+  assert.equal(await page.locator("#add-msg").isVisible(), false);
   assert.deepEqual(errors, []);
   await page.close();
 });

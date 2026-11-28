@@ -232,6 +232,7 @@ $("tabs").addEventListener("keydown", (e) => {
 let status = null;
 const engagementTitles = new Map(); // engagement → mükellef adı
 let engagements = [];
+let engagementsError = ""; // son yükleme hatası (Türkçe); boş liste ile karışmasın
 let firstRunSkipped = store.get("hakan.kurulum.atlandi", false);
 let appVersion = "";
 
@@ -423,6 +424,9 @@ $("logout").addEventListener("click", async () => {
 
 // --- Mükellefler ------------------------------------------------------------
 
+// Hata yutulmaz: yükleme başarısızsa ileti açık olan ekranda (kurulum,
+// klasör ekleme ya da belge yükleme) görünür; "atanmış mükellef yok" yalnızca
+// liste gerçekten boşken yazılır. Önceki liste hatada korunur.
 async function loadEngagements() {
   try {
     const { items } = await call("agent.engagements");
@@ -430,30 +434,54 @@ async function loadEngagements() {
       .map((e) => ({ id: e.uuid, title: (e.taxpayer_title || "").trim() || "Adı girilmemiş mükellef" }))
       .sort((a, b) => a.title.localeCompare(b.title, "tr"));
     for (const e of engagements) engagementTitles.set(e.id, e.title);
+    engagementsError = "";
   } catch (e) {
-    show($("add-msg"), errText(e));
+    engagementsError = errText(e);
   }
   renderEngagements();
-  $("first-taxpayers").replaceChildren(...engagements.map((e) => el("option", { value: e.title })));
+  return !engagementsError;
+}
+
+/** Mükellef arama + liste (kurulum ve klasör ekleme aynı kalıp). */
+export function engagementMatches(list, query) {
+  const q = query.trim().toLocaleLowerCase("tr");
+  return q ? list.filter((e) => e.title.toLocaleLowerCase("tr").includes(q)) : list;
+}
+
+function renderPicker(searchId, selectId, emptyId, msgId) {
+  const sel = $(selectId);
+  const keep = sel.value;
+  sel.replaceChildren(...engagementMatches(engagements, $(searchId).value).map((e) => el("option", { value: e.id }, e.title)));
+  if (keep) sel.value = keep;
+  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+  $(emptyId).hidden = engagements.length > 0 || !!engagementsError;
+  const msg = $(msgId);
+  if (engagementsError && !engagements.length) {
+    show(msg, engagementsError);
+    msg.dataset.from = engagementsError;
+  } else if (msg.dataset.from && msg.textContent === msg.dataset.from) {
+    show(msg, "");
+    delete msg.dataset.from;
+  }
 }
 
 function renderEngagements() {
-  const q = $("taxpayer-search").value.trim().toLocaleLowerCase("tr");
-  const sel = $("engagement");
-  const keep = sel.value;
-  sel.replaceChildren();
-  for (const e of engagements) {
-    if (q && !e.title.toLocaleLowerCase("tr").includes(q)) continue;
-    sel.append(el("option", { value: e.id }, e.title));
-  }
-  if (keep) sel.value = keep;
-  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
-  $("engagement-empty").hidden = engagements.length > 0;
+  renderPicker("taxpayer-search", "engagement", "engagement-empty", "add-msg");
+  renderPicker("first-taxpayer", "first-engagement", "first-engagement-empty", "first-msg");
 }
-$("taxpayer-search").addEventListener("input", renderEngagements);
+$("taxpayer-search").addEventListener("input", () => renderPicker("taxpayer-search", "engagement", "engagement-empty", "add-msg"));
+$("first-taxpayer").addEventListener("input", () => renderPicker("first-taxpayer", "first-engagement", "first-engagement-empty", "first-msg"));
+// Aramada Aşağı ok listeye geçer; seçim klavyeyle de yapılır.
+for (const [search, list] of [["taxpayer-search", "engagement"], ["first-taxpayer", "first-engagement"]]) {
+  $(search).addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown" && $(list).options.length) {
+      ev.preventDefault();
+      $(list).focus();
+    }
+  });
+}
 
 const taxpayerOf = (w) => w.taxpayer_title || engagementTitles.get(w.engagement_uuid) || "Mükellef";
-const engagementByTitle = (title) => engagements.find((e) => e.title.toLocaleLowerCase("tr") === title.trim().toLocaleLowerCase("tr"));
 
 // --- Kurulum 3 · İlk klasör ------------------------------------------------------
 
@@ -463,6 +491,8 @@ function openFirst() {
   setView("first");
   setFirstPicked("");
   show($("first-msg"), "");
+  if (!engagements.length) loadEngagements();
+  else renderEngagements();
 }
 
 function setFirstPicked(path) {
@@ -484,8 +514,8 @@ $("first-pick").addEventListener("click", async () => {
 
 $("first-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const eng = engagementByTitle($("first-taxpayer").value);
-  if (!eng) return show($("first-msg"), "Listeden bir mükellef seçin.");
+  const eng = engagements.find((e) => e.id === $("first-engagement").value);
+  if (!eng) return show($("first-msg"), engagementsError || "Listeden bir mükellef seçin.");
   if (!firstFolder) return show($("first-msg"), "İzlenecek klasörü seçin.");
   try {
     await call("watch.add", { path: firstFolder, engagement_uuid: eng.id, label: "", taxpayer_title: eng.title });
@@ -521,7 +551,8 @@ function openAdd() {
   $("add-form").hidden = false;
   $("add-open").hidden = true;
   show($("add-msg"), "");
-  if (!engagements.length) loadEngagements();
+  // Her açılışta tazelenir: sonradan atanan mükellef de listeye gelir.
+  loadEngagements();
   $("taxpayer-search").focus();
 }
 function closeAdd() {
@@ -547,7 +578,7 @@ $("pick-folder").addEventListener("click", async () => {
 $("add-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const id = $("engagement").value;
-  if (!id) return show($("add-msg"), "Bir mükellef seçin.");
+  if (!id) return show($("add-msg"), engagementsError || "Bir mükellef seçin.");
   if (!pickedFolder) return show($("add-msg"), "İzlenecek klasörü seçin.");
   try {
     await call("watch.add", {
@@ -1688,7 +1719,7 @@ function dropSummary(paths) {
 
 async function openDrop(paths) {
   dropPaths = paths;
-  if (!engagements.length) await loadEngagements();
+  await loadEngagements();
   $("drop-files").textContent = dropSummary(paths);
   const last = store.get("hakan.yukleme", {});
   $("drop-taxpayer").replaceChildren(...engagements.map((e) => el("option", { value: e.id }, e.title)));
@@ -1696,7 +1727,7 @@ async function openDrop(paths) {
   $("drop-period").replaceChildren(...periodOptions().map((o) => el("option", { value: o.value }, o.label)));
   $("drop-type").value = DOC_TYPES.includes(last.type) ? last.type : "invoice";
   $("drop-watch").hidden = !(paths.length === 1 && looksLikeFolder(paths[0]));
-  show($("drop-msg"), engagements.length ? "" : "Size atanmış etkin mükellef yok.");
+  show($("drop-msg"), engagements.length ? "" : engagementsError || "Size atanmış etkin mükellef yok.");
   $("drop-submit").disabled = !engagements.length;
   if (!$("drop-dialog").open) $("drop-dialog").showModal();
 }
