@@ -1,6 +1,6 @@
 {
   "name": "luca",
-  "version": "placeholder-3",
+  "version": "placeholder-4",
   "verified": false,
   "placeholder": true,
   "checked_at": "",
@@ -24,7 +24,9 @@
     "- Oturum işareti adayı: giriş sonrası her ekranda üstteki koyu menü şeridi (Muhasebe · Personel · Müşteri · Kişisel · Yönetici) ve HIZLI ERİŞİM listesi.",
     "import.code_input ve plan_import.code_input İSTEĞE BAĞLI: Luca aktarımda kod istemiyorsa (Rahat Aktarım gibi) alan silinir; ekranda kod alanı görünmezse ofis izniyle Yükle'ye yardımcı basar, kod görünürse kodu kullanıcı yazar.",
     "plan_import ve plan_file: Hesap Planı Excel/CSV aktarım ekranı ve dosyanın sütunları (backend hesap_plani_unverified-1 şablonuyla karşılaştırılır).",
-    "logout: Luca çıkış düğmesi."
+    "logout: Luca çıkış düğmesi.",
+    "exports.trial_balance ve exports.payroll (sözleşme 1.6): Luca'dan mizan ve bordro raporu indirme. url (ya da menu ile menü yolu), ready (süzgeç formu), fields (dönem alanları: value start = başlangıç ayının ilk günü, end = bitiş ayının son günü; layout Go biçimi, ör. 02.01.2006 tarih, 01 ay, 2006 yıl), list_button (Listele), list_ready (rapor tablosu), excel_button (Excel'e aktar), download_timeout_seconds. Yardımcı bu ekranlarda yalnızca alanları doldurur, Listele'ye ve Excel'e aktar'a basar; kayıt değiştiren hiçbir düğmeye basmaz.",
+    "- Menü adayları (canlı girişle doğrulanmalı): mizan Muhasebe > Raporlar > Mizan; bordro Personel > Bordro > Bordro Listesi / Bordro İcmali."
   ],
   "allowed_hosts": ["luca.com.tr", "*.luca.com.tr"],
   "start_url": "https://agiris.luca.com.tr/LUCASSO/giris.erp",
@@ -111,5 +113,31 @@
   },
   "logout": {
     "button": "[data-hakan-todo='cikis']"
+  },
+  "exports": {
+    "trial_balance": {
+      "url": "/hakan-todo/mizan",
+      "ready": "[data-hakan-todo='mizan-formu']",
+      "fields": [
+        { "selector": "[data-hakan-todo='mizan-baslangic-tarihi']", "value": "start", "layout": "02.01.2006" },
+        { "selector": "[data-hakan-todo='mizan-bitis-tarihi']", "value": "end", "layout": "02.01.2006" }
+      ],
+      "list_button": "[data-hakan-todo='mizan-listele']",
+      "list_ready": "[data-hakan-todo='mizan-tablosu']",
+      "excel_button": "[data-hakan-todo='mizan-excel']",
+      "download_timeout_seconds": 120
+    },
+    "payroll": {
+      "url": "/hakan-todo/bordro",
+      "ready": "[data-hakan-todo='bordro-formu']",
+      "fields": [
+        { "selector": "[data-hakan-todo='bordro-yil']", "value": "end", "layout": "2006" },
+        { "selector": "[data-hakan-todo='bordro-ay']", "value": "end", "layout": "1" }
+      ],
+      "list_button": "[data-hakan-todo='bordro-listele']",
+      "list_ready": "[data-hakan-todo='bordro-tablosu']",
+      "excel_button": "[data-hakan-todo='bordro-excel']",
+      "download_timeout_seconds": 120
+    }
   }
 }

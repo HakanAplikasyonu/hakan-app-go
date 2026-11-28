@@ -357,7 +357,7 @@ func (r *Runner) eligible(tasks []Task, agent string) []Task {
 	runOrder := map[string]int{}
 	var out []Task
 	for _, t := range tasks {
-		if t.Kind != KindCariSync && t.Kind != KindBulkExport {
+		if t.Kind != KindCariSync && t.Kind != KindBulkExport && !isReport(t.Kind) {
 			continue
 		}
 		mine := t.Agent != nil && t.Agent.UUID == agent &&
@@ -519,6 +519,17 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		res = r.cariSync(ctx, agent, t, pos, total)
 	case KindBulkExport:
 		res, retry = r.uploadFiles(ctx, agent, t, pos, total)
+	case KindTrialBalanceExport, KindPayrollExport:
+		var sent bool
+		res, sent, retry = r.report(ctx, agent, t, pos, total)
+		if sent {
+			// Sunucu dosyayı içe aktarıp görevi kendisi bitirdi.
+			return false
+		}
+		if retry {
+			r.setNote("", "Luca raporu sunucuya gönderilemedi; yeniden denenecek.")
+			return true
+		}
 	}
 	if retry {
 		// İndirme / ağ sorunu: görev üstlenilmiş kalır, sonraki turda sürer.
@@ -549,6 +560,12 @@ func errCode(err error, h *Helper) (string, string) {
 		return CodeDomain, "Tarayıcı Luca dışındaki bir adrese gitti; yardımcı durdu."
 	case errors.Is(err, ErrRateLimit), errors.Is(err, ErrThrottled):
 		return CodeRate, "Luca'yı yormamak için yükleme durduruldu; biraz sonra yeniden deneyin."
+	case errors.Is(err, ErrDownloadTimeout):
+		return CodeDownload, "Luca'dan Excel dosyası süre içinde inmedi."
+	case errors.Is(err, ErrReportTooLarge):
+		return CodeDownload, "Luca'dan inen dosya 20 MB'tan büyük; HAKAN'a gönderilmedi."
+	case errors.Is(err, ErrNoReportScreen):
+		return CodeScreen, "Luca'nın bu rapor ekranı henüz tanıtılmadı; yardımcı tahmin etmeden durdu."
 	case errors.Is(err, ErrNotUploaded):
 		return CodeCancelled, "Doğrulama kodu girilip Yükle'ye basılmadı; dosya yüklenmedi."
 	}

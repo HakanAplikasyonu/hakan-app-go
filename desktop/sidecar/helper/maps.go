@@ -39,7 +39,52 @@ type Map struct {
 	PlanImport ImportMap   `json:"plan_import"`
 	PlanFile   PlanFileMap `json:"plan_file"`
 	Logout     LogoutMap   `json:"logout"`
-	TODO       []string    `json:"todo,omitempty"`
+	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
+	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
+	Exports ExportsMap `json:"exports"`
+	TODO    []string   `json:"todo,omitempty"`
+}
+
+// ExportsMap Luca rapor ekranları. Bir ekran haritada yoksa o tür görev
+// alınmaz (ekran değişmiş sayılır).
+type ExportsMap struct {
+	TrialBalance *ReportMap `json:"trial_balance,omitempty"`
+	Payroll      *ReportMap `json:"payroll,omitempty"`
+}
+
+// ReportMap bir rapor ekranı: dönem alanları doldurulur, Listele'ye, sonra
+// Excel'e aktar'a basılır ve inen dosya beklenir. Yardımcı bu ekranda başka
+// hiçbir düğmeye basmaz.
+type ReportMap struct {
+	// URL rapor ekranının adresi (start_url'e göre).
+	URL string `json:"url"`
+	// Menu adrese gittikten sonra sırayla tıklanan menü öğeleri (isteğe
+	// bağlı; ekran yalnızca menüden açılıyorsa).
+	Menu []string `json:"menu,omitempty"`
+	// Ready rapor süzgeç formunun işareti.
+	Ready string `json:"ready"`
+	// Fields dönem alanları (başlangıç / bitiş tarihi, ay, yıl).
+	Fields []PeriodField `json:"fields"`
+	// ListButton "Listele" düğmesi.
+	ListButton string `json:"list_button"`
+	// ListReady Listele'den sonra raporun göründüğü öğe (isteğe bağlı).
+	ListReady string `json:"list_ready,omitempty"`
+	// ExcelButton "Excel'e aktar" düğmesi.
+	ExcelButton string `json:"excel_button"`
+	// DownloadTimeoutSeconds dosyanın inmesi için üst süre (varsayılan 120).
+	DownloadTimeoutSeconds int `json:"download_timeout_seconds,omitempty"`
+}
+
+// PeriodField rapor ekranındaki bir dönem alanı. Value: start (başlangıç
+// ayının ilk günü) ya da end (bitiş ayının son günü). Layout Go tarih
+// biçimi: "02.01.2006" tarih, "01" ay, "1" başında sıfırsız ay, "2006" yıl.
+// Alan <select> ise değeri ya da metni tutan seçenek seçilir; değilse
+// değer yazılır.
+type PeriodField struct {
+	Selector string `json:"selector"`
+	Value    string `json:"value"`
+	Layout   string `json:"layout"`
+	Optional bool   `json:"optional,omitempty"`
 }
 
 // SessionMap oturum işaretleri. Yardımcı giriş formunu okumaz; kayıtlı
@@ -172,6 +217,12 @@ type LogoutMap struct {
 	URL    string `json:"url,omitempty"`
 }
 
+// Dönem alanı değerleri.
+const (
+	PeriodStartValue = "start"
+	PeriodEndValue   = "end"
+)
+
 // ErrScreenChanged beklenen öğe bulunamadı: yardımcı tahmin etmez.
 var ErrScreenChanged = errors.New("ekran değişmiş olabilir: Luca'da beklenen öğe bulunamadı")
 
@@ -212,6 +263,25 @@ func (m *Map) Validate() error {
 		if im.AfterUpload != nil {
 			need(name+".after_upload.ready", im.AfterUpload.Ready)
 			need(name+".after_upload.button", im.AfterUpload.Button)
+		}
+	}
+	for name, rm := range map[string]*ReportMap{"exports.trial_balance": m.Exports.TrialBalance, "exports.payroll": m.Exports.Payroll} {
+		if rm == nil {
+			continue
+		}
+		need(name+".url", rm.URL)
+		need(name+".ready", rm.Ready)
+		need(name+".list_button", rm.ListButton)
+		need(name+".excel_button", rm.ExcelButton)
+		if len(rm.Fields) == 0 {
+			missing = append(missing, name+".fields")
+		}
+		for i, f := range rm.Fields {
+			need(fmt.Sprintf("%s.fields[%d].selector", name, i), f.Selector)
+			need(fmt.Sprintf("%s.fields[%d].layout", name, i), f.Layout)
+			if f.Value != PeriodStartValue && f.Value != PeriodEndValue {
+				missing = append(missing, fmt.Sprintf("%s.fields[%d].value (start | end)", name, i))
+			}
 		}
 	}
 	if len(m.AllowedHosts) == 0 {

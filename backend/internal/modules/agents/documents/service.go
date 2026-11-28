@@ -132,6 +132,8 @@ func (s *Service) WithReceipts(r ReceiptCapturer) *Service { s.receipts = r; ret
 
 // Document is the API view.
 type Document struct {
+	// ID is the row id (agent_tasks.agent_document_id); not in the API.
+	ID             int64      `json:"-"`
 	UUID           uuid.UUID  `json:"uuid"`
 	AgentName      string     `json:"agent_name"`
 	Folder         string     `json:"folder"`
@@ -221,6 +223,96 @@ func (s *Service) Upload(ctx context.Context, a Actor, in UploadInput) (Document
 		return Document{}, err
 	}
 	return s.view(ctx, a.OrganizationID, row, false)
+}
+
+// TaskImport is a report the Luca helper pulled for a task (agenttasks,
+// sözleşme 1.6): the office chose the taxpayer, the kind and the period when
+// it opened the task, and the task's opener was checked for the import
+// permission then. The file goes through the same import as a watched
+// folder's, in the opener's name.
+type TaskImport struct {
+	// AgentID is the desktop agent (desktop_agents.id) that uploaded it.
+	AgentID int64
+	// UserID asked for the report; the import is recorded in their name.
+	UserID   int64
+	Scope    engagementctx.Scope
+	Kind     string // KindTrialBalance or KindPayroll
+	Period   string // YYYY-MM (a trial balance's last month)
+	FileName string
+	Data     []byte
+}
+
+// TaskFolder is the folder column of a file the helper pulled from Luca.
+const TaskFolder = "Luca yardımcısı"
+
+// ImportForTask stores and imports a report the helper pulled from Luca.
+// The same content seen before answers its first row (Replayed); a file
+// imported earlier for another taxpayer or kind is a conflict.
+func (s *Service) ImportForTask(ctx context.Context, in TaskImport) (Document, error) {
+	if in.Kind != KindTrialBalance && in.Kind != KindPayroll {
+		return Document{}, fmt.Errorf("%w: kind must be trial_balance or payroll", ErrInvalid)
+	}
+	if !accountplan.ValidPeriod(in.Period) {
+		return Document{}, fmt.Errorf("%w: period must be YYYY-MM", ErrInvalid)
+	}
+	if len(in.Data) == 0 || len(in.Data) > MaxFileBytes {
+		return Document{}, fmt.Errorf("%w: the file is empty or larger than 20 MB", ErrInvalid)
+	}
+	if s.store == nil {
+		return Document{}, ErrStorageMissing
+	}
+	orgID := in.Scope.OrganizationID
+	a := Actor{OrganizationID: orgID, UserID: in.UserID}
+	name := cleanName(in.FileName)
+	sum := sha256.Sum256(in.Data)
+	sha := hex.EncodeToString(sum[:])
+	row, err := s.q.GetAgentDocumentBySha(ctx, db.GetAgentDocumentByShaParams{OrganizationID: orgID, Sha256: sha})
+	switch {
+	case err == nil:
+	case errors.Is(err, pgx.ErrNoRows):
+		ct := contentType(name, in.Data)
+		key := fmt.Sprintf("agent-documents/%d/%s%s", orgID, sha, strings.ToLower(path.Ext(name)))
+		if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(in.Data), Size: int64(len(in.Data)), ContentType: ct, Filename: name}, key); err != nil {
+			return Document{}, fmt.Errorf("agentdocs: store: %w", err)
+		}
+		row, err = s.q.CreateAgentDocument(ctx, db.CreateAgentDocumentParams{
+			OrganizationID: orgID, AgentID: optID(in.AgentID), Folder: TaskFolder,
+			FileName: name, Sha256: sha, SizeBytes: int64(len(in.Data)), ContentType: ct, StorageKey: key,
+			Kind: in.Kind, Period: optText(in.Period), CreatedBy: optID(in.UserID),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A concurrent upload of the same content came first.
+			row, err = s.q.GetAgentDocumentBySha(ctx, db.GetAgentDocumentByShaParams{OrganizationID: orgID, Sha256: sha})
+		}
+		if err != nil {
+			return Document{}, fmt.Errorf("agentdocs: create: %w", err)
+		}
+	default:
+		return Document{}, fmt.Errorf("agentdocs: find: %w", err)
+	}
+	if row.Status == StatusImported {
+		if row.EngagementID.Valid && row.EngagementID.Int64 == in.Scope.ID && row.Kind == in.Kind {
+			return s.view(ctx, orgID, row, true)
+		}
+		return Document{}, ErrConflict
+	}
+	var o outcome
+	if in.Kind == KindTrialBalance && Classify(name, in.Data).Kind != KindTrialBalance {
+		// A file without amounts would replace the account plan: refuse it.
+		o = outcome{status: StatusFailed, reason: reasonNotTrialBalance, period: in.Period,
+			engagementID: pgtype.Int8{Int64: in.Scope.ID, Valid: true}}
+	} else {
+		o = s.importInto(ctx, a, in.Scope, name, in.Kind, in.Period, in.Data)
+	}
+	row, err = s.q.SetAgentDocumentOutcome(ctx, db.SetAgentDocumentOutcomeParams{
+		OrganizationID: orgID, ID: row.ID, EngagementID: o.engagementID, Kind: in.Kind,
+		Period: optText(o.period), MatchSource: MatchOffice, Status: o.status, Reason: truncate(o.reason, 500),
+		ResultUuid: o.result, ResolvedBy: optID(in.UserID),
+	})
+	if err != nil {
+		return Document{}, fmt.Errorf("agentdocs: outcome: %w", err)
+	}
+	return s.view(ctx, orgID, row, false)
 }
 
 // match finds the engagement: the VKN in the file, the deepest folder's
@@ -392,6 +484,8 @@ const (
 	reasonNoPerm      = "Bu dosya türünü içe aktarma yetkiniz yok."
 	reasonNoPeriod    = "Dönem dosyadan okunamadı; dönemi seçin."
 	reasonNoImporter  = "Bu dosya türü otomatik içe aktarılamıyor; ofisten elle yükleyin."
+	// A report the Luca helper pulled for a mizan task is not a trial balance.
+	reasonNotTrialBalance = "Luca'dan gelen dosya mizan olarak okunamadı (borç / alacak sütunu yok); mizanı ofis panelinden elle yükleyin."
 )
 
 // process imports the file when it can and records the outcome.
@@ -445,6 +539,13 @@ func (s *Service) decide(ctx context.Context, a Actor, name, kind, period string
 		TaxpayerUUID: acc.TaxpayerUUID, Status: acc.Status, StartedAt: acc.StartedAt, ArchiveUntil: acc.ArchiveUntil,
 		ViaReadAll: !acc.Assigned,
 	}
+	return s.importInto(ctx, a, scope, name, kind, period, data)
+}
+
+// importInto runs the import of the kind for the engagement and says how it
+// went (imported, or failed with the office's reason).
+func (s *Service) importInto(ctx context.Context, a Actor, scope engagementctx.Scope, name, kind, period string, data []byte) outcome {
+	o := outcome{status: StatusNeedsMatch, period: period, engagementID: pgtype.Int8{Int64: scope.ID, Valid: true}}
 	result, gotPeriod, err := s.runImport(ctx, a, scope, name, kind, period, data)
 	if errors.Is(err, errNoImporter) {
 		o.reason = reasonNoImporter
@@ -642,7 +743,7 @@ func fromView(r db.ListAgentDocumentsRow) Document {
 
 func fromRow(r db.AgentDocument) Document {
 	d := Document{
-		UUID: r.Uuid, Folder: r.Folder, FileName: r.FileName, SizeBytes: r.SizeBytes, Kind: r.Kind,
+		ID: r.ID, UUID: r.Uuid, Folder: r.Folder, FileName: r.FileName, SizeBytes: r.SizeBytes, Kind: r.Kind,
 		Status: r.Status, Reason: r.Reason, MatchSource: r.MatchSource, CreatedAt: r.CreatedAt.Time,
 	}
 	if r.Period.Valid {

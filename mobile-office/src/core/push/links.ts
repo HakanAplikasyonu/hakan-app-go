@@ -12,6 +12,8 @@
  *   /t/{slug}/review?view=inbox                 → /gelen-kutusu
  *   /t/{slug}/engagements/{eng}/review?view=inbox → /gelen-kutusu (mükellef fişi, #780)
  *   /t/{slug}/engagements/{eng}/expenses        → /clients/{eng}
+ *   /t/{slug}/engagements/{eng}/trial-balance   → /belgeler/{eng}?tab=mizan (Luca'dan mizan)
+ *   /t/{slug}/engagements/{eng}/payroll         → /belgeler/{eng}?tab=payroll (Luca'dan bordro)
  *   /t/{slug}/sgk-borcu-yoktur/{task}?engagement={eng} → /sgk/{task}?engagement={eng}
  * Aynı yollar evrensel bağlantı olarak (`https://{alan}/t/...`), kısa biçimler
  * uygulamanın şemasıyla gelir: `hakanofis://warnings`, `hakanofis://review`,
@@ -71,6 +73,10 @@ function app(parts: string[], query: URLSearchParams): Omit<LinkTarget, 'office'
   if (head === 'engagements' && id && UUID.test(id) && rest.length === 1) {
     if (rest[0] === 'review' && query.get('view') === 'inbox') return { route: '/gelen-kutusu' };
     if (rest[0] === 'review' || rest[0] === 'expenses') return { route: '/clients/[engagement]', params: { engagement: lower(id) } };
+    // Luca'dan mizan / bordro çekme bildirimi (sözleşme 1.6): mükellefin
+    // Belgeler ekranında mizan ya da bordro sekmesi.
+    if (rest[0] === 'trial-balance') return { route: '/belgeler/[engagement]', params: { engagement: lower(id), tab: 'mizan' } };
+    if (rest[0] === 'payroll') return { route: '/belgeler/[engagement]', params: { engagement: lower(id), tab: 'payroll' } };
     return null;
   }
   if (rest.length > 0) return null;

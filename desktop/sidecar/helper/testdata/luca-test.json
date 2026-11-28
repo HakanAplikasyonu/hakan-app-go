@@ -80,5 +80,31 @@
       { "title": "Adres", "key": "address" }
     ]
   },
-  "logout": { "button": "#cikis" }
+  "logout": { "button": "#cikis" },
+  "exports": {
+    "trial_balance": {
+      "url": "/mizan",
+      "ready": "#mizan-form",
+      "fields": [
+        { "selector": "#bas-tarih", "value": "start", "layout": "02.01.2006" },
+        { "selector": "#bit-tarih", "value": "end", "layout": "02.01.2006" }
+      ],
+      "list_button": "#mizan-listele",
+      "list_ready": "#mizan-tablo",
+      "excel_button": "#mizan-excel",
+      "download_timeout_seconds": 10
+    },
+    "payroll": {
+      "url": "/bordro",
+      "ready": "#bordro-form",
+      "fields": [
+        { "selector": "#bordro-yil", "value": "end", "layout": "2006" },
+        { "selector": "#bordro-ay", "value": "end", "layout": "1" }
+      ],
+      "list_button": "#bordro-listele",
+      "list_ready": "#bordro-tablo",
+      "excel_button": "#bordro-excel",
+      "download_timeout_seconds": 10
+    }
+  }
 }

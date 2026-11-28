@@ -29,6 +29,7 @@ import { RecordTabs } from '@/features/month/record-tabs';
 import { useOpenReceipt } from '@/features/files/receipt';
 import { GapCard, VatSummaryCard } from '@/features/summary/summary-cards';
 import { visibleTabs } from '@/features/documents/tabs';
+import { LucaReportCard } from '@/features/luca/luca-report-card';
 import { canRemind } from '@/features/doctasks/channels';
 import { statusLabel, statusTone, taskTitle, type TaskStatus } from '@/features/doctasks/format';
 import { RemindButton } from '@/features/doctasks/remind-button';
@@ -204,6 +205,9 @@ export default function ClientDetailScreen() {
           </View>
         </Card>
       ) : null}
+
+      {/* Luca'dan mizan / bordro çek (sözleşme 1.6): istek ofisteki Luca yardımcısına gider; yetkisi olmayana kart görünmez. */}
+      <LucaReportCard engagement={engagement} title={ct?.title ?? title ?? ''} />
 
       {/* Kayıt sekmeleri (Oğuz'un canlı geri bildirimi): gelen / giden faturalar, banka, Z raporları, masraflar; satır belge ayrıntısını açar.
           Belgeler kartının altında: mevcut akışlar kaydırmadan aynı yere ulaşır. */}

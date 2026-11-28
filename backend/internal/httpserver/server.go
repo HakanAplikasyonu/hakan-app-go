@@ -793,6 +793,13 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		WithLetters(reconciliationmodule.LetterConfig{Secret: cfg.Encryption.Key, FrontendURL: cfg.Auth.FrontendURL}))
 	reconciliationmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, reconciliationH)
 	reconciliationmodule.RegisterPublicRoutes(mux, reconciliationH)
+	// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı fatura
+	// PDF'i (#780 e) ve Luca yardımcısının çektiği mizan / bordro (sözleşme
+	// 1.6): elle yüklemeyle aynı içe aktarmalar.
+	agentDocsSvc := agentdocs.New(agentDocsPool(deps.DB), database.QueriesFor(deps.DB), agentDocsStore(deps.Storage),
+		engagementResolver, payrollSvc, accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)), foreignIntake, log).
+		// Fiş / fatura fotoğrafı: mobil ve WhatsApp ile aynı fiş okuma.
+		WithReceipts(receiptsSvc)
 	if err := modRouter.Mount(selfRegisteredModules(moduleHandlers{
 		access:   accesshandler.New(stepUpSvc, activityRec),
 		search:   searchhandler.New(searchSvc),
@@ -828,10 +835,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		agents: agentshandler.New(agentsusecase.New(deps.Queries, nil, "", log)),
 		// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı
 		// fatura PDF'i (#780 e): elle yüklemeyle aynı içe aktarmalar.
-		agentDocs: agentdocs.NewHandler(agentdocs.New(agentDocsPool(deps.DB), database.QueriesFor(deps.DB), agentDocsStore(deps.Storage),
-			engagementResolver, payrollSvc, accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)), foreignIntake, log).
-			// Fiş / fatura fotoğrafı: mobil ve WhatsApp ile aynı fiş okuma.
-			WithReceipts(receiptsSvc)),
+		agentDocs:     agentdocs.NewHandler(agentDocsSvc),
 		legal:         legalhandler.New(legalSvc),
 		doctasks:      doctasksmodule.NewHandler(docTasksSvc),
 		officedash:    &officedashmodule.Handler{Q: deps.Queries},
@@ -873,9 +877,11 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Eksik ekstre takibi (Oğuz'un geri bildirimi): eksik ay belge isteği olur.
 		bankCoverage: bankcoverage.NewHandler(bankcoverage.New(deps.Queries, docTasksSvc)),
 		// Masaüstü yardımcısı (Luca'ya aktar, yeni cari açma): görev kuyruğu.
-		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc).WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
-		rlsScope:   rlsScope,
-		taxpayers:  taxpayerResolver,
+		// Luca'dan mizan / bordro çekme: dosya ajan belgeleri içe aktarmasıyla okunur.
+		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
+			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
+		rlsScope:  rlsScope,
+		taxpayers: taxpayerResolver,
 	})...); err != nil {
 		return nil, fmt.Errorf("httpserver: %w", err)
 	}
@@ -1096,7 +1102,16 @@ func agentDocsPool(p *pgxpool.Pool) database.Pool {
 
 // agentTasksHandler is the desktop helper's task queue; without a database
 // the routes answer 503, without storage bulk exports cannot be claimed.
-func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsusecase.Service) *agenttasksmodule.Handler {
+// agentTaskReports wires the report pulls of the helper (Luca'dan mizan /
+// bordro çek): the agent document import and the asker's notification.
+type agentTaskReports struct {
+	docs        *agentdocs.Service
+	notifier    agenttasksmodule.Notifier
+	frontendURL string
+	log         *slog.Logger
+}
+
+func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsusecase.Service, rep agentTaskReports) *agenttasksmodule.Handler {
 	if p == nil {
 		return agenttasksmodule.NewHandler(nil, nil)
 	}
@@ -1109,7 +1124,11 @@ func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsuse
 		}
 		files = st
 	}
-	return agenttasksmodule.NewHandler(agenttasksmodule.New(p, b), files)
+	svc := agenttasksmodule.New(p, b)
+	if st != nil && rep.docs != nil {
+		svc.WithReports(rep.docs, rep.notifier, rep.frontendURL, rep.log)
+	}
+	return agenttasksmodule.NewHandler(svc, files)
 }
 
 // lucaListsHandler is the Luca list export handler; without a database the

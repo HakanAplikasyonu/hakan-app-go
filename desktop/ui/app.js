@@ -1435,7 +1435,12 @@ const HELPER_WAIT = {
   fis_kes_confirm: "Yardımcı pencerede Fiş Kes'e basın.",
   login_otp: "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz.",
 };
-const HELPER_KIND = { luca_cari_sync: "Cari eşitleme", luca_bulk_export: "Luca'ya aktarım" };
+const HELPER_KIND = {
+  luca_cari_sync: "Cari eşitleme",
+  luca_bulk_export: "Luca'ya aktarım",
+  luca_trial_balance_export: "Luca'dan mizan",
+  luca_payroll_export: "Luca'dan bordro",
+};
 
 async function loadHelper() {
   try {
