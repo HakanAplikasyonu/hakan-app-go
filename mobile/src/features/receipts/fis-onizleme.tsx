@@ -363,6 +363,11 @@ const PAYMENTS: [Exclude<Payment, ''>, string][] = [
 function ZOnizleme({ result, photo, ids, tamam }: { result: ReceiptResult; photo: ReactNode; ids: string[]; tamam: ReactNode }) {
   const z = zPreviewFrom(result.fields);
   const c = useColors();
+  // Sunucunun okuma kontrolü esastır; ayrıntılı (tutarlı) metin telefonda
+  // hesaplanır. Eski sunucu read_checks göndermez: telefonun hesabı gösterilir.
+  const server = result.read_checks;
+  const details = server === undefined || server.length ? z.checks : [];
+  const generic = server?.length && !details.length;
   const row = (label: string, value: string, key: string) => (
     <View key={key} testID={`zpreview-${key}`} style={styles.zRow}>
       <Text variant="caption" tone="muted">
@@ -383,10 +388,10 @@ function ZOnizleme({ result, photo, ids, tamam }: { result: ReceiptResult; photo
         </Text>
       </View>
       {photo}
-      <FisUyarilari result={result} />
-      {z.checks.length ? (
+      <FisUyarilari result={result} withRead={!!generic} />
+      {details.length ? (
         <View testID="zpreview-checks">
-          <Notice>{`Okuma kontrol edilmeli: ${z.checks.join(' ')}`}</Notice>
+          <Notice>{`Okuma kontrol edilmeli: ${details.join(' ')}`}</Notice>
         </View>
       ) : null}
       <Card>

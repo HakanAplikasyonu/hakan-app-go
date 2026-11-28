@@ -61,6 +61,11 @@ type RetailSaleView struct {
 	BreakdownMismatch bool             `json:"breakdown_mismatch"`
 	// ReviewFields are the fields to check ("kontrol et", #780).
 	ReviewFields []string `json:"review_fields"`
+	// ReadChecks: the photo Z report's amounts do not agree (KDV = matrah ×
+	// oran, oranlar toplamı = genel toplam, nakit + kart = genel toplam):
+	// "okuma kontrol edilmeli". Computed from the current values, so a
+	// correction clears it.
+	ReadChecks []string `json:"read_checks"`
 	// ReceiptUUID is the photo capture the Z report was read from; its
 	// photos load from .../receipts/{receiptUuid}/image?part=N.
 	ReceiptUUID *uuid.UUID `json:"receipt_uuid"`
@@ -236,7 +241,25 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 		v.BreakdownMismatch = sum.Sub(*v.Total).Abs().GreaterThan(decimal.RequireFromString("0.10"))
 	}
 	v.ReviewFields = retailReviewFields(r, lines)
+	v.ReadChecks = retailReadChecks(v, r)
 	return v
+}
+
+// retailReadChecks runs the read checks on a pending photo Z report's
+// current amounts.
+func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []string {
+	out := []string{}
+	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
+		return out
+	}
+	a := extract.Amounts{Total: v.Total, Tax: v.TaxAmount, Cash: v.Cash, Card: v.Card}
+	if v.ReceiptCount != nil {
+		a.ReceiptCount = int64(*v.ReceiptCount)
+	}
+	for _, l := range v.VatLines {
+		a.Lines = append(a.Lines, extract.ZVat{Rate: l.Rate, Total: l.Base.Add(l.Tax), Tax: l.Tax, TaxRead: true})
+	}
+	return append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
 }
 
 // retailReviewFields flags what the office should check on a pending photo

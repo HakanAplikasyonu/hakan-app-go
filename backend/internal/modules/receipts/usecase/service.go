@@ -413,6 +413,11 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 	if kindHint == extract.KindZReport {
 		res.Kind = extract.KindZReport
 	}
+	// Read checks: amounts that do not agree are marked for review, not
+	// stored silently (validate.go).
+	if checks := extract.MarkInconsistent(res.Kind, res.Fields); len(checks) > 0 {
+		s.log.Info("receipt_read_checks", "taxpayer", sc.TaxpayerID, "checks", extract.CheckCodes(checks))
+	}
 	fieldsJSON, _ := json.Marshal(res.Fields)
 	base.Kind, base.Fields, base.Model = text(res.Kind), fieldsJSON, text(res.Model)
 
@@ -430,7 +435,8 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 	q := s.q.WithTx(tx)
 	draft := Draft{}
 	conf := toNumeric(decimal.NewFromFloat(res.MinConfidence()).Round(4))
-	raw, _ := json.Marshal(map[string]any{"kind": res.Kind, "kind_confidence": res.KindConfidence, "model": res.Model})
+	// The transcript (first read stage) is kept sealed with the raw payload.
+	raw, _ := json.Marshal(map[string]any{"kind": res.Kind, "kind_confidence": res.KindConfidence, "model": res.Model, "ocr_text": res.OCRText})
 	date, hasDate := res.Date()
 	period := text(DocPeriod(date, hasDate, time.Now()))
 	total, hasTotal := res.Decimal(extract.FieldTotal)
@@ -567,7 +573,7 @@ func (s *Service) sendLowConfidence(ctx context.Context, sc engagementctx.Scope,
 	var out []string
 	for _, f := range extract.Fields {
 		v, ok := res.Fields[f]
-		if !ok || (v.Valid && v.Confidence >= ReviewBelow) {
+		if !ok || !v.NeedsReview() {
 			continue
 		}
 		out = append(out, f)
@@ -712,7 +718,7 @@ func lowConfidence(fields map[string]extract.Value) []string {
 	var out []string
 	for _, f := range extract.Fields {
 		v, ok := fields[f]
-		if !ok || (v.Valid && v.Confidence >= ReviewBelow) {
+		if !ok || !v.NeedsReview() {
 			continue
 		}
 		out = append(out, f)

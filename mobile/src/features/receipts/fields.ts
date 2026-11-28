@@ -58,7 +58,7 @@ export function orderedFields(fields: Record<string, ReceiptField>): [string, Re
 }
 
 export function needsAttention(f: ReceiptField): boolean {
-  return !f.valid || f.confidence < LOW_CONFIDENCE;
+  return !f.valid || f.confidence < LOW_CONFIDENCE || f.inconsistent === true;
 }
 
 /** Fields of an uploaded receipt the user should look at (not already corrected). */

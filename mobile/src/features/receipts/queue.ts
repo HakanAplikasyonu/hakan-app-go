@@ -24,7 +24,14 @@ export type ReceiptKind = 'expense_receipt' | 'fuel_receipt' | 'z_report';
 
 export type QueueStatus = 'pending' | 'uploading' | 'uploaded' | 'failed' | 'blocked';
 
-export type ReceiptField = { raw: string; value: string; confidence: number; valid: boolean };
+export type ReceiptField = {
+  raw: string;
+  value: string;
+  confidence: number;
+  valid: boolean;
+  /** Okunanlar birbirini tutmuyor (sunucunun okuma kontrolü); kontrol edilmeli. */
+  inconsistent?: boolean;
+};
 
 /** Subset of the API's `ReceiptCapture`. */
 export type ReceiptResult = {
@@ -38,6 +45,8 @@ export type ReceiptResult = {
   plate_check?: 'registered' | 'not_registered' | 'no_plate' | 'unreadable' | 'error';
   /** Fiş yapay zekâ kontrolleri: ofisin kapatmadığı uyarı kodları. */
   checks?: string[];
+  /** Okuma kontrolleri: okunan tutarlar birbirini tutmuyor ("okuma kontrol edilmeli"). */
+  read_checks?: string[];
   in_review?: string[];
 };
 
