@@ -227,8 +227,8 @@ export function FisOnizleme({ id, onDone }: { id: string; onDone: (corrections: 
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
                 onPress={() => set({ payment: value })}
-                style={[styles.add, { borderColor: on ? c.brand : c.border, backgroundColor: on ? c.brand : 'transparent' }]}>
-                <Text variant="caption" style={on ? { color: c.onBrand } : undefined}>
+                style={[styles.add, { borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primary : 'transparent' }]}>
+                <Text variant="caption" style={on ? { color: c.primaryText } : undefined}>
                   {label}
                 </Text>
               </Pressable>
