@@ -339,6 +339,9 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 	if req.UserID <= 0 {
 		uid = nil
 	}
+	// The reader gets an upright, 2000–3000 px copy (image.go); the stored
+	// photo is unchanged.
+	img, _ := PrepareImage(req.MediaType, req.Image)
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
 		text := hint
@@ -349,7 +352,7 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 			OrganizationID: req.OrganizationID, TaxpayerID: tp, UserID: uid, Purpose: "receipt_ocr",
 			System: []provider.SystemBlock{{Text: systemPrompt, Cache: true}},
 			Messages: []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{
-				provider.ImageBlock(req.MediaType, base64.StdEncoding.EncodeToString(req.Image)),
+				provider.ImageBlock(img.MediaType, base64.StdEncoding.EncodeToString(img.Data)),
 				provider.TextBlock(text),
 			}}},
 			MaxTokens: 1536,

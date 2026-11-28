@@ -16,6 +16,7 @@ import {
   removeRow,
   rowsSum,
   trToIso,
+  zPreviewFrom,
 } from './onizleme.ts';
 
 const f = (value: string, raw = value, valid = true, confidence = 0.95) => ({ value, raw, valid, confidence });
@@ -140,4 +141,61 @@ test('only changed fields are sent; rows as total incl. VAT and VAT', () => {
     { field: 'vat_20_total', value: '120.00' },
     { field: 'vat_20_tax', value: '20.00' },
   ]);
+});
+
+test('an expense receipt shows its VKN, receipt number and payment; changes are sent', () => {
+  const read = { ...fields, vendor_tax_number: f('1234567890'), receipt_number: f('0042'), payment_method: f('cash', 'NAKİT') };
+  const p = previewFrom(read);
+  assert.equal(p.vkn, '1234567890');
+  assert.equal(p.receiptNo, '0042');
+  assert.equal(p.payment, 'cash');
+  assert.deepEqual(previewCorrections(read, p, p), []);
+  assert.deepEqual(previewCorrections(read, p, { ...p, vkn: '9876543210', receiptNo: '0043', payment: 'credit_card' }), [
+    { field: 'vendor_tax_number', value: '9876543210' },
+    { field: 'receipt_number', value: '0043' },
+    { field: 'payment_method', value: 'credit_card' },
+  ]);
+  assert.ok(checkPreview({ ...p, vkn: '12AB' }).errors.vkn);
+  assert.equal(checkPreview({ ...p, vkn: '' }).errors.vkn, undefined);
+  // A payment the server could not normalize is not shown as one.
+  assert.equal(previewFrom({ ...fields, payment_method: f('', 'ÇEK', false) }).payment, '');
+});
+
+// An invented Z report (no real taxpayer data): %1 and %20, cash and card.
+const z = {
+  z_report_number: f('0123'),
+  date: f('2026-10-14', '14.10.2026'),
+  okc_serial_number: f('AB 12345678'),
+  total_amount: f('221.00'),
+  tax_amount: f('21.00'),
+  cash_amount: f('100.00'),
+  card_amount: f('121.00'),
+  vat_1_total: f('101.00'),
+  vat_1_tax: f('1.00'),
+  vat_20_total: f('120.00'),
+  vat_20_tax: f('20.00'),
+};
+
+test('a Z report preview shows every read field and no check when it adds up', () => {
+  const p = zPreviewFrom(z);
+  assert.equal(p.zNo, '0123');
+  assert.equal(p.date, '14.10.2026');
+  assert.equal(p.okc, 'AB 12345678');
+  assert.equal(p.total, '221,00');
+  assert.equal(p.cash, '100,00');
+  assert.deepEqual(p.rows.map((r) => [r.rate, r.base, r.tax]), [
+    ['1', '100,00', '1,00'],
+    ['20', '100,00', '20,00'],
+  ]);
+  assert.deepEqual(p.checks, []);
+});
+
+test('a Z report that does not add up asks for a check', () => {
+  const p = zPreviewFrom({ ...z, total_amount: f('231.00'), vat_20_tax: f('25.00'), card_amount: f('100.00') });
+  assert.equal(p.checks.length, 4);
+  assert.match(p.checks[0], /221,00 TL.*231,00 TL/);
+  assert.ok(p.checks.some((c) => /%20 KDV/.test(c)));
+  assert.ok(p.checks.some((c) => /Nakit ve kart/.test(c)));
+  // Kuruş rounding is fine.
+  assert.deepEqual(zPreviewFrom({ ...z, total_amount: f('221.03') }).checks, []);
 });
