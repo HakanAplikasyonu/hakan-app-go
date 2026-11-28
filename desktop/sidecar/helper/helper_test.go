@@ -281,6 +281,34 @@ type fakeAPI struct {
 	disabled  bool
 	consents  []map[string]string
 	openPaths []string
+	// reports report-file ucuna gelen dosyalar; reportErr doluysa yükleme
+	// bu hatayla döner.
+	reports   []reportUpload
+	reportErr error
+}
+
+// reportUpload yardımcının gönderdiği rapor dosyası.
+type reportUpload struct {
+	Path  string
+	Agent string
+	Name  string
+	Data  []byte
+}
+
+func (f *fakeAPI) UploadFile(_ context.Context, path string, fields map[string]string, fileName string, data []byte, out any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.reportErr != nil {
+		return f.reportErr
+	}
+	f.reports = append(f.reports, reportUpload{Path: path, Agent: fields["agent_uuid"], Name: fileName, Data: append([]byte{}, data...)})
+	for i := range f.tasks {
+		if strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/report-file") {
+			f.tasks[i].Status = OutcomeDone
+			return roundTrip(f.tasks[i], out)
+		}
+	}
+	return fakeErr{404, "NOT_FOUND"}
 }
 
 type fakeErr struct {
@@ -665,5 +693,119 @@ func TestMapAfterUpload(t *testing.T) {
 	good, _ := json.Marshal(doc)
 	if _, err := ParseMap(good); err != nil {
 		t.Fatalf("eksiksiz after_upload kabul edilmeli: %v", err)
+	}
+}
+
+// --- Luca'dan rapor indirme (sözleşme 1.6) ------------------------------------
+
+func TestDefaultLucaMapHasReportScreens(t *testing.T) {
+	m, err := DefaultLucaMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{KindTrialBalanceExport, KindPayrollExport} {
+		rm, err := m.reportScreen(kind)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		for _, sel := range []string{rm.Ready, rm.ListButton, rm.ExcelButton} {
+			if !strings.Contains(sel, "data-hakan-todo") {
+				t.Errorf("%s: keşif öncesi seçici yer tutucu olmalı: %q", kind, sel)
+			}
+		}
+	}
+}
+
+func TestReportMapValidate(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "luca-test.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["exports"] = map[string]any{"payroll": map[string]any{
+		"url": "/bordro", "ready": "#bordro", "list_button": "#listele",
+		"fields": []any{map[string]any{"selector": "#ay", "value": "ortasi", "layout": "01"}},
+	}}
+	bad, _ := json.Marshal(doc)
+	_, err = ParseMap(bad)
+	if err == nil || !strings.Contains(err.Error(), "exports.payroll.excel_button") || !strings.Contains(err.Error(), "fields[0].value") {
+		t.Fatalf("eksik rapor ekranı reddedilmeli: %v", err)
+	}
+	if _, err := (&Map{}).reportScreen(KindPayrollExport); !errors.Is(err, ErrNoReportScreen) {
+		t.Fatalf("haritada olmayan rapor ekranı: %v", err)
+	}
+}
+
+func TestReportDates(t *testing.T) {
+	cases := []struct {
+		start, end string
+		from, to   string
+		bad        bool
+	}{
+		{"2026-01", "2026-10", "01.01.2026", "31.10.2026", false},
+		{"", "2026-02", "01.02.2026", "28.02.2026", false},
+		{"2028-02", "2028-02", "01.02.2028", "29.02.2028", false},
+		{"2026-11", "2026-10", "", "", true},
+		{"", "2026-1", "", "", true},
+	}
+	for _, c := range cases {
+		s, e, err := reportDates(c.start, c.end)
+		if c.bad {
+			if err == nil {
+				t.Errorf("%q–%q kabul edilmemeli", c.start, c.end)
+			}
+			continue
+		}
+		if err != nil || s.Format("02.01.2006") != c.from || e.Format("02.01.2006") != c.to {
+			t.Errorf("%q–%q = %s %s %v", c.start, c.end, s, e, err)
+		}
+	}
+	s, e, _ := reportDates("2026-03", "2026-10")
+	if got := fieldValue(PeriodField{Value: PeriodStartValue, Layout: "1"}, s, e); got != "3" {
+		t.Errorf("ay = %q", got)
+	}
+	if got := fieldValue(PeriodField{Value: PeriodEndValue, Layout: "2006-01"}, s, e); got != "2026-10" {
+		t.Errorf("bitiş = %q", got)
+	}
+}
+
+func TestEligibleTakesReportTasks(t *testing.T) {
+	st, _ := LoadLocalState(t.TempDir())
+	r := &Runner{State: st}
+	tasks := []Task{
+		{UUID: "mizan", Sequence: 1, Kind: KindTrialBalanceExport, Status: StatusQueued, Approved: true},
+		{UUID: "bordro", Sequence: 2, Kind: KindPayrollExport, Status: StatusQueued, Approved: true},
+	}
+	if got := r.eligible(tasks, "ajan"); len(got) != 2 {
+		t.Fatalf("rapor görevleri alınmalı: %+v", got)
+	}
+}
+
+func TestPlaceholderMapTakesNoReportTask(t *testing.T) {
+	m, err := DefaultLucaMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &fakeAPI{tasks: []Task{{UUID: "t-mizan", Kind: KindTrialBalanceExport, Status: StatusQueued, Approved: true}}}
+	st, _ := LoadLocalState(t.TempDir())
+	r := NewRunner(New(m, Options{}, nil), TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
+	r.RunOnce(context.Background())
+	if api.tasks[0].Status != StatusQueued || len(api.reports) != 0 {
+		t.Fatalf("yer tutucu haritayla rapor görevi alınmamalı: %+v", api.tasks[0])
+	}
+}
+
+func TestReportFileNeedsUploader(t *testing.T) {
+	_, err := TaskClient{T: exportOpenAPI{}}.ReportFile(context.Background(), "t1", "ajan", "Mizan.xlsx", []byte("x"))
+	if !errors.Is(err, ErrNoUploader) {
+		t.Fatalf("err = %v", err)
+	}
+	api := &fakeAPI{tasks: []Task{{UUID: "t1", Kind: KindPayrollExport}}}
+	got, err := TaskClient{T: api}.ReportFile(context.Background(), "t1", "ajan", "Bordro.xlsx", []byte("x"))
+	if err != nil || got.Status != OutcomeDone || api.reports[0].Path != "/v1/tenant/agent-tasks/t1/report-file" || api.reports[0].Agent != "ajan" {
+		t.Fatalf("report-file = %+v %v %+v", got, err, api.reports)
 	}
 }

@@ -1,6 +1,6 @@
 package helper
 
-// Görev API'si (luca-ajan-sozlesme.md sürüm 1.3): masaüstü görevleri yoklar,
+// Görev API'si (luca-ajan-sozlesme.md sürüm 1.6): masaüstü görevleri yoklar,
 // üstlenir, ilerlemeyi ve her dosyanın sonucunu hemen, en sonda görevin
 // sonucunu bildirir. OpenAPI'de yol değişkenleri {agentTaskUuid} ve
 // {agentFileUuid} adıyla yazılır; URL biçimi aynıdır
@@ -20,7 +20,16 @@ import (
 const (
 	KindCariSync   = "luca_cari_sync"
 	KindBulkExport = "luca_bulk_export"
+	// Luca'dan rapor indirme (sözleşme 1.6): yardımcı raporu Excel olarak
+	// indirip report-file ucuna yükler; HAKAN içe aktarır.
+	KindTrialBalanceExport = "luca_trial_balance_export"
+	KindPayrollExport      = "luca_payroll_export"
 )
+
+// isReport Luca'dan rapor indirme görevi mi.
+func isReport(kind string) bool {
+	return kind == KindTrialBalanceExport || kind == KindPayrollExport
+}
 
 // Görev durumları.
 const (
@@ -48,6 +57,7 @@ const (
 	CodeBrowser      = "BROWSER_CLOSED"
 	CodeUnread       = "UPLOAD_RESULT_UNREAD"
 	CodeCancelled    = "USER_CANCELLED"
+	CodeDownload     = "DOWNLOAD_TIMEOUT"
 )
 
 // Taxpayer görevdeki mükellef (firma doğrulaması için).
@@ -103,13 +113,17 @@ type TaskCounterparty struct {
 
 // Task sunucudaki görev (AgentTask).
 type Task struct {
-	UUID           string             `json:"uuid"`
-	RunUUID        *string            `json:"run_uuid"`
-	Sequence       int                `json:"sequence"`
-	Kind           string             `json:"kind"`
-	EngagementUUID string             `json:"engagement_uuid"`
-	Taxpayer       Taxpayer           `json:"taxpayer"`
-	Period         *string            `json:"period"`
+	UUID           string   `json:"uuid"`
+	RunUUID        *string  `json:"run_uuid"`
+	Sequence       int      `json:"sequence"`
+	Kind           string   `json:"kind"`
+	EngagementUUID string   `json:"engagement_uuid"`
+	Taxpayer       Taxpayer `json:"taxpayer"`
+	Period         *string  `json:"period"`
+	// PeriodStart mizan görevinde başlangıç ayı (YYYY-MM); diğerlerinde boş.
+	PeriodStart *string `json:"period_start"`
+	// ResultUUID rapor görevinde HAKAN'a aktarılan belge.
+	ResultUUID     *string            `json:"result_uuid"`
 	Status         string             `json:"status"`
 	Approved       bool               `json:"approved"`
 	Agent          *TaskAgent         `json:"agent"`
@@ -176,6 +190,12 @@ type ProgressReport struct {
 type Transport interface {
 	DoJSON(ctx context.Context, method, path string, in, out any) error
 	Download(ctx context.Context, path string) ([]byte, error)
+}
+
+// FileUploader çok parçalı dosya yükleme (agent.Client karşılar). Rapor
+// görevlerinde indirilen Excel bununla gönderilir.
+type FileUploader interface {
+	UploadFile(ctx context.Context, path string, fields map[string]string, fileName string, data []byte, out any) error
 }
 
 // HTTPStatuser API hatasının HTTP durumunu ve kodunu verir.
@@ -250,4 +270,22 @@ func (c TaskClient) DownloadFile(ctx context.Context, taskUUID string, f TaskFil
 		return nil, ErrChecksum
 	}
 	return data, nil
+}
+
+// ErrNoUploader taşıyıcı dosya yüklemeyi desteklemiyor.
+var ErrNoUploader = errors.New("bu sürüm rapor dosyası yükleyemiyor")
+
+// ReportFilePath rapor dosyasının ucu (…/agent-tasks/{agentTaskUuid}/report-file).
+func ReportFilePath(taskUUID string) string { return taskPath(taskUUID) + "/report-file" }
+
+// ReportFile Luca'dan inen rapor dosyasını gönderir; sunucu içe aktarıp
+// görevi kendisi bitirir (done ya da failed) ve görevi döner.
+func (c TaskClient) ReportFile(ctx context.Context, taskUUID, agentUUID, fileName string, data []byte) (Task, error) {
+	up, ok := c.T.(FileUploader)
+	if !ok {
+		return Task{}, ErrNoUploader
+	}
+	var t Task
+	err := up.UploadFile(ctx, ReportFilePath(taskUUID), map[string]string{"agent_uuid": agentUUID}, fileName, data, &t)
+	return t, err
 }
