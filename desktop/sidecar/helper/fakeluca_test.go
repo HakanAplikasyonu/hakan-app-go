@@ -76,6 +76,12 @@ type fakeLuca struct {
 	// tiks keşif sayfalarında tetiklenen her olay (tıklama, yazma, odak,
 	// değişiklik, form gönderimi) ve her GET dışı istek.
 	tiks []string
+	// reportQueries rapor ekranlarında Listele ile gelen dönemler;
+	// excelCalls Excel'e aktar istekleri; noExcel Excel'e aktar dosya
+	// indirmez (sayfa döner).
+	reportQueries []string
+	excelCalls    []string
+	noExcel       bool
 }
 
 func newFakeLuca(t *testing.T) *fakeLuca {
@@ -106,6 +112,9 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
 	mux.HandleFunc("/plan-aktarim/sonuc", fl.planResult)
+	mux.HandleFunc("/mizan", fl.trialBalancePage)
+	mux.HandleFunc("/bordro", fl.payrollPage)
+	mux.HandleFunc("/rapor/excel", fl.reportExcel)
 	mux.HandleFunc("/kesif", fl.discoveryPage)
 	mux.HandleFunc("/kesif/", fl.discoveryFrame)
 	mux.HandleFunc("/tik", func(w http.ResponseWriter, r *http.Request) {

@@ -357,6 +357,32 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, in, out any) e
 	return c.do(ctx, method, path, in, out, true)
 }
 
+// UploadFile yetkili çok parçalı yükleme (yardımcının rapor dosyası,
+// sözleşme 1.6): alanlar ve "file" parçası gönderilir.
+func (c *Client) UploadFile(ctx context.Context, path string, fields map[string]string, fileName string, data []byte, out any) error {
+	if !strings.HasPrefix(path, "/v1/tenant/") {
+		return errors.New("yalnızca ofis uçlarına dosya yüklenebilir")
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		if err := mw.WriteField(k, v); err != nil {
+			return err
+		}
+	}
+	fw, err := mw.CreateFormFile("file", fileName)
+	if err != nil {
+		return err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+	return c.send(ctx, http.MethodPost, path, mw.FormDataContentType(), buf.Bytes(), out, true)
+}
+
 // Download yetkili bir GET'in gövdesini zarfsız döner; 401'de belirteci bir
 // kez yenileyip tekrar dener.
 func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
