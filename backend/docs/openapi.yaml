@@ -15169,9 +15169,12 @@ paths:
       operationId: listTenantBankServices
       summary: Banks that can be connected through their web service
       description: |
-        Requires `tenant.bank.read`. Banks with a written adapter (#49:
-        Vakıfbank) and the credential fields their form needs. Other banks
-        stay on statement upload.
+        Requires `tenant.bank.read`. `items`: banks with a written adapter
+        (#49: Vakıfbank) and the credential fields their form needs.
+        `catalog`: every supported bank, one list for the office panel:
+        `statement_upload` when a built-in statement layout reads its files,
+        `live` when its web service can be connected. A bank without `live`
+        is offered only as statement upload.
       security:
         - bearerAuth: []
       responses:
@@ -22756,6 +22759,14 @@ components:
           properties:
             max_range_days: { type: integer }
             max_history_days: { type: integer }
+    BankCatalogEntry:
+      type: object
+      required: [bank_id, name, statement_upload, live]
+      properties:
+        bank_id: { type: string, example: garanti }
+        name: { type: string, example: Garanti BBVA }
+        statement_upload: { type: boolean, description: A built-in layout reads this bank's statement files. }
+        live: { type: boolean, description: The bank's web service can be connected (an adapter exists). }
     EnvelopeBankServiceList:
       type: object
       required: [success, data, meta]
@@ -22763,9 +22774,10 @@ components:
         success: { type: boolean, enum: [true] }
         data:
           type: object
-          required: [items]
+          required: [items, catalog]
           properties:
             items: { type: array, items: { $ref: "#/components/schemas/BankService" } }
+            catalog: { type: array, items: { $ref: "#/components/schemas/BankCatalogEntry" } }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     BankConnection:
       type: object

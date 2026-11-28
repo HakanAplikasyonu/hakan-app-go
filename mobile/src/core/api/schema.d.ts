@@ -11405,9 +11405,12 @@ export interface paths {
         };
         /**
          * Banks that can be connected through their web service
-         * @description Requires `tenant.bank.read`. Banks with a written adapter (#49:
-         *     Vakıfbank) and the credential fields their form needs. Other banks
-         *     stay on statement upload.
+         * @description Requires `tenant.bank.read`. `items`: banks with a written adapter
+         *     (#49: Vakıfbank) and the credential fields their form needs.
+         *     `catalog`: every supported bank, one list for the office panel:
+         *     `statement_upload` when a built-in statement layout reads its files,
+         *     `live` when its web service can be connected. A bank without `live`
+         *     is offered only as statement upload.
          */
         get: operations["listTenantBankServices"];
         put?: never;
@@ -17426,11 +17429,22 @@ export interface components {
                 max_history_days: number;
             };
         };
+        BankCatalogEntry: {
+            /** @example garanti */
+            bank_id: string;
+            /** @example Garanti BBVA */
+            name: string;
+            /** @description A built-in layout reads this bank's statement files. */
+            statement_upload: boolean;
+            /** @description The bank's web service can be connected (an adapter exists). */
+            live: boolean;
+        };
         EnvelopeBankServiceList: {
             /** @enum {boolean} */
             success: true;
             data: {
                 items: components["schemas"]["BankService"][];
+                catalog: components["schemas"]["BankCatalogEntry"][];
             };
             meta: components["schemas"]["ResponseMeta"];
         };

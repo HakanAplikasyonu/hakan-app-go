@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { bankStep, lastDays, splitIBANs } from "./use-bank-connections";
+import {
+  bankStep,
+  lastDays,
+  splitIBANs,
+  uploadOnlyBanks,
+} from "./use-bank-connections";
 
 describe("bankStep", () => {
   it("follows the setup states", () => {
@@ -34,5 +39,28 @@ describe("lastDays", () => {
       from: "2026-10-28",
       to: "2026-11-03",
     });
+  });
+});
+
+describe("uploadOnlyBanks", () => {
+  it("keeps the statement-upload banks without a web service", () => {
+    const catalog = [
+      {
+        bank_id: "garanti",
+        name: "Garanti BBVA",
+        statement_upload: true,
+        live: false,
+      },
+      {
+        bank_id: "vakifbank",
+        name: "VakıfBank",
+        statement_upload: true,
+        live: true,
+      },
+      { bank_id: "ornek", name: "Örnek", statement_upload: false, live: true },
+    ];
+    expect(uploadOnlyBanks(catalog).map((b) => b.bank_id)).toEqual([
+      "garanti",
+    ]);
   });
 });

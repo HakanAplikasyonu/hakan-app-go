@@ -9,6 +9,9 @@ import { tenantRequest } from "@/lib/api/tenant-request";
 import { downloadFile } from "../services/download";
 
 export type BankService = components["schemas"]["BankService"];
+export type BankCatalogEntry = components["schemas"]["BankCatalogEntry"];
+export type BankServiceList =
+  components["schemas"]["EnvelopeBankServiceList"]["data"];
 export type BankConnection = components["schemas"]["BankConnection"];
 export type BankCredentialField = components["schemas"]["BankCredentialField"];
 export type BankSyncResult =
@@ -47,6 +50,14 @@ export function splitIBANs(text: string): string[] {
   return out;
 }
 
+/**
+ * Web servisi olmayan, yalnız ekstre yüklemesiyle çalışan bankalar: katalogda
+ * "ekstre yükleme ile" diye gösterilir; canlı bağlantı varmış gibi sunulmaz.
+ */
+export function uploadOnlyBanks(catalog: readonly BankCatalogEntry[]) {
+  return catalog.filter((b) => !b.live && b.statement_upload);
+}
+
 /** Son n gün (bugün dahil), YYYY-MM-DD: "şimdi çek" aralığı. */
 export function lastDays(n: number, today = new Date()) {
   const iso = (d: Date) =>
@@ -65,7 +76,7 @@ export function useBankConnections(engagement: string) {
   const services = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "bank-services"],
     queryFn: () =>
-      tenantRequest<{ items: BankService[] }>(
+      tenantRequest<BankServiceList>(
         slug,
         "GET",
         "/v1/tenant/bank-services",
