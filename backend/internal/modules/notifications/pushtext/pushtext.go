@@ -33,6 +33,24 @@ var catalog = map[string]pair{
 		tr: Text{"İçe aktarım tamamlandı", "{{resource}} içe aktarımı tamamlandı."},
 		en: Text{"Import finished", "The {{resource}} import has finished."},
 	},
+	// SGK e-Borcu Yoktur (luca-ajan-sozlesme 1.7): kilit ekranında mükellef
+	// adı ve kod görünmez; kod resmi uygulamada açılır.
+	"sgk_captcha": {
+		tr: Text{"SGK güvenlik kodu", "SGK borcu yoktur yazısı için güvenlik kodunu yazın."},
+		en: Text{"SGK security code", "Type the security code for the SGK no-debt letter."},
+	},
+	"sgk_done": {
+		tr: Text{"SGK yazısı hazır", "SGK borcu yoktur yazısı mükellef arşivine kaydedildi."},
+		en: Text{"SGK letter ready", "The SGK no-debt letter was saved to the client archive."},
+	},
+	"sgk_failed": {
+		tr: Text{"SGK yazısı alınamadı", "SGK borcu yoktur yazısı alınamadı; ayrıntı uygulamada."},
+		en: Text{"SGK letter not taken", "The SGK no-debt letter could not be taken; see the app."},
+	},
+	"sgk_offline": {
+		tr: Text{"Ofis bilgisayarı kapalı", "SGK isteği sırada; ofis bilgisayarı açılınca alınacak."},
+		en: Text{"Office computer offline", "The SGK request is queued until the office computer is back."},
+	},
 	"bulk.completed": {
 		tr: Text{"Toplu işlem tamamlandı", "{{succeeded}} kayıt üzerinde toplu işlem tamamlandı."},
 		en: Text{"Bulk action finished", "The bulk action on {{succeeded}} records has finished."},

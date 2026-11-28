@@ -259,6 +259,8 @@ type Task struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
+	// SGK is the workplace, code and document of an SGK task (sgk.go).
+	SGK *SGKTaskInfo `json:"sgk,omitempty"`
 }
 
 // TaskPage is a page of tasks.
@@ -291,6 +293,8 @@ type Service struct {
 	pool    database.Pool
 	q       *db.Queries
 	builder *Builder
+	// sgk: notifications and archive of the SGK task (sgk.go).
+	sgk sgkDeps
 	// Report pulls (reports.go): the import, the asker's notification.
 	reports     ReportImporter
 	notifier    Notifier
@@ -541,6 +545,13 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
 		}, files[r.ID], cps[r.ID]))
 	}
+	byUUID := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		byUUID[r.Uuid] = r.ID
+	}
+	if err := s.decorateSGK(ctx, sc, out.Items, byUUID); err != nil {
+		return TaskPage{}, err
+	}
 	if f.RunUUID != nil {
 		// Bir çalıştırmanın görevleri iş sırasıyla (cari görevi tetikle daha
 		// önce açılmış olabilir; oluşturma zamanı sırayı vermez).
@@ -593,7 +604,11 @@ func (s *Service) Get(ctx context.Context, sc Scope, id uuid.UUID) (Task, error)
 	if err != nil {
 		return Task{}, err
 	}
-	return taskView(r, files[r.ID], cps[r.ID]), nil
+	t := []Task{taskView(r, files[r.ID], cps[r.ID])}
+	if err := s.decorateSGK(ctx, sc, t, map[uuid.UUID]int64{r.Uuid: r.ID}); err != nil {
+		return Task{}, err
+	}
+	return t[0], nil
 }
 
 // Approve is the single confirmation of a cari task opened by the new
@@ -630,6 +645,9 @@ func (s *Service) Cancel(ctx context.Context, sc Scope, id uuid.UUID) (Task, err
 		}); errors.Is(err, pgx.ErrNoRows) {
 			return ErrState
 		} else if err != nil {
+			return err
+		}
+		if err := cancelSGK(ctx, q, r); err != nil {
 			return err
 		}
 		return s.closeTransfers(ctx, q, sc.OrganizationID, r.EngagementID, r.ID, sc.UserID, "TASK_CANCELLED")
@@ -717,6 +735,9 @@ func (s *Service) agentID(ctx context.Context, sc Scope, agent uuid.UUID) (int64
 // double export guard; when nothing can go, the task ends as done with
 // NOTHING_TO_EXPORT. The same agent claiming again gets the same task.
 func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Task, error) {
+	if r, err := s.row(ctx, sc, id); err == nil && r.Kind == KindSGKDebt {
+		return s.claimSGK(ctx, sc, r, agent)
+	}
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Task{}, err
 	}
@@ -1063,6 +1084,9 @@ func FinalStatus(outcome string, files []string) string {
 // memory entry with another code is kept and the row becomes conflict for
 // the office to check.
 func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultInput) (Task, error) {
+	if r, err := s.row(ctx, sc, id); err == nil && r.Kind == KindSGKDebt {
+		return s.finishSGK(ctx, sc, r, in)
+	}
 	switch in.Outcome {
 	case StatusDone, StatusFailed, StatusNeedsCheck:
 	default:

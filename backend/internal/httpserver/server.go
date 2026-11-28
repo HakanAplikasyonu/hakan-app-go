@@ -879,7 +879,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Masaüstü yardımcısı (Luca'ya aktar, yeni cari açma): görev kuyruğu.
 		// Luca'dan mizan / bordro çekme: dosya ajan belgeleri içe aktarmasıyla okunur.
 		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
-			WithAudit(activityRec),
+			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
 		rlsScope:  rlsScope,
 		taxpayers: taxpayerResolver,
 	})...); err != nil {

@@ -2565,6 +2565,34 @@ type SecretRecord struct {
 	RotatedAt  pgtype.Timestamptz `json:"rotated_at"`
 }
 
+type SgkCaptchaChallenge struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	TaskID         int64              `json:"task_id"`
+	Attempt        int32              `json:"attempt"`
+	Image          []byte             `json:"image"`
+	ContentType    string             `json:"content_type"`
+	Code           pgtype.Text        `json:"code"`
+	NotifyUserID   pgtype.Int8        `json:"notify_user_id"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type SgkDebtTask struct {
+	TaskID           int64              `json:"task_id"`
+	OrganizationID   int64              `json:"organization_id"`
+	EngagementID     int64              `json:"engagement_id"`
+	WorkplaceID      int64              `json:"workplace_id"`
+	DocumentUuid     pgtype.UUID        `json:"document_uuid"`
+	DocumentTitle    pgtype.Text        `json:"document_title"`
+	DocumentFileName pgtype.Text        `json:"document_file_name"`
+	CaptchaAttempts  int32              `json:"captcha_attempts"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
 type SgkPremium struct {
 	ID                int64              `json:"id"`
 	Uuid              uuid.UUID          `json:"uuid"`
@@ -2580,6 +2608,23 @@ type SgkPremium struct {
 	PaidAt            pgtype.Date        `json:"paid_at"`
 	BankTransactionID pgtype.Int8        `json:"bank_transaction_id"`
 	Note              pgtype.Text        `json:"note"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SgkWorkplace struct {
+	ID                int64              `json:"id"`
+	Uuid              uuid.UUID          `json:"uuid"`
+	OrganizationID    int64              `json:"organization_id"`
+	EngagementID      int64              `json:"engagement_id"`
+	SicilSuffix       string             `json:"sicil_suffix"`
+	Label             string             `json:"label"`
+	AuthorizedBy      pgtype.Int8        `json:"authorized_by"`
+	AuthorizedAgentID pgtype.Int8        `json:"authorized_agent_id"`
+	AuthorizedAt      pgtype.Timestamptz `json:"authorized_at"`
+	TextVersion       string             `json:"text_version"`
+	RevokedBy         pgtype.Int8        `json:"revoked_by"`
+	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }

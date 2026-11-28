@@ -8431,6 +8431,238 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/sgk-workplaces": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SGK workplaces whose e-Bildirge login is on the office computer
+         * @description Requires `tenant.journals.read`. Only the last digits of the workplace
+         *     registry number, a label and the "Bu mükellefin SGK işlemleri için
+         *     yetkiliyim" confirmation (who, when, which computer). The e-Bildirge
+         *     user name, system password and workplace password never reach the
+         *     server: they stay in the office computer's credential store.
+         */
+        get: operations["listSgkWorkplaces"];
+        put?: never;
+        /**
+         * Desktop "SGK girişleri": record a workplace and the authorization
+         * @description Requires `tenant.journals.export`. Called by the desktop helper after
+         *     it saved the login in the computer's credential store; the body has no
+         *     password. `authorized` must be true. Saving the same workplace again
+         *     renews the label and the authorization (who, when).
+         */
+        post: operations["saveSgkWorkplace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/sgk-workplaces/{sgkWorkplaceUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                sgkWorkplaceUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Desktop "SGK girişini sil": the workplace leaves the list
+         * @description Requires `tenant.journals.export`. The authorization record is kept; a queued task of the workplace fails when claimed (`SGK_LOGIN_REMOVED`).
+         */
+        delete: operations["revokeSgkWorkplace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/sgk-debt-clearance": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * SGK e-Borcu Yoktur letter for the chosen taxpayers (one task per workplace)
+         * @description Requires `tenant.journals.export`; the office's SGK helper switch must
+         *     be on (`409 HELPER_DISABLED`). One run: a `sgk_debt_clearance` task
+         *     per registered workplace of the chosen taxpayers (or only the given
+         *     `workplace_uuids`); the helper takes them in order. A workplace with an
+         *     open task gets no new one (`skipped`, reason `open_task`); when nothing
+         *     can be opened `409 SGK_TASK_OPEN`, when no taxpayer has a workplace
+         *     `409 SGK_NO_WORKPLACE`. `runner_online=false`: the office computer is
+         *     offline, the tasks wait and the caller is notified.
+         */
+        post: operations["requestSgkDebtClearance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The waiting SGK security code image (phone)
+         * @description Requires `tenant.journals.export`. The image only; the code is never
+         *     solved automatically. An expired image ends the task
+         *     (`409 CAPTCHA_EXPIRED`); no waiting image is `404`.
+         */
+        get: operations["getSgkCaptcha"];
+        put?: never;
+        /**
+         * Desktop agent uploads the security code image
+         * @description Requires `tenant.agents.write`; the task must be the agent's open SGK
+         *     task. PNG, JPEG or GIF, at most 200 KB (a screenshot of the img
+         *     element). A new image (after a wrong code) replaces the old one,
+         *     `attempt` grows. The task becomes `waiting_user` and the requester's
+         *     phone is notified. The image and the code are deleted when the agent
+         *     takes the code, when the task ends or after 5 minutes.
+         */
+        post: operations["submitSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/answer": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The code the user typed on the phone
+         * @description Requires `tenant.journals.export`. 3–12 letters or digits (spaces are
+         *     dropped), once per image. Not logged or audited. `404` when a new
+         *     image replaced this one.
+         */
+        post: operations["answerSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent polls for the typed code
+         * @description Requires `tenant.agents.write`. `waiting` until the user types it;
+         *     `answered` gives the code once and deletes the image and the code at
+         *     the same moment; `expired` (5 minutes) ends the task as
+         *     `CAPTCHA_EXPIRED`.
+         */
+        post: operations["takeSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent sends the e-Borcu Yoktur PDF
+         * @description Requires `tenant.agents.write`. Base64 PDF, at most 5 MB. Saved in the
+         *     taxpayer archive (category `sgk`, "SGK e-Borcu Yoktur – gg.aa.yyyy");
+         *     the task ends as `done`, the code image is deleted and the requester
+         *     is notified. A failed task ends through `…/result` (`failed`, with
+         *     SGK's reason).
+         */
+        post: operations["saveSgkDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/luca-screen-reports": {
         parameters: {
             query?: never;
@@ -23826,7 +24058,7 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
-        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export";
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance";
         /** @enum {string} */
         AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
         /** @enum {string} */
@@ -23949,6 +24181,7 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            sgk?: components["schemas"]["SgkTaskInfo"];
         };
         AgentTaskPage: {
             items: components["schemas"]["AgentTask"][];
@@ -23975,6 +24208,173 @@ export interface components {
             success: true;
             data: components["schemas"]["AgentTaskPage"];
             meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkWorkplace: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /**
+             * @description Last 4–8 digits of the workplace registry number
+             * @example 4821
+             */
+            sicil_suffix: string;
+            label: string;
+            authorized_by_name: string;
+            agent_name?: string;
+            /** Format: date-time */
+            authorized_at: string | null;
+            text_version: string;
+        };
+        SgkWorkplaceInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            sicil_suffix: string;
+            label?: string;
+            /** Format: uuid */
+            agent_uuid?: string;
+            text_version: string;
+            /** @description "Bu mükellefin SGK işlemleri için yetkiliyim"; must be true */
+            authorized: boolean;
+        };
+        SgkWorkplaceList: {
+            items: components["schemas"]["SgkWorkplace"][];
+        };
+        EnvelopeSgkWorkplaceList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkWorkplaceList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeSgkWorkplace: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkWorkplace"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeSgkRevoked: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                revoked: boolean;
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkDebtRequestInput: {
+            engagement_uuids: string[];
+            /** @description Only these workplaces (empty: every workplace of the taxpayers) */
+            workplace_uuids?: string[];
+        };
+        SgkDebtSkip: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /** Format: uuid */
+            workplace_uuid?: string;
+            sicil_suffix?: string;
+            /** @enum {string} */
+            reason: "open_task" | "no_workplace";
+        };
+        SgkDebtRun: {
+            /** Format: uuid */
+            run_uuid: string;
+            items: components["schemas"]["AgentTask"][];
+            skipped: components["schemas"]["SgkDebtSkip"][];
+            runner_online: boolean;
+        };
+        EnvelopeSgkDebtRun: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkDebtRun"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkTaskInfo: {
+            /** Format: uuid */
+            workplace_uuid: string;
+            sicil_suffix: string;
+            label: string;
+            document: components["schemas"]["SgkDocument"] | null;
+            captcha: components["schemas"]["SgkCaptcha"] | null;
+        };
+        SgkDocument: {
+            /**
+             * Format: uuid
+             * @description The archive document (archive-documents)
+             */
+            uuid: string;
+            /** @example SGK e-Borcu Yoktur – 29.11.2026 */
+            title: string;
+            file_name: string;
+        };
+        SgkCaptcha: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            expires_at: string | null;
+            answered: boolean;
+        };
+        EnvelopeSgkCaptcha: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptcha"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaImage: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: int32 */
+            attempt: number;
+            /** @enum {string} */
+            content_type: "image/png" | "image/jpeg" | "image/gif";
+            image_base64: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            answered: boolean;
+        };
+        EnvelopeSgkCaptchaImage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptchaImage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @description PNG, JPEG or GIF; at most 200 KB */
+            image_base64: string;
+        };
+        SgkCaptchaAnswerInput: {
+            code: string;
+        };
+        EnvelopeSgkCaptchaStatus: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @enum {string} */
+                status: "answered";
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaTake: {
+            /** @enum {string} */
+            status: "waiting" | "answered" | "expired";
+            /** @description Only with answered; given once */
+            code?: string;
+        };
+        EnvelopeSgkCaptchaTake: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptchaTake"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkDocumentInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @description The PDF; at most 5 MB */
+            content_base64: string;
         };
         EnvelopeAgentTaskRun: {
             /** @enum {boolean} */
@@ -41608,6 +42008,352 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listSgkWorkplaces: {
+        parameters: {
+            query?: {
+                engagement_uuid?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workplaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkWorkplaceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveSgkWorkplace: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkWorkplaceInput"];
+            };
+        };
+        responses: {
+            /** @description Workplace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkWorkplace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeSgkWorkplace: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                sgkWorkplaceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkRevoked"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    requestSgkDebtClearance: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkDebtRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Run */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkDebtRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `SGK_TASK_OPEN` or `SGK_NO_WORKPLACE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaImage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `CAPTCHA_EXPIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    submitSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkCaptchaInput"];
+            };
+        };
+        responses: {
+            /** @description Waiting code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptcha"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    answerSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkCaptchaAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `CAPTCHA_EXPIRED` or `CAPTCHA_ANSWERED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    takeSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Code state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaTake"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveSgkDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
         };
     };
     listLucaScreenReports: {
