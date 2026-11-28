@@ -25,6 +25,11 @@ const labels: Record<string, string> = {
   payment_method: 'Ödeme şekli',
   buyer_tax_number: 'Alıcı VKN/TCKN',
   buyer_name: 'Alıcı',
+  cash_amount: 'Nakit',
+  card_amount: 'Kredi kartı',
+  receipt_count: 'Fiş sayısı',
+  cancel_amount: 'İptal',
+  refund_amount: 'İade',
 };
 
 /**

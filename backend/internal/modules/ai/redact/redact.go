@@ -22,6 +22,7 @@ import (
 	_ "image/gif" // decoder registration
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,7 +50,14 @@ type Region struct {
 	Kind  mask.Kind
 	Line  int
 	Box   image.Rectangle
+	// Context is the OCR text of the region's line with every identifier
+	// replaced by its token ("[AD_1] GIDA LTD. ŞTİ."), so the model can tell
+	// which black box is the vendor's title and which the cashier's name.
+	Context string
 }
+
+// maxContext bounds a line's context in the note (runes).
+const maxContext = 80
 
 // Result is a redacted image.
 type Result struct {
@@ -150,7 +158,12 @@ func Find(m *mask.Masker, words []Word, pad int, bounds image.Rectangle) []Regio
 			b.WriteString(w.Text)
 			offs[i][1] = b.Len()
 		}
-		for _, sp := range m.Find(b.String()) {
+		line := b.String()
+		masked := ""
+		for _, sp := range m.Find(line) {
+			if masked == "" {
+				masked = clip(m.Mask(line), maxContext)
+			}
 			var box image.Rectangle
 			for i, o := range offs {
 				if o[0] < sp.End && sp.Start < o[1] {
@@ -161,21 +174,45 @@ func Find(m *mask.Masker, words []Word, pad int, bounds image.Rectangle) []Regio
 				continue
 			}
 			box = image.Rect(box.Min.X-pad, box.Min.Y-pad, box.Max.X+pad, box.Max.Y+pad).Intersect(bounds)
-			out = append(out, Region{Token: sp.Token, Kind: sp.Kind, Line: ln, Box: box})
+			out = append(out, Region{Token: sp.Token, Kind: sp.Kind, Line: ln, Box: box, Context: masked})
 		}
 	}
 	return out
 }
 
-// Note tells the model which tokens stand for the blacked-out regions.
+// Note tells the model which tokens stand for the blacked-out regions. Each
+// line comes with its masked OCR text: before, the note named only a line
+// number the model could not see, so it often left the vendor's title or
+// VKN empty or put the wrong token there.
 func Note(regions []Region) string {
 	if len(regions) == 0 {
 		return ""
 	}
 	parts := make([]string, 0, len(regions))
-	for _, r := range regions {
-		parts = append(parts, fmt.Sprintf("%s (satır %d)", r.Token, r.Line))
+	for i := 0; i < len(regions); {
+		j := i
+		var toks []string
+		for ; j < len(regions) && regions[j].Line == regions[i].Line; j++ {
+			if !slices.Contains(toks, regions[j].Token) {
+				toks = append(toks, regions[j].Token)
+			}
+		}
+		p := fmt.Sprintf("%s (satır %d)", strings.Join(toks, ", "), regions[i].Line)
+		if c := regions[i].Context; c != "" {
+			p = fmt.Sprintf("%s (satır %d: \"%s\")", strings.Join(toks, ", "), regions[i].Line, c)
+		}
+		parts = append(parts, p)
+		i = j
 	}
-	return "Görseldeki kişisel veriler gizlilik için siyahla kapatıldı. Kapatılan alanların değeri yerine şu belirteçleri aynen kullan: " +
-		strings.Join(parts, ", ") + "."
+	return "Görseldeki kişisel veriler gizlilik için siyahla kapatıldı. Kapatılan alanların değeri yerine şu belirteçleri aynen kullan; " +
+		"parantezde satırın metni var, kapatılan yer belirteçle yazılı: " + strings.Join(parts, "; ") + "."
+}
+
+// clip shortens s to at most n runes.
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
 }

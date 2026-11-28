@@ -57,3 +57,14 @@ test('pinch spreads to zoom in and stays within 0–1', () => {
   assert.equal(pinchZoom(0.1, 300, 0), 0);
   assert.equal(pinchZoom(0.9, 0, 2000), 1);
 });
+
+test('pinch and quick buttons work together: pinch from 2× and back to 1×', () => {
+  const two = applyStep(2, false).zoom;
+  assert.equal(activeStep(two, false), 2);
+  const pinched = pinchZoom(two, 100, 260);
+  assert.ok(pinched > two);
+  assert.equal(activeStep(pinched, false), null);
+  const back = applyStep(1, false);
+  assert.equal(back.zoom, 0);
+  assert.equal(activeStep(back.zoom, false), 1);
+});
