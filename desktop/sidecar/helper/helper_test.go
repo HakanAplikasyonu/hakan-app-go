@@ -593,13 +593,18 @@ func TestCredentialsNeverPrinted(t *testing.T) {
 	}
 }
 
-func TestDefaultMapHasNoAutoLogin(t *testing.T) {
+func TestDefaultMapLoginReviewed(t *testing.T) {
 	m, err := DefaultLucaMap()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if New(m, Options{}, nil).LoginInfo().Supported {
-		t.Fatal("keşif yapılmadan giriş formu tanımlı olmamalı")
+	// Giriş sayfası herkese açık; 28.11.2026'da incelendi (LUCASSO). Giriş
+	// formu gerçek değerdir, giriş sonrası ekranlar hâlâ yer tutucudur.
+	if !New(m, Options{}, nil).LoginInfo().Supported {
+		t.Fatal("incelenen giriş formu tanımlı olmalı")
+	}
+	if m.Session.Login.PasswordInput != "#parola" || !m.Placeholder {
+		t.Fatalf("giriş alanı ya da yer tutucu işareti beklenmedik: %q %v", m.Session.Login.PasswordInput, m.Placeholder)
 	}
 	if m.Import.CodeInput == "" {
 		t.Fatal("yer tutucu haritada kod alanı (eski akış) kalmalı")
