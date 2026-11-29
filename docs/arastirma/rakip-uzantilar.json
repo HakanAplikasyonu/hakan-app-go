@@ -1,0 +1,798 @@
+{
+  "surum": 1,
+  "tarih": "2026-11-29",
+  "issue": 947,
+  "baslik": "Rakip uzantılar: karşılaştırma ve kararlar",
+  "aciklama": "Beş rakip tarayıcı uzantısını inceledik. Bu sayfada kim ne yapıyor, neyi iyi, neyi riskli yapıyor görürsünüz; HAKAN için yapılacak işlere ve güvenlik kodu (captcha) modeline kararınızı işaretlersiniz.",
+  "kaynaklar": [
+    "docs/arastirma/rakip-uzantilar.md (#945)",
+    "docs/arastirma/rahat-aktarim-analizi.md (#931)",
+    "docs/arastirma/uzanti-emukellef-analizi.md (#941)",
+    "docs/arastirma/uzanti-pratik-modul-analizi.md (#942)",
+    "docs/arastirma/uzanti-deftral-analizi.md (#943)",
+    "docs/arastirma/uzanti-ofistakip-whatsapp-analizi.md (#944)"
+  ],
+  "notlar": [
+    "Mağaza kullanıcı sayısı, puan ve fiyat bilgisi raporlarda yok; bu alanlarda \"bilinmiyor\" yazar. Rahat Aktarım dışındaki mağaza sayfaları bu çalışmalarda açılmadı.",
+    "Rakip sunucularına, Luca'ya ya da devlet portallarına hiç istek gönderilmedi. Rakiplerden kod, metin ya da görsel ürüne taşınmaz; logolar yalnız bu iç sayfada karşılaştırma için durur."
+  ],
+  "rakipler": [
+    {
+      "id": "ra",
+      "ad": "Rahat Aktarım",
+      "kisa": "RA",
+      "logo": "rahat-aktarim.png",
+      "surum": "1.0.20",
+      "firma": "Rahat Aktarım (rahataktarim.com)",
+      "ekran": "Luca, GİB ve SGK portalları, e-Fatura entegratör siteleri",
+      "ozet": "Luca'ya kısayol ve \"faturayı göster\" düğmesi koyuyor, 11 portala tek tıkla giriş yaptırıyor, güvenlik kodunu kendi sunucusunda çözüyor.",
+      "kullanici": "bilinmiyor",
+      "puan": "bilinmiyor",
+      "isModeli": "Anahtarla kullanılan ücretli servis; Luca aktarımı rakibin sunucusunda yapılıyor.",
+      "fiyat": "bilinmiyor",
+      "risk": "Yüksek",
+      "rapor": "rahat-aktarim-analizi.md",
+      "issue": 931,
+      "guclu": [
+        "Luca ekranına portal menüsü ve kısayollar ekliyor; müşavir Luca'dan çıkmadan işe geçiyor.",
+        "11 hedefe (GİB, SGK, entegratörler) tek tıkla giriş sunuyor.",
+        "Faturayı Luca'daki satırdan doğrudan gösteriyor."
+      ],
+      "zayif": [
+        "Tarayıcıda açılan bütün sitelere erişim izni istiyor.",
+        "Şifreleri Luca'nın arka kapısından okuyor; tarayıcıda düz metin, SGK şifrelerini süresiz saklıyor.",
+        "Güvenlik kodu resmini kendi sunucusuna gönderip otomatik çözüyor; yanlış kod art arda gönderilebiliyor."
+      ],
+      "teknik": "Bütün siteler izni (host permission <all_urls>), Luca iç uçlarından şifre okuma, şifrenin hedefsiz postMessage ile taşınması, chrome.storage.local'da düz metin, captcha resminin rakip sunucusunda OCR ile çözülmesi."
+    },
+    {
+      "id": "em",
+      "ad": "E-Mükellef Toolbar",
+      "kisa": "EM",
+      "logo": "emukellef.png",
+      "surum": "1.0.5",
+      "firma": "E-Mükellef yazılımı (Pratik Yazılım altyapısı; firma ilişkisi doğrulanmadı)",
+      "ekran": "GİB portalları (Dijital Vergi Dairesi, e-Arşiv Portal), E-Mükellef paneli",
+      "ozet": "Mükellefi kendi GİB hesabına tek tıkla sokuyor; müşavirin panelini, e-Tebligat ve ücret ödeme sayfasını açıyor.",
+      "kullanici": "bilinmiyor",
+      "puan": "bilinmiyor",
+      "isModeli": "E-Mükellef kullanan ofisin mükelleflerine veriliyor.",
+      "fiyat": "bilinmiyor",
+      "risk": "Yüksek",
+      "rapor": "uzanti-emukellef-analizi.md",
+      "issue": 941,
+      "guclu": [
+        "Mükellef kendi GİB hesabına tek tıkla giriyor.",
+        "Müşavir paneli, e-Tebligat ve ücret ödeme sayfası tek yerden açılıyor.",
+        "Mükellef bağlı şirketleri arasında kolayca geçiş yapıyor."
+      ],
+      "zayif": [
+        "GİB şifresi adres satırında, yalnız kodlanmış (şifrelenmemiş) olarak taşınıyor.",
+        "e-Arşiv'de portalın arka kapısına şifreyi doğrudan gönderiyor; güvenlik kodu adımı atlanıyor.",
+        "Şifre ofisin bulut sunucusunda geri açılabilir biçimde duruyor; bu, mükellefe söylenmiyor."
+      ],
+      "teknik": "GİB şifresi URL'de base64; oturum belirteci query string'de; e-Arşiv giriş servis ucuna doğrudan istek; web_accessible_resources bütün sitelere açık; pakette source map; kullanılmayan SGK izni."
+    },
+    {
+      "id": "pm",
+      "ad": "Pratik Modül",
+      "kisa": "PM",
+      "logo": "pratik-modul.png",
+      "surum": "1.1.10",
+      "firma": "e-Mükellef (Mikrogrup) bulut yazılımının tarayıcı ucu; sunucusu Pratik Yazılım alanında",
+      "ekran": "GİB ve SGK portalları, WhatsApp Web, Luca",
+      "ozet": "10 portala hızlı giriş (kodu kullanıcı yazar), WhatsApp'tan toplu metin mesajı, Luca'dan bütün mükellefleri şifreleriyle buluta aktarma.",
+      "kullanici": "bilinmiyor",
+      "puan": "bilinmiyor",
+      "isModeli": "e-Mükellef lisans modülleri, e-posta ve SMS kredisi, mükellef sayısı sınırı.",
+      "fiyat": "bilinmiyor",
+      "risk": "Yüksek",
+      "rapor": "uzanti-pratik-modul-analizi.md",
+      "issue": 942,
+      "guclu": [
+        "10 portala hızlı giriş; güvenlik kodunu kullanıcı yazıyor.",
+        "Luca'daki bütün mükellef listesini tek seferde alıyor.",
+        "WhatsApp ekran bilgisini sunucudan güncelliyor ve mesajın gittiğini teslim işaretiyle denetliyor."
+      ],
+      "zayif": [
+        "Luca'daki bütün GİB ve SGK şifrelerini kendi bulutuna taşıyor.",
+        "Şifreleri koruyan anahtar, aynı istekte giden giriş bilgisinden türetiliyor; fiilen zayıf koruma.",
+        "Geniş izinler istiyor; bazı portallarda giriş formunu kullanıcı yerine kendisi gönderiyor."
+      ],
+      "teknik": "Joker GİB/SGK/e-Fatura alanları, tabs ve webNavigation izinleri; web_accessible_resources her siteye açık; alan şifrelemesi anahtarı erişim belirtecinden türetiliyor; e-Arşiv şifresi URL'de."
+    },
+    {
+      "id": "df",
+      "ad": "Deftral",
+      "kisa": "DF",
+      "logo": "deftral.png",
+      "surum": "1.9.1",
+      "firma": "Deftral (firma adı raporlarda yok)",
+      "ekran": "Luca QR Fatura ekranı, e-Fatura entegratör siteleri, kendi yan paneli",
+      "ozet": "PDF ve XML faturayı okuyor, Luca'nın kendi QR Fatura ekranına satır besliyor; \"Faturaları Gönder\"e kullanıcı basıyor.",
+      "kullanici": "bilinmiyor",
+      "puan": "bilinmiyor",
+      "isModeli": "Hesapla kullanım; aylık fatura kotası, yapay zekâ kullanım havuzu, misafir hesap.",
+      "fiyat": "bilinmiyor",
+      "risk": "Orta",
+      "rapor": "uzanti-deftral-analizi.md",
+      "issue": 943,
+      "guclu": [
+        "Faturayı Luca'nın kendi QR Fatura ekranına aktarıyor; Excel ve güvenlik kodu gerekmiyor, son düğmeye kullanıcı basıyor.",
+        "Site izinlerini çalışırken, yalnız gereken site için istiyor.",
+        "\"Aktarıldı\" bilgisini Luca'nın kendi \"başarılı\" sonucuna bağlıyor."
+      ],
+      "zayif": [
+        "Fatura içeriğinin tamamını yurt dışındaki yapay zekâ servislerine gönderiyor.",
+        "Her tıklama hesaba bağlı kaydediliyor; vergi numarası ve tutar gizlenmeden gidiyor.",
+        "Luca ekranını yazılımla beslemenin sözleşmeye uygunluğu belirsiz."
+      ],
+      "teknik": "Luca QR Fatura okuyucu kutusuna satır satır yazma; /api/analyze ile PDF metni, sayfa görüntüleri ve UBL XML'in sunucuya gitmesi; extension_pages her HTTPS adresine bağlanabiliyor; optional host permission ile entegratör siteleri."
+    },
+    {
+      "id": "ot",
+      "ad": "OfisTakip WhatsApp Web",
+      "kisa": "OT",
+      "logo": "ofistakip.png",
+      "surum": "1.0.2",
+      "firma": "OfisTakip (ofistakip.com.tr)",
+      "ekran": "WhatsApp Web, kendi web paneli, Luca",
+      "ozet": "Ofis panelinden mükellefe WhatsApp mesajı ve belge gönderiyor; Luca'dan vergi numarası eşlemesi ve kontör bakiyesi okuyor.",
+      "kullanici": "bilinmiyor",
+      "puan": "bilinmiyor",
+      "isModeli": "OfisTakip panelinin parçası.",
+      "fiyat": "bilinmiyor",
+      "risk": "Orta–yüksek",
+      "rapor": "uzanti-ofistakip-whatsapp-analizi.md",
+      "issue": 944,
+      "guclu": [
+        "Ofis panelinden mükellefe WhatsApp ile mesaj ve belge (tahakkuk dahil) gönderiyor.",
+        "Luca ekranından vergi numarası ile firma eşlemesi ve TÜRMOB kontör bakiyesi okuyor.",
+        "Luca iznini isteğe bağlı istiyor; özellik kapanınca izni geri bırakıyor."
+      ],
+      "zayif": [
+        "Mesajları kullanıcı dokunmadan, arka planda gönderiyor; WhatsApp hesabı kapatılabilir.",
+        "Kullandığı yardımcı kütüphane bütün WhatsApp sohbetlerine erişebilir.",
+        "Bilgisayarda sabit kapıdan dinleyen bir ajan çalıştırıyor; başka program da bağlanabilir."
+      ],
+      "teknik": "WPPConnect WA-JS ile WhatsApp iç modüllerine erişim; localhost ve 127.0.0.1 için her portta içerik betiği; sabit portlarda HTTP ajanı, gizli olmayan kimlikle eşleşme."
+    }
+  ],
+  "matris": {
+    "sutunlar": ["ra", "em", "pm", "df", "ot", "hakan"],
+    "hakanAd": "HAKAN (bugün)",
+    "durumlar": {
+      "iyi": { "simge": "✅", "ad": "İyi yapıyor" },
+      "eksik": { "simge": "⚠️", "ad": "Eksik ya da riskli" },
+      "yanlis": { "simge": "❌", "ad": "Yanlış yapıyor" },
+      "yok": { "simge": "—", "ad": "Yok" }
+    },
+    "gruplar": [
+      {
+        "ad": "Luca eklemeleri",
+        "satirlar": [
+          {
+            "ozellik": "Luca ekranına kısayol",
+            "hucreler": {
+              "ra": ["iyi", "Luca'ya portal menüsü ve kısayollar ekliyor."],
+              "em": ["yok", "Luca'da çalışmıyor."],
+              "pm": ["yok", "Luca'ya kısayol eklemiyor."],
+              "df": ["yok", "Yalnız QR Fatura ekranında çalışıyor."],
+              "ot": ["yok", "Luca'ya kısayol eklemiyor."],
+              "hakan": ["yok", "Bugün yok. Planlı: Ofis Yardımcısı uzantısı (#938)."]
+            }
+          },
+          {
+            "ozellik": "Luca'dan mükellef bilgisi alma",
+            "hucreler": {
+              "ra": ["eksik", "Yalnız seçili şirket ve dönemi okuyor."],
+              "em": ["yok", "Luca ile ilgisi yok."],
+              "pm": ["yanlis", "Bütün mükellefleri iletişim bilgisi ve şifreleriyle buluta taşıyor."],
+              "df": ["iyi", "Luca cari listesini Excel'den alıyor."],
+              "ot": ["iyi", "Ekrandaki vergi numarasıyla firmayı eşliyor."],
+              "hakan": ["yok", "Bugün yok. Planlı: vergi numarası eşleme (#938), şifresiz mükellef kartı aktarımı (#952)."]
+            }
+          },
+          {
+            "ozellik": "Luca'ya fatura aktarma",
+            "hucreler": {
+              "ra": ["eksik", "Rakibin sunucusundan aktarıyor; Luca şifresi bulutta duruyor."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["iyi", "Luca'nın kendi QR Fatura ekranına satır besliyor; \"Faturaları Gönder\"e kullanıcı basıyor."],
+              "ot": ["yok", "Yok."],
+              "hakan": ["eksik", "Masaüstü yardımcısıyla Excel aktarımı ve fiş kesme var. QR Fatura yolu planlı (#958)."]
+            }
+          },
+          {
+            "ozellik": "TÜRMOB kontör bakiyesi",
+            "hucreler": {
+              "ra": ["yok", "Yok."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["iyi", "Luca ekranından bakiyeyi okuyor."],
+              "hakan": ["yok", "Bugün yok. Planlı: #949."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "Portallara giriş",
+        "satirlar": [
+          {
+            "ozellik": "GİB ve SGK portallarına giriş",
+            "hucreler": {
+              "ra": ["eksik", "11 hedefe tek tık; ama bütün sitelere erişim izniyle."],
+              "em": ["yanlis", "Dijital Vergi Dairesi'nde formu dolduruyor; e-Arşiv'de şifreyi portalın arka kapısına doğrudan gönderiyor."],
+              "pm": ["eksik", "10 hedef; bazı portallarda formu kullanıcı yerine kendisi gönderiyor."],
+              "df": ["yok", "Portal girişi yok."],
+              "ot": ["yok", "Portal girişi yok."],
+              "hakan": ["eksik", "Yalnız SGK e-Borcu Yoktur görevi. Planlı: masaüstünden \"Portala gir\" (#936, #937)."]
+            }
+          },
+          {
+            "ozellik": "Son düğmeye kim basıyor",
+            "hucreler": {
+              "ra": ["eksik", "Girişte kullanıcı; Dijital Vergi Dairesi'nde sonraki adımlara uzantı tıklıyor."],
+              "em": ["eksik", "Dijital Vergi Dairesi'nde kullanıcı; e-Arşiv'de kimse (doğrudan giriş)."],
+              "pm": ["eksik", "Bir yöntemde kullanıcı, ötekinde uzantı."],
+              "df": ["iyi", "Luca'da \"Faturaları Gönder\"e kullanıcı basıyor."],
+              "ot": ["yanlis", "WhatsApp'ta \"Gönder\"e kimse basmıyor; uzantı gönderiyor."],
+              "hakan": ["iyi", "Her zaman kullanıcı."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "Güvenlik kodu (captcha)",
+        "satirlar": [
+          {
+            "ozellik": "Güvenlik kodunu kim yazıyor",
+            "hucreler": {
+              "ra": ["yanlis", "Resmi kendi sunucusuna gönderip otomatik çözüyor; yanlış kodu art arda deneyebiliyor."],
+              "em": ["eksik", "Dijital Vergi Dairesi'nde kullanıcı yazıyor; e-Arşiv'de kod adımını hiç göstermeden giriyor."],
+              "pm": ["iyi", "Kullanıcı yazıyor (portalda ya da uzantı ekranında)."],
+              "df": ["yok", "QR Fatura ekranı kod istemiyor; Excel yolunda kullanıcı yazıyor."],
+              "ot": ["yok", "Kod gereken bir iş yok."],
+              "hakan": ["iyi", "Kullanıcı yazar (pencerede ya da telefonda)."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "Şifre saklama",
+        "satirlar": [
+          {
+            "ozellik": "Şifre nereden geliyor",
+            "hucreler": {
+              "ra": ["yanlis", "Luca'nın arka kapısından ve kendi sunucusundan okuyor."],
+              "em": ["yanlis", "Ofisin bulut sunucusundan her girişte geliyor."],
+              "pm": ["yanlis", "Kendi bulutundan toplu geliyor; Luca'dan da aktarıyor."],
+              "df": ["yok", "Şifre kullanmıyor."],
+              "ot": ["yok", "Şifre kullanmıyor."],
+              "hakan": ["iyi", "Ofis bilgisayarındaki kasadan; Luca'dan okunmaz, sunucuda tutulmaz."]
+            }
+          },
+          {
+            "ozellik": "Şifre nasıl saklanıyor",
+            "hucreler": {
+              "ra": ["yanlis", "Tarayıcıda düz metin; SGK şifreleri süresiz."],
+              "em": ["yanlis", "Sunucuda geri açılabilir; adres satırında kodlanmış taşınıyor."],
+              "pm": ["yanlis", "Sunucuda geri açılabilir; listelerle tarayıcıya toplu iniyor."],
+              "df": ["yok", "Şifre yok."],
+              "ot": ["yok", "Şifre yok."],
+              "hakan": ["iyi", "Yalnız işletim sisteminin kasasında; kullanılırken yalnız bellekte."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "Fatura okuma ve aktarma",
+        "satirlar": [
+          {
+            "ozellik": "e-Fatura ve e-Arşiv okuma",
+            "hucreler": {
+              "ra": ["eksik", "Faturayı kendi sunucusundan veriyor."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["eksik", "Okuyor; ama içeriği yurt dışı yapay zekâ servislerine gönderiyor."],
+              "ot": ["yok", "Yok."],
+              "hakan": ["iyi", "Entegratör bağlantısı, e-Fatura dosyası, belge okuma ve karekod."]
+            }
+          },
+          {
+            "ozellik": "Luca'da faturayı satırdan açma",
+            "hucreler": {
+              "ra": ["eksik", "Var; ama fatura Luca'nın içinde açılıyor, bu güvenlik açığı doğurabilir."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["yok", "Yok."],
+              "hakan": ["yok", "Bugün yok. Planlı: \"HAKAN'da aç\" (#938), fatura HAKAN panelinde açılır."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "WhatsApp",
+        "satirlar": [
+          {
+            "ozellik": "WhatsApp'tan gelen belgeyi alma",
+            "hucreler": {
+              "ra": ["yok", "Ayrı bir ürün olarak var; bu uzantıda yok."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["yok", "Yok."],
+              "hakan": ["iyi", "Var: WhatsApp uzantısı gelen belgeyi panele alır."]
+            }
+          },
+          {
+            "ozellik": "WhatsApp'a mesaj ve belge gönderme",
+            "hucreler": {
+              "ra": ["yok", "Yok."],
+              "em": ["yok", "Yok."],
+              "pm": ["eksik", "Kullanıcı dokunmadan gönderiyor; yalnız metin."],
+              "df": ["yok", "Yok."],
+              "ot": ["yanlis", "Kullanıcı dokunmadan, arka planda, belge dahil gönderiyor; hesap kapatılabilir."],
+              "hakan": ["yok", "Bugün yok. Planlı: yardımlı gönderim, \"Gönder\"e kullanıcı basar (#948)."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "İzinler ve güvenlik",
+        "satirlar": [
+          {
+            "ozellik": "Uzantının istediği izin",
+            "hucreler": {
+              "ra": ["yanlis", "Tarayıcıdaki bütün siteler."],
+              "em": ["yanlis", "Bütün devlet alanları; dosyaları her siteye açık."],
+              "pm": ["yanlis", "Bütün devlet alanları, Luca, WhatsApp ve sekmelerin tamamı."],
+              "df": ["iyi", "Siteleri çalışırken, tek tek istiyor."],
+              "ot": ["eksik", "WhatsApp ve kendi sitesi; ama bilgisayardaki bütün yerel adresler de."],
+              "hakan": ["iyi", "WhatsApp uzantısı yalnız tek site. Ofis Yardımcısı'nda izin alan alan, kullanıcı açınca."]
+            }
+          },
+          {
+            "ozellik": "Bilgisayardaki yardımcı programla bağlantı",
+            "hucreler": {
+              "ra": ["yok", "Yok."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["eksik", "Sabit kapıdan dinleyen ajan; başka program da bağlanabilir."],
+              "hakan": ["yok", "Bugün yok. Planlı: kapı açmadan, tarayıcının kendi güvenli yoluyla (#939)."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "KVKK",
+        "satirlar": [
+          {
+            "ozellik": "Veri nereye gidiyor",
+            "hucreler": {
+              "ra": ["yanlis", "Şifreler ve kod resimleri rakibin sunucusuna; Luca'ya verilen şifre başka yazılımca okunuyor."],
+              "em": ["eksik", "Şifrenin kimde olduğu ve kimin erişebildiği mükellefe söylenmiyor."],
+              "pm": ["yanlis", "Bütün mükelleflerin kimlik, iletişim ve şifreleri üçüncü bir firmaya."],
+              "df": ["eksik", "Fatura içeriği yurt dışına; açık rıza alınıyor ama mükellef adına rızanın kapsamı tartışmalı."],
+              "ot": ["eksik", "Mali belgeler WhatsApp (Meta) altyapısından geçiyor; kimin gönderdiği bulanıklaşıyor."],
+              "hakan": ["iyi", "Şifre sunucuya gitmez; kod resmi 5 dakikada silinir, kayda yazılmaz. WhatsApp sorusu bizde de var."]
+            }
+          }
+        ]
+      },
+      {
+        "ad": "Kurulum ve kullanım kolaylığı",
+        "satirlar": [
+          {
+            "ozellik": "Mağazadan kurulum",
+            "hucreler": {
+              "ra": ["eksik", "Chrome mağazasında; \"yüksek riskli izin\" uyarısı alıyor."],
+              "em": ["iyi", "Chrome mağazasından kuruluyor."],
+              "pm": ["iyi", "Chrome mağazasından kuruluyor."],
+              "df": ["iyi", "Chrome mağazasından kuruluyor."],
+              "ot": ["iyi", "Chrome mağazasında."],
+              "hakan": ["eksik", "WhatsApp uzantısı panelden dosya olarak iniyor; geliştirici modu gerekiyor. Mağaza yayını planlı (#940)."]
+            }
+          },
+          {
+            "ozellik": "Ekran değişince kendini güncelleme",
+            "hucreler": {
+              "ra": ["eksik", "Portal değişince 2–3 gün çalışmadığına dair mağaza yorumları var."],
+              "em": ["yok", "Bilgi yok."],
+              "pm": ["iyi", "WhatsApp ekran bilgisini sunucudan güncelliyor."],
+              "df": ["yok", "Bilgi yok."],
+              "ot": ["yok", "Bilgi yok."],
+              "hakan": ["eksik", "Masaüstünde ekran haritası dosyası var; sunucudan imzalı güncelleme planlı (#938, #948)."]
+            }
+          },
+          {
+            "ozellik": "Bilgisayar başında kimse yokken telefondan iş",
+            "hucreler": {
+              "ra": ["yok", "Yok."],
+              "em": ["yok", "Yok."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["eksik", "Yalnız WhatsApp gönderim sırası."],
+              "hakan": ["iyi", "Var: masaüstü yardımcısı telefondan verilen görevi yapar."]
+            }
+          },
+          {
+            "ozellik": "Mükellefe panel ve e-Tebligat",
+            "hucreler": {
+              "ra": ["yok", "Yok."],
+              "em": ["eksik", "Panel kısayolu ve şirketler arası geçiş var; e-Tebligat yalnız bağlantı."],
+              "pm": ["yok", "Yok."],
+              "df": ["yok", "Yok."],
+              "ot": ["yok", "Yok."],
+              "hakan": ["eksik", "Mükellef paneli ve telefon uygulaması var; e-Tebligat takibi planlı (#955)."]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "kararlar": {
+    "secenekler": [
+      { "id": "simdi", "ad": "Yapalım (şimdi)" },
+      { "id": "sonra", "ad": "Yapalım (sonra)" },
+      { "id": "hayir", "ad": "Yapmayalım" },
+      { "id": "gorusme", "ad": "Görüşelim" }
+    ],
+    "buyuklukler": {
+      "kucuk": "Küçük (1 haftadan az)",
+      "orta": "Orta (1–2 hafta)",
+      "buyuk": "Büyük (2 haftadan çok)"
+    },
+    "gruplar": [
+      { "id": "yardimci", "ad": "HAKAN Ofis Yardımcısı uzantısı", "aciklama": "Luca'da ve portallarda çalışan, dar izinli yeni tarayıcı eklentisi." },
+      { "id": "luca", "ad": "Luca aktarımı", "aciklama": "Fatura ve mükellef bilgisinin Luca ile HAKAN arasında taşınması." },
+      { "id": "whatsapp", "ad": "WhatsApp uzantısı", "aciklama": "Bugün gelen belgeyi alan uzantımızın giden mesaj tarafı." },
+      { "id": "masaustu", "ad": "Masaüstü yardımcısı", "aciklama": "Ofis bilgisayarında çalışan, şifre kasasını tutan programımız." },
+      { "id": "mukellef", "ad": "Mükellef paneli ve telefon", "aciklama": "Mükellefin kendi gördüğü ekranlar." },
+      { "id": "captcha", "ad": "Güvenlik kodu ve hukuk", "aciklama": "Portal girişlerinin hukuki çerçevesi. Otomatik çözme modeli ayrıca aşağıdaki bölümde." }
+    ],
+    "kartlar": [
+      {
+        "id": "k938",
+        "grup": "yardimci",
+        "issue": [938],
+        "baslik": "Ofis Yardımcısı uzantısının temeli",
+        "ne": "Luca ekranına HAKAN kısayolları ve faturanın yanında \"HAKAN'da aç\" düğmesi koyan, Luca'da görünen vergi numarasıyla mükellefi eşleyen küçük bir eklenti.",
+        "fayda": "Müşavir Luca'dan çıkmadan HAKAN'daki faturaya ve mükellef kartına geçer. Sonraki Luca işlerinin hepsi bunun üstüne kurulur.",
+        "risk": "Luca ekranı değişince kısayollar bozulabilir; ekran bilgisi sunucudan güncellenerek hızlı onarılır.",
+        "buyukluk": "buyuk",
+        "sure": "yaklaşık 2,5 hafta",
+        "rakipler": ["ra", "ot", "df"],
+        "oneri": "simdi",
+        "gerekce": "Şifre ve güvenlik kodu gerektirmiyor, hukuk yanıtını beklemiyor; Luca QR Fatura, kontör ve mükellef kartı işleri buna bağlı."
+      },
+      {
+        "id": "k940",
+        "grup": "yardimci",
+        "issue": [940],
+        "baslik": "Uzantıların Chrome mağazasında yayını",
+        "ne": "Uzantılarımızı mağazada liste dışı yayınlamak, yayın öncesi denetim listesi ve ekran değişikliklerinin izlenmesi.",
+        "fayda": "Kurulum tek tık olur, güncellemeler kendiliğinden gelir; Google incelemesi güven verir.",
+        "risk": "Mağaza incelemesi günler sürebilir; izin dar tutulmazsa uzar.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 1 hafta",
+        "rakipler": ["ra", "em", "pm", "df", "ot"],
+        "oneri": "sonra",
+        "gerekce": "İlk yayın, Luca QR Fatura aktarımı hazır olunca yapılabilir."
+      },
+      {
+        "id": "k939",
+        "grup": "yardimci",
+        "issue": [939],
+        "baslik": "Uzantıdan portal formu doldurma",
+        "ne": "Ofis Yardımcısı, portal giriş formunu masaüstündeki kasadan aldığı şifreyle doldurur; güvenlik kodunu ve giriş düğmesini kullanıcı yapar.",
+        "fayda": "Müşavir portala kendi tarayıcısından, şifre aramadan girer.",
+        "risk": "Hukuk yanıtına bağlı; portal ekranları değişince bakım ister; kurulum adımı biraz teknik.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 1–1,5 hafta, portal başına 2–3 gün",
+        "rakipler": ["ra", "pm", "em"],
+        "oneri": "sonra",
+        "gerekce": "Hukuk soruları (#935) ve masaüstündeki \"Portala gir\" (#937) bittikten sonra."
+      },
+      {
+        "id": "x-port",
+        "grup": "yardimci",
+        "issue": [],
+        "baslik": "Bilgisayarda kapı açan yerel ajan",
+        "ne": "Uzantının, bilgisayarda sabit bir kapıdan dinleyen bir programla konuşması (OfisTakip'in yöntemi).",
+        "fayda": "Kurulumu biraz daha kolay.",
+        "risk": "Aynı bilgisayardaki başka bir program da bu kapıya bağlanabilir.",
+        "buyukluk": "orta",
+        "sure": "—",
+        "rakipler": ["ot"],
+        "oneri": "hayir",
+        "gerekce": "Tarayıcının kendi güvenli bağlantı yolu (#939) aynı işi kapı açmadan yapıyor."
+      },
+      {
+        "id": "k958",
+        "grup": "luca",
+        "issue": [958],
+        "baslik": "Luca QR Fatura ekranına fatura aktarımı",
+        "ne": "HAKAN'da onaylanan faturalar, Luca'nın kendi QR Fatura ekranına satır satır aktarılır; \"Faturaları Gönder\"e kullanıcı basar; Luca \"başarılı\" deyince fatura \"aktarıldı\" olarak işaretlenir.",
+        "fayda": "Excel ve güvenlik kodu olmadan, Luca'nın kendi ekranıyla aktarım. Müşavirin en sık yaptığı işlerden biri hızlanır.",
+        "risk": "Luca QR ekranı değişebilir; ekranı yazılımla beslemenin sözleşmeye uygunluğu hukuka sorulacak.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 2 hafta (masaüstü yolu +3–4 gün)",
+        "rakipler": ["df"],
+        "oneri": "simdi",
+        "gerekce": "Rakiplerden çıkan en değerli fikir; şifre ve kod gerektirmiyor. Ofis Yardımcısı temelinden hemen sonra."
+      },
+      {
+        "id": "k952",
+        "grup": "luca",
+        "issue": [952],
+        "baslik": "Luca'dan mükellef kartı aktarımı (şifresiz)",
+        "ne": "Luca'daki mükellef listesini kimlik ve iletişim bilgisiyle, önizleyerek HAKAN'a almak. Şifreler alınmaz.",
+        "fayda": "Yeni ofisin HAKAN'a geçişi dakikalar sürer; elle yazma ve hata azalır.",
+        "risk": "Düşük. Luca ekranı değişirse aktarım durur, veri bozulmaz.",
+        "buyukluk": "kucuk",
+        "sure": "3–5 gün",
+        "rakipler": ["pm", "df"],
+        "oneri": "sonra",
+        "gerekce": "Ofis Yardımcısı temelinden sonra; Pratik Modül'ün aynısını şifresiz ve güvenli yaparız."
+      },
+      {
+        "id": "k949",
+        "grup": "luca",
+        "issue": [949],
+        "baslik": "TÜRMOB kontör bakiyesi takibi",
+        "ne": "Luca ekranında görünen e-Belge kontör bakiyesini okuyup HAKAN'da göstermek ve azalınca uyarmak.",
+        "fayda": "Kontör bitip e-Fatura kesilemez hâle gelmeden ofis haberdar olur.",
+        "risk": "Düşük; yalnız okuma.",
+        "buyukluk": "kucuk",
+        "sure": "3–4 gün (+1–2 gün masaüstü)",
+        "rakipler": ["ot"],
+        "oneri": "sonra",
+        "gerekce": "Küçük ve faydalı; Ofis Yardımcısı temelinden sonra."
+      },
+      {
+        "id": "k963",
+        "grup": "luca",
+        "issue": [963],
+        "baslik": "Fatura PDF'inin içindeki e-Fatura verisini ve karekodu okuma",
+        "ne": "WhatsApp, e-posta ya da yüklemeyle gelen PDF faturada gömülü e-Fatura dosyası ya da GİB karekodu varsa onu esas almak; HAKAN sunucusunda, dış yapay zekâ olmadan.",
+        "fayda": "Fatura okumada hata azalır, elle düzeltme ihtiyacı düşer.",
+        "risk": "Düşük; entegratörlerin bozuk karekodlarına toleranslı olmak gerekir.",
+        "buyukluk": "orta",
+        "sure": "raporlarda tahmin yok",
+        "rakipler": ["df"],
+        "oneri": "sonra",
+        "gerekce": "Deftral'ın yaptığını faturayı yurt dışına göndermeden kendi sunucumuzda yaparız."
+      },
+      {
+        "id": "x-luca-sifre",
+        "grup": "luca",
+        "issue": [],
+        "baslik": "Luca'dan şifre okumak",
+        "ne": "Luca'da kayıtlı GİB ve SGK şifrelerini okuyup portal girişinde kullanmak (Rahat Aktarım ve Pratik Modül'ün yöntemi).",
+        "fayda": "Kullanıcı şifreleri bir kez daha girmez.",
+        "risk": "Luca'ya verilen şifre başka yazılımca okunur; KVKK amaçla sınırlılık sorunu; ele geçirilirse bütün mükelleflerin şifresi gider.",
+        "buyukluk": "orta",
+        "sure": "—",
+        "rakipler": ["ra", "pm"],
+        "oneri": "hayir",
+        "gerekce": "Şifre yalnız ofis bilgisayarındaki kasada durur; kullanıcı bir kez girer."
+      },
+      {
+        "id": "x-yz",
+        "grup": "luca",
+        "issue": [],
+        "baslik": "Fatura içeriğini dış yapay zekâya göndermek",
+        "ne": "Fatura okumak için PDF'i ve görüntüleri yurt dışındaki yapay zekâ servislerine göndermek (Deftral'ın yöntemi).",
+        "fayda": "Okunaksız faturalarda biraz daha iyi sonuç.",
+        "risk": "Mükellef verisi yurt dışına çıkar; KVKK açık rızası ve mükellef adına rızanın kapsamı tartışmalı.",
+        "buyukluk": "orta",
+        "sure": "—",
+        "rakipler": ["df"],
+        "oneri": "hayir",
+        "gerekce": "Fatura HAKAN'da zaten e-Fatura dosyasından ya da kendi okumamızdan geliyor."
+      },
+      {
+        "id": "k948",
+        "grup": "whatsapp",
+        "issue": [948],
+        "baslik": "WhatsApp'tan yardımlı gönderim",
+        "ne": "Panelde onaylanan mesaj ya da belge uzantıda sıraya girer; uzantı sohbeti açıp metni ve dosyayı hazırlar; \"Gönder\"e kullanıcı basar.",
+        "fayda": "Tahakkuk, hatırlatma ve belge isteği mükellefe WhatsApp'tan, birkaç tıkla gider. Bugün eksik olan kanal tam olarak bu.",
+        "risk": "WhatsApp ekranı değişince güncelleme gerekir. Mesajı insan gönderdiği için hesap kapanma riski düşük.",
+        "buyukluk": "buyuk",
+        "sure": "yaklaşık 2–2,5 hafta",
+        "rakipler": ["ot", "pm"],
+        "oneri": "simdi",
+        "gerekce": "Değeri yüksek, şifre ve hukuk yanıtı gerektirmiyor; Ofis Yardımcısı ile aynı anda yürüyebilir."
+      },
+      {
+        "id": "k962",
+        "grup": "whatsapp",
+        "issue": [962],
+        "baslik": "Resmî WhatsApp İşletme kanalı araştırması",
+        "ne": "Otomatik hatırlatmaların WhatsApp'ın resmî işletme kanalından gitmesi için koşulları araştırmak: işletme doğrulaması, şablon onayı, mesaj başı ücret, numara.",
+        "fayda": "Bilgisayar başında kimse yokken de kurallı ve izinli otomatik mesaj.",
+        "risk": "Mesaj başı ücret ve onay süreci; yurt dışına aktarım soruları.",
+        "buyukluk": "kucuk",
+        "sure": "araştırma, kod yok",
+        "rakipler": [],
+        "oneri": "sonra",
+        "gerekce": "Yardımlı gönderim yerleştikten sonra, otomatik kanal ihtiyacı netleşince."
+      },
+      {
+        "id": "x-insansiz",
+        "grup": "whatsapp",
+        "issue": [],
+        "baslik": "WhatsApp'ta kullanıcı dokunmadan, arka planda gönderim",
+        "ne": "Mesajları kullanıcı \"Gönder\"e basmadan, arka planda ya da zamanlanmış olarak göndermek (OfisTakip ve Pratik Modül'ün yöntemi).",
+        "fayda": "Toplu gönderimde zaman kazancı.",
+        "risk": "WhatsApp şartlarına aykırı; ofisin numarası kapatılabilir; bütün sohbetlere erişen kütüphane gerekir.",
+        "buyukluk": "orta",
+        "sure": "—",
+        "rakipler": ["ot", "pm"],
+        "oneri": "hayir",
+        "gerekce": "Otomatik gönderim yalnız resmî işletme kanalıyla (#962) yapılır."
+      },
+      {
+        "id": "k936",
+        "grup": "masaustu",
+        "issue": [936],
+        "baslik": "Portal ekran haritası ve keşif",
+        "ne": "Dijital Vergi Dairesi, SGK ve e-Arşiv Portal giriş ekranlarının haritasını çıkarmak; yalnız okuyarak.",
+        "fayda": "\"Portala gir\" komutunun temeli; portal değişince neyin bozulduğu hemen görülür.",
+        "risk": "Düşük; yalnız okuma.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 1 hafta (+1–2 gün e-Arşiv)",
+        "rakipler": ["ra", "pm", "em"],
+        "oneri": "sonra",
+        "gerekce": "Hukuk soruları (#935) ile birlikte ilerler; şifresiz işlerden sonra."
+      },
+      {
+        "id": "k937",
+        "grup": "masaustu",
+        "issue": [937],
+        "baslik": "Masaüstünden \"Portala gir\"",
+        "ne": "Masaüstü yardımcısı portal penceresini açar, şifreyi kasadan doldurur; güvenlik kodunu ve giriş düğmesini kullanıcı yapar.",
+        "fayda": "Müşavir 10'dan fazla portal şifresini aramadan girer; şifre yalnız ofis bilgisayarında kalır.",
+        "risk": "Portal sözleşmesi ve hesap kilitlenmesi soruları; hukuk yanıtı gelmeden yayına açılmaz.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 1–1,5 hafta",
+        "rakipler": ["ra", "pm", "em"],
+        "oneri": "sonra",
+        "gerekce": "Geliştirme başlayabilir, ama #935 yanıtı gelmeden kullanıcıya açılmaz."
+      },
+      {
+        "id": "k964",
+        "grup": "masaustu",
+        "issue": [964],
+        "baslik": "Ek SGK portalları (Vizite, İşe Giriş Çıkış, işyeri adresi)",
+        "ne": "\"Portala gir\" komutuna üç SGK ekranını daha eklemek; kod ve düğme kullanıcıda.",
+        "fayda": "Bordro ve personel işleri yapan ofislerin sık girdiği ekranlar.",
+        "risk": "Her portal ayrı bakım ister.",
+        "buyukluk": "orta",
+        "sure": "portal başına 2–4 gün",
+        "rakipler": ["pm"],
+        "oneri": "sonra",
+        "gerekce": "\"Portala gir\" (#937) oturduktan sonra."
+      },
+      {
+        "id": "x-bulut-sifre",
+        "grup": "masaustu",
+        "issue": [],
+        "baslik": "Portal şifrelerini HAKAN sunucusunda tutmak",
+        "ne": "Mükelleflerin GİB ve SGK şifrelerini sunucuda saklayıp her bilgisayara ya da mükellefe dağıtmak (Pratik Modül ve E-Mükellef'in yöntemi).",
+        "fayda": "Her bilgisayarda ayrıca şifre girmek gerekmez; mükellef \"şifresiz\" girer.",
+        "risk": "Sunucu ele geçirilirse bütün mükelleflerin şifresi açılır; sorumluluk ofise ve bize kalır.",
+        "buyukluk": "orta",
+        "sure": "—",
+        "rakipler": ["pm", "em"],
+        "oneri": "hayir",
+        "gerekce": "Şifre yalnız ofis bilgisayarındaki kasada; mükellefe şifresiz resmi portal kısayolu verilir (#957)."
+      },
+      {
+        "id": "k955",
+        "grup": "mukellef",
+        "issue": [955],
+        "baslik": "e-Tebligat kaydı, süre hesabı ve hatırlatma",
+        "ne": "Gelen e-Tebligatı elle kaydetmek, yasal süreyi hesaplamak ve süre dolmadan hatırlatmak; web ve telefonda.",
+        "fayda": "Kaçırılan tebligat yüzünden süre ve ceza riski azalır.",
+        "risk": "Düşük; portala bağlanmıyor, kayıt elle.",
+        "buyukluk": "orta",
+        "sure": "yaklaşık 1–1,5 hafta",
+        "rakipler": ["em"],
+        "oneri": "simdi",
+        "gerekce": "Önceliği yüksek; şifre ve portal gerektirmiyor; başka işlerle aynı anda yürüyebilir."
+      },
+      {
+        "id": "k957",
+        "grup": "mukellef",
+        "issue": [957],
+        "baslik": "Mükellefe resmi portal kısayolları (şifresiz)",
+        "ne": "Mükellef panelinde ve telefonda resmi GİB ve SGK sayfalarına doğru bağlantılar; şifre bizde tutulmaz.",
+        "fayda": "Mükellef doğru sayfayı aramadan bulur.",
+        "risk": "Düşük.",
+        "buyukluk": "kucuk",
+        "sure": "3–4 gün",
+        "rakipler": ["em"],
+        "oneri": "sonra",
+        "gerekce": "Küçük iş; uygun bir boşlukta yapılır."
+      },
+      {
+        "id": "k956",
+        "grup": "mukellef",
+        "issue": [956],
+        "baslik": "Müşavirlik ücreti bakiyesi ve ödeme sayfası (araştırma)",
+        "ne": "Mükellefin müşavirlik ücreti borcunu görmesi ve ödeme sayfasına geçmesi için seçenekleri araştırmak.",
+        "fayda": "Ofisin tahsilatı kolaylaşır.",
+        "risk": "Ödeme altyapısı ve sözleşme konuları.",
+        "buyukluk": "kucuk",
+        "sure": "2–3 gün, kod yok",
+        "rakipler": ["em"],
+        "oneri": "sonra",
+        "gerekce": "Önceliği düşük."
+      },
+      {
+        "id": "k935",
+        "grup": "captcha",
+        "issue": [935],
+        "baslik": "Karar kaydı ve hukuk soruları",
+        "ne": "Portal otomasyonu, güvenlik kodu, WhatsApp şartları, Luca QR ekranı ve yurt dışına aktarım sorularını tek listede avukata sunmak.",
+        "fayda": "Portal girişi ve Luca aktarımı işleri hukuki olarak sağlam başlar.",
+        "risk": "Yanıt süresi bizim elimizde değil.",
+        "buyukluk": "kucuk",
+        "sure": "2–3 gün",
+        "rakipler": [],
+        "oneri": "simdi",
+        "gerekce": "Portal işleri bu yanıtı bekliyor; ne kadar erken giderse o kadar iyi."
+      }
+    ]
+  },
+  "captcha": {
+    "baslik": "Güvenlik kodu (captcha) için açık rıza modeli",
+    "giris": "Bugün portal girişinde güvenlik kodunu kullanıcı yazıyor (pencerede ya da telefonda). Bu bölüm buna bir alternatif sunar: kodun otomatik çözülmesi, yalnız ayrı bir hukuki belgeyle ve kullanıcının açık onayıyla. Onay vermeyen hesapta bugünkü akış sürer.",
+    "durum": "Bu yalnız bir öneri modelidir. Hiçbir çözücü kurulmadı, kod yazılmadı, gerçek portal resmi toplanmadı.",
+    "belge": "docs/hukuk/captcha-acik-riza-taslak.md",
+    "akis": [
+      { "adim": "Ofis yöneticisi ayarlarda belgeyi okur", "not": "Belgenin sürümü ekranda görünür." },
+      { "adim": "Onaylar; gerekiyorsa mükellef de onaylar", "not": "Kayıt: kim, ne zaman, hangi sürüm." },
+      { "adim": "Kullanıcı bir portal işlemini kendisi başlatır", "not": "Kendiliğinden, gece ya da toplu çalışmaz." },
+      { "adim": "HAKAN kodu kendi sunucusunda çözmeyi dener", "not": "En çok 3 deneme; resim saklanmaz." },
+      { "adim": "Olmazsa kod kullanıcının telefonuna düşer", "not": "Bugünkü akışa döner." }
+    ],
+    "akisYan": [
+      "Onay yoksa: kodu kullanıcı yazar (bugünkü akış).",
+      "Onay geri alınırsa: otomatik çözme o anda kapanır."
+    ],
+    "sinirlar": [
+      "Yalnız kullanıcının kendisinin başlattığı işlemde çalışır.",
+      "Bir girişte en çok 3 kez dener.",
+      "Başaramazsa kod kullanıcının telefonuna düşer; kullanıcı yazar.",
+      "Çözüm yalnız HAKAN'ın kendi sunucusunda yapılır; resim üçüncü bir firmaya ya da yapay zekâ servisine gitmez.",
+      "Kod resimleri saklanmaz, kayda yazılmaz."
+    ],
+    "riskler": [
+      { "risk": "Portal kullanım sözleşmesi: GİB ve SGK, kodu insanın yazmasını bekliyor olabilir.", "azaltma": "Avukat görüşü alınmadan geliştirme başlamaz; görüş olumsuzsa model uygulanmaz. Son giriş düğmesine yine kullanıcı basar." },
+      { "risk": "Hesap kilitlenmesi: art arda yanlış kod hesabı geçici olarak kilitleyebilir.", "azaltma": "En çok 3 deneme; sonra telefona düşer. Yanlış kod art arda gönderilmez." },
+      { "risk": "KVKK: kod resmi ve giriş işlemi kişisel veriyle ilişkili.", "azaltma": "Yalnız HAKAN altyapısında işlenir, saklanmaz, üçüncü tarafa gitmez; açık rıza belgesi ve onay kaydı tutulur; onay her an geri alınabilir." },
+      { "risk": "İtibar: \"otomatik giriş\" yapan bir yazılım olarak görülmek.", "azaltma": "Varsayılan kapalı; yalnız ofis yöneticisi açar; kullanıcı başlatmadan çalışmaz." }
+    ],
+    "secenekler": [
+      { "id": "a", "ad": "(a) Olur veriyorum", "aciklama": "Belge avukata gönderilsin, onay gelince geliştirme başlasın." },
+      { "id": "b", "ad": "(b) Olur, ama önce tek portalda", "aciklama": "Önce yalnız SGK ya da yalnız GİB ile başlansın (hangisi aşağıda seçilir)." },
+      { "id": "c", "ad": "(c) Şimdilik hayır", "aciklama": "Kod kullanıcıda kalsın (bugünkü akış)." },
+      { "id": "d", "ad": "(d) Görüşelim", "aciklama": "Karar vermeden önce konuşalım." }
+    ],
+    "portallar": [
+      { "id": "sgk", "ad": "Yalnız SGK" },
+      { "id": "gib", "ad": "Yalnız GİB" }
+    ],
+    "oneri": "c",
+    "gerekce": "Beş rakipten dördü otomatik çözmeden çalışıyor ve satılıyor; kodun telefona düşmesi bugün işliyor. Hukuk soruları #935 ile zaten avukata gidiyor; avukat olumlu derse bu karar yeniden açılır.",
+    "teknik": "Önerilen modelde çözücü HAKAN sunucusunda çalışır; captcha görüntüsü bellekte işlenir, diske ve günlüğe yazılmaz; deneme sayacı oturum başına 3; onay kaydı (kullanıcı, zaman, belge sürümü) değiştirilemez denetim kaydına yazılır; onay geri alınınca özellik bayrağı anında kapanır. Ölçüm yalnız kendi ürettiğimiz sentetik görsellerle yapılır."
+  }
+}

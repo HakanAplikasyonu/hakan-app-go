@@ -4,6 +4,7 @@
 // sahteleriyle çalıştırır.
 
 import type { ChatInfo } from "./dom";
+import { alreadySaved, latestFor, phoneOfChat, type CaptureStatus } from "./badge";
 import type { Capture, CashBox, ChatLookup, OpenTask, Reply, Request, Target, Taxpayer } from "./messages";
 
 export interface FileData {
@@ -13,15 +14,43 @@ export interface FileData {
 
 export interface FlowDeps {
   send<T>(req: Request): Promise<Reply<T>>;
-  pickTaxpayer(chatTitle: string, suggestions: Taxpayer[]): Promise<{ taxpayer: Taxpayer; remember: boolean } | null>;
+  /** phone: sohbetin numarası (kişi sohbetiyse); seçici "telefon olarak kaydet" kutusunu gösterir. */
+  pickTaxpayer(
+    chatTitle: string,
+    suggestions: Taxpayer[],
+    phone: string | null,
+  ): Promise<{ taxpayer: Taxpayer; remember: boolean; savePhone?: boolean } | null>;
   pickTask(taxpayerTitle: string, tasks: OpenTask[]): Promise<OpenTask | undefined | null>;
   /** Ekstre için banka hesabı: undefined = dosyadan bulunsun, null = iptal. */
   pickCashBox(taxpayerTitle: string, boxes: CashBox[]): Promise<CashBox | undefined | null>;
   /** Seçimler bitti, dosya gönderilmek üzere (bildirim için). */
   onSending?(): void;
+  /** Dosya özeti (SHA-256): verilirse aynı dosya aynı türe yeniden gönderilmez. */
+  hash?(blob: Blob): Promise<string>;
 }
 
-export type FlowResult = { status: "saved"; capture: Capture; message: string } | { status: "cancelled" } | { status: "error"; message: string };
+export type FlowResult =
+  | { status: "saved"; capture: Capture; message: string; autoMatched?: boolean; sha256?: string }
+  /** Aynı medya bu türe daha önce kaydedilmiş: hiçbir şey gönderilmedi. */
+  | { status: "exists"; message: string; existing: CaptureStatus }
+  | { status: "cancelled" }
+  | { status: "error"; message: string };
+
+/** Aynı dosya aynı türe kaydedildiyse uyarı; özet ya da sorgu başarısızsa kayıt sürer. */
+async function existing(deps: FlowDeps, target: Target, blob: Blob): Promise<{ sha?: string; hit?: FlowResult }> {
+  if (!deps.hash) return {};
+  let sha: string;
+  try {
+    sha = await deps.hash(blob);
+  } catch {
+    return {};
+  }
+  const r = await deps.send<CaptureStatus[]>({ type: "statuses", sha256s: [sha] });
+  if (!r.ok) return { sha };
+  const warn = alreadySaved(r.data, sha, target);
+  const hit = latestFor(r.data.filter((x) => x.target === target), sha);
+  return warn && hit ? { sha, hit: { status: "exists", message: warn, existing: hit } } : { sha };
+}
 
 class FlowError extends Error {}
 
@@ -60,7 +89,12 @@ export function fileNameFor(file: FileData, chat: ChatInfo): string {
 
 export function resultMessage(c: Capture): string {
   const who = c.taxpayer.title;
-  if (c.replayed && c.target !== "bank_statement") return `${who}: bu dosya daha önce kaydedilmiş.`;
+  // Ekstrenin tekrarında da özet gösterilir ("yeni satır yok…").
+  if (c.replayed && c.target !== "bank_statement") {
+    return c.target === "expense" || c.target === "income"
+      ? `Bu fiş zaten kaydedildi (${who}).`
+      : `Bu dosya zaten kaydedildi (${who}).`;
+  }
   // #780: fiş arka planda okunur; taslak okuma bitince ofis panelinde çıkar.
   if (c.receipt_status === "processing" && (c.target === "expense" || c.target === "income")) {
     return c.target === "income" ? `${who}: Z raporu kaydedildi, okunuyor.` : `${who}: fiş kaydedildi, okunuyor.`;
@@ -95,14 +129,29 @@ export function statementSummary(c: Capture): string {
 /** Dosyası alınmış bir kaydı tamamlar. */
 export async function save(deps: FlowDeps, target: Target, chat: ChatInfo, file: FileData): Promise<FlowResult> {
   try {
+    const pre = await existing(deps, target, file.blob);
+    if (pre.hit) return pre.hit;
     const lookup = await call<ChatLookup>(deps, { type: "lookup", chatKey: chat.jid });
     let taxpayer = lookup.link?.taxpayer ?? null;
+    let autoMatched = false;
+    let note = "";
+    if (!taxpayer && lookup.suggestions.length === 1) {
+      // Sohbet numarası tek bir mükellefin telefonuyla eşleşti: sorulmaz (#780).
+      taxpayer = lookup.suggestions[0]!;
+      autoMatched = true;
+    }
     if (!taxpayer) {
-      const picked = await deps.pickTaxpayer(chat.title, lookup.suggestions);
+      const phone = phoneOfChat(chat.jid);
+      const picked = await deps.pickTaxpayer(chat.title, lookup.suggestions, phone);
       if (!picked) return { status: "cancelled" };
       taxpayer = picked.taxpayer;
       if (picked.remember) {
         await call<ChatLookup>(deps, { type: "link", engagementUuid: taxpayer.engagement_uuid, chatKey: chat.jid, label: chat.title });
+      }
+      if (picked.savePhone && phone) {
+        // Kayıt sürsün: telefon yazılamazsa (yetki, geçersiz numara) yalnızca bildirilir.
+        const r = await deps.send<boolean>({ type: "savePhone", engagementUuid: taxpayer.engagement_uuid, phone });
+        note = r.ok ? " Numara mükellefin telefonu olarak kaydedildi." : ` Numara kaydedilemedi: ${r.error}`;
       }
     }
     let taskUuid: string | undefined;
@@ -136,7 +185,8 @@ export async function save(deps: FlowDeps, target: Target, chat: ChatInfo, file:
       ...(taskUuid ? { taskUuid } : {}),
       ...(cashBoxUuid ? { cashBoxUuid } : {}),
     });
-    return { status: "saved", capture, message: resultMessage(capture) };
+    const prefix = autoMatched ? `Mükellef telefondan bulundu: ${taxpayer.title}. ` : "";
+    return { status: "saved", capture, message: prefix + resultMessage(capture) + note, autoMatched, ...(pre.sha ? { sha256: pre.sha } : {}) };
   } catch (e) {
     return { status: "error", message: e instanceof Error ? e.message : "İşlem tamamlanamadı." };
   }

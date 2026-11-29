@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="karar-oturum" content="__KARAR_OTURUM__">
+<title>Rakip Karar Sayfası</title>
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<a class="atla" href="#icerik">İçeriğe geç</a>
+<header class="ust" id="ust">
+  <div class="ust-ic">
+    <a class="marka" href="#giris" aria-label="HAKAN karar sayfası, başa dön">
+      <svg viewBox="0 0 181 198" aria-hidden="true" class="marka-isaret"><polygon points="0,86 28,59 28,198 0,198" class="k-acik"/><polygon points="28,59 56,86 56,198 28,198" class="k-orta"/><polygon points="63,36 91,0 91,198 63,198" class="k-orta"/><polygon points="91,0 119,36 119,198 91,198" class="k-koyu"/><polygon points="125,86 153,59 153,198 125,198" class="k-koyu"/><polygon points="153,59 181,86 181,198 153,198" class="k-acik"/></svg>
+      <span>Karar sayfası</span>
+    </a>
+    <nav class="menu" aria-label="Bölümler">
+      <a href="#giris" data-bolum="giris">1. Rakipler</a>
+      <a href="#kararlar" data-bolum="kararlar">2. Kararlar</a>
+      <a href="#captcha" data-bolum="captcha">3. Güvenlik kodu</a>
+      <a href="#ozet" data-bolum="ozet">4. Özet</a>
+    </nav>
+    <button type="button" class="tema-dugme" id="tema-dugme" aria-label="Tema: otomatik">◐</button>
+  </div>
+  <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="ilerleme-dolu"></div></div>
+  <p class="ilerleme-metin" id="ilerleme-metin" aria-live="polite"></p>
+</header>
+
+<main id="icerik">
+  <div id="yukleniyor" class="kutu">Sayfa hazırlanıyor…</div>
+  <div id="yukleme-hatasi" class="kutu hata" hidden></div>
+
+  <section id="giris" class="bolum" hidden>
+    <p class="ust-baslik" id="ust-baslik"></p>
+    <h1 id="baslik"></h1>
+    <p class="giris-metni" id="aciklama"></p>
+    <div class="kutu bilgi" id="salt-okuma-notu" hidden>Bu, sayfanın salt okunur kopyasıdır. Kararlar yerel sayfada toplanır (<code>make karar-sayfasi</code>).</div>
+
+    <h2>Rakipler kim, nerede, ne yapıyor</h2>
+    <div class="rakip-izgara" id="rakipler"></div>
+    <ul class="notlar" id="notlar"></ul>
+
+    <h2 id="matris-baslik">Karşılaştırma</h2>
+    <p class="aciklama-kucuk">Bir hücreye dokunun, kısa açıklaması altta açılır. Dar ekranda tabloyu yana kaydırın; ilk sütun sabit kalır.</p>
+    <div class="lejant" id="lejant"></div>
+    <div class="filtreler" role="group" aria-label="Karşılaştırma filtreleri">
+      <label class="filtre"><input type="checkbox" id="f-hakanda-yok"> Yalnız HAKAN'da olmayanlar</label>
+      <label class="filtre"><input type="checkbox" id="f-riskli"> Yalnız riskli olanlar</label>
+    </div>
+    <div class="tablo-kap" id="matris-kap"></div>
+    <div class="hucre-aciklama" id="hucre-aciklama" aria-live="polite" hidden></div>
+
+    <h2>Kim neyi iyi, neyi eksik ya da yanlış yapıyor</h2>
+    <div class="guc-izgara" id="guclu-zayif"></div>
+  </section>
+
+  <section id="kararlar" class="bolum" hidden>
+    <h2 class="bolum-baslik">2. HAKAN tarafındaki kararlar</h2>
+    <p class="giris-metni">Araştırmalardan çıkan her seçenek bir kart. Her kart için bir seçim yapın; isterseniz not yazın. "Yapalım (şimdi)" dediğiniz kartlar en altta sıralanır; bu sıra yol haritası olur.</p>
+    <div class="arac-cubugu">
+      <div class="filtreler" role="group" aria-label="Kart grupları" id="grup-filtre"></div>
+      <label class="filtre"><input type="checkbox" id="f-bekleyen"> Yalnız karar bekleyenler</label>
+      <button type="button" class="dugme ikincil" id="onerileri-uygula">Boş kalanlara önerimizi işaretle</button>
+    </div>
+    <div id="kart-gruplari"></div>
+
+    <h3 class="sira-baslik" id="sira-baslik">Şimdi yapılacakların sırası</h3>
+    <p class="aciklama-kucuk">Sürükleyerek ya da ↑ ↓ düğmeleriyle sıralayın. En üstteki ilk yapılır.</p>
+    <ol class="sira" id="sira"></ol>
+    <p class="bos" id="sira-bos">Henüz "Yapalım (şimdi)" seçilen kart yok.</p>
+  </section>
+
+  <section id="captcha" class="bolum" hidden>
+    <h2 class="bolum-baslik" id="captcha-baslik">3. Güvenlik kodu</h2>
+    <p class="giris-metni" id="captcha-giris"></p>
+    <div class="kutu uyari" id="captcha-durum"></div>
+
+    <h3>Belge taslağı</h3>
+    <p class="aciklama-kucuk">Aynı metin depoda <code id="belge-yolu"></code> olarak duruyor; avukat incelemesine hazır.</p>
+    <details class="belge" open>
+      <summary>Taslağı göster / gizle</summary>
+      <div class="belge-ic" id="belge"></div>
+    </details>
+
+    <h3>Onay akışı</h3>
+    <ol class="akis" id="akis"></ol>
+    <ul class="akis-yan" id="akis-yan"></ul>
+
+    <h3>Teknik sınırlar</h3>
+    <ul class="liste" id="sinirlar"></ul>
+
+    <h3>Riskler ve nasıl azaltılıyor</h3>
+    <div class="risk-izgara" id="riskler"></div>
+    <details class="teknik"><summary>Teknik ayrıntı</summary><p id="captcha-teknik"></p></details>
+
+    <h3>Kararınız</h3>
+    <p class="oneri" id="captcha-oneri"></p>
+    <fieldset class="captcha-secim" id="captcha-secim">
+      <legend class="gizli">Güvenlik kodu kararı</legend>
+    </fieldset>
+    <fieldset class="captcha-portal" id="captcha-portal" hidden>
+      <legend>Önce hangi portal?</legend>
+    </fieldset>
+    <label class="not-etiket" for="captcha-not">Not (isteğe bağlı)</label>
+    <textarea id="captcha-not" rows="3" maxlength="4000"></textarea>
+  </section>
+
+  <section id="ozet" class="bolum" hidden>
+    <h2 class="bolum-baslik">4. Özet ve gönderim</h2>
+    <p class="giris-metni">Bütün seçimleriniz tek ekranda. Gönderince kararlar bir dosyaya yazılır ve özet issue #947'ye yorum olarak eklenir.</p>
+    <div id="ozet-icerik"></div>
+    <label class="not-etiket" for="genel-not">Genel not (isteğe bağlı)</label>
+    <textarea id="genel-not" rows="3" maxlength="4000"></textarea>
+    <div class="gonder-alani" id="gonder-alani">
+      <button type="button" class="dugme birincil" id="gonder">Kararlarımı gönder</button>
+      <button type="button" class="dugme ikincil" id="kopyala">Özeti kopyala</button>
+      <button type="button" class="dugme ikincil" id="indir">Dosya olarak indir</button>
+    </div>
+    <div class="kutu" id="gonder-sonuc" role="status" hidden></div>
+    <p class="aciklama-kucuk">Seçimleriniz bu tarayıcıda saklanır; sayfayı kapatıp açınca kaybolmaz.</p>
+  </section>
+</main>
+<footer class="alt" id="alt" hidden>
+  <p id="kaynaklar"></p>
+</footer>
+<script src="uygulama.js"></script>
+</body>
+</html>

@@ -247,6 +247,6 @@ describe("bank statement (#780)", () => {
     expect(badges[0]!.textContent).toBe("3 satır içe aktarıldı.");
     expect(badges[0]!.getAttribute("role")).toBe("status");
     markBar(host, "İçe aktarılamadı", "error");
-    expect(host!.shadowRoot!.querySelector(".badge")!.className).toBe("badge error");
+    expect(host!.shadowRoot!.querySelector(".badge")!.className).toBe("badge bad");
   });
 });
