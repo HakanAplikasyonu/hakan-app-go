@@ -58,7 +58,9 @@ test.afterAll(() => {
 });
 
 async function ac(page: Page) {
+  page.on("pageerror", (e) => console.error("sayfa hatası:", e.message));
   await page.goto(adres);
+  await expect(page.locator("#yukleme-hatasi")).toBeHidden();
   await expect(page.locator("body[data-hazir='1']")).toBeAttached();
 }
 

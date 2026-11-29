@@ -738,12 +738,17 @@
       var g = JSON.parse(gomulu.textContent);
       veri = g.veri;
       hazirla(g.taslak);
-    } catch (e) { hata("Sayfa verisi okunamadı."); }
+    } catch (e) { hata("Sayfa çizilemedi: " + (e && e.message ? e.message : e)); }
   } else {
     Promise.all([
       fetch("veri.json").then(function (y) { if (!y.ok) throw new Error("veri"); return y.json(); }),
       fetch("taslak.md").then(function (y) { return y.ok ? y.text() : ""; }).catch(function () { return ""; })
-    ]).then(function (s) { veri = s[0]; hazirla(s[1]); })
-      .catch(function () { hata("Sayfa verisi yüklenemedi. Sayfayı \"make karar-sayfasi\" komutuyla açın."); });
+    ]).then(function (s) {
+      veri = s[0];
+      try { hazirla(s[1]); } catch (e) {
+        if (window.console) console.error(e);
+        hata("Sayfa çizilemedi: " + (e && e.message ? e.message : e));
+      }
+    }, function () { hata("Sayfa verisi yüklenemedi. Sayfayı \"make karar-sayfasi\" komutuyla açın."); });
   }
 })();
