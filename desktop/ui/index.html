@@ -24,6 +24,9 @@
         <section id="view-loading" class="setup-body center" aria-live="polite">
           <span class="yukleyici" role="status" aria-label="Hakan başlatılıyor"><i></i><i></i><i></i></span>
           <p class="t-2">Hakan başlatılıyor…</p>
+          <!-- Denetim O1/O2: arka plan hizmeti başlatılamazsa ya da art arda kapanırsa neden ve tek tık eylem. -->
+          <p id="loading-problem" class="msg" role="alert" hidden></p>
+          <button id="loading-restart" type="button" class="btn btn-pri" hidden>Yeniden başlat</button>
         </section>
 
         <!-- 1 · Giriş -->
@@ -166,6 +169,10 @@
         <div id="update-banner" class="banner" role="status" hidden>
           <span id="update-banner-text"></span>
           <button id="update-banner-install" type="button" class="btn btn-sm">Güncelle ve yeniden başlat</button>
+        </div>
+        <div id="sidecar-banner" class="banner warn" role="alert" hidden>
+          <span id="sidecar-banner-text"></span>
+          <button id="sidecar-banner-restart" type="button" class="btn btn-sm btn-pri">Yeniden başlat</button>
         </div>
         <div id="paused-banner" class="banner warn" role="status" hidden>
           <span>Klasör izleme duraklatıldı. Yeni dosyalar gönderilmiyor.</span>
@@ -431,6 +438,7 @@
                   </select>
                 </label>
               </div>
+              <label class="fl switch-row"><span class="grow t-sm">Güncellemeyi gece kendiliğinden kur (02.00–05.00 arası, yardımcı görev yürütmüyorsa). Pencere hiç açılmayan aktarıcı bilgisayar da böylece güncel kalır.</span><input id="up-night" type="checkbox" role="switch" class="switch" /></label>
             </div>
 
             <div class="card pad col gap-10" aria-labelledby="dl-title">
@@ -477,6 +485,10 @@
               <span class="t-xs t-2">“SGK ekranlarını tanıt”: SGK İşveren Sistemi'ne kendiniz girip ekranları sırayla kaydedersiniz; yardımcı yalnızca ekranların yapısını okur, tıklamaz ve yazmaz. Kontrol listesi Ofis paneli → Luca yardımcısı bölümünde açılır.</span>
               <span class="t-sm t-2">SGK borcu yoktur yazısı için her işyerinin e-Bildirge kullanıcı adı, sistem şifresi ve işyeri şifresi bu bilgisayarın şifre kasasında saklanır; HAKAN sunucusuna ve telefona gitmez. Giriş ekranındaki güvenlik kodunu telefondan siz yazarsınız. Şifre hatalıysa yardımcı ikinci kez denemez.</span>
               <span id="sgk-state" class="t-sm" role="status"></span>
+              <!-- Denetim Y7: SGK çalıştırıcısının o anki görevi, notu ve son görevleri. -->
+              <p id="sgk-run-msg" class="msg" role="status" hidden></p>
+              <span id="sgk-current" class="t-sm" role="status" hidden></span>
+              <div id="sgk-recent" class="col gap-6" role="list" aria-label="Son SGK görevleri"></div>
               <div id="sgk-list" class="col gap-8" role="list" aria-label="Kayıtlı SGK girişleri"></div>
               <form id="sgk-form" class="col gap-10" autocomplete="off" aria-label="SGK girişi ekle">
                 <div class="field"><label for="sgk-engagement">Mükellef</label><select id="sgk-engagement" required></select></div>
@@ -525,8 +537,8 @@
               <summary><b>Gelişmiş</b> <span class="t-xs t-3">Destek ekibi sorun ararken isteyebilir</span></summary>
               <dl class="kv" id="adv-info"></dl>
               <div class="row wrap">
-                <button id="adv-ping" type="button" class="btn btn-sm">Yerel ajanı dene</button>
-                <button id="adv-restart" type="button" class="btn btn-sm">Yerel ajanı yeniden başlat</button>
+                <button id="adv-ping" type="button" class="btn btn-sm">Arka plan hizmetini dene</button>
+                <button id="adv-restart" type="button" class="btn btn-sm">Arka plan hizmetini yeniden başlat</button>
               </div>
               <p id="adv-out" class="t-sm t-2" aria-live="polite"></p>
               <div class="col gap-6">

@@ -52,7 +52,7 @@ const ERROR_TEXT = {
   TENANT_FORBIDDEN: "Bu ofiste bu işlem için yetkiniz yok.",
   SIGNED_OUT: "Oturumunuz kapandı. Yeniden oturum açın.",
   UNAUTHENTICATED: "Oturumunuz kapandı. Yeniden oturum açın.",
-  SIDECAR_DOWN: "Yerel ajan çalışmıyor; birkaç saniye içinde yeniden başlatılacak.",
+  SIDECAR_DOWN: "HAKAN arka plan hizmeti çalışmıyor; birkaç saniye içinde yeniden başlatılacak.",
   UNAVAILABLE: "Sunucuya ulaşılamadı. İnternet bağlantınızı ve sunucu adresini denetleyin.",
   TIMEOUT: "Sunucu zamanında yanıt vermedi. Yeniden deneyin.",
   NOT_FOUND: "Kayıt bulunamadı.",
@@ -256,7 +256,10 @@ async function refresh() {
   try {
     st = await call("agent.status");
   } catch (e) {
-    if (currentView === "loading" || e?.code === "SIDECAR_DOWN") setAgent("wait", "Yerel ajan başlatılıyor…");
+    if (currentView === "loading" || e?.code === "SIDECAR_DOWN") {
+      setAgent("wait", "Arka plan hizmeti başlatılıyor…");
+      checkSidecarHealth();
+    }
     return;
   }
   status = st;
@@ -772,6 +775,24 @@ function nextScanFraction(iso) {
   return Math.max(0, Math.min(1, s / SCAN_SECONDS));
 }
 
+/**
+ * Sunucu bağlantı hatasını (heartbeat) Türkçe ve yönlendirici metne çevirir
+ * (denetim O5). Ham metin ("dial tcp …") kartta gösterilmez.
+ */
+export function heartbeatText(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (/\b401\b|oturum|unauthori|signed.?out/.test(s)) {
+    return "Oturum doğrulanamadı. Sorun sürerse HAKAN'dan çıkış yapıp yeniden oturum açın. Dosyalar bu bilgisayarda bekliyor.";
+  }
+  if (/timeout|deadline|zaman aşımı|zamanında/.test(s)) {
+    return "Sunucu zamanında yanıt vermedi. Dosyalar bu bilgisayarda bekliyor; bağlantı düzelince kendiliğinden gönderilecek.";
+  }
+  if (/\b5\d\d\b|sunucu hatası/.test(s)) {
+    return "Sunucu şu an yanıt veremiyor. Dosyalar bu bilgisayarda bekliyor; sunucu düzelince kendiliğinden gönderilecek.";
+  }
+  return "İnternet bağlantınızı denetleyin. Dosyalar bu bilgisayarda bekliyor; bağlantı gelince kendiliğinden gönderilecek.";
+}
+
 function renderProblems(st) {
   const { transient, permanent, folders } = collectProblems(st);
   const total = transient.length + permanent.length + folders.length;
@@ -780,7 +801,12 @@ function renderProblems(st) {
   box.replaceChildren();
 
   // #332: sunucuya ulaşılamıyorsa önce bu söylenir; dosyalar bilgisayarda
-  // bekler, bağlantı gelince gönderilir (veri güvende).
+  // bekler, bağlantı gelince gönderilir (veri güvende). Denetim O5: kartta
+  // yalnızca Türkçe açıklama; ham hata metni Ayarlar → Gelişmiş'te.
+  if (adv.connection !== (st.heartbeat_error || "")) {
+    adv.connection = st.heartbeat_error || "";
+    renderAdv();
+  }
   if (st.heartbeat_error) {
     const tekrar = el("button", { type: "button", class: "btn btn-sm", onclick: () => refresh() }, "Yeniden dene");
     box.append(
@@ -788,9 +814,8 @@ function renderProblems(st) {
         "div",
         { class: "card" },
         HataDurumu({
-          aciklama: "Dosyalar bu bilgisayarda bekliyor; bağlantı gelince kendiliğinden gönderilecek.",
+          aciklama: heartbeatText(st.heartbeat_error),
           verilerGuvende: true,
-          kod: String(st.heartbeat_error).slice(0, 120),
           eylem: tekrar,
         }),
       ),
@@ -947,7 +972,7 @@ listen("sidecar://event", (e) => {
   if (event === "helper.sgk_rejected") loadSgk();
 });
 listen("sidecar://exit", () => {
-  setAgent("wait", "Yerel ajan yeniden başlatılıyor…");
+  setAgent("wait", "Arka plan hizmeti yeniden başlatılıyor…");
   adv.sidecar = "Kapandı, yeniden başlatılıyor";
   renderAdv();
 });
@@ -1267,6 +1292,8 @@ function showUpdate(u) {
   $("up-text").textContent = updateText(u);
   $("up-channel").value = u.channel;
   $("up-channel").disabled = !u.enabled;
+  $("up-night").checked = !!u.night_install;
+  $("up-night").disabled = !u.enabled;
   $("up-check").disabled = !u.enabled || ["checking", "downloading", "installing"].includes(u.state);
   const busy = u.state === "downloading" || u.state === "installing";
   $("up-install").hidden = u.state !== "available" && !busy;
@@ -1313,21 +1340,32 @@ $("up-channel").addEventListener("change", () =>
     .catch((e) => ($("up-text").textContent = typeof e === "string" ? e : "Kanal değiştirilemedi.")),
 );
 $("up-install").addEventListener("click", installUpdate);
+// Denetim O11: tepside çalışan aktarıcı bilgisayar gece, görev yokken güncellenir.
+$("up-night").addEventListener("change", (e) =>
+  invoke("update_set_night_install", { enabled: e.target.checked })
+    .then(showUpdate)
+    .catch((err) => {
+      e.target.checked = !e.target.checked;
+      $("up-text").textContent = typeof err === "string" ? err : "Ayar kaydedilemedi.";
+    }),
+);
 $("update-banner-install").addEventListener("click", installUpdate);
 listen("updater://status", (e) => showUpdate(e.payload));
 listen("updater://progress", (e) => showProgress(e.payload));
 
 // --- Gelişmiş ---------------------------------------------------------------
 
-const adv = { app: "", sidecar: "", platform: "", pid: "" };
+const adv = { app: "", sidecar: "", platform: "", pid: "", connection: "", problem: "" };
 
 function renderAdv() {
   fill($("adv-info"), [
     ["Uygulama sürümü", adv.app],
-    ["Yerel ajan", adv.sidecar],
+    ["Arka plan hizmeti", adv.sidecar],
     ["Platform", adv.platform],
     ["Süreç no", adv.pid],
     ["Günlük dosyası", "Uygulama günlük klasöründe hakan.log"],
+    ["Son bağlantı hatası", adv.connection],
+    ["Hizmet sorunu", adv.problem],
     ["Son teknik hata", lastTechnicalError],
   ]);
 }
@@ -1344,22 +1382,64 @@ $("adv-ping").addEventListener("click", async () => {
   const t0 = performance.now();
   try {
     await call("ping", { echo: "merhaba" });
-    $("adv-out").textContent = `Yerel ajan yanıt verdi (${(performance.now() - t0).toFixed(0)} ms).`;
+    $("adv-out").textContent = `Arka plan hizmeti yanıt verdi (${(performance.now() - t0).toFixed(0)} ms).`;
   } catch (e) {
     $("adv-out").textContent = errText(e);
   }
   renderAdv();
 });
 
-$("adv-restart").addEventListener("click", async () => {
-  $("adv-out").textContent = "Yeniden başlatılıyor…";
+async function restartSidecar(out) {
+  out.textContent = "Yeniden başlatılıyor…";
   try {
     await invoke("sidecar_restart");
     setPaused(false);
   } catch (e) {
-    $("adv-out").textContent = errText(e);
+    out.textContent = errText(e);
   }
-});
+}
+$("adv-restart").addEventListener("click", () => restartSidecar($("adv-out")));
+
+// --- Arka plan hizmetinin sağlığı (denetim O1, O2) ----------------------------
+// Kabuk, hizmet üst üste başlatılamazsa ya da art arda kapanırsa nedeni
+// bildirir (`sidecar://health`, `sidecar_status.problem`). Kısa kesintide
+// yalnızca "yeniden başlatılıyor" görünür; sorun kalıcıysa neden ve tek tık
+// "Yeniden başlat". Teknik ayrıntı yalnızca Gelişmiş'te.
+let sidecarProblem = null;
+
+/** Kabuğun bildirdiği hizmet sorununun Türkçe açıklaması. */
+export function sidecarProblemText(p) {
+  if (!p) return "";
+  const next = "“Yeniden başlat”a basın; sorun sürerse bilgisayarı yeniden başlatın ve Ayarlar → Gelişmiş'teki bilgileri destek ekibine iletin.";
+  if (p.kind === "start_failed") {
+    return `HAKAN arka plan hizmeti ${p.count} denemede başlatılamadı; bilgisayardaki güvenlik yazılımı engellemiş olabilir. Klasör izleme ve Luca görevleri durdu. ${next}`;
+  }
+  return `HAKAN arka plan hizmeti art arda ${p.count} kez kapandı. Klasör izleme ve Luca görevleri durdu. ${next}`;
+}
+
+function showSidecarProblem(p) {
+  sidecarProblem = p || null;
+  const text = sidecarProblemText(sidecarProblem);
+  $("sidecar-banner").hidden = !text;
+  $("sidecar-banner-text").textContent = text;
+  show($("loading-problem"), text);
+  $("loading-restart").hidden = !text;
+  adv.problem = sidecarProblem?.detail || "";
+  renderAdv();
+  if (sidecarProblem) setAgent("down", "Arka plan hizmeti çalışmıyor");
+}
+
+async function checkSidecarHealth() {
+  try {
+    const s = await invoke("sidecar_status");
+    showSidecarProblem(s?.problem);
+  } catch {
+    /* kabuk yanıt vermedi */
+  }
+}
+listen("sidecar://health", (e) => showSidecarProblem(e.payload));
+$("sidecar-banner-restart").addEventListener("click", () => restartSidecar($("sidecar-banner-text")));
+$("loading-restart").addEventListener("click", () => restartSidecar($("loading-problem")));
 
 // --- Ofis paneli (tek program) ---------------------------------------------------
 //
@@ -1835,9 +1915,45 @@ for (const r of document.querySelectorAll('input[name="luca-login-mode"]')) {
 // burada yalnızca mükellef, sicil son haneleri ve işyeri adı görünür.
 let sgkLogins = [];
 let sgkStatus = null;
+let sgkCodeWaiting = false;
+
+// Denetim Y7: biten SGK görevinin sonucu ve gerekçesi (iç kod gösterilmez).
+const SGK_OUTCOME = {
+  done: ["ok", "Belge alındı"],
+  failed: ["down", "Alınamadı"],
+  cancelled: ["", "Vazgeçildi"],
+};
+const TASK_REASON = {
+  SGK_WRONG_PASSWORD: "SGK şifreyi kabul etmedi; Ayarlar'dan şifreyi güncelleyin.",
+  SGK_NOT_ACTIVATED: "İşyerinin e-Borcu Yoktur hizmeti SGK'da açık değil.",
+  SGK_DEBT_FOUND: "SGK'da borç görünüyor; yazı verilmedi.",
+  SGK_DOCUMENT_REFUSED: "SGK yazıyı vermedi.",
+  SGK_LOGIN_MISSING: "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil.",
+  SGK_LOGIN_REMOVED: "İşyerinin SGK girişi silinmiş.",
+  CAPTCHA_EXPIRED: "Güvenlik kodu süresinde yazılmadı.",
+  CAPTCHA_REJECTED: "Güvenlik kodu kabul edilmedi.",
+  SCREEN_CHANGED: "Ekran beklenenden farklı; yardımcı tahmin etmeden durdu.",
+  BROWSER_CLOSED: "Yardımcı tarayıcı kapandı.",
+  DOMAIN_BLOCKED: "Tarayıcı izinli adreslerin dışına çıktı; yardımcı durdu.",
+  TASK_CANCELLED: "Görev ofis panelinden iptal edildi.",
+};
+
+/** Görev gerekçesi: iç kod Türkçeye çevrilir, bilinmeyen kod gösterilmez. */
+export function taskReason(reason) {
+  if (!reason) return "";
+  if (TASK_REASON[reason]) return TASK_REASON[reason];
+  if (/^[A-Z][A-Z0-9_]+$/.test(reason)) return "Görev tamamlanamadı.";
+  return reason;
+}
 
 function sgkUpdate(st) {
   sgkStatus = st || null;
+  // Güvenlik kodu telefonda bekleniyorsa bir kez bildirilir.
+  const waiting = /güvenlik kodu/i.test(sgkStatus?.current?.message || "") && /bekleniyor/i.test(sgkStatus?.current?.message || "");
+  if (waiting && !sgkCodeWaiting) {
+    systemNotification("SGK güvenlik kodu bekleniyor", "Telefondaki HAKAN'da SGK güvenlik kodunu yazın; yazılmazsa görev 5 dakikada düşer.");
+  }
+  sgkCodeWaiting = waiting;
   renderSgk();
 }
 
@@ -1868,6 +1984,25 @@ function renderSgk() {
     : sgkLogins.length
       ? `${sgkLogins.length} işyeri kayıtlı.`
       : "Kayıtlı SGK girişi yok.";
+  // Denetim Y7: çalıştırıcının durumu. Uyarı ("tarayıcı açılamadı", "görevler
+  // alınamadı") kırmızı; not bilgi olarak. Harita notu yukarıda zaten yazıyor.
+  const runMsg = sgkStatus.last_error || (m.placeholder ? "" : sgkStatus.note || "");
+  show($("sgk-run-msg"), runMsg, sgkStatus.last_error ? undefined : "info");
+  const c = sgkStatus.current;
+  show($("sgk-current"), c ? [c.taxpayer, c.message].filter(Boolean).join(" · ") : "");
+  $("sgk-recent").replaceChildren(
+    ...(sgkStatus.recent || []).map((t) => {
+      const [st, text] = SGK_OUTCOME[t.outcome] || ["", "Bitti"];
+      const reason = taskReason(t.reason);
+      return el(
+        "div",
+        { class: "row t-sm", role: "listitem" },
+        el("span", { class: "pill", dataset: st ? { state: st } : {} }, text),
+        el("span", { class: "grow col" }, el("span", {}, t.taxpayer || "Mükellef"), reason ? el("span", { class: "t-xs t-3" }, reason) : null),
+        el("span", { class: "t-xs t-3" }, shortTime(t.at)),
+      );
+    }),
+  );
 }
 
 async function loadSgk() {
@@ -2094,7 +2229,10 @@ window.__TAURI__.app
   })
   .catch(() => {});
 invoke("sidecar_status")
-  .then((s) => s.ready && showReady(s.ready))
+  .then((s) => {
+    if (s.problem) showSidecarProblem(s.problem);
+    if (s.ready) showReady(s.ready);
+  })
   .catch(() => {});
 invoke("update_status").then(showUpdate).catch(() => {});
 loadSettings();

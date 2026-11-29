@@ -258,7 +258,7 @@ test("geçmiş ve sorunlar: geçici / kalıcı ayrımı, ham hata yok", async ()
   await page.close();
 });
 
-test("sunucuya ulaşılamıyor (#332): hata durumu, veri güvende, kod Ayrıntı'da", async () => {
+test("sunucuya ulaşılamıyor (#332, denetim O5): Türkçe yönlendirme, veri güvende, ham hata yalnızca Gelişmiş'te", async () => {
   const { page, errors } = await open();
   await signIn(page);
   await page.evaluate(() => {
@@ -271,10 +271,24 @@ test("sunucuya ulaşılamıyor (#332): hata durumu, veri güvende, kod Ayrıntı
   await alert.getByRole("heading", { name: "Sunucuya ulaşılamıyor" }).waitFor();
   await alert.getByText(/Hiçbir şey kaybolmadı\./).waitFor();
   assert.equal(await box.getByText("Sorun yok, taç tamam").count(), 0, "hata varken \"sorun yok\" denmemeli");
+  await alert.getByText(/Sunucu zamanında yanıt vermedi/).waitFor();
+  assert.equal(await alert.getByRole("button", { name: "Ayrıntı" }).count(), 0, "kartta ham hata düğmesi yok");
+  const cardText = await alert.innerText();
+  assert.ok(!cardText.includes("dial tcp") && !cardText.includes("NETWORK_TIMEOUT"), "kartta ham Go hatası görünmemeli");
   await assertClean(page, "sunucu hatası");
-  await alert.getByRole("button", { name: "Ayrıntı" }).click();
-  await alert.getByText(/NETWORK_TIMEOUT/).waitFor();
   await alert.getByRole("button", { name: "Yeniden dene" }).click();
+  // Ham metin destek için Ayarlar → Gelişmiş'te.
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  await page.getByText("Gelişmiş", { exact: true }).click();
+  await page.locator("#adv-info").getByText(/dial tcp 10\.0\.0\.1/).waitFor();
+  // Oturum ve sunucu hatası da Türkçe karşılık bulur.
+  const texts = await page.evaluate(async () => {
+    const m = await import("./app.js");
+    return [m.heartbeatText("unexpected status 401"), m.heartbeatText("unexpected status 503"), m.heartbeatText("dial tcp: no such host")];
+  });
+  assert.match(texts[0], /Oturum doğrulanamadı/);
+  assert.match(texts[1], /Sunucu şu an yanıt veremiyor/);
+  assert.match(texts[2], /İnternet bağlantınızı denetleyin/);
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -387,8 +401,8 @@ test("muhasebe programı, ayarlar ve gelişmiş: okunur sonuçlar", async () => 
 
   await page.getByText("Gelişmiş", { exact: true }).click();
   await page.getByText("Çalışıyor (sürüm 0.2.0)").waitFor();
-  await page.getByRole("button", { name: "Yerel ajanı dene" }).click();
-  await page.getByText("Yerel ajan yanıt verdi").waitFor();
+  await page.getByRole("button", { name: "Arka plan hizmetini dene" }).click();
+  await page.getByText("Arka plan hizmeti yanıt verdi").waitFor();
   await assertClean(page, "ayarlar");
   assert.deepEqual(errors, []);
   await page.close();
@@ -735,6 +749,138 @@ test("SGK girişleri: yetki onayı zorunlu, şifreler arayüze dönmez, silinir"
   await card.getByRole("button", { name: "Sil" }).click();
   await card.getByText("SGK girişi bu bilgisayardan silindi.").waitFor();
   assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "sgk_login_delete" && c.args.sicilSuffix === "4821")));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+// --- Denetim (masaüstü) PR 1: kabuk, kurulum ve arayüz bulguları -------------
+
+async function openWith(init) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript({ path: mockPath });
+  await page.addInitScript(init);
+  await page.goto(base);
+  return { page, errors };
+}
+
+test("arka plan hizmeti başlatılamazsa (O1) neden ve Yeniden başlat görünür; teknik terim yok (O12)", async () => {
+  const { page, errors } = await openWith(() => {
+    window.__mock.sidecarProblem = { kind: "start_failed", count: 3, detail: "erişim engellendi (os error 5)" };
+  });
+  const msg = page.locator("#loading-problem");
+  await msg.getByText(/3 denemede başlatılamadı/).waitFor();
+  await msg.getByText(/güvenlik yazılımı/).waitFor();
+  const body = await page.evaluate(() => document.body.innerText);
+  assert.ok(!/yerel ajan/i.test(body), "\"Yerel ajan\" teknik terimi görünmemeli");
+  assert.ok(!body.includes("os error 5"), "teknik ayrıntı kurulum ekranında görünmemeli");
+  await assertClean(page, "hizmet başlatılamadı");
+  await page.getByRole("button", { name: "Yeniden başlat" }).click();
+  assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "sidecar_restart")));
+  // Kabuk sorunun kalktığını bildirir, hizmet hazır olunca giriş ekranı gelir.
+  await page.evaluate(() => {
+    window.__mock.emit("sidecar://health", null);
+    window.__mock.emit("sidecar://event", { event: "ready", data: { version: "0.2.0", os: "linux", arch: "amd64", pid: 1 } });
+  });
+  await msg.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "HAKAN hesabınla gir" }).waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("arka plan hizmeti art arda kapanırsa (O2) şerit açıklar, ayrıntı Gelişmiş'te; adlar sözlüğe uygun (O12)", async () => {
+  const { page, errors } = await open();
+  await signIn(page);
+  await page.evaluate(() =>
+    window.__mock.emit("sidecar://health", { kind: "crashing", count: 5, detail: "ajan durumu yüklenemedi: bozuk dosya" }),
+  );
+  const banner = page.locator("#sidecar-banner");
+  await banner.getByText(/art arda 5 kez kapandı/).waitFor();
+  await page.locator("#agent-card").getByText("Arka plan hizmeti çalışmıyor").waitFor();
+  assert.ok(!(await banner.innerText()).includes("bozuk dosya"), "teknik ayrıntı şeritte görünmemeli");
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  await page.getByText("Gelişmiş", { exact: true }).click();
+  await page.locator("#adv-info").getByText("ajan durumu yüklenemedi: bozuk dosya").waitFor();
+  await page.getByRole("button", { name: "Arka plan hizmetini yeniden başlat" }).waitFor();
+  const body = await page.evaluate(() => document.body.innerText);
+  assert.ok(!/yerel ajan/i.test(body), "\"Yerel ajan\" teknik terimi görünmemeli");
+  await banner.getByRole("button", { name: "Yeniden başlat" }).click();
+  assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "sidecar_restart")));
+  await page.evaluate(() => window.__mock.emit("sidecar://health", null));
+  await banner.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("gece kurulumu ayarı (O11): güncelleme açıkken seçilir ve kabuğa kaydedilir", async () => {
+  const { page, errors } = await openWith(() => {
+    window.__mock.update = { ...window.__mock.update, enabled: true, disabled_reason: null, state: "up_to_date", night_install: false };
+  });
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  const night = page.getByRole("switch", { name: /gece kendiliğinden kur/ });
+  await night.waitFor();
+  assert.equal(await night.isDisabled(), false);
+  assert.equal(await night.isChecked(), false);
+  await night.check();
+  await page.waitForFunction(() => window.__mock.calls.some((c) => c.cmd === "update_set_night_install" && c.args.enabled === true));
+  assert.equal(await night.isChecked(), true);
+  // Güncelleyici kapalı derlemede ayar seçilemez.
+  await page.evaluate(() => window.__mock.emit("updater://status", { enabled: false, current: "0.2.0", channel: "stable", state: "disabled" }));
+  await page.waitForFunction(() => document.getElementById("up-night").disabled);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("SGK çalıştırıcısının durumu (Y7): uyarı, o anki görev, güvenlik kodu bildirimi ve son görevler", async () => {
+  const { page, errors } = await openWith(() => {
+    window.__mock.sgk = {
+      active: true,
+      map: { version: "1", verified: true, placeholder: false },
+      browser: { open: false },
+      logins: [],
+      recent: [],
+      last_error: "SGK için tarayıcı açılamadı: Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı.",
+    };
+  });
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  const card = page.locator("#sgk-card");
+  await card.getByText("SGK için tarayıcı açılamadı", { exact: false }).waitFor();
+
+  const sgk = (d) => page.evaluate((x) => window.__mock.emit("sidecar://event", { event: "helper_sgk", data: x }), d);
+  await sgk({
+    active: true,
+    map: { version: "1", verified: true, placeholder: false },
+    browser: { open: true },
+    logins: [],
+    recent: [],
+    current: { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "sgk_debt_clearance", taxpayer: "Zeytin Gıda Ltd. Şti.", position: 1, total: 1, message: "Güvenlik kodu telefonda bekleniyor" },
+  });
+  await card.getByText("Zeytin Gıda Ltd. Şti. · Güvenlik kodu telefonda bekleniyor").waitFor();
+  await page.waitForFunction(() => (window.__mock.notifications || []).some((n) => n.title === "SGK güvenlik kodu bekleniyor"));
+  assert.equal(await card.getByText("SGK için tarayıcı açılamadı", { exact: false }).count(), 0, "eski uyarı silinmeli");
+
+  await sgk({
+    active: true,
+    map: { version: "1", verified: true, placeholder: false },
+    browser: { open: true },
+    logins: [],
+    note: "Bekleyen SGK görevi yok.",
+    recent: [
+      { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "sgk_debt_clearance", taxpayer: "Zeytin Gıda Ltd. Şti.", outcome: "done", at: new Date().toISOString() },
+      { task_uuid: "22223333-4444-4555-8666-777788889999", kind: "sgk_debt_clearance", taxpayer: "Ahmet Yılmaz", outcome: "failed", reason: "SGK_WRONG_PASSWORD", at: new Date().toISOString() },
+      { task_uuid: "33334444-5555-4666-8777-888899990000", kind: "sgk_debt_clearance", taxpayer: "Deniz Market", outcome: "failed", reason: "BILINMEYEN_KOD", at: new Date().toISOString() },
+    ],
+  });
+  const list = page.getByRole("list", { name: "Son SGK görevleri" });
+  await list.getByText("Belge alındı").waitFor();
+  await list.getByText("SGK şifreyi kabul etmedi; Ayarlar'dan şifreyi güncelleyin.").waitFor();
+  await list.getByText("Görev tamamlanamadı.").waitFor();
+  await card.getByText("Bekleyen SGK görevi yok.").waitFor();
+  assert.equal(await card.locator("#sgk-current").isHidden(), true, "görev bitince o anki görev satırı gizlenir");
+  await assertClean(page, "SGK çalıştırıcısı");
   assert.deepEqual(errors, []);
   await page.close();
 });

@@ -240,10 +240,17 @@
       this.calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
       switch (cmd) {
         case "sidecar_call":
+          // Denetim O1/O2: arka plan hizmeti çalışmıyorsa her çağrı SIDECAR_DOWN.
+          if (this.sidecarProblem) throw { code: "SIDECAR_DOWN", message: "sidecar çalışmıyor" };
           return this.sidecar(args.method, args.params || {});
         case "sidecar_status":
-          return { alive: true, ready: { version: "0.2.0", commit: "abc1234", os: "linux", arch: "amd64", pid: 4242 } };
+          return {
+            alive: !this.sidecarProblem,
+            ready: { version: "0.2.0", commit: "abc1234", os: "linux", arch: "amd64", pid: 4242 },
+            problem: this.sidecarProblem || null,
+          };
         case "sidecar_restart":
+          this.sidecarProblem = null;
           return null;
         case "pick_folder":
           return this.picked;
@@ -307,6 +314,9 @@
           return this.sgkLogins.map(({ secret, ...l }) => l);
         case "update_set_channel":
           this.update = { ...this.update, channel: args.channel };
+          return this.update;
+        case "update_set_night_install":
+          this.update = { ...this.update, night_install: !!args.enabled };
           return this.update;
         default:
           throw `bilinmeyen komut: ${cmd}`;

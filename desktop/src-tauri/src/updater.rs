@@ -156,25 +156,68 @@ pub fn endpoint(base: &Url, channel: Channel) -> Url {
 struct SettingsFile {
     #[serde(default)]
     channel: Option<Channel>,
+    /// Gece kurulumu (denetim O11); yoksa kapalı.
+    #[serde(default)]
+    night_install: Option<bool>,
+}
+
+fn load_settings(dir: &Path) -> SettingsFile {
+    std::fs::read(dir.join(SETTINGS_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<SettingsFile>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_settings(dir: &Path, s: &SettingsFile) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let body = serde_json::to_vec_pretty(s)?;
+    let tmp = dir.join(format!("{SETTINGS_FILE}.tmp"));
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(tmp, dir.join(SETTINGS_FILE))
 }
 
 /// Kayıtlı kanal; dosya yoksa ya da bozuksa sürüme göre varsayılan.
 pub fn load_channel(dir: &Path, version: &str) -> Channel {
-    std::fs::read(dir.join(SETTINGS_FILE))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<SettingsFile>(&b).ok())
-        .and_then(|s| s.channel)
+    load_settings(dir)
+        .channel
         .unwrap_or_else(|| Channel::default_for(version))
 }
 
+/// Kanalı kaydeder; diğer ayarlar korunur.
 pub fn save_channel(dir: &Path, channel: Channel) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let body = serde_json::to_vec_pretty(&SettingsFile {
-        channel: Some(channel),
-    })?;
-    let tmp = dir.join(format!("{SETTINGS_FILE}.tmp"));
-    std::fs::write(&tmp, body)?;
-    std::fs::rename(tmp, dir.join(SETTINGS_FILE))
+    let mut s = load_settings(dir);
+    s.channel = Some(channel);
+    save_settings(dir, &s)
+}
+
+/// Gece kurulumu açık mı (varsayılan kapalı).
+pub fn load_night_install(dir: &Path) -> bool {
+    load_settings(dir).night_install.unwrap_or(false)
+}
+
+/// Gece kurulumu ayarını kaydeder; kanal korunur.
+pub fn save_night_install(dir: &Path, on: bool) -> std::io::Result<()> {
+    let mut s = load_settings(dir);
+    s.night_install = Some(on);
+    save_settings(dir, &s)
+}
+
+/// Gece kurulumunun denetim aralığı.
+pub const NIGHT_CHECK_INTERVAL: Duration = Duration::from_secs(10 * 60);
+/// Gece kurulumu yerel saatle bu aralıkta yapılır: [başlangıç, bitiş).
+pub const NIGHT_HOURS: std::ops::Range<u8> = 2..5;
+
+/// Gece kurulumu şimdi yapılsın mı (denetim O11): ayar açık, güncelleme
+/// hazır ve yerel saat gece aralığında. Yardımcının görev yürütmediğini
+/// çağıran ayrıca denetler.
+pub fn night_install_due(enabled: bool, state: &str, local_hour: u8) -> bool {
+    enabled && state == "available" && NIGHT_HOURS.contains(&local_hour)
+}
+
+/// Yardımcı durum yanıtında (`helper.status`, `helper.sgk_status`) çalışan
+/// görev var mı.
+pub fn task_running(status: &serde_json::Value) -> bool {
+    status.get("current").is_some_and(|c| !c.is_null())
 }
 
 /// Ön yüze giden güncelleme durumu (`updater://status` olayı ve
@@ -194,6 +237,8 @@ pub struct Status {
     pub checked_at: Option<String>,
     /// Son hata (kullanıcıya gösterilecek Türkçe metin).
     pub error: Option<String>,
+    /// Gece kurulumu açık mı (denetim O11).
+    pub night_install: bool,
 }
 
 impl Status {
@@ -212,6 +257,7 @@ impl Status {
             notes: None,
             checked_at: None,
             error: None,
+            night_install: false,
         }
     }
 }
@@ -342,6 +388,36 @@ mod tests {
         std::fs::write(dir.join(SETTINGS_FILE), b"{bozuk").unwrap();
         assert_eq!(load_channel(&dir, "1.0.0-beta.2"), Channel::Beta);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn night_install_setting_keeps_channel() {
+        let dir = std::env::temp_dir().join(format!("hakan-upd-night-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!load_night_install(&dir), "varsayılan kapalı");
+        save_channel(&dir, Channel::Beta).unwrap();
+        save_night_install(&dir, true).unwrap();
+        assert!(load_night_install(&dir));
+        assert_eq!(load_channel(&dir, "1.0.0"), Channel::Beta);
+        save_channel(&dir, Channel::Stable).unwrap();
+        assert!(load_night_install(&dir), "kanal değişince gece ayarı kalır");
+        save_night_install(&dir, false).unwrap();
+        assert!(!load_night_install(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn night_install_only_when_due() {
+        assert!(night_install_due(true, "available", 3));
+        assert!(night_install_due(true, "available", 2));
+        assert!(!night_install_due(true, "available", 5), "05:00 sonrası değil");
+        assert!(!night_install_due(true, "available", 14));
+        assert!(!night_install_due(false, "available", 3), "ayar kapalı");
+        assert!(!night_install_due(true, "up_to_date", 3));
+        assert!(!night_install_due(true, "downloading", 3));
+        assert!(task_running(&serde_json::json!({ "current": { "kind": "x" } })));
+        assert!(!task_running(&serde_json::json!({ "current": null })));
+        assert!(!task_running(&serde_json::json!({ "enabled": true })));
     }
 
     #[test]

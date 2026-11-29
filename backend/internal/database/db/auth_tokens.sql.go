@@ -74,6 +74,44 @@ func (q *Queries) EndRefreshSessionByHash(ctx context.Context, tokenHash string)
 	return result.RowsAffected(), nil
 }
 
+const getRecentlyRotatedRefreshTokenByHash = `-- name: GetRecentlyRotatedRefreshTokenByHash :one
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
+FROM refresh_tokens
+WHERE token_hash = $1
+  AND revoked_at IS NOT NULL
+  AND revoked_at > $2::timestamptz
+  AND ended_at IS NULL
+  AND expires_at > NOW()
+`
+
+type GetRecentlyRotatedRefreshTokenByHashParams struct {
+	TokenHash    string             `json:"token_hash"`
+	RotatedAfter pgtype.Timestamptz `json:"rotated_after"`
+}
+
+// Rotation whose answer was lost on the network (desktop audit O3): the client
+// sends the same token again. It is accepted only shortly after its rotation
+// and only while the session goes on (not signed out, not revoked).
+func (q *Queries) GetRecentlyRotatedRefreshTokenByHash(ctx context.Context, arg GetRecentlyRotatedRefreshTokenByHashParams) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, getRecentlyRotatedRefreshTokenByHash, arg.TokenHash, arg.RotatedAfter)
+	var i RefreshToken
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.UserAgent,
+		&i.IpAddress,
+		&i.ImpersonatorUserID,
+		&i.CreatedAt,
+		&i.SessionUuid,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const getValidRefreshTokenByHash = `-- name: GetValidRefreshTokenByHash :one
 SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
 FROM refresh_tokens

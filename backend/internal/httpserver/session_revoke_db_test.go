@@ -108,6 +108,30 @@ func TestSessionRevocationEndsAccessTokens(t *testing.T) {
 	e.rawCall(t, http.MethodPost, "/v1/auth/refresh", "", `{"refresh_token":"`+five.RefreshToken+`"}`, http.StatusUnauthorized)
 }
 
+// TestRefreshGraceAfterLostAnswer (desktop audit O3): a rotation that
+// succeeded on the server but whose answer was lost does not sign the
+// client out; retrying the old refresh token within the short grace window
+// continues the same session. A signed-out session is never continued.
+func TestRefreshGraceAfterLostAnswer(t *testing.T) {
+	e := newSweepEnv(t)
+	const email, pass = "mukellef@demo.hakan.local", "Demo1234!"
+	one := e.authCall(t, http.MethodPost, "/v1/auth/login", "", `{"email":"`+email+`","password":"`+pass+`"}`, http.StatusOK)
+	body := `{"refresh_token":"` + one.RefreshToken + `"}`
+
+	lost := e.authCall(t, http.MethodPost, "/v1/auth/refresh", "", body, http.StatusOK)
+	retried := e.authCall(t, http.MethodPost, "/v1/auth/refresh", "", body, http.StatusOK)
+	if retried.AccessToken == "" || retried.RefreshToken == "" || retried.RefreshToken == lost.RefreshToken {
+		t.Fatalf("retry within grace must issue a new pair: %+v", retried)
+	}
+	// The pair from the retry goes on rotating normally.
+	next := e.authCall(t, http.MethodPost, "/v1/auth/refresh", "", `{"refresh_token":"`+retried.RefreshToken+`"}`, http.StatusOK)
+
+	// After sign-out the old token is refused even within the grace window.
+	e.authCall(t, http.MethodPost, "/v1/auth/logout", next.AccessToken, `{"refresh_token":"`+next.RefreshToken+`"}`, http.StatusOK)
+	e.rawCall(t, http.MethodPost, "/v1/auth/refresh", "", body, http.StatusUnauthorized)
+	e.rawCall(t, http.MethodPost, "/v1/auth/refresh", "", `{"refresh_token":"`+lost.RefreshToken+`"}`, http.StatusUnauthorized)
+}
+
 func (e *sweepEnv) rawCall(t *testing.T, method, path, access, body string, want int) []byte {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
