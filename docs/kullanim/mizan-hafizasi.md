@@ -175,6 +175,14 @@ kodu yüklediğiniz mizanda aranır:
 - Alt hesabı olan bir **ana hesap** (örneğin `153.01` varken `153`) da
   durdurulur: Luca ana hesaba fiş almaz. Fişi alt hesapla düzeltin.
 
+Aynı denetim **Luca'ya aktar (Excel)** listelerinde (gelen ve giden
+fatura, banka, Z raporu) ve **Masraflar** ekranının Luca dosyasında da
+yapılır. Bu dosyalarda yalnız sorunlu belge dosyaya girmez; diğerleri
+girer. Dosyayı aldıktan sonra sorunlu belge "alınmayanlar" listesinde
+hesap koduyla görünür ("hesap planında yok ya da grup hesabı"). Uyarı
+ayarı yalnız uyarıya çekilmişse belge dosyaya girer ve kontrol listesinde
+görünür.
+
 Hesabı Luca'da açın, güncel mizanı yeniden yükleyin ve çıktıyı tekrar alın.
 Durum aynı zamanda **Uyarılar** ekranına "Hesap kodu hedef hesap planında
 yok" uyarısı olarak düşer; kod düzelince uyarı kendiliğinden kapanır.
