@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { buildManifest, channelFor, collectSigned, endpointFor } from "./updater-manifest.mjs";
+import {
+  buildManifest,
+  channelFor,
+  channelTag,
+  collectSigned,
+  compareVersions,
+  endpointFor,
+  publishChannels,
+} from "./updater-manifest.mjs";
 
 test("channel from version: prerelease → beta", () => {
   assert.equal(channelFor("1.2.3"), "stable");
@@ -13,8 +21,16 @@ test("channel from version: prerelease → beta", () => {
 });
 
 test("endpoint: GitHub by default, base URL per channel when set", () => {
-  assert.match(endpointFor("stable"), /releases\/latest\/download\/latest\.json$/);
-  assert.match(endpointFor("beta"), /releases\/download\/desktop-beta\/latest\.json$/);
+  assert.equal(
+    endpointFor("stable"),
+    "https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-stable-latest/latest.json",
+  );
+  assert.equal(
+    endpointFor("beta"),
+    "https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-beta-latest/latest.json",
+  );
+  // Sabit kanal etiketi desktop-v* değil: ofis panelinin indirme listesine girmez.
+  assert.ok(!channelTag("beta").startsWith("desktop-v"));
   assert.equal(endpointFor("beta", "https://cdn.example.com/hakan/"), "https://cdn.example.com/hakan/beta/latest.json");
   assert.throws(() => endpointFor("nightly"));
 });
@@ -64,4 +80,22 @@ test("collectSigned finds bundles that have a .sig next to them", () => {
   writeFileSync(path.join(dir, "orphan.exe.sig"), "SIG");
   writeFileSync(path.join(dir, "Hakan.dmg"), "x");
   assert.deepEqual(collectSigned(dir), [{ name: "Hakan.app.tar.gz", signature: "SIG" }]);
+});
+
+test("compareVersions is SemVer, not string order", () => {
+  assert.ok(compareVersions("0.1.0-beta.10", "0.1.0-beta.8") > 0);
+  assert.ok(compareVersions("0.1.0", "0.1.0-beta.10") > 0);
+  assert.ok(compareVersions("0.2.0-beta.1", "0.1.9") > 0);
+  assert.equal(compareVersions("1.2.3", "1.2.3"), 0);
+  assert.ok(compareVersions("1.0.0-alpha", "1.0.0-beta") < 0);
+});
+
+test("publishChannels: stable goes to both channels, never downgrades", () => {
+  assert.deepEqual(publishChannels("0.1.0-beta.9"), ["beta"]);
+  assert.deepEqual(publishChannels("0.1.0-beta.9", { beta: "0.1.0-beta.8" }), ["beta"]);
+  assert.deepEqual(publishChannels("0.1.0-beta.9", { beta: "0.1.0-beta.10" }), []);
+  assert.deepEqual(publishChannels("0.1.0", { beta: "0.1.0-beta.10" }), ["stable", "beta"]);
+  assert.deepEqual(publishChannels("0.1.1", { stable: "0.1.0", beta: "0.2.0-beta.1" }), ["stable"]);
+  // Aynı sürümü yeniden derlemek manifesti tazeler.
+  assert.deepEqual(publishChannels("0.1.0-beta.9", { beta: "0.1.0-beta.9" }), ["beta"]);
 });

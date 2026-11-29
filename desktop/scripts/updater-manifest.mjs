@@ -2,14 +2,17 @@
 // Tauri güncelleyici manifesti (latest.json) üretir (#183).
 //
 // desktop-release iş akışı imzalı güncelleme paketlerini (.app.tar.gz +
-// .sig, NSIS .exe + .sig) artefakt olarak yükler; bu betik onlardan kanal
-// başına bir manifest yazar. Manifest yalnızca artefakt olur: yayımlama
-// (GitHub Release / depolama) ayrı bir karardır, bu betik hiçbir yere
-// yüklemez.
+// .sig, NSIS .exe + .sig) sürüm Release'ine (desktop-vX.Y.Z) yükler; bu
+// betik onlardan bir manifest yazar. İş akışı manifesti kanalın sabit
+// Release'ine (`desktop-<kanal>-latest`, ör. desktop-beta-latest) asset
+// olarak koyar; uygulama oradan okur (depo herkese açık, oturum gerekmez).
 //
 //   node scripts/updater-manifest.mjs --dir <artefakt klasörü> --version 1.2.3 \
 //     --channel stable --tag desktop-v1.2.3 [--base-url https://...] [--notes "..."] \
 //     [--out latest.json]
+//
+//   # Bu sürümün manifesti hangi kanallara yayımlanır (geri gitmez):
+//   node scripts/updater-manifest.mjs targets --version 1.2.3 --stable 1.2.2 --beta 1.3.0-beta.1
 //
 // Dosya adresleri: --base-url verilirse <base>/<kanal>/<dosya>, verilmezse
 // GitHub Release indirme adresi (…/releases/download/<etiket>/<dosya>).
@@ -28,13 +31,60 @@ export function channelFor(version) {
   return version.includes("-") ? "beta" : "stable";
 }
 
-/** Uygulamanın baktığı manifest adresi (tauri plugins.updater.endpoints). */
-export function endpointFor(channel, baseUrl = "") {
+/** Kanalın manifestinin durduğu sabit Release etiketi (desktop-v* değil:
+ * ofis panelinin indirme listesine karışmaz). */
+export function channelTag(channel) {
   if (!CHANNELS.includes(channel)) throw new Error(`unknown channel: ${channel}`);
+  return `desktop-${channel}-latest`;
+}
+
+/** Uygulamanın baktığı manifest adresi (src-tauri/src/updater.rs `endpoint`). */
+export function endpointFor(channel, baseUrl = "") {
+  const tag = channelTag(channel);
   if (baseUrl) return `${baseUrl.replace(/\/+$/, "")}/${channel}/latest.json`;
-  return channel === "stable"
-    ? `https://github.com/${REPO}/releases/latest/download/latest.json`
-    : `https://github.com/${REPO}/releases/download/desktop-beta/latest.json`;
+  return `https://github.com/${REPO}/releases/download/${tag}/latest.json`;
+}
+
+function parseVersion(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v);
+  if (!m) throw new Error(`invalid version: ${v}`);
+  return {
+    core: [Number(m[1]), Number(m[2]), Number(m[3])],
+    pre: m[4] ? m[4].split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [],
+  };
+}
+
+/** SemVer karşılaştırması: a > b ise pozitif (beta.10 > beta.8, 1.0.0 > 1.0.0-beta.9). */
+export function compareVersions(a, b) {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  if (!x.pre.length || !y.pre.length) return y.pre.length - x.pre.length;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    if (p === q) continue;
+    if (typeof p === "number" && typeof q === "number") return p - q;
+    if (typeof p === "number") return -1;
+    if (typeof q === "number") return 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Bu sürümün manifesti hangi kanallara konur. Kararlı sürüm kararlı ve beta
+ * kanalına (beta kullanıcısı da kararlıya geçer), beta sürüm yalnız beta
+ * kanalına. Kanalda daha yeni bir sürüm varsa o kanal atlanır (eski bir
+ * etiketin yeniden derlenmesi kullanıcıyı geri götürmesin).
+ * current: { stable?: "1.2.2", beta?: "1.3.0-beta.1" } (yoksa boş).
+ */
+export function publishChannels(version, current = {}) {
+  const own = channelFor(version);
+  const targets = own === "stable" ? ["stable", "beta"] : ["beta"];
+  return targets.filter((ch) => !current[ch] || compareVersions(version, current[ch]) >= 0);
 }
 
 function fileUrl({ name, channel, tag, baseUrl }) {
@@ -100,7 +150,14 @@ function parseArgs(argv) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const a = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv[0] === "targets") {
+    const a = parseArgs(argv.slice(1));
+    if (!a.version) throw new Error("--version is required");
+    console.log(publishChannels(a.version, { stable: a.stable || undefined, beta: a.beta || undefined }).join(" "));
+    process.exit(0);
+  }
+  const a = parseArgs(argv);
   for (const k of ["dir", "version", "channel", "tag"]) {
     if (!a[k]) throw new Error(`--${k} is required`);
   }

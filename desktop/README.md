@@ -253,8 +253,10 @@ ya da depoya girmez.
 ### Sürüm yayınlama
 
 Ofis panelindeki **Masaüstü ajanları** sayfası "Mac için indir" / "Windows
-için indir" düğmelerini en yeni `desktop-v*` GitHub Release'inden alır
-(önce kararlı, yoksa beta; `.dmg` ve `.msi`, yoksa `-setup.exe`).
+için indir" düğmelerini SemVer'e göre en yeni `desktop-v*` GitHub
+Release'inden alır (`beta.10` > `beta.8`; en yeni ön sürümse altta kararlı
+sürüm de bağlanır; `.dmg` ve `.msi`, yoksa `-setup.exe`). Liste 1 dakika
+önbellekte kalır; **Yenile** hemen yeniden sorar.
 
 - **Etiketle:** `package.json` sürümünü güncelleyip birleştirin, sonra
   `git tag desktop-v0.2.0 && git push origin desktop-v0.2.0`. İş akışı
@@ -282,8 +284,9 @@ için indir" düğmelerini en yeni `desktop-v*` GitHub Release'inden alır
 
 - Sürüm `package.json` `version`; etiket iş akışında yazar.
 - Kanal etiketten seçilir: `desktop-vX.Y.Z` → **stable**, `desktop-vX.Y.Z-beta.N` → **beta**.
-- Güncelleyici yalnızca kendi kanalının `latest.json`'ına bakar. `TAURI_UPDATER_BASE_URL` verilirse adres `<base>/<kanal>/latest.json` olur, verilmezse GitHub Release adresi kullanılır.
-- `manifest` işi imzalı paketlerden kanal başına `latest.json` üretir ve iş çıktısı olarak yükler; **yayımlamaz**.
+- Güncelleyici yalnızca kendi kanalının `latest.json`'ına bakar. `TAURI_UPDATER_BASE_URL` verilirse adres `<base>/<kanal>/latest.json` olur, verilmezse `https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-<kanal>-latest/latest.json`.
+- `manifest` işi imzalı paketlerden `latest.json` üretir; `release` işi onu sürüm Release'ine ve kanalın sabit Release'ine (`desktop-beta-latest`, `desktop-stable-latest`) yükler. Kararlı sürüm iki kanala da gider; kanalda daha yeni sürüm varsa o kanal atlanır.
+- Uygulama içi güncelleme için üçü gerekir: sır `TAURI_SIGNING_PRIVATE_KEY` (+ parolası `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) ve değişken `TAURI_UPDATER_PUBKEY` (aynı çiftin açık anahtarı, `npx tauri signer generate`). Açık anahtar derlemeye gömülür: anahtar eklenmeden önce kurulmuş sürümler kendiliğinden güncellenmez, anahtarlı ilk sürüm bir kez elle kurulur.
 
 ```bash
 npm run updater-manifest -- --dir <paketler> --version 1.2.3 --channel stable --tag desktop-v1.2.3

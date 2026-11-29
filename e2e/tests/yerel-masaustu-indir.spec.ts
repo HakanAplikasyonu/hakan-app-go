@@ -4,7 +4,7 @@ import { DEMO, expectNoRawText, officePath, uiLogin } from "./lib";
 
 /**
  * Masaüstü ajanını indir (Oğuz'un demo geri bildirimi): Ofis › Masaüstü
- * ajanları sayfasında en yeni `desktop-v*` GitHub Release'inin .dmg ve .msi
+ * ajanları sayfasında en yeni (SemVer) `desktop-v*` GitHub Release'inin .dmg ve .msi
  * paketlerine giden "Mac için indir" / "Windows için indir" düğmeleri, sürüm
  * yoksa "Henüz yayınlanmadı", imzasız paket için açma adımları ve Rehber'deki
  * masaüstü ajanı adımının bu bölüme bağlanması.
@@ -71,14 +71,27 @@ test("Masaüstü ajanları: Mac ve Windows için indir düğmeleri en yeni sür�
   const panel = page.getByTestId("desktop-download");
   await expect(page.getByRole("heading", { name: "Masaüstü ajanını indir" })).toBeVisible();
 
-  // Kararlı sürüm beta'dan önce gelir; başka etiketler yok sayılır.
-  await expect(panel).toContainText("Sürüm 0.2.0");
-  await expect(panel).not.toContainText("Deneme sürümü");
+  // En yeni sürüm (SemVer) düğmelerde; başka etiketler yok sayılır. Daha
+  // eski kararlı sürüm altta ayrıca bağlanır.
+  await expect(panel).toContainText("Sürüm 0.3.0-beta.1");
+  await expect(panel).toContainText("Deneme sürümü");
 
-  const mac = panel.getByRole("link", { name: /Mac için indir/ });
-  await expect(mac).toHaveAttribute("href", `${DL}/desktop-v0.2.0/Hakan_0.2.0_universal.dmg`);
-  const win = panel.getByRole("link", { name: /Windows için indir/ });
-  await expect(win).toHaveAttribute("href", `${DL}/desktop-v0.2.0/Hakan_0.2.0_x64_en-US.msi`);
+  const mac = panel.getByTestId("desktop-download-mac");
+  await expect(mac).toHaveAttribute(
+    "href",
+    `${DL}/desktop-v0.3.0-beta.1/Hakan_0.3.0-beta.1_universal.dmg`,
+  );
+  await expect(panel.getByTestId("desktop-download-windows")).toBeDisabled();
+  const stable = panel.getByTestId("desktop-download-stable");
+  await expect(stable).toContainText("Kararlı sürüm 0.2.0");
+  await expect(stable.getByRole("link", { name: "Mac için indir" })).toHaveAttribute(
+    "href",
+    `${DL}/desktop-v0.2.0/Hakan_0.2.0_universal.dmg`,
+  );
+  await expect(stable.getByRole("link", { name: "Windows için indir" })).toHaveAttribute(
+    "href",
+    `${DL}/desktop-v0.2.0/Hakan_0.2.0_x64_en-US.msi`,
+  );
 
   // İmzasız paket için açma adımları.
   await expect(panel).toContainText("İlk açılışta uyarı çıkarsa");
