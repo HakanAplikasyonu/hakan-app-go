@@ -25,6 +25,11 @@ const labels: Record<string, string> = {
   payment_method: 'Ödeme şekli',
   buyer_tax_number: 'Alıcı VKN/TCKN',
   buyer_name: 'Alıcı',
+  cash_amount: 'Nakit',
+  card_amount: 'Kredi kartı',
+  receipt_count: 'Fiş sayısı',
+  cancel_amount: 'İptal',
+  refund_amount: 'İade',
 };
 
 /**
@@ -53,7 +58,7 @@ export function orderedFields(fields: Record<string, ReceiptField>): [string, Re
 }
 
 export function needsAttention(f: ReceiptField): boolean {
-  return !f.valid || f.confidence < LOW_CONFIDENCE;
+  return !f.valid || f.confidence < LOW_CONFIDENCE || f.inconsistent === true;
 }
 
 /** Fields of an uploaded receipt the user should look at (not already corrected). */
@@ -76,6 +81,7 @@ export function statusLabel(item: QueueItem): string {
     case 'failed':
       return 'Gönderilemedi';
     case 'uploaded':
+      if (item.result?.status === 'processing') return 'Okunuyor';
       if (item.result?.status === 'duplicate') return 'Daha önce gönderilmiş';
       if (item.result?.status === 'failed') return 'Okunamadı';
       if (item.result?.status === 'approved') return 'Onaylandı';

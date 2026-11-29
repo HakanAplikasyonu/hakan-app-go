@@ -162,7 +162,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/document-uploads":                       {file: "file", fileName: "evrak.pdf", fileBody: "%PDF-1.4\n% evrak sweep\n", fields: map[string]string{"doc_type": "other", "period": "2026-11", "lock_choice": "correction"}},
 	"PUT /v1/tenant/engagements/{engagementUuid}/whatsapp/captures/{captureUuid}/task":    {body: `{"task_uuid":"00000000-0000-0000-0000-000000000001"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/receipts/{receiptUuid}/approve":         {},
-	"POST /v1/tenant/engagements/{engagementUuid}/receipts/{receiptUuid}/reject":          {},
+	"POST /v1/tenant/engagements/{engagementUuid}/receipts/{receiptUuid}/reject":          {body: `{"reason_code":"okunaksiz"}`},
 	"PUT /v1/tenant/expense-categories":                                                   {body: `{"code":"tarama","name":"Tarama","account_code":"770"}`},
 	"DELETE /v1/tenant/expense-categories/{categoryUuid}":                                 {},
 	"PUT /v1/tenant/engagements/{engagementUuid}/expense-categories":                      {body: `{"code":"tarama_mukellef","name":"Tarama","account_code":"770"}`},
@@ -170,11 +170,11 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses":                               {body: `{"expense_date":"2026-10-12","vendor_name":"Tarama Kırtasiye","vat_lines":[{"tax_rate":"20","tax_base":"100","tax_amount":"20"}]}`},
 	"PATCH /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}":                {body: `{"category_code":"yemek"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/approve":         {late: true},
-	"POST /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/reject":          {late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/reject":          {body: `{"reason_code":"diger","reason_text":"Tarama gerekçesi"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/continuity":                {},
 	"PATCH /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}":         {body: `{"receipt_count":12}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/approve":  {late: true},
-	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/reject":   {late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/reject":   {body: `{"reason_code":"mukerrer"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/luca":                          {body: `{"period":"2026-10","include_exported":true}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/luca-lists/{list}":                      {body: `{"period":"2026-10","include_exported":true}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/import":                        {file: "file", fileName: "masraf.csv", fileBody: "Tarih;Satıcı;Toplam\n01.10.2026;Tarama Kırtasiye;120,00\n"},
@@ -217,6 +217,28 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/privacy-requests/{requestUuid}/approve":                  {},
 	"POST /v1/tenant/engagements/{engagementUuid}/privacy-requests/{requestUuid}/reject":                   {body: `{"note":"tarama"}`, late: true},
 	"PUT /v1/tenant/engagements/{engagementUuid}/journal-export-settings":                                  {body: `{}`},
+	"PUT /v1/tenant/desktop-helper-settings":                                                               {body: `{"luca_enabled":true}`},
+	"POST /v1/tenant/desktop-helper-settings/luca-consent":                                                 {body: `{"text_version":"1"}`},
+	"DELETE /v1/tenant/desktop-helper-settings/luca-consent":                                               {late: true},
+	"POST /v1/tenant/agent-tasks/luca-export":                                                              {body: `{"engagement_uuids":["00000000-0000-0000-0000-000000000000"],"period":"2026-10"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/approve":                                                  {},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/claim":                                                    {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/progress":                                                 {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","status":"running"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/result":                             {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","status":"ok"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/result":                                                   {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","outcome":"done"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/resolve":                                                  {body: `{"imported":false}`},
+	"POST /v1/tenant/agent-tasks/luca-trial-balance":                                                       {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
+	"POST /v1/tenant/agent-tasks/luca-payroll":                                                             {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/report-file":                                              {file: "file", fileName: "mizan.csv", fields: map[string]string{"agent_uuid": "00000000-0000-0000-0000-000000000000"}, fileBody: "Hesap Kodu;Hesap Adı;Borç;Alacak\n100;KASA;10,00;4,00\n"},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/cancel":                                                   {late: true},
+	"POST /v1/tenant/sgk-workplaces":                                                                       {body: `{"engagement_uuid":"{engagementUuid}","sicil_suffix":"4821","label":"Merkez","text_version":"1","authorized":true}`},
+	"DELETE /v1/tenant/sgk-workplaces/{sgkWorkplaceUuid}":                                                  {late: true},
+	"POST /v1/tenant/agent-tasks/sgk-debt-clearance":                                                       {body: `{"engagement_uuids":["{engagementUuid}"]}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha":                                                  {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","image_base64":"iVBORw0KGgo="}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/answer":                          {body: `{"code":"AB12C"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take":                            {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document":                                             {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","content_base64":"JVBERi0xLjQK"}`},
+	"POST /v1/tenant/luca-screen-reports":                                                                  {body: `{"report":{"format":"hakan.luca-screens/1","map_version":"tarama","created_at":"2026-11-29T10:00:00Z","screens":[{"step":"home","captured_at":"2026-11-29T10:00:00Z","url_path":"agiris.luca.com.tr/LUCA/ana.erp","frames":[{"path":"0","accessible":true}],"elements":[{"frame":"0","tag":"a","id":"cikis","text":"Çıkış","selector":"#cikis","unique":true}],"labels":[],"truncated":false}]}}`},
 	"PUT /v1/tenant/journal-export-settings":                                                               {body: `{"luca_pull_integrators":["isnet"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-matching":                                           {body: `{"period":"2026-10"}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/bank-transactions/{transactionUuid}/matches":              {body: `{"invoice_uuids":["00000000-0000-0000-0000-000000000001"]}`},
@@ -402,6 +424,7 @@ var tenantWrites = map[string]sweepCase{
 type sweepEnv struct {
 	d         *testdb.DB
 	h         http.Handler
+	srv       *Server
 	orgID     int64
 	engID     int64
 	tpID      int64
@@ -490,6 +513,7 @@ func TestWriteEndpointsNo5xx(t *testing.T) {
 // queue, the source and bank syncs wrote rows.
 func (e *sweepEnv) deepPaths(t *testing.T) {
 	t.Helper()
+	e.waitReceiptReads(t) // receipts are read in the background (#780)
 	if !slices.Contains(e.fakes.ai.Purposes, "receipt") {
 		t.Errorf("the AI fake read no receipt: %v", e.fakes.ai.Purposes)
 	}
@@ -627,7 +651,7 @@ func newSweepEnv(t *testing.T) *sweepEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &sweepEnv{d: d, h: srv.http.Handler, backend: backendRoot(), createdBy: map[string]bool{}, fakes: fakes}
+	e := &sweepEnv{d: d, h: srv.http.Handler, srv: srv, backend: backendRoot(), createdBy: map[string]bool{}, fakes: fakes}
 	ctx := context.Background()
 	if err := rls.System(ctx, d.Pool, "test: sweep fixture", func(ctx context.Context, tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT id FROM organizations WHERE slug = 'demo-smmm'`).Scan(&e.orgID); err != nil {
@@ -652,6 +676,21 @@ func newSweepEnv(t *testing.T) *sweepEnv {
 		}
 	}
 	return e
+}
+
+// waitReceiptReads waits for the background reads of mobile and WhatsApp
+// receipts (#780): POST /v1/taxpayer/receipts answers 202 "processing" and
+// the photo is read after the response.
+func (e *sweepEnv) waitReceiptReads(t *testing.T) {
+	t.Helper()
+	if e.srv == nil || e.srv.receipts == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := e.srv.receipts.WaitReads(ctx); err != nil {
+		t.Fatalf("background receipt reads: %v", err)
+	}
 }
 
 func (e *sweepEnv) login(t *testing.T, email string) string {
@@ -765,6 +804,10 @@ var paramQueries = map[string]string{
 	"agentDocumentUuid":   `SELECT uuid::text FROM agent_documents WHERE organization_id = $1 AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"draftUuid":           `SELECT uuid::text FROM journal_drafts WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"batchUuid":           `SELECT uuid::text FROM export_batches WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"agentTaskUuid":       `SELECT uuid::text FROM agent_tasks WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"sgkWorkplaceUuid":    `SELECT uuid::text FROM sgk_workplaces WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"sgkCaptchaUuid":      `SELECT uuid::text FROM sgk_captcha_challenges WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"agentFileUuid":       `SELECT f.uuid::text FROM agent_task_files f WHERE f.organization_id = $1 AND f.engagement_id = $2 AND $3 > 0 ORDER BY f.id DESC LIMIT 1`,
 	"transferUuid":        `SELECT uuid::text FROM accounting_transfers WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"requestUuid":         `SELECT uuid::text FROM privacy_requests WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"aliasUuid":           `SELECT uuid::text FROM bank_counterparty_aliases WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,

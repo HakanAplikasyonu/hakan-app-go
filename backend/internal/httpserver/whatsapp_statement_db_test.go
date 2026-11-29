@@ -68,9 +68,9 @@ func TestWhatsAppBankStatement(t *testing.T) {
 		t.Fatalf("transactions: %d %s", rec.Code, rec.Body)
 	}
 
-	// The same file again: nothing new.
+	// The same file again: nothing new (a replay answers 200, like every capture).
 	code, again := save("ekstre-kasim.csv", string(csv), fields)
-	if code != http.StatusCreated || again.BankStatement == nil || again.BankStatement.Inserted != 0 || !again.Replayed {
+	if code != http.StatusOK || again.BankStatement == nil || again.BankStatement.Inserted != 0 || !again.Replayed {
 		t.Fatalf("second save: %d %+v %+v", code, again, again.BankStatement)
 	}
 

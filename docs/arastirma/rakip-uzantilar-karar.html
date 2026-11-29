@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rakip Uzantılar Kararı</title>
+<meta name="description" content="Beş rakip tarayıcı uzantısının (Rahat Aktarım, OfisTakip, Pratik Modül, E-Mükellef, Deftral) birlikte değerlendirmesi: HAKAN'ın seçtiği yol, yapmayacakları, özellik matrisi, riskler ve tek sıralı yol haritası (#945).">
+<style>
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0ec;
+  --text: #1c1c1a;
+  --muted: #5d5d57;
+  --border: #dcdcd5;
+  --accent: #1f5fbf;
+  --accent-soft: #e4ecf9;
+  --good: #1e7a46;
+  --good-soft: #e2f3e8;
+  --warn: #9a6200;
+  --warn-soft: #fbf0dc;
+  --bad: #b3261e;
+  --bad-soft: #fbe5e3;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151513;
+    --surface: #1e1e1b;
+    --surface-2: #272723;
+    --text: #ecece6;
+    --muted: #a4a49b;
+    --border: #3a3a35;
+    --accent: #7eaaf0;
+    --accent-soft: #1d2a40;
+    --good: #6cc792;
+    --good-soft: #17301f;
+    --warn: #e0b25c;
+    --warn-soft: #36290f;
+    --bad: #f08a82;
+    --bad-soft: #3a1b18;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151513;
+  --surface: #1e1e1b;
+  --surface-2: #272723;
+  --text: #ecece6;
+  --muted: #a4a49b;
+  --border: #3a3a35;
+  --accent: #7eaaf0;
+  --accent-soft: #1d2a40;
+  --good: #6cc792;
+  --good-soft: #17301f;
+  --warn: #e0b25c;
+  --warn-soft: #36290f;
+  --bad: #f08a82;
+  --bad-soft: #3a1b18;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+h3 { font-size: 1.05rem; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.lead { color: var(--muted); max-width: 70ch; }
+.meta { color: var(--muted); font-size: .875rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.verdict {
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin: 24px 0 8px;
+}
+.verdict ol { margin: 8px 0 0; padding-left: 20px; }
+.verdict li { margin-bottom: 6px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.card.pick { border: 2px solid var(--good); }
+.card p { color: var(--muted); font-size: .925rem; margin: 0; }
+.tag {
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: 8px;
+}
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.bad { background: var(--bad-soft); color: var(--bad); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.g { color: var(--good); }
+td.w { color: var(--warn); }
+td.b { color: var(--bad); }
+.hint { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.split ul { margin: 6px 0 0; padding-left: 18px; }
+.split li { margin-bottom: 4px; font-size: .925rem; }
+.risks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.risks li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--bad);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: .925rem;
+}
+.road { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.road li {
+  position: relative;
+  padding: 0 0 18px 44px;
+  counter-increment: step;
+}
+.road li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--surface);
+  display: grid; place-items: center;
+  font-weight: 700; font-size: .9rem;
+}
+.road li::after {
+  content: "";
+  position: absolute; left: 14px; top: 32px; bottom: 2px;
+  width: 2px; background: var(--border);
+}
+.road li:last-child::after { display: none; }
+.road .when { color: var(--muted); font-size: .8rem; }
+.road p { margin: 2px 0 0; font-size: .925rem; }
+.answer { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.answer strong { display: block; margin-bottom: 4px; }
+footer { margin-top: 40px; color: var(--muted); font-size: .825rem; }
+@media (max-width: 480px) {
+  h1 { font-size: 1.4rem; }
+  main { padding-top: 20px; }
+}
+table.wide { min-width: 1040px; }
+table.wide td:first-child, table.wide th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 150px; }
+table.wide th:first-child { background: var(--surface-2); }
+.card .who { color: var(--muted); font-size: .8rem; margin: 0 0 6px; }
+.card ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: .9rem; }
+.card li { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="meta">HAKAN · Araştırma #945 (#931, #941–#944) · 29.11.2026</p>
+  <h1>Beş rakip uzantıdan sonra hangi yolu, hangi sırayla?</h1>
+  <p class="lead">Rahat Aktarım, OfisTakip WhatsApp Web, Pratik Modül, E-Mükellef Toolbar ve Deftral uzantılarını ayrı ayrı inceledik (paketleri çalıştırmadan, sunucularına istek atmadan). Bu sayfa beşini birlikte değerlendirir: ne yapacağız, ne yapmayacağız, hangi sırayla.</p>
+
+  <div class="verdict">
+    <h3>Karar</h3>
+    <ol>
+      <li><strong>Mimari aynı kalır:</strong> masaüstü yardımcısı motor ve şifre kasası; Luca ve portallar için ayrı, dar izinli <strong>HAKAN Ofis Yardımcısı</strong> uzantısı; WhatsApp uzantısı ayrı. Dört yeni rapor da bunu güçlendiriyor.</li>
+      <li><strong>Son adım insanda:</strong> güvenlik kodunu kullanıcı yazar; portal girişinde, WhatsApp'ta "Gönder"de ve Luca'da "Faturaları Gönder"de düğmeye kullanıcı basar.</li>
+      <li><strong>Şifre yalnız ofis bilgisayarındaki kasada.</strong> Luca'dan okunmaz, sunucuda tutulmaz. Yeni: portal iç servis uçlarına şifre gönderilmez; mükellefe sunucudaki şifreyle giriş verilmez.</li>
+      <li><strong>Sıra değişir:</strong> şifre ve kod gerektirmeyen işler öne alınır: Ofis Yardımcısı iskeleti, Luca QR Fatura aktarımı, yardımlı WhatsApp gönderimi, e-Tebligat takibi. Portal girişi hukuk sorularıyla birlikte ilerler.</li>
+      <li><strong>Yapılmaz:</strong> otomatik captcha, Luca'dan şifre okuma, insansız WhatsApp gönderimi, yerel port, faturayı dış yapay zekâya gönderme, bütün siteler izni.</li>
+    </ol>
+  </div>
+
+  <h2>Beş uzantı</h2>
+  <div class="cards">
+    <div class="card">
+      <span class="tag bad">Yüksek risk</span>
+      <h3>Rahat Aktarım</h3>
+      <p class="who">Müşavir aracı · #931</p>
+      <p>Luca'ya kısayol ve "faturayı göster" koyuyor, 11 portala tek tıkla giriş yaptırıyor, güvenlik kodunu kendi sunucusunda çözüyor.</p>
+      <ul>
+        <li>Alırız: Luca kısayolu, fatura gösterme (#938).</li>
+        <li>Almayız: bütün siteler izni, Luca'dan şifre, otomatik kod.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag warn">Orta–yüksek risk</span>
+      <h3>OfisTakip WhatsApp Web</h3>
+      <p class="who">Ofis aracı · #944</p>
+      <p>Ofis panelinden mükellefe WhatsApp mesajı ve belge gönderiyor; Luca'dan VKN eşlemesi ve kontör bakiyesi okuyor.</p>
+      <ul>
+        <li>Alırız: yardımlı gönderim (#948), VKN eşleme (#938), kontör (#949).</li>
+        <li>Almayız: iç modül kütüphanesi, insansız gönderim, yerel port.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag bad">Yüksek risk</span>
+      <h3>Pratik Modül</h3>
+      <p class="who">Müşavir aracı · #942</p>
+      <p>10 portala hızlı giriş (kodu kullanıcı yazar), WhatsApp'tan toplu metin, Luca'dan bütün mükellefleri şifreleriyle buluta aktarma.</p>
+      <ul>
+        <li>Alırız: şifresiz mükellef kartı aktarımı (#952), ek SGK portalları.</li>
+        <li>Almayız: buluttaki şifre, Luca şifre ekranları, uzantının formu kendisi göndermesi.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag bad">Yüksek risk</span>
+      <h3>E-Mükellef Toolbar</h3>
+      <p class="who">Mükellef aracı · #941</p>
+      <p>Mükellefi kendi GİB hesabına tek tıkla sokuyor; müşavirin panelini, e-Tebligat ve ücret ödeme sayfasını açıyor.</p>
+      <ul>
+        <li>Alırız: e-Tebligat (#955), portal kısayolu (#957), ücret araştırması (#956).</li>
+        <li>Almayız: adreste şifre ve belirteç, iç servis ucuna giriş.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag warn">Orta risk</span>
+      <h3>Deftral</h3>
+      <p class="who">Müşavir aracı · #943</p>
+      <p>PDF ve XML faturayı okuyor, Luca'nın kendi QR Fatura ekranına satır besliyor; "Faturaları Gönder"e kullanıcı basıyor.</p>
+      <ul>
+        <li>Alırız: QR Fatura aktarımı (#958), ETTN ile "aktarıldı" kaydı.</li>
+        <li>Almayız: fatura içeriğini yurt dışı yapay zekâya gönderme.</li>
+      </ul>
+    </div>
+    <div class="card pick">
+      <span class="tag good">Seçilen yol</span>
+      <h3>HAKAN</h3>
+      <p class="who">Masaüstü + Ofis Yardımcısı + WhatsApp uzantısı</p>
+      <p>Uzantı "önümdeki ekran", masaüstü "arkada ve uzaktan". Şifre tek yerde, son düğme insanda. Önce şifresiz işler, sonra portal girişi.</p>
+    </div>
+  </div>
+
+  <h2>Özellik matrisi</h2>
+  <div class="table-wrap">
+    <table class="wide">
+      <thead>
+        <tr><th>Özellik</th><th>Rahat Aktarım</th><th>OfisTakip</th><th>Pratik Modül</th><th>E-Mükellef</th><th>Deftral</th><th>HAKAN bugün</th><th>HAKAN planlanan</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Luca kısayolu</td><td>Var</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Yok</td><td class="b">Yok</td><td class="g">#938</td></tr>
+        <tr><td>Luca'ya fatura aktarımı</td><td>Sunucudan, Luca şifresi bulutta</td><td>Yok</td><td>Yok</td><td>Yok</td><td>QR Fatura ekranı, kullanıcı gönderir</td><td class="w">Excel + Fiş Kes (masaüstü)</td><td class="g">#958 QR Fatura</td></tr>
+        <tr><td>Luca'dan mükellef bilgisi</td><td>Şirket ve dönem</td><td>VKN eşleme</td><td>Hepsi, şifrelerle</td><td>—</td><td>Cari listesi</td><td class="b">Yok</td><td class="g">#938, #952 (şifresiz)</td></tr>
+        <tr><td>Luca'dan şifre okuma</td><td class="b">Var</td><td>Yok</td><td class="b">Var, buluta</td><td>—</td><td>Yok</td><td class="g">Yok</td><td class="g">Yapılmaz</td></tr>
+        <tr><td>Portal girişi</td><td>11 hedef</td><td>Yok</td><td>10 hedef</td><td>DVD, e-Arşiv</td><td>Yok</td><td class="w">Yalnız SGK e-Borcu Yoktur</td><td class="g">#936, #937, #939</td></tr>
+        <tr><td>Captcha</td><td class="b">Otomatik (sunucuda OCR)</td><td>Yok</td><td class="g">Kullanıcı</td><td class="w">Kullanıcı; e-Arşiv'de atlanıyor</td><td>Yok</td><td class="g">Kullanıcı</td><td class="g">Kullanıcı</td></tr>
+        <tr><td>Şifre kaynağı</td><td class="b">Luca uçları + sunucu</td><td>—</td><td class="b">e-Mükellef bulutu</td><td class="b">Ofis sunucusu</td><td>—</td><td class="g">İşletim sistemi kasası</td><td class="g">Kasa, tek seferlik</td></tr>
+        <tr><td>Şifre saklama</td><td class="b">Tarayıcıda düz metin, SGK süresiz</td><td>—</td><td class="b">Geri çözülebilir, toplu iner</td><td class="b">Geri çözülebilir; adreste base64</td><td>—</td><td class="g">Yalnız bellek</td><td class="g">Yalnız bellek</td></tr>
+        <tr><td>İzin genişliği</td><td class="b">Bütün siteler</td><td class="w">Yerel adresler; Luca isteğe bağlı</td><td class="b">Joker alanlar, geniş sekme</td><td class="w">Joker alanlar, kaynaklar açık</td><td class="g">Siteler çalışırken tek tek</td><td class="g">Tek site</td><td class="g">İsteğe bağlı, alan alan</td></tr>
+        <tr><td>Yerel köprü</td><td>Yok</td><td class="b">Sabit portlu HTTP ajanı</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Yok</td><td class="g">Native messaging</td></tr>
+        <tr><td>WhatsApp gelen belge</td><td>Ayrı ürün</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Yok</td><td class="g">Var</td><td class="g">Var</td></tr>
+        <tr><td>WhatsApp giden mesaj</td><td>Yok</td><td class="b">İnsansız, belge dahil</td><td class="b">İnsansız, yalnız metin</td><td>Yok</td><td>Yok</td><td class="b">Yok</td><td class="g">#948, kullanıcı basar</td></tr>
+        <tr><td>e-Fatura / QR okuma</td><td>Rakip sunucusu verir</td><td>Yok</td><td>Yok</td><td>Yok</td><td class="w">Var, yurt dışı yapay zekâ</td><td class="g">Entegratör, UBL, OCR, QR</td><td class="g">PDF içi UBL (taslak B)</td></tr>
+        <tr><td>e-Tebligat</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Panele bağlantı</td><td>Yok</td><td class="b">Yok</td><td class="g">#955</td></tr>
+        <tr><td>Mükellef paneli</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Var</td><td>Yok</td><td class="g">Var</td><td class="g">#957 kısayollar</td></tr>
+        <tr><td>Ücret ödeme</td><td>Yok</td><td>Yok</td><td>Yok</td><td>Ödeme sayfasına bağlantı</td><td>Yok</td><td class="b">Yok</td><td class="w">#956 araştırma</td></tr>
+        <tr><td>Mobilden görev</td><td>Yok</td><td>Yalnız WhatsApp kuyruğu</td><td>Yok</td><td>Yok</td><td>Yok</td><td class="g">Var</td><td class="g">Var</td></tr>
+        <tr><td>Sunucu bağımlılığı</td><td>Rakip API'si</td><td>Yerel ajan + panel</td><td>Pratik API + ofis sitesi</td><td>Pratik API + ofis sitesi</td><td>Kendi sunucusu + yapay zekâ</td><td>HAKAN</td><td>HAKAN</td></tr>
+        <tr><td>İş modeli</td><td>API anahtarlı servis</td><td>Panelin parçası</td><td>Lisans modülü, SMS kredisi</td><td>Ofisin mükelleflerine</td><td>Aylık fatura kotası</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Dar ekranda tabloyu yana kaydırın. İlk sütun sabit kalır. Fiyatlar raporlarda yok.</p>
+
+  <h2>Riskler</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Uzantı</th><th>Başlıca riskler</th><th>KVKK</th><th>Düzey</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Rahat Aktarım</td><td>Bütün siteler izni; Luca'dan şifre; şifre hedefsiz sayfa içi mesajda ve konsolda; SGK şifresi süresiz; kod resmi rakip sunucusuna.</td><td>Amaçla sınırlılık, veri güvenliği</td><td class="b">Yüksek</td></tr>
+        <tr><td>OfisTakip</td><td>Kütüphane bütün sohbetlere erişebilir; insansız gönderim numarayı kapattırabilir; yerel ajana başka program bağlanabilir.</td><td>Mali belge Meta altyapısından geçer</td><td class="w">Orta–yüksek</td></tr>
+        <tr><td>Pratik Modül</td><td>Şifreleme anahtarı belirteçten; Luca'daki bütün şifreler buluta; e-Arşiv şifresi adreste; kaynaklar her siteye açık.</td><td>Bütün mükellef verisi üçüncü firmaya</td><td class="b">Yüksek</td></tr>
+        <tr><td>E-Mükellef</td><td>Şifre adreste base64; belirteç adres sorgusunda; iç servis ucuna insansız giriş; kaynak haritası pakette.</td><td>Şifrenin kimde olduğu mükellefe söylenmiyor</td><td class="b">Yüksek</td></tr>
+        <tr><td>Deftral</td><td>Fatura içeriği yurt dışı yapay zekâya; tıklamalar hesaba bağlı kaydediliyor; VKN ve tutar maskesiz; QR ekranını beslemenin sözleşmeye uygunluğu belirsiz.</td><td>Mükellef adına rızanın kapsamı tartışmalı</td><td class="w">Orta</td></tr>
+        <tr><td>HAKAN (planlanan)</td><td>Ekran değişince seçici kırılır; native messaging kurulum sorunları.</td><td>Şifre sunucuya gitmez; kod resmi 5 dk</td><td class="g">Düşük–orta</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Dar ekranda tabloyu yana kaydırın.</p>
+
+  <h2>Rakiplerde gördüğümüz ve yapmayacağımız şeyler</h2>
+  <ul class="risks">
+    <li>Bütün siteler izni, joker devlet alanları, her siteye açık uzantı dosyaları.</li>
+    <li>Luca'dan şifre okumak; şifreleri buluta toplu taşımak.</li>
+    <li>Portal şifresini sunucuda tutup tarayıcıya dağıtmak; mükellefe sunucudaki şifreyle giriş.</li>
+    <li>Şifreyi ya da oturum belirtecini adrese, konsola, sayfa içi mesaja yazmak.</li>
+    <li>Güvenlik kodunu otomatik çözmek ya da resmi başka bir sunucuya göndermek.</li>
+    <li>Portal iç servis uçlarına doğrudan şifre göndermek; giriş formunu yazılımın göndermesi.</li>
+    <li>WhatsApp'ta insansız, arka planda ya da zamanlanmış gönderim; iç modül kütüphanesi.</li>
+    <li>Sabit portlarda dinleyen yerel HTTP ajanı.</li>
+    <li>Fatura içeriğini yurt dışı yapay zekâya göndermek.</li>
+  </ul>
+
+  <h2>Tek yol haritası</h2>
+  <ol class="road">
+    <li><span class="when">0. Hemen · 2–3 gün</span><h3>#935 Karar kaydı ve hukuk soruları</h3><p>Beş raporun ek maddeleri: iç servis ucu, mükellef şifresi, WhatsApp şartları, Luca QR ekranı, yurt dışına aktarım.</p></li>
+    <li><span class="when">1. Şifresiz temel · ~2,5 hafta</span><h3>#938 Ofis Yardımcısı iskeleti</h3><p>Eşleştirme, isteğe bağlı Luca izni, sunucudan harita, "HAKAN'da aç", VKN eşleme.</p></li>
+    <li><span class="when">1. Şifresiz temel · ~2–2,5 hafta · paralel</span><h3>#948 WhatsApp yardımlı gönderim</h3><p>Panelden liste, uzantı sohbeti hazırlar, Gönder'e kullanıcı basar.</p></li>
+    <li><span class="when">1. Şifresiz temel · ~1–1,5 hafta · paralel</span><h3>#955 e-Tebligat Faz 0</h3><p>Elle kayıt, süre hesabı, hatırlatma; GİB'e istek yok.</p></li>
+    <li><span class="when">2. Luca değeri · ~2 hafta</span><h3>#958 Luca QR Fatura aktarımı</h3><p>Excel ve kod yok; Luca'nın sonucu ETTN ile kaydedilir. Masaüstü ikinci yol ayrı PR.</p></li>
+    <li><span class="when">2. Portal altyapısı · ~1 hafta · paralel</span><h3>#936 Masaüstü harita ve keşif</h3><p>DVD, SGK ve e-Arşiv Portal; yalnız okuyan keşif.</p></li>
+    <li><span class="when">2. Portal altyapısı · ~1–1,5 hafta</span><h3>#937 Masaüstü "Portala gir"</h3><p>Kasadan doldurma, kodu ve düğmeyi kullanıcı halleder. Hukuk yanıtı gelmeden yayına açılmaz.</p></li>
+    <li><span class="when">3. Luca tamamlayıcıları · 3–5 gün</span><h3>#952 Luca'dan şifresiz mükellef kartı</h3><p>Önizleme, VKN ile eşleme; şifre ekranları okunmaz.</p></li>
+    <li><span class="when">3. Luca tamamlayıcıları · 3–4 gün</span><h3>#949 TÜRMOB kontör bakiyesi</h3><p>Luca ekranından salt okuma, panelde "az kaldı" uyarısı.</p></li>
+    <li><span class="when">3. Mükellef tarafı · 3–4 gün · paralel</span><h3>#957 Resmi portal kısayolları</h3><p>Mükellef panelinde ve mobilde, şifresiz.</p></li>
+    <li><span class="when">4. Uzantıda portal · ~1–1,5 hafta</span><h3>#939 Uzantı ↔ masaüstü köprüsü</h3><p>Native messaging, tek seferlik şifre, portal formu.</p></li>
+    <li><span class="when">4. Yayın · ~1 hafta</span><h3>#940 Mağaza yayını ve izleme</h3><p>Dar kaynaklar, kaynak haritası yok, sonradan sabit izin yok, kırılma sayacı.</p></li>
+    <li><span class="when">5. Sonra · 2–3 gün</span><h3>#956 Müşavirlik ücreti araştırması</h3><p>Bakiye kartı ve ödeme seçenekleri; kod yok.</p></li>
+  </ol>
+  <p class="hint">Önerilen yeni issue taslakları (açılmadı): WhatsApp resmî kanal araştırması, PDF içindeki UBL ve karekodu sunucuda okuma, ek SGK portal haritaları.</p>
+
+  <footer>
+    Ayrıntılı rapor: <code>docs/arastirma/rakip-uzantilar.md</code>. Kaynak raporlar: <code>rahat-aktarim-analizi.md</code>, <code>uzanti-ofistakip-whatsapp-analizi.md</code>, <code>uzanti-pratik-modul-analizi.md</code>, <code>uzanti-emukellef-analizi.md</code>, <code>uzanti-deftral-analizi.md</code>. Analizler statiktir: rakip uzantılar çalıştırılmadı, rakip sunucularına ve portallara istek gönderilmedi, kod kopyalanmadı. Hukuki değerlendirmeler görüş değildir.
+  </footer>
+</main>
+</body>
+</html>

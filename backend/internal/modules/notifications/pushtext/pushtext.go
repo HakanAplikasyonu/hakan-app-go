@@ -12,7 +12,9 @@ import (
 
 // SafeVars are the only template variables a push text may contain. They are
 // copied into the in-app notification payload under "push_vars".
-var SafeVars = []string{"resource", "succeeded"}
+// "reason" is only ever the label of a fixed reject reason (#780), never the
+// office's own words.
+var SafeVars = []string{"resource", "succeeded", "reason"}
 
 // Text is one localized push.
 type Text struct {
@@ -30,6 +32,24 @@ var catalog = map[string]pair{
 	"imports.applied": {
 		tr: Text{"İçe aktarım tamamlandı", "{{resource}} içe aktarımı tamamlandı."},
 		en: Text{"Import finished", "The {{resource}} import has finished."},
+	},
+	// SGK e-Borcu Yoktur (luca-ajan-sozlesme 1.7): kilit ekranında mükellef
+	// adı ve kod görünmez; kod resmi uygulamada açılır.
+	"sgk_captcha": {
+		tr: Text{"SGK güvenlik kodu", "SGK borcu yoktur yazısı için güvenlik kodunu yazın."},
+		en: Text{"SGK security code", "Type the security code for the SGK no-debt letter."},
+	},
+	"sgk_done": {
+		tr: Text{"SGK yazısı hazır", "SGK borcu yoktur yazısı mükellef arşivine kaydedildi."},
+		en: Text{"SGK letter ready", "The SGK no-debt letter was saved to the client archive."},
+	},
+	"sgk_failed": {
+		tr: Text{"SGK yazısı alınamadı", "SGK borcu yoktur yazısı alınamadı; ayrıntı uygulamada."},
+		en: Text{"SGK letter not taken", "The SGK no-debt letter could not be taken; see the app."},
+	},
+	"sgk_offline": {
+		tr: Text{"Ofis bilgisayarı kapalı", "SGK isteği sırada; ofis bilgisayarı açılınca alınacak."},
+		en: Text{"Office computer offline", "The SGK request is queued until the office computer is back."},
 	},
 	"bulk.completed": {
 		tr: Text{"Toplu işlem tamamlandı", "{{succeeded}} kayıt üzerinde toplu işlem tamamlandı."},
@@ -63,15 +83,34 @@ var catalog = map[string]pair{
 		tr: Text{"Fişiniz kabul edilmedi", "Müşaviriniz gönderdiğiniz fişi kabul etmedi; ayrıntı uygulamada."},
 		en: Text{"Receipt not accepted", "Your accountant did not accept the receipt you sent; see the app."},
 	},
+	// With a fixed reason (#780): the reason's label only, no name or amount.
+	"receipt_rejected" + withReason: {
+		tr: Text{"Fişiniz kabul edilmedi", "Müşaviriniz gönderdiğiniz fişi kabul etmedi: {{reason}}."},
+		en: Text{"Receipt not accepted", "Your accountant did not accept the receipt you sent: {{reason}}."},
+	},
 	"warnings_blocker": {
 		tr: Text{"Kritik uyarı", "Bir mükellefinizde engelleyici uyarı açıldı."},
 		en: Text{"Critical warning", "A blocking warning was raised for one of your clients."},
+	},
+	// Luca'dan mizan / bordro çekme (luca-ajan-sozlesme 1.6): isteyen
+	// müşavire. Kilit ekranında mükellef adı ya da dönem görünmez.
+	"luca_report_ready": {
+		tr: Text{"Luca'dan rapor geldi", "İstediğiniz rapor Luca'dan alındı ve HAKAN'a aktarıldı."},
+		en: Text{"Report from Luca", "The report you asked for was pulled from Luca and imported."},
+	},
+	"luca_report_failed": {
+		tr: Text{"Luca'dan rapor alınamadı", "İstediğiniz rapor Luca'dan alınamadı; ayrıntı uygulamada."},
+		en: Text{"Report from Luca failed", "The report you asked for could not be pulled from Luca; see the app."},
 	},
 	"bulk.failed": {
 		tr: Text{"Toplu işlem başarısız", "Bir toplu işlem tamamlanamadı."},
 		en: Text{"Bulk action failed", "A bulk action could not be completed."},
 	},
 }
+
+// withReason suffixes the catalog entry of a kind used when the "reason"
+// variable is set.
+const withReason = "+reason"
 
 var fallback = pair{
 	tr: Text{"Bildirim", "Yeni bir bildiriminiz var."},
@@ -85,6 +124,12 @@ var placeholderRE = regexp.MustCompile(`\{\{\s*\.?([a-zA-Z0-9_]+)\s*\}\}`)
 // text. Only SafeVars are substituted; a text whose variables are missing
 // falls back to the kind-less generic body so no "{{…}}" or empty gap leaks.
 func For(kind, locale string, vars map[string]string) Text {
+	// A kind with a reason variant uses it when a reason is given (#780).
+	if strings.TrimSpace(vars["reason"]) != "" {
+		if _, ok := catalog[kind+withReason]; ok {
+			kind += withReason
+		}
+	}
 	p, ok := catalog[kind]
 	if !ok {
 		p = fallback

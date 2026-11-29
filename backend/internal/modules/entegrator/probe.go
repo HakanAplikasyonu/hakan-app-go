@@ -12,6 +12,8 @@ import (
 
 	"github.com/furkanmeclis/go-ubltr/provider"
 	"github.com/google/uuid"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/entegrator/qnb"
 )
 
 // "Bağlantıyı test et" (#780): one read call to the integrator with the
@@ -30,6 +32,19 @@ const (
 	TestUnavailable = "unavailable" // service down / not reachable
 	TestRateLimit   = "rate_limit"  // too many calls
 	TestUnknown     = "unknown"
+	// TestUnexpected: the integrator answered in a shape an unverified
+	// adapter cannot read (QNB eFinans); never shown as an empty listing.
+	TestUnexpected = "unexpected_response"
+	// TestEndpointMissing: a live connection without the service address
+	// the integrator gives per contract (QNB eFinans).
+	TestEndpointMissing = "endpoint_missing"
+)
+
+// Error codes (provider.Error.Code) that pick a test failure kind of their
+// own, whatever the error kind.
+const (
+	CodeUnexpectedResponse = qnb.CodeUnexpectedResponse
+	CodeEndpointMissing    = qnb.CodeEndpointMissing
 )
 
 // TestResult is the answer of a connection test.
@@ -157,6 +172,12 @@ func ExplainError(err error) (kind, code string) {
 			parts = append(parts, "HTTP "+strconv.Itoa(pe.HTTPStatus))
 		}
 		code = strings.Join(parts, ":")
+		switch pe.Code {
+		case CodeUnexpectedResponse:
+			return TestUnexpected, code
+		case CodeEndpointMissing:
+			return TestEndpointMissing, code
+		}
 		switch pe.Kind {
 		case provider.KindAuth:
 			return TestAuth, code

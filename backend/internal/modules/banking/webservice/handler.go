@@ -56,7 +56,7 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 }
 
 func (h *Handler) banks(w http.ResponseWriter, r *http.Request) {
-	response.JSON(w, r, http.StatusOK, map[string]any{"items": h.svc.Banks()})
+	response.JSON(w, r, http.StatusOK, map[string]any{"items": h.svc.Banks(), "catalog": h.svc.Catalog()})
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

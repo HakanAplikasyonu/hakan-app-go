@@ -25,7 +25,19 @@ export type VatRow = {
   estimated?: boolean;
 };
 
-export type Preview = { vendor: string; date: string; total: string; rows: VatRow[] };
+/** Payment as the server stores it ('' = not read). */
+export type Payment = '' | 'cash' | 'credit_card';
+
+export type Preview = {
+  vendor: string;
+  date: string;
+  total: string;
+  rows: VatRow[];
+  /** Satıcı VKN/TCKN, fiş no, ödeme şekli (masraf fişinde gösterilir). */
+  vkn?: string;
+  receiptNo?: string;
+  payment?: Payment;
+};
 
 /** Amounts closer than this (TL) are equal: rounding on the receipt. */
 export const TOLERANCE = 0.05;
@@ -112,6 +124,11 @@ export function vatRowsFrom(fields: Fields): VatRow[] {
   return rows;
 }
 
+function payment(f: ReceiptField | undefined): Payment {
+  const v = f?.valid ? f.value : '';
+  return v === 'cash' || v === 'credit_card' ? v : '';
+}
+
 /** What the preview shows first: the server's read. */
 export function previewFrom(fields: Fields): Preview {
   const total = amount(fields.total_amount);
@@ -121,6 +138,9 @@ export function previewFrom(fields: Fields): Preview {
     date: date?.valid ? isoToTr(date.value) : (date?.raw ?? ''),
     total: total == null ? text(fields.total_amount) : formatAmount(total),
     rows: vatRowsFrom(fields),
+    vkn: text(fields.vendor_tax_number),
+    receiptNo: text(fields.receipt_number),
+    payment: payment(fields.payment_method),
   };
 }
 
@@ -179,6 +199,8 @@ export function checkPreview(p: Preview): PreviewCheck {
   const errors: Record<string, string> = {};
   const notes: Record<string, string> = {};
   if (!p.vendor.trim()) errors.vendor = 'Satıcının adını yazın.';
+  const vkn = (p.vkn ?? '').replace(/\s/g, '');
+  if (vkn && !/^\d{10,11}$/.test(vkn)) errors.vkn = 'VKN 10, TCKN 11 haneli olmalı.';
   if (!trToIso(p.date)) errors.date = 'Tarihi GG.AA.YYYY biçiminde yazın (ör. 14.10.2026).';
   const total = parseAmount(p.total);
   if (total == null || total <= 0) errors.total = 'Fişin toplam tutarını yazın.';
@@ -223,6 +245,11 @@ export function previewCorrections(fields: Fields, original: Preview, edited: Pr
     const iso = trToIso(edited.date);
     if (iso) out.push({ field: 'date', value: iso });
   }
+  const vkn = (edited.vkn ?? '').replace(/\s/g, '');
+  if (vkn && vkn !== (original.vkn ?? '').replace(/\s/g, '')) out.push({ field: 'vendor_tax_number', value: vkn });
+  const no = (edited.receiptNo ?? '').trim();
+  if (no && no !== (original.receiptNo ?? '').trim()) out.push({ field: 'receipt_number', value: no });
+  if (edited.payment && edited.payment !== (original.payment ?? '')) out.push({ field: 'payment_method', value: edited.payment });
   const total = parseAmount(edited.total);
   if (total != null && !sameAmount(edited.total, original.total)) out.push({ field: 'total_amount', value: apiAmount(total) });
 
@@ -248,4 +275,70 @@ export function previewCorrections(fields: Fields, original: Preview, edited: Pr
     if (read == null || Math.abs(read - sum.tax) >= 0.005) out.push({ field: 'tax_amount', value: apiAmount(sum.tax) });
   }
   return out;
+}
+
+/**
+ * Z raporu önizlemesi (salt okunur; kırılım ofisin Z raporu ekranında
+ * düzeltilir): okunan Z no, tarih, ÖKC sicil no, KDV oranı satırları, toplam
+ * KDV, genel toplam, nakit / kart, iptal ve iade. `checks` okunanlar
+ * birbirini tutmuyorsa "okuma kontrol edilmeli" uyarılarıdır.
+ */
+export type ZPreview = {
+  zNo: string;
+  date: string;
+  okc: string;
+  total: string;
+  tax: string;
+  cash: string;
+  card: string;
+  cancel: string;
+  refund: string;
+  rows: VatRow[];
+  checks: string[];
+};
+
+function money(f: ReceiptField | undefined): string {
+  const n = amount(f);
+  return n == null ? text(f) : formatAmount(n);
+}
+
+/** The Z report as read, with the consistency checks of the server's Validate. */
+export function zPreviewFrom(fields: Fields): ZPreview {
+  const date = fields.date;
+  const rows = vatRowsFrom(fields);
+  const total = amount(fields.total_amount);
+  const tax = amount(fields.tax_amount);
+  const cash = amount(fields.cash_amount);
+  const card = amount(fields.card_amount);
+  const checks: string[] = [];
+  const sum = rowsSum(rows);
+  if (rows.length && sum && total != null && Math.abs(sum.total - total) > TOLERANCE) {
+    checks.push(`KDV oranlarının toplamı ${formatAmount(sum.total)} TL, genel toplam ${formatAmount(total)} TL.`);
+  }
+  if (rows.length && sum && tax != null && Math.abs(sum.tax - tax) > TOLERANCE) {
+    checks.push(`Oranların KDV'si ${formatAmount(sum.tax)} TL, toplam KDV ${formatAmount(tax)} TL.`);
+  }
+  for (const r of rows) {
+    const b = parseAmount(r.base);
+    const t = parseAmount(r.tax);
+    if (b == null || t == null || r.estimated) continue;
+    const expected = round2((b * Number(r.rate)) / 100);
+    if (Math.abs(expected - t) > TOLERANCE) checks.push(`%${r.rate} KDV ${formatAmount(t)} TL; matrahın %${r.rate}'i ${formatAmount(expected)} TL olmalı.`);
+  }
+  if (cash != null && card != null && total != null && Math.abs(cash + card - total) > TOLERANCE) {
+    checks.push(`Nakit ve kart toplamı ${formatAmount(cash + card)} TL, genel toplam ${formatAmount(total)} TL.`);
+  }
+  return {
+    zNo: text(fields.z_report_number),
+    date: date?.valid ? isoToTr(date.value) : (date?.raw ?? ''),
+    okc: text(fields.okc_serial_number),
+    total: money(fields.total_amount),
+    tax: money(fields.tax_amount),
+    cash: money(fields.cash_amount),
+    card: money(fields.card_amount),
+    cancel: money(fields.cancel_amount),
+    refund: money(fields.refund_amount),
+    rows,
+    checks,
+  };
 }

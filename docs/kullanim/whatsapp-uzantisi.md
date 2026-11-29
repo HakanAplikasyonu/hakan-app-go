@@ -4,18 +4,19 @@ roles: [owner, admin, accountant, intern, member]
 
 # WhatsApp Web uzantısı kılavuzu
 
-> Mükelleften WhatsApp'la gelen fiş, fatura ve belgeleri tek tıkla gider, gelir ya da belge olarak kaydedin: kurulum, eşleştirme, kullanım ve gizlilik.
+> Mükelleften WhatsApp'la gelen fiş, fatura ve belgeleri tek tıkla gider, Z raporu ya da belge olarak kaydedin: kurulum, eşleştirme, kullanım ve gizlilik.
 
 Uzantı Chrome ve Edge'de çalışır. WhatsApp Web'de gelen her görselin ve
 PDF'in altına dört düğme ekler:
 
 - **Gider olarak kaydet**: Fiş okunur ve onay bekleyen bir gider taslağı oluşur.
-- **Gelir olarak kaydet**: Görsel Z raporu olarak okunur ve bir satış taslağı oluşur.
+- **Z raporu olarak kaydet**: Görsel Z raporu olarak okunur ve bir satış (Z raporu)
+  taslağı oluşur. Panelde türü **Z raporu** olarak görünür.
 - **Belge olarak kaydet**: Dosya mükellefin açık belge talebine eklenir. Talep yoksa mükellefin belgesi olarak saklanır.
 - **Yabancı fatura olarak kaydet**: Google Ads, AWS, yurt dışı yazılım lisansı gibi bir yurt dışı hizmet faturası, mükellefin **Yabancı faturalar / KDV2** sekmesine taslak olarak düşer. Fotoğrafsa satıcı, ülke, tutar ve döviz önerilir; ofis kontrol edip onaylar. Ofis yabancı faturaları ayarlardan kapattıysa kaydedilmez.
 - **Banka ekstresi olarak kaydet**: PDF, Excel (.xlsx, .xls) ya da CSV banka ekstresi, paneldeki ekstre yüklemesiyle aynı şekilde mükellefin banka hareketlerine aktarılır. Önce hangi banka hesabının ekstresi olduğu sorulur; mükellefin tek hesabı varsa o seçili gelir. Dosyada IBAN varsa hesap dosyadan bulunur. Sonuç bildirimde ve düğmelerin yanında görünür: "12 satır içe aktarıldı". Aynı ekstre ikinci kez gönderilirse yeni satır eklenmez.
 
-Gider ve gelir fotoğraftan okunur. PDF dosyalarda **Belge olarak kaydet**,
+Gider ve Z raporu fotoğraftan okunur. PDF dosyalarda **Belge olarak kaydet**,
 **Yabancı fatura olarak kaydet** ve **Banka ekstresi olarak kaydet**
 düğmeleri görünür. Excel ve CSV dosyalarda yalnızca **Banka ekstresi olarak
 kaydet** vardır.
@@ -141,7 +142,7 @@ düğmeler üst çubukta görünür.
   **Eşlemeyi kaldır** ile silin; o sohbetten sonraki kayıtta mükellef
   yeniden sorulur.
 
-Gider ve gelir taslakları her zamanki gibi inceleme kuyruğunda onaylanır.
+Gider ve Z raporu taslakları her zamanki gibi inceleme kuyruğunda onaylanır.
 
 Gereken yetki: kayıt için **fiş yükleme** (`tenant.receipts.write`). Belgeyi
 bir belge talebine eklemek için **belge görevi yazma** yetkisi de gerekir.
@@ -163,7 +164,7 @@ bir belge talebine eklemek için **belge görevi yazma** yetkisi de gerekir.
 | Panelde durum "Bekleniyor" kalıyor | Eşleştirmeyi aynı hesapla yaptığınızdan emin olun. Durum birkaç saniyede bir yenilenir. |
 | "Uzantının oturumu kapandı" | Oturum panelden kapatılmış ya da süresi dolmuş. Yeniden eşleştirin. |
 | "Eşleştirme kodunun süresi dolmuş" | Kod 10 dakika geçerlidir ve bir kez kullanılır. Yeni kod alın. |
-| "Gider ve gelir fotoğraftan okunur" | PDF'i **Belge olarak kaydet** ile kaydedin. |
+| "Gider ve Z raporu fotoğraftan okunur" | PDF'i **Belge olarak kaydet** ile kaydedin. |
 | "Bu ekstrenin biçimi tanınmadı" | Ekstreyi bir kez panelden (**Banka → Ekstre yükle**) yükleyip sütunları eşleyin; sonraki ekstreler uzantıdan da okunur. |
 | "Dosyada hesap bilgisi yok" | Seçicide mükellefin banka hesabını seçip yeniden deneyin. |
 | "Dosyadaki hesap bu mükellefin banka hesaplarında yok" | Hesabı panelde mükellefin banka hesaplarına ekleyip yeniden deneyin. |

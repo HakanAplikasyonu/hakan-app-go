@@ -117,3 +117,11 @@ document_upload_settings
 ledger_files engagement
 ledger_settings engagement
 bank_statement_marks engagement
+desktop_helper_settings
+agent_tasks engagement
+agent_task_counterparties engagement
+agent_task_files engagement
+luca_screen_reports
+sgk_workplaces engagement
+sgk_debt_tasks engagement
+sgk_captcha_challenges engagement

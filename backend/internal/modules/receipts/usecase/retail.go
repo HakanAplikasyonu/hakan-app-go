@@ -61,6 +61,11 @@ type RetailSaleView struct {
 	BreakdownMismatch bool             `json:"breakdown_mismatch"`
 	// ReviewFields are the fields to check ("kontrol et", #780).
 	ReviewFields []string `json:"review_fields"`
+	// ReadChecks: the photo Z report's amounts do not agree (KDV = matrah ×
+	// oran, oranlar toplamı = genel toplam, nakit + kart = genel toplam):
+	// "okuma kontrol edilmeli". Computed from the current values, so a
+	// correction clears it.
+	ReadChecks []string `json:"read_checks"`
 	// ReceiptUUID is the photo capture the Z report was read from; its
 	// photos load from .../receipts/{receiptUuid}/image?part=N.
 	ReceiptUUID *uuid.UUID `json:"receipt_uuid"`
@@ -236,7 +241,25 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 		v.BreakdownMismatch = sum.Sub(*v.Total).Abs().GreaterThan(decimal.RequireFromString("0.10"))
 	}
 	v.ReviewFields = retailReviewFields(r, lines)
+	v.ReadChecks = retailReadChecks(v, r)
 	return v
+}
+
+// retailReadChecks runs the read checks on a pending photo Z report's
+// current amounts.
+func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []string {
+	out := []string{}
+	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
+		return out
+	}
+	a := extract.Amounts{Total: v.Total, Tax: v.TaxAmount, Cash: v.Cash, Card: v.Card}
+	if v.ReceiptCount != nil {
+		a.ReceiptCount = int64(*v.ReceiptCount)
+	}
+	for _, l := range v.VatLines {
+		a.Lines = append(a.Lines, extract.ZVat{Rate: l.Rate, Total: l.Base.Add(l.Tax), Tax: l.Tax, TaxRead: true})
+	}
+	return append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
 }
 
 // retailReviewFields flags what the office should check on a pending photo
@@ -521,6 +544,16 @@ var ErrNoWarnings = errors.New("receipts: warnings are not available")
 // DecideRetailSale approves or rejects a pending Z report. Approval creates
 // the sales journal draft (100 / 108 – 600 – 391 by VAT rate).
 func (s *Service) DecideRetailSale(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, approve bool) (RetailSaleView, error) {
+	return s.DecideRetailSaleWithReason(ctx, sc, id, userID, approve, Rejection{})
+}
+
+// DecideRetailSaleWithReason is DecideRetailSale with the office's reason for
+// a rejection (#780); it reaches the report's capture when the mükellef sent one.
+func (s *Service) DecideRetailSaleWithReason(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, approve bool, rej Rejection) (RetailSaleView, error) {
+	rej, err := decisionReason(approve, rej)
+	if err != nil {
+		return RetailSaleView{}, err
+	}
 	r, err := s.q.GetRetailSaleByUUID(ctx, db.GetRetailSaleByUUIDParams{TaxpayerID: sc.TaxpayerID, Uuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RetailSaleView{}, ErrNotFound
@@ -552,6 +585,7 @@ func (s *Service) DecideRetailSale(ctx context.Context, sc engagementctx.Scope, 
 	if err := q.SetCaptureStatusForRetailSale(tctx, db.SetCaptureStatusForRetailSaleParams{
 		Status: map[bool]string{true: StatusApproved, false: StatusRejected}[approve], OrganizationID: sc.OrganizationID,
 		EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID, RetailSaleID: pgtype.Int8{Int64: r.ID, Valid: true},
+		RejectReasonCode: rej.dbCode(), RejectReasonText: rej.dbText(),
 	}); err != nil {
 		return RetailSaleView{}, err
 	}
@@ -567,7 +601,7 @@ func (s *Service) DecideRetailSale(ctx context.Context, sc engagementctx.Scope, 
 		// A rejected report leaves the continuity sequence.
 		s.CheckZContinuity(ctx, sc, r.OkcSerialNumber.String)
 	}
-	s.notifyDecision(ctx, sc, byRetailSale(r.ID), approve)
+	s.notifyDecision(ctx, sc, byRetailSale(r.ID), approve, rej)
 	return s.retailByID(ctx, sc, row)
 }
 

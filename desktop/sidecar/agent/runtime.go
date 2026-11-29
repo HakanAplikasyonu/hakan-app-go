@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +17,8 @@ const (
 	DefaultHeartbeat = 5 * time.Minute
 	// ScanInterval klasör tarama sıklığı.
 	ScanInterval = 15 * time.Second
+	// beatRetry heartbeat hata verdiyse sonraki deneme (bağlantı sorunu).
+	beatRetry = 30 * time.Second
 )
 
 // Emitter kabuğa olay yollar (rpc.Server.Emit).
@@ -47,6 +50,28 @@ type Runtime struct {
 	// DefaultBaseURL derleme zamanında gömülen sunucu adresi. Kayıtlı adres
 	// yoksa Status'ta önerilir; kullanıcı değiştirebilir.
 	DefaultBaseURL string
+	// sgkMap heartbeat'e eklenen SGK ekran haritası sürümü (mu ile korunur).
+	sgkMap *MapStat
+}
+
+// MapStat yardımcının ekran haritası: sürüm ve yer tutucu mu. Web panel
+// "SGK ekranları henüz tanıtılmadı" uyarısını buradan gösterir.
+type MapStat struct {
+	Version     string `json:"version"`
+	Placeholder bool   `json:"placeholder"`
+}
+
+// beatStats heartbeat gövdesindeki `stats`: klasör sayaçları ve SGK haritası.
+type beatStats struct {
+	WatchStats
+	SGKMap *MapStat `json:"sgk_map,omitempty"`
+}
+
+// SetSGKMap SGK ekran haritasının sürümünü heartbeat'e ekler.
+func (r *Runtime) SetSGKMap(version string, placeholder bool) {
+	r.mu.Lock()
+	r.sgkMap = &MapStat{Version: version, Placeholder: placeholder}
+	r.mu.Unlock()
 }
 
 // NewRuntime durumu dataDir'den yükler.
@@ -204,12 +229,45 @@ func (r *Runtime) Resume(ctx context.Context, refreshToken string) error {
 	}
 	r.Client.SetRefreshToken(refreshToken)
 	if _, err := r.Client.Organizations(ctx); err != nil {
-		return err
+		if !offlineStartable(err) || !r.registered() {
+			return err
+		}
+		// Açılışta ağ yok ya da sunucu geçici hata veriyor (ör. bilgisayar
+		// açılırken Wi-Fi henüz bağlanmadı): kayıtlı ofis ve ajanla döngüler
+		// yine başlar. Heartbeat hatası "Bağlantı sorunu" olarak görünür, ağ
+		// gelince kendiliğinden toparlanır (denetim K2). Kesin oturum reddi
+		// (ErrSignedOut) ve diğer 4xx yanıtlar başlatmaz.
+		r.mu.Lock()
+		r.beatError = err.Error()
+		r.mu.Unlock()
+		if serr := r.Start(ctx); serr != nil {
+			return err
+		}
+		return nil
 	}
 	if r.State.Snapshot().Organization != nil {
 		return r.Start(ctx)
 	}
 	return nil
+}
+
+// registered bu bilgisayarın kayıtlı bir ofisi ve ajanı var mı.
+func (r *Runtime) registered() bool {
+	snap := r.State.Snapshot()
+	return snap.Organization != nil && snap.AgentUUID != ""
+}
+
+// offlineStartable hata ağ ya da sunucu kaynaklı geçici bir hata mı (ağa
+// ulaşılamadı, zaman aşımı, 5xx, 429).
+func offlineStartable(err error) bool {
+	if errors.Is(err, ErrSignedOut) {
+		return false
+	}
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return ae.Status >= 500 || ae.Status == http.StatusTooManyRequests
+	}
+	return true
 }
 
 // UseOrganization ofisi seçer, makineyi ajan olarak kaydeder ve başlatır.
@@ -313,6 +371,10 @@ func (r *Runtime) beatLoop(ctx context.Context) {
 		r.Beat(ctx)
 		r.mu.Lock()
 		d := r.interval
+		if r.beatError != "" && d > beatRetry {
+			// Bağlantı sorunu: ağ gelince "Bağlı"ya 5 dk beklemeden dönülsün.
+			d = beatRetry
+		}
 		r.mu.Unlock()
 		select {
 		case <-ctx.Done():
@@ -337,7 +399,11 @@ func (r *Runtime) Beat(ctx context.Context) {
 	if snap.AgentUUID == "" {
 		return
 	}
-	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, r.Watcher.Stats())
+	stats := beatStats{WatchStats: r.Watcher.Stats()}
+	r.mu.Lock()
+	stats.SGKMap = r.sgkMap
+	r.mu.Unlock()
+	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, stats)
 	var ae *APIError
 	if errors.As(err, &ae) && ae.Status == 404 {
 		// Ajan ofisten geri alındı: yeniden kayıt kullanıcı girişini bekler.

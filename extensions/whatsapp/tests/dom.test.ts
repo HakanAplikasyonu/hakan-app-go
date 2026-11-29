@@ -59,7 +59,7 @@ describe("chat fixture", () => {
     const bars = document.querySelectorAll(`.${BAR_CLASS}`);
     expect(bars).toHaveLength(4);
     const labels = (i: number) => Array.from(bars[i]!.shadowRoot!.querySelectorAll("button")).map((b) => b.textContent);
-    expect(labels(0)).toEqual(["Gider olarak kaydet", "Gelir olarak kaydet", "Belge olarak kaydet", "Yabancı fatura olarak kaydet"]);
+    expect(labels(0)).toEqual(["Gider olarak kaydet", "Z raporu olarak kaydet", "Belge olarak kaydet", "Yabancı fatura olarak kaydet"]);
     // PDF: belge, yabancı fatura ve banka ekstresi (#780).
     expect(labels(2)).toEqual(["Belge olarak kaydet", "Yabancı fatura olarak kaydet", "Banka ekstresi olarak kaydet"]);
     // Fotoğraf taraması (JPG belge): ekstre düğmesi yok.
