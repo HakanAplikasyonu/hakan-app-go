@@ -285,6 +285,9 @@ type fakeAPI struct {
 	// bu hatayla döner.
 	reports   []reportUpload
 	reportErr error
+	// progressErr doluysa ilerleme bildirimi bu hatayla döner (ör. ofis
+	// görevi iptal etti: 409 TASK_STATE).
+	progressErr error
 }
 
 // reportUpload yardımcının gönderdiği rapor dosyası.
@@ -358,7 +361,7 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 		var p ProgressReport
 		_ = roundTrip(in, &p)
 		f.progress = append(f.progress, p)
-		return nil
+		return f.progressErr
 	}
 	if f.failPost {
 		return errors.New("ağ yok")

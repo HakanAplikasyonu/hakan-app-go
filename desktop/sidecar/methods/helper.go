@@ -20,7 +20,9 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	// helper.start: yardımcı tarayıcıyı (Luca giriş penceresi) açar ve görev
 	// yoklamasını başlatır.
 	s.Handle("helper.start", func(context.Context, json.RawMessage) (any, error) {
-		r.Enable()
+		if err := r.Enable(); err != nil {
+			return nil, helperErr(err)
+		}
 		return r.Status(), nil
 	})
 	s.Handle("helper.stop", func(context.Context, json.RawMessage) (any, error) {

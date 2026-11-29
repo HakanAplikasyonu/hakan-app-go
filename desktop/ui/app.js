@@ -56,7 +56,7 @@ const ERROR_TEXT = {
   UNAVAILABLE: "Sunucuya ulaşılamadı. İnternet bağlantınızı ve sunucu adresini denetleyin.",
   TIMEOUT: "Sunucu zamanında yanıt vermedi. Yeniden deneyin.",
   NOT_FOUND: "Kayıt bulunamadı.",
-  NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Luca yardımcısı için birini kurun.",
+  NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın.",
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
   HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
   NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",

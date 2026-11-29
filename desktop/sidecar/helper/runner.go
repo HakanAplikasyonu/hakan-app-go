@@ -23,7 +23,28 @@ const (
 	DefaultPollInterval = 15 * time.Second
 	DefaultFileGap      = 5 * time.Second
 	maxRecentTasks      = 20
+	// DefaultHeartbeat çalışan görevin durumunu sunucuya bildirme aralığı;
+	// ofis görevi iptal ettiyse bu bildirime verilen yanıttan anlaşılır.
+	DefaultHeartbeat = 20 * time.Second
+	// maxTaskRetries indirme ya da gönderme sorunu sürerse görev bu kadar
+	// denemeden sonra kapatılır (bütün yardımcı kilitlenmesin).
+	maxTaskRetries = 3
 )
+
+// Kullanıcıya gösterilen yardımcı notları.
+const (
+	msgNoBrowser      = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
+	msgBrowserClosed  = "Yardımcı tarayıcı kapatıldı; görevler durdu. Görevlere devam etmek için Yardımcıyı aç'a basın."
+	msgTaskCancelled  = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
+	msgAgentBusy      = "Bu bilgisayarda başka bir görev sürüyor; o bitince sıradaki görev alınır."
+	msgConsentRevoked = "Ofis izni geri alınmış: yardımcı görev almaz. Bu bilgisayarda izin ekranını yeniden onaylayın."
+	msgAgentUnknown   = "Bu bilgisayar ofisten çıkarılmış; yardımcı görev alamıyor. HAKAN'dan çıkış yapıp yeniden oturum açın."
+	// OutcomeCancelled arayüz geçmişinde "Vazgeçildi" (sunucuya gönderilmez).
+	OutcomeCancelled = "cancelled"
+)
+
+// findBrowser tarayıcı arama (testte değiştirilir).
+var findBrowser = FindBrowser
 
 // CurrentTask şu an çalışan görev (arayüz).
 type CurrentTask struct {
@@ -94,6 +115,8 @@ type Runner struct {
 	WorkDir  string
 	Interval time.Duration
 	FileGap  time.Duration
+	// Heartbeat çalışan görevin durumunu sunucuya bildirme aralığı.
+	Heartbeat time.Duration
 
 	mu        sync.Mutex
 	enabled   bool
@@ -110,6 +133,16 @@ type Runner struct {
 	// sgk "SGK ekranlarını tanıt" için SGK yardımcısı (kendi profili ve
 	// sgk.json haritası); nil ise SGK keşfi açılmaz.
 	sgk *Helper
+	// browserErr tarayıcı açılamadı: yoklama notları bu uyarıyı silmez.
+	browserErr string
+	// browserClosed kullanıcı yardımcı tarayıcıyı kapattı; yoklama durdu.
+	browserClosed bool
+	// taskStop çalışan görevin bağlamını iptal eder; taskStopped ofis
+	// görevi iptal etti (sunucu ilerleme bildirimini reddetti).
+	taskStop    context.CancelFunc
+	taskStopped bool
+	// retries görev başına indirme / gönderme denemesi (bellekte).
+	retries map[string]int
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.
@@ -119,7 +152,8 @@ func NewRunner(h *Helper, api TaskClient, st *LocalState, agentUUID func() strin
 	}
 	r := &Runner{
 		Helper: h, API: api, State: st, AgentUUID: agentUUID, Emit: emit, WorkDir: workDir,
-		Interval: DefaultPollInterval, FileGap: DefaultFileGap, kick: make(chan struct{}, 1),
+		Interval: DefaultPollInterval, FileGap: DefaultFileGap, Heartbeat: DefaultHeartbeat, kick: make(chan struct{}, 1),
+		retries: map[string]int{},
 	}
 	h.Notify = r.onHelperEvent
 	return r
@@ -140,6 +174,12 @@ func (r *Runner) Status() RunnerStatus {
 		st.Current = &c
 	}
 	st.Discovery = r.discoveryStatusLocked()
+	if r.browserClosed && !r.enabled {
+		st.Note = msgBrowserClosed
+	}
+	if r.browserErr != "" {
+		st.LastError = r.browserErr
+	}
 	if r.lastRun != nil {
 		t := *r.lastRun
 		st.LastRun = &t
@@ -158,7 +198,7 @@ func (r *Runner) EnableBackground() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r.enabled, r.cancel = true, cancel
+	r.enabled, r.cancel, r.browserClosed = true, cancel, false
 	r.mu.Unlock()
 	go r.loop(ctx)
 	r.emit()
@@ -226,14 +266,23 @@ func (r *Runner) WithdrawConsent(ctx context.Context) (OfficeInfo, error) {
 }
 
 // Enable yardımcıyı açar: tarayıcı (Luca giriş penceresi) arka planda açılır
-// ve yoklama başlar.
-func (r *Runner) Enable() {
+// ve yoklama başlar. Bilgisayarda Edge ya da Chrome yoksa hemen
+// ErrNoBrowser döner ve yoklama başlamaz.
+func (r *Runner) Enable() error {
+	if r.Helper.Opts.ExecPath == "" {
+		if _, err := findBrowser(); err != nil {
+			r.setBrowserErr(err)
+			r.emit()
+			return err
+		}
+	}
 	r.mu.Lock()
+	r.browserClosed = false
 	if r.enabled {
 		r.mu.Unlock()
 		r.Kick()
 		go r.openBrowser()
-		return
+		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.enabled, r.cancel = true, cancel
@@ -241,16 +290,27 @@ func (r *Runner) Enable() {
 	go r.openBrowser()
 	go r.loop(ctx)
 	r.emit()
+	return nil
 }
 
 func (r *Runner) openBrowser() {
-	err := r.Helper.Open()
-	r.mu.Lock()
-	if err != nil {
-		r.lastError = "Yardımcı tarayıcı açılamadı: " + err.Error()
-	}
-	r.mu.Unlock()
+	r.setBrowserErr(r.Helper.Open())
 	r.emit()
+}
+
+// setBrowserErr tarayıcı açma sonucunu kalıcı uyarıya çevirir (nil: siler).
+func (r *Runner) setBrowserErr(err error) {
+	msg := ""
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrNoBrowser):
+		msg = msgNoBrowser
+	default:
+		msg = "Yardımcı tarayıcı açılamadı: " + err.Error() + ". Yardımcıyı aç'a yeniden basın."
+	}
+	r.mu.Lock()
+	r.browserErr = msg
+	r.mu.Unlock()
 }
 
 // Disable yoklamayı durdurur ve tarayıcıyı kapatır. Çalışan görev
@@ -410,8 +470,18 @@ func (r *Runner) updateCurrent(fn func(c *CurrentTask)) *CurrentTask {
 }
 
 // onHelperEvent yardımcının bekleme durumunu sunucuya ve arayüze taşır.
+// Kullanıcı yardımcı tarayıcıyı kapatırsa yoklama durur: tarayıcı sıradaki
+// görev için kendiliğinden yeniden açılmaz.
 func (r *Runner) onHelperEvent(ev Event) {
 	if ev.Kind == "closed" {
+		r.mu.Lock()
+		if r.enabled {
+			if r.cancel != nil {
+				r.cancel()
+			}
+			r.enabled, r.cancel, r.browserClosed = false, nil, true
+		}
+		r.mu.Unlock()
 		r.emit()
 		return
 	}
@@ -433,7 +503,7 @@ func (r *Runner) onHelperEvent(ev Event) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		_ = r.API.Progress(ctx, c.TaskUUID, ProgressReport{AgentUUID: agent, Status: status, Step: c.Step, Steps: c.Steps, Message: clip(c.Message, 200)})
+		r.checkGone(c.TaskUUID, r.API.Progress(ctx, c.TaskUUID, ProgressReport{AgentUUID: agent, Status: status, Step: c.Step, Steps: c.Steps, Message: clip(c.Message, 200)}))
 	}()
 }
 
@@ -444,7 +514,124 @@ func (r *Runner) progress(ctx context.Context, agent string, step, steps int, ms
 	}
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	_ = r.API.Progress(pctx, c.TaskUUID, ProgressReport{AgentUUID: agent, Status: StatusRunning, Step: step, Steps: steps, Message: clip(msg, 200)})
+	r.checkGone(c.TaskUUID, r.API.Progress(pctx, c.TaskUUID, ProgressReport{AgentUUID: agent, Status: StatusRunning, Step: step, Steps: steps, Message: clip(msg, 200)}))
+}
+
+// taskGone sunucu görevin artık bu yardımcıda olmadığını söyledi: görev
+// iptal edildi, kapandı ya da bilgisayar ofisten çıkarıldı.
+func taskGone(err error) bool {
+	status, code := apiStatus(err)
+	return status == 404 || (status == 409 && code == "TASK_STATE")
+}
+
+// checkGone ilerleme bildirimi reddedildiyse çalışan görevi durdurur.
+func (r *Runner) checkGone(taskUUID string, err error) {
+	if !taskGone(err) {
+		return
+	}
+	r.mu.Lock()
+	if r.taskStop != nil && r.current != nil && r.current.TaskUUID == taskUUID {
+		r.taskStopped = true
+		r.taskStop()
+	}
+	r.mu.Unlock()
+}
+
+// beginTask görev bağlamını kurar ve durumunu düzenli aralıkla sunucuya
+// bildirir. Ofis görevi iptal ederse (bildirime 404 ya da 409 TASK_STATE)
+// bağlam iptal olur; Luca'da bekleyen giriş ya da Yükle adımı yarıda kalır.
+func (r *Runner) beginTask(ctx context.Context, agent, taskUUID string) (context.Context, func()) {
+	tctx, cancel := context.WithCancel(ctx)
+	r.mu.Lock()
+	r.taskStop, r.taskStopped = cancel, false
+	r.mu.Unlock()
+	every := r.Heartbeat
+	if every <= 0 {
+		every = DefaultHeartbeat
+	}
+	done := make(chan struct{})
+	go func() {
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tctx.Done():
+				return
+			case <-tick.C:
+			}
+			r.mu.Lock()
+			var c CurrentTask
+			ok := r.current != nil && r.current.TaskUUID == taskUUID
+			if ok {
+				c = *r.current
+			}
+			r.mu.Unlock()
+			if !ok {
+				continue
+			}
+			status := StatusRunning
+			if c.Waiting != "" {
+				status = StatusWaitingUser
+			}
+			pctx, pcancel := context.WithTimeout(tctx, 15*time.Second)
+			err := r.API.Progress(pctx, taskUUID, ProgressReport{AgentUUID: agent, Status: status, Step: c.Step, Steps: c.Steps, Message: clip(c.Message, 200)})
+			pcancel()
+			r.checkGone(taskUUID, err)
+		}
+	}()
+	return tctx, func() {
+		close(done)
+		cancel()
+		r.mu.Lock()
+		r.taskStop = nil
+		r.mu.Unlock()
+	}
+}
+
+// taskWasStopped ofis çalışan görevi iptal etti.
+func (r *Runner) taskWasStopped() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.taskStopped
+}
+
+// cancelled ofis görevi iptal ettiyse geçmişe yazar; sonuç gönderilmez.
+func (r *Runner) cancelled(t Task) bool {
+	if !r.taskWasStopped() {
+		return false
+	}
+	r.clearRetries(t.UUID)
+	r.record(t, OutcomeCancelled, msgTaskCancelled)
+	return true
+}
+
+// noteRetry görevin deneme sayısını artırır ve yeni sayıyı döner.
+func (r *Runner) noteRetry(taskUUID string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.retries[taskUUID]++
+	return r.retries[taskUUID]
+}
+
+func (r *Runner) clearRetries(taskUUID string) {
+	r.mu.Lock()
+	delete(r.retries, taskUUID)
+	r.mu.Unlock()
+}
+
+// claimProblem üstlenme reddinin kullanıcıya notu; ok=false ise özel not yok.
+func claimProblem(status int, code string) (note, lastErr string, ok bool) {
+	switch {
+	case status == 409 && code == "AGENT_BUSY":
+		return msgAgentBusy, "", true
+	case status == 409 && code == "CONSENT_REQUIRED":
+		return msgConsentRevoked, "", true
+	case status == 404 && code == "AGENT_UNKNOWN":
+		return "", msgAgentUnknown, true
+	}
+	return "", "", false
 }
 
 func (r *Runner) record(t Task, outcome, reason string) {
@@ -474,12 +661,18 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	}
 	// Tarayıcı görev üstlenilmeden açılır: açılamıyorsa görev alınmaz.
 	if err := r.Helper.Open(); err != nil {
-		r.setNote("", "Yardımcı tarayıcı açılamadı: "+err.Error())
+		r.setBrowserErr(err)
+		r.emit()
 		return true
 	}
+	r.setBrowserErr(nil)
 	claimed, err := r.API.Claim(ctx, t.UUID, agent)
 	if err != nil {
 		status, code := apiStatus(err)
+		if note, lastErr, ok := claimProblem(status, code); ok {
+			r.setNote(note, lastErr)
+			return true
+		}
 		switch {
 		case status == 409 && code == "HELPER_DISABLED":
 			r.setNote("Ofis ayarlarında Luca yardımcısı kapalı. Ofis panelinden açılınca görevler alınır.", "")
@@ -488,6 +681,8 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 			return false
 		case status == 409:
 			return true
+		case status == 404:
+			return false // görev kapandı ya da silindi
 		}
 		r.setNote("", "Görev üstlenilemedi; yeniden denenecek.")
 		return true
@@ -503,16 +698,27 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
 	defer r.setCurrent(nil)
+	ctx, endTask := r.beginTask(ctx, agent, t.UUID)
+	defer endTask()
 	r.progress(ctx, agent, 0, 0, fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total))
 
 	r.Helper.ResetGuard()
 	if err := r.Helper.EnsureSession(ctx); err != nil {
+		if r.cancelled(t) {
+			return false
+		}
 		res := failure(err, r.Helper)
 		r.finish(ctx, agent, t, res)
 		return res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
 	if _, err := r.Helper.VerifyCompany(ctx, t.Taxpayer.TaxID); err != nil {
+		if r.cancelled(t) {
+			return false
+		}
 		r.finish(ctx, agent, t, failure(err, r.Helper))
+		return false
+	}
+	if r.cancelled(t) {
 		return false
 	}
 	var res TaskResult
@@ -527,18 +733,33 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		res, sent, retry = r.report(ctx, agent, t, pos, total)
 		if sent {
 			// Sunucu dosyayı içe aktarıp görevi kendisi bitirdi.
+			r.clearRetries(t.UUID)
 			return false
 		}
-		if retry {
-			r.setNote("", "Luca raporu sunucuya gönderilemedi; yeniden denenecek.")
-			return true
+		if retry && !r.taskWasStopped() {
+			if n := r.noteRetry(t.UUID); n < maxTaskRetries {
+				r.setNote("", fmt.Sprintf("Luca raporu sunucuya gönderilemedi; yeniden denenecek (%d/%d).", n, maxTaskRetries))
+				return true
+			}
+			retry = false
+			res = TaskResult{Outcome: OutcomeFailed, ErrorCode: "REPORT_SEND_FAILED",
+				ErrorMessage: fmt.Sprintf("Luca raporu HAKAN'a %d denemede gönderilemedi; görev kapatıldı. Ofis panelinden yeniden başlatın.", maxTaskRetries)}
 		}
 	}
-	if retry {
-		// İndirme / ağ sorunu: görev üstlenilmiş kalır, sonraki turda sürer.
-		r.setNote("", "Dosya sunucudan indirilemedi; yeniden denenecek.")
-		return true
+	if r.cancelled(t) {
+		return false
 	}
+	if retry {
+		// İndirme / ağ sorunu: görev üstlenilmiş kalır, sonraki turda sürer;
+		// sorun sürerse görev kapatılır, yardımcı kilitlenmez.
+		if n := r.noteRetry(t.UUID); n < maxTaskRetries {
+			r.setNote("", fmt.Sprintf("Dosya sunucudan indirilemedi; yeniden denenecek (%d/%d).", n, maxTaskRetries))
+			return true
+		}
+		res = TaskResult{Outcome: OutcomeFailed, ErrorCode: "DOWNLOAD_FAILED",
+			ErrorMessage: fmt.Sprintf("Görev dosyası sunucudan %d denemede indirilemedi; görev kapatıldı. Ofis panelinden yeniden başlatın.", maxTaskRetries)}
+	}
+	r.clearRetries(t.UUID)
 	r.finish(ctx, agent, t, res)
 	return res.ErrorCode == CodeBrowser || res.ErrorCode == CodeRate
 }
@@ -569,6 +790,9 @@ func errCode(err error, h *Helper) (string, string) {
 		return CodeDownload, "Luca'dan inen dosya 20 MB'tan büyük; HAKAN'a gönderilmedi."
 	case errors.Is(err, ErrNoReportScreen):
 		return CodeScreen, "Luca'nın bu rapor ekranı henüz tanıtılmadı; yardımcı tahmin etmeden durdu."
+	case errors.Is(err, ErrNotUploaded) && !h.State().Open:
+		// Yükle beklenirken pencere kapatıldı: kullanıcı vazgeçmedi.
+		return CodeBrowser, "Yardımcı tarayıcı Yükle beklenirken kapandı; dosya yüklenmedi."
 	case errors.Is(err, ErrNotUploaded):
 		return CodeCancelled, "Doğrulama kodu girilip Yükle'ye basılmadı; dosya yüklenmedi."
 	}

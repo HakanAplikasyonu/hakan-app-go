@@ -283,8 +283,8 @@ func (h *Helper) waitDownload(ctx context.Context, dir string, timeout time.Dura
 }
 
 // report luca_trial_balance_export / luca_payroll_export: raporu indirip
-// HAKAN'a yükler. sent=true ise sunucu görevi kendisi bitirdi (ya da
-// reddetti); /result gönderilmez. retry=true ise görev üstlenilmiş kalır,
+// HAKAN'a yükler. sent=true ise sunucu görevi kendisi bitirdi; /result
+// gönderilmez. Sunucu dosyayı reddederse failed sonucu döner. retry=true ise görev üstlenilmiş kalır,
 // sonraki turda yeniden denenir.
 func (r *Runner) report(ctx context.Context, agent string, t Task, pos, total int) (res TaskResult, sent, retry bool) {
 	end, start := "", ""
@@ -315,10 +315,14 @@ func (r *Runner) report(ctx context.Context, agent string, t Task, pos, total in
 	case errors.Is(err, ErrNoUploader):
 		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "Bu yardımcı sürümü rapor dosyası gönderemiyor."}, false, false
 	case err != nil && isFinal(err):
-		// Sunucu görevi kabul etmedi (ör. görev artık açık değil).
-		_, code := apiStatus(err)
-		r.record(t, OutcomeFailed, "Sunucu rapor dosyasını kabul etmedi ("+code+").")
-		return TaskResult{}, true, false
+		// Sunucu dosyayı kesin olarak reddetti: görev failed sonucuyla
+		// kapatılır; yoksa her turda Luca'dan yeniden rapor alınırdı. Görev
+		// artık açık değilse /result da reddedilir ve bırakılır.
+		msg := "HAKAN Luca raporunu kabul etmedi; görev kapatıldı. Ofis panelinden yeniden başlatın."
+		if _, code := apiStatus(err); code != "" {
+			msg = "HAKAN Luca raporunu kabul etmedi (" + code + "); görev kapatıldı. Ofis panelinden yeniden başlatın."
+		}
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: "REPORT_REJECTED", ErrorMessage: msg}, false, false
 	case err != nil:
 		return TaskResult{}, false, true
 	}

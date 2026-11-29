@@ -251,7 +251,11 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	}
 	claimed, err := r.API.Claim(ctx, t.UUID, agent)
 	if err != nil {
-		status, _ := apiStatus(err)
+		status, code := apiStatus(err)
+		if note, lastErr, ok := claimProblem(status, code); ok {
+			r.setNote(note, lastErr)
+			return true
+		}
 		if status == 409 || status == 404 {
 			return false // başka görev sürüyor, sıra gelmedi ya da kapandı
 		}
