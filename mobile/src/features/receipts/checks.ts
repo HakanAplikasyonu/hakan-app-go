@@ -38,10 +38,36 @@ const messages: Record<string, { text: string; hint: string }> = {
     text: 'Okuma kontrol edilmeli',
     hint: 'Nakit ve kredi kartı toplamı genel toplamı tutmuyor. Ödeme tutarlarını Z raporuyla karşılaştırın.',
   },
+  // Alan kontrolleri (sunucu: extract/legal.go).
+  READ_TAX_ID_INVALID: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Satıcının VKN / TCKN’si geçersiz görünüyor; bir hane yanlış okunmuş olabilir. Fişteki numarayla karşılaştırın.',
+  },
+  READ_VAT_RATE_NOT_LEGAL: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Okunan KDV oranı belgenin tarihinde geçerli değil. Oranı ve tarihi belgeyle karşılaştırın.',
+  },
+  READ_DATE_IN_FUTURE: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Okunan tarih bugünden sonra. Tarihi belgeyle karşılaştırın.',
+  },
+  READ_OKC_SERIAL_MISSING: {
+    text: 'Yazar kasa seri no okunamadı',
+    hint: 'Z raporundaki ÖKC seri no okunamadı; müşaviriniz atlanan Z raporlarını denetleyemez. Seri no’nun göründüğü bir fotoğraf çekin.',
+  },
 };
 
 /** Codes of the server's read checks. */
-export const READ_CHECKS = ['READ_VAT_SUM_MISMATCH', 'READ_VAT_TOTAL_MISMATCH', 'READ_VAT_RATE_MISMATCH', 'READ_PAYMENT_MISMATCH'];
+export const READ_CHECKS = [
+  'READ_VAT_SUM_MISMATCH',
+  'READ_VAT_TOTAL_MISMATCH',
+  'READ_VAT_RATE_MISMATCH',
+  'READ_PAYMENT_MISMATCH',
+  'READ_TAX_ID_INVALID',
+  'READ_VAT_RATE_NOT_LEGAL',
+  'READ_DATE_IN_FUTURE',
+  'READ_OKC_SERIAL_MISSING',
+];
 
 /** The warnings to show for a capture result, in the server's order. */
 export function receiptChecks(

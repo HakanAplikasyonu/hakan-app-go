@@ -41,7 +41,9 @@ type View struct {
 	InReview []string `json:"in_review,omitempty"`
 	// ReadChecks are the failed read checks of the read fields
 	// (READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH,
-	// READ_PAYMENT_MISMATCH): "okuma kontrol edilmeli".
+	// READ_PAYMENT_MISMATCH, READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL,
+	// READ_DATE_IN_FUTURE): "okuma kontrol edilmeli"; on a Z report without
+	// its ÖKC serial number also READ_OKC_SERIAL_MISSING.
 	ReadChecks []string `json:"read_checks,omitempty"`
 	// Parts are the ordered photos of a document captured in several parts
 	// (a long Z report); empty for a single photo.
@@ -79,6 +81,9 @@ func (s *Service) view(c db.ReceiptCapture, res *extract.Result) View {
 	}
 	if c.Status == StatusDraft && v.Kind != nil {
 		v.ReadChecks = extract.CheckCodes(extract.ReadChecks(*v.Kind, v.Fields))
+		if extract.MissingOKCSerial(*v.Kind, extract.Result{Fields: v.Fields}.Get(extract.FieldOKCSerial)) {
+			v.ReadChecks = append(v.ReadChecks, extract.CheckOKCSerial)
+		}
 	}
 	return v
 }

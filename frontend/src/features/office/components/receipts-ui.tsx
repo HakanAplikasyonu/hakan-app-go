@@ -241,6 +241,30 @@ export function ReceiptChecks({ codes }: { codes?: string[] | null }) {
   );
 }
 
+/**
+ * Okunan değer olamaz (read_checks; sunucu extract/legal.go): VKN / TCKN
+ * sağlama hanesi tutmuyor, KDV oranı fiş tarihinde geçerli değil, tarih
+ * bugünden sonra. Değer düzeltilince sunucu göndermez, rozet kalkar.
+ */
+export function ReadChecks({ codes }: { codes?: string[] | null }) {
+  const { t } = useLocale();
+  if (!codes?.length) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {codes.map((code) => (
+        <span
+          key={code}
+          data-testid={`read-check-${code}`}
+          className="bg-warn-tint text-warn inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
+          title={t("office.receipts.read_check_hint")}
+        >
+          {t(`office.receipts.read_check.${code}`)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Telefondan az önce gelen satırın rozeti. */
 export function FreshBadge() {
   const { t } = useLocale();

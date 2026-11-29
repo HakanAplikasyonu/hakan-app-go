@@ -74,7 +74,7 @@ func TestSetValidates(t *testing.T) {
 		{Params: map[string]any{"tolerance": true}},
 	}
 	for _, in := range bad {
-		if _, err := r.Set(ctx, 1, 0, "TAX_TOTAL_MISMATCH", in, 1); !errors.Is(err, ErrInvalid) {
+		if _, err := r.Set(ctx, 1, 0, "VAT_REPORT_MISMATCH", in, 1); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%+v: err = %v", in, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestSetValidates(t *testing.T) {
 func TestSetAndListEffective(t *testing.T) {
 	r, _ := newRules()
 	ctx := context.Background()
-	v, err := r.Set(ctx, 1, 0, "TAX_TOTAL_MISMATCH", SetInput{Severity: strp("blocker"), Params: map[string]any{"tolerance": "0.10"}}, 1)
+	v, err := r.Set(ctx, 1, 0, "VAT_REPORT_MISMATCH", SetInput{Severity: strp("blocker"), Params: map[string]any{"tolerance": "0.10"}}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestSetAndListEffective(t *testing.T) {
 		t.Fatalf("office view = %+v", v)
 	}
 	off := false
-	v, err = r.Set(ctx, 1, 9, "TAX_TOTAL_MISMATCH", SetInput{Enabled: &off, Params: map[string]any{"tolerance": nil}}, 1)
+	v, err = r.Set(ctx, 1, 9, "VAT_REPORT_MISMATCH", SetInput{Enabled: &off, Params: map[string]any{"tolerance": nil}}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,10 +113,60 @@ func TestSetAndListEffective(t *testing.T) {
 			t.Fatal("list not sorted")
 		}
 	}
-	if err := r.Reset(ctx, 1, 9, "TAX_TOTAL_MISMATCH"); err != nil {
+	if err := r.Reset(ctx, 1, 9, "VAT_REPORT_MISMATCH"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Reset(ctx, 1, 9, "TAX_TOTAL_MISMATCH"); !errors.Is(err, ErrNotFound) {
+	if err := r.Reset(ctx, 1, 9, "VAT_REPORT_MISMATCH"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second reset err = %v", err)
+	}
+}
+
+// 000260: the invoice total checks' "tolerance" did nothing and left the
+// catalog. An old key is accepted and dropped (the on/off switch sends the
+// office's params back), never written, and hidden from an old stored row.
+func TestRetiredToleranceIsIgnored(t *testing.T) {
+	r, f := newRules()
+	ctx := context.Background()
+	off := false
+	v, err := r.Set(ctx, 1, 0, "TAX_TOTAL_MISMATCH", SetInput{Enabled: &off, Params: map[string]any{"tolerance": "0.10"}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(f.office["TAX_TOTAL_MISMATCH"].Params) != "{}" {
+		t.Fatalf("stored params = %s", f.office["TAX_TOTAL_MISMATCH"].Params)
+	}
+	if v.Effective.Enabled || v.Office == nil {
+		t.Fatalf("view = %+v", v)
+	}
+	if _, ok := v.Office.Params["tolerance"]; ok {
+		t.Fatalf("office params = %v", v.Office.Params)
+	}
+	// Even an invalid old value is ignored, not rejected.
+	if _, err := r.Set(ctx, 1, 0, "PAYABLE_MISMATCH", SetInput{Params: map[string]any{"tolerance": true}}, 1); err != nil {
+		t.Fatalf("retired key rejected: %v", err)
+	}
+	// A row written before 000260 still holds the key: it is not shown.
+	f.office["BASE_TOTAL_MISMATCH"] = engine.Layer{Params: json.RawMessage(`{"tolerance":"1"}`)}
+	items, err := r.List(ctx, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Code != "BASE_TOTAL_MISMATCH" {
+			continue
+		}
+		if _, ok := it.Office.Params["tolerance"]; ok {
+			t.Fatalf("office params = %v", it.Office.Params)
+		}
+		if _, ok := it.Effective.Params["tolerance"]; ok {
+			t.Fatalf("effective params = %v", it.Effective.Params)
+		}
+		if _, ok := it.Default.Params["tolerance"]; ok {
+			t.Fatalf("default params = %v", it.Default.Params)
+		}
+	}
+	// Other codes keep their tolerance.
+	if _, err := r.Set(ctx, 1, 0, "VAT_REPORT_MISMATCH", SetInput{Params: map[string]any{"tolerance": true}}, 1); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("VAT_REPORT_MISMATCH tolerance=true err = %v", err)
 	}
 }

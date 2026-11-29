@@ -51,7 +51,7 @@ func fv(v string, c float64) map[string]any { return map[string]any{"value": v, 
 var AIExpenseReceipt = map[string]any{
 	"kind": "expense_receipt", "kind_confidence": 0.96,
 	"fields": map[string]any{
-		"vendor_tax_number": fv("4560012345", 0.93),
+		"vendor_tax_number": fv("4560012347", 0.93),
 		"vendor_name":       fv("DEMO MARKET GIDA LTD", 0.62),
 		"total_amount":      fv("921,00", 0.94),
 		"tax_amount":        fv("121,00", 0.92),
