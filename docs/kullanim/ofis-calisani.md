@@ -462,6 +462,18 @@ düzenler. Bu uyarıları istemiyorsanız
 **Uyarı ayarları**'ndan ilgili kodu ofis ya da mükellef için kapatın; kapalı
 kod ne mükellefe ne size gösterilir.
 
+### Araçlar ve binek otomobil KKEG'si
+
+**Masraflar** ekranındaki **Araçlar** düğmesi mükellefin araç listesini açar.
+Plakayı ve isterseniz kısa bir açıklama yazıp **Araç ekle**'ye basın.
+Listedeki **Binek otomobil (%30 KKEG)** kutusunu işaretlediğiniz aracın
+plakası fişte okunduğunda, masrafı onaylarken giderin %30'u ayrı bir satırla
+kanunen kabul edilmeyen gider (KKEG) hesabına yazılır. Program bu hesabı
+mizandan seçer: önce giderin altındaki adında "KKEG" geçen hesap, yoksa
+689. KDV ve ödeme satırı değişmez. Aynı ayrım Luca dosyasına da gider.
+Binek işaretini yalnızca ofis koyar; mükellefin **Araçlarım**'dan eklediği
+araç işaretsiz gelir. Ticari araçta (kamyonet, kamyon) kutuyu boş bırakın.
+
 ### Fişi reddederken gerekçe
 
 **Masraflar**, **Z raporları**, okunamayan fişler ve yan paneldeki masraf ya

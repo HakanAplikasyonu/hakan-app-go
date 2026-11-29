@@ -99,6 +99,9 @@ type lucaExpense struct {
 	ReceiptNumber  string
 	CategoryName   string
 	VatLines       []VatLine
+	// KKEGShare / KKEGAccount: binek otomobil's KKEG share (#780).
+	KKEGShare   decimal.Decimal
+	KKEGAccount string
 }
 
 // lucaEntries turns expenses into Luca vouchers with the same lines as the
@@ -127,6 +130,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 			SourceID: "expense:" + x.ID, Date: x.Date, Total: x.Total, Tax: x.Tax, TaxRate: x.TaxRate, Deductible: x.Deductible,
 			ExpenseAccount: x.ExpenseAccount, VATAccount: x.VATAccount, PaymentAccount: x.PaymentAccount,
 			VendorName: x.VendorName, ReceiptNumber: x.ReceiptNumber, CategoryName: x.CategoryName, Plan: plan,
+			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount,
 		}
 		in.VatLines = bookableRates(x.VatLines, x.Tax)
 		noRate := len(in.VatLines) == 0 && x.TaxRate == nil
@@ -251,13 +255,21 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		if err != nil {
 			return LucaFile{}, err
 		}
-		xs = append(xs, lucaExpense{
+		x := lucaExpense{
 			uuid: e.Uuid, ID: e.Uuid.String(), Date: e.ExpenseDate.Time, Total: dec(e.Amount), Tax: dec(e.TaxAmount),
 			TaxRate: decPtr(e.TaxRate), Deductible: e.IsDeductible != "no" && cat.Deductible != "no", ExpenseAccount: *v.AccountCode,
 			VATAccount: cat.VATAccountCode, PaymentAccount: pay, VendorName: e.VendorName.String,
 			VendorTaxID: e.VendorTaxNumber.String, ReceiptNumber: e.ReceiptNumber.String, CategoryName: cat.Name,
 			VatLines: v.VatLines,
-		})
+		}
+		car, err := passengerCar(ctx, s.q, sc.TaxpayerID, e)
+		if err != nil {
+			return LucaFile{}, err
+		}
+		if car {
+			x.KKEGShare, x.KKEGAccount = posting.PassengerCarKKEG, posting.KKEGAccountFor(x.ExpenseAccount, sg.cats, sg.plan)
+		}
+		xs = append(xs, x)
 	}
 	// Çift aktarım koruması (#780, faturalardaki #466 gibi): daha önce
 	// Luca'ya gitmiş masraf, bu çıktı için yeniden dahil edilmedikçe girmez.

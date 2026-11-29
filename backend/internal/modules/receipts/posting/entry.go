@@ -76,7 +76,20 @@ type ExpenseInput struct {
 	// NoBreakdownNote is added to the single VAT line's description when
 	// the expense has no breakdown (Luca export, #780).
 	NoBreakdownNote string
+	// KKEGShare: the part of the expense that is kanunen kabul edilmeyen
+	// gider (#780: binek otomobil, PassengerCarKKEG). Zero: none. The
+	// expense line is split: the share goes to KKEGAccount on its own line.
+	// The VAT lines are not changed.
+	KKEGShare   decimal.Decimal
+	KKEGAccount string
 }
+
+// PassengerCarKKEG: 30% of a binek otomobil's expenses is KKEG (GVK 40/5,
+// KVK 11/1-b; the passenger car is not the business's main activity).
+var PassengerCarKKEG = decimal.RequireFromString("0.30")
+
+// KKEGNote marks the KKEG line of a binek otomobil expense.
+const KKEGNote = "binek oto %30 KKEG"
 
 // VatRate is the VAT of one rate.
 type VatRate struct {
@@ -168,8 +181,29 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 	} else {
 		lines = append(lines, Line{Account: in.ExpenseAccount, Description: desc, Debit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
 	}
+	lines = splitKKEG(lines, in)
 	lines = append(lines, Line{Account: in.PaymentAccount, Description: desc, Credit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
 	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: "receipt", DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+}
+
+// splitKKEG moves KKEGShare of the expense line (the first line, always the
+// expense) to the KKEG account, rounded to kuruş; the expense keeps the
+// rest, so the entry still balances.
+func splitKKEG(lines []Line, in ExpenseInput) []Line {
+	if !in.KKEGShare.IsPositive() || in.KKEGAccount == "" || len(lines) == 0 {
+		return lines
+	}
+	exp := lines[0]
+	k := exp.Debit.Round(2).Mul(in.KKEGShare).Round(2)
+	if !k.IsPositive() || !k.LessThan(exp.Debit.Round(2)) {
+		return lines
+	}
+	lines[0].Debit = exp.Debit.Round(2).Sub(k)
+	kkeg := Line{Account: in.KKEGAccount, Description: strings.TrimSpace(exp.Description + " (" + KKEGNote + ")"),
+		Debit: k, SourceID: exp.SourceID, Confidence: exp.Confidence}
+	out := make([]Line, 0, len(lines)+1)
+	out = append(out, lines[0], kkeg)
+	return append(out, lines[1:]...)
 }
 
 func rateText(r *decimal.Decimal) string {

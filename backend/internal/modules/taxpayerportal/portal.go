@@ -595,6 +595,9 @@ func (h *Handler) addVehicle(w http.ResponseWriter, r *http.Request) {
 	var v receiptsusecase.Vehicle
 	err := forOffice(r.Context(), scope, func(ctx context.Context) error {
 		var err error
+		// Binek otomobil işareti vergi sınıflamasıdır (#780 KKEG): müşavir
+		// koyar, mükellefin eklediği araç işaretsiz girer.
+		in.PassengerCar = false
 		v, err = h.receipts.AddVehicle(ctx, scope, p.UserInternal, in)
 		return err
 	})

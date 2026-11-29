@@ -653,18 +653,30 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		lines = append(lines, VatLine{Rate: dec(l.TaxRate), Base: dec(l.TaxBase), Tax: dec(l.TaxAmount)})
 	}
 	rates := bookableRates(lines, dec(e.TaxAmount))
+	// Binek otomobil (#780): plakası listede binek işaretli fişin giderinin
+	// %30'u KKEG satırına.
+	var kkegShare decimal.Decimal
+	kkegAccount := ""
+	car, err := passengerCar(ctx, q, sc.TaxpayerID, e)
+	if err != nil {
+		return err
+	}
+	if car {
+		kkegShare, kkegAccount = posting.PassengerCarKKEG, posting.KKEGAccountFor(p.AccountCode.String, sg.cats, sg.plan)
+	}
 	entry, err := posting.ExpenseEntry(posting.ExpenseInput{
 		SourceID: "expense:" + e.Uuid.String(), Date: e.ExpenseDate.Time, Total: dec(e.Amount), Tax: dec(e.TaxAmount),
 		TaxRate: decPtr(e.TaxRate), Deductible: deductible, ExpenseAccount: p.AccountCode.String, VATAccount: vatAccount,
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
+		KKEGShare: kkegShare, KKEGAccount: kkegAccount,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)
 	}
 	return s.writeJournal(ctx, q, sc, userID, TargetExpense, e.ID, entry, map[string]any{
 		"source": "receipt", "target_type": TargetExpense, "expense_uuid": e.Uuid.String(),
-		"category_code": p.CategoryCode.String, "account_source": p.AccountSource.String,
+		"category_code": p.CategoryCode.String, "account_source": p.AccountSource.String, "passenger_car": car,
 	})
 }
 

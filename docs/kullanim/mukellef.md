@@ -153,7 +153,7 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    Plakayı (ör. 34 ABC 123) ve isterseniz kısa bir açıklama yazıp **Ekle**'ye
    basın; artık kullanmadığınız aracı **Kaldır**'la çıkarın. Akaryakıt
    fişindeki plaka bu listeyle karşılaştırılır. Liste müşavirinizinkiyle
-   aynıdır.
+   aynıdır. Binek otomobil işaretini müşaviriniz koyar.
 
 İnternet yokken uygulama oturumunuzu silmez; "Bağlantı yok, tekrar dene"
 ekranı açılır.
