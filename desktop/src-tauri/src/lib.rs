@@ -1063,7 +1063,10 @@ mod tests {
 
     #[test]
     fn clip_text_flattens_and_clips() {
-        assert_eq!(clip_text("  Luca\n yardımcısı   bekliyor ", 120), "Luca yardımcısı bekliyor");
+        assert_eq!(
+            clip_text("  Luca\n yardımcısı   bekliyor ", 120),
+            "Luca yardımcısı bekliyor"
+        );
         let long = "ç".repeat(130);
         let out = clip_text(&long, 120);
         assert_eq!(out.chars().count(), 120);
