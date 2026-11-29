@@ -122,7 +122,7 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id
   AND bank_transaction_id = ANY(@bank_transaction_ids::bigint[]);
 
 -- name: ListBankLedgerAccounts :many
-SELECT cb.uuid AS cash_box_uuid, cb.name, cb.iban, cb.bank_id, cb.currency, l.account_code
+SELECT cb.id, cb.uuid AS cash_box_uuid, cb.type, cb.name, cb.iban, cb.bank_id, cb.bank_account_number, cb.currency, l.account_code
 FROM cash_boxes cb
 LEFT JOIN bank_ledger_accounts l
        ON l.organization_id = @organization_id AND l.engagement_id = @engagement_id AND l.cash_box_id = cb.id

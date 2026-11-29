@@ -21961,8 +21961,19 @@ export interface components {
             iban?: string;
             bank_id?: string;
             currency: string;
+            /** @description Saved code; without one the mizan suggestion, else 102. */
             account_code: string;
+            /** @description No code saved for this account. */
             default: boolean;
+            /** @description The mizan's 102 leaf naming this account (#780), only when no code is saved. */
+            suggestion?: {
+                code: string;
+                name: string;
+                /** @enum {string} */
+                reason: "number" | "bank" | "only";
+            };
+            /** @description The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts). */
+            bare: boolean;
         };
         BankDifferenceRecord: {
             /** @enum {string} */
