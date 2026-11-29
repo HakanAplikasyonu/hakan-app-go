@@ -34,12 +34,14 @@ const (
 
 // Kullanıcıya gösterilen yardımcı notları.
 const (
-	msgNoBrowser      = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
-	msgBrowserClosed  = "Yardımcı tarayıcı kapatıldı; görevler durdu. Görevlere devam etmek için Yardımcıyı aç'a basın."
-	msgTaskCancelled  = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
-	msgAgentBusy      = "Bu bilgisayarda başka bir görev sürüyor; o bitince sıradaki görev alınır."
-	msgConsentRevoked = "Ofis izni geri alınmış: yardımcı görev almaz. Bu bilgisayarda izin ekranını yeniden onaylayın."
-	msgAgentUnknown   = "Bu bilgisayar ofisten çıkarılmış; yardımcı görev alamıyor. HAKAN'dan çıkış yapıp yeniden oturum açın."
+	msgNoBrowser     = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
+	msgBrowserClosed = "Yardımcı tarayıcı kapatıldı; görevler durdu. Görevlere devam etmek için Yardımcıyı aç'a basın."
+	msgTaskCancelled = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
+	// msgTaskUserCancelled görev bu bilgisayarda "Görevi iptal et"le durdu.
+	msgTaskUserCancelled = "Görev bu bilgisayarda iptal edildi; yardımcı durdu. Yarım kalan adım Luca'da tamamlanmadı."
+	msgAgentBusy         = "Bu bilgisayarda başka bir görev sürüyor; o bitince sıradaki görev alınır."
+	msgConsentRevoked    = "Ofis izni geri alınmış: yardımcı görev almaz. Bu bilgisayarda izin ekranını yeniden onaylayın."
+	msgAgentUnknown      = "Bu bilgisayar ofisten çıkarılmış; yardımcı görev alamıyor. HAKAN'dan çıkış yapıp yeniden oturum açın."
 	// OutcomeCancelled arayüz geçmişinde "Vazgeçildi" (sunucuya gönderilmez).
 	OutcomeCancelled = "cancelled"
 	// OutcomeNothing arayüz geçmişinde "Aktarılacak belge yoktu" (denetim O9;
@@ -54,10 +56,15 @@ const (
 // findBrowser tarayıcı arama (testte değiştirilir).
 var findBrowser = FindBrowser
 
+// ErrNoTask iptal edilecek çalışan görev yok.
+var ErrNoTask = errors.New("şu an çalışan bir görev yok")
+
 // CurrentTask şu an çalışan görev (arayüz).
 type CurrentTask struct {
 	TaskUUID string `json:"task_uuid"`
 	Kind     string `json:"kind"`
+	// Title görevin anlaşılır Türkçe adı (ör. "Luca'dan mizan çekme").
+	Title    string `json:"title,omitempty"`
 	Taxpayer string `json:"taxpayer"`
 	Position int    `json:"position"`
 	Total    int    `json:"total"`
@@ -155,6 +162,9 @@ type Runner struct {
 	// görevi iptal etti (sunucu ilerleme bildirimini reddetti).
 	taskStop    context.CancelFunc
 	taskStopped bool
+	// userStopped görev bu bilgisayarda "Görevi iptal et"le durduruldu;
+	// sunucuya USER_CANCELLED ile bildirilir.
+	userStopped bool
 	// retries görev başına indirme / gönderme denemesi (bellekte).
 	retries map[string]int
 }
@@ -571,7 +581,7 @@ func (r *Runner) checkGone(taskUUID string, err error) {
 func (r *Runner) beginTask(ctx context.Context, agent, taskUUID string) (context.Context, func()) {
 	tctx, cancel := context.WithCancel(ctx)
 	r.mu.Lock()
-	r.taskStop, r.taskStopped = cancel, false
+	r.taskStop, r.taskStopped, r.userStopped = cancel, false, false
 	r.mu.Unlock()
 	every := r.Heartbeat
 	if every <= 0 {
@@ -616,6 +626,66 @@ func (r *Runner) beginTask(ctx context.Context, agent, taskUUID string) (context
 		r.taskStop = nil
 		r.mu.Unlock()
 	}
+}
+
+// CancelCurrent çalışan görevi bu bilgisayardan iptal eder ("Görevi iptal
+// et"). Ofis iptaliyle aynı yolu kullanır: görev bağlamı kapanır, Luca'da
+// bekleyen giriş ya da Yükle adımı yarıda kalır; tarayıcı ve Luca oturumu
+// açık kalır. Görev sunucuya başarısız (USER_CANCELLED) bildirilir. Yükle'ye
+// basılmış ve sonucu okunamamışsa görev yine "kontrol gerekli" kalır.
+func (r *Runner) CancelCurrent() error {
+	r.mu.Lock()
+	if r.current == nil || r.taskStop == nil {
+		r.mu.Unlock()
+		return ErrNoTask
+	}
+	r.userStopped = true
+	r.current.Message = "Görev iptal ediliyor…"
+	r.current.Waiting = ""
+	stop := r.taskStop
+	r.mu.Unlock()
+	stop()
+	r.emit()
+	return nil
+}
+
+// userCancelled çalışan görev bu bilgisayarda iptal edildi.
+func (r *Runner) userCancelled() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.userStopped
+}
+
+// userStopResult kullanıcı görevi iptal ettiyse sonucu USER_CANCELLED yapar.
+// Biten ya da "kontrol gerekli" (Yükle'ye basıldı, sonuç okunamadı) sonuç
+// korunur.
+func (r *Runner) userStopResult(res TaskResult) TaskResult {
+	if !r.userCancelled() {
+		return res
+	}
+	switch res.Outcome {
+	case OutcomeDone, OutcomeNeedsCheck:
+		return res
+	}
+	res.Outcome, res.ErrorCode, res.ErrorMessage = OutcomeFailed, CodeCancelled, msgTaskUserCancelled
+	return res
+}
+
+// TaskTitle görev türünün anlaşılır Türkçe adı.
+func TaskTitle(kind string) string {
+	switch kind {
+	case KindCariSync:
+		return "Cari aktarımı"
+	case KindBulkExport:
+		return "Luca'ya aktarım"
+	case KindTrialBalanceExport:
+		return "Luca'dan mizan çekme"
+	case KindPayrollExport:
+		return "Luca'dan bordro çekme"
+	case KindSGKDebt:
+		return "SGK borcu yoktur yazısı"
+	}
+	return "Luca görevi"
 }
 
 // taskWasStopped ofis çalışan görevi iptal etti.
@@ -781,7 +851,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return false
 	}
 	t = claimed
-	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
+	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
 	defer r.setCurrent(nil)
 	ctx, endTask := r.beginTask(ctx, agent, t.UUID)
@@ -793,16 +863,16 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		if r.cancelled(t) {
 			return false
 		}
-		res := failure(err, r.Helper)
+		res := r.userStopResult(failure(err, r.Helper))
 		r.finish(ctx, agent, t, res)
-		return res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
+		return r.userCancelled() || res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
 	if _, err := r.Helper.VerifyCompany(ctx, t.Taxpayer.TaxID); err != nil {
 		if r.cancelled(t) {
 			return false
 		}
-		r.finish(ctx, agent, t, failure(err, r.Helper))
-		return false
+		r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
+		return r.userCancelled()
 	}
 	if r.cancelled(t) {
 		return false
@@ -822,7 +892,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 			r.clearRetries(t.UUID)
 			return false
 		}
-		if retry && !r.taskWasStopped() {
+		if retry && !r.taskWasStopped() && !r.userCancelled() {
 			if n := r.noteRetry(t.UUID); n < maxTaskRetries {
 				r.setNote("", fmt.Sprintf("Luca raporu sunucuya gönderilemedi; yeniden denenecek (%d/%d).", n, maxTaskRetries))
 				return true
@@ -834,6 +904,13 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	}
 	if r.cancelled(t) {
 		return false
+	}
+	if r.userCancelled() {
+		// "Görevi iptal et": yeniden denenmez; sunucuya bildirilir, bu tur
+		// biter (sıradaki görev bir sonraki yoklamada).
+		r.clearRetries(t.UUID)
+		r.finish(ctx, agent, t, r.userStopResult(res))
+		return true
 	}
 	if retry {
 		// İndirme / ağ sorunu: görev üstlenilmiş kalır, sonraki turda sürer;
@@ -895,6 +972,10 @@ func (r *Runner) finish(ctx context.Context, agent string, t Task, res TaskResul
 	r.send(ctx, t.UUID, ResultPath(t.UUID), res)
 	outcome := res.Outcome
 	reason := res.ErrorMessage
+	if res.ErrorCode == CodeCancelled && r.userCancelled() {
+		// Geçmişte "Vazgeçildi"; sunucuya başarısız gitti.
+		outcome = OutcomeCancelled
+	}
 	r.record(t, outcome, reason)
 }
 

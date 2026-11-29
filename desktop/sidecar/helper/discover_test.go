@@ -257,10 +257,49 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 		t.Fatalf("boş özet: %v", err)
 	}
 
-	userNavigate(t, h, fl.srv.URL+"/kesif")
+	// Adreste sorgu dizesi var: önizlemede ve raporda görünmez.
+	userNavigate(t, h, fl.srv.URL+"/kesif?firma=1234567890&oturum=gizli")
 	captureWhenReady(ctx, t, h, "import")
-	if _, err := r.CaptureDiscovery(ctx, "import"); err != nil {
+	// Önce önizleme: salt okur, kaydetmez.
+	prev, err := r.PreviewDiscovery(ctx, "import")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if prev.Token == "" || prev.Step != "import" || prev.StepTitle != DiscoverySteps[3].Title || prev.Recapture || prev.DuplicateOf != "" {
+		t.Fatalf("önizleme = %+v", prev)
+	}
+	if !strings.HasSuffix(prev.URLPath, "/kesif") || strings.ContainsAny(prev.URLPath, "?#=") {
+		t.Fatalf("önizleme adresi yalnız alan adı + yol olmalı: %q", prev.URLPath)
+	}
+	if raw, _ := json.Marshal(prev); strings.Contains(string(raw), "1234567890") || strings.Contains(string(raw), "gizli") || strings.Contains(string(raw), "120.01") {
+		t.Fatalf("önizlemede değer var: %s", raw)
+	}
+	if r.Status().Discovery.Steps[3].Captured {
+		t.Fatal("önizleme kaydetmemeli")
+	}
+	if _, err := r.CaptureDiscovery(ctx, "accounts", prev.Token); !errors.Is(err, ErrPreviewStale) {
+		t.Fatalf("başka maddenin önizlemesiyle kayıt: %v", err)
+	}
+	if _, err := r.CaptureDiscovery(ctx, "import", prev.Token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.CaptureDiscovery(ctx, "import", prev.Token); !errors.Is(err, ErrPreviewStale) {
+		t.Fatalf("aynı önizleme iki kez kaydedilmemeli: %v", err)
+	}
+	// Aynı ekran başka maddeye: uyarı; aynı maddeye: yeniden kaydet.
+	dup, err := r.PreviewDiscovery(ctx, "accounts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.DuplicateOf != "import" || !strings.Contains(dup.Warning, DiscoverySteps[3].Title) || dup.Recapture {
+		t.Fatalf("aynı ekran uyarısı = %+v", dup)
+	}
+	again, err := r.PreviewDiscovery(ctx, "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Recapture || again.DuplicateOf != "" || again.Warning != "" {
+		t.Fatalf("aynı maddeye yeniden kayıt = %+v", again)
 	}
 	if row := r.Status().Discovery.Steps[3]; !row.Captured || row.Elements == 0 || row.Frames != 2 {
 		t.Fatalf("adım durumu = %+v", row)

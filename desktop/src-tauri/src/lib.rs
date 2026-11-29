@@ -64,6 +64,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.check_session",
     "helper.verify_company",
     "helper.logout_luca",
+    // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
+    "helper.cancel_task",
     // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`
     // listede yok: kayıtlı Luca girişini yalnızca kabuk, şifre kasasından
     // okuyup verir.
@@ -74,6 +76,8 @@ const ALLOWED_METHODS: &[&str] = &[
     // "Luca ekranlarını tanıt" (keşif): yalnızca okur. `helper.discovery_export`
     // listede yok: dosyaya yalnızca kabuk yazar (`luca_screens_save`).
     "helper.discovery_start",
+    // Önizleme salt okur; kayıt helper.discovery_capture (önizleme kimliğiyle).
+    "helper.discovery_preview",
     "helper.discovery_capture",
     "helper.discovery_summary",
     "helper.discovery_send",
