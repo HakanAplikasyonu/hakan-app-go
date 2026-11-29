@@ -327,6 +327,7 @@ var authzTable = map[string]authzClass{
 	"DELETE /v1/tenant/sgk-workplaces/{sgkWorkplaceUuid}":                                    azTenantWrite,
 	"POST /v1/tenant/agent-tasks/sgk-debt-clearance":                                         azTenantWrite,
 	"GET /v1/tenant/agent-tasks/{agentTaskUuid}/captcha":                                     azTenantReadPriv,
+	"GET /v1/tenant/desktop-helper-maps/{site}":                                              azTenantReadPriv,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/answer":            azTenantWrite,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha":                                    azTenantWrite,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take":              azTenantWrite,
