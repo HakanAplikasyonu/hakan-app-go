@@ -33,6 +33,12 @@ func TestExpenseEntryPassengerCarKKEG(t *testing.T) {
 		{"KDV indirilmez", ExpenseInput{Date: day, Total: d("1000.00"), Tax: d("166.67"), Deductible: false,
 			ExpenseAccount: "770.03.001", PaymentAccount: "100.01", KKEGShare: PassengerCarKKEG, KKEGAccount: "689"},
 			"770.03.001 D700.00 C0.00|689 D300.00 C0.00|100.01 D0.00 C1000.00"},
+		{"KDV payı da KKEG", ExpenseInput{Date: day, Total: d("1200.00"), Tax: d("200.00"), Deductible: true,
+			ExpenseAccount: "770.03.001", VATAccount: "191.01", PaymentAccount: "100.01", KKEGShare: PassengerCarKKEG, KKEGAccount: "689", KKEGVAT: true},
+			"770.03.001 D700.00 C0.00|689 D360.00 C0.00|191.01 D140.00 C0.00|100.01 D0.00 C1200.00"},
+		{"ofis oranı %20", ExpenseInput{Date: day, Total: d("1200.00"), Tax: d("200.00"), Deductible: true,
+			ExpenseAccount: "770.03.001", VATAccount: "191.01", PaymentAccount: "100.01", KKEGShare: d("0.2"), KKEGAccount: "689"},
+			"770.03.001 D800.00 C0.00|689 D200.00 C0.00|191.01 D200.00 C0.00|100.01 D0.00 C1200.00"},
 		{"binek değil", ExpenseInput{Date: day, Total: d("1200.00"), Tax: d("200.00"), Deductible: true,
 			ExpenseAccount: "770.03.001", VATAccount: "191.01", PaymentAccount: "100.01"},
 			"770.03.001 D1000.00 C0.00|191.01 D200.00 C0.00|100.01 D0.00 C1200.00"},
@@ -50,7 +56,7 @@ func TestExpenseEntryPassengerCarKKEG(t *testing.T) {
 		}
 	}
 	e, _ := ExpenseEntry(cases[0].in)
-	if !strings.Contains(e.Lines[1].Description, KKEGNote) {
+	if !strings.Contains(e.Lines[1].Description, "binek oto %30 KKEG") {
 		t.Fatalf("KKEG line must be marked: %q", e.Lines[1].Description)
 	}
 }
@@ -74,5 +80,27 @@ func TestKKEGAccountFor(t *testing.T) {
 	}
 	if got := KKEGAccountFor("770", cats, nil); got != "689" {
 		t.Fatalf("no plan: %s", got)
+	}
+}
+
+func TestPassengerCarRule(t *testing.T) {
+	cases := []struct {
+		settings string
+		share    string
+		vat      bool
+	}{
+		{"", "0.3", false},
+		{`{}`, "0.3", false},
+		{`{"passenger_car_kkeg_rate": 20, "passenger_car_kkeg_vat": true}`, "0.2", true},
+		{`{"passenger_car_kkeg_rate": 0}`, "0", false},
+		{`{"passenger_car_kkeg_rate": 150}`, "0.3", false},
+		{`{"passenger_car_kkeg_rate": "40"}`, "0.3", false},
+		{`not json`, "0.3", false},
+	}
+	for _, c := range cases {
+		share, vat := PassengerCarRule([]byte(c.settings))
+		if !share.Equal(d(c.share)) || vat != c.vat {
+			t.Errorf("%q: %s %v", c.settings, share, vat)
+		}
 	}
 }

@@ -102,6 +102,7 @@ type lucaExpense struct {
 	// KKEGShare / KKEGAccount: binek otomobil's KKEG share (#780).
 	KKEGShare   decimal.Decimal
 	KKEGAccount string
+	KKEGVAT     bool
 }
 
 // lucaEntries turns expenses into Luca vouchers with the same lines as the
@@ -130,7 +131,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 			SourceID: "expense:" + x.ID, Date: x.Date, Total: x.Total, Tax: x.Tax, TaxRate: x.TaxRate, Deductible: x.Deductible,
 			ExpenseAccount: x.ExpenseAccount, VATAccount: x.VATAccount, PaymentAccount: x.PaymentAccount,
 			VendorName: x.VendorName, ReceiptNumber: x.ReceiptNumber, CategoryName: x.CategoryName, Plan: plan,
-			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount,
+			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount, KKEGVAT: x.KKEGVAT,
 		}
 		in.VatLines = bookableRates(x.VatLines, x.Tax)
 		noRate := len(in.VatLines) == 0 && x.TaxRate == nil
@@ -238,6 +239,12 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	}
 	var xs []lucaExpense
 	skipped := 0
+	// Binek otomobil KKEG oranı ve KDV tercihi ofis ayarından (#780).
+	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
+	if err != nil {
+		return LucaFile{}, fmt.Errorf("office settings: %w", err)
+	}
+	kkegShare, kkegVAT := posting.PassengerCarRule(org.Settings)
 	for _, v := range items {
 		e, err := s.q.GetExpenseByUUID(ctx, db.GetExpenseByUUIDParams{TaxpayerID: sc.TaxpayerID, Uuid: v.UUID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -267,7 +274,8 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 			return LucaFile{}, err
 		}
 		if car {
-			x.KKEGShare, x.KKEGAccount = posting.PassengerCarKKEG, posting.KKEGAccountFor(x.ExpenseAccount, sg.cats, sg.plan)
+			x.KKEGShare, x.KKEGVAT = kkegShare, kkegVAT
+			x.KKEGAccount = posting.KKEGAccountFor(x.ExpenseAccount, sg.cats, sg.plan)
 		}
 		xs = append(xs, x)
 	}

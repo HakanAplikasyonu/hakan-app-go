@@ -1,6 +1,7 @@
 package posting
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -79,17 +80,45 @@ type ExpenseInput struct {
 	// KKEGShare: the part of the expense that is kanunen kabul edilmeyen
 	// gider (#780: binek otomobil, PassengerCarKKEG). Zero: none. The
 	// expense line is split: the share goes to KKEGAccount on its own line.
-	// The VAT lines are not changed.
 	KKEGShare   decimal.Decimal
 	KKEGAccount string
+	// KKEGVAT: the same share of the deductible VAT moves to the KKEG line
+	// too (office setting, default off: the whole VAT stays in 191).
+	KKEGVAT bool
 }
 
 // PassengerCarKKEG: 30% of a binek otomobil's expenses is KKEG (GVK 40/5,
-// KVK 11/1-b; the passenger car is not the business's main activity).
+// KVK 11/1-b; the passenger car is not the business's main activity). The
+// office may change the rate (SettingPassengerCarKKEGRate).
 var PassengerCarKKEG = decimal.RequireFromString("0.30")
 
 // KKEGNote marks the KKEG line of a binek otomobil expense.
-const KKEGNote = "binek oto %30 KKEG"
+const KKEGNote = "binek oto"
+
+// Office settings (organizations.settings) of the binek otomobil KKEG.
+const (
+	// SettingPassengerCarKKEGRate: the KKEG percent (0–100); missing or
+	// invalid: 30. 0 turns the split off.
+	SettingPassengerCarKKEGRate = "passenger_car_kkeg_rate"
+	// SettingPassengerCarKKEGVAT: the same share of the VAT is KKEG too;
+	// missing: false.
+	SettingPassengerCarKKEGVAT = "passenger_car_kkeg_vat"
+)
+
+// PassengerCarRule reads the office's binek otomobil KKEG share and VAT
+// choice from the settings JSON.
+func PassengerCarRule(settings []byte) (share decimal.Decimal, vat bool) {
+	share = PassengerCarKKEG
+	var m map[string]any
+	if len(settings) == 0 || json.Unmarshal(settings, &m) != nil {
+		return share, false
+	}
+	if r, ok := m[SettingPassengerCarKKEGRate].(float64); ok && r >= 0 && r <= 100 {
+		share = decimal.NewFromFloat(r).Div(decimal.NewFromInt(100)).Round(4)
+	}
+	vat, _ = m[SettingPassengerCarKKEGVAT].(bool)
+	return share, vat
+}
 
 // VatRate is the VAT of one rate.
 type VatRate struct {
@@ -199,7 +228,16 @@ func splitKKEG(lines []Line, in ExpenseInput) []Line {
 		return lines
 	}
 	lines[0].Debit = exp.Debit.Round(2).Sub(k)
-	kkeg := Line{Account: in.KKEGAccount, Description: strings.TrimSpace(exp.Description + " (" + KKEGNote + ")"),
+	if in.KKEGVAT {
+		// The lines after the expense are the deductible VAT lines.
+		for i := 1; i < len(lines); i++ {
+			v := lines[i].Debit.Round(2).Mul(in.KKEGShare).Round(2)
+			lines[i].Debit = lines[i].Debit.Round(2).Sub(v)
+			k = k.Add(v)
+		}
+	}
+	pct := in.KKEGShare.Mul(decimal.NewFromInt(100)).Round(2).String()
+	kkeg := Line{Account: in.KKEGAccount, Description: strings.TrimSpace(exp.Description + " (" + KKEGNote + " %" + pct + " KKEG)"),
 		Debit: k, SourceID: exp.SourceID, Confidence: exp.Confidence}
 	out := make([]Line, 0, len(lines)+1)
 	out = append(out, lines[0], kkeg)

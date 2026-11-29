@@ -661,15 +661,21 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 	if err != nil {
 		return err
 	}
+	kkegVAT := false
 	if car {
-		kkegShare, kkegAccount = posting.PassengerCarKKEG, posting.KKEGAccountFor(p.AccountCode.String, sg.cats, sg.plan)
+		org, err := q.GetOrganizationByID(ctx, sc.OrganizationID)
+		if err != nil {
+			return fmt.Errorf("office settings: %w", err)
+		}
+		kkegShare, kkegVAT = posting.PassengerCarRule(org.Settings)
+		kkegAccount = posting.KKEGAccountFor(p.AccountCode.String, sg.cats, sg.plan)
 	}
 	entry, err := posting.ExpenseEntry(posting.ExpenseInput{
 		SourceID: "expense:" + e.Uuid.String(), Date: e.ExpenseDate.Time, Total: dec(e.Amount), Tax: dec(e.TaxAmount),
 		TaxRate: decPtr(e.TaxRate), Deductible: deductible, ExpenseAccount: p.AccountCode.String, VATAccount: vatAccount,
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
-		KKEGShare: kkegShare, KKEGAccount: kkegAccount,
+		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)
