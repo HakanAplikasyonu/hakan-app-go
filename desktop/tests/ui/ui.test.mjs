@@ -690,9 +690,33 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   assert.equal(await card.locator("input").count(), 0, "keşifte şifre ya da kod alanı yok");
   assert.ok(await card.getByRole("button", { name: "Gönder…" }).isDisabled(), "ekran kaydedilmeden gönderilemez");
 
+  // "Bu ekranı kaydet" önce önizler: başlık, adres yolu, madde; kaydetmez.
+  const capCalls = () => page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "helper.discovery_capture").map((c) => c.args.params));
   await steps.getByRole("listitem").filter({ hasText: "Excel Veri Aktarımı" }).getByRole("button", { name: "Bu ekranı kaydet" }).click();
+  const check = card.getByRole("region", { name: /Kaydedilecek ekran/ });
+  await check.getByText("Kaydedilecek ekran: LUCA - Mizan", { exact: false }).waitFor();
+  await check.getByText("Adres: web.luca.com.tr/Luca/ana.erp").waitFor();
+  await check.getByText("Kontrol listesindeki madde: Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı").waitFor();
+  assert.deepEqual(await capCalls(), [], "önizleme kaydetmez");
+  assert.equal(await steps.getByText("Kaydedildi", { exact: true }).count(), 0);
+  await check.getByRole("button", { name: "Kaydet", exact: true }).click();
   await steps.getByText("Kaydedildi", { exact: true }).waitFor();
   await steps.getByText("42 öğe", { exact: false }).waitFor();
+  assert.ok(await check.isHidden(), "kayıttan sonra önizleme kapanır");
+  assert.deepEqual(await capCalls(), [{ step: "import", token: "onizleme-import-1" }], "önizlenen okuma saklanır");
+
+  // Aynı ekran başka maddeye: uyarı ve "Yine de kaydet"; Vazgeç kaydetmez.
+  await steps.getByRole("listitem").filter({ hasText: "Mizan raporu" }).getByRole("button", { name: "Bu ekranı kaydet" }).click();
+  await check.getByText("olarak zaten kaydedildi; Luca'da doğru ekrana geçtiğinizden emin olun", { exact: false }).waitFor();
+  await check.getByRole("button", { name: "Yine de kaydet" }).waitFor();
+  await check.getByRole("button", { name: "Vazgeç" }).click();
+  await card.getByText("Ekran kaydedilmedi", { exact: false }).waitFor();
+  assert.equal((await capCalls()).length, 1, "Vazgeç kaydetmez");
+  // Aynı maddeye yeniden kayıt: "Yeniden kaydet" davranışı.
+  await steps.getByRole("listitem").filter({ hasText: "Excel Veri Aktarımı" }).getByRole("button", { name: "Yeniden kaydet" }).click();
+  await check.getByRole("button", { name: "Yeniden kaydet" }).waitFor();
+  assert.equal(await check.getByRole("alert").count(), 0, "aynı maddede uyarı yok");
+  await check.getByRole("button", { name: "Vazgeç" }).click();
 
   // Gönder: önce özet görünür, sunucuya onaydan sonra gider.
   await card.getByRole("button", { name: "Gönder…" }).click();
@@ -727,6 +751,7 @@ test("SGK ekranlarını tanıt: SGK girişleri yanından açılır, kontrol list
   assert.ok(await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).isHidden(), "keşif açıkken başka site başlatılmaz");
 
   await steps.getByRole("listitem").filter({ hasText: "Giriş sayfası" }).getByRole("button", { name: "Bu ekranı kaydet" }).click();
+  await card.getByRole("region", { name: /Kaydedilecek ekran/ }).getByRole("button", { name: "Kaydet", exact: true }).click();
   await steps.getByText("Kaydedildi", { exact: true }).waitFor();
   await card.getByText("Sıradaki ekranı SGK'da açın", { exact: false }).waitFor();
 
@@ -738,6 +763,48 @@ test("SGK ekranlarını tanıt: SGK girişleri yanından açılır, kontrol list
   await card.getByRole("button", { name: "Bitir" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bitir" }).click();
   await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("ekran tanıtma: çalışan görevin adı ve onaylı \"Görevi iptal et\"; görev yoksa düğme yok", async () => {
+  const { page, errors } = await open();
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ofis paneli" }).click();
+  const card = page.locator("#helper-card");
+  await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
+  assert.ok(await card.getByRole("button", { name: "Görevi iptal et" }).isHidden(), "görev yokken düğme görünmez");
+
+  await page.evaluate(() => {
+    const m = window.__mock;
+    m.helper = {
+      ...m.helper,
+      enabled: true,
+      browser: { open: true, browser: "Google Chrome" },
+      current: { task_uuid: "c0ffee00-1111-4222-8333-444455556666", kind: "luca_trial_balance_export", title: "Luca'dan mizan çekme", taxpayer: "Zeytin Gıda Ltd. Şti.", position: 1, total: 1, message: "Mükellef 1/1 · hazırlanıyor" },
+    };
+    m.emit("sidecar://event", { event: "helper", data: m.helper });
+  });
+  await card.getByText("Çalışan görev: Luca'dan mizan çekme · Zeytin Gıda Ltd. Şti.").waitFor();
+  const cancel = card.getByRole("button", { name: "Görevi iptal et" });
+  await cancel.waitFor();
+
+  // Onay sorusu: Vazgeç görevi sürdürür.
+  const calls = () => page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "helper.cancel_task").length);
+  await cancel.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("“Luca'dan mizan çekme” görevi iptal edilsin mi?", { exact: false }).waitFor();
+  await dialog.getByRole("button", { name: "Vazgeç" }).click();
+  assert.equal(await calls(), 0, "onaysız iptal edilmez");
+
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Görevi iptal et" }).click();
+  await card.getByText("Görev iptal edildi; yardımcı durdu", { exact: false }).waitFor();
+  assert.equal(await calls(), 1);
+  assert.equal(await page.evaluate(() => window.__mock.taskCancelled), "c0ffee00-1111-4222-8333-444455556666");
+  await card.getByText("Vazgeçildi", { exact: true }).waitFor();
+  assert.ok(await cancel.isHidden(), "görev bitince düğme gizlenir");
+  await assertClean(page, "Görevi iptal et");
   assert.deepEqual(errors, []);
   await page.close();
 });

@@ -58,15 +58,20 @@ const ERROR_TEXT = {
   NOT_FOUND: "Kayıt bulunamadı.",
   NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın.",
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
-  HELPER_BUSY: "Yardımcı şu an Luca'da bir görev yürütüyor. Görevin bitmesini bekleyin ya da ofis panelinden görevi iptal edip yeniden deneyin.",
+  HELPER_BUSY: "Yardımcı şu an Luca'da bir görev yürütüyor. Görevin bitmesini bekleyin ya da “Görevi iptal et” düğmesiyle durdurup yeniden deneyin.",
   NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
   NOT_SGK: "Yardımcı penceredeki sayfa SGK İşveren Sistemi değil. SGK ekranına dönüp yeniden kaydedin.",
   NO_SGK_HELPER: "SGK yardımcısı hazır değil. Uygulamayı yeniden başlatıp tekrar deneyin.",
   UNKNOWN_SITE: "Bu site tanıtılamıyor; yalnızca Luca ve SGK ekranları tanıtılabilir.",
   NOT_ADMIN: "Ekran raporunu yalnızca ofis yöneticisi gönderebilir. Raporu dosyaya kaydedip yöneticinize iletebilirsiniz.",
   NO_OFFICE: "Önce HAKAN'da oturum açıp ofis seçin.",
-  DISCOVERY_OFF: "Luca ekranlarını tanıtma açık değil.",
+  DISCOVERY_OFF: "Ekranları tanıtma açık değil. “Luca ekranlarını tanıt”a basıp yeniden başlayın.",
   DISCOVERY_EMPTY: "Henüz kaydedilmiş ekran yok. Önce en az bir ekranı kaydedin.",
+  DISCOVERY_FAILED: "Ekran kaydedilemedi. Sayfanın tamamen açılmasını bekleyip yeniden deneyin; sorun sürerse “Bitir”e basıp ekranları tanıtmayı yeniden açın.",
+  SCREEN_UNREADABLE: "Ekran okunamadı. Sayfanın tamamen açılmasını bekleyip “Bu ekranı kaydet”e yeniden basın.",
+  UNKNOWN_STEP: "Bu ekran kontrol listesinde yok. “Bitir”e basıp ekranları tanıtmayı yeniden açın.",
+  PREVIEW_STALE: "Önizleme eskidi; ekran bu arada değişmiş olabilir. “Bu ekranı kaydet”e yeniden basın.",
+  NO_TASK: "Çalışan görev kalmadı; görev bu arada bitmiş olabilir.",
 };
 
 const GENERIC_ERROR = "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.";
@@ -1689,20 +1694,39 @@ $("luca-consent-withdraw").addEventListener("click", async () => {
 // özetini ve tamamını görüp onaylar.
 
 const DISC_SITE = { luca: "Luca", sgk: "SGK" };
+// Önizlenen, henüz kaydedilmemiş ekran: { step, token }.
+let discPending = null;
+// "Görevi iptal et" onaylandı; görev durunca sonuç yazılır.
+let taskCancelAsked = false;
 
 function discSite() {
   return helperStatus?.discovery?.site === "sgk" ? "sgk" : "luca";
 }
 
+/** Çalışan görevin anlaşılır adı (sidecar `title`; eski sürümde türden). */
+export function taskTitle(c) {
+  return c?.title || HELPER_KIND[c?.kind] || "Luca görevi";
+}
+
 function renderDiscovery() {
   const d = helperStatus?.discovery;
   const on = !!d?.active;
+  // Çalışan görev: adı ve "Görevi iptal et" (görev yoksa gizli).
+  const c = helperStatus?.current;
+  $("disc-task").hidden = !c;
+  if (c) $("disc-task-text").textContent = `Çalışan görev: ${[taskTitle(c), c.taxpayer].filter(Boolean).join(" · ")}`;
+  else if (taskCancelAsked) {
+    taskCancelAsked = false;
+    show($("disc-task-msg"), "Görev iptal edildi; yardımcı durdu. Ekranları tanıtmaya başlayabilirsiniz.", "ok");
+  }
+  if (on) show($("disc-task-msg"), "");
   $("disc-toggle").hidden = on;
   $("disc-toggle-sgk").disabled = on;
   $("disc-body").hidden = !on;
   if (!on) {
     $("disc-title").textContent = "Luca ve SGK ekranlarını tanıt";
     $("disc-confirm").hidden = true;
+    hideDiscCheck();
     return;
   }
   const site = DISC_SITE[discSite()];
@@ -1763,19 +1787,90 @@ export function discStepSummary(s) {
     .join(" · ");
 }
 
+// "Bu ekranı kaydet" önce önizler (salt okur): başlık, adres yolu, kontrol
+// listesindeki madde ve aynı ekran uyarısı. "Kaydet" önizlenen okumayı
+// saklar (token); "Vazgeç" hiçbir şey kaydetmez. (discPending yukarıda.)
+
+function hideDiscCheck() {
+  discPending = null;
+  $("disc-check").hidden = true;
+}
+
+/** Önizlemenin kaydet düğmesi: aynı ekran uyarısı, yeniden kayıt ya da ilk kayıt. */
+export function discCheckLabel(p) {
+  if (p?.duplicate_of) return "Yine de kaydet";
+  return p?.recapture ? "Yeniden kaydet" : "Kaydet";
+}
+
 async function discoveryCapture(step) {
   show($("disc-msg"), "");
   $("disc-confirm").hidden = true;
+  hideDiscCheck();
   try {
-    const st = await call("helper.discovery_capture", { step });
+    const p = await call("helper.discovery_preview", { step });
+    discPending = { step: p.step || step, token: p.token };
+    const heading = p.heading && p.heading !== p.screen_title ? ` (“${p.heading}”)` : "";
+    $("disc-check-title").textContent = `Kaydedilecek ekran: ${p.screen_title || p.heading || "başlıksız sayfa"}${p.screen_title ? heading : ""}`;
+    $("disc-check-url").textContent = `Adres: ${p.url_path || "okunamadı"}`;
+    $("disc-check-step").textContent = [
+      `Kontrol listesindeki madde: ${p.step_title}`,
+      p.window ? "ayrı pencere" : "",
+      p.outside_host ? `izinli adres dışı: ${p.outside_host}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    show($("disc-check-warn"), p.warning || "", "warn");
+    $("disc-check-save").textContent = discCheckLabel(p);
+    $("disc-check").hidden = false;
+    $("disc-check-save").focus();
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+}
+
+$("disc-check-save").addEventListener("click", async () => {
+  if (!discPending) return;
+  const { step, token } = discPending;
+  $("disc-check-save").disabled = true;
+  try {
+    const st = await call("helper.discovery_capture", { step, token });
+    hideDiscCheck();
     helperUpdate(st);
     const row = (st?.discovery?.steps || []).find((s) => s.key === step);
     if (row?.warning) show($("disc-msg"), row.warning, "warn");
     else show($("disc-msg"), `Ekran kaydedildi. Sıradaki ekranı ${DISC_SITE[discSite()]}'da açın.`, "ok");
   } catch (e) {
+    if (e?.code === "PREVIEW_STALE") hideDiscCheck();
     show($("disc-msg"), errText(e));
+  } finally {
+    $("disc-check-save").disabled = false;
   }
-}
+});
+$("disc-check-cancel").addEventListener("click", () => {
+  hideDiscCheck();
+  show($("disc-msg"), "Ekran kaydedilmedi. Doğru ekranı açıp “Bu ekranı kaydet”e yeniden basabilirsiniz.", "info");
+});
+
+// "Görevi iptal et": onaydan sonra çalışan görev bu bilgisayarda durur
+// (tarayıcı açık kalır); görev ofis panelinde başarısız görünür.
+$("disc-task-cancel").addEventListener("click", async () => {
+  const c = helperStatus?.current;
+  if (!c) return;
+  show($("disc-task-msg"), "");
+  const ok = await confirmBox(
+    `“${taskTitle(c)}” görevi iptal edilsin mi? Yardımcı durur; yarım kalan adım Luca'da tamamlanmaz. Görev ofis panelinde başarısız görünür, oradan yeniden başlatılabilir.`,
+    "Görevi iptal et",
+  );
+  if (!ok) return;
+  taskCancelAsked = true;
+  try {
+    helperUpdate(await call("helper.cancel_task"));
+    if (helperStatus?.current) show($("disc-task-msg"), "Görev iptal ediliyor. Yardımcı durunca ekranları tanıtmaya başlayabilirsiniz.", "info");
+  } catch (e) {
+    taskCancelAsked = false;
+    show($("disc-task-msg"), errText(e));
+  }
+});
 
 async function discoveryStart(site) {
   show($("disc-msg"), "");
