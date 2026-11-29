@@ -16,9 +16,9 @@ func previewScreen(url, title string) Screen {
 	raw := rawCapture{
 		URL: url, Title: title,
 		Frames: []rawFrame{{Path: "0", URL: url, Accessible: true}, {Path: "0.0", Parent: "0", Name: "icerik", URL: "https://web.luca.com.tr/Luca/icerik.do?id=987654321", Accessible: true}},
-		Elements: []ScreenElement{
-			{Frame: "0.0", Tag: "input", Type: "text", ID: "vkn", Name: "vkn", Placeholder: "VKN 1234567890"},
-			{Frame: "0.0", Tag: "button", ID: "listele", Text: "Listele"},
+		Elements: []rawElement{
+			{ScreenElement: ScreenElement{Frame: "0.0", Tag: "input", Type: "text", ID: "vkn", Name: "vkn", Placeholder: "VKN 1234567890"}},
+			{ScreenElement: ScreenElement{Frame: "0.0", Tag: "button", ID: "listele", Text: "Listele"}, Prio: 1},
 		},
 		Labels: []ScreenLabel{{Frame: "0.0", Tag: "h2", Text: "Mizan 2026 · Zeytin Gıda 1234567890"}},
 	}
@@ -70,13 +70,29 @@ func TestDiscoveryFingerprintMatch(t *testing.T) {
 	if other.fp == mizan.fp {
 		t.Fatal("farklı çerçeve yolu farklı parmak izi vermeli")
 	}
-	// Aynı adres, başka iskelet (öğeler): başka ekran.
+	// Aynı adres, başka form alanı kümesi: başka ekran.
 	skel := mizan
 	skel.Elements = append([]ScreenElement{}, mizan.Elements...)
-	skel.Elements[1].ID = "excel"
+	skel.Elements[0].Name = "unvan"
 	skel.fp = screenFingerprint(skel)
 	if skel.fp == mizan.fp {
-		t.Fatal("farklı iskelet farklı parmak izi vermeli")
+		t.Fatal("farklı form alanları farklı parmak izi vermeli")
+	}
+	// Başka menü yolu: başka ekran.
+	menu := mizan
+	menu.MenuPath = []string{"Muhasebe", "Hesap Planı"}
+	if screenFingerprint(menu) == mizan.fp {
+		t.Fatal("farklı menü yolu farklı parmak izi vermeli")
+	}
+	// Grid satırları, düğmeler ve öğe sırası izi değiştirmez (aynı grid'i
+	// gösteren yanlış kayıt tekrar uyarısına düşer).
+	grid := mizan
+	grid.Elements = append([]ScreenElement{}, mizan.Elements...)
+	grid.Elements[1].ID = "excel"
+	grid.Elements = append(grid.Elements, ScreenElement{Frame: "0.0", Tag: "input", Type: "checkbox", Name: "sec", inGrid: true})
+	grid.Grids = []ScreenGrid{{Frame: "0.0", Rows: 500, SampleRows: 3}}
+	if screenFingerprint(grid) != mizan.fp {
+		t.Fatal("grid satırı ve düğme farkı izi değiştirmemeli")
 	}
 
 	screens := map[string]Screen{"company": mizan}

@@ -1811,6 +1811,8 @@ async function discoveryCapture(step) {
     discPending = { step: p.step || step, token: p.token };
     const heading = p.heading && p.heading !== p.screen_title ? ` (“${p.heading}”)` : "";
     $("disc-check-title").textContent = `Kaydedilecek ekran: ${p.screen_title || p.heading || "başlıksız sayfa"}${p.screen_title ? heading : ""}`;
+    const menu = (p.menu_path || []).join(" › ");
+    show($("disc-check-menu"), menu ? `Menü yolu: ${menu}` : "");
     $("disc-check-url").textContent = `Adres: ${p.url_path || "okunamadı"}`;
     $("disc-check-step").textContent = [
       `Kontrol listesindeki madde: ${p.step_title}`,

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -37,6 +38,8 @@ type DiscoveryStepStatus struct {
 	Window bool `json:"window,omitempty"`
 	// OutsideHost pencere izinli alan adı dışında; kayıt yine alınır.
 	OutsideHost string `json:"outside_host,omitempty"`
+	// MenuPath etkin menü yolu (yalnız etiket).
+	MenuPath []string `json:"menu_path,omitempty"`
 	// Warning bu ekranın yapısı daha önce kaydedilen bir adımla aynı.
 	Warning string `json:"warning,omitempty"`
 }
@@ -97,9 +100,11 @@ type DiscoveryPreview struct {
 	ScreenTitle string `json:"screen_title,omitempty"`
 	Heading     string `json:"heading,omitempty"`
 	// URLPath alan adı + yol (sorgu, #parça, jsessionid yok).
-	URLPath     string `json:"url_path"`
-	Window      bool   `json:"window,omitempty"`
-	OutsideHost string `json:"outside_host,omitempty"`
+	URLPath string `json:"url_path"`
+	// MenuPath etkin menü yolu (Luca sol menü / ağaç ya da sekme; etiket).
+	MenuPath    []string `json:"menu_path,omitempty"`
+	Window      bool     `json:"window,omitempty"`
+	OutsideHost string   `json:"outside_host,omitempty"`
 	// Recapture bu madde daha önce kaydedildi ("Yeniden kaydet").
 	Recapture bool `json:"recapture,omitempty"`
 	// DuplicateOf aynı ekran başka bir maddeye kaydedilmiş; Warning
@@ -152,7 +157,7 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 			row.Captured, row.CapturedAt, row.URLPath = true, &at, sc.URLPath
 			row.Frames, row.Elements, row.Labels, row.Truncated = len(sc.Frames), len(sc.Elements), len(sc.Labels), sc.Truncated
 			row.ScreenTitle, row.Heading = sc.Title, screenHeading(sc)
-			row.Window, row.OutsideHost = sc.window, sc.outside
+			row.Window, row.OutsideHost, row.MenuPath = sc.window, sc.outside, sc.MenuPath
 			row.Warning = sameScreenWarning(steps, i, screens)
 		}
 		out = append(out, row)
@@ -208,10 +213,11 @@ func screenHeading(sc Screen) string {
 	return ""
 }
 
-// screenFingerprint ekranın parmak izi: başlık, adres yolu, çerçeve yolları
-// ve iskelet (öğelerin etiket / tür / kimlik / ad / seçici ve maskeli görünür
-// yazıları). Alan değeri hiç okunmadığı için içinde değer yoktur; kayıt
-// zamanı da girmez. Aynı ekranın iki kaydı aynı izi verir.
+// screenFingerprint ekranın parmak izi: başlık, adres yolu, çerçeve yolları,
+// etkin menü yolu ve form alanlarının ad kümesi (grid satırlarındaki öğeler,
+// düğmeler ve hücreler hariç). Alan değeri hiç okunmadığı için içinde değer
+// yoktur; kayıt zamanı da girmez. Aynı grid'i gösteren iki kayıt (ör. hesap
+// planı ve fiş aktarımı yerine aynı liste) aynı izi verir.
 func screenFingerprint(sc Screen) string {
 	h := sha256.New()
 	w := func(parts ...string) {
@@ -223,15 +229,47 @@ func screenFingerprint(sc Screen) string {
 	}
 	w(sc.URLPath, sc.Title)
 	for _, f := range sc.Frames {
-		w("f", f.Path, f.Name, f.ID, f.URLPath, strconv.FormatBool(f.Accessible))
+		w("f", f.Path, f.URLPath, strconv.FormatBool(f.Accessible))
 	}
-	for _, e := range sc.Elements {
-		w("e", e.Frame, e.Tag, e.Type, e.ID, e.Name, e.Selector, e.Text)
-	}
-	for _, l := range sc.Labels {
-		w("l", l.Frame, l.Tag, l.Text)
-	}
+	w(append([]string{"m"}, sc.MenuPath...)...)
+	w(append([]string{"a"}, formFieldNames(sc)...)...)
 	return hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// formFieldNames form alanlarının (input, select, textarea; düğme türleri ve
+// grid satırları hariç) sıralı ad kümesi: name, kararlı kimlik ya da etiket.
+func formFieldNames(sc Screen) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range sc.Elements {
+		if e.inGrid {
+			continue
+		}
+		switch e.Tag {
+		case "select", "textarea":
+		case "input":
+			switch e.Type {
+			case "button", "submit", "reset", "image":
+				continue
+			}
+		default:
+			continue
+		}
+		key := e.Name
+		if key == "" && e.StableID {
+			key = "#" + e.ID
+		}
+		if key == "" {
+			key = "~" + e.Label
+		}
+		key = e.Frame + "|" + e.Tag + "|" + key
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, key)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // SetSGKHelper "SGK ekranlarını tanıt" için SGK yardımcısını bağlar (SGK
@@ -414,7 +452,7 @@ func discoveryPreview(site, step string, sc Screen, screens map[string]Screen) D
 	st, _ := discoveryStep(site, step)
 	p := DiscoveryPreview{
 		Step: step, StepTitle: st.Title, ScreenTitle: sc.Title, Heading: screenHeading(sc),
-		URLPath: sc.URLPath, Window: sc.window, OutsideHost: sc.outside,
+		URLPath: sc.URLPath, MenuPath: sc.MenuPath, Window: sc.window, OutsideHost: sc.outside,
 	}
 	if p.Heading == p.ScreenTitle {
 		p.Heading = ""

@@ -696,6 +696,7 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   const check = card.getByRole("region", { name: /Kaydedilecek ekran/ });
   await check.getByText("Kaydedilecek ekran: LUCA - Mizan", { exact: false }).waitFor();
   await check.getByText("Adres: web.luca.com.tr/Luca/ana.erp").waitFor();
+  await check.getByText("Menü yolu: Muhasebe › Fiş İşlemleri › Excel Veri Aktarımı").waitFor();
   await check.getByText("Kontrol listesindeki madde: Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı").waitFor();
   assert.deepEqual(await capCalls(), [], "önizleme kaydetmez");
   assert.equal(await steps.getByText("Kaydedildi", { exact: true }).count(), 0);

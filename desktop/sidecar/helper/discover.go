@@ -32,6 +32,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,13 @@ const (
 	maxDiscText     = 80
 	maxDiscAttr     = 200
 	maxDiscSelector = 300
+	// beta.9: öğe etiketi, seçici adayı, grid ve menü yolu sınırları.
+	maxDiscLabel      = 60
+	maxDiscCandidates = 5
+	maxDiscGrids      = 20
+	maxDiscRows       = 3
+	maxDiscColumns    = 40
+	maxDiscMenu       = 8
 )
 
 // DiscoveryStep kontrol listesindeki bir ekran.
@@ -161,6 +169,28 @@ type ScreenElement struct {
 	Options     []string `json:"options,omitempty"`
 	Selector    string   `json:"selector,omitempty"`
 	Unique      bool     `json:"unique"`
+	// Label öğenin görünür etiketi (label, aria-label, title, placeholder,
+	// düğme / sekme metni ya da sütun başlığı; maskeli, 60 karakter).
+	Label string `json:"label,omitempty"`
+	// SelectorCandidates sırasıyla seçici adayları (CSS ya da "/" ile
+	// başlayan XPath; chromedp.BySearch ikisini de kabul eder).
+	SelectorCandidates []string `json:"selector_candidates,omitempty"`
+	// StableID kimlik kararlı (rakam ya da jqxWidget içermiyor).
+	StableID bool `json:"stable_id"`
+
+	// inGrid öğe bir grid / tablo veri satırında (parmak izine girmez).
+	inGrid bool
+}
+
+// ScreenGrid bir grid ya da veri tablosunun özeti: satır sayısı ve sütun
+// başlıkları; hücre içeriği yok.
+type ScreenGrid struct {
+	Frame    string `json:"frame"`
+	Selector string `json:"selector,omitempty"`
+	// Rows veri satırı sayısı; SampleRows öğeleri alınan örnek satır sayısı.
+	Rows       int      `json:"rows"`
+	SampleRows int      `json:"sample_rows"`
+	Columns    []string `json:"columns,omitempty"`
 }
 
 // ScreenLabel görünür bir etiket (label, h1–h4, th).
@@ -181,6 +211,10 @@ type Screen struct {
 	Elements   []ScreenElement `json:"elements"`
 	Labels     []ScreenLabel   `json:"labels"`
 	Truncated  bool            `json:"truncated"`
+	// MenuPath etkin menü yolu (sol menü / ağaç ve seçili sekme; etiket).
+	MenuPath []string `json:"menu_path,omitempty"`
+	// Grids grid / veri tablolarının satır sayısı ve sütun başlıkları.
+	Grids []ScreenGrid `json:"grids,omitempty"`
 	// Source ekranın hangi sayfa / çerçeveden okunduğu (teşhis bilgisi).
 	Source *ScreenSource `json:"source,omitempty"`
 
@@ -276,62 +310,171 @@ func ErrorDetail(err error) string {
 // yalnızca adı, kimliği ve adresi (sırasıyla) döner. IMG doğruysa (SGK) img
 // öğeleri yalnızca seçicileriyle eklenir: src, alt ve resim içeriği okunmaz.
 // Betik, sayfanın kendi betiklerinden ayrı bir "isolated world"de çalışır.
+//
+// Bütçe (beta.9, jqx tabanlı Luca): tablo / grid satırlarından yalnızca ilk
+// 3 satırın öğeleri alınır; satır sayısı ve sütun başlıkları "grids"e sayı
+// ve etiket olarak yazılır (hücre metni yok). 600 öğe sınırında öncelik:
+// form alanları, düğmeler, sekmeler, sütun başlıkları, menü / ağaç, kalanlar,
+// grid satırları. Her öğenin görünür etiketi (label, aria-label, title,
+// placeholder, düğme / sekme metni, sütun başlığı; 60 karakter) ve seçici
+// adayları (kararlı kimlik → name → aria-label / title → görünür metin
+// XPath'i → kararlı sınıf + konum) döner; rakam ya da jqxWidget içeren
+// kimlik kararlı sayılmaz. Grid satırındaki öğelerin title / aria-label'ı
+// ve select seçenekleri hücre değeri olabileceği için okunmaz. Etkin menü
+// yolu (ağaç / menüde seçili öğe ve ataları) ve seçili sekme yalnızca etiket
+// olarak döner.
 const frameJS = `(function(IMG){
-var MAXE=600,MAXL=400,MAXO=30,MAXF=50;
-var out={url:String(location.href),title:"",elements:[],labels:[],frames:[],truncated:false};
+var MAXE=600,MAXL=400,MAXO=30,MAXF=50,MAXROWS=3,MAXG=20,MAXC=40,MAXCAND=5;
+var out={url:String(location.href),title:"",elements:[],labels:[],frames:[],grids:[],menu:[],tab:"",truncated:false};
+var FORM={input:1,select:1,textarea:1};
+var GRIDSEL="table,[role=grid],[role=treegrid],.jqx-grid";
 function norm(s){s=(s==null?"":String(s)).replace(/\s+/g," ").trim();return s.length>200?s.slice(0,200):s}
 function txt(e){return norm(e.innerText||e.textContent||"")}
 function attr(e,n){var v=e.getAttribute(n);return v==null?"":norm(v)}
+function short(s){s=norm(s);return s.length>60?s.slice(0,60):s}
 function safe(v){return !!v&&v.length<120&&!/\d{5,}|@/.test(v)}
+function stable(v){return safe(v)&&!/\d|jqxwidget/i.test(v)}
 function esc(v){try{return CSS.escape(v)}catch(x){return v.replace(/([^A-Za-z0-9_-])/g,"\\$1")}}
 function q(v){return '"'+v.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"'}
+function xq(v){return v.indexOf('"')<0?'"'+v+'"':(v.indexOf("'")<0?"'"+v+"'":"")}
 function n(s){try{return document.querySelectorAll(s).length}catch(x){return 0}}
-function sel(e){
- var t=e.tagName.toLowerCase(),s;
- if(safe(e.id)){s="#"+esc(e.id);if(n(s)===1)return [s,true]}
- var nm=e.getAttribute("name");if(safe(nm)){s=t+"[name="+q(nm)+"]";if(n(s)===1)return [s,true]}
- var al=e.getAttribute("aria-label");if(safe(al)){s=t+"[aria-label="+q(al)+"]";if(n(s)===1)return [s,true]}
- var cl=(e.getAttribute("class")||"").split(/\s+/).filter(function(c){return c&&safe(c)&&!/^(active|selected|hover|focus|open|disabled)$/i.test(c)}).slice(0,3);
- if(cl.length){s=t+"."+cl.map(function(c){return esc(c)}).join(".");if(n(s)===1)return [s,true]}
+function xn(s){try{return document.evaluate(s,document,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null).snapshotLength}catch(x){return 0}}
+function classes(e){return (e.getAttribute("class")||"").split(/\s+/).filter(function(c){return c&&stable(c)&&!/^(active|selected|hover|focus|open|disabled)$/i.test(c)&&!/fill-state|state-(hover|pressed|focus)/i.test(c)}).slice(0,3)}
+function cssPath(e){
  var parts=[],cur=e;
  while(cur&&cur.nodeType===1&&parts.length<10){
   var tg=cur.tagName.toLowerCase();
   if(tg==="body"||tg==="html"){parts.unshift(tg);break}
-  if(cur!==e&&safe(cur.id)){parts.unshift("#"+esc(cur.id));break}
+  if(cur!==e&&stable(cur.id)){parts.unshift("#"+esc(cur.id));break}
   var i=1,sb=cur;while((sb=sb.previousElementSibling))if(sb.tagName===cur.tagName)i++;
   parts.unshift(tg+":nth-of-type("+i+")");cur=cur.parentElement}
- s=parts.join(" > ");return [s,n(s)===1]}
+ return parts.join(" > ")}
+function cands(e,t,text,label,inRow){
+ var c=[];
+ function add(s,isX){if(!s||c.length>=MAXCAND||c.indexOf(s)>=0)return;if((isX?xn(s):n(s))===1)c.push(s)}
+ if(stable(e.id))add("#"+esc(e.id));
+ var nm=e.getAttribute("name");if(safe(nm))add(t+"[name="+q(nm)+"]");
+ if(!inRow){
+  var al=e.getAttribute("aria-label");if(safe(al))add(t+"[aria-label="+q(al)+"]");
+  var ti=e.getAttribute("title");if(safe(ti))add(t+"[title="+q(ti)+"]");
+ }
+ if(text&&safe(text)&&xq(text))add("//"+t+"[normalize-space(.)="+xq(text)+"]",true);
+ else if(FORM[t]&&label&&safe(label)&&xq(label))add("//label[normalize-space(.)="+xq(label)+"]/following::"+t+"[1]",true);
+ var cl=classes(e);
+ if(cl.length){
+  var s=t+"."+cl.map(function(x){return esc(x)}).join(".");
+  if(n(s)===1)add(s);
+  else{var all=document.querySelectorAll(s);for(var i=0;i<all.length;i++)if(all[i]===e){
+   add("(//"+t+"["+cl.map(function(x){return "contains(concat(' ',normalize-space(@class),' '),' "+x+" ')"}).join(" and ")+"])["+(i+1)+"]",true);break}}
+ }
+ if(!c.length)c.push(cssPath(e));
+ return c}
+function isGrid(g){
+ if(!g)return false;
+ if(g.tagName!=="TABLE")return true;
+ return !!(g.querySelector("th,thead,[role=columnheader]")||/grid/i.test(g.getAttribute("class")||"")||g.getAttribute("role"))}
+function gridOf(e){var g=e.closest&&e.closest(GRIDSEL);return isGrid(g)?g:null}
+function isHeader(r){return !!(r.querySelector("th,[role=columnheader]")||(r.parentElement&&r.parentElement.tagName==="THEAD"))}
+var grids=[];
+function gridEntry(g){
+ for(var i=0;i<grids.length;i++)if(grids[i].g===g)return grids[i];
+ var rs=g.querySelectorAll("tr,[role=row]"),total=0;
+ for(var k=0;k<rs.length;k++)if(rs[k].closest(GRIDSEL)===g&&!isHeader(rs[k]))total++;
+ var cols=[],hs=g.querySelectorAll("th,[role=columnheader]");
+ for(var h=0;h<hs.length&&cols.length<MAXC;h++)if(hs[h].closest(GRIDSEL)===g)cols.push(short(txt(hs[h])));
+ var en={g:g,rows:[],total:total,cols:cols};grids.push(en);return en}
+function rowInfo(e){
+ var r=e.closest&&e.closest("tr,[role=row]");if(!r||isHeader(r))return null;
+ var g=r.closest(GRIDSEL);if(!isGrid(g))return null;
+ var en=gridEntry(g),idx=en.rows.indexOf(r);
+ if(idx<0){en.rows.push(r);idx=en.rows.length-1}
+ return {en:en,idx:idx,row:r}}
+function colHeader(e,ri){
+ var cell=e.closest("td,th,[role=gridcell]");if(!cell||cell.parentElement!==ri.row)return "";
+ var i=0,sb=cell;while((sb=sb.previousElementSibling))i++;
+ return ri.en.cols[i]||""}
+function labelOf(e,t,text,inRow,colhdr){
+ if(inRow)return short(text||colhdr);
+ var v="";
+ if(FORM[t]){
+  if(e.id){try{var lf=document.querySelector("label[for="+q(e.id)+"]");if(lf)v=txt(lf)}catch(x){}}
+  if(!v){var wl=e.closest("label");if(wl&&!wl.querySelector("select,textarea"))v=txt(wl)}
+ }
+ if(!v){var lb=attr(e,"aria-labelledby");if(lb){v=lb.split(" ").map(function(id){var x=document.getElementById(id);return x&&!FORM[x.tagName.toLowerCase()]&&!x.closest("td,[role=gridcell]")?txt(x):""}).filter(Boolean).join(" ")}}
+ if(!v)v=attr(e,"aria-label")||attr(e,"title")||attr(e,"placeholder")||text;
+ return short(v)}
 function inTd(e){return !!(e.closest&&e.closest("td"))}
 function inMenu(e){return !!(e.closest&&e.closest("nav,menu,ul,ol,[role=menu],[role=menubar],[role=tablist],[role=tree]"))}
-var TEXTROLES={menuitem:1,menuitemradio:1,menuitemcheckbox:1,tab:1,treeitem:1,button:1,link:1,option:1};
+var TEXTROLES={menuitem:1,menuitemradio:1,menuitemcheckbox:1,tab:1,treeitem:1,button:1,link:1,option:1,columnheader:1};
+function prio(e,t,ty,role,inRow){
+ if(inRow)return 7;
+ if(FORM[t]&&!(t==="input"&&/^(button|submit|reset|image)$/.test(ty)))return 0;
+ if(t==="button"||t==="input"||role==="button")return 1;
+ if(role==="tab")return 2;
+ if(role==="columnheader")return 4;
+ if(/^(menuitem|menuitemradio|menuitemcheckbox|treeitem|tree|menu|menubar)$/.test(role)||inMenu(e))return 5;
+ return 6}
 try{out.title=norm(document.title)}catch(x){}
-var els=document.querySelectorAll("input,select,textarea,button,a,[role],[onclick]");
+var pick=[],els=document.querySelectorAll("input,select,textarea,button,a,[role],[onclick]");
 for(var i=0;i<els.length;i++){
  var e=els[i],t=e.tagName.toLowerCase(),ty=(t==="input"?(e.getAttribute("type")||"text"):attr(e,"type")).toLowerCase();
  if(t==="input"&&ty==="hidden")continue;
- if(out.elements.length>=MAXE){out.truncated=true;break}
- var role=attr(e,"role").toLowerCase(),text="";
- if(t==="button"||(t==="a"&&(!inTd(e)||inMenu(e)))||(TEXTROLES[role]&&!inTd(e)))text=txt(e);
+ var ri=rowInfo(e);
+ if(ri&&ri.idx>=MAXROWS)continue;
+ var role=attr(e,"role").toLowerCase();
+ pick.push({e:e,t:t,ty:ty,role:role,ri:ri,p:prio(e,t,ty,role,!!ri),o:pick.length})}
+pick.sort(function(a,b){return a.p-b.p||a.o-b.o});
+if(pick.length>MAXE){out.truncated=true;pick=pick.slice(0,MAXE)}
+pick.sort(function(a,b){return a.o-b.o});
+for(var j=0;j<pick.length;j++){
+ var it=pick[j],e=it.e,t=it.t,inRow=!!it.ri,text="";
+ if(t==="button"||(t==="a"&&(!inTd(e)||inMenu(e)))||(TEXTROLES[it.role]&&!inTd(e)&&it.role!=="gridcell"))text=txt(e);
+ if(inRow&&!(t==="button"||it.role==="button"))text="";
  var opts=[];
- if(t==="select"){for(var k=0;k<e.options.length&&k<MAXO;k++)opts.push(norm(e.options[k].text))}
- var sc=sel(e);
- out.elements.push({tag:t,type:ty,id:attr(e,"id"),name:attr(e,"name"),"class":attr(e,"class"),role:role,
-  aria_label:attr(e,"aria-label"),title:attr(e,"title"),placeholder:attr(e,"placeholder"),text:text,options:opts,selector:sc[0],unique:sc[1]})}
+ if(t==="select"&&!inRow){for(var k=0;k<e.options.length&&k<MAXO;k++)opts.push(norm(e.options[k].text))}
+ var colhdr=inRow?colHeader(e,it.ri):"",label=labelOf(e,t,text,inRow,colhdr);
+ var cs=cands(e,t,text,label,inRow),first=cs[0],uniq=first.charAt(0)==="/"||first.charAt(0)==="("?xn(first)===1:n(first)===1;
+ out.elements.push({tag:t,type:it.ty,id:attr(e,"id"),name:attr(e,"name"),"class":attr(e,"class"),role:it.role,
+  aria_label:inRow?"":attr(e,"aria-label"),title:inRow?"":attr(e,"title"),placeholder:attr(e,"placeholder"),text:text,options:opts,
+  selector:first,unique:uniq,label:label,selector_candidates:cs,stable_id:stable(e.id),prio:it.p,grid:inRow})}
 if(IMG){var ims=document.querySelectorAll("img");
 for(var p=0;p<ims.length;p++){
  var im=ims[p];if(im.hasAttribute("role")||im.hasAttribute("onclick"))continue;
  if(out.elements.length>=MAXE){out.truncated=true;break}
- var si=sel(im);
+ var ci=cands(im,"img","","",false);
  out.elements.push({tag:"img",type:"",id:attr(im,"id"),name:attr(im,"name"),"class":attr(im,"class"),role:"",
-  aria_label:"",title:"",placeholder:"",text:"",options:[],selector:si[0],unique:si[1]})}}
+  aria_label:"",title:"",placeholder:"",text:"",options:[],selector:ci[0],unique:n(ci[0])===1||xn(ci[0])===1,label:"",selector_candidates:ci,stable_id:stable(im.id),prio:6,grid:false})}}
+var gs=document.querySelectorAll(GRIDSEL);
+for(var gi=0;gi<gs.length;gi++){if(isGrid(gs[gi])&&gs[gi].querySelector("tr,[role=row]"))gridEntry(gs[gi])}
+for(var g=0;g<grids.length&&g<MAXG;g++){
+ var en=grids[g];if(!en.total&&!en.cols.length)continue;
+ out.grids.push({selector:cands(en.g,en.g.tagName.toLowerCase(),"","",false)[0],rows:en.total,sample:Math.min(en.rows.length,MAXROWS),columns:en.cols})}
 var lbs=document.querySelectorAll("label,h1,h2,h3,h4,th");
-for(var j=0;j<lbs.length;j++){
+for(var m=0;m<lbs.length;m++){
  if(out.labels.length>=MAXL){out.truncated=true;break}
- var l=lbs[j],lt=txt(l);if(!lt)continue;
+ var l=lbs[m],lt=txt(l);if(!lt)continue;
  out.labels.push({tag:l.tagName.toLowerCase(),text:lt,"for":attr(l,"for")})}
+function ownLabel(nd){
+ var c=null;try{c=nd.querySelector(":scope > a, :scope > span, :scope > div, :scope > label")}catch(x){}
+ var s=c?txt(c):"";
+ if(!s){var tt="";for(var i=0;i<nd.childNodes.length;i++){if(nd.childNodes[i].nodeType===3)tt+=nd.childNodes[i].nodeValue}s=norm(tt)}
+ return short(s)}
+try{
+ var sel=document.querySelectorAll("[role=treeitem][aria-selected=true],[role=menuitem][aria-current],[aria-current=page],[aria-current=true],.jqx-tree-item-selected,.jqx-menu-item-selected,nav li.active,[role=tree] li.active,[role=menu] li.active,.menu li.active");
+ for(var si=0;si<sel.length&&!out.menu.length;si++){
+  var s0=sel[si];if(gridOf(s0))continue;
+  var path=[];
+  for(var a=s0;a&&a!==document.body;a=a.parentElement){
+   var rl=a.getAttribute&&a.getAttribute("role")||"";
+   if(a.tagName==="LI"||rl==="treeitem"||rl==="menuitem"){var lb2=ownLabel(a);if(lb2&&path[0]!==lb2)path.unshift(lb2)}}
+  if(!path.length&&txt(s0))path=[short(txt(s0))];
+  out.menu=path.slice(-8)}
+ var tb=document.querySelector("[role=tab][aria-selected=true],.jqx-tabs-title-selected-top,.jqx-tabs-title-selected-bottom");
+ if(tb)out.tab=short(txt(tb));
+}catch(x){}
 var fr=document.querySelectorAll("iframe,frame");
-for(var m=0;m<fr.length&&m<MAXF;m++){
- var f=fr[m],src="";try{src=new URL(f.getAttribute("src")||"",location.href).href}catch(x){}
+for(var f2=0;f2<fr.length&&f2<MAXF;f2++){
+ var f=fr[f2],src="";try{src=new URL(f.getAttribute("src")||"",location.href).href}catch(x){}
  out.frames.push({name:attr(f,"name"),id:attr(f,"id"),url:src})}
 if(fr.length>MAXF)out.truncated=true;
 return out})`
@@ -350,13 +493,34 @@ type rawFrame struct {
 	Accessible bool   `json:"accessible"`
 }
 
+// rawElement frameJS'in öğesi: rapor alanları + öncelik ve grid satırı
+// işareti (rapora girmez).
+type rawElement struct {
+	ScreenElement
+	Prio int  `json:"prio"`
+	Grid bool `json:"grid"`
+}
+
+// rawGrid frameJS'in grid özeti.
+type rawGrid struct {
+	Frame    string   `json:"frame"`
+	Selector string   `json:"selector"`
+	Rows     int      `json:"rows"`
+	Sample   int      `json:"sample"`
+	Columns  []string `json:"columns"`
+}
+
 type rawCapture struct {
-	URL       string          `json:"url"`
-	Title     string          `json:"title"`
-	Frames    []rawFrame      `json:"frames"`
-	Elements  []ScreenElement `json:"elements"`
-	Labels    []ScreenLabel   `json:"labels"`
-	Truncated bool            `json:"truncated"`
+	URL       string        `json:"url"`
+	Title     string        `json:"title"`
+	Frames    []rawFrame    `json:"frames"`
+	Elements  []rawElement  `json:"elements"`
+	Labels    []ScreenLabel `json:"labels"`
+	Grids     []rawGrid     `json:"grids"`
+	Truncated bool          `json:"truncated"`
+	// Menu ilk menü yolu bulunan belgenin yolu; Tab en içteki seçili sekme.
+	Menu []string `json:"menu"`
+	Tab  string   `json:"tab"`
 
 	// Teşhis: en derin çerçeve, okunamayan ve ayrıca bağlanılan çerçeveler.
 	depth, unreadable, separate int
@@ -375,12 +539,15 @@ type frameRef struct {
 
 // docCapture frameJS'in tek belge için döndürdüğü yapı.
 type docCapture struct {
-	URL       string          `json:"url"`
-	Title     string          `json:"title"`
-	Elements  []ScreenElement `json:"elements"`
-	Labels    []ScreenLabel   `json:"labels"`
-	Frames    []frameRef      `json:"frames"`
-	Truncated bool            `json:"truncated"`
+	URL       string        `json:"url"`
+	Title     string        `json:"title"`
+	Elements  []rawElement  `json:"elements"`
+	Labels    []ScreenLabel `json:"labels"`
+	Grids     []rawGrid     `json:"grids"`
+	Menu      []string      `json:"menu"`
+	Tab       string        `json:"tab"`
+	Frames    []frameRef    `json:"frames"`
+	Truncated bool          `json:"truncated"`
 }
 
 var (
@@ -454,17 +621,38 @@ func sanitizeCapture(step string, raw rawCapture, at time.Time) Screen {
 			ID: discAttr(f.ID, maxDiscAttr), URLPath: cleanURLPath(f.URL), Accessible: f.Accessible,
 		})
 	}
-	for i, e := range raw.Elements {
-		if i >= maxDiscElements {
-			sc.Truncated = true
-			break
-		}
+	// Sınırda öncelik: form alanları, düğmeler, sekmeler, sütun başlıkları,
+	// menü / ağaç, kalanlar, grid satırları (aynı öncelikte belge sırası).
+	elems := append([]rawElement(nil), raw.Elements...)
+	sort.SliceStable(elems, func(i, j int) bool { return elems[i].Prio < elems[j].Prio })
+	if len(elems) > maxDiscElements {
+		sc.Truncated = true
+		elems = elems[:maxDiscElements]
+	}
+	sort.SliceStable(elems, func(i, j int) bool {
+		return frameOrder(raw.Frames, elems[i].Frame) < frameOrder(raw.Frames, elems[j].Frame)
+	})
+	for _, re := range elems {
+		e := re.ScreenElement
 		out := ScreenElement{
 			Frame: discAttr(e.Frame, 64), Tag: strings.ToLower(discAttr(e.Tag, 32)), Type: strings.ToLower(discAttr(e.Type, 32)),
 			ID: discAttr(e.ID, maxDiscAttr), Name: discAttr(e.Name, maxDiscAttr), Class: discAttr(e.Class, maxDiscAttr),
 			Role: discAttr(e.Role, 64), AriaLabel: discLabel(e.AriaLabel), Title: discLabel(e.Title),
 			Placeholder: discLabel(e.Placeholder), Text: discLabel(e.Text),
 			Selector: discAttr(e.Selector, maxDiscSelector), Unique: e.Unique,
+			Label: clip(discLabel(e.Label), maxDiscLabel), StableID: e.StableID, inGrid: re.Grid,
+		}
+		for j, c := range e.SelectorCandidates {
+			if j >= maxDiscCandidates {
+				break
+			}
+			if c = discAttr(c, maxDiscSelector); c != "" {
+				out.SelectorCandidates = append(out.SelectorCandidates, c)
+			}
+		}
+		if re.Grid {
+			// Grid satırında title / aria-label / seçenek hücre değeri olabilir.
+			out.Title, out.AriaLabel, out.Options = "", "", nil
 		}
 		for j, o := range e.Options {
 			if j >= maxDiscOptions {
@@ -474,6 +662,21 @@ func sanitizeCapture(step string, raw rawCapture, at time.Time) Screen {
 		}
 		sc.Elements = append(sc.Elements, out)
 	}
+	for i, g := range raw.Grids {
+		if i >= maxDiscGrids {
+			break
+		}
+		out := ScreenGrid{Frame: discAttr(g.Frame, 64), Selector: discAttr(g.Selector, maxDiscSelector),
+			Rows: max(0, g.Rows), SampleRows: min(max(0, g.Sample), maxDiscRows)}
+		for j, c := range g.Columns {
+			if j >= maxDiscColumns {
+				break
+			}
+			out.Columns = append(out.Columns, clip(discLabel(c), maxDiscLabel))
+		}
+		sc.Grids = append(sc.Grids, out)
+	}
+	sc.MenuPath = menuPath(raw.Menu, raw.Tab)
 	for i, l := range raw.Labels {
 		if i >= maxDiscLabels {
 			sc.Truncated = true
@@ -488,6 +691,36 @@ func sanitizeCapture(step string, raw rawCapture, at time.Time) Screen {
 		})
 	}
 	return sc
+}
+
+// frameOrder çerçeve yolunun rapordaki sırası (bilinmeyen sona).
+func frameOrder(frames []rawFrame, path string) int {
+	for i, f := range frames {
+		if f.Path == path {
+			return i
+		}
+	}
+	return len(frames)
+}
+
+// menuPath etkin menü yolu: ağaç / menü yolu, sonunda seçili sekme (aynı
+// değilse). Etiketler maskelenir, 60 karakter, en çok 8.
+func menuPath(menu []string, tab string) []string {
+	var out []string
+	add := func(s string) {
+		s = clip(discLabel(s), maxDiscLabel)
+		if s != "" && (len(out) == 0 || out[len(out)-1] != s) {
+			out = append(out, s)
+		}
+	}
+	for _, m := range menu {
+		add(m)
+	}
+	add(tab)
+	if len(out) > maxDiscMenu {
+		out = out[len(out)-maxDiscMenu:]
+	}
+	return out
 }
 
 // sitePage adres sitenin izinli alan adında http(s) sayfası mı (about:blank
@@ -705,6 +938,16 @@ func addFrame(ctx context.Context, out *rawCapture, node *page.FrameTree, doc do
 	for _, l := range doc.Labels {
 		l.Frame = path
 		out.Labels = append(out.Labels, l)
+	}
+	for _, g := range doc.Grids {
+		g.Frame = path
+		out.Grids = append(out.Grids, g)
+	}
+	if len(out.Menu) == 0 && len(doc.Menu) > 0 {
+		out.Menu = doc.Menu
+	}
+	if doc.Tab != "" {
+		out.Tab = doc.Tab
 	}
 	if doc.Truncated {
 		out.Truncated = true

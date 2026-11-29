@@ -211,6 +211,7 @@
             screen_title: "LUCA - Mizan",
             heading: "Mizan Raporu",
             url_path: "web.luca.com.tr/Luca/ana.erp",
+            menu_path: ["Muhasebe", "Fiş İşlemleri", "Excel Veri Aktarımı"],
             recapture: !!step.captured,
             duplicate_of: dup ? dup.key : undefined,
             duplicate_title: dup ? dup.title : undefined,
