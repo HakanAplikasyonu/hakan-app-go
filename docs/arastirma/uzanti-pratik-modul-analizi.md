@@ -296,7 +296,7 @@ sequenceDiagram
 |---|---|---|
 | Yardımlı giden mesaj | **WhatsApp uzantısı** (#948) | Pratik'in teslim işareti denetimi fikriyle |
 | Portal formu doldurma | **Ofis Yardımcısı** (#939) | Pratik WhatsApp, portal ve Luca'yı tek uzantıya koymuş; bizim #931 gerekçemiz (ayrı güven düzeyi, ayrı paket) geçerli |
-| Luca'dan mükellef aktarımı (şifresiz) | **Ofis Yardımcısı** (yeni issue) | Luca izni isteğe bağlı |
+| Luca'dan mükellef aktarımı (şifresiz) | **Ofis Yardımcısı** (#952) | Luca izni isteğe bağlı |
 | Panele şifresiz geçiş | WhatsApp uzantısı ve Ofis Yardımcısı | İleride; bugün panel bağlantıları yeni sekmede, oturum zaten açıksa sorun yok |
 
 ### 2.4 İzin modeli
@@ -432,7 +432,7 @@ Bizde:
 | Captcha'yı kullanıcı girer | Pratik de kullanıcıya yazdırıyor. | **Güçleniyor.** Otomatik çözmeden de ürün olduğunu gösteriyor. |
 | Giriş düğmesine kullanıcı basar | Yöntem A'da uyumlu. Yöntem B'de uzantı gönderiyor (kod insanda). | **Değişmiyor.** Yöntem B, belgelenmemiş uca bağımlılık yüzünden önerilmez. |
 | Şifre yalnız masaüstü kasasında; sunucuda tutulmaz | Pratik'te şifre sunucuda, geri çözülebilir, tarayıcıya toplu iniyor. | **Değişmiyor.** Pratik bu kararın neden doğru olduğunun somut örneği (1.7 risk 1–2). |
-| Luca'dan şifre okunmaz | Pratik Luca'nın şifre ekranlarını okuyup buluta taşıyor. | **Değişmiyor, güçleniyor.** Luca'dan yalnız şifresiz kart bilgisi alınır (yeni issue). |
+| Luca'dan şifre okunmaz | Pratik Luca'nın şifre ekranlarını okuyup buluta taşıyor. | **Değişmiyor, güçleniyor.** Luca'dan yalnız şifresiz kart bilgisi alınır (#952). |
 | WhatsApp uzantısı ayrı kalır | Pratik WhatsApp'ı portal uzantısına koymuş. | **Değişmiyor.** |
 
 **Bizde olmayan değerli özellikler:** Luca'dan mükellef kartı aktarma (şifresiz), WhatsApp seçicilerinin sunucudan gelmesi, teslim işareti denetimi, ek SGK portal hedefleri (Vizite, İşe Giriş Çıkış, işyeri adres güncelleme), uzantıdan panele şifresiz geçiş.
