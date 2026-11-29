@@ -187,7 +187,7 @@ func (h *Helper) workPage() context.Context {
 	want := pickWorkPage(h.pageList(), h.Map.AllowedHosts)
 	if want == "" || want == mainID {
 		if cur != nil {
-			h.setWorkPage(nil, "", nil)
+			h.clearWorkPage()
 		}
 		return tab
 	}
@@ -212,7 +212,7 @@ func (h *Helper) fallbackPage(tab, cur context.Context) context.Context {
 	if cur != nil && cur.Err() == nil {
 		return cur
 	}
-	h.setWorkPage(nil, "", nil)
+	h.clearWorkPage()
 	return tab
 }
 
@@ -222,6 +222,17 @@ func (h *Helper) setWorkPage(ctx context.Context, id target.ID, cancel context.C
 	h.mu.Lock()
 	old := h.pageCancel
 	h.page, h.pageID, h.pageCancel = ctx, id, cancel
+	h.mu.Unlock()
+	if old != nil {
+		old()
+	}
+}
+
+// clearWorkPage ilk sekmeye döner; başka pencereye bağlantı bırakılır.
+func (h *Helper) clearWorkPage() {
+	h.mu.Lock()
+	old := h.pageCancel
+	h.page, h.pageID, h.pageCancel = nil, "", nil
 	h.mu.Unlock()
 	if old != nil {
 		old()
