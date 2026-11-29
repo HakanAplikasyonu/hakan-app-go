@@ -3,6 +3,7 @@ package helper
 // Sayfa hedefi seçimi, çerçeve eşleme ve "aynı ekran" uyarısı (tarayıcısız).
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +46,54 @@ func TestPickPagesFollowsNewWindow(t *testing.T) {
 		if p.id == "paket" {
 			t.Fatal("kapanan pencere listede")
 		}
+	}
+}
+
+// Denetim O4: SSO portalı (ilk sekme) kapanınca Luca paketinin penceresi
+// açıksa tarayıcı kapanmaz, görevler o pencereye geçer; izinli sayfa
+// kalmayınca bekleme biter (tarayıcı kapanır).
+func TestMainTabClosedKeepsLucaWindow(t *testing.T) {
+	tab, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := &Helper{Map: &Map{AllowedHosts: lucaHosts}}
+	h.tab, h.mainID = tab, "ana"
+	h.notePage("ana", "https://agiris.luca.com.tr/LUCASSO/main.erp", "Portal", "")
+	if h.mainClosedKeepOthers(tab) {
+		t.Fatal("yalnız portal açıkken tarayıcı kapanmalı")
+	}
+	h.notePage("paket", "https://web.luca.com.tr/Luca/main.do", "LUCA", "ana")
+	h.notePage("yabanci", "https://ornek.com/", "Başka", "")
+	if !otherWorkPage(h.pageList(), lucaHosts, "ana") || otherWorkPage(h.pageList()[:0], lucaHosts, "ana") {
+		t.Fatal("otherWorkPage")
+	}
+	if !h.mainClosedKeepOthers(tab) {
+		t.Fatal("paket penceresi açıkken tarayıcı açık kalmalı")
+	}
+	if h.mainID != "" || pickWorkPage(h.pageList(), lucaHosts) != "paket" {
+		t.Fatalf("görevler paket penceresine geçmeli: main=%q", h.mainID)
+	}
+	if h.mainClosedKeepOthers(context.Background()) {
+		t.Fatal("başka tarayıcının olayı bu tarayıcıyı tutmamalı")
+	}
+
+	old := pageWatchEvery
+	pageWatchEvery = 10 * time.Millisecond
+	defer func() { pageWatchEvery = old }()
+	done := make(chan struct{})
+	go func() {
+		h.waitWorkPagesGone(tab)
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("paket açıkken bekleme bitmemeli")
+	case <-time.After(50 * time.Millisecond):
+	}
+	h.onBrowserEvent(&target.EventTargetDestroyed{TargetID: "paket"})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("izinli sayfa kalmayınca bekleme bitmeli")
 	}
 }
 

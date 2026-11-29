@@ -120,6 +120,13 @@ type Helper struct {
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
 	creds         *Credentials
 	credsRejected bool
+	// credsHold kayıtlı bilgiyle girişin sonucu okunamadı (Luca yanıt
+	// vermedi; denetim O7): hesap kilitlenmesin diye Luca oturumu açık
+	// görülene kadar otomatik giriş yeniden denenmez.
+	credsHold bool
+	// OnCredsRejected Luca kayıtlı bilgiyi reddetti: kabuk işareti şifre
+	// kasasında saklar; uygulama yeniden açılınca da denenmez (denetim O7).
+	OnCredsRejected func()
 
 	// Sayfa hedefleri (pages.go): Luca paketi yeni pencerede açılır.
 	// mainID ilk sekme; page / pageID görevlerin çalıştığı başka bir pencere
@@ -252,6 +259,12 @@ func (h *Helper) Open() error {
 		// Kullanıcı pencereyi kapattı ya da tarayıcı çöktü.
 		select {
 		case <-detached:
+			// Denetim O4: yalnızca ilk sekme (ör. SSO portalı) kapandı, Luca
+			// paketinin penceresi açık: tarayıcı kapatılmaz, görevler o
+			// pencerede sürer. İzinli sayfa kalmayınca kapanır.
+			if h.mainClosedKeepOthers(tab) {
+				h.waitWorkPagesGone(tab)
+			}
 		case <-tab.Done():
 		}
 		if h.closeTab(tab) {
@@ -604,6 +617,7 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 			}
 			ok, err := exists(ctx, h.Map.Session.LoggedIn)
 			if err == nil && ok {
+				h.releaseCredentials()
 				h.setWaiting("", "Luca oturumu açık.")
 				return nil
 			}
@@ -622,6 +636,9 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 					case loginRejected:
 						h.rejectCredentials()
 						reason, msg = "login", msgLoginRejected
+					case loginUnconfirmed:
+						h.holdCredentials()
+						reason, msg = "login", msgLoginUnconfirmed
 					case loginOTP:
 						reason, msg = "login_otp", msgLoginOTP
 					}

@@ -232,7 +232,9 @@ func TestRunnerReportRejectedClosesTask(t *testing.T) {
 
 	var res TaskResult
 	lastBody(t, api, "/task-mizan/result", &res)
-	if res.Outcome != OutcomeFailed || res.ErrorCode != "REPORT_REJECTED" || !strings.Contains(res.ErrorMessage, "VALIDATION_ERROR") {
+	// Sunucunun teknik kodu kullanıcı metnine girmez (denetim O9).
+	if res.Outcome != OutcomeFailed || res.ErrorCode != "REPORT_REJECTED" || strings.Contains(res.ErrorMessage, "VALIDATION_ERROR") ||
+		!strings.Contains(res.ErrorMessage, "kabul etmedi") {
 		t.Fatalf("sonuç = %+v", res)
 	}
 }

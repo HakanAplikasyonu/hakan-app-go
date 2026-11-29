@@ -14,6 +14,10 @@ import (
 // da sayfa içeriğini ön yüze ve sunucuya taşımaz; bu yöntemler yalnızca
 // durum ve sonuç döner.
 func RegisterHelper(s *rpc.Server, r *helper.Runner) {
+	// Luca kayıtlı bilgiyi reddetti (denetim O7): kabuk işareti şifre
+	// kasasında saklar; uygulama yeniden açılınca da giriş denenmez. Olay
+	// hiçbir giriş değeri taşımaz.
+	r.Helper.OnCredsRejected = func() { _ = s.Emit("helper.luca_rejected", map[string]bool{"rejected": true}) }
 	s.Handle("helper.status", func(context.Context, json.RawMessage) (any, error) {
 		return r.Status(), nil
 	})
@@ -60,12 +64,20 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	// Kabuk değeri OS şifre kasasından okuyup buraya verir; sidecar yalnızca
 	// bellekte tutar, yanıt değer içermez.
 	s.Handle("helper.set_login", func(_ context.Context, params json.RawMessage) (any, error) {
-		var c helper.Credentials
-		if err := rpc.Decode(params, &c); err != nil {
+		// rejected: kabukta saklanan ret işareti (denetim O7); işaretli
+		// bilgiyle yeniden kaydedilene kadar giriş denenmez.
+		var p struct {
+			helper.Credentials
+			Rejected bool `json:"rejected"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
 			return nil, rpc.Errorf(rpc.CodeInvalidParams, "giriş bilgisi okunamadı")
 		}
-		if err := r.Helper.SetCredentials(c); err != nil {
+		if err := r.Helper.SetCredentials(p.Credentials); err != nil {
 			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+		}
+		if p.Rejected {
+			r.Helper.MarkCredentialsRejected()
 		}
 		r.Kick()
 		return r.Helper.LoginInfo(), nil

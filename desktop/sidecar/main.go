@@ -135,6 +135,8 @@ func main() {
 	sgkRunner.OnReject = func(engagementUUID, suffix string) {
 		_ = srv.Emit("helper.sgk_rejected", map[string]string{"engagement_uuid": engagementUUID, "sicil_suffix": suffix})
 	}
+	// SGK sonuçları da Luca'nın yerel kuyruğuna yazılır (denetim O6).
+	sgkRunner.State = helperState
 	go sgkRunner.Loop(ctx)
 	methods.RegisterSGK(srv, sgkRunner)
 	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)

@@ -1432,6 +1432,8 @@ const HELPER_OUTCOME = {
   failed: ["down", "Aktarılmadı"],
   needs_check: ["warn", "Luca'ya bakın"],
   cancelled: ["", "Vazgeçildi"],
+  // Sunucu görevi "aktarılacak belge yok" diye bitirdi (denetim O9).
+  nothing: ["", "Aktarılacak belge yoktu"],
 };
 const HELPER_WAIT = {
   login: "Yardımcı pencerede Luca'ya giriş yapın.",
@@ -1487,6 +1489,8 @@ function renderHelper() {
   let label = "Kapalı";
   if (on && h.current?.waiting) [state, label] = ["warn", "Sizi bekliyor"];
   else if (on && h.current) [state, label] = ["brand", "Çalışıyor"];
+  // Ekranlar tanıtılmadan yardımcı görev almaz (denetim O10).
+  else if (on && h.map?.placeholder) [state, label] = ["warn", "Hazır değil"];
   else if (on && h.last_error) [state, label] = ["down", "Sorun var"];
   else if (on) [state, label] = ["ok", "Açık"];
   $("helper-pill").textContent = label;
@@ -1530,7 +1534,13 @@ function renderHelper() {
         "div",
         { class: "row t-sm", role: "listitem" },
         el("span", { class: "pill", dataset: st ? { state: st } : {} }, text),
-        el("span", { class: "grow", title: t.reason || "" }, [t.taxpayer, HELPER_KIND[t.kind]].filter(Boolean).join(" · ")),
+        el(
+          "div",
+          { class: "grow" },
+          el("div", {}, [t.taxpayer, HELPER_KIND[t.kind]].filter(Boolean).join(" · ")),
+          // Neden Türkçe görünür; teknik kod (t.code) gösterilmez (denetim O9).
+          t.reason ? el("div", { class: "t-xs t-3" }, t.reason) : null,
+        ),
         el("span", { class: "t-xs t-3" }, shortTime(t.at)),
       );
     }),

@@ -437,6 +437,65 @@ func TestRunnerPlaceholderMapClaimsNothing(t *testing.T) {
 	}
 }
 
+// Denetim O10: ekran haritası yer tutucuyken "Yardımcıyı aç" Luca
+// penceresini açmaz; not "Luca ekranlarını tanıt"ı önerir.
+func TestRunnerPlaceholderMapOpensNoBrowser(t *testing.T) {
+	m, err := DefaultLucaMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Placeholder {
+		t.Skip("varsayılan harita artık yer tutucu değil")
+	}
+	h := New(m, Options{ExecPath: "/olmayan/tarayici"}, nil)
+	st, _ := LoadLocalState(t.TempDir())
+	r := NewRunner(h, TaskClient{T: &fakeAPI{}}, st, func() string { return "ajan" }, t.TempDir(), nil)
+	r.Interval = time.Hour
+	if err := r.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Disable()
+	deadline := time.Now().Add(2 * time.Second)
+	for r.Status().Note == "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	got := r.Status()
+	if h.State().Open || got.LastError != "" {
+		t.Fatalf("yer tutucu haritayla tarayıcı açılmaya çalışılmamalı: %+v", got)
+	}
+	if !got.Enabled || !got.Map.Placeholder || !strings.Contains(got.Note, "Luca ekranlarını tanıt") {
+		t.Fatalf("durum = %+v", got)
+	}
+}
+
+// Denetim O9: geçmişte teknik kod yerine Türkçe neden; kod yalnızca
+// destek için ayrı alanda. "Aktarılacak belge yok" yeşil "Aktarıldı" değil.
+func TestTaskEventReasonIsTurkish(t *testing.T) {
+	task := Task{UUID: "t1", Kind: KindBulkExport, Taxpayer: Taxpayer{Title: "Zeytin Gıda"}}
+	ev := taskEvent(task, OutcomeDone, "NOTHING_TO_EXPORT")
+	if ev.Outcome != OutcomeNothing || ev.Code != "NOTHING_TO_EXPORT" || ev.Reason != "Aktarılacak belge yoktu." {
+		t.Fatalf("NOTHING_TO_EXPORT = %+v", ev)
+	}
+	ev = taskEvent(task, OutcomeFailed, "IMPORT_FAILED")
+	if ev.Outcome != OutcomeFailed || ev.Code != "IMPORT_FAILED" || strings.Contains(ev.Reason, "_") || ev.Reason == "" {
+		t.Fatalf("IMPORT_FAILED = %+v", ev)
+	}
+	ev = taskEvent(task, OutcomeFailed, "YENI_BIR_KOD")
+	if ev.Reason != "Görev tamamlanamadı." || ev.Code != "YENI_BIR_KOD" {
+		t.Fatalf("bilinmeyen kod = %+v", ev)
+	}
+	ev = taskEvent(task, OutcomeFailed, "Luca ekranı değişmiş olabilir.")
+	if ev.Reason != "Luca ekranı değişmiş olabilir." || ev.Code != "" {
+		t.Fatalf("metin olduğu gibi kalmalı: %+v", ev)
+	}
+	for code, text := range codeReasons {
+		if text == "" || strings.Contains(text, code) {
+			t.Fatalf("%s karşılığı: %q", code, text)
+		}
+	}
+}
+
 // Uygulama "Yükle" izlenirken kapandıysa: yeniden açılışta görev
 // needs_check olur, dosya asla yeniden yüklenmez (tarayıcı açılmaz).
 func TestRunnerArmedTaskBecomesNeedsCheck(t *testing.T) {
@@ -470,6 +529,64 @@ func TestRunnerArmedTaskBecomesNeedsCheck(t *testing.T) {
 	}
 	if h.State().Open {
 		t.Fatal("tarayıcı açılmamalı")
+	}
+}
+
+// Denetim O8: sunucunun kabul etmediği tek kayıt bütün kuyruğu sonsuza dek
+// durdurmaz; deneme sınırında düşer. Ağ kesintisi deneme sayılmaz; 403 ve
+// 413 kesindir.
+func TestOutboxRecordGivesUp(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, _ := LoadLocalState(dir)
+	_ = st.Enqueue(OutboxCall{TaskUUID: "t1", Path: "/a", Body: json.RawMessage(`{}`)})
+	_ = st.Enqueue(OutboxCall{TaskUUID: "t2", Path: "/b", Body: json.RawMessage(`{}`)})
+	var sent []string
+	fail := map[string]error{"/a": fakeErr{500, "INTERNAL"}}
+	post := func(_ context.Context, c OutboxCall) error {
+		if err := fail[c.Path]; err != nil {
+			return err
+		}
+		sent = append(sent, c.Path)
+		return nil
+	}
+	offline := func(context.Context, OutboxCall) error { return errors.New("ağ yok") }
+	for i := 0; i < maxOutboxAttempts+2; i++ {
+		if err := st.Flush(ctx, offline); err == nil {
+			t.Fatal("ağ yokken kuyruk durmalı")
+		}
+	}
+	if got := st.Outbox()[0].Attempts; got != 0 {
+		t.Fatalf("ağ kesintisi deneme sayılmamalı: %d", got)
+	}
+	for i := 1; i < maxOutboxAttempts; i++ {
+		if err := st.Flush(ctx, post); err == nil {
+			t.Fatal("sunucu hatasında kuyruk durmalı")
+		}
+	}
+	if len(sent) != 0 || len(st.Outbox()) != 2 {
+		t.Fatalf("sınırdan önce kayıt düşmemeli: %v %d", sent, len(st.Outbox()))
+	}
+	if again, _ := LoadLocalState(dir); again.Outbox()[0].Attempts != maxOutboxAttempts-1 {
+		t.Fatal("deneme sayısı diske yazılmalı")
+	}
+	if err := st.Flush(ctx, post); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Outbox()) != 0 || len(sent) != 1 || sent[0] != "/b" {
+		t.Fatalf("sınırda kayıt düşmeli, sıradaki gitmeli: %v %d", sent, len(st.Outbox()))
+	}
+	for _, status := range []int{401, 429} {
+		if countsAttempt(fakeErr{status, "X"}) {
+			t.Fatalf("%d deneme sayılmamalı", status)
+		}
+	}
+	for _, status := range []int{403, 413} {
+		_ = st.Enqueue(OutboxCall{TaskUUID: "t3", Path: "/c", Body: json.RawMessage(`{}`)})
+		fail["/c"] = fakeErr{status, "X"}
+		if err := st.Flush(ctx, post); err != nil || len(st.Outbox()) != 0 {
+			t.Fatalf("%d kesin sayılmalı: %v %d", status, err, len(st.Outbox()))
+		}
 	}
 }
 

@@ -318,10 +318,8 @@ func (r *Runner) report(ctx context.Context, agent string, t Task, pos, total in
 		// Sunucu dosyayı kesin olarak reddetti: görev failed sonucuyla
 		// kapatılır; yoksa her turda Luca'dan yeniden rapor alınırdı. Görev
 		// artık açık değilse /result da reddedilir ve bırakılır.
+		// Sunucunun kodu kullanıcıya gösterilmez (denetim O9).
 		msg := "HAKAN Luca raporunu kabul etmedi; görev kapatıldı. Ofis panelinden yeniden başlatın."
-		if _, code := apiStatus(err); code != "" {
-			msg = "HAKAN Luca raporunu kabul etmedi (" + code + "); görev kapatıldı. Ofis panelinden yeniden başlatın."
-		}
 		return TaskResult{Outcome: OutcomeFailed, ErrorCode: "REPORT_REJECTED", ErrorMessage: msg}, false, false
 	case err != nil:
 		return TaskResult{}, false, true
