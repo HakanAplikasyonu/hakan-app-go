@@ -12,3 +12,6 @@ fa7eb83edcd8a3666873e71dc8d7f245cae26d65:backend/internal/modules/entegrator/edm
 # legal.json (yerel2/whatsapp-magaza, #780 commit'i): WhatsApp uzantısı gizlilik metni
 # ("tek seferlik kod ... şifre sorulmaz") düz cümle; anahtar kelime yüzünden yanlış eşleşme, sır değil.
 054153979edeae49dd97bbe7a185a4d8a36cdf01:frontend/src/locales/en/legal.json:generic-api-key:57
+
+# Yanlış alarm: WhatsApp gizlilik sayfasının İngilizce metni ("When pairing…", eşleştirme anlatımı); sır değil. (#894, #968)
+9be05d885a2d18d016ef79040ad8f955b16defe7:frontend/src/locales/en/legal.json:generic-api-key:57
