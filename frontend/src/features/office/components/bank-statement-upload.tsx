@@ -100,10 +100,23 @@ export const HIGH_CONFIDENCE = 0.7;
 export function BankStatementUpload({
   engagement,
   variant = "outline",
+  source,
+  onImported,
+  size,
+  className,
 }: {
   engagement: string;
   /** Sayfanın birincil eylemiyse "default" (#710: tek birincil eylem). */
   variant?: "default" | "outline";
+  /**
+   * Dosya seçici yerine hazır dosya (#780): mükellefin belge isteğine
+   * gönderdiği ekstre aynı akıştan (önizleme, hesap seçimi, öneri) geçer.
+   */
+  source?: { label: string; load: () => Promise<File> };
+  /** İçe aktarma bittiğinde (ör. belge isteğini tamamlamak için). */
+  onImported?: (rep: BankStatementReport) => void;
+  size?: "default" | "sm";
+  className?: string;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -271,6 +284,7 @@ export function BankStatementUpload({
     setAnalysis(null);
     refresh();
     void suggestAfter(rep);
+    onImported?.(rep);
   };
 
   const importFile = async (
@@ -409,11 +423,29 @@ export function BankStatementUpload({
       />
       <Button
         variant={variant}
+        size={size}
+        className={className}
         disabled={busy}
-        onClick={() => input.current?.click()}
+        onClick={async () => {
+          if (!source) {
+            input.current?.click();
+            return;
+          }
+          setBusy(true);
+          let f: File;
+          try {
+            f = await source.load();
+          } catch {
+            setBusy(false);
+            toast.error(t("office.bank.upload.failed"));
+            return;
+          }
+          setFile(f);
+          await open(f);
+        }}
       >
         <Upload className="size-4" aria-hidden />
-        {t("office.bank.upload.button")}
+        {source ? source.label : t("office.bank.upload.button")}
       </Button>
 
       {analysis && file ? (

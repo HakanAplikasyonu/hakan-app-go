@@ -1009,6 +1009,8 @@
   "engagement.task_waiting": "Waiting",
   "engagement.task_submitted": "Received, check it",
   "engagement.task_complete": "Document accepted",
+  "engagement.task_import_statement": "Import to bank",
+  "engagement.task_import_statement_named": "Import to bank: {{name}}",
   "engagement.task_rerequest": "Ask again",
   "engagement.task_rerequest_prompt": "What is missing or wrong in the document? This note is sent to the taxpayer; the request is reopened (due in 3 days).",
   "engagement.task_rerequested": "The document was requested again; the taxpayer was notified.",

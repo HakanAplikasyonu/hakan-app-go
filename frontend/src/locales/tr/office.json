@@ -1009,6 +1009,8 @@
   "engagement.task_waiting": "Bekliyor",
   "engagement.task_submitted": "Geldi, kontrol et",
   "engagement.task_complete": "Belge tamam",
+  "engagement.task_import_statement": "Bankaya aktar",
+  "engagement.task_import_statement_named": "Bankaya aktar: {{name}}",
   "engagement.task_rerequest": "Yeniden iste",
   "engagement.task_rerequest_prompt": "Gelen belgede ne eksik ya da yanlış? Mükellefe bu not iletilir; istek yeniden açılır (son gün 3 gün sonra).",
   "engagement.task_rerequested": "Belge yeniden istendi; mükellefe bildirildi.",
