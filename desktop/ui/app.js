@@ -918,13 +918,14 @@ function notify(st) {
   for (const n of out) systemNotification(n.baslik, n.govde);
 }
 
+// Bildirim kabuktan gösterilir (web Notification API'si Tauri'de izin
+// gerektiriyordu ve sessizce reddediliyordu). Gösterilemezse arayüz akışı
+// bozulmaz; neden kabuk günlüğündedir.
 async function systemNotification(title, body) {
-  if (!("Notification" in window)) return;
   try {
-    if (Notification.permission === "default") await Notification.requestPermission();
-    if (Notification.permission === "granted") new Notification(title, { body });
+    await invoke("notify", { title, body: body || "" });
   } catch {
-    /* bildirim gösterilemezse sessizce geç */
+    /* bildirim gösterilemedi: kabuk günlüğe yazdı */
   }
 }
 

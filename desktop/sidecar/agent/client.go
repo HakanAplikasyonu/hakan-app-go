@@ -57,6 +57,11 @@ type Client struct {
 	HTTP     *http.Client
 	OnRotate func(refreshToken string)
 
+	// refreshMu yenilemeyi tek uçuşa indirir: sunucu yenileme belirtecini
+	// tek kullanımlık tutar; aynı belirteçle eşzamanlı ikinci istek 401 alır
+	// ve oturum kapanırdı (denetim K1).
+	refreshMu sync.Mutex
+
 	mu      sync.Mutex
 	base    string
 	org     string
@@ -67,9 +72,24 @@ type Client struct {
 
 func NewClient(httpClient *http.Client) *Client {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 2 * time.Minute}
+		// Süre istek başına bağlamla verilir (requestTimeout): büyük dosya
+		// yavaş bağlantıda da gidebilsin.
+		httpClient = &http.Client{}
 	}
 	return &Client{HTTP: httpClient}
+}
+
+// İstek süreleri. Gövde büyüdükçe süre uzar: 200 MB'lık dosya ~100 KB/sn
+// bağlantıda da tamamlanır; küçük istekler eskisi gibi 2 dk'da kesilir.
+const (
+	baseRequestTimeout = 2 * time.Minute
+	minUploadRate      = 100 << 10 // bayt/sn
+	downloadTimeout    = 15 * time.Minute
+)
+
+// requestTimeout gövde boyutuna göre istek süresi.
+func requestTimeout(bodyBytes int) time.Duration {
+	return baseRequestTimeout + time.Duration(bodyBytes/minUploadRate)*time.Second
 }
 
 // NormalizeBase, kullanıcı girdisini API kök adresine çevirir. Uzak sunucuda
@@ -155,20 +175,33 @@ func (c *Client) Login(ctx context.Context, email, password, totp string) error 
 	return nil
 }
 
-// refreshTokens yenileme belirteciyle yeni çift alır. Reddedilirse oturum
-// kapanır (ErrSignedOut).
-func (c *Client) refreshTokens(ctx context.Context) error {
+// refreshTokens yenileme belirteciyle yeni çift alır. seen, çağıranın
+// yenilemeye karar verirken gördüğü yenileme belirtecidir: kilit beklenirken
+// başka bir istek belirteci zaten yenilediyse yeni erişim belirteci
+// kullanılır, ikinci kez yenilenmez. Sunucu güncel belirteci reddederse
+// oturum kapanır (ErrSignedOut).
+func (c *Client) refreshTokens(ctx context.Context, seen string) error {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
 	c.mu.Lock()
-	rt := c.refresh
+	rt, tok, exp := c.refresh, c.access, c.expiry
 	c.mu.Unlock()
 	if rt == "" {
 		return ErrSignedOut
+	}
+	if rt != seen && tok != "" && time.Now().Before(exp) {
+		return nil
 	}
 	var t Tokens
 	err := c.do(ctx, http.MethodPost, "/v1/auth/refresh", map[string]string{"refresh_token": rt}, &t, false)
 	var ae *APIError
 	if errors.As(err, &ae) && (ae.Status == http.StatusUnauthorized || ae.Status == http.StatusBadRequest) {
-		c.SignOut()
+		// Bu arada yeniden giriş yapıldıysa yeni oturum silinmez.
+		c.mu.Lock()
+		if c.refresh == rt {
+			c.refresh, c.access, c.expiry = "", "", time.Time{}
+		}
+		c.mu.Unlock()
 		return ErrSignedOut
 	}
 	if err != nil {
@@ -180,17 +213,30 @@ func (c *Client) refreshTokens(ctx context.Context) error {
 
 func (c *Client) accessToken(ctx context.Context) (string, error) {
 	c.mu.Lock()
-	tok, exp := c.access, c.expiry
+	tok, exp, seen := c.access, c.expiry, c.refresh
 	c.mu.Unlock()
 	if tok != "" && time.Now().Before(exp) {
 		return tok, nil
 	}
-	if err := c.refreshTokens(ctx); err != nil {
+	if err := c.refreshTokens(ctx, seen); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.access == "" {
+		return "", ErrSignedOut
+	}
 	return c.access, nil
+}
+
+// dropAccess sunucunun 401 verdiği erişim belirtecini bırakır. Başka bir
+// istek bu arada yenisini aldıysa ona dokunulmaz.
+func (c *Client) dropAccess(used string) {
+	c.mu.Lock()
+	if c.access == used {
+		c.access = ""
+	}
+	c.mu.Unlock()
 }
 
 // Organization, /v1/auth/me'deki ofis üyeliği.
@@ -410,6 +456,8 @@ func (c *Client) raw(ctx context.Context, path string) ([]byte, error) {
 	if base == "" {
 		return nil, errors.New("API adresi ayarlanmadı")
 	}
+	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 	if err != nil {
 		return nil, err
@@ -487,38 +535,41 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 // send isteği gönderir; 401'de belirteci bir kez yenileyip tekrar dener.
 func (c *Client) send(ctx context.Context, method, path, contentType string, body []byte, out any, auth bool) error {
 	for attempt := 0; ; attempt++ {
-		err := c.once(ctx, method, path, contentType, body, out, auth)
+		used, err := c.once(ctx, method, path, contentType, body, out, auth)
 		var ae *APIError
 		if auth && attempt == 0 && errors.As(err, &ae) && ae.Status == http.StatusUnauthorized {
-			c.mu.Lock()
-			c.access = ""
-			c.mu.Unlock()
+			c.dropAccess(used)
 			continue
 		}
 		return err
 	}
 }
 
-func (c *Client) once(ctx context.Context, method, path, contentType string, body []byte, out any, auth bool) error {
+// once tek bir istek; kullandığı erişim belirtecini de döner (401'de yalnızca
+// o bırakılır).
+func (c *Client) once(ctx context.Context, method, path, contentType string, body []byte, out any, auth bool) (string, error) {
 	c.mu.Lock()
 	base, org := c.base, c.org
 	c.mu.Unlock()
 	if base == "" {
-		return errors.New("API adresi ayarlanmadı")
+		return "", errors.New("API adresi ayarlanmadı")
 	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout(len(body)))
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, base+path, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "hakan-desktop-agent")
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	tok := ""
 	if auth {
-		tok, err := c.accessToken(ctx)
+		tok, err = c.accessToken(ctx)
 		if err != nil {
-			return err
+			return "", err
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		if org != "" && strings.HasPrefix(path, "/v1/tenant/") {
@@ -527,29 +578,29 @@ func (c *Client) once(ctx context.Context, method, path, contentType string, bod
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("sunucuya ulaşılamadı: %w", err)
+		return tok, fmt.Errorf("sunucuya ulaşılamadı: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
+		return tok, err
 	}
 	if resp.StatusCode == http.StatusNoContent {
-		return nil
+		return tok, nil
 	}
 	env := response.Envelope{Data: out}
 	if err := json.Unmarshal(raw, &env); err != nil {
 		if resp.StatusCode >= 300 {
-			return &APIError{Status: resp.StatusCode, Code: "HTTP_ERROR", Message: http.StatusText(resp.StatusCode)}
+			return tok, &APIError{Status: resp.StatusCode, Code: "HTTP_ERROR", Message: http.StatusText(resp.StatusCode)}
 		}
-		return fmt.Errorf("yanıt JSON değil: %w", err)
+		return tok, fmt.Errorf("yanıt JSON değil: %w", err)
 	}
 	if resp.StatusCode >= 300 || !env.Success {
 		e := &APIError{Status: resp.StatusCode, Code: "HTTP_ERROR", Message: http.StatusText(resp.StatusCode)}
 		if env.Error != nil {
 			e.Code, e.Message = env.Error.Code, env.Error.Message
 		}
-		return e
+		return tok, e
 	}
-	return nil
+	return tok, nil
 }
