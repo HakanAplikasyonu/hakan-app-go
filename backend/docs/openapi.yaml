@@ -28126,15 +28126,28 @@ components:
 
     BankLedgerAccount:
       type: object
-      required: [cash_box_uuid, name, currency, account_code, default]
+      required: [cash_box_uuid, name, currency, account_code, default, bare]
       properties:
         cash_box_uuid: { type: string, format: uuid }
         name: { type: string }
         iban: { type: string }
         bank_id: { type: string }
         currency: { type: string }
-        account_code: { type: string }
-        default: { type: boolean }
+        account_code:
+          type: string
+          description: Saved code; without one the mizan suggestion, else 102.
+        default: { type: boolean, description: No code saved for this account. }
+        suggestion:
+          description: The mizan's 102 leaf naming this account (#780), only when no code is saved.
+          type: object
+          required: [code, name, reason]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            reason: { type: string, enum: [number, bank, only] }
+        bare:
+          type: boolean
+          description: The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts).
 
     BankDifferenceRecord:
       type: object

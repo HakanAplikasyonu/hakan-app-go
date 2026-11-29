@@ -454,6 +454,17 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 	// 102.B / 102.A; the incoming leg joins the same draft, no lines.
 	var incoming []db.ListApprovedBankPostingsWithoutDraftRow
 	drafted := map[int64]uuid.UUID{}
+	// An account without a saved code takes the mizan's 102 leaf that
+	// names it (#780) instead of the bare 102.
+	codes, err := LedgerCodes(ctx, q, Subject{OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID})
+	if err != nil {
+		return res, err
+	}
+	for i := range rows {
+		if c, ok := codes[rows[i].CashBoxID]; ok {
+			rows[i].BankAccountCode = c
+		}
+	}
 	for _, r := range rows {
 		if r.TransferPartnerID > 0 && banking.Direction(r.DebitCredit) == banking.DirIn {
 			incoming = append(incoming, r)
@@ -558,19 +569,29 @@ type LedgerAccount struct {
 	Currency    string    `json:"currency"`
 	AccountCode string    `json:"account_code"`
 	Default     bool      `json:"default"`
+	// Suggestion: the mizan's 102 leaf for an account without a saved code
+	// (#780); AccountCode then carries it and drafts use it.
+	Suggestion *LedgerSuggestion `json:"suggestion,omitempty"`
+	// Bare: the bank side would be the bare 102 (a group account Luca
+	// refuses when the mizan has sub-accounts).
+	Bare bool `json:"bare"`
 }
 
 // LedgerAccounts lists the taxpayer's bank accounts with their 102 code.
 func (w *Workflow) LedgerAccounts(ctx context.Context, sub Subject) ([]LedgerAccount, error) {
-	rows, err := w.q().ListBankLedgerAccounts(ctx, db.ListBankLedgerAccountsParams{OrganizationID: sub.OrganizationID,
-		EngagementID: sub.EngagementID, TaxpayerID: sub.TaxpayerID})
+	rows, sugg, err := ledgerRows(ctx, w.q(), sub)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]LedgerAccount, len(rows))
 	for i, r := range rows {
-		out[i] = LedgerAccount{CashBoxUUID: r.CashBoxUuid, Name: r.Name, IBAN: r.Iban.String, BankID: r.BankID.String,
+		a := LedgerAccount{CashBoxUUID: r.CashBoxUuid, Name: r.Name, IBAN: r.Iban.String, BankID: r.BankID.String,
 			Currency: r.Currency, AccountCode: firstNonEmpty(r.AccountCode.String, DefaultBankAccount), Default: !r.AccountCode.Valid}
+		if s, ok := sugg[r.ID]; ok {
+			a.Suggestion, a.AccountCode = &s, s.Code
+		}
+		a.Bare = normalizeLedgerCode(a.AccountCode) == DefaultBankAccount
+		out[i] = a
 	}
 	return out, nil
 }

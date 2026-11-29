@@ -13,7 +13,7 @@ import (
 )
 
 const listLucaListBankMovements = `-- name: ListLucaListBankMovements :many
-SELECT t.id, t.uuid, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
+SELECT t.id, t.uuid, t.cash_box_id, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
        COALESCE(t.counterparty_name, '')::text AS counterparty_name,
        COALESCE(t.counterparty_tax_number, t.counterparty_identity_number, '')::text AS counterparty_tax_id,
        t.kind_detail,
@@ -40,6 +40,7 @@ type ListLucaListBankMovementsParams struct {
 type ListLucaListBankMovementsRow struct {
 	ID                    int64          `json:"id"`
 	Uuid                  uuid.UUID      `json:"uuid"`
+	CashBoxID             int64          `json:"cash_box_id"`
 	TransactionDate       pgtype.Date    `json:"transaction_date"`
 	DebitCredit           string         `json:"debit_credit"`
 	Amount                pgtype.Numeric `json:"amount"`
@@ -74,6 +75,7 @@ func (q *Queries) ListLucaListBankMovements(ctx context.Context, arg ListLucaLis
 		if err := rows.Scan(
 			&i.ID,
 			&i.Uuid,
+			&i.CashBoxID,
 			&i.TransactionDate,
 			&i.DebitCredit,
 			&i.Amount,
