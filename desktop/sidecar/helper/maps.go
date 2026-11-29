@@ -21,6 +21,9 @@ var lucaMapJSON []byte
 type Map struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	// Revision her harita değişikliğinde artar; sunucudan gelen harita
+	// yalnızca gömülününkinden büyükse kullanılır (mapupdate.go).
+	Revision int `json:"revision"`
 	// Verified keşifle doğrulandı mı (tasarım §3.1). Placeholder doğruysa
 	// seçiciler yer tutucudur: yardımcı görev üstlenmez.
 	Verified    bool   `json:"verified"`

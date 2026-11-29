@@ -8736,6 +8736,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/desktop-helper-maps/{site}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                site: "luca" | "sgk";
+            };
+            cookie?: never;
+        };
+        /**
+         * Versioned screen map of the desktop helper
+         * @description Requires `tenant.agents.write` (the desktop agent). The desktop helper
+         *     asks for the site's screen map at start and every 30 minutes. The map
+         *     travels as a JSON string (`content`) with its SHA-256; the helper uses
+         *     it only when it is valid, its `revision` is newer than the map
+         *     embedded in the desktop and its allowed hosts stay inside the
+         *     embedded list. 404 when the server has no map for the site: the
+         *     helper keeps its embedded map.
+         */
+        get: operations["getDesktopHelperMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/journal-transfers/pending": {
         parameters: {
             query?: never;
@@ -24062,6 +24096,24 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             report?: components["schemas"]["LucaScreenReportContent"];
+        };
+        DesktopHelperMap: {
+            /** @enum {string} */
+            site: "luca" | "sgk";
+            /** @description Increases with every map change; compared with the embedded map's revision. */
+            revision: number;
+            /** @description The map's own version label. */
+            version: string;
+            /** @description Hex SHA-256 of content. */
+            sha256: string;
+            /** @description The screen map as JSON text. */
+            content: string;
+        };
+        EnvelopeDesktopHelperMap: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["DesktopHelperMap"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeLucaScreenReport: {
             /** @enum {boolean} */
@@ -42472,6 +42524,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeLucaScreenReport"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getDesktopHelperMap: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                site: "luca" | "sgk";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperMap"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
