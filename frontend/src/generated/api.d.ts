@@ -24088,6 +24088,20 @@ export interface components {
             options?: string[];
             selector?: string;
             unique: boolean;
+            /** @description Masked visible label (label, aria-label, title, placeholder, button or tab text, column header) */
+            label?: string;
+            /** @description CSS or XPath (starting with / or a parenthesis) selectors, best first */
+            selector_candidates?: string[];
+            /** @description False for generated ids (digits, jqxWidget…) */
+            stable_id?: boolean;
+        };
+        /** @description A grid or data table summary. Row count and column headers only; never cell contents. */
+        LucaScreenGrid: {
+            frame: string;
+            selector?: string;
+            rows: number;
+            sample_rows: number;
+            columns?: string[];
         };
         LucaScreenLabel: {
             frame: string;
@@ -24105,6 +24119,9 @@ export interface components {
             elements: components["schemas"]["LucaScreenElement"][];
             labels: components["schemas"]["LucaScreenLabel"][];
             truncated: boolean;
+            /** @description Active menu / tree path and selected tab (labels only) */
+            menu_path?: string[];
+            grids?: components["schemas"]["LucaScreenGrid"][];
             source?: components["schemas"]["LucaScreenSource"];
         };
         /** @description Where the desktop read the screen (diagnostics). It never carries a value. */

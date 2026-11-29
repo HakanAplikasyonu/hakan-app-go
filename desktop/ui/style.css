@@ -277,3 +277,5 @@ dialog::backdrop { background: rgb(10 10 10 / 45%); }
 
 /* Luca ekranlarını tanıt: gönderilecek JSON önizlemesi */
 .disc-preview pre { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0; }
+.disc-check { padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; }
+.disc-check #disc-check-url { word-break: break-all; }
