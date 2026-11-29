@@ -1,0 +1,83 @@
+{
+  "name": "luca",
+  "taslak": true,
+  "temel_surum": "placeholder-4",
+  "temel_revision": 4,
+  "kaynak": "Ofisin 'Luca ekranlarını tanıt' raporu (hakan.luca-screens/1, masaüstü beta.9, harita placeholder-4). Rapordaki gerçek firma, kullanıcı ve tutar bilgileri bu dosyaya alınmadı; yalnızca alan adları (name), title öznitelikleri ve seçenek metinleri kullanıldı.",
+  "aciklama": [
+    "Bu dosya YAYINDA DEĞİLDİR. Sunucu yalnızca helpermaps/<site>.json dosyalarını gömer (go:embed helpermaps/*.json); bu alt klasör ne sunucuya ne masaüstüne gömülür. Yardımcının davranışı değişmez.",
+    "Yayına almak için: 'harita' bölümündeki exports.trial_balance helpermaps/luca.json'a taşınır, TODO işaretli seçiciler gerçek değerlerle doldurulur, revision 4'ten büyük bir sayıya artar. placeholder=true kaldıkça yardımcı yine görev almaz (oturum, firma ve aktarım ekranları da gerçek değer bekliyor).",
+    "Seçici kuralı: Luca jqx bileşenlerinin id'leri (jqxWidgetXXXX) her açılışta değişir; id KULLANILMAZ. Seçiciler name, title ve sınıf adı tabanlıdır. '[data-hakan-todo=…]' bilinmeyen yer tutucudur.",
+    "Ekranlar tek sayfalık uygulamada açılır: https://auygs.luca.com.tr/Luca/jqMain.do. Mizan ve Yevmiye Defteri soldaki menüden (Muhasebe altı) açılan pencerelerdir; ayrı adresleri yoktur."
+  ],
+  "harita": {
+    "exports": {
+      "trial_balance": {
+        "url": "https://auygs.luca.com.tr/Luca/jqMain.do",
+        "menu": ["div.menu-item-2[title='Mizan']"],
+        "ready": "select[name='hesap_kirilim_bas']",
+        "fields": [
+          { "selector": "input[name='tarih_ilk']", "value": "start", "layout": "02.01.2006" },
+          { "selector": "input[name='tarih_son']", "value": "end", "layout": "02.01.2006" }
+        ],
+        "list_button": "[data-hakan-todo='mizan-listele']",
+        "list_ready": "[data-hakan-todo='mizan-tablosu']",
+        "excel_button": "[data-hakan-todo='mizan-excel']",
+        "download_timeout_seconds": 120
+      }
+    }
+  },
+  "mizan": {
+    "hazir": [
+      "Menüden açılış: soldaki menüde title='Mizan' olan öğe (sınıf menu-item-2). Raporda bu öğe sayfada vardı.",
+      "Form işareti: select[name='hesap_kirilim_bas'] yalnızca mizan formunda var (Yevmiye Defteri formunda yok).",
+      "Tarih alanları: tarih_ilk (başlangıç) ve tarih_son (bitiş). jqx tarih bileşeni bir div ve içindeki input'tan oluşur, ikisi de aynı name'i taşır; input seçildi."
+    ],
+    "ek_alanlar": [
+      { "name": "hesap_bas", "tur": "metin", "not": "Başlangıç hesap kodu. Boş bırakılırsa tüm hesaplar (doğrulanmalı)." },
+      { "name": "hesap_bit", "tur": "metin", "not": "Bitiş hesap kodu." },
+      { "name": "hesap_kirilim_bas", "tur": "seçim", "not": "Hesap kırılımı başlangıcı (seçenekler sayı; raporda maskeli)." },
+      { "name": "hesap_kirilim_bit", "tur": "seçim", "not": "Hesap kırılımı bitişi." },
+      { "name": "bakiye_tipi", "tur": "seçim", "secenekler": ["Tümünü Göster", "Çalışmayan Hesapları Gösterme", "Bakiyesiz Hesapları Gösterme"], "not": "HAKAN içe aktarması için 'Tümünü Göster' uygun görünüyor." },
+      { "name": "bakiye_goster", "tur": "seçim", "secenekler": ["Borç Bakiye - Alacak Bakiye Göster", "Bakiye Göster", "Gösterme"] },
+      { "name": "hesap_tipi", "tur": "seçim", "secenekler": ["Tümü", "Ana Hesap", "Ara Hesap", "Alt Hesap"] },
+      { "name": "genel_toplam_goster", "tur": "seçim", "secenekler": ["Her Sayfada Göster", "Son Sayfada Göster", "Gösterme"] }
+    ],
+    "eksik": [
+      "TODO list_button: 'Listele' düğmesinin yalnızca rastgele id'si var. Harita düz CSS seçici kullanır ve CSS düğme metniyle seçemez. Çözüm adayları: (a) keşif raporu düğmenin kapsayıcı yolunu (pencere/form sınıfı) da kaydeder; (b) haritaya düğme metniyle eşleme desteği eklenir (ayrı PR, şema değişikliği).",
+      "TODO excel_button: raporda 'Excel' düğmesi görülmedi; formda 'Listele' ve 'Rapor' düğmeleri var. Excel çıktısı büyük olasılıkla 'Rapor'dan sonra açılan çıktı seçiminde ya da Listele sonrası tablonun araç çubuğunda. Kayıt 600 öğe sınırında kesildiği için (truncated) görünmemiş olabilir.",
+      "TODO list_ready: Listele sonrası mizan tablosunun işareti bilinmiyor (kayıt Listele'den önce alındı).",
+      "TODO tarih biçimi: layout 02.01.2006 varsayıldı; ekrandaki tarih maskeli geldi. Ayrıca jqx tarih bileşeni input'a doğrudan yazılan değeri kabul ediyor mu canlı denemede doğrulanmalı (gerekirse bileşenin kendi değer atama yolu).",
+      "TODO ek_alanlar: ReportMap şeması yalnızca dönem alanlarını (start/end) doldurur. Hesap aralığı, kırılım ve bakiye tipi Luca'nın varsayılanında bırakılır. Sabit değer gerekirse şemaya ayrı PR ile alan eklenir.",
+      "TODO url: uygulama alan adı (auygs) her ofiste aynı mı bilinmiyor. jqMain.do'ya gitmek uygulamayı yeniden yükler; seçili firma ve dönemin korunduğu doğrulanmalı.",
+      "TODO menü: title='Mizan' öğesi Muhasebe menüsü kapalıyken de tıklanabiliyor mu doğrulanmalı; gerekirse menüye üst öğe (Muhasebe) adımı eklenir."
+    ]
+  },
+  "yevmiye_defteri": {
+    "not": "Kontrol listesindeki 'edefter' adımında kaydedilen ekran e-Defter değil, Yevmiye Defteri rapor formudur. Haritanın şemasında bu rapor için alan yok; bu bölüm yalnızca kayıttır, yardımcı kullanmaz.",
+    "menu": ["div.menu-item-2[title='Yevmiye Defteri']"],
+    "ready": "select[name='siralama_tipi']",
+    "fields": [
+      { "selector": "input[name='tarih_bas']", "value": "start", "layout": "02.01.2006" },
+      { "selector": "input[name='tarih_bit']", "value": "end", "layout": "02.01.2006" }
+    ],
+    "ek_alanlar": [
+      { "name": "hesap_bas", "tur": "metin" },
+      { "name": "hesap_bit", "tur": "metin" },
+      { "name": "siralama_tipi", "tur": "seçim", "secenekler": ["Hesap Kodu Ve Açiklamaya Göre Sirali", "Evrak Numarasina Göre Sirali", "Evrak Tarihine Göre Sirali", "Giris Sirasina Göre Sirali", "Evrak Tarihi/Numarasına Göre"] },
+      { "name": "fis_no_yazdir", "tur": "seçim", "secenekler": ["Evet", "Hayır"] },
+      { "name": "sayfa_numarasi_yazdir", "tur": "seçim", "secenekler": ["Evet", "Hayır"] },
+      { "name": "rapor_detayi", "tur": "seçim", "secenekler": ["Detaylı Rapor", "Evrak tarihi ve numarası aynı ise birleştir", "Tümünü Birleştir"] },
+      { "name": "detayli_aciklama_goster", "tur": "seçim", "secenekler": ["İlk Satırı Göster", "Tümünü Göster"] }
+    ],
+    "eksik": [
+      "TODO Listele / Rapor / Excel düğmeleri: mizandaki gibi yalnızca rastgele id var.",
+      "TODO bu raporu yardımcının indirmesi gerekiyor mu (görev türü yok); karar verilmeden şemaya eklenmez."
+    ]
+  },
+  "e_defter": {
+    "eksik": [
+      "TODO gerçek e-Defter ekranı (Elektronik Defter İşlemleri > E-Defter Oluşturma ve İmzalama) kaydedilmedi; yeniden kayıt gerekiyor."
+    ]
+  }
+}
