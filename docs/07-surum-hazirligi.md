@@ -60,12 +60,13 @@
 
 | Etiket | Kanal | Uygulamanın baktığı manifest (`TAURI_UPDATER_BASE_URL` yoksa) |
 |---|---|---|
-| `desktop-v1.2.3` | stable | `…/releases/latest/download/latest.json` |
-| `desktop-v1.3.0-beta.1` | beta | `…/releases/download/desktop-beta/latest.json` |
+| `desktop-v1.2.3` | stable | `…/releases/download/desktop-stable-latest/latest.json` |
+| `desktop-v1.3.0-beta.1` | beta | `…/releases/download/desktop-beta-latest/latest.json` |
 
 - Kanal sürümün ön sürüm ekinden seçilir (`desktop/scripts/updater-manifest.mjs`, `channelFor`).
 - `TAURI_UPDATER_BASE_URL` değişkeni verilirse uç `<base>/<kanal>/latest.json` olur, paketler `<base>/<kanal>/<dosya>` altında aranır.
-- Kanal adresi derlemede `plugins.updater.endpoints` olarak yapılandırmaya yazılır. Uygulama yalnızca kendi kanalının manifestine bakar; beta kullanıcıları kararlı sürüme otomatik geçmez.
+- Uygulama kanal adresini `src-tauri/src/updater.rs` `Config::endpoint` ile kurar; yalnızca kendi kanalının manifestine bakar. Kararlı sürüm manifesti iki kanala da konduğundan beta kullanıcıları da kararlı sürüme geçer (kanalda daha yeni beta varsa beta kanalı atlanır: `publishChannels`).
+- `desktop-<kanal>-latest` sabit Release'leri ön sürüm işaretlidir ve `desktop-v*` değildir: ofis panelinin indirme listesine girmez, depo "Latest" Release'ini değiştirmez.
 
 ### İmzalama ve manifest iskeleti (`.github/workflows/desktop-release.yml`)
 
@@ -75,7 +76,8 @@
   - Güncelleyici: `TAURI_SIGNING_PRIVATE_KEY` + `TAURI_UPDATER_PUBKEY` yoksa güncelleme paketi üretilmez ve güncelleyici derlemede kapalı olur.
 - **`manifest` işi (yeni):** imzalı güncelleme paketlerinden (`.app.tar.gz` + `.sig`, NSIS `-setup.exe` + `.sig`) kanal başına `latest.json` üretir.
   - macOS universal paket hem `darwin-aarch64` hem `darwin-x86_64` için kullanılır.
-  - Manifest `hakan-desktop-updater-<kanal>` artefaktı olarak yüklenir, **yayımlanmaz**. İmzalı paket yoksa iş atlar ve özetine yazar.
+  - Manifest `hakan-desktop-updater-<kanal>` artefaktı olarak yüklenir. İmzalı paket yoksa iş atlar ve özetine yazar.
+- **`release` işi:** paketleri `desktop-vX.Y.Z` Release'ine yükledikten sonra `latest.json`'ı kanalın sabit Release'ine (`desktop-beta-latest` / `desktop-stable-latest`) yükler; yoksa oluşturur.
 - Betik `npm test` ile CI'daki `desktop` işinde test edilir (`scripts/updater-manifest.test.mjs`).
 
 ## 3. Karar gerekiyor

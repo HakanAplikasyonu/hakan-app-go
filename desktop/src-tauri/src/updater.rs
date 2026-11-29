@@ -1,11 +1,16 @@
 //! Otomatik güncelleme (#205).
 //!
-//! - İmza açık anahtarı (`TAURI_UPDATER_PUBKEY`) ve manifest kök adresi
-//!   (`TAURI_UPDATER_BASE_URL`) **derleme zamanında** ortamdan okunur. Biri
-//!   yoksa güncelleyici bu derlemede kapalıdır; ön yüz nedenini gösterir.
-//! - Manifest adresi `<base>/<kanal>/latest.json` (bkz.
-//!   `scripts/updater-manifest.mjs` `endpointFor`). Kanal `stable` ya da
-//!   `beta`; seçim uygulama yapılandırma klasöründe `updater.json`'da tutulur.
+//! - İmza açık anahtarı (`TAURI_UPDATER_PUBKEY`) **derleme zamanında**
+//!   ortamdan okunur. Yoksa güncelleyici bu derlemede kapalıdır; ön yüz
+//!   nedenini gösterir. Paketler bu anahtarın çiftiyle imzalanır; imzası
+//!   tutmayan paket kurulmaz.
+//! - Manifest adresi: `TAURI_UPDATER_BASE_URL` (derleme zamanı, isteğe bağlı)
+//!   verilirse `<base>/<kanal>/latest.json`; verilmezse kanalın sabit GitHub
+//!   Release'i `…/releases/download/desktop-<kanal>-latest/latest.json`
+//!   (depo herkese açık; bkz. `scripts/updater-manifest.mjs` `endpointFor`,
+//!   iş akışı `desktop-release.yml` her sürümde günceller). Kanal `stable` ya
+//!   da `beta`; seçim uygulama yapılandırma klasöründe `updater.json`'da
+//!   tutulur.
 //! - Açılışta ve 6 saatte bir denetlenir (`lib.rs`); kurulum ön yüzün
 //!   onayıyla `update_install` komutundan yapılır.
 //!
@@ -33,6 +38,9 @@ const SETTINGS_FILE: &str = "updater.json";
 /// Derleme zamanı değerleri. Boş ya da tanımsızsa güncelleyici kapalı.
 pub const BUILD_PUBKEY: Option<&str> = option_env!("TAURI_UPDATER_PUBKEY");
 pub const BUILD_BASE_URL: Option<&str> = option_env!("TAURI_UPDATER_BASE_URL");
+
+/// Manifest kökü verilmezse kanal manifestlerinin durduğu GitHub deposu.
+pub const GITHUB_REPO: &str = "HakanAplikasyonu/hakan-app-go";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -73,7 +81,6 @@ impl Channel {
 #[serde(rename_all = "snake_case")]
 pub enum Disabled {
     NoPubkey,
-    NoBaseUrl,
     InvalidBaseUrl,
     InsecureBaseUrl,
 }
@@ -85,9 +92,6 @@ impl Disabled {
             Disabled::NoPubkey => {
                 "Bu derlemede otomatik güncelleme kapalı: imza anahtarı tanımlanmamış."
             }
-            Disabled::NoBaseUrl => {
-                "Bu derlemede otomatik güncelleme kapalı: güncelleme adresi tanımlanmamış."
-            }
             Disabled::InvalidBaseUrl => {
                 "Bu derlemede otomatik güncelleme kapalı: güncelleme adresi geçersiz."
             }
@@ -98,11 +102,12 @@ impl Disabled {
     }
 }
 
-/// Güncelleyici yapılandırması: açık anahtar ve manifest kökü.
+/// Güncelleyici yapılandırması: açık anahtar ve (verildiyse) manifest kökü.
+/// Kök yoksa kanal manifestleri GitHub'daki sabit Release'lerden okunur.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub pubkey: String,
-    pub base_url: Url,
+    pub base_url: Option<Url>,
 }
 
 impl Config {
@@ -120,7 +125,10 @@ impl Config {
         }
         let base = base_url.map(str::trim).unwrap_or("");
         if base.is_empty() {
-            return Err(Disabled::NoBaseUrl);
+            return Ok(Self {
+                pubkey: pubkey.to_string(),
+                base_url: None,
+            });
         }
         let url = Url::parse(base).map_err(|_| Disabled::InvalidBaseUrl)?;
         match url.scheme() {
@@ -131,7 +139,7 @@ impl Config {
         }
         Ok(Self {
             pubkey: pubkey.to_string(),
-            base_url: url,
+            base_url: Some(url),
         })
     }
 
@@ -140,10 +148,24 @@ impl Config {
         Self::resolve(BUILD_PUBKEY, BUILD_BASE_URL, !cfg!(debug_assertions))
     }
 
-    /// Kanalın manifest adresi: `<base>/<kanal>/latest.json`.
+    /// Kanalın manifest adresi: kök verildiyse `<base>/<kanal>/latest.json`,
+    /// yoksa GitHub'daki `desktop-<kanal>-latest` Release'i.
     pub fn endpoint(&self, channel: Channel) -> Url {
-        endpoint(&self.base_url, channel)
+        match &self.base_url {
+            Some(base) => endpoint(base, channel),
+            None => github_endpoint(channel),
+        }
     }
+}
+
+/// Kanalın GitHub'daki sabit manifest adresi
+/// (`scripts/updater-manifest.mjs` `endpointFor` ile aynı).
+pub fn github_endpoint(channel: Channel) -> Url {
+    Url::parse(&format!(
+        "https://github.com/{GITHUB_REPO}/releases/download/desktop-{}-latest/latest.json",
+        channel.as_str()
+    ))
+    .expect("sabit adres geçerlidir")
 }
 
 pub fn endpoint(base: &Url, channel: Channel) -> Url {
@@ -321,7 +343,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn disabled_without_pubkey_or_base() {
+    fn disabled_without_pubkey_github_without_base() {
         assert_eq!(
             Config::resolve(None, Some("https://x"), true),
             Err(Disabled::NoPubkey)
@@ -330,14 +352,19 @@ mod tests {
             Config::resolve(Some("  "), Some("https://x"), true),
             Err(Disabled::NoPubkey)
         );
-        assert_eq!(
-            Config::resolve(Some("k"), None, true),
-            Err(Disabled::NoBaseUrl)
-        );
-        assert_eq!(
-            Config::resolve(Some("k"), Some(""), true),
-            Err(Disabled::NoBaseUrl)
-        );
+        // Kök verilmezse GitHub'daki kanal Release'i kullanılır.
+        for base in [None, Some(""), Some("  ")] {
+            let cfg = Config::resolve(Some("k"), base, true).unwrap();
+            assert_eq!(cfg.base_url, None);
+            assert_eq!(
+                cfg.endpoint(Channel::Beta).as_str(),
+                "https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-beta-latest/latest.json"
+            );
+            assert_eq!(
+                cfg.endpoint(Channel::Stable).as_str(),
+                "https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-stable-latest/latest.json"
+            );
+        }
         assert_eq!(
             Config::resolve(Some("k"), Some("nope"), true),
             Err(Disabled::InvalidBaseUrl)

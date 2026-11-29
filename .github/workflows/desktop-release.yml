@@ -18,10 +18,15 @@
 #
 # Kanallar (#183): `desktop-vX.Y.Z` kararlı (stable), `desktop-vX.Y.Z-beta.N`
 # beta. Güncelleyici her kanalda kendi manifestine bakar (bkz.
-# desktop/scripts/updater-manifest.mjs). `TAURI_UPDATER_BASE_URL` değişkeni
-# verilirse manifest ve paketler <base>/<kanal>/ altında aranır; verilmezse
-# GitHub Release adresleri kullanılır. Manifest (latest.json) yalnızca iş
-# çıktısı olarak üretilir; hiçbir yere yayımlanmaz.
+# desktop/scripts/updater-manifest.mjs, src-tauri/src/updater.rs). Manifest
+# (latest.json) sürüm Release'ine ve kanalın sabit Release'ine
+# (`desktop-beta-latest`, `desktop-stable-latest`; ön sürüm işaretli, ofis
+# panelinin indirme listesine girmez) asset olarak yüklenir; uygulama
+# `…/releases/download/desktop-<kanal>-latest/latest.json` adresini okur (depo
+# herkese açık). Kararlı sürüm iki kanala da konur; kanalda daha yeni sürüm
+# varsa o kanal atlanır. `TAURI_UPDATER_BASE_URL` değişkeni verilirse uygulama
+# manifesti <base>/<kanal>/ altında arar (o depolamaya yükleme bu iş akışında
+# yok).
 #
 # Gerekli sırlar (Settings › Secrets):
 #   macOS:   APPLE_CERTIFICATE (p12, base64), APPLE_CERTIFICATE_PASSWORD,
@@ -29,7 +34,10 @@
 #            APPLE_TEAM_ID
 #   Windows: WINDOWS_CERTIFICATE (pfx, base64), WINDOWS_CERTIFICATE_PASSWORD
 #   Güncelleyici: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-#   ve değişkenler (Variables) TAURI_UPDATER_PUBKEY, isteğe bağlı TAURI_UPDATER_BASE_URL
+#   ve değişken (Variables) TAURI_UPDATER_PUBKEY (aynı anahtar çiftinin açık
+#   anahtarı; `npx tauri signer generate`), isteğe bağlı TAURI_UPDATER_BASE_URL.
+#   Üçü yoksa paketler imzasız güncelleme dosyası olmadan çıkar ve uygulamada
+#   otomatik güncelleme kapalıdır ("Bu derlemede otomatik güncelleme kapalı").
 name: desktop-release
 
 on:
@@ -198,9 +206,16 @@ jobs:
             overlay=$(jq -cn --argjson o "$overlay" --arg k "$UPDATER_PUBKEY" \
               '$o * {plugins:{updater:{pubkey:$k}}}')
           fi
+          # Uygulamadaki güncelleyici açık anahtarla açılır; adres verilmezse
+          # GitHub'daki kanal Release'i kullanılır (src/updater.rs).
           app_updater=false
-          if [ -n "$UPDATER_PUBKEY" ] && [ -n "$UPDATER_BASE_URL" ]; then
+          if [ -n "$UPDATER_PUBKEY" ]; then
             app_updater=true
+            if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+              echo "::warning::TAURI_UPDATER_PUBKEY var ama TAURI_SIGNING_PRIVATE_KEY yok: uygulama güncelleme arar, imzalı paket yayımlanmaz."
+            fi
+          else
+            echo "::warning::TAURI_UPDATER_PUBKEY yok: bu derlemede uygulama içi güncelleme kapalı."
           fi
           echo "overlay=$overlay" >> "$GITHUB_OUTPUT"
           echo "mac_sign=$mac_sign" >> "$GITHUB_OUTPUT"
@@ -209,7 +224,7 @@ jobs:
             echo "### ${{ matrix.target }}"
             echo "- imzalı: $signed$sign_note"
             echo "- güncelleyici paketi: $release"
-            echo "- uygulamada otomatik güncelleme: $app_updater (TAURI_UPDATER_PUBKEY + TAURI_UPDATER_BASE_URL)"
+            echo "- uygulamada otomatik güncelleme: $app_updater (TAURI_UPDATER_PUBKEY; adres: ${UPDATER_BASE_URL:-GitHub desktop-<kanal>-latest})"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tauri build
@@ -222,7 +237,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Derleme zamanı (#205): ikisi de yoksa uygulamada güncelleme kapalı.
+          # Derleme zamanı (#205): açık anahtar yoksa uygulamada güncelleme
+          # kapalı; adres boşsa GitHub kanal Release'i.
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
           TAURI_UPDATER_BASE_URL: ${{ vars.TAURI_UPDATER_BASE_URL }}
           OVERLAY: ${{ steps.sign.outputs.overlay }}
@@ -278,9 +294,9 @@ jobs:
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi*
           if-no-files-found: error
 
-  # Güncelleyici manifesti (#183): imzalı güncelleme paketleri varsa kanal
-  # başına latest.json üretir ve iş çıktısı olarak yükler. Yayımlamaz:
-  # GitHub Release ya da depolamaya koymak ayrı bir karardır.
+  # Güncelleyici manifesti (#183): imzalı güncelleme paketleri varsa
+  # latest.json üretir ve iş çıktısı olarak yükler. Yayımlamayı `release` işi
+  # yapar (sürüm Release'i + kanalın sabit Release'i).
   manifest:
     needs: build
     if: always() && needs.build.result == 'success'
@@ -333,6 +349,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: desktop/scripts
       - uses: actions/download-artifact@v5
         with:
           pattern: hakan-desktop-*
@@ -380,3 +399,47 @@ jobs:
             echo "### GitHub Release: $TAG"
             for f in "${files[@]}"; do echo "- $(basename "$f")"; done
           } >> "$GITHUB_STEP_SUMMARY"
+      # Uygulama içi güncelleme (#183): manifest, paketler sürüm Release'ine
+      # yüklendikten sonra kanalın sabit Release'ine konur; uygulama
+      # `…/releases/download/desktop-<kanal>-latest/latest.json` okur.
+      - name: Publish updater manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          manifest="$(find "$RUNNER_TEMP/bundles" -type f -name latest.json | head -1)"
+          if [ -z "$manifest" ]; then
+            echo "::warning::Güncelleme manifesti yok (TAURI_SIGNING_PRIVATE_KEY / TAURI_UPDATER_PUBKEY eksik): uygulama içi güncelleme yayımlanmadı."
+            echo "### Uygulama içi güncelleme: yayımlanmadı (imza anahtarı yok)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -e --arg v "$VERSION" '.version == $v and (.platforms | length > 0)' "$manifest" >/dev/null
+          current() {
+            local tag="desktop-$1-latest" out="$RUNNER_TEMP/current-$1.json"
+            if gh release download "$tag" --pattern latest.json --output "$out" --clobber >/dev/null 2>&1; then
+              jq -r '.version // ""' "$out"
+            fi
+          }
+          cur_stable="$(current stable)"
+          cur_beta="$(current beta)"
+          targets="$(node desktop/scripts/updater-manifest.mjs targets --version "$VERSION" --stable "$cur_stable" --beta "$cur_beta")"
+          echo "### Uygulama içi güncelleme: $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          for ch in stable beta; do
+            tag="desktop-$ch-latest"
+            if [[ " $targets " != *" $ch "* ]]; then
+              cur_var="cur_$ch"
+              echo "- $ch: atlandı (kanalda daha yeni sürüm: ${!cur_var})" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            notes="HAKAN masaüstü güncelleme kanalı ($ch). Uygulama buradaki latest.json'ı okur; kurulum dosyası için desktop-v* sürümlerine bakın. Güncel sürüm: $VERSION."
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --notes "$notes"
+            else
+              gh release create "$tag" --target "$GITHUB_SHA" --title "HAKAN masaüstü güncelleme kanalı: $ch" \
+                --notes "$notes" --prerelease --latest=false
+            fi
+            gh release upload "$tag" "$manifest" --clobber
+            echo "- $ch: https://github.com/$GH_REPO/releases/download/$tag/latest.json → $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          done
