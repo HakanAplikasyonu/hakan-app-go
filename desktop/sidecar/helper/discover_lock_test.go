@@ -184,8 +184,9 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 	userInPage(t, h, fs.srv.URL+"/sso", `document.querySelector("#paket").click()`)
 	captureUntil(ctx, t, h, "home", "0.1", "firma-sec")
 
-	// Firma penceresi (yeni, en son açılan).
-	userInPage(t, h, fs.srv.URL+"/paket", `window.open("/ekran1","firma");void 0`)
+	// Firma penceresi (yeni, en son açılan; ayrı pencere, paket penceresi
+	// görünür kalır).
+	userInPage(t, h, fs.srv.URL+"/paket", `window.open("/ekran1","firma","popup,width=480,height=360");void 0`)
 	firma := captureUntil(ctx, t, h, "company", "0", "firma-sec")
 	if firma.Source == nil || firma.Source.Pages < 2 {
 		t.Fatalf("teşhis bilgisi: %+v", firma.Source)
@@ -193,7 +194,24 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 
 	// Paket penceresinde menüden Hesap planı (adres çubuğu değişmez).
 	userInPage(t, h, fs.srv.URL+"/paket", `frames["menu"].document.querySelectorAll("a")[1].click()`)
-	hesap := captureUntil(ctx, t, h, "accounts", "0.1", "hesap-kod")
+	deadline := time.Now().Add(20 * time.Second)
+	var hesap Screen
+	for {
+		sc, err := h.CaptureScreen(ctx, SiteLuca, "accounts")
+		if err == nil && findElement(sc, "0.1", "hesap-kod") != nil {
+			hesap = sc
+			break
+		}
+		if time.Now().After(deadline) {
+			var src ScreenSource
+			if sc.Source != nil {
+				src = *sc.Source
+			}
+			pages := h.pageList()
+			t.Fatalf("hesap planı okunamadı: %v kaynak %+v sayfalar %+v", err, src, pages)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 	src := hesap.Source
 	if src == nil || !src.Window || src.FrameDepth < 1 || !strings.HasSuffix(src.URLPath, "/paket") {
 		t.Fatalf("teşhis bilgisi: %+v", src)
