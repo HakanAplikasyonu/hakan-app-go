@@ -4663,6 +4663,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/taxpayer/bank-accounts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Şirketin banka hesapları ve kredi kartları
+         * @description Mobil "Ekstre gönder" (#780): ofisin şirket için tanımladığı banka
+         *     hesapları ve kredi kartları. IBAN'ın yalnız son 4 hanesi döner.
+         *     Aktif ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+         */
+        get: operations["listTaxpayerBankAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/taxpayer/bank-statements": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Banka ekstresi gönder (mobil)
+         * @description Mükellef ekstreyi (PDF, Excel, CSV, MT940 ya da fotoğraf) uygulamadan
+         *     gönderir (#780). Dosya panelin ekstre aktarımından geçer; hareketler
+         *     banka hesabına yazılır (`201 imported`), dönemin ekstre talebi kapanır,
+         *     eşleştirme ve banka hesap önerileri çalışır. Okunamayan dosya
+         *     (bilinmeyen sütunlar, taranmış PDF, fotoğraf, dosyada olmayan hesap)
+         *     ofisin görev listesine dosyasıyla birlikte düşer (`202 in_review`,
+         *     `reason` hata kodu); ofis oradan aktarır. `cash_box_uuid` dosya
+         *     IBAN içermiyorsa gerekir.
+         */
+        post: operations["sendTaxpayerBankStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/taxpayer/uploads": {
         parameters: {
             query?: never;
@@ -22374,6 +22435,48 @@ export interface components {
             data: components["schemas"]["BankStatementReport"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        TaxpayerBankAccount: {
+            /** Format: uuid */
+            uuid: string;
+            name: string;
+            /** @enum {string} */
+            type: "bank_account" | "credit_card";
+            bank_name?: string;
+            iban_last4?: string;
+            currency: string;
+        };
+        EnvelopeTaxpayerBankAccountList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["TaxpayerBankAccount"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerStatementSent: {
+            /** @enum {string} */
+            status: "imported" | "in_review";
+            lines: number;
+            inserted: number;
+            /** @description Movements already there. */
+            skipped: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: uuid */
+            import_id?: string;
+            /** Format: uuid */
+            task_uuid?: string;
+            /** @description The import error code when in_review. */
+            reason?: string;
+        };
+        EnvelopeTaxpayerStatementSent: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerStatementSent"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         EnvelopeUBLUploadJob: {
             /** @enum {boolean} */
             success: true;
@@ -36479,6 +36582,145 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxpayerBankAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerBankAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    sendTaxpayerBankStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: uuid */
+                    cash_box_uuid?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            /** @description The office imports the file from the task */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UPLOAD_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_FILE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description `STATEMENTS_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listTaxpayerUploads: {

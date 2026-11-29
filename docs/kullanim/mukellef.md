@@ -154,6 +154,21 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    basın; artık kullanmadığınız aracı **Kaldır**'la çıkarın. Akaryakıt
    fişindeki plaka bu listeyle karşılaştırılır. Liste müşavirinizinkiyle
    aynıdır.
+10. **Banka ekstresi gönder:** ana sayfadaki **Banka ekstresi gönder**
+    kartı. Ekstreyi WhatsApp'tan göndermenize gerek kalmaz. Hangi hesabın
+    ekstresi olduğunu seçin (her hesabın altında banka, TL hesabı ya da
+    kredi kartı ve IBAN'ın son 4 hanesi yazar; tek hesabınız varsa seçili
+    gelir). Bankanızdan indirdiğiniz PDF ya da Excel dosyasını **PDF / Excel
+    seç** ile ekleyin ya da kâğıt ekstrenin fotoğrafını çekin, sonra
+    **Ekstreyi gönder**'e basın (en çok 20 MB).
+    - Dosya okunursa hareketler müşavirinize hemen aktarılır ve "Ekstre
+      alındı: … arası N yeni hareket ofisinize aktarıldı" yazar. Müşavirinizin
+      o ay için istediği ekstre talebi de kendiliğinden kapanır.
+    - Aynı ekstreyi ikinci kez gönderirseniz yeni hareket eklenmez.
+    - Dosya otomatik okunamazsa (fotoğraf, taranmış PDF, bankanın
+      tanınmayan bir dosya biçimi) kaybolmaz: müşavirinizin görev listesine
+      düşer ve müşaviriniz kendisi aktarır. Sizin başka bir şey yapmanız
+      gerekmez.
 
 İnternet yokken uygulama oturumunuzu silmez; "Bağlantı yok, tekrar dene"
 ekranı açılır.

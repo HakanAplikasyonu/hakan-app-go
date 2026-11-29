@@ -299,6 +299,8 @@ var authzTable = map[string]authzClass{
 	"GET /v1/taxpayer/uploads":                                                               azTaxpayerRead,
 	"POST /v1/taxpayer/uploads":                                                              azTaxpayerWrite,
 	"GET /v1/taxpayer/uploads/{uuid}":                                                        azTaxpayerRead,
+	"GET /v1/taxpayer/bank-accounts":                                                         azTaxpayerRead,
+	"POST /v1/taxpayer/bank-statements":                                                      azTaxpayerWrite,
 	"GET /v1/tenant/account-rules":                                                           azTenantRead,
 	"POST /v1/tenant/account-rules":                                                          azTenantWrite,
 	"DELETE /v1/tenant/account-rules/{ruleKey}":                                              azTenantWrite,
