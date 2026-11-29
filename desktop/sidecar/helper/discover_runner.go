@@ -6,11 +6,14 @@ package helper
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -35,6 +38,8 @@ type DiscoveryStepStatus struct {
 	Window bool `json:"window,omitempty"`
 	// OutsideHost pencere izinli alan adı dışında; kayıt yine alınır.
 	OutsideHost string `json:"outside_host,omitempty"`
+	// MenuPath etkin menü yolu (yalnız etiket).
+	MenuPath []string `json:"menu_path,omitempty"`
 	// Warning bu ekranın yapısı daha önce kaydedilen bir adımla aynı.
 	Warning string `json:"warning,omitempty"`
 }
@@ -68,7 +73,50 @@ type discovery struct {
 	message string
 	sent    string
 	sentAt  *time.Time
+	// pending önizlemesi gösterilen, henüz kaydedilmemiş ekran.
+	pending *pendingCapture
 }
+
+// pendingCapture "Bu ekranı kaydet" önizlemesinde okunan ekran; "Kaydet"
+// aynı okumayı saklar (Luca'ya ikinci kez bakılmaz).
+type pendingCapture struct {
+	token string
+	step  string
+	sc    Screen
+	at    time.Time
+}
+
+// DiscoveryPreview "Bu ekranı kaydet"e basılınca, kaydetmeden önce
+// gösterilen özet. Salt okunur bir okumadır; alan değeri, sorgu dizesi ya
+// da sayı içermez (başlık ve başlık yazısı maskelidir, adres yalnızca alan
+// adı + yol).
+type DiscoveryPreview struct {
+	// Token "Kaydet"te geri gönderilir; önizlenen okuma saklanır.
+	Token string `json:"token"`
+	// Step / StepTitle kaydedileceği kontrol listesi maddesi.
+	Step      string `json:"step"`
+	StepTitle string `json:"step_title"`
+	// ScreenTitle sayfa başlığı; Heading ilk başlık ya da menü yazısı.
+	ScreenTitle string `json:"screen_title,omitempty"`
+	Heading     string `json:"heading,omitempty"`
+	// URLPath alan adı + yol (sorgu, #parça, jsessionid yok).
+	URLPath string `json:"url_path"`
+	// MenuPath etkin menü yolu (Luca sol menü / ağaç ya da sekme; etiket).
+	MenuPath    []string `json:"menu_path,omitempty"`
+	Window      bool     `json:"window,omitempty"`
+	OutsideHost string   `json:"outside_host,omitempty"`
+	// Recapture bu madde daha önce kaydedildi ("Yeniden kaydet").
+	Recapture bool `json:"recapture,omitempty"`
+	// DuplicateOf aynı ekran başka bir maddeye kaydedilmiş; Warning
+	// kullanıcıya gösterilen uyarı.
+	DuplicateOf    string `json:"duplicate_of,omitempty"`
+	DuplicateTitle string `json:"duplicate_title,omitempty"`
+	Warning        string `json:"warning,omitempty"`
+}
+
+// previewTTL önizlemeden sonra "Kaydet" için süre; geçerse yeniden
+// önizlenir (ekran bu arada değişmiş olabilir).
+const previewTTL = 5 * time.Minute
 
 // Keşif hataları.
 var (
@@ -79,6 +127,8 @@ var (
 	ErrNoAgent        = errors.New("önce oturum açıp ofis seçin")
 	// ErrNotAdmin sunucu ofis yöneticisi yetkisi istedi (403).
 	ErrNotAdmin = errors.New("ekran raporunu yalnızca ofis yöneticisi gönderebilir")
+	// ErrPreviewStale "Kaydet"e basılan önizleme artık geçerli değil.
+	ErrPreviewStale = errors.New("önizleme eskidi; ekranı yeniden kaydetmek için \"Bu ekranı kaydet\"e basın")
 )
 
 const maxDiscoveryPreview = 20000
@@ -107,7 +157,7 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 			row.Captured, row.CapturedAt, row.URLPath = true, &at, sc.URLPath
 			row.Frames, row.Elements, row.Labels, row.Truncated = len(sc.Frames), len(sc.Elements), len(sc.Labels), sc.Truncated
 			row.ScreenTitle, row.Heading = sc.Title, screenHeading(sc)
-			row.Window, row.OutsideHost = sc.window, sc.outside
+			row.Window, row.OutsideHost, row.MenuPath = sc.window, sc.outside, sc.MenuPath
 			row.Warning = sameScreenWarning(steps, i, screens)
 		}
 		out = append(out, row)
@@ -163,9 +213,11 @@ func screenHeading(sc Screen) string {
 	return ""
 }
 
-// screenFingerprint ekranın yapısının özeti: adres, başlık, çerçeveler,
-// öğeler ve etiketler (kayıt zamanı hariç). Aynı ekranın iki kaydı aynı
-// özeti verir.
+// screenFingerprint ekranın parmak izi: başlık, adres yolu, çerçeve yolları,
+// etkin menü yolu ve form alanlarının ad kümesi (grid satırlarındaki öğeler,
+// düğmeler ve hücreler hariç). Alan değeri hiç okunmadığı için içinde değer
+// yoktur; kayıt zamanı da girmez. Aynı grid'i gösteren iki kayıt (ör. hesap
+// planı ve fiş aktarımı yerine aynı liste) aynı izi verir.
 func screenFingerprint(sc Screen) string {
 	h := sha256.New()
 	w := func(parts ...string) {
@@ -177,15 +229,47 @@ func screenFingerprint(sc Screen) string {
 	}
 	w(sc.URLPath, sc.Title)
 	for _, f := range sc.Frames {
-		w("f", f.Path, f.Name, f.ID, f.URLPath, strconv.FormatBool(f.Accessible))
+		w("f", f.Path, f.URLPath, strconv.FormatBool(f.Accessible))
 	}
-	for _, e := range sc.Elements {
-		w("e", e.Frame, e.Tag, e.Type, e.ID, e.Name, e.Selector, e.Text)
-	}
-	for _, l := range sc.Labels {
-		w("l", l.Frame, l.Tag, l.Text)
-	}
+	w(append([]string{"m"}, sc.MenuPath...)...)
+	w(append([]string{"a"}, formFieldNames(sc)...)...)
 	return hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// formFieldNames form alanlarının (input, select, textarea; düğme türleri ve
+// grid satırları hariç) sıralı ad kümesi: name, kararlı kimlik ya da etiket.
+func formFieldNames(sc Screen) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range sc.Elements {
+		if e.inGrid {
+			continue
+		}
+		switch e.Tag {
+		case "select", "textarea":
+		case "input":
+			switch e.Type {
+			case "button", "submit", "reset", "image":
+				continue
+			}
+		default:
+			continue
+		}
+		key := e.Name
+		if key == "" && e.StableID {
+			key = "#" + e.ID
+		}
+		if key == "" {
+			key = "~" + e.Label
+		}
+		key = e.Frame + "|" + e.Tag + "|" + key
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, key)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // SetSGKHelper "SGK ekranlarını tanıt" için SGK yardımcısını bağlar (SGK
@@ -269,7 +353,8 @@ func (r *Runner) StartDiscovery(site string) error {
 	r.emit()
 	go func() {
 		if err := sh.Open(); err != nil {
-			r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error() + ". Ekranları tanıtmayı kapatıp yeniden açın.")
+			slog.Warn("ekran tanıtma: yardımcı tarayıcı açılamadı", "err", ErrorDetail(err))
+			r.setDiscoveryMessage(discoveryOpenMessage(err))
 			return
 		}
 		// Kaydet o an görünen pencereyi okusun diye açık sayfalar izlenir.
@@ -302,31 +387,155 @@ func (r *Runner) StopDiscovery() {
 	r.Kick()
 }
 
-// CaptureDiscovery o anki ekranı adımın kaydı olarak saklar (aynı adım
-// yeniden kaydedilirse eskisinin yerine geçer).
-func (r *Runner) CaptureDiscovery(ctx context.Context, step string) (DiscoveryStepStatus, error) {
+// discoveryOpenMessage tarayıcı açılamayınca gösterilen sade metin (teknik
+// neden yalnızca günlükte).
+func discoveryOpenMessage(err error) string {
+	if errors.Is(err, ErrNoBrowser) {
+		return msgNoBrowser
+	}
+	return "Yardımcı tarayıcı açılamadı. \"Bitir\"e basıp ekranları tanıtmayı yeniden açın; sorun sürerse HAKAN'ı kapatıp yeniden açın."
+}
+
+// readDiscovery o anki ekranı salt okur (saklamaz).
+func (r *Runner) readDiscovery(ctx context.Context, step string) (string, Screen, error) {
 	r.mu.Lock()
 	if r.disc == nil || !r.disc.active {
 		r.mu.Unlock()
-		return DiscoveryStepStatus{}, ErrDiscoveryOff
+		return "", Screen{}, ErrDiscoveryOff
 	}
 	site := r.disc.site
 	r.mu.Unlock()
+	if _, ok := discoveryStep(site, step); !ok {
+		return "", Screen{}, ErrUnknownStep
+	}
 	sh, err := r.siteHelper(site)
 	if err != nil {
-		return DiscoveryStepStatus{}, err
+		return "", Screen{}, err
 	}
 	sc, err := sh.CaptureScreen(ctx, site, step)
 	if err != nil {
-		return DiscoveryStepStatus{}, err
+		return "", Screen{}, err
+	}
+	sc.fp = screenFingerprint(sc)
+	return site, sc, nil
+}
+
+// PreviewDiscovery "Bu ekranı kaydet"in önizlemesi: o anki ekran salt
+// okunur (Luca'da tıklama, yazma yok) ve özeti döner; kayıt "Kaydet"e
+// basılınca (CaptureDiscovery, token ile) yapılır. Aynı ekran başka bir
+// maddeye kaydedildiyse uyarı içerir.
+func (r *Runner) PreviewDiscovery(ctx context.Context, step string) (DiscoveryPreview, error) {
+	site, sc, err := r.readDiscovery(ctx, step)
+	if err != nil {
+		return DiscoveryPreview{}, err
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.disc == nil || !r.disc.active || r.disc.site != site {
+		return DiscoveryPreview{}, ErrDiscoveryOff
+	}
+	p := discoveryPreview(site, step, sc, r.disc.screens)
+	p.Token = newPreviewToken()
+	r.disc.pending = &pendingCapture{token: p.Token, step: step, sc: sc, at: time.Now()}
+	return p, nil
+}
+
+// newPreviewToken önizlemenin rastgele kimliği.
+func newPreviewToken() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// discoveryPreview okunan ekranın önizleme özeti (değer içermez).
+func discoveryPreview(site, step string, sc Screen, screens map[string]Screen) DiscoveryPreview {
+	st, _ := discoveryStep(site, step)
+	p := DiscoveryPreview{
+		Step: step, StepTitle: st.Title, ScreenTitle: sc.Title, Heading: screenHeading(sc),
+		URLPath: sc.URLPath, MenuPath: sc.MenuPath, Window: sc.window, OutsideHost: sc.outside,
+	}
+	if p.Heading == p.ScreenTitle {
+		p.Heading = ""
+	}
+	_, p.Recapture = screens[step]
+	if dup, ok := duplicateStep(site, step, sc.fp, screens); ok {
+		p.DuplicateOf, p.DuplicateTitle = dup.Key, dup.Title
+		p.Warning = duplicateWarning(site, dup.Title)
+	}
+	return p
+}
+
+// duplicateStep aynı parmak izli ekranın kaydedildiği BAŞKA madde (kontrol
+// listesi sırasıyla ilki). Aynı maddeye yeniden kayıt eşleşme sayılmaz.
+func duplicateStep(site, step, fp string, screens map[string]Screen) (DiscoveryStep, bool) {
+	if fp == "" {
+		return DiscoveryStep{}, false
+	}
+	for _, s := range siteSteps(site) {
+		if s.Key == step {
+			continue
+		}
+		if o, ok := screens[s.Key]; ok && o.fp == fp {
+			return s, true
+		}
+	}
+	return DiscoveryStep{}, false
+}
+
+// duplicateWarning aynı ekranı başka maddeye kaydetme uyarısı.
+func duplicateWarning(site, title string) string {
+	return "Bu ekran \"" + title + "\" olarak zaten kaydedildi; " + siteName(site) + "'da doğru ekrana geçtiğinizden emin olun."
+}
+
+// siteName arayüzdeki site adı.
+func siteName(site string) string {
+	if site == SiteSGK {
+		return "SGK"
+	}
+	return "Luca"
+}
+
+// CaptureDiscovery ekranı adımın kaydı olarak saklar (aynı adım yeniden
+// kaydedilirse eskisinin yerine geçer). token doluysa önizlemede okunan
+// ekran saklanır (yeniden okunmaz); süresi geçmiş ya da başka maddenin
+// önizlemesiyse ErrPreviewStale. token boşsa ekran o an okunur (eski
+// arayüzler).
+func (r *Runner) CaptureDiscovery(ctx context.Context, step, token string) (DiscoveryStepStatus, error) {
+	var sc Screen
+	site := ""
+	if token == "" {
+		var err error
+		if site, sc, err = r.readDiscovery(ctx, step); err != nil {
+			return DiscoveryStepStatus{}, err
+		}
+	}
+	r.mu.Lock()
+	if r.disc == nil || !r.disc.active || (site != "" && r.disc.site != site) {
 		r.mu.Unlock()
 		return DiscoveryStepStatus{}, ErrDiscoveryOff
 	}
-	sc.fp = screenFingerprint(sc)
+	if token != "" {
+		p := r.disc.pending
+		if p == nil || p.token != token || p.step != step || time.Since(p.at) > previewTTL {
+			r.mu.Unlock()
+			return DiscoveryStepStatus{}, ErrPreviewStale
+		}
+		sc = p.sc
+	}
+	row := r.storeCaptureLocked(step, sc)
+	r.mu.Unlock()
+	r.emit()
+	return row, nil
+}
+
+// storeCaptureLocked ekranı saklar ve uyarıyı mesaja yazar (r.mu tutulur;
+// durum olayını çağıran kilidi bırakınca yayımlar).
+func (r *Runner) storeCaptureLocked(step string, sc Screen) DiscoveryStepStatus {
+	site := r.disc.site
 	r.disc.screens[step] = sc
+	if r.disc.pending != nil && r.disc.pending.step == step {
+		r.disc.pending = nil
+	}
 	var row DiscoveryStepStatus
 	for _, s := range discoverySteps(site, r.disc.screens) {
 		if s.Key == step {
@@ -342,9 +551,7 @@ func (r *Runner) CaptureDiscovery(ctx context.Context, step string) (DiscoverySt
 	default:
 		r.disc.message = ""
 	}
-	r.mu.Unlock()
-	r.emit()
-	return row, nil
+	return row
 }
 
 // DiscoveryReport kaydedilen ekranların raporu (kontrol listesi sırasıyla).

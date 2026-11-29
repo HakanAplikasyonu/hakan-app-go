@@ -247,8 +247,24 @@
               <div id="disc" class="col gap-6" role="region" aria-labelledby="disc-title">
                 <div class="row"><b id="disc-title" class="grow t-sm">Luca ve SGK ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
                 <span class="t-xs t-2">Yardımcının Luca ya da SGK İşveren Sistemi ekranlarını tanıması için: siteye kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada sitede hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, TCKN, IBAN, işyeri sicil numarası, e-posta, tutarlar, çerez ve şifre alınmaz. SGK'da güvenlik kodu resminin kendisi alınmaz, yalnızca sayfadaki yeri kaydedilir. SGK ekranlarını tanıtmak için: Ayarlar → SGK girişleri → “SGK ekranlarını tanıt”.</span>
+                <div id="disc-task" class="col gap-6" role="region" aria-labelledby="disc-task-text" hidden>
+                  <div class="row t-sm">
+                    <span class="grow col"><span id="disc-task-text"></span><span class="t-xs t-3">Ekran tanıtma ve yeni görevler bu görev bitene kadar bekler. Beklemek istemezseniz görevi iptal edebilirsiniz.</span></span>
+                    <button id="disc-task-cancel" type="button" class="btn btn-sm btn-danger">Görevi iptal et</button>
+                  </div>
+                </div>
+                <p id="disc-task-msg" class="msg" role="status" hidden></p>
                 <div id="disc-body" class="col gap-6" hidden>
                   <p id="disc-msg" class="msg" role="status" hidden></p>
+                  <div id="disc-check" class="col gap-6 disc-check" role="region" aria-labelledby="disc-check-title" hidden>
+                    <b id="disc-check-title" class="t-sm"></b>
+                    <span id="disc-check-menu" class="t-xs t-2" hidden></span>
+                    <span id="disc-check-url" class="t-xs t-2"></span>
+                    <span id="disc-check-step" class="t-xs t-2"></span>
+                    <p id="disc-check-warn" class="msg" role="alert" hidden></p>
+                    <span class="t-xs t-3">Bu önizleme yalnızca ekranı okudu; sitede hiçbir şeye tıklanmadı. Alan değerleri ve adresteki sorgu bilgileri alınmaz.</span>
+                    <div class="row"><button id="disc-check-save" type="button" class="btn btn-sm btn-pri">Kaydet</button><button id="disc-check-cancel" type="button" class="btn btn-sm btn-ghost">Vazgeç</button></div>
+                  </div>
                   <div id="disc-steps" class="col gap-6" role="list" aria-label="Tanıtılacak Luca ekranları"></div>
                   <div class="row">
                     <button id="disc-review" type="button" class="btn btn-sm btn-pri">Gönder…</button>

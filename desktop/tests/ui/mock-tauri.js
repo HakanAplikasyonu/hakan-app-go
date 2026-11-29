@@ -196,6 +196,39 @@
             },
           };
           return this.helper;
+        // Önizleme salt okur: başlık, alan adı + yol, madde; aynı ekran başka
+        // maddeye kaydedildiyse uyarı (sahte sitede bütün ekranlar aynıdır).
+        case "helper.discovery_preview": {
+          const steps = this.helper.discovery.steps;
+          const step = steps.find((s) => s.key === p.step);
+          if (!step) throw { code: "UNKNOWN_STEP", message: "bu ekran kontrol listesinde yok" };
+          const dup = steps.find((s) => s.captured && s.key !== p.step);
+          this.previews = (this.previews || 0) + 1;
+          return {
+            token: `onizleme-${p.step}-${this.previews}`,
+            step: p.step,
+            step_title: step.title,
+            screen_title: "LUCA - Mizan",
+            heading: "Mizan Raporu",
+            url_path: "web.luca.com.tr/Luca/ana.erp",
+            menu_path: ["Muhasebe", "Fiş İşlemleri", "Excel Veri Aktarımı"],
+            recapture: !!step.captured,
+            duplicate_of: dup ? dup.key : undefined,
+            duplicate_title: dup ? dup.title : undefined,
+            warning: dup ? `Bu ekran "${dup.title}" olarak zaten kaydedildi; Luca'da doğru ekrana geçtiğinizden emin olun.` : undefined,
+          };
+        }
+        case "helper.cancel_task": {
+          const c = this.helper.current;
+          if (!c) throw { code: "NO_TASK", message: "şu an çalışan bir görev yok" };
+          this.taskCancelled = c.task_uuid;
+          this.helper = {
+            ...this.helper,
+            current: undefined,
+            recent: [{ task_uuid: c.task_uuid, kind: c.kind, taxpayer: c.taxpayer, outcome: "cancelled", reason: "Görev bu bilgisayarda iptal edildi; yardımcı durdu. Yarım kalan adım Luca'da tamamlanmadı.", at: new Date().toISOString() }, ...(this.helper.recent || [])],
+          };
+          return this.helper;
+        }
         case "helper.discovery_capture": {
           const steps = this.helper.discovery.steps.map((s) =>
             s.key === p.step ? { ...s, captured: true, url_path: "agiris.luca.com.tr/LUCA/ana.erp", elements: 42, frames: 2, labels: 9 } : s,

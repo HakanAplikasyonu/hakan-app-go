@@ -54,6 +54,13 @@ const (
 	maxScreenText         = 80
 	maxScreenAttr         = 200
 	maxScreenSelector     = 300
+	// Element label, selector candidates, grid summaries and the active
+	// menu path (desktop beta.10).
+	maxScreenLabel      = 60
+	maxScreenCandidates = 5
+	maxScreenGrids      = 20
+	maxScreenColumns    = 40
+	maxScreenMenu       = 8
 )
 
 var (
@@ -97,6 +104,23 @@ type ScreenElement struct {
 	Options     []string `json:"options,omitempty"`
 	Selector    string   `json:"selector,omitempty"`
 	Unique      bool     `json:"unique"`
+	// Label is the element's visible label (label, aria-label, title,
+	// placeholder, button / tab text or column header).
+	Label string `json:"label,omitempty"`
+	// SelectorCandidates are CSS or XPath selectors, best first.
+	SelectorCandidates []string `json:"selector_candidates,omitempty"`
+	// StableID is false for generated ids (digits, jqxWidget…).
+	StableID bool `json:"stable_id"`
+}
+
+// ScreenGrid summarises a grid or data table: row count and column
+// headers only, never cell contents.
+type ScreenGrid struct {
+	Frame      string   `json:"frame"`
+	Selector   string   `json:"selector,omitempty"`
+	Rows       int      `json:"rows"`
+	SampleRows int      `json:"sample_rows"`
+	Columns    []string `json:"columns,omitempty"`
 }
 
 // ScreenLabel is a visible label (label, h1–h4, th).
@@ -117,6 +141,10 @@ type Screen struct {
 	Elements   []ScreenElement `json:"elements"`
 	Labels     []ScreenLabel   `json:"labels"`
 	Truncated  bool            `json:"truncated"`
+	// MenuPath is the active menu / tree path and selected tab (labels).
+	MenuPath []string `json:"menu_path,omitempty"`
+	// Grids are the screen's grid summaries (optional).
+	Grids []ScreenGrid `json:"grids,omitempty"`
 	// Source is where the desktop read the screen (diagnostics; optional,
 	// older desktops do not send it).
 	Source *ScreenSource `json:"source,omitempty"`
@@ -276,12 +304,27 @@ func CleanScreenReport(raw []byte) (ScreenReport, error) {
 		if !screenStepRe.MatchString(sc.Step) {
 			return ScreenReport{}, fmt.Errorf("%w: screen step is invalid", ErrInvalid)
 		}
-		if len(sc.Frames) > maxScreenFrames || len(sc.Elements) > maxScreenElements || len(sc.Labels) > maxScreenLabels {
+		if len(sc.Frames) > maxScreenFrames || len(sc.Elements) > maxScreenElements || len(sc.Labels) > maxScreenLabels ||
+			len(sc.Grids) > maxScreenGrids || len(sc.MenuPath) > maxScreenMenu {
 			return ScreenReport{}, fmt.Errorf("%w: screen %s is too large", ErrInvalid, sc.Step)
 		}
 		sc.URLPath = screenPath(sc.URLPath)
 		sc.Title = screenText(sc.Title, maxScreenText)
 		cleanSource(sc.Source)
+		for j := range sc.MenuPath {
+			sc.MenuPath[j] = screenText(sc.MenuPath[j], maxScreenLabel)
+		}
+		for j := range sc.Grids {
+			g := &sc.Grids[j]
+			g.Frame, g.Selector = screenAttr(g.Frame, 64), screenAttr(g.Selector, maxScreenSelector)
+			g.Rows, g.SampleRows = max(0, min(g.Rows, 1_000_000)), max(0, min(g.SampleRows, 3))
+			if len(g.Columns) > maxScreenColumns {
+				g.Columns = g.Columns[:maxScreenColumns]
+			}
+			for k := range g.Columns {
+				g.Columns[k] = screenText(g.Columns[k], maxScreenLabel)
+			}
+		}
 		for j := range sc.Frames {
 			f := &sc.Frames[j]
 			f.Path, f.Parent = screenAttr(f.Path, 64), screenAttr(f.Parent, 64)
@@ -301,6 +344,13 @@ func CleanScreenReport(raw []byte) (ScreenReport, error) {
 			e.AriaLabel, e.Title = screenText(e.AriaLabel, maxScreenText), screenText(e.Title, maxScreenText)
 			e.Placeholder, e.Text = screenText(e.Placeholder, maxScreenText), screenText(e.Text, maxScreenText)
 			e.Selector = screenAttr(e.Selector, maxScreenSelector)
+			e.Label = screenText(e.Label, maxScreenLabel)
+			if len(e.SelectorCandidates) > maxScreenCandidates {
+				e.SelectorCandidates = e.SelectorCandidates[:maxScreenCandidates]
+			}
+			for k := range e.SelectorCandidates {
+				e.SelectorCandidates[k] = screenAttr(e.SelectorCandidates[k], maxScreenSelector)
+			}
 			if len(e.Options) > maxScreenOptions {
 				e.Options = e.Options[:maxScreenOptions]
 			}

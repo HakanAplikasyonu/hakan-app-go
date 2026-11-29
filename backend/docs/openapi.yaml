@@ -30465,6 +30465,21 @@ components:
         options: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
         selector: { type: string, maxLength: 300 }
         unique: { type: boolean }
+        label: { type: string, maxLength: 60, description: "Masked visible label (label, aria-label, title, placeholder, button or tab text, column header)" }
+        selector_candidates: { type: array, maxItems: 5, description: "CSS or XPath (starting with / or a parenthesis) selectors, best first", items: { type: string, maxLength: 300 } }
+        stable_id: { type: boolean, description: "False for generated ids (digits, jqxWidget…)" }
+
+    LucaScreenGrid:
+      type: object
+      additionalProperties: false
+      required: [frame, rows, sample_rows]
+      description: A grid or data table summary. Row count and column headers only; never cell contents.
+      properties:
+        frame: { type: string, maxLength: 64 }
+        selector: { type: string, maxLength: 300 }
+        rows: { type: integer, minimum: 0 }
+        sample_rows: { type: integer, minimum: 0, maximum: 3 }
+        columns: { type: array, maxItems: 40, items: { type: string, maxLength: 60 } }
 
     LucaScreenLabel:
       type: object
@@ -30489,6 +30504,8 @@ components:
         elements: { type: array, maxItems: 600, items: { $ref: "#/components/schemas/LucaScreenElement" } }
         labels: { type: array, maxItems: 400, items: { $ref: "#/components/schemas/LucaScreenLabel" } }
         truncated: { type: boolean }
+        menu_path: { type: array, maxItems: 8, description: "Active menu / tree path and selected tab (labels only)", items: { type: string, maxLength: 60 } }
+        grids: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/LucaScreenGrid" } }
         source: { $ref: "#/components/schemas/LucaScreenSource" }
 
     LucaScreenSource:
