@@ -205,7 +205,7 @@ func TestSGKDiscoveryCapture(t *testing.T) {
 		t.Fatalf("şifre alanı (yalnızca yapı) = %+v", e)
 	}
 	assertNoSGKLeak(t, login, host)
-	if _, err := r.CaptureDiscovery(ctx, "login"); err != nil {
+	if _, err := r.CaptureDiscovery(ctx, "login", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,7 +232,7 @@ func TestSGKDiscoveryCapture(t *testing.T) {
 		t.Errorf("öznitelikteki sicil maskelenmedi: %+v", home.Elements)
 	}
 	for _, step := range []string{"home", "debt_menu", "logout"} {
-		if _, err := r.CaptureDiscovery(ctx, step); err != nil {
+		if _, err := r.CaptureDiscovery(ctx, step, ""); err != nil {
 			t.Fatal(step, err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestSGKDiscoveryCapture(t *testing.T) {
 		t.Fatalf("PDF bağlantısı = %+v", e)
 	}
 	for _, step := range []string{"debt_form", "debt_result"} {
-		if _, err := r.CaptureDiscovery(ctx, step); err != nil {
+		if _, err := r.CaptureDiscovery(ctx, step, ""); err != nil {
 			t.Fatal(step, err)
 		}
 	}

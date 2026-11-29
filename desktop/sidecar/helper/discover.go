@@ -30,7 +30,6 @@ package helper
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -233,6 +232,41 @@ var ErrNotLuca = errors.New("yardımcı penceredeki sayfa Luca değil; Luca ekra
 
 // ErrNotSGK sayfa SGK İşveren Sistemi alan adlarında değil.
 var ErrNotSGK = errors.New("yardımcı penceredeki sayfa SGK İşveren Sistemi değil; SGK ekranına dönüp yeniden deneyin")
+
+// ErrScreenUnreadable ekran okunamadı (teknik neden yalnız günlükte).
+var ErrScreenUnreadable = errors.New("ekran okunamadı; sayfanın tamamen açılmasını bekleyip yeniden deneyin")
+
+// ErrUnknownStep adım kontrol listesinde yok (eski arayüz ya da site değişti).
+var ErrUnknownStep = errors.New("bu ekran kontrol listesinde yok; tanıtmayı bitirip yeniden açın")
+
+// causeErr kullanıcıya sade metni (msg) gösterir; teknik neden (cause)
+// yalnızca günlüğe yazılır (ErrorDetail). errors.Is ikisini de tanır.
+type causeErr struct {
+	msg, cause error
+}
+
+func (e causeErr) Error() string   { return e.msg.Error() }
+func (e causeErr) Unwrap() []error { return []error{e.msg, e.cause} }
+
+// withCause sade hatayı teknik nedenle birlikte taşır.
+func withCause(msg, cause error) error {
+	if cause == nil {
+		return msg
+	}
+	return causeErr{msg: msg, cause: cause}
+}
+
+// ErrorDetail günlük için hatanın teknik ayrıntısı (arayüzde gösterilmez).
+func ErrorDetail(err error) string {
+	var ce causeErr
+	if errors.As(err, &ce) {
+		return ce.msg.Error() + ": " + ErrorDetail(ce.cause)
+	}
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
 
 // frameJS tek bir belgenin (üst belge ya da bir çerçeve) yapısını okur.
 // Hiçbir olay tetiklemez, odaklanmaz, değer okumaz (.value, document.cookie,
@@ -480,7 +514,7 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 		return Screen{}, err
 	}
 	if _, ok := discoveryStep(site, step); !ok {
-		return Screen{}, fmt.Errorf("bilinmeyen ekran adımı: %s", step)
+		return Screen{}, ErrUnknownStep
 	}
 	// Luca keşfi Luca yardımcısında, SGK keşfi SGK yardımcısında çalışır:
 	// alan adları yardımcının kendi haritasındandır (Luca: luca.json, SGK:
@@ -542,7 +576,7 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 		}
 		raw, err := captureFrames(rctx, site == SiteSGK, attach)
 		if err != nil {
-			return fmt.Errorf("ekran okunamadı: %w", err)
+			return withCause(ErrScreenUnreadable, err)
 		}
 		if !webPage(raw.URL) || (!outside && !sitePage(hosts, raw.URL)) {
 			return notSiteErr(site)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
@@ -127,33 +128,51 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 			return nil, err
 		}
 		if err := r.StartDiscovery(p.Site); err != nil {
-			return nil, helperErr(err)
+			return nil, discErr(err)
 		}
 		return r.Status(), nil
 	})
-	s.Handle("helper.discovery_capture", func(ctx context.Context, params json.RawMessage) (any, error) {
+	// helper.discovery_preview: "Bu ekranı kaydet" önce önizler (salt okur,
+	// kaydetmez): başlık, adres yolu, kontrol listesi maddesi, aynı ekran
+	// uyarısı. Dönen token helper.discovery_capture'a verilince aynı okuma
+	// saklanır.
+	s.Handle("helper.discovery_preview", func(ctx context.Context, params json.RawMessage) (any, error) {
 		var p struct {
 			Step string `json:"step"`
 		}
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		if _, err := r.CaptureDiscovery(ctx, p.Step); err != nil {
-			return nil, helperErr(err)
+		prev, err := r.PreviewDiscovery(ctx, p.Step)
+		if err != nil {
+			return nil, discErr(err)
+		}
+		return prev, nil
+	})
+	s.Handle("helper.discovery_capture", func(ctx context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			Step  string `json:"step"`
+			Token string `json:"token"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if _, err := r.CaptureDiscovery(ctx, p.Step, p.Token); err != nil {
+			return nil, discErr(err)
 		}
 		return r.Status(), nil
 	})
 	s.Handle("helper.discovery_summary", func(context.Context, json.RawMessage) (any, error) {
 		sum, err := r.SummarizeDiscovery()
 		if err != nil {
-			return nil, helperErr(err)
+			return nil, discErr(err)
 		}
 		return sum, nil
 	})
 	s.Handle("helper.discovery_send", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		id, err := r.SendDiscovery(ctx)
 		if err != nil {
-			return nil, helperErr(err)
+			return nil, discErr(err)
 		}
 		return map[string]any{"uuid": id, "status": r.Status()}, nil
 	})
@@ -170,6 +189,15 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return map[string]any{"json": string(raw)}, nil
 	})
+	// helper.cancel_task: çalışan Luca görevini bu bilgisayardan iptal eder
+	// ("Görevi iptal et", onaydan sonra). Görev sunucuya USER_CANCELLED ile
+	// bildirilir; tarayıcı açık kalır.
+	s.Handle("helper.cancel_task", func(context.Context, json.RawMessage) (any, error) {
+		if err := r.CancelCurrent(); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
 	s.Handle("helper.logout_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := r.Helper.LogoutLuca(ctx); err != nil {
 			return nil, helperErr(err)
@@ -178,8 +206,30 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	})
 }
 
+// msgDiscoveryFailed tanınmayan tanıtma hatasında gösterilen sade metin;
+// teknik ayrıntı yalnızca günlüğe yazılır.
+const msgDiscoveryFailed = "Ekran kaydedilemedi. Sayfanın tamamen açılmasını bekleyip yeniden deneyin; sorun sürerse \"Bitir\"e basıp ekranları tanıtmayı yeniden açın."
+
+// discErr ekran tanıtma hatası: teknik ayrıntı günlüğe yazılır; arayüze
+// yalnızca kod ve sade Türkçe metin gider.
+func discErr(err error) error {
+	slog.Warn("ekran tanıtma", "err", helper.ErrorDetail(err))
+	if e := knownHelperErr(err); e != nil {
+		return e
+	}
+	return rpc.Errorf("DISCOVERY_FAILED", "%s", msgDiscoveryFailed)
+}
+
 // helperErr yardımcı hatasını arayüzün tanıdığı koda çevirir.
 func helperErr(err error) error {
+	if e := knownHelperErr(err); e != nil {
+		return e
+	}
+	return rpc.Errorf(rpc.CodeUnavailable, "%v", err)
+}
+
+// knownHelperErr tanınan yardımcı hatasının kodu (nil: tanınmadı).
+func knownHelperErr(err error) error {
 	codes := []struct {
 		err  error
 		code string
@@ -199,11 +249,16 @@ func helperErr(err error) error {
 		{helper.ErrNoAgent, "NO_OFFICE"},
 		{helper.ErrDiscoveryOff, "DISCOVERY_OFF"},
 		{helper.ErrDiscoveryEmpty, "DISCOVERY_EMPTY"},
+		{helper.ErrScreenUnreadable, "SCREEN_UNREADABLE"},
+		{helper.ErrUnknownStep, "UNKNOWN_STEP"},
+		{helper.ErrPreviewStale, "PREVIEW_STALE"},
+		{helper.ErrNoTask, "NO_TASK"},
 	}
 	for _, c := range codes {
 		if errors.Is(err, c.err) {
-			return rpc.Errorf(c.code, "%v", err)
+			// Metin sade hatanın kendisi (teknik neden eklenmez).
+			return rpc.Errorf(c.code, "%v", c.err)
 		}
 	}
-	return rpc.Errorf(rpc.CodeUnavailable, "%v", err)
+	return nil
 }
