@@ -1446,6 +1446,7 @@ type Querier interface {
 	ListLucaListItemSuggestions(ctx context.Context, arg ListLucaListItemSuggestionsParams) ([]ListLucaListItemSuggestionsRow, error)
 	// Dönemin onaylı ve bekleyen Z raporları (reddedilen alınmaz).
 	ListLucaListRetailSales(ctx context.Context, arg ListLucaListRetailSalesParams) ([]ListLucaListRetailSalesRow, error)
+	// site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
 	ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error)
 	ListMessageContacts(ctx context.Context, arg ListMessageContactsParams) ([]ListMessageContactsRow, error)
 	// Dönemin faturalarında cari hafızasında olmayan karşı taraflar: gelen

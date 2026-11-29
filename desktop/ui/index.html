@@ -237,8 +237,8 @@
               </div>
               <div id="helper-recent" class="col gap-6" role="list" aria-label="Son Luca görevleri"></div>
               <div id="disc" class="col gap-6" role="region" aria-labelledby="disc-title">
-                <div class="row"><b id="disc-title" class="grow t-sm">Luca ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
-                <span class="t-xs t-2">Yardımcının Luca ekranlarını tanıması için: Luca'ya kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada Luca'da hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, IBAN, e-posta, tutarlar, çerez ve şifre alınmaz.</span>
+                <div class="row"><b id="disc-title" class="grow t-sm">Luca ve SGK ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
+                <span class="t-xs t-2">Yardımcının Luca ya da SGK İşveren Sistemi ekranlarını tanıması için: siteye kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada sitede hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, TCKN, IBAN, işyeri sicil numarası, e-posta, tutarlar, çerez ve şifre alınmaz. SGK'da güvenlik kodu resminin kendisi alınmaz, yalnızca sayfadaki yeri kaydedilir. SGK ekranlarını tanıtmak için: Ayarlar → SGK girişleri → “SGK ekranlarını tanıt”.</span>
                 <div id="disc-body" class="col gap-6" hidden>
                   <p id="disc-msg" class="msg" role="status" hidden></p>
                   <div id="disc-steps" class="col gap-6" role="list" aria-label="Tanıtılacak Luca ekranları"></div>
@@ -473,7 +473,8 @@
 
             <!-- SGK girişleri (sözleşme 1.7): yardımcı SGK durumunu verince görünür. -->
             <div id="sgk-card" class="card pad col gap-10" aria-labelledby="sgk-title" hidden>
-              <b id="sgk-title">SGK girişleri (yalnızca bu bilgisayar)</b>
+              <div class="row"><b id="sgk-title" class="grow">SGK girişleri (yalnızca bu bilgisayar)</b><button id="disc-toggle-sgk" type="button" class="btn btn-sm">SGK ekranlarını tanıt</button></div>
+              <span class="t-xs t-2">“SGK ekranlarını tanıt”: SGK İşveren Sistemi'ne kendiniz girip ekranları sırayla kaydedersiniz; yardımcı yalnızca ekranların yapısını okur, tıklamaz ve yazmaz. Kontrol listesi Ofis paneli → Luca yardımcısı bölümünde açılır.</span>
               <span class="t-sm t-2">SGK borcu yoktur yazısı için her işyerinin e-Bildirge kullanıcı adı, sistem şifresi ve işyeri şifresi bu bilgisayarın şifre kasasında saklanır; HAKAN sunucusuna ve telefona gitmez. Giriş ekranındaki güvenlik kodunu telefondan siz yazarsınız. Şifre hatalıysa yardımcı ikinci kez denemez.</span>
               <span id="sgk-state" class="t-sm" role="status"></span>
               <div id="sgk-list" class="col gap-8" role="list" aria-label="Kayıtlı SGK girişleri"></div>

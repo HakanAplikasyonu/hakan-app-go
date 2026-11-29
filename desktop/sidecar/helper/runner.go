@@ -107,6 +107,9 @@ type Runner struct {
 	office    OfficeInfo
 	// disc keşif modu (discover_runner.go); açıkken görev alınmaz.
 	disc *discovery
+	// sgk "SGK ekranlarını tanıt" için SGK yardımcısı (kendi profili ve
+	// sgk.json haritası); nil ise SGK keşfi açılmaz.
+	sgk *Helper
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.

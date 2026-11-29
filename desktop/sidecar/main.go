@@ -113,12 +113,18 @@ func main() {
 		ActionGap:  1500 * time.Millisecond,
 	}, nil)
 	defer sgkHelper.Close()
+	// "SGK ekranlarını tanıt" aynı SGK profilinde ve sgk.json alanlarında okur.
+	runner.SetSGKHelper(sgkHelper)
 	sgkRunner := helper.NewSGKRunner(sgkHelper, sgkMap, helper.TaskClient{T: rt.Client}, func() string {
 		if !rt.Client.SignedIn() {
 			return ""
 		}
 		return rt.State.Snapshot().AgentUUID
-	}, func() bool { return runner.Status().Enabled }, func(st helper.SGKStatus) {
+	}, func() bool {
+		// Ekran tanıtma (keşif) açıkken SGK görevi de alınmaz.
+		st := runner.Status()
+		return st.Enabled && st.Discovery == nil
+	}, func(st helper.SGKStatus) {
 		if err := srv.Emit("helper_sgk", st); err != nil {
 			log.Warn("olay yazılamadı", "event", "helper_sgk", "err", err)
 		}

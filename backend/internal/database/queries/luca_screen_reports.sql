@@ -17,7 +17,8 @@ WHERE d.organization_id = @organization_id
         LIMIT @keep_count::int));
 
 -- name: ListLucaScreenReports :many
-SELECT r.uuid, r.map_version, r.screen_count, r.size_bytes, r.expires_at, r.created_at,
+-- site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
+SELECT r.uuid, COALESCE(r.report->>'site', 'luca')::text AS site, r.map_version, r.screen_count, r.size_bytes, r.expires_at, r.created_at,
        btrim(COALESCE(u.name, '') || ' ' || COALESCE(u.surname, ''))::text AS created_by_name, COALESCE(a.name, '')::text AS agent_name
 FROM luca_screen_reports r
 LEFT JOIN users u ON u.id = r.created_by

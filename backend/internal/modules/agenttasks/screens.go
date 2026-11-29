@@ -9,6 +9,12 @@ package agenttasks
 // never part of it. The server accepts exactly this shape (unknown fields
 // are refused), masks the text again and keeps a report for a limited time.
 // Only the office administrator (tenant.settings.write) sends and reads.
+//
+// The same mode reads the SGK İşveren Sistemi screens ("SGK ekranlarını
+// tanıt"): the report's site is "luca" (also when missing: older desktops)
+// or "sgk". It lives in the stored JSON, so no column is needed. An SGK
+// report carries an img element only as a selector (never its address or
+// content), and the 23-digit workplace registry number is masked too.
 
 import (
 	"bytes"
@@ -26,6 +32,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+)
+
+// Screen report sites.
+const (
+	ScreenSiteLuca = "luca"
+	ScreenSiteSGK  = "sgk"
 )
 
 // Screen report limits.
@@ -53,6 +65,9 @@ var (
 	srvMaskTaxID  = regexp.MustCompile(`\d{10,11}`)
 	srvMaskAmount = regexp.MustCompile(`\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{2}`)
 	srvMaskDigits = regexp.MustCompile(`\d{3,}`)
+	// srvMaskSicil is the SGK workplace registry number: 23 digits, single
+	// spaces, dots, dashes or slashes allowed in between.
+	srvMaskSicil = regexp.MustCompile(`\b\d(?:[ ./-]?\d){22}\b`)
 )
 
 // ScreenFrame is one frame of a screen (the top document is "0").
@@ -106,7 +121,9 @@ type Screen struct {
 
 // ScreenReport is what the desktop collected.
 type ScreenReport struct {
-	Format     string    `json:"format"`
+	Format string `json:"format"`
+	// Site is "luca" or "sgk"; a report without it is a Luca report.
+	Site       string    `json:"site,omitempty"`
 	MapVersion string    `json:"map_version"`
 	CreatedAt  time.Time `json:"created_at"`
 	Screens    []Screen  `json:"screens"`
@@ -121,6 +138,7 @@ type ScreenReportInput struct {
 // ScreenReportInfo is a stored report (Report only on the detail).
 type ScreenReportInfo struct {
 	UUID          uuid.UUID     `json:"uuid"`
+	Site          string        `json:"site"`
 	MapVersion    string        `json:"map_version"`
 	ScreenCount   int           `json:"screen_count"`
 	SizeBytes     int           `json:"size_bytes"`
@@ -135,6 +153,7 @@ func screenText(s string, limit int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	s = srvMaskEmail.ReplaceAllString(s, "<e-posta>")
 	s = srvMaskIBAN.ReplaceAllString(s, "<iban>")
+	s = srvMaskSicil.ReplaceAllString(s, "<sicil>")
 	s = srvMaskTaxID.ReplaceAllString(s, "<vkn>")
 	s = srvMaskAmount.ReplaceAllString(s, "<tutar>")
 	s = srvMaskDigits.ReplaceAllString(s, "#")
@@ -142,11 +161,12 @@ func screenText(s string, limit int) string {
 }
 
 // screenAttr keeps an attribute (id, name, class, selector) but masks a
-// VKN, IBAN or e-mail that slipped in.
+// VKN, IBAN, workplace registry number or e-mail that slipped in.
 func screenAttr(s string, limit int) string {
 	s = strings.TrimSpace(s)
 	s = srvMaskEmail.ReplaceAllString(s, "<e-posta>")
 	s = srvMaskIBAN.ReplaceAllString(s, "<iban>")
+	s = srvMaskSicil.ReplaceAllString(s, "<sicil>")
 	s = srvMaskTaxID.ReplaceAllString(s, "#")
 	return clipRunes(s, limit)
 }
@@ -165,6 +185,15 @@ func screenPath(s string) string {
 		}
 	}
 	return screenAttr(s, maxScreenSelector)
+}
+
+// screenSite reads a stored report's site: reports stored before the site
+// field are Luca reports.
+func screenSite(s string) string {
+	if s == ScreenSiteSGK {
+		return ScreenSiteSGK
+	}
+	return ScreenSiteLuca
 }
 
 func clipRunes(s string, limit int) string {
@@ -193,6 +222,13 @@ func CleanScreenReport(raw []byte) (ScreenReport, error) {
 	}
 	if rep.Format != ScreenReportFormat {
 		return ScreenReport{}, fmt.Errorf("%w: report format must be %s", ErrInvalid, ScreenReportFormat)
+	}
+	switch rep.Site {
+	case "":
+		rep.Site = ScreenSiteLuca
+	case ScreenSiteLuca, ScreenSiteSGK:
+	default:
+		return ScreenReport{}, fmt.Errorf("%w: report site must be luca or sgk", ErrInvalid)
 	}
 	if len(rep.Screens) == 0 || len(rep.Screens) > maxScreens {
 		return ScreenReport{}, fmt.Errorf("%w: a report has 1–%d screens", ErrInvalid, maxScreens)
@@ -296,7 +332,7 @@ func (s *Service) ListScreenReports(ctx context.Context, sc Scope) ([]ScreenRepo
 	out := make([]ScreenReportInfo, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, ScreenReportInfo{
-			UUID: r.Uuid, MapVersion: r.MapVersion, ScreenCount: int(r.ScreenCount), SizeBytes: int(r.SizeBytes),
+			UUID: r.Uuid, Site: screenSite(r.Site), MapVersion: r.MapVersion, ScreenCount: int(r.ScreenCount), SizeBytes: int(r.SizeBytes),
 			CreatedByName: r.CreatedByName, AgentName: r.AgentName, CreatedAt: r.CreatedAt.Time, ExpiresAt: r.ExpiresAt.Time,
 		})
 	}
@@ -316,8 +352,9 @@ func (s *Service) GetScreenReport(ctx context.Context, sc Scope, id uuid.UUID) (
 	if err := json.Unmarshal(r.Report, &rep); err != nil {
 		return ScreenReportInfo{}, err
 	}
+	rep.Site = screenSite(rep.Site)
 	return ScreenReportInfo{
-		UUID: r.Uuid, MapVersion: r.MapVersion, ScreenCount: int(r.ScreenCount), SizeBytes: int(r.SizeBytes),
+		UUID: r.Uuid, Site: rep.Site, MapVersion: r.MapVersion, ScreenCount: int(r.ScreenCount), SizeBytes: int(r.SizeBytes),
 		CreatedByName: r.CreatedByName, AgentName: r.AgentName, CreatedAt: r.CreatedAt.Time, ExpiresAt: r.ExpiresAt.Time,
 		Report: &rep,
 	}, nil

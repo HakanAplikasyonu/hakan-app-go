@@ -165,10 +165,28 @@
           return this.helper;
         // Luca ekranlarını tanıt (keşif): yalnızca yapı; değer yok.
         case "helper.discovery_start":
+          this.discoverySite = p.site;
+          if (p.site === "sgk") {
+            this.helper = {
+              ...this.helper,
+              discovery: {
+                active: true,
+                site: "sgk",
+                message: "Yardımcı pencerede SGK İşveren Sistemi'ne kendiniz giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın.",
+                steps: [
+                  { key: "login", title: "Giriş sayfası (İşveren Sistemi)", hint: "Güvenlik kodu resmi görünürken kaydedin.", captured: false },
+                  { key: "home", title: "Giriş sonrası ana sayfa", hint: "İlk sayfa.", captured: false },
+                  { key: "debt_menu", title: "e-Borcu Yoktur menüsü", hint: "Menü açıkken kaydedin.", captured: false },
+                ],
+              },
+            };
+            return this.helper;
+          }
           this.helper = {
             ...this.helper,
             discovery: {
               active: true,
+              site: "luca",
               message: "Yardımcı pencerede Luca'ya giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın.",
               steps: [
                 { key: "home", title: "Giriş sonrası ana sayfa", hint: "Luca'ya girdikten sonra açılan ilk sayfa.", captured: false },
@@ -230,7 +248,7 @@
         case "pick_folder":
           return this.picked;
         case "luca_screens_save":
-          return "/home/ofis/Belgeler/luca-ekranlar.json";
+          return args?.site === "sgk" ? "/home/ofis/Belgeler/sgk-ekranlar.json" : "/home/ofis/Belgeler/luca-ekranlar.json";
         case "shell_settings":
           return { autostart: false, paused: false };
         case "set_autostart_enabled":

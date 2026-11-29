@@ -662,6 +662,37 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   await page.close();
 });
 
+test("SGK ekranlarını tanıt: SGK girişleri yanından açılır, kontrol listesi, ekran kaydı ve SGK dosya adı", async () => {
+  const { page, errors } = await open();
+  await page.evaluate(() => {
+    window.__mock.sgk = { active: false, map: { version: "placeholder-1", verified: false, placeholder: true }, browser: { open: false }, logins: [], recent: [] };
+  });
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ayarlar" }).click();
+  await page.locator("#sgk-card").getByRole("button", { name: "SGK ekranlarını tanıt" }).click();
+  const card = page.locator("#helper-card");
+  const steps = page.getByRole("list", { name: "Tanıtılacak SGK ekranları" });
+  await steps.getByText("e-Borcu Yoktur menüsü").waitFor();
+  assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.args?.method === "helper.discovery_start" && c.args?.params?.site === "sgk")), "keşif site=sgk ile açılır");
+  assert.equal(await card.locator("input").count(), 0, "SGK keşfinde şifre ya da güvenlik kodu alanı yok");
+  assert.ok(await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).isHidden(), "keşif açıkken başka site başlatılmaz");
+
+  await steps.getByRole("listitem").filter({ hasText: "Giriş sayfası" }).getByRole("button", { name: "Bu ekranı kaydet" }).click();
+  await steps.getByText("Kaydedildi", { exact: true }).waitFor();
+  await card.getByText("Sıradaki ekranı SGK'da açın", { exact: false }).waitFor();
+
+  await card.getByRole("button", { name: "Dosyaya kaydet" }).click();
+  await card.getByText("Ekran raporu kaydedildi: sgk-ekranlar.json").waitFor();
+  assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "luca_screens_save" && c.args?.site === "sgk")));
+
+  // Gönderilmemiş kayıt varken bitirmek onay ister.
+  await card.getByRole("button", { name: "Bitir" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Bitir" }).click();
+  await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("SGK girişleri: yetki onayı zorunlu, şifreler arayüze dönmez, silinir", async () => {
   const { page, errors } = await open();
   await page.evaluate(() => {

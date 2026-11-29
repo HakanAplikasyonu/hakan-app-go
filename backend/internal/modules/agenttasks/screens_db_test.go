@@ -129,6 +129,71 @@ func TestScreenReportRefusesValuesAndKeepsNewest(t *testing.T) {
 	}
 }
 
+// An SGK report keeps its site in the stored JSON (no column): the list and
+// the detail show it, an img element stays a bare selector and the 23-digit
+// workplace registry number is masked. A report without a site is Luca's;
+// an unknown site is refused.
+func TestScreenReportSGKSite(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	rep := sampleScreenReport("login")
+	rep["site"] = "sgk"
+	rep["map_version"] = ""
+	screen := rep["screens"].([]any)[0].(map[string]any)
+	screen["url_path"] = "uyg.sgk.gov.tr/IsverenSistemi"
+	screen["elements"] = []any{map[string]any{
+		"frame": "0", "tag": "img", "id": "guvenlikKoduResmi", "selector": "#guvenlikKoduResmi", "unique": true,
+	}, map[string]any{
+		"frame": "0", "tag": "a", "id": "isyeri-12345678901234567890123", "text": "Sicil 46201 0101 1234567 034 1234", "unique": false,
+	}}
+	screen["labels"] = []any{map[string]any{"frame": "0", "tag": "h3", "text": "İşyeri Sicil No 12345678901234567890123"}}
+	info, err := e.svc.SaveScreenReport(ctx, e.sc, screenInput(t, rep, uuid.Nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Site != ScreenSiteSGK || info.Report == nil || info.Report.Site != ScreenSiteSGK {
+		t.Fatalf("info = %+v", info)
+	}
+	sc := info.Report.Screens[0]
+	if img := sc.Elements[0]; img.Tag != "img" || img.Selector != "#guvenlikKoduResmi" {
+		t.Fatalf("img = %+v", img)
+	}
+	if a := sc.Elements[1]; a.ID != "isyeri-<sicil>" || a.Text != "Sicil <sicil>" {
+		t.Fatalf("sicil element = %+v", a)
+	}
+	if sc.Labels[0].Text != "İşyeri Sicil No <sicil>" {
+		t.Fatalf("sicil label = %+v", sc.Labels[0])
+	}
+	raw, _ := json.Marshal(info.Report)
+	for _, leak := range []string{"12345678901234567890123", "46201", "1234567"} {
+		if bytes.Contains(raw, []byte(leak)) {
+			t.Errorf("report keeps %q: %s", leak, raw)
+		}
+	}
+
+	luca, err := e.svc.SaveScreenReport(ctx, e.sc, screenInput(t, sampleScreenReport("home"), uuid.Nil))
+	if err != nil || luca.Site != ScreenSiteLuca || luca.Report.Site != ScreenSiteLuca {
+		t.Fatalf("report without site = %+v, %v", luca, err)
+	}
+	list, err := e.svc.ListScreenReports(ctx, e.sc)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	sites := map[uuid.UUID]string{}
+	for _, it := range list {
+		sites[it.UUID] = it.Site
+	}
+	if sites[info.UUID] != ScreenSiteSGK || sites[luca.UUID] != ScreenSiteLuca {
+		t.Fatalf("list sites = %v", sites)
+	}
+
+	bad := sampleScreenReport("home")
+	bad["site"] = "gib"
+	if _, err := e.svc.SaveScreenReport(ctx, e.sc, screenInput(t, bad, uuid.Nil)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown site: %v", err)
+	}
+}
+
 // Only the office administrator: the owner and admin template roles carry
 // the permission, the other office roles do not; without it the route
 // answers 403 and stores nothing.

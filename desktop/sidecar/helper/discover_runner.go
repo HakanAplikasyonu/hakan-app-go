@@ -27,7 +27,9 @@ type DiscoveryStepStatus struct {
 
 // DiscoveryStatus arayüz için keşif özeti.
 type DiscoveryStatus struct {
-	Active  bool                  `json:"active"`
+	Active bool `json:"active"`
+	// Site "luca" ya da "sgk".
+	Site    string                `json:"site"`
 	Steps   []DiscoveryStepStatus `json:"steps"`
 	Message string                `json:"message,omitempty"`
 	// SentUUID son gönderilen raporun sunucudaki kimliği.
@@ -47,6 +49,7 @@ type DiscoverySummary struct {
 
 type discovery struct {
 	active  bool
+	site    string
 	screens map[string]Screen
 	message string
 	sent    string
@@ -55,6 +58,8 @@ type discovery struct {
 
 // Keşif hataları.
 var (
+	// ErrNoSGKHelper SGK yardımcısı kurulmadı.
+	ErrNoSGKHelper    = errors.New("SGK yardımcısı hazır değil")
 	ErrDiscoveryOff   = errors.New("ekran tanıtma açık değil")
 	ErrDiscoveryEmpty = errors.New("henüz kaydedilmiş ekran yok")
 	ErrNoAgent        = errors.New("önce oturum açıp ofis seçin")
@@ -69,18 +74,19 @@ func (r *Runner) discoveryStatusLocked() *DiscoveryStatus {
 	if d == nil || !d.active {
 		return nil
 	}
-	st := &DiscoveryStatus{Active: true, Message: d.message, SentUUID: d.sent}
+	st := &DiscoveryStatus{Active: true, Site: d.site, Message: d.message, SentUUID: d.sent}
 	if d.sentAt != nil {
 		t := *d.sentAt
 		st.SentAt = &t
 	}
-	st.Steps = discoverySteps(d.screens)
+	st.Steps = discoverySteps(d.site, d.screens)
 	return st
 }
 
-func discoverySteps(screens map[string]Screen) []DiscoveryStepStatus {
-	out := make([]DiscoveryStepStatus, 0, len(DiscoverySteps))
-	for _, s := range DiscoverySteps {
+func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatus {
+	steps := siteSteps(site)
+	out := make([]DiscoveryStepStatus, 0, len(steps))
+	for _, s := range steps {
 		row := DiscoveryStepStatus{DiscoveryStep: s}
 		if sc, ok := screens[s.Key]; ok {
 			at := sc.CapturedAt
@@ -90,6 +96,28 @@ func discoverySteps(screens map[string]Screen) []DiscoveryStepStatus {
 		out = append(out, row)
 	}
 	return out
+}
+
+// SetSGKHelper "SGK ekranlarını tanıt" için SGK yardımcısını bağlar (SGK
+// görevlerinin kullandığı aynı tarayıcı profili ve sgk.json haritası).
+func (r *Runner) SetSGKHelper(h *Helper) {
+	r.mu.Lock()
+	r.sgk = h
+	r.mu.Unlock()
+}
+
+// siteHelper sitenin yardımcısı: Luca'da çalıştırıcının yardımcısı, SGK'da
+// SGK yardımcısı.
+func (r *Runner) siteHelper(site string) (*Helper, error) {
+	if site != SiteSGK {
+		return r.Helper, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.sgk == nil {
+		return nil, ErrNoSGKHelper
+	}
+	return r.sgk, nil
 }
 
 func (r *Runner) discoveryActive() bool {
@@ -107,29 +135,44 @@ func (r *Runner) setDiscoveryMessage(msg string) {
 	r.emit()
 }
 
-// StartDiscovery keşif modunu açar: yardımcı tarayıcı Luca giriş sayfasında
-// açılır, kullanıcı kendisi girer. Kayıtlı giriş varsa ve ofis izin verdiyse
-// mevcut kayıtlı giriş akışı formu bir kez doldurur. Çalışan görev varsa
-// açılmaz.
-func (r *Runner) StartDiscovery() error {
+// StartDiscovery keşif modunu açar. site "luca" (boş da luca) ya da "sgk".
+// Luca'da yardımcı tarayıcı Luca giriş sayfasında açılır; kayıtlı giriş
+// varsa ve ofis izin verdiyse mevcut kayıtlı giriş akışı formu bir kez
+// doldurur. SGK'da SGK yardımcısının tarayıcısı (kendi profili) sgk.json'daki
+// İşveren Sistemi giriş sayfasında açılır; girişi kullanıcı kendisi yapar
+// (kayıtlı giriş kullanılmaz). Başka bir site için açık keşif varsa
+// kaydedilen ekranları silinip yenisi açılır. Çalışan görev varsa açılmaz.
+func (r *Runner) StartDiscovery(site string) error {
+	site, err := NormalizeSite(site)
+	if err != nil {
+		return err
+	}
+	sh, err := r.siteHelper(site)
+	if err != nil {
+		return err
+	}
 	r.mu.Lock()
 	if r.current != nil {
 		r.mu.Unlock()
 		return ErrBusy
 	}
-	if r.disc == nil || !r.disc.active {
-		r.disc = &discovery{active: true, screens: map[string]Screen{}}
+	if r.disc == nil || !r.disc.active || r.disc.site != site {
+		r.disc = &discovery{active: true, site: site, screens: map[string]Screen{}}
 	}
-	r.disc.message = "Yardımcı pencerede Luca'ya giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı Luca'da hiçbir şeye tıklamaz ve yazmaz."
+	if site == SiteSGK {
+		r.disc.message = "Yardımcı pencerede SGK İşveren Sistemi'ne kendiniz giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı SGK'da hiçbir şeye tıklamaz ve yazmaz; güvenlik kodu resminin kendisini almaz."
+	} else {
+		r.disc.message = "Yardımcı pencerede Luca'ya giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı Luca'da hiçbir şeye tıklamaz ve yazmaz."
+	}
 	consent := r.office.Consent != nil
 	r.mu.Unlock()
 	r.emit()
 	go func() {
-		if err := r.Helper.Open(); err != nil {
+		if err := sh.Open(); err != nil {
 			r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error())
 			return
 		}
-		if !consent {
+		if site == SiteSGK || !consent {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), r.Helper.Opts.LoginTimeout)
@@ -153,22 +196,30 @@ func (r *Runner) StopDiscovery() {
 // CaptureDiscovery o anki ekranı adımın kaydı olarak saklar (aynı adım
 // yeniden kaydedilirse eskisinin yerine geçer).
 func (r *Runner) CaptureDiscovery(ctx context.Context, step string) (DiscoveryStepStatus, error) {
-	if !r.discoveryActive() {
+	r.mu.Lock()
+	if r.disc == nil || !r.disc.active {
+		r.mu.Unlock()
 		return DiscoveryStepStatus{}, ErrDiscoveryOff
 	}
-	sc, err := r.Helper.CaptureScreen(ctx, step)
+	site := r.disc.site
+	r.mu.Unlock()
+	sh, err := r.siteHelper(site)
+	if err != nil {
+		return DiscoveryStepStatus{}, err
+	}
+	sc, err := sh.CaptureScreen(ctx, site, step)
 	if err != nil {
 		return DiscoveryStepStatus{}, err
 	}
 	r.mu.Lock()
-	if r.disc == nil || !r.disc.active {
+	if r.disc == nil || !r.disc.active || r.disc.site != site {
 		r.mu.Unlock()
 		return DiscoveryStepStatus{}, ErrDiscoveryOff
 	}
 	r.disc.screens[step] = sc
 	r.disc.message = ""
 	var row DiscoveryStepStatus
-	for _, s := range discoverySteps(r.disc.screens) {
+	for _, s := range discoverySteps(site, r.disc.screens) {
 		if s.Key == step {
 			row = s
 		}
@@ -185,8 +236,13 @@ func (r *Runner) DiscoveryReport() (ScreenReport, error) {
 	if r.disc == nil || !r.disc.active {
 		return ScreenReport{}, ErrDiscoveryOff
 	}
-	rep := ScreenReport{Format: ScreenReportFormat, MapVersion: r.Helper.Map.Version, CreatedAt: time.Now().UTC(), Screens: []Screen{}}
-	for _, s := range DiscoverySteps {
+	site := r.disc.site
+	version := r.Helper.Map.Version
+	if site == SiteSGK && r.sgk != nil {
+		version = r.sgk.Map.Version
+	}
+	rep := ScreenReport{Format: ScreenReportFormat, Site: site, MapVersion: version, CreatedAt: time.Now().UTC(), Screens: []Screen{}}
+	for _, s := range siteSteps(site) {
 		if sc, ok := r.disc.screens[s.Key]; ok {
 			rep.Screens = append(rep.Screens, sc)
 		}
@@ -226,7 +282,7 @@ func (r *Runner) SummarizeDiscovery() (DiscoverySummary, error) {
 	}
 	r.mu.Lock()
 	if r.disc != nil {
-		sum.Steps = discoverySteps(r.disc.screens)
+		sum.Steps = discoverySteps(r.disc.site, r.disc.screens)
 	}
 	r.mu.Unlock()
 	return sum, nil
@@ -258,6 +314,9 @@ func (r *Runner) SendDiscovery(ctx context.Context) (string, error) {
 	if r.disc != nil {
 		r.disc.sent, r.disc.sentAt = out.UUID, &now
 		r.disc.message = "Ekran raporu HAKAN'a gönderildi. Teşekkürler; geliştirici ekran haritasını bu rapordan dolduracak."
+		if r.disc.site == SiteSGK {
+			r.disc.message = "SGK ekran raporu HAKAN'a gönderildi. Teşekkürler; geliştirici SGK ekran haritasını bu rapordan dolduracak."
+		}
 	}
 	r.mu.Unlock()
 	r.emit()
