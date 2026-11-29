@@ -321,6 +321,28 @@ func (r *Postgres) GetRefreshSession(ctx context.Context, hash string) (model.Re
 	return out, nil
 }
 
+// GetRotatedRefreshSession returns the session of a refresh token that was
+// rotated less than `within` ago while its session goes on (desktop audit
+// O3: the rotation's answer was lost on the network). ErrNotFound otherwise.
+func (r *Postgres) GetRotatedRefreshSession(ctx context.Context, hash string, within time.Duration) (model.RefreshSession, error) {
+	row, err := r.q.GetRecentlyRotatedRefreshTokenByHash(ctx, db.GetRecentlyRotatedRefreshTokenByHashParams{
+		TokenHash:    hash,
+		RotatedAfter: pgtype.Timestamptz{Time: time.Now().UTC().Add(-within), Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.RefreshSession{}, ErrNotFound
+		}
+		return model.RefreshSession{}, err
+	}
+	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String}
+	if row.ImpersonatorUserID.Valid {
+		id := row.ImpersonatorUserID.Int64
+		out.ImpersonatorUserID = &id
+	}
+	return out, nil
+}
+
 // RevokeRefresh revokes an active refresh token. It returns ErrNotFound when
 // no active row matched, so callers can treat rotation as single-use.
 func (r *Postgres) RevokeRefresh(ctx context.Context, hash string) error {

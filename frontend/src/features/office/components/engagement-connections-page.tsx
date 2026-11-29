@@ -1,7 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileDown, Landmark, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  FileDown,
+  Landmark,
+  Plus,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -9,6 +16,7 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/common/error-state";
 import { BosDurum } from "@/components/hakan";
 import { StatusPill, formatCellDate } from "@/components/tables";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,9 +48,12 @@ import { usePermission } from "@/providers/permission-provider";
 
 import {
   bankStep,
+  catalogBadgeKey,
   lastDays,
   splitIBANs,
+  uploadOnlyBanks,
   useBankConnections,
+  type BankCatalogEntry,
   type BankConnection,
   type BankStep,
 } from "../hooks/use-bank-connections";
@@ -107,6 +118,7 @@ export function EngagementConnectionsPage({
 
 function BankSection({ engagement }: { engagement: string }) {
   const { t } = useLocale();
+  const { slug } = useTenant();
   const { can } = usePermission();
   const bc = useBankConnections(engagement);
   const [open, setOpen] = useState(false);
@@ -129,6 +141,11 @@ function BankSection({ engagement }: { engagement: string }) {
           </Button>
         ) : null}
       </div>
+
+      <BankCatalog
+        catalog={bc.services.data?.catalog ?? []}
+        uploadHref={routes.tenant.engagementBank(slug, engagement)}
+      />
 
       {bc.connections.isLoading ? (
         <Skeleton className="h-32 w-full" />
@@ -166,6 +183,63 @@ function BankSection({ engagement }: { engagement: string }) {
   );
 }
 
+/**
+ * Desteklenen bütün bankalar tek katalogdan (GET /v1/tenant/bank-services
+ * `catalog`). Oğuz: "Bankalarda sadece Vakıfbank vardı" — web servisi
+ * olmayan bankalar "ekstre yükleme ile" diye görünür.
+ */
+function BankCatalog({
+  catalog,
+  uploadHref,
+}: {
+  catalog: BankCatalogEntry[];
+  uploadHref: string;
+}) {
+  const { t } = useLocale();
+  if (catalog.length === 0) return null;
+  return (
+    <div className="bg-surface border-line space-y-2 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p id="bank-catalog" className="text-sm font-medium">
+          {t("sources.bank.catalog_title")}
+        </p>
+        {uploadOnlyBanks(catalog).length > 0 ? (
+          <Link
+            href={uploadHref}
+            className="text-brand inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >
+            <Upload aria-hidden className="size-4" />
+            {t("sources.bank.catalog_upload_link")}
+          </Link>
+        ) : null}
+      </div>
+      <p className="text-text-3 text-xs">{t("sources.bank.catalog_hint")}</p>
+      <ul aria-labelledby="bank-catalog" className="flex flex-wrap gap-2">
+        {catalog.map((b) => (
+          <li
+            key={b.bank_id}
+            className="border-line flex items-center gap-2 rounded-lg border px-2.5 py-1 text-sm"
+          >
+            <span>{t(`office.bank.banks.${b.bank_id}`)}</span>
+            <Badge
+              variant={
+                !b.live ? "secondary" : b.verified ? "success" : "warning"
+              }
+              title={
+                b.live && !b.verified
+                  ? t("sources.bank.unverified_note")
+                  : undefined
+              }
+            >
+              {t(catalogBadgeKey(b))}
+            </Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function AddBankDialog({
   open,
   onOpenChange,
@@ -177,9 +251,12 @@ function AddBankDialog({
 }) {
   const { t } = useLocale();
   const banks = bc.services.data?.items ?? [];
+  const uploadOnly = uploadOnlyBanks(bc.services.data?.catalog ?? []);
   const [bank, setBank] = useState("");
   const [ibans, setIbans] = useState("");
   const chosen = bank || banks[0]?.bank_id || "";
+  const chosenUnverified =
+    banks.find((b) => b.bank_id === chosen)?.verified === false;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -241,6 +318,26 @@ function AddBankDialog({
                   {t("sources.bank.f_ibans_hint")}
                 </p>
               </div>
+              {chosenUnverified ? (
+                <p
+                  role="note"
+                  className="bg-warn-tint text-warn rounded-lg px-3 py-2 text-xs"
+                >
+                  <span className="font-medium">
+                    {t("sources.bank.unverified_note")}.
+                  </span>{" "}
+                  {t("sources.bank.unverified_hint")}
+                </p>
+              ) : null}
+              {uploadOnly.length > 0 ? (
+                <p className="text-text-3 text-xs">
+                  {t("sources.bank.add_upload_only", {
+                    banks: uploadOnly
+                      .map((b) => t(`office.bank.banks.${b.bank_id}`))
+                      .join(", "),
+                  })}
+                </p>
+              ) : null}
             </>
           )}
           <DialogFooter>
@@ -286,6 +383,11 @@ function BankCard({
         </StatusPill>
         {conn.environment === "test" ? (
           <StatusPill tone="warn">{t("sources.bank.env_test")}</StatusPill>
+        ) : null}
+        {conn.adapter_verified === false ? (
+          <StatusPill tone="warn">
+            {t("sources.bank.unverified_note")}
+          </StatusPill>
         ) : null}
         <span className="text-text-3 truncate font-mono text-xs">
           {conn.ibans.join(" · ") || t("sources.bank.no_ibans")}

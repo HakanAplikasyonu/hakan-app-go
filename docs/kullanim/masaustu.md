@@ -202,6 +202,11 @@ zamanını ve son hatasını gösterir.
   ilerleme çubuğuyla izlenir, sonra uygulama yeniden açılır.
 - **Ayarlar → Güncellemeler**'de kanalı seçebilirsiniz: **Kararlı** ya da
   **Beta (erken erişim)**. **Şimdi denetle** hemen denetler.
+- Uygulamayı hep açık tutuyorsanız **Güncellemeyi gece kendiliğinden kur**
+  seçeneğini açın: hazır güncelleme 02.00–05.00 arasında kurulur. Bir Luca
+  ya da SGK görevi sürüyorsa kurulum bir sonraki geceye kalır. Seçenek
+  kapalıyken güncelleme yalnızca siz **Güncelle ve yeniden başlat**'a
+  basınca kurulur.
 - "Bu derlemede otomatik güncelleme kapalı" yazıyorsa yöneticinizden yeni
   kurulum dosyasını isteyin.
 
@@ -226,13 +231,14 @@ kullanıcısıyla bağlanır. Yalnızca önceden tanımlı sorgular çalışır.
 | Kurulum ekranı açılıyor | Oturum açın. Oturum sunucuda kapatıldıysa (ör. parola değişti) yeniden açın. |
 | **Bu bilgisayarı tanıt** ekranı açılıyor | Ofisi seçip **Kaydet**'e basın. |
 | Durum **Bağlantı sorunu** | İnternet bağlantısını ve sunucu adresini denetleyin. Ajan 30 dakika sessiz kalırsa ofis panelindeki [Masaüstü ajanları](/t?to=agents) sayfasında çevrimdışı görünür ve kaydeden kullanıcıya bildirim gider. |
-| Durum **Yerel ajan yeniden başlatılıyor…** | Ajan kendini kısa aralıklarla (1, 2, 4… en çok 16 sn) yeniden başlatır. Düzelmezse **Ayarlar → Gelişmiş → Yerel ajanı yeniden başlat**. |
+| Durum **Arka plan hizmeti başlatılıyor…** | HAKAN arka plan hizmeti kendini kısa aralıklarla (1, 2, 4… en çok 16 sn) yeniden başlatır. Art arda başlatılamazsa ya da kapanırsa pencerenin üstünde nedeni ve **Yeniden başlat** düğmesi çıkar (ör. güvenlik yazılımı engellemiş olabilir). Düzelmezse bilgisayarı yeniden başlatın; **Ayarlar → Gelişmiş**'teki bilgileri destek ekibine iletin. |
 | Dosya gönderilmiyor | **Sorunlar** bölümüne bakın. Uzantı `.xml` ya da `.zip` mi? Dosya hâlâ yazılıyor olabilir: iki tarama bekleyin. İzleme duraklatılmış olabilir: **İzlemeyi sürdür**. |
 | "Yeniden denenecek" | Ağ ya da sunucu sorunu. Ajan bir sonraki taramada yeniden dener. |
 | Mükellef listede yok | Yalnızca size atanmış etkin mükellefler listelenir. Ofis yöneticinizden atama isteyin. |
 
-**Ayarlar → Gelişmiş** destek içindir: uygulama ve yerel ajan sürümü, son
-teknik hata, **Yerel ajanı dene** ve bir e-fatura XML dosyasını yerelde
+**Ayarlar → Gelişmiş** destek içindir: uygulama ve arka plan hizmeti
+sürümü, son bağlantı hatası ve hizmet sorununun teknik ayrıntısı, **Arka
+plan hizmetini dene** ve bir e-fatura XML dosyasını yerelde
 denetleme (dosyayı pencereye sürükleyin; sunucuya gönderilmez).
 
 **Günlük dosyası** (destek isterken ekleyin): `hakan.log`

@@ -11,6 +11,18 @@ WHERE token_hash = $1
   AND revoked_at IS NULL
   AND expires_at > NOW();
 
+-- name: GetRecentlyRotatedRefreshTokenByHash :one
+-- Rotation whose answer was lost on the network (desktop audit O3): the client
+-- sends the same token again. It is accepted only shortly after its rotation
+-- and only while the session goes on (not signed out, not revoked).
+SELECT *
+FROM refresh_tokens
+WHERE token_hash = @token_hash
+  AND revoked_at IS NOT NULL
+  AND revoked_at > @rotated_after::timestamptz
+  AND ended_at IS NULL
+  AND expires_at > NOW();
+
 -- name: RevokeRefreshTokenByHash :execrows
 -- Rotation: the token is used up, the session goes on.
 UPDATE refresh_tokens

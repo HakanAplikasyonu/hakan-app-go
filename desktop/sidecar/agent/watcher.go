@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,52 @@ type Watcher struct {
 	stats WatchStats
 	// folders klasör başına son etkinlik (#206); bellekte tutulur.
 	folders map[string]*FolderActivity
+	// Geçici hatada dosya başına katlanarak artan bekleme (denetim Y3):
+	// ağ yokken her dosya her 15 sn'de yeniden okunup gönderilmesin.
+	retryAt map[string]time.Time
+	fails   map[string]int
+}
+
+// Geçici hata beklemesi: 30 sn, 1, 2, 4… dk; en çok 30 dk.
+const (
+	retryBase = 30 * time.Second
+	retryMax  = 30 * time.Minute
+)
+
+// retryDelay n'inci art arda geçici hatadan sonraki bekleme.
+func retryDelay(n int) time.Duration {
+	d := retryBase
+	for i := 1; i < n && d < retryMax; i++ {
+		d *= 2
+	}
+	return min(d, retryMax)
+}
+
+// noteRetryLocked geçici hatayı sayar ve sonraki denemeye kadar
+// beklenecek süreyi döner. w.mu tutulurken çağrılır.
+func (w *Watcher) noteRetryLocked(path string, now time.Time) time.Duration {
+	if w.retryAt == nil {
+		w.retryAt, w.fails = map[string]time.Time{}, map[string]int{}
+	}
+	w.fails[path]++
+	d := retryDelay(w.fails[path])
+	w.retryAt[path] = now.Add(d)
+	return d
+}
+
+func (w *Watcher) clearRetry(path string) {
+	w.mu.Lock()
+	delete(w.retryAt, path)
+	delete(w.fails, path)
+	w.mu.Unlock()
+}
+
+// retryText bekleme süresinin Türkçe karşılığı.
+func retryText(d time.Duration) string {
+	if d < time.Minute {
+		return "yarım dakika sonra"
+	}
+	return strconv.Itoa(int(d/time.Minute)) + " dk sonra"
 }
 
 // maxFolderErrors klasör başına tutulan en fazla hata.
@@ -317,6 +364,10 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 		w.mu.Unlock()
 		return
 	}
+	if t, ok := w.retryAt[path]; ok && now.Before(t) {
+		w.mu.Unlock()
+		return
+	}
 	prev, seen := w.marks[path]
 	w.marks[path] = cur
 	w.mu.Unlock()
@@ -398,6 +449,9 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 		jobUUID = job.UUID
 	}
 	var ae *APIError
+	if err == nil || (errors.As(err, &ae) && permanent(ae.Status)) {
+		w.clearRetry(path)
+	}
 	switch {
 	case err == nil:
 		w.markKnown(path, cur)
@@ -416,9 +470,10 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 		w.stats.LastError = err.Error()
 		// Bir sonraki taramada yeniden denensin.
 		delete(w.marks, path)
+		wait := w.noteRetryLocked(path, now)
 		w.mu.Unlock()
 		ev.Outcome, ev.Error = "failed", err.Error()
-		ev.Reason = "Sunucuya gönderilemedi; bir sonraki taramada yeniden denenecek."
+		ev.Reason = "Sunucuya gönderilemedi; " + retryText(wait) + " yeniden denenecek."
 		w.emit(ev)
 	}
 }

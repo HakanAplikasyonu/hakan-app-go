@@ -23,11 +23,13 @@ import { useArchiveCounts } from '@/features/archive/api';
 import { NextWorkCard } from '@/features/copilot/next-work';
 import { expiryWarning } from '@/features/archive/format';
 import { ForeignInvoicesCard } from '@/features/foreign-invoices/foreign-invoices-card';
+import { SgkCard } from '@/features/sgk/sgk-card';
 import { MonthCards } from '@/features/month/month-cards';
 import { RecordTabs } from '@/features/month/record-tabs';
 import { useOpenReceipt } from '@/features/files/receipt';
 import { GapCard, VatSummaryCard } from '@/features/summary/summary-cards';
 import { visibleTabs } from '@/features/documents/tabs';
+import { LucaReportCard } from '@/features/luca/luca-report-card';
 import { canRemind } from '@/features/doctasks/channels';
 import { statusLabel, statusTone, taskTitle, type TaskStatus } from '@/features/doctasks/format';
 import { RemindButton } from '@/features/doctasks/remind-button';
@@ -178,6 +180,9 @@ export default function ClientDetailScreen() {
       {/* #780: yabancı faturalar / KDV2; ofis ayarı kapalıysa kart kendini gizler. */}
       <ForeignInvoicesCard engagement={engagement} />
 
+      {/* SGK e-Borcu Yoktur (sözleşme 1.7): SGK anahtarı kapalıysa kart kendini gizler. */}
+      <SgkCard engagement={engagement} />
+
       {docTabs.length ? (
         <Card>
           <Text variant="heading">Belgeler</Text>
@@ -200,6 +205,9 @@ export default function ClientDetailScreen() {
           </View>
         </Card>
       ) : null}
+
+      {/* Luca'dan mizan / bordro çek (sözleşme 1.6): istek ofisteki Luca yardımcısına gider; yetkisi olmayana kart görünmez. */}
+      <LucaReportCard engagement={engagement} title={ct?.title ?? title ?? ''} />
 
       {/* Kayıt sekmeleri (Oğuz'un canlı geri bildirimi): gelen / giden faturalar, banka, Z raporları, masraflar; satır belge ayrıntısını açar.
           Belgeler kartının altında: mevcut akışlar kaydırmadan aynı yere ulaşır. */}

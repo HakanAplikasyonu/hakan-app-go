@@ -4456,11 +4456,51 @@ export interface paths {
          *     `Idempotency-Key` aynı şirket için tekrar gelirse yeni kayıt açılmaz,
          *     ilk kayıt `200` ile döner (bağlantısı kopan mobil yükleme güvenle
          *     yeniden denenir). Etkin ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+         *
+         *     Okuma arka planda yapılır (#780): fotoğraf saklanır, kayıt
+         *     `status: processing` ile açılır ve yanıt hemen `202` döner. Okuma
+         *     bitince kayıt `draft`, `duplicate` ya da `failed` (okunamayan fiş,
+         *     ofis yenisini ister) olur; sonuç `GET /v1/taxpayer/receipts/{uuid}`,
+         *     `GET /v1/taxpayer/receipts` ve `GET /v1/taxpayer/submissions`
+         *     üzerinden izlenir; ofise bildirim okuma bitince gider. Aynı fotoğraf
+         *     yeniden gönderilirse okuma yapılmaz, `201` ile `duplicate` döner.
          *     Yavaş mobil bağlantı için bu uçta okuma süresi 3 dk, yanıt süresi
          *     6 dk'dır; gövde yarıda kesilirse `408 UPLOAD_TIMEOUT` (tekrar
          *     denenebilir, #780).
          */
         post: operations["captureTaxpayerReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/taxpayer/receipts/{uuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Fiş yakalaması (okunan alanlarıyla)
+         * @description Şirketin etkin ofisindeki bir fiş yakalaması (#780). Mobil uygulama
+         *     arka plandaki okumayı (`status: processing`) bununla izler; okuma
+         *     bitince okunan alanlar, açık fiş kontrolleri (`checks`) ve incelemeye
+         *     giden alanlar (`in_review`) gelir. Başka ofise ait ya da olmayan
+         *     kayıt `404`.
+         */
+        get: operations["getTaxpayerReceipt"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7882,6 +7922,854 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/desktop-helper-settings": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's desktop helper switch (Luca, SGK)
+         * @description Requires `tenant.journals.read`. The desktop helper signs in to the
+         *     office's Luca account with the login saved in that computer's OS
+         *     credential store (or the user signs in); a CAPTCHA / verification
+         *     code is typed by the user. No password reaches the server. Off by
+         *     default. `luca_consent` is the office's explicit consent (who, when);
+         *     without it no agent can claim a task. `luca_runner` is the computer
+         *     that polled for helper tasks last ("online" when within 2 minutes);
+         *     `sgk_map` is the SGK screen map version from its last heartbeat.
+         */
+        get: operations["getDesktopHelperSettings"];
+        /**
+         * Turn the desktop helper on or off
+         * @description Requires `tenant.journals.export`.
+         */
+        put: operations["putDesktopHelperSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/desktop-helper-settings/luca-consent": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the office's consent for the Luca helper
+         * @description Requires `tenant.journals.export`. Approved on the desktop consent
+         *     screen: the helper signs in to Luca and transfers on the office's
+         *     behalf; the password stays only on that computer and can be deleted
+         *     any time. The caller, the server time, the text version and the
+         *     desktop (`agent_uuid`, optional) are stored; giving it again updates
+         *     them.
+         */
+        post: operations["giveLucaHelperConsent"];
+        /**
+         * Withdraw the office's consent for the Luca helper
+         * @description Requires `tenant.journals.export`. Agents stop claiming tasks.
+         */
+        delete: operations["withdrawLucaHelperConsent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Desktop helper tasks of the office
+         * @description Requires `tenant.journals.read`. Newest first, a run's tasks in
+         *     their order; without `tenant.engagements.read_all` only the caller's
+         *     assigned engagements. The desktop agent polls with `open=true`
+         *     (every 10–15 s while the helper window is open) and takes approved
+         *     queued tasks in `run_uuid` + `sequence` order.
+         */
+        get: operations["listAgentTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/luca-export": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Luca'ya aktar": one run for the chosen taxpayers and period
+         * @description Requires `tenant.journals.export`; the office's Luca helper must be on
+         *     (`409 HELPER_DISABLED`). One confirmation for the whole list: the
+         *     caller approves every task (who and when are recorded). Per taxpayer,
+         *     in title order: its pending cari task (with the period's invoice
+         *     counterparties missing from the counterparty memory) and one
+         *     `luca_bulk_export` (bank, Z reports, invoices, expenses, journal
+         *     exports; `kinds` empty = all). The files are built when the agent
+         *     claims the export, after the cari task. A taxpayer whose period
+         *     already has an open export is skipped; `409 EXPORT_OPEN` when all are.
+         */
+        post: operations["startLucaExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/luca-trial-balance": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Luca'dan mizan çek": the helper pulls a taxpayer's trial balance from Luca
+         * @description Requires `tenant.account_plan.write` (the mizan import's permission).
+         *     Opens a `luca_trial_balance_export` task for one taxpayer from
+         *     `period_start` (January when empty; same year) to `period`; the
+         *     caller's request is the approval. The office's desktop helper selects
+         *     the firm in Luca, lists the trial balance and exports it to Excel —
+         *     it never changes a record in Luca — and uploads the file
+         *     (`…/report-file`); the server reads it with the agent document import
+         *     and tells the caller. Turkish messages: `409 HELPER_DISABLED` (the
+         *     helper is off), `409 CONSENT_REQUIRED` (no office consent),
+         *     `409 NO_HELPER_COMPUTER` ("Ofiste Luca yardımcısı çalışan bilgisayar
+         *     yok"), `409 REPORT_OPEN` (an open task for the taxpayer and period).
+         */
+        post: operations["startLucaTrialBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/luca-payroll": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Luca'dan bordro çek": the helper pulls a taxpayer's payroll from Luca
+         * @description Requires `tenant.payroll.write` (the payroll import's permission).
+         *     Opens a `luca_payroll_export` task for one taxpayer and month
+         *     (`period_start` is ignored). Same flow and errors as
+         *     `startLucaTrialBalance`; the file goes to the payroll import.
+         */
+        post: operations["startLucaPayroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One desktop helper task with its files, counterparties and error report
+         * @description Requires `tenant.journals.read`.
+         */
+        get: operations["getAgentTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a cari task opened by the new counterparty trigger
+         * @description Requires `tenant.journals.export`. The single confirmation of the
+         *     "Luca'da açılacak cariler" list; the agent runs it from now on.
+         */
+        post: operations["approveAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/cancel": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a task that has not started uploading
+         * @description Requires `tenant.journals.export`. Only queued, claimed or
+         *     waiting_user tasks; a running task (the user may be pressing "Yükle"
+         *     in Luca) answers `409 TASK_STATE`.
+         */
+        post: operations["cancelAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/resolve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a needs_check task after looking in Luca
+         * @description Requires `tenant.journals.export`. A needs_check task is never retried
+         *     by itself: the user looks in Luca and closes it as imported or not.
+         */
+        post: operations["resolveAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/claim": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent takes an approved queued task
+         * @description Requires `tenant.agents.write`. One open task per agent
+         *     (`409 AGENT_BUSY`); a run in order (`409 TASK_NOT_READY`); only
+         *     approved tasks (`409 TASK_NOT_APPROVED`). A bulk export's files are
+         *     built now, inside the double export guard and split by Luca's limits;
+         *     when nothing can go the task ends as `done` with `NOTHING_TO_EXPORT`.
+         *     The same agent claiming again gets the same task.
+         */
+        post: operations["claimAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/progress": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent reports waiting_user / running and its counter
+         * @description Requires `tenant.agents.write`.
+         */
+        post: operations["reportAgentTaskProgress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/result": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent's final report (and the cari results)
+         * @description Requires `tenant.agents.write`. `outcome` failed / needs_check is kept;
+         *     otherwise the files decide: all ok → done, a failed file → partial, a
+         *     file without an outcome → needs_check. Found / created counterparty
+         *     codes go to the counterparty memory; another code already there is
+         *     kept and the row becomes `conflict`. Tax ids the task did not ask
+         *     for are ignored.
+         */
+        post: operations["finishAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/content": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The bytes of a task file (agent download)
+         * @description Requires `tenant.agents.write`. `X-Content-SHA256` carries the file's
+         *     SHA-256; the agent checks it before the upload.
+         */
+        get: operations["downloadAgentTaskFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/result": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent's outcome of one uploaded file (error rows)
+         * @description Requires `tenant.agents.write`. Sent right after each file. Error rows
+         *     are matched to the file's documents (document number, else the entry
+         *     number = position in the file). A journal export's transfer becomes
+         *     imported / failed once each of its files has an outcome. A second
+         *     result for the same file answers `409 TASK_STATE`.
+         */
+        post: operations["reportAgentTaskFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/report-file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Excel the helper exported from Luca for a report task
+         * @description Requires `tenant.agents.write`; the task must be a
+         *     `luca_trial_balance_export` / `luca_payroll_export` claimed by this
+         *     agent. The file goes through the agent document import (mizan or
+         *     bordro) in the name of the person who asked: imported → `done` with
+         *     `result_uuid`, refused → `failed` with `error_code` `IMPORT_FAILED`
+         *     (or `REPORT_CONFLICT`) and the import's Turkish reason in
+         *     `error_message`. The asker gets a notification. The helper deletes
+         *     its downloaded copy afterwards. A finished task answers
+         *     `409 TASK_STATE`.
+         */
+        post: operations["uploadAgentTaskReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/sgk-workplaces": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SGK workplaces whose e-Bildirge login is on the office computer
+         * @description Requires `tenant.journals.read`. Only the last digits of the workplace
+         *     registry number, a label and the "Bu mükellefin SGK işlemleri için
+         *     yetkiliyim" confirmation (who, when, which computer). The e-Bildirge
+         *     user name, system password and workplace password never reach the
+         *     server: they stay in the office computer's credential store.
+         */
+        get: operations["listSgkWorkplaces"];
+        put?: never;
+        /**
+         * Desktop "SGK girişleri": record a workplace and the authorization
+         * @description Requires `tenant.journals.export`. Called by the desktop helper after
+         *     it saved the login in the computer's credential store; the body has no
+         *     password. `authorized` must be true. Saving the same workplace again
+         *     renews the label and the authorization (who, when).
+         */
+        post: operations["saveSgkWorkplace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/sgk-workplaces/{sgkWorkplaceUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                sgkWorkplaceUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Desktop "SGK girişini sil": the workplace leaves the list
+         * @description Requires `tenant.journals.export`. The authorization record is kept; a queued task of the workplace fails when claimed (`SGK_LOGIN_REMOVED`).
+         */
+        delete: operations["revokeSgkWorkplace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/sgk-debt-clearance": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * SGK e-Borcu Yoktur letter for the chosen taxpayers (one task per workplace)
+         * @description Requires `tenant.journals.export`; the office's SGK helper switch must
+         *     be on (`409 HELPER_DISABLED`). One run: a `sgk_debt_clearance` task
+         *     per registered workplace of the chosen taxpayers (or only the given
+         *     `workplace_uuids`); the helper takes them in order. A workplace with an
+         *     open task gets no new one (`skipped`, reason `open_task`); when nothing
+         *     can be opened `409 SGK_TASK_OPEN`, when no taxpayer has a workplace
+         *     `409 SGK_NO_WORKPLACE`. `runner_online=false`: the office computer is
+         *     offline, the tasks wait and the caller is notified.
+         */
+        post: operations["requestSgkDebtClearance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The waiting SGK security code image (phone)
+         * @description Requires `tenant.journals.export`. The image only; the code is never
+         *     solved automatically. An expired image ends the task
+         *     (`409 CAPTCHA_EXPIRED`); no waiting image is `404`.
+         */
+        get: operations["getSgkCaptcha"];
+        put?: never;
+        /**
+         * Desktop agent uploads the security code image
+         * @description Requires `tenant.agents.write`; the task must be the agent's open SGK
+         *     task. PNG, JPEG or GIF, at most 200 KB (a screenshot of the img
+         *     element). A new image (after a wrong code) replaces the old one,
+         *     `attempt` grows. The task becomes `waiting_user` and the requester's
+         *     phone is notified. The image and the code are deleted when the agent
+         *     takes the code, when the task ends or after 5 minutes.
+         */
+        post: operations["submitSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/answer": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The code the user typed on the phone
+         * @description Requires `tenant.journals.export`. 3–12 letters or digits (spaces are
+         *     dropped), once per image. Not logged or audited. `404` when a new
+         *     image replaced this one.
+         */
+        post: operations["answerSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent polls for the typed code
+         * @description Requires `tenant.agents.write`. `waiting` until the user types it;
+         *     `answered` gives the code once and deletes the image and the code at
+         *     the same moment; `expired` (5 minutes) ends the task as
+         *     `CAPTCHA_EXPIRED`.
+         */
+        post: operations["takeSgkCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent sends the e-Borcu Yoktur PDF
+         * @description Requires `tenant.agents.write`. Base64 PDF, at most 5 MB. Saved in the
+         *     taxpayer archive (category `sgk`, "SGK e-Borcu Yoktur – gg.aa.yyyy");
+         *     the task ends as `done`, the code image is deleted and the requester
+         *     is notified. A failed task ends through `…/result` (`failed`, with
+         *     SGK's reason).
+         */
+        post: operations["saveSgkDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-screen-reports": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's Luca screen reports (newest first, without content)
+         * @description Requires `tenant.settings.write` (office administrator). Expired reports are not listed.
+         */
+        get: operations["listLucaScreenReports"];
+        put?: never;
+        /**
+         * Send a Luca screen report from the desktop helper's discovery mode
+         * @description Requires `tenant.settings.write` (office administrator). The desktop
+         *     helper's "Luca ekranlarını tanıt" mode only reads the Luca screens the
+         *     user opens and sends their structure: cleaned address path (no query,
+         *     no jsessionid), frame tree, interactive elements (tag, type, id, name,
+         *     class, role, aria-label, title, placeholder), masked visible labels
+         *     (≤ 80 characters) and a CSS selector suggestion. Field values, table
+         *     cells, numbers, cookies, sessions and passwords are never sent;
+         *     unknown fields are refused and texts are masked again. Kept for 30
+         *     days, at most 20 reports per office. Body ≤ 2 MB.
+         *
+         *     The same mode reads SGK İşveren Sistemi screens ("SGK ekranlarını
+         *     tanıt"): `report.site` is `luca` (also when missing) or `sgk`. An SGK
+         *     report carries img elements (for example the security code image)
+         *     only as a selector, never their address or content; the 23-digit
+         *     workplace registry number is masked as well.
+         */
+        post: operations["createLucaScreenReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-screen-reports/{lucaScreenReportUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                lucaScreenReportUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One Luca screen report with its content
+         * @description Requires `tenant.settings.write` (office administrator).
+         */
+        get: operations["getLucaScreenReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/desktop-helper-maps/{site}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                site: "luca" | "sgk";
+            };
+            cookie?: never;
+        };
+        /**
+         * Versioned screen map of the desktop helper
+         * @description Requires `tenant.agents.write` (the desktop agent). The desktop helper
+         *     asks for the site's screen map at start and every 30 minutes. The map
+         *     travels as a JSON string (`content`) with its SHA-256; the helper uses
+         *     it only when it is valid, its `revision` is newer than the map
+         *     embedded in the desktop and its allowed hosts stay inside the
+         *     embedded list. 404 when the server has no map for the site: the
+         *     helper keeps its embedded map.
+         */
+        get: operations["getDesktopHelperMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/journal-transfers/pending": {
         parameters: {
             query?: never;
@@ -10957,9 +11845,13 @@ export interface paths {
         };
         /**
          * Banks that can be connected through their web service
-         * @description Requires `tenant.bank.read`. Banks with a written adapter (#49:
-         *     Vakıfbank) and the credential fields their form needs. Other banks
-         *     stay on statement upload.
+         * @description Requires `tenant.bank.read`. `items`: banks with a written adapter
+         *     (#49: Vakıfbank; unverified: Denizbank, Garanti BBVA, Kuveyt Türk)
+         *     and the credential fields their form needs.
+         *     `catalog`: every supported bank, one list for the office panel:
+         *     `statement_upload` when a built-in statement layout reads its files,
+         *     `live` when its web service can be connected. A bank without `live`
+         *     is offered only as statement upload.
          */
         get: operations["listTenantBankServices"];
         put?: never;
@@ -16279,7 +17171,7 @@ export interface paths {
          *     - `expense` (Gider olarak kaydet): receipt capture with the AI read
          *       (expense / fuel receipt draft). Photo only (JPEG, PNG, WebP);
          *       `415 IMAGE_REQUIRED` for a PDF.
-         *     - `income` (Gelir olarak kaydet): receipt capture read as a Z report
+         *     - `income` (Z raporu olarak kaydet): receipt capture read as a Z report
          *       (retail sale draft). Photo only.
          *     - `document` (Belge olarak kaydet): with `task_uuid`, the upload of
          *       that open document task (it becomes submitted, a bank task is
@@ -16973,16 +17865,31 @@ export interface components {
             bank_id: string;
             name: string;
             credential_fields: components["schemas"]["BankCredentialField"][];
+            /** @description False when the adapter was written from public documentation only and has not been checked against the bank's test system (Denizbank, Garanti BBVA, Kuveyt Türk). */
+            verified: boolean;
             limits: {
                 max_range_days: number;
                 max_history_days: number;
             };
+        };
+        BankCatalogEntry: {
+            /** @example garanti */
+            bank_id: string;
+            /** @example Garanti BBVA */
+            name: string;
+            /** @description A built-in layout reads this bank's statement files. */
+            statement_upload: boolean;
+            /** @description The bank's web service can be connected (an adapter exists). */
+            live: boolean;
+            /** @description With live: false when the adapter has not been checked against the bank's test system (shown as "Web servisi (doğrulanmadı)"). Always true without live. */
+            verified: boolean;
         };
         EnvelopeBankServiceList: {
             /** @enum {boolean} */
             success: true;
             data: {
                 items: components["schemas"]["BankService"][];
+                catalog: components["schemas"]["BankCatalogEntry"][];
             };
             meta: components["schemas"]["ResponseMeta"];
         };
@@ -17000,7 +17907,7 @@ export interface components {
             ibans: string[];
             has_credentials: boolean;
             error?: {
-                /** @description ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch */
+                /** @description ip_rejected, unauthorized, bad_credentials, instruction_missing, account_not_defined, bank_error, rate_limited, invalid_request, tax_id_mismatch, unreadable_answer, endpoint_missing, consent_expired, ibans_missing */
                 reason: string;
                 /** @description The bank's own code (e.g. VBH0009) */
                 code?: string;
@@ -17009,6 +17916,8 @@ export interface components {
                 at: string;
             };
             credential_fields: components["schemas"]["BankCredentialField"][];
+            /** @description False when the bank's adapter has not been checked against its test system ("Banka test ortamında doğrulanmadı"). */
+            adapter_verified: boolean;
             /** Format: date-time */
             submitted_at?: string;
             /** Format: date-time */
@@ -17047,6 +17956,8 @@ export interface components {
             name: string;
             fields: components["schemas"]["EinvoiceIntegratorField"][];
             ip_filtered: boolean;
+            /** @description The adapter has not been checked with the integrator's test user yet (QNB eFinans); the office sees a note */
+            unverified: boolean;
         };
         EnvelopeEinvoiceIntegratorList: {
             /** @enum {boolean} */
@@ -17067,6 +17978,8 @@ export interface components {
             state: "draft" | "waiting" | "active" | "auth_failed" | "rate_limited" | "disabled";
             has_credentials: boolean;
             ip_filtered: boolean;
+            /** @description See EinvoiceIntegrator.unverified */
+            unverified: boolean;
             fields: components["schemas"]["EinvoiceIntegratorField"][];
             error?: {
                 kind?: string;
@@ -17101,13 +18014,42 @@ export interface components {
                 history_months_done: number;
                 history_months_total: number;
             };
+            /** @description Regular sync of a scheduled integrator (İşNet, EDM): an incremental run every interval_minutes (since the last successful run, with a small overlap) and a nightly scan of the current and previous month (03:00 Europe/Istanbul). Failures back off (5 min, doubling, at most 4 hours). Absent for other integrators. */
+            schedule?: {
+                /** @description The connection is synced on its own (set up and not stopped by a credential failure) */
+                active: boolean;
+                interval_minutes: number;
+                /**
+                 * Format: date-time
+                 * @description When the last run that brought documents in (success or partial) finished
+                 */
+                last_sync_at?: string;
+                /**
+                 * Format: date-time
+                 * @description Next incremental run (after a failure: the back-off)
+                 */
+                next_sync_at?: string;
+                /** Format: date-time */
+                next_nightly_at?: string;
+                /** @description Failed runs in a row; 0 after a success */
+                consecutive_failures: number;
+                /** @description The last failure while consecutive_failures > 0 or the schedule is stopped. message is a fixed Turkish text, never the integrator's raw answer. */
+                last_error?: {
+                    /** @description go-ubltr error kind: auth, permission, timeout, unavailable, transport, rate-limit … (empty when unknown) */
+                    kind: string;
+                    message: string;
+                };
+            };
             /** Format: date-time */
             created_at: string;
         };
         EinvoiceConnectionTest: {
             ok: boolean;
-            /** @enum {string} */
-            kind?: "auth" | "permission" | "timeout" | "unavailable" | "rate_limit" | "unknown";
+            /**
+             * @description unexpected_response: the integrator answered in a shape an unverified adapter cannot read (never an empty list); endpoint_missing: a live connection without the service address the integrator gave
+             * @enum {string}
+             */
+            kind?: "auth" | "permission" | "timeout" | "unavailable" | "rate_limit" | "unexpected_response" | "endpoint_missing" | "unknown";
             code?: string;
             /** Format: date-time */
             tested_at: string;
@@ -18164,12 +19106,17 @@ export interface components {
             valid: boolean;
             /** @description the office corrected the field in the review queue */
             reviewed?: boolean;
+            /** @description the field failed a read check (e.g. the VAT rates do not add up to it); reviewed like a low-confidence field */
+            inconsistent?: boolean;
         };
         ReceiptCapture: {
             /** Format: uuid */
             uuid: string;
-            /** @enum {string} */
-            status: "draft" | "duplicate" | "failed" | "approved" | "rejected";
+            /**
+             * @description processing: the photo is stored and its AI read runs in the background (mobile upload, #780); it then becomes draft, duplicate or failed.
+             * @enum {string}
+             */
+            status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             /** @enum {string|null} */
             kind: "expense_receipt" | "fuel_receipt" | "z_report" | "other" | null;
             media_type: string;
@@ -18191,9 +19138,11 @@ export interface components {
              * @enum {string}
              */
             plate_check?: "registered" | "not_registered" | "no_plate" | "unreadable" | "error";
-            /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response only). A code the office turned off in its warning settings is left out. */
+            /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out. */
             checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             in_review?: string[];
+            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
             /** @description The ordered photos of a document captured in parts (a long Z report); absent for one photo. */
             parts?: {
                 part_no: number;
@@ -18461,6 +19410,8 @@ export interface components {
             breakdown_mismatch: boolean;
             /** @description Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ... */
             review_fields: string[];
+            /** @description Read checks a pending photo Z report fails on its current amounts ("okuma kontrol edilmeli"); see ReceiptCapture.read_checks. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
             /**
              * Format: uuid
              * @description The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N.
@@ -20936,6 +21887,22 @@ export interface components {
             suggestion_status?: string;
             /** Format: uuid */
             journal_draft_uuid?: string;
+            marketplace?: components["schemas"]["BankPostingMarketplace"];
+        };
+        /** @description Present when the suggestion came from the marketplace table: the incoming movement's description names a sales channel (Trendyol, Hepsiburada, Amazon, n11, Çiçeksepeti …) and the channel's cari (120.xx) is proposed. account_missing: the plan has no sub-account for the channel ("pazaryeri carisi tanımlı değil"), the bare main account is proposed. The office's own alias / rule wins over it. */
+        BankPostingMarketplace: {
+            /** @example trendyol */
+            channel: string;
+            /** @example Trendyol */
+            name: string;
+            /**
+             * @description The table pattern found in the description
+             * @example TRENDYOL
+             */
+            keyword: string;
+            /** @description The description also says TEMLİK (assigned receivable) */
+            temlik: boolean;
+            account_missing: boolean;
         };
         BankPostingSummary: {
             unassigned: number;
@@ -22980,7 +23947,7 @@ export interface components {
             /** @example luca */
             driver: string;
             /** @enum {string} */
-            method: "agent_folder" | "manual";
+            method: "agent_folder" | "manual" | "luca_web";
             status: components["schemas"]["JournalTransferStatus"];
             /** @description Who closed the transfer or marked the manual upload */
             completed_by_name?: string;
@@ -23002,6 +23969,545 @@ export interface components {
             completed_at?: string;
             /** Format: date-time */
             created_at: string;
+        };
+        DesktopHelperSettings: {
+            luca_enabled: boolean;
+            sgk_enabled: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
+            luca_consent: components["schemas"]["LucaHelperConsent"] | null;
+            luca_runner: components["schemas"]["LucaHelperRunner"] | null;
+            /** @description The SGK screen map the runner computer reported in its last heartbeat; null when unknown (no runner or an older desktop). `placeholder`: the SGK screens were not introduced yet, the helper takes no SGK task. */
+            sgk_map?: components["schemas"]["SgkScreenMap"] | null;
+        };
+        SgkScreenMap: {
+            version: string;
+            placeholder: boolean;
+        };
+        /** @description The office's explicit consent for the Luca helper. */
+        LucaHelperConsent: {
+            /** Format: date-time */
+            given_at: string;
+            given_by_name: string;
+            /** @description The desktop where the consent screen was approved */
+            agent_name?: string;
+            text_version: string;
+        };
+        /** @description The computer that polled for helper tasks last. */
+        LucaHelperRunner: {
+            /** Format: uuid */
+            agent_uuid: string;
+            name: string;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** @description Polled within the last 2 minutes */
+            online: boolean;
+        };
+        LucaConsentInput: {
+            /** Format: uuid */
+            agent_uuid?: string;
+            text_version: string;
+        };
+        DesktopHelperSettingsInput: {
+            luca_enabled?: boolean;
+            sgk_enabled?: boolean;
+        };
+        EnvelopeDesktopHelperSettings: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["DesktopHelperSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LucaScreenFrame: {
+            /** @description "0" is the top document; "0.1" its second frame */
+            path: string;
+            parent?: string;
+            name?: string;
+            id?: string;
+            url_path?: string;
+            /** @description false for a frame of another origin (not read) */
+            accessible: boolean;
+        };
+        /** @description An interactive element (or, in an SGK report, an img as a bare selector). It never carries a value. */
+        LucaScreenElement: {
+            frame: string;
+            tag: string;
+            type?: string;
+            id?: string;
+            name?: string;
+            class?: string;
+            role?: string;
+            aria_label?: string;
+            title?: string;
+            placeholder?: string;
+            /** @description Masked label text (buttons, menu items) */
+            text?: string;
+            options?: string[];
+            selector?: string;
+            unique: boolean;
+        };
+        LucaScreenLabel: {
+            frame: string;
+            tag: string;
+            text: string;
+            for?: string;
+        };
+        LucaScreen: {
+            step: string;
+            /** Format: date-time */
+            captured_at: string;
+            url_path: string;
+            title?: string;
+            frames: components["schemas"]["LucaScreenFrame"][];
+            elements: components["schemas"]["LucaScreenElement"][];
+            labels: components["schemas"]["LucaScreenLabel"][];
+            truncated: boolean;
+        };
+        LucaScreenReportContent: {
+            /** @enum {string} */
+            format: "hakan.luca-screens/1";
+            /**
+             * @description Screens of Luca or SGK İşveren Sistemi; missing means luca
+             * @enum {string}
+             */
+            site?: "luca" | "sgk";
+            map_version: string;
+            /** Format: date-time */
+            created_at: string;
+            screens: components["schemas"]["LucaScreen"][];
+        };
+        LucaScreenReportInput: {
+            /** Format: uuid */
+            agent_uuid?: string;
+            report: components["schemas"]["LucaScreenReportContent"];
+        };
+        LucaScreenReport: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            site: "luca" | "sgk";
+            map_version: string;
+            screen_count: number;
+            size_bytes: number;
+            created_by_name: string;
+            agent_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            report?: components["schemas"]["LucaScreenReportContent"];
+        };
+        DesktopHelperMap: {
+            /** @enum {string} */
+            site: "luca" | "sgk";
+            /** @description Increases with every map change; compared with the embedded map's revision. */
+            revision: number;
+            /** @description The map's own version label. */
+            version: string;
+            /** @description Hex SHA-256 of content. */
+            sha256: string;
+            /** @description The screen map as JSON text. */
+            content: string;
+        };
+        EnvelopeDesktopHelperMap: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["DesktopHelperMap"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaScreenReport: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaScreenReport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaScreenReportList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["LucaScreenReport"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @enum {string} */
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance";
+        /** @enum {string} */
+        AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
+        /** @enum {string} */
+        AgentTaskFileKind: "bank" | "z" | "incoming_invoices" | "outgoing_invoices" | "expenses" | "journals";
+        AgentTaskFileDocument: {
+            /** @description ettn:… / bank:… / z:… / exp:… */
+            document_key: string;
+            document_no?: string;
+            /** Format: date */
+            document_date?: string;
+        };
+        AgentTaskEntryResult: {
+            /** @description Fiş No in the file */
+            entry_no?: string;
+            document_no?: string;
+            /** @description Set by the server from the file's documents */
+            document_key?: string;
+            row?: number;
+            /** @enum {string} */
+            status: "ok" | "failed";
+            luca_entry_no?: string;
+            reason?: string;
+        };
+        AgentTaskFile: {
+            /** Format: uuid */
+            uuid: string;
+            sequence: number;
+            kind: components["schemas"]["AgentTaskFileKind"];
+            name: string;
+            content_type: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** @description Vouchers in the file (Luca: at most 50 per upload) */
+            entries: number;
+            documents: components["schemas"]["AgentTaskFileDocument"][];
+            /** @enum {string} */
+            status: "pending" | "ok" | "failed" | "unknown";
+            luca_message?: string;
+            entry_results: components["schemas"]["AgentTaskEntryResult"][];
+            /** Format: date-time */
+            reported_at?: string;
+        };
+        AgentTaskCounterparty: {
+            tax_id: string;
+            title: string;
+            /** @example 320 */
+            main_code: string;
+            /** @enum {string} */
+            status: "pending" | "found" | "created" | "failed" | "conflict";
+            /** @example 320.01.E11 */
+            account_code?: string;
+            /** @description conflict: the code in HAKAN's counterparty memory (kept) */
+            hakan_account_code?: string;
+            message?: string;
+        };
+        AgentTaskReportRow: {
+            kind: string;
+            document_no: string;
+            date?: string;
+            reason: string;
+            account?: string;
+        };
+        AgentTaskServerReport: {
+            check: components["schemas"]["AgentTaskReportRow"][];
+            skipped: components["schemas"]["AgentTaskReportRow"][];
+            already_exported: components["schemas"]["AgentTaskReportRow"][];
+        };
+        AgentTask: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: uuid */
+            run_uuid: string | null;
+            sequence: number;
+            kind: components["schemas"]["AgentTaskKind"];
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer: {
+                title: string;
+                tax_id: string;
+            };
+            /** @description YYYY-MM; a trial balance's last month */
+            period: string | null;
+            /** @description First month of a trial balance pulled from Luca; null otherwise */
+            period_start: string | null;
+            kinds: components["schemas"]["AgentTaskFileKind"][];
+            status: components["schemas"]["AgentTaskStatus"];
+            approved: boolean;
+            approved_by_name?: string;
+            /** Format: date-time */
+            approved_at?: string;
+            requested_by_name?: string;
+            agent: {
+                /** Format: uuid */
+                uuid: string;
+                name: string;
+            } | null;
+            progress: {
+                step: number;
+                steps: number;
+                message?: string;
+            } | null;
+            files: components["schemas"]["AgentTaskFile"][];
+            counterparties: components["schemas"]["AgentTaskCounterparty"][];
+            server_report: components["schemas"]["AgentTaskServerReport"] | null;
+            error_code?: string;
+            error_message?: string;
+            /** @enum {string|null} */
+            resolution: "imported" | "not_imported" | null;
+            /**
+             * Format: uuid
+             * @description Report task: the imported trial balance (account plan import) or payroll run
+             */
+            result_uuid: string | null;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            sgk?: components["schemas"]["SgkTaskInfo"];
+        };
+        AgentTaskPage: {
+            items: components["schemas"]["AgentTask"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+        };
+        AgentTaskRun: {
+            /** Format: uuid */
+            run_uuid: string;
+            items: components["schemas"]["AgentTask"][];
+        };
+        EnvelopeAgentTask: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AgentTask"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAgentTaskPage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AgentTaskPage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkWorkplace: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /**
+             * @description Last 4–8 digits of the workplace registry number
+             * @example 4821
+             */
+            sicil_suffix: string;
+            label: string;
+            authorized_by_name: string;
+            agent_name?: string;
+            /** Format: date-time */
+            authorized_at: string | null;
+            text_version: string;
+        };
+        SgkWorkplaceInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            sicil_suffix: string;
+            label?: string;
+            /** Format: uuid */
+            agent_uuid?: string;
+            text_version: string;
+            /** @description "Bu mükellefin SGK işlemleri için yetkiliyim"; must be true */
+            authorized: boolean;
+        };
+        SgkWorkplaceList: {
+            items: components["schemas"]["SgkWorkplace"][];
+        };
+        EnvelopeSgkWorkplaceList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkWorkplaceList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeSgkWorkplace: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkWorkplace"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeSgkRevoked: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                revoked: boolean;
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkDebtRequestInput: {
+            engagement_uuids: string[];
+            /** @description Only these workplaces (empty: every workplace of the taxpayers) */
+            workplace_uuids?: string[];
+        };
+        SgkDebtSkip: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /** Format: uuid */
+            workplace_uuid?: string;
+            sicil_suffix?: string;
+            /** @enum {string} */
+            reason: "open_task" | "no_workplace";
+        };
+        SgkDebtRun: {
+            /** Format: uuid */
+            run_uuid: string;
+            items: components["schemas"]["AgentTask"][];
+            skipped: components["schemas"]["SgkDebtSkip"][];
+            runner_online: boolean;
+        };
+        EnvelopeSgkDebtRun: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkDebtRun"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkTaskInfo: {
+            /** Format: uuid */
+            workplace_uuid: string;
+            sicil_suffix: string;
+            label: string;
+            document: components["schemas"]["SgkDocument"] | null;
+            captcha: components["schemas"]["SgkCaptcha"] | null;
+        };
+        SgkDocument: {
+            /**
+             * Format: uuid
+             * @description The archive document (archive-documents)
+             */
+            uuid: string;
+            /** @example SGK e-Borcu Yoktur – 29.11.2026 */
+            title: string;
+            file_name: string;
+        };
+        SgkCaptcha: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            expires_at: string | null;
+            answered: boolean;
+        };
+        EnvelopeSgkCaptcha: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptcha"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaImage: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: int32 */
+            attempt: number;
+            /** @enum {string} */
+            content_type: "image/png" | "image/jpeg" | "image/gif";
+            image_base64: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            answered: boolean;
+        };
+        EnvelopeSgkCaptchaImage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptchaImage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @description PNG, JPEG or GIF; at most 200 KB */
+            image_base64: string;
+        };
+        SgkCaptchaAnswerInput: {
+            code: string;
+        };
+        EnvelopeSgkCaptchaStatus: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @enum {string} */
+                status: "answered";
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkCaptchaTake: {
+            /** @enum {string} */
+            status: "waiting" | "answered" | "expired";
+            /** @description Only with answered; given once */
+            code?: string;
+        };
+        EnvelopeSgkCaptchaTake: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["SgkCaptchaTake"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        SgkDocumentInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @description The PDF; at most 5 MB */
+            content_base64: string;
+        };
+        EnvelopeAgentTaskRun: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AgentTaskRun"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LucaReportInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** @description Payroll month, or the trial balance's last month; not in the future */
+            period: string;
+            /** @description Trial balance's first month (same year, not after period); empty = January */
+            period_start?: string;
+        };
+        LucaExportInput: {
+            engagement_uuids: string[];
+            period: string;
+            /** @description Empty = all */
+            kinds?: components["schemas"]["AgentTaskFileKind"][];
+        };
+        AgentTaskResolveInput: {
+            imported: boolean;
+        };
+        AgentTaskClaimInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+        };
+        AgentTaskProgressInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @enum {string} */
+            status: "waiting_user" | "running";
+            step?: number;
+            steps?: number;
+            message?: string;
+        };
+        AgentTaskFileResultInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @enum {string} */
+            status: "ok" | "failed" | "unknown";
+            luca_message?: string;
+            entries?: components["schemas"]["AgentTaskEntryResult"][];
+        };
+        AgentTaskResultInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            /** @enum {string} */
+            outcome: "done" | "failed" | "needs_check";
+            error_code?: string;
+            error_message?: string;
+            counterparties?: {
+                tax_id: string;
+                main_code: string;
+                /** @enum {string} */
+                status: "found" | "created" | "failed";
+                account_code?: string;
+                title?: string;
+                message?: string;
+            }[];
         };
         JournalTransferPage: {
             items: components["schemas"]["JournalTransfer"][];
@@ -23052,7 +24558,7 @@ export interface components {
             driver: string;
             status: components["schemas"]["JournalTransferStatus"];
             /** @enum {string} */
-            method?: "agent_folder" | "manual";
+            method?: "agent_folder" | "manual" | "luca_web";
             completed_by_name?: string;
             error_message?: string;
             /** Format: date-time */
@@ -23465,7 +24971,7 @@ export interface components {
             /** @enum {string} */
             kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "other";
             /** @enum {string} */
-            status: "draft" | "duplicate" | "failed" | "approved" | "rejected";
+            status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             media_type: string;
             vendor_name?: string;
             date?: string;
@@ -23493,6 +24999,17 @@ export interface components {
             data: components["schemas"]["TaxpayerInvoiceDetail"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        /**
+         * @description Optional reason for rejecting a receipt, an expense or a Z report (#780).
+         *     An empty body is no reason. `diger` needs `reason_text`; a text without a
+         *     code counts as `diger`. The taxpayer sees the reason in Gönderdiklerim and
+         *     it is written to the audit log.
+         */
+        ReceiptRejection: {
+            /** @enum {string} */
+            reason_code?: "okunaksiz" | "eksik_bilgi" | "kisisel_harcama" | "mukerrer" | "yanlis_mukellef" | "diger";
+            reason_text?: string;
+        };
         TaxpayerSubmission: {
             /** Format: uuid */
             uuid: string;
@@ -23506,6 +25023,11 @@ export interface components {
             status: "received" | "duplicate" | "unreadable" | "approved" | "rejected" | "cancelled";
             /** @description Ofisin gerekçesi; yoksa boş. */
             reason: string;
+            /**
+             * @description Reddedilen fişin gerekçe kodu (#780); diğer durumlarda ve eski kayıtlarda boş.
+             * @enum {string}
+             */
+            reason_code: "" | "okunaksiz" | "eksik_bilgi" | "kisisel_harcama" | "mukerrer" | "yanlis_mukellef" | "diger";
             media_type: string;
             vendor_name: string;
             total_amount: string;
@@ -26786,8 +28308,11 @@ export interface components {
              * @description gider / gelir: the receipt capture (GET …/receipts/{receiptUuid}).
              */
             receipt_uuid: string | null;
-            /** @enum {string|null} */
-            receipt_status: "draft" | "duplicate" | "failed" | "approved" | "rejected" | null;
+            /**
+             * @description processing: the photo is saved and read in the background (#780); it then becomes draft, duplicate or failed.
+             * @enum {string|null}
+             */
+            receipt_status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected" | null;
             /** Format: uuid */
             task_uuid: string | null;
             task_title: string | null;
@@ -34498,8 +36023,17 @@ export interface operations {
                     "application/json": components["schemas"]["EnvelopeReceiptCapture"];
                 };
             };
-            /** @description Yüklendi */
+            /** @description Aynı fotoğraf daha önce gönderilmiş (`duplicate`); okuma yapılmadı */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptCapture"];
+                };
+            };
+            /** @description Fotoğraf alındı (`processing`); okuma arka planda sürüyor */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34531,6 +36065,56 @@ export interface operations {
             };
             500: components["responses"]["InternalError"];
             /** @description `RECEIPTS_UNAVAILABLE`, `AI_UNAVAILABLE` ya da `STORAGE_UNAVAILABLE` (nesne deposu yazmayı reddetti, #247) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTaxpayerReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptCapture"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            /** @description `RECEIPTS_UNAVAILABLE` */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -36288,7 +37872,7 @@ export interface operations {
                  *     malformed value answers `400 INVALID_PERIOD`.
                  */
                 period?: components["parameters"]["PeriodFilter"];
-                status?: "draft" | "duplicate" | "failed" | "approved" | "rejected";
+                status?: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
                 limit?: number;
                 offset?: number;
             };
@@ -36474,7 +38058,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRejection"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -37002,7 +38590,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRejection"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -37242,7 +38834,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRejection"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -39771,6 +41367,1207 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getDesktopHelperSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putDesktopHelperSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopHelperSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    giveLucaHelperConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaConsentInput"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            /** @description `AGENT_UNKNOWN` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    withdrawLucaHelperConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAgentTasks: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AgentTaskStatus"];
+                kind?: components["schemas"]["AgentTaskKind"];
+                /** @description Only queued / claimed / waiting_user / running */
+                open?: boolean;
+                run_uuid?: string;
+                engagement_uuid?: string;
+                limit?: number;
+                offset?: number;
+                /** @description The polling desktop agent; with `open=true` its last helper poll is recorded (runner indicator) */
+                agent_uuid?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTaskPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaExportInput"];
+            };
+        };
+        responses: {
+            /** @description Run */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTaskRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED` or `EXPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaTrialBalance: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaReportInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaPayroll: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaReportInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    approveAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED` or `TASK_STATE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resolveAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskResolveInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    claimAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `AGENT_BUSY`, `TASK_NOT_READY`, `TASK_NOT_APPROVED` or `TASK_STATE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reportAgentTaskProgress: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskProgressInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    finishAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskResultInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `TASK_STATE`: the task is not claimed by this agent or already finished (no 409: the body carries tax ids, D1b) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    downloadAgentTaskFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["InternalError"];
+        };
+    };
+    reportAgentTaskFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskFileResultInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    uploadAgentTaskReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: uuid */
+                    agent_uuid: string;
+                    /**
+                     * Format: binary
+                     * @description Luca's Excel (.xlsx / .xls / .csv), at most 20 MB
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `UPLOAD_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description `STORAGE_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSgkWorkplaces: {
+        parameters: {
+            query?: {
+                engagement_uuid?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workplaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkWorkplaceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveSgkWorkplace: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkWorkplaceInput"];
+            };
+        };
+        responses: {
+            /** @description Workplace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkWorkplace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeSgkWorkplace: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                sgkWorkplaceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkRevoked"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    requestSgkDebtClearance: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkDebtRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Run */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkDebtRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `SGK_TASK_OPEN` or `SGK_NO_WORKPLACE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaImage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `CAPTCHA_EXPIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    submitSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkCaptchaInput"];
+            };
+        };
+        responses: {
+            /** @description Waiting code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptcha"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    answerSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkCaptchaAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `CAPTCHA_EXPIRED` or `CAPTCHA_ANSWERED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    takeSgkCaptcha: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                sgkCaptchaUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Code state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSgkCaptchaTake"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveSgkDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLucaScreenReports: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReportList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createLucaScreenReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaScreenReportInput"];
+            };
+        };
+        responses: {
+            /** @description Stored report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            /** @description `AGENT_UNKNOWN` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLucaScreenReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                lucaScreenReportUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaScreenReport"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getDesktopHelperMap: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                site: "luca" | "sgk";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDesktopHelperMap"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

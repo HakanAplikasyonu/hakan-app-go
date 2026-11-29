@@ -21,13 +21,39 @@ const messages: Record<string, { text: string; hint: string }> = {
     text: 'Plaka okunamadı',
     hint: 'Akaryakıt fişinde plaka görünmüyor. Plakanın göründüğü bir fotoğraf çekin ya da müşavirinize yazın.',
   },
+  // Okuma kontrolleri (sunucu: extract/validate.go).
+  READ_VAT_SUM_MISMATCH: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'KDV oranlarının toplamı genel toplamı tutmuyor. Okunan tutarları belgeyle karşılaştırın.',
+  },
+  READ_VAT_TOTAL_MISMATCH: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Oranların KDV’si toplam KDV’yi tutmuyor. Okunan KDV tutarlarını belgeyle karşılaştırın.',
+  },
+  READ_VAT_RATE_MISMATCH: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Bir oranın KDV’si matrahın o oranına denk gelmiyor. Matrah ve KDV’yi belgeyle karşılaştırın.',
+  },
+  READ_PAYMENT_MISMATCH: {
+    text: 'Okuma kontrol edilmeli',
+    hint: 'Nakit ve kredi kartı toplamı genel toplamı tutmuyor. Ödeme tutarlarını Z raporuyla karşılaştırın.',
+  },
 };
 
+/** Codes of the server's read checks. */
+export const READ_CHECKS = ['READ_VAT_SUM_MISMATCH', 'READ_VAT_TOTAL_MISMATCH', 'READ_VAT_RATE_MISMATCH', 'READ_PAYMENT_MISMATCH'];
+
 /** The warnings to show for a capture result, in the server's order. */
-export function receiptChecks(result: Pick<ReceiptResult, 'checks' | 'plate_check'> | null | undefined): ReceiptCheck[] {
+export function receiptChecks(
+  result: Pick<ReceiptResult, 'checks' | 'plate_check' | 'read_checks'> | null | undefined,
+  opts: { withRead?: boolean } = {},
+): ReceiptCheck[] {
   if (!result) return [];
   // Eski sunucu: yalnız plate_check gelir.
-  const codes = result.checks ?? (result.plate_check === 'not_registered' ? ['PLATE_NOT_REGISTERED'] : []);
+  const codes = [
+    ...(result.checks ?? (result.plate_check === 'not_registered' ? ['PLATE_NOT_REGISTERED'] : [])),
+    ...(opts.withRead === false ? [] : (result.read_checks ?? [])),
+  ];
   const out: ReceiptCheck[] = [];
   for (const code of codes) {
     const m = messages[code];

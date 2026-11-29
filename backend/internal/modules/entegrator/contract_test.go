@@ -31,6 +31,7 @@ import (
 
 	"github.com/furkanmeclis/go-ubltr/provider"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testfakes"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testutil/contract"
 )
 
@@ -171,6 +172,24 @@ func contractCases() []contractCase {
 			live: liveConfig("TRENDYOL", func(e func(string) string) provider.Config {
 				return provider.Config{Username: e("USERNAME"), Password: e("PASSWORD"), Test: true,
 					Options: map[string]string{"user_id": e("USER_ID"), "company_id": e("COMPANY_ID")}}
+			}),
+		},
+		{
+			// QNB eFinans (doğrulanmadı): one day per page; the fake checks
+			// the WS-Security user, so the auth scenario uses a wrong password.
+			name: "qnb", minPages: 1,
+			fake: func(t *testing.T, n int, base time.Time) http.Handler {
+				f := &testfakes.QNB{}
+				created(t, n, base, func(i int, ettn string, xml []byte, at time.Time) {
+					f.Docs = append(f.Docs, testfakes.QNBDoc{ETTN: ettn, Number: fmt.Sprintf("TST2026%09d", 5000+i), Incoming: true, Created: at, UBL: xml})
+				})
+				return f
+			},
+			open: func(url string, bad bool) (*Client, error) {
+				return Open("qnb", provider.Config{Username: testfakes.QNBUsername, Password: pick(bad, "yanlis", testfakes.QNBPassword), VKN: ownVKN, Endpoint: url})
+			},
+			live: liveConfig("QNB", func(e func(string) string) provider.Config {
+				return provider.Config{Username: e("USERNAME"), Password: e("PASSWORD"), Test: true, VKN: e("VKN")}
 			}),
 		},
 		{

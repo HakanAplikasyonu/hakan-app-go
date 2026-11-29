@@ -2,6 +2,7 @@ package extract
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -66,11 +67,16 @@ func TestPlate(t *testing.T) {
 type fakeAI struct {
 	answers []string
 	calls   []aiusecase.Call
+	// failText: the transcript call fails.
+	failText bool
 }
 
 func (f *fakeAI) Enabled() bool { return true }
 func (f *fakeAI) Complete(_ context.Context, c aiusecase.Call) (aiusecase.Result, error) {
 	f.calls = append(f.calls, c)
+	if f.failText && c.Purpose == PurposeText {
+		return aiusecase.Result{}, errors.New("provider busy")
+	}
 	a := f.answers[0]
 	if len(f.answers) > 1 {
 		f.answers = f.answers[1:]
@@ -78,18 +84,72 @@ func (f *fakeAI) Complete(_ context.Context, c aiusecase.Call) (aiusecase.Result
 	return aiusecase.Result{Model: "claude-x", Message: provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{provider.TextBlock(a)}}}, nil
 }
 
-func TestReadSendsImageAndRetries(t *testing.T) {
-	ai := &fakeAI{answers: []string{"oops", fuelAnswer}}
+// An invented transcript (no real taxpayer data).
+const transcript = "  ÖRNEK PETROL A.Ş.  \n\nTARİH 14.10.2026\r\nTOPLAM *1.250,40\n"
+
+// Two stages (Oğuz: "önce metne çevir, sonra veriyi oku"): the transcript,
+// then the fields from the photo and the transcript; an invalid answer of
+// the second stage is retried once.
+func TestReadTranscribesThenReadsAndRetries(t *testing.T) {
+	ai := &fakeAI{answers: []string{transcript, "oops", fuelAnswer}}
 	r, err := New(ai).Read(context.Background(), Request{OrganizationID: 1, TaxpayerID: 2, MediaType: "image/jpeg", Image: []byte("JPEGDATA")})
-	if err != nil || len(ai.calls) != 2 || r.Model != "claude-x" {
+	if err != nil || len(ai.calls) != 3 || r.Model != "claude-x" {
 		t.Fatalf("%v calls=%d", err, len(ai.calls))
 	}
-	img := ai.calls[0].Messages[0].Content[0]
-	if img.Type != provider.BlockImage || img.MediaType != "image/jpeg" || img.Data != "SlBFR0RBVEE=" || ai.calls[0].Purpose != "receipt_ocr" {
-		t.Fatalf("image block %+v", img)
+	if ai.calls[0].Purpose != PurposeText || ai.calls[1].Purpose != PurposeFields || ai.calls[2].Purpose != "receipt_ocr" {
+		t.Fatalf("purposes %s %s %s", ai.calls[0].Purpose, ai.calls[1].Purpose, ai.calls[2].Purpose)
+	}
+	for i, c := range ai.calls {
+		img := c.Messages[0].Content[0]
+		// Not decodable: the photo goes as it came.
+		if img.Type != provider.BlockImage || img.MediaType != "image/jpeg" || img.Data != "SlBFR0RBVEE=" {
+			t.Fatalf("call %d image block %+v", i, img)
+		}
+		if c.Masker == nil || c.Masker != ai.calls[0].Masker {
+			t.Fatalf("call %d does not share the masker", i)
+		}
+	}
+	want := "ÖRNEK PETROL A.Ş.\nTARİH 14.10.2026\nTOPLAM *1.250,40"
+	if r.OCRText != want {
+		t.Fatalf("ocr text %q", r.OCRText)
+	}
+	if !strings.Contains(ai.calls[1].Messages[0].Content[1].Text, want) || !strings.Contains(ai.calls[2].Messages[0].Content[1].Text, "Önceki yanıt geçersizdi") {
+		t.Fatalf("second stage text %q", ai.calls[1].Messages[0].Content[1].Text)
+	}
+	if r.Get(FieldTotal) != "1250.40" {
+		t.Fatalf("total %q", r.Get(FieldTotal))
 	}
 	if _, err := New(&fakeAI{answers: []string{"no"}}).Read(context.Background(), Request{MediaType: "image/png", Image: []byte("x")}); err == nil {
 		t.Fatal("invalid answers accepted")
+	}
+}
+
+// A failed transcript does not stop the read: the fields come from the photo.
+func TestReadWithoutTranscript(t *testing.T) {
+	ai := &fakeAI{answers: []string{fuelAnswer}, failText: true}
+	r, err := New(ai).Read(context.Background(), Request{OrganizationID: 1, TaxpayerID: 2, MediaType: "image/jpeg", Image: []byte("JPEGDATA")})
+	if err != nil || len(ai.calls) != 2 || r.OCRText != "" || r.Get(FieldTotal) != "1250.40" {
+		t.Fatalf("%v calls=%d ocr=%q", err, len(ai.calls), r.OCRText)
+	}
+	if strings.Contains(ai.calls[1].Messages[0].Content[1].Text, "dökümü") {
+		t.Fatalf("empty transcript sent: %q", ai.calls[1].Messages[0].Content[1].Text)
+	}
+}
+
+func TestParseZCancelAndRefund(t *testing.T) {
+	r, err := Parse(`{"kind":"z_report","kind_confidence":0.9,"fields":{
+"total_amount":{"value":"1.000,00","confidence":0.95},"cancel_amount":{"value":"12,50","confidence":0.9},
+"refund_amount":{"value":"*30,00","confidence":0.85},"receipt_count":{"value":"42","confidence":0.9}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Get(FieldCancelAmount) != "12.50" || r.Get(FieldRefundAmount) != "30.00" || r.Get(FieldReceiptCount) != "42" {
+		t.Fatalf("fields %+v", r.Fields)
+	}
+	// Not read from an expense receipt.
+	e, _ := Parse(`{"kind":"expense_receipt","fields":{"cancel_amount":{"value":"1,00","confidence":0.9}}}`)
+	if _, ok := e.Fields[FieldCancelAmount]; ok {
+		t.Fatal("cancel read from an expense receipt")
 	}
 }
 

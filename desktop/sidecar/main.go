@@ -13,8 +13,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/agent"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/methods"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 )
@@ -68,6 +70,96 @@ func main() {
 	rt.DefaultBaseURL = defaultBaseURL
 	methods.RegisterAgent(srv, rt)
 	methods.RegisterSources(srv)
+
+	// Luca yardımcısı (tasarım masaustu-luca-sgk, adım 2): kullanıcı
+	// "Yardımcıyı aç" diyene ya da bu bilgisayarı aktarıcı yapana kadar
+	// tarayıcı açılmaz, görev yoklanmaz.
+	lucaMap, err := helper.DefaultLucaMap()
+	if err != nil {
+		log.Error("Luca ekran haritası okunamadı", "err", err)
+		os.Exit(1)
+	}
+	helperState, err := helper.LoadLocalState(dir)
+	if err != nil {
+		log.Error("yardımcı durumu yüklenemedi", "err", err)
+		os.Exit(1)
+	}
+	lucaHelper := helper.New(lucaMap, helper.Options{
+		ProfileDir: filepath.Join(dir, "helper-profile"),
+		ActionGap:  1500 * time.Millisecond,
+	}, nil)
+	runner := helper.NewRunner(lucaHelper, helper.TaskClient{T: rt.Client}, helperState, func() string {
+		if !rt.Client.SignedIn() {
+			return ""
+		}
+		return rt.State.Snapshot().AgentUUID
+	}, dir, func(st helper.RunnerStatus) {
+		if err := srv.Emit("helper", st); err != nil {
+			log.Warn("olay yazılamadı", "event", "helper", "err", err)
+		}
+	})
+	defer runner.Disable()
+	methods.RegisterHelper(srv, runner)
+	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca
+	// çalıştırıcısı açıkken SGK görevlerini yoklar. Harita placeholder iken
+	// görev almaz.
+	sgkMap, err := helper.DefaultSGKMap()
+	if err != nil {
+		log.Error("SGK ekran haritası okunamadı", "err", err)
+		os.Exit(1)
+	}
+	// Web panel yer tutucu haritayı heartbeat'ten görür ("SGK ekranlarını tanıt").
+	rt.SetSGKMap(sgkMap.Version, sgkMap.Placeholder)
+	sgkHelper := helper.New(sgkMap.BrowserMap(), helper.Options{
+		ProfileDir: filepath.Join(dir, "helper-profile-sgk"),
+		ActionGap:  1500 * time.Millisecond,
+	}, nil)
+	defer sgkHelper.Close()
+	// "SGK ekranlarını tanıt" aynı SGK profilinde ve sgk.json alanlarında okur.
+	runner.SetSGKHelper(sgkHelper)
+	sgkRunner := helper.NewSGKRunner(sgkHelper, sgkMap, helper.TaskClient{T: rt.Client}, func() string {
+		if !rt.Client.SignedIn() {
+			return ""
+		}
+		return rt.State.Snapshot().AgentUUID
+	}, func() bool {
+		// Ekran tanıtma (keşif) açıkken SGK görevi de alınmaz.
+		st := runner.Status()
+		return st.Enabled && st.Discovery == nil
+	}, func(st helper.SGKStatus) {
+		if err := srv.Emit("helper_sgk", st); err != nil {
+			log.Warn("olay yazılamadı", "event", "helper_sgk", "err", err)
+		}
+	})
+	// Şifre reddedildi: kabuk işareti şifre kasasındaki dizine yazar.
+	sgkRunner.OnReject = func(engagementUUID, suffix string) {
+		_ = srv.Emit("helper.sgk_rejected", map[string]string{"engagement_uuid": engagementUUID, "sicil_suffix": suffix})
+	}
+	// SGK sonuçları da Luca'nın yerel kuyruğuna yazılır (denetim O6).
+	sgkRunner.State = helperState
+	go sgkRunner.Loop(ctx)
+	// Ekran haritaları sunucudan sürümlü iner (helper/mapupdate.go); gömülü
+	// harita yedektir, görev sürerken harita değişmez.
+	maps := &helper.MapUpdater{
+		API: helper.TaskClient{T: rt.Client}, Dir: dir,
+		Ready: func() bool { return rt.Client.SignedIn() && rt.State.Snapshot().AgentUUID != "" },
+		Luca:  lucaHelper, LucaEmbedded: lucaMap, SGK: sgkRunner, SGKEmbedded: sgkMap,
+		OnChange: func(site string, mi helper.MapInfo) {
+			if site == helper.MapSiteSGK {
+				rt.SetSGKMap(mi.Version, mi.Placeholder)
+				_ = srv.Emit("helper_sgk", sgkRunner.Status())
+				return
+			}
+			_ = srv.Emit("helper", runner.Status())
+		},
+	}
+	go maps.Loop(ctx)
+	methods.RegisterSGK(srv, sgkRunner)
+	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)
+	// başlar; tarayıcı ilk görevde açılır. Ofis izni yoksa görev alınmaz.
+	if helperState.AlwaysOn() {
+		runner.EnableBackground()
+	}
 	if err := srv.Emit("ready", info); err != nil {
 		log.Error("ready olayı yazılamadı", "err", err)
 		os.Exit(1)
