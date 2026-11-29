@@ -130,6 +130,8 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/luca-trial-balance", rbac.PermTenantAccountPlanWrite, h.startTrialBalance, mw...)
 	r.Tenant("POST "+base+"/luca-payroll", rbac.PermTenantPayrollWrite, h.startPayroll, mw...)
 	r.Tenant("POST "+task+"/report-file", agent, h.reportFile, mw...)
+	// Versioned screen maps of the desktop helper (helpermaps.go).
+	r.Tenant("GET /v1/tenant/desktop-helper-maps/{site}", agent, h.getHelperMap, mw...)
 	// SGK e-Borcu Yoktur (sgk_handler.go).
 	sgkRoutes(r, h, mw...)
 }

@@ -1558,6 +1558,15 @@ function helperUpdate(st) {
   renderHelper();
 }
 
+// Ekran haritasının sürümü ve kaynağı (sunucudan sürümlü iner; uygulamayla
+// gelen harita yedektir).
+const MAP_SOURCE = { embedded: "uygulamayla gelen", server: "sunucudan", cache: "sunucudan, bu bilgisayarda saklı" };
+function mapLine(name, m) {
+  if (!m?.version) return "";
+  const line = `${name} ekran haritası: sürüm ${m.version} (${MAP_SOURCE[m.source] || MAP_SOURCE.embedded})`;
+  return m.note ? `${line}. ${m.note}` : line;
+}
+
 function renderHelper() {
   const h = helperStatus;
   $("helper-card").hidden = !h;
@@ -1602,6 +1611,7 @@ function renderHelper() {
     ? [c.taxpayer, HELPER_KIND[c.kind], c.waiting ? HELPER_WAIT[c.waiting] || c.message : c.message].filter(Boolean).join(" · ")
     : "";
   show($("helper-current"), cur);
+  $("helper-map").textContent = mapLine("Luca", h.map);
   renderDiscovery();
   $("helper-recent").replaceChildren(
     ...(h.recent || []).map((t) => {
@@ -1979,6 +1989,7 @@ function renderSgk() {
     }),
   );
   const m = sgkStatus.map || {};
+  $("sgk-map").textContent = mapLine("SGK", m);
   $("sgk-state").textContent = m.placeholder
     ? "SGK ekran haritası henüz doldurulmadı; girişler kaydedilir, yardımcı SGK görevini harita doldurulunca alır."
     : sgkLogins.length

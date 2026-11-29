@@ -450,7 +450,7 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 	// Luca keşfi Luca yardımcısında, SGK keşfi SGK yardımcısında çalışır:
 	// alan adları yardımcının kendi haritasındandır (Luca: luca.json, SGK:
 	// sgk.json).
-	hosts := h.Map.AllowedHosts
+	hosts := h.CurrentMap().AllowedHosts
 	// Kullanıcı ekranları kendisi geziyor: daha önce alan dışına çıkıp
 	// döndüyse eski kayıt bu okumayı engellemez; adres aşağıda yeniden
 	// denetlenir.
@@ -640,7 +640,7 @@ func stripFragment(u string) string {
 // Authenticator kodu çıkarsa kodu kullanıcı yazar). Giriş formu yoksa ya da
 // kayıtlı giriş yoksa hiçbir şey yapmaz. Ofis iznini çağıran denetler.
 func (h *Helper) DiscoveryLogin(ctx context.Context) (string, error) {
-	if !h.Map.Session.Login.auto() {
+	if !h.CurrentMap().Session.Login.auto() {
 		return "", nil
 	}
 	c, ok := h.credentials()

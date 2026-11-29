@@ -69,9 +69,12 @@ type TaskEvent struct {
 	At       time.Time `json:"at"`
 }
 
-// MapInfo ekran haritasının sürümü.
+// MapInfo ekran haritasının sürümü ve kaynağı (mapupdate.go).
 type MapInfo struct {
 	Version     string `json:"version"`
+	Revision    int    `json:"revision"`
+	Source      string `json:"source"`
+	Note        string `json:"note,omitempty"`
 	Verified    bool   `json:"verified"`
 	Placeholder bool   `json:"placeholder"`
 }
@@ -167,7 +170,7 @@ func (r *Runner) Status() RunnerStatus {
 		Enabled: r.enabled, Browser: r.Helper.State(), Recent: append([]TaskEvent{}, r.recent...),
 		Note: r.note, LastError: r.lastError, Login: r.Helper.LoginInfo(), Office: r.office,
 		AlwaysOn: r.State != nil && r.State.AlwaysOn(),
-		Map:      MapInfo{Version: r.Helper.Map.Version, Verified: r.Helper.Map.Verified, Placeholder: r.Helper.Map.Placeholder},
+		Map:      r.Helper.MapInfo(),
 	}
 	if r.current != nil {
 		c := *r.current
@@ -356,6 +359,7 @@ func (r *Runner) setNote(note, lastErr string) {
 
 // RunOnce bir yoklama turu.
 func (r *Runner) RunOnce(ctx context.Context) {
+	defer r.Helper.PinMap()() // görev sürerken harita değişmez
 	if r.discoveryActive() {
 		r.setNote("Luca ekranlarını tanıtma açık; bu sırada yardımcı görev almaz.", "")
 		return

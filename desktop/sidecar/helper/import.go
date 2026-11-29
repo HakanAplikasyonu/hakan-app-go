@@ -82,9 +82,9 @@ type ImportResult struct {
 func (h *Helper) screen(name string) (ImportMap, error) {
 	switch name {
 	case ScreenFis:
-		return h.Map.Import, nil
+		return h.CurrentMap().Import, nil
 	case ScreenPlan:
-		return h.Map.PlanImport, nil
+		return h.CurrentMap().PlanImport, nil
 	}
 	return ImportMap{}, fmt.Errorf("bilinmeyen içe aktarma ekranı: %s", name)
 }

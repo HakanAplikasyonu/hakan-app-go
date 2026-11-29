@@ -63,6 +63,7 @@ const (
 type SGKMap struct {
 	Name         string      `json:"name"`
 	Version      string      `json:"version"`
+	Revision     int         `json:"revision"`
 	Verified     bool        `json:"verified"`
 	Placeholder  bool        `json:"placeholder"`
 	CheckedAt    string      `json:"checked_at,omitempty"`
@@ -161,14 +162,14 @@ func (m *SGKMap) Validate() error {
 // adresi). Luca'ya özgü alanlar boştur; SGK akışı kendi haritasını okur.
 func (m *SGKMap) BrowserMap() *Map {
 	return &Map{
-		Name: m.Name, Version: m.Version, Verified: m.Verified, Placeholder: m.Placeholder,
+		Name: m.Name, Version: m.Version, Revision: m.Revision, Verified: m.Verified, Placeholder: m.Placeholder,
 		AllowedHosts: m.AllowedHosts, StartURL: m.StartURL,
 	}
 }
 
 // Info arayüz için harita sürümü.
 func (m *SGKMap) Info() MapInfo {
-	return MapInfo{Version: m.Version, Verified: m.Verified, Placeholder: m.Placeholder}
+	return MapInfo{Version: m.Version, Revision: m.Revision, Source: MapSourceEmbedded, Verified: m.Verified, Placeholder: m.Placeholder}
 }
 
 // --- e-Bildirge girişleri (yalnızca bellekte) --------------------------------
