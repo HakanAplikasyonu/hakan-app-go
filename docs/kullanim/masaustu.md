@@ -16,8 +16,10 @@ Dosyaları taşımaz ve silmez; aynı içerik bir kez yüklenir.
    sayfasının üstündeki **Masaüstü ajanını indir** bölümünde
    **Mac için indir** (`.dmg`) ya da **Windows için indir** (`.msi` /
    `.exe`) düğmesine basın: [indirme bölümünü aç](/t?to=agents). Düğmeler
-   her zaman en yeni sürümü indirir; henüz sürüm yoksa bölümde
-   **Henüz yayınlanmadı** yazar.
+   her zaman en yeni sürümü indirir (düğmelerin üstünde sürüm numarası
+   yazar; yeni sürüm yayımlandıysa **Yenile**'ye basın). En yeni sürüm bir
+   deneme sürümüyse altta kararlı sürümün bağlantıları da durur. Henüz
+   sürüm yoksa bölümde **Henüz yayınlanmadı** yazar.
 2. Kurun ve **Hakan masaüstü** uygulamasını açın.
    - İmzasız bir derlemede Windows "Windows kişisel bilgisayarınızı korudu"
      uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**.
@@ -27,6 +29,13 @@ Dosyaları taşımaz ve silmez; aynı içerik bir kez yüklenir.
    - Sunucu adresi indirilen sürüme gömülüdür; oturum açma ekranında hazır
      gelir, gerekirse **Sunucu adresi ▸** bölümünden değiştirebilirsiniz.
 3. Uygulama ikinci kez açılmaz; açık pencereyi öne getirir.
+4. **Yeni sürümü elle kurarken:** Mac'te kurmadan önce menü çubuğundaki
+   **HAKAN** simgesinden **Çıkış** yapın, sonra yeni `.dmg`'deki uygulamayı
+   Uygulamalar klasörüne sürükleyip **Değiştir**'e basın. Uygulama açıkken
+   üstüne kurarsanız eski sürüm çalışmaya devam eder. Windows'ta kurulum
+   programı açık uygulamayı kendisi kapatır. Çalışan sürüm sol alttaki
+   bilgisayar adının yanında ve **Ayarlar → Gelişmiş → Uygulama sürümü**
+   satırında yazar.
 
 ## Kurulum: 3 adım
 
@@ -207,8 +216,12 @@ zamanını ve son hatasını gösterir.
   ya da SGK görevi sürüyorsa kurulum bir sonraki geceye kalır. Seçenek
   kapalıyken güncelleme yalnızca siz **Güncelle ve yeniden başlat**'a
   basınca kurulur.
-- "Bu derlemede otomatik güncelleme kapalı" yazıyorsa yöneticinizden yeni
-  kurulum dosyasını isteyin.
+- Beta kanalındaki uygulama yeni beta sürümleri ve kararlı sürümleri alır;
+  kararlı kanal yalnız kararlı sürümleri.
+- "Bu derlemede otomatik güncelleme kapalı" yazıyorsa yeni kurulum dosyasını
+  ofis panelindeki **Masaüstü ajanını indir** bölümünden indirip elle kurun
+  (Mac'te önce menü çubuğundaki **HAKAN** simgesinden **Çıkış** yapın). Bu
+  bir kez gerekir; sonraki sürümler uygulamanın içinden gelir.
 
 ## Logo / Mikro yerel okuma
 
