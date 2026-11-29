@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   cleanValues,
+  completenessState,
   connectionErrorKey,
+  gapReasonKey,
   isLoadingHistory,
   isWaiting,
   testOutcomeKey,
@@ -108,5 +110,39 @@ describe("testOutcomeKey", () => {
     expect(testOutcomeKey({ ok: false, kind: "auth" }, false)).toBe(
       "test_auth",
     );
+  });
+});
+
+describe("completenessState", () => {
+  const c = { listed: 10, missing: 0, pending: 0, not_at_source: 0 };
+  it("is complete when every listed document is in the panel", () => {
+    expect(completenessState(c)).toBe("complete");
+  });
+  it("is missing when a UBL did not come in or the source dropped one", () => {
+    expect(completenessState({ ...c, missing: 2 })).toBe("missing");
+    expect(completenessState({ ...c, not_at_source: 1 })).toBe("missing");
+    expect(completenessState({ ...c, missing: 1, pending: 3 })).toBe(
+      "missing",
+    );
+  });
+  it("is pending while documents are still coming in", () => {
+    expect(completenessState({ ...c, pending: 3 })).toBe("pending");
+  });
+  it("is empty without documents", () => {
+    expect(completenessState({ ...c, listed: 0 })).toBe("empty");
+  });
+});
+
+describe("gapReasonKey", () => {
+  it("maps backend reason codes to plain reasons", () => {
+    expect(gapReasonKey("not_available")).toBe("gap_reason_not_available");
+    expect(gapReasonKey("fetch_failed")).toBe("gap_reason_fetch");
+    expect(gapReasonKey("payload_unknown")).toBe("gap_reason_unreadable");
+    expect(gapReasonKey("mapping_failed")).toBe("gap_reason_unreadable");
+    expect(gapReasonKey("uuid_mismatch")).toBe("gap_reason_unreadable");
+    expect(gapReasonKey("party_mismatch")).toBe("gap_reason_party");
+    expect(gapReasonKey("store_failed")).toBe("gap_reason_store");
+    expect(gapReasonKey(null)).toBe("gap_reason_unknown");
+    expect(gapReasonKey("something_new")).toBe("gap_reason_unknown");
   });
 });

@@ -1,13 +1,24 @@
 "use client";
 
-import { ArrowRight, FileText, PlugZap, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  PlugZap,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+} from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/common/error-state";
 import { BosDurum } from "@/components/hakan";
-import { StatusPill, formatCellDate } from "@/components/tables";
+import {
+  StatusPill,
+  formatCellDate,
+  formatCellMoney,
+} from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,11 +48,15 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import {
+  completenessState,
   connectionErrorKey,
+  gapReasonKey,
   testOutcomeKey,
+  useEinvoiceCompleteness,
   useEinvoiceConnections,
   type EinvoiceConnection,
   type EinvoiceConnectionTest,
+  type EinvoiceGapDocument,
 } from "../hooks/use-einvoice-connections";
 
 type EC = ReturnType<typeof useEinvoiceConnections>;
@@ -553,8 +568,235 @@ function EinvoiceCard({
         />
       </dl>
 
+      {conn.state !== "draft" ? (
+        <CompletenessSummary
+          conn={conn}
+          ec={ec}
+          canWrite={canWrite}
+          engagement={engagement}
+        />
+      ) : null}
+
       {conn.schedule ? <ScheduleFacts schedule={conn.schedule} /> : null}
     </article>
+  );
+}
+
+const gapTone = {
+  missing: "danger",
+  pending: "warn",
+  empty: "neutral",
+  complete: "ok",
+} as const;
+
+/**
+ * Dönem eksiksizliği (#780): entegratörde listelenen belgelerden kaçının
+ * panele indiği, eksikler ve "yeniden dene". Eksik belge UBL_MISSING
+ * uyarısı da açar; fatura inince uyarı kendiliğinden kapanır.
+ */
+function CompletenessSummary({
+  conn,
+  ec,
+  canWrite,
+  engagement,
+}: {
+  conn: EinvoiceConnection;
+  ec: EC;
+  canWrite: boolean;
+  engagement: string;
+}) {
+  const { t } = useLocale();
+  const [period, setPeriod] = useState("");
+  const q = useEinvoiceCompleteness(engagement, conn.uuid, period);
+  const data = q.data;
+  const shown = period || data?.period || "";
+  const periods = data
+    ? Array.from(
+        new Set([data.period, ...data.months.map((m) => m.period)]),
+      ).sort((a, b) => b.localeCompare(a))
+    : [];
+  const state = data ? completenessState(data) : null;
+  const retry = () =>
+    ec.retryMissing.mutate(
+      { uuid: conn.uuid, period: shown },
+      {
+        onSuccess: (r) =>
+          r.reset > 0
+            ? toast.success(t("sources.einvoice.gap_retry_done", { n: r.reset }))
+            : toast.info(t("sources.einvoice.gap_retry_none")),
+        onError: (err) =>
+          toast.error(errText(err, t("sources.einvoice.gap_retry_failed"))),
+      },
+    );
+
+  return (
+    <section
+      aria-label={t("sources.einvoice.gap_title")}
+      data-testid="einvoice-completeness"
+      data-state={state ?? undefined}
+      className="border-line space-y-3 border-t pt-3"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h5 className="text-sm font-semibold">
+            {t("sources.einvoice.gap_title")}
+          </h5>
+          <p className="text-text-3 text-xs">
+            {t("sources.einvoice.gap_hint")}
+          </p>
+        </div>
+        {periods.length > 1 ? (
+          <div className="flex items-center gap-2">
+            <Label
+              htmlFor={`gap-period-${conn.uuid}`}
+              className="text-text-3 text-xs"
+            >
+              {t("sources.einvoice.gap_period")}
+            </Label>
+            <Select value={shown} onValueChange={setPeriod}>
+              <SelectTrigger id={`gap-period-${conn.uuid}`} className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periods.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+      </div>
+
+      {q.isLoading ? (
+        <Skeleton className="h-10 w-full" />
+      ) : q.isError || !data || !state ? (
+        <p role="alert" className="text-danger text-sm">
+          {t("sources.einvoice.gap_load_failed")}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={gapTone[state]} dot>
+              {data.period}
+            </StatusPill>
+            <p
+              role="status"
+              data-testid="einvoice-completeness-line"
+              className="text-sm font-medium tabular-nums"
+            >
+              {t("sources.einvoice.gap_line", {
+                listed: data.listed,
+                in_panel: data.in_panel,
+                missing: data.missing,
+              })}
+            </p>
+          </div>
+          {state === "complete" ? (
+            <p className="text-ok text-xs">{t("sources.einvoice.gap_all_in")}</p>
+          ) : null}
+          {state === "empty" ? (
+            <p className="text-text-3 text-xs">
+              {t("sources.einvoice.gap_empty")}
+            </p>
+          ) : null}
+          {data.pending > 0 ? (
+            <p className="text-text-3 text-xs">
+              {t("sources.einvoice.gap_pending", { n: data.pending })}
+            </p>
+          ) : null}
+          {data.not_at_source > 0 ? (
+            <p className="text-warn text-xs">
+              {t("sources.einvoice.gap_not_at_source", {
+                n: data.not_at_source,
+              })}
+            </p>
+          ) : null}
+          {data.items.length > 0 ? (
+            <div className="space-y-2">
+              <h6 className="text-text-3 text-xs font-semibold">
+                {t("sources.einvoice.gap_list")}
+              </h6>
+              <ul
+                data-testid="einvoice-gap-list"
+                className="divide-line divide-y rounded-lg border"
+              >
+                {data.items.map((d) => (
+                  <GapItem key={`${d.ettn}-${d.direction}`} doc={d} />
+                ))}
+              </ul>
+              {data.truncated ? (
+                <p className="text-text-3 text-xs">
+                  {t("sources.einvoice.gap_truncated")}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {canWrite && data.missing > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ec.retryMissing.isPending}
+                onClick={retry}
+                data-testid="einvoice-gap-retry"
+              >
+                <RotateCcw
+                  aria-hidden
+                  className={cn(
+                    "size-4",
+                    ec.retryMissing.isPending && "animate-spin",
+                  )}
+                />
+                {t("sources.einvoice.gap_retry")}
+              </Button>
+              <p className="text-text-3 text-xs">
+                {t("sources.einvoice.gap_retry_hint")}
+              </p>
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Eksik belgenin satırı: numara, tarih, yön, karşı taraf, tutar, neden. */
+function GapItem({ doc }: { doc: EinvoiceGapDocument }) {
+  const { t, locale } = useLocale();
+  const party = [doc.counterparty_name, doc.counterparty_tax_id]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <li className="space-y-0.5 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="font-medium tabular-nums">
+          {doc.invoice_number ?? doc.ettn}
+        </span>
+        <span className="text-text-3 text-xs">
+          {formatCellDate(doc.issue_date, locale)} ·{" "}
+          {t(`sources.einvoice.gap_${doc.direction}`)} ·{" "}
+          {t(`sources.einvoice.gap_${doc.doc_kind}`)}
+        </span>
+        {doc.amount ? (
+          <span className="ms-auto tabular-nums">
+            {formatCellMoney(doc.amount, doc.currency ?? "TRY")}
+          </span>
+        ) : null}
+      </div>
+      {party ? <p className="text-text-3 truncate text-xs">{party}</p> : null}
+      <p
+        className={cn(
+          "text-xs",
+          doc.state === "missing" ? "text-danger" : "text-warn",
+        )}
+      >
+        {doc.state === "missing"
+          ? t(`sources.einvoice.${gapReasonKey(doc.reason)}`)
+          : t("sources.einvoice.gap_state_not_at_source")}
+      </p>
+    </li>
   );
 }
 

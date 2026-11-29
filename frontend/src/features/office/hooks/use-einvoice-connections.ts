@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import type { components } from "@/generated/api";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -10,6 +15,49 @@ export type EinvoiceIntegrator = components["schemas"]["EinvoiceIntegrator"];
 export type EinvoiceConnection = components["schemas"]["EinvoiceConnection"];
 export type EinvoiceConnectionTest =
   components["schemas"]["EinvoiceConnectionTest"];
+export type EinvoiceCompleteness =
+  components["schemas"]["EinvoiceCompleteness"];
+export type EinvoiceGapDocument = components["schemas"]["EinvoiceGapDocument"];
+export type EinvoiceRetryMissing =
+  components["schemas"]["EinvoiceRetryMissing"];
+
+/**
+ * Panele inmeyen belgenin nedeninin çeviri anahtarı
+ * (sources.einvoice.gap_reason_*): backend gapReason kodları sade
+ * Türkçe nedenlere iner.
+ */
+export function gapReasonKey(reason?: string | null): string {
+  switch (reason) {
+    case "not_available":
+      return "gap_reason_not_available";
+    case "fetch_failed":
+      return "gap_reason_fetch";
+    case "payload_unknown":
+    case "mapping_failed":
+    case "uuid_mismatch":
+      return "gap_reason_unreadable";
+    case "party_mismatch":
+      return "gap_reason_party";
+    case "store_failed":
+      return "gap_reason_store";
+    default:
+      return "gap_reason_unknown";
+  }
+}
+
+/**
+ * Dönem özeti durumu (#780): eksik ya da entegratörde artık görünmeyen
+ * belge varsa "eksik", yalnız inmekte olan varsa "iniyor", belge yoksa
+ * "boş", hepsi paneldeyse "tam".
+ */
+export function completenessState(
+  c: Pick<EinvoiceCompleteness, "listed" | "missing" | "pending" | "not_at_source">,
+): "missing" | "pending" | "empty" | "complete" {
+  if (c.missing > 0 || c.not_at_source > 0) return "missing";
+  if (c.pending > 0) return "pending";
+  if (c.listed === 0) return "empty";
+  return "complete";
+}
 
 /**
  * Entegratör hatasının ekrandaki türü (sources.einvoice.test_*): bağlantı
@@ -200,5 +248,63 @@ export function useEinvoiceConnections(engagement: string) {
       ),
   });
 
-  return { integrators, connections, create, credentials, sync, test };
+  const retryMissing = useMutation({
+    mutationFn: (v: { uuid: string; period?: string }) =>
+      tenantRequest<EinvoiceRetryMissing>(
+        slug,
+        "POST",
+        `${one(v.uuid)}/retry-missing`,
+        { body: v.period ? { period: v.period } : {}, silent: true },
+      ),
+    onSuccess: (_d, v) => {
+      void invalidate();
+      void qc.invalidateQueries({ queryKey: [...key, v.uuid, "completeness"] });
+    },
+  });
+
+  return {
+    integrators,
+    connections,
+    create,
+    credentials,
+    sync,
+    test,
+    retryMissing,
+  };
+}
+
+/**
+ * Bağlantının dönem özeti (#780): entegratörde listelenen, panele inen ve
+ * eksik belgeler. period boşsa içinde bulunulan ay.
+ */
+export function useEinvoiceCompleteness(
+  engagement: string,
+  uuid: string,
+  period: string,
+  enabled = true,
+) {
+  const { slug } = useTenant();
+  return useQuery({
+    queryKey: [
+      "tenant",
+      slug.toLowerCase(),
+      "einvoice-connections",
+      engagement,
+      uuid,
+      "completeness",
+      period,
+    ],
+    queryFn: () =>
+      tenantRequest<EinvoiceCompleteness>(
+        slug,
+        "GET",
+        `${base(engagement)}/${encodeURIComponent(uuid)}/completeness${
+          period ? `?period=${encodeURIComponent(period)}` : ""
+        }`,
+        { silent: true },
+      ),
+    enabled,
+    // Dönem değişirken önceki özet görünür kalır.
+    placeholderData: keepPreviousData,
+  });
 }
