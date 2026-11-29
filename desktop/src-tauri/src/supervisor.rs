@@ -58,6 +58,93 @@ pub fn should_restart(mode: Mode, exited_generation: u64, current_generation: u6
     mode == Mode::Running && exited_generation == current_generation
 }
 
+/// Bu kadar başlatma denemesi üst üste başarısız olursa arayüz nedeni
+/// gösterir (denetim O1: ör. güvenlik yazılımı ikiliyi engelledi).
+pub const START_FAILURES_TO_REPORT: u32 = 3;
+/// Bu kadar kısa çalışıp üst üste kapanırsa arayüz açıklama gösterir
+/// (denetim O2: ör. durum dosyası okunamıyor).
+pub const CRASHES_TO_REPORT: u32 = 5;
+/// Teknik ayrıntının en uzun hâli (karakter).
+const DETAIL_MAX: usize = 300;
+
+/// Sidecar'ın sağlığı: üst üste başlatma hatası ve kısa ömürlü kapanma
+/// sayısı. Sorun yoksa arayüz yalnızca "yeniden başlatılıyor" der; sınır
+/// aşılınca nedeni ve tek tık eylemi gösterir.
+#[derive(Debug, Default)]
+pub struct Health {
+    start_failures: u32,
+    crashes: u32,
+    detail: String,
+}
+
+/// Arayüze giden sorun (`sidecar_status.problem`, `sidecar://health`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Problem {
+    /// `start_failed` (süreç hiç başlatılamadı) ya da `crashing` (art arda
+    /// kapanıyor).
+    pub kind: &'static str,
+    /// Üst üste deneme / kapanma sayısı.
+    pub count: u32,
+    /// Teknik ayrıntı (yalnızca Ayarlar → Gelişmiş'te gösterilir).
+    pub detail: String,
+}
+
+impl Health {
+    /// Süreç başlatılamadı (`spawn` hatası).
+    pub fn on_start_error(&mut self, err: &str) {
+        self.start_failures = self.start_failures.saturating_add(1);
+        self.set_detail(err);
+    }
+
+    /// Süreç başlatıldı (henüz sağlıklı sayılmaz; kapanırsa `on_exit`).
+    pub fn on_spawned(&mut self) {
+        self.start_failures = 0;
+    }
+
+    /// Kabuğun istemediği bir kapanma. `ran` süreç ne kadar çalıştı;
+    /// `detail` son hata satırı (boş olabilir).
+    pub fn on_exit(&mut self, ran: Duration, detail: &str) {
+        if ran >= STABLE_AFTER {
+            self.crashes = 0;
+        }
+        self.crashes = self.crashes.saturating_add(1);
+        if !detail.trim().is_empty() {
+            self.set_detail(detail);
+        }
+    }
+
+    /// Süreç `STABLE_AFTER` boyunca çalıştı ya da kullanıcı elle yeniden
+    /// başlattı: sayaçlar sıfırlanır.
+    pub fn reset(&mut self) {
+        self.start_failures = 0;
+        self.crashes = 0;
+        self.detail.clear();
+    }
+
+    /// Sınır aşıldıysa arayüzde gösterilecek sorun.
+    pub fn problem(&self) -> Option<Problem> {
+        if self.start_failures >= START_FAILURES_TO_REPORT {
+            return Some(Problem {
+                kind: "start_failed",
+                count: self.start_failures,
+                detail: self.detail.clone(),
+            });
+        }
+        if self.crashes >= CRASHES_TO_REPORT {
+            return Some(Problem {
+                kind: "crashing",
+                count: self.crashes,
+                detail: self.detail.clone(),
+            });
+        }
+        None
+    }
+
+    fn set_detail(&mut self, s: &str) {
+        self.detail = s.trim().chars().take(DETAIL_MAX).collect();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,5 +193,52 @@ mod tests {
         );
         assert!(!should_restart(Mode::Paused, 3, 3));
         assert!(!should_restart(Mode::ShuttingDown, 3, 3));
+    }
+
+    #[test]
+    fn start_failures_are_reported_after_three() {
+        let mut h = Health::default();
+        h.on_start_error("erişim engellendi");
+        h.on_start_error("erişim engellendi");
+        assert_eq!(h.problem(), None, "iki deneme henüz sorun sayılmaz");
+        h.on_start_error("  erişim engellendi (os error 5)  ");
+        let p = h.problem().expect("üç başarısız başlatma");
+        assert_eq!(p.kind, "start_failed");
+        assert_eq!(p.count, 3);
+        assert_eq!(p.detail, "erişim engellendi (os error 5)");
+        h.on_spawned();
+        assert_eq!(h.problem(), None);
+    }
+
+    #[test]
+    fn quick_crashes_are_reported_after_five() {
+        let mut h = Health::default();
+        for _ in 0..4 {
+            h.on_exit(Duration::from_secs(1), "ajan durumu yüklenemedi");
+        }
+        assert_eq!(h.problem(), None);
+        h.on_exit(Duration::from_secs(1), "");
+        let p = h.problem().expect("beş kısa kapanma");
+        assert_eq!(p.kind, "crashing");
+        assert_eq!(p.count, 5);
+        assert_eq!(p.detail, "ajan durumu yüklenemedi");
+        // Uzun çalışıp kapanan süreç sayacı baştan başlatır.
+        h.on_exit(STABLE_AFTER, "");
+        assert_eq!(h.problem(), None);
+        for _ in 0..5 {
+            h.on_exit(Duration::ZERO, "x");
+        }
+        assert!(h.problem().is_some());
+        h.reset();
+        assert_eq!(h.problem(), None);
+    }
+
+    #[test]
+    fn detail_is_clipped() {
+        let mut h = Health::default();
+        for _ in 0..START_FAILURES_TO_REPORT {
+            h.on_start_error(&"ş".repeat(400));
+        }
+        assert_eq!(h.problem().unwrap().detail.chars().count(), 300);
     }
 }

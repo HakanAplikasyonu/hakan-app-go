@@ -24,7 +24,7 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 use bridge::{Bridge, LineBuffer, RpcError};
-use supervisor::{Backoff, Mode};
+use supervisor::{Backoff, Health, Mode};
 
 /// Sidecar'ın ikili adı (`bundle.externalBin` ile aynı).
 const SIDECAR: &str = "hakan-sidecar";
@@ -135,6 +135,10 @@ struct SidecarState {
     mode: Mutex<Mode>,
     backoff: Mutex<Backoff>,
     started_at: Mutex<Instant>,
+    /// Üst üste başlatma hatası ve kısa ömürlü kapanma (denetim O1, O2).
+    health: Mutex<Health>,
+    /// Sidecar'ın son hata satırı (maskelenmiş); kapanınca sağlığa yazılır.
+    last_stderr: Mutex<String>,
 }
 
 impl Default for SidecarState {
@@ -147,6 +151,8 @@ impl Default for SidecarState {
             mode: Mutex::new(Mode::Running),
             backoff: Mutex::default(),
             started_at: Mutex::new(Instant::now()),
+            health: Mutex::default(),
+            last_stderr: Mutex::default(),
         }
     }
 }
@@ -179,6 +185,19 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     *state.child.lock().unwrap() = Some(child);
+    state.health.lock().unwrap().on_spawned();
+    *state.last_stderr.lock().unwrap() = String::new();
+    // Bir süre sorunsuz çalışan süreç sağlıklı sayılır; sorun uyarısı kalkar.
+    let stable_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(supervisor::STABLE_AFTER).await;
+        let state = stable_app.state::<SidecarState>();
+        let current = state.generation.load(Ordering::SeqCst) == generation;
+        if current && current_bridge(&state).is_ok() {
+            state.health.lock().unwrap().reset();
+            emit_health(&stable_app);
+        }
+    });
 
     let child_ref = state.child.clone();
     let bridge = Arc::new(Bridge::new(Box::new(move |line| {
@@ -216,7 +235,12 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                     }
                 }
                 CommandEvent::Stderr(chunk) => {
-                    log::info!("sidecar: {}", String::from_utf8_lossy(&chunk).trim_end());
+                    let text = String::from_utf8_lossy(&chunk);
+                    log::info!("sidecar: {}", text.trim_end());
+                    if let Some(line) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+                        let state = app.state::<SidecarState>();
+                        *state.last_stderr.lock().unwrap() = logmask::mask(line);
+                    }
                 }
                 CommandEvent::Error(e) => log::error!("sidecar: {e}"),
                 CommandEvent::Terminated(p) => {
@@ -224,6 +248,7 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                     bridge.on_exit();
                     tray::on_sidecar_exit(&app);
                     let _ = app.emit("sidecar://exit", p.code);
+                    note_exit(&app, generation);
                     schedule_restart(&app, generation);
                     break;
                 }
@@ -257,9 +282,38 @@ fn schedule_restart(app: &AppHandle, generation: u64) {
         }
         if let Err(e) = start_sidecar(&app) {
             log::error!("sidecar yeniden başlatılamadı: {e}");
+            note_start_error(&app, &e);
             schedule_restart(&app, state.generation.load(Ordering::SeqCst));
         }
     });
+}
+
+/// Kabuğun istemediği kapanmayı sağlık sayacına yazar (denetim O2).
+/// Duraklatma, çıkış ya da eski sürecin kapanması sayılmaz.
+fn note_exit(app: &AppHandle, generation: u64) {
+    let state = app.state::<SidecarState>();
+    let mode = *state.mode.lock().unwrap();
+    if !supervisor::should_restart(mode, generation, state.generation.load(Ordering::SeqCst)) {
+        return;
+    }
+    let ran = state.started_at.lock().unwrap().elapsed();
+    let detail = std::mem::take(&mut *state.last_stderr.lock().unwrap());
+    state.health.lock().unwrap().on_exit(ran, &detail);
+    emit_health(app);
+}
+
+/// Sidecar başlatılamadı (denetim O1): sayaca yazılır, yeniden denenir.
+fn note_start_error(app: &AppHandle, err: &str) {
+    let state = app.state::<SidecarState>();
+    state.health.lock().unwrap().on_start_error(err);
+    emit_health(app);
+}
+
+/// Sağlık sorununu (ya da sorun kalmadığını) ön yüze bildirir.
+fn emit_health(app: &AppHandle) {
+    let state = app.state::<SidecarState>();
+    let problem = state.health.lock().unwrap().problem();
+    let _ = app.emit("sidecar://health", problem);
 }
 
 /// Sidecar'ı durdurur ve yeniden başlatılmamasını sağlar.
@@ -284,6 +338,8 @@ fn set_paused(app: &AppHandle, paused: bool) -> Result<(), String> {
     let state = app.state::<SidecarState>();
     *state.mode.lock().unwrap() = Mode::Running;
     state.backoff.lock().unwrap().reset();
+    state.health.lock().unwrap().reset();
+    emit_health(app);
     let _ = app.emit("shell://paused", false);
     let res = start_sidecar(app);
     tray::on_paused(app, false);
@@ -550,6 +606,8 @@ async fn sidecar_call(
 struct SidecarStatus {
     alive: bool,
     ready: Option<Value>,
+    /// Üst üste başlatılamadı ya da art arda kapandı (denetim O1, O2).
+    problem: Option<supervisor::Problem>,
 }
 
 #[tauri::command]
@@ -557,6 +615,7 @@ fn sidecar_status(state: State<'_, SidecarState>) -> SidecarStatus {
     SidecarStatus {
         alive: current_bridge(&state).is_ok(),
         ready: state.ready.lock().unwrap().clone(),
+        problem: state.health.lock().unwrap().problem(),
     }
 }
 
@@ -808,6 +867,61 @@ async fn update_set_channel(app: AppHandle, channel: String) -> Result<updater::
     Ok(run_update_check(&app).await)
 }
 
+/// Gece kurulumunu (denetim O11) açar ya da kapatır ve kaydeder.
+#[tauri::command]
+fn update_set_night_install(app: AppHandle, enabled: bool) -> Result<updater::Status, String> {
+    if let Some(dir) = update_settings_dir(&app) {
+        if let Err(e) = updater::save_night_install(&dir, enabled) {
+            log::error!("gece kurulumu ayarı kaydedilemedi: {e}");
+            return Err("Ayar kaydedilemedi.".into());
+        }
+    }
+    Ok(set_update_status(&app, |s| s.night_install = enabled))
+}
+
+/// Gece kurulumu (denetim O11): tepside çalışan aktarıcı bilgisayar pencere
+/// açılmadan da güncellenir. Ayar açıksa, güncelleme hazırsa, yerel saat gece
+/// aralığındaysa ve yardımcı o an görev yürütmüyorsa kurulur.
+fn spawn_night_install_loop(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(updater::NIGHT_CHECK_INTERVAL).await;
+            let (enabled, state) = {
+                let st = app.state::<UpdaterState>();
+                let s = st.status.lock().unwrap();
+                (s.night_install, s.state)
+            };
+            if !updater::night_install_due(enabled, state, tray::local_hour()) {
+                continue;
+            }
+            if helper_busy(&app).await {
+                log::info!("gece kurulumu ertelendi: yardımcı görev yürütüyor");
+                continue;
+            }
+            log::info!("gece kurulumu başlıyor");
+            if let Err(e) = update_install(app.clone()).await {
+                log::warn!("gece kurulumu yapılamadı: {e}");
+            }
+        }
+    });
+}
+
+/// Luca ya da SGK yardımcısı şu an görev yürütüyor mu? Sidecar yanıt
+/// vermezse meşgul sayılır; kurulum sonraki denemeye kalır.
+async fn helper_busy(app: &AppHandle) -> bool {
+    let Ok(bridge) = current_bridge(&app.state::<SidecarState>()) else {
+        return true;
+    };
+    for method in ["helper.status", "helper.sgk_status"] {
+        let params = Value::Object(Default::default());
+        match bridge.call(method, params, CALL_TIMEOUT).await {
+            Ok(v) if !updater::task_running(&v) => {}
+            _ => return true,
+        }
+    }
+    false
+}
+
 /// Güncellemeyi indirir (ilerleme `updater://progress`), kurar ve uygulamayı
 /// yeniden başlatır. Güncelleme yoksa hiçbir şey yapmaz.
 #[tauri::command]
@@ -983,7 +1097,12 @@ pub fn run() {
             if let Err(d) = &cfg {
                 log::info!("güncelleyici kapalı: {d:?}");
             }
-            let status = updater::Status::initial(version, channel, &cfg);
+            let mut status = updater::Status::initial(version, channel, &cfg);
+            status.night_install = app
+                .path()
+                .app_config_dir()
+                .map(|d| updater::load_night_install(&d))
+                .unwrap_or(false);
             let enabled = cfg.is_ok();
             if let Ok(c) = &cfg {
                 app.handle().plugin(
@@ -999,7 +1118,13 @@ pub fn run() {
             });
             office::init(app.handle());
             if let Err(e) = start_sidecar(app.handle()) {
+                // Denetim O1: ilk başlatma da geri çekilmeli olarak yeniden
+                // denenir; üst üste başarısızlıkta arayüz nedeni gösterir.
                 log::error!("sidecar başlatılamadı: {e}");
+                note_start_error(app.handle(), &e);
+                let state = app.state::<SidecarState>();
+                let generation = state.generation.load(Ordering::SeqCst);
+                schedule_restart(app.handle(), generation);
             }
             if self_test_mode {
                 self_test(app.handle().clone());
@@ -1007,6 +1132,7 @@ pub fn run() {
             }
             if enabled {
                 spawn_update_loop(app.handle().clone());
+                spawn_night_install_loop(app.handle().clone());
             }
             // Tepsi yoksa (ör. masaüstü ortamı desteklemiyor) pencere kapanınca
             // uygulama görünmez kalmasın diye gizleme yerine çıkış yapılır.
@@ -1057,6 +1183,7 @@ pub fn run() {
             update_status,
             update_check,
             update_set_channel,
+            update_set_night_install,
             update_install,
             secrets::secret_set,
             secrets::secret_get,

@@ -773,6 +773,10 @@ type Querier interface {
 	// Mükellef yüklemesinin tekrarı (#199): aynı Idempotency-Key ilk kaydı döner.
 	GetReceiptCaptureByClientKey(ctx context.Context, arg GetReceiptCaptureByClientKeyParams) (ReceiptCapture, error)
 	GetReceiptPosting(ctx context.Context, arg GetReceiptPostingParams) (ReceiptPosting, error)
+	// Rotation whose answer was lost on the network (desktop audit O3): the client
+	// sends the same token again. It is accepted only shortly after its rotation
+	// and only while the session goes on (not signed out, not revoked).
+	GetRecentlyRotatedRefreshTokenByHash(ctx context.Context, arg GetRecentlyRotatedRefreshTokenByHashParams) (RefreshToken, error)
 	GetReconciliationItem(ctx context.Context, arg GetReconciliationItemParams) (GetReconciliationItemRow, error)
 	GetReconciliationItemByID(ctx context.Context, arg GetReconciliationItemByIDParams) (ReconciliationItem, error)
 	GetReconciliationLetter(ctx context.Context, arg GetReconciliationLetterParams) (ReconciliationLetter, error)
