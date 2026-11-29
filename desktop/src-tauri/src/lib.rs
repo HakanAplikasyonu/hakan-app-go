@@ -336,6 +336,12 @@ fn handle_private_event(ev: &bridge::Event) -> bool {
             sgk::on_rejected(&ev.data);
             false
         }
+        // Luca kayıtlı bilgiyi reddetti (denetim O7): işaret şifre kasasında
+        // saklanır, uygulama yeniden açılınca da giriş denenmez.
+        "helper.luca_rejected" => {
+            mark_luca_rejected();
+            false
+        }
         "auth.signed_out" => {
             let _ = secrets::remove(REFRESH_KEY);
             false
@@ -366,6 +372,34 @@ struct LucaLogin {
     customer: String,
     user: String,
     password: String,
+    /// Luca bu bilgiyi reddetti (denetim O7): yeniden kaydedilene kadar
+    /// yardımcı otomatik giriş denemez (hesap kilitlenmesin).
+    #[serde(default)]
+    rejected: bool,
+}
+
+/// Saklanan girişe ret işareti koyar; işaret zaten varsa ya da kayıt
+/// okunamıyorsa `None` (yazılacak bir şey yok).
+fn with_rejected(raw: &str) -> Option<String> {
+    let mut login: LucaLogin = serde_json::from_str(raw).ok()?;
+    if login.rejected {
+        return None;
+    }
+    login.rejected = true;
+    serde_json::to_string(&login).ok()
+}
+
+/// Luca'nın reddini şifre kasasındaki kayda yazar.
+fn mark_luca_rejected() {
+    let Ok(Some(raw)) = secrets::load(LUCA_LOGIN_KEY) else {
+        return;
+    };
+    let Some(updated) = with_rejected(&raw) else {
+        return;
+    };
+    if let Err(e) = secrets::store(LUCA_LOGIN_KEY, &updated) {
+        log::error!("Luca ret işareti şifre kasasına yazılamadı: {e}");
+    }
 }
 
 /// Ön yüze dönen kayıtlı giriş durumu: şifre yok.
@@ -446,6 +480,7 @@ async fn luca_login_save(
         customer: customer.trim().to_string(),
         user: user.trim().to_string(),
         password,
+        rejected: false,
     };
     if login.user.is_empty() || login.password.is_empty() {
         return Err("Kullanıcı adı ve şifre gerekli.".into());
@@ -1059,7 +1094,18 @@ struct TrayReady(bool);
 
 #[cfg(test)]
 mod tests {
-    use super::clip_text;
+    use super::{clip_text, with_rejected};
+
+    #[test]
+    fn luca_rejection_is_stored_once() {
+        let old = r#"{"customer":"1","user":"ali","password":"x"}"#;
+        let marked = with_rejected(old).expect("eski kayıt işaretlenir");
+        let v: serde_json::Value = serde_json::from_str(&marked).unwrap();
+        assert_eq!(v["rejected"], true);
+        assert_eq!(v["password"], "x");
+        assert_eq!(with_rejected(&marked), None, "işaret zaten var");
+        assert_eq!(with_rejected("bozuk"), None);
+    }
 
     #[test]
     fn clip_text_flattens_and_clips() {

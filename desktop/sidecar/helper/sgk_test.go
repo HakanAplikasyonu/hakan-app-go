@@ -190,6 +190,10 @@ type fakeSGKAPI struct {
 	results  []TaskResult
 	docs     []string
 	takes    int
+	// offline sonuç ve belge gönderimi ağ hatası verir (denetim O6);
+	// claims üstlenme sayısı.
+	offline bool
+	claims  int
 }
 
 func (f *fakeSGKAPI) DoJSON(_ context.Context, method, path string, in, out any) error {
@@ -201,6 +205,7 @@ func (f *fakeSGKAPI) DoJSON(_ context.Context, method, path string, in, out any)
 	case strings.HasSuffix(path, "/claim"):
 		var body map[string]string
 		_ = roundTrip(in, &body)
+		f.claims++
 		for i := range f.tasks {
 			if strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/claim") {
 				f.tasks[i].Status = StatusClaimed
@@ -229,6 +234,8 @@ func (f *fakeSGKAPI) DoJSON(_ context.Context, method, path string, in, out any)
 			return roundTrip(map[string]string{"status": "waiting"}, out)
 		}
 		return roundTrip(map[string]string{"status": "answered", "code": f.code}, out)
+	case f.offline && (strings.HasSuffix(path, "/sgk-document") || strings.HasSuffix(path, "/result")):
+		return errors.New("ağ yok")
 	case strings.HasSuffix(path, "/sgk-document"):
 		var body map[string]string
 		_ = roundTrip(in, &body)
@@ -445,6 +452,34 @@ func TestSGKPlaceholderTakesNothing(t *testing.T) {
 	r.RunOnce(context.Background())
 	if api.tasks[0].Status != StatusQueued || !strings.Contains(r.Status().Note, "haritası") {
 		t.Fatalf("task %s note %q", api.tasks[0].Status, r.Status().Note)
+	}
+}
+
+// Denetim O6: SGK sonucu ağ hatasında kaybolmaz; yerel kuyruktan
+// gönderilir, görev (SGK girişi ve telefona kod bildirimi) yeniden
+// çalışmaz.
+func TestSGKResultQueuedWhenOffline(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeSGK(t)
+	api := &fakeSGKAPI{offline: true, tasks: []sgkTask{sgkTestTask("11111111-0000-4000-8000-000000000009", "4821", 1)}}
+	m := fakeSGKMap(t, f.srv.URL)
+	r := NewSGKRunner(New(m.BrowserMap(), Options{}, nil), m, TaskClient{T: api}, func() string { return sgkTestAgent }, nil, nil)
+	st, _ := LoadLocalState(t.TempDir())
+	r.State = st
+	// Bu bilgisayarda giriş kayıtlı değil: tarayıcı açılmadan sonuç
+	// gönderilir; ağ yok, sonuç kuyruğa yazılır.
+	r.RunOnce(ctx)
+	if len(st.Outbox()) != 1 || len(api.results) != 0 || api.claims != 1 {
+		t.Fatalf("outbox=%d results=%d claims=%d", len(st.Outbox()), len(api.results), api.claims)
+	}
+	r.RunOnce(ctx)
+	if api.claims != 1 || !strings.Contains(r.Status().LastError, "gönderilemedi") {
+		t.Fatalf("kuyruk boşalmadan görev yeniden alınmamalı: claims=%d %q", api.claims, r.Status().LastError)
+	}
+	api.offline = false
+	r.RunOnce(ctx)
+	if len(st.Outbox()) != 0 || len(api.results) != 1 || api.results[0].ErrorCode != CodeSGKNoLogin || api.claims != 1 {
+		t.Fatalf("outbox=%d results=%+v claims=%d", len(st.Outbox()), api.results, api.claims)
 	}
 }
 

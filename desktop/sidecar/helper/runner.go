@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,6 +42,11 @@ const (
 	msgAgentUnknown   = "Bu bilgisayar ofisten çıkarılmış; yardımcı görev alamıyor. HAKAN'dan çıkış yapıp yeniden oturum açın."
 	// OutcomeCancelled arayüz geçmişinde "Vazgeçildi" (sunucuya gönderilmez).
 	OutcomeCancelled = "cancelled"
+	// OutcomeNothing arayüz geçmişinde "Aktarılacak belge yoktu" (denetim O9;
+	// sunucu görevi NOTHING_TO_EXPORT ile bitirdi, yeşil "Aktarıldı" değil).
+	OutcomeNothing = "nothing"
+	// msgPlaceholderMap ekran haritası yer tutucu (denetim O10).
+	msgPlaceholderMap = "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın."
 )
 
 // findBrowser tarayıcı arama (testte değiştirilir).
@@ -61,12 +67,15 @@ type CurrentTask struct {
 
 // TaskEvent biten bir görev (arayüz geçmişi).
 type TaskEvent struct {
-	TaskUUID string    `json:"task_uuid"`
-	Kind     string    `json:"kind"`
-	Taxpayer string    `json:"taxpayer"`
-	Outcome  string    `json:"outcome"`
-	Reason   string    `json:"reason,omitempty"`
-	At       time.Time `json:"at"`
+	TaskUUID string `json:"task_uuid"`
+	Kind     string `json:"kind"`
+	Taxpayer string `json:"taxpayer"`
+	Outcome  string `json:"outcome"`
+	// Reason kullanıcıya gösterilen Türkçe neden; Code teknik kod (yalnızca
+	// destek için, denetim O9).
+	Reason string    `json:"reason,omitempty"`
+	Code   string    `json:"code,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 // MapInfo ekran haritasının sürümü ve kaynağı (mapupdate.go).
@@ -279,18 +288,26 @@ func (r *Runner) Enable() error {
 			return err
 		}
 	}
+	// Ekran haritası yer tutucuyken Luca penceresi boşuna açılmaz; görev
+	// de alınmaz (denetim O10). "Luca ekranlarını tanıt" kendi penceresini
+	// açar.
+	open := !r.Helper.Map.Placeholder
 	r.mu.Lock()
 	r.browserClosed = false
 	if r.enabled {
 		r.mu.Unlock()
 		r.Kick()
-		go r.openBrowser()
+		if open {
+			go r.openBrowser()
+		}
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.enabled, r.cancel = true, cancel
 	r.mu.Unlock()
-	go r.openBrowser()
+	if open {
+		go r.openBrowser()
+	}
 	go r.loop(ctx)
 	r.emit()
 	return nil
@@ -370,7 +387,7 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		return
 	}
 	if r.Helper.Map.Placeholder {
-		r.setNote("Luca ekran haritası henüz keşifle doldurulmadı; yardımcı Luca görevi almıyor.", "")
+		r.setNote(msgPlaceholderMap, "")
 		return
 	}
 	if err := r.flush(ctx); err != nil {
@@ -639,13 +656,71 @@ func claimProblem(status int, code string) (note, lastErr string, ok bool) {
 }
 
 func (r *Runner) record(t Task, outcome, reason string) {
-	ev := TaskEvent{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Outcome: outcome, Reason: reason, At: time.Now().UTC()}
+	ev := taskEvent(t, outcome, reason)
 	r.mu.Lock()
 	r.recent = append([]TaskEvent{ev}, r.recent...)
 	if len(r.recent) > maxRecentTasks {
 		r.recent = r.recent[:maxRecentTasks]
 	}
 	r.mu.Unlock()
+}
+
+// codeLike teknik hata kodu (ör. IMPORT_FAILED); arayüzde gösterilmez.
+var codeLike = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+
+// codeReasons hata kodlarının kullanıcıya gösterilen karşılığı (denetim O9).
+var codeReasons = map[string]string{
+	"NOTHING_TO_EXPORT":     "Aktarılacak belge yoktu.",
+	"IMPORT_FAILED":         "HAKAN Luca'dan gelen dosyayı içe aktaramadı.",
+	"TASK_STATE":            "Görev bu arada ofis panelinden kapatıldı.",
+	"TASK_CANCELLED":        "Görev ofis panelinden iptal edildi.",
+	"TASK_FAILED":           "Görev tamamlanamadı.",
+	"AGENT_TIMEOUT":         "Masaüstü uygulaması uzun süre haber vermediği için görev kapatıldı.",
+	"REPORT_REJECTED":       "HAKAN Luca raporunu kabul etmedi.",
+	"REPORT_SEND_FAILED":    "Luca raporu HAKAN'a gönderilemedi.",
+	"DOWNLOAD_FAILED":       "Görev dosyası sunucudan indirilemedi.",
+	CodeLoginTimeout:        "Luca'ya süre içinde giriş yapılmadı.",
+	CodeFirmMismatch:        "Luca'da seçili firma mükellefle tutmuyor; hiçbir şey yüklenmedi.",
+	CodeFirmNotFound:        "Luca firma listesinde mükellef bulunamadı.",
+	CodeScreen:              "Ekran değişmiş olabilir; yardımcı tahmin etmeden durdu.",
+	CodeDomain:              "Tarayıcı izinli site dışına gitti; yardımcı durdu.",
+	CodeRate:                "Siteyi yormamak için durduruldu; biraz sonra yeniden denenecek.",
+	CodeBrowser:             "Yardımcı tarayıcı kapandı.",
+	CodeUnread:              "Yükle'ye basıldı ama sonuç okunamadı; Luca'ya bakın.",
+	CodeCancelled:           "Yükle'ye basılmadı; dosya yüklenmedi.",
+	CodeDownload:            "Dosya süre içinde inmedi.",
+	CodeSGKWrongPassword:    "SGK şifreyi kabul etmedi; Ayarlar'dan yeniden kaydedin.",
+	CodeSGKNotActivated:     "SGK İşveren Sistemi bu işyeri için açılmamış.",
+	CodeSGKDebtFound:        "SGK'da borç görünüyor; belge alınamadı.",
+	CodeSGKRefused:          "SGK belgeyi vermedi.",
+	CodeSGKNoLogin:          "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil.",
+	CodeSGKCaptchaExpired:   "SGK güvenlik kodu 5 dakika içinde yazılmadı.",
+	CodeSGKCaptchaFailed:    "SGK güvenlik kodu kabul edilmedi.",
+	"CONSENT_REQUIRED":      "Ofis izni geri alınmış.",
+	"SGK_LOGIN_REMOVED":     "SGK girişi ofis panelinden kaldırılmış.",
+	"HELPER_DISABLED":       "Ofis ayarlarında yardımcı kapalı.",
+	"AGENT_UNKNOWN":         "Bu bilgisayar ofisten çıkarılmış.",
+	"TASK_NOT_READY":        "Görevin sırası henüz gelmedi.",
+	"TASK_NOT_APPROVED":     "Görev henüz onaylanmadı.",
+	"SGK_DOCUMENT_REJECTED": "HAKAN SGK belgesini kabul etmedi.",
+}
+
+// taskEvent geçmiş satırı: teknik kod Türkçe nedene çevrilir, kod ayrıca
+// saklanır (denetim O9). Sunucu "aktarılacak belge yok" diye bitirdiyse
+// satır "Aktarıldı" görünmez.
+func taskEvent(t Task, outcome, reason string) TaskEvent {
+	ev := TaskEvent{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Outcome: outcome, Reason: reason, At: time.Now().UTC()}
+	if codeLike.MatchString(reason) {
+		ev.Code = reason
+		ev.Reason = codeReasons[reason]
+		if ev.Reason == "" {
+			ev.Reason = "Görev tamamlanamadı."
+		}
+	}
+	if ev.Code == "NOTHING_TO_EXPORT" {
+		ev.Outcome = OutcomeNothing
+	}
+	return ev
 }
 
 // process bir görevi çalıştırır. stop=true ise bu turda başka görev
@@ -836,25 +911,31 @@ func (r *Runner) send(ctx context.Context, taskUUID, path string, body any) {
 }
 
 // isFinal sunucu isteği kesin olarak reddetti (yeniden gönderilmez).
+// 403 (yetki yok) ve 413 (gövde çok büyük) de kesindir (denetim O8).
 func isFinal(err error) bool {
 	status, _ := apiStatus(err)
-	return status == 404 || status == 409 || status == 400 || status == 422
+	switch status {
+	case 400, 403, 404, 409, 413, 422:
+		return true
+	}
+	return false
 }
 
 // flush kuyruktaki sonuçları sırayla gönderir.
 func (r *Runner) flush(ctx context.Context) error {
-	for _, c := range r.State.Outbox() {
-		sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err := r.API.Post(sctx, c.Path, c.Body)
-		cancel()
-		if err != nil && !isFinal(err) {
-			return err
-		}
-		if err := r.State.DropFirst(1); err != nil {
-			return err
-		}
+	return flushOutbox(ctx, r.State, r.API)
+}
+
+// flushOutbox yerel kuyruğu gönderir (Luca ve SGK çalıştırıcıları).
+func flushOutbox(ctx context.Context, st *LocalState, api TaskClient) error {
+	if st == nil {
+		return nil
 	}
-	return nil
+	return st.Flush(ctx, func(ctx context.Context, c OutboxCall) error {
+		sctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+		return api.Post(sctx, c.Path, c.Body)
+	})
 }
 
 // tempFile yükleme için geçici dosya (0600); Luca'da görünen ad korunur.

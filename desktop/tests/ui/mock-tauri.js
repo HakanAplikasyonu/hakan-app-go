@@ -26,7 +26,7 @@
     helper: {
       enabled: false,
       browser: { open: false },
-      map: { version: "placeholder-1", verified: false, placeholder: true },
+      map: { version: "1", verified: true, placeholder: false },
       recent: [],
       always_on: false,
       login: { saved: false, rejected: false, supported: false },

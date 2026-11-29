@@ -15,6 +15,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
@@ -120,6 +121,61 @@ func pickWorkPage(pages []pageCandidate, hosts []string) target.ID {
 		}
 	}
 	return best.id
+}
+
+// otherWorkPage ilk sekme dışında izinli alan adında açık bir sayfa var mı
+// (denetim O4: SSO portalı kapansa da Luca paketinin penceresi açık).
+func otherWorkPage(pages []pageCandidate, hosts []string, mainID target.ID) bool {
+	others := make([]pageCandidate, 0, len(pages))
+	for _, p := range pages {
+		if p.id != mainID {
+			others = append(others, p)
+		}
+	}
+	return pickWorkPage(others, hosts) != ""
+}
+
+// mainClosedKeepOthers ilk sekme kapandı: başka izinli sayfa açıksa
+// tarayıcı açık kalır ve görevler o sayfaya geçer (true).
+func (h *Helper) mainClosedKeepOthers(tab context.Context) bool {
+	h.mu.Lock()
+	mainID, same := h.mainID, h.tab == tab
+	h.mu.Unlock()
+	if !same || !otherWorkPage(h.pageList(), h.Map.AllowedHosts, mainID) {
+		return false
+	}
+	h.pmu.Lock()
+	delete(h.pages, mainID)
+	h.pmu.Unlock()
+	h.mu.Lock()
+	if h.tab == tab {
+		h.mainID = ""
+	}
+	h.mu.Unlock()
+	return true
+}
+
+// pageWatchEvery ilk sekme kapandıktan sonra açık sayfaların denetim aralığı.
+var pageWatchEvery = time.Second
+
+// waitWorkPagesGone izinli sayfa kalmayana, tarayıcı kapanana ya da
+// yardımcı tarayıcıyı başka yoldan kapatana kadar bekler.
+func (h *Helper) waitWorkPagesGone(tab context.Context) {
+	tick := time.NewTicker(pageWatchEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tab.Done():
+			return
+		case <-tick.C:
+		}
+		h.mu.Lock()
+		same := h.tab == tab
+		h.mu.Unlock()
+		if !same || pickWorkPage(h.pageList(), h.Map.AllowedHosts) == "" {
+			return
+		}
+	}
 }
 
 // pickCapturePage "Bu ekranı kaydet"in okuyacağı sayfa: en son açılan ya da

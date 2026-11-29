@@ -73,7 +73,7 @@ func (h *Helper) SetCredentials(c Credentials) error {
 	}
 	h.mu.Lock()
 	h.creds = &c
-	h.credsRejected = false
+	h.credsRejected, h.credsHold = false, false
 	h.mu.Unlock()
 	return nil
 }
@@ -83,7 +83,7 @@ func (h *Helper) SetCredentials(c Credentials) error {
 func (h *Helper) ClearCredentials() {
 	h.mu.Lock()
 	h.creds = nil
-	h.credsRejected = false
+	h.credsRejected, h.credsHold = false, false
 	h.mu.Unlock()
 }
 
@@ -97,15 +97,48 @@ func (h *Helper) LoginInfo() LoginInfo {
 func (h *Helper) credentials() (Credentials, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.creds == nil || h.credsRejected {
+	if h.creds == nil || h.credsRejected || h.credsHold {
 		return Credentials{}, false
 	}
 	return *h.creds, true
 }
 
+// rejectCredentials Luca kayıtlı bilgiyi reddetti: yeniden kaydedilene kadar
+// denenmez; kabuk işareti saklar (uygulama yeniden açılınca da geçerli).
 func (h *Helper) rejectCredentials() {
 	h.mu.Lock()
+	first := h.creds != nil && !h.credsRejected
 	h.credsRejected = true
+	cb := h.OnCredsRejected
+	h.mu.Unlock()
+	if first && cb != nil {
+		cb()
+	}
+}
+
+// MarkCredentialsRejected kabukta saklanan ret işaretini geri yükler
+// (uygulama açılışı): kayıtlı bilgi yeniden kaydedilene kadar denenmez.
+func (h *Helper) MarkCredentialsRejected() {
+	h.mu.Lock()
+	if h.creds != nil {
+		h.credsRejected = true
+	}
+	h.mu.Unlock()
+}
+
+// holdCredentials kayıtlı bilgiyle girişin sonucu okunamadı: Luca oturumu
+// açık görülene kadar otomatik giriş yeniden denenmez.
+func (h *Helper) holdCredentials() {
+	h.mu.Lock()
+	h.credsHold = true
+	h.mu.Unlock()
+}
+
+// releaseCredentials Luca oturumu açık: tutulan kayıtlı giriş yeniden
+// kullanılabilir.
+func (h *Helper) releaseCredentials() {
+	h.mu.Lock()
+	h.credsHold = false
 	h.mu.Unlock()
 }
 
@@ -115,6 +148,8 @@ const (
 	msgLoginCaptcha  = "Luca giriş ekranında güvenlik kodu çıktı. Yardımcı pencerede kodu yazıp Giriş'e basın; HAKAN kodu çözmez."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
 	msgLoginOTP      = "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz."
+	// msgLoginUnconfirmed Luca girişe süre içinde yanıt vermedi (denetim O7).
+	msgLoginUnconfirmed = "Luca girişe zamanında yanıt vermedi. Hesap kilitlenmesin diye kayıtlı bilgilerle yeniden denenmedi; yardımcı pencerede kendiniz giriş yapın."
 )
 
 type loginOutcome int
@@ -125,6 +160,9 @@ const (
 	loginCaptcha
 	loginRejected
 	loginOTP
+	// loginUnconfirmed girişe basıldı ama süre içinde ne oturum ne hata
+	// görüldü (Luca yavaş): ret sayılmaz, yeniden de denenmez.
+	loginUnconfirmed
 )
 
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
@@ -176,12 +214,10 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 			return loginCaptcha
 		}
 		if time.Now().After(deadline) {
-			// Süre doldu ve giriş formu hâlâ orada: bilgi kabul edilmemiş
-			// sayılır, hesap kilitlenmesin diye yeniden denenmez.
-			if h.loginFormReady(ctx) {
-				return loginRejected
-			}
-			return loginNoForm
+			// Süre doldu, Luca ne oturum ne hata gösterdi (yavaş ya da
+			// yanıtsız): bilgi reddedilmiş sayılmaz ama hesap kilitlenmesin
+			// diye oturum açık görülene kadar yeniden denenmez (denetim O7).
+			return loginUnconfirmed
 		}
 		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
 			return loginNoForm

@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -22,6 +23,10 @@ type LocalState struct {
 	path string
 	mu   sync.Mutex
 	data localData
+	// flushMu kuyruğu tek gönderici boşaltır (Luca ve SGK çalıştırıcıları
+	// aynı kuyruğu kullanır; aynı kayıt iki kez gönderilip başka kayıt
+	// düşürülmesin).
+	flushMu sync.Mutex
 }
 
 // ArmedFile "Yükle"ye basılmış olabilecek dosya.
@@ -46,7 +51,15 @@ type OutboxCall struct {
 	TaskUUID string          `json:"task_uuid"`
 	Path     string          `json:"path"`
 	Body     json.RawMessage `json:"body"`
+	// Attempts sunucunun yanıt verip kabul etmediği gönderim sayısı
+	// (denetim O8); ağ kesintisi sayılmaz.
+	Attempts int `json:"attempts,omitempty"`
 }
+
+// maxOutboxAttempts bir kaydın en çok gönderim denemesi (sunucu yanıt
+// verip kabul etmedi). Aşılınca kayıt düşer; tek kayıt bütün görev alımını
+// durdurmaz (denetim O8). Görev sunucuda süre aşımıyla kapanır.
+const maxOutboxAttempts = 10
 
 // maxLocalUploaded kayıt sınırı; dolunca en eskiler düşer.
 const maxLocalUploaded = 20000
@@ -172,6 +185,51 @@ func (s *LocalState) DropFirst(n int) error {
 	}
 	s.data.Outbox = append([]OutboxCall{}, s.data.Outbox[n:]...)
 	return s.saveLocked()
+}
+
+// noteAttempt kuyruğun başındaki kaydın deneme sayısını artırır.
+func (s *LocalState) noteAttempt() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.data.Outbox) == 0 {
+		return 0, nil
+	}
+	s.data.Outbox[0].Attempts++
+	return s.data.Outbox[0].Attempts, s.saveLocked()
+}
+
+// Flush kuyruktaki sonuçları sırayla gönderir. Sunucunun kesin reddi
+// (isFinal) ya da deneme sınırı aşılan kayıt düşer; ağ hatası ya da geçici
+// sunucu hatasında durur (sonraki turda sürer).
+func (s *LocalState) Flush(ctx context.Context, post func(context.Context, OutboxCall) error) error {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+	for _, c := range s.Outbox() {
+		if err := post(ctx, c); err != nil && !isFinal(err) {
+			if !countsAttempt(err) {
+				return err
+			}
+			n, serr := s.noteAttempt()
+			if serr != nil {
+				return serr
+			}
+			if n < maxOutboxAttempts {
+				return err
+			}
+		}
+		if err := s.DropFirst(1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// countsAttempt sunucu yanıt verdi ama kabul etmedi (5xx ya da beklenmeyen
+// 4xx). Ağ hatası, oturum (401) ve hız sınırı (429) sayılmaz: bunlar
+// kaydın değil bağlantının sorunu.
+func countsAttempt(err error) bool {
+	status, _ := apiStatus(err)
+	return status >= 400 && status != 401 && status != 429
 }
 
 // HasOutbox görevin gönderilmemiş sonucu var mı.

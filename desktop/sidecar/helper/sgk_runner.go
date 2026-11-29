@@ -8,6 +8,7 @@ package helper
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -72,6 +73,10 @@ type SGKRunner struct {
 	// OnReject SGK şifreyi reddetti: kabuk işareti saklar (tek deneme kuralı
 	// uygulama yeniden açılınca da geçerli).
 	OnReject func(engagementUUID, suffix string)
+	// State yerel kuyruk (Luca ile aynı, denetim O6): sunucuya
+	// gönderilemeyen sonuç ve belge kaybolmaz, SGK akışı (telefona güvenlik
+	// kodu bildirimi dahil) baştan çalışmaz. nil ise kuyruk yok.
+	State *LocalState
 
 	mu        sync.Mutex
 	current   *CurrentTask
@@ -185,6 +190,10 @@ func (r *SGKRunner) RunOnce(ctx context.Context) {
 		r.setNote("SGK ekran haritası henüz doldurulmadı; yardımcı SGK görevi almıyor.", "")
 		return
 	}
+	if err := flushOutbox(ctx, r.State, r.API); err != nil {
+		r.setNote("", "SGK sonuçları sunucuya gönderilemedi; yeniden denenecek.")
+		return
+	}
 	var page struct {
 		Items []sgkTask `json:"items"`
 	}
@@ -243,6 +252,9 @@ func sgkEligible(tasks []sgkTask, agent string) []sgkTask {
 // process bir SGK görevini yapar. stop=true ise bu turda başka görev
 // denenmez (tarayıcı açılamadı, sunucuya ulaşılamadı).
 func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, total int) (stop bool) {
+	if r.State != nil && r.State.HasOutbox(t.UUID) {
+		return false // sonucu kuyrukta: görev yeniden çalıştırılmaz
+	}
 	login, ok, rejected := r.Logins.Get(t.EngagementUUID, t.SGK.SicilSuffix)
 	if ok && !rejected {
 		if err := r.Helper.Open(); err != nil {
@@ -313,24 +325,55 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	}
 	r.progress(ctx, agent, "Belge alındı; arşive gönderiliyor")
 	body := map[string]string{"agent_uuid": agent, "content_base64": base64.StdEncoding.EncodeToString(pdf)}
-	var lastErr error
-	for i := 0; i < 3; i++ {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
-		lastErr = r.API.Post(sctx, taskPath(t.UUID)+"/sgk-document", body)
-		cancel()
-		if lastErr == nil || isFinal(lastErr) {
-			break
-		}
-		if sleep(ctx, 5*time.Second) != nil {
-			break
-		}
-	}
-	if lastErr != nil {
+	switch err := r.send(ctx, t.UUID, taskPath(t.UUID)+"/sgk-document", body); {
+	case err == nil:
+		r.record(t.Task, OutcomeDone, "")
+	case errors.Is(err, errQueued):
+		// Belge alındı; bağlantı gelince gönderilir, SGK'ya yeniden girilmez.
+		r.record(t.Task, OutcomeDone, "Belge alındı; sunucuya bağlantı gelince gönderilecek.")
+		return true
+	default:
 		r.record(t.Task, OutcomeFailed, "Belge sunucuya gönderilemedi.")
-		return !isFinal(lastErr)
 	}
-	r.record(t.Task, OutcomeDone, "")
 	return false
+}
+
+// errQueued sonuç gönderilemedi, yerel kuyruğa yazıldı.
+var errQueued = errors.New("sonuç kuyrukta")
+
+// send sonucu gönderir; ağ ya da geçici sunucu hatasında kuyruğa yazar
+// (errQueued). Kuyruk yoksa üç kez dener. Kesin ret hatası döner.
+func (r *SGKRunner) send(ctx context.Context, taskUUID, path string, body any) error {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	tries := 1
+	switch {
+	case r.State == nil:
+		tries = 3
+	case r.State.HasOutbox(taskUUID):
+		tries = 0 // önceki sonucu kuyrukta: sıra bozulmasın
+	}
+	err = errQueued
+	for i := 0; i < tries; i++ {
+		if i > 0 && sleep(ctx, 5*time.Second) != nil {
+			break
+		}
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+		err = r.API.Post(sctx, path, json.RawMessage(raw))
+		cancel()
+		if err == nil || isFinal(err) {
+			return err
+		}
+	}
+	if r.State == nil {
+		return err
+	}
+	if qerr := r.State.Enqueue(OutboxCall{TaskUUID: taskUUID, Path: path, Body: raw}); qerr != nil {
+		return err
+	}
+	return errQueued
 }
 
 func (r *SGKRunner) failure(err error) TaskResult {
@@ -362,9 +405,7 @@ func (r *SGKRunner) progress(ctx context.Context, agent, msg string) {
 func (r *SGKRunner) finish(ctx context.Context, agent string, t Task, res TaskResult) {
 	res.AgentUUID = agent
 	res.ErrorMessage = clip(res.ErrorMessage, 500)
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-	_ = r.API.Post(sctx, ResultPath(t.UUID), res)
-	cancel()
+	_ = r.send(ctx, t.UUID, ResultPath(t.UUID), res)
 	r.record(t, res.Outcome, res.ErrorCode)
 }
 
