@@ -19359,7 +19359,7 @@ export interface components {
             document_no: string;
             /** Format: date */
             date?: string;
-            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT. Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
+            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan or is a group account; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
             reason: string;
             /** @description The account written (check rows) */
             account?: string;
@@ -39059,6 +39059,10 @@ export interface operations {
                     "X-Expenses-Skipped"?: number;
                     /** @description Left out: already exported to Luca and not re-included */
                     "X-Expenses-Already-Exported"?: number;
+                    /** @description Left out: an account is not in the active plan or is a group account (same rule as the journal export) */
+                    "X-Expenses-Not-In-Plan"?: number;
+                    /** @description The refused accounts, comma separated */
+                    "X-Expenses-Plan-Accounts"?: string;
                     [name: string]: unknown;
                 };
                 content: {

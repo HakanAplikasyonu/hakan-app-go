@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/cache"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/config"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
@@ -48,6 +49,7 @@ import (
 	automationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
 	bankingmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	bankcoverage "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/coverage"
+	bankfollowup "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/followup"
 	bankmatching "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/matching"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	bankstatement "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
@@ -482,10 +484,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	if deps.Storage != nil {
 		// #319: the gate normalizes codes, rejects group accounts and records
 		// the result as a warning.
-		planCfg := warningsrepository.NewConfig(deps.Queries)
-		planGate := accountplanusecase.NewGate(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)),
-			warningsengine.New(warningsrepository.NewWarnings(deps.Queries), planCfg), planCfg)
-		journalSvc := journalsmodule.New(deps.DB, deps.Storage).WithPlanGate(planGate.ExportGate())
+		journalSvc := journalsmodule.New(deps.DB, deps.Storage).WithPlanGate(exportPlanGate(deps))
 		journalsmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, journalsmodule.NewHandler(journalSvc, deps.Storage), rlsScope)
 		// Faturadan muhasebe fişi (#669): alış / satış faturası taslak fişe.
 		invoiceposting.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
@@ -564,6 +563,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// Kimlik bilgileri sır kasasında (purpose bank_connection). Banka
 	// çağrıları egress vekilinden (EGRESS_PROXY_URL, EGRESS_PROXY_HOSTS)
 	// sabit IP ile çıkar (issue #256); diğer hostlar doğrudan.
+	// WhatsApp ve banka web servisinden gelen hareketler (#780): panel
+	// yüklemesindeki gibi eşleştirilir ve hesap kodu önerilir. Adımlar
+	// aşağıda, eşleştirme ve öneri servisleri kurulunca bağlanır.
+	bankFollowUp := &bankfollowup.Runner{}
 	bankws.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
 		bankws.NewHandler(bankws.NewService(deps.DB, sourceVault, bankSvc, bankws.Registry{
 			"vakifbank": func(env string) bankws.Adapter {
@@ -596,7 +599,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 				e := bankEnv(cfg.Bank.KuveytTurk, env)
 				return kuveytturk.New(e[0], e[1], bankHTTP)
 			},
-		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})))
+		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})).WithFollowUp(bankFollowUp))
 	taxpayersmodule.RegisterMemberRoutes(mux, tokens, loader, tenantResolver, engagementResolver, taxpayerResolver, memberHandler)
 	taxpayersmodule.RegisterOnboardingRoutes(mux, tokens, loader, tenantResolver, taxpayerResolver, onboardingHandler)
 	taxpayersmodule.RegisterImportRoutes(mux, tokens, loader, tenantResolver, importHandler)
@@ -730,6 +733,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// (öneriler inceleme kuyruğuna; ardından gelen hesap önerisi eşleşen
 	// faturanın carisini görür).
 	bankStatementHandler.WithMatcher(bankMatchSvc)
+	bankFollowUp.Match, bankFollowUp.Post = bankMatchSvc, bankFlow
 	// Mükellef eklerken vergi levhası okuma (Oğuz'un geri bildirimi): fişlerin
 	// AI hattı (maskeleme, görsel karartma, kullanım kaydı) kullanılır.
 	taxpayersmodule.RegisterCertificateRoutes(mux, tokens, loader, tenantResolver,
@@ -742,6 +746,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	}
 	// #780 Senaryo B: mükellefin gönderdiği fiş ofise, ofisin kararı mükellefe bildirilir.
 	receiptsSvc.WithNotifier(notifSvc, cfg.Auth.FrontendURL)
+	// Masrafların Luca dosyası yevmiye çıktısıyla aynı hesap planı denetiminden geçer (#780).
+	receiptsSvc.WithLucaPlanGate(exportPlanGate(deps))
 	// Mükellef paneli ve mobil fiş yüklemesi aynı servisi kullanır (#199).
 	portalH.WithReceipts(receiptsSvc)
 	s.receipts = receiptsSvc
@@ -852,7 +858,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		whatsapp: whatsappmodule.NewHandler(
 			whatsappmodule.New(deps.DB, receiptsSvc, docTasksSvc, deps.Storage, log).WithForeignInvoices(foreignIntake).
 				// Banka ekstresi (#780): panelin ekstre içe aktarımı, aynı şablonlar.
-				WithStatements(bankImporter, bankArrivals),
+				WithStatements(bankImporter, bankArrivals).
+				WithBankFollowUp(bankFollowUp),
 			whatsappmodule.NewPairings(deps.Redis, cfg.App.Env, uc), limiter),
 		vat: vatforecasthandler.New(vatSvc, activityRec).
 			WithNotices(vatnotice.New(deps.Queries, vatSvc, notifSvc, cfg.Auth.FrontendURL)).
@@ -876,7 +883,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 			archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore))),
 		ledgers: ledgersmodule.NewHandler(ledgersmodule.New(deps.Queries, ledgerStore, log)),
 		// Listelerde "Luca'ya aktar (Excel)" (Oğuz'un geri bildirimi).
-		lucaLists: lucaListsHandler(deps.DB),
+		lucaLists: lucaListsHandler(deps),
 		// Eksik ekstre takibi (Oğuz'un geri bildirimi): eksik ay belge isteği olur.
 		bankCoverage: bankcoverage.NewHandler(bankcoverage.New(deps.Queries, docTasksSvc)),
 		// Masaüstü yardımcısı (Luca'ya aktar, yeni cari açma): görev kuyruğu.
@@ -1121,7 +1128,7 @@ func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsuse
 	var b *agenttasksmodule.Builder
 	var files agenttasksmodule.Downloader
 	if st != nil {
-		b = &agenttasksmodule.Builder{Lists: lucalistsmodule.New(p), Store: st}
+		b = &agenttasksmodule.Builder{Lists: lucalistsmodule.New(p).WithPlanGate(exportPlanGate(Deps{DB: p, Queries: database.QueriesFor(p)})), Store: st}
 		if receipts != nil {
 			b.Expenses = receipts
 		}
@@ -1136,11 +1143,22 @@ func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsuse
 
 // lucaListsHandler is the Luca list export handler; without a database the
 // route answers 503 (nil service).
-func lucaListsHandler(p *pgxpool.Pool) *lucalistsmodule.Handler {
-	if p == nil {
+func lucaListsHandler(deps Deps) *lucalistsmodule.Handler {
+	if deps.DB == nil {
 		return lucalistsmodule.NewHandler(nil)
 	}
-	return lucalistsmodule.NewHandler(lucalistsmodule.New(p))
+	return lucalistsmodule.NewHandler(lucalistsmodule.New(deps.DB).WithPlanGate(exportPlanGate(deps)))
+}
+
+// exportPlanGate is the pre-export account check (#319): it normalizes
+// codes, refuses accounts missing from the active plan and group accounts,
+// and records the result as a warning. The journal export, the Luca list
+// files and the expenses' Luca file all use it (#780), so a document is
+// refused or written the same way on every screen.
+func exportPlanGate(deps Deps) func(ctx context.Context, scope engagementctx.Scope, driver string, entries []accountingexport.Entry, block bool) ([]accountingexport.Issue, error) {
+	planCfg := warningsrepository.NewConfig(deps.Queries)
+	return accountplanusecase.NewGate(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)),
+		warningsengine.New(warningsrepository.NewWarnings(deps.Queries), planCfg), planCfg).ExportGate()
 }
 
 // bankEnv picks a bank's service and token URL for a connection environment.

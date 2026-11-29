@@ -14,13 +14,28 @@ import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
-import { downloadFile } from "../services/download";
+import { downloadFile, fetchFile } from "../services/download";
+import { BankStatementUpload } from "./bank-statement-upload";
 
 /** Yeniden istenen belgenin son günü: bugünden bu kadar gün sonra. */
 const REREQUEST_DUE_DAYS = 3;
 
 type TaskUpload = { uuid: string; file_name: string | null; kind: string };
-type TaskDetail = { uuid: string; status: string; uploads?: TaskUpload[] };
+type TaskDetail = {
+  uuid: string;
+  status: string;
+  title?: string;
+  uploads?: TaskUpload[];
+};
+
+/**
+ * Bankaya aktarılabilecek dosya (#780): Excel / CSV / MT940 her zaman; PDF
+ * yalnızca ekstre isteğinde (başlıkta "ekstre"). Fotoğraf aktarılmaz.
+ */
+export function isStatementUpload(u: TaskUpload, title = "") {
+  if (u.kind === "source_file") return true;
+  return u.kind === "pdf" && title.toLocaleLowerCase("tr").includes("ekstre");
+}
 
 /**
  * Mükellefin belge isteğine gönderdiği dosyalar (#571): "Geldi, kontrol et"
@@ -98,6 +113,22 @@ export function DocTaskSubmission({
 
   if (q.isLoading) return <Skeleton className="h-6 w-40" />;
   const uploads = q.data?.uploads ?? [];
+  const title = q.data?.title ?? "";
+  // Ekstre içe aktarılınca istek tamamlanır; ekstre o ayı kapattıysa istek
+  // zaten kapanmıştır (409), o zaman yalnızca liste tazelenir.
+  const imported = () =>
+    tenantRequest<TaskDetail>(slug, "POST", `${base}/complete`)
+      .then(() => toast.success(t("office.engagement.task_completed")))
+      .catch(() => undefined)
+      .finally(
+        () =>
+          void qc.invalidateQueries({
+            queryKey: ["tenant", slug.toLowerCase(), "doc-tasks", engagement],
+          }),
+      );
+  const statements = can(permissions.tenant.bank.write)
+    ? uploads.filter((u) => isStatementUpload(u, title))
+    : [];
   return (
     <div
       className="flex flex-wrap items-center gap-1.5"
@@ -118,6 +149,29 @@ export function DocTaskSubmission({
               t("office.engagement.task_file", { index: String(i + 1) })}
           </span>
         </Button>
+      ))}
+      {statements.map((u) => (
+        <BankStatementUpload
+          key={`import-${u.uuid}`}
+          engagement={engagement}
+          size="sm"
+          className="h-7 px-2 text-xs"
+          source={{
+            label:
+              statements.length > 1
+                ? t("office.engagement.task_import_statement_named", {
+                    name: u.file_name ?? "",
+                  })
+                : t("office.engagement.task_import_statement"),
+            load: () =>
+              fetchFile(
+                slug,
+                `${base}/uploads/${encodeURIComponent(u.uuid)}/file`,
+                u.file_name ?? "ekstre",
+              ),
+          }}
+          onImported={() => void imported()}
+        />
       ))}
       {can(permissions.tenant.docTasks.write) ? (
         <>

@@ -1,6 +1,7 @@
 package webservice
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/middleware"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/followup"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/jwt"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
@@ -17,10 +19,26 @@ import (
 )
 
 // Handler serves the bank connection routes.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc    *Service
+	follow FollowUp
+}
 
 // NewHandler builds the handler.
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// FollowUp runs invoice matching and account suggestions after movements
+// arrive (banking/followup).
+type FollowUp interface {
+	AfterImport(ctx context.Context, scope engagementctx.Scope, periods []string)
+}
+
+// WithFollowUp matches the fetched movements and suggests their accounts
+// after "şimdi çek" (#780).
+func (h *Handler) WithFollowUp(f FollowUp) *Handler {
+	h.follow = f
+	return h
+}
 
 // RegisterRoutes mounts:
 //
@@ -182,7 +200,11 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_RANGE", "from and to are YYYY-MM-DD")
 		return
 	}
-	res, err := h.svc.Sync(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, from, to)
+	scope := engagementctx.Must(r.Context())
+	res, err := h.svc.Sync(r.Context(), scope.TaxpayerID, id, from, to)
+	if err == nil && res.Inserted > 0 && h.follow != nil {
+		h.follow.AfterImport(r.Context(), scope, followup.Months(from, to))
+	}
 	if err != nil {
 		var be *Error
 		if errors.As(err, &be) {

@@ -49,6 +49,21 @@ type Result struct {
 type Service struct {
 	pool database.Pool
 	q    *db.Queries
+	gate PlanGate
+}
+
+// PlanGate is the journal export's pre-export account check (#319,
+// journals.PlanGate): issues for accounts the engagement's active plan does
+// not have or that are group accounts; blockers when the office setting of
+// ACCOUNT_NOT_IN_TARGET_PLAN blocks. No plan loaded: no issues.
+type PlanGate func(ctx context.Context, scope engagementctx.Scope, driver string, entries []ae.Entry, block bool) ([]ae.Issue, error)
+
+// WithPlanGate applies the journal export's plan check to the list files
+// (#780): a document with a refused account stays out of the file and is
+// reported (ACCOUNT_NOT_IN_TARGET_PLAN) instead of reaching Luca.
+func (s *Service) WithPlanGate(g PlanGate) *Service {
+	s.gate = g
+	return s
 }
 
 // New builds the service.
@@ -99,6 +114,15 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	}
 	docs, confirmed, left := Guard(docs, prior, in.ConfirmDocuments, in.IncludeExported)
 	entries, kept, check, bad := Entries(docs)
+	if s.gate != nil && len(entries) > 0 {
+		issues, err := s.gate(ctx, sc, luca.Name, entries, true)
+		if err != nil {
+			return Result{}, err
+		}
+		var dropped, warned []Row
+		entries, kept, dropped, warned = applyPlan(entries, kept, issues)
+		bad, check = append(bad, dropped...), append(check, warned...)
+	}
 	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}}
 	for _, d := range left {
 		rep.AlreadyExported = append(rep.AlreadyExported, rowOf(d, ae.IssueDocumentAlreadyExported, ""))
