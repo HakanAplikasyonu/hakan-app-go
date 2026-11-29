@@ -67,6 +67,12 @@ func TestWhatsAppBankStatement(t *testing.T) {
 	if rec.Code != http.StatusOK || strings.Count(rec.Body.String(), `"cash_box_name":"WhatsApp ekstre TL"`) != 3 {
 		t.Fatalf("transactions: %d %s", rec.Code, rec.Body)
 	}
+	// #780: the server matched them and proposed accounts (the panel upload
+	// asks from the browser; WhatsApp has no browser step).
+	rec = e.do(t, http.MethodGet, base+"/bank-postings?period=2026-11&limit=50", sweepCase{}, false)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"account_code":"`) {
+		t.Fatalf("account suggestions after a WhatsApp statement: %d %s", rec.Code, rec.Body)
+	}
 
 	// The same file again: nothing new (a replay answers 200, like every capture).
 	code, again := save("ekstre-kasim.csv", string(csv), fields)

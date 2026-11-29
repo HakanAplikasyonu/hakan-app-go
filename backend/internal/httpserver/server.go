@@ -48,6 +48,7 @@ import (
 	automationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
 	bankingmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	bankcoverage "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/coverage"
+	bankfollowup "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/followup"
 	bankmatching "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/matching"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	bankstatement "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
@@ -564,6 +565,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// Kimlik bilgileri sır kasasında (purpose bank_connection). Banka
 	// çağrıları egress vekilinden (EGRESS_PROXY_URL, EGRESS_PROXY_HOSTS)
 	// sabit IP ile çıkar (issue #256); diğer hostlar doğrudan.
+	// WhatsApp ve banka web servisinden gelen hareketler (#780): panel
+	// yüklemesindeki gibi eşleştirilir ve hesap kodu önerilir. Adımlar
+	// aşağıda, eşleştirme ve öneri servisleri kurulunca bağlanır.
+	bankFollowUp := &bankfollowup.Runner{}
 	bankws.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
 		bankws.NewHandler(bankws.NewService(deps.DB, sourceVault, bankSvc, bankws.Registry{
 			"vakifbank": func(env string) bankws.Adapter {
@@ -596,7 +601,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 				e := bankEnv(cfg.Bank.KuveytTurk, env)
 				return kuveytturk.New(e[0], e[1], bankHTTP)
 			},
-		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})))
+		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})).WithFollowUp(bankFollowUp))
 	taxpayersmodule.RegisterMemberRoutes(mux, tokens, loader, tenantResolver, engagementResolver, taxpayerResolver, memberHandler)
 	taxpayersmodule.RegisterOnboardingRoutes(mux, tokens, loader, tenantResolver, taxpayerResolver, onboardingHandler)
 	taxpayersmodule.RegisterImportRoutes(mux, tokens, loader, tenantResolver, importHandler)
@@ -730,6 +735,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// (öneriler inceleme kuyruğuna; ardından gelen hesap önerisi eşleşen
 	// faturanın carisini görür).
 	bankStatementHandler.WithMatcher(bankMatchSvc)
+	bankFollowUp.Match, bankFollowUp.Post = bankMatchSvc, bankFlow
 	// Mükellef eklerken vergi levhası okuma (Oğuz'un geri bildirimi): fişlerin
 	// AI hattı (maskeleme, görsel karartma, kullanım kaydı) kullanılır.
 	taxpayersmodule.RegisterCertificateRoutes(mux, tokens, loader, tenantResolver,
@@ -852,7 +858,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		whatsapp: whatsappmodule.NewHandler(
 			whatsappmodule.New(deps.DB, receiptsSvc, docTasksSvc, deps.Storage, log).WithForeignInvoices(foreignIntake).
 				// Banka ekstresi (#780): panelin ekstre içe aktarımı, aynı şablonlar.
-				WithStatements(bankImporter, bankArrivals),
+				WithStatements(bankImporter, bankArrivals).
+				WithBankFollowUp(bankFollowUp),
 			whatsappmodule.NewPairings(deps.Redis, cfg.App.Env, uc), limiter),
 		vat: vatforecasthandler.New(vatSvc, activityRec).
 			WithNotices(vatnotice.New(deps.Queries, vatSvc, notifSvc, cfg.Auth.FrontendURL)).

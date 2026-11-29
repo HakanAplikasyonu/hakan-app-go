@@ -147,20 +147,34 @@ type ObjectStore interface {
 
 // Service is the extension's data side.
 type Service struct {
-	q        *db.Queries
-	receipts ReceiptCapturer
-	tasks    TaskUploader
-	store    ObjectStore
-	foreign  ForeignIntake
-	stmts    StatementImporter
-	arrived  statement.ArrivalCloser
-	log      *slog.Logger
+	q          *db.Queries
+	receipts   ReceiptCapturer
+	tasks      TaskUploader
+	store      ObjectStore
+	foreign    ForeignIntake
+	stmts      StatementImporter
+	arrived    statement.ArrivalCloser
+	bankFollow BankFollowUp
+	log        *slog.Logger
 }
 
 // WithStatements enables the "Banka ekstresi" target. arrived (may be nil)
 // closes the statement requests the file answers, as the panel's upload does.
 func (s *Service) WithStatements(im StatementImporter, arrived statement.ArrivalCloser) *Service {
 	s.stmts, s.arrived = im, arrived
+	return s
+}
+
+// BankFollowUp runs invoice matching and account suggestions after a
+// statement arrives (banking/followup).
+type BankFollowUp interface {
+	AfterImport(ctx context.Context, scope engagementctx.Scope, periods []string)
+}
+
+// WithBankFollowUp matches the imported movements and suggests their
+// accounts, as the panel upload does (#780).
+func (s *Service) WithBankFollowUp(f BankFollowUp) *Service {
+	s.bankFollow = f
 	return s
 }
 
@@ -547,6 +561,9 @@ func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, 
 			_, err := s.arrived.CloseArrived(ctx, sc)
 			return err
 		})
+	}
+	if s.bankFollow != nil {
+		s.bankFollow.AfterImport(ctx, sc, statement.ImportPeriods(rep))
 	}
 	res := statementResult(rep)
 	s.log.Info("whatsapp_capture", "organization_id", sc.OrganizationID, "engagement", sc.UUID, "target", in.Target,
