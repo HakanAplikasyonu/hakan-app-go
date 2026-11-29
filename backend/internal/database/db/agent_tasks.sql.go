@@ -917,23 +917,30 @@ func (q *Queries) GetLucaConsentNames(ctx context.Context, organizationID int64)
 }
 
 const getLucaRunner = `-- name: GetLucaRunner :one
-SELECT uuid, name, helper_seen_at FROM desktop_agents
+SELECT uuid, name, helper_seen_at, last_heartbeat FROM desktop_agents
 WHERE organization_id = $1 AND revoked_at IS NULL AND helper_seen_at IS NOT NULL
 ORDER BY helper_seen_at DESC
 LIMIT 1
 `
 
 type GetLucaRunnerRow struct {
-	Uuid         uuid.UUID          `json:"uuid"`
-	Name         string             `json:"name"`
-	HelperSeenAt pgtype.Timestamptz `json:"helper_seen_at"`
+	Uuid          uuid.UUID          `json:"uuid"`
+	Name          string             `json:"name"`
+	HelperSeenAt  pgtype.Timestamptz `json:"helper_seen_at"`
+	LastHeartbeat []byte             `json:"last_heartbeat"`
 }
 
-// Son yoklayan etkin ajan: "Aktarıcı bilgisayar".
+// Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
+// haritasının sürümü (`sgk_map`) web panel uyarısı için okunur.
 func (q *Queries) GetLucaRunner(ctx context.Context, organizationID int64) (GetLucaRunnerRow, error) {
 	row := q.db.QueryRow(ctx, getLucaRunner, organizationID)
 	var i GetLucaRunnerRow
-	err := row.Scan(&i.Uuid, &i.Name, &i.HelperSeenAt)
+	err := row.Scan(
+		&i.Uuid,
+		&i.Name,
+		&i.HelperSeenAt,
+		&i.LastHeartbeat,
+	)
 	return i, err
 }
 

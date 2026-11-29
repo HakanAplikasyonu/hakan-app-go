@@ -706,7 +706,8 @@ type Querier interface {
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
 	// İzni verenin ve bilgisayarın adı (panel ve masaüstü gösterir).
 	GetLucaConsentNames(ctx context.Context, organizationID int64) (GetLucaConsentNamesRow, error)
-	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar".
+	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
+	// haritasının sürümü (`sgk_map`) web panel uyarısı için okunur.
 	GetLucaRunner(ctx context.Context, organizationID int64) (GetLucaRunnerRow, error)
 	GetLucaScreenReport(ctx context.Context, arg GetLucaScreenReportParams) (GetLucaScreenReportRow, error)
 	GetMissingDocumentCandidate(ctx context.Context, arg GetMissingDocumentCandidateParams) (GetMissingDocumentCandidateRow, error)

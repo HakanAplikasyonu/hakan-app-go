@@ -376,8 +376,9 @@ WHERE organization_id = @organization_id AND uuid = @uuid AND revoked_at IS NULL
   AND (helper_seen_at IS NULL OR helper_seen_at < NOW() - INTERVAL '30 seconds');
 
 -- name: GetLucaRunner :one
--- Son yoklayan etkin ajan: "Aktarıcı bilgisayar".
-SELECT uuid, name, helper_seen_at FROM desktop_agents
+-- Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
+-- haritasının sürümü (`sgk_map`) web panel uyarısı için okunur.
+SELECT uuid, name, helper_seen_at, last_heartbeat FROM desktop_agents
 WHERE organization_id = @organization_id AND revoked_at IS NULL AND helper_seen_at IS NOT NULL
 ORDER BY helper_seen_at DESC
 LIMIT 1;
