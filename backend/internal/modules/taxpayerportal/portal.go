@@ -47,6 +47,7 @@ type Handler struct {
 	uploads  Uploader
 	receipts ReceiptCapturer
 	store    Downloader
+	stmts    *statementDeps
 }
 
 // ReceiptCapturer is the receipt capture service subset (#199).
@@ -110,6 +111,8 @@ func mount(mux *http.ServeMux, h *Handler, mws ...func(http.Handler) http.Handle
 	route("GET /v1/taxpayer/uploads", h.listUploads)
 	route("POST /v1/taxpayer/uploads", h.createUpload)
 	route("GET /v1/taxpayer/uploads/{uuid}", h.getUpload)
+	route("GET /v1/taxpayer/bank-accounts", h.listBankAccounts)
+	route("POST /v1/taxpayer/bank-statements", h.sendStatement)
 }
 
 // Invoice is the panel's invoice row. Amounts are decimal strings.

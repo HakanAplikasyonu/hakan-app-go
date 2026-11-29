@@ -1,0 +1,29 @@
+# Ekstre gönder (#780): mükellef banka ekstresini WhatsApp yerine uygulamadan
+# gönderir. Ana sayfada "Banka ekstresi gönder" kartı görünür; dokununca
+# hesap listesi (banka, tür, IBAN'ın son 4 hanesi), dosya ve fotoğraf
+# düğmeleri açılır. Dosya seçimi sistem penceresi açtığı için gönderim
+# burada denenmez (sunucu tarafı: TestTaxpayerSendsStatement).
+appId: app.hakan.mukellef
+name: ekstre-gonder
+tags: [smoke]
+---
+- launchApp
+- tapOn:
+    id: "tab-index"
+- scrollUntilVisible:
+    element:
+      id: "home-statement"
+    timeout: 20000
+- tapOn:
+    id: "home-statement"
+- extendedWaitUntil:
+    visible:
+      id: "statement-send"
+    timeout: 20000
+- assertVisible: "Hangi hesabın ekstresi?"
+- assertVisible:
+    id: "statement-file"
+- assertVisible:
+    id: "statement-camera"
+- takeScreenshot: mukellef-ekstre-gonder
+- back

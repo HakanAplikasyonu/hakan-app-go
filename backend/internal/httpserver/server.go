@@ -618,6 +618,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	if s.worker != nil {
 		s.worker.WithDocTaskReminders(docTasksSvc.SendRemindersCount)
 	}
+	// Mobilden "Ekstre gönder" (#780): panelin ekstre aktarımı; okunamayan
+	// dosya ofisin görev listesine düşer.
+	portalH.WithStatements(bankImporter, bankArrivals, bankFollowUp, docTasksSvc)
 	realtime.RegisterRoutes(mux, realtime.NewHandler(rtIssuer, uc), tokens, loader)
 	// Dilekçe üretimi (issue #56): şablon + engagement alanları, önizleme ve PDF.
 	petitionsmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,

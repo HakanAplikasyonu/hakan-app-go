@@ -57,6 +57,10 @@ export default function AppLayout() {
             options={{ headerShown: true, title: "Yabancı hizmet faturası" }}
           />
           <Stack.Screen
+            name="ekstre-gonder"
+            options={{ headerShown: true, title: "Ekstre gönder" }}
+          />
+          <Stack.Screen
             name="gonderdiklerim"
             options={{ headerShown: true, title: "Gönderdiklerim" }}
           />
