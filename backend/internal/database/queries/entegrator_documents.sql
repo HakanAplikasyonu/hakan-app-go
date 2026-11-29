@@ -123,3 +123,75 @@ SELECT COUNT(*) FILTER (WHERE created_at_source >= @month_start)::int AS this_mo
        COUNT(*) FILTER (WHERE ubl_status = 'pending' OR (ubl_status = 'failed' AND ubl_attempts < @max_attempts::int))::int AS ubl_pending
 FROM entegrator_documents
 WHERE taxpayer_id = @taxpayer_id AND connection_id = @connection_id AND created_at_source >= @since;
+
+-- Dönem eksiksizliği (#780): entegratörde listelenen ama UBL'i inmeyen ya da
+-- kaynakta artık görünmeyen belgeler. Belgenin dönemi düzenleme tarihinin
+-- ayıdır; tarih yoksa entegratörde oluşturulma (yoksa ilk görülme) ayı
+-- (İstanbul). UBL eksik: deneme hakkı biten hatalılar ve entegratörün
+-- vermediği (not_available) belgeler.
+
+-- name: ListEntegratorDocumentGaps :many
+-- Uyarı üreticisinin (UBL_MISSING, MISSING_AT_SOURCE) bakacağı belgeler:
+-- eksik olanlar ve açık uyarısı kalanlar (koşul kalktıysa kapanır).
+SELECT d.id, d.ettn, d.doc_kind, d.direction, d.invoice_number, d.ubl_status, d.ubl_error, d.missing_since,
+       to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM')::text AS period,
+       (d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= @max_attempts::int))::bool AS ubl_missing,
+       EXISTS (SELECT 1 FROM data_warnings w
+               WHERE w.organization_id = @organization_id AND w.engagement_id = @engagement_id
+                 AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                 AND w.producer = @producer AND w.code = 'UBL_MISSING' AND w.status = 'open')::bool AS ubl_warned,
+       EXISTS (SELECT 1 FROM data_warnings w
+               WHERE w.organization_id = @organization_id AND w.engagement_id = @engagement_id
+                 AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                 AND w.producer = @producer AND w.code = 'MISSING_AT_SOURCE' AND w.status = 'open')::bool AS missing_warned
+FROM entegrator_documents d
+WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+  AND (d.ubl_status IN ('failed', 'not_available')
+       OR d.missing_since IS NOT NULL
+       OR EXISTS (SELECT 1 FROM data_warnings w
+                  WHERE w.organization_id = @organization_id AND w.engagement_id = @engagement_id
+                    AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                    AND w.producer = @producer AND w.status = 'open'))
+ORDER BY d.id;
+
+-- name: EntegratorCompletenessMonths :many
+-- Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
+-- eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+SELECT g.period::text AS period,
+       COUNT(*)::int AS listed,
+       COUNT(*) FILTER (WHERE g.invoice_id IS NOT NULL)::int AS in_panel,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'not_available' OR (g.ubl_status = 'failed' AND g.ubl_attempts >= @max_attempts::int))::int AS missing,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'pending' OR (g.ubl_status = 'failed' AND g.ubl_attempts < @max_attempts::int))::int AS pending,
+       COUNT(*) FILTER (WHERE g.missing_since IS NOT NULL)::int AS not_at_source
+FROM (
+    SELECT d.invoice_id, d.ubl_status, d.ubl_attempts, d.missing_since,
+           to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') AS period
+    FROM entegrator_documents d
+    WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+) g
+WHERE g.period >= @since_period::text
+GROUP BY g.period
+ORDER BY g.period DESC;
+
+-- name: ListEntegratorPeriodGaps :many
+-- Bir dönemin eksik belgeleri (bağlantı kartındaki liste).
+SELECT d.id, d.ettn, d.doc_kind, d.direction, d.invoice_number, d.issue_date, d.created_at_source,
+       d.ubl_status, d.ubl_attempts, d.ubl_error, d.missing_since, d.invoice_id, d.header_raw,
+       (d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= @max_attempts::int))::bool AS ubl_missing
+FROM entegrator_documents d
+WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+  AND to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') = @period::text
+  AND ((d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= @max_attempts::int))
+       OR d.missing_since IS NOT NULL)
+ORDER BY d.issue_date NULLS LAST, d.id
+LIMIT @lim;
+
+-- name: RetryEntegratorMissingUBL :execrows
+-- "Yeniden dene": UBL'i inmeyen belgeler kuyruğa döner, deneme hakkı yenilenir.
+-- Açık UBL_MISSING uyarısı belge inene kadar kalır.
+UPDATE entegrator_documents d
+SET ubl_status = 'pending', ubl_attempts = 0, ubl_error = NULL
+WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+  AND d.ubl_status IN ('failed', 'not_available')
+  AND (sqlc.narg(period)::text IS NULL
+       OR to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') = sqlc.narg(period)::text);

@@ -31,6 +31,8 @@ func NewHandler(svc *Connections) *Handler { return &Handler{svc: svc} }
 //	PUT  …/einvoice-connections/{connectionUuid}/credentials
 //	POST …/einvoice-connections/{connectionUuid}/sync
 //	POST …/einvoice-connections/{connectionUuid}/test
+//	GET  …/einvoice-connections/{connectionUuid}/completeness
+//	POST …/einvoice-connections/{connectionUuid}/retry-missing
 func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.IdentityLoader,
 	orgResolver orgctx.Resolver, engResolver engagementctx.Resolver, h *Handler,
 ) {
@@ -51,6 +53,8 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("PUT "+one+"/credentials", middleware.Chain(http.HandlerFunc(h.credentials), authn, org, write, eng))
 	mux.Handle("POST "+one+"/sync", middleware.Chain(http.HandlerFunc(h.sync), authn, org, write, eng))
 	mux.Handle("POST "+one+"/test", middleware.Chain(http.HandlerFunc(h.test), authn, org, write, eng))
+	mux.Handle("GET "+one+"/completeness", middleware.Chain(http.HandlerFunc(h.completeness), authn, org, read, eng))
+	mux.Handle("POST "+one+"/retry-missing", middleware.Chain(http.HandlerFunc(h.retryMissing), authn, org, write, eng))
 }
 
 func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +167,43 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, res)
 }
 
+// completeness answers the period summary (#780): listed at the
+// integrator, in the panel, missing; ?period=YYYY-MM (default this month).
+func (h *Handler) completeness(w http.ResponseWriter, r *http.Request) {
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Completeness(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, r.URL.Query().Get("period"))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
+// retryMissing puts the documents whose UBL did not come in back in the
+// download queue ("yeniden dene"); body {"period": "YYYY-MM"} is optional.
+func (h *Handler) retryMissing(w http.ResponseWriter, r *http.Request) {
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Period string `json:"period"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
+		return
+	}
+	res, err := h.svc.RetryMissing(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, in.Period)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
 func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrConnectionNotFound):
@@ -177,6 +218,8 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "INTEGRATOR_CONNECTION_STATE", "enter the web-service user first")
 	case errors.Is(err, ErrNoVault):
 		response.Error(w, r, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "the credential vault is not configured")
+	case errors.Is(err, ErrBadPeriod):
+		response.BadRequest(w, r, "INVALID_PERIOD", "period must be YYYY-MM")
 	case errors.Is(err, ErrNoQueue):
 		response.Conflict(w, r, "QUEUE_NOT_CONFIGURED", "syncs need the job queue (QUEUE_ENABLED); it is off on this server")
 	default:
