@@ -5,8 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 )
@@ -79,5 +82,49 @@ func TestGetHelperMapHandler(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/gib", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("unknown site: %d", rec.Code)
+	}
+}
+
+// The draft Luca map (helpermaps/taslak/luca-mizan.json) is kept next to the
+// served map but is NOT served: the embed glob takes only helpermaps/*.json,
+// so the draft never reaches the helper. Publishing it means moving its
+// "harita" part into helpermaps/luca.json and raising the revision there
+// (the desktop test maps_taslak_test.go checks the helper would accept it).
+func TestDraftLucaMapIsNotServed(t *testing.T) {
+	if _, err := fs.ReadFile(helperMapFiles, "helpermaps/taslak/luca-mizan.json"); err == nil {
+		t.Fatal("the draft map is embedded in the server binary")
+	}
+	if _, err := LoadHelperMap("taslak/luca-mizan"); !errors.Is(err, ErrHelperMapNotFound) {
+		t.Errorf("draft reachable as a site: err = %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join("helpermaps", "taslak", "luca-mizan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var draft struct {
+		Name          string          `json:"name"`
+		Taslak        bool            `json:"taslak"`
+		TemelRevision int             `json:"temel_revision"`
+		Harita        json.RawMessage `json:"harita"`
+	}
+	if err := json.Unmarshal(data, &draft); err != nil {
+		t.Fatalf("draft is not JSON: %v", err)
+	}
+	if draft.Name != ScreenSiteLuca || !draft.Taslak || len(draft.Harita) == 0 {
+		t.Errorf("draft header: name=%q taslak=%v", draft.Name, draft.Taslak)
+	}
+	served, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.TemelRevision > served.Revision {
+		t.Errorf("draft base revision %d is ahead of the served %d", draft.TemelRevision, served.Revision)
+	}
+	// The served map stays a placeholder: the helper takes no Luca task.
+	var head struct {
+		Placeholder bool `json:"placeholder"`
+	}
+	if err := json.Unmarshal([]byte(served.Content), &head); err != nil || !head.Placeholder {
+		t.Errorf("served luca map is no longer a placeholder (err %v)", err)
 	}
 }
