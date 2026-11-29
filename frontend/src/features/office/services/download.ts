@@ -100,3 +100,30 @@ export async function openFile(slug: string, path: string) {
     throw err;
   }
 }
+
+/**
+ * Fetches a file endpoint as a File (name from Content-Disposition, else
+ * fallbackName) without saving it: the statement a taxpayer sent to a
+ * request goes straight into the bank import (#780).
+ */
+export async function fetchFile(
+  slug: string,
+  path: string,
+  fallbackName: string,
+): Promise<File> {
+  const root = apiConfig.baseUrl.replace(/\/$/, "");
+  const response = await fetch(`${root}${path}`, {
+    credentials: "include",
+    headers: { [ORGANIZATION_HEADER]: slug },
+  });
+  if (!response.ok)
+    throw Object.assign(new Error(`download ${response.status}`), {
+      status: response.status,
+    });
+  const name =
+    /filename="([^"]+)"/.exec(
+      response.headers.get("Content-Disposition") ?? "",
+    )?.[1] ?? fallbackName;
+  const blob = await response.blob();
+  return new File([blob], name, { type: blob.type });
+}

@@ -159,6 +159,14 @@ seferde ister. Hareketi olmayan ay için **Geldi, hareket yok** deyin. Ana
 sayfadaki **Eksik ekstreler** listesi bütün mükelleflerin eksiklerini hesap
 ve ay ayrıntısıyla sıralar; oradan da tek tıkla istenir.
 
+**Mükellefin gönderdiği ekstreyi içe aktarma:** mükellef ekstreyi belge
+isteğine (Easytrade Müşavirim'den) yüklediğinde istek satırında dosyanın
+yanında **Bankaya aktar** çıkar. Excel, CSV ve MT940 dosyalarında her
+istekte, PDF'te yalnızca ekstre isteğinde görünür. Dosyayı indirip yeniden
+yüklemeniz gerekmez: ekstre yüklemedeki gibi okunur (hesap seçimi, bilinmeyen
+düzende sütun eşleme, ardından hesap önerisi) ve içe aktarılınca istek
+tamamlanır.
+
 **Listeye ekle:** yüklenen ekstredeki hesap mükellefin listesinde yoksa
 ekstre okunmaz, **Bu hesap listede yok** penceresi açılır. Banka, IBAN ve
 para birimi dosyadan dolu gelir; **Listeye ekle** ile hesap eklenir ve aynı
