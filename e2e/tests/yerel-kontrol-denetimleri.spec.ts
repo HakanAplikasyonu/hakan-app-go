@@ -8,12 +8,13 @@ import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from 
  *    (WITHHOLDING_MISMATCH) uyarı kataloğunda; ofis uyarı ayarlarından
  *    kapatabilir.
  *  - Fatura toplam denetimlerinin "tolerans" eşiği hiçbir şeyi
- *    değiştirmiyordu (UBL eşleme sabit tolerans kullanır); ayar kaldırıldı,
- *    API artık kabul etmez.
+ *    değiştirmiyordu (UBL eşleme sabit tolerans kullanır); katalogdan
+ *    kaldırıldı, API eski anahtarı kabul edip yok sayar (yazmaz).
  *  - ÖKC seri no'su olmayan Z raporu Z raporları ekranında "seri no
  *    okunamadı, Z sürekliliği denetlenemedi" uyarısıyla görünür.
  *
- * Veri: kendi mükellefi (yeni, onaylı); ofis ayarına yazmaz.
+ * Veri: kendi mükellefi (yeni, onaylı); TAX_TOTAL_MISMATCH ofis ayarı
+ * test sonunda eski hâline döner.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -23,7 +24,13 @@ const taxpayer = { vkn: uniqueVkn(), title: `Denetim Market ${run} Ltd. Şti.` }
 let engagement = "";
 let office: Api;
 
-type Rule = { code: string; default: { params: Record<string, unknown> } };
+type Layer = { severity: string | null; enabled: boolean | null; params: Record<string, unknown> };
+type Rule = {
+  code: string;
+  default: Layer;
+  office: Layer | null;
+  effective: { enabled: boolean; severity: string; params: Record<string, unknown> };
+};
 type RetailSale = { uuid: string; z_report_number: string | null; okc_serial_number: string | null; read_checks?: string[] };
 
 test.beforeAll(async ({ browser }) => {
@@ -45,8 +52,31 @@ test("fatura satır KDV'si ve tevkifat denetimi katalogda; kullanılmayan tolera
   expect(total, "TAX_TOTAL_MISMATCH").toBeTruthy();
   expect(total!.default.params).not.toHaveProperty("tolerance");
 
-  const res = await office.put("/v1/tenant/warning-rules/TAX_TOTAL_MISMATCH", { params: { tolerance: "0.10" } });
-  expect(res.status(), await res.text()).toBe(400);
+  // Eski "tolerance" anahtarı reddedilmez, yok sayılır: aç/kapat düğmesi
+  // ofisin eski parametrelerini geri gönderse de bozulmaz. Ofis ayarı
+  // değiştiği için finally'de eski hâline döner.
+  const before = total!.office;
+  try {
+    const saved = await office.json<Rule>(
+      await office.put("/v1/tenant/warning-rules/TAX_TOTAL_MISMATCH", {
+        severity: before?.severity ?? null,
+        enabled: before?.enabled ?? null,
+        params: { ...(before?.params ?? {}), tolerance: "0.10" },
+      }),
+    );
+    expect(saved.office?.params ?? {}).not.toHaveProperty("tolerance");
+    expect(saved.effective.params).not.toHaveProperty("tolerance");
+  } finally {
+    if (before) {
+      await office.put("/v1/tenant/warning-rules/TAX_TOTAL_MISMATCH", {
+        severity: before.severity,
+        enabled: before.enabled,
+        params: before.params,
+      });
+    } else {
+      await office.delete("/v1/tenant/warning-rules/TAX_TOTAL_MISMATCH");
+    }
+  }
 });
 
 test("ÖKC seri no'su olmayan Z raporu: süreklilik denetlenemedi uyarısı", async ({ page }) => {

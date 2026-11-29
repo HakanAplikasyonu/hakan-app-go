@@ -10,14 +10,9 @@ INSERT INTO warning_codes (code, section, default_severity, default_params) VALU
 
 -- Fatura toplam denetimlerinin "tolerance" eşiği hiçbir şeyi değiştirmiyordu:
 -- UBL eşleme (invoices/ublmap) sabit tolerans kullanıyor (satır 0,01, toplam
--- 0,05) ve eşiği okuyan kural hiç çalıştırılmıyor. Ayar kataloğdan kaldırılır;
--- böylece uyarı ayarları ekranı/API'si artık bu eşiği kabul etmez (ofis
--- "değiştirdim" sanmasın). API ile girilmiş eski eşik de etkisizdi; ofis
--- katmanında kalırsa aç/kapat isteği (eski parametreleri geri gönderir)
--- reddedilirdi, bu yüzden yalnız bu anahtar ayıklanır (önem ve aç/kapat
--- kalır).
+-- 0,05) ve eşiği okuyan kural hiç çalıştırılmıyor. Eşik yalnız katalogdaki
+-- parametre tanımından kaldırılır. Ofislerin ayar kayıtlarına
+-- (warning_rule_configs) dokunulmaz: API eski "tolerance" anahtarını kabul
+-- edip yok sayar, yazmaz ve göstermez (warnings/usecase retiredParams).
 UPDATE warning_codes SET default_params = default_params - 'tolerance'
 WHERE code IN ('LINE_TAXABLE_MISMATCH', 'TAX_TOTAL_MISMATCH', 'BASE_TOTAL_MISMATCH', 'PAYABLE_MISMATCH');
-UPDATE warning_rule_configs SET params = params - 'tolerance'
-WHERE code IN ('LINE_TAXABLE_MISMATCH', 'TAX_TOTAL_MISMATCH', 'BASE_TOTAL_MISMATCH', 'PAYABLE_MISMATCH')
-  AND params ? 'tolerance';
