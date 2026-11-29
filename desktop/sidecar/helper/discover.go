@@ -40,6 +40,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
@@ -181,6 +182,8 @@ type Screen struct {
 	Elements   []ScreenElement `json:"elements"`
 	Labels     []ScreenLabel   `json:"labels"`
 	Truncated  bool            `json:"truncated"`
+	// Source ekranın hangi sayfa / çerçeveden okunduğu (teşhis bilgisi).
+	Source *ScreenSource `json:"source,omitempty"`
 
 	// Rapora girmeyen bilgiler (sunucu biçimi sabit): ekran ilk sekmeden
 	// başka bir pencereden mi okundu; izinli alan dışındaysa alan adı.
@@ -188,6 +191,31 @@ type Screen struct {
 	outside string
 	// fp yapı özeti (screenFingerprint); aynı ekran uyarısı için.
 	fp string
+}
+
+// ScreenSource ekranın okunduğu yer (teşhis): geliştirici sonraki raporda
+// Luca'nın gerçek pencere / çerçeve yapısını görür. Değer içermez.
+type ScreenSource struct {
+	// URLPath okunan sayfa hedefinin (pencere / sekme) adres yolu.
+	URLPath string `json:"url_path,omitempty"`
+	// Title sayfa hedefinin başlığı (maskeli).
+	Title string `json:"title,omitempty"`
+	// Window ilk sekmeden başka bir pencere.
+	Window bool `json:"window"`
+	// Pages okunabilecek açık sayfa sayısı.
+	Pages int `json:"pages"`
+	// Visible / Focused seçilen sayfa o an görünür / odakta mıydı.
+	Visible bool `json:"visible"`
+	Focused bool `json:"focused"`
+	// PickedBy seçim nedeni: focused (odaklı sayfa) ya da recent (en son
+	// etkinleşen / değişen sayfa).
+	PickedBy string `json:"picked_by,omitempty"`
+	// FrameDepth en derin okunan çerçevenin derinliği (0: yalnız üst belge).
+	FrameDepth int `json:"frame_depth"`
+	// Unreadable okunamayan çerçeve sayısı; Separate başka süreçten
+	// (başka siteden) ayrıca bağlanılarak okunan çerçeve sayısı.
+	Unreadable int `json:"unreadable_frames"`
+	Separate   int `json:"separate_frames"`
 }
 
 // ScreenReport sunucuya ya da dosyaya giden keşif raporu.
@@ -295,7 +323,14 @@ type rawCapture struct {
 	Elements  []ScreenElement `json:"elements"`
 	Labels    []ScreenLabel   `json:"labels"`
 	Truncated bool            `json:"truncated"`
+
+	// Teşhis: en derin çerçeve, okunamayan ve ayrıca bağlanılan çerçeveler.
+	depth, unreadable, separate int
 }
+
+// frameAttacher başka süreçteki bir çerçeveye bağlanır (nil: bağlanılmaz).
+// Çerçeve kimliği bilinmiyorsa (ağaçta yok) adresiyle iframe hedefi aranır.
+type frameAttacher func(id cdp.FrameID, url string) (context.Context, context.CancelFunc, bool)
 
 // frameRef belgedeki bir alt çerçeve öğesi (iframe / frame), DOM sırasıyla.
 type frameRef struct {
@@ -455,13 +490,21 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 	// döndüyse eski kayıt bu okumayı engellemez; adres aşağıda yeniden
 	// denetlenir.
 	h.ResetGuard()
+	// O an görünen sayfayı bulmak için aday sayfalar hemen yoklanır
+	// (pagewatch.go): içeriği aynı adreste değişen pencere öne geçer.
+	h.probePages()
 	var sc Screen
-	err = h.tryOp(ctx, func(octx context.Context) error {
+	// Keşifteki kayıtlı giriş denemesi kilidi tutuyorsa durdurulur; kayıt
+	// onu beklemez (yieldOp).
+	err = h.yieldOp(ctx, func(octx context.Context) error {
 		h.mu.Lock()
 		tab, workID, mainID := h.tab, h.pageID, h.mainID
 		h.mu.Unlock()
 		rctx := octx
-		id, pageURL, outside := pickCapturePage(h.pageList(), hosts)
+		pages := h.pageList()
+		cands := captureCandidates(pages, hosts)
+		chosen, _ := bestCapturePage(cands)
+		id, pageURL, outside := pickCapturePage(pages, hosts)
 		working := id == workID || (workID == "" && id == mainID)
 		if id != "" && !working && tab != nil {
 			// Görev sayfasından başka bir pencere (ör. izinli alan dışındaki
@@ -483,7 +526,21 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 				return notSiteErr(site)
 			}
 		}
-		raw, err := captureFrames(rctx, site == SiteSGK)
+		var attach frameAttacher
+		if tab != nil {
+			attach = func(fid cdp.FrameID, u string) (context.Context, context.CancelFunc, bool) {
+				if fid == "" {
+					fid = findFrameTarget(octx, tab, u)
+					if fid == "" {
+						return nil, nil, false
+					}
+				}
+				actx, cancel := attachFrame(tab, fid)
+				stop := context.AfterFunc(octx, cancel)
+				return actx, func() { stop(); cancel() }, true
+			}
+		}
+		raw, err := captureFrames(rctx, site == SiteSGK, attach)
 		if err != nil {
 			return fmt.Errorf("ekran okunamadı: %w", err)
 		}
@@ -495,6 +552,7 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 		if outside {
 			sc.outside = hostOf(pageURL)
 		}
+		sc.Source = captureSource(chosen, id, len(cands), sc.window, raw)
 		return nil
 	})
 	return sc, err
@@ -507,7 +565,7 @@ const worldName = "hakan-kesif"
 // captureFrames sayfanın çerçeve ağacını gezer ve her belgeyi frameJS ile
 // okur. Çerçeve yolları eskisi gibidir: "0" üst belge, "0.1" onun DOM'daki
 // ikinci çerçevesi.
-func captureFrames(ctx context.Context, images bool) (rawCapture, error) {
+func captureFrames(ctx context.Context, images bool, attach frameAttacher) (rawCapture, error) {
 	tree, err := chromedp.Call(ctx, page.GetFrameTree, cdp.Empty{})
 	if err != nil {
 		return rawCapture{}, err
@@ -520,8 +578,63 @@ func captureFrames(ctx context.Context, images bool) (rawCapture, error) {
 		return rawCapture{}, err
 	}
 	out := rawCapture{URL: top.URL, Title: top.Title}
-	addFrame(ctx, &out, tree.FrameTree, top, "0", "", frameRef{}, images)
+	addFrame(ctx, &out, tree.FrameTree, top, "0", "", frameRef{}, images, attach)
 	return out, nil
+}
+
+// captureSource kaydın teşhis bilgisi.
+func captureSource(chosen pageCandidate, id target.ID, pages int, window bool, raw rawCapture) *ScreenSource {
+	src := &ScreenSource{
+		URLPath: cleanURLPath(raw.URL), Title: discLabel(raw.Title), Window: window, Pages: pages,
+		FrameDepth: raw.depth, Unreadable: raw.unreadable, Separate: raw.separate,
+	}
+	if id != "" && chosen.id == id {
+		src.URLPath, src.Title = cleanURLPath(chosen.url), discLabel(chosen.title)
+		src.Visible, src.Focused = chosen.visible, chosen.focused
+		src.PickedBy = "recent"
+		if chosen.focused {
+			src.PickedBy = "focused"
+		}
+		if src.Title == "" {
+			src.Title = discLabel(raw.Title)
+		}
+	}
+	return src
+}
+
+// frameDepth çerçeve yolunun derinliği ("0" → 0, "0.1.0" → 2).
+func frameDepth(path string) int {
+	return strings.Count(path, ".")
+}
+
+// evalSeparate başka süreçteki çerçeveye bağlanıp onu (ve alt
+// çerçevelerini) okur.
+func evalSeparate(ctx context.Context, attach frameAttacher, id cdp.FrameID, u string, images bool) (context.Context, func(), *page.FrameTree, docCapture, error) {
+	if attach == nil {
+		return nil, nil, nil, docCapture{}, errors.New("bağlanılamaz")
+	}
+	actx, cancel, ok := attach(id, u)
+	if !ok {
+		return nil, nil, nil, docCapture{}, errors.New("çerçeve hedefi yok")
+	}
+	tctx, tcancel := context.WithTimeout(actx, 5*time.Second)
+	done := func() { tcancel(); cancel() }
+	stop := context.AfterFunc(ctx, done)
+	release := func() { stop(); done() }
+	tree, err := chromedp.Call(tctx, page.GetFrameTree, cdp.Empty{})
+	if err != nil || tree.FrameTree == nil || tree.FrameTree.Frame == nil {
+		release()
+		if err == nil {
+			err = errors.New("çerçeve ağacı yok")
+		}
+		return nil, nil, nil, docCapture{}, err
+	}
+	doc, err := evalFrame(tctx, tree.FrameTree.Frame.ID, images)
+	if err != nil {
+		release()
+		return nil, nil, nil, docCapture{}, err
+	}
+	return tctx, release, tree.FrameTree, doc, nil
 }
 
 // evalFrame tek bir çerçevede, ayrı dünyada frameJS'i çalıştırır.
@@ -539,10 +652,13 @@ func evalFrame(ctx context.Context, id cdp.FrameID, images bool) (docCapture, er
 // çerçeve öğeleri (adı, kimliği, adresi) ağaçtaki çerçevelerle eşlenir
 // (matchFrames). Okunamayan çerçeve (ör. başka süreçteki) yalnızca adı ve
 // adresiyle, accessible=false kaydedilir.
-func addFrame(ctx context.Context, out *rawCapture, node *page.FrameTree, doc docCapture, path, parent string, ref frameRef, images bool) {
+func addFrame(ctx context.Context, out *rawCapture, node *page.FrameTree, doc docCapture, path, parent string, ref frameRef, images bool, attach frameAttacher) {
 	if len(out.Frames) >= maxDiscFrames {
 		out.Truncated = true
 		return
+	}
+	if d := frameDepth(path); d > out.depth {
+		out.depth = d
 	}
 	out.Frames = append(out.Frames, rawFrame{Path: path, Parent: parent, Name: ref.Name, ID: ref.ID, URL: doc.URL, Accessible: true})
 	for _, e := range doc.Elements {
@@ -564,9 +680,24 @@ func addFrame(ctx context.Context, out *rawCapture, node *page.FrameTree, doc do
 			cd, err = evalFrame(ctx, ch.node.Frame.ID, images)
 		}
 		if err == nil {
-			addFrame(ctx, out, ch.node, cd, cp, path, ch.ref, images)
+			addFrame(ctx, out, ch.node, cd, cp, path, ch.ref, images, attach)
 			continue
 		}
+		// Başka siteden iframe ayrı süreçte çalışır: kendi hedefine
+		// bağlanılıp okunur (Target.attachToTarget, flatten).
+		var fid cdp.FrameID
+		if ch.node != nil && ch.node.Frame != nil {
+			fid = ch.node.Frame.ID
+		}
+		if fid != "" || ch.ref.URL != "" {
+			if sctx, release, snode, sd, serr := evalSeparate(ctx, attach, fid, ch.ref.URL, images); serr == nil {
+				out.separate++
+				addFrame(sctx, out, snode, sd, cp, path, ch.ref, images, attach)
+				release()
+				continue
+			}
+		}
+		out.unreadable++
 		if len(out.Frames) >= maxDiscFrames {
 			out.Truncated = true
 			return
@@ -647,6 +778,18 @@ func (h *Helper) DiscoveryLogin(ctx context.Context) (string, error) {
 	if !ok {
 		return "", nil
 	}
+	// Ekran kaydı bu denemeyi durdurabilir (yieldOp): giriş yardımı ekran
+	// tanıtmayı hiçbir zaman engellemez. Kilit her çıkış yolunda bırakılır.
+	ctx, cancel := context.WithCancel(ctx)
+	h.mu.Lock()
+	h.discLoginCancel = cancel
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.discLoginCancel = nil
+		h.mu.Unlock()
+		cancel()
+	}()
 	msg := ""
 	err := h.withOp(ctx, func(ctx context.Context) error {
 		deadline := time.Now().Add(h.Opts.ReadyTimeout)
