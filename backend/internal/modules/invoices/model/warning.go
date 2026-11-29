@@ -16,6 +16,10 @@ const (
 	WarnInvalidTaxID        = "INVALID_TAX_ID"
 	WarnPossibleDuplicate   = "POSSIBLE_DUPLICATE"
 	WarnUBLSchematronFail   = "UBL_SCHEMATRON_FAIL"
+	// WarnLineVATMismatch: a line's KDV is not its base × rate (#780).
+	WarnLineVATMismatch = "LINE_VAT_MISMATCH"
+	// WarnWithholdingMismatch: tevkifat is not KDV × tevkifat rate (#780).
+	WarnWithholdingMismatch = "WITHHOLDING_MISMATCH"
 )
 
 // Entity types a warning attaches to (`05` §1).
@@ -48,6 +52,8 @@ var DefaultSeverity = map[string]string{
 	WarnInvalidTaxID:        "warning",
 	WarnPossibleDuplicate:   "warning",
 	WarnUBLSchematronFail:   "blocker",
+	WarnLineVATMismatch:     "warning",
+	WarnWithholdingMismatch: "warning",
 }
 
 // Severity returns the level for code, "warning" when unknown.
