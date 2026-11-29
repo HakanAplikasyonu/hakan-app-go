@@ -2296,6 +2296,9 @@ type Querier interface {
 	// olmayan bir faturanın (Excel, UBL yükleme) hangi entegratörden kesildiğini
 	// tahmin etmek için.
 	TaxpayerEntegratorSystems(ctx context.Context, taxpayerID int64) ([]string, error)
+	// Mükellefin kategori başına son onaylı masraf hesabı (#780): akaryakıt fişi
+	// mükellefin akaryakıt alt hesabına, yemek fişi yemek alt hesabına gider.
+	TaxpayerExpenseCategoryMemory(ctx context.Context, arg TaxpayerExpenseCategoryMemoryParams) ([]TaxpayerExpenseCategoryMemoryRow, error)
 	// Mükellef hafızası (#780): satıcının geçmişi yoksa bu mükellefin son onaylı
 	// masrafında kullanılan kategori ve hesap.
 	TaxpayerExpenseMemory(ctx context.Context, arg TaxpayerExpenseMemoryParams) (TaxpayerExpenseMemoryRow, error)

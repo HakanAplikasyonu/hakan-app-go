@@ -953,6 +953,55 @@ func (q *Queries) SummarizeEngagementExpenses(ctx context.Context, arg Summarize
 	return i, err
 }
 
+const taxpayerExpenseCategoryMemory = `-- name: TaxpayerExpenseCategoryMemory :many
+SELECT DISTINCT ON (p.category_code) p.category_code, p.account_code
+FROM receipt_postings p
+JOIN expenses e ON e.taxpayer_id = p.taxpayer_id AND e.id = p.target_id
+WHERE p.organization_id = $1 AND p.engagement_id = $2 AND p.target_type = 'expense'
+  AND e.taxpayer_id = $3 AND e.approval_status = 'approved' AND p.account_code IS NOT NULL
+  AND p.category_code IS NOT NULL AND e.id <> $4
+ORDER BY p.category_code, e.approved_at DESC NULLS LAST, e.id DESC
+`
+
+type TaxpayerExpenseCategoryMemoryParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	TaxpayerID     int64 `json:"taxpayer_id"`
+	ExcludeID      int64 `json:"exclude_id"`
+}
+
+type TaxpayerExpenseCategoryMemoryRow struct {
+	CategoryCode pgtype.Text `json:"category_code"`
+	AccountCode  pgtype.Text `json:"account_code"`
+}
+
+// Mükellefin kategori başına son onaylı masraf hesabı (#780): akaryakıt fişi
+// mükellefin akaryakıt alt hesabına, yemek fişi yemek alt hesabına gider.
+func (q *Queries) TaxpayerExpenseCategoryMemory(ctx context.Context, arg TaxpayerExpenseCategoryMemoryParams) ([]TaxpayerExpenseCategoryMemoryRow, error) {
+	rows, err := q.db.Query(ctx, taxpayerExpenseCategoryMemory,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.ExcludeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaxpayerExpenseCategoryMemoryRow{}
+	for rows.Next() {
+		var i TaxpayerExpenseCategoryMemoryRow
+		if err := rows.Scan(&i.CategoryCode, &i.AccountCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const taxpayerExpenseMemory = `-- name: TaxpayerExpenseMemory :one
 SELECT p.category_code, p.account_code
 FROM receipt_postings p

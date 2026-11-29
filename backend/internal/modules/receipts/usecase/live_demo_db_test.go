@@ -87,6 +87,19 @@ func TestLiveDemoExpenseAgainstPostgres(t *testing.T) {
 	if !e2.Suggested || e2.AccountCode == nil || *e2.AccountCode != acc || *e2.AccountSource != posting.SourceTaxpayerMemory {
 		t.Fatalf("taxpayer memory suggestion = %+v", e2)
 	}
+	// Akaryakıt fişi, satıcı adında anahtar kelime yok: mükellefin son
+	// (genel) hesabı değil, akaryakıt kategorisi önerilir.
+	reader.answer = `{"kind":"fuel_receipt","kind_confidence":0.9,"fields":{
+"vendor_tax_number":{"value":"8880012345","confidence":0.9},"vendor_name":{"value":"YILDIZ LTD","confidence":0.9},
+"date":{"value":"15.10.2026","confidence":0.9},"total_amount":{"value":"1.250,00","confidence":0.9}}}`
+	c3, err := svc.Capture(ctx, sc, user, "f3.png", png("demo-f3"), extract.KindFuel)
+	must(err)
+	e3, err := svc.Expense(ctx, sc, c3.Draft.UUID)
+	must(err)
+	if e3.ReceiptType != "fuel_receipt" || e3.CategoryCode == nil || *e3.CategoryCode != "akaryakit" ||
+		(e3.AccountCode != nil && *e3.AccountCode == acc) {
+		t.Fatalf("fuel receipt must not inherit the last general account: %+v", e3)
+	}
 	if _, err := svc.DecideExpense(ctx, sc, c2.Draft.UUID, user, true); !errors.Is(err, ErrIncomplete) {
 		t.Fatalf("approving without date / total = %v, want ErrIncomplete", err)
 	}
