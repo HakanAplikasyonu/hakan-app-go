@@ -110,8 +110,9 @@ func (q *Queries) ListControlInvoiceItems(ctx context.Context, arg ListControlIn
 
 const listControlInvoices = `-- name: ListControlInvoices :many
 
-SELECT id, direction, issue_date, payable_amount,
-       COALESCE(customer_tax_number, customer_identity_number, lower(btrim(customer_name)), '')::text AS party_key
+SELECT id, direction, issue_date, payable_amount, created_at,
+       COALESCE(customer_tax_number, customer_identity_number, lower(btrim(customer_name)), '')::text AS party_key,
+       to_char(created_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM')::text AS arrived_period
 FROM invoices
 WHERE taxpayer_id = $1 AND period = $2 AND status_normalized <> 'cancelled'
 ORDER BY issue_date, id
@@ -123,14 +124,17 @@ type ListControlInvoicesParams struct {
 }
 
 type ListControlInvoicesRow struct {
-	ID            int64          `json:"id"`
-	Direction     string         `json:"direction"`
-	IssueDate     pgtype.Date    `json:"issue_date"`
-	PayableAmount pgtype.Numeric `json:"payable_amount"`
-	PartyKey      string         `json:"party_key"`
+	ID            int64              `json:"id"`
+	Direction     string             `json:"direction"`
+	IssueDate     pgtype.Date        `json:"issue_date"`
+	PayableAmount pgtype.Numeric     `json:"payable_amount"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	PartyKey      string             `json:"party_key"`
+	ArrivedPeriod string             `json:"arrived_period"`
 }
 
 // Müşavir kontrolleri (issue #31): kuralları besleyen okuma sorguları.
+// arrived_period: the month (Türkiye time) the invoice reached the system.
 func (q *Queries) ListControlInvoices(ctx context.Context, arg ListControlInvoicesParams) ([]ListControlInvoicesRow, error) {
 	rows, err := q.db.Query(ctx, listControlInvoices, arg.TaxpayerID, arg.Period)
 	if err != nil {
@@ -145,7 +149,9 @@ func (q *Queries) ListControlInvoices(ctx context.Context, arg ListControlInvoic
 			&i.Direction,
 			&i.IssueDate,
 			&i.PayableAmount,
+			&i.CreatedAt,
 			&i.PartyKey,
+			&i.ArrivedPeriod,
 		); err != nil {
 			return nil, err
 		}
@@ -155,6 +161,146 @@ func (q *Queries) ListControlInvoices(ctx context.Context, arg ListControlInvoic
 		return nil, err
 	}
 	return items, nil
+}
+
+const listInvoiceControlTargets = `-- name: ListInvoiceControlTargets :many
+SELECT DISTINCT e.organization_id, e.id AS engagement_id, e.taxpayer_id, i.period::text AS period
+FROM engagements e
+JOIN invoices i ON i.taxpayer_id = e.taxpayer_id
+WHERE e.status = 'active' AND i.created_at >= $1::timestamptz
+ORDER BY 1, 2, 4
+LIMIT 5000
+`
+
+type ListInvoiceControlTargetsRow struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	Period         string `json:"period"`
+}
+
+// tenant-lint: cross-org zamanlanmış fatura risk taraması: bütün ofislerin son gelen faturalarının dönemlerini bulur, kontroller her engagement için ayrı çalışır
+// Son gelen faturaların (engagement, dönem) çiftleri: kontroller bu dönemlerde
+// yeniden çalışır (olağandışı tutar, yeni cari, dönem dışı).
+func (q *Queries) ListInvoiceControlTargets(ctx context.Context, since pgtype.Timestamptz) ([]ListInvoiceControlTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listInvoiceControlTargets, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoiceControlTargetsRow{}
+	for rows.Next() {
+		var i ListInvoiceControlTargetsRow
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.TaxpayerID,
+			&i.Period,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pOSVsSalesBankDays = `-- name: POSVsSalesBankDays :many
+SELECT t.transaction_date AS day,
+       COALESCE(sum(t.amount), 0)::numeric AS net,
+       COALESCE(sum(p.commission_amount), 0)::numeric AS commission,
+       count(*)::int AS movements
+FROM bank_transactions t
+LEFT JOIN bank_transaction_postings p
+       ON p.organization_id = $1 AND p.engagement_id = $2 AND p.bank_transaction_id = t.id
+WHERE t.taxpayer_id = $3 AND t.transaction_date >= $4 AND t.transaction_date <= $5
+  AND t.debit_credit = 'A' AND t.currency = 'TRY' AND NOT t.is_cancelled AND t.possible_duplicate_of IS NULL
+  AND (t.kind_detail = 'pos_settlement' OR p.commission_amount IS NOT NULL)
+GROUP BY t.transaction_date
+ORDER BY t.transaction_date
+`
+
+type POSVsSalesBankDaysParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	TaxpayerID     int64       `json:"taxpayer_id"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+}
+
+type POSVsSalesBankDaysRow struct {
+	Day        pgtype.Date    `json:"day"`
+	Net        pgtype.Numeric `json:"net"`
+	Commission pgtype.Numeric `json:"commission"`
+	Movements  int32          `json:"movements"`
+}
+
+// Bankaya giren POS tahsilatları gün gün: net tutar ve müşavirin harekete
+// girdiği komisyon (#565). POS gün sonu olarak sınıflanan ya da komisyon
+// girilmiş TL girişler; iptal ve mükerrer hareket alınmaz.
+func (q *Queries) POSVsSalesBankDays(ctx context.Context, arg POSVsSalesBankDaysParams) ([]POSVsSalesBankDaysRow, error) {
+	rows, err := q.db.Query(ctx, pOSVsSalesBankDays,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []POSVsSalesBankDaysRow{}
+	for rows.Next() {
+		var i POSVsSalesBankDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Net,
+			&i.Commission,
+			&i.Movements,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pOSVsSalesZCard = `-- name: POSVsSalesZCard :one
+SELECT COALESCE(sum(s.card_amount), 0)::numeric AS card_total,
+       count(*) FILTER (WHERE s.card_amount > 0)::int AS reports,
+       (SELECT max(t.transaction_date) FROM bank_transactions t
+        WHERE t.taxpayer_id = $1 AND NOT t.is_cancelled)::date AS last_bank_date
+FROM retail_sales s
+WHERE s.taxpayer_id = $1 AND s.sale_date >= $2 AND s.sale_date <= $3
+  AND s.approval_status IN ('approved', 'pending') AND s.currency = 'TRY'
+`
+
+type POSVsSalesZCardParams struct {
+	TaxpayerID int64       `json:"taxpayer_id"`
+	FromDate   pgtype.Date `json:"from_date"`
+	ToDate     pgtype.Date `json:"to_date"`
+}
+
+type POSVsSalesZCardRow struct {
+	CardTotal    pgtype.Numeric `json:"card_total"`
+	Reports      int32          `json:"reports"`
+	LastBankDate pgtype.Date    `json:"last_bank_date"`
+}
+
+// Z raporu ↔ banka POS kontrolü (BNK_POS_VS_SALES): ayın Z raporlarındaki
+// kartla tahsilat toplamı (reddedilenler hariç) ve mükellefin en son banka
+// hareketi tarihi (ekstrenin nereye kadar geldiği).
+func (q *Queries) POSVsSalesZCard(ctx context.Context, arg POSVsSalesZCardParams) (POSVsSalesZCardRow, error) {
+	row := q.db.QueryRow(ctx, pOSVsSalesZCard, arg.TaxpayerID, arg.FromDate, arg.ToDate)
+	var i POSVsSalesZCardRow
+	err := row.Scan(&i.CardTotal, &i.Reports, &i.LastBankDate)
+	return i, err
 }
 
 const partyAmountsBefore = `-- name: PartyAmountsBefore :many
@@ -229,6 +375,55 @@ func (q *Queries) PartySeenBefore(ctx context.Context, arg PartySeenBeforeParams
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const periodClosings = `-- name: PeriodClosings :many
+SELECT c.at::timestamptz AS closed_at, c.reason::text AS reason
+FROM (
+    SELECT pl.locked_at AS at, 'lock'::text AS reason
+    FROM period_locks pl
+    WHERE pl.organization_id = $1 AND pl.engagement_id = $2 AND pl.period = $3::text
+    UNION ALL
+    SELECT tr.filed_at AS at, 'filed'::text AS reason
+    FROM tax_returns tr
+    WHERE tr.organization_id = $1 AND tr.engagement_id = $2 AND tr.period = $3::text
+      AND tr.status = 'filed' AND tr.filed_at IS NOT NULL
+) c
+ORDER BY c.at
+LIMIT 1
+`
+
+type PeriodClosingsParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	Period         string `json:"period"`
+}
+
+type PeriodClosingsRow struct {
+	ClosedAt pgtype.Timestamptz `json:"closed_at"`
+	Reason   string             `json:"reason"`
+}
+
+// Dönemin kapanışları (OUT_OF_PERIOD): ofisin kilidi ya da verilmiş beyan;
+// ilk kapanış önce. late_documents taramasıyla aynı kaynaklar.
+func (q *Queries) PeriodClosings(ctx context.Context, arg PeriodClosingsParams) ([]PeriodClosingsRow, error) {
+	rows, err := q.db.Query(ctx, periodClosings, arg.OrganizationID, arg.EngagementID, arg.Period)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeriodClosingsRow{}
+	for rows.Next() {
+		var i PeriodClosingsRow
+		if err := rows.Scan(&i.ClosedAt, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const taxpayerAmountsBefore = `-- name: TaxpayerAmountsBefore :many

@@ -268,6 +268,11 @@ function ZReportsInner({ engagement }: { engagement: string }) {
                   {t("office.zreports.breakdown_mismatch")}
                 </li>
               ) : null}
+              {readChecks(x, "breakdown").map((key) => (
+                <li key={key} className="text-warn font-medium">
+                  {t(key)}
+                </li>
+              ))}
             </ul>
           );
         },
@@ -288,6 +293,11 @@ function ZReportsInner({ engagement }: { engagement: string }) {
                 <span className="text-text-2">{t("office.zreports.card")}</span>{" "}
                 {x.card_amount != null ? money(x.card_amount) : "—"}
               </div>
+              {readChecks(x, "payments").map((key) => (
+                <div key={key} className="text-warn font-medium">
+                  {t(key)}
+                </div>
+              ))}
             </div>
           );
         },
@@ -591,4 +601,33 @@ function ZReportsInner({ engagement }: { engagement: string }) {
       />
     </div>
   );
+}
+
+/**
+ * Okuma kontrolleri (read_checks): okunan tutarlar birbirini tutmuyor;
+ * "okuma kontrol edilmeli". Kırılım sütunu KDV kontrollerini, ödeme sütunu
+ * nakit + kart kontrolünü gösterir. Kırılım toplamı uyarısı zaten varsa
+ * aynı şeyi söyleyen READ_VAT_SUM_MISMATCH tekrar yazılmaz.
+ */
+const READ_CHECK_KEYS = {
+  READ_VAT_SUM_MISMATCH: "office.zreports.read_check_vat_sum",
+  READ_VAT_TOTAL_MISMATCH: "office.zreports.read_check_vat_total",
+  READ_VAT_RATE_MISMATCH: "office.zreports.read_check_vat_rate",
+  READ_PAYMENT_MISMATCH: "office.zreports.read_check_payment",
+} as const;
+
+type ReadCheckKey = (typeof READ_CHECK_KEYS)[keyof typeof READ_CHECK_KEYS];
+
+function readChecks(
+  x: RetailSale,
+  column: "breakdown" | "payments",
+): ReadCheckKey[] {
+  return (x.read_checks ?? [])
+    .filter((c) =>
+      column === "payments"
+        ? c === "READ_PAYMENT_MISMATCH"
+        : c !== "READ_PAYMENT_MISMATCH" &&
+          !(x.breakdown_mismatch && c === "READ_VAT_SUM_MISMATCH"),
+    )
+    .map((c) => READ_CHECK_KEYS[c]);
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { bankStep, lastDays, splitIBANs } from "./use-bank-connections";
+import {
+  bankStep,
+  catalogBadgeKey,
+  lastDays,
+  splitIBANs,
+  uploadOnlyBanks,
+} from "./use-bank-connections";
 
 describe("bankStep", () => {
   it("follows the setup states", () => {
@@ -34,5 +40,48 @@ describe("lastDays", () => {
       from: "2026-10-28",
       to: "2026-11-03",
     });
+  });
+});
+
+describe("uploadOnlyBanks", () => {
+  it("keeps the statement-upload banks without a web service", () => {
+    const catalog = [
+      {
+        bank_id: "garanti",
+        name: "Garanti BBVA",
+        statement_upload: true,
+        live: false,
+        verified: true,
+      },
+      {
+        bank_id: "vakifbank",
+        name: "VakıfBank",
+        statement_upload: true,
+        live: true,
+        verified: true,
+      },
+      {
+        bank_id: "ornek",
+        name: "Örnek",
+        statement_upload: false,
+        live: true,
+        verified: true,
+      },
+    ];
+    expect(uploadOnlyBanks(catalog).map((b) => b.bank_id)).toEqual(["garanti"]);
+  });
+});
+
+describe("catalogBadgeKey", () => {
+  it("marks a web service not verified on the bank's test system", () => {
+    expect(catalogBadgeKey({ live: true, verified: true })).toBe(
+      "sources.bank.catalog_live",
+    );
+    expect(catalogBadgeKey({ live: true, verified: false })).toBe(
+      "sources.bank.catalog_live_unverified",
+    );
+    expect(catalogBadgeKey({ live: false, verified: true })).toBe(
+      "sources.bank.catalog_upload",
+    );
   });
 });

@@ -145,6 +145,24 @@ type EasytradeConfig struct {
 type BankConfig struct {
 	EgressIPs   []string
 	TechContact string
+	// Unverified adapters (Denizbank, Garanti BBVA, Kuveyt Türk) read their
+	// addresses from here. A production address is empty until the bank
+	// gives it with the production approval; the adapter then answers
+	// "servis adresi tanımlı değil" instead of calling a guessed host.
+	Denizbank  BankAPIEndpoints
+	Garanti    BankAPIEndpoints
+	KuveytTurk BankAPIEndpoints
+}
+
+// BankAPIEndpoints are one bank's addresses per environment. URL is the
+// service address (Denizbank, Garanti: the movements method; Kuveyt Türk:
+// the API root); TokenURL is the OAuth 2.0 token address (unused by
+// Denizbank, which sends a subscription key).
+type BankAPIEndpoints struct {
+	TestURL            string
+	TestTokenURL       string
+	ProductionURL      string
+	ProductionTokenURL string
 }
 
 // TenancyConfig controls organizations (the multi-tenant shell). See
@@ -626,6 +644,24 @@ func Load() (Config, error) {
 		Bank: BankConfig{
 			EgressIPs:   splitList(getEnv("BANK_EGRESS_IPS", "")),
 			TechContact: getEnv("BANK_TECH_CONTACT", ""),
+			// Denizbank's test address is on its API Market method page;
+			// no other address is known publicly.
+			Denizbank: BankAPIEndpoints{
+				TestURL:       getEnv("BANK_DENIZBANK_TEST_URL", "https://apigwtest.denizbank.com/api/Accounts/GetCorporateAccountTransactionList"),
+				ProductionURL: getEnv("BANK_DENIZBANK_PRODUCTION_URL", ""),
+			},
+			Garanti: BankAPIEndpoints{
+				TestURL:            getEnv("BANK_GARANTI_TEST_URL", ""),
+				TestTokenURL:       getEnv("BANK_GARANTI_TEST_TOKEN_URL", ""),
+				ProductionURL:      getEnv("BANK_GARANTI_PRODUCTION_URL", ""),
+				ProductionTokenURL: getEnv("BANK_GARANTI_PRODUCTION_TOKEN_URL", ""),
+			},
+			KuveytTurk: BankAPIEndpoints{
+				TestURL:            getEnv("BANK_KUVEYTTURK_TEST_URL", ""),
+				TestTokenURL:       getEnv("BANK_KUVEYTTURK_TEST_TOKEN_URL", ""),
+				ProductionURL:      getEnv("BANK_KUVEYTTURK_PRODUCTION_URL", ""),
+				ProductionTokenURL: getEnv("BANK_KUVEYTTURK_PRODUCTION_TOKEN_URL", ""),
+			},
 		},
 		AI: AIConfig{
 			Provider:             getEnv("AI_PROVIDER", "anthropic"),

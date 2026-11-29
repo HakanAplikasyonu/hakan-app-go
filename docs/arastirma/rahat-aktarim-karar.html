@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal Yardımcısı Kararı</title>
+<meta name="description" content="Rahat Aktarım analizi sonrası HAKAN'ın Luca ve devlet portalları için hangi yolu seçeceği: seçenekler, karşılaştırma, önerilen yol ve yol haritası (#931).">
+<style>
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0ec;
+  --text: #1c1c1a;
+  --muted: #5d5d57;
+  --border: #dcdcd5;
+  --accent: #1f5fbf;
+  --accent-soft: #e4ecf9;
+  --good: #1e7a46;
+  --good-soft: #e2f3e8;
+  --warn: #9a6200;
+  --warn-soft: #fbf0dc;
+  --bad: #b3261e;
+  --bad-soft: #fbe5e3;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151513;
+    --surface: #1e1e1b;
+    --surface-2: #272723;
+    --text: #ecece6;
+    --muted: #a4a49b;
+    --border: #3a3a35;
+    --accent: #7eaaf0;
+    --accent-soft: #1d2a40;
+    --good: #6cc792;
+    --good-soft: #17301f;
+    --warn: #e0b25c;
+    --warn-soft: #36290f;
+    --bad: #f08a82;
+    --bad-soft: #3a1b18;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151513;
+  --surface: #1e1e1b;
+  --surface-2: #272723;
+  --text: #ecece6;
+  --muted: #a4a49b;
+  --border: #3a3a35;
+  --accent: #7eaaf0;
+  --accent-soft: #1d2a40;
+  --good: #6cc792;
+  --good-soft: #17301f;
+  --warn: #e0b25c;
+  --warn-soft: #36290f;
+  --bad: #f08a82;
+  --bad-soft: #3a1b18;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+h3 { font-size: 1.05rem; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.lead { color: var(--muted); max-width: 70ch; }
+.meta { color: var(--muted); font-size: .875rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.verdict {
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin: 24px 0 8px;
+}
+.verdict ol { margin: 8px 0 0; padding-left: 20px; }
+.verdict li { margin-bottom: 6px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.card.pick { border: 2px solid var(--good); }
+.card p { color: var(--muted); font-size: .925rem; margin: 0; }
+.tag {
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: 8px;
+}
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.bad { background: var(--bad-soft); color: var(--bad); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.g { color: var(--good); }
+td.w { color: var(--warn); }
+td.b { color: var(--bad); }
+.hint { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.split ul { margin: 6px 0 0; padding-left: 18px; }
+.split li { margin-bottom: 4px; font-size: .925rem; }
+.risks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.risks li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--bad);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: .925rem;
+}
+.road { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.road li {
+  position: relative;
+  padding: 0 0 18px 44px;
+  counter-increment: step;
+}
+.road li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--surface);
+  display: grid; place-items: center;
+  font-weight: 700; font-size: .9rem;
+}
+.road li::after {
+  content: "";
+  position: absolute; left: 14px; top: 32px; bottom: 2px;
+  width: 2px; background: var(--border);
+}
+.road li:last-child::after { display: none; }
+.road .when { color: var(--muted); font-size: .8rem; }
+.road p { margin: 2px 0 0; font-size: .925rem; }
+.answer { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.answer strong { display: block; margin-bottom: 4px; }
+footer { margin-top: 40px; color: var(--muted); font-size: .825rem; }
+@media (max-width: 480px) {
+  h1 { font-size: 1.4rem; }
+  main { padding-top: 20px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <p class="meta">HAKAN · Araştırma #931 · 29.11.2026</p>
+  <h1>Luca ve devlet portalları için hangi yolu seçiyoruz?</h1>
+  <p class="lead">Rakip Rahat Aktarım uzantısı Luca'ya düğme koyuyor, GİB ve SGK portallarına tek tıkla giriş yaptırıyor ve güvenlik kodunu kendi sunucusunda çözüyor. Paketi statik olarak okuduk (çalıştırmadan, sunucularına istek atmadan). Bu sayfa, aynı kolaylığı kendi kurallarımızla nasıl vereceğimizi özetler.</p>
+
+  <div class="verdict">
+    <h3>Karar</h3>
+    <ol>
+      <li><strong>Masaüstü yardımcısı</strong> motor ve şifre kasası olarak kalır; portallara giriş ve uzaktan işler orada.</li>
+      <li>Ayrı ve dar izinli bir <strong>HAKAN Ofis Yardımcısı uzantısı</strong> eklenir: Luca'da kısayol ve "faturayı göster", portal formunu kullanıcı tıklayınca doldurma.</li>
+      <li><strong>Güvenlik kodunu kullanıcı girer.</strong> Otomatik çözme hukuk görüşü olmadan yapılmaz.</li>
+      <li><strong>Luca'dan şifre okunmaz.</strong> Şifrenin tek kaynağı ofis bilgisayarındaki işletim sistemi kasası.</li>
+    </ol>
+  </div>
+
+  <h2>Seçenekler</h2>
+  <div class="cards">
+    <div class="card">
+      <span class="tag warn">Eksik kalır</span>
+      <h3>A. Bugünkü hâliyle devam</h3>
+      <p>Masaüstü yardımcısı (Luca aktarımı, mizan, e-Borcu Yoktur) ve WhatsApp uzantısı. Portallara tek tıkla giriş ve Luca'da kısayol yok.</p>
+    </div>
+    <div class="card">
+      <span class="tag warn">Önerilmez</span>
+      <h3>B. WhatsApp uzantısını genişlet</h3>
+      <p>Tek paket, ama sohbet belgeleri ile vergi ve SGK şifreleri aynı izin ve aynı riskte toplanır; kullanıcıyı ürküten izin uyarısı çıkar.</p>
+    </div>
+    <div class="card">
+      <span class="tag good">Önerilen parça</span>
+      <h3>C. Ayrı, dar izinli uzantı</h3>
+      <p>Yalnız Luca ve seçili portallar; kullanıcı her alanı kendisi açar. Şifre masaüstü kasasından tek seferlik gelir.</p>
+    </div>
+    <div class="card">
+      <span class="tag good">Önerilen parça</span>
+      <h3>D. Masaüstünü portallara genişlet</h3>
+      <p>Mevcut kasa, ayrı profil, ekran haritası, keşif ve telefonda kod akışı üstüne DVD ve SGK girişi.</p>
+    </div>
+    <div class="card">
+      <span class="tag bad">Reddedildi</span>
+      <h3>E. Rahat modelini birebir uygula</h3>
+      <p>Bütün siteler izni, şifreyi Luca'dan ve sunucudan çekmek, captcha'yı sunucuda çözmek. Kurallarımıza, KVKK'ya ve portal sözleşmelerine ters.</p>
+    </div>
+    <div class="card pick">
+      <span class="tag good">Seçilen yol</span>
+      <h3>C + D birlikte</h3>
+      <p>Uzantı "önümdeki ekran", masaüstü "arkada ve uzaktan". Şifre tek yerde. Önce masaüstü, sonra uzantı.</p>
+    </div>
+  </div>
+
+  <h2>Karşılaştırma</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Ölçüt</th><th>A. Bugün</th><th>B. WhatsApp'ı genişlet</th><th>C + D (önerilen)</th><th>E. Rahat modeli</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Luca'da kısayol / fatura</td><td class="b">Yok</td><td class="g">Var</td><td class="g">Var</td><td class="g">Var</td></tr>
+        <tr><td>Portala tek tıkla giriş</td><td class="b">Yok</td><td class="g">Var</td><td class="g">Var (kod kullanıcıda)</td><td class="g">Var (kod otomatik)</td></tr>
+        <tr><td>Uzaktan ve toplu iş</td><td class="g">Var</td><td class="g">Masaüstünde</td><td class="g">Masaüstünde</td><td class="b">Yok</td></tr>
+        <tr><td>İzin genişliği</td><td class="g">Dar</td><td class="w">Karışık</td><td class="g">Dar, kullanıcı açar</td><td class="b">Bütün siteler</td></tr>
+        <tr><td>Şifrenin yeri</td><td class="g">İşletim sistemi kasası</td><td class="w">Belirsiz</td><td class="g">İşletim sistemi kasası</td><td class="b">Luca uçları, sunucu, yerel depo</td></tr>
+        <tr><td>Captcha</td><td class="g">Kullanıcı</td><td class="g">Kullanıcı</td><td class="g">Kullanıcı</td><td class="b">Sunucuda OCR</td></tr>
+        <tr><td>Hukuki / KVKK riski</td><td class="g">Düşük</td><td class="w">Orta</td><td class="g">Düşük–orta</td><td class="b">Yüksek</td></tr>
+        <tr><td>Portal değişince düzeltme</td><td class="g">Harita, saatler</td><td class="w">Mağaza, günler</td><td class="g">Sunucudan harita, saatler</td><td class="w">Mağaza, günler</td></tr>
+        <tr><td>Tahmini ek iş</td><td class="g">Yok</td><td class="w">4–5 hafta</td><td class="w">7–9 hafta (aşamalı)</td><td class="b">Yapılmaz</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Dar ekranda tabloyu yana kaydırın.</p>
+
+  <h2>Ne kadar sağlıklı kurarız?</h2>
+  <div class="split">
+    <div class="answer">
+      <strong>Web uzantısı</strong>
+      <p>Luca'da kısayol ve fatura, kullanıcı tıklayınca portal formu doldurma için <b>sağlıklı</b>. Captcha çözme, Luca'dan şifre okuma ve şifreyi uzantıda saklama için <b>sağlıklı değil</b>.</p>
+      <ul>
+        <li>Güvenilirlik: orta; seçiciler sunucudan gelen haritada.</li>
+        <li>Bakım: orta; portal başına bir harita, Chrome + Edge.</li>
+        <li>Güvenlik: düşük–orta risk; dar izin, şifre yalnız bellekte.</li>
+        <li>Deneyim: en iyisi; kullanıcının kendi tarayıcısı.</li>
+        <li>İş: ilk sürüm yaklaşık 5–6 hafta.</li>
+      </ul>
+    </div>
+    <div class="answer">
+      <strong>Masaüstü yardımcısı</strong>
+      <p>Portala giriş, adım adım gezinme ve uzaktan işler için <b>en sağlıklı yer</b>; altyapı hazır. Luca ekranına düğme koymak için <b>uygun değil</b>.</p>
+      <ul>
+        <li>Güvenilirlik: orta–yüksek; değişiklikte görev durur ve görünür.</li>
+        <li>Bakım: orta; harita + sahte sayfa testi.</li>
+        <li>Güvenlik: düşük risk; kasa, ayrı profil, izinli alanlar.</li>
+        <li>Deneyim: ayrı pencere, ama mobilden tetiklenir.</li>
+        <li>İş: DVD + SGK girişi yaklaşık 2–2,5 hafta.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Rahat Aktarım'da gördüğümüz ve yapmayacağımız şeyler</h2>
+  <ul class="risks">
+    <li>Her sitede çalışan içerik betiği (bütün siteler izni).</li>
+    <li>Luca'nın iç uçlarından mükellef ve müşavir GİB şifresi ile SGK işyeri şifrelerinin okunması.</li>
+    <li>Şifrenin sayfa içi mesajla, hedef sınırı olmadan taşınması; mesajı yazan dinleyicinin kaynağı denetlememesi.</li>
+    <li>SGK sistem ve işyeri şifresinin tarayıcı depolamasında süresiz, düz metin tutulması.</li>
+    <li>Şifre içeren mesajların konsola yazılması.</li>
+    <li>Captcha resminin rakibin sunucusundaki OCR'a gönderilmesi; resim değişince deneme sayacının sıfırlanması.</li>
+    <li>Fatura HTML'inin Luca kökenindeki bir pencereye doğrudan yazılması.</li>
+  </ul>
+
+  <h2>Aşamalı yol haritası</h2>
+  <ol class="road">
+    <li><span class="when">Hemen · birkaç gün</span><h3>Karar kaydı ve hukuk soruları</h3><p>Kararlar belgeye işlenir; SGK, GİB, Luca ve captcha soruları hukukçuya gider.</p></li>
+    <li><span class="when">1. aşama · ~1 hafta</span><h3>Masaüstü: DVD ve SGK ekran haritası, keşif, kasada GİB bilgisi</h3><p>Yalnız okuyan keşif; sahte portal testi.</p></li>
+    <li><span class="when">1. aşama · ~1–1,5 hafta</span><h3>Masaüstü: "Portala gir" komutu</h3><p>Kasadan doldurma, kodu kullanıcı yazar, giriş düğmesine kullanıcı basar, yanlış şifrede tek deneme.</p></li>
+    <li><span class="when">2. aşama · ~2 hafta</span><h3>Uzantı iskeleti: Luca kısayolu ve "HAKAN'da aç"</h3><p>Ayrı paket, eşleştirme, yalnız Luca izni, sunucudan harita.</p></li>
+    <li><span class="when">2. aşama · ~1,5 hafta</span><h3>Uzantı ↔ masaüstü köprüsü ve portal formu</h3><p>Native messaging, tek seferlik şifre, yerel port yok.</p></li>
+    <li><span class="when">3. aşama · ~1 hafta</span><h3>Mağaza yayını ve kırılma izleme</h3><p>Liste dışı yayın, açık gizlilik beyanı, "öğe bulunamadı" sayacı.</p></li>
+  </ol>
+
+  <footer>
+    Ayrıntılı rapor: <code>docs/arastirma/rahat-aktarim-analizi.md</code>. Analiz statiktir: rakip uzantı çalıştırılmadı, rakip sunucusuna ve portallara istek gönderilmedi, kod kopyalanmadı. Hukuki değerlendirmeler görüş değildir.
+  </footer>
+</main>
+</body>
+</html>

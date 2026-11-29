@@ -32,6 +32,7 @@ import (
 	agentdocs "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/documents"
 	agentshandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/handler"
 	agentsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/usecase"
+	agenttasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
 	aihandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/handler"
 	airepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/repository"
@@ -51,6 +52,9 @@ import (
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	bankstatement "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	bankws "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/denizbank"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/garanti"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/kuveytturk"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/vakifbank"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/billing"
 	bookkeepingmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bookkeeping"
@@ -498,10 +502,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// Banka ekstresi yükleme (issue #19): MT940 / Excel / CSV / metin PDF.
 	bankSvc := bankingmodule.NewService(deps.DB, nil)
 	bankImporter := bankstatement.NewImporter(deps.DB, bankSvc)
-	bankstatement.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
-		bankstatement.NewHandler(bankImporter, bankSvc, deps.Queries).
-			// Ekstre gelince o ayın açık ekstre isteği kapanır.
-			WithArrivals(bankcoverage.New(deps.Queries, nil)))
+	bankStatementHandler := bankstatement.NewHandler(bankImporter, bankSvc, deps.Queries).
+		// Ekstre gelince o ayın açık ekstre isteği kapanır.
+		WithArrivals(bankcoverage.New(deps.Queries, nil))
+	bankstatement.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, bankStatementHandler)
 	// Paraşüt adaptörü (issue #47): OAuth ile mükellef yetkisi, salt okuma.
 	var sourceVault secrets.Vault
 	if kr, err := secrets.ParseKeyring(cfg.Encryption.SecretsKeyring, cfg.Encryption.SecretsActiveKeyID, cfg.Encryption.Key); err != nil {
@@ -569,6 +573,27 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 					return vakifbank.New(vakifbank.TestEndpoint, bankHTTP)
 				}
 				return vakifbank.New(vakifbank.ProductionEndpoint, bankHTTP)
+			},
+			// Doğrulanmamış uyarlayıcılar (banka test ortamında henüz
+			// denenmedi; katalogda "Web servisi (doğrulanmadı)"). Adresler
+			// yapılandırmadan; canlı adres boşsa uyarlayıcı "servis adresi
+			// tanımlı değil" der, tahmini bir adresi çağırmaz.
+			"denizbank": func(env string) bankws.Adapter {
+				if ep := deps.BankEndpoints["denizbank"]; ep != "" {
+					return denizbank.New(ep, bankHTTP)
+				}
+				if env == bankws.EnvTest {
+					return denizbank.New(cfg.Bank.Denizbank.TestURL, bankHTTP)
+				}
+				return denizbank.New(cfg.Bank.Denizbank.ProductionURL, bankHTTP)
+			},
+			"garanti": func(env string) bankws.Adapter {
+				e := bankEnv(cfg.Bank.Garanti, env)
+				return garanti.New(e[0], e[1], bankHTTP)
+			},
+			"kuveyt_turk": func(env string) bankws.Adapter {
+				e := bankEnv(cfg.Bank.KuveytTurk, env)
+				return kuveytturk.New(e[0], e[1], bankHTTP)
 			},
 		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})))
 	taxpayersmodule.RegisterMemberRoutes(mux, tokens, loader, tenantResolver, engagementResolver, taxpayerResolver, memberHandler)
@@ -695,9 +720,15 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		bankposting.NewHandler(bankposting.NewService(deps.DB), bankFlow))
 	// Banka–fatura eşleme ve BNK kontrolleri (#21); tek hareket ekranı
 	// hareketi hesaba da işler (#565).
+	bankMatchSvc := bankmatching.NewService(deps.DB, reviewSvc, warningEngine,
+		bankmatching.Options{FeeTolerance: decimal.RequireFromString("25")}).WithAccounts(bankFlow).
+		WithPOSCheck(warningscontrols.NewPOSCheck(deps.Queries, warningEngine))
 	bankmatching.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
-		bankmatching.NewHandler(bankmatching.NewService(deps.DB, reviewSvc, warningEngine,
-			bankmatching.Options{FeeTolerance: decimal.RequireFromString("25")}).WithAccounts(bankFlow)).WithActivity(activityRec))
+		bankmatching.NewHandler(bankMatchSvc).WithActivity(activityRec))
+	// Ekstre içe aktarılınca eklenen ayların hareketleri faturayla eşleştirilir
+	// (öneriler inceleme kuyruğuna; ardından gelen hesap önerisi eşleşen
+	// faturanın carisini görür).
+	bankStatementHandler.WithMatcher(bankMatchSvc)
 	// Mükellef eklerken vergi levhası okuma (Oğuz'un geri bildirimi): fişlerin
 	// AI hattı (maskeleme, görsel karartma, kullanım kaydı) kullanılır.
 	taxpayersmodule.RegisterCertificateRoutes(mux, tokens, loader, tenantResolver,
@@ -762,6 +793,13 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		WithLetters(reconciliationmodule.LetterConfig{Secret: cfg.Encryption.Key, FrontendURL: cfg.Auth.FrontendURL}))
 	reconciliationmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, reconciliationH)
 	reconciliationmodule.RegisterPublicRoutes(mux, reconciliationH)
+	// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı fatura
+	// PDF'i (#780 e) ve Luca yardımcısının çektiği mizan / bordro (sözleşme
+	// 1.6): elle yüklemeyle aynı içe aktarmalar.
+	agentDocsSvc := agentdocs.New(agentDocsPool(deps.DB), database.QueriesFor(deps.DB), agentDocsStore(deps.Storage),
+		engagementResolver, payrollSvc, accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)), foreignIntake, log).
+		// Fiş / fatura fotoğrafı: mobil ve WhatsApp ile aynı fiş okuma.
+		WithReceipts(receiptsSvc)
 	if err := modRouter.Mount(selfRegisteredModules(moduleHandlers{
 		access:   accesshandler.New(stepUpSvc, activityRec),
 		search:   searchhandler.New(searchSvc),
@@ -797,10 +835,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		agents: agentshandler.New(agentsusecase.New(deps.Queries, nil, "", log)),
 		// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı
 		// fatura PDF'i (#780 e): elle yüklemeyle aynı içe aktarmalar.
-		agentDocs: agentdocs.NewHandler(agentdocs.New(agentDocsPool(deps.DB), database.QueriesFor(deps.DB), agentDocsStore(deps.Storage),
-			engagementResolver, payrollSvc, accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)), foreignIntake, log).
-			// Fiş / fatura fotoğrafı: mobil ve WhatsApp ile aynı fiş okuma.
-			WithReceipts(receiptsSvc)),
+		agentDocs:     agentdocs.NewHandler(agentDocsSvc),
 		legal:         legalhandler.New(legalSvc),
 		doctasks:      doctasksmodule.NewHandler(docTasksSvc),
 		officedash:    &officedashmodule.Handler{Q: deps.Queries},
@@ -841,8 +876,12 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		lucaLists: lucaListsHandler(deps.DB),
 		// Eksik ekstre takibi (Oğuz'un geri bildirimi): eksik ay belge isteği olur.
 		bankCoverage: bankcoverage.NewHandler(bankcoverage.New(deps.Queries, docTasksSvc)),
-		rlsScope:     rlsScope,
-		taxpayers:    taxpayerResolver,
+		// Masaüstü yardımcısı (Luca'ya aktar, yeni cari açma): görev kuyruğu.
+		// Luca'dan mizan / bordro çekme: dosya ajan belgeleri içe aktarmasıyla okunur.
+		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
+			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
+		rlsScope:  rlsScope,
+		taxpayers: taxpayerResolver,
 	})...); err != nil {
 		return nil, fmt.Errorf("httpserver: %w", err)
 	}
@@ -1061,6 +1100,37 @@ func agentDocsPool(p *pgxpool.Pool) database.Pool {
 	return p
 }
 
+// agentTasksHandler is the desktop helper's task queue; without a database
+// the routes answer 503, without storage bulk exports cannot be claimed.
+// agentTaskReports wires the report pulls of the helper (Luca'dan mizan /
+// bordro çek): the agent document import and the asker's notification.
+type agentTaskReports struct {
+	docs        *agentdocs.Service
+	notifier    agenttasksmodule.Notifier
+	frontendURL string
+	log         *slog.Logger
+}
+
+func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsusecase.Service, rep agentTaskReports) *agenttasksmodule.Handler {
+	if p == nil {
+		return agenttasksmodule.NewHandler(nil, nil)
+	}
+	var b *agenttasksmodule.Builder
+	var files agenttasksmodule.Downloader
+	if st != nil {
+		b = &agenttasksmodule.Builder{Lists: lucalistsmodule.New(p), Store: st}
+		if receipts != nil {
+			b.Expenses = receipts
+		}
+		files = st
+	}
+	svc := agenttasksmodule.New(p, b)
+	if st != nil && rep.docs != nil {
+		svc.WithReports(rep.docs, rep.notifier, rep.frontendURL, rep.log)
+	}
+	return agenttasksmodule.NewHandler(svc, files)
+}
+
 // lucaListsHandler is the Luca list export handler; without a database the
 // route answers 503 (nil service).
 func lucaListsHandler(p *pgxpool.Pool) *lucalistsmodule.Handler {
@@ -1068,4 +1138,12 @@ func lucaListsHandler(p *pgxpool.Pool) *lucalistsmodule.Handler {
 		return lucalistsmodule.NewHandler(nil)
 	}
 	return lucalistsmodule.NewHandler(lucalistsmodule.New(p))
+}
+
+// bankEnv picks a bank's service and token URL for a connection environment.
+func bankEnv(e config.BankAPIEndpoints, env string) [2]string {
+	if env == bankws.EnvTest {
+		return [2]string{e.TestURL, e.TestTokenURL}
+	}
+	return [2]string{e.ProductionURL, e.ProductionTokenURL}
 }

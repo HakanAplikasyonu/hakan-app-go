@@ -33,6 +33,24 @@ var catalog = map[string]pair{
 		tr: Text{"İçe aktarım tamamlandı", "{{resource}} içe aktarımı tamamlandı."},
 		en: Text{"Import finished", "The {{resource}} import has finished."},
 	},
+	// SGK e-Borcu Yoktur (luca-ajan-sozlesme 1.7): kilit ekranında mükellef
+	// adı ve kod görünmez; kod resmi uygulamada açılır.
+	"sgk_captcha": {
+		tr: Text{"SGK güvenlik kodu", "SGK borcu yoktur yazısı için güvenlik kodunu yazın."},
+		en: Text{"SGK security code", "Type the security code for the SGK no-debt letter."},
+	},
+	"sgk_done": {
+		tr: Text{"SGK yazısı hazır", "SGK borcu yoktur yazısı mükellef arşivine kaydedildi."},
+		en: Text{"SGK letter ready", "The SGK no-debt letter was saved to the client archive."},
+	},
+	"sgk_failed": {
+		tr: Text{"SGK yazısı alınamadı", "SGK borcu yoktur yazısı alınamadı; ayrıntı uygulamada."},
+		en: Text{"SGK letter not taken", "The SGK no-debt letter could not be taken; see the app."},
+	},
+	"sgk_offline": {
+		tr: Text{"Ofis bilgisayarı kapalı", "SGK isteği sırada; ofis bilgisayarı açılınca alınacak."},
+		en: Text{"Office computer offline", "The SGK request is queued until the office computer is back."},
+	},
 	"bulk.completed": {
 		tr: Text{"Toplu işlem tamamlandı", "{{succeeded}} kayıt üzerinde toplu işlem tamamlandı."},
 		en: Text{"Bulk action finished", "The bulk action on {{succeeded}} records has finished."},
@@ -73,6 +91,16 @@ var catalog = map[string]pair{
 	"warnings_blocker": {
 		tr: Text{"Kritik uyarı", "Bir mükellefinizde engelleyici uyarı açıldı."},
 		en: Text{"Critical warning", "A blocking warning was raised for one of your clients."},
+	},
+	// Luca'dan mizan / bordro çekme (luca-ajan-sozlesme 1.6): isteyen
+	// müşavire. Kilit ekranında mükellef adı ya da dönem görünmez.
+	"luca_report_ready": {
+		tr: Text{"Luca'dan rapor geldi", "İstediğiniz rapor Luca'dan alındı ve HAKAN'a aktarıldı."},
+		en: Text{"Report from Luca", "The report you asked for was pulled from Luca and imported."},
+	},
+	"luca_report_failed": {
+		tr: Text{"Luca'dan rapor alınamadı", "İstediğiniz rapor Luca'dan alınamadı; ayrıntı uygulamada."},
+		en: Text{"Report from Luca failed", "The report you asked for could not be pulled from Luca; see the app."},
 	},
 	"bulk.failed": {
 		tr: Text{"Toplu işlem başarısız", "Bir toplu işlem tamamlanamadı."},

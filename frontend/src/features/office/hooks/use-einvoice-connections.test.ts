@@ -76,6 +76,23 @@ describe("connectionErrorKey", () => {
       "last_error",
     );
   });
+
+  it("names an unreadable answer and a missing address (QNB eFinans)", () => {
+    const conn = (kind: string, code: string) => ({
+      state: "active",
+      ip_filtered: false,
+      error: { kind, code },
+    });
+    expect(connectionErrorKey(conn("unknown", "UNEXPECTED_RESPONSE"))).toBe(
+      "test_unexpected_response",
+    );
+    expect(
+      connectionErrorKey(conn("invalid-request", "ENDPOINT_MISSING")),
+    ).toBe("test_endpoint_missing");
+    expect(
+      testOutcomeKey({ ok: false, kind: "unexpected_response" }, false),
+    ).toBe("test_unexpected_response");
+  });
 });
 
 describe("testOutcomeKey", () => {

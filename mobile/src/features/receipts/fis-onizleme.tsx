@@ -1,7 +1,7 @@
 import { KristalYukleyici } from '@hakan/mobile-core/hakan';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button, Card, Field, Notice, Screen, Text } from '@/components/ui';
@@ -19,9 +19,12 @@ import {
   previewCorrections,
   previewFrom,
   removeRow,
+  zPreviewFrom,
+  type Payment,
   type Preview,
 } from './onizleme';
 import { useReceipts } from './provider';
+import type { ReceiptResult } from './queue';
 import { TeslimKarti } from './teslim-karti';
 
 /**
@@ -115,6 +118,9 @@ export function FisOnizleme({ id, onDone }: { id: string; onDone: (corrections: 
       </Screen>
     );
   }
+  if (result?.status === 'draft' && result.kind === 'z_report') {
+    return <ZOnizleme result={result} photo={photo} ids={[item.id]} tamam={tamam} />;
+  }
   if (!result || result.status !== 'draft' || !draft || !original) {
     return (
       <Screen>
@@ -170,6 +176,21 @@ export function FisOnizleme({ id, onDone }: { id: string; onDone: (corrections: 
       </View>
       <View style={{ gap: 6 }}>
         <Field
+          testID="preview-vkn"
+          label="Satıcı VKN / TCKN"
+          value={draft.vkn ?? ''}
+          onChangeText={(vkn) => set({ vkn })}
+          error={errors.vkn}
+          keyboardType="number-pad"
+        />
+        {unsure('vendor_tax_number')}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Field testID="preview-receipt-no" label="Fiş no" value={draft.receiptNo ?? ''} onChangeText={(receiptNo) => set({ receiptNo })} />
+        {unsure('receipt_number')}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Field
           testID="preview-date"
           label="Tarih"
           value={draft.date}
@@ -190,6 +211,31 @@ export function FisOnizleme({ id, onDone }: { id: string; onDone: (corrections: 
           keyboardType="decimal-pad"
         />
         {unsure('total_amount')}
+      </View>
+
+      <View style={{ gap: 6 }}>
+        <Text variant="caption" tone="muted">
+          Ödeme şekli
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+          {PAYMENTS.map(([value, label]) => {
+            const on = (draft.payment ?? '') === value;
+            return (
+              <Pressable
+                key={value}
+                testID={`preview-payment-${value}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                onPress={() => set({ payment: value })}
+                style={[styles.add, { borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primary : 'transparent' }]}>
+                <Text variant="caption" style={on ? { color: c.primaryText } : undefined}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {unsure('payment_method')}
       </View>
 
       <Card>
@@ -304,7 +350,84 @@ export function FisOnizleme({ id, onDone }: { id: string; onDone: (corrections: 
   );
 }
 
+const PAYMENTS: [Exclude<Payment, ''>, string][] = [
+  ['cash', 'Nakit'],
+  ['credit_card', 'Kart'],
+];
+
+/**
+ * Z raporu önizlemesi: okunanlar hemen görünür (salt okunur; kırılımı
+ * müşavir Z raporu ekranında düzeltir). Okunanlar birbirini tutmuyorsa
+ * "Okuma kontrol edilmeli" uyarısı çıkar; müşavir de aynı uyarıyı görür.
+ */
+function ZOnizleme({ result, photo, ids, tamam }: { result: ReceiptResult; photo: ReactNode; ids: string[]; tamam: ReactNode }) {
+  const z = zPreviewFrom(result.fields);
+  const c = useColors();
+  // Sunucunun okuma kontrolü esastır; ayrıntılı (tutarlı) metin telefonda
+  // hesaplanır. Eski sunucu read_checks göndermez: telefonun hesabı gösterilir.
+  const server = result.read_checks;
+  const details = server === undefined || server.length ? z.checks : [];
+  const generic = server?.length && !details.length;
+  const row = (label: string, value: string, key: string) => (
+    <View key={key} testID={`zpreview-${key}`} style={styles.zRow}>
+      <Text variant="caption" tone="muted">
+        {label}
+      </Text>
+      <Text style={!value || needsAttention(result.fields[key] ?? { raw: '', value: '', valid: true, confidence: 1 }) ? { color: c.warning } : undefined}>
+        {value || 'Okunamadı'}
+      </Text>
+    </View>
+  );
+  return (
+    <Screen>
+      <TeslimKarti ids={ids} />
+      <View testID="zpreview" style={{ gap: 4 }}>
+        <Text variant="title">Okunan Z raporu</Text>
+        <Text variant="caption" tone="muted">
+          Okunanları Z raporuyla karşılaştırın. Yanlış bir şey varsa müşavirinize yazın; müşaviriniz Z raporu ekranında düzeltir.
+        </Text>
+      </View>
+      {photo}
+      <FisUyarilari result={result} withRead={!!generic} />
+      {details.length ? (
+        <View testID="zpreview-checks">
+          <Notice>{`Okuma kontrol edilmeli: ${details.join(' ')}`}</Notice>
+        </View>
+      ) : null}
+      <Card>
+        {row('Z no', z.zNo, 'z_report_number')}
+        {row('Tarih', z.date, 'date')}
+        {row('ÖKC sicil no', z.okc, 'okc_serial_number')}
+      </Card>
+      <Card>
+        <Text variant="heading">KDV oranları</Text>
+        {z.rows.length === 0 ? (
+          <Text variant="caption" tone="muted">
+            KDV oranı okunamadı.
+          </Text>
+        ) : null}
+        {z.rows.map((r) => (
+          <View key={r.rate} testID={`zpreview-row-${r.rate}`} style={styles.zRow}>
+            <Text variant="heading">%{r.rate}</Text>
+            <Text variant="caption">{`Matrah ${r.base} · KDV ${r.tax}${r.estimated ? ' (hesaplandı)' : ''}`}</Text>
+          </View>
+        ))}
+        {row('Toplam KDV', z.tax, 'tax_amount')}
+        {row('Genel toplam', z.total, 'total_amount')}
+      </Card>
+      <Card>
+        {row('Nakit', z.cash, 'cash_amount')}
+        {row('Kredi kartı', z.card, 'card_amount')}
+        {z.cancel ? row('İptal', z.cancel, 'cancel_amount') : null}
+        {z.refund ? row('İade', z.refund, 'refund_amount') : null}
+      </Card>
+      {tamam}
+    </Screen>
+  );
+}
+
 const styles = StyleSheet.create({
+  zRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 32 },
   photo: { height: 180, borderRadius: 16, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   reading: { alignItems: 'center', gap: 10, paddingVertical: 24 },
   row: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },

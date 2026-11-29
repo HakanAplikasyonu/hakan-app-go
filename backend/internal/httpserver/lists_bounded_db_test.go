@@ -42,6 +42,7 @@ var boundedLists = map[string]string{
 	"GET /v1/tenant/automations":                                              "office automation rules (7 ready-made + a handful the office adds)",
 	"GET /v1/tenant/export-drivers":                                           "accounting export driver catalog",
 	"GET /v1/tenant/bank-statement-templates":                                 "bank statement template catalog",
+	"GET /v1/tenant/bank-services":                                            "banks with a written web-service adapter (a handful, fixed in code) and the bank catalog",
 	"GET /v1/tenant/engagements/{engagementUuid}/reconciliation/letters":      "server-side cap (LIMIT)",
 	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/imports":        "server-side cap (LIMIT)",
 	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/trial-balances": "server-side cap (LIMIT)",
