@@ -93,6 +93,8 @@ type Querier interface {
 	// Kaçıncı kod resmi: yanlış koddan sonra gelen resim bir artar (en çok 20).
 	BumpSGKCaptchaAttempt(ctx context.Context, arg BumpSGKCaptchaAttemptParams) (int32, error)
 	CancelAccountingTransfer(ctx context.Context, arg CancelAccountingTransferParams) (AccountingTransfer, error)
+	// Çalışan görev yalnızca ajan sessizse (5 dakikadır durum bildirmiyorsa)
+	// iptal edilir (denetim K5); ajan 20 sn'de bir bildirir.
 	CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams) (AgentTask, error)
 	CancelDocumentTask(ctx context.Context, arg CancelDocumentTaskParams) (int64, error)
 	CancelOnboardingRequest(ctx context.Context, arg CancelOnboardingRequestParams) (int64, error)
@@ -461,6 +463,12 @@ type Querier interface {
 	EntegratorDocumentProgress(ctx context.Context, arg EntegratorDocumentProgressParams) (EntegratorDocumentProgressRow, error)
 	// tenant-lint: cross-org kodu zamanında yazılmayan görevlerin süresi dolar (zamanlanmış süpürme)
 	ExpireSGKTasks(ctx context.Context, arg ExpireSGKTasksParams) ([]ExpireSGKTasksRow, error)
+	// tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
+	// Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
+	// yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
+	// Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
+	// diğerleri "başarısız" olur.
+	ExpireStaleAgentTasks(ctx context.Context, arg ExpireStaleAgentTasksParams) ([]ExpireStaleAgentTasksRow, error)
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
 	ExportBankTransactions(ctx context.Context, arg ExportBankTransactionsParams) ([]ExportBankTransactionsRow, error)

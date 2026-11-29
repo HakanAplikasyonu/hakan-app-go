@@ -221,9 +221,12 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 RETURNING *;
 
 -- name: CancelAgentTask :one
+-- Çalışan görev yalnızca ajan sessizse (5 dakikadır durum bildirmiyorsa)
+-- iptal edilir (denetim K5); ajan 20 sn'de bir bildirir.
 UPDATE agent_tasks SET status = 'cancelled', resolved_by = @resolved_by, finished_at = NOW()
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
-  AND status IN ('queued', 'claimed', 'waiting_user')
+  AND (status IN ('queued', 'claimed', 'waiting_user')
+       OR (status = 'running' AND updated_at < @silent_before::timestamptz))
 RETURNING *;
 
 -- name: ResolveAgentTask :one
@@ -382,3 +385,19 @@ SELECT uuid, name, helper_seen_at, last_heartbeat FROM desktop_agents
 WHERE organization_id = @organization_id AND revoked_at IS NULL AND helper_seen_at IS NOT NULL
 ORDER BY helper_seen_at DESC
 LIMIT 1;
+
+-- tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
+-- name: ExpireStaleAgentTasks :many
+-- Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
+-- yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
+-- Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
+-- diğerleri "başarısız" olur.
+UPDATE agent_tasks
+SET status = CASE
+        WHEN status IN ('waiting_user', 'running') AND kind IN ('luca_bulk_export', 'luca_cari_sync') THEN 'needs_check'
+        ELSE 'failed'
+    END,
+    error_code = 'AGENT_TIMEOUT', error_message = @error_message, finished_at = NOW()
+WHERE status IN ('claimed', 'waiting_user', 'running')
+  AND updated_at < @stale_before::timestamptz
+RETURNING id, uuid, organization_id, engagement_id, kind, status;

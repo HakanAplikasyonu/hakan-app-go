@@ -290,6 +290,12 @@ func main() {
 		// resimleri bütün ofislerde silinir, görevin süresi dolar.
 		WithSGKCaptchaSweep(systemCount(pool, "agenttasks: SGK security codes across offices",
 			agenttasks.New(pool, nil).WithSGK(notifSvc, nil, cfg.Auth.FrontendURL, log).SweepSGKCaptchas)).
+		// Ajanı sessiz kalan yardımcı görevleri (denetim K5) bütün ofislerde
+		// biter; takılı görev bilgisayarın diğer görevlerini kilitlemez.
+		WithStaleAgentTasksSweep(systemCount(pool, "agenttasks: silent helper tasks across offices",
+			func(ctx context.Context) (int, error) {
+				return agenttasks.New(pool, nil).SweepStaleTasks(ctx, time.Now())
+			})).
 		// Okuması takılan fişler (#780): bütün ofisler; servis kendi gerekçeli
 		// satır güvenliği atlamasını açar (başarısızlıklar bir işlemde,
 		// bildirimler ayrı işlemlerde).
@@ -400,6 +406,10 @@ func main() {
 		}
 		if err := queue.RegisterSGKCaptchaSweepSchedule(scheduler); err != nil {
 			log.Error("sgk_captcha_sweep_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterStaleAgentTasksSweepSchedule(scheduler); err != nil {
+			log.Error("stale_agent_tasks_sweep_scheduler_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterStaleReceiptReadsSchedule(scheduler); err != nil {

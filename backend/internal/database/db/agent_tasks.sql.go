@@ -160,23 +160,28 @@ func (q *Queries) AttachCariAgentTaskToRun(ctx context.Context, arg AttachCariAg
 const cancelAgentTask = `-- name: CancelAgentTask :one
 UPDATE agent_tasks SET status = 'cancelled', resolved_by = $1, finished_at = NOW()
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
-  AND status IN ('queued', 'claimed', 'waiting_user')
+  AND (status IN ('queued', 'claimed', 'waiting_user')
+       OR (status = 'running' AND updated_at < $5::timestamptz))
 RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid
 `
 
 type CancelAgentTaskParams struct {
-	ResolvedBy     pgtype.Int8 `json:"resolved_by"`
-	OrganizationID int64       `json:"organization_id"`
-	EngagementID   int64       `json:"engagement_id"`
-	ID             int64       `json:"id"`
+	ResolvedBy     pgtype.Int8        `json:"resolved_by"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	ID             int64              `json:"id"`
+	SilentBefore   pgtype.Timestamptz `json:"silent_before"`
 }
 
+// Çalışan görev yalnızca ajan sessizse (5 dakikadır durum bildirmiyorsa)
+// iptal edilir (denetim K5); ajan 20 sn'de bir bildirir.
 func (q *Queries) CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams) (AgentTask, error) {
 	row := q.db.QueryRow(ctx, cancelAgentTask,
 		arg.ResolvedBy,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.ID,
+		arg.SilentBefore,
 	)
 	var i AgentTask
 	err := row.Scan(
@@ -453,6 +458,64 @@ func (q *Queries) EnsureCariAgentTask(ctx context.Context, arg EnsureCariAgentTa
 		&i.ResultUuid,
 	)
 	return i, err
+}
+
+const expireStaleAgentTasks = `-- name: ExpireStaleAgentTasks :many
+UPDATE agent_tasks
+SET status = CASE
+        WHEN status IN ('waiting_user', 'running') AND kind IN ('luca_bulk_export', 'luca_cari_sync') THEN 'needs_check'
+        ELSE 'failed'
+    END,
+    error_code = 'AGENT_TIMEOUT', error_message = $1, finished_at = NOW()
+WHERE status IN ('claimed', 'waiting_user', 'running')
+  AND updated_at < $2::timestamptz
+RETURNING id, uuid, organization_id, engagement_id, kind, status
+`
+
+type ExpireStaleAgentTasksParams struct {
+	ErrorMessage pgtype.Text        `json:"error_message"`
+	StaleBefore  pgtype.Timestamptz `json:"stale_before"`
+}
+
+type ExpireStaleAgentTasksRow struct {
+	ID             int64     `json:"id"`
+	Uuid           uuid.UUID `json:"uuid"`
+	OrganizationID int64     `json:"organization_id"`
+	EngagementID   int64     `json:"engagement_id"`
+	Kind           string    `json:"kind"`
+	Status         string    `json:"status"`
+}
+
+// tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
+// Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
+// yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
+// Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
+// diğerleri "başarısız" olur.
+func (q *Queries) ExpireStaleAgentTasks(ctx context.Context, arg ExpireStaleAgentTasksParams) ([]ExpireStaleAgentTasksRow, error) {
+	rows, err := q.db.Query(ctx, expireStaleAgentTasks, arg.ErrorMessage, arg.StaleBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpireStaleAgentTasksRow{}
+	for rows.Next() {
+		var i ExpireStaleAgentTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.Kind,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishAgentTask = `-- name: FinishAgentTask :one

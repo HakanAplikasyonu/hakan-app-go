@@ -316,6 +316,95 @@ func TestNeedsCheckIsNeverRetried(t *testing.T) {
 	}
 }
 
+// Denetim K5: ajanı sessiz kalan görev sonsuza dek açık kalmaz. Çalışan
+// görev ajan bildirdikçe iptal edilemez, 5 dakika sessizlikten sonra
+// edilir; süpürme 30 dakika sessiz görevi bitirir, biten görevin dosyası
+// yeniden indirilemez.
+func TestSilentAgentTaskEnds(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	ctx := context.Background()
+	sweep := func(at time.Time) int {
+		t.Helper()
+		var n int
+		err := rls.System(ctx, e.d.Pool, "test: silent task sweep", func(ctx context.Context, _ pgx.Tx) error {
+			var err error
+			n, err = e.svc.SweepStaleTasks(ctx, at)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Running task: cancel refused while the agent reports, allowed after
+	// 5 silent minutes.
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	if err != nil || len(run.Items) != 1 {
+		t.Fatalf("run %+v %v", run, err)
+	}
+	ag := e.agent(t, "machine-m-silent")
+	task, err := e.svc.Claim(ctx, e.sc, run.Items[0].UUID, ag)
+	if err != nil || len(task.Files) != 1 {
+		t.Fatalf("claim %+v %v", task, err)
+	}
+	if _, err := e.svc.Progress(ctx, e.sc, task.UUID, ProgressInput{AgentUUID: ag, Status: StatusRunning, Message: "Dosya 1/1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Cancel(ctx, e.sc, task.UUID); !errors.Is(err, ErrState) {
+		t.Fatalf("cancel of a reporting running task = %v, want ErrState", err)
+	}
+	e.svc.now = func() time.Time { return time.Now().Add(SilentAgentAfter + time.Minute) }
+	got, err := e.svc.Cancel(ctx, e.sc, task.UUID)
+	e.svc.now = nil
+	if err != nil || got.Status != StatusCancelled {
+		t.Fatalf("cancel of a silent running task %+v %v", got, err)
+	}
+	if _, err := e.svc.File(ctx, e.sc, task.UUID, task.Files[0].UUID); !errors.Is(err, ErrState) {
+		t.Fatalf("file of an ended task = %v, want ErrState", err)
+	}
+
+	// Sweep: a running export becomes needs_check (it may have uploaded),
+	// a claimed one failed; a reporting task is left alone.
+	run2, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := e.svc.Claim(ctx, e.sc, run2.Items[0].UUID, ag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Progress(ctx, e.sc, running.UUID, ProgressInput{AgentUUID: ag, Status: StatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if n := sweep(time.Now().Add(StaleTaskAfter - time.Minute)); n != 0 {
+		t.Fatalf("sweep ended %d reporting tasks", n)
+	}
+	if n := sweep(time.Now().Add(StaleTaskAfter + time.Minute)); n != 1 {
+		t.Fatalf("sweep ended %d tasks, want 1", n)
+	}
+	swept, err := e.svc.Get(ctx, e.sc, running.UUID)
+	if err != nil || swept.Status != StatusNeedsCheck || swept.ErrorCode != "AGENT_TIMEOUT" || swept.ErrorMessage == "" {
+		t.Fatalf("swept running task %+v %v", swept, err)
+	}
+
+	run3, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-12", Kinds: []string{FileBank}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := e.svc.Claim(ctx, e.sc, run3.Items[0].UUID, ag)
+	if err != nil {
+		t.Fatalf("the agent is free after the sweep: %v", err)
+	}
+	if n := sweep(time.Now().Add(StaleTaskAfter + time.Minute)); n != 1 {
+		t.Fatalf("sweep ended %d tasks, want 1", n)
+	}
+	if c, err := e.svc.Get(ctx, e.sc, claimed.UUID); err != nil || c.Status != StatusFailed || c.ErrorCode != "AGENT_TIMEOUT" {
+		t.Fatalf("swept claimed task %+v %v", c, err)
+	}
+}
+
 // Yevmiye çıktısı yardımcıyla gidince luca_web aktarımı açılır; bir
 // çıktının tek açık ya da aktarılmış görevi kuralı aynen geçerli, klasör
 // ajanı bu görevi üstlenemez; dosya sonucu aktarımı kapatır.

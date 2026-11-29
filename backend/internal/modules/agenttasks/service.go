@@ -303,7 +303,21 @@ type Service struct {
 	notifier    Notifier
 	frontendURL string
 	log         *slog.Logger
+	// now is the clock (tests); nil is time.Now.
+	now func() time.Time
 }
+
+func (s *Service) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// SilentAgentAfter: a running task whose agent has not reported for this
+// long can be cancelled from the panel (desktop audit K5; the helper
+// reports every 20 s).
+const SilentAgentAfter = 5 * time.Minute
 
 // New builds the service. builder makes the files of a bulk export; nil
 // means bulk exports cannot be claimed (no storage).
@@ -638,7 +652,9 @@ func (s *Service) Approve(ctx context.Context, sc Scope, id uuid.UUID) (Task, er
 }
 
 // Cancel stops a task that has not started uploading. A running task (the
-// user may be pressing "Yükle" in Luca) cannot be cancelled from the panel.
+// user may be pressing "Yükle" in Luca) cannot be cancelled from the panel
+// while its agent reports; once the agent is silent for 5 minutes it can
+// (desktop audit K5).
 func (s *Service) Cancel(ctx context.Context, sc Scope, id uuid.UUID) (Task, error) {
 	r, err := s.row(ctx, sc, id)
 	if err != nil {
@@ -648,6 +664,7 @@ func (s *Service) Cancel(ctx context.Context, sc Scope, id uuid.UUID) (Task, err
 		q := s.q.WithTx(tx)
 		if _, err := q.CancelAgentTask(ctx, db.CancelAgentTaskParams{
 			ResolvedBy: optInt8(sc.UserID), OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+			SilentBefore: pgtype.Timestamptz{Time: s.clock().Add(-SilentAgentAfter), Valid: true},
 		}); errors.Is(err, pgx.ErrNoRows) {
 			return ErrState
 		} else if err != nil {
@@ -879,6 +896,11 @@ func (s *Service) File(ctx context.Context, sc Scope, id, file uuid.UUID) (FileR
 	r, err := s.row(ctx, sc, id)
 	if err != nil {
 		return FileRef{}, err
+	}
+	if Terminal(r.Status) {
+		// An ended task is not run again (desktop audit K5): a helper that
+		// retries an old task gets 409 TASK_STATE and drops it.
+		return FileRef{}, ErrState
 	}
 	f, err := s.q.GetAgentTaskFile(ctx, db.GetAgentTaskFileParams{OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID, Uuid: file})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1260,6 +1282,43 @@ func (s *Service) writeCounterparty(ctx context.Context, q *db.Queries, r db.Get
 	}
 	_, err := q.SetAgentTaskCounterpartyResult(ctx, p)
 	return err
+}
+
+// StaleTaskAfter is how long a claimed or running task may go without a
+// report from its agent (the helper reports every 20 s) before the sweep
+// ends it (desktop audit K5).
+const StaleTaskAfter = 30 * time.Minute
+
+// msgAgentTimeout is the user's reason of a task its agent left.
+const msgAgentTimeout = "Masaüstü uygulaması 30 dakikadır bu görevden haber vermedi; görev kapatıldı. Bilgisayarın açık ve uygulamanın çalışır olduğunu denetleyip görevi yeniden başlatın."
+
+// SweepStaleTasks is the scheduled sweep across offices (rls.System): a
+// task whose agent stopped reporting ends (desktop audit K5). Luca export
+// and counterparty tasks that may have uploaded become needs_check, the
+// others failed; failed tasks release their journal transfers. It returns
+// how many tasks ended.
+func (s *Service) SweepStaleTasks(ctx context.Context, now time.Time) (int, error) {
+	rows, err := s.q.ExpireStaleAgentTasks(ctx, db.ExpireStaleAgentTasksParams{
+		ErrorMessage: optText(msgAgentTimeout, 2000),
+		StaleBefore:  pgtype.Timestamptz{Time: now.Add(-StaleTaskAfter), Valid: true},
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range rows {
+		if r.Kind == KindSGKDebt {
+			if err := s.q.DeleteSGKCaptchasOfTask(ctx, db.DeleteSGKCaptchasOfTaskParams{OrganizationID: r.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID}); err != nil {
+				return 0, err
+			}
+		}
+		if r.Status != StatusFailed {
+			continue
+		}
+		if err := s.closeTransfers(ctx, s.q, r.OrganizationID, r.EngagementID, r.ID, 0, "AGENT_TIMEOUT"); err != nil {
+			return 0, err
+		}
+	}
+	return len(rows), nil
 }
 
 // closeTransfers fails the luca_web transfers of a task's files without an

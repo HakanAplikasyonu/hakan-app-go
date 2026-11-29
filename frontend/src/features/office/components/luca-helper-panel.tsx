@@ -41,6 +41,7 @@ import {
   useDesktopHelperSettings,
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
+import { isCancellable } from "../lib/agent-task-cancel";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -520,10 +521,8 @@ function AgentTaskDialog({
   const status = AGENT_TASK_STATUS[task.status];
   const needsApproval =
     task.kind === "luca_cari_sync" && !task.approved && task.status === "queued";
-  const cancellable =
-    task.status === "queued" ||
-    task.status === "claimed" ||
-    task.status === "waiting_user";
+  // Çalışan görev yalnızca masaüstü uygulaması sessizse (denetim K5).
+  const cancellable = isCancellable(task);
   const report = task.server_report;
   const failedEntries = task.files.flatMap((f) =>
     f.entry_results
