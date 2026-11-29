@@ -166,6 +166,77 @@ type AgentDocument struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AgentTask struct {
+	ID              int64              `json:"id"`
+	Uuid            uuid.UUID          `json:"uuid"`
+	OrganizationID  int64              `json:"organization_id"`
+	EngagementID    int64              `json:"engagement_id"`
+	Kind            string             `json:"kind"`
+	RunUuid         pgtype.UUID        `json:"run_uuid"`
+	Sequence        int32              `json:"sequence"`
+	Period          pgtype.Text        `json:"period"`
+	Kinds           []string           `json:"kinds"`
+	Status          string             `json:"status"`
+	Progress        []byte             `json:"progress"`
+	ServerReport    []byte             `json:"server_report"`
+	ErrorCode       pgtype.Text        `json:"error_code"`
+	ErrorMessage    pgtype.Text        `json:"error_message"`
+	Resolution      pgtype.Text        `json:"resolution"`
+	RequestedBy     pgtype.Int8        `json:"requested_by"`
+	ApprovedBy      pgtype.Int8        `json:"approved_by"`
+	ApprovedAt      pgtype.Timestamptz `json:"approved_at"`
+	ResolvedBy      pgtype.Int8        `json:"resolved_by"`
+	AgentID         pgtype.Int8        `json:"agent_id"`
+	ClaimedAt       pgtype.Timestamptz `json:"claimed_at"`
+	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart     string             `json:"period_start"`
+	AgentDocumentID pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid      pgtype.UUID        `json:"result_uuid"`
+}
+
+type AgentTaskCounterparty struct {
+	ID               int64              `json:"id"`
+	OrganizationID   int64              `json:"organization_id"`
+	EngagementID     int64              `json:"engagement_id"`
+	TaskID           int64              `json:"task_id"`
+	TaxID            string             `json:"tax_id"`
+	MainCode         string             `json:"main_code"`
+	Title            string             `json:"title"`
+	Status           string             `json:"status"`
+	AccountCode      pgtype.Text        `json:"account_code"`
+	HakanAccountCode pgtype.Text        `json:"hakan_account_code"`
+	Message          pgtype.Text        `json:"message"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AgentTaskFile struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	TaskID         int64              `json:"task_id"`
+	Sequence       int32              `json:"sequence"`
+	Kind           string             `json:"kind"`
+	Name           string             `json:"name"`
+	ContentType    string             `json:"content_type"`
+	Size           int64              `json:"size"`
+	Sha256         string             `json:"sha256"`
+	StorageKey     string             `json:"storage_key"`
+	Entries        int32              `json:"entries"`
+	ExportUuid     pgtype.UUID        `json:"export_uuid"`
+	TransferID     pgtype.Int8        `json:"transfer_id"`
+	Documents      []byte             `json:"documents"`
+	Status         string             `json:"status"`
+	LucaMessage    pgtype.Text        `json:"luca_message"`
+	EntryResults   []byte             `json:"entry_results"`
+	ReportedAt     pgtype.Timestamptz `json:"reported_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type AiUsageEvent struct {
 	ID               int64              `json:"id"`
 	Uuid             uuid.UUID          `json:"uuid"`
@@ -903,6 +974,20 @@ type DesktopAgent struct {
 	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	HelperSeenAt   pgtype.Timestamptz `json:"helper_seen_at"`
+}
+
+type DesktopHelperSetting struct {
+	OrganizationID         int64              `json:"organization_id"`
+	LucaEnabled            bool               `json:"luca_enabled"`
+	SgkEnabled             bool               `json:"sgk_enabled"`
+	UpdatedBy              pgtype.Int8        `json:"updated_by"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	LucaConsentAt          pgtype.Timestamptz `json:"luca_consent_at"`
+	LucaConsentBy          pgtype.Int8        `json:"luca_consent_by"`
+	LucaConsentAgentID     pgtype.Int8        `json:"luca_consent_agent_id"`
+	LucaConsentTextVersion pgtype.Text        `json:"luca_consent_text_version"`
 }
 
 type DocumentTask struct {
@@ -1696,6 +1781,20 @@ type LogPurgeRule struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type LucaScreenReport struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	AgentID        pgtype.Int8        `json:"agent_id"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	MapVersion     string             `json:"map_version"`
+	ScreenCount    int32              `json:"screen_count"`
+	SizeBytes      int32              `json:"size_bytes"`
+	Report         []byte             `json:"report"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type MailMessage struct {
 	ID             int64              `json:"id"`
 	Uuid           uuid.UUID          `json:"uuid"`
@@ -2199,25 +2298,27 @@ type PushTicket struct {
 }
 
 type ReceiptCapture struct {
-	ID             int64              `json:"id"`
-	Uuid           uuid.UUID          `json:"uuid"`
-	OrganizationID int64              `json:"organization_id"`
-	EngagementID   int64              `json:"engagement_id"`
-	TaxpayerID     int64              `json:"taxpayer_id"`
-	UploadedBy     pgtype.Int8        `json:"uploaded_by"`
-	AttachmentID   int64              `json:"attachment_id"`
-	MediaType      string             `json:"media_type"`
-	Kind           pgtype.Text        `json:"kind"`
-	Status         string             `json:"status"`
-	Fields         []byte             `json:"fields"`
-	Model          pgtype.Text        `json:"model"`
-	ExpenseID      pgtype.Int8        `json:"expense_id"`
-	RetailSaleID   pgtype.Int8        `json:"retail_sale_id"`
-	DuplicateOf    pgtype.UUID        `json:"duplicate_of"`
-	Error          pgtype.Text        `json:"error"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
-	ClientKey      pgtype.Text        `json:"client_key"`
+	ID               int64              `json:"id"`
+	Uuid             uuid.UUID          `json:"uuid"`
+	OrganizationID   int64              `json:"organization_id"`
+	EngagementID     int64              `json:"engagement_id"`
+	TaxpayerID       int64              `json:"taxpayer_id"`
+	UploadedBy       pgtype.Int8        `json:"uploaded_by"`
+	AttachmentID     int64              `json:"attachment_id"`
+	MediaType        string             `json:"media_type"`
+	Kind             pgtype.Text        `json:"kind"`
+	Status           string             `json:"status"`
+	Fields           []byte             `json:"fields"`
+	Model            pgtype.Text        `json:"model"`
+	ExpenseID        pgtype.Int8        `json:"expense_id"`
+	RetailSaleID     pgtype.Int8        `json:"retail_sale_id"`
+	DuplicateOf      pgtype.UUID        `json:"duplicate_of"`
+	Error            pgtype.Text        `json:"error"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ClientKey        pgtype.Text        `json:"client_key"`
+	RejectReasonCode pgtype.Text        `json:"reject_reason_code"`
+	RejectReasonText pgtype.Text        `json:"reject_reason_text"`
 }
 
 type ReceiptCapturePart struct {
@@ -2464,6 +2565,34 @@ type SecretRecord struct {
 	RotatedAt  pgtype.Timestamptz `json:"rotated_at"`
 }
 
+type SgkCaptchaChallenge struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	TaskID         int64              `json:"task_id"`
+	Attempt        int32              `json:"attempt"`
+	Image          []byte             `json:"image"`
+	ContentType    string             `json:"content_type"`
+	Code           pgtype.Text        `json:"code"`
+	NotifyUserID   pgtype.Int8        `json:"notify_user_id"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type SgkDebtTask struct {
+	TaskID           int64              `json:"task_id"`
+	OrganizationID   int64              `json:"organization_id"`
+	EngagementID     int64              `json:"engagement_id"`
+	WorkplaceID      int64              `json:"workplace_id"`
+	DocumentUuid     pgtype.UUID        `json:"document_uuid"`
+	DocumentTitle    pgtype.Text        `json:"document_title"`
+	DocumentFileName pgtype.Text        `json:"document_file_name"`
+	CaptchaAttempts  int32              `json:"captcha_attempts"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
 type SgkPremium struct {
 	ID                int64              `json:"id"`
 	Uuid              uuid.UUID          `json:"uuid"`
@@ -2479,6 +2608,23 @@ type SgkPremium struct {
 	PaidAt            pgtype.Date        `json:"paid_at"`
 	BankTransactionID pgtype.Int8        `json:"bank_transaction_id"`
 	Note              pgtype.Text        `json:"note"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SgkWorkplace struct {
+	ID                int64              `json:"id"`
+	Uuid              uuid.UUID          `json:"uuid"`
+	OrganizationID    int64              `json:"organization_id"`
+	EngagementID      int64              `json:"engagement_id"`
+	SicilSuffix       string             `json:"sicil_suffix"`
+	Label             string             `json:"label"`
+	AuthorizedBy      pgtype.Int8        `json:"authorized_by"`
+	AuthorizedAgentID pgtype.Int8        `json:"authorized_agent_id"`
+	AuthorizedAt      pgtype.Timestamptz `json:"authorized_at"`
+	TextVersion       string             `json:"text_version"`
+	RevokedBy         pgtype.Int8        `json:"revoked_by"`
+	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }

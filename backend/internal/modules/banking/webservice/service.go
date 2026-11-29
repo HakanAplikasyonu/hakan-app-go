@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -84,6 +85,7 @@ type Connection struct {
 	HasCredentials bool              `json:"has_credentials"`
 	Error          *ErrorView        `json:"error,omitempty"`
 	Fields         []CredentialField `json:"credential_fields"`
+	Verified       bool              `json:"adapter_verified"`
 	SubmittedAt    *time.Time        `json:"submitted_at,omitempty"`
 	VerifiedAt     *time.Time        `json:"verified_at,omitempty"`
 	LastSyncAt     *time.Time        `json:"last_sync_at,omitempty"`
@@ -100,10 +102,11 @@ type ErrorView struct {
 
 // BankInfo lists a bank with an adapter.
 type BankInfo struct {
-	BankID string            `json:"bank_id"`
-	Name   string            `json:"name"`
-	Fields []CredentialField `json:"credential_fields"`
-	Limits struct {
+	BankID   string            `json:"bank_id"`
+	Name     string            `json:"name"`
+	Fields   []CredentialField `json:"credential_fields"`
+	Verified bool              `json:"verified"`
+	Limits   struct {
 		MaxRangeDays   int `json:"max_range_days"`
 		MaxHistoryDays int `json:"max_history_days"`
 	} `json:"limits"`
@@ -119,9 +122,57 @@ func (s *Service) Banks() []BankInfo {
 	out := make([]BankInfo, 0, len(ids))
 	for _, id := range ids {
 		a, _ := s.reg.Get(id, EnvProduction)
-		b := BankInfo{BankID: id, Name: a.BankName(), Fields: a.CredentialFields()}
+		b := BankInfo{BankID: id, Name: a.BankName(), Fields: a.CredentialFields(), Verified: IsVerified(a)}
 		b.Limits.MaxRangeDays, b.Limits.MaxHistoryDays = a.Limits().MaxRangeDays, a.Limits().MaxHistoryDays
 		out = append(out, b)
+	}
+	return out
+}
+
+// CatalogEntry is one bank of the office's bank catalog: its statement
+// files are read by a built-in layout (StatementUpload) and/or its web
+// service has an adapter (Live). A bank without Live is offered only as
+// "ekstre yükleme ile"; the catalog never claims a connection that has no
+// adapter.
+type CatalogEntry struct {
+	BankID          string `json:"bank_id"`
+	Name            string `json:"name"`
+	StatementUpload bool   `json:"statement_upload"`
+	Live            bool   `json:"live"`
+	// Verified is false for a live bank whose adapter was not checked
+	// against the bank's test system ("Web servisi (doğrulanmadı)").
+	Verified bool `json:"verified"`
+}
+
+// Catalog lists every supported bank: the built-in statement layouts first
+// (their order), then live-only banks.
+func (s *Service) Catalog() []CatalogEntry { return s.reg.Catalog() }
+
+// Catalog is the bank catalog of the registry (see Service.Catalog).
+func (r Registry) Catalog() []CatalogEntry {
+	at := map[string]int{}
+	out := []CatalogEntry{}
+	for _, id := range statement.UploadBanks() {
+		at[id] = len(out)
+		out = append(out, CatalogEntry{BankID: id, Name: banking.BankName(id), StatementUpload: true, Verified: true})
+	}
+	ids := make([]string, 0, len(r))
+	for id := range r {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		a, _ := r.Get(id, EnvProduction)
+		verified := a == nil || IsVerified(a)
+		if i, ok := at[id]; ok {
+			out[i].Live, out[i].Verified = true, verified
+			continue
+		}
+		name := banking.BankName(id)
+		if a != nil && a.BankName() != "" {
+			name = a.BankName()
+		}
+		out = append(out, CatalogEntry{BankID: id, Name: name, Live: true, Verified: verified})
 	}
 	return out
 }
@@ -228,7 +279,7 @@ func (s *Service) view(row db.SourceConnection) Connection {
 		c.IBANs = []string{}
 	}
 	if a, ok := s.reg.Get(m.BankID, m.Environment); ok {
-		c.BankName, c.Fields = a.BankName(), a.CredentialFields()
+		c.BankName, c.Fields, c.Verified = a.BankName(), a.CredentialFields(), IsVerified(a)
 	}
 	if len(row.LastError) > 0 {
 		var e ErrorView
@@ -386,7 +437,7 @@ const reasonTaxIDMismatch Reason = "tax_id_mismatch"
 func (s *Service) verify(ctx context.Context, row db.SourceConnection, a Adapter, creds Credentials) (Connection, error) {
 	now := s.now().In(istanbul)
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, istanbul)
-	res, err := a.Fetch(ctx, creds, Window{Start: day, End: now})
+	res, err := a.Fetch(ctx, creds, Window{Start: day, End: now, IBANs: meta(row).IBANs})
 	if err != nil {
 		return s.fail(ctx, row, AsError(err))
 	}
@@ -413,7 +464,7 @@ func (s *Service) verify(ctx context.Context, row db.SourceConnection, a Adapter
 func (s *Service) fail(ctx context.Context, row db.SourceConnection, be *Error) (Connection, error) {
 	status := "pending"
 	switch be.Reason {
-	case ReasonBadCredentials, ReasonIPRejected, ReasonUnauthorized, ReasonInstructionMissing:
+	case ReasonBadCredentials, ReasonIPRejected, ReasonUnauthorized, ReasonInstructionMissing, ReasonConsentExpired:
 		status = "auth_failed"
 	case ReasonRateLimited:
 		status = "rate_limited"
@@ -537,6 +588,7 @@ func (s *Service) Sync(ctx context.Context, taxpayerID int64, id uuid.UUID, from
 	out := SyncResult{}
 	seen := map[string]bool{}
 	for _, w := range Windows(start, end, a.Limits().MaxRangeDays) {
+		w.IBANs = m.IBANs
 		res, err := a.Fetch(ctx, creds, w)
 		if err != nil {
 			c, ferr := s.fail(ctx, row, AsError(err))

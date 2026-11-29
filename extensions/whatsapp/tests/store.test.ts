@@ -19,6 +19,14 @@ describe("mağaza manifesti", () => {
     expect(built.optional_host_permissions).toContain("https://*/*");
   });
 
+  it("derlemenin zorunlu izne eklediği gömülü sunucuyu isteğe bağlı izne taşır", () => {
+    const withApi = { ...built, host_permissions: [...built.host_permissions, "https://api.ofis.example/*"] };
+    const m = storeManifest(withApi, "https://api.ofis.example");
+    expect(m.host_permissions).toEqual(["https://web.whatsapp.com/*"]);
+    expect(m.optional_host_permissions).toEqual(["https://api.ofis.example/*"]);
+    expect(storeProblems(m)).toEqual([]);
+  });
+
   it("kaynak manifest mağazada geniş izin sayılır", () => {
     expect(storeProblems(built).join(" ")).toContain("https://*/*");
   });

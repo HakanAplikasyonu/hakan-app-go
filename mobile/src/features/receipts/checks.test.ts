@@ -23,3 +23,13 @@ test('receiptChecks falls back to plate_check and skips unknown codes', () => {
   );
   assert.deepEqual(receiptChecks({ checks: ['SOMETHING_NEW', 'PLATE_NOT_REGISTERED', 'PLATE_NOT_REGISTERED'] }).length, 1);
 });
+
+test('read checks ask for a check of the read; they can be left to the caller', () => {
+  const got = receiptChecks({ checks: [], read_checks: ['READ_VAT_SUM_MISMATCH', 'READ_PAYMENT_MISMATCH'] });
+  assert.deepEqual(
+    got.map((c) => c.code),
+    ['READ_VAT_SUM_MISMATCH', 'READ_PAYMENT_MISMATCH'],
+  );
+  assert.ok(got.every((c) => c.text === 'Okuma kontrol edilmeli'));
+  assert.deepEqual(receiptChecks({ checks: [], read_checks: ['READ_VAT_RATE_MISMATCH'] }, { withRead: false }), []);
+});

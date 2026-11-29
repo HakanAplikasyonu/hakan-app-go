@@ -9,6 +9,9 @@ import { tenantRequest } from "@/lib/api/tenant-request";
 import { downloadFile } from "../services/download";
 
 export type BankService = components["schemas"]["BankService"];
+export type BankCatalogEntry = components["schemas"]["BankCatalogEntry"];
+export type BankServiceList =
+  components["schemas"]["EnvelopeBankServiceList"]["data"];
 export type BankConnection = components["schemas"]["BankConnection"];
 export type BankCredentialField = components["schemas"]["BankCredentialField"];
 export type BankSyncResult =
@@ -47,6 +50,27 @@ export function splitIBANs(text: string): string[] {
   return out;
 }
 
+/**
+ * Web servisi olmayan, yalnız ekstre yüklemesiyle çalışan bankalar: katalogda
+ * "ekstre yükleme ile" diye gösterilir; canlı bağlantı varmış gibi sunulmaz.
+ */
+export function uploadOnlyBanks(catalog: readonly BankCatalogEntry[]) {
+  return catalog.filter((b) => !b.live && b.statement_upload);
+}
+
+/**
+ * Katalog rozeti: web servisi, banka test ortamında doğrulanmamış web
+ * servisi (Denizbank, Garanti BBVA, Kuveyt Türk) ya da ekstre yükleme.
+ */
+export function catalogBadgeKey(
+  b: Pick<BankCatalogEntry, "live" | "verified">,
+) {
+  if (!b.live) return "sources.bank.catalog_upload";
+  return b.verified
+    ? "sources.bank.catalog_live"
+    : "sources.bank.catalog_live_unverified";
+}
+
 /** Son n gün (bugün dahil), YYYY-MM-DD: "şimdi çek" aralığı. */
 export function lastDays(n: number, today = new Date()) {
   const iso = (d: Date) =>
@@ -65,11 +89,7 @@ export function useBankConnections(engagement: string) {
   const services = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "bank-services"],
     queryFn: () =>
-      tenantRequest<{ items: BankService[] }>(
-        slug,
-        "GET",
-        "/v1/tenant/bank-services",
-      ),
+      tenantRequest<BankServiceList>(slug, "GET", "/v1/tenant/bank-services"),
     staleTime: 5 * 60_000,
   });
   const connections = useQuery({

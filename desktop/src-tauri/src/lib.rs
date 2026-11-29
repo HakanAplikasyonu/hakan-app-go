@@ -7,6 +7,7 @@ pub mod bridge;
 pub mod logmask;
 mod office;
 mod secrets;
+mod sgk;
 pub mod supervisor;
 mod tray;
 pub mod updater;
@@ -23,7 +24,7 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 use bridge::{Bridge, LineBuffer, RpcError};
-use supervisor::{Backoff, Mode};
+use supervisor::{Backoff, Health, Mode};
 
 /// Sidecar'ın ikili adı (`bundle.externalBin` ile aynı).
 const SIDECAR: &str = "hakan-sidecar";
@@ -54,10 +55,43 @@ const ALLOWED_METHODS: &[&str] = &[
     "upload.drop",
     "source.test",
     "source.preview",
+    // Luca yardımcısı (tasarım masaustu-luca-sgk, adım 2): HAKAN profilli
+    // tarayıcı, Luca giriş penceresi, firma doğrulaması, görev yoklaması.
+    "helper.status",
+    "helper.start",
+    "helper.stop",
+    "helper.run_now",
+    "helper.check_session",
+    "helper.verify_company",
+    "helper.logout_luca",
+    // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`
+    // listede yok: kayıtlı Luca girişini yalnızca kabuk, şifre kasasından
+    // okuyup verir.
+    "helper.office",
+    "helper.consent",
+    "helper.withdraw_consent",
+    "helper.set_always_on",
+    // "Luca ekranlarını tanıt" (keşif): yalnızca okur. `helper.discovery_export`
+    // listede yok: dosyaya yalnızca kabuk yazar (`luca_screens_save`).
+    "helper.discovery_start",
+    "helper.discovery_capture",
+    "helper.discovery_summary",
+    "helper.discovery_send",
+    "helper.discovery_stop",
+    // SGK e-Borcu Yoktur (sözleşme 1.7): yalnızca durum. `helper.sgk_set_logins`,
+    // `helper.sgk_register` ve `helper.sgk_unregister` listede yok: SGK
+    // girişlerini yalnızca kabuk, şifre kasasından okuyup verir.
+    "helper.sgk_status",
 ];
 
 /// Oturum yenileme belirtecinin anahtar zincirindeki adı.
 const REFRESH_KEY: &str = "refresh_token";
+
+/// Kayıtlı Luca girişinin (müşteri no, kullanıcı adı, şifre) anahtar
+/// zincirindeki adı. `refresh_token` gibi yalnızca kabukta: ön yüz okuyamaz,
+/// değer ön yüze, sunucuya ya da günlüğe gitmez; yalnızca sidecar belleğine
+/// verilir.
+const LUCA_LOGIN_KEY: &str = secrets::LUCA_LOGIN_KEY;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -101,6 +135,10 @@ struct SidecarState {
     mode: Mutex<Mode>,
     backoff: Mutex<Backoff>,
     started_at: Mutex<Instant>,
+    /// Üst üste başlatma hatası ve kısa ömürlü kapanma (denetim O1, O2).
+    health: Mutex<Health>,
+    /// Sidecar'ın son hata satırı (maskelenmiş); kapanınca sağlığa yazılır.
+    last_stderr: Mutex<String>,
 }
 
 impl Default for SidecarState {
@@ -113,6 +151,8 @@ impl Default for SidecarState {
             mode: Mutex::new(Mode::Running),
             backoff: Mutex::default(),
             started_at: Mutex::new(Instant::now()),
+            health: Mutex::default(),
+            last_stderr: Mutex::default(),
         }
     }
 }
@@ -145,6 +185,19 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     *state.child.lock().unwrap() = Some(child);
+    state.health.lock().unwrap().on_spawned();
+    *state.last_stderr.lock().unwrap() = String::new();
+    // Bir süre sorunsuz çalışan süreç sağlıklı sayılır; sorun uyarısı kalkar.
+    let stable_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(supervisor::STABLE_AFTER).await;
+        let state = stable_app.state::<SidecarState>();
+        let current = state.generation.load(Ordering::SeqCst) == generation;
+        if current && current_bridge(&state).is_ok() {
+            state.health.lock().unwrap().reset();
+            emit_health(&stable_app);
+        }
+    });
 
     let child_ref = state.child.clone();
     let bridge = Arc::new(Bridge::new(Box::new(move |line| {
@@ -172,6 +225,8 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                                 *app.state::<SidecarState>().ready.lock().unwrap() =
                                     Some(ev.data.clone());
                                 resume_session(bridge.clone());
+                                restore_luca_login(bridge.clone());
+                                sgk::restore(bridge.clone());
                             }
                             if !handle_private_event(&ev) {
                                 let _ = app.emit("sidecar://event", ev);
@@ -180,7 +235,12 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                     }
                 }
                 CommandEvent::Stderr(chunk) => {
-                    log::info!("sidecar: {}", String::from_utf8_lossy(&chunk).trim_end());
+                    let text = String::from_utf8_lossy(&chunk);
+                    log::info!("sidecar: {}", text.trim_end());
+                    if let Some(line) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+                        let state = app.state::<SidecarState>();
+                        *state.last_stderr.lock().unwrap() = logmask::mask(line);
+                    }
                 }
                 CommandEvent::Error(e) => log::error!("sidecar: {e}"),
                 CommandEvent::Terminated(p) => {
@@ -188,6 +248,7 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                     bridge.on_exit();
                     tray::on_sidecar_exit(&app);
                     let _ = app.emit("sidecar://exit", p.code);
+                    note_exit(&app, generation);
                     schedule_restart(&app, generation);
                     break;
                 }
@@ -221,9 +282,38 @@ fn schedule_restart(app: &AppHandle, generation: u64) {
         }
         if let Err(e) = start_sidecar(&app) {
             log::error!("sidecar yeniden başlatılamadı: {e}");
+            note_start_error(&app, &e);
             schedule_restart(&app, state.generation.load(Ordering::SeqCst));
         }
     });
+}
+
+/// Kabuğun istemediği kapanmayı sağlık sayacına yazar (denetim O2).
+/// Duraklatma, çıkış ya da eski sürecin kapanması sayılmaz.
+fn note_exit(app: &AppHandle, generation: u64) {
+    let state = app.state::<SidecarState>();
+    let mode = *state.mode.lock().unwrap();
+    if !supervisor::should_restart(mode, generation, state.generation.load(Ordering::SeqCst)) {
+        return;
+    }
+    let ran = state.started_at.lock().unwrap().elapsed();
+    let detail = std::mem::take(&mut *state.last_stderr.lock().unwrap());
+    state.health.lock().unwrap().on_exit(ran, &detail);
+    emit_health(app);
+}
+
+/// Sidecar başlatılamadı (denetim O1): sayaca yazılır, yeniden denenir.
+fn note_start_error(app: &AppHandle, err: &str) {
+    let state = app.state::<SidecarState>();
+    state.health.lock().unwrap().on_start_error(err);
+    emit_health(app);
+}
+
+/// Sağlık sorununu (ya da sorun kalmadığını) ön yüze bildirir.
+fn emit_health(app: &AppHandle) {
+    let state = app.state::<SidecarState>();
+    let problem = state.health.lock().unwrap().problem();
+    let _ = app.emit("sidecar://health", problem);
 }
 
 /// Sidecar'ı durdurur ve yeniden başlatılmamasını sağlar.
@@ -248,6 +338,8 @@ fn set_paused(app: &AppHandle, paused: bool) -> Result<(), String> {
     let state = app.state::<SidecarState>();
     *state.mode.lock().unwrap() = Mode::Running;
     state.backoff.lock().unwrap().reset();
+    state.health.lock().unwrap().reset();
+    emit_health(app);
     let _ = app.emit("shell://paused", false);
     let res = start_sidecar(app);
     tray::on_paused(app, false);
@@ -295,6 +387,17 @@ fn handle_private_event(ev: &bridge::Event) -> bool {
             }
             true
         }
+        // SGK şifreyi reddetti: tek deneme işareti şifre kasasındaki dizine.
+        "helper.sgk_rejected" => {
+            sgk::on_rejected(&ev.data);
+            false
+        }
+        // Luca kayıtlı bilgiyi reddetti (denetim O7): işaret şifre kasasında
+        // saklanır, uygulama yeniden açılınca da giriş denenmez.
+        "helper.luca_rejected" => {
+            mark_luca_rejected();
+            false
+        }
         "auth.signed_out" => {
             let _ = secrets::remove(REFRESH_KEY);
             false
@@ -317,6 +420,154 @@ fn resume_session(bridge: Arc<Bridge>) {
             }
         }
     });
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LucaLogin {
+    #[serde(default)]
+    customer: String,
+    user: String,
+    password: String,
+    /// Luca bu bilgiyi reddetti (denetim O7): yeniden kaydedilene kadar
+    /// yardımcı otomatik giriş denemez (hesap kilitlenmesin).
+    #[serde(default)]
+    rejected: bool,
+}
+
+/// Saklanan girişe ret işareti koyar; işaret zaten varsa ya da kayıt
+/// okunamıyorsa `None` (yazılacak bir şey yok).
+fn with_rejected(raw: &str) -> Option<String> {
+    let mut login: LucaLogin = serde_json::from_str(raw).ok()?;
+    if login.rejected {
+        return None;
+    }
+    login.rejected = true;
+    serde_json::to_string(&login).ok()
+}
+
+/// Luca'nın reddini şifre kasasındaki kayda yazar.
+fn mark_luca_rejected() {
+    let Ok(Some(raw)) = secrets::load(LUCA_LOGIN_KEY) else {
+        return;
+    };
+    let Some(updated) = with_rejected(&raw) else {
+        return;
+    };
+    if let Err(e) = secrets::store(LUCA_LOGIN_KEY, &updated) {
+        log::error!("Luca ret işareti şifre kasasına yazılamadı: {e}");
+    }
+}
+
+/// Ön yüze dönen kayıtlı giriş durumu: şifre yok.
+#[derive(serde::Serialize, Default)]
+struct LucaLoginStatus {
+    saved: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    customer: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    user: String,
+}
+
+impl LucaLoginStatus {
+    fn of(l: Option<&LucaLogin>) -> Self {
+        match l {
+            Some(l) => Self {
+                saved: true,
+                customer: l.customer.clone(),
+                user: l.user.clone(),
+            },
+            None => Self::default(),
+        }
+    }
+}
+
+fn load_luca_login() -> Option<LucaLogin> {
+    match secrets::load(LUCA_LOGIN_KEY) {
+        Ok(Some(raw)) => serde_json::from_str(&raw).ok(),
+        Ok(None) => None,
+        Err(e) => {
+            log::warn!("kayıtlı Luca girişi okunamadı: {e}");
+            None
+        }
+    }
+}
+
+/// Kayıtlı girişi sidecar belleğine verir ya da siler. Günlüğe yalnızca
+/// hata kodu yazılır.
+async fn push_luca_login(bridge: Arc<Bridge>, login: Option<LucaLogin>) {
+    let params = match &login {
+        Some(l) => serde_json::to_value(l).unwrap_or_default(),
+        None => Value::Object(Default::default()),
+    };
+    let method = if login.is_some() {
+        "helper.set_login"
+    } else {
+        "helper.clear_login"
+    };
+    if let Err(e) = bridge.call(method, params, CALL_TIMEOUT).await {
+        log::warn!("Luca girişi yardımcıya verilemedi: {}", e.code);
+    }
+}
+
+/// Sidecar hazır olunca kayıtlı Luca girişini belleğine verir.
+fn restore_luca_login(bridge: Arc<Bridge>) {
+    let Some(login) = load_luca_login() else {
+        return;
+    };
+    tauri::async_runtime::spawn(push_luca_login(bridge, Some(login)));
+}
+
+/// Kayıtlı Luca girişi var mı (değer dönmez).
+#[tauri::command]
+fn luca_login_status() -> LucaLoginStatus {
+    LucaLoginStatus::of(load_luca_login().as_ref())
+}
+
+/// Luca girişini bu bilgisayarın şifre kasasına yazar ve yardımcıya verir.
+/// Hata metinleri hiçbir giriş değerini içermez.
+#[tauri::command]
+async fn luca_login_save(
+    state: State<'_, SidecarState>,
+    customer: String,
+    user: String,
+    password: String,
+) -> Result<LucaLoginStatus, String> {
+    let login = LucaLogin {
+        customer: customer.trim().to_string(),
+        user: user.trim().to_string(),
+        password,
+        rejected: false,
+    };
+    if login.user.is_empty() || login.password.is_empty() {
+        return Err("Kullanıcı adı ve şifre gerekli.".into());
+    }
+    if login.customer.len() > 64 || login.user.len() > 128 || login.password.len() > 256 {
+        return Err("Giriş bilgisi çok uzun.".into());
+    }
+    let raw =
+        serde_json::to_string(&login).map_err(|_| "Giriş bilgisi hazırlanamadı.".to_string())?;
+    secrets::store(LUCA_LOGIN_KEY, &raw).map_err(|e| {
+        log::error!("Luca girişi şifre kasasına yazılamadı: {e}");
+        "Luca girişi bu bilgisayarın şifre kasasına kaydedilemedi.".to_string()
+    })?;
+    let status = LucaLoginStatus::of(Some(&login));
+    if let Ok(bridge) = current_bridge(&state) {
+        push_luca_login(bridge, Some(login)).await;
+    }
+    Ok(status)
+}
+
+/// "Kayıtlı girişi sil" / "her seferinde kendim gireyim".
+#[tauri::command]
+async fn luca_login_delete(state: State<'_, SidecarState>) -> Result<LucaLoginStatus, String> {
+    secrets::remove(LUCA_LOGIN_KEY).map_err(|e| {
+        log::error!("kayıtlı Luca girişi silinemedi: {e}");
+        "Kayıtlı Luca girişi silinemedi.".to_string()
+    })?;
+    if let Ok(bridge) = current_bridge(&state) {
+        push_luca_login(bridge, None).await;
+    }
+    Ok(LucaLoginStatus::default())
 }
 
 fn current_bridge(state: &SidecarState) -> Result<Arc<Bridge>, RpcError> {
@@ -355,6 +606,8 @@ async fn sidecar_call(
 struct SidecarStatus {
     alive: bool,
     ready: Option<Value>,
+    /// Üst üste başlatılamadı ya da art arda kapandı (denetim O1, O2).
+    problem: Option<supervisor::Problem>,
 }
 
 #[tauri::command]
@@ -362,6 +615,7 @@ fn sidecar_status(state: State<'_, SidecarState>) -> SidecarStatus {
     SidecarStatus {
         alive: current_bridge(&state).is_ok(),
         ready: state.ready.lock().unwrap().clone(),
+        problem: state.health.lock().unwrap().problem(),
     }
 }
 
@@ -390,10 +644,101 @@ async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|p| p.to_string_lossy().into_owned()))
 }
 
+/// "Luca / SGK ekranlarını tanıt" raporunu kullanıcının seçtiği dosyaya
+/// yazar. Kayıt yeri işletim sisteminin kaydetme penceresinden seçilir; ön
+/// yüze dosya sistemi izni verilmez. `site` yalnızca önerilen dosya adını ve
+/// pencere başlığını seçer (rapor yardımcıdaki açık keşiften gelir). İptal
+/// edilirse `None`.
+#[tauri::command]
+async fn luca_screens_save(
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+    site: Option<String>,
+) -> Result<Option<String>, String> {
+    let (title, file_name) = if site.as_deref() == Some("sgk") {
+        ("SGK ekran raporunu kaydet", "sgk-ekranlar.json")
+    } else {
+        ("Luca ekran raporunu kaydet", "luca-ekranlar.json")
+    };
+    use tauri_plugin_dialog::DialogExt;
+    let bridge = current_bridge(&state).map_err(|e| e.message)?;
+    let res = bridge
+        .call(
+            "helper.discovery_export",
+            Value::Object(Default::default()),
+            CALL_TIMEOUT,
+        )
+        .await
+        .map_err(|e| e.message)?;
+    let json = res
+        .get("json")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Ekran raporu hazırlanamadı.".to_string())?
+        .to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(file_name)
+        .add_filter("JSON", &["json"]);
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        dialog = dialog.set_parent(&w);
+    }
+    dialog.save_file(move |p| {
+        let _ = tx.send(p);
+    });
+    let picked = rx
+        .await
+        .map_err(|_| "Kaydetme penceresi kapandı.".to_string())?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    std::fs::write(&path, json.as_bytes()).map_err(|e| {
+        log::error!("ekran raporu yazılamadı: {e}");
+        "Ekran raporu dosyaya yazılamadı.".to_string()
+    })?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[derive(serde::Serialize)]
 struct ShellSettings {
     autostart: bool,
     paused: bool,
+}
+
+/// Sistem bildirimi (denetim Y2). Ön yüz web `Notification` API'sini
+/// kullanıyordu; bu, bildirim eklentisinin komutlarına gider ve ana pencerenin
+/// yeteneklerinde `notification:*` izni olmadığı için sessizce reddediliyordu.
+/// Bildirim artık kabuktan gösterilir (ofis paneli bildirimiyle aynı yol).
+/// Metinler kısaltılır; yalnızca ana pencere çağırabilir.
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let title = clip_text(&title, 120);
+    if title.is_empty() {
+        return Err("Bildirim başlığı boş.".into());
+    }
+    app.notification()
+        .builder()
+        .title(title)
+        .body(clip_text(&body, 400))
+        .show()
+        .map_err(|e| {
+            log::warn!("bildirim gösterilemedi: {e}");
+            "Bildirim gösterilemedi.".to_string()
+        })
+}
+
+/// Metni boşlukları sadeleştirip en çok `max` karaktere kısaltır.
+fn clip_text(s: &str, max: usize) -> String {
+    let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let mut out: String = flat.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
 }
 
 /// Arka plan ayarları (#204): otomatik başlatma ve izleme durumu.
@@ -520,6 +865,61 @@ async fn update_set_channel(app: AppHandle, channel: String) -> Result<updater::
         s.notes = None;
     });
     Ok(run_update_check(&app).await)
+}
+
+/// Gece kurulumunu (denetim O11) açar ya da kapatır ve kaydeder.
+#[tauri::command]
+fn update_set_night_install(app: AppHandle, enabled: bool) -> Result<updater::Status, String> {
+    if let Some(dir) = update_settings_dir(&app) {
+        if let Err(e) = updater::save_night_install(&dir, enabled) {
+            log::error!("gece kurulumu ayarı kaydedilemedi: {e}");
+            return Err("Ayar kaydedilemedi.".into());
+        }
+    }
+    Ok(set_update_status(&app, |s| s.night_install = enabled))
+}
+
+/// Gece kurulumu (denetim O11): tepside çalışan aktarıcı bilgisayar pencere
+/// açılmadan da güncellenir. Ayar açıksa, güncelleme hazırsa, yerel saat gece
+/// aralığındaysa ve yardımcı o an görev yürütmüyorsa kurulur.
+fn spawn_night_install_loop(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(updater::NIGHT_CHECK_INTERVAL).await;
+            let (enabled, state) = {
+                let st = app.state::<UpdaterState>();
+                let s = st.status.lock().unwrap();
+                (s.night_install, s.state)
+            };
+            if !updater::night_install_due(enabled, state, tray::local_hour()) {
+                continue;
+            }
+            if helper_busy(&app).await {
+                log::info!("gece kurulumu ertelendi: yardımcı görev yürütüyor");
+                continue;
+            }
+            log::info!("gece kurulumu başlıyor");
+            if let Err(e) = update_install(app.clone()).await {
+                log::warn!("gece kurulumu yapılamadı: {e}");
+            }
+        }
+    });
+}
+
+/// Luca ya da SGK yardımcısı şu an görev yürütüyor mu? Sidecar yanıt
+/// vermezse meşgul sayılır; kurulum sonraki denemeye kalır.
+async fn helper_busy(app: &AppHandle) -> bool {
+    let Ok(bridge) = current_bridge(&app.state::<SidecarState>()) else {
+        return true;
+    };
+    for method in ["helper.status", "helper.sgk_status"] {
+        let params = Value::Object(Default::default());
+        match bridge.call(method, params, CALL_TIMEOUT).await {
+            Ok(v) if !updater::task_running(&v) => {}
+            _ => return true,
+        }
+    }
+    false
 }
 
 /// Güncellemeyi indirir (ilerleme `updater://progress`), kurar ve uygulamayı
@@ -697,7 +1097,12 @@ pub fn run() {
             if let Err(d) = &cfg {
                 log::info!("güncelleyici kapalı: {d:?}");
             }
-            let status = updater::Status::initial(version, channel, &cfg);
+            let mut status = updater::Status::initial(version, channel, &cfg);
+            status.night_install = app
+                .path()
+                .app_config_dir()
+                .map(|d| updater::load_night_install(&d))
+                .unwrap_or(false);
             let enabled = cfg.is_ok();
             if let Ok(c) = &cfg {
                 app.handle().plugin(
@@ -713,7 +1118,13 @@ pub fn run() {
             });
             office::init(app.handle());
             if let Err(e) = start_sidecar(app.handle()) {
+                // Denetim O1: ilk başlatma da geri çekilmeli olarak yeniden
+                // denenir; üst üste başarısızlıkta arayüz nedeni gösterir.
                 log::error!("sidecar başlatılamadı: {e}");
+                note_start_error(app.handle(), &e);
+                let state = app.state::<SidecarState>();
+                let generation = state.generation.load(Ordering::SeqCst);
+                schedule_restart(app.handle(), generation);
             }
             if self_test_mode {
                 self_test(app.handle().clone());
@@ -721,6 +1132,7 @@ pub fn run() {
             }
             if enabled {
                 spawn_update_loop(app.handle().clone());
+                spawn_night_install_loop(app.handle().clone());
             }
             // Tepsi yoksa (ör. masaüstü ortamı desteklemiyor) pencere kapanınca
             // uygulama görünmez kalmasın diye gizleme yerine çıkış yapılır.
@@ -765,15 +1177,24 @@ pub fn run() {
             shell_settings,
             set_autostart_enabled,
             set_watch_paused,
+            notify,
             pick_folder,
+            luca_screens_save,
             update_status,
             update_check,
             update_set_channel,
+            update_set_night_install,
             update_install,
             secrets::secret_set,
             secrets::secret_get,
             secrets::secret_exists,
             secrets::secret_delete,
+            luca_login_status,
+            luca_login_save,
+            luca_login_delete,
+            sgk::sgk_logins_list,
+            sgk::sgk_login_save,
+            sgk::sgk_login_delete,
             office::office_status,
             office::office_open,
             office::office_reload,
@@ -783,13 +1204,46 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("HAKAN masaüstü başlatılamadı");
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            // Hangi yoldan çıkılırsa çıkılsın sidecar arkada kalmaz.
-            stop_sidecar(app, Mode::ShuttingDown);
-        }
+    app.run(|app, event| match event {
+        // Hangi yoldan çıkılırsa çıkılsın sidecar arkada kalmaz.
+        RunEvent::Exit => stop_sidecar(app, Mode::ShuttingDown),
+        // macOS: pencere kapatılıp tepside kalan uygulama Dock'tan, Launchpad'den
+        // ya da Finder'dan yeniden açılınca yeni süreç başlamaz (tek örnek
+        // eklentisi tetiklenmez); pencere burada gösterilir (denetim Y1).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main(app),
+        _ => {}
     });
 }
 
 /// Tepsi simgesi kuruldu mu? Kurulamadıysa pencere kapanınca çıkılır.
 struct TrayReady(bool);
+
+#[cfg(test)]
+mod tests {
+    use super::{clip_text, with_rejected};
+
+    #[test]
+    fn luca_rejection_is_stored_once() {
+        let old = r#"{"customer":"1","user":"ali","password":"x"}"#;
+        let marked = with_rejected(old).expect("eski kayıt işaretlenir");
+        let v: serde_json::Value = serde_json::from_str(&marked).unwrap();
+        assert_eq!(v["rejected"], true);
+        assert_eq!(v["password"], "x");
+        assert_eq!(with_rejected(&marked), None, "işaret zaten var");
+        assert_eq!(with_rejected("bozuk"), None);
+    }
+
+    #[test]
+    fn clip_text_flattens_and_clips() {
+        assert_eq!(
+            clip_text("  Luca\n yardımcısı   bekliyor ", 120),
+            "Luca yardımcısı bekliyor"
+        );
+        let long = "ç".repeat(130);
+        let out = clip_text(&long, 120);
+        assert_eq!(out.chars().count(), 120);
+        assert!(out.ends_with('…'));
+        assert_eq!(clip_text("   ", 10), "");
+    }
+}

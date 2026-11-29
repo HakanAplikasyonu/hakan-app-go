@@ -1,0 +1,45 @@
+{
+  "name": "sgk",
+  "version": "placeholder-1",
+  "revision": 1,
+  "verified": false,
+  "placeholder": true,
+  "checked_at": "",
+  "todo": [
+    "Bu dosyadaki seçiciler YER TUTUCUDUR. SGK İşveren Sistemi ekranları canlı girişle incelenmedi (sözleşme 1.7); HAKAN geliştirme sırasında SGK sayfalarına bağlanmadı.",
+    "placeholder=true iken yardımcı SGK görevi üstlenmez; seçiciler doldurulup placeholder=false, verified=true ve checked_at yazılır.",
+    "allowed_hosts ve start_url: İşveren Sistemi'nin alan adı. Giriş başka bir alt alana yönlenirse listeye eklenir.",
+    "login: e-Bildirge giriş formu. form (giriş sayfası hazır işareti), user_input (kullanıcı adı), system_password_input (sistem şifresi), workplace_password_input (işyeri şifresi), captcha_image (güvenlik kodu resmi: yalnızca bu öğenin ekran görüntüsü telefona gider), captcha_input, submit, logged_in (giriş sonrası işaret), password_error (kullanıcı adı / şifre hatalı; yardımcı İKİNCİ KEZ denemez), captcha_error (güvenlik kodu hatalı; yeni resimle aynı akış), error_text (SGK'nın hata metni).",
+    "debt: e-Borcu Yoktur ekranı. url (doğrudan adres) ya da menu (sırayla tıklanan menü öğeleri), ready (ekran hazır), create_button (belge oluştur / sorgula), pdf_link (indirme bağlantısı: href aynı alan adında olmalı), not_activated (aktivasyon yok), debt_found (borç var), refused (belge verilmedi), reason_text (SGK'nın gerekçe metni).",
+    "logout: çıkış düğmesi (isteğe bağlı)."
+  ],
+  "allowed_hosts": ["uyg.sgk.gov.tr"],
+  "start_url": "https://uyg.sgk.gov.tr/IsverenSistemi",
+  "login": {
+    "form": "[data-hakan-todo='sgk-giris-formu']",
+    "user_input": "[data-hakan-todo='sgk-kullanici-adi']",
+    "system_password_input": "[data-hakan-todo='sgk-sistem-sifresi']",
+    "workplace_password_input": "[data-hakan-todo='sgk-isyeri-sifresi']",
+    "captcha_image": "[data-hakan-todo='sgk-guvenlik-kodu-resmi']",
+    "captcha_input": "[data-hakan-todo='sgk-guvenlik-kodu']",
+    "submit": "[data-hakan-todo='sgk-giris-dugmesi']",
+    "logged_in": "[data-hakan-todo='sgk-oturum-acik']",
+    "password_error": "[data-hakan-todo='sgk-sifre-hatali']",
+    "captcha_error": "[data-hakan-todo='sgk-kod-hatali']",
+    "error_text": "[data-hakan-todo='sgk-hata-metni']"
+  },
+  "debt": {
+    "url": "",
+    "menu": ["[data-hakan-todo='sgk-menu-borcu-yoktur']"],
+    "ready": "[data-hakan-todo='sgk-borcu-yoktur-ekrani']",
+    "create_button": "[data-hakan-todo='sgk-belge-olustur']",
+    "pdf_link": "[data-hakan-todo='sgk-pdf-indir']",
+    "not_activated": "[data-hakan-todo='sgk-aktivasyon-yok']",
+    "debt_found": "[data-hakan-todo='sgk-borc-var']",
+    "refused": "[data-hakan-todo='sgk-belge-verilmedi']",
+    "reason_text": "[data-hakan-todo='sgk-gerekce']"
+  },
+  "logout": {
+    "button": "[data-hakan-todo='sgk-cikis']"
+  }
+}

@@ -11,6 +11,7 @@ istemez ve `go test ./...` ile CI'daki `backend` işinde koşar.
 | KolayBi | `internal/modules/sources/kolaybi/contract_test.go` | Testin kendi sahtesi |
 | Easytrade | `internal/modules/sources/easytrade/contract_test.go` | Testin kendi sahtesi |
 | VakıfBank | `internal/modules/banking/webservice/vakifbank/contract_test.go` ve `vakifbank_test.go` | Kayıtlı `GetirHareket` yanıtı (`testdata/`) |
+| DenizBank, Garanti BBVA, Kuveyt Türk (doğrulanmadı) | `internal/modules/banking/webservice/{denizbank,garanti,kuveytturk}/contract_test.go` ve `*_test.go` | Testin kendi sahtesi (uydurma veri; alan adları herkese açık belgeden ya da tahmin) |
 
 Ortak yardımcılar `internal/testutil/contract` paketinde:
 
@@ -63,11 +64,15 @@ CONTRACT_LIVE=1 CONTRACT_NILVERA_API_KEY=... CONTRACT_NILVERA_VKN=... go test -r
 | Turkcell | `TURKCELL_API_KEY` |
 | Sovos | `SOVOS_USERNAME`, `_PASSWORD`, `_VKN`, `_POSTBOX_ALIAS`, `_SENDER_ALIAS` |
 | İşNet | `ISNET_VKN` (sabit çıkış IP'si gerekir) |
+| QNB eFinans (doğrulanmadı) | `QNB_USERNAME`, `_PASSWORD`, `_VKN` (QNB eFinans'tan istenen test kullanıcısı) |
 | Trendyol | `TRENDYOL_USERNAME`, `_PASSWORD`, `_USER_ID`, `_COMPANY_ID` |
 | Paraşüt | `PARASUT_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_COMPANY_ID` |
 | KolayBi | `KOLAYBI_API_KEY`, `KOLAYBI_CHANNEL` |
 | Easytrade | `EASYTRADE_EMAIL`, `EASYTRADE_PASSWORD` (isteğe bağlı `_COMPANY_ID`) |
 | VakıfBank | `VAKIFBANK_CUSTOMER_NO`, `_USERNAME`, `_PASSWORD` (isteğe bağlı `_ACCOUNT`; sabit çıkış IP'si gerekir) |
+| DenizBank | `DENIZBANK_CUSTOMER_NO`, `_SUBSCRIPTION_KEY`, `_IBAN` (isteğe bağlı `_ENDPOINT`) |
+| Garanti BBVA | `GARANTI_URL`, `_TOKEN_URL`, `_CUSTOMER_NO`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_IBAN` |
+| Kuveyt Türk | `KUVEYTTURK_URL`, `_TOKEN_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_CONSENT_ID` |
 
 Her istemci için isteğe bağlı `_ENDPOINT` test adresini değiştirir. Bir
 değişken eksikse canlı alt test atlanır. Hata enjeksiyonu senaryoları her zaman

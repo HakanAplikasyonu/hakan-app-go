@@ -27,7 +27,11 @@ export function storeOrigin(raw) {
 /** Derlenmiş manifest → mağaza manifesti (girdiyi değiştirmez). */
 export function storeManifest(manifest, apiUrl) {
   const m = structuredClone(manifest);
-  m.optional_host_permissions = [storeOrigin(apiUrl)];
+  const origin = storeOrigin(apiUrl);
+  // Derleme gömülü sunucuyu zorunlu izne de ekler (scripts/manifest.mjs);
+  // mağazada sunucu izni eşleştirmede istenir, zorunlu izinde yalnız WhatsApp kalır.
+  m.host_permissions = (m.host_permissions ?? []).filter((h) => h !== origin);
+  m.optional_host_permissions = [origin];
   delete m.key;
   delete m.update_url;
   return m;

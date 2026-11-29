@@ -207,7 +207,7 @@ impl Model {
         }
         if self.down_too_long(now) {
             return Some((
-                "Yerel ajan çalışmıyor".into(),
+                "Arka plan hizmeti çalışmıyor".into(),
                 "Yeniden başlatılıyor. Dosyalar bilgisayarda bekliyor.".into(),
             ));
         }
@@ -660,6 +660,11 @@ fn local_now() -> OffsetDateTime {
         .copied()
         .unwrap_or_else(|| UtcOffset::from_hms(3, 0, 0).expect("geçerli ofset"));
     OffsetDateTime::now_utc().to_offset(off)
+}
+
+/// Yerel saat (0–23): gece kurulumu için (denetim O11).
+pub fn local_hour() -> u8 {
+    local_now().hour()
 }
 
 /// Tepsinin paylaşılan durumu (`app.manage`).
@@ -1263,7 +1268,7 @@ mod tests {
         assert_eq!(infos(&m.menu(t0, wall(), day()))[0], "Başlatılıyor…");
         let late = t0 + DOWN_GRACE;
         assert_eq!(m.icon_state(late), IconState::Problem);
-        assert_eq!(m.problem(late).unwrap().0, "Yerel ajan çalışmıyor");
+        assert_eq!(m.problem(late).unwrap().0, "Arka plan hizmeti çalışmıyor");
         // Tarama düğmesi sidecar yokken kapalı.
         let spec = m.menu(late, wall(), day());
         assert!(spec

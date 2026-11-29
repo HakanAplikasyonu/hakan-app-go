@@ -237,6 +237,12 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       label: t("office.engagement.tab_privacy"),
       permission: Permission.TenantPrivacyRequest,
     },
+    // SGK borcu yoktur yazısı (#925): mobil ofisteki akışın web karşılığı.
+    {
+      href: routes.tenant.engagementSgk(slug, engagement),
+      label: t("office.engagement.tab_sgk"),
+      permission: Permission.TenantJournalsRead,
+    },
   ];
   return visibleTabs(
     tabs.filter((x) => (singleEntry ? !x.balanceOnly : !x.singleEntryOnly)),

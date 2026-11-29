@@ -27,6 +27,7 @@ export { EngagementConnectionsPage } from "./components/engagement-connections-p
 export { EngagementReviewSettings } from "./components/engagement-review-settings";
 export { EngagementExcelImportsPage } from "./components/engagement-excel-imports-page";
 export { EngagementPrivacyPage } from "./components/engagement-privacy-page";
+export { EngagementSgkPage } from "./components/engagement-sgk-page";
 export { ParasutCallbackPage } from "./components/parasut-callback-page";
 export { EngagementEasytradePage } from "./components/engagement-easytrade-page";
 export { WhatsAppPage } from "./components/whatsapp-page";

@@ -52,10 +52,21 @@ const ERROR_TEXT = {
   TENANT_FORBIDDEN: "Bu ofiste bu işlem için yetkiniz yok.",
   SIGNED_OUT: "Oturumunuz kapandı. Yeniden oturum açın.",
   UNAUTHENTICATED: "Oturumunuz kapandı. Yeniden oturum açın.",
-  SIDECAR_DOWN: "Yerel ajan çalışmıyor; birkaç saniye içinde yeniden başlatılacak.",
+  SIDECAR_DOWN: "HAKAN arka plan hizmeti çalışmıyor; birkaç saniye içinde yeniden başlatılacak.",
   UNAVAILABLE: "Sunucuya ulaşılamadı. İnternet bağlantınızı ve sunucu adresini denetleyin.",
   TIMEOUT: "Sunucu zamanında yanıt vermedi. Yeniden deneyin.",
   NOT_FOUND: "Kayıt bulunamadı.",
+  NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın.",
+  HELPER_CLOSED: "Luca yardımcısı açık değil.",
+  HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
+  NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
+  NOT_SGK: "Yardımcı penceredeki sayfa SGK İşveren Sistemi değil. SGK ekranına dönüp yeniden kaydedin.",
+  NO_SGK_HELPER: "SGK yardımcısı hazır değil. Uygulamayı yeniden başlatıp tekrar deneyin.",
+  UNKNOWN_SITE: "Bu site tanıtılamıyor; yalnızca Luca ve SGK ekranları tanıtılabilir.",
+  NOT_ADMIN: "Ekran raporunu yalnızca ofis yöneticisi gönderebilir. Raporu dosyaya kaydedip yöneticinize iletebilirsiniz.",
+  NO_OFFICE: "Önce HAKAN'da oturum açıp ofis seçin.",
+  DISCOVERY_OFF: "Luca ekranlarını tanıtma açık değil.",
+  DISCOVERY_EMPTY: "Henüz kaydedilmiş ekran yok. Önce en az bir ekranı kaydedin.",
 };
 
 const GENERIC_ERROR = "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.";
@@ -200,7 +211,10 @@ function selectTab(v, focus = false) {
   setView(v);
   if (v === "settings") loadSettings();
   if (v === "history") renderHistory();
-  if (v === "panel") loadOffice();
+  if (v === "panel") {
+    loadOffice();
+    loadHelper();
+  }
   if (focus) $("tabs").querySelector(`[data-view="${currentTab}"]`)?.focus();
 }
 
@@ -226,6 +240,7 @@ $("tabs").addEventListener("keydown", (e) => {
 let status = null;
 const engagementTitles = new Map(); // engagement → mükellef adı
 let engagements = [];
+let engagementsError = ""; // son yükleme hatası (Türkçe); boş liste ile karışmasın
 let firstRunSkipped = store.get("hakan.kurulum.atlandi", false);
 let appVersion = "";
 
@@ -241,7 +256,10 @@ async function refresh() {
   try {
     st = await call("agent.status");
   } catch (e) {
-    if (currentView === "loading" || e?.code === "SIDECAR_DOWN") setAgent("wait", "Yerel ajan başlatılıyor…");
+    if (currentView === "loading" || e?.code === "SIDECAR_DOWN") {
+      setAgent("wait", "Arka plan hizmeti başlatılıyor…");
+      checkSidecarHealth();
+    }
     return;
   }
   status = st;
@@ -417,6 +435,9 @@ $("logout").addEventListener("click", async () => {
 
 // --- Mükellefler ------------------------------------------------------------
 
+// Hata yutulmaz: yükleme başarısızsa ileti açık olan ekranda (kurulum,
+// klasör ekleme ya da belge yükleme) görünür; "atanmış mükellef yok" yalnızca
+// liste gerçekten boşken yazılır. Önceki liste hatada korunur.
 async function loadEngagements() {
   try {
     const { items } = await call("agent.engagements");
@@ -424,30 +445,54 @@ async function loadEngagements() {
       .map((e) => ({ id: e.uuid, title: (e.taxpayer_title || "").trim() || "Adı girilmemiş mükellef" }))
       .sort((a, b) => a.title.localeCompare(b.title, "tr"));
     for (const e of engagements) engagementTitles.set(e.id, e.title);
+    engagementsError = "";
   } catch (e) {
-    show($("add-msg"), errText(e));
+    engagementsError = errText(e);
   }
   renderEngagements();
-  $("first-taxpayers").replaceChildren(...engagements.map((e) => el("option", { value: e.title })));
+  return !engagementsError;
+}
+
+/** Mükellef arama + liste (kurulum ve klasör ekleme aynı kalıp). */
+export function engagementMatches(list, query) {
+  const q = query.trim().toLocaleLowerCase("tr");
+  return q ? list.filter((e) => e.title.toLocaleLowerCase("tr").includes(q)) : list;
+}
+
+function renderPicker(searchId, selectId, emptyId, msgId) {
+  const sel = $(selectId);
+  const keep = sel.value;
+  sel.replaceChildren(...engagementMatches(engagements, $(searchId).value).map((e) => el("option", { value: e.id }, e.title)));
+  if (keep) sel.value = keep;
+  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+  $(emptyId).hidden = engagements.length > 0 || !!engagementsError;
+  const msg = $(msgId);
+  if (engagementsError && !engagements.length) {
+    show(msg, engagementsError);
+    msg.dataset.from = engagementsError;
+  } else if (msg.dataset.from && msg.textContent === msg.dataset.from) {
+    show(msg, "");
+    delete msg.dataset.from;
+  }
 }
 
 function renderEngagements() {
-  const q = $("taxpayer-search").value.trim().toLocaleLowerCase("tr");
-  const sel = $("engagement");
-  const keep = sel.value;
-  sel.replaceChildren();
-  for (const e of engagements) {
-    if (q && !e.title.toLocaleLowerCase("tr").includes(q)) continue;
-    sel.append(el("option", { value: e.id }, e.title));
-  }
-  if (keep) sel.value = keep;
-  if (!sel.value && sel.options.length) sel.selectedIndex = 0;
-  $("engagement-empty").hidden = engagements.length > 0;
+  renderPicker("taxpayer-search", "engagement", "engagement-empty", "add-msg");
+  renderPicker("first-taxpayer", "first-engagement", "first-engagement-empty", "first-msg");
 }
-$("taxpayer-search").addEventListener("input", renderEngagements);
+$("taxpayer-search").addEventListener("input", () => renderPicker("taxpayer-search", "engagement", "engagement-empty", "add-msg"));
+$("first-taxpayer").addEventListener("input", () => renderPicker("first-taxpayer", "first-engagement", "first-engagement-empty", "first-msg"));
+// Aramada Aşağı ok listeye geçer; seçim klavyeyle de yapılır.
+for (const [search, list] of [["taxpayer-search", "engagement"], ["first-taxpayer", "first-engagement"]]) {
+  $(search).addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown" && $(list).options.length) {
+      ev.preventDefault();
+      $(list).focus();
+    }
+  });
+}
 
 const taxpayerOf = (w) => w.taxpayer_title || engagementTitles.get(w.engagement_uuid) || "Mükellef";
-const engagementByTitle = (title) => engagements.find((e) => e.title.toLocaleLowerCase("tr") === title.trim().toLocaleLowerCase("tr"));
 
 // --- Kurulum 3 · İlk klasör ------------------------------------------------------
 
@@ -457,6 +502,8 @@ function openFirst() {
   setView("first");
   setFirstPicked("");
   show($("first-msg"), "");
+  if (!engagements.length) loadEngagements();
+  else renderEngagements();
 }
 
 function setFirstPicked(path) {
@@ -478,8 +525,8 @@ $("first-pick").addEventListener("click", async () => {
 
 $("first-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const eng = engagementByTitle($("first-taxpayer").value);
-  if (!eng) return show($("first-msg"), "Listeden bir mükellef seçin.");
+  const eng = engagements.find((e) => e.id === $("first-engagement").value);
+  if (!eng) return show($("first-msg"), engagementsError || "Listeden bir mükellef seçin.");
   if (!firstFolder) return show($("first-msg"), "İzlenecek klasörü seçin.");
   try {
     await call("watch.add", { path: firstFolder, engagement_uuid: eng.id, label: "", taxpayer_title: eng.title });
@@ -515,7 +562,8 @@ function openAdd() {
   $("add-form").hidden = false;
   $("add-open").hidden = true;
   show($("add-msg"), "");
-  if (!engagements.length) loadEngagements();
+  // Her açılışta tazelenir: sonradan atanan mükellef de listeye gelir.
+  loadEngagements();
   $("taxpayer-search").focus();
 }
 function closeAdd() {
@@ -541,7 +589,7 @@ $("pick-folder").addEventListener("click", async () => {
 $("add-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const id = $("engagement").value;
-  if (!id) return show($("add-msg"), "Bir mükellef seçin.");
+  if (!id) return show($("add-msg"), engagementsError || "Bir mükellef seçin.");
   if (!pickedFolder) return show($("add-msg"), "İzlenecek klasörü seçin.");
   try {
     await call("watch.add", {
@@ -727,6 +775,24 @@ function nextScanFraction(iso) {
   return Math.max(0, Math.min(1, s / SCAN_SECONDS));
 }
 
+/**
+ * Sunucu bağlantı hatasını (heartbeat) Türkçe ve yönlendirici metne çevirir
+ * (denetim O5). Ham metin ("dial tcp …") kartta gösterilmez.
+ */
+export function heartbeatText(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (/\b401\b|oturum|unauthori|signed.?out/.test(s)) {
+    return "Oturum doğrulanamadı. Sorun sürerse HAKAN'dan çıkış yapıp yeniden oturum açın. Dosyalar bu bilgisayarda bekliyor.";
+  }
+  if (/timeout|deadline|zaman aşımı|zamanında/.test(s)) {
+    return "Sunucu zamanında yanıt vermedi. Dosyalar bu bilgisayarda bekliyor; bağlantı düzelince kendiliğinden gönderilecek.";
+  }
+  if (/\b5\d\d\b|sunucu hatası/.test(s)) {
+    return "Sunucu şu an yanıt veremiyor. Dosyalar bu bilgisayarda bekliyor; sunucu düzelince kendiliğinden gönderilecek.";
+  }
+  return "İnternet bağlantınızı denetleyin. Dosyalar bu bilgisayarda bekliyor; bağlantı gelince kendiliğinden gönderilecek.";
+}
+
 function renderProblems(st) {
   const { transient, permanent, folders } = collectProblems(st);
   const total = transient.length + permanent.length + folders.length;
@@ -735,7 +801,12 @@ function renderProblems(st) {
   box.replaceChildren();
 
   // #332: sunucuya ulaşılamıyorsa önce bu söylenir; dosyalar bilgisayarda
-  // bekler, bağlantı gelince gönderilir (veri güvende).
+  // bekler, bağlantı gelince gönderilir (veri güvende). Denetim O5: kartta
+  // yalnızca Türkçe açıklama; ham hata metni Ayarlar → Gelişmiş'te.
+  if (adv.connection !== (st.heartbeat_error || "")) {
+    adv.connection = st.heartbeat_error || "";
+    renderAdv();
+  }
   if (st.heartbeat_error) {
     const tekrar = el("button", { type: "button", class: "btn btn-sm", onclick: () => refresh() }, "Yeniden dene");
     box.append(
@@ -743,9 +814,8 @@ function renderProblems(st) {
         "div",
         { class: "card" },
         HataDurumu({
-          aciklama: "Dosyalar bu bilgisayarda bekliyor; bağlantı gelince kendiliğinden gönderilecek.",
+          aciklama: heartbeatText(st.heartbeat_error),
           verilerGuvende: true,
-          kod: String(st.heartbeat_error).slice(0, 120),
           eylem: tekrar,
         }),
       ),
@@ -873,13 +943,14 @@ function notify(st) {
   for (const n of out) systemNotification(n.baslik, n.govde);
 }
 
+// Bildirim kabuktan gösterilir (web Notification API'si Tauri'de izin
+// gerektiriyordu ve sessizce reddediliyordu). Gösterilemezse arayüz akışı
+// bozulmaz; neden kabuk günlüğündedir.
 async function systemNotification(title, body) {
-  if (!("Notification" in window)) return;
   try {
-    if (Notification.permission === "default") await Notification.requestPermission();
-    if (Notification.permission === "granted") new Notification(title, { body });
+    await invoke("notify", { title, body: body || "" });
   } catch {
-    /* bildirim gösterilemezse sessizce geç */
+    /* bildirim gösterilemedi: kabuk günlüğe yazdı */
   }
 }
 
@@ -894,9 +965,14 @@ listen("sidecar://event", (e) => {
     organizations = [];
   }
   if (["agent.heartbeat", "auth.signed_out", "agent.revoked", "upload", "transfer"].includes(event)) refresh();
+  if (event === "helper") {
+    helperUpdate(data);
+  }
+  if (event === "helper_sgk") sgkUpdate(data);
+  if (event === "helper.sgk_rejected") loadSgk();
 });
 listen("sidecar://exit", () => {
-  setAgent("wait", "Yerel ajan yeniden başlatılıyor…");
+  setAgent("wait", "Arka plan hizmeti yeniden başlatılıyor…");
   adv.sidecar = "Kapandı, yeniden başlatılıyor";
   renderAdv();
 });
@@ -1112,6 +1188,7 @@ async function loadSettings() {
   }
   syncThemeControls();
   loadOffice();
+  loadHelper();
 }
 
 $("program-open").addEventListener("click", () => selectTab("program"));
@@ -1215,6 +1292,8 @@ function showUpdate(u) {
   $("up-text").textContent = updateText(u);
   $("up-channel").value = u.channel;
   $("up-channel").disabled = !u.enabled;
+  $("up-night").checked = !!u.night_install;
+  $("up-night").disabled = !u.enabled;
   $("up-check").disabled = !u.enabled || ["checking", "downloading", "installing"].includes(u.state);
   const busy = u.state === "downloading" || u.state === "installing";
   $("up-install").hidden = u.state !== "available" && !busy;
@@ -1261,21 +1340,32 @@ $("up-channel").addEventListener("change", () =>
     .catch((e) => ($("up-text").textContent = typeof e === "string" ? e : "Kanal değiştirilemedi.")),
 );
 $("up-install").addEventListener("click", installUpdate);
+// Denetim O11: tepside çalışan aktarıcı bilgisayar gece, görev yokken güncellenir.
+$("up-night").addEventListener("change", (e) =>
+  invoke("update_set_night_install", { enabled: e.target.checked })
+    .then(showUpdate)
+    .catch((err) => {
+      e.target.checked = !e.target.checked;
+      $("up-text").textContent = typeof err === "string" ? err : "Ayar kaydedilemedi.";
+    }),
+);
 $("update-banner-install").addEventListener("click", installUpdate);
 listen("updater://status", (e) => showUpdate(e.payload));
 listen("updater://progress", (e) => showProgress(e.payload));
 
 // --- Gelişmiş ---------------------------------------------------------------
 
-const adv = { app: "", sidecar: "", platform: "", pid: "" };
+const adv = { app: "", sidecar: "", platform: "", pid: "", connection: "", problem: "" };
 
 function renderAdv() {
   fill($("adv-info"), [
     ["Uygulama sürümü", adv.app],
-    ["Yerel ajan", adv.sidecar],
+    ["Arka plan hizmeti", adv.sidecar],
     ["Platform", adv.platform],
     ["Süreç no", adv.pid],
     ["Günlük dosyası", "Uygulama günlük klasöründe hakan.log"],
+    ["Son bağlantı hatası", adv.connection],
+    ["Hizmet sorunu", adv.problem],
     ["Son teknik hata", lastTechnicalError],
   ]);
 }
@@ -1292,22 +1382,64 @@ $("adv-ping").addEventListener("click", async () => {
   const t0 = performance.now();
   try {
     await call("ping", { echo: "merhaba" });
-    $("adv-out").textContent = `Yerel ajan yanıt verdi (${(performance.now() - t0).toFixed(0)} ms).`;
+    $("adv-out").textContent = `Arka plan hizmeti yanıt verdi (${(performance.now() - t0).toFixed(0)} ms).`;
   } catch (e) {
     $("adv-out").textContent = errText(e);
   }
   renderAdv();
 });
 
-$("adv-restart").addEventListener("click", async () => {
-  $("adv-out").textContent = "Yeniden başlatılıyor…";
+async function restartSidecar(out) {
+  out.textContent = "Yeniden başlatılıyor…";
   try {
     await invoke("sidecar_restart");
     setPaused(false);
   } catch (e) {
-    $("adv-out").textContent = errText(e);
+    out.textContent = errText(e);
   }
-});
+}
+$("adv-restart").addEventListener("click", () => restartSidecar($("adv-out")));
+
+// --- Arka plan hizmetinin sağlığı (denetim O1, O2) ----------------------------
+// Kabuk, hizmet üst üste başlatılamazsa ya da art arda kapanırsa nedeni
+// bildirir (`sidecar://health`, `sidecar_status.problem`). Kısa kesintide
+// yalnızca "yeniden başlatılıyor" görünür; sorun kalıcıysa neden ve tek tık
+// "Yeniden başlat". Teknik ayrıntı yalnızca Gelişmiş'te.
+let sidecarProblem = null;
+
+/** Kabuğun bildirdiği hizmet sorununun Türkçe açıklaması. */
+export function sidecarProblemText(p) {
+  if (!p) return "";
+  const next = "“Yeniden başlat”a basın; sorun sürerse bilgisayarı yeniden başlatın ve Ayarlar → Gelişmiş'teki bilgileri destek ekibine iletin.";
+  if (p.kind === "start_failed") {
+    return `HAKAN arka plan hizmeti ${p.count} denemede başlatılamadı; bilgisayardaki güvenlik yazılımı engellemiş olabilir. Klasör izleme ve Luca görevleri durdu. ${next}`;
+  }
+  return `HAKAN arka plan hizmeti art arda ${p.count} kez kapandı. Klasör izleme ve Luca görevleri durdu. ${next}`;
+}
+
+function showSidecarProblem(p) {
+  sidecarProblem = p || null;
+  const text = sidecarProblemText(sidecarProblem);
+  $("sidecar-banner").hidden = !text;
+  $("sidecar-banner-text").textContent = text;
+  show($("loading-problem"), text);
+  $("loading-restart").hidden = !text;
+  adv.problem = sidecarProblem?.detail || "";
+  renderAdv();
+  if (sidecarProblem) setAgent("down", "Arka plan hizmeti çalışmıyor");
+}
+
+async function checkSidecarHealth() {
+  try {
+    const s = await invoke("sidecar_status");
+    showSidecarProblem(s?.problem);
+  } catch {
+    /* kabuk yanıt vermedi */
+  }
+}
+listen("sidecar://health", (e) => showSidecarProblem(e.payload));
+$("sidecar-banner-restart").addEventListener("click", () => restartSidecar($("sidecar-banner-text")));
+$("loading-restart").addEventListener("click", () => restartSidecar($("loading-problem")));
 
 // --- Ofis paneli (tek program) ---------------------------------------------------
 //
@@ -1363,6 +1495,591 @@ async function officeCall(cmd) {
     show($("panel-msg"), errText(e));
   }
   renderOffice();
+}
+
+// --- Luca yardımcısı (tasarım: masaüstü Luca / SGK, adım 2) ---------------------
+// Yardımcı, HAKAN'a ait ayrı profilli Edge/Chrome penceresinde çalışır.
+// Kayıtlı Luca girişi Ayarlar'da bir kez yazılır; kabuk onu OS şifre kasasına
+// koyar ve bu arayüze bir daha döndürmez (yalnızca "kayıtlı / değil").
+// Ofis izni (kim, ne zaman) sunucuda tutulur; izin yoksa yardımcı görev almaz.
+
+let helperStatus = null;
+let helperWaiting = "";
+
+const HELPER_OUTCOME = {
+  done: ["ok", "Aktarıldı"],
+  partial: ["warn", "Kısmen aktarıldı"],
+  failed: ["down", "Aktarılmadı"],
+  needs_check: ["warn", "Luca'ya bakın"],
+  cancelled: ["", "Vazgeçildi"],
+  // Sunucu görevi "aktarılacak belge yok" diye bitirdi (denetim O9).
+  nothing: ["", "Aktarılacak belge yoktu"],
+};
+const HELPER_WAIT = {
+  login: "Yardımcı pencerede Luca'ya giriş yapın.",
+  login_code: "Luca giriş ekranında güvenlik kodu çıktı; yardımcı pencerede kodu yazıp Giriş'e basın.",
+  upload_code: "Yardımcı pencerede doğrulama kodunu yazıp Yükle'ye basın.",
+  upload_confirm: "Yardımcı pencerede Yükle'ye basın.",
+  fis_kes_confirm: "Yardımcı pencerede Fiş Kes'e basın.",
+  login_otp: "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz.",
+};
+const HELPER_KIND = {
+  luca_cari_sync: "Cari eşitleme",
+  luca_bulk_export: "Luca'ya aktarım",
+  luca_trial_balance_export: "Luca'dan mizan",
+  luca_payroll_export: "Luca'dan bordro",
+};
+
+async function loadHelper() {
+  try {
+    helperUpdate(await call("helper.status"));
+  } catch {
+    helperStatus = null;
+    renderHelper();
+    return;
+  }
+  // Ofis izni ve aktarıcı bilgisayar sunucudan okunur (ağ yoksa eski durum kalır).
+  try {
+    helperUpdate(await call("helper.office"));
+  } catch {
+    /* sunucuya ulaşılamadı */
+  }
+  loadLucaLogin();
+  loadSgk();
+}
+
+const consentMissing = (h) => !!h?.office?.known && !h.office.consent;
+
+function helperUpdate(st) {
+  helperStatus = st;
+  const waiting = st?.current?.waiting || "";
+  if (waiting && waiting !== helperWaiting) {
+    systemNotification("Luca yardımcısı sizi bekliyor", HELPER_WAIT[waiting] || st.current.message || "");
+  }
+  helperWaiting = waiting;
+  renderHelper();
+}
+
+// Ekran haritasının sürümü ve kaynağı (sunucudan sürümlü iner; uygulamayla
+// gelen harita yedektir).
+const MAP_SOURCE = { embedded: "uygulamayla gelen", server: "sunucudan", cache: "sunucudan, bu bilgisayarda saklı" };
+function mapLine(name, m) {
+  if (!m?.version) return "";
+  const line = `${name} ekran haritası: sürüm ${m.version} (${MAP_SOURCE[m.source] || MAP_SOURCE.embedded})`;
+  return m.note ? `${line}. ${m.note}` : line;
+}
+
+function renderHelper() {
+  const h = helperStatus;
+  $("helper-card").hidden = !h;
+  if (!h) return;
+  const on = !!h.enabled;
+  let state = "";
+  let label = "Kapalı";
+  if (on && h.current?.waiting) [state, label] = ["warn", "Sizi bekliyor"];
+  else if (on && h.current) [state, label] = ["brand", "Çalışıyor"];
+  // Ekranlar tanıtılmadan yardımcı görev almaz (denetim O10).
+  else if (on && h.map?.placeholder) [state, label] = ["warn", "Hazır değil"];
+  else if (on && h.last_error) [state, label] = ["down", "Sorun var"];
+  else if (on) [state, label] = ["ok", "Açık"];
+  $("helper-pill").textContent = label;
+  if (state) $("helper-pill").dataset.state = state;
+  else delete $("helper-pill").dataset.state;
+  $("helper-toggle").textContent = on ? "Yardımcıyı kapat" : "Yardımcıyı aç";
+  $("helper-toggle").className = on ? "btn" : "btn btn-pri";
+  const msg = on ? h.last_error || h.note || "" : "";
+  show($("helper-msg"), msg, h.last_error ? undefined : "info");
+  const office = h.office || {};
+  $("helper-consent").hidden = !consentMissing(h);
+  const ci = office.consent;
+  show($("helper-consent-info"), ci ? `Ofis izni: ${[ci.given_by_name, fmtTime(ci.given_at)].filter(Boolean).join(" · ")}` : "");
+  const r = office.runner;
+  $("helper-runner").hidden = !r;
+  if (r) {
+    const seen = r.last_seen_at ? `son görülme ${shortTime(r.last_seen_at)}` : "henüz görev yoklamadı";
+    $("helper-runner-text").textContent = `Aktarıcı bilgisayar: ${r.name || "adsız"} · ${seen}`;
+    $("helper-runner-pill").textContent = r.online ? "Çevrimiçi" : "Çevrimdışı";
+    $("helper-runner-pill").dataset.state = r.online ? "ok" : "down";
+  }
+  const login = h.login || {};
+  $("helper-login").textContent = login.saved
+    ? login.rejected
+      ? "Luca girişi: kayıtlı bilgiler kabul edilmedi, Ayarlar'dan yeniden kaydedin."
+      : "Luca girişi: bu bilgisayarda kayıtlı; oturum düşünce yardımcı kendisi girer."
+    : "Luca girişi: her seferinde siz girersiniz.";
+  $("set-helper-always").checked = !!h.always_on;
+  show($("luca-consent-state"), ci ? `Ofis izni verildi: ${[ci.given_by_name, fmtTime(ci.given_at)].filter(Boolean).join(" · ")}` : office.known ? "Ofis izni verilmedi; yardımcı görev almaz." : "");
+  $("luca-consent-withdraw").hidden = !ci;
+  const c = h.current;
+  const cur = c
+    ? [c.taxpayer, HELPER_KIND[c.kind], c.waiting ? HELPER_WAIT[c.waiting] || c.message : c.message].filter(Boolean).join(" · ")
+    : "";
+  show($("helper-current"), cur);
+  $("helper-map").textContent = mapLine("Luca", h.map);
+  renderDiscovery();
+  $("helper-recent").replaceChildren(
+    ...(h.recent || []).map((t) => {
+      const [st, text] = HELPER_OUTCOME[t.outcome] || ["", "Bitti"];
+      return el(
+        "div",
+        { class: "row t-sm", role: "listitem" },
+        el("span", { class: "pill", dataset: st ? { state: st } : {} }, text),
+        el(
+          "div",
+          { class: "grow" },
+          el("div", {}, [t.taxpayer, HELPER_KIND[t.kind]].filter(Boolean).join(" · ")),
+          // Neden Türkçe görünür; teknik kod (t.code) gösterilmez (denetim O9).
+          t.reason ? el("div", { class: "t-xs t-3" }, t.reason) : null,
+        ),
+        el("span", { class: "t-xs t-3" }, shortTime(t.at)),
+      );
+    }),
+  );
+}
+
+$("helper-toggle").addEventListener("click", async () => {
+  show($("helper-msg"), "");
+  if (!helperStatus?.enabled && consentMissing(helperStatus)) {
+    show($("helper-msg"), "Önce ofis iznini onaylayın; izin verilmeden yardımcı görev almaz.");
+    $("helper-consent-ok").focus();
+    return;
+  }
+  try {
+    helperUpdate(await call(helperStatus?.enabled ? "helper.stop" : "helper.start"));
+  } catch (e) {
+    show($("helper-msg"), errText(e));
+  }
+});
+$("helper-logout").addEventListener("click", async () => {
+  show($("helper-msg"), "");
+  try {
+    helperUpdate(await call("helper.logout_luca"));
+    show($("helper-msg"), "Luca oturumu kapatıldı; yardımcı penceredeki Luca çerezleri silindi.", "ok");
+  } catch (e) {
+    show($("helper-msg"), errText(e));
+  }
+});
+
+$("helper-consent-ok").addEventListener("click", async () => {
+  show($("helper-msg"), "");
+  try {
+    helperUpdate(await call("helper.consent"));
+    show($("helper-msg"), "Ofis izni kaydedildi. Yardımcı artık görev alabilir.", "ok");
+  } catch (e) {
+    show($("helper-msg"), errText(e));
+  }
+});
+$("helper-login-settings").addEventListener("click", () => {
+  selectTab("settings");
+  $("luca-login-card").scrollIntoView({ block: "start" });
+});
+$("luca-consent-withdraw").addEventListener("click", async () => {
+  show($("luca-login-msg"), "");
+  try {
+    helperUpdate(await call("helper.withdraw_consent"));
+    show($("luca-login-msg"), "Ofis izni geri alındı; yardımcı yeni görev almaz.", "ok");
+  } catch (e) {
+    show($("luca-login-msg"), errText(e));
+  }
+});
+// --- Luca / SGK ekranlarını tanıt (keşif, sözleşme 1.5) -----------------------
+// Yardımcı yalnızca okur: Luca'da ya da SGK'da tıklama, yazma ve yükleme yok.
+// SGK'da güvenlik kodu resminin yalnızca seçicisi alınır. Kullanıcı
+// ekranı kendisi açar, "Bu ekranı kaydet"e basar; göndermeden önce JSON'un
+// özetini ve tamamını görüp onaylar.
+
+const DISC_SITE = { luca: "Luca", sgk: "SGK" };
+
+function discSite() {
+  return helperStatus?.discovery?.site === "sgk" ? "sgk" : "luca";
+}
+
+function renderDiscovery() {
+  const d = helperStatus?.discovery;
+  const on = !!d?.active;
+  $("disc-toggle").hidden = on;
+  $("disc-toggle-sgk").disabled = on;
+  $("disc-body").hidden = !on;
+  if (!on) {
+    $("disc-title").textContent = "Luca ve SGK ekranlarını tanıt";
+    $("disc-confirm").hidden = true;
+    return;
+  }
+  const site = DISC_SITE[discSite()];
+  $("disc-title").textContent = `${site} ekranlarını tanıt`;
+  $("disc-steps").setAttribute("aria-label", `Tanıtılacak ${site} ekranları`);
+  if (d.message) show($("disc-msg"), d.message, "info");
+  const steps = d.steps || [];
+  const done = steps.filter((s) => s.captured).length;
+  $("disc-review").disabled = done === 0;
+  $("disc-file").disabled = done === 0;
+  $("disc-steps").replaceChildren(
+    ...steps.map((s, i) =>
+      el(
+        "div",
+        { class: "row t-sm", role: "listitem" },
+        el("span", { class: "pill", dataset: s.captured ? { state: "ok" } : {} }, s.captured ? "Kaydedildi" : `${i + 1}`),
+        el(
+          "span",
+          { class: "grow col" },
+          el("span", {}, s.title),
+          el(
+            "span",
+            { class: "t-xs t-3" },
+            s.captured ? discStepSummary(s) : s.hint,
+          ),
+          s.captured && s.warning ? el("span", { class: "t-xs", role: "note", dataset: { kind: "warn" } }, s.warning) : null,
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: s.captured ? "btn btn-sm btn-ghost" : "btn btn-sm",
+            onclick: () => discoveryCapture(s.key),
+          },
+          s.captured ? "Yeniden kaydet" : "Bu ekranı kaydet",
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Kaydedilen ekranın kısa özeti: sayfa başlığı, ilk başlık / menü yazısı,
+ * öğe sayısı, ayrı pencere. Resim yok; metinler sidecar'da maskelenmiştir.
+ */
+export function discStepSummary(s) {
+  const heading = s.heading && s.heading !== s.screen_title ? `“${s.heading}”` : "";
+  return [
+    s.screen_title ? `Başlık: ${s.screen_title}` : s.url_path,
+    heading,
+    `${s.elements || 0} öğe`,
+    s.frames > 1 ? `${s.frames} çerçeve` : "",
+    s.window ? "ayrı pencere" : "",
+    s.outside_host ? `izinli adres dışı: ${s.outside_host}` : "",
+    s.truncated ? "kısaltıldı" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+async function discoveryCapture(step) {
+  show($("disc-msg"), "");
+  $("disc-confirm").hidden = true;
+  try {
+    const st = await call("helper.discovery_capture", { step });
+    helperUpdate(st);
+    const row = (st?.discovery?.steps || []).find((s) => s.key === step);
+    if (row?.warning) show($("disc-msg"), row.warning, "warn");
+    else show($("disc-msg"), `Ekran kaydedildi. Sıradaki ekranı ${DISC_SITE[discSite()]}'da açın.`, "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+}
+
+async function discoveryStart(site) {
+  show($("disc-msg"), "");
+  try {
+    helperUpdate(await call("helper.discovery_start", { site }));
+  } catch (e) {
+    show($(site === "sgk" ? "sgk-msg" : "helper-msg"), errText(e));
+  }
+}
+$("disc-toggle").addEventListener("click", () => discoveryStart("luca"));
+// SGK girişleri kartındaki düğme: keşif açılır, kontrol listesi Ofis
+// panelindeki yardımcı kartında görünür.
+$("disc-toggle-sgk").addEventListener("click", async () => {
+  await discoveryStart("sgk");
+  if (helperStatus?.discovery?.site === "sgk") {
+    selectTab("panel");
+    $("disc").scrollIntoView({ block: "nearest" });
+  }
+});
+$("disc-stop").addEventListener("click", async () => {
+  if (helperStatus?.discovery?.steps?.some((s) => s.captured) && !helperStatus.discovery.sent_uuid) {
+    if (!(await confirmBox("Kaydedilen ekranlar gönderilmedi ve dosyaya da kaydedilmediyse kaybolur. Bitirilsin mi?", "Bitir"))) return;
+  }
+  try {
+    helperUpdate(await call("helper.discovery_stop"));
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+$("disc-review").addEventListener("click", async () => {
+  show($("disc-msg"), "");
+  try {
+    const sum = await call("helper.discovery_summary");
+    const kb = Math.max(1, Math.round((sum.bytes || 0) / 1024));
+    const names = (sum.steps || []).filter((s) => s.captured).map((s) => s.title);
+    $("disc-sum").textContent = `${sum.screens} ekran, yaklaşık ${kb} KB: ${names.join(", ")}. Yalnızca ekranların yapısı gider; alan değerleri, tablo içerikleri ve sayılar yoktur.`;
+    $("disc-preview").textContent = sum.preview + (sum.preview_cut ? "\n… (önizleme kısaltıldı; gönderilen bilginin tamamı bu biçimdedir)" : "");
+    $("disc-confirm").hidden = false;
+    $("disc-send").focus();
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+$("disc-cancel").addEventListener("click", () => {
+  $("disc-confirm").hidden = true;
+});
+$("disc-send").addEventListener("click", async () => {
+  $("disc-send").disabled = true;
+  try {
+    const res = await call("helper.discovery_send");
+    $("disc-confirm").hidden = true;
+    helperUpdate(res.status);
+    show($("disc-msg"), "Ekran raporu HAKAN'a gönderildi. Teşekkürler.", "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  } finally {
+    $("disc-send").disabled = false;
+  }
+});
+$("disc-file").addEventListener("click", async () => {
+  show($("disc-msg"), "");
+  try {
+    const path = await invoke("luca_screens_save", { site: discSite() });
+    if (path) show($("disc-msg"), `Ekran raporu kaydedildi: ${folderName(path)}`, "ok");
+  } catch (e) {
+    show($("disc-msg"), errText(e));
+  }
+});
+
+$("set-helper-always").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  show($("luca-login-msg"), "");
+  try {
+    helperUpdate(await call("helper.set_always_on", { on }));
+    if (on) $("set-autostart").checked = await invoke("set_autostart_enabled", { enabled: true });
+  } catch (err) {
+    e.target.checked = !on;
+    show($("luca-login-msg"), errText(err));
+  }
+});
+
+// Kayıtlı Luca girişi: değer kabukta (OS şifre kasası) kalır; burada
+// yalnızca kayıtlı mı, müşteri no ve kullanıcı adı görünür.
+let lucaLogin = { saved: false };
+
+function lucaLoginMode() {
+  return document.querySelector('input[name="luca-login-mode"]:checked')?.value || "saved";
+}
+
+function renderLucaLogin() {
+  const l = lucaLogin;
+  const manual = lucaLoginMode() === "manual";
+  $("luca-login-form").hidden = manual;
+  $("luca-login-delete").hidden = !l.saved;
+  $("luca-login-save").textContent = l.saved ? "Bilgileri değiştir" : "Bu bilgisayarda kaydet";
+  $("luca-login-state").textContent = l.saved
+    ? `Kayıtlı: ${[l.customer ? `müşteri no ${l.customer}` : "", l.user].filter(Boolean).join(" · ")}`
+    : manual
+      ? "Her seferinde yardımcı pencerede siz girersiniz."
+      : "Kayıtlı giriş yok.";
+}
+
+async function loadLucaLogin() {
+  try {
+    lucaLogin = await invoke("luca_login_status");
+  } catch {
+    lucaLogin = { saved: false };
+  }
+  const want = lucaLogin.saved ? "saved" : lucaLoginMode();
+  const radio = document.querySelector(`input[name="luca-login-mode"][value="${want}"]`);
+  if (radio) radio.checked = true;
+  renderLucaLogin();
+}
+
+$("luca-login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  show($("luca-login-msg"), "");
+  const pass = $("luca-pass");
+  try {
+    lucaLogin = await invoke("luca_login_save", {
+      customer: $("luca-customer").value.trim(),
+      user: $("luca-user").value.trim(),
+      password: pass.value,
+    });
+    show($("luca-login-msg"), "Luca girişi bu bilgisayarın şifre kasasına kaydedildi.", "ok");
+  } catch (err) {
+    show($("luca-login-msg"), errText(err));
+  } finally {
+    pass.value = "";
+  }
+  renderLucaLogin();
+  loadHelper();
+});
+
+async function deleteLucaLogin(msg) {
+  show($("luca-login-msg"), "");
+  try {
+    lucaLogin = await invoke("luca_login_delete");
+    show($("luca-login-msg"), msg, "ok");
+  } catch (err) {
+    show($("luca-login-msg"), errText(err));
+  }
+  renderLucaLogin();
+}
+$("luca-login-delete").addEventListener("click", () => deleteLucaLogin("Kayıtlı Luca girişi bu bilgisayardan silindi."));
+for (const r of document.querySelectorAll('input[name="luca-login-mode"]')) {
+  r.addEventListener("change", () => {
+    if (lucaLoginMode() === "manual" && lucaLogin.saved) {
+      deleteLucaLogin("Kayıtlı giriş silindi; her seferinde yardımcı pencerede siz girersiniz.");
+      return;
+    }
+    renderLucaLogin();
+  });
+}
+
+// SGK girişleri (sözleşme 1.7): şifreler kabukta (OS şifre kasası) kalır;
+// burada yalnızca mükellef, sicil son haneleri ve işyeri adı görünür.
+let sgkLogins = [];
+let sgkStatus = null;
+let sgkCodeWaiting = false;
+
+// Denetim Y7: biten SGK görevinin sonucu ve gerekçesi (iç kod gösterilmez).
+const SGK_OUTCOME = {
+  done: ["ok", "Belge alındı"],
+  failed: ["down", "Alınamadı"],
+  cancelled: ["", "Vazgeçildi"],
+};
+const TASK_REASON = {
+  SGK_WRONG_PASSWORD: "SGK şifreyi kabul etmedi; Ayarlar'dan şifreyi güncelleyin.",
+  SGK_NOT_ACTIVATED: "İşyerinin e-Borcu Yoktur hizmeti SGK'da açık değil.",
+  SGK_DEBT_FOUND: "SGK'da borç görünüyor; yazı verilmedi.",
+  SGK_DOCUMENT_REFUSED: "SGK yazıyı vermedi.",
+  SGK_LOGIN_MISSING: "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil.",
+  SGK_LOGIN_REMOVED: "İşyerinin SGK girişi silinmiş.",
+  CAPTCHA_EXPIRED: "Güvenlik kodu süresinde yazılmadı.",
+  CAPTCHA_REJECTED: "Güvenlik kodu kabul edilmedi.",
+  SCREEN_CHANGED: "Ekran beklenenden farklı; yardımcı tahmin etmeden durdu.",
+  BROWSER_CLOSED: "Yardımcı tarayıcı kapandı.",
+  DOMAIN_BLOCKED: "Tarayıcı izinli adreslerin dışına çıktı; yardımcı durdu.",
+  TASK_CANCELLED: "Görev ofis panelinden iptal edildi.",
+};
+
+/** Görev gerekçesi: iç kod Türkçeye çevrilir, bilinmeyen kod gösterilmez. */
+export function taskReason(reason) {
+  if (!reason) return "";
+  if (TASK_REASON[reason]) return TASK_REASON[reason];
+  if (/^[A-Z][A-Z0-9_]+$/.test(reason)) return "Görev tamamlanamadı.";
+  return reason;
+}
+
+function sgkUpdate(st) {
+  sgkStatus = st || null;
+  // Güvenlik kodu telefonda bekleniyorsa bir kez bildirilir.
+  const waiting = /güvenlik kodu/i.test(sgkStatus?.current?.message || "") && /bekleniyor/i.test(sgkStatus?.current?.message || "");
+  if (waiting && !sgkCodeWaiting) {
+    systemNotification("SGK güvenlik kodu bekleniyor", "Telefondaki HAKAN'da SGK güvenlik kodunu yazın; yazılmazsa görev 5 dakikada düşer.");
+  }
+  sgkCodeWaiting = waiting;
+  renderSgk();
+}
+
+function renderSgk() {
+  const card = $("sgk-card");
+  card.hidden = !sgkStatus;
+  if (!sgkStatus) return;
+  const sel = $("sgk-engagement");
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "" }, "Mükellef seçin"), ...engagements.map((e) => el("option", { value: e.id }, e.title)));
+  sel.value = keep;
+  const rejected = new Set((sgkStatus.logins || []).filter((l) => l.rejected).map((l) => `${l.engagement_uuid}.${l.sicil_suffix}`));
+  $("sgk-list").replaceChildren(
+    ...sgkLogins.map((l) => {
+      const bad = l.rejected || rejected.has(`${l.engagement_uuid}.${l.sicil_suffix}`);
+      return el(
+        "div",
+        { class: "row gap-8", role: "listitem" },
+        el("span", { class: "grow t-sm" }, `${l.taxpayer_title || "Mükellef"} · sicil …${l.sicil_suffix}${l.label ? ` · ${l.label}` : ""}`),
+        bad ? el("span", { class: "t-sm", "data-kind": "err" }, "Şifre kabul edilmedi: güncelleyin") : "",
+        el("button", { type: "button", class: "btn btn-sm btn-ghost", onclick: () => deleteSgk(l) }, "Sil"),
+      );
+    }),
+  );
+  const m = sgkStatus.map || {};
+  $("sgk-map").textContent = mapLine("SGK", m);
+  $("sgk-state").textContent = m.placeholder
+    ? "SGK ekran haritası henüz doldurulmadı; girişler kaydedilir, yardımcı SGK görevini harita doldurulunca alır."
+    : sgkLogins.length
+      ? `${sgkLogins.length} işyeri kayıtlı.`
+      : "Kayıtlı SGK girişi yok.";
+  // Denetim Y7: çalıştırıcının durumu. Uyarı ("tarayıcı açılamadı", "görevler
+  // alınamadı") kırmızı; not bilgi olarak. Harita notu yukarıda zaten yazıyor.
+  const runMsg = sgkStatus.last_error || (m.placeholder ? "" : sgkStatus.note || "");
+  show($("sgk-run-msg"), runMsg, sgkStatus.last_error ? undefined : "info");
+  const c = sgkStatus.current;
+  show($("sgk-current"), c ? [c.taxpayer, c.message].filter(Boolean).join(" · ") : "");
+  $("sgk-recent").replaceChildren(
+    ...(sgkStatus.recent || []).map((t) => {
+      const [st, text] = SGK_OUTCOME[t.outcome] || ["", "Bitti"];
+      const reason = taskReason(t.reason);
+      return el(
+        "div",
+        { class: "row t-sm", role: "listitem" },
+        el("span", { class: "pill", dataset: st ? { state: st } : {} }, text),
+        el("span", { class: "grow col" }, el("span", {}, t.taxpayer || "Mükellef"), reason ? el("span", { class: "t-xs t-3" }, reason) : null),
+        el("span", { class: "t-xs t-3" }, shortTime(t.at)),
+      );
+    }),
+  );
+}
+
+async function loadSgk() {
+  try {
+    sgkStatus = await call("helper.sgk_status");
+  } catch {
+    sgkStatus = null;
+  }
+  if (sgkStatus) {
+    try {
+      sgkLogins = (await invoke("sgk_logins_list")) || [];
+    } catch {
+      sgkLogins = [];
+    }
+  }
+  renderSgk();
+}
+
+$("sgk-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  show($("sgk-msg"), "");
+  const secrets = [$("sgk-sys"), $("sgk-wp")];
+  const eng = $("sgk-engagement").value;
+  try {
+    sgkLogins = await invoke("sgk_login_save", {
+      engagementUuid: eng,
+      taxpayerTitle: engagementTitles.get(eng) || "",
+      sicilSuffix: $("sgk-suffix").value.trim(),
+      label: $("sgk-label").value.trim(),
+      user: $("sgk-user").value.trim(),
+      systemPassword: secrets[0].value,
+      workplacePassword: secrets[1].value,
+      authorized: $("sgk-authorized").checked,
+    });
+    show($("sgk-msg"), "SGK girişi bu bilgisayarın şifre kasasına kaydedildi.", "ok");
+    $("sgk-suffix").value = "";
+    $("sgk-label").value = "";
+    $("sgk-user").value = "";
+    $("sgk-authorized").checked = false;
+  } catch (err) {
+    show($("sgk-msg"), errText(err));
+  } finally {
+    for (const s of secrets) s.value = "";
+  }
+  renderSgk();
+});
+
+async function deleteSgk(l) {
+  show($("sgk-msg"), "");
+  try {
+    sgkLogins = await invoke("sgk_login_delete", { engagementUuid: l.engagement_uuid, sicilSuffix: l.sicil_suffix });
+    show($("sgk-msg"), "SGK girişi bu bilgisayardan silindi.", "ok");
+  } catch (err) {
+    show($("sgk-msg"), errText(err));
+  }
+  renderSgk();
 }
 
 $("panel-open").addEventListener("click", () => officeCall("office_open"));
@@ -1436,7 +2153,7 @@ function dropSummary(paths) {
 
 async function openDrop(paths) {
   dropPaths = paths;
-  if (!engagements.length) await loadEngagements();
+  await loadEngagements();
   $("drop-files").textContent = dropSummary(paths);
   const last = store.get("hakan.yukleme", {});
   $("drop-taxpayer").replaceChildren(...engagements.map((e) => el("option", { value: e.id }, e.title)));
@@ -1444,7 +2161,7 @@ async function openDrop(paths) {
   $("drop-period").replaceChildren(...periodOptions().map((o) => el("option", { value: o.value }, o.label)));
   $("drop-type").value = DOC_TYPES.includes(last.type) ? last.type : "invoice";
   $("drop-watch").hidden = !(paths.length === 1 && looksLikeFolder(paths[0]));
-  show($("drop-msg"), engagements.length ? "" : "Size atanmış etkin mükellef yok.");
+  show($("drop-msg"), engagements.length ? "" : engagementsError || "Size atanmış etkin mükellef yok.");
   $("drop-submit").disabled = !engagements.length;
   if (!$("drop-dialog").open) $("drop-dialog").showModal();
 }
@@ -1533,7 +2250,10 @@ window.__TAURI__.app
   })
   .catch(() => {});
 invoke("sidecar_status")
-  .then((s) => s.ready && showReady(s.ready))
+  .then((s) => {
+    if (s.problem) showSidecarProblem(s.problem);
+    if (s.ready) showReady(s.ready);
+  })
   .catch(() => {});
 invoke("update_status").then(showUpdate).catch(() => {});
 loadSettings();

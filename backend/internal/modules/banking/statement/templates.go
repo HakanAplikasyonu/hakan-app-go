@@ -202,6 +202,22 @@ func BuiltinTemplates() []Template {
 	return append([]Template(nil), builtinTemplates...)
 }
 
+// UploadBanks lists the banks whose statement files a built-in layout reads,
+// in the order of the built-in templates (each bank once). This is the
+// "ekstre yükleme ile" half of the bank catalog (GET /v1/tenant/bank-services).
+func UploadBanks() []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(builtinTemplates))
+	for _, t := range builtinTemplates {
+		if t.BankID == "" || seen[t.BankID] {
+			continue
+		}
+		seen[t.BankID] = true
+		out = append(out, t.BankID)
+	}
+	return out
+}
+
 func cols(pairs ...string) []TemplateColumn {
 	out := make([]TemplateColumn, 0, len(pairs)/2)
 	for i := 0; i+1 < len(pairs); i += 2 {

@@ -4,7 +4,10 @@
  * hanelerindeki EFT kodundan seçilir. Sunucu aynı denetimi yapar.
  */
 
-/** Ekstre içe aktarmanın tanıdığı on büyük banka, listede gösterilme sırası. */
+/**
+ * Ekstre içe aktarmanın hazır biçimle tanıdığı bankalar (sunucudaki
+ * statement.UploadBanks ile aynı küme), listede gösterilme sırası.
+ */
 export const BANKS = [
   "ziraat",
   "halkbank",
@@ -15,6 +18,7 @@ export const BANKS = [
   "yapikredi",
   "qnb",
   "denizbank",
+  "teb",
   "kuveyt_turk",
 ] as const;
 
@@ -31,6 +35,7 @@ const BANK_BY_CODE: Record<string, BankId> = {
   "00067": "yapikredi",
   "00111": "qnb",
   "00134": "denizbank",
+  "00032": "teb",
   "00205": "kuveyt_turk",
 };
 

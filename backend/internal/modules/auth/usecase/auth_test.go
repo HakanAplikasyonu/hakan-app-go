@@ -303,6 +303,10 @@ func (r *memRepo) GetRefreshSession(_ context.Context, _ string) (model.RefreshS
 	return model.RefreshSession{}, repository.ErrNotFound
 }
 
+func (r *memRepo) GetRotatedRefreshSession(context.Context, string, time.Duration) (model.RefreshSession, error) {
+	return model.RefreshSession{}, repository.ErrNotFound
+}
+
 func (r *memRepo) RevokeRefresh(context.Context, string) error     { return nil }
 func (r *memRepo) RevokeAllRefresh(context.Context, int64) error   { return nil }
 func (r *memRepo) EndRefreshSession(context.Context, string) error { return nil }
@@ -533,6 +537,37 @@ func TestRefreshIsSingleUse(t *testing.T) {
 	}
 	if err := uc.Logout(context.Background(), "raw"); err != nil {
 		t.Fatalf("logout of already-revoked token must be a no-op, got %v", err)
+	}
+}
+
+// graceRepo simulates a token rotated a moment ago whose answer was lost
+// (desktop audit O3): the active lookup misses, the grace lookup finds it.
+type graceRepo struct {
+	*memRepo
+	userID int64
+	within time.Duration
+}
+
+func (r *graceRepo) GetRotatedRefreshSession(_ context.Context, _ string, within time.Duration) (model.RefreshSession, error) {
+	r.within = within
+	return model.RefreshSession{UserID: r.userID, SessionUUID: uuid.New(), UserAgent: "HAKAN Masaüstü"}, nil
+}
+
+func TestRefreshAcceptsJustRotatedTokenWithinGrace(t *testing.T) {
+	repo := &graceRepo{memRepo: newMemRepo()}
+	user, _ := repo.CreateUser(context.Background(), model.User{Email: "g@x.io", Status: "active"}, true)
+	repo.userID = user.ID
+	tokens, _ := jwt.NewManager("test-secret-key-32-bytes-minimum!", time.Minute, time.Hour)
+	uc := New(repo, tokens)
+	out, err := uc.Refresh(context.Background(), "raw", model.SessionMeta{})
+	if err != nil {
+		t.Fatalf("token rotated within grace must continue the session, got %v", err)
+	}
+	if out.RefreshToken == "" || out.AccessToken == "" {
+		t.Fatalf("expected a new token pair, got %+v", out)
+	}
+	if repo.within != RefreshGrace || RefreshGrace > time.Minute {
+		t.Fatalf("grace window = %v, want short RefreshGrace", repo.within)
 	}
 }
 
