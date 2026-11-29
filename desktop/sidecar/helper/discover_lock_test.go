@@ -185,7 +185,7 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 	captureUntil(ctx, t, h, "home", "0.1", "firma-sec")
 
 	// Firma penceresi (yeni, en son açılan).
-	userInPage(t, h, fs.srv.URL+"/paket", `window.open("/ekran1","firma")`)
+	userInPage(t, h, fs.srv.URL+"/paket", `window.open("/ekran1","firma");void 0`)
 	firma := captureUntil(ctx, t, h, "company", "0", "firma-sec")
 	if firma.Source == nil || firma.Source.Pages < 2 {
 		t.Fatalf("teşhis bilgisi: %+v", firma.Source)
