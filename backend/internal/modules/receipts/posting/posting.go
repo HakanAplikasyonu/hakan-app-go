@@ -281,23 +281,29 @@ func Suggest(cats []Category, receiptType, vendorName, description string, mem *
 	return SuggestWith(cats, receiptType, vendorName, description, mem, nil, plan)
 }
 
-// SuggestWith is Suggest with the taxpayer memory (#780): the order is the
-// vendor's last account (same VKN), a vendor-name keyword's category, the
-// taxpayer's last approved account, then the receipt type's / fallback
-// category.
-func SuggestWith(cats []Category, receiptType, vendorName, description string, mem, taxpayer *Memory, plan []engine.PlanAccount) (Suggestion, bool) {
-	if taxpayer != nil && taxpayer.AccountCode != "" && (mem == nil || mem.AccountCode == "") {
-		if c, ok := PickKeyword(cats, vendorName, description); ok {
-			return ForCategory(c, plan), true
-		}
-		cat := taxpayer.CategoryCode
-		if _, ok := Find(cats, cat); !ok {
-			if c, ok := Pick(cats, receiptType, vendorName, description); ok {
-				cat = c.Code
-			}
-		}
-		return Suggestion{CategoryCode: cat, AccountCode: taxpayer.AccountCode, Source: SourceTaxpayerMemory, Confidence: confTaxpayer}, true
+// TaxpayerMemory is the taxpayer's approved expense history (#780): the
+// last approved account overall and the last one per category.
+type TaxpayerMemory struct {
+	Last       *Memory
+	ByCategory map[string]string
+}
+
+func (t *TaxpayerMemory) account(category string) string {
+	if t == nil {
+		return ""
 	}
+	return t.ByCategory[category]
+}
+
+// SuggestWith is Suggest with the taxpayer memory (#780). Order:
+//  1. the vendor's last account (same VKN);
+//  2. a specific category (vendor-name keyword, else the receipt type such
+//     as fuel_receipt): the taxpayer's last account in that category, else
+//     the category's account matched to the plan — never another category's
+//     account, so a fuel receipt does not inherit last week's meal account;
+//  3. the fallback category: the taxpayer's last account in it, else their
+//     last approved account of any category, else the fallback's account.
+func SuggestWith(cats []Category, receiptType, vendorName, description string, mem *Memory, taxpayer *TaxpayerMemory, plan []engine.PlanAccount) (Suggestion, bool) {
 	if mem != nil && mem.AccountCode != "" {
 		cat := mem.CategoryCode
 		if _, ok := Find(cats, cat); !ok {
@@ -310,6 +316,16 @@ func SuggestWith(cats []Category, receiptType, vendorName, description string, m
 	c, ok := Pick(cats, receiptType, vendorName, description)
 	if !ok {
 		return Suggestion{}, false
+	}
+	if code := taxpayer.account(c.Code); code != "" {
+		return Suggestion{CategoryCode: c.Code, AccountCode: code, Source: SourceTaxpayerMemory, Confidence: confTaxpayer}, true
+	}
+	if c.Code == FallbackCategory && taxpayer != nil && taxpayer.Last != nil && taxpayer.Last.AccountCode != "" {
+		cat := taxpayer.Last.CategoryCode
+		if _, ok := Find(cats, cat); !ok {
+			cat = c.Code
+		}
+		return Suggestion{CategoryCode: cat, AccountCode: taxpayer.Last.AccountCode, Source: SourceTaxpayerMemory, Confidence: confTaxpayer}, true
 	}
 	return ForCategory(c, plan), true
 }

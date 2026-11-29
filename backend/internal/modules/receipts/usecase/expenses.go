@@ -352,7 +352,7 @@ type suggester struct {
 	plan []engine.PlanAccount
 	mem  map[string]*posting.Memory
 	// tp is the taxpayer memory (#780), loaded on first use.
-	tp       *posting.Memory
+	tp       *posting.TaxpayerMemory
 	tpLoaded bool
 }
 
@@ -387,24 +387,36 @@ func (g *suggester) memory(ctx context.Context, vkn string, exclude int64) *post
 	return m
 }
 
-// taxpayerMemory returns the taxpayer's last approved expense account
-// (cached per request).
-func (g *suggester) taxpayerMemory(ctx context.Context, exclude int64) *posting.Memory {
+// taxpayerMemory returns the taxpayer's approved expense history: the last
+// account overall and the last per category (cached per request).
+func (g *suggester) taxpayerMemory(ctx context.Context, exclude int64) *posting.TaxpayerMemory {
 	if g.tpLoaded {
 		return g.tp
 	}
 	g.tpLoaded = true
+	tp := &posting.TaxpayerMemory{ByCategory: map[string]string{}}
 	if r, err := g.s.q.TaxpayerExpenseMemory(ctx, db.TaxpayerExpenseMemoryParams{
 		OrganizationID: g.sc.OrganizationID, EngagementID: g.sc.ID, TaxpayerID: g.sc.TaxpayerID, ExcludeID: exclude,
 	}); err == nil && r.AccountCode.Valid {
-		g.tp = &posting.Memory{CategoryCode: r.CategoryCode.String, AccountCode: r.AccountCode.String}
+		tp.Last = &posting.Memory{CategoryCode: r.CategoryCode.String, AccountCode: r.AccountCode.String}
 	}
+	if rows, err := g.s.q.TaxpayerExpenseCategoryMemory(ctx, db.TaxpayerExpenseCategoryMemoryParams{
+		OrganizationID: g.sc.OrganizationID, EngagementID: g.sc.ID, TaxpayerID: g.sc.TaxpayerID, ExcludeID: exclude,
+	}); err == nil {
+		for _, r := range rows {
+			tp.ByCategory[r.CategoryCode.String] = r.AccountCode.String
+		}
+	}
+	if tp.Last == nil && len(tp.ByCategory) == 0 {
+		tp = nil
+	}
+	g.tp = tp
 	return g.tp
 }
 
 func (g *suggester) suggest(ctx context.Context, r db.ListEngagementExpensesRow) (posting.Suggestion, bool) {
 	vendor := g.memory(ctx, r.VendorTaxNumber.String, r.ID)
-	var tp *posting.Memory
+	var tp *posting.TaxpayerMemory
 	if vendor == nil {
 		tp = g.taxpayerMemory(ctx, r.ID)
 	}

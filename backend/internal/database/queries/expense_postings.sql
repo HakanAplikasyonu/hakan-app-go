@@ -114,6 +114,17 @@ WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id 
 ORDER BY e.approved_at DESC NULLS LAST, e.id DESC
 LIMIT 1;
 
+-- name: TaxpayerExpenseCategoryMemory :many
+-- Mükellefin kategori başına son onaylı masraf hesabı (#780): akaryakıt fişi
+-- mükellefin akaryakıt alt hesabına, yemek fişi yemek alt hesabına gider.
+SELECT DISTINCT ON (p.category_code) p.category_code, p.account_code
+FROM receipt_postings p
+JOIN expenses e ON e.taxpayer_id = p.taxpayer_id AND e.id = p.target_id
+WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id AND p.target_type = 'expense'
+  AND e.taxpayer_id = @taxpayer_id AND e.approval_status = 'approved' AND p.account_code IS NOT NULL
+  AND p.category_code IS NOT NULL AND e.id <> @exclude_id
+ORDER BY p.category_code, e.approved_at DESC NULLS LAST, e.id DESC;
+
 -- name: InsertExpenseVatLines :execrows
 -- Fişten okunan KDV oranı kırılımı (#780).
 -- rows: [{"tax_rate","tax_base","tax_amount"}, ...]
