@@ -1143,6 +1143,11 @@ type Querier interface {
 	// addan. Eksik hesap şablonunu (Luca) besler.
 	ListAssignedCodesMissingFromPlan(ctx context.Context, arg ListAssignedCodesMissingFromPlanParams) ([]ListAssignedCodesMissingFromPlanRow, error)
 	ListAssignedEngagements(ctx context.Context, arg ListAssignedEngagementsParams) ([]ListAssignedEngagementsRow, error)
+	// Ay başı otomatik ekstre talebi (#780): ofis ayarı
+	// bank_statement_auto_request açık (ve eksik ekstre takibi kapalı değil)
+	// olan ofislerin etkin hizmetleri. Bütün ofisleri tarar; sistem kapsamında
+	// çalışır.
+	ListAutoStatementRequestEngagements(ctx context.Context) ([]ListAutoStatementRequestEngagementsRow, error)
 	// tenant-lint: cross-org otomasyon zamanlayıcısı: etkin kuralı olan ofisler (ana anahtar açık)
 	ListAutomationActiveOrgs(ctx context.Context) ([]int64, error)
 	ListAutomationBankNames(ctx context.Context, taxpayerID int64) ([]string, error)

@@ -62,6 +62,55 @@ func (q *Queries) InsertBankStatementMark(ctx context.Context, arg InsertBankSta
 	return err
 }
 
+const listAutoStatementRequestEngagements = `-- name: ListAutoStatementRequestEngagements :many
+SELECT e.id, e.uuid, e.organization_id, e.taxpayer_id, t.uuid AS taxpayer_uuid
+FROM engagements e
+JOIN organizations o ON o.id = e.organization_id
+JOIN taxpayers t ON t.id = e.taxpayer_id
+WHERE e.status = 'active'
+  AND o.settings->>'bank_statement_auto_request' = 'true'
+  AND COALESCE(o.settings->>'bank_statement_tracking', 'true') <> 'false'
+ORDER BY e.id
+`
+
+type ListAutoStatementRequestEngagementsRow struct {
+	ID             int64     `json:"id"`
+	Uuid           uuid.UUID `json:"uuid"`
+	OrganizationID int64     `json:"organization_id"`
+	TaxpayerID     int64     `json:"taxpayer_id"`
+	TaxpayerUuid   uuid.UUID `json:"taxpayer_uuid"`
+}
+
+// Ay başı otomatik ekstre talebi (#780): ofis ayarı
+// bank_statement_auto_request açık (ve eksik ekstre takibi kapalı değil)
+// olan ofislerin etkin hizmetleri. Bütün ofisleri tarar; sistem kapsamında
+// çalışır.
+func (q *Queries) ListAutoStatementRequestEngagements(ctx context.Context) ([]ListAutoStatementRequestEngagementsRow, error) {
+	rows, err := q.db.Query(ctx, listAutoStatementRequestEngagements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAutoStatementRequestEngagementsRow{}
+	for rows.Next() {
+		var i ListAutoStatementRequestEngagementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.OrganizationID,
+			&i.TaxpayerID,
+			&i.TaxpayerUuid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBankStatementCoverage = `-- name: ListBankStatementCoverage :many
 
 SELECT b.id AS cash_box_id, b.uuid AS cash_box_uuid, b.name, b.bank_id, b.iban, b.currency,
