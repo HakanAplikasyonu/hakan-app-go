@@ -238,7 +238,7 @@ func TestRunnerReportRejectedClosesTask(t *testing.T) {
 }
 
 // Rapor sunucuya gönderilemezse görev üç denemeden sonra kapanır; yardımcı
-// aynı görevde sonsuza dek takılmaz.
+// aynı görevde sonsuza dek takılmaz. Önceki iki deneme sayaca yazılı.
 func TestRunnerReportRetryLimit(t *testing.T) {
 	fl := newFakeLuca(t)
 	fl.current = "1234567890"
@@ -247,20 +247,47 @@ func TestRunnerReportRetryLimit(t *testing.T) {
 	ctx := testCtx(t)
 	api := &fakeAPI{tasks: mizanTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
 	r, _ := newTestRunner(t, h, api, events)
-	autoUser(ctx, t, h, events, nil)
 	for i := 1; i < maxTaskRetries; i++ {
-		r.RunOnce(ctx)
-		if p := api.postsTo("/task-mizan/result"); len(p) != 0 {
-			t.Fatalf("%d. denemede görev kapanmamalı: %+v", i, p)
-		}
-		if st := r.Status(); !strings.Contains(st.LastError, "yeniden denenecek") {
-			t.Fatalf("%d. deneme notu = %q", i, st.LastError)
+		if n := r.noteRetry("task-mizan"); n != i {
+			t.Fatalf("deneme sayısı = %d", n)
 		}
 	}
+	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)
 	var res TaskResult
 	lastBody(t, api, "/task-mizan/result", &res)
 	if res.Outcome != OutcomeFailed || res.ErrorCode != "REPORT_SEND_FAILED" {
 		t.Fatalf("sonuç = %+v", res)
+	}
+	api.mu.Lock()
+	reports := len(api.reports)
+	api.mu.Unlock()
+	if reports != 0 {
+		t.Fatalf("yükleme reddedildi: %d", reports)
+	}
+	r.mu.Lock()
+	left := len(r.retries)
+	r.mu.Unlock()
+	if left != 0 {
+		t.Fatal("kapanan görevin deneme sayacı silinmeli")
+	}
+}
+
+// İlk denemede görev üstlenilmiş kalır ve not yeniden deneneceğini söyler.
+func TestRunnerReportFirstFailureRetries(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.current = "1234567890"
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	ctx := testCtx(t)
+	api := &fakeAPI{tasks: mizanTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
+	r, _ := newTestRunner(t, h, api, events)
+	autoUser(ctx, t, h, events, nil)
+	r.RunOnce(ctx)
+	if p := api.postsTo("/task-mizan/result"); len(p) != 0 {
+		t.Fatalf("ilk denemede görev kapanmamalı: %+v", p)
+	}
+	if st := r.Status(); !strings.Contains(st.LastError, "yeniden denenecek (1/3)") {
+		t.Fatalf("not = %q", st.LastError)
 	}
 }
