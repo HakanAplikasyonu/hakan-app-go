@@ -109,7 +109,8 @@ await ctx.route(`${API}/**`, (r) => {
   }
   if (p === "/v1/auth/me") return r.fulfill(env({ uuid: "u" }));
   if (p === "/v1/tenant/whatsapp/chat-lookup") {
-    return r.fulfill(env({ chat_key: "900000000000", link: linked ? { uuid: "l", chat_key: "900000000000", label: "Okan Atlas", taxpayer: atlas } : null, suggestions: [atlas] }));
+    // İki öneri: tek eşleşmede uzantı seçici açmadan kaydeder, görüntüde seçici gerekli.
+    return r.fulfill(env({ chat_key: "900000000000", link: linked ? { uuid: "l", chat_key: "900000000000", label: "Okan Atlas", taxpayer: atlas } : null, suggestions: [atlas, selin] }));
   }
   if (p === "/v1/tenant/inbox") {
     return r.fulfill(env({ items: [], counts: { invoice: 6, bank_transaction: 4, expense: 3, retail_sale: 1, foreign_invoice: 0, late_document: 0, total: 14 } }));
