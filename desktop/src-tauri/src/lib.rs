@@ -613,6 +613,40 @@ struct ShellSettings {
     paused: bool,
 }
 
+/// Sistem bildirimi (denetim Y2). Ön yüz web `Notification` API'sini
+/// kullanıyordu; bu, bildirim eklentisinin komutlarına gider ve ana pencerenin
+/// yeteneklerinde `notification:*` izni olmadığı için sessizce reddediliyordu.
+/// Bildirim artık kabuktan gösterilir (ofis paneli bildirimiyle aynı yol).
+/// Metinler kısaltılır; yalnızca ana pencere çağırabilir.
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let title = clip_text(&title, 120);
+    if title.is_empty() {
+        return Err("Bildirim başlığı boş.".into());
+    }
+    app.notification()
+        .builder()
+        .title(title)
+        .body(clip_text(&body, 400))
+        .show()
+        .map_err(|e| {
+            log::warn!("bildirim gösterilemedi: {e}");
+            "Bildirim gösterilemedi.".to_string()
+        })
+}
+
+/// Metni boşlukları sadeleştirip en çok `max` karaktere kısaltır.
+fn clip_text(s: &str, max: usize) -> String {
+    let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let mut out: String = flat.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
 /// Arka plan ayarları (#204): otomatik başlatma ve izleme durumu.
 #[tauri::command]
 fn shell_settings(app: AppHandle) -> ShellSettings {
@@ -982,6 +1016,7 @@ pub fn run() {
             shell_settings,
             set_autostart_enabled,
             set_watch_paused,
+            notify,
             pick_folder,
             luca_screens_save,
             update_status,
@@ -1007,13 +1042,32 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("HAKAN masaüstü başlatılamadı");
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            // Hangi yoldan çıkılırsa çıkılsın sidecar arkada kalmaz.
-            stop_sidecar(app, Mode::ShuttingDown);
-        }
+    app.run(|app, event| match event {
+        // Hangi yoldan çıkılırsa çıkılsın sidecar arkada kalmaz.
+        RunEvent::Exit => stop_sidecar(app, Mode::ShuttingDown),
+        // macOS: pencere kapatılıp tepside kalan uygulama Dock'tan, Launchpad'den
+        // ya da Finder'dan yeniden açılınca yeni süreç başlamaz (tek örnek
+        // eklentisi tetiklenmez); pencere burada gösterilir (denetim Y1).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main(app),
+        _ => {}
     });
 }
 
 /// Tepsi simgesi kuruldu mu? Kurulamadıysa pencere kapanınca çıkılır.
 struct TrayReady(bool);
+
+#[cfg(test)]
+mod tests {
+    use super::clip_text;
+
+    #[test]
+    fn clip_text_flattens_and_clips() {
+        assert_eq!(clip_text("  Luca\n yardımcısı   bekliyor ", 120), "Luca yardımcısı bekliyor");
+        let long = "ç".repeat(130);
+        let out = clip_text(&long, 120);
+        assert_eq!(out.chars().count(), 120);
+        assert!(out.ends_with('…'));
+        assert_eq!(clip_text("   ", 10), "");
+    }
+}
