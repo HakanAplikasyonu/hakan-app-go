@@ -50,6 +50,28 @@ type Runtime struct {
 	// DefaultBaseURL derleme zamanında gömülen sunucu adresi. Kayıtlı adres
 	// yoksa Status'ta önerilir; kullanıcı değiştirebilir.
 	DefaultBaseURL string
+	// sgkMap heartbeat'e eklenen SGK ekran haritası sürümü (mu ile korunur).
+	sgkMap *MapStat
+}
+
+// MapStat yardımcının ekran haritası: sürüm ve yer tutucu mu. Web panel
+// "SGK ekranları henüz tanıtılmadı" uyarısını buradan gösterir.
+type MapStat struct {
+	Version     string `json:"version"`
+	Placeholder bool   `json:"placeholder"`
+}
+
+// beatStats heartbeat gövdesindeki `stats`: klasör sayaçları ve SGK haritası.
+type beatStats struct {
+	WatchStats
+	SGKMap *MapStat `json:"sgk_map,omitempty"`
+}
+
+// SetSGKMap SGK ekran haritasının sürümünü heartbeat'e ekler.
+func (r *Runtime) SetSGKMap(version string, placeholder bool) {
+	r.mu.Lock()
+	r.sgkMap = &MapStat{Version: version, Placeholder: placeholder}
+	r.mu.Unlock()
 }
 
 // NewRuntime durumu dataDir'den yükler.
@@ -377,7 +399,11 @@ func (r *Runtime) Beat(ctx context.Context) {
 	if snap.AgentUUID == "" {
 		return
 	}
-	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, r.Watcher.Stats())
+	stats := beatStats{WatchStats: r.Watcher.Stats()}
+	r.mu.Lock()
+	stats.SGKMap = r.sgkMap
+	r.mu.Unlock()
+	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, stats)
 	var ae *APIError
 	if errors.As(err, &ae) && ae.Status == 404 {
 		// Ajan ofisten geri alındı: yeniden kayıt kullanıcı girişini bekler.

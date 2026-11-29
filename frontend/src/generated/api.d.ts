@@ -7943,7 +7943,8 @@ export interface paths {
          *     code is typed by the user. No password reaches the server. Off by
          *     default. `luca_consent` is the office's explicit consent (who, when);
          *     without it no agent can claim a task. `luca_runner` is the computer
-         *     that polled for helper tasks last ("online" when within 2 minutes).
+         *     that polled for helper tasks last ("online" when within 2 minutes);
+         *     `sgk_map` is the SGK screen map version from its last heartbeat.
          */
         get: operations["getDesktopHelperSettings"];
         /**
@@ -23942,6 +23943,12 @@ export interface components {
             updated_at: string | null;
             luca_consent: components["schemas"]["LucaHelperConsent"] | null;
             luca_runner: components["schemas"]["LucaHelperRunner"] | null;
+            /** @description The SGK screen map the runner computer reported in its last heartbeat; null when unknown (no runner or an older desktop). `placeholder`: the SGK screens were not introduced yet, the helper takes no SGK task. */
+            sgk_map?: components["schemas"]["SgkScreenMap"] | null;
+        };
+        SgkScreenMap: {
+            version: string;
+            placeholder: boolean;
         };
         /** @description The office's explicit consent for the Luca helper. */
         LucaHelperConsent: {

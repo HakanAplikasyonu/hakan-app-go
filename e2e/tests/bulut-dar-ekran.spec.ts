@@ -29,7 +29,7 @@ const OFFICE = [
   "/settings",
 ];
 
-const ENGAGEMENT = ["", "/bank", "/warnings", "/documents", "/journals", "/review", "/expenses"];
+const ENGAGEMENT = ["", "/bank", "/warnings", "/documents", "/journals", "/review", "/expenses", "/sgk"];
 
 const RAW: { name: string; re: RegExp }[] = [
   { name: "ham kod", re: /\b[A-Z][A-Z0-9]+_[A-Z0-9_]{3,}\b/ },

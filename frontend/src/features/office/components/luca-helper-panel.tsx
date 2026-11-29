@@ -211,7 +211,8 @@ export function LucaHelperPanel() {
                 disabled={settings.isLoading || save.isPending}
                 onCheckedChange={(v) =>
                   save.mutate(
-                    { luca_enabled: v },
+                    // PUT iki anahtarı birlikte yazar: SGK anahtarı korunur.
+                    { luca_enabled: v, sgk_enabled: settings.data?.sgk_enabled === true },
                     {
                       onError: () => toast.error(t("office.luca_helper.settings_failed")),
                     },

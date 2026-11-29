@@ -10,6 +10,7 @@ package agenttasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -42,6 +43,34 @@ type Runner struct {
 	Name       string     `json:"name"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
 	Online     bool       `json:"online"`
+	// sgkMap is the SGK screen map the runner reported in its last
+	// heartbeat (nil: an older desktop that does not report it).
+	sgkMap *SGKMap
+}
+
+// SGKMap is the SGK screen map of the runner computer. Placeholder: the SGK
+// screens were not introduced yet ("SGK ekranlarını tanıt"); the helper takes
+// no SGK task.
+type SGKMap struct {
+	Version     string `json:"version"`
+	Placeholder bool   `json:"placeholder"`
+}
+
+// sgkMapOf reads `stats.sgk_map` of a heartbeat; anything else is nil.
+func sgkMapOf(heartbeat []byte) *SGKMap {
+	if len(heartbeat) == 0 {
+		return nil
+	}
+	var hb struct {
+		SGKMap *SGKMap `json:"sgk_map"`
+	}
+	if err := json.Unmarshal(heartbeat, &hb); err != nil || hb.SGKMap == nil {
+		return nil
+	}
+	if len(hb.SGKMap.Version) > 64 {
+		hb.SGKMap.Version = hb.SGKMap.Version[:64]
+	}
+	return hb.SGKMap
 }
 
 // ConsentInput is POST /v1/tenant/desktop-helper-settings/luca-consent.
@@ -74,7 +103,7 @@ func (s *Service) lucaRunner(ctx context.Context, sc Scope) (*Runner, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt)}
+	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt), sgkMap: sgkMapOf(r.LastHeartbeat)}
 	if out.LastSeenAt != nil {
 		out.Online = time.Since(*out.LastSeenAt) < RunnerOnlineWindow
 	}
