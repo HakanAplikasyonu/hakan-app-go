@@ -4,12 +4,12 @@
 
 import { isSettled, latestFor, sha256Hex, stateFromCapture, type BadgeState, type CaptureStatus } from "./badge";
 import { currentChat, documentDownloadControl, findMedia, findViewer, mediaOf, type MediaItem } from "./dom";
-import { save, type FileData, type FlowDeps } from "./flow";
+import { save, statementSummary, type FileData, type FlowDeps } from "./flow";
 import { captureDownload } from "./intercept";
 import type { Reply, Request, Status, Target, Taxpayer } from "./messages";
 import { OWN_PREFIX } from "./selectors";
 import { POLL_MS } from "./summary";
-import { attachBar, badgeOf, pickTask, pickTaxpayer, setBadge, setBarBusy, toast } from "./ui";
+import { attachBar, badgeOf, markBar, pickCashBox, pickTask, pickTaxpayer, setBadge, setBarBusy, toast } from "./ui";
 
 const send = <T>(req: Request) => chrome.runtime.sendMessage<Request, Reply<T>>(req);
 
@@ -28,6 +28,7 @@ const baseDeps: FlowDeps = {
       },
     }),
   pickTask: (title, tasks) => pickTask(document, title, tasks),
+  pickCashBox: (title, boxes) => pickCashBox(document, title, boxes),
   onSending: () => toast(document, "Gönderiliyor…", "info", 30000),
 };
 
@@ -83,8 +84,13 @@ async function onSave(target: Target, resolve: () => MediaItem | null, bar: Elem
     document.querySelectorAll(`.${OWN_PREFIX}-toast`).forEach((n) => n.remove());
     if (res.status === "saved") {
       toast(document, res.message, "info", 8000);
-      setBadge(bar, stateFromCapture(res.capture.target, res.capture.receipt_status), res.capture.taxpayer.title);
-      if (bar) track(bar, res.sha256);
+      if (target === "bank_statement") {
+        // Ekstre: sonuç şeritte kalır ("12 satır içe aktarıldı").
+        markBar(bar, statementSummary(res.capture).replace(/^./, (c) => c.toLocaleUpperCase("tr")));
+      } else {
+        setBadge(bar, stateFromCapture(res.capture.target, res.capture.receipt_status), res.capture.taxpayer.title);
+        if (bar) track(bar, res.sha256);
+      }
     } else if (res.status === "exists") {
       toast(document, res.message, "error", 8000);
       setBadge(bar, res.existing.state, res.existing.taxpayer_title);
@@ -92,6 +98,7 @@ async function onSave(target: Target, resolve: () => MediaItem | null, bar: Elem
     } else if (res.status === "error") {
       restore();
       toast(document, res.message, "error", 8000);
+      if (target === "bank_statement") markBar(bar, "İçe aktarılamadı", "error");
     } else restore();
   } catch (e) {
     restore();
@@ -206,7 +213,7 @@ function scan(): void {
   if (added) scheduleRefresh();
   const viewer = findViewer(document);
   if (viewer && !viewer.toolbar.querySelector(`.${OWN_PREFIX}-bar`)) {
-    const item: MediaItem = { row: viewer.toolbar, kind: "image", src: viewer.src, fileName: "", receiptable: true };
+    const item: MediaItem = { row: viewer.toolbar, kind: "image", src: viewer.src, fileName: "", receiptable: true, statement: false, sheet: false };
     const host: Element | null = attachBar(item, {
       onSave: (t) => {
         const v = findViewer(document);
