@@ -108,6 +108,8 @@ func main() {
 		log.Error("SGK ekran haritası okunamadı", "err", err)
 		os.Exit(1)
 	}
+	// Web panel yer tutucu haritayı heartbeat'ten görür ("SGK ekranlarını tanıt").
+	rt.SetSGKMap(sgkMap.Version, sgkMap.Placeholder)
 	sgkHelper := helper.New(sgkMap.BrowserMap(), helper.Options{
 		ProfileDir: filepath.Join(dir, "helper-profile-sgk"),
 		ActionGap:  1500 * time.Millisecond,

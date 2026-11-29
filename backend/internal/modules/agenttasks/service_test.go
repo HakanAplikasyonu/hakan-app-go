@@ -138,3 +138,21 @@ func TestCheckCounterparty(t *testing.T) {
 		}
 	}
 }
+
+func TestSGKMapOf(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want *SGKMap
+	}{
+		{``, nil},
+		{`{}`, nil},
+		{`not json`, nil},
+		{`{"sgk_map": null}`, nil},
+		{`{"sgk_map": {"version": "placeholder-1", "placeholder": true}}`, &SGKMap{Version: "placeholder-1", Placeholder: true}},
+	} {
+		got := sgkMapOf([]byte(c.in))
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Fatalf("sgkMapOf(%q) = %+v, want %+v", c.in, got, c.want)
+		}
+	}
+}

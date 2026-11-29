@@ -428,3 +428,39 @@ func TestSGKDocumentNameAndCode(t *testing.T) {
 		t.Fatalf("link %q", got)
 	}
 }
+
+// Web panelin SGK uyarısı: aktarıcı bilgisayarın son heartbeat'indeki SGK
+// ekran haritası ayarlarda döner; eski masaüstü (alan yok) null verir.
+func TestSettingsSGKMapFromRunnerHeartbeat(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	ag := e.agent(t, "machine-sgk-map")
+	if err := e.svc.TouchHelper(ctx, e.sc, ag); err != nil {
+		t.Fatal(err)
+	}
+	beat := func(stats string) {
+		t.Helper()
+		err := rls.System(ctx, e.d.Pool, "test: heartbeat", func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE desktop_agents SET last_heartbeat = $2::jsonb WHERE uuid = $1`, ag, stats)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	beat(`{"watched_folders": 1}`)
+	st, err := e.svc.GetSettings(ctx, e.sc)
+	if err != nil || st.LucaRunner == nil || st.SGKMap != nil {
+		t.Fatalf("old desktop: map = %+v runner = %+v %v", st.SGKMap, st.LucaRunner, err)
+	}
+	beat(`{"watched_folders": 1, "sgk_map": {"version": "placeholder-1", "placeholder": true}}`)
+	st, err = e.svc.GetSettings(ctx, e.sc)
+	if err != nil || st.SGKMap == nil || !st.SGKMap.Placeholder || st.SGKMap.Version != "placeholder-1" {
+		t.Fatalf("placeholder map = %+v %v", st.SGKMap, err)
+	}
+	beat(`{"sgk_map": {"version": "2026-12-01", "placeholder": false}}`)
+	st, err = e.svc.GetSettings(ctx, e.sc)
+	if err != nil || st.SGKMap == nil || st.SGKMap.Placeholder || st.SGKMap.Version != "2026-12-01" {
+		t.Fatalf("real map = %+v %v", st.SGKMap, err)
+	}
+}

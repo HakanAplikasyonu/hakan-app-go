@@ -142,6 +142,9 @@ type Settings struct {
 	LucaConsent *Consent `json:"luca_consent"`
 	// LucaRunner is the agent that polled for helper tasks last.
 	LucaRunner *Runner `json:"luca_runner"`
+	// SGKMap is the runner's SGK screen map (null: unknown, e.g. an older
+	// desktop or no runner).
+	SGKMap *SGKMap `json:"sgk_map"`
 }
 
 // TaskTaxpayer names the taxpayer for the Luca firm check.
@@ -324,6 +327,9 @@ func (s *Service) GetSettings(ctx context.Context, sc Scope) (Settings, error) {
 	}
 	if st.LucaRunner, err = s.lucaRunner(ctx, sc); err != nil {
 		return Settings{}, err
+	}
+	if st.LucaRunner != nil {
+		st.SGKMap = st.LucaRunner.sgkMap
 	}
 	return st, nil
 }

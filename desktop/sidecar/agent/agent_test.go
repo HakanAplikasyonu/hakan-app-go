@@ -453,6 +453,19 @@ func TestWatchChangeSendsHeartbeat(t *testing.T) {
 	}
 }
 
+// Heartbeat stats: klasör sayaçları düz kalır, SGK haritası `sgk_map` altında
+// gider; harita bilinmiyorsa alan hiç yazılmaz.
+func TestBeatStatsSGKMap(t *testing.T) {
+	b, _ := json.Marshal(beatStats{WatchStats: WatchStats{Folders: 2}})
+	if strings.Contains(string(b), "sgk_map") || !strings.Contains(string(b), `"watched_folders":2`) {
+		t.Fatalf("harita yokken: %s", b)
+	}
+	b, _ = json.Marshal(beatStats{WatchStats: WatchStats{Folders: 2}, SGKMap: &MapStat{Version: "placeholder-1", Placeholder: true}})
+	if !strings.Contains(string(b), `"sgk_map":{"version":"placeholder-1","placeholder":true}`) || !strings.Contains(string(b), `"watched_folders":2`) {
+		t.Fatalf("harita varken: %s", b)
+	}
+}
+
 // Derleme zamanı varsayılan sunucu adresi yalnız kayıtlı adres yokken önerilir.
 func TestStatusDefaultBaseURL(t *testing.T) {
 	rt, err := NewRuntime(t.TempDir(), "0.1.0", nil)
