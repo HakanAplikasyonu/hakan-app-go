@@ -1626,8 +1626,9 @@ function renderDiscovery() {
           el(
             "span",
             { class: "t-xs t-3" },
-            s.captured ? [s.url_path, `${s.elements || 0} öğe`, `${s.frames || 0} çerçeve`, s.truncated ? "kısaltıldı" : ""].filter(Boolean).join(" · ") : s.hint,
+            s.captured ? discStepSummary(s) : s.hint,
           ),
+          s.captured && s.warning ? el("span", { class: "t-xs", role: "note", dataset: { kind: "warn" } }, s.warning) : null,
         ),
         el(
           "button",
@@ -1643,12 +1644,34 @@ function renderDiscovery() {
   );
 }
 
+/**
+ * Kaydedilen ekranın kısa özeti: sayfa başlığı, ilk başlık / menü yazısı,
+ * öğe sayısı, ayrı pencere. Resim yok; metinler sidecar'da maskelenmiştir.
+ */
+export function discStepSummary(s) {
+  const heading = s.heading && s.heading !== s.screen_title ? `“${s.heading}”` : "";
+  return [
+    s.screen_title ? `Başlık: ${s.screen_title}` : s.url_path,
+    heading,
+    `${s.elements || 0} öğe`,
+    s.frames > 1 ? `${s.frames} çerçeve` : "",
+    s.window ? "ayrı pencere" : "",
+    s.outside_host ? `izinli adres dışı: ${s.outside_host}` : "",
+    s.truncated ? "kısaltıldı" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 async function discoveryCapture(step) {
   show($("disc-msg"), "");
   $("disc-confirm").hidden = true;
   try {
-    helperUpdate(await call("helper.discovery_capture", { step }));
-    show($("disc-msg"), `Ekran kaydedildi. Sıradaki ekranı ${DISC_SITE[discSite()]}'da açın.`, "ok");
+    const st = await call("helper.discovery_capture", { step });
+    helperUpdate(st);
+    const row = (st?.discovery?.steps || []).find((s) => s.key === step);
+    if (row?.warning) show($("disc-msg"), row.warning, "warn");
+    else show($("disc-msg"), `Ekran kaydedildi. Sıradaki ekranı ${DISC_SITE[discSite()]}'da açın.`, "ok");
   } catch (e) {
     show($("disc-msg"), errText(e));
   }

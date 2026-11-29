@@ -113,6 +113,8 @@ select[size] option { padding: 6px 8px; border-radius: 6px; }
 .msg { padding: 10px 12px; border-radius: 10px; background: var(--danger-tint); color: var(--danger); font-size: 13px; }
 .msg[data-kind="info"] { background: var(--brand-tint); color: var(--brand-text); }
 .msg[data-kind="ok"] { background: var(--ok-tint); color: var(--ok); }
+.msg[data-kind="warn"] { background: var(--warn-tint); color: var(--warn); }
+[role="note"][data-kind="warn"] { color: var(--warn); }
 
 .drop {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 12px 14px;
