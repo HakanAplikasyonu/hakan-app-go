@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Monitor, MonitorSmartphone } from "lucide-react";
+import { Download, Monitor, MonitorSmartphone, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { StatusChip } from "@/components/common/status-chip";
@@ -18,8 +18,9 @@ import { Panel } from "./office-ui";
 
 /**
  * Masaüstü ajanını indirme (Oğuz'un demo geri bildirimi): en yeni
- * `desktop-v*` GitHub Release'indeki .dmg ve .msi/.exe paketleri. İmzasız
- * paketin ilk açılışında çıkan işletim sistemi uyarısı da anlatılır.
+ * `desktop-v*` GitHub Release'indeki (SemVer'e göre) .dmg ve .msi/.exe
+ * paketleri. İmzasız paketin ilk açılışında çıkan işletim sistemi uyarısı ve
+ * kurulumdan önce açık uygulamadan çıkma adımı da anlatılır.
  */
 export function DesktopDownloadPanel() {
   const { t, locale } = useLocale();
@@ -88,6 +89,19 @@ export function DesktopDownloadPanel() {
                   label={t("office.agents.download_beta")}
                 />
               ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                disabled={release.isFetching}
+                onClick={() => void release.refetch()}
+                data-testid="desktop-download-refresh"
+              >
+                <RefreshCw
+                  className={release.isFetching ? "size-3 animate-spin" : "size-3"}
+                />
+                {t("office.agents.download_refresh")}
+              </Button>
             </div>
             <div className="flex flex-wrap gap-2">
               <DownloadButton
@@ -105,8 +119,41 @@ export function DesktopDownloadPanel() {
                 testId="desktop-download-windows"
               />
             </div>
+            {r.stable ? (
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="desktop-download-stable"
+              >
+                {t("office.agents.download_stable", {
+                  version: r.stable.version,
+                })}{" "}
+                {r.stable.mac ? (
+                  <a className="underline" href={r.stable.mac.url} rel="noopener noreferrer">
+                    {t("office.agents.download_mac")}
+                  </a>
+                ) : null}
+                {r.stable.mac && r.stable.windows ? " · " : null}
+                {r.stable.windows ? (
+                  <a className="underline" href={r.stable.windows.url} rel="noopener noreferrer">
+                    {t("office.agents.download_windows")}
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
           </>
         )}
+
+        <div
+          className="bg-muted/40 space-y-1 rounded-lg p-3 text-sm"
+          data-testid="desktop-download-update"
+        >
+          <p className="font-medium">{t("office.agents.download_update_title")}</p>
+          <ul className="text-muted-foreground list-disc space-y-1 pl-5">
+            <li>{t("office.agents.download_update_mac")}</li>
+            <li>{t("office.agents.download_update_windows")}</li>
+            <li>{t("office.agents.download_update_check")}</li>
+          </ul>
+        </div>
 
         <div className="bg-muted/40 space-y-1 rounded-lg p-3 text-sm">
           <p className="font-medium">

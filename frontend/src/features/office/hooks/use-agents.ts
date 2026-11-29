@@ -69,16 +69,18 @@ export function useDismissAgentDocument(slug: string) {
 }
 
 /**
- * En yeni masaüstü sürümü (GitHub Release). Herkese açık API saatte 60 istek
- * sınırlı: bir saat önbellekte kalır, hata olursa bir kez denenir.
+ * En yeni masaüstü sürümü (GitHub Release). Önbellek kısa tutulur (1 dk):
+ * yeni sürüm yayımlanınca panel eski paketi vermesin. Sayfaya her gelişte ve
+ * pencereye dönüldüğünde yeniden sorulur; anonim API saatte 60 istek
+ * sınırlı olduğundan 1 dakikadan sık sorulmaz.
  */
 export function useLatestDesktopRelease() {
   return useQuery({
     queryKey: ["desktop-release", "latest"],
     queryFn: fetchLatestDesktopRelease,
-    staleTime: 60 * 60_000,
-    gcTime: 60 * 60_000,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
     retry: 1,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 }
