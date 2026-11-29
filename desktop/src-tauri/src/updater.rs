@@ -410,12 +410,17 @@ mod tests {
     fn night_install_only_when_due() {
         assert!(night_install_due(true, "available", 3));
         assert!(night_install_due(true, "available", 2));
-        assert!(!night_install_due(true, "available", 5), "05:00 sonrası değil");
+        assert!(
+            !night_install_due(true, "available", 5),
+            "05:00 sonrası değil"
+        );
         assert!(!night_install_due(true, "available", 14));
         assert!(!night_install_due(false, "available", 3), "ayar kapalı");
         assert!(!night_install_due(true, "up_to_date", 3));
         assert!(!night_install_due(true, "downloading", 3));
-        assert!(task_running(&serde_json::json!({ "current": { "kind": "x" } })));
+        assert!(task_running(
+            &serde_json::json!({ "current": { "kind": "x" } })
+        ));
         assert!(!task_running(&serde_json::json!({ "current": null })));
         assert!(!task_running(&serde_json::json!({ "enabled": true })));
     }
