@@ -6,9 +6,12 @@ package helper
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 	"unicode/utf8"
 )
@@ -23,6 +26,17 @@ type DiscoveryStepStatus struct {
 	Elements   int        `json:"elements,omitempty"`
 	Labels     int        `json:"labels,omitempty"`
 	Truncated  bool       `json:"truncated,omitempty"`
+	// Kullanıcının farkı görmesi için kısa özet (resim yok; metinler
+	// maskeli): sayfa başlığı ve ilk başlık / menü yazısı.
+	ScreenTitle string `json:"screen_title,omitempty"`
+	Heading     string `json:"heading,omitempty"`
+	// Window ekran ilk sekmeden başka bir pencereden okundu (ör. Luca
+	// paketinin açıldığı pencere).
+	Window bool `json:"window,omitempty"`
+	// OutsideHost pencere izinli alan adı dışında; kayıt yine alınır.
+	OutsideHost string `json:"outside_host,omitempty"`
+	// Warning bu ekranın yapısı daha önce kaydedilen bir adımla aynı.
+	Warning string `json:"warning,omitempty"`
 }
 
 // DiscoveryStatus arayüz için keşif özeti.
@@ -86,16 +100,92 @@ func (r *Runner) discoveryStatusLocked() *DiscoveryStatus {
 func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatus {
 	steps := siteSteps(site)
 	out := make([]DiscoveryStepStatus, 0, len(steps))
-	for _, s := range steps {
+	for i, s := range steps {
 		row := DiscoveryStepStatus{DiscoveryStep: s}
 		if sc, ok := screens[s.Key]; ok {
 			at := sc.CapturedAt
 			row.Captured, row.CapturedAt, row.URLPath = true, &at, sc.URLPath
 			row.Frames, row.Elements, row.Labels, row.Truncated = len(sc.Frames), len(sc.Elements), len(sc.Labels), sc.Truncated
+			row.ScreenTitle, row.Heading = sc.Title, screenHeading(sc)
+			row.Window, row.OutsideHost = sc.window, sc.outside
+			row.Warning = sameScreenWarning(steps, i, screens)
 		}
 		out = append(out, row)
 	}
 	return out
+}
+
+// msgSameAsPrevious aynı yapı bir önceki adımda da kaydedilmiş.
+const msgSameAsPrevious = "Ekran değişmedi: bu ekran bir önceki adımla aynı görünüyor. Menüden ilgili ekranı açtığınızdan emin olun; Luca paketi yeni pencerede açıldıysa o pencerede ekranı açıp yeniden kaydedin."
+
+// sameScreenWarning adımın ekranı, ondan ÖNCE kaydedilmiş başka bir adımın
+// ekranıyla aynı yapıdaysa uyarı metni. İlk kaydedilen temiz kalır.
+func sameScreenWarning(steps []DiscoveryStep, i int, screens map[string]Screen) string {
+	sc := screens[steps[i].Key]
+	if sc.fp == "" {
+		return ""
+	}
+	same := -1
+	for j, o := range steps {
+		if j == i {
+			continue
+		}
+		other, ok := screens[o.Key]
+		if !ok || other.fp != sc.fp || !other.CapturedAt.Before(sc.CapturedAt) {
+			continue
+		}
+		if same < 0 || j == i-1 {
+			same = j
+		}
+	}
+	switch {
+	case same < 0:
+		return ""
+	case same == i-1:
+		return msgSameAsPrevious
+	}
+	return "Ekran değişmedi: bu ekran \"" + steps[same].Title + "\" adımında kaydedilenle aynı görünüyor. Menüden ilgili ekranı açtığınızdan emin olun."
+}
+
+// screenHeading ekranın ilk başlığı (h1–h4) ya da ilk menü / sekme yazısı.
+func screenHeading(sc Screen) string {
+	for _, l := range sc.Labels {
+		switch l.Tag {
+		case "h1", "h2", "h3", "h4":
+			return l.Text
+		}
+	}
+	for _, e := range sc.Elements {
+		if e.Text != "" && (e.Role == "menuitem" || e.Role == "tab" || e.Role == "treeitem") {
+			return e.Text
+		}
+	}
+	return ""
+}
+
+// screenFingerprint ekranın yapısının özeti: adres, başlık, çerçeveler,
+// öğeler ve etiketler (kayıt zamanı hariç). Aynı ekranın iki kaydı aynı
+// özeti verir.
+func screenFingerprint(sc Screen) string {
+	h := sha256.New()
+	w := func(parts ...string) {
+		for _, p := range parts {
+			_, _ = h.Write([]byte(p))
+			_, _ = h.Write([]byte{0})
+		}
+		_, _ = h.Write([]byte{1})
+	}
+	w(sc.URLPath, sc.Title)
+	for _, f := range sc.Frames {
+		w("f", f.Path, f.Name, f.ID, f.URLPath, strconv.FormatBool(f.Accessible))
+	}
+	for _, e := range sc.Elements {
+		w("e", e.Frame, e.Tag, e.Type, e.ID, e.Name, e.Selector, e.Text)
+	}
+	for _, l := range sc.Labels {
+		w("l", l.Frame, l.Tag, l.Text)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
 // SetSGKHelper "SGK ekranlarını tanıt" için SGK yardımcısını bağlar (SGK
@@ -216,13 +306,22 @@ func (r *Runner) CaptureDiscovery(ctx context.Context, step string) (DiscoverySt
 		r.mu.Unlock()
 		return DiscoveryStepStatus{}, ErrDiscoveryOff
 	}
+	sc.fp = screenFingerprint(sc)
 	r.disc.screens[step] = sc
-	r.disc.message = ""
 	var row DiscoveryStepStatus
 	for _, s := range discoverySteps(site, r.disc.screens) {
 		if s.Key == step {
 			row = s
 		}
+	}
+	// Uyarı ekranın üstünde de görünsün.
+	switch {
+	case row.Warning != "":
+		r.disc.message = row.Warning
+	case row.OutsideHost != "":
+		r.disc.message = "Bu ekran izinli adreslerin dışında bir pencerede (" + row.OutsideHost + "); yine de kaydedildi ve raporda adresi görünür."
+	default:
+		r.disc.message = ""
 	}
 	r.mu.Unlock()
 	r.emit()
