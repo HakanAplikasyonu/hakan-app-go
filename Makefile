@@ -19,7 +19,7 @@ endef
 FRONTEND_PORT ?= 3000
 
 .PHONY: api-types api-types-check infra infra-down infra-logs infra-ps migrate-up backend-dev frontend-dev local-dev demo demo-big smoke demo-seed perf-seed perf-load \
-	e2e-up e2e-test e2e-down free-dev-ports prod-env-init prod-env-upgrade prod-env-check env-check compose-env-check prod-config prod-up prod-down host-up host-down prod-smoke tools create-super-admin search-reindex check-i18n check-migrations mail-preview
+	e2e-up e2e-test e2e-down free-dev-ports prod-env-init prod-env-upgrade prod-env-check env-check compose-env-check prod-config prod-up prod-down host-up host-down prod-smoke tools create-super-admin search-reindex check-i18n check-migrations mail-preview karar-sayfasi
 
 infra:
 	@if [ -n "$(ENV_FILE)" ]; then \
@@ -172,6 +172,11 @@ host-down:
 
 # Empty-host smoke test of deploy/compose.prod.yml with locally built images
 # local/hakan-backend:main, local/hakan-frontend:main and local/hakan-backup:main
+# Rakip karşılaştırma ve karar sayfası (#947): yerel sunucu (yalnız 127.0.0.1,
+# boş kapı) sayfayı varsayılan tarayıcıda açar. Kapatmak için Ctrl+C.
+karar-sayfasi:
+	python3 scripts/karar-sayfasi/sunucu.py
+
 # (CI: prod-smoke).
 prod-smoke:
 	scripts/prod-smoke.sh

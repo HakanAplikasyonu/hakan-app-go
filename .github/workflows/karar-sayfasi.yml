@@ -1,0 +1,60 @@
+name: karar-sayfasi
+
+# HAKAN (#947): rakip karşılaştırma ve karar sayfası (scripts/karar-sayfasi).
+# Uygulama ortamı gerekmez: Python birim testleri ve sunucuyu kendisi başlatan
+# tek Playwright testi. Masaüstü ve 375 px ekran görüntüleri
+# "karar-sayfasi-ekran" artefaktına yüklenir.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "scripts/karar-sayfasi/**"
+      - "docs/arastirma/rakip-uzantilar.json"
+      - "docs/hukuk/captcha-acik-riza-taslak.md"
+      - "e2e/tests/yerel-karar-sayfasi.spec.ts"
+      - ".github/workflows/karar-sayfasi.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: karar-sayfasi-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  karar-sayfasi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Python birim testleri
+        run: python3 -I -m unittest discover -s scripts/karar-sayfasi -p "test_*.py" -v
+      - name: Install e2e and Chromium
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Typecheck e2e
+        working-directory: e2e
+        run: npm run typecheck
+      - name: Karar sayfası (Playwright)
+        working-directory: e2e
+        env:
+          KARAR_EKRAN_DIZINI: ${{ github.workspace }}/e2e/test-results-karar
+        run: npx playwright test tests/yerel-karar-sayfasi.spec.ts --output=test-results-karar-iz
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: karar-sayfasi-ekran
+          path: |
+            e2e/test-results-karar/
+            e2e/test-results-karar-iz/
+            e2e/playwright-report/
+          if-no-files-found: warn
+          retention-days: 30
