@@ -61,11 +61,17 @@ func (h *Helper) probePages() {
 	if tab == nil {
 		return
 	}
+	// Tek yoklama turu aynı anda çalışır (izleyici ve Kaydet).
+	h.probeMu.Lock()
+	defer h.probeMu.Unlock()
 	cands := captureCandidates(h.pageList(), h.CurrentMap().AllowedHosts)
 	live := make(map[target.ID]bool, len(cands))
 	for _, p := range cands {
 		live[p.id] = true
 		pctx := h.probeCtx(tab, mainID, p.id)
+		if pctx == nil {
+			continue
+		}
 		ctx, cancel := context.WithTimeout(pctx, pageProbeTimeout)
 		res, err := chromedp.Run(ctx, chromedp.Evaluate[probeResult](pageProbeJS))
 		cancel()
@@ -106,8 +112,35 @@ func (h *Helper) probeCtx(tab context.Context, mainID, id target.ID) context.Con
 		h.probes = map[target.ID]*pageProbe{}
 	}
 	ctx, cancel := attachPage(tab, id)
+	if !attachReady(ctx, cancel, pageAttachTimeout) {
+		return nil
+	}
 	h.probes[id] = &pageProbe{ctx: ctx, cancel: cancel}
 	return ctx
+}
+
+// pageAttachTimeout bir sayfaya / çerçeveye bağlanma üst süresi.
+var pageAttachTimeout = 5 * time.Second
+
+// attachReady bağlantıyı zaman aşımı OLMAYAN bağlamla kurar (chromedp'de ilk
+// Run bağlantının ömrünü o bağlama bağlar; zaman aşımlı bağlam bağlantıyı
+// hemen koparırdı). Süre içinde kurulmazsa bağlantı bırakılır.
+func attachReady(ctx context.Context, cancel context.CancelFunc, d time.Duration) bool {
+	done := make(chan error, 1)
+	go func() { done <- chromedp.Do(ctx) }()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			cancel()
+			return false
+		}
+		return true
+	case <-t.C:
+		cancel()
+		return false
+	}
 }
 
 func (h *Helper) dropProbe(id target.ID) {

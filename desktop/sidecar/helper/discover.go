@@ -617,6 +617,9 @@ func evalSeparate(ctx context.Context, attach frameAttacher, id cdp.FrameID, u s
 	if !ok {
 		return nil, nil, nil, docCapture{}, errors.New("çerçeve hedefi yok")
 	}
+	if !attachReady(actx, cancel, pageAttachTimeout) {
+		return nil, nil, nil, docCapture{}, errors.New("çerçeveye bağlanılamadı")
+	}
 	tctx, tcancel := context.WithTimeout(actx, 5*time.Second)
 	done := func() { tcancel(); cancel() }
 	stop := context.AfterFunc(ctx, done)

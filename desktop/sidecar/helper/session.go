@@ -148,6 +148,7 @@ type Helper struct {
 
 	// Ekran tanıtma (pagewatch.go): açık sayfaların görünürlüğü, odağı ve
 	// içerik değişimi izlenir; "Bu ekranı kaydet" o an görünen sayfayı okur.
+	probeMu   sync.Mutex
 	wmu       sync.Mutex
 	probes    map[target.ID]*pageProbe
 	watchStop context.CancelFunc
