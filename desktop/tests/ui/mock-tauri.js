@@ -255,6 +255,9 @@
           return args.enabled;
         case "set_watch_paused":
           return args.paused;
+        case "notify":
+          this.notifications = [...(this.notifications || []), { title: args.title, body: args.body }];
+          return null;
         case "update_status":
         case "update_check":
           return this.update;
