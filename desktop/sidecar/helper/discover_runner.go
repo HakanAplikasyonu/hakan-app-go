@@ -246,7 +246,14 @@ func (r *Runner) StartDiscovery(site string) error {
 		r.mu.Unlock()
 		return ErrBusy
 	}
+	var prev *Helper
 	if r.disc == nil || !r.disc.active || r.disc.site != site {
+		if r.disc != nil && r.disc.active && r.disc.site != site {
+			prev = r.Helper
+			if r.disc.site == SiteSGK {
+				prev = r.sgk
+			}
+		}
 		r.disc = &discovery{active: true, site: site, screens: map[string]Screen{}}
 	}
 	if site == SiteSGK {
@@ -256,12 +263,17 @@ func (r *Runner) StartDiscovery(site string) error {
 	}
 	consent := r.office.Consent != nil
 	r.mu.Unlock()
+	if prev != nil {
+		prev.StopPageWatch()
+	}
 	r.emit()
 	go func() {
 		if err := sh.Open(); err != nil {
-			r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error())
+			r.setDiscoveryMessage("Yardımcı tarayıcı açılamadı: " + err.Error() + ". Ekranları tanıtmayı kapatıp yeniden açın.")
 			return
 		}
+		// Kaydet o an görünen pencereyi okusun diye açık sayfalar izlenir.
+		sh.StartPageWatch()
 		if site == SiteSGK || !consent {
 			return
 		}
@@ -279,8 +291,15 @@ func (r *Runner) StartDiscovery(site string) error {
 func (r *Runner) StopDiscovery() {
 	r.mu.Lock()
 	r.disc = nil
+	sgk := r.sgk
 	r.mu.Unlock()
+	r.Helper.StopDiscoveryLoginAndWatch()
+	if sgk != nil {
+		sgk.StopPageWatch()
+	}
 	r.emit()
+	// Duraklayan görev yoklaması hemen sürsün.
+	r.Kick()
 }
 
 // CaptureDiscovery o anki ekranı adımın kaydı olarak saklar (aynı adım

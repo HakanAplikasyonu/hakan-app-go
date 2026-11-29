@@ -30489,6 +30489,24 @@ components:
         elements: { type: array, maxItems: 600, items: { $ref: "#/components/schemas/LucaScreenElement" } }
         labels: { type: array, maxItems: 400, items: { $ref: "#/components/schemas/LucaScreenLabel" } }
         truncated: { type: boolean }
+        source: { $ref: "#/components/schemas/LucaScreenSource" }
+
+    LucaScreenSource:
+      type: object
+      additionalProperties: false
+      required: [window, pages, visible, focused, frame_depth, unreadable_frames, separate_frames]
+      description: Where the desktop read the screen (diagnostics). It never carries a value.
+      properties:
+        url_path: { type: string, maxLength: 300, description: "Address path of the window or tab that was read" }
+        title: { type: string, maxLength: 80 }
+        window: { type: boolean, description: "true when read from a window other than the first tab" }
+        pages: { type: integer, minimum: 0, maximum: 1000, description: "Readable pages open at capture time" }
+        visible: { type: boolean }
+        focused: { type: boolean }
+        picked_by: { type: string, enum: [focused, recent] }
+        frame_depth: { type: integer, minimum: 0, maximum: 1000, description: "Depth of the deepest frame read (0 is the top document only)" }
+        unreadable_frames: { type: integer, minimum: 0, maximum: 1000 }
+        separate_frames: { type: integer, minimum: 0, maximum: 1000, description: "Frames of another site read through their own target" }
 
     LucaScreenReportContent:
       type: object

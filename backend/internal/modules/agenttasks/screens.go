@@ -117,6 +117,43 @@ type Screen struct {
 	Elements   []ScreenElement `json:"elements"`
 	Labels     []ScreenLabel   `json:"labels"`
 	Truncated  bool            `json:"truncated"`
+	// Source is where the desktop read the screen (diagnostics; optional,
+	// older desktops do not send it).
+	Source *ScreenSource `json:"source,omitempty"`
+}
+
+// ScreenSource tells which window / frame a screen was read from, so the
+// developer sees Luca's real window and frame layout. It holds no values.
+type ScreenSource struct {
+	URLPath    string `json:"url_path,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Window     bool   `json:"window"`
+	Pages      int    `json:"pages"`
+	Visible    bool   `json:"visible"`
+	Focused    bool   `json:"focused"`
+	PickedBy   string `json:"picked_by,omitempty"`
+	FrameDepth int    `json:"frame_depth"`
+	Unreadable int    `json:"unreadable_frames"`
+	Separate   int    `json:"separate_frames"`
+}
+
+// cleanSource masks the source text and clamps the counters.
+func cleanSource(src *ScreenSource) {
+	if src == nil {
+		return
+	}
+	clampCount := func(n int) int {
+		return max(0, min(n, 1000))
+	}
+	src.URLPath = screenPath(src.URLPath)
+	src.Title = screenText(src.Title, maxScreenText)
+	switch src.PickedBy {
+	case "focused", "recent":
+	default:
+		src.PickedBy = ""
+	}
+	src.Pages, src.FrameDepth = clampCount(src.Pages), clampCount(src.FrameDepth)
+	src.Unreadable, src.Separate = clampCount(src.Unreadable), clampCount(src.Separate)
 }
 
 // ScreenReport is what the desktop collected.
@@ -244,6 +281,7 @@ func CleanScreenReport(raw []byte) (ScreenReport, error) {
 		}
 		sc.URLPath = screenPath(sc.URLPath)
 		sc.Title = screenText(sc.Title, maxScreenText)
+		cleanSource(sc.Source)
 		for j := range sc.Frames {
 			f := &sc.Frames[j]
 			f.Path, f.Parent = screenAttr(f.Path, 64), screenAttr(f.Parent, 64)

@@ -26,8 +26,15 @@ type pageInfo struct {
 	url    string
 	title  string
 	opener target.ID
-	// seq son açılma ya da gezinme sırası (büyük olan daha yeni).
+	// seq son açılma ya da gezinme sırası (büyük olan daha yeni). Ekran
+	// tanıtmada sayfa öne geçtiğinde (görünür / odaklı oldu) ya da içeriği
+	// adres değişmeden değiştiğinde (çerçeve, AJAX) de artar (pagewatch.go).
 	seq uint64
+	// Son yoklama (pagewatch.go): probed ise visible / focused geçerlidir.
+	probed  bool
+	visible bool
+	focused bool
+	sig     string
 }
 
 // onBrowserEvent tarayıcının olay döngüsünde çalışır: komut çalıştırmaz,
@@ -82,14 +89,19 @@ func (h *Helper) resetPages() {
 	h.pmu.Lock()
 	h.pages = nil
 	h.pmu.Unlock()
+	h.dropProbes()
 }
 
 // pageCandidate seçim için bir sayfanın anlık kopyası.
 type pageCandidate struct {
-	id     target.ID
-	url    string
-	opener target.ID
-	seq    uint64
+	id      target.ID
+	url     string
+	title   string
+	opener  target.ID
+	seq     uint64
+	probed  bool
+	visible bool
+	focused bool
 }
 
 func (h *Helper) pageList() []pageCandidate {
@@ -97,7 +109,8 @@ func (h *Helper) pageList() []pageCandidate {
 	defer h.pmu.Unlock()
 	out := make([]pageCandidate, 0, len(h.pages))
 	for id, p := range h.pages {
-		out = append(out, pageCandidate{id: id, url: p.url, opener: p.opener, seq: p.seq})
+		out = append(out, pageCandidate{id: id, url: p.url, title: p.title, opener: p.opener, seq: p.seq,
+			probed: p.probed, visible: p.visible, focused: p.focused})
 	}
 	return out
 }
@@ -178,18 +191,14 @@ func (h *Helper) waitWorkPagesGone(tab context.Context) {
 	}
 }
 
-// pickCapturePage "Bu ekranı kaydet"in okuyacağı sayfa: en son açılan ya da
-// gezinilen sayfa. İzinli alan adındaki sayfalar ve izinli bir sayfanın
-// açtığı pencereler (başka alan adında olsa da: kayıt reddedilmez, raporda
-// alan adı görünür) aday olur. outside: seçilen sayfa izinli alan adı
-// dışında.
-func pickCapturePage(pages []pageCandidate, hosts []string) (id target.ID, pageURL string, outside bool) {
+// captureCandidates "Bu ekranı kaydet"in okuyabileceği sayfalar: izinli
+// alan adındaki sayfalar ve izinli bir sayfanın (doğrudan ya da zincirle)
+// açtığı pencereler (başka alan adında olsa da).
+func captureCandidates(pages []pageCandidate, hosts []string) []pageCandidate {
 	byID := make(map[target.ID]pageCandidate, len(pages))
 	for _, p := range pages {
 		byID[p.id] = p
 	}
-	// openedByAllowed sayfa, izinli bir sayfanın (doğrudan ya da zincirle)
-	// açtığı pencere mi.
 	openedByAllowed := func(p pageCandidate) bool {
 		seen := map[target.ID]bool{}
 		for cur := p; cur.opener != "" && !seen[cur.opener]; {
@@ -205,7 +214,7 @@ func pickCapturePage(pages []pageCandidate, hosts []string) (id target.ID, pageU
 		}
 		return false
 	}
-	var best pageCandidate
+	var out []pageCandidate
 	for _, p := range pages {
 		if !webPage(p.url) {
 			continue
@@ -213,14 +222,42 @@ func pickCapturePage(pages []pageCandidate, hosts []string) (id target.ID, pageU
 		if !urlAllowed(hosts, p.url) && !openedByAllowed(p) {
 			continue
 		}
-		if best.id == "" || p.seq > best.seq {
-			best = p
-		}
+		out = append(out, p)
 	}
-	if best.id == "" {
+	return out
+}
+
+// pickCapturePage "Bu ekranı kaydet"in okuyacağı sayfa: o an görünen
+// sayfalar arasında en son odaklanan, öne geçen, açılan, gezinilen ya da
+// içeriği değişen sayfa (kullanıcı Kaydet'e basmak için HAKAN'a geçince
+// Luca penceresi odağı kaybeder; bu sırayı değiştirmez). Görünmediği bilinen sayfa (arka sekme,
+// küçültülmüş pencere), görünen bir aday varken seçilmez. outside: seçilen
+// sayfa izinli alan adı dışında.
+func pickCapturePage(pages []pageCandidate, hosts []string) (id target.ID, pageURL string, outside bool) {
+	best, ok := bestCapturePage(captureCandidates(pages, hosts))
+	if !ok {
 		return "", "", false
 	}
 	return best.id, best.url, !urlAllowed(hosts, best.url)
+}
+
+func bestCapturePage(cands []pageCandidate) (pageCandidate, bool) {
+	anyVisible := false
+	for _, p := range cands {
+		anyVisible = anyVisible || (p.probed && p.visible)
+	}
+	var best pageCandidate
+	found := false
+	for _, p := range cands {
+		if anyVisible && p.probed && !p.visible {
+			continue
+		}
+		if found && p.seq <= best.seq {
+			continue
+		}
+		best, found = p, true
+	}
+	return best, found
 }
 
 // attachPage var olan bir sayfa hedefine bağlanır. Bağlam iptal edilince

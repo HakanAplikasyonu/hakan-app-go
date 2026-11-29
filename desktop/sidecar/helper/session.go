@@ -146,6 +146,16 @@ type Helper struct {
 	pages      map[target.ID]*pageInfo
 	pageSeq    uint64
 
+	// Ekran tanıtma (pagewatch.go): açık sayfaların görünürlüğü, odağı ve
+	// içerik değişimi izlenir; "Bu ekranı kaydet" o an görünen sayfayı okur.
+	probeMu   sync.Mutex
+	wmu       sync.Mutex
+	probes    map[target.ID]*pageProbe
+	watchStop context.CancelFunc
+	// discLoginCancel keşifteki kayıtlı giriş denemesini durdurur: ekran
+	// kaydı bu denemeyi beklemez (ops kilidini bırakır).
+	discLoginCancel context.CancelFunc
+
 	gmu       sync.Mutex // koruyucu (olay döngüsünden çağrılır)
 	violation string
 	opCancel  context.CancelFunc
@@ -460,6 +470,38 @@ func (h *Helper) runOp(parent context.Context, fn func(ctx context.Context) erro
 		return gerr
 	}
 	return err
+}
+
+// captureWait "Bu ekranı kaydet"in, keşifteki kayıtlı giriş denemesi
+// durdurulduktan sonra ops kilidini bekleme üst süresi.
+var captureWait = 3 * time.Second
+
+// yieldOp ekran kaydı için: keşifteki kayıtlı giriş denemesi (DiscoveryLogin)
+// kilidi tutuyorsa durdurulur ve kilit kısa süre beklenir. Gerçek bir görev
+// kilidi tutuyorsa ErrBusy (görev iptal edilmez).
+func (h *Helper) yieldOp(parent context.Context, fn func(ctx context.Context) error) error {
+	h.stopDiscoveryLogin()
+	deadline := time.Now().Add(captureWait)
+	for !h.ops.TryLock() {
+		if time.Now().After(deadline) {
+			return ErrBusy
+		}
+		if err := sleep(parent, 50*time.Millisecond); err != nil {
+			return err
+		}
+	}
+	defer h.ops.Unlock()
+	return h.runOp(parent, fn)
+}
+
+// stopDiscoveryLogin keşifteki kayıtlı giriş denemesini (varsa) durdurur.
+func (h *Helper) stopDiscoveryLogin() {
+	h.mu.Lock()
+	cancel := h.discLoginCancel
+	h.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // tryOp meşgulse beklemez (arayüzden gelen denetimler için).

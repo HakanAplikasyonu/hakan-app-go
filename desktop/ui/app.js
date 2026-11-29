@@ -58,7 +58,7 @@ const ERROR_TEXT = {
   NOT_FOUND: "Kayıt bulunamadı.",
   NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın.",
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
-  HELPER_BUSY: "Luca yardımcısı şu an bir görev yürütüyor; bitince yeniden deneyin.",
+  HELPER_BUSY: "Yardımcı şu an Luca'da bir görev yürütüyor. Görevin bitmesini bekleyin ya da ofis panelinden görevi iptal edip yeniden deneyin.",
   NOT_LUCA: "Yardımcı penceredeki sayfa Luca değil. Luca ekranına dönüp yeniden kaydedin.",
   NOT_SGK: "Yardımcı penceredeki sayfa SGK İşveren Sistemi değil. SGK ekranına dönüp yeniden kaydedin.",
   NO_SGK_HELPER: "SGK yardımcısı hazır değil. Uygulamayı yeniden başlatıp tekrar deneyin.",

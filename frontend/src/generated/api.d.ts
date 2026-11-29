@@ -24105,6 +24105,26 @@ export interface components {
             elements: components["schemas"]["LucaScreenElement"][];
             labels: components["schemas"]["LucaScreenLabel"][];
             truncated: boolean;
+            source?: components["schemas"]["LucaScreenSource"];
+        };
+        /** @description Where the desktop read the screen (diagnostics). It never carries a value. */
+        LucaScreenSource: {
+            /** @description Address path of the window or tab that was read */
+            url_path?: string;
+            title?: string;
+            /** @description true when read from a window other than the first tab */
+            window: boolean;
+            /** @description Readable pages open at capture time */
+            pages: number;
+            visible: boolean;
+            focused: boolean;
+            /** @enum {string} */
+            picked_by?: "focused" | "recent";
+            /** @description Depth of the deepest frame read (0 is the top document only) */
+            frame_depth: number;
+            unreadable_frames: number;
+            /** @description Frames of another site read through their own target */
+            separate_frames: number;
         };
         LucaScreenReportContent: {
             /** @enum {string} */

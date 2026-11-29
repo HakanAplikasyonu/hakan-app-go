@@ -45,6 +45,8 @@ const (
 	// OutcomeNothing arayüz geçmişinde "Aktarılacak belge yoktu" (denetim O9;
 	// sunucu görevi NOTHING_TO_EXPORT ile bitirdi, yeşil "Aktarıldı" değil).
 	OutcomeNothing = "nothing"
+	// msgDiscoveryPaused ekran tanıtma açıkken görev alınmaz.
+	msgDiscoveryPaused = "Ekran tanıtma açık; görevler duraklatıldı. Tanıtmayı bitirince görevler kendiliğinden sürer."
 	// msgPlaceholderMap ekran haritası yer tutucu (denetim O10).
 	msgPlaceholderMap = "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın."
 )
@@ -378,7 +380,7 @@ func (r *Runner) setNote(note, lastErr string) {
 func (r *Runner) RunOnce(ctx context.Context) {
 	defer r.Helper.PinMap()() // görev sürerken harita değişmez
 	if r.discoveryActive() {
-		r.setNote("Luca ekranlarını tanıtma açık; bu sırada yardımcı görev almaz.", "")
+		r.setNote(msgDiscoveryPaused, "")
 		return
 	}
 	agent := r.AgentUUID()
@@ -422,6 +424,11 @@ func (r *Runner) RunOnce(ctx context.Context) {
 	r.setNote("", "")
 	for i, t := range todo {
 		if ctx.Err() != nil {
+			return
+		}
+		// Ekran tanıtma bu turda açıldıysa sıradaki görev alınmaz.
+		if r.discoveryActive() {
+			r.setNote(msgDiscoveryPaused, "")
 			return
 		}
 		if stop := r.process(ctx, agent, t, i+1, len(todo)); stop {
