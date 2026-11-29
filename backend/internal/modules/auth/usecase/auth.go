@@ -66,6 +66,9 @@ type Repository interface {
 	ResolveRoleIDsByUUIDs(ctx context.Context, roleUUIDs []uuid.UUID) ([]int64, error)
 	SaveRefresh(ctx context.Context, userID int64, hash string, expiresAt time.Time, meta model.SessionMeta) (uuid.UUID, error)
 	GetRefreshSession(ctx context.Context, hash string) (model.RefreshSession, error)
+	// GetRotatedRefreshSession finds a token rotated less than `within` ago
+	// whose session goes on (refresh grace, desktop audit O3).
+	GetRotatedRefreshSession(ctx context.Context, hash string, within time.Duration) (model.RefreshSession, error)
 	RevokeRefresh(ctx context.Context, hash string) error
 	EndRefreshSession(ctx context.Context, hash string) error
 	RefreshSessionEnded(ctx context.Context, userID int64, session uuid.UUID) (bool, error)
@@ -432,21 +435,43 @@ func (u *AuthUseCase) Login(ctx context.Context, email, rawPassword, totpCode st
 	return u.completeLogin(ctx, user, meta)
 }
 
+// RefreshGrace is how long a just-rotated refresh token is still accepted
+// (desktop audit O3): when the rotation succeeded on the server but its
+// answer was lost on the network, the client retries with the old token
+// and must not be signed out. The session is continued (same sid); a
+// session ended by logout or revocation is never continued.
+const RefreshGrace = 30 * time.Second
+
 // Refresh rotates an opaque refresh token.
 func (u *AuthUseCase) Refresh(ctx context.Context, rawToken string, meta model.SessionMeta) (model.Tokens, error) {
 	hash := tokenHash(rawToken)
 	session, err := u.repo.GetRefreshSession(ctx, hash)
 	if err != nil {
-		return model.Tokens{}, ErrInvalidCredentials
+		return u.refreshWithinGrace(ctx, hash, meta)
 	}
 	// Revoke must win the race: a concurrent refresh with the same token
-	// finds no active row and is rejected, so a refresh token is single-use.
+	// finds no active row and falls back to the short grace window, so a
+	// refresh token is single-use outside it.
 	if err := u.repo.RevokeRefresh(ctx, hash); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return model.Tokens{}, ErrInvalidCredentials
+			return u.refreshWithinGrace(ctx, hash, meta)
 		}
 		return model.Tokens{}, err
 	}
+	return u.continueSession(ctx, session, meta)
+}
+
+// refreshWithinGrace accepts a token rotated less than RefreshGrace ago.
+func (u *AuthUseCase) refreshWithinGrace(ctx context.Context, hash string, meta model.SessionMeta) (model.Tokens, error) {
+	session, err := u.repo.GetRotatedRefreshSession(ctx, hash, RefreshGrace)
+	if err != nil {
+		return model.Tokens{}, ErrInvalidCredentials
+	}
+	return u.continueSession(ctx, session, meta)
+}
+
+// continueSession issues a new token pair in the refresh token's session.
+func (u *AuthUseCase) continueSession(ctx context.Context, session model.RefreshSession, meta model.SessionMeta) (model.Tokens, error) {
 	user, err := u.repo.FindUserByID(ctx, session.UserID)
 	if err != nil {
 		return model.Tokens{}, ErrInvalidCredentials

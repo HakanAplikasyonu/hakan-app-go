@@ -27,6 +27,11 @@ export function failureKind(kind?: string | null) {
     case "rate_limit":
     case "rate-limit":
       return "rate_limit";
+    // Doğrulanmamış uyarlayıcı (QNB eFinans): yanıt okunamadı ya da canlı
+    // servis adresi girilmedi.
+    case "unexpected_response":
+    case "endpoint_missing":
+      return kind;
     default:
       return "unknown";
   }
@@ -55,9 +60,9 @@ export function testOutcomeKey(
 export function connectionErrorKey(conn: {
   state: string;
   ip_filtered: boolean;
-  error?: { kind?: string | null } | null;
+  error?: { kind?: string | null; code?: string | null } | null;
 }): string {
-  const kind = failureKind(conn.error?.kind);
+  const kind = failureKind(errorCodeKind(conn.error?.code) ?? conn.error?.kind);
   if (
     conn.ip_filtered &&
     (kind === "permission" || conn.state === "auth_failed")
@@ -67,6 +72,21 @@ export function connectionErrorKey(conn: {
   if (conn.state === "auth_failed") return "auth_failed";
   if (kind === "unknown") return "last_error";
   return `test_${kind}`;
+}
+
+/**
+ * Çekim hatasının kodu kendi türünü seçer (backend entegrator.Code*): son
+ * çekimin go-ubltr türü "unknown" / "invalid-request" olsa da ofis yanıtın
+ * okunamadığını ya da servis adresinin eksik olduğunu görür.
+ */
+function errorCodeKind(code?: string | null) {
+  switch (code) {
+    case "UNEXPECTED_RESPONSE":
+      return "unexpected_response";
+    case "ENDPOINT_MISSING":
+      return "endpoint_missing";
+  }
+  return null;
 }
 
 const base = (engagement: string) =>

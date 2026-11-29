@@ -1,0 +1,144 @@
+{
+  "name": "luca",
+  "version": "placeholder-4",
+  "revision": 4,
+  "verified": false,
+  "placeholder": true,
+  "checked_at": "",
+  "todo": [
+    "Bu dosyadaki tüm seçiciler ve adresler YER TUTUCUDUR. Luca keşfi (tasarım notu §3.1, iş planı adım 3) yapılmadığı için gerçek değerler bilinmiyor.",
+    "28.11.2026: giriş sayfası herkese açık olduğu için incelendi (Mali Müşavir girişi, LUCASSO). start_url, session.login_form ve session.login GERÇEK değerdir. Giriş sonrası ekranlar (oturum işareti, firma, hesap planı, aktarım, çıkış) hâlâ yer tutucudur. Giriş sayfasında ekran klavyesi var; parola alanına doğrudan yazılabildiği canlı denemede doğrulanmalı.",
+    "placeholder=true iken yardımcı Luca görevi üstlenmez; keşiften sonra değerler doldurulup placeholder=false, verified=true ve checked_at yazılır.",
+    "allowed_hosts ve start_url: Luca web uygulamasının gerçek alan adları (giriş, uygulama ve olası tek oturum açma alanları).",
+    "session: oturum açık işareti, giriş formu ve 'çok istek / hata' sayfası işareti.",
+    "session.login (isteğe bağlı, kayıtlı giriş): customer_input (müşteri no), user_input, password_input, submit, captcha (giriş ekranındaki güvenlik kodu alanı; görünürse kodu kullanıcı yazar) ve error (şifre hatalı işareti). user_input + password_input + submit yoksa yardımcı giriş formuna dokunmaz.",
+    "company: seçili firmanın VKN'sinin göründüğü öğe, firma değiştirme ekranı ve satır seçicileri.",
+    "accounts: hesap planı / cari listesi ekranı (120 ve 320 altı), kod, ad ve VKN sütunları.",
+    "import: Excel Veri Aktarımı ekranı; dosya alanı, doğrulama kodu alanı, Yükle düğmesi, sonuç alanı, başarı sayısı ve hata satırlarının biçimi.",
+    "import.after_upload: Yükle'den SONRA açılan Fiş Kes penceresi. ready (pencere işareti), selects (Fiş Tipi: Mahsup / Açılış / Kapanış; Belge Türü), button (penceredeki Fiş Kes düğmesi), result (isteğe bağlı; yoksa import.result). Fiş Kes en fazla bir kez basılır; pencere gelmezse dosya needs_check olur.",
+    "Araştırma özeti (28.11.2026, herkese açık yardım makaleleri; canlı girişle doğrulanmalı):",
+    "- Menü yolları: fiş aktarımı Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı (ekran başlığı FİŞ AKTARIMI); hesap planı Muhasebe > Hesap Planı > Hesap Planı XML Aktar (ekranda CSV düğmesi var); hesap planı listesi Muhasebe > Raporlar.",
+    "- Fiş Kes sırası: dosya seç, doğrulama kodu (CAPTCHA, kullanıcı yazar), Yükle; üstte fiş özeti (Fiş No, Tarih, Durum, Borç, Alacak); en altta Fiş Kes düğmesi bir pencere açar (Fiş Açıklaması, Fiş Tipi, Fiş Kodu, Belge Türü); penceredeki Fiş Kes ile fiş oluşur.",
+    "- Ekrandaki uyarı: muhasebeleşmeyen kayıtlar 24 saat içinde silinir. Bu yüzden Fiş Kes Yükle'nin hemen ardından yapılır.",
+    "- Sınırlar: bir yüklemede en çok 50 fiş, mahsup fişinde en çok 400 satır. Dosya CSV, ';' ayraçlı, büyük olasılıkla Windows-1254.",
+    "- Giriş: paroladan sonra iki aşamalı doğrulama (Google / Microsoft Authenticator, 6 hane) istenebilir. Kodu kullanıcı yazar; session.login.otp alanı canlı girişte doldurulmalı. İlk girişte geçici parola değiştirme ekranı çıkabilir.",
+    "- Oturum işareti adayı: giriş sonrası her ekranda üstteki koyu menü şeridi (Muhasebe · Personel · Müşteri · Kişisel · Yönetici) ve HIZLI ERİŞİM listesi.",
+    "import.code_input ve plan_import.code_input İSTEĞE BAĞLI: Luca aktarımda kod istemiyorsa (Rahat Aktarım gibi) alan silinir; ekranda kod alanı görünmezse ofis izniyle Yükle'ye yardımcı basar, kod görünürse kodu kullanıcı yazar.",
+    "plan_import ve plan_file: Hesap Planı Excel/CSV aktarım ekranı ve dosyanın sütunları (backend hesap_plani_unverified-1 şablonuyla karşılaştırılır).",
+    "logout: Luca çıkış düğmesi.",
+    "exports.trial_balance ve exports.payroll (sözleşme 1.6): Luca'dan mizan ve bordro raporu indirme. url (ya da menu ile menü yolu), ready (süzgeç formu), fields (dönem alanları: value start = başlangıç ayının ilk günü, end = bitiş ayının son günü; layout Go biçimi, ör. 02.01.2006 tarih, 01 ay, 2006 yıl), list_button (Listele), list_ready (rapor tablosu), excel_button (Excel'e aktar), download_timeout_seconds. Yardımcı bu ekranlarda yalnızca alanları doldurur, Listele'ye ve Excel'e aktar'a basar; kayıt değiştiren hiçbir düğmeye basmaz.",
+    "- Menü adayları (canlı girişle doğrulanmalı): mizan Muhasebe > Raporlar > Mizan; bordro Personel > Bordro > Bordro Listesi / Bordro İcmali."
+  ],
+  "allowed_hosts": ["luca.com.tr", "*.luca.com.tr"],
+  "start_url": "https://agiris.luca.com.tr/LUCASSO/giris.erp",
+  "session": {
+    "logged_in": "[data-hakan-todo='oturum-acik']",
+    "login_form": "form[name='girisForm']",
+    "throttled": "[data-hakan-todo='cok-istek']",
+    "login": {
+      "customer_input": "#musteriNo",
+      "user_input": "#kullaniciAdi",
+      "password_input": "#parola",
+      "submit": "form[name='girisForm'] input[type='button'][onclick*='girisbtn']",
+      "otp": "[data-hakan-todo='authenticator-kodu']"
+    }
+  },
+  "company": {
+    "current_vkn": "[data-hakan-todo='secili-firma-vkn']",
+    "current_title": "[data-hakan-todo='secili-firma-unvan']",
+    "switch_url": "/hakan-todo/firma-sec",
+    "row": "[data-hakan-todo='firma-satiri']",
+    "row_vkn": "[data-hakan-todo='firma-satiri-vkn']",
+    "row_open": "[data-hakan-todo='firma-satiri-sec']"
+  },
+  "accounts": {
+    "url": "/hakan-todo/hesap-plani",
+    "ready": "[data-hakan-todo='hesap-plani']",
+    "row": "[data-hakan-todo='hesap-satiri']",
+    "code": "[data-hakan-todo='hesap-kodu']",
+    "name": "[data-hakan-todo='hesap-adi']",
+    "vkn": "[data-hakan-todo='hesap-vkn']"
+  },
+  "import": {
+    "url": "/hakan-todo/excel-veri-aktarimi",
+    "ready": "[data-hakan-todo='aktarim-formu']",
+    "file_input": "[data-hakan-todo='aktarim-dosya']",
+    "code_input": "[data-hakan-todo='dogrulama-kodu']",
+    "upload_button": "[data-hakan-todo='yukle']",
+    "result": "[data-hakan-todo='aktarim-sonucu']",
+    "success_count": "[data-hakan-todo='basarili-sayisi']",
+    "success_pattern": "(\\d+)\\s+fiş",
+    "failure_pattern": "hata",
+    "error_row": "[data-hakan-todo='hata-satiri']",
+    "error_line": "[data-hakan-todo='hata-satir-no']",
+    "error_ref": "[data-hakan-todo='hata-evrak-no']",
+    "error_message": "[data-hakan-todo='hata-mesaji']",
+    "after_upload": {
+      "ready": "[data-hakan-todo='fis-kes-penceresi']",
+      "selects": [
+        { "selector": "[data-hakan-todo='fis-tipi']", "param": "fis_tipi", "optional": true },
+        { "selector": "[data-hakan-todo='belge-turu']", "param": "belge_turu", "optional": true }
+      ],
+      "button": "[data-hakan-todo='fis-kes']"
+    }
+  },
+  "plan_import": {
+    "url": "/hakan-todo/hesap-plani-aktar",
+    "ready": "[data-hakan-todo='plan-aktarim-formu']",
+    "file_input": "[data-hakan-todo='plan-dosya']",
+    "code_input": "[data-hakan-todo='plan-dogrulama-kodu']",
+    "upload_button": "[data-hakan-todo='plan-yukle']",
+    "result": "[data-hakan-todo='plan-sonucu']",
+    "success_count": "[data-hakan-todo='plan-basarili-sayisi']",
+    "success_pattern": "(\\d+)\\s+hesap",
+    "failure_pattern": "hata",
+    "error_row": "[data-hakan-todo='plan-hata-satiri']",
+    "error_line": "[data-hakan-todo='plan-hata-satir-no']",
+    "error_ref": "[data-hakan-todo='plan-hata-kod']",
+    "error_message": "[data-hakan-todo='plan-hata-mesaji']"
+  },
+  "plan_file": {
+    "extension": ".csv",
+    "separator": ";",
+    "encoding": "windows-1254",
+    "line_ending": "crlf",
+    "header": true,
+    "columns": [
+      { "title": "Hesap Kodu", "key": "code" },
+      { "title": "Hesap Adı", "key": "name" },
+      { "title": "Vergi No", "key": "tax_no" },
+      { "title": "Vergi Dairesi", "key": "tax_office" },
+      { "title": "T.C. Kimlik No", "key": "tckn" },
+      { "title": "Adres", "key": "address" }
+    ]
+  },
+  "logout": {
+    "button": "[data-hakan-todo='cikis']"
+  },
+  "exports": {
+    "trial_balance": {
+      "url": "/hakan-todo/mizan",
+      "ready": "[data-hakan-todo='mizan-formu']",
+      "fields": [
+        { "selector": "[data-hakan-todo='mizan-baslangic-tarihi']", "value": "start", "layout": "02.01.2006" },
+        { "selector": "[data-hakan-todo='mizan-bitis-tarihi']", "value": "end", "layout": "02.01.2006" }
+      ],
+      "list_button": "[data-hakan-todo='mizan-listele']",
+      "list_ready": "[data-hakan-todo='mizan-tablosu']",
+      "excel_button": "[data-hakan-todo='mizan-excel']",
+      "download_timeout_seconds": 120
+    },
+    "payroll": {
+      "url": "/hakan-todo/bordro",
+      "ready": "[data-hakan-todo='bordro-formu']",
+      "fields": [
+        { "selector": "[data-hakan-todo='bordro-yil']", "value": "end", "layout": "2006" },
+        { "selector": "[data-hakan-todo='bordro-ay']", "value": "end", "layout": "1" }
+      ],
+      "list_button": "[data-hakan-todo='bordro-listele']",
+      "list_ready": "[data-hakan-todo='bordro-tablosu']",
+      "excel_button": "[data-hakan-todo='bordro-excel']",
+      "download_timeout_seconds": 120
+    }
+  }
+}

@@ -151,7 +151,11 @@ export const archiveService = {
     );
   },
   /** Belgeyi yeni sekmede açar (PDF ve görseller tarayıcıda görünür). */
-  async view(slug: string, engagement: string, d: ArchiveDocument) {
+  async view(
+    slug: string,
+    engagement: string,
+    d: Pick<ArchiveDocument, "uuid" | "content_type">,
+  ) {
     // Sekme tıklamayla hemen açılır; açılır pencere engelleyicisi
     // beklemeden sonra açılanı durdurur.
     const tab = window.open("", "_blank");

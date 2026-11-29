@@ -163,3 +163,22 @@ func TestParseTSV(t *testing.T) {
 		t.Fatalf("box = %v", words[3].Box)
 	}
 }
+
+// The note carries each line's masked text, so the model can tell the
+// vendor's title from the cashier's name (Oğuz: "doğru yansımıyor").
+func TestNoteGivesLineContext(t *testing.T) {
+	m := mask.New()
+	regions := Find(m, sample, 3, image.Rect(0, 0, 400, 200))
+	note := Note(regions)
+	for _, want := range []string{`satır 2: "VKN: [VKN_1]"`, `satır 4: "Kasiyer: [AD_`} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note misses %q: %q", want, note)
+		}
+	}
+	if strings.Contains(note, "1234567890") || strings.Contains(note, "Zarife") || strings.Contains(note, "KUZEY") {
+		t.Fatalf("note leaks a value: %q", note)
+	}
+	if got := clip("ABCDEFGHIJ", 4); got != "ABCD…" {
+		t.Fatalf("clip = %q", got)
+	}
+}

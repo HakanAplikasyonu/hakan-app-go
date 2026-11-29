@@ -24,6 +24,9 @@
         <section id="view-loading" class="setup-body center" aria-live="polite">
           <span class="yukleyici" role="status" aria-label="Hakan başlatılıyor"><i></i><i></i><i></i></span>
           <p class="t-2">Hakan başlatılıyor…</p>
+          <!-- Denetim O1/O2: arka plan hizmeti başlatılamazsa ya da art arda kapanırsa neden ve tek tık eylem. -->
+          <p id="loading-problem" class="msg" role="alert" hidden></p>
+          <button id="loading-restart" type="button" class="btn btn-pri" hidden>Yeniden başlat</button>
         </section>
 
         <!-- 1 · Giriş -->
@@ -97,8 +100,12 @@
           <form id="first-form" class="stack" novalidate>
             <div class="field">
               <label for="first-taxpayer">Mükellef</label>
-              <input id="first-taxpayer" type="search" list="first-taxpayers" placeholder="Mükellef adıyla ara" autocomplete="off" />
-              <datalist id="first-taxpayers"></datalist>
+              <!-- datalist değil: öneri açılır listesi WebView'e bağlı
+                   (macOS WKWebView'da güvenilir değil); tam unvan yazılmadan
+                   seçim yapılamıyordu. Klasör ekleme formuyla aynı arama + liste. -->
+              <input id="first-taxpayer" type="search" placeholder="Mükellef adıyla ara" autocomplete="off" />
+              <select id="first-engagement" size="5" aria-label="Mükellef listesi" required></select>
+              <p id="first-engagement-empty" class="t-sm t-3" hidden>Size atanmış etkin mükellef yok.</p>
             </div>
             <div class="col gap-8">
               <span class="label">Klasör</span>
@@ -163,6 +170,10 @@
           <span id="update-banner-text"></span>
           <button id="update-banner-install" type="button" class="btn btn-sm">Güncelle ve yeniden başlat</button>
         </div>
+        <div id="sidecar-banner" class="banner warn" role="alert" hidden>
+          <span id="sidecar-banner-text"></span>
+          <button id="sidecar-banner-restart" type="button" class="btn btn-sm btn-pri">Yeniden başlat</button>
+        </div>
         <div id="paused-banner" class="banner warn" role="status" hidden>
           <span>Klasör izleme duraklatıldı. Yeni dosyalar gönderilmiyor.</span>
           <button id="paused-resume" type="button" class="btn btn-sm btn-pri">İzlemeyi sürdür</button>
@@ -203,6 +214,56 @@
               <div class="row"><b id="panel-dl-title" class="grow">Luca dosyaları</b><button id="panel-dl-settings" type="button" class="btn btn-sm btn-ghost">Klasörü değiştir</button></div>
               <span id="panel-dl-text" class="t-sm t-2"></span>
               <div id="panel-downloads" class="col gap-6" role="list" aria-label="Son indirilen dosyalar"></div>
+            </div>
+
+            <div id="helper-card" class="card pad col gap-10" aria-labelledby="helper-title" hidden>
+              <div class="row"><b id="helper-title" class="grow">Luca yardımcısı</b><span id="helper-pill" class="pill">Kapalı</span></div>
+              <span class="t-sm t-2">Ofis panelinde “Luca'ya aktar” dediğiniz işleri bu bilgisayarda, ayrı bir tarayıcı penceresinde Luca'ya yükler. Luca'ya kayıtlı bilgilerinizle yardımcı girer ya da siz girersiniz; şifre yalnızca bu bilgisayarın şifre kasasında durur, HAKAN sunucusuna gitmez. Güvenlik kodu çıkarsa kodu siz yazarsınız.</span>
+              <div id="helper-consent" class="col gap-6" role="region" aria-labelledby="helper-consent-title" hidden>
+                <b id="helper-consent-title" class="t-sm">Ofis izni gerekiyor</b>
+                <span class="t-sm t-2">Bu bilgisayardaki HAKAN yardımcısı, ofisiniz adına Luca'ya giriş yapıp ofis panelinde verilen aktarımları (cari açma, fiş ve fatura dosyalarını yükleme) yapacak. Luca ile HAKAN arasında bir ortaklık yoktur; yardımcı Luca hesabınızı sizin izninizle kullanır.</span>
+                <ul class="t-sm t-2">
+                  <li>Luca şifreniz yalnızca bu bilgisayarın şifre kasasında (Windows Kimlik Bilgileri Yöneticisi / macOS Anahtar Zinciri) saklanır; HAKAN sunucusuna, günlüklere ya da dosyalara gitmez.</li>
+                  <li>Luca giriş ekranında güvenlik kodu çıkarsa kodu siz yazarsınız; yardımcı kodu çözmez.</li>
+                  <li>Kayıtlı girişi ve bu izni Ayarlar'dan istediğiniz an silebilir, geri alabilirsiniz.</li>
+                </ul>
+                <span class="t-xs t-3">Onayınız (kim, ne zaman) ofis kaydına yazılır. İzin verilmeden yardımcı görev almaz.</span>
+                <div class="row"><button id="helper-consent-ok" type="button" class="btn btn-pri">Okudum, izin veriyorum</button></div>
+              </div>
+              <span id="helper-consent-info" class="t-xs t-3" hidden></span>
+              <div id="helper-runner" class="row t-sm" role="status" hidden>
+                <span class="grow" id="helper-runner-text"></span><span id="helper-runner-pill" class="pill"></span>
+              </div>
+              <div class="row t-sm"><span id="helper-login" class="grow t-2"></span><button id="helper-login-settings" type="button" class="btn btn-sm btn-ghost">Luca girişi ayarları</button></div>
+              <p id="helper-msg" class="msg" role="status" hidden></p>
+              <span id="helper-current" class="t-sm" role="status" hidden></span>
+              <span id="helper-map" class="t-xs t-3"></span>
+              <div class="row">
+                <button id="helper-toggle" type="button" class="btn btn-pri">Yardımcıyı aç</button>
+                <span class="grow"></span>
+                <button id="helper-logout" type="button" class="btn btn-sm btn-ghost">Luca oturumunu kapat</button>
+              </div>
+              <div id="helper-recent" class="col gap-6" role="list" aria-label="Son Luca görevleri"></div>
+              <div id="disc" class="col gap-6" role="region" aria-labelledby="disc-title">
+                <div class="row"><b id="disc-title" class="grow t-sm">Luca ve SGK ekranlarını tanıt</b><button id="disc-toggle" type="button" class="btn btn-sm">Luca ekranlarını tanıt</button></div>
+                <span class="t-xs t-2">Yardımcının Luca ya da SGK İşveren Sistemi ekranlarını tanıması için: siteye kendiniz girin, listedeki ekranları sırayla açın ve her birinde “Bu ekranı kaydet”e basın. Yardımcı bu sırada sitede hiçbir şeye tıklamaz, yazmaz, dosya yüklemez. Yalnızca ekranın yapısı (düğme ve alan adları, menü ve başlık yazıları) alınır; alan değerleri, tablo içerikleri, sayılar, VKN, TCKN, IBAN, işyeri sicil numarası, e-posta, tutarlar, çerez ve şifre alınmaz. SGK'da güvenlik kodu resminin kendisi alınmaz, yalnızca sayfadaki yeri kaydedilir. SGK ekranlarını tanıtmak için: Ayarlar → SGK girişleri → “SGK ekranlarını tanıt”.</span>
+                <div id="disc-body" class="col gap-6" hidden>
+                  <p id="disc-msg" class="msg" role="status" hidden></p>
+                  <div id="disc-steps" class="col gap-6" role="list" aria-label="Tanıtılacak Luca ekranları"></div>
+                  <div class="row">
+                    <button id="disc-review" type="button" class="btn btn-sm btn-pri">Gönder…</button>
+                    <button id="disc-file" type="button" class="btn btn-sm">Dosyaya kaydet</button>
+                    <span class="grow"></span>
+                    <button id="disc-stop" type="button" class="btn btn-sm btn-ghost">Bitir</button>
+                  </div>
+                  <div id="disc-confirm" class="col gap-6" role="region" aria-labelledby="disc-sum" hidden>
+                    <span id="disc-sum" class="t-sm"></span>
+                    <details class="disc-preview"><summary class="t-sm">Gönderilecek bilginin tamamı (JSON)</summary><pre id="disc-preview" class="mono t-xs"></pre></details>
+                    <span class="t-xs t-3">Rapor yalnızca ofis yöneticisine açıktır ve HAKAN'da 30 gün saklanır.</span>
+                    <div class="row"><button id="disc-send" type="button" class="btn btn-sm btn-pri">Onaylıyorum, HAKAN'a gönder</button><button id="disc-cancel" type="button" class="btn btn-sm btn-ghost">Vazgeç</button></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -378,6 +439,7 @@
                   </select>
                 </label>
               </div>
+              <label class="fl switch-row"><span class="grow t-sm">Güncellemeyi gece kendiliğinden kur (02.00–05.00 arası, yardımcı görev yürütmüyorsa). Pencere hiç açılmayan aktarıcı bilgisayar da böylece güncel kalır.</span><input id="up-night" type="checkbox" role="switch" class="switch" /></label>
             </div>
 
             <div class="card pad col gap-10" aria-labelledby="dl-title">
@@ -393,6 +455,58 @@
             <div class="card pad col gap-10">
               <div class="row"><b class="grow">Muhasebe programı</b><button id="program-open" type="button" class="btn btn-sm">Muhasebe programı ayarlarını aç</button></div>
               <span class="t-sm t-2">Luca ve Zirve aktarım klasörleri, Logo ve Mikro'dan fatura okuma.</span>
+            </div>
+
+            <div id="luca-login-card" class="card pad col gap-10" aria-labelledby="luca-login-title">
+              <b id="luca-login-title">Luca girişi (yalnızca bu bilgisayar)</b>
+              <span class="t-sm t-2">Luca müşteri numaranızı, kullanıcı adınızı ve şifrenizi bir kez yazın; yardımcı oturum düşünce kendisi girer. Bilgiler bu bilgisayarın şifre kasasında saklanır, HAKAN sunucusuna gitmez. Giriş ekranında güvenlik kodu çıkarsa kodu siz yazarsınız.</span>
+              <div class="segmented" role="radiogroup" aria-label="Luca girişi">
+                <label><input type="radio" name="luca-login-mode" value="saved" checked /><span>Kayıtlı giriş</span></label>
+                <label><input type="radio" name="luca-login-mode" value="manual" /><span>Her seferinde kendim gireyim</span></label>
+              </div>
+              <span id="luca-login-state" class="t-sm" role="status"></span>
+              <form id="luca-login-form" class="col gap-10" autocomplete="off">
+                <div class="field"><label for="luca-customer">Müşteri no</label><input id="luca-customer" class="mono" maxlength="64" autocomplete="off" /></div>
+                <div class="field"><label for="luca-user">Kullanıcı adı</label><input id="luca-user" maxlength="128" autocomplete="off" required /></div>
+                <div class="field"><label for="luca-pass">Şifre</label><input id="luca-pass" type="password" maxlength="256" autocomplete="new-password" required /></div>
+                <div class="row wrap">
+                  <button id="luca-login-save" type="submit" class="btn btn-pri">Bu bilgisayarda kaydet</button>
+                  <span class="grow"></span>
+                  <button id="luca-login-delete" type="button" class="btn btn-ghost" hidden>Kayıtlı girişi sil</button>
+                </div>
+              </form>
+              <p id="luca-login-msg" class="msg" role="status" hidden></p>
+              <label class="fl switch-row"><span class="grow t-sm">Bu bilgisayar aktarıcı olsun: pencere kapanınca da arka planda çalışsın, bilgisayar açılınca başlasın, başka bilgisayarlardan verilen Luca görevlerini yapsın</span><input id="set-helper-always" type="checkbox" role="switch" class="switch" /></label>
+              <div class="row wrap"><span id="luca-consent-state" class="t-sm t-2 grow"></span><button id="luca-consent-withdraw" type="button" class="btn btn-sm btn-ghost" hidden>Ofis iznini geri al</button></div>
+            </div>
+
+            <!-- SGK girişleri (sözleşme 1.7): yardımcı SGK durumunu verince görünür. -->
+            <div id="sgk-card" class="card pad col gap-10" aria-labelledby="sgk-title" hidden>
+              <div class="row"><b id="sgk-title" class="grow">SGK girişleri (yalnızca bu bilgisayar)</b><button id="disc-toggle-sgk" type="button" class="btn btn-sm">SGK ekranlarını tanıt</button></div>
+              <span class="t-xs t-2">“SGK ekranlarını tanıt”: SGK İşveren Sistemi'ne kendiniz girip ekranları sırayla kaydedersiniz; yardımcı yalnızca ekranların yapısını okur, tıklamaz ve yazmaz. Kontrol listesi Ofis paneli → Luca yardımcısı bölümünde açılır.</span>
+              <span class="t-sm t-2">SGK borcu yoktur yazısı için her işyerinin e-Bildirge kullanıcı adı, sistem şifresi ve işyeri şifresi bu bilgisayarın şifre kasasında saklanır; HAKAN sunucusuna ve telefona gitmez. Giriş ekranındaki güvenlik kodunu telefondan siz yazarsınız. Şifre hatalıysa yardımcı ikinci kez denemez.</span>
+              <span id="sgk-state" class="t-sm" role="status"></span>
+              <span id="sgk-map" class="t-xs t-3"></span>
+              <!-- Denetim Y7: SGK çalıştırıcısının o anki görevi, notu ve son görevleri. -->
+              <p id="sgk-run-msg" class="msg" role="status" hidden></p>
+              <span id="sgk-current" class="t-sm" role="status" hidden></span>
+              <div id="sgk-recent" class="col gap-6" role="list" aria-label="Son SGK görevleri"></div>
+              <div id="sgk-list" class="col gap-8" role="list" aria-label="Kayıtlı SGK girişleri"></div>
+              <form id="sgk-form" class="col gap-10" autocomplete="off" aria-label="SGK girişi ekle">
+                <div class="field"><label for="sgk-engagement">Mükellef</label><select id="sgk-engagement" required></select></div>
+                <div class="grid-2">
+                  <div class="field"><label for="sgk-suffix">İşyeri sicil no (son 4–8 hane)</label><input id="sgk-suffix" class="mono" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required /></div>
+                  <div class="field"><label for="sgk-label">İşyeri adı (isteğe bağlı)</label><input id="sgk-label" maxlength="80" /></div>
+                </div>
+                <div class="field"><label for="sgk-user">Kullanıcı adı</label><input id="sgk-user" maxlength="128" autocomplete="off" required /></div>
+                <div class="grid-2">
+                  <div class="field"><label for="sgk-sys">Sistem şifresi</label><input id="sgk-sys" type="password" maxlength="256" autocomplete="new-password" required /></div>
+                  <div class="field"><label for="sgk-wp">İşyeri şifresi</label><input id="sgk-wp" type="password" maxlength="256" autocomplete="new-password" required /></div>
+                </div>
+                <label class="row gap-8 t-sm"><input id="sgk-authorized" type="checkbox" required /><span>Bu mükellefin SGK işlemleri için yetkiliyim</span></label>
+                <div class="row wrap"><button id="sgk-save" type="submit" class="btn btn-pri">Bu bilgisayarda kaydet</button></div>
+              </form>
+              <p id="sgk-msg" class="msg" role="status" hidden></p>
             </div>
 
             <div class="card list">
@@ -425,8 +539,8 @@
               <summary><b>Gelişmiş</b> <span class="t-xs t-3">Destek ekibi sorun ararken isteyebilir</span></summary>
               <dl class="kv" id="adv-info"></dl>
               <div class="row wrap">
-                <button id="adv-ping" type="button" class="btn btn-sm">Yerel ajanı dene</button>
-                <button id="adv-restart" type="button" class="btn btn-sm">Yerel ajanı yeniden başlat</button>
+                <button id="adv-ping" type="button" class="btn btn-sm">Arka plan hizmetini dene</button>
+                <button id="adv-restart" type="button" class="btn btn-sm">Arka plan hizmetini yeniden başlat</button>
               </div>
               <p id="adv-out" class="t-sm t-2" aria-live="polite"></p>
               <div class="col gap-6">

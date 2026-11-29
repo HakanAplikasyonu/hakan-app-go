@@ -22,6 +22,7 @@ import (
 	accountrulesrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/repository"
 	accountrulesusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/usecase"
 	agentsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/usecase"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
 	airepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
@@ -40,6 +41,7 @@ import (
 	notifusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	receiptsextract "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
+	receiptsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	reconciliationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/reconciliation"
 	reportsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/reports"
 	reviewrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/repository"
@@ -51,6 +53,7 @@ import (
 	vatforecastusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/vatforecast/usecase"
 	vatwatch "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/vatforecast/watch"
 	warningsconnections "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/connections"
+	warningscontrols "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/controls"
 	warningsengine "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 	warningsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/observability"
@@ -283,13 +286,51 @@ func main() {
 		}).SendBlockerAlerts)).
 		WithAgentsOfflineSweep(systemCount(pool, "agents: offline sweep across offices",
 			agentsusecase.New(database.NewQueries(pool), notifSvc, cfg.Auth.FrontendURL, log).SweepOfflineCount)).
+		// SGK güvenlik kodu (luca-ajan-sozlesme 1.7): 5 dakikası dolan kod
+		// resimleri bütün ofislerde silinir, görevin süresi dolar.
+		WithSGKCaptchaSweep(systemCount(pool, "agenttasks: SGK security codes across offices",
+			agenttasks.New(pool, nil).WithSGK(notifSvc, nil, cfg.Auth.FrontendURL, log).SweepSGKCaptchas)).
+		// Ajanı sessiz kalan yardımcı görevleri (denetim K5) bütün ofislerde
+		// biter; takılı görev bilgisayarın diğer görevlerini kilitlemez.
+		WithStaleAgentTasksSweep(systemCount(pool, "agenttasks: silent helper tasks across offices",
+			func(ctx context.Context) (int, error) {
+				return agenttasks.New(pool, nil).SweepStaleTasks(ctx, time.Now())
+			})).
+		// Okuması takılan fişler (#780): bütün ofisler; servis kendi gerekçeli
+		// satır güvenliği atlamasını açar (başarısızlıklar bir işlemde,
+		// bildirimler ayrı işlemlerde).
+		WithStaleReceiptReads(func(ctx context.Context) (int, error) {
+			return receiptsusecase.New(pool, nil, nil, nil, nil, log).
+				WithNotifier(notifSvc, cfg.Auth.FrontendURL).SweepStaleReads(ctx, time.Now())
+		}).
 		// Bağlantı sağlığı uyarıları (#669 K): bütün ofisler (gerekçeli satır
 		// güvenliği atlaması).
 		WithConnectionWarnings(systemCount(pool, "warnings: connection health across offices",
 			connectionWarnings(database.NewQueries(pool)).Sweep)).
+		// Fatura risk uyarıları (olağandışı tutar, yeni cariye yüksek tutar,
+		// dönem dışı): son gelen faturaların dönemlerinde müşavir kontrolleri,
+		// bütün ofisler (gerekçeli satır güvenliği atlaması).
+		WithInvoiceControls(systemCount(pool, "warnings: invoice controls across offices",
+			func(ctx context.Context) (int, error) {
+				return invoiceControls(database.NewQueries(pool)).Sweep(ctx, time.Now().Add(-warningscontrols.SweepLookback))
+			})).
 		WithEntegratorSync(func(ctx context.Context, p queue.EntegratorSyncPayload) error {
+			if p.Scheduled {
+				return entegratorSvc.RunScheduledTask(ctx, p.TaxpayerID, p.ConnectionUUID, p.Kind)
+			}
 			return entegratorSvc.RunTask(ctx, p.TaxpayerID, p.ConnectionUUID, p.Kind)
 		}).
+		// Düzenli entegratör senkronu (çapraz denetim A1): saatlik artımlı
+		// çekim ve gece taraması İşNet/EDM bağlantılarını bütün ofislerde
+		// tarar (gerekçeli satır güvenliği atlaması); çalışmalar sabit IP'li
+		// havuzda.
+		WithEntegratorSchedule(
+			systemCount(pool, "entegrator: due connections across offices", func(ctx context.Context) (int, error) {
+				return entegratorSvc.EnqueueDue(ctx, enqueueScheduledEntegrator(queueClient))
+			}),
+			systemCount(pool, "entegrator: nightly scan across offices", func(ctx context.Context) (int, error) {
+				return entegratorSvc.EnqueueNightly(ctx, enqueueScheduledEntegrator(queueClient))
+			})).
 		WithEasytrade(
 			// The sweep scans every office: deliberate row level security bypass.
 			systemCount(pool, "easytrade: due connections across offices", func(ctx context.Context) (int, error) {
@@ -363,8 +404,28 @@ func main() {
 			log.Error("agents_offline_sweep_scheduler_failed", "error", err)
 			exit(1)
 		}
+		if err := queue.RegisterSGKCaptchaSweepSchedule(scheduler); err != nil {
+			log.Error("sgk_captcha_sweep_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterStaleAgentTasksSweepSchedule(scheduler); err != nil {
+			log.Error("stale_agent_tasks_sweep_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterStaleReceiptReadsSchedule(scheduler); err != nil {
+			log.Error("stale_receipt_reads_scheduler_failed", "error", err)
+			exit(1)
+		}
 		if err := queue.RegisterConnectionWarningsSchedule(scheduler); err != nil {
 			log.Error("connection_warnings_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterInvoiceControlsSchedule(scheduler); err != nil {
+			log.Error("invoice_controls_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterEntegratorSchedule(scheduler); err != nil {
+			log.Error("entegrator_schedule_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterEasytradeSweepSchedule(scheduler); err != nil {
@@ -528,6 +589,19 @@ func vatSweeps(w *vatwatch.Watcher, rs *vatreportrules.Service) func(context.Con
 }
 
 // connectionWarnings builds the connection health checker over q.
+// enqueueScheduledEntegrator queues a scheduled integrator run on the
+// fixed-egress pool.
+func enqueueScheduledEntegrator(c *queue.Client) entegrator.Enqueuer {
+	return func(_ context.Context, taxpayerID int64, id uuid.UUID, kind string) error {
+		return queue.EnqueueScheduledEntegratorSync(c, queue.EntegratorSyncPayload{TaxpayerID: taxpayerID, ConnectionUUID: id, Kind: kind})
+	}
+}
+
+// invoiceControls builds the accountant control runner over q.
+func invoiceControls(q *db.Queries) *warningscontrols.Runner {
+	return warningscontrols.New(q, warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
+}
+
 func connectionWarnings(q *db.Queries) *warningsconnections.Checker {
 	return warningsconnections.New(q, warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
 }

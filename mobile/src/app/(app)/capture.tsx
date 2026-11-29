@@ -7,10 +7,11 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FOCUS_RING_MS, isFocusTap, PHOTO_QUALITY, pickPictureSize, REFOCUS_MS } from '@/features/receipts/camera';
 import { kindLabels } from '@/features/receipts/fields';
 import { FisOnizleme } from '@/features/receipts/fis-onizleme';
 import { useReceipts, type CapturedPhoto } from '@/features/receipts/provider';
@@ -35,11 +36,14 @@ const HATA_GONDER = 'Fotoğraflar gönderilemedi. Bir daha deneyin; fotoğraflar
  * ultra geniş mercekli cihazda) / 1× / 2× düğmeleri ve flaş; gider ve
  * akaryakıt fişinde tek fotoğraf çekilince fiş hemen gönderilir, okunur ve
  * önizlemede düzeltilip "Gönder"le onaylanır (FisOnizleme). Z raporu ve
- * galeriden birden çok fotoğraf eskisi gibi birikir ve birlikte gider. Vizöre ya da
- * deklanşöre dokununca uygulamanın içindeki kamera çeker (expo-camera); arka
- * arkaya çekilen fotoğraflar seri olarak birikir. Kamera açılamazsa deklanşör
- * telefonun kendi kamerasını açar (kırpma ile). İzin yoksa ekranda uyarı ve
- * izin/ayarlar düğmesi; her hata ekranda Türkçe yazılır.
+ * galeriden birden çok fotoğraf eskisi gibi birikir ve birlikte gider; tek Z
+ * raporu gönderilince de okunanlar hemen önizlemede görünür. Deklanşöre
+ * basınca uygulamanın içindeki kamera çeker (expo-camera, kalite 0,92, uzun
+ * kenarı 2000–3000 px olan çekim boyutu: camera.ts); vizöre dokununca kamera
+ * yeniden odaklanır. Arka arkaya çekilen fotoğraflar seri olarak birikir.
+ * Kamera açılamazsa deklanşör telefonun kendi kamerasını açar (kırpma
+ * zorunlu değil). İzin yoksa ekranda uyarı ve izin/ayarlar düğmesi; her hata
+ * ekranda Türkçe yazılır.
  */
 export default function CaptureScreen() {
   const params = useLocalSearchParams<{ kind?: string }>();
@@ -70,6 +74,12 @@ export default function CaptureScreen() {
   const [torch, setTorch] = useState(false);
   const pinch = useRef<{ zoom: number; dist: number } | null>(null);
   const pinchedAt = useRef(0);
+  // Çekim boyutu (camera.ts) ve dokunarak odaklama.
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
+  const [autofocus, setAutofocus] = useState<'on' | 'off'>('on');
+  const [focusRing, setFocusRing] = useState<{ x: number; y: number } | null>(null);
+  const focusTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => focusTimers.current.forEach(clearTimeout), []);
   const partsOn = kind === 'z_report' && asParts && photos.length > 1;
   const last = photos[photos.length - 1];
 
@@ -109,9 +119,10 @@ export default function CaptureScreen() {
     }
   }
 
-  // Kamera açılamadığında yedek yol: telefonun kendi kamerası (kırpma ile).
+  // Kamera açılamadığında yedek yol: telefonun kendi kamerası.
   async function shootWithSystemCamera() {
-    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
+    // Kırpma zorunlu değil: fişin tamamı gitsin (kırpma rakamları kesebiliyordu).
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false, quality: PHOTO_QUALITY, exif: false });
     if (!res.canceled) await addShots(res.assets.map((a) => ({ uri: a.uri, mimeType: a.mimeType })));
   }
 
@@ -134,6 +145,28 @@ export default function CaptureScreen() {
   function onTouchEnd(e: GestureResponderEvent) {
     if (e.nativeEvent.touches.length < 2) pinch.current = null;
   }
+  /** Dokunarak odaklama: otomatik odak kısa süre kapatılıp açılır (camera.ts). */
+  function focusAt(e: GestureResponderEvent) {
+    if (!isFocusTap(Date.now() - pinchedAt.current)) return;
+    focusTimers.current.forEach(clearTimeout);
+    setFocusRing({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY });
+    setAutofocus('off');
+    focusTimers.current = [
+      setTimeout(() => setAutofocus('on'), REFOCUS_MS),
+      setTimeout(() => setFocusRing(null), FOCUS_RING_MS),
+    ];
+  }
+
+  async function onCameraReady() {
+    setCameraReady(true);
+    try {
+      const size = pickPictureSize(await cameraRef.current?.getAvailablePictureSizesAsync());
+      if (size) setPictureSize(size);
+    } catch {
+      // Cihazın varsayılan boyutu kalır.
+    }
+  }
+
   function pickStep(factor: number) {
     const next = applyStep(factor, ultraWide);
     setLens(next.lens);
@@ -161,7 +194,8 @@ export default function CaptureScreen() {
         setError('Kamera hazırlanıyor, bir saniye sonra yeniden deneyin.');
         return;
       }
-      const pic = await cameraRef.current.takePictureAsync({ quality: 0.7 });
+      // Yön düzeltmesi açık kalır (skipProcessing yok); sunucu EXIF yönünü de ayrıca düzeltir.
+      const pic = await cameraRef.current.takePictureAsync({ quality: PHOTO_QUALITY, exif: false });
       if (!pic?.uri) throw new Error('no picture');
       await addShots([{ uri: pic.uri, mimeType: 'image/jpeg' }]);
     } catch {
@@ -179,7 +213,8 @@ export default function CaptureScreen() {
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: 20,
-        quality: 0.7,
+        // Kırpma zorunlu değil (galeride kırpma adımı yok): fişin tamamı okunur.
+        quality: PHOTO_QUALITY,
       });
       if (!res.canceled) await addShots(res.assets.map((a) => ({ uri: a.uri, mimeType: a.mimeType })));
     } catch {
@@ -192,6 +227,14 @@ export default function CaptureScreen() {
     setSaving(true);
     try {
       const ids = await enqueue(kind, photos, partsOn);
+      // Tek belge (tek Z raporu, parçalı Z raporu): okunanlar hemen önizlemede görünür.
+      if (ids.length === 1) {
+        setPhotos([]);
+        setAsParts(false);
+        setCameraReady(false);
+        setPreviewId(ids[0]);
+        return;
+      }
       // #780 Senaryo B: gönderim onayı ("Müşavirinize ulaştı ✓" / "Telefonda sırada").
       router.replace({ pathname: '/gonderildi', params: { ids: ids.join(',') } });
     } catch {
@@ -246,9 +289,9 @@ export default function CaptureScreen() {
       <Pressable
         testID="capture-viewfinder"
         accessibilityRole="button"
-        accessibilityLabel={live ? 'Vizör: dokununca fotoğraf çekilir' : 'Vizör'}
+        accessibilityLabel={live ? 'Vizör: dokununca kamera odaklanır' : 'Vizör'}
         disabled={!live || shooting}
-        onPress={shoot}
+        onPress={focusAt}
         onTouchStart={live ? onTouchStart : undefined}
         onTouchMove={live ? onTouchMove : undefined}
         onTouchEnd={live ? onTouchEnd : undefined}
@@ -262,9 +305,11 @@ export default function CaptureScreen() {
             zoom={zoom}
             enableTorch={torch}
             selectedLens={lens}
+            autofocus={autofocus}
+            pictureSize={pictureSize}
             onAvailableLensesChanged={(e) => setUltraWide(hasUltraWideLens(e.lenses))}
             animateShutter
-            onCameraReady={() => setCameraReady(true)}
+            onCameraReady={() => void onCameraReady()}
             onMountError={() => {
               setCameraFailed(true);
               setError(HATA_KAMERA);
@@ -317,9 +362,15 @@ export default function CaptureScreen() {
         {live ? (
           <View pointerEvents="none" style={styles.hint}>
             <Text style={[metin.xs, { color: BEYAZ, textAlign: 'center' }]}>
-              {kind === 'z_report' ? 'Z raporunun tamamı kadrajda olsun; dokununca çekilir.' : 'Fiş kadrajda olsun; toplam, tarih ve VKN okunsun. İki parmakla yakınlaştırın, dokununca çekilir.'}
+              {kind === 'z_report'
+                ? 'Z raporunun tamamı çerçevede olsun. Odaklamak için dokunun, çekmek için deklanşöre basın.'
+                : 'Fiş çerçevede olsun; toplam, tarih ve VKN okunsun. İki parmakla yakınlaştırın, odaklamak için dokunun, çekmek için deklanşöre basın.'}
             </Text>
           </View>
+        ) : null}
+        {live ? <View testID="capture-frame" pointerEvents="none" style={[styles.frame, kind === 'z_report' ? styles.frameZ : null]} /> : null}
+        {focusRing ? (
+          <View testID="capture-focus" pointerEvents="none" style={[styles.focus, { left: focusRing.x - 32, top: focusRing.y - 32, borderColor: BEYAZ }]} />
         ) : null}
         {(['tl', 'tr', 'bl', 'br'] as const).map((k) => (
           <View key={k} pointerEvents="none" style={[styles.corner, cornerStyle[k], { borderColor: c.crystal.mid }]} />
@@ -491,6 +542,10 @@ const styles = StyleSheet.create({
   actionText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
   error: { textAlign: 'center', paddingHorizontal: 24 },
   corner: { position: 'absolute', width: 34, height: 34, margin: 2 },
+  // Çerçeve kılavuzu: fiş dikey ve dar, Z raporu uzun.
+  frame: { position: 'absolute', top: '14%', bottom: '10%', left: '18%', right: '18%', borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 8, borderColor: 'rgba(255,255,255,0.7)' },
+  frameZ: { top: '8%', bottom: '6%', left: '24%', right: '24%' },
+  focus: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 2 },
   badge: { position: 'absolute', bottom: 14, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   mini: { width: 40, height: 52, borderRadius: 6, overflow: 'hidden' },
   parts: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 24, marginTop: 10, minHeight: DOKUNMA, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },

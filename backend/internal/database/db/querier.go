@@ -36,6 +36,8 @@ type Querier interface {
 	// Mükellefin hedef muhasebe programı (#319): en son içe aktarılan planın
 	// hedefi; plan yoksa 'luca'.
 	ActiveAccountPlanTarget(ctx context.Context, arg ActiveAccountPlanTargetParams) (string, error)
+	// VKN + ana hesap başına tek satır; aynı cari ikinci kez eklenmez.
+	AddAgentTaskCounterparty(ctx context.Context, arg AddAgentTaskCounterpartyParams) (int64, error)
 	AddEngagementAssignment(ctx context.Context, arg AddEngagementAssignmentParams) error
 	// Fişe elle bağlanan kayıt (#710): fatura ya da banka hareketi, fişin
 	// origin.manual_links dizisinde {kind, id}. Satırlara, tutarlara ve aktarıma
@@ -55,10 +57,15 @@ type Querier interface {
 	// The row stays (foreign keys, audit trail); every personal field is replaced
 	// and the account can never sign in again.
 	AnonymizePrivacyUser(ctx context.Context, arg AnonymizePrivacyUserParams) error
+	// Kullanıcının yazdığı kod (bir kez; süresi geçmişse yazılmaz).
+	AnswerSGKCaptcha(ctx context.Context, arg AnswerSGKCaptchaParams) (int64, error)
+	ApproveAgentTask(ctx context.Context, arg ApproveAgentTaskParams) (AgentTask, error)
 	ApproveBankPosting(ctx context.Context, arg ApproveBankPostingParams) (BankTransactionPosting, error)
 	ApproveJournalDraft(ctx context.Context, arg ApproveJournalDraftParams) (int64, error)
 	ApprovePeriodSummary(ctx context.Context, arg ApprovePeriodSummaryParams) (PeriodSummary, error)
 	AssignUserRoleBySlug(ctx context.Context, arg AssignUserRoleBySlugParams) error
+	// Bekleyen cari görevi aktarım sırasına girer: onaylanır, sırada önce gelir.
+	AttachCariAgentTaskToRun(ctx context.Context, arg AttachCariAgentTaskToRunParams) (AgentTask, error)
 	// Koşul ortadan kalktı: üreticinin bu varlıktaki, artık bulunmayan kodlu açık uyarıları.
 	AutoResolveDataWarnings(ctx context.Context, arg AutoResolveDataWarningsParams) (int64, error)
 	// Bağlantı uyarısı içinde bulunulan aya yazılır. Önceki aylarda açık kalanlar
@@ -83,7 +90,12 @@ type Querier interface {
 	// Banka ekranındaki "dışa aktarıldı" işareti: hareket başına çıktı sayısı
 	// ve son çıktı zamanı.
 	BankTransactionExportMarks(ctx context.Context, arg BankTransactionExportMarksParams) ([]BankTransactionExportMarksRow, error)
+	// Kaçıncı kod resmi: yanlış koddan sonra gelen resim bir artar (en çok 20).
+	BumpSGKCaptchaAttempt(ctx context.Context, arg BumpSGKCaptchaAttemptParams) (int32, error)
 	CancelAccountingTransfer(ctx context.Context, arg CancelAccountingTransferParams) (AccountingTransfer, error)
+	// Çalışan görev yalnızca ajan sessizse (5 dakikadır durum bildirmiyorsa)
+	// iptal edilir (denetim K5); ajan 20 sn'de bir bildirir.
+	CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams) (AgentTask, error)
 	CancelDocumentTask(ctx context.Context, arg CancelDocumentTaskParams) (int64, error)
 	CancelOnboardingRequest(ctx context.Context, arg CancelOnboardingRequestParams) (int64, error)
 	// Cari mizanı (#780): cari alt hesapların adı ve VKN'si; etkin plan, üretilen
@@ -94,7 +106,10 @@ type Querier interface {
 	CheckTaxReturn(ctx context.Context, arg CheckTaxReturnParams) (TaxReturn, error)
 	// Ajan görevi üstlenir. Bekleyen ya da 15 dakikadır sonuç bildirilmemiş
 	// (ajan kapandı) görev üstlenilebilir; iki ajan aynı görevi alamaz.
+	// Yardımcının Luca web aktarımı (luca_web) klasör ajanına geçmez.
 	ClaimAccountingTransfer(ctx context.Context, arg ClaimAccountingTransferParams) (AccountingTransfer, error)
+	// Onaylı bekleyen görevi ajan üstlenir; aynı ajan tekrar üstlenirse aynı görev.
+	ClaimAgentTask(ctx context.Context, arg ClaimAgentTaskParams) (AgentTask, error)
 	ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]OutboxEvent, error)
 	// tenant-lint: cross-org worker taraması (rls.System): sırası gelen mektuplar.
 	ClaimReconciliationLetters(ctx context.Context, lim int32) ([]ReconciliationLetter, error)
@@ -105,6 +120,7 @@ type Querier interface {
 	ClaimUBLUploadJob(ctx context.Context, id int64) (UblUploadJob, error)
 	ClearAppSettingsLogo(ctx context.Context) (AppSetting, error)
 	ClearAutomationResend(ctx context.Context, arg ClearAutomationResendParams) error
+	ClearLucaConsent(ctx context.Context, organizationID int64) error
 	ClearPossibleDuplicateLinks(ctx context.Context, arg ClearPossibleDuplicateLinksParams) error
 	ClearTaxpayerGroupMembers(ctx context.Context, arg ClearTaxpayerGroupMembersParams) error
 	// İstenen belge başka yoldan geldi (ekstre içe aktarıldı, o ayın hareketleri
@@ -118,6 +134,9 @@ type Querier interface {
 	CompleteAccountingTransfer(ctx context.Context, arg CompleteAccountingTransferParams) (AccountingTransfer, error)
 	// Ofis yüklenen belgeyi kabul etti: görev tamamlanır (matched).
 	CompleteDocumentTask(ctx context.Context, arg CompleteDocumentTaskParams) (int64, error)
+	// Arka planda okunan fiş (#780): okumanın sonucu 'processing' kaydına
+	// yazılır. Kayıt artık okunmayı beklemiyorsa satır dönmez.
+	CompleteReceiptCapture(ctx context.Context, arg CompleteReceiptCaptureParams) (ReceiptCapture, error)
 	// Ofis onayı; kuru eksik fatura onaylanmaz.
 	ConfirmForeignInvoice(ctx context.Context, arg ConfirmForeignInvoiceParams) (ForeignServiceInvoice, error)
 	ConfirmUserTOTP(ctx context.Context, arg ConfirmUserTOTPParams) (UserTotp, error)
@@ -157,7 +176,10 @@ type Querier interface {
 	CountAccountPlanAccounts(ctx context.Context, arg CountAccountPlanAccountsParams) (int64, error)
 	CountAccountingTransfers(ctx context.Context, arg CountAccountingTransfersParams) (int64, error)
 	CountActivityEvents(ctx context.Context, arg CountActivityEventsParams) (int64, error)
+	// tenant-lint: org-wide ajanın üstünde açık görev var mı
+	CountAgentBusyTasks(ctx context.Context, arg CountAgentBusyTasksParams) (int64, error)
 	CountAgentDocuments(ctx context.Context, arg CountAgentDocumentsParams) (int64, error)
+	CountAgentTaskCounterparties(ctx context.Context, arg CountAgentTaskCounterpartiesParams) (int64, error)
 	CountAllBulkJobs(ctx context.Context) (int64, error)
 	CountAllExportJobs(ctx context.Context) (int64, error)
 	CountAllImportJobs(ctx context.Context) (int64, error)
@@ -201,6 +223,7 @@ type Querier interface {
 	CountOpenBlockersByCode(ctx context.Context, arg CountOpenBlockersByCodeParams) ([]CountOpenBlockersByCodeRow, error)
 	CountOpenChangeRequestsForEntity(ctx context.Context, arg CountOpenChangeRequestsForEntityParams) (int64, error)
 	CountOpenChangeRequestsForPeriod(ctx context.Context, arg CountOpenChangeRequestsForPeriodParams) (int64, error)
+	CountOpenSGKTasksOfWorkplace(ctx context.Context, arg CountOpenSGKTasksOfWorkplaceParams) (int64, error)
 	CountOrganizationMembersByOrg(ctx context.Context, arg CountOrganizationMembersByOrgParams) (int64, error)
 	CountOrganizationOwners(ctx context.Context, organizationID int64) (int64, error)
 	CountOrganizationRoleUsage(ctx context.Context, arg CountOrganizationRoleUsageParams) (int32, error)
@@ -220,6 +243,9 @@ type Querier interface {
 	CountPrivacyUserTies(ctx context.Context, arg CountPrivacyUserTiesParams) (CountPrivacyUserTiesRow, error)
 	CountReceiptCaptures(ctx context.Context, arg CountReceiptCapturesParams) (int64, error)
 	CountRoles(ctx context.Context, q_ pgtype.Text) (int64, error)
+	// tenant-lint: org-wide bir iş sırası birden çok mükellefi kapsar
+	// Aynı sırada önce gelen ve bitmemiş görevler (iş sırası).
+	CountRunBlockers(ctx context.Context, arg CountRunBlockersParams) (int64, error)
 	// tenant-lint: cross-org kullanıcının kendi bildirimleri; ofis filtresi parametreyle
 	CountScopedInbox(ctx context.Context, arg CountScopedInboxParams) (CountScopedInboxRow, error)
 	CountSecretRecordsByKEK(ctx context.Context) ([]CountSecretRecordsByKEKRow, error)
@@ -334,6 +360,8 @@ type Querier interface {
 	DeleteBankTransactionSourcesByImport(ctx context.Context, arg DeleteBankTransactionSourcesByImportParams) ([]int64, error)
 	// Kararı geri alınan eşleme unutulur.
 	DeleteCounterpartyAccountBySuggestion(ctx context.Context, arg DeleteCounterpartyAccountBySuggestionParams) (int64, error)
+	// Satırı olmayan cari görevi kalmaz.
+	DeleteEmptyCariAgentTask(ctx context.Context, arg DeleteEmptyCariAgentTaskParams) error
 	DeleteEngagementAssignment(ctx context.Context, arg DeleteEngagementAssignmentParams) (int64, error)
 	DeleteEngagementReviewSetting(ctx context.Context, arg DeleteEngagementReviewSettingParams) (int64, error)
 	DeleteEngagementWarningRule(ctx context.Context, arg DeleteEngagementWarningRuleParams) (int64, error)
@@ -346,6 +374,8 @@ type Querier interface {
 	DeleteExpenseVatLine(ctx context.Context, arg DeleteExpenseVatLineParams) error
 	// Ön muhasebe programından değişen masrafın kırılımı baştan yazılır (#780).
 	DeleteExpenseVatLines(ctx context.Context, arg DeleteExpenseVatLinesParams) error
+	// tenant-lint: cross-org 5 dakikası dolan güvenlik kodları bütün ofislerde silinir (zamanlanmış süpürme)
+	DeleteExpiredSGKCaptchas(ctx context.Context) ([]DeleteExpiredSGKCaptchasRow, error)
 	DeleteForeignInvoice(ctx context.Context, arg DeleteForeignInvoiceParams) (int64, error)
 	// Faturanın fişini siler: yalnız taslak durumundaki, hiç aktarılmamış fiş.
 	// Satırlar ve bağ fişle birlikte gider (ON DELETE CASCADE).
@@ -380,6 +410,7 @@ type Querier interface {
 	DeleteRetailSaleVatLines(ctx context.Context, arg DeleteRetailSaleVatLinesParams) error
 	DeleteRole(ctx context.Context, argUuid uuid.UUID) error
 	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
+	DeleteSGKCaptchasOfTask(ctx context.Context, arg DeleteSGKCaptchasOfTaskParams) error
 	DeleteSecretRecord(ctx context.Context, argUuid uuid.UUID) (int64, error)
 	DeleteStorageShare(ctx context.Context, argUuid uuid.UUID) error
 	DeleteStorageStar(ctx context.Context, arg DeleteStorageStarParams) error
@@ -417,16 +448,35 @@ type Querier interface {
 	// sorumlu çalışan (atanmış üye). Boş süzgeç koşul koymaz.
 	EngagementIDsByFilter(ctx context.Context, arg EngagementIDsByFilterParams) ([]int64, error)
 	EngagementIDsByUUIDs(ctx context.Context, arg EngagementIDsByUUIDsParams) ([]int64, error)
+	// tenant-lint: cross-org yeni fatura mükellefin etkin dönemine ve yardımcısı açık ofise bağlanır
+	// Yeni cari tetiği: fatura gelince karşı tarafın VKN / TCKN'si mükellefin
+	// cari hafızasında yoksa ve ofiste yardımcı açıksa onaysız cari görevine
+	// eklenir (yoksa açılır). Etkin dönemi olmayan mükellefte bir şey olmaz.
+	EnqueueCariForInvoice(ctx context.Context, arg EnqueueCariForInvoiceParams) (int64, error)
+	// Mükellefin onaysız cari görevi: yoksa açılır, varsa o döner.
+	EnsureCariAgentTask(ctx context.Context, arg EnsureCariAgentTaskParams) (AgentTask, error)
 	// First device registration opts the user into push (the OS permission
 	// prompt is the consent). An existing preference row is left untouched.
 	EnsureNotificationPreferencesPushDefault(ctx context.Context, userID int64) error
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana oluşturulan belgeler,
 	// bu ayınkiler ve UBL'i (fatura) bekleyenler.
 	EntegratorDocumentProgress(ctx context.Context, arg EntegratorDocumentProgressParams) (EntegratorDocumentProgressRow, error)
+	// tenant-lint: cross-org kodu zamanında yazılmayan görevlerin süresi dolar (zamanlanmış süpürme)
+	ExpireSGKTasks(ctx context.Context, arg ExpireSGKTasksParams) ([]ExpireSGKTasksRow, error)
+	// tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
+	// Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
+	// yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
+	// Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
+	// diğerleri "başarısız" olur.
+	ExpireStaleAgentTasks(ctx context.Context, arg ExpireStaleAgentTasksParams) ([]ExpireStaleAgentTasksRow, error)
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
 	ExportBankTransactions(ctx context.Context, arg ExportBankTransactionsParams) ([]ExportBankTransactionsRow, error)
 	ExtensionExists(ctx context.Context, extname string) (bool, error)
+	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin okuması takılan fişlerini okunamayan yapar (#780)
+	// Arka plan okuması bitmeden kalan (sunucu yeniden başladı, okuma
+	// kesildi) yakalamalar okunamayan fiş olur; ofis yenisini ister.
+	FailStaleReceiptCaptures(ctx context.Context, arg FailStaleReceiptCapturesParams) ([]ReceiptCapture, error)
 	FileTaxReturn(ctx context.Context, arg FileTaxReturnParams) (TaxReturn, error)
 	// Düşük öncelikli kanaldaki ek bilgi yalnızca boş alanlara yazılır (21 §5).
 	FillBankTransactionGaps(ctx context.Context, arg FillBankTransactionGapsParams) error
@@ -465,6 +515,10 @@ type Querier interface {
 	FindCustomerByTaxNumber(ctx context.Context, arg FindCustomerByTaxNumberParams) (Customer, error)
 	// Aynı satıcı + tarih + tutar (+ fiş no varsa) başka görselle gelmiş mi.
 	FindDuplicateExpense(ctx context.Context, arg FindDuplicateExpenseParams) (FindDuplicateExpenseRow, error)
+	// Aynı gün, aynı Z no ya da aynı toplam başka görselle gelmiş mi. Z no ve
+	// toplam yazarkasaya (ÖKC) göredir: iki yazarkasası olan mükellefin aynı
+	// günkü Z raporları (sayaçlar aynı numarada olabilir) birbirinin mükerreri
+	// sayılmaz. ÖKC'si okunamayan rapor her yazarkasayla karşılaştırılır.
 	FindDuplicateRetailSale(ctx context.Context, arg FindDuplicateRetailSaleParams) (FindDuplicateRetailSaleRow, error)
 	// TCKN'siz satır için: aynı adlı, TCKN'si bilinmeyen tek personel.
 	FindEmployeeByName(ctx context.Context, arg FindEmployeeByNameParams) (Employee, error)
@@ -482,11 +536,21 @@ type Querier interface {
 	FindPossibleDuplicateInvoices(ctx context.Context, arg FindPossibleDuplicateInvoicesParams) ([]Invoice, error)
 	// Ardışık ekstrelerde önceki kapanış = bu açılış (23 §3.4).
 	FindPreviousDailySummary(ctx context.Context, arg FindPreviousDailySummaryParams) (BankDailySummary, error)
+	// Aynı fotoğraf okunurken yeniden gelirse ikinci okuma yapılmaz (#780).
+	FindProcessingCaptureByAttachment(ctx context.Context, arg FindProcessingCaptureByAttachmentParams) (uuid.UUID, error)
 	FindRetailSaleByAttachment(ctx context.Context, arg FindRetailSaleByAttachmentParams) (FindRetailSaleByAttachmentRow, error)
+	// Ajanın son sonucu.
+	FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams) (AgentTask, error)
+	// Üretilecek belge yoksa görev ajan beklemeden biter.
+	FinishAgentTaskBySystem(ctx context.Context, arg FinishAgentTaskBySystemParams) (AgentTask, error)
 	FinishAutomationFollowup(ctx context.Context, arg FinishAutomationFollowupParams) error
 	FinishAutomationRun(ctx context.Context, arg FinishAutomationRunParams) (AutomationRun, error)
 	FinishBulkSend(ctx context.Context, arg FinishBulkSendParams) error
+	// Yardımcının dosya sonucu: aktarıldı ya da hata verdi.
+	FinishLucaWebTransfer(ctx context.Context, arg FinishLucaWebTransferParams) (int64, error)
 	FinishMailMessage(ctx context.Context, arg FinishMailMessageParams) (MailMessage, error)
+	// Yardımcının getirdiği rapor içe aktarıldı (done) ya da reddedildi (failed).
+	FinishReportAgentTask(ctx context.Context, arg FinishReportAgentTaskParams) (AgentTask, error)
 	// Zamanlanmış hatırlatma gitti (ya da ofis ayarı kapalı olduğu için
 	// gönderilmedi): bir daha denenmez.
 	FinishScheduledChannelReminder(ctx context.Context, arg FinishScheduledChannelReminderParams) (int64, error)
@@ -513,6 +577,9 @@ type Querier interface {
 	// kaydı olarak düşer.
 	GetAgentDocumentBySha(ctx context.Context, arg GetAgentDocumentByShaParams) (AgentDocument, error)
 	GetAgentDocumentView(ctx context.Context, arg GetAgentDocumentViewParams) (GetAgentDocumentViewRow, error)
+	// tenant-lint: org-wide görev ayrıntısı uuid ile; read_all yoksa engagement_assignments ile süzülür
+	GetAgentTask(ctx context.Context, arg GetAgentTaskParams) (GetAgentTaskRow, error)
+	GetAgentTaskFile(ctx context.Context, arg GetAgentTaskFileParams) (AgentTaskFile, error)
 	GetAppLogByUUID(ctx context.Context, argUuid uuid.UUID) (AppLog, error)
 	GetAppSettings(ctx context.Context) (AppSetting, error)
 	GetAttachmentBySHA256(ctx context.Context, arg GetAttachmentBySHA256Params) (Attachment, error)
@@ -560,6 +627,7 @@ type Querier interface {
 	GetCopilotPlanForUpdate(ctx context.Context, arg GetCopilotPlanForUpdateParams) (CopilotPlan, error)
 	// Cari hafızası (#319): karşı tarafın VKN'si ile hatırlanan cari hesap.
 	GetCounterpartyAccount(ctx context.Context, arg GetCounterpartyAccountParams) (GetCounterpartyAccountRow, error)
+	GetCounterpartyAccountCode(ctx context.Context, arg GetCounterpartyAccountCodeParams) (string, error)
 	GetCounterpartyReconciliation(ctx context.Context, arg GetCounterpartyReconciliationParams) (GetCounterpartyReconciliationRow, error)
 	GetCounterpartyReconciliationByID(ctx context.Context, arg GetCounterpartyReconciliationByIDParams) (CounterpartyReconciliation, error)
 	// KVKK hukuki metinleri ve onaylar (issue #57). Platform geneli tablolar;
@@ -567,6 +635,8 @@ type Querier interface {
 	GetCurrentLegalDocument(ctx context.Context, arg GetCurrentLegalDocumentParams) (LegalDocument, error)
 	GetCustomerForSubaccount(ctx context.Context, arg GetCustomerForSubaccountParams) (GetCustomerForSubaccountRow, error)
 	GetDesktopAgent(ctx context.Context, arg GetDesktopAgentParams) (DesktopAgent, error)
+	// Masaüstü yardımcısı görevleri (docs/tasarim/masaustu-luca-sgk.md §2).
+	GetDesktopHelperSettings(ctx context.Context, organizationID int64) (DesktopHelperSetting, error)
 	GetDocumentTask(ctx context.Context, arg GetDocumentTaskParams) (GetDocumentTaskRow, error)
 	GetDocumentTaskNotifyNames(ctx context.Context, arg GetDocumentTaskNotifyNamesParams) (GetDocumentTaskNotifyNamesRow, error)
 	// Tek görevli bildirimin bağlantısı görevin kendisine gider (#201).
@@ -642,6 +712,12 @@ type Querier interface {
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
+	// İzni verenin ve bilgisayarın adı (panel ve masaüstü gösterir).
+	GetLucaConsentNames(ctx context.Context, organizationID int64) (GetLucaConsentNamesRow, error)
+	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
+	// haritasının sürümü (`sgk_map`) web panel uyarısı için okunur.
+	GetLucaRunner(ctx context.Context, organizationID int64) (GetLucaRunnerRow, error)
+	GetLucaScreenReport(ctx context.Context, arg GetLucaScreenReportParams) (GetLucaScreenReportRow, error)
 	GetMissingDocumentCandidate(ctx context.Context, arg GetMissingDocumentCandidateParams) (GetMissingDocumentCandidateRow, error)
 	GetNotificationByID(ctx context.Context, id int64) (Notification, error)
 	GetNotificationByUUID(ctx context.Context, argUuid uuid.UUID) (Notification, error)
@@ -697,6 +773,10 @@ type Querier interface {
 	// Mükellef yüklemesinin tekrarı (#199): aynı Idempotency-Key ilk kaydı döner.
 	GetReceiptCaptureByClientKey(ctx context.Context, arg GetReceiptCaptureByClientKeyParams) (ReceiptCapture, error)
 	GetReceiptPosting(ctx context.Context, arg GetReceiptPostingParams) (ReceiptPosting, error)
+	// Rotation whose answer was lost on the network (desktop audit O3): the client
+	// sends the same token again. It is accepted only shortly after its rotation
+	// and only while the session goes on (not signed out, not revoked).
+	GetRecentlyRotatedRefreshTokenByHash(ctx context.Context, arg GetRecentlyRotatedRefreshTokenByHashParams) (RefreshToken, error)
 	GetReconciliationItem(ctx context.Context, arg GetReconciliationItemParams) (GetReconciliationItemRow, error)
 	GetReconciliationItemByID(ctx context.Context, arg GetReconciliationItemByIDParams) (ReconciliationItem, error)
 	GetReconciliationLetter(ctx context.Context, arg GetReconciliationLetterParams) (ReconciliationLetter, error)
@@ -712,6 +792,10 @@ type Querier interface {
 	GetRoleByID(ctx context.Context, id int64) (Role, error)
 	GetRoleBySlug(ctx context.Context, slug string) (Role, error)
 	GetRoleByUUID(ctx context.Context, argUuid uuid.UUID) (Role, error)
+	GetSGKCaptchaOfTask(ctx context.Context, arg GetSGKCaptchaOfTaskParams) (GetSGKCaptchaOfTaskRow, error)
+	GetSGKDebtTask(ctx context.Context, arg GetSGKDebtTaskParams) (GetSGKDebtTaskRow, error)
+	// tenant-lint: org-wide işyeri uuid ile; read_all yoksa engagement_assignments ile süzülür
+	GetSGKWorkplace(ctx context.Context, arg GetSGKWorkplaceParams) (SgkWorkplace, error)
 	GetSecretRecord(ctx context.Context, argUuid uuid.UUID) (GetSecretRecordRow, error)
 	GetSgkPremiumByPeriod(ctx context.Context, arg GetSgkPremiumByPeriodParams) (SgkPremium, error)
 	GetSgkPremiumByUUID(ctx context.Context, arg GetSgkPremiumByUUIDParams) (SgkPremium, error)
@@ -809,6 +893,7 @@ type Querier interface {
 	// Satır dönmezse çıktının açık ya da aktarılmış görevi var.
 	InsertAccountingTransfer(ctx context.Context, arg InsertAccountingTransferParams) (AccountingTransfer, error)
 	InsertActivityEvent(ctx context.Context, arg InsertActivityEventParams) (ActivityEvent, error)
+	InsertAgentTaskFile(ctx context.Context, arg InsertAgentTaskFileParams) (AgentTaskFile, error)
 	InsertAppLog(ctx context.Context, arg InsertAppLogParams) error
 	InsertAppRelease(ctx context.Context, arg InsertAppReleaseParams) (InsertAppReleaseRow, error)
 	InsertAutomationRule(ctx context.Context, arg InsertAutomationRuleParams) (AutomationRule, error)
@@ -830,12 +915,15 @@ type Querier interface {
 	InsertBankTransactionDocument(ctx context.Context, arg InsertBankTransactionDocumentParams) error
 	InsertBankTransactionMatch(ctx context.Context, arg InsertBankTransactionMatchParams) (BankTransactionMatch, error)
 	InsertBankTransactionSource(ctx context.Context, arg InsertBankTransactionSourceParams) error
+	InsertBulkAgentTask(ctx context.Context, arg InsertBulkAgentTaskParams) (AgentTask, error)
 	InsertBulkChange(ctx context.Context, arg InsertBulkChangeParams) (BulkChange, error)
 	InsertBulkSend(ctx context.Context, arg InsertBulkSendParams) (BulkSend, error)
 	// Banka hareketi modeli (#20). Bütün sorgular mükellef kapsamında (taxpayer_id).
 	InsertCashBox(ctx context.Context, arg InsertCashBoxParams) (CashBox, error)
 	InsertChangeRequest(ctx context.Context, arg InsertChangeRequestParams) (ChangeRequest, error)
 	InsertCopilotPlan(ctx context.Context, arg InsertCopilotPlanParams) (CopilotPlan, error)
+	// Luca'da bulunan / açılan cari kodu hafızaya yazılır; var olan karar ezilmez.
+	InsertCounterpartyAccountFromLuca(ctx context.Context, arg InsertCounterpartyAccountFromLucaParams) (int64, error)
 	InsertCounterpartyReconciliations(ctx context.Context, arg InsertCounterpartyReconciliationsParams) (int64, error)
 	InsertCustomer(ctx context.Context, arg InsertCustomerParams) (Customer, error)
 	InsertDocumentTaskUpload(ctx context.Context, arg InsertDocumentTaskUploadParams) (DocumentTaskUpload, error)
@@ -882,6 +970,12 @@ type Querier interface {
 	// Luca'ya aktar (Excel) listelerinden giden belge (Oğuz'un geri bildirimi):
 	// gelen / giden fatura, banka hareketi, Z raporu.
 	InsertLucaListExportDocument(ctx context.Context, arg InsertLucaListExportDocumentParams) error
+	// Luca ekran tanıtma raporları (luca-ajan-sozlesme.md 1.5): ofis kapsamlı,
+	// yalnızca ofis yöneticisine açık, süresi sınırlı.
+	InsertLucaScreenReport(ctx context.Context, arg InsertLucaScreenReportParams) (InsertLucaScreenReportRow, error)
+	// Yevmiye çıktısı yardımcıyla Luca'ya; satır dönmezse çıktının açık ya da
+	// aktarılmış görevi var. Görev ajanındadır (claimed).
+	InsertLucaWebTransfer(ctx context.Context, arg InsertLucaWebTransferParams) (AccountingTransfer, error)
 	InsertMailMessage(ctx context.Context, arg InsertMailMessageParams) (MailMessage, error)
 	// "Luca'ya yükledim" (#780): indirilen çıktı programa elle yüklendi; görev
 	// doğrudan aktarıldı olarak açılır, kim ve ne zaman ile. Satır dönmezse
@@ -914,12 +1008,18 @@ type Querier interface {
 	InsertReconciliationItems(ctx context.Context, arg InsertReconciliationItemsParams) (int64, error)
 	InsertReconciliationLetter(ctx context.Context, arg InsertReconciliationLetterParams) (ReconciliationLetter, error)
 	InsertReconciliationRun(ctx context.Context, arg InsertReconciliationRunParams) (ReconciliationRun, error)
+	// Luca'dan mizan / bordro çekme (sözleşme 1.6): açan kişi onaylamış sayılır.
+	// Aynı mükellef + tür + dönemin açık görevi varsa satır dönmez (409).
+	InsertReportAgentTask(ctx context.Context, arg InsertReportAgentTaskParams) (AgentTask, error)
 	// Mükellef raporu gönderimleri (issue #386).
 	InsertReportDelivery(ctx context.Context, arg InsertReportDeliveryParams) (ReportDelivery, error)
 	InsertRetailSaleDraft(ctx context.Context, arg InsertRetailSaleDraftParams) (RetailSale, error)
 	// rows: [{"tax_rate","tax_base","tax_amount"}, ...]
 	InsertRetailSaleVatLines(ctx context.Context, arg InsertRetailSaleVatLinesParams) (int64, error)
 	InsertRolePermission(ctx context.Context, arg InsertRolePermissionParams) error
+	// İsteyen kişi görevi onaylamış sayılır (tek onay).
+	InsertSGKAgentTask(ctx context.Context, arg InsertSGKAgentTaskParams) (InsertSGKAgentTaskRow, error)
+	InsertSGKDebtTask(ctx context.Context, arg InsertSGKDebtTaskParams) error
 	InsertSecretRecord(ctx context.Context, arg InsertSecretRecordParams) error
 	// Bordrosu olmayan dönem için elle girilen tahakkuk.
 	InsertSgkPremium(ctx context.Context, arg InsertSgkPremiumParams) (SgkPremium, error)
@@ -965,6 +1065,11 @@ type Querier interface {
 	// başka bir fişte de var.
 	JournalDraftIssues(ctx context.Context, arg JournalDraftIssuesParams) ([]JournalDraftIssuesRow, error)
 	JournalDraftTotals(ctx context.Context, arg JournalDraftTotalsParams) (JournalDraftTotalsRow, error)
+	// Ekrandaki "son çekim": belge getiren (başarılı ya da kısmi) son çalışmanın bitişi.
+	LastSuccessfulSyncRunFinishedAt(ctx context.Context, arg LastSuccessfulSyncRunFinishedAtParams) (pgtype.Timestamptz, error)
+	// Artımlı pencerenin başı: son başarılı (ya da kısmi; başarısız pencereleri
+	// sonraki çalışmalar sürdürür) çalışmanın başlangıcı.
+	LastSuccessfulSyncRunStartedAt(ctx context.Context, arg LastSuccessfulSyncRunStartedAtParams) (pgtype.Timestamptz, error)
 	LastSyncRunStartedAt(ctx context.Context, arg LastSyncRunStartedAtParams) (pgtype.Timestamptz, error)
 	// Karşılaştırılan sürüm: mükellefin son Luca hesap planı / mizan dökümü.
 	LatestAccountPlanImport(ctx context.Context, arg LatestAccountPlanImportParams) (LatestAccountPlanImportRow, error)
@@ -1004,6 +1109,8 @@ type Querier interface {
 	ListActivePublicLinks(ctx context.Context) ([]StorageLink, error)
 	ListActivePushDevicesByUser(ctx context.Context, userID int64) ([]PushDevice, error)
 	ListActiveRefreshTokensByUserID(ctx context.Context, userID int64) ([]RefreshToken, error)
+	// tenant-lint: org-wide seçilen mükelleflerin işyerleri; mükellefler zaten süzüldü
+	ListActiveSGKWorkplacesOfEngagements(ctx context.Context, arg ListActiveSGKWorkplacesOfEngagementsParams) ([]SgkWorkplace, error)
 	// Aktif mükellef (D9): ayın herhangi bir gününde ofisle aktif bir
 	// engagement'ı olan mükellef. Aynı mükellef ay içinde ayrılıp dönse de 1 sayılır.
 	ListActiveTaxpayersInPeriod(ctx context.Context, arg ListActiveTaxpayersInPeriodParams) ([]ListActiveTaxpayersInPeriodRow, error)
@@ -1016,6 +1123,12 @@ type Querier interface {
 	ListAgentDocumentCandidates(ctx context.Context, organizationID int64) ([]ListAgentDocumentCandidatesRow, error)
 	// Ofisin ajandan gelen dosyaları, en yeni başta; statuses boşsa hepsi.
 	ListAgentDocuments(ctx context.Context, arg ListAgentDocumentsParams) ([]ListAgentDocumentsRow, error)
+	// tenant-lint: org-wide listedeki görevlerin carileri; görevler zaten süzüldü
+	ListAgentTaskCounterparties(ctx context.Context, arg ListAgentTaskCounterpartiesParams) ([]AgentTaskCounterparty, error)
+	// tenant-lint: org-wide listedeki görevlerin dosyaları; görevler zaten süzüldü
+	ListAgentTaskFiles(ctx context.Context, arg ListAgentTaskFilesParams) ([]AgentTaskFile, error)
+	// tenant-lint: org-wide ofis görev listesi; read_all yoksa engagement_assignments ile süzülür
+	ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) ([]ListAgentTasksRow, error)
 	ListAllBulkJobs(ctx context.Context, arg ListAllBulkJobsParams) ([]BulkJob, error)
 	ListAllExcelImportRows(ctx context.Context, arg ListAllExcelImportRowsParams) ([]ExcelImportRow, error)
 	ListAllExportJobs(ctx context.Context, arg ListAllExportJobsParams) ([]ExportJob, error)
@@ -1140,6 +1253,7 @@ type Querier interface {
 	ListConnectionWarningSubjects(ctx context.Context) ([]ListConnectionWarningSubjectsRow, error)
 	ListControlInvoiceItems(ctx context.Context, arg ListControlInvoiceItemsParams) ([]ListControlInvoiceItemsRow, error)
 	// Müşavir kontrolleri (issue #31): kuralları besleyen okuma sorguları.
+	// arrived_period: the month (Türkiye time) the invoice reached the system.
 	ListControlInvoices(ctx context.Context, arg ListControlInvoicesParams) ([]ListControlInvoicesRow, error)
 	// Co-pilot: sıradaki iş akışı ve onaylı aksiyon planları (issue #392).
 	// tenant-lint: org-wide sıradaki iş listesi; read_all yoksa engagement_assignments ile süzülür
@@ -1174,6 +1288,15 @@ type Querier interface {
 	// tenant-lint: cross-org zamanlanmış hatırlatma işi bütün ofislerin vadesi gelen görevlerini tarar
 	// Hatırlatması gelen açık görevler, engagement başına toplanır.
 	ListDueDocumentTaskReminders(ctx context.Context, arg ListDueDocumentTaskRemindersParams) ([]ListDueDocumentTaskRemindersRow, error)
+	// Düzenli entegratör senkronu (çapraz denetim A1 "Kalan"): İşNet ve EDM
+	// bağlantıları saatlik artımlı çekimle ve gece taramasıyla çalışır. Aynı
+	// kolonlar (000094) kullanılır: next_sync_at sıradaki artımlı çekim,
+	// sync_failures ardışık başarısız çalışma sayısı.
+	// tenant-lint: cross-taxpayer worker taraması (rls.System) zamanı gelmiş entegratör bağlantılarını ofisler arası seçer
+	// Kurulumu bitmiş (ilk çekimi başarılı) ve zamanı gelmiş bağlantılar. Henüz
+	// zamanlanmamış (next_sync_at NULL: zamanlayıcıdan önce kurulmuş) bağlantı
+	// da hemen seçilir; ilk çalışması zamanlamayı yazar.
+	ListDueEntegratorConnections(ctx context.Context, arg ListDueEntegratorConnectionsParams) ([]ListDueEntegratorConnectionsRow, error)
 	ListDuePushTickets(ctx context.Context, arg ListDuePushTicketsParams) ([]ListDuePushTicketsRow, error)
 	// Zamanlanmış kaynak senkronu (issue #385).
 	// tenant-lint: cross-taxpayer worker taraması (rls.System) zamanı gelmiş bağlantıları ofisler arası seçer
@@ -1258,6 +1381,9 @@ type Querier interface {
 	ListForeignServiceKindSettings(ctx context.Context, organizationID int64) ([]ForeignServiceKindSetting, error)
 	// Luca hesap planı ve cari alt hesap çıktısı (#464).
 	ListGeneratedSubaccounts(ctx context.Context, arg ListGeneratedSubaccountsParams) ([]GeneratedSubaccount, error)
+	// tenant-lint: org-wide görev açılacak mükellefler; read_all yoksa engagement_assignments ile süzülür
+	// Görev açılacak mükellefler: ofisin, kullanıcının görebildiği, etkin.
+	ListHelperEngagements(ctx context.Context, arg ListHelperEngagementsParams) ([]ListHelperEngagementsRow, error)
 	ListHistorySharesForEngagement(ctx context.Context, arg ListHistorySharesForEngagementParams) ([]ListHistorySharesForEngagementRow, error)
 	// Ofis geçişi: geçmiş veri paylaşımı ve engagement'ın gördüğü belgeler
 	// (issue #8, D2).
@@ -1273,6 +1399,10 @@ type Querier interface {
 	// mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 	// tenant-lint: org-wide ofisin gelen kutusu; read_all yoksa yalnız atanan işler (engagement_assignments)
 	ListInboxItems(ctx context.Context, arg ListInboxItemsParams) ([]ListInboxItemsRow, error)
+	// tenant-lint: cross-org zamanlanmış fatura risk taraması: bütün ofislerin son gelen faturalarının dönemlerini bulur, kontroller her engagement için ayrı çalışır
+	// Son gelen faturaların (engagement, dönem) çiftleri: kontroller bu dönemlerde
+	// yeniden çalışır (olağandışı tutar, yeni cari, dönem dışı).
+	ListInvoiceControlTargets(ctx context.Context, since pgtype.Timestamptz) ([]ListInvoiceControlTargetsRow, error)
 	ListInvoiceItems(ctx context.Context, arg ListInvoiceItemsParams) ([]InvoiceItem, error)
 	// Satırlar ve onaylı hesap kodları (account_assignments).
 	ListInvoiceItemsForPosting(ctx context.Context, arg ListInvoiceItemsForPostingParams) ([]ListInvoiceItemsForPostingRow, error)
@@ -1311,9 +1441,14 @@ type Querier interface {
 	// (expense_export_documents): batch_uuid o çıktının uuid'si, fiş no 0.
 	ListLiveDocumentExports(ctx context.Context, arg ListLiveDocumentExportsParams) ([]ListLiveDocumentExportsRow, error)
 	ListLogPurgeRules(ctx context.Context) ([]LogPurgeRule, error)
+	// Dönemin aktarılmamış Luca yevmiye çıktıları (yalnız geri alınmamış fişi olan).
+	ListLucaBatchesWithoutTransfer(ctx context.Context, arg ListLucaBatchesWithoutTransferParams) ([]ExportBatch, error)
 	// Dönemin banka hareketleri: karşı hesap (onaylı ya da önerilen) ve banka
-	// hesabının 102 kodu (bank_ledger_accounts); yoksa boş.
+	// hesabının 102 kodu (bank_ledger_accounts); yoksa boş. POS tahsilatında
+	// bankanın kestiği komisyon (#565, bank_transaction_postings) da gelir.
 	ListLucaListBankMovements(ctx context.Context, arg ListLucaListBankMovementsParams) ([]ListLucaListBankMovementsRow, error)
+	// Bir liste / masraf dosyasındaki belgeler (hatalı satırı belgeye eşlemek için).
+	ListLucaListExportFileDocuments(ctx context.Context, arg ListLucaListExportFileDocumentsParams) ([]ListLucaListExportFileDocumentsRow, error)
 	// Luca'ya aktar (Excel) listeleri (Oğuz'un geri bildirimi): dönemin gelen /
 	// giden faturaları, banka hareketleri ve Z raporları Luca fiş dosyasına.
 	// Dönemin etkin faturaları, yöne göre; dönem kuralı fatura fişininkiyle
@@ -1324,7 +1459,12 @@ type Querier interface {
 	ListLucaListItemSuggestions(ctx context.Context, arg ListLucaListItemSuggestionsParams) ([]ListLucaListItemSuggestionsRow, error)
 	// Dönemin onaylı ve bekleyen Z raporları (reddedilen alınmaz).
 	ListLucaListRetailSales(ctx context.Context, arg ListLucaListRetailSalesParams) ([]ListLucaListRetailSalesRow, error)
+	// site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
+	ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error)
 	ListMessageContacts(ctx context.Context, arg ListMessageContactsParams) ([]ListMessageContactsRow, error)
+	// Dönemin faturalarında cari hafızasında olmayan karşı taraflar: gelen
+	// fatura satıcıdır (320), giden fatura alıcıdır (120).
+	ListMissingCounterparties(ctx context.Context, arg ListMissingCounterpartiesParams) ([]ListMissingCounterpartiesRow, error)
 	// Eksik belge görevi (issue #36). Banka tabloları yalnızca okunur.
 	// Kontrolün baktığı hareketler: dönemin tedarikçi ödemesi / müşteri
 	// tahsilatı hareketleri ve bu üreticinin hâlâ açık uyarısı olan hareketler
@@ -1463,6 +1603,12 @@ type Querier interface {
 	ListRolesFiltered(ctx context.Context, arg ListRolesFilteredParams) ([]Role, error)
 	ListRolesForExport(ctx context.Context, q_ pgtype.Text) ([]Role, error)
 	ListRolesForUserIDs(ctx context.Context, userIds []int64) ([]ListRolesForUserIDsRow, error)
+	// tenant-lint: org-wide listedeki görevlerin SGK ayrıntısı; görevler zaten süzüldü
+	ListSGKDebtTasks(ctx context.Context, arg ListSGKDebtTasksParams) ([]ListSGKDebtTasksRow, error)
+	// tenant-lint: org-wide ofis işyeri listesi; read_all yoksa engagement_assignments ile süzülür
+	ListSGKWorkplaces(ctx context.Context, arg ListSGKWorkplacesParams) ([]ListSGKWorkplacesRow, error)
+	// tenant-lint: cross-taxpayer gece taraması (rls.System) bütün ofislerin etkin entegratör bağlantılarını seçer
+	ListScheduledEntegratorConnections(ctx context.Context, sourceSystems []string) ([]ListScheduledEntegratorConnectionsRow, error)
 	// Scoped inbox (issue #333): the caller's in-app notifications for one office
 	// (organization_id) or one company (payload taxpayer_uuid, the mükellef
 	// panel), optionally unread only and in one month (period, YYYY-MM, office
@@ -1499,6 +1645,8 @@ type Querier interface {
 	ListSubaccountCandidates(ctx context.Context, taxpayerID int64) ([]ListSubaccountCandidatesRow, error)
 	ListSuggestionDecisions(ctx context.Context, arg ListSuggestionDecisionsParams) ([]ListSuggestionDecisionsRow, error)
 	ListSyncRuns(ctx context.Context, arg ListSyncRunsParams) ([]SyncRun, error)
+	ListTaskCounterpartiesOfTask(ctx context.Context, arg ListTaskCounterpartiesOfTaskParams) ([]AgentTaskCounterparty, error)
+	ListTaskFilesOfTask(ctx context.Context, arg ListTaskFilesOfTaskParams) ([]AgentTaskFile, error)
 	// Tahakkuku ödeyebilecek banka çıkışları (#575): TL, iptal edilmemiş, verilme
 	// gününden 5 gün önce ile son günden 60 gün sonra arasında; tutarı tahakkuka
 	// eşit ya da açıklamasında vergi / GİB / tahakkuk geçen. Tutarı tutan önce.
@@ -1541,7 +1689,8 @@ type Querier interface {
 	// Gönderdiklerim (#780 Senaryo B): mükellefin telefondan gönderdiği fişler
 	// ve belge isteği yüklemeleri, her birinin ofisteki durumu ve hangi ofise
 	// ulaştığı. Ret gerekçesi belge isteğinde ofisin notudur (yeniden istendi)
-	// ya da iptal gerekçesidir; fişte ayrı gerekçe tutulmaz.
+	// ya da iptal gerekçesidir; fişte ofisin seçtiği ret gerekçesidir (000250;
+	// eski kayıtlarda boş).
 	// tenant-lint: cross-org mükellef uygulamasında kendi gönderdiği fişler; taxpayer_id ile sınırlı
 	ListTaxpayerSubmittedReceipts(ctx context.Context, arg ListTaxpayerSubmittedReceiptsParams) ([]ListTaxpayerSubmittedReceiptsRow, error)
 	// tenant-lint: cross-org mükellef uygulamasında kendi belge isteği yüklemeleri; taxpayer_id ile sınırlı
@@ -1617,6 +1766,8 @@ type Querier interface {
 	// tenant-lint: cross-org onay işlemi, token ile bulunan satır kilitlenir
 	LockOnboardingRequest(ctx context.Context, id int64) (TaxpayerOnboardingRequest, error)
 	LockOrganizationRow(ctx context.Context, id int64) (Organization, error)
+	// Aynı işyeri için aynı anda iki görev açılmasın: satır kilitlenir.
+	LockSGKWorkplace(ctx context.Context, arg LockSGKWorkplaceParams) (int64, error)
 	LockTaxpayerByTaxID(ctx context.Context, taxID string) (Taxpayer, error)
 	// tenant-lint: cross-org mükellef yüklemesi için görevi kilitler; taxpayer_id ve aktif engagement ile sınırlı
 	LockTaxpayerDocumentTask(ctx context.Context, arg LockTaxpayerDocumentTaskParams) (LockTaxpayerDocumentTaskRow, error)
@@ -1712,10 +1863,21 @@ type Querier interface {
 	// Kategori yalnız mükellefin kendi belgesine yazılır.
 	OperatingAccountRecordExists(ctx context.Context, arg OperatingAccountRecordExistsParams) (bool, error)
 	OrganizationReadOnly(ctx context.Context, organizationID int64) (bool, error)
+	// Bankaya giren POS tahsilatları gün gün: net tutar ve müşavirin harekete
+	// girdiği komisyon (#565). POS gün sonu olarak sınıflanan ya da komisyon
+	// girilmiş TL girişler; iptal ve mükerrer hareket alınmaz.
+	POSVsSalesBankDays(ctx context.Context, arg POSVsSalesBankDaysParams) ([]POSVsSalesBankDaysRow, error)
+	// Z raporu ↔ banka POS kontrolü (BNK_POS_VS_SALES): ayın Z raporlarındaki
+	// kartla tahsilat toplamı (reddedilenler hariç) ve mükellefin en son banka
+	// hareketi tarihi (ekstrenin nereye kadar geldiği).
+	POSVsSalesZCard(ctx context.Context, arg POSVsSalesZCardParams) (POSVsSalesZCardRow, error)
 	// Aynı karşı tarafın, faturadan önceki 12 aydaki tutarları.
 	PartyAmountsBefore(ctx context.Context, arg PartyAmountsBeforeParams) ([]pgtype.Numeric, error)
 	PartySeenBefore(ctx context.Context, arg PartySeenBeforeParams) (bool, error)
 	PayrollRunNetPaid(ctx context.Context, arg PayrollRunNetPaidParams) (pgtype.Numeric, error)
+	// Dönemin kapanışları (OUT_OF_PERIOD): ofisin kilidi ya da verilmiş beyan;
+	// ilk kapanış önce. late_documents taramasıyla aynı kaynaklar.
+	PeriodClosings(ctx context.Context, arg PeriodClosingsParams) ([]PeriodClosingsRow, error)
 	// n: engelleyen açık uyarılar; open_warnings: seviyesi ne olursa olsun
 	// açık uyarıların tamamı (#529: mükellef ve dönem bazında açık uyarı sayısı).
 	PeriodMatrixBlockers(ctx context.Context, arg PeriodMatrixBlockersParams) ([]PeriodMatrixBlockersRow, error)
@@ -1761,6 +1923,8 @@ type Querier interface {
 	// Webhook (issue #385): zamanlanmış bağlantının sıradaki senkronunu şimdiye
 	// çeker ve son bildirim zamanını yazar.
 	PullSourceConnectionNow(ctx context.Context, arg PullSourceConnectionNowParams) (int64, error)
+	// Süresi geçen raporlar ve ofis başına en yeni @keep_count dışındakiler.
+	PurgeLucaScreenReports(ctx context.Context, arg PurgeLucaScreenReportsParams) (int64, error)
 	QueueImportJob(ctx context.Context, argUuid uuid.UUID) (ImportJob, error)
 	QueueReconciliationLetter(ctx context.Context, arg QueueReconciliationLetterParams) (ReconciliationLetter, error)
 	// Her banka hesabının (cash box) dönem sonuna kadarki son hareketinin
@@ -1808,6 +1972,7 @@ type Querier interface {
 	ReplaceInvoiceContent(ctx context.Context, arg ReplaceInvoiceContentParams) (int64, error)
 	ReplaceSecretRecord(ctx context.Context, arg ReplaceSecretRecordParams) (int64, error)
 	ReplaceUserRoles(ctx context.Context, userID int64) error
+	ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFileParams) (AgentTaskFile, error)
 	// Gider kategorileri: onaylı masraflar belge türüne göre. Masraf
 	// kategorileri gelince (masraf şeridi) anahtar o sütundan okunacak; usecase
 	// bilinmeyen anahtarı da gösterir.
@@ -1836,6 +2001,8 @@ type Querier interface {
 	// ResendTaxpayerInvitation issues a new link for an open (or expired, never
 	// accepted or revoked) invitation: the old token stops working.
 	ResendTaxpayerInvitation(ctx context.Context, arg ResendTaxpayerInvitationParams) (TaxpayerInvitation, error)
+	// needs_check görevini kullanıcı Luca'ya bakıp kapatır.
+	ResolveAgentTask(ctx context.Context, arg ResolveAgentTaskParams) (AgentTask, error)
 	// Banka fişi satırlarının kaynak hareketi: satırın source_id'si
 	// bank_transactions.id; çift aktarım anahtarı "bank:<uuid>" hareketin uuid'si.
 	ResolveBankLineSources(ctx context.Context, arg ResolveBankLineSourcesParams) ([]ResolveBankLineSourcesRow, error)
@@ -1899,6 +2066,8 @@ type Querier interface {
 	RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) (int64, error)
 	// $1 is the session (session_uuid): the whole session ends (#323).
 	RevokeRefreshTokenByUUIDForUser(ctx context.Context, arg RevokeRefreshTokenByUUIDForUserParams) (int64, error)
+	// "SGK girişini sil": işyeri listeden çıkar, onay kaydı saklanır.
+	RevokeSGKWorkplace(ctx context.Context, arg RevokeSGKWorkplaceParams) (int64, error)
 	RevokeStorageLink(ctx context.Context, argUuid uuid.UUID) (StorageLink, error)
 	RevokeTaxpayerInvitation(ctx context.Context, arg RevokeTaxpayerInvitationParams) (int64, error)
 	RewrapSecretRecord(ctx context.Context, arg RewrapSecretRecordParams) (int64, error)
@@ -1924,6 +2093,9 @@ type Querier interface {
 	// ana hesapları (@cari_codes). Açık tutar, bu hareketin eşleşmeleri hariç.
 	SearchJournalLinesForBankMatch(ctx context.Context, arg SearchJournalLinesForBankMatchParams) ([]SearchJournalLinesForBankMatchRow, error)
 	SetAgentDocumentOutcome(ctx context.Context, arg SetAgentDocumentOutcomeParams) (AgentDocument, error)
+	SetAgentTaskCounterpartyResult(ctx context.Context, arg SetAgentTaskCounterpartyResultParams) (int64, error)
+	SetAgentTaskProgress(ctx context.Context, arg SetAgentTaskProgressParams) (AgentTask, error)
+	SetAgentTaskServerReport(ctx context.Context, arg SetAgentTaskServerReportParams) error
 	SetAppSettingsLogo(ctx context.Context, logoObjectKey pgtype.Text) (AppSetting, error)
 	SetAttachmentOwner(ctx context.Context, arg SetAttachmentOwnerParams) (int64, error)
 	SetAutomationRuleActive(ctx context.Context, arg SetAutomationRuleActiveParams) (AutomationRule, error)
@@ -1949,6 +2121,10 @@ type Querier interface {
 	SetDocumentTaskStatus(ctx context.Context, arg SetDocumentTaskStatusParams) error
 	SetEngagementLedgerType(ctx context.Context, arg SetEngagementLedgerTypeParams) (string, error)
 	SetEntegratorDocumentUBL(ctx context.Context, arg SetEntegratorDocumentUBLParams) (int64, error)
+	// Bir entegratör çalışması bitince sıradaki artımlı çekimi ve ardışık hata
+	// sayısını yazar. Başarılı çalışma kurulumu bitirir (setup_state active);
+	// geçici hata durumu değiştirmez, yalnızca son hatayı yazar.
+	SetEntegratorSyncSchedule(ctx context.Context, arg SetEntegratorSyncScheduleParams) error
 	SetExcelImportRowOutcome(ctx context.Context, arg SetExcelImportRowOutcomeParams) error
 	SetExcelImportRowSkipped(ctx context.Context, arg SetExcelImportRowSkippedParams) (int64, error)
 	SetExpenseApproval(ctx context.Context, arg SetExpenseApprovalParams) (Expense, error)
@@ -1974,6 +2150,8 @@ type Querier interface {
 	// kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 	// satırının tutarı kaynağından gelir.
 	SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error)
+	// Ofis izni ve aktarıcı bilgisayar (luca-ajan-sozlesme 1.3).
+	SetLucaConsent(ctx context.Context, arg SetLucaConsentParams) (DesktopHelperSetting, error)
 	// Karşı tarafın VKN/TCKN'si kaynakta yoksa ya da geçersizse ofis girer
 	// (#669, INVALID_TAX_ID): cari bağlanır. Numarası olan faturaya dokunulmaz.
 	SetMissingInvoiceCounterpartyTaxID(ctx context.Context, arg SetMissingInvoiceCounterpartyTaxIDParams) (int64, error)
@@ -1987,6 +2165,7 @@ type Querier interface {
 	SetOrganizationSetup(ctx context.Context, arg SetOrganizationSetupParams) ([]byte, error)
 	SetOrganizationStatus(ctx context.Context, arg SetOrganizationStatusParams) (Organization, error)
 	SetPayrollRunJournalDraft(ctx context.Context, arg SetPayrollRunJournalDraftParams) error
+	// Ret gerekçesi (#780, 000250) yalnız retle yazılır; onayda NULL kalır.
 	SetReceiptCaptureStatus(ctx context.Context, arg SetReceiptCaptureStatusParams) (ReceiptCapture, error)
 	SetReceiptPostingJournal(ctx context.Context, arg SetReceiptPostingJournalParams) error
 	SetReconciliationItemReview(ctx context.Context, arg SetReconciliationItemReviewParams) error
@@ -2000,6 +2179,7 @@ type Querier interface {
 	// Ofisin seçtiği ay (onay bekleyen taslakta).
 	SetRetailSaleDraftPeriod(ctx context.Context, arg SetRetailSaleDraftPeriodParams) (int64, error)
 	SetRolePermissions(ctx context.Context, roleID int64) error
+	SetSGKDebtDocument(ctx context.Context, arg SetSGKDebtDocumentParams) error
 	SetSourceConnectionCapabilities(ctx context.Context, arg SetSourceConnectionCapabilitiesParams) (int64, error)
 	SetSourceConnectionCompany(ctx context.Context, arg SetSourceConnectionCompanyParams) (SourceConnection, error)
 	SetSourceConnectionCredentialsRef(ctx context.Context, arg SetSourceConnectionCredentialsRefParams) (int64, error)
@@ -2053,6 +2233,8 @@ type Querier interface {
 	// (İstanbul) pencere sayısı ve bitenleri. Hatalı pencere de bitmiş sayılır
 	// (sonraki çalıştırmalar yeniden dener).
 	SyncWindowMonths(ctx context.Context, arg SyncWindowMonthsParams) ([]SyncWindowMonthsRow, error)
+	// Yardımcı kodu alır: satır (resim + kod) aynı anda silinir.
+	TakeSGKCaptchaCode(ctx context.Context, arg TakeSGKCaptchaCodeParams) (string, error)
 	// Ba/Bs: karşı tarafa (VKN / TCKN) göre belge sayısı ve KDV hariç tutar (TL).
 	TaxReturnCounterparties(ctx context.Context, arg TaxReturnCounterpartiesParams) ([]TaxReturnCounterpartiesRow, error)
 	// Beyan öncesi kontrol (#575): dönemin mükelleften beklenen ve gelip
@@ -2125,6 +2307,8 @@ type Querier interface {
 	TaxpayerSalesTopBuyers(ctx context.Context, arg TaxpayerSalesTopBuyersParams) ([]TaxpayerSalesTopBuyersRow, error)
 	TouchAutomationRuleSent(ctx context.Context, arg TouchAutomationRuleSentParams) error
 	TouchBankStatementTemplate(ctx context.Context, arg TouchBankStatementTemplateParams) error
+	// Yardımcı yoklaması: en çok 30 sn'de bir yazılır.
+	TouchHelperAgent(ctx context.Context, arg TouchHelperAgentParams) error
 	// Geri alınan karar: öneri incelemeye döner; fişe girmiş hareket fişte kalır.
 	UnapproveBankPosting(ctx context.Context, arg UnapproveBankPostingParams) (int64, error)
 	UnconfirmForeignInvoice(ctx context.Context, arg UnconfirmForeignInvoiceParams) (ForeignServiceInvoice, error)
@@ -2207,6 +2391,7 @@ type Querier interface {
 	// Aynı makine yeniden kayıt olursa satır güncellenir; geri alınmış ajan
 	// yeniden kaydolunca tekrar etkinleşir.
 	UpsertDesktopAgent(ctx context.Context, arg UpsertDesktopAgentParams) (DesktopAgent, error)
+	UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDesktopHelperSettingsParams) (DesktopHelperSetting, error)
 	UpsertDocumentUploadSettings(ctx context.Context, arg UpsertDocumentUploadSettingsParams) (DocumentUploadSetting, error)
 	UpsertEngagementReviewSetting(ctx context.Context, arg UpsertEngagementReviewSettingParams) error
 	UpsertEngagementWarningRule(ctx context.Context, arg UpsertEngagementWarningRuleParams) error
@@ -2259,6 +2444,14 @@ type Querier interface {
 	UpsertReceiptPosting(ctx context.Context, arg UpsertReceiptPostingParams) (ReceiptPosting, error)
 	UpsertRentWithholding(ctx context.Context, arg UpsertRentWithholdingParams) error
 	UpsertReportSchedule(ctx context.Context, arg UpsertReportScheduleParams) (ReportSchedule, error)
+	// Yardımcının yüklediği kod resmi; yeni resim (yanlış kod) eskisinin yerine
+	// geçer, yazılmış kod silinir, süre baştan başlar.
+	UpsertSGKCaptcha(ctx context.Context, arg UpsertSGKCaptchaParams) (UpsertSGKCaptchaRow, error)
+	// SGK e-Borcu Yoktur yazısı (luca-ajan-sozlesme.md 1.7): işyerleri, görev
+	// ayrıntısı ve güvenlik kodu. e-Bildirge şifreleri burada YOKTUR.
+	// Yardımcıda "SGK girişleri"nden eklenen işyeri ve "yetkiliyim" onayı;
+	// aynı işyeri yeniden kaydedilirse ad ve onay (kim, ne zaman) güncellenir.
+	UpsertSGKWorkplace(ctx context.Context, arg UpsertSGKWorkplaceParams) (SgkWorkplace, error)
 	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
 	UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualParams) (SgkPremium, error)
 	// Ön muhasebe programlarından gelen masraflar (#47 Paraşüt): kaynak anahtarıyla

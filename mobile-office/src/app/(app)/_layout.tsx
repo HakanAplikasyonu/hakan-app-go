@@ -23,6 +23,8 @@ export default function AppLayout() {
       <Stack.Screen name="tasks/index" options={{ headerShown: true, title: 'Belge görevleri' }} />
       <Stack.Screen name="tasks/new" options={{ presentation: 'modal' }} />
       <Stack.Screen name="tasks/[uuid]" options={{ headerShown: true, title: 'Görev' }} />
+      <Stack.Screen name="sgk/[uuid]" options={{ headerShown: true, title: 'SGK borcu yoktur' }} />
+      <Stack.Screen name="sgk/toplu" options={{ headerShown: true, title: 'SGK borcu yoktur' }} />
       <Stack.Screen name="review/[uuid]" options={{ headerShown: true, title: 'Öneri' }} />
       <Stack.Screen name="warnings/index" options={{ headerShown: true, title: 'Uyarılar' }} />
       <Stack.Screen name="warnings/[uuid]" options={{ headerShown: true, title: 'Uyarı' }} />

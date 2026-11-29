@@ -32,15 +32,22 @@ tags: [smoke]
     commands:
       - assertVisible:
           id: "capture-open-settings"
-# Canlı kamera açıldıysa vizöre dokununca fotoğraf çekilir ve "Gönder" çıkar;
-# çekim olmazsa ekranda Türkçe hata yazılır.
+# Canlı kamera açıldıysa: vizöre dokununca kamera odaklanır (çekmez); Z
+# raporunda deklanşörle çekilen fotoğraf birikir ve "Gönder" çıkar; çekim
+# olmazsa ekranda Türkçe hata yazılır.
 - runFlow:
     when:
       visible:
         id: "capture-camera"
     commands:
       - tapOn:
+          id: "capture-kind-z_report"
+      - tapOn:
           id: "capture-viewfinder"
+      - assertNotVisible:
+          id: "capture-send"
+      - tapOn:
+          id: "capture-shutter"
       - extendedWaitUntil:
           visible:
             id: "capture-send"
