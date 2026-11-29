@@ -97,7 +97,7 @@ func NewSGKRunner(h *Helper, m *SGKMap, api TaskClient, agentUUID func() string,
 func (r *SGKRunner) Status() SGKStatus {
 	r.mu.Lock()
 	st := SGKStatus{
-		Map: r.Map.Info(), Browser: r.Helper.State(), Logins: r.Logins.Info(), Recent: append([]TaskEvent{}, r.recent...),
+		Map: r.Helper.MapInfo(), Browser: r.Helper.State(), Logins: r.Logins.Info(), Recent: append([]TaskEvent{}, r.recent...),
 		Note: r.note, LastError: r.lastError,
 	}
 	if r.current != nil {
@@ -176,6 +176,7 @@ func (r *SGKRunner) record(t Task, outcome, reason string) {
 
 // RunOnce bir yoklama turu.
 func (r *SGKRunner) RunOnce(ctx context.Context) {
+	defer r.Helper.PinMap()() // görev sürerken harita değişmez
 	agent := r.AgentUUID()
 	if agent == "" {
 		return

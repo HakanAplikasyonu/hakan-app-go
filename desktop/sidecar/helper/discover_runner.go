@@ -336,9 +336,9 @@ func (r *Runner) DiscoveryReport() (ScreenReport, error) {
 		return ScreenReport{}, ErrDiscoveryOff
 	}
 	site := r.disc.site
-	version := r.Helper.Map.Version
+	version := r.Helper.CurrentMap().Version
 	if site == SiteSGK && r.sgk != nil {
-		version = r.sgk.Map.Version
+		version = r.sgk.CurrentMap().Version
 	}
 	rep := ScreenReport{Format: ScreenReportFormat, Site: site, MapVersion: version, CreatedAt: time.Now().UTC(), Screens: []Screen{}}
 	for _, s := range siteSteps(site) {

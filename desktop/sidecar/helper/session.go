@@ -101,10 +101,17 @@ const exposeName = "hakanYukleme"
 const exposeFisKes = "fis_kes"
 
 // Helper yardımcı tarayıcıyı yönetir. Aynı anda tek iş, tek sekme (§5.7).
+// Map sunucudan yeni harita gelince değişir (mapupdate.go): görev
+// dışındaki okumalar CurrentMap ile yapılır.
 type Helper struct {
 	Map    *Map
 	Opts   Options
 	Notify func(Event)
+
+	// pin görev süresince haritayı sabitler; mapMu Map alanını korur.
+	pin     sync.RWMutex
+	mapMu   sync.RWMutex
+	mapInfo *MapInfo
 
 	life sync.Mutex // Open / Close sırası
 	ops  sync.Mutex // sayfa işleri sırası
@@ -258,7 +265,8 @@ func (h *Helper) Open() error {
 			h.Notify(Event{Kind: "closed", Message: "Yardımcı tarayıcı kapandı."})
 		}
 	}()
-	start, err := h.Map.Resolve(h.Map.StartURL)
+	m := h.CurrentMap()
+	start, err := m.Resolve(m.StartURL)
 	if err != nil {
 		return err
 	}
@@ -323,7 +331,7 @@ func (h *Helper) onEvent(ev any) {
 	if !ok || e.Frame == nil || e.Frame.ParentID != "" {
 		return
 	}
-	if urlAllowed(h.Map.AllowedHosts, e.Frame.URL) {
+	if urlAllowed(h.CurrentMap().AllowedHosts, e.Frame.URL) {
 		return
 	}
 	host := e.Frame.URL
@@ -532,7 +540,7 @@ func (h *Helper) waitFor(ctx context.Context, sel string) error {
 // visit adrese gider, Luca'nın hata sayfasında üstel bekler (en çok üç kez)
 // ve hazır işaretini bekler.
 func (h *Helper) visit(ctx context.Context, path, ready string) error {
-	target, err := h.Map.Resolve(path)
+	target, err := h.CurrentMap().Resolve(path)
 	if err != nil {
 		return err
 	}
@@ -549,7 +557,7 @@ func (h *Helper) visit(ctx context.Context, path, ready string) error {
 		if err != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if throttled, _ := exists(ctx, h.Map.Session.Throttled); throttled {
+		if throttled, _ := exists(ctx, h.CurrentMap().Session.Throttled); throttled {
 			if attempt >= 2 {
 				return ErrThrottled
 			}
@@ -572,7 +580,7 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 	var ok bool
 	err := h.tryOp(ctx, func(ctx context.Context) error {
 		var err error
-		ok, err = exists(ctx, h.Map.Session.LoggedIn)
+		ok, err = exists(ctx, h.CurrentMap().Session.LoggedIn)
 		return err
 	})
 	return ok, err
@@ -587,7 +595,8 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 	return h.withOp(ctx, func(ctx context.Context) error {
 		loc, _ := chromedp.Run(ctx, chromedp.Location())
 		if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			start, err := h.Map.Resolve(h.Map.StartURL)
+			m := h.CurrentMap()
+			start, err := m.Resolve(m.StartURL)
 			if err != nil {
 				return err
 			}
@@ -602,7 +611,7 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 			if err := h.guardErr(); err != nil {
 				return err
 			}
-			ok, err := exists(ctx, h.Map.Session.LoggedIn)
+			ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
 			if err == nil && ok {
 				h.setWaiting("", "Luca oturumu açık.")
 				return nil
@@ -610,7 +619,7 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if !tried && h.Map.Session.Login.auto() {
+			if !tried && h.CurrentMap().Session.Login.auto() {
 				if c, ok := h.credentials(); ok {
 					tried = true
 					switch h.autoLogin(ctx, c) {
@@ -672,7 +681,7 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 			info = cur
 			return nil
 		}
-		c := h.Map.Company
+		c := h.CurrentMap().Company
 		if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
 			return ErrCompanyMismatch
 		}
@@ -723,16 +732,16 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 }
 
 func (h *Helper) currentCompany(ctx context.Context) (CompanyInfo, error) {
-	t, err := textOf(ctx, h.Map.Company.CurrentVKN)
+	t, err := textOf(ctx, h.CurrentMap().Company.CurrentVKN)
 	if err != nil {
 		return CompanyInfo{}, err
 	}
 	if t == nil {
-		return CompanyInfo{}, fmt.Errorf("%w (%s)", ErrScreenChanged, h.Map.Company.CurrentVKN)
+		return CompanyInfo{}, fmt.Errorf("%w (%s)", ErrScreenChanged, h.CurrentMap().Company.CurrentVKN)
 	}
 	info := CompanyInfo{VKN: firstTaxID(*t)}
-	if h.Map.Company.CurrentTitle != "" {
-		if tt, err := textOf(ctx, h.Map.Company.CurrentTitle); err == nil && tt != nil {
+	if h.CurrentMap().Company.CurrentTitle != "" {
+		if tt, err := textOf(ctx, h.CurrentMap().Company.CurrentTitle); err == nil && tt != nil {
 			info.Title = mask(*tt, 200)
 		}
 	}
@@ -756,7 +765,7 @@ type Account struct {
 func (h *Helper) ReadAccounts(ctx context.Context) ([]Account, error) {
 	var out []Account
 	err := h.withOp(ctx, func(ctx context.Context) error {
-		a := h.Map.Accounts
+		a := h.CurrentMap().Accounts
 		ready := a.Ready
 		if ready == "" {
 			ready = a.Row
@@ -789,7 +798,7 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 		return err
 	}
 	return h.withOp(ctx, func(ctx context.Context) error {
-		if sel := h.Map.Logout.Button; sel != "" {
+		if sel := h.CurrentMap().Logout.Button; sel != "" {
 			if ok, _ := exists(ctx, sel); ok {
 				_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](`document.querySelector(`+js(sel)+`).click()`))
 				_ = sleep(ctx, 2*time.Second)
@@ -800,7 +809,7 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 			return err
 		}
 		for _, c := range res.Cookies {
-			if c == nil || !hostAllowed(h.Map.AllowedHosts, strings.TrimPrefix(c.Domain, ".")) {
+			if c == nil || !hostAllowed(h.CurrentMap().AllowedHosts, strings.TrimPrefix(c.Domain, ".")) {
 				continue
 			}
 			if _, err := chromedp.Call(ctx, network.DeleteCookies, network.DeleteCookiesParams{Name: c.Name, Domain: c.Domain, Path: c.Path}); err != nil {

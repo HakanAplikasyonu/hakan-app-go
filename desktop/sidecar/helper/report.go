@@ -130,7 +130,7 @@ func clearDownloads(dir string) {
 // ExportReport rapor ekranını açar, dönemi yazar, Listele ve Excel'e aktar'a
 // basar ve inen dosyanın yolunu döner. Dosyayı çağıran siler.
 func (h *Helper) ExportReport(ctx context.Context, req ReportRequest) (string, error) {
-	rm, err := h.Map.reportScreen(req.Kind)
+	rm, err := h.CurrentMap().reportScreen(req.Kind)
 	if err != nil {
 		return "", err
 	}

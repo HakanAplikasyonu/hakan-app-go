@@ -91,7 +91,7 @@ func (h *Helper) ClearCredentials() {
 func (h *Helper) LoginInfo() LoginInfo {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return LoginInfo{Saved: h.creds != nil, Rejected: h.credsRejected, Supported: h.Map.Session.Login.auto()}
+	return LoginInfo{Saved: h.creds != nil, Rejected: h.credsRejected, Supported: h.CurrentMap().Session.Login.auto()}
 }
 
 func (h *Helper) credentials() (Credentials, bool) {
@@ -130,7 +130,7 @@ const (
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
 // girişe basar. Bir EnsureSession çağrısında en çok bir kez çalışır.
 func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
-	l := h.Map.Session.Login
+	l := h.CurrentMap().Session.Login
 	if !h.loginFormReady(ctx) {
 		return loginNoForm
 	}
@@ -156,7 +156,7 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 		if h.guardErr() != nil || ctx.Err() != nil {
 			return loginNoForm
 		}
-		if ok, _ := exists(ctx, h.Map.Session.LoggedIn); ok {
+		if ok, _ := exists(ctx, h.CurrentMap().Session.LoggedIn); ok {
 			return loginOK
 		}
 		if ok, _ := exists(ctx, l.Error); ok {
@@ -192,20 +192,20 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 // loginFormReady şifre alanı var ve gerçekten şifre alanı mı (başka bir alana
 // değer yazılmaz).
 func (h *Helper) loginFormReady(ctx context.Context) bool {
-	sel := h.Map.Session.Login.PasswordInput
+	sel := h.CurrentMap().Session.Login.PasswordInput
 	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(sel)+
 		`);return !!e&&e.tagName==="INPUT"&&e.type==="password"})()`))
 	return err == nil && ok
 }
 
 func (h *Helper) captchaShown(ctx context.Context) bool {
-	return focusShown(ctx, h.Map.Session.Login.Captcha, true)
+	return focusShown(ctx, h.CurrentMap().Session.Login.Captcha, true)
 }
 
 // otpShown iki aşamalı doğrulama kod alanı görünüyor mu. Alanın değeri
 // okunmaz; focus doğruysa yalnızca alana odaklanılır.
 func (h *Helper) otpShown(ctx context.Context, focus bool) bool {
-	return focusShown(ctx, h.Map.Session.Login.OTP, focus)
+	return focusShown(ctx, h.CurrentMap().Session.Login.OTP, focus)
 }
 
 // focusShown seçici görünür mü; focus doğruysa alana odaklanır (şifre alanına
@@ -228,7 +228,7 @@ func jsBool(on bool) string {
 }
 
 func (h *Helper) fillLogin(ctx context.Context, c Credentials) error {
-	l := h.Map.Session.Login
+	l := h.CurrentMap().Session.Login
 	fields := []struct{ sel, val string }{
 		{l.CustomerInput, c.Customer},
 		{l.UserInput, c.User},

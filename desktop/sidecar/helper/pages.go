@@ -184,7 +184,7 @@ func (h *Helper) workPage() context.Context {
 	if tab == nil {
 		return nil
 	}
-	want := pickWorkPage(h.pageList(), h.Map.AllowedHosts)
+	want := pickWorkPage(h.pageList(), h.CurrentMap().AllowedHosts)
 	if want == "" || want == mainID {
 		if cur != nil {
 			h.clearWorkPage()

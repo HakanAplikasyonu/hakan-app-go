@@ -136,6 +136,22 @@ func main() {
 		_ = srv.Emit("helper.sgk_rejected", map[string]string{"engagement_uuid": engagementUUID, "sicil_suffix": suffix})
 	}
 	go sgkRunner.Loop(ctx)
+	// Ekran haritaları sunucudan sürümlü iner (helper/mapupdate.go); gömülü
+	// harita yedektir, görev sürerken harita değişmez.
+	maps := &helper.MapUpdater{
+		API: helper.TaskClient{T: rt.Client}, Dir: dir,
+		Ready: func() bool { return rt.Client.SignedIn() && rt.State.Snapshot().AgentUUID != "" },
+		Luca:  lucaHelper, LucaEmbedded: lucaMap, SGK: sgkRunner, SGKEmbedded: sgkMap,
+		OnChange: func(site string, mi helper.MapInfo) {
+			if site == helper.MapSiteSGK {
+				rt.SetSGKMap(mi.Version, mi.Placeholder)
+				_ = srv.Emit("helper_sgk", sgkRunner.Status())
+				return
+			}
+			_ = srv.Emit("helper", runner.Status())
+		},
+	}
+	go maps.Loop(ctx)
 	methods.RegisterSGK(srv, sgkRunner)
 	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)
 	// başlar; tarayıcı ilk görevde açılır. Ofis izni yoksa görev alınmaz.
