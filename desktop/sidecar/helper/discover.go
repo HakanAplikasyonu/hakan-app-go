@@ -37,6 +37,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
 
@@ -178,6 +181,13 @@ type Screen struct {
 	Elements   []ScreenElement `json:"elements"`
 	Labels     []ScreenLabel   `json:"labels"`
 	Truncated  bool            `json:"truncated"`
+
+	// Rapora girmeyen bilgiler (sunucu biçimi sabit): ekran ilk sekmeden
+	// başka bir pencereden mi okundu; izinli alan dışındaysa alan adı.
+	window  bool
+	outside string
+	// fp yapı özeti (screenFingerprint); aynı ekran uyarısı için.
+	fp string
 }
 
 // ScreenReport sunucuya ya da dosyaya giden keşif raporu.
@@ -196,83 +206,77 @@ var ErrNotLuca = errors.New("yardımcı penceredeki sayfa Luca değil; Luca ekra
 // ErrNotSGK sayfa SGK İşveren Sistemi alan adlarında değil.
 var ErrNotSGK = errors.New("yardımcı penceredeki sayfa SGK İşveren Sistemi değil; SGK ekranına dönüp yeniden deneyin")
 
-// captureJS sayfanın yapısını okur. Hiçbir olay tetiklemez, odaklanmaz,
-// değer okumaz (.value, document.cookie, localStorage yok). Aynı kökenli
-// çerçevelere iner; başka kökenli çerçeve yalnızca adıyla kaydedilir. IMG
-// doğruysa (SGK) img öğeleri yalnızca seçicileriyle eklenir: src, alt ve
-// resim içeriği okunmaz. Çağrı captureScript ile kurulur.
-const captureJS = `(function(IMG){
-var MAXF=50,MAXE=600,MAXL=400,MAXO=30;
-var out={url:"",title:"",frames:[],elements:[],labels:[],truncated:false};
+// frameJS tek bir belgenin (üst belge ya da bir çerçeve) yapısını okur.
+// Hiçbir olay tetiklemez, odaklanmaz, değer okumaz (.value, document.cookie,
+// localStorage yok). Alt çerçevelere inmez: onları Go tarafı CDP çerçeve
+// ağacıyla gezer (captureFrames), böylece başka kökenli (ör. başka bir
+// luca.com.tr alt alan adı) çerçeveler de okunur. Alt çerçeve öğelerinin
+// yalnızca adı, kimliği ve adresi (sırasıyla) döner. IMG doğruysa (SGK) img
+// öğeleri yalnızca seçicileriyle eklenir: src, alt ve resim içeriği okunmaz.
+// Betik, sayfanın kendi betiklerinden ayrı bir "isolated world"de çalışır.
+const frameJS = `(function(IMG){
+var MAXE=600,MAXL=400,MAXO=30,MAXF=50;
+var out={url:String(location.href),title:"",elements:[],labels:[],frames:[],truncated:false};
 function norm(s){s=(s==null?"":String(s)).replace(/\s+/g," ").trim();return s.length>200?s.slice(0,200):s}
 function txt(e){return norm(e.innerText||e.textContent||"")}
 function attr(e,n){var v=e.getAttribute(n);return v==null?"":norm(v)}
 function safe(v){return !!v&&v.length<120&&!/\d{5,}|@/.test(v)}
-function esc(doc,v){try{return doc.defaultView.CSS.escape(v)}catch(x){return v.replace(/([^A-Za-z0-9_-])/g,"\\$1")}}
+function esc(v){try{return CSS.escape(v)}catch(x){return v.replace(/([^A-Za-z0-9_-])/g,"\\$1")}}
 function q(v){return '"'+v.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"'}
-function n(doc,s){try{return doc.querySelectorAll(s).length}catch(x){return 0}}
-function sel(doc,e){
+function n(s){try{return document.querySelectorAll(s).length}catch(x){return 0}}
+function sel(e){
  var t=e.tagName.toLowerCase(),s;
- if(safe(e.id)){s="#"+esc(doc,e.id);if(n(doc,s)===1)return [s,true]}
- var nm=e.getAttribute("name");if(safe(nm)){s=t+"[name="+q(nm)+"]";if(n(doc,s)===1)return [s,true]}
- var al=e.getAttribute("aria-label");if(safe(al)){s=t+"[aria-label="+q(al)+"]";if(n(doc,s)===1)return [s,true]}
+ if(safe(e.id)){s="#"+esc(e.id);if(n(s)===1)return [s,true]}
+ var nm=e.getAttribute("name");if(safe(nm)){s=t+"[name="+q(nm)+"]";if(n(s)===1)return [s,true]}
+ var al=e.getAttribute("aria-label");if(safe(al)){s=t+"[aria-label="+q(al)+"]";if(n(s)===1)return [s,true]}
  var cl=(e.getAttribute("class")||"").split(/\s+/).filter(function(c){return c&&safe(c)&&!/^(active|selected|hover|focus|open|disabled)$/i.test(c)}).slice(0,3);
- if(cl.length){s=t+"."+cl.map(function(c){return esc(doc,c)}).join(".");if(n(doc,s)===1)return [s,true]}
+ if(cl.length){s=t+"."+cl.map(function(c){return esc(c)}).join(".");if(n(s)===1)return [s,true]}
  var parts=[],cur=e;
  while(cur&&cur.nodeType===1&&parts.length<10){
   var tg=cur.tagName.toLowerCase();
   if(tg==="body"||tg==="html"){parts.unshift(tg);break}
-  if(cur!==e&&safe(cur.id)){parts.unshift("#"+esc(doc,cur.id));break}
+  if(cur!==e&&safe(cur.id)){parts.unshift("#"+esc(cur.id));break}
   var i=1,sb=cur;while((sb=sb.previousElementSibling))if(sb.tagName===cur.tagName)i++;
   parts.unshift(tg+":nth-of-type("+i+")");cur=cur.parentElement}
- s=parts.join(" > ");return [s,n(doc,s)===1]}
+ s=parts.join(" > ");return [s,n(s)===1]}
 function inTd(e){return !!(e.closest&&e.closest("td"))}
 function inMenu(e){return !!(e.closest&&e.closest("nav,menu,ul,ol,[role=menu],[role=menubar],[role=tablist],[role=tree]"))}
 var TEXTROLES={menuitem:1,menuitemradio:1,menuitemcheckbox:1,tab:1,treeitem:1,button:1,link:1,option:1};
-function walk(doc,path,parent){
- if(out.frames.length>=MAXF){out.truncated=true;return}
- var win=doc.defaultView,fe=null;try{fe=win.frameElement}catch(x){}
- out.frames.push({path:path,parent:parent,name:fe?attr(fe,"name"):"",id:fe?attr(fe,"id"):"",url:String(doc.location&&doc.location.href||""),accessible:true});
- var els=doc.querySelectorAll("input,select,textarea,button,a,[role],[onclick]");
- for(var i=0;i<els.length;i++){
-  var e=els[i],t=e.tagName.toLowerCase(),ty=(t==="input"?(e.getAttribute("type")||"text"):attr(e,"type")).toLowerCase();
-  if(t==="input"&&ty==="hidden")continue;
-  if(out.elements.length>=MAXE){out.truncated=true;break}
-  var role=attr(e,"role").toLowerCase(),text="";
-  if(t==="button"||(t==="a"&&(!inTd(e)||inMenu(e)))||(TEXTROLES[role]&&!inTd(e)))text=txt(e);
-  var opts=[];
-  if(t==="select"){for(var k=0;k<e.options.length&&k<MAXO;k++)opts.push(norm(e.options[k].text))}
-  var sc=sel(doc,e);
-  out.elements.push({frame:path,tag:t,type:ty,id:attr(e,"id"),name:attr(e,"name"),"class":attr(e,"class"),role:role,
-   aria_label:attr(e,"aria-label"),title:attr(e,"title"),placeholder:attr(e,"placeholder"),text:text,options:opts,selector:sc[0],unique:sc[1]})}
- if(IMG){var ims=doc.querySelectorAll("img");
- for(var p=0;p<ims.length;p++){
-  var im=ims[p];if(im.hasAttribute("role")||im.hasAttribute("onclick"))continue;
-  if(out.elements.length>=MAXE){out.truncated=true;break}
-  var si=sel(doc,im);
-  out.elements.push({frame:path,tag:"img",type:"",id:attr(im,"id"),name:attr(im,"name"),"class":attr(im,"class"),role:"",
-   aria_label:"",title:"",placeholder:"",text:"",options:[],selector:si[0],unique:si[1]})}}
- var lbs=doc.querySelectorAll("label,h1,h2,h3,h4,th");
- for(var j=0;j<lbs.length;j++){
-  if(out.labels.length>=MAXL){out.truncated=true;break}
-  var l=lbs[j],lt=txt(l);if(!lt)continue;
-  out.labels.push({frame:path,tag:l.tagName.toLowerCase(),text:lt,"for":attr(l,"for")})}
- var fr=doc.querySelectorAll("iframe,frame");
- for(var m=0;m<fr.length;m++){
-  var f=fr[m],cp=path+"."+m,cd=null;
-  try{cd=f.contentDocument}catch(x){cd=null}
-  if(cd&&cd.documentElement){walk(cd,cp,path)}
-  else{if(out.frames.length>=MAXF){out.truncated=true;return}
-   var src="";try{src=new URL(f.getAttribute("src")||"",doc.location.href).href}catch(x){}
-   out.frames.push({path:cp,parent:path,name:attr(f,"name"),id:attr(f,"id"),url:src,accessible:false})}}
-}
-out.url=String(location.href);out.title=norm(document.title);
-walk(document,"0","");
+try{out.title=norm(document.title)}catch(x){}
+var els=document.querySelectorAll("input,select,textarea,button,a,[role],[onclick]");
+for(var i=0;i<els.length;i++){
+ var e=els[i],t=e.tagName.toLowerCase(),ty=(t==="input"?(e.getAttribute("type")||"text"):attr(e,"type")).toLowerCase();
+ if(t==="input"&&ty==="hidden")continue;
+ if(out.elements.length>=MAXE){out.truncated=true;break}
+ var role=attr(e,"role").toLowerCase(),text="";
+ if(t==="button"||(t==="a"&&(!inTd(e)||inMenu(e)))||(TEXTROLES[role]&&!inTd(e)))text=txt(e);
+ var opts=[];
+ if(t==="select"){for(var k=0;k<e.options.length&&k<MAXO;k++)opts.push(norm(e.options[k].text))}
+ var sc=sel(e);
+ out.elements.push({tag:t,type:ty,id:attr(e,"id"),name:attr(e,"name"),"class":attr(e,"class"),role:role,
+  aria_label:attr(e,"aria-label"),title:attr(e,"title"),placeholder:attr(e,"placeholder"),text:text,options:opts,selector:sc[0],unique:sc[1]})}
+if(IMG){var ims=document.querySelectorAll("img");
+for(var p=0;p<ims.length;p++){
+ var im=ims[p];if(im.hasAttribute("role")||im.hasAttribute("onclick"))continue;
+ if(out.elements.length>=MAXE){out.truncated=true;break}
+ var si=sel(im);
+ out.elements.push({tag:"img",type:"",id:attr(im,"id"),name:attr(im,"name"),"class":attr(im,"class"),role:"",
+  aria_label:"",title:"",placeholder:"",text:"",options:[],selector:si[0],unique:si[1]})}}
+var lbs=document.querySelectorAll("label,h1,h2,h3,h4,th");
+for(var j=0;j<lbs.length;j++){
+ if(out.labels.length>=MAXL){out.truncated=true;break}
+ var l=lbs[j],lt=txt(l);if(!lt)continue;
+ out.labels.push({tag:l.tagName.toLowerCase(),text:lt,"for":attr(l,"for")})}
+var fr=document.querySelectorAll("iframe,frame");
+for(var m=0;m<fr.length&&m<MAXF;m++){
+ var f=fr[m],src="";try{src=new URL(f.getAttribute("src")||"",location.href).href}catch(x){}
+ out.frames.push({name:attr(f,"name"),id:attr(f,"id"),url:src})}
+if(fr.length>MAXF)out.truncated=true;
 return out})`
 
-// captureScript keşif betiği; images yalnızca SGK'da doğru.
-func captureScript(images bool) string {
-	return captureJS + "(" + strconv.FormatBool(images) + ")"
+// frameScript tek belge betiği; images yalnızca SGK'da doğru.
+func frameScript(images bool) string {
+	return frameJS + "(" + strconv.FormatBool(images) + ")"
 }
 
 type rawFrame struct {
@@ -290,6 +294,23 @@ type rawCapture struct {
 	Frames    []rawFrame      `json:"frames"`
 	Elements  []ScreenElement `json:"elements"`
 	Labels    []ScreenLabel   `json:"labels"`
+	Truncated bool            `json:"truncated"`
+}
+
+// frameRef belgedeki bir alt çerçeve öğesi (iframe / frame), DOM sırasıyla.
+type frameRef struct {
+	Name string `json:"name"`
+	ID   string `json:"id"`
+	URL  string `json:"url"`
+}
+
+// docCapture frameJS'in tek belge için döndürdüğü yapı.
+type docCapture struct {
+	URL       string          `json:"url"`
+	Title     string          `json:"title"`
+	Elements  []ScreenElement `json:"elements"`
+	Labels    []ScreenLabel   `json:"labels"`
+	Frames    []frameRef      `json:"frames"`
 	Truncated bool            `json:"truncated"`
 }
 
@@ -410,9 +431,14 @@ func sitePage(hosts []string, raw string) bool {
 	return urlAllowed(hosts, raw)
 }
 
-// CaptureScreen o anki sayfanın yapısını okur. Hiçbir tıklama, yazma ya da
-// gezinme yapmaz. Sayfa seçilen sitenin (luca / sgk) alan adlarında değilse
-// ErrNotLuca / ErrNotSGK. Yardımcı başka bir iş yapıyorsa beklemez (ErrBusy).
+// CaptureScreen o anki ekranın yapısını okur. Hiçbir tıklama, yazma ya da
+// gezinme yapmaz. Okunan sayfa, yardımcı tarayıcıda EN SON açılan ya da
+// gezinilen sayfadır: Luca paketi SSO portalından yeni pencerede açılır, o
+// pencere okunur (pages.go). Sayfanın bütün çerçeveleri (frameset, iframe;
+// başka kökenli olanlar da) CDP çerçeve ağacıyla gezilir. İzinli bir
+// sayfanın açtığı pencere başka bir alan adındaysa kayıt reddedilmez: adres
+// raporda görünür ve outside dolar. Hiç uygun sayfa yoksa ErrNotLuca /
+// ErrNotSGK. Yardımcı başka bir iş yapıyorsa beklemez (ErrBusy).
 func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, error) {
 	site, err := NormalizeSite(site)
 	if err != nil {
@@ -430,25 +456,183 @@ func (h *Helper) CaptureScreen(ctx context.Context, site, step string) (Screen, 
 	// denetlenir.
 	h.ResetGuard()
 	var sc Screen
-	err = h.tryOp(ctx, func(ctx context.Context) error {
-		loc, err := chromedp.Run(ctx, chromedp.Location())
-		if err != nil {
-			return err
+	err = h.tryOp(ctx, func(octx context.Context) error {
+		h.mu.Lock()
+		tab, workID, mainID := h.tab, h.pageID, h.mainID
+		h.mu.Unlock()
+		rctx := octx
+		id, pageURL, outside := pickCapturePage(h.pageList(), hosts)
+		working := id == workID || (workID == "" && id == mainID)
+		if id != "" && !working && tab != nil {
+			// Görev sayfasından başka bir pencere (ör. izinli alan dışındaki
+			// bir pencere): yalnızca okumak için bağlanılır, sekme kapanmaz.
+			actx, cancel := attachPage(tab, id)
+			defer cancel()
+			stop := context.AfterFunc(octx, cancel)
+			defer stop()
+			rctx = actx
 		}
-		if !sitePage(hosts, loc) {
-			return notSiteErr(site)
+		if id == "" {
+			// Sayfa listesi henüz boş (ör. ilk sekme hiç gezinmedi): ilk
+			// sekmenin adresi denetlenir.
+			loc, err := chromedp.Run(rctx, chromedp.Location())
+			if err != nil {
+				return err
+			}
+			if !sitePage(hosts, loc) {
+				return notSiteErr(site)
+			}
 		}
-		raw, err := chromedp.Run(ctx, chromedp.Evaluate[rawCapture](captureScript(site == SiteSGK)))
+		raw, err := captureFrames(rctx, site == SiteSGK)
 		if err != nil {
 			return fmt.Errorf("ekran okunamadı: %w", err)
 		}
-		if !sitePage(hosts, raw.URL) {
+		if !webPage(raw.URL) || (!outside && !sitePage(hosts, raw.URL)) {
 			return notSiteErr(site)
 		}
 		sc = sanitizeCapture(step, raw, time.Now())
+		sc.window = id != "" && id != mainID
+		if outside {
+			sc.outside = hostOf(pageURL)
+		}
 		return nil
 	})
 	return sc, err
+}
+
+// worldName keşif betiğinin çalıştığı ayrı dünya: sayfanın betikleri onu,
+// o da sayfanın betik değişkenlerini görmez (DOM ortaktır).
+const worldName = "hakan-kesif"
+
+// captureFrames sayfanın çerçeve ağacını gezer ve her belgeyi frameJS ile
+// okur. Çerçeve yolları eskisi gibidir: "0" üst belge, "0.1" onun DOM'daki
+// ikinci çerçevesi.
+func captureFrames(ctx context.Context, images bool) (rawCapture, error) {
+	tree, err := chromedp.Call(ctx, page.GetFrameTree, cdp.Empty{})
+	if err != nil {
+		return rawCapture{}, err
+	}
+	if tree.FrameTree == nil || tree.FrameTree.Frame == nil {
+		return rawCapture{}, errors.New("çerçeve ağacı yok")
+	}
+	top, err := evalFrame(ctx, tree.FrameTree.Frame.ID, images)
+	if err != nil {
+		return rawCapture{}, err
+	}
+	out := rawCapture{URL: top.URL, Title: top.Title}
+	addFrame(ctx, &out, tree.FrameTree, top, "0", "", frameRef{}, images)
+	return out, nil
+}
+
+// evalFrame tek bir çerçevede, ayrı dünyada frameJS'i çalıştırır.
+func evalFrame(ctx context.Context, id cdp.FrameID, images bool) (docCapture, error) {
+	w, err := chromedp.Call(ctx, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{FrameID: id, WorldName: worldName})
+	if err != nil {
+		return docCapture{}, err
+	}
+	return chromedp.Run(ctx, chromedp.Evaluate[docCapture](frameScript(images), func(p *runtime.EvaluateParams) {
+		p.ContextID = w.ExecutionContextID
+	}))
+}
+
+// addFrame okunan belgeyi rapora ekler ve alt çerçevelerine iner. DOM'daki
+// çerçeve öğeleri (adı, kimliği, adresi) ağaçtaki çerçevelerle eşlenir
+// (matchFrames). Okunamayan çerçeve (ör. başka süreçteki) yalnızca adı ve
+// adresiyle, accessible=false kaydedilir.
+func addFrame(ctx context.Context, out *rawCapture, node *page.FrameTree, doc docCapture, path, parent string, ref frameRef, images bool) {
+	if len(out.Frames) >= maxDiscFrames {
+		out.Truncated = true
+		return
+	}
+	out.Frames = append(out.Frames, rawFrame{Path: path, Parent: parent, Name: ref.Name, ID: ref.ID, URL: doc.URL, Accessible: true})
+	for _, e := range doc.Elements {
+		e.Frame = path
+		out.Elements = append(out.Elements, e)
+	}
+	for _, l := range doc.Labels {
+		l.Frame = path
+		out.Labels = append(out.Labels, l)
+	}
+	if doc.Truncated {
+		out.Truncated = true
+	}
+	for i, ch := range matchFrames(doc.Frames, node.ChildFrames) {
+		cp := path + "." + strconv.Itoa(i)
+		var cd docCapture
+		err := errors.New("çerçeve ağaçta yok")
+		if ch.node != nil && ch.node.Frame != nil {
+			cd, err = evalFrame(ctx, ch.node.Frame.ID, images)
+		}
+		if err == nil {
+			addFrame(ctx, out, ch.node, cd, cp, path, ch.ref, images)
+			continue
+		}
+		if len(out.Frames) >= maxDiscFrames {
+			out.Truncated = true
+			return
+		}
+		u := ch.ref.URL
+		if u == "" && ch.node != nil && ch.node.Frame != nil {
+			u = ch.node.Frame.URL
+		}
+		out.Frames = append(out.Frames, rawFrame{Path: cp, Parent: path, Name: ch.ref.Name, ID: ch.ref.ID, URL: u})
+	}
+}
+
+// frameMatch DOM'daki bir çerçeve öğesi ve (bulunduysa) ağaçtaki çerçevesi.
+type frameMatch struct {
+	ref  frameRef
+	node *page.FrameTree
+}
+
+// matchFrames DOM sırasındaki çerçeve öğelerini çerçeve ağacındaki
+// çocuklarla eşler: önce ad, sonra adres (#parça hariç), sayılar tutuyorsa
+// sıra. Ağaçta eşsiz kalan çocuklar sona eklenir.
+func matchFrames(refs []frameRef, nodes []*page.FrameTree) []frameMatch {
+	used := make([]bool, len(nodes))
+	out := make([]frameMatch, len(refs))
+	for i, r := range refs {
+		out[i].ref = r
+	}
+	pick := func(i int, ok func(f *cdp.Frame) bool) {
+		if out[i].node != nil {
+			return
+		}
+		for j, n := range nodes {
+			if !used[j] && n != nil && n.Frame != nil && ok(n.Frame) {
+				used[j], out[i].node = true, n
+				return
+			}
+		}
+	}
+	for i, r := range refs {
+		if r.Name != "" {
+			pick(i, func(f *cdp.Frame) bool { return f.Name == r.Name })
+		}
+	}
+	for i, r := range refs {
+		if u := stripFragment(r.URL); u != "" {
+			pick(i, func(f *cdp.Frame) bool { return stripFragment(f.URL) == u })
+		}
+	}
+	if len(refs) == len(nodes) {
+		for i := range refs {
+			pick(i, func(*cdp.Frame) bool { return true })
+		}
+	}
+	for j, n := range nodes {
+		if !used[j] {
+			out = append(out, frameMatch{node: n})
+		}
+	}
+	return out
+}
+
+func stripFragment(u string) string {
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		return u[:i]
+	}
+	return u
 }
 
 // DiscoveryLogin keşifte kayıtlı girişi bir kez dener: giriş formu

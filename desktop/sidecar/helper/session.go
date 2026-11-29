@@ -13,6 +13,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/storage"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
@@ -120,6 +121,17 @@ type Helper struct {
 	creds         *Credentials
 	credsRejected bool
 
+	// Sayfa hedefleri (pages.go): Luca paketi yeni pencerede açılır.
+	// mainID ilk sekme; page / pageID görevlerin çalıştığı başka bir pencere
+	// (nil ise ilk sekme). pmu pages / pageSeq içindir (olay döngüsünden).
+	mainID     target.ID
+	page       context.Context
+	pageID     target.ID
+	pageCancel context.CancelFunc
+	pmu        sync.Mutex
+	pages      map[target.ID]*pageInfo
+	pageSeq    uint64
+
 	gmu       sync.Mutex // koruyucu (olay döngüsünden çağrılır)
 	violation string
 	opCancel  context.CancelFunc
@@ -216,15 +228,17 @@ func (h *Helper) Open() error {
 	if err := chromedp.Listen(tab, h.onEvent); err != nil {
 		return fail(err)
 	}
-	if err := chromedp.Do(tab, chromedp.ExposeFunc(exposeName, func(_ context.Context, args []any) (chromedp.Void, error) {
-		if len(args) > 0 && args[0] == exposeFisKes {
-			h.markFisKes()
-			return chromedp.Void{}, nil
-		}
-		h.markClicked()
-		return chromedp.Void{}, nil
-	})); err != nil {
+	if err := chromedp.Do(tab, chromedp.ExposeFunc(exposeName, h.exposed)); err != nil {
 		return fail(err)
+	}
+	// Yeni pencereler (Luca paketi SSO portalından yeni pencerede açılır).
+	h.resetPages()
+	if err := chromedp.ListenBrowser(tab, h.onBrowserEvent); err != nil {
+		return fail(err)
+	}
+	var mainID target.ID
+	if c := chromedp.FromContext(tab); c != nil && c.Target != nil {
+		mainID = c.Target.TargetID
 	}
 	detached, err := chromedp.Detached(tab)
 	if err != nil {
@@ -232,6 +246,7 @@ func (h *Helper) Open() error {
 	}
 	h.mu.Lock()
 	h.tab, h.tabCancel, h.allocCancel, h.browserPath = tab, tabCancel, allocCancel, path
+	h.mainID, h.page, h.pageID, h.pageCancel = mainID, nil, "", nil
 	h.mu.Unlock()
 	go func() {
 		// Kullanıcı pencereyi kapattı ya da tarayıcı çöktü.
@@ -274,9 +289,14 @@ func (h *Helper) closeTab(tab context.Context) bool {
 		h.mu.Unlock()
 		return false
 	}
-	tabCancel, allocCancel := h.tabCancel, h.allocCancel
+	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
 	h.tab, h.tabCancel, h.allocCancel, h.waiting = nil, nil, nil, ""
+	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
+	h.resetPages()
+	if pageCancel != nil {
+		pageCancel()
+	}
 	h.gmu.Lock()
 	if h.opCancel != nil {
 		h.opCancel()
@@ -285,6 +305,16 @@ func (h *Helper) closeTab(tab context.Context) bool {
 	tabCancel()
 	allocCancel()
 	return true
+}
+
+// exposed sayfadaki "Yükle" / "Fiş Kes" basışının bildirimi (exposeName).
+func (h *Helper) exposed(_ context.Context, args []any) (chromedp.Void, error) {
+	if len(args) > 0 && args[0] == exposeFisKes {
+		h.markFisKes()
+		return chromedp.Void{}, nil
+	}
+	h.markClicked()
+	return chromedp.Void{}, nil
 }
 
 // onEvent sekmenin olay döngüsünde çalışır: hızlı döner, komut çalıştırmaz.
@@ -368,9 +398,8 @@ func (h *Helper) wasFisKesClicked() bool {
 // op bir sayfa işi için bağlam: sekmeye bağlı, çağıranın bağlamı bitince ya
 // da alan dışı gezinmede iptal olur.
 func (h *Helper) op(parent context.Context) (context.Context, func(), error) {
-	h.mu.Lock()
-	tab := h.tab
-	h.mu.Unlock()
+	// Luca paketi yeni pencerede açıldıysa iş o pencerede yapılır.
+	tab := h.workPage()
 	if tab == nil {
 		return nil, nil, ErrNotOpen
 	}
