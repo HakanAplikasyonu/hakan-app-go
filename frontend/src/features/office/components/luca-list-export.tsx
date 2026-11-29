@@ -51,6 +51,7 @@ const REASONS = new Set([
   "FOREIGN_CURRENCY",
   "SAME_ACCOUNT",
   "Z_BREAKDOWN",
+  "ACCOUNT_NOT_IN_TARGET_PLAN",
   "NOT_ACTIVE",
   "RETURN_INVOICE",
   "WITHHOLDING",
@@ -112,9 +113,7 @@ export function LucaListExport({
       };
       setReport(rep);
       setEmpty(false);
-      toast.success(
-        t("office.luca_lists.done_count", { count: rep.exported }),
-      );
+      toast.success(t("office.luca_lists.done_count", { count: rep.exported }));
     },
     onError: (e) => {
       setReport(null);
@@ -165,10 +164,7 @@ export function LucaListExport({
         <FileSpreadsheet className="size-4" aria-hidden />
         {t("office.luca_lists.button")}
       </Button>
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-      >
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("office.luca_lists.title")}</DialogTitle>

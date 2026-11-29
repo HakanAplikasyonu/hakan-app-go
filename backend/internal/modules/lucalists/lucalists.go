@@ -110,6 +110,30 @@ const (
 	SkipZBreakdown      = "Z_BREAKDOWN"
 )
 
+// SkipNotInPlan: an account of the document is not in the engagement's
+// active plan or is a group account (#780). Left out when the office setting
+// blocks, else reported in Check; the journal export applies the same rule.
+const SkipNotInPlan = "ACCOUNT_NOT_IN_TARGET_PLAN"
+
+// applyPlan applies the plan gate's issues to the vouchers: documents with a
+// blocker leave the file (and the double export record), warned ones stay.
+func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, []Doc, []Row, []Row) {
+	pc := ae.ApplyPlanIssues(entries, issues)
+	var dropped, warned []Row
+	out := kept[:0:0]
+	for _, d := range kept {
+		if accs, ok := pc.Dropped[d.Key]; ok {
+			dropped = append(dropped, rowOf(d, SkipNotInPlan, strings.Join(accs, ", ")))
+			continue
+		}
+		if accs, ok := pc.Warned[d.Key]; ok {
+			warned = append(warned, rowOf(d, SkipNotInPlan, strings.Join(accs, ", ")))
+		}
+		out = append(out, d)
+	}
+	return pc.Kept, out, dropped, warned
+}
+
 // ErrNothingToExport: the period has no document that can go to Luca.
 var ErrNothingToExport = errors.New("lucalists: nothing to export in this period")
 

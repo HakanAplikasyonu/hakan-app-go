@@ -130,6 +130,8 @@ type Service struct {
 	frontendURL string
 	// bg: background reads of mobile receipts (#780, CapturePartsAsync).
 	bg background
+	// lucaGate: the journal export's plan check on the expenses' Luca file.
+	lucaGate LucaPlanGate
 }
 
 // New builds the service; reviewer and warnings may be nil.

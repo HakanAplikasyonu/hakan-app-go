@@ -49,11 +49,25 @@ type LucaFile struct {
 	// Skipped had no date, amount or account; AlreadyExported were left out
 	// because they already went to Luca (not re-included).
 	Exported, NoBreakdown, Skipped, AlreadyExported int
+	// NotInPlan were left out: an account is not in the active plan or is a
+	// group account (the journal export's rule, #780); PlanAccounts lists
+	// those accounts.
+	NotInPlan    int
+	PlanAccounts []string
 	// Export names this export in expense_export_documents.
 	Export uuid.UUID
 	// entryFiles: expense uuid → file it went into.
 	entryFiles map[string]string
 }
+
+// LucaPlanGate is the journal export's pre-export account check (#319,
+// journals.PlanGate). No plan loaded: no issues.
+type LucaPlanGate func(ctx context.Context, scope engagementctx.Scope, driver string, entries []ae.Entry, block bool) ([]ae.Issue, error)
+
+// WithLucaPlanGate applies the plan check to the expenses' Luca file
+// (#780): an expense with a refused account stays out of the file, as in
+// the journal export and the list files.
+func (s *Service) WithLucaPlanGate(g LucaPlanGate) *Service { s.lucaGate = g; return s }
 
 // LucaExportInput is one "Luca'ya aktar" request (#780).
 type LucaExportInput struct {
@@ -257,6 +271,15 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	}
 	xs, confirmed, already := guardExpenses(xs, prior, in.ConfirmDocuments, in.IncludeExported)
 	entries, noBreakdown, bad := lucaEntries(xs, sg.plan)
+	var plan ae.PlanCheck
+	if s.lucaGate != nil && len(entries) > 0 {
+		issues, err := s.lucaGate(ctx, sc, luca.Name, entries, true)
+		if err != nil {
+			return LucaFile{}, err
+		}
+		plan = ae.ApplyPlanIssues(entries, issues)
+		entries = plan.Kept
+	}
 	if len(entries) == 0 {
 		return LucaFile{}, ErrNothingToExport
 	}
@@ -265,6 +288,7 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		return LucaFile{}, err
 	}
 	f.Exported, f.NoBreakdown, f.Skipped, f.AlreadyExported = len(entries), noBreakdown, skipped+bad, already
+	f.NotInPlan, f.PlanAccounts = len(plan.Dropped), planAccounts(plan.Dropped)
 	f.Export = uuid.New()
 	byID := map[string]lucaExpense{}
 	for _, x := range xs {
@@ -385,4 +409,20 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// planAccounts lists the refused accounts once each, sorted.
+func planAccounts(dropped map[string][]string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, accs := range dropped {
+		for _, a := range accs {
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, a)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }

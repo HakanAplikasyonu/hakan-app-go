@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
@@ -51,6 +52,10 @@ func (h *Handler) ExportExpensesLuca(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Expenses-No-Breakdown", strconv.Itoa(f.NoBreakdown))
 	w.Header().Set("X-Expenses-Skipped", strconv.Itoa(f.Skipped))
 	w.Header().Set("X-Expenses-Already-Exported", strconv.Itoa(f.AlreadyExported))
+	w.Header().Set("X-Expenses-Not-In-Plan", strconv.Itoa(f.NotInPlan))
+	if len(f.PlanAccounts) > 0 {
+		w.Header().Set("X-Expenses-Plan-Accounts", strings.Join(f.PlanAccounts, ","))
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(f.Data)
 }
