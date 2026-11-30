@@ -793,6 +793,8 @@ func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, row
 			}
 			e.Lines = append(e.Lines, line)
 		}
+		// e-Defter (#780): KDV tahakkuk fişine evrak no, tarih ve tür.
+		accountingexport.FillVATAccrual(&e)
 		b.Entries = append(b.Entries, e)
 	}
 	return b, saved, nil

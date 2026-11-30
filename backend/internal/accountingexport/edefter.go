@@ -35,6 +35,7 @@ var (
 	KindZReport     = DocKind{Key: "z_raporu", GIB: EDefterOther, Label: "Z raporu"}
 	KindBankSlip    = DocKind{Key: "dekont", GIB: EDefterOther, Label: "Dekont"}
 	KindPayroll     = DocKind{Key: "bordro", GIB: EDefterOther, Label: "Bordro"}
+	KindVATAccrual  = DocKind{Key: "kdv_tahakkuku", GIB: EDefterOther, Label: "KDV tahakkuku"}
 	KindSMM         = DocKind{Key: "serbest_meslek_makbuzu", GIB: EDefterOther, Label: "Serbest meslek makbuzu"}
 	KindExpenseSlip = DocKind{Key: "gider_pusulasi", GIB: EDefterOther, Label: "Gider pusulası"}
 	KindReceipt     = DocKind{Key: "makbuz", GIB: EDefterReceipt, Label: "Makbuz"}
@@ -44,7 +45,7 @@ var (
 )
 
 // DocKinds lists the kinds in the order the settings screen shows them.
-var DocKinds = []DocKind{KindInvoice, KindOKC, KindZReport, KindBankSlip, KindPayroll, KindSMM,
+var DocKinds = []DocKind{KindInvoice, KindOKC, KindZReport, KindBankSlip, KindPayroll, KindVATAccrual, KindSMM,
 	KindExpenseSlip, KindReceipt, KindCheck, KindVoucher, KindOther}
 
 // docKindOf maps an entry's DocumentType (journal_drafts.document_type and
@@ -65,6 +66,8 @@ func docKindOf(documentType string) (DocKind, bool) {
 		return KindBankSlip, true
 	case "bordro", "salary", "payroll":
 		return KindPayroll, true
+	case VATAccrualType, "kdv_tahakkuku":
+		return KindVATAccrual, true
 	case "smm", "serbest_meslek_makbuzu":
 		return KindSMM, true
 	case "expense_voucher", "gider_pusulasi":
@@ -186,4 +189,48 @@ func hasDocument(e Entry) bool {
 		}
 	}
 	return false
+}
+
+// VATAccrualType is the document type of a KDV tahakkuk fişi (191 / 391
+// closed against 190 / 360).
+const VATAccrualType = "vat_accrual"
+
+// vatAccrualAccounts are the main accounts a KDV tahakkuk fişi touches.
+var vatAccrualAccounts = map[string]bool{"190": true, "191": true, "360": true, "391": true}
+
+// FillVATAccrual gives a KDV tahakkuk fişi without a document its e-Defter
+// fields (#780: these are the vouchers Luca lists most often as
+// uyumsuz): document type KDV tahakkuku ("other"), Evrak No
+// "KDV-<YYYY-MM>" and the voucher date. A mahsup voucher is one when its
+// lines only touch 190 / 191 / 360 / 391 and it closes 391 against 191.
+// Lines that already carry a number or date keep them.
+func FillVATAccrual(e *Entry) {
+	if e.Type != EntryMahsup || strings.TrimSpace(e.DocumentType) != "" || len(e.Lines) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	for _, l := range e.Lines {
+		main := l.Account
+		if len(main) > 3 {
+			main = main[:3]
+		}
+		if !vatAccrualAccounts[main] {
+			return
+		}
+		seen[main] = true
+	}
+	if !seen["391"] || !seen["191"] {
+		return
+	}
+	e.DocumentType = VATAccrualType
+	no := "KDV-" + e.Date.Format("2006-01")
+	for i := range e.Lines {
+		if strings.TrimSpace(e.Lines[i].DocNo) == "" {
+			e.Lines[i].DocNo = no
+		}
+		if e.Lines[i].DocDate == nil {
+			d := e.Date
+			e.Lines[i].DocDate = &d
+		}
+	}
 }

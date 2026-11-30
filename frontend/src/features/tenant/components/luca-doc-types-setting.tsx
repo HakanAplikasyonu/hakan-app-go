@@ -22,6 +22,7 @@ export const LUCA_DOC_KINDS = [
   "z_raporu",
   "dekont",
   "bordro",
+  "kdv_tahakkuku",
   "serbest_meslek_makbuzu",
   "gider_pusulasi",
   "makbuz",

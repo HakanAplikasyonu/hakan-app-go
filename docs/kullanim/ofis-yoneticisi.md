@@ -126,7 +126,7 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   aynı oranı da KKEG satırına geçer. Luca dosyası da aynı ayarı izler.
 - **Luca belge türü kodları (e-Defter):** Luca'ya giden her fişin **Belge
   Türü** sütununa yazılan kodlar: fatura, ÖKC fişi, Z raporu, banka dekontu,
-  bordro, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
+  bordro, KDV tahakkuku, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
   diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
   ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
   **MK**'dır. Kodu boş olan türün fişi dosyaya yine yazılır, ama Luca onu
@@ -309,6 +309,10 @@ ekranında elle doldurmanız gerekmez:
 - **Banka hareketi:** dekont numarası, yoksa bankanın referansı, o da yoksa
   hareketin numarası (BNK-…); tarih hareketin tarihidir.
 - **Bordro:** BORDRO-dönem ve ay sonu.
+- **KDV tahakkuk fişi:** yalnız 190 / 191 / 360 / 391 hesaplarına giden ve
+  391'i 191 ile kapatan belgesiz fiş KDV tahakkuku sayılır: Evrak No
+  KDV-yıl-ay, tarih fişin tarihi, belge türü "Diğer: KDV tahakkuku".
+  Luca'da en sık uyumsuz çıkan fişler budur.
 
 Belge türü sütununa ofisin Luca kodu yazılır (Ayarlar → **Luca belge türü
 kodları**). Bir fişte alan eksikse dosya yine yazılır, kontrol listesinde

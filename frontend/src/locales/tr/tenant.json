@@ -496,6 +496,7 @@
   "luca_doc_type_z_raporu": "Z raporu",
   "luca_doc_type_dekont": "Banka dekontu",
   "luca_doc_type_bordro": "Bordro",
+  "luca_doc_type_kdv_tahakkuku": "KDV tahakkuku",
   "luca_doc_type_serbest_meslek_makbuzu": "Serbest meslek makbuzu",
   "luca_doc_type_gider_pusulasi": "Gider pusulası",
   "luca_doc_type_makbuz": "Makbuz (vergi ödemesi)",

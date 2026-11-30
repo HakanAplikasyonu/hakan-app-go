@@ -496,6 +496,7 @@
   "luca_doc_type_z_raporu": "Z report",
   "luca_doc_type_dekont": "Bank slip",
   "luca_doc_type_bordro": "Payroll",
+  "luca_doc_type_kdv_tahakkuku": "VAT accrual",
   "luca_doc_type_serbest_meslek_makbuzu": "Freelance receipt (SMM)",
   "luca_doc_type_gider_pusulasi": "Expense voucher (gider pusulası)",
   "luca_doc_type_makbuz": "Receipt (tax payment)",

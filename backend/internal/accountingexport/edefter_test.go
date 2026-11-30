@@ -38,3 +38,26 @@ func TestEDefterDocTypes(t *testing.T) {
 		t.Fatalf("issues %+v", is)
 	}
 }
+
+// #780: belgesiz KDV tahakkuk fişi "KDV tahakkuku" türü, KDV-<ay> evrak no
+// ve fiş tarihi alır; başka hesap içeren fişe dokunulmaz.
+func TestFillVATAccrual(t *testing.T) {
+	day := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
+	one := decimal.NewFromInt(100)
+	e := Entry{No: "1", Type: EntryMahsup, Date: day, Lines: []Line{
+		{Account: "391.01", Debit: one}, {Account: "191.20", Credit: decimal.NewFromInt(60)}, {Account: "360", Credit: decimal.NewFromInt(40)},
+	}}
+	FillVATAccrual(&e)
+	if e.DocumentType != VATAccrualType || e.Lines[0].DocNo != "KDV-2026-10" || e.Lines[2].DocDate == nil {
+		t.Fatalf("entry %+v", e)
+	}
+	codes := LucaDocTypes([]byte(`{"luca_document_type_codes":{"kdv_tahakkuku":"KT"}}`))
+	if LucaDocType(e.DocumentType, codes) != "KT" || len(EDefterIssues([]Entry{e}, codes)) != 0 {
+		t.Fatal("code / issues")
+	}
+	other := Entry{No: "2", Type: EntryMahsup, Date: day, Lines: []Line{{Account: "391", Debit: one}, {Account: "100", Credit: one}}}
+	FillVATAccrual(&other)
+	if other.DocumentType != "" || other.Lines[0].DocNo != "" {
+		t.Fatalf("other %+v", other)
+	}
+}
