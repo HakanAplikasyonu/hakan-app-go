@@ -1885,6 +1885,8 @@ type Querier interface {
 	// Aynı karşı tarafın, faturadan önceki 12 aydaki tutarları.
 	PartyAmountsBefore(ctx context.Context, arg PartyAmountsBeforeParams) ([]pgtype.Numeric, error)
 	PartySeenBefore(ctx context.Context, arg PartySeenBeforeParams) (bool, error)
+	// Plaka, fiş tarihinde geçerli binek otomobil mi (#780 KKEG %30).
+	PassengerCarOn(ctx context.Context, arg PassengerCarOnParams) (bool, error)
 	PayrollRunNetPaid(ctx context.Context, arg PayrollRunNetPaidParams) (pgtype.Numeric, error)
 	// Dönemin kapanışları (OUT_OF_PERIOD): ofisin kilidi ya da verilmiş beyan;
 	// ilk kapanış önce. late_documents taramasıyla aynı kaynaklar.
@@ -2208,6 +2210,8 @@ type Querier interface {
 	SetTaxReturnAccrualDocument(ctx context.Context, arg SetTaxReturnAccrualDocumentParams) (TaxReturn, error)
 	// Tahakkuk ödemesi (#575): yalnız verilmiş beyanda; paid_on boşsa kaldırır.
 	SetTaxReturnPayment(ctx context.Context, arg SetTaxReturnPaymentParams) (TaxReturn, error)
+	// Binek otomobil işareti (#780): müşavir koyar ya da kaldırır.
+	SetTaxpayerVehiclePassengerCar(ctx context.Context, arg SetTaxpayerVehiclePassengerCarParams) (TaxpayerVehicle, error)
 	SetUserEmailVerified(ctx context.Context, id int64) (User, error)
 	// SMMM oda sicil no (issue #5, D16): profil alanı, doğrulanmaz. NULL siler.
 	SetUserSMMMRegistryNo(ctx context.Context, arg SetUserSMMMRegistryNoParams) error

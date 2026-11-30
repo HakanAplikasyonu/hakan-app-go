@@ -181,6 +181,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/import":                        {file: "file", fileName: "masraf.csv", fileBody: "Tarih;Satıcı;Toplam\n01.10.2026;Tarama Kırtasiye;120,00\n"},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/import":                    {file: "file", fileName: "z.csv", fileBody: "Tarih;ÖKC Seri No;Z No;Toplam\n01.10.2026;TR0000001;0001;500,00\n"},
 	"POST /v1/tenant/engagements/{engagementUuid}/vehicles":                               {body: `{"plate":"34ABC123"}`},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/vehicles/{vehicleUuid}":                {body: `{"passenger_car":true}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/vehicles/{vehicleUuid}":               {},
 	"POST /v1/tenant/engagements/{engagementUuid}/controls/run":                           {body: `{"period":"2026-10"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/report/deliveries":                      {body: `{"period":"2026-10","recipient":"rapor@demo.hakan.local"}`},

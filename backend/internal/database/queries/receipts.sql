@@ -4,9 +4,24 @@
 SELECT * FROM taxpayer_vehicles WHERE taxpayer_id = @taxpayer_id ORDER BY plate;
 
 -- name: InsertTaxpayerVehicle :one
-INSERT INTO taxpayer_vehicles (taxpayer_id, plate, description, valid_from, valid_to, created_by)
-VALUES (@taxpayer_id, @plate, @description, sqlc.narg(valid_from), sqlc.narg(valid_to), sqlc.narg(created_by))
+INSERT INTO taxpayer_vehicles (taxpayer_id, plate, description, valid_from, valid_to, created_by, passenger_car)
+VALUES (@taxpayer_id, @plate, @description, sqlc.narg(valid_from), sqlc.narg(valid_to), sqlc.narg(created_by), @passenger_car)
 RETURNING *;
+
+-- name: SetTaxpayerVehiclePassengerCar :one
+-- Binek otomobil işareti (#780): müşavir koyar ya da kaldırır.
+UPDATE taxpayer_vehicles SET passenger_car = @passenger_car
+WHERE taxpayer_id = @taxpayer_id AND uuid = @uuid
+RETURNING *;
+
+-- name: PassengerCarOn :one
+-- Plaka, fiş tarihinde geçerli binek otomobil mi (#780 KKEG %30).
+SELECT EXISTS (
+    SELECT 1 FROM taxpayer_vehicles
+    WHERE taxpayer_id = @taxpayer_id AND plate = @plate AND passenger_car
+      AND (valid_from IS NULL OR sqlc.narg(on_date)::date IS NULL OR valid_from <= sqlc.narg(on_date)::date)
+      AND (valid_to IS NULL OR sqlc.narg(on_date)::date IS NULL OR valid_to >= sqlc.narg(on_date)::date)
+)::bool;
 
 -- name: DeleteTaxpayerVehicle :execrows
 DELETE FROM taxpayer_vehicles WHERE taxpayer_id = @taxpayer_id AND uuid = @uuid;

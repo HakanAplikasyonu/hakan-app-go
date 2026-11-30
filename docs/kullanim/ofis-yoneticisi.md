@@ -118,6 +118,12 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   Açık talep yeniden açılmaz. Ekstre gelince (panelden, WhatsApp'tan ya da
   mükellefin uygulamasından) talep kendiliğinden kapanır. Eksik ekstre
   takibi kapalıyken bu anahtar çalışmaz.
+- **Binek otomobil KKEG'si:** **KKEG oranı** (varsayılan %30) ve **Binek
+  otomobil KDV'sinin %30'u da KKEG'ye eklensin** anahtarı (varsayılan
+  kapalı). Masraflar → **Araçlar**'da binek işaretli plakanın giderinden bu
+  oran onayda KKEG hesabına ayrılır; 0 yazarsanız ayrım yapılmaz. Anahtar
+  kapalıyken KDV'nin tamamı 191'de kalır (yaygın uygulama); açınca KDV'nin
+  aynı oranı da KKEG satırına geçer. Luca dosyası da aynı ayarı izler.
 - **Masaüstü ajanları:** ofise bağlı ajanlar ve durumları.
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.

@@ -255,6 +255,30 @@ func (h *Handler) AddVehicle(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusCreated, v)
 }
 
+// SetVehicle: PATCH .../vehicles/{vehicleUuid} {"passenger_car": bool}
+// (#780 binek otomobil, KKEG %30).
+func (h *Handler) SetVehicle(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "vehicleUuid")
+	if !ok {
+		return
+	}
+	var in struct {
+		PassengerCar *bool `json:"passenger_car"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || in.PassengerCar == nil {
+		response.BadRequest(w, r, response.CodeValidationError, "passenger_car is required")
+		return
+	}
+	v, err := h.svc.SetVehiclePassengerCar(r.Context(), engagementctx.Must(r.Context()), id, *in.PassengerCar)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, v)
+}
+
 // DeleteVehicle: DELETE .../vehicles/{vehicleUuid}.
 func (h *Handler) DeleteVehicle(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "vehicleUuid")
