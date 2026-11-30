@@ -101,6 +101,9 @@ func (h *Helper) setMapLocked(m *Map, info MapInfo) {
 	h.Map = m
 	h.mapInfo = &info
 	h.mapMu.Unlock()
+	if m != nil && m.Name == MapSiteLuca {
+		setServerLucaSteps(m.DiscoverySteps)
+	}
 }
 
 // updateMapInfo yalnızca durum bilgisini değiştirir (harita aynı kalır).

@@ -35,6 +35,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -75,17 +76,68 @@ type DiscoveryStep struct {
 	Hint  string `json:"hint"`
 }
 
-// DiscoverySteps kullanıcının gezeceği Luca ekranları (sırasıyla).
+// DiscoverySteps kullanıcının gezeceği Luca ekranları (sırasıyla). Gömülü
+// listedir; sunucudan gelen Luca haritasında discovery_steps varsa o
+// kullanılır (lucaSteps). İpucu her ekranda neyin açık olması gerektiğini
+// söyler.
 var DiscoverySteps = []DiscoveryStep{
-	{"home", "Giriş sonrası ana sayfa", "Luca'ya girdikten sonra açılan ilk sayfa."},
-	{"company", "Firma seçimi / firma değiştirme", "Firma listesinin ya da firma değiştirme penceresinin açık olduğu ekran."},
-	{"accounts", "Hesap planı listesi", "Hesap planının (120, 320 altı) listelendiği ekran."},
-	{"import", "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", "Ekranı açın ama dosya SEÇMEYİN ve Yükle'ye basmayın."},
-	{"plan_import", "Hesap Planı XML Aktar", "Muhasebe > Hesap Planı > Hesap Planı XML Aktar ekranı; dosya seçmeyin."},
-	{"edefter", "Elektronik Defter İşlemleri > E-Defter Oluşturma ve İmzalama", "Ekranı açın; oluşturma ya da imzalama yapmayın."},
-	{"mizan", "Mizan raporu", "Dönem seçimi, Listele ve Excel'e aktar düğmelerinin göründüğü ekran; Listele'ye basmanız gerekmez."},
-	{"bordro", "Bordro / personel maaş bordrosu", "Dönem seçimi, rapor ve Excel/PDF çıktısı düğmelerinin göründüğü ekran."},
-	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi ekranda görünürken kaydedin; çıkışa basmayın."},
+	{"home", "Giriş sonrası ana sayfa", "Luca'ya girdikten sonra açılan ana sayfa görünürken kaydedin."},
+	{"company", "Firma ve dönem seçimi", "Sağ üstteki firma açılır listesi AÇIKKEN kaydedin; firma seçmeyin."},
+	{"accounts", "Hesap planı listesi", "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."},
+	{"import", "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", "Deneme dosyasıyla Yükle'ye bastıktan sonra, sonuç ekranı görünürken kaydedin. Fiş Kes'e basmayın."},
+	{"plan_import", "Hesap Planı XML Aktar", "Hesap Planı CSV/XML aktarım ekranı açıkken kaydedin; dosya seçmeyin."},
+	{"fatura_aktarim", "Muhasebe > Fiş İşlemleri > Fatura Aktarımı", "Fatura Aktarımı ekranı açıkken kaydedin; dosya seçmeyin, aktarmayın."},
+	{"edefter_uyumsuz", "Fiş Listesi > e-Defter kapsamında uyumsuz", "Fiş Listesi'nde ay seçili ve 'e-Defter kapsamında uyumsuz' süzgeci uygulanmış liste görünürken kaydedin; hiçbir şeyi düzeltmeyin."},
+	{"edefter_toplu", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme listesi görünürken kaydedin; kaydet ya da düzelt düğmesine basmayın."},
+	{"mizan", "Mizan raporu", "Rapor Türü Excel seçili, Rapor'a bastıktan sonra kaydedin."},
+	{"bordro", "Bordro dökümü", "Bordro Dökümü ekranında Rapor Türü EXCEL seçili, Rapor'a bastıktan sonra kaydedin."},
+	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi görünürken kaydedin; çıkışa basmayın."},
+}
+
+// maxDiscSteps kontrol listesindeki en çok ekran (sunucu raporda en çok 20
+// ekran kabul eder).
+const maxDiscSteps = 20
+
+// serverLucaSteps sunucudaki Luca haritasının kontrol listesi (varsa).
+var serverLucaSteps atomic.Pointer[[]DiscoveryStep]
+
+// setServerLucaSteps kullanılan Luca haritası değişince çağrılır; boş liste
+// gömülü listeye döner.
+func setServerLucaSteps(steps []DiscoveryStep) {
+	if len(steps) == 0 {
+		serverLucaSteps.Store(nil)
+		return
+	}
+	cp := append([]DiscoveryStep(nil), steps...)
+	serverLucaSteps.Store(&cp)
+}
+
+// lucaSteps Luca kontrol listesi: sunucudaki haritada varsa o, yoksa gömülü.
+func lucaSteps() []DiscoveryStep {
+	if p := serverLucaSteps.Load(); p != nil {
+		return *p
+	}
+	return DiscoverySteps
+}
+
+var discStepKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+
+// validateDiscoverySteps haritadaki kontrol listesini denetler.
+func validateDiscoverySteps(steps []DiscoveryStep) error {
+	if len(steps) > maxDiscSteps {
+		return errors.New("ekran haritası: discovery_steps çok uzun")
+	}
+	seen := map[string]bool{}
+	for i, st := range steps {
+		if !discStepKeyRe.MatchString(st.Key) || seen[st.Key] {
+			return errors.New("ekran haritası: discovery_steps[" + strconv.Itoa(i) + "].key geçersiz ya da tekrar")
+		}
+		seen[st.Key] = true
+		if strings.TrimSpace(st.Title) == "" || len(st.Title) > 200 || len(st.Hint) > 400 {
+			return errors.New("ekran haritası: discovery_steps[" + strconv.Itoa(i) + "] başlık ya da ipucu geçersiz")
+		}
+	}
+	return nil
 }
 
 // Keşif yapılabilen siteler.
@@ -123,7 +175,7 @@ func siteSteps(site string) []DiscoveryStep {
 	if site == SiteSGK {
 		return SGKDiscoverySteps
 	}
-	return DiscoverySteps
+	return lucaSteps()
 }
 
 func discoveryStep(site, key string) (DiscoveryStep, bool) {

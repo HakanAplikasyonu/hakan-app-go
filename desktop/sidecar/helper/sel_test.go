@@ -189,3 +189,50 @@ func TestMapSchema2Validate(t *testing.T) {
 		t.Error("alan listesi dışındaki açma yolu kabul edilmemeli")
 	}
 }
+
+// Kontrol listesi sunucudaki Luca haritasından gelebilir (beta.11); harita
+// listesizse ya da SGK haritasıysa gömülü liste kalır.
+func TestDiscoveryStepsFromMap(t *testing.T) {
+	t.Cleanup(func() { setServerLucaSteps(nil) })
+	raw, err := os.ReadFile(filepath.Join("testdata", "luca-test.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["discovery_steps"] = []any{
+		map[string]any{"key": "home", "title": "Ana sayfa", "hint": "Ana sayfa görünürken kaydedin."},
+		map[string]any{"key": "fatura_aktarim", "title": "Fatura Aktarımı", "hint": "Ekran açıkken kaydedin."},
+	}
+	b, _ := json.Marshal(doc)
+	m, err := ParseMap(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Helper{}
+	h.setMapLocked(m, MapInfo{})
+	if got := siteSteps(SiteLuca); len(got) != 2 || got[1].Key != "fatura_aktarim" {
+		t.Fatalf("sunucudaki liste kullanılmalı: %+v", got)
+	}
+	if _, ok := discoveryStep(SiteLuca, "mizan"); ok {
+		t.Error("haritada olmayan adım kabul edilmemeli")
+	}
+	if got := siteSteps(SiteSGK); len(got) != len(SGKDiscoverySteps) {
+		t.Error("SGK listesi değişmemeli")
+	}
+	h.setMapLocked(&Map{Name: MapSiteLuca}, MapInfo{})
+	if got := siteSteps(SiteLuca); len(got) != len(DiscoverySteps) {
+		t.Fatalf("listesiz haritada gömülü liste: %d", len(got))
+	}
+
+	doc["discovery_steps"] = []any{
+		map[string]any{"key": "home", "title": "A"},
+		map[string]any{"key": "home", "title": "B"},
+	}
+	b, _ = json.Marshal(doc)
+	if _, err := ParseMap(b); err == nil {
+		t.Error("tekrarlanan adım kabul edilmemeli")
+	}
+}

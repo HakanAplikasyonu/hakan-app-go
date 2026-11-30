@@ -56,7 +56,11 @@ type Map struct {
 	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
 	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
 	Exports ExportsMap `json:"exports"`
-	TODO    []string   `json:"todo,omitempty"`
+	// DiscoverySteps "Luca ekranlarını tanıt" kontrol listesi (beta.11).
+	// Varsa yardımcının gömülü listesinin yerine geçer; böylece liste ve
+	// ipuçları masaüstü sürümü olmadan değişebilir.
+	DiscoverySteps []DiscoveryStep `json:"discovery_steps,omitempty"`
+	TODO           []string        `json:"todo,omitempty"`
 }
 
 // OpenStep bir ekranı açma yolu. Frame doluysa URL o çerçeveye yüklenir
@@ -353,6 +357,9 @@ func (m *Map) Validate() error {
 	}
 	if !hostAllowed(m.AllowedHosts, u.Hostname()) {
 		return errors.New("ekran haritası: start_url alan listesinde değil")
+	}
+	if err := validateDiscoverySteps(m.DiscoverySteps); err != nil {
+		return err
 	}
 	return m.validateOpen()
 }
