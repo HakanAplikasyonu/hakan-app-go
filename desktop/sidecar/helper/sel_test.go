@@ -236,3 +236,30 @@ func TestDiscoveryStepsFromMap(t *testing.T) {
 		t.Error("tekrarlanan adım kabul edilmemeli")
 	}
 }
+
+// Sunucudaki Luca haritasının kontrol listesi gömülü listeyle aynıdır;
+// "import" ipucu müşterinin firmasına yükletmez.
+func TestServerDiscoveryStepsMatchEmbedded(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "backend", "internal", "modules", "agenttasks", "helpermaps", "luca.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		DiscoverySteps []DiscoveryStep `json:"discovery_steps"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.DiscoverySteps) != len(DiscoverySteps) {
+		t.Fatalf("sunucu %d, gömülü %d adım", len(m.DiscoverySteps), len(DiscoverySteps))
+	}
+	for i := range DiscoverySteps {
+		if m.DiscoverySteps[i] != DiscoverySteps[i] {
+			t.Errorf("adım %d farklı: %+v / %+v", i, m.DiscoverySteps[i], DiscoverySteps[i])
+		}
+	}
+	const want = "Excel Veri Aktarımı ekranı açıkken, dosya seçmeden kaydedin. Yükle'ye yalnız deneme firmasında basın; Fiş Kes'e basmayın."
+	if st, ok := discoveryStep(SiteLuca, "import"); !ok || st.Hint != want {
+		t.Errorf("import ipucu = %q", st.Hint)
+	}
+}

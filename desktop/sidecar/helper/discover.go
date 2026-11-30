@@ -84,7 +84,7 @@ var DiscoverySteps = []DiscoveryStep{
 	{"home", "Giriş sonrası ana sayfa", "Luca'ya girdikten sonra açılan ana sayfa görünürken kaydedin."},
 	{"company", "Firma ve dönem seçimi", "Sağ üstteki firma açılır listesi AÇIKKEN kaydedin; firma seçmeyin."},
 	{"accounts", "Hesap planı listesi", "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."},
-	{"import", "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", "Deneme dosyasıyla Yükle'ye bastıktan sonra, sonuç ekranı görünürken kaydedin. Fiş Kes'e basmayın."},
+	{"import", "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", "Excel Veri Aktarımı ekranı açıkken, dosya seçmeden kaydedin. Yükle'ye yalnız deneme firmasında basın; Fiş Kes'e basmayın."},
 	{"plan_import", "Hesap Planı XML Aktar", "Hesap Planı CSV/XML aktarım ekranı açıkken kaydedin; dosya seçmeyin."},
 	{"fatura_aktarim", "Muhasebe > Fiş İşlemleri > Fatura Aktarımı", "Fatura Aktarımı ekranı açıkken kaydedin; dosya seçmeyin, aktarmayın."},
 	{"edefter_uyumsuz", "Fiş Listesi > e-Defter kapsamında uyumsuz", "Fiş Listesi'nde ay seçili ve 'e-Defter kapsamında uyumsuz' süzgeci uygulanmış liste görünürken kaydedin; hiçbir şeyi düzeltmeyin."},

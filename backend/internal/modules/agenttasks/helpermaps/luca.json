@@ -25,7 +25,7 @@
     {
       "key": "import",
       "title": "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı",
-      "hint": "Deneme dosyasıyla Yükle'ye bastıktan sonra, sonuç ekranı görünürken kaydedin. Fiş Kes'e basmayın."
+      "hint": "Excel Veri Aktarımı ekranı açıkken, dosya seçmeden kaydedin. Yükle'ye yalnız deneme firmasında basın; Fiş Kes'e basmayın."
     },
     {
       "key": "plan_import",
