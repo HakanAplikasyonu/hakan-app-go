@@ -78,6 +78,12 @@ export function ExpenseLucaDialog({
             accounts: h.get("X-Expenses-Plan-Accounts") ?? "",
           }),
         );
+      if (n("X-Expenses-EDefter-Incomplete"))
+        parts.push(
+          t("office.expenses.luca_edefter_incomplete", {
+            count: n("X-Expenses-EDefter-Incomplete"),
+          }),
+        );
       if (n("X-Expenses-Skipped"))
         parts.push(
           t("office.expenses.luca_skipped", {
@@ -85,7 +91,8 @@ export function ExpenseLucaDialog({
           }),
         );
       // Plana takılan masraf varsa dosya eksik gider: uyarı olarak söylenir.
-      if (n("X-Expenses-Not-In-Plan")) toast.warning(parts.join(" "));
+      if (n("X-Expenses-Not-In-Plan") || n("X-Expenses-EDefter-Incomplete"))
+        toast.warning(parts.join(" "));
       else toast.success(parts.join(" "));
       onOpenChange(false);
     },

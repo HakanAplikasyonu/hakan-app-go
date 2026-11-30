@@ -39935,6 +39935,8 @@ export interface operations {
                     "X-Expenses-Not-In-Plan"?: number;
                     /** @description The refused accounts, comma separated */
                     "X-Expenses-Plan-Accounts"?: string;
+                    /** @description Written, but missing Evrak No, Evrak Tarihi or the office's Luca belge türü code (e-Defter) */
+                    "X-Expenses-EDefter-Incomplete"?: number;
                     [name: string]: unknown;
                 };
                 content: {
