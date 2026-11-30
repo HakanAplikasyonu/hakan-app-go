@@ -45,6 +45,9 @@ export const DOC_REQUEST_CODES = new Set([
  */
 export const CONNECTION_ENTITY = "source_connection";
 
+/** Entegratörde listelenen belge (UBL_MISSING, MISSING_AT_SOURCE). */
+export const ENTEGRATOR_DOCUMENT_ENTITY = "entegrator_document";
+
 /** Bağlantı uyarısında "Bağlantıya git": mükellefin Bağlantılar ekranı. */
 function ConnectionLink({ warning }: { warning: ApiDataWarning }) {
   const { t } = useLocale();
@@ -225,8 +228,11 @@ export function ApiWarningActions({
         : ["checked", "correction_requested", "rounding"]
       ).map((k) => t(`office.warning_decision.preset_${k}`))
     : undefined;
+  // Entegratör belgesi uyarıları (UBL_MISSING, MISSING_AT_SOURCE, #780):
+  // dönem özeti ve "yeniden dene" bağlantı kartındadır.
   const connection =
-    warning.entity_type === CONNECTION_ENTITY ? (
+    warning.entity_type === CONNECTION_ENTITY ||
+    warning.entity_type === ENTEGRATOR_DOCUMENT_ENTITY ? (
       <ConnectionLink warning={warning} />
     ) : null;
   if (warning.status !== "open")

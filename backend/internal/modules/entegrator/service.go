@@ -330,6 +330,17 @@ func (s *Service) Run(ctx context.Context, taxpayerID int64, connUUID uuid.UUID,
 	if runErr == nil {
 		runErr = j.ublQueue(ctx)
 	}
+	if runErr == nil {
+		// Period completeness (#780): UBL_MISSING / MISSING_AT_SOURCE. A
+		// warning failure does not fail the sync; the next run retries.
+		var fullScanFrom time.Time
+		if kind == RunFullScan {
+			fullScanFrom = seenFrom
+		}
+		if err := j.reconcileGaps(ctx, fullScanFrom); err != nil {
+			s.log.Error("entegrator: completeness warnings", "err", err)
+		}
+	}
 	rep.windowErr = j.windowErr
 	rep.Status = "success"
 	switch {

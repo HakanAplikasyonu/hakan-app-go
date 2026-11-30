@@ -24,6 +24,7 @@ import { StatementAiSetting } from "@/features/tenant/components/statement-ai-se
 import { TaxCertificateAiSetting } from "@/features/tenant/components/tax-certificate-ai-setting";
 import { TaxReturnFinalCheckSetting } from "@/features/tenant/components/tax-return-final-check-setting";
 import { ImportantDocumentsSetting } from "@/features/tenant/components/important-documents-setting";
+import { EinvoiceGapSetting } from "@/features/tenant/components/einvoice-gap-setting";
 import { ReceiptChecksSetting } from "@/features/tenant/components/receipt-checks-setting";
 import { ReceiptBulkApproveSetting } from "@/features/tenant/components/receipt-bulk-approve-setting";
 import { ZReportPartsSetting } from "@/features/tenant/components/z-report-parts-setting";
@@ -303,6 +304,8 @@ export function TenantSettingsPage() {
             <ReceiptBulkApproveSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Fiş yapay zekâ kontrolleri: varsayılan açık, kapatılabilir. */}
             <ReceiptChecksSetting slug={tenant.slug} canWrite={canWrite} />
+            {/* Entegratörde olup panele inmeyen fatura uyarısı (#780). */}
+            <EinvoiceGapSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Binek otomobil KKEG'si (#780): oran %30, KDV payı kapalı. */}
             <PassengerCarKKEGSetting slug={tenant.slug} canWrite={canWrite} />
             <LucaDocTypesSetting slug={tenant.slug} canWrite={canWrite} />
