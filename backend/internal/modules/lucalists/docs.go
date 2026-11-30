@@ -28,6 +28,16 @@ func InvoiceKey(id uuid.UUID, ettn *uuid.UUID) string {
 	return "inv:" + strings.ToLower(id.String())
 }
 
+// ettnOf is the invoice ETTN of a guard key ("" for "inv:", "bank:", "z:"
+// keys): the Luca file writes it into Detay Açıklama like the journal
+// export (#466), so Luca shows which e-invoice a line came from.
+func ettnOf(key string) string {
+	if _, err := uuid.Parse(key); err != nil {
+		return ""
+	}
+	return key
+}
+
 // BankKey is a bank movement's guard key: "bank:<uuid>", the same as the
 // journal export's, so a movement exported with a fiş file stays out of the
 // list file and the other way round.
