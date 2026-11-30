@@ -325,12 +325,16 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 	}
 	var docs []Doc
 	var skipped []Row
+	pos := map[string]string{}
 	for _, r := range rows {
 		z := ZReport{UUID: r.Uuid, ZNumber: r.ZReportNumber, OKC: r.OkcSerialNumber, Currency: r.Currency,
 			Total: repository.Dec(r.TotalAmount), Tax: repository.Dec(r.TaxAmount),
 			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID]}
 		if r.SaleDate.Valid {
 			z.Date = r.SaleDate.Time
+		}
+		if z.CardAccount, err = s.learnedPOS(ctx, sc, r.OkcSerialNumber, plan, pos); err != nil {
+			return nil, nil, err
 		}
 		d, reason := ZDoc(z, plan)
 		if reason != "" {
@@ -340,6 +344,37 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 		docs = append(docs, d)
 	}
 	return docs, skipped, nil
+}
+
+// learnedPOS is the 108 leaf the office used last for the ÖKC, else for
+// the taxpayer (fiş / Z mizan hafızası, #780 madde 14), the same as the
+// Z report's journal draft; cache holds it per ÖKC.
+func (s *Service) learnedPOS(ctx context.Context, sc engagementctx.Scope, okc string, plan []engine.PlanAccount, cache map[string]string) (string, error) {
+	if code, ok := cache[okc]; ok {
+		return code, nil
+	}
+	try := []string{""}
+	if okc != "" {
+		try = []string{okc, ""}
+	}
+	out := ""
+	for _, o := range try {
+		code, err := s.q.LastReceiptLineAccount(ctx, db.LastReceiptLineAccountParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, SourcePrefix: "retail_sale:", MainCode: "108", OkcSerial: o,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if receiptposting.LearnedLeaf(code, "108", plan) {
+			out = code
+			break
+		}
+	}
+	cache[okc] = out
+	return out, nil
 }
 
 // plan loads the taxpayer's active plan accounts under the given main codes.

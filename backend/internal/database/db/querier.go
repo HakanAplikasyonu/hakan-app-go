@@ -1065,6 +1065,12 @@ type Querier interface {
 	// başka bir fişte de var.
 	JournalDraftIssues(ctx context.Context, arg JournalDraftIssuesParams) ([]JournalDraftIssuesRow, error)
 	JournalDraftTotals(ctx context.Context, arg JournalDraftTotalsParams) (JournalDraftTotalsRow, error)
+	// Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
+	// recent receipt journal line under main_code (108 POS, 102 / 309 / 100
+	// payment) of this taxpayer, optionally of one ÖKC. Draft lines are
+	// generated with the plan's default leaf; a line the office corrected in
+	// the draft (SetJournalDraftLineAccount) is what the next one follows.
+	LastReceiptLineAccount(ctx context.Context, arg LastReceiptLineAccountParams) (string, error)
 	// Ekrandaki "son çekim": belge getiren (başarılı ya da kısmi) son çalışmanın bitişi.
 	LastSuccessfulSyncRunFinishedAt(ctx context.Context, arg LastSuccessfulSyncRunFinishedAtParams) (pgtype.Timestamptz, error)
 	// Artımlı pencerenin başı: son başarılı (ya da kısmi; başarısız pencereleri

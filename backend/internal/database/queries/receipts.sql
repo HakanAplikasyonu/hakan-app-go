@@ -223,3 +223,19 @@ LIMIT 1;
 UPDATE receipt_captures SET status = 'failed', error = @error::text
 WHERE status = 'processing' AND created_at < @before::timestamptz
 RETURNING *;
+
+-- name: LastReceiptLineAccount :one
+-- Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
+-- recent receipt journal line under main_code (108 POS, 102 / 309 / 100
+-- payment) of this taxpayer, optionally of one ÖKC. Draft lines are
+-- generated with the plan's default leaf; a line the office corrected in
+-- the draft (SetJournalDraftLineAccount) is what the next one follows.
+SELECT l.account_code
+FROM journal_draft_lines l
+JOIN journal_drafts d ON d.engagement_id = l.engagement_id AND d.id = l.journal_draft_id
+WHERE l.organization_id = @organization_id AND l.engagement_id = @engagement_id
+  AND l.source_kind = 'receipt' AND starts_with(l.source_id, @source_prefix::text)
+  AND l.account_code LIKE @main_code::text || '.%'
+  AND (@okc_serial::text = '' OR d.origin->>'okc_serial_number' = @okc_serial::text)
+ORDER BY d.updated_at DESC, d.id DESC
+LIMIT 1;
