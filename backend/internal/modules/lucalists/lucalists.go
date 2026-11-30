@@ -273,7 +273,7 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 			}
 			dd := docDate
 			e.Lines = append(e.Lines, ae.Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit,
-				DocNo: d.No, DocDate: &dd, TaxID: d.TaxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key}})
+				DocNo: d.No, DocDate: &dd, TaxID: d.TaxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
 		}
 		entries = append(entries, e)
 		kept = append(kept, d)
