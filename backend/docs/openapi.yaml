@@ -8329,6 +8329,192 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: previewEngagementExpenseBulkApprove
+      summary: Preview "approve the clean expenses"
+      description: |
+        Requires `tenant.receipts.read` and engagement access. Changes nothing.
+        Lists the pending expenses of the period that a bulk approval would
+        approve (no open warning of any code except UNAPPROVED_EXPENSE, not a
+        possible duplicate, no field to check, every read field at least the
+        office's confidence threshold, category / account determined, period
+        not locked, date not in the future, date and amount present) with
+        their total, and groups the rest by reason. Nothing is approved
+        automatically. `enabled` false: the office turned it off.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Receipts]
+      operationId: bulkApproveEngagementExpenses
+      summary: Approve the clean expenses of a preview
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. Approves the
+        given documents of the preview in one transaction: all or none. Each
+        gets its journal draft as with the single approval. A document that is
+        no longer clean refuses the request (409 `BULK_APPROVE_STALE`); a
+        document whose approval fails rolls all back (409
+        `BULK_APPROVE_FAILED`); 409 `BULK_APPROVE_OFF` when the office turned
+        it off. The bulk approval is recorded (who, how many, total,
+        threshold) and written to the audit log.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptBulkApproveInput" }
+      responses:
+        "201":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: previewEngagementRetailSaleBulkApprove
+      summary: Preview "approve the clean Z reports"
+      description: |
+        Requires `tenant.receipts.read` and engagement access. Changes nothing.
+        The same rules as the expense preview; a Z report also needs its VAT
+        breakdown to add up and its sales entry (100 / 108 – 600 – 391) to be
+        buildable from the plan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Receipts]
+      operationId: bulkApproveEngagementRetailSales
+      summary: Approve the clean Z reports of a preview
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. As the
+        expense bulk approval: one transaction, all or none; 409
+        `BULK_APPROVE_STALE` / `BULK_APPROVE_FAILED` / `BULK_APPROVE_OFF`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptBulkApproveInput" }
+      responses:
+        "201":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: listEngagementReceiptBulkApprovals
+      summary: The latest bulk approvals of a period
+      description: Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the period (of the kind when given), newest first, with their undo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: kind, in: query, required: false, description: "Omitted: expenses and Z reports together.", schema: { type: string, enum: [expense, retail_sale] } }
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApprovalList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: bulkApprovalUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Receipts]
+      operationId: undoEngagementReceiptBulkApproval
+      summary: Take a bulk approval back
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. Follows the
+        journal approval revert: a reason is required (400
+        `REASON_REQUIRED`). Every document waits for approval again and its
+        journal draft (still a draft, never exported) is removed, in one
+        transaction. 409 `BULK_UNDO_BLOCKED` when the period is locked, a
+        journal draft was approved or exported, or a document is no longer
+        approved; 409 when already undone. Who, when and why stay on the
+        record and in the audit log.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Undone
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/approve:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -8672,6 +8858,7 @@ paths:
             X-Expenses-Already-Exported: { schema: { type: integer }, description: "Left out: already exported to Luca and not re-included" }
             X-Expenses-Not-In-Plan: { schema: { type: integer }, description: "Left out: an account is not in the active plan or is a group account (same rule as the journal export)" }
             X-Expenses-Plan-Accounts: { schema: { type: string }, description: "The refused accounts, comma separated" }
+            X-Expenses-EDefter-Incomplete: { schema: { type: integer }, description: "Written, but missing Evrak No, Evrak Tarihi or the office's Luca belge türü code (e-Defter)" }
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
@@ -20500,6 +20687,52 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/receipt-bulk-approve-settings:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getReceiptBulkApproveSettings
+      summary: The office's bulk approval setting for expenses and Z reports
+      description: Requires `tenant.receipts.read`. `enabled` defaults to true and `confidence_threshold` to 0.80 (today's "kontrol et" line). A document joins a bulk approval only when every read field was read with at least this confidence.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproveSettings" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Tenant]
+      operationId: putReceiptBulkApproveSettings
+      summary: Turn the bulk approval on or off and set its confidence threshold
+      description: Requires `tenant.settings.write` (office owner / admin). `confidence_threshold` is 0.80–0.99 with at most two decimals; a missing field keeps its value.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                confidence_threshold: { type: string, description: "Decimal, 0.80–0.99" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproveSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/tax-return-settings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -29414,6 +29647,100 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/ZReportPartsSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkApproveSettings:
+      type: object
+      required: [enabled, confidence_threshold]
+      properties:
+        enabled: { type: boolean, description: "The bulk approval button is shown (default true)" }
+        confidence_threshold: { type: string, description: "Decimal 0.80–0.99 (default 0.80)" }
+        updated_at: { type: string, format: date-time }
+    EnvelopeReceiptBulkApproveSettings:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkApproveSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkSkipReason:
+      type: string
+      enum: [period_locked, open_warning, possible_duplicate, needs_review, low_confidence, account_unclear, future_date, incomplete]
+    ReceiptBulkDocument:
+      type: object
+      required: [uuid, date, label, amount, currency, reasons, warnings]
+      properties:
+        uuid: { type: string, format: uuid }
+        date: { type: [string, "null"], format: date }
+        label: { type: string, description: "Vendor, or ÖKC and Z number" }
+        amount: { type: string, description: Decimal }
+        currency: { type: string }
+        reasons: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkSkipReason" } }
+        warnings: { type: array, items: { type: string }, description: Open warning codes }
+    ReceiptBulkGroup:
+      type: object
+      required: [reason, count, documents, warning_codes]
+      properties:
+        reason: { $ref: "#/components/schemas/ReceiptBulkSkipReason" }
+        count: { type: integer }
+        documents: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkDocument" }, description: At most 10 }
+        warning_codes: { type: array, items: { type: string } }
+    ReceiptBulkPreview:
+      type: object
+      required: [kind, period, enabled, confidence_threshold, count, total_amount, documents, excluded, groups]
+      properties:
+        kind: { type: string, enum: [expense, retail_sale] }
+        period: { type: string }
+        enabled: { type: boolean }
+        confidence_threshold: { type: string }
+        count: { type: integer, description: Documents a bulk approval would approve }
+        total_amount: { type: string, description: Their total (decimal) }
+        documents: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkDocument" } }
+        excluded: { type: integer, description: Pending documents left out }
+        groups: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkGroup" } }
+    EnvelopeReceiptBulkPreview:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkPreview" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkApproveInput:
+      type: object
+      required: [period, documents]
+      additionalProperties: false
+      properties:
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        documents: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
+    ReceiptBulkApproval:
+      type: object
+      required: [uuid, kind, period, count, total_amount, confidence_threshold, approved_at, undone_at, undo_reason]
+      properties:
+        uuid: { type: string, format: uuid }
+        kind: { type: string, enum: [expense, retail_sale] }
+        period: { type: string }
+        count: { type: integer }
+        total_amount: { type: string }
+        confidence_threshold: { type: string }
+        approved_at: { type: string, format: date-time }
+        undone_at: { type: [string, "null"], format: date-time }
+        undo_reason: { type: [string, "null"] }
+    EnvelopeReceiptBulkApproval:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkApproval" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeReceiptBulkApprovalList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkApproval" } }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     DocumentUploadSettings:
       type: object

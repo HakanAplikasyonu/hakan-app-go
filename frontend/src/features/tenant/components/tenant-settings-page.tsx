@@ -25,6 +25,7 @@ import { TaxCertificateAiSetting } from "@/features/tenant/components/tax-certif
 import { TaxReturnFinalCheckSetting } from "@/features/tenant/components/tax-return-final-check-setting";
 import { ImportantDocumentsSetting } from "@/features/tenant/components/important-documents-setting";
 import { ReceiptChecksSetting } from "@/features/tenant/components/receipt-checks-setting";
+import { ReceiptBulkApproveSetting } from "@/features/tenant/components/receipt-bulk-approve-setting";
 import { ZReportPartsSetting } from "@/features/tenant/components/z-report-parts-setting";
 import { DocumentUploadSetting } from "@/features/tenant/components/document-upload-setting";
 import { ExchangeRateSetting } from "@/features/tenant/components/exchange-rate-setting";
@@ -33,6 +34,7 @@ import { AutomationsCard } from "@/features/tenant/components/automations-card";
 import { VATTrackingSetting } from "@/features/tenant/components/vat-tracking-setting";
 import { SmsSettingsCard } from "@/features/tenant/components/sms-settings-card";
 import { BankStatementTrackingSetting } from "@/features/tenant/components/bank-statement-tracking-setting";
+import { LucaDocTypesSetting } from "@/features/tenant/components/luca-doc-types-setting";
 import { PassengerCarKKEGSetting } from "@/features/tenant/components/passenger-car-kkeg-setting";
 import { DocRequestChannelsSetting } from "@/features/tenant/components/doc-request-channels-setting";
 import { TaxpayerVatPanelSetting } from "@/features/tenant/components/taxpayer-vat-panel-setting";
@@ -297,10 +299,13 @@ export function TenantSettingsPage() {
             <ImportantDocumentsSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Parçalı Z raporu: varsayılan açık, kapatılabilir. */}
             <ZReportPartsSetting slug={tenant.slug} canWrite={canWrite} />
+            {/* Masraf / Z toplu onayı (#780): varsayılan açık, eşik 0,80. */}
+            <ReceiptBulkApproveSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Fiş yapay zekâ kontrolleri: varsayılan açık, kapatılabilir. */}
             <ReceiptChecksSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Binek otomobil KKEG'si (#780): oran %30, KDV payı kapalı. */}
             <PassengerCarKKEGSetting slug={tenant.slug} canWrite={canWrite} />
+            <LucaDocTypesSetting slug={tenant.slug} canWrite={canWrite} />
             <DocumentUploadSetting slug={tenant.slug} canWrite={canWrite} />
           </Section>
           {/* KDV takibi (#780): ay sonu KDV raporu; varsayılan açık. */}

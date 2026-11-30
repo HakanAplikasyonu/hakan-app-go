@@ -102,7 +102,7 @@ func TestLucaExportOneVoucherPerInvoice(t *testing.T) {
 				t.Fatalf("VAT row on credit: %v", r)
 			}
 		}
-		if at(r, "Fiş Açıklama") == "" || at(r, "Belge Türü") != "Fatura" || at(r, "Fiş Tarihi") == "" || at(r, "Evrak Tarihi") == "" {
+		if at(r, "Fiş Açıklama") == "" || at(r, "Belge Türü") != "FT" || at(r, "Fiş Tarihi") == "" || at(r, "Evrak Tarihi") == "" {
 			t.Fatalf("row: %v", r)
 		}
 	}

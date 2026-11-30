@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
@@ -198,7 +199,9 @@ type Movement struct {
 	Description  string
 	Counterparty string
 	TaxID        string
-	Detail       string // kind_detail
+	// DocNo is the bank's dekont number or reference ("" = none).
+	DocNo  string
+	Detail string // kind_detail
 	// Account is the counter account (approved or suggested), BankAccount
 	// the bank account's 102 code; "" = unknown.
 	Account     string
@@ -221,7 +224,7 @@ type Movement struct {
 // 780) the commission, and the counter account takes the gross credit.
 func BankDoc(m Movement) (Doc, string) {
 	desc := strings.TrimSpace(firstNonEmpty(m.Counterparty, m.Description))
-	d := Doc{Key: BankKey(m.UUID), UUID: m.UUID, Date: m.Date, DocDate: m.Date, TaxID: m.TaxID,
+	d := Doc{Key: BankKey(m.UUID), UUID: m.UUID, No: ae.BankDocNo(m.DocNo, m.ID), Date: m.Date, DocDate: m.Date, TaxID: m.TaxID,
 		Description: strings.TrimSpace("Banka hareketi " + desc), DocumentType: "bank_transaction",
 		SourceKind: bankposting.DraftSourceKind, SourceID: strconv.FormatInt(m.ID, 10)}
 	switch {

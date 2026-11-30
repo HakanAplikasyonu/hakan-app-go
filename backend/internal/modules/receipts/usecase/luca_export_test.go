@@ -43,7 +43,7 @@ func TestLucaExpenseFile(t *testing.T) {
 	if entries[0].ID != "a" || entries[0].No != "1" || entries[2].No != "3" {
 		t.Fatalf("order %+v", entries)
 	}
-	f, err := lucaFile("2026-10", entries)
+	f, err := lucaFile("2026-10", entries, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

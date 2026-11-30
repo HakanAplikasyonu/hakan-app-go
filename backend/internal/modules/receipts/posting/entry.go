@@ -85,6 +85,23 @@ type ExpenseInput struct {
 	// KKEGVAT: the same share of the deductible VAT moves to the KKEG line
 	// too (office setting, default off: the whole VAT stays in 191).
 	KKEGVAT bool
+	// ReceiptType is expenses.receipt_type; it picks the entry's document
+	// type for the e-Defter (#780: Luca belge türü). Empty: ÖKC fişi.
+	ReceiptType string
+}
+
+// ExpenseDocumentType is the journal document type of an expense by its
+// receipt type: a purchase invoice is an invoice, an ÖKC / akaryakıt fişi a
+// receipt; the others (smm, expense_voucher, bank_fee, salary, tax_payment,
+// other) keep their own name (accountingexport maps them to belge türü).
+func ExpenseDocumentType(receiptType string) string {
+	switch receiptType {
+	case "", "okc_receipt", "fuel_receipt":
+		return "receipt"
+	case "purchase_invoice":
+		return "invoice_purchase"
+	}
+	return receiptType
 }
 
 // PassengerCarKKEG: 30% of a binek otomobil's expenses is KKEG (GVK 40/5,
@@ -212,7 +229,7 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 	}
 	lines = splitKKEG(lines, in)
 	lines = append(lines, Line{Account: in.PaymentAccount, Description: desc, Credit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
-	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: "receipt", DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: ExpenseDocumentType(in.ReceiptType), DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
 }
 
 // splitKKEG moves KKEGShare of the expense line (the first line, always the

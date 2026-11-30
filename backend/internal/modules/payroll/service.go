@@ -848,10 +848,20 @@ func (s *Service) CreateJournalDraft(ctx context.Context, scope engagementctx.Sc
 		return journals.Draft{}, fmt.Errorf("%w: the run has no amounts", ErrInvalid)
 	}
 	date := periodStart(r.Period).AddDate(0, 1, -1)
+	lines := EntryLines(t, r.Period, a, r.Uuid)
+	// e-Defter (#780): bordronun evrak numarası dönemi, tarihi ay sonudur.
+	for i := range lines {
+		if lines[i].DocumentNo == "" {
+			lines[i].DocumentNo = "BORDRO-" + r.Period
+		}
+		if lines[i].DocumentDate == nil {
+			lines[i].DocumentDate = &date
+		}
+	}
 	d, err := s.journals.CreateDraft(ctx, scope, actorID, journals.DraftInput{
 		Date: date, Description: r.Period + " dönemi maaş tahakkuku", DocumentType: "bordro",
 		Origin: map[string]any{"source": "payroll", "payroll_run_uuid": r.Uuid.String(), "rule": "bordro tahakkuku 770/335/360/361"},
-		Lines:  EntryLines(t, r.Period, a, r.Uuid),
+		Lines:  lines,
 	})
 	if err != nil {
 		return journals.Draft{}, err

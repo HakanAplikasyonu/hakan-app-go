@@ -160,5 +160,10 @@
   "codes.EXPORT_BLOCKED": "Aktarım, doğrulama sorunları yüzünden durdu. Sorunlu fişleri düzeltin.",
   "codes.PERIOD_LOCKED": "Seçilen ay kilitli: reddedin, düzeltme olarak işleyin ya da başka bir aya uygulayın.",
   "codes.TARGET_PERIOD_LOCKED": "Seçilen ay kilitli ya da evrakın kendi ayı; açık başka bir ay seçin.",
-  "codes.DOCUMENT_UPLOADS_OFF": "Ofis, tür ve dönem seçerek yüklemeyi kapattı (Ayarlar → Belgeler)."
+  "codes.DOCUMENT_UPLOADS_OFF": "Ofis, tür ve dönem seçerek yüklemeyi kapattı (Ayarlar → Belgeler).",
+  "codes.BULK_APPROVE_OFF": "Toplu onay ofis ayarlarında kapalı.",
+  "codes.BULK_APPROVE_STALE": "Önizlemeden sonra bazı belgeler değişti; hiçbir belge onaylanmadı. Önizlemeyi yenileyip tekrar deneyin.",
+  "codes.BULK_APPROVE_FAILED": "Bir belge onaylanamadığı için hiçbir belge onaylanmadı. O belgeyi listede tek tek kontrol edin.",
+  "codes.BULK_UNDO_BLOCKED": "Toplu onay geri alınamadı: dönem kilitli, yevmiye fişi onaylanmış ya da aktarılmış veya bir belge artık onaylı değil. Önce Yevmiye ekranından fişin onayını geri alın.",
+  "codes.REASON_REQUIRED": "Neden geri aldığınızı yazın."
 }

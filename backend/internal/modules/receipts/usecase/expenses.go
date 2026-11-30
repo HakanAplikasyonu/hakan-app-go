@@ -234,6 +234,22 @@ func expenseReviewFields(r db.ListEngagementExpensesRow, lines []VatLine) []stri
 	if r.ApprovalStatus != "pending" || (r.CaptureMethod != "ocr" && r.CaptureMethod != "api") {
 		return []string{}
 	}
+	cur := expenseCurrent(r, lines)
+	if r.CaptureMethod == "api" {
+		// From a pre-accounting program (Easytrade …): what the program did
+		// not send stays empty and is flagged, never guessed (#780).
+		return sourceReviewFields(cur)
+	}
+	out := extract.ReviewFields(extract.KindExpense, extract.Stored(r.OcrFields), cur)
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// expenseCurrent is the expense's present value per read field ("" =
+// empty), compared with the stored OCR answer.
+func expenseCurrent(r db.ListEngagementExpensesRow, lines []VatLine) map[string]string {
 	cur := map[string]string{
 		extract.FieldVendorTaxNumber: r.VendorTaxNumber.String, extract.FieldVendorName: r.VendorName.String,
 		extract.FieldReceiptNumber: r.ReceiptNumber.String, extract.FieldPlate: r.VehiclePlate.String,
@@ -252,16 +268,7 @@ func expenseReviewFields(r db.ListEngagementExpensesRow, lines []VatLine) []stri
 		// Several rates (read from the receipt, #780): no single rate.
 		cur[extract.FieldTaxRate] = "*"
 	}
-	if r.CaptureMethod == "api" {
-		// From a pre-accounting program (Easytrade …): what the program did
-		// not send stays empty and is flagged, never guessed (#780).
-		return sourceReviewFields(cur)
-	}
-	out := extract.ReviewFields(extract.KindExpense, extract.Stored(r.OcrFields), cur)
-	if out == nil {
-		return []string{}
-	}
-	return out
+	return cur
 }
 
 // expenseReadChecks runs the field checks (vendor VKN / TCKN, VAT rate in
@@ -704,7 +711,7 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		TaxRate: decPtr(e.TaxRate), Deductible: deductible, ExpenseAccount: p.AccountCode.String, VATAccount: vatAccount,
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
-		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT,
+		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT, ReceiptType: e.ReceiptType,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)

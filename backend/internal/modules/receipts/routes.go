@@ -43,7 +43,18 @@ func (m Module) Routes(r *module.Router) {
 	// Parçalı Z raporu ofis ayarı (Oğuz'un demo geri bildirimi).
 	r.Tenant("GET /v1/tenant/z-report-parts-settings", read, h.PartsSettings)
 	r.Tenant("PUT /v1/tenant/z-report-parts-settings", rbac.PermTenantSettingsWrite, h.SavePartsSettings)
+	// Toplu onay ofis ayarı (#780): açık/kapalı ve okuma güveni eşiği.
+	r.Tenant("GET /v1/tenant/receipt-bulk-approve-settings", read, h.BulkSettings)
+	r.Tenant("PUT /v1/tenant/receipt-bulk-approve-settings", rbac.PermTenantSettingsWrite, h.SaveBulkSettings)
 	base := "/v1/tenant/engagements/{engagementUuid}"
+	// "Temiz olanları toplu onayla" (#780): önizleme okur; onay ve geri alma
+	// yalnız onay yetkisiyle. Otomatik onay yok.
+	r.Tenant("GET "+base+"/expenses/bulk-approve", read, h.PreviewExpenseBulk, eng...)
+	r.Tenant("POST "+base+"/expenses/bulk-approve", approve, h.BulkApproveExpenses, eng...)
+	r.Tenant("GET "+base+"/retail-sales/bulk-approve", read, h.PreviewRetailBulk, eng...)
+	r.Tenant("POST "+base+"/retail-sales/bulk-approve", approve, h.BulkApproveRetail, eng...)
+	r.Tenant("GET "+base+"/receipt-bulk-approvals", read, h.BulkApprovals, eng...)
+	r.Tenant("POST "+base+"/receipt-bulk-approvals/{bulkApprovalUuid}/undo", approve, h.UndoBulkApproval, eng...)
 	r.Tenant("POST "+base+"/receipts", write, h.Capture, eng...)
 	r.Tenant("GET "+base+"/receipts", read, h.List, eng...)
 	r.Tenant("GET "+base+"/receipts/{receiptUuid}", read, h.Get, eng...)

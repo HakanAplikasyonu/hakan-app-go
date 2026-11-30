@@ -519,6 +519,30 @@ oranı (ör. 603 → %70) olduğu denetlenir; 0,05 TL'yi aşan fark **Uyarılar*
 ekranına düşer. Bu denetimlerin toleransı sabittir (satır 0,01, toplam
 0,05 TL); uyarıyı istemiyorsanız **Uyarı ayarları**'ndan kapatın.
 
+### Temiz olanları toplu onayla
+
+Ay sonunda masrafları ve Z raporlarını tek tek onaylamak yerine **Masraflar**
+ya da **Z raporları** ekranında, üst çubuktan bir ay seçip **Temiz olanları
+toplu onayla**'ya basın. Önce bir önizleme açılır: "N belge onaylanacak,
+toplam tutar X" ve dışarıda kalan belgeler nedenleriyle (açık uyarısı var,
+olası mükerrer, kontrol edilmesi gereken alan var, bir alanı eşiğin altında
+okundu, hesap ya da kategori belli değil, dönem kilitli, tarihi bugünden
+sonra, tarihi ya da tutarı eksik). Hiçbir uyarısı olmayan, her alanı eşiğin
+üstünde okunmuş, hesabı belli ve dönemi açık belgeler onaylanır; gerisi tek
+tek bakmanız için listede kalır. Yeni bir uyarı türü eklendiğinde o uyarısı
+olan belge de kendiliğinden dışarıda kalır. Onaylayınca belgeler tek seferde
+onaylanır ve yevmiye taslakları oluşur; bir belge onaylanamazsa hiçbiri
+onaylanmaz. Belgeler hiçbir zaman kendiliğinden onaylanmaz; düğmeyi yalnız
+onay yetkisi olan kişi görür. Kimin, kaç belgeyi, hangi eşikle onayladığı
+denetim kaydına yazılır. Yanlış onayladıysanız listenin üstündeki "N belge
+toplu onaylandı" satırında **Geri al**'a basıp nedenini yazın: belgeler
+yeniden onay bekler, yevmiye taslakları silinir. Yevmiye fişi onaylanmış ya
+da programa aktarılmışsa önce **Yevmiye** ekranında onayını geri alın;
+kilitli dönemde geri alınmaz. Okuma güveni eşiği (varsayılan %80, en çok
+%99) ve düğmenin kendisi **Ayarlar → Belgeler → Masraf ve Z raporu toplu
+onayı**'ndan değiştirilir ya da kapatılır. Ofis mobil uygulamasında bu düğme
+henüz yok.
+
 ### Fişi reddederken gerekçe
 
 **Masraflar**, **Z raporları**, okunamayan fişler ve yan paneldeki masraf ya

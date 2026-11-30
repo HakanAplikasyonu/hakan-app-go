@@ -287,6 +287,16 @@ func retailReviewFields(r db.ListEngagementRetailSalesRow, lines []VatLine) []st
 	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
 		return []string{}
 	}
+	out := extract.ReviewFields(extract.KindZReport, extract.Stored(r.OcrFields), retailCurrent(r, lines))
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// retailCurrent is the Z report's present value per read field ("" =
+// empty), compared with the stored OCR answer.
+func retailCurrent(r db.ListEngagementRetailSalesRow, lines []VatLine) map[string]string {
 	cur := map[string]string{
 		extract.FieldZNumber: r.ZReportNumber.String, extract.FieldOKCSerial: r.OkcSerialNumber.String,
 		extract.FieldTotal: numText(r.TotalAmount), extract.FieldTax: numText(r.TaxAmount),
@@ -300,11 +310,7 @@ func retailReviewFields(r db.ListEngagementRetailSalesRow, lines []VatLine) []st
 	for _, l := range lines {
 		cur["vat_"+l.Rate.String()+"_tax"] = l.Tax.String()
 	}
-	out := extract.ReviewFields(extract.KindZReport, extract.Stored(r.OcrFields), cur)
-	if out == nil {
-		return []string{}
-	}
-	return out
+	return cur
 }
 
 // RetailSale returns one Z report.

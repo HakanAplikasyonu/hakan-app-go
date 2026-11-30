@@ -495,7 +495,7 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 	sort.Strings(keys)
 	for _, k := range keys {
 		g := groups[k]
-		in := journals.DraftInput{Type: accountingexport.EntryMahsup, Date: g.day,
+		in := journals.DraftInput{Type: accountingexport.EntryMahsup, Date: g.day, DocumentType: DraftSourceKind,
 			Description: strings.TrimSpace(firstNonEmpty(g.name, "Banka") + " hareketleri " + g.day.Format("02.01.2006")),
 			Origin:      map[string]any{"source": "bank_transactions", "transactions": len(g.rows)}}
 		ids := make([]int64, 0, len(g.rows))
@@ -507,8 +507,15 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 			src := strconv.FormatInt(r.BankTransactionID, 10)
 			desc := strings.TrimSpace(firstNonEmpty(r.CounterpartyName.String, r.Description))
 			conf, _ := decimal.NewFromString(decString(r.Confidence, 4))
-			bank := journals.LineInput{Account: r.BankAccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src}
-			counter := journals.LineInput{Account: r.AccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, Confidence: &conf}
+			// e-Defter (#780): her satırda dekont numarası ve tarihi.
+			docNo := accountingexport.BankDocNo(r.DocumentNo, r.BankTransactionID)
+			var docDate *time.Time
+			if r.TransactionDate.Valid {
+				t := r.TransactionDate.Time
+				docDate = &t
+			}
+			bank := journals.LineInput{Account: r.BankAccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, DocumentNo: docNo, DocumentDate: docDate}
+			counter := journals.LineInput{Account: r.AccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, Confidence: &conf, DocumentNo: docNo, DocumentDate: docDate}
 			if banking.Direction(r.DebitCredit) == banking.DirIn {
 				bank.Debit, counter.Credit = amt, amt
 			} else {
@@ -519,7 +526,7 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 			if c, code, ok := commissionLine(r); ok {
 				counter.Credit = amt.Add(c)
 				in.Lines = append(in.Lines, bank, journals.LineInput{Account: code, Description: desc + " POS komisyonu",
-					Debit: c, SourceKind: DraftSourceKind, SourceID: src}, counter)
+					Debit: c, SourceKind: DraftSourceKind, SourceID: src, DocumentNo: docNo, DocumentDate: docDate}, counter)
 				ids = append(ids, r.BankTransactionID)
 				continue
 			}

@@ -160,5 +160,10 @@
   "codes.EXPORT_BLOCKED": "The export stopped because of validation issues. Fix the listed entries.",
   "codes.PERIOD_LOCKED": "The chosen month is locked: reject, process as a correction or apply to another month.",
   "codes.TARGET_PERIOD_LOCKED": "The selected month is locked or is the document's own month; choose another open month.",
-  "codes.DOCUMENT_UPLOADS_OFF": "The office turned typed document upload off (Settings → Documents)."
+  "codes.DOCUMENT_UPLOADS_OFF": "The office turned typed document upload off (Settings → Documents).",
+  "codes.BULK_APPROVE_OFF": "Bulk approval is turned off in the office settings.",
+  "codes.BULK_APPROVE_STALE": "Some documents changed after the preview; nothing was approved. Refresh the preview and try again.",
+  "codes.BULK_APPROVE_FAILED": "One document could not be approved, so none was. Check that document in the list.",
+  "codes.BULK_UNDO_BLOCKED": "The bulk approval cannot be undone: the period is locked, a journal entry was approved or exported, or a document is no longer approved. Take the journal approval back on the Journal screen first.",
+  "codes.REASON_REQUIRED": "Write why you are undoing it."
 }

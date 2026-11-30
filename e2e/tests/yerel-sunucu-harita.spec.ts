@@ -9,7 +9,9 @@ import { Api, DEMO } from "./lib";
  * (masaüstü ajan oturumu) GET /v1/tenant/desktop-helper-maps/{site} ile
  * haritayı, sürümünü ve içerik özetini alır; özet tutmazsa ya da sürüm
  * uygulamayla gelenden yeni değilse gömülü haritayı kullanır. Bilinmeyen
- * site 404 döner (yardımcı gömülü haritada kalır).
+ * site 404 döner (yardımcı gömülü haritada kalır). Yardımcı anladığı harita
+ * şemasını ?schema=N ile bildirir; daha yüksek şemalı harita (Luca şema 2,
+ * beta.11) eski yardımcıya verilmez (404).
  */
 type HelperMap = { site: string; revision: number; version: string; sha256: string; content: string };
 
@@ -17,7 +19,7 @@ test("masaüstü yardımcısı ekran haritasını sürüm ve özetle sunucudan a
   const api = await Api.login(DEMO.owner);
   try {
     for (const site of ["luca", "sgk"]) {
-      const m = await api.json<HelperMap>(await api.get(`/v1/tenant/desktop-helper-maps/${site}`));
+      const m = await api.json<HelperMap>(await api.get(`/v1/tenant/desktop-helper-maps/${site}?schema=2`));
       expect(m.site).toBe(site);
       expect(m.revision).toBeGreaterThan(0);
       expect(m.version).not.toBe("");
@@ -27,6 +29,8 @@ test("masaüstü yardımcısı ekran haritasını sürüm ve özetle sunucudan a
       expect(parsed.revision).toBe(m.revision);
       expect(parsed.allowed_hosts.length).toBeGreaterThan(0);
     }
+    const old = await api.get("/v1/tenant/desktop-helper-maps/luca");
+    expect(old.status()).toBe(404);
     const missing = await api.get("/v1/tenant/desktop-helper-maps/gib");
     expect(missing.status()).toBe(404);
   } finally {

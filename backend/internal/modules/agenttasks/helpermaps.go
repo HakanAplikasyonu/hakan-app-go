@@ -10,6 +10,11 @@ package agenttasks
 // hosts stay inside the embedded list. A site without a file answers 404:
 // the helper keeps its embedded map.
 //
+// A map may declare "schema" (empty = 1). The helper sends the highest
+// schema it understands (?schema=N, missing = 1); a map with a higher schema
+// answers 404 so an older helper keeps its embedded map instead of running
+// selectors it cannot read.
+//
 // The map travels as a string (content) with its SHA-256 so the helper
 // checks the exact bytes it parses.
 
@@ -23,6 +28,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
@@ -47,6 +53,8 @@ type HelperMap struct {
 	Version  string `json:"version"`
 	SHA256   string `json:"sha256"`
 	Content  string `json:"content"`
+	// Schema is the map's schema (1 when the file has none); not sent.
+	Schema int `json:"-"`
 }
 
 // LoadHelperMap reads the site's map from the embedded files and checks its
@@ -73,6 +81,7 @@ func loadHelperMap(fsys fs.FS, site string) (HelperMap, error) {
 		Name     string `json:"name"`
 		Version  string `json:"version"`
 		Revision int    `json:"revision"`
+		Schema   int    `json:"schema"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(&head); err != nil {
@@ -81,16 +90,32 @@ func loadHelperMap(fsys fs.FS, site string) (HelperMap, error) {
 	if head.Name != site || head.Revision <= 0 || strings.TrimSpace(head.Version) == "" {
 		return HelperMap{}, fmt.Errorf("helper map %s: name, version or revision is wrong", site)
 	}
+	if head.Schema <= 0 {
+		head.Schema = 1
+	}
 	sum := sha256.Sum256(data)
 	return HelperMap{
 		Site: site, Revision: head.Revision, Version: head.Version,
-		SHA256: hex.EncodeToString(sum[:]), Content: string(data),
+		SHA256: hex.EncodeToString(sum[:]), Content: string(data), Schema: head.Schema,
 	}, nil
+}
+
+// helperSchema is the map schema the helper says it understands (?schema=N);
+// a missing or malformed value means 1 (helpers before beta.11).
+func helperSchema(r *http.Request) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("schema"))
+	if err != nil || n <= 0 {
+		return 1
+	}
+	return n
 }
 
 // getHelperMap: GET /v1/tenant/desktop-helper-maps/{site}.
 func (h *Handler) getHelperMap(w http.ResponseWriter, r *http.Request) {
 	m, err := LoadHelperMap(r.PathValue("site"))
+	if err == nil && m.Schema > helperSchema(r) {
+		err = ErrHelperMapNotFound
+	}
 	if errors.Is(err, ErrHelperMapNotFound) {
 		response.NotFound(w, r, "the server has no screen map for this site; the helper keeps its embedded map")
 		return

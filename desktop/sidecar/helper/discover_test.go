@@ -250,7 +250,7 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 	for _, s := range st.Discovery.Steps {
 		keys = append(keys, s.Key)
 	}
-	if got := strings.Join(keys, ","); got != "home,company,accounts,import,plan_import,edefter,mizan,bordro,logout" {
+	if got := strings.Join(keys, ","); got != "home,company,accounts,import,plan_import,fatura_aktarim,edefter_uyumsuz,edefter_toplu,mizan,bordro,fis_export,fis_export_dialog,logout" {
 		t.Fatalf("adımlar = %s", got)
 	}
 	if _, err := r.SummarizeDiscovery(); !errors.Is(err, ErrDiscoveryEmpty) {

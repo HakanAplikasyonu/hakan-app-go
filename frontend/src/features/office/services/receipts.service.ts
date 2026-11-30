@@ -26,6 +26,15 @@ export type ReceiptImportResult =
   components["schemas"]["EnvelopeReceiptImportResult"]["data"];
 export type ZReportPartsSettings =
   components["schemas"]["ZReportPartsSettings"];
+export type ReceiptBulkApproveSettings =
+  components["schemas"]["ReceiptBulkApproveSettings"];
+export type ReceiptBulkPreview = components["schemas"]["ReceiptBulkPreview"];
+export type ReceiptBulkApproval = components["schemas"]["ReceiptBulkApproval"];
+/** Toplu onayın belge türü: masraf ya da Z raporu (#780). */
+export type BulkKind = "expense" | "retail_sale";
+
+export const bulkSettingsKey = (slug: string) =>
+  ["tenant", slug.toLowerCase(), "receipt-bulk-approve-settings"] as const;
 
 /** At most this many photos make one Z report (the server's limit). */
 export const MAX_Z_PARTS = 5;
@@ -38,6 +47,9 @@ export const zPartsSettingsKey = (slug: string) =>
 
 const eng = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}`;
+
+const bulkPath = (kind: BulkKind) =>
+  kind === "expense" ? "expenses" : "retail-sales";
 
 const base = (slug: string, engagement: string) =>
   [
@@ -62,6 +74,8 @@ export const receiptKeys = {
     [...base(slug, engagement), "retail-sales"] as const,
   retailSale: (slug: string, engagement: string, sale: string) =>
     [...base(slug, engagement), "retail-sales", sale] as const,
+  bulk: (slug: string, engagement: string, kind: BulkKind, period: string) =>
+    [...base(slug, engagement), "bulk-approve", kind, period] as const,
 };
 
 export type ExpenseQuery = {
@@ -195,6 +209,82 @@ export const receiptsService = {
     });
     const payload = await response.json().catch(() => undefined);
     return unwrap<ReceiptCapture>({ data: payload, response });
+  },
+  /** Toplu onay ofis ayarı (#780): açık/kapalı ve okuma güveni eşiği. */
+  bulkSettings(slug: string) {
+    return tenantRequest<ReceiptBulkApproveSettings>(
+      slug,
+      "GET",
+      "/v1/tenant/receipt-bulk-approve-settings",
+      { silent: true },
+    );
+  },
+  saveBulkSettings(
+    slug: string,
+    input: { enabled?: boolean; confidence_threshold?: string },
+  ) {
+    return tenantRequest<ReceiptBulkApproveSettings>(
+      slug,
+      "PUT",
+      "/v1/tenant/receipt-bulk-approve-settings",
+      { body: input },
+    );
+  },
+  /** "Temiz olanları toplu onayla" önizlemesi: hiçbir şeyi değiştirmez. */
+  bulkPreview(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+  ) {
+    return tenantRequest<ReceiptBulkPreview>(
+      slug,
+      "GET",
+      `${eng(engagement)}/${bulkPath(kind)}/bulk-approve`,
+      { query: { period }, silent: true },
+    );
+  },
+  /** Önizlemedeki temiz belgeleri tek işlemde onaylar (ya hepsi ya hiçbiri). */
+  bulkApprove(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+    documents: string[],
+  ) {
+    return tenantRequest<ReceiptBulkApproval>(
+      slug,
+      "POST",
+      `${eng(engagement)}/${bulkPath(kind)}/bulk-approve`,
+      { body: { period, documents }, silent: true },
+    );
+  },
+  bulkApprovals(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+  ) {
+    return tenantRequest<{ items: ReceiptBulkApproval[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/receipt-bulk-approvals`,
+      { query: { kind, period }, silent: true },
+    );
+  },
+  /** Toplu onayı gerekçeyle geri alır (yevmiye onayı geri alma deseni). */
+  undoBulkApproval(
+    slug: string,
+    engagement: string,
+    approval: string,
+    reason: string,
+  ) {
+    return tenantRequest<ReceiptBulkApproval>(
+      slug,
+      "POST",
+      `${eng(engagement)}/receipt-bulk-approvals/${encodeURIComponent(approval)}/undo`,
+      { body: { reason }, silent: true },
+    );
   },
   /** Parçalı Z raporu ofis ayarı; varsayılan açık. */
   partsSettings(slug: string) {
