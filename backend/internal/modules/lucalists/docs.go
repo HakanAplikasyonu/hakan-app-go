@@ -274,6 +274,8 @@ type ZReport struct {
 	Total, Tax decimal.Decimal
 	Cash, Card *decimal.Decimal
 	Lines      []receiptposting.ZVatLine
+	// CardAccount: the learned 108 leaf of the ÖKC (#780 madde 14).
+	CardAccount string
 }
 
 // ZDoc is the fiş of one Z report: the same lines as its journal draft
@@ -291,7 +293,7 @@ func ZDoc(z ZReport, plan []engine.PlanAccount) (Doc, string) {
 		return d, SkipForeignCurrency
 	}
 	e, err := receiptposting.ZEntry(receiptposting.ZInput{SourceID: src, Date: z.Date, ZNumber: z.ZNumber, OKC: z.OKC,
-		Total: z.Total, Tax: z.Tax, Cash: z.Cash, Card: z.Card, Lines: z.Lines, Plan: plan})
+		Total: z.Total, Tax: z.Tax, Cash: z.Cash, Card: z.Card, Lines: z.Lines, Plan: plan, CardAccount: z.CardAccount})
 	if errors.Is(err, receiptposting.ErrZBreakdown) {
 		return d, SkipZBreakdown
 	}

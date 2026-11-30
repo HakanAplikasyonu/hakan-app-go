@@ -734,7 +734,43 @@ func (s *Service) paymentAccount(ctx context.Context, q *db.Queries, sc engageme
 			return pr.AccountCode, nil
 		}
 	}
+	if main != "320" {
+		// Mizan hafızası (#780 madde 14): the payment leaf the office used
+		// last (ör. 102.02 Garanti, 309.01 şirket kartı).
+		code, err := learnedLeaf(ctx, q, sc, "expense:", main, "", plan)
+		if err != nil {
+			return "", err
+		}
+		if code != "" {
+			return code, nil
+		}
+	}
 	return posting.ResolveLeaf(main, hint, plan).Code, nil
+}
+
+// learnedLeaf is the leaf under main of the last receipt journal line
+// (prefix "expense:" or "retail_sale:"), of the ÖKC first when okc is
+// set; "" when there is none or the plan does not need it.
+func learnedLeaf(ctx context.Context, q *db.Queries, sc engagementctx.Scope, prefix, main, okc string, plan []engine.PlanAccount) (string, error) {
+	try := []string{""}
+	if okc != "" {
+		try = []string{okc, ""}
+	}
+	for _, o := range try {
+		code, err := q.LastReceiptLineAccount(ctx, db.LastReceiptLineAccountParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, SourcePrefix: prefix, MainCode: main, OkcSerial: o,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if posting.LearnedLeaf(code, main, plan) {
+			return code, nil
+		}
+	}
+	return "", nil
 }
 
 // writeJournal creates the draft and links it to the posting.

@@ -889,6 +889,44 @@ func (q *Queries) InsertTaxpayerVehicle(ctx context.Context, arg InsertTaxpayerV
 	return i, err
 }
 
+const lastReceiptLineAccount = `-- name: LastReceiptLineAccount :one
+SELECT l.account_code
+FROM journal_draft_lines l
+JOIN journal_drafts d ON d.engagement_id = l.engagement_id AND d.id = l.journal_draft_id
+WHERE l.organization_id = $1 AND l.engagement_id = $2
+  AND l.source_kind = 'receipt' AND starts_with(l.source_id, $3::text)
+  AND l.account_code LIKE $4::text || '.%'
+  AND ($5::text = '' OR d.origin->>'okc_serial_number' = $5::text)
+ORDER BY d.updated_at DESC, d.id DESC
+LIMIT 1
+`
+
+type LastReceiptLineAccountParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	SourcePrefix   string `json:"source_prefix"`
+	MainCode       string `json:"main_code"`
+	OkcSerial      string `json:"okc_serial"`
+}
+
+// Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
+// recent receipt journal line under main_code (108 POS, 102 / 309 / 100
+// payment) of this taxpayer, optionally of one ÖKC. Draft lines are
+// generated with the plan's default leaf; a line the office corrected in
+// the draft (SetJournalDraftLineAccount) is what the next one follows.
+func (q *Queries) LastReceiptLineAccount(ctx context.Context, arg LastReceiptLineAccountParams) (string, error) {
+	row := q.db.QueryRow(ctx, lastReceiptLineAccount,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.SourcePrefix,
+		arg.MainCode,
+		arg.OkcSerial,
+	)
+	var account_code string
+	err := row.Scan(&account_code)
+	return account_code, err
+}
+
 const listReceiptCaptures = `-- name: ListReceiptCaptures :many
 SELECT id, uuid, organization_id, engagement_id, taxpayer_id, uploaded_by, attachment_id, media_type, kind, status, fields, model, expense_id, retail_sale_id, duplicate_of, error, created_at, updated_at, client_key, reject_reason_code, reject_reason_text FROM receipt_captures
 WHERE organization_id = $1 AND engagement_id = $2

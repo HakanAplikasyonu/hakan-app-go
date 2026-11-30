@@ -241,6 +241,25 @@ func ResolveLeaf(code, hint string, plan []engine.PlanAccount) Resolution {
 	return Resolution{Code: best.Code, InPlan: true, Confidence: confGuess}
 }
 
+// LearnedLeaf reports whether code, the account the office used last
+// under main (fiş / Z mizan hafızası, #780 madde 14), should be followed:
+// the plan has several leaves under main (with one, ResolveLeaf already
+// finds it) and code is still one of them.
+func LearnedLeaf(code, main string, plan []engine.PlanAccount) bool {
+	if code == "" {
+		return false
+	}
+	leaves, found := 0, false
+	for _, a := range plan {
+		if !a.IsLeaf || !strings.HasPrefix(a.Code, main+".") {
+			continue
+		}
+		leaves++
+		found = found || a.Code == code
+	}
+	return found && leaves > 1
+}
+
 // words are the folded words of s longer than two letters.
 func words(s string) map[string]bool {
 	out := map[string]bool{}
