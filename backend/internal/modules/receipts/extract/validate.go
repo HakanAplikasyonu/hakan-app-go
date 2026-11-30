@@ -133,9 +133,10 @@ func CheckCodes(checks []Check) []string {
 	return out
 }
 
-// ReadChecks runs Validate on a read's fields.
+// ReadChecks runs Validate and the field checks (legal.go) on a read's
+// fields.
 func ReadChecks(kind string, fields map[string]Value) []Check {
-	return Validate(kind, AmountsOf(fields))
+	return append(Validate(kind, AmountsOf(fields)), FieldChecks(kind, FactsOf(fields))...)
 }
 
 // MarkInconsistent marks the fields of the failed read checks (in place)

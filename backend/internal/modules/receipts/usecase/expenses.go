@@ -87,6 +87,10 @@ type ExpenseView struct {
 	// ReviewFields are the fields to check ("kontrol et", #780): not read,
 	// unreadable or read with low confidence. Empty once decided.
 	ReviewFields []string `json:"review_fields"`
+	// ReadChecks are the field checks a pending photo / imported expense
+	// fails on its current values (extract/legal.go): READ_TAX_ID_INVALID,
+	// READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE. A correction clears it.
+	ReadChecks []string `json:"read_checks"`
 	// Checks are the open receipt-check warnings (Fiş yapay zekâ
 	// kontrolleri), shown as a badge on the approval screen.
 	Checks  []string    `json:"checks"`
@@ -173,6 +177,7 @@ func (s *Service) Expenses(ctx context.Context, sc engagementctx.Scope, f Expens
 		v.VatLines = nonNilLines(lines[r.ID])
 		v.ReceiptRead = receiptRead(r)
 		v.ReviewFields = expenseReviewFields(r, lines[r.ID])
+		v.ReadChecks = expenseReadChecks(r, lines[r.ID])
 		v.Checks = nonNilCodes(checks[r.ID])
 		v.setExportMark(marks)
 		out.Items = append(out.Items, v)
@@ -266,6 +271,29 @@ func expenseCurrent(r db.ListEngagementExpensesRow, lines []VatLine) map[string]
 	return cur
 }
 
+// expenseReadChecks runs the field checks (vendor VKN / TCKN, VAT rate in
+// force on the receipt's date, date after today) on a pending photo or
+// imported expense's current values.
+func expenseReadChecks(r db.ListEngagementExpensesRow, lines []VatLine) []string {
+	out := []string{}
+	if r.ApprovalStatus != "pending" || (r.CaptureMethod != "ocr" && r.CaptureMethod != "api") {
+		return out
+	}
+	f := extract.Facts{VendorTaxID: r.VendorTaxNumber.String}
+	if r.ExpenseDate.Valid {
+		d := r.ExpenseDate.Time
+		f.Date = &d
+	}
+	if r.TaxRate.Valid && r.TaxRate.Int != nil {
+		rate := dec(r.TaxRate)
+		f.Rate = &rate
+	}
+	for _, l := range lines {
+		f.Rates = append(f.Rates, l.Rate)
+	}
+	return append(out, extract.CheckCodes(extract.FieldChecks(extract.KindExpense, f))...)
+}
+
 // sourceRequired are the fields an imported expense needs for the VAT
 // return and the BA/BS list.
 var sourceRequired = []string{extract.FieldDate, extract.FieldVendorTaxNumber, extract.FieldVendorName,
@@ -307,6 +335,7 @@ func (s *Service) Expense(ctx context.Context, sc engagementctx.Scope, id uuid.U
 	v.VatLines = nonNilLines(lines[r.ID])
 	v.ReceiptRead = receiptRead(r)
 	v.ReviewFields = expenseReviewFields(r, lines[r.ID])
+	v.ReadChecks = expenseReadChecks(r, lines[r.ID])
 	v.Checks = nonNilCodes(s.expenseChecks(ctx, sc, []int64{r.ID})[r.ID])
 	marks, err := s.liveExports(ctx, sc, []string{journals.ExpenseDocumentKey(r.Uuid)})
 	if err != nil {

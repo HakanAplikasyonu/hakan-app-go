@@ -50,6 +50,11 @@ type InvoiceTotalsInput struct {
 // InvoiceTotals checks line/header consistency: LINE_TAXABLE_MISMATCH (per
 // line), TAX_TOTAL_MISMATCH, BASE_TOTAL_MISMATCH, PAYABLE_MISMATCH and
 // HEADER_ESTIMATE (05 §3.1). Tolerances are the codes' "tolerance" params.
+//
+// Not run in production: the UBL mapper (invoices/ublmap) raises these codes
+// itself with fixed tolerances (0,01 line, 0,05 total), and since 000260 the
+// catalog no longer carries a "tolerance" param for them (a check whose
+// tolerance is not set does not run here).
 type InvoiceTotals struct{}
 
 // Producer implements engine.Rule.

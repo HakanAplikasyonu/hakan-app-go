@@ -94,6 +94,8 @@ var Codes = []Code{
 	{"TAX_TOTAL_MISMATCH", "3.1", []string{EntityInvoice}},
 	{"BASE_TOTAL_MISMATCH", "3.1", []string{EntityInvoice}},
 	{"PAYABLE_MISMATCH", "3.1", []string{EntityInvoice}},
+	{"LINE_VAT_MISMATCH", "3.1", []string{EntityInvoiceItem}},
+	{"WITHHOLDING_MISMATCH", "3.1", []string{EntityInvoice, EntityInvoiceItem}},
 	{"HEADER_ESTIMATE", "3.1", []string{EntityInvoice}},
 	{"UBL_MISSING", "3.1", []string{EntityEntegratorDocument}},
 	{"MISSING_AT_SOURCE", "3.1", []string{EntityEntegratorDocument}},

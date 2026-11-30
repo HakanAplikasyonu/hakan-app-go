@@ -69,6 +69,7 @@ import {
   ImportResultNote,
   isFreshCapture,
   LIVE_REFRESH_MS,
+  ReadChecks,
   ReceiptChecks,
   ReviewFlag,
   SummaryCards,
@@ -356,6 +357,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               </div>
               <ReviewFlag fields={x.review_fields} />
               <ReceiptChecks codes={x.checks} />
+              <ReadChecks codes={x.read_checks} />
               {x.exported_at ? (
                 <div
                   className="text-text-3 text-xs"

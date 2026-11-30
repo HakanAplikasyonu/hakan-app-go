@@ -71,6 +71,17 @@ Mizanı ve kuralı olmayan mükellefte öneri kendiliğinden hazırlanmaz;
   alt hesaplar varsa kalemin oranına göre alt hesaba gider: adında "%20"
   geçen `191.01`, "%10" geçen `191.02` gibi. Oran adda yazmıyorsa ya da aynı
   oranda birden çok alt hesap varsa ana hesapta (191 / 391) kalır.
+- **Banka hesabı (102):** Banka hareketleri ekranındaki **Banka
+  hesaplarının mizan kodu** bölümünde kod girilmemiş her banka hesabı için
+  mizandaki 102 alt hesabı önerilir. Önce hesap adında hesap numarası ya da
+  IBAN'ın son rakamları aranır, yoksa banka adı ("Garanti", "İş Bankası",
+  "Ziraat Katılım" …); adında başka para birimi yazan hesap (ör. "USD")
+  TL hesabına önerilmez. Tek banka hesabınız ve mizanda tek 102 alt hesabı
+  varsa o önerilir. Öneri fiş taslağında ve Luca banka listesinde hemen
+  kullanılır; **Kaydet** ile onaylarsınız. Aynı bankanın iki alt hesabı
+  eşit uyuyorsa öneri yapılmaz: kodu siz yazarsınız. Eşleşme olmayan hesap
+  turuncu uyarıyla işaretlenir; mizanda 102 alt hesapları varken yalnız
+  102 yazılı fişi Luca kabul etmez.
 
 Kuyrukta önerinin altında **neden** önerildiği yazar (hangi kural, hangi
 geçmiş karar).

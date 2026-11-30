@@ -92,6 +92,7 @@ var taxpayerWrites = map[string]sweepCase{
 	"POST /v1/taxpayer/vehicles":                           {body: `{"plate":"06 SWP 123","description":"Tarama aracı"}`},
 	"DELETE /v1/taxpayer/vehicles/{uuid}":                  {late: true},
 	"POST /v1/taxpayer/uploads":                            {file: "file", fileName: "atlas-03-tevkifat.xml", fileBody: "@ubl:atlas-03-tevkifat.xml"},
+	"POST /v1/taxpayer/bank-statements":                    {file: "file", fileName: "ekstre.csv", fileBody: "Gün;Metin;Para\n01.11.2026;X;5,00\n"},
 	"POST /v1/taxpayer/document-tasks/{taskUuid}/uploads":  {file: "file", fileName: "fatura.pdf", fileBody: "%PDF-1.4\n% sweep\n"},
 	"POST /v1/taxpayer/notifications/read-all":             {},
 	"POST /v1/taxpayer/notifications/{uuid}/read":          {},

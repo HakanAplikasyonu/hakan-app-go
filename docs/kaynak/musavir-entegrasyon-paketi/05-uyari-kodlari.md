@@ -59,6 +59,8 @@ Aşağıdaki seviyeler **öneridir**; ürün tarafı (müşavir ihtiyacı) deği
 | `TAX_TOTAL_MISMATCH` | `warning` | invoice | Σ satır KDV ≠ başlık KDV, veya oran bazında toplam tutmuyor (±0,05) | `31` §6, `09` §3.2, `10`, `04` §4.5 |
 | `BASE_TOTAL_MISMATCH` | `warning` | invoice | Σ satır matrah ≠ `TaxExclusiveAmount` (±0,05) | `31` §6 |
 | `PAYABLE_MISMATCH` | `warning` | invoice | Matrah + KDV − tevkifat − stopaj ≠ ödenecek (±0,05) | `31` §6, `04` §4.5 |
+| `LINE_VAT_MISMATCH` | `warning` | invoice_item | Satır KDV'si ≠ KDV `TaxableAmount` × oran (±0,05) | `31` §5.1 (HAKAN #780) |
+| `WITHHOLDING_MISMATCH` | `warning` | invoice_item, invoice | Tevkifat tutarı ≠ KDV × tevkifat oranı (±0,05; satırda tevkifat yoksa başlıkta) | `31` §5.3 (HAKAN #780) |
 | `HEADER_ESTIMATE` | `warning` | invoice | Satır yok; KDV kırılımı başlıktan tahmin edildi (`tax_summary_source=header_estimate`) | `01` §4.6, `31` §5.2, `30` §6 |
 | `UBL_MISSING` | `warning` | entegrator_document | Listede var, UBL 5 denemede indirilemedi | `37` §5.5 |
 | `MISSING_AT_SOURCE` | `warning` | entegrator_document | Önceden görülen belge iki ardışık tam taramada kaynakta yok | `37` §5.5 |

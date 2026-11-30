@@ -4663,6 +4663,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/taxpayer/bank-accounts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Şirketin banka hesapları ve kredi kartları
+         * @description Mobil "Ekstre gönder" (#780): ofisin şirket için tanımladığı banka
+         *     hesapları ve kredi kartları. IBAN'ın yalnız son 4 hanesi döner.
+         *     Aktif ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+         */
+        get: operations["listTaxpayerBankAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/taxpayer/bank-statements": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Banka ekstresi gönder (mobil)
+         * @description Mükellef ekstreyi (PDF, Excel, CSV, MT940 ya da fotoğraf) uygulamadan
+         *     gönderir (#780). Dosya panelin ekstre aktarımından geçer; hareketler
+         *     banka hesabına yazılır (`201 imported`), dönemin ekstre talebi kapanır,
+         *     eşleştirme ve banka hesap önerileri çalışır. Okunamayan dosya
+         *     (bilinmeyen sütunlar, taranmış PDF, fotoğraf, dosyada olmayan hesap)
+         *     ofisin görev listesine dosyasıyla birlikte düşer (`202 in_review`,
+         *     `reason` hata kodu); ofis oradan aktarır. `cash_box_uuid` dosya
+         *     IBAN içermiyorsa gerekir.
+         */
+        post: operations["sendTaxpayerBankStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/taxpayer/uploads": {
         parameters: {
             query?: never;
@@ -19184,8 +19245,8 @@ export interface components {
             /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out. */
             checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             in_review?: string[];
-            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total. */
-            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
+            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total; READ_TAX_ID_INVALID: the vendor VKN / TCKN fails its check digits; READ_VAT_RATE_NOT_LEGAL: a VAT rate not in force on the document's date (%8 / %18 before 10.07.2023, %10 / %20 from then); READ_DATE_IN_FUTURE: dated after today; READ_OKC_SERIAL_MISSING (Z report): no ÖKC serial number, Z continuity cannot be checked. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH" | "READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE" | "READ_OKC_SERIAL_MISSING")[];
             /** @description The ordered photos of a document captured in parts (a long Z report); absent for one photo. */
             parts?: {
                 part_no: number;
@@ -19321,6 +19382,8 @@ export interface components {
             receipt_read: "pending" | "read" | "mismatch" | "unreadable" | null;
             /** @description Fields to check on a pending photo receipt (#780): date, vendor_tax_number, total_amount, vat_10_tax, ... */
             review_fields: string[];
+            /** @description Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks. */
+            read_checks: ("READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE")[];
             /** @description Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen */
             checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             journal: components["schemas"]["ReceiptJournalRef"] | null;
@@ -19453,8 +19516,8 @@ export interface components {
             breakdown_mismatch: boolean;
             /** @description Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ... */
             review_fields: string[];
-            /** @description Read checks a pending photo Z report fails on its current amounts ("okuma kontrol edilmeli"); see ReceiptCapture.read_checks. */
-            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
+            /** @description Read checks a pending photo Z report fails on its current amounts, rates and date ("okuma kontrol edilmeli"); READ_OKC_SERIAL_MISSING on any Z report without a serial number; see ReceiptCapture.read_checks. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH" | "READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE" | "READ_OKC_SERIAL_MISSING")[];
             /**
              * Format: uuid
              * @description The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N.
@@ -21961,8 +22024,19 @@ export interface components {
             iban?: string;
             bank_id?: string;
             currency: string;
+            /** @description Saved code; without one the mizan suggestion, else 102. */
             account_code: string;
+            /** @description No code saved for this account. */
             default: boolean;
+            /** @description The mizan's 102 leaf naming this account (#780), only when no code is saved. */
+            suggestion?: {
+                code: string;
+                name: string;
+                /** @enum {string} */
+                reason: "number" | "bank" | "only";
+            };
+            /** @description The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts). */
+            bare: boolean;
         };
         BankDifferenceRecord: {
             /** @enum {string} */
@@ -22372,6 +22446,48 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["BankStatementReport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerBankAccount: {
+            /** Format: uuid */
+            uuid: string;
+            name: string;
+            /** @enum {string} */
+            type: "bank_account" | "credit_card";
+            bank_name?: string;
+            iban_last4?: string;
+            currency: string;
+        };
+        EnvelopeTaxpayerBankAccountList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["TaxpayerBankAccount"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerStatementSent: {
+            /** @enum {string} */
+            status: "imported" | "in_review";
+            lines: number;
+            inserted: number;
+            /** @description Movements already there. */
+            skipped: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: uuid */
+            import_id?: string;
+            /** Format: uuid */
+            task_uuid?: string;
+            /** @description The import error code when in_review. */
+            reason?: string;
+        };
+        EnvelopeTaxpayerStatementSent: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerStatementSent"];
             meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeUBLUploadJob: {
@@ -36479,6 +36595,145 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxpayerBankAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerBankAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    sendTaxpayerBankStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: uuid */
+                    cash_box_uuid?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            /** @description The office imports the file from the task */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UPLOAD_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_FILE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description `STATEMENTS_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listTaxpayerUploads: {
