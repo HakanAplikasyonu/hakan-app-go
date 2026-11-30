@@ -55,6 +55,27 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
   AND kind IN ('luca_trial_balance_export', 'luca_payroll_export')
 RETURNING *;
 
+-- name: InsertEdefterAgentTask :one
+-- Luca'da e-Defter uyumu kontrolü (salt okuma): açan kişi onaylamış sayılır.
+-- Aynı mükellef + ayın açık kontrolü varsa satır dönmez (409).
+INSERT INTO agent_tasks (organization_id, engagement_id, kind, period,
+                         requested_by, approved_by, approved_at)
+VALUES (@organization_id, @engagement_id, 'luca_edefter_check', @period,
+        @requested_by, @requested_by, NOW())
+ON CONFLICT (engagement_id, period)
+    WHERE kind = 'luca_edefter_check' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+DO NOTHING
+RETURNING *;
+
+-- name: FinishEdefterAgentTask :one
+-- Yardımcının okuduğu e-Defter uyumu sonucu: görev biter (done).
+UPDATE agent_tasks
+SET status = 'done', edefter_result = @edefter_result, error_code = NULL, error_message = NULL, finished_at = NOW()
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND agent_id = @agent_id AND status IN ('claimed', 'waiting_user', 'running')
+  AND kind = 'luca_edefter_check'
+RETURNING *;
+
 -- name: EnsureCariAgentTask :one
 -- Mükellefin onaysız cari görevi: yoksa açılır, varsa o döner.
 INSERT INTO agent_tasks (organization_id, engagement_id, kind, requested_by)

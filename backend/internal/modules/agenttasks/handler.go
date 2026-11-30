@@ -41,6 +41,8 @@ const (
 	// Luca'dan mizan / bordro çekme (reports.go).
 	ActionReportStarted  = "agent_task.luca_report_started"
 	ActionReportReceived = "agent_task.luca_report_received"
+	// Luca'da e-Defter uyumu kontrolü (edefter.go).
+	ActionEdefterCheckStarted = "agent_task.luca_edefter_check_started"
 	// The office's Luca consent (consent.go).
 	ActionConsentGiven     = "agent_task.luca_consent_given"
 	ActionConsentWithdrawn = "agent_task.luca_consent_withdrawn"
@@ -130,6 +132,9 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/luca-trial-balance", rbac.PermTenantAccountPlanWrite, h.startTrialBalance, mw...)
 	r.Tenant("POST "+base+"/luca-payroll", rbac.PermTenantPayrollWrite, h.startPayroll, mw...)
 	r.Tenant("POST "+task+"/report-file", agent, h.reportFile, mw...)
+	// Luca'da e-Defter uyumu kontrolü (salt okuma): the helper only reads
+	// Luca's listing; opening it is a journal export action of the office.
+	r.Tenant("POST "+base+"/luca-edefter-check", export, h.startEdefterCheck, mw...)
 	// Versioned screen maps of the desktop helper (helpermaps.go).
 	r.Tenant("GET /v1/tenant/desktop-helper-maps/{site}", agent, h.getHelperMap, mw...)
 	// SGK e-Borcu Yoktur (sgk_handler.go).
@@ -326,7 +331,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_STATUS", "unknown task status")
 		return
 	}
-	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && !IsReport(f.Kind) && f.Kind != KindSGKDebt {
+	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && !IsReport(f.Kind) && f.Kind != KindSGKDebt && f.Kind != KindEdefterCheck {
 		response.BadRequest(w, r, "INVALID_KIND", "unknown task kind")
 		return
 	}
@@ -683,6 +688,8 @@ func (h *Handler) failReport(w http.ResponseWriter, r *http.Request, err error) 
 		response.Conflict(w, r, "NO_HELPER_COMPUTER", "Ofiste Luca yardımcısı çalışan bilgisayar yok.")
 	case errors.Is(err, ErrReportOpen):
 		response.Conflict(w, r, "REPORT_OPEN", "Bu mükellef ve dönem için açık bir Luca görevi var; bitmesini bekleyin.")
+	case errors.Is(err, ErrEdefterOpen):
+		response.Conflict(w, r, "EDEFTER_CHECK_OPEN", "Bu mükellef ve ay için e-Defter uyumu kontrolü zaten sürüyor; bitmesini bekleyin.")
 	case errors.Is(err, ErrNotFound):
 		response.NotFound(w, r, "Mükellef bulunamadı ya da erişiminiz yok.")
 	case errors.Is(err, ErrReportsUnavailable):
@@ -757,4 +764,22 @@ func (h *Handler) reportFile(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(r, ActionReportReceived, t, map[string]any{"error_code": t.ErrorCode, "size_bytes": len(data)})
 	response.JSON(w, r, http.StatusOK, t)
+}
+
+// startEdefterCheck: POST /v1/tenant/agent-tasks/luca-edefter-check.
+func (h *Handler) startEdefterCheck(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	var in EdefterCheckInput
+	if !decode(w, r, &in) {
+		return
+	}
+	t, err := h.svc.StartEdefterCheck(r.Context(), scopeOf(r), in)
+	if err != nil {
+		h.failReport(w, r, err)
+		return
+	}
+	h.record(r, ActionEdefterCheckStarted, t, nil)
+	response.JSON(w, r, http.StatusCreated, t)
 }

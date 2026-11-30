@@ -7,6 +7,7 @@ import {
   agentTaskService,
   OPEN_TASK_STATUSES,
   type DesktopHelperSettingsInput,
+  type LucaEdefterCheckInput,
   type LucaExportInput,
 } from "../services/agent-tasks.service";
 
@@ -34,6 +35,32 @@ export function useAgentTasks(slug: string, enabled = true) {
       q.state.data?.items.some((t) => OPEN_TASK_STATUSES.has(t.status))
         ? 15_000
         : false,
+  });
+}
+
+/**
+ * Mükellefin e-Defter uyumu kontrolleri: açık kontrol varken 10 sn'de bir
+ * yenilenir.
+ */
+export function useEdefterChecks(slug: string, engagement: string) {
+  return useQuery({
+    queryKey: agentTaskKeys.edefter(slug, engagement),
+    queryFn: () => agentTaskService.listEdefterChecks(slug, engagement),
+    enabled: !!engagement,
+    refetchInterval: (q) =>
+      q.state.data?.items.some((t) => OPEN_TASK_STATUSES.has(t.status))
+        ? 10_000
+        : false,
+  });
+}
+
+export function useStartEdefterCheck(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LucaEdefterCheckInput) =>
+      agentTaskService.startEdefterCheck(slug, input),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: agentTaskKeys.all(slug) }),
   });
 }
 

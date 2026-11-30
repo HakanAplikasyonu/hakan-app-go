@@ -11159,6 +11159,51 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/agent-tasks/luca-edefter-check:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: startLucaEdefterCheck
+      summary: "\"e-Defter uyumu kontrol et\": the helper reads a month's e-Defter compliance in Luca"
+      description: |
+        Requires `tenant.journals.export`. Opens a `luca_edefter_check` task
+        for one taxpayer and month. The office's desktop helper selects the
+        firm in Luca, opens the e-Defter listing screen and reads the number
+        of vouchers that do not fit the e-Defter (and, when its screen map has
+        it, the duplicate-entry check). Read only: the helper never writes,
+        saves or fixes anything in Luca. The result arrives with the task's
+        `POST …/result` (`outcome: done` with `edefter`) and is shown as
+        `AgentTask.edefter`. The e-Defter itself is sent with Nilvera.
+
+        Needs the office's Luca helper turned on, its Luca consent and a
+        computer that runs the helper. The caller's request is the approval.
+        A helper whose screen map has no e-Defter screen ends the task as
+        `failed` with `MAP_UNSUPPORTED`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaEdefterCheckInput" }
+      responses:
+        "201":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `EDEFTER_CHECK_OPEN`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/agent-tasks/{agentTaskUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -31132,7 +31177,7 @@ components:
 
     AgentTaskKind:
       type: string
-      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance]
+      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance, luca_edefter_check]
 
     AgentTaskStatus:
       type: string
@@ -31261,6 +31306,27 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         sgk: { $ref: "#/components/schemas/SgkTaskInfo" }
+        edefter: { $ref: "#/components/schemas/AgentTaskEdefterResult" }
+
+    AgentTaskEdefterResult:
+      type: object
+      description: "What an e-Defter check read in Luca (read only); set when the check is done"
+      required: [uncompliant_count, duplicate_count, details]
+      properties:
+        uncompliant_count: { type: integer, minimum: 0, maximum: 1000000, description: "Vouchers Luca lists as not fit for the e-Defter" }
+        duplicate_count: { type: [integer, "null"], minimum: 0, maximum: 1000000, description: "Duplicate-entry check; null when the helper's map has no such screen" }
+        details:
+          type: array
+          maxItems: 200
+          description: "First rows of Luca's screen (optional)"
+          items: { $ref: "#/components/schemas/AgentTaskEdefterDetail" }
+
+    AgentTaskEdefterDetail:
+      type: object
+      properties:
+        document_no: { type: string, maxLength: 200 }
+        document_date: { type: string, maxLength: 200 }
+        reason: { type: string, maxLength: 200 }
 
     AgentTaskPage:
       type: object
@@ -31510,6 +31576,13 @@ components:
         period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Payroll month, or the trial balance's last month; not in the future" }
         period_start: { type: string, pattern: "^([0-9]{4}-(0[1-9]|1[0-2]))?$", description: "Trial balance's first month (same year, not after period); empty = January" }
 
+    LucaEdefterCheckInput:
+      type: object
+      required: [engagement_uuid, period]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Month checked; not in the future" }
+
     LucaExportInput:
       type: object
       required: [engagement_uuids, period]
@@ -31570,6 +31643,14 @@ components:
               account_code: { type: string }
               title: { type: string }
               message: { type: string }
+        edefter:
+          description: "e-Defter check only: required with outcome done"
+          type: object
+          required: [uncompliant_count]
+          properties:
+            uncompliant_count: { type: integer, minimum: 0, maximum: 1000000 }
+            duplicate_count: { type: [integer, "null"], minimum: 0, maximum: 1000000 }
+            details: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/AgentTaskEdefterDetail" } }
 
     JournalTransferPage:
       type: object

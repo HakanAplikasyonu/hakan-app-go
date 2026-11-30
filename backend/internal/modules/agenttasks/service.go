@@ -264,6 +264,9 @@ type Task struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 	// SGK is the workplace, code and document of an SGK task (sgk.go).
 	SGK *SGKTaskInfo `json:"sgk,omitempty"`
+	// Edefter is what an e-Defter check read in Luca (edefter.go); null
+	// until the check is done.
+	Edefter *EdefterResult `json:"edefter,omitempty"`
 }
 
 // TaskPage is a page of tasks.
@@ -1082,6 +1085,8 @@ type ResultInput struct {
 	ErrorCode      string               `json:"error_code"`
 	ErrorMessage   string               `json:"error_message"`
 	Counterparties []CounterpartyResult `json:"counterparties"`
+	// Edefter is an e-Defter check's reading (required when it ends done).
+	Edefter *EdefterResult `json:"edefter"`
 }
 
 // FinalStatus derives a task's end from the agent's outcome and its files:
@@ -1143,6 +1148,13 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 	if !r.AgentID.Valid || r.AgentID.Int64 != agentID || Terminal(r.Status) {
 		return Task{}, ErrState
 	}
+	if r.Kind == KindEdefterCheck && in.Outcome == StatusDone {
+		// A read-only check: no files, no counterparties; its reading ends it.
+		return s.finishEdefter(ctx, sc, r, agentID, in.Edefter)
+	}
+	if in.Edefter != nil && r.Kind != KindEdefterCheck {
+		return Task{}, fmt.Errorf("%w: edefter is only for an e-Defter check", ErrInvalid)
+	}
 	if IsReport(r.Kind) && in.Outcome == StatusDone {
 		// A report task is done only by its file (POST …/report-file).
 		return Task{}, fmt.Errorf("%w: a report task ends with its file; send outcome failed or needs_check otherwise", ErrInvalid)
@@ -1179,6 +1191,10 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 		status := FinalStatus(in.Outcome, sts)
 		if r.Kind == KindCariSync && in.Outcome == StatusDone {
 			status = cariStatus(in.Counterparties)
+		}
+		if r.Kind == KindEdefterCheck && status == StatusNeedsCheck {
+			// Nothing was written in Luca: there is nothing to check by hand.
+			status = StatusFailed
 		}
 		if _, err := q.FinishAgentTask(ctx, db.FinishAgentTaskParams{
 			Status: status, ErrorCode: optCode(code), ErrorMessage: optText(in.ErrorMessage, 2000),
@@ -1376,6 +1392,7 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 		u := uuid.UUID(r.ResultUuid.Bytes)
 		t.ResultUUID = &u
 	}
+	t.Edefter = edefterView(r.EdefterResult)
 	if r.AgentUuid.Valid {
 		t.Agent = &TaskAgent{UUID: uuid.UUID(r.AgentUuid.Bytes), Name: r.AgentName.String}
 	}

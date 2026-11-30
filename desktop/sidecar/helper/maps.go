@@ -45,7 +45,11 @@ type Map struct {
 	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
 	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
 	Exports ExportsMap `json:"exports"`
-	TODO    []string   `json:"todo,omitempty"`
+	// EdefterCheck e-Defter uyumu kontrolünün listeleme ekranları (salt
+	// okuma, edefter.go). Yoksa luca_edefter_check görevi MAP_UNSUPPORTED
+	// ile biter.
+	EdefterCheck *EdefterCheckMap `json:"edefter_check,omitempty"`
+	TODO         []string         `json:"todo,omitempty"`
 }
 
 // ExportsMap Luca rapor ekranları. Bir ekran haritada yoksa o tür görev
@@ -285,6 +289,15 @@ func (m *Map) Validate() error {
 			if f.Value != PeriodStartValue && f.Value != PeriodEndValue {
 				missing = append(missing, fmt.Sprintf("%s.fields[%d].value (start | end)", name, i))
 			}
+		}
+	}
+	if m.EdefterCheck != nil {
+		// validate eksikleri need ile ekler; geçersiz değerleri döner.
+		bad := m.EdefterCheck.Uncompliant.validate("edefter_check.uncompliant", need)
+		missing = append(missing, bad...)
+		if m.EdefterCheck.Duplicate != nil {
+			bad = m.EdefterCheck.Duplicate.validate("edefter_check.duplicate", need)
+			missing = append(missing, bad...)
 		}
 	}
 	if len(m.AllowedHosts) == 0 {

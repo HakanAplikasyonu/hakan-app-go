@@ -39,3 +39,22 @@ Bu rapordan çıkan taslak harita: `backend/internal/modules/agenttasks/helperma
 - Soldaki menü öğeleri `title` özniteliği taşır: ör. `div.menu-item-2[title='Mizan']`, `div.menu-item-2[title='Yevmiye Defteri']`, `div.menu-item-2[title='Hesap Plani']`, `div.menu-item-2[title='Fiş Listesi']`. Harita bunları kullanır.
 - Form alanlarının `name` değeri sabittir (`tarih_ilk`, `tarih_son`, `hesap_bas`, `bakiye_tipi` …). jqx bileşenlerinin id'leri (`jqxWidget…`) her açılışta değişir; haritada kullanılmaz.
 - Düğmelerin (Listele, Rapor) yalnızca rastgele id'si var; düz CSS seçici düğme metnine bakamaz. Yayına almadan önce ya keşif raporu düğmenin kapsayıcısını da kaydetmeli ya da haritaya düğme metniyle eşleme eklenmeli (ayrı iş).
+
+## e-Defter uyumu kontrolü (`edefter_check`, salt okuma)
+
+Görev türü `luca_edefter_check` sunucuda, ofis panelinde ve yardımcıda hazır;
+haritada `edefter_check` ekranı yokken yardımcı görevi Luca'ya gitmeden
+`MAP_UNSUPPORTED` ("harita desteklemiyor") ile bitirir. Seçiciler, harita
+değişikliği (PR #989) birleştikten sonra ayrı bir değişiklikle eklenecek.
+
+Bilinen yollar (doğrulanmadı):
+
+- Ana yol: **E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME** (`parameterBelgeTuruDuzenlemeAction`
+  → Listele → `listBelgeTuruDuzenlemeAction`). Yardımcı yalnızca ayı yazar ve
+  Listele'ye basar; ekrandaki düzenleme / kaydetme düğmelerine basmaz.
+- Yedek: Fiş Listesi'ndeki "e-Defter kapsamında uyumsuz" süzgeci.
+
+Harita biçimi: `edefter_check.uncompliant` (zorunlu) ve isteğe bağlı
+`edefter_check.duplicate`; her biri `url`, `menu`, `ready`, `fields`,
+`list_button`, `list_ready`, `row`, isteğe bağlı `total` + `total_pattern`
+ve satır hücreleri (`document_no`, `document_date`, `reason`).
