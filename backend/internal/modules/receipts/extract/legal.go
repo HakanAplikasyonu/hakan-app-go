@@ -126,7 +126,7 @@ func FactsOf(fields map[string]Value) Facts {
 // against the receipt's date, and a date after today. A check needs its
 // value read; nothing is guessed.
 func FieldChecks(kind string, f Facts) []Check {
-	if kind != KindExpense && kind != KindFuel && kind != KindZReport {
+	if !ExpenseLike(kind) && kind != KindZReport {
 		return nil
 	}
 	var out []Check

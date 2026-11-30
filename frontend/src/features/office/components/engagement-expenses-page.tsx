@@ -339,6 +339,8 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               </div>
               <div className="text-text-3 max-w-xs truncate text-xs">
                 {[
+                  x.receipt_type === "purchase_invoice" &&
+                    t("office.expenses.purchase_invoice"),
                   x.vendor_tax_number,
                   x.receipt_number && `#${x.receipt_number}`,
                   x.vehicle_plate,

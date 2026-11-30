@@ -6294,12 +6294,12 @@ paths:
               type: object
               required: [image]
               properties:
-                image: { type: string, format: binary, description: "The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order." }
+                image: { type: string, format: binary, description: "The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it)." }
                 image_2: { type: string, format: binary, description: "Parça 2 of a long Z report (optional)." }
                 image_3: { type: string, format: binary, description: "Parça 3 (optional)." }
                 image_4: { type: string, format: binary, description: "Parça 4 (optional)." }
                 image_5: { type: string, format: binary, description: "Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off." }
-                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report] }
+                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice], description: "purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft." }
       responses:
         "200":
           description: Aynı Idempotency-Key ile daha önce yüklenen kayıt
@@ -7842,12 +7842,12 @@ paths:
               type: object
               required: [image]
               properties:
-                image: { type: string, format: binary, description: "The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order." }
+                image: { type: string, format: binary, description: "The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it)." }
                 image_2: { type: string, format: binary, description: "Parça 2 of a long Z report (optional)." }
                 image_3: { type: string, format: binary, description: "Parça 3 (optional)." }
                 image_4: { type: string, format: binary, description: "Parça 4 (optional)." }
                 image_5: { type: string, format: binary, description: "Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off." }
-                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report] }
+                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice], description: "purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft." }
       responses:
         "201":
           description: OK
@@ -24879,7 +24879,7 @@ components:
       properties:
         uuid: { type: string, format: uuid }
         status: { type: string, enum: [processing, draft, duplicate, failed, approved, rejected], description: "processing: the photo is stored and its AI read runs in the background (mobile upload, #780); it then becomes draft, duplicate or failed." }
-        kind: { type: [string, "null"], enum: [expense_receipt, fuel_receipt, z_report, other, null] }
+        kind: { type: [string, "null"], enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice, other, null] }
         media_type: { type: string }
         fields:
           type: object
@@ -25111,7 +25111,7 @@ components:
         vendor_tax_number: { type: string, description: "VKN (10) or TCKN (11)" }
         receipt_number: { type: string }
         description: { type: string }
-        receipt_type: { type: string, enum: [okc_receipt, fuel_receipt, expense_voucher, smm, bank_fee, salary, tax_payment, other] }
+        receipt_type: { type: string, enum: [okc_receipt, fuel_receipt, expense_voucher, smm, bank_fee, salary, tax_payment, other, purchase_invoice] }
         payment_method: { type: string, enum: ["", cash, bank_transfer, credit_card, check, promissory_note, credit] }
         amount: { type: string, description: "Decimal, total incl. VAT; used only without vat_lines" }
         vat_lines:
@@ -31688,7 +31688,7 @@ components:
       required: [uuid, status, media_type, created_at]
       properties:
         uuid: { type: string, format: uuid }
-        kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, other] }
+        kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice, other] }
         status: { type: string, enum: [processing, draft, duplicate, failed, approved, rejected] }
         media_type: { type: string }
         vendor_name: { type: string }

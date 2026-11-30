@@ -26,7 +26,17 @@ const (
 	KindFuel    = "fuel_receipt"
 	KindZReport = "z_report"
 	KindOther   = "other"
+	// KindPurchaseInvoice: kâğıt ya da PDF alış faturası (#780): read like
+	// an expense receipt (seller, number, date, totals, VAT per rate); the
+	// expense row is marked receipt_type purchase_invoice.
+	KindPurchaseInvoice = "purchase_invoice"
 )
+
+// ExpenseLike: the kinds that become an expense draft and are read with
+// the expense fields (VAT per rate, buyer).
+func ExpenseLike(kind string) bool {
+	return kind == KindExpense || kind == KindFuel || kind == KindPurchaseInvoice
+}
 
 // Field names (01 §4.12 expense / §4.7 retail_sale).
 const (
@@ -326,10 +336,11 @@ type Extractor struct{ ai Completer }
 func New(ai Completer) *Extractor { return &Extractor{ai: ai} }
 
 const systemPrompt = `Türkiye'deki bir fiş, yakıt fişi veya Z raporu fotoğrafını okursun. Yalnızca görselde açıkça yazanı aktar; tahmin etme, hesap yapma. Okuyamadığın alanı boş ("") bırak ve confidence 0 ver. Yalnızca şu JSON nesnesini döndür:
-{"kind":"expense_receipt|fuel_receipt|z_report|other","kind_confidence":0.0,"fields":{"date":{"value":"GG.AA.YYYY","confidence":0.0},"vendor_tax_number":{...},"vendor_name":{...},"receipt_number":{...},"total_amount":{...},"tax_amount":{...},"tax_rate":{...},"vehicle_plate":{...},"z_report_number":{...},"okc_serial_number":{...},"payment_method":{...}}}
+{"kind":"expense_receipt|fuel_receipt|z_report|purchase_invoice|other","kind_confidence":0.0,"fields":{"date":{"value":"GG.AA.YYYY","confidence":0.0},"vendor_tax_number":{...},"vendor_name":{...},"receipt_number":{...},"total_amount":{...},"tax_amount":{...},"tax_rate":{...},"vehicle_plate":{...},"z_report_number":{...},"okc_serial_number":{...},"payment_method":{...}}}
 total_amount KDV dahil toplamdır (TOPLAM). tax_amount toplam KDV'dir (TOPKDV). tax_rate tek oranlıysa yüzde olarak (20). payment_method: cash, credit_card veya boş. Z raporunda total_amount günlük toplam satış, tax_amount toplam KDV'dir.
 Z raporunda ayrıca fields içine şunları ekle (yoksa boş): "cash_amount" (NAKİT), "card_amount" (KREDİ KARTI / BANKA KARTI toplamı), "receipt_count" (FİŞ SAYISI), "cancel_amount" (İPTAL / FİŞ İPTAL toplamı), "refund_amount" (İADE toplamı), her KDV oranı için "vat_<oran>_total" (o oranın KDV dahil toplamı) ve "vat_<oran>_tax" (o oranın KDV'si); oran 0, 1, 8, 10, 18 veya 20 (ör. "vat_20_total", "vat_20_tax").
 Masraf ve yakıt fişinde fişte alıcı (müşteri) bilgisi yazıyorsa (ör. "ALICI", "SAYIN", "MÜŞTERİ VKN/TCKN") "buyer_tax_number" (alıcının VKN ya da TCKN'si) ve "buyer_name" (alıcının adı / unvanı) ekle; satıcıyı alıcı yazma, yoksa hiç ekleme. Yakıt fişinde plaka yazıyorsa vehicle_plate'e aktar.
+Kâğıt ya da PDF alış faturasında (purchase_invoice) vendor_* faturayı kesen satıcı, receipt_number fatura numarası (seri + sıra no), date fatura tarihi, total_amount ödenecek tutar (KDV dahil), tax_amount hesaplanan KDV toplamıdır; alıcı bölümü buyer_* alanlarına gider.
 Masraf ve yakıt fişinde de fişte KDV oranı satırları varsa (ör. %1, %10, %20 ayrı ayrı) her oran için aynı "vat_<oran>_total" ve "vat_<oran>_tax" alanlarını ekle; fişte yazmayan oranı hiç ekleme. Tutarları birbirinden hesaplayarak doldurma.`
 
 type answer struct {
@@ -370,6 +381,9 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 	tp, uid := &req.TaxpayerID, &req.UserID
 	if req.UserID <= 0 {
 		uid = nil
+	}
+	if req.MediaType == MediaPDF {
+		return e.readPDF(ctx, req, hint, tp, uid)
 	}
 	// The reader gets an upright, 2000–3000 px copy (image.go); the stored
 	// photo is unchanged.
@@ -421,6 +435,49 @@ func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
 	return Result{}, fmt.Errorf("extract: invalid answer: %w", lastErr)
 }
 
+// MediaPDF is the media type of a PDF receipt or invoice.
+const MediaPDF = "application/pdf"
+
+// readPDF reads a PDF from its text layer (DocumentText): no AI channel
+// reads PDF pages as images and an unredacted page must not leave the
+// server, so the text goes to the model through the masker, like the
+// photo's transcript. A scan without text is ErrScannedPDF: the capture is
+// unreadable and the office enters it from the file.
+func (e *Extractor) readPDF(ctx context.Context, req Request, hint string, tp, uid *int64) (Result, error) {
+	doc, err := DocumentText(req.Image)
+	if err != nil {
+		return Result{}, err
+	}
+	m := mask.New()
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		text := "Belge bir PDF; görsel yok. PDF'in metni (sayfa sırasıyla):\n" + doc + "\n\n" + hint
+		if lastErr != nil {
+			text += " Önceki yanıt geçersizdi (" + lastErr.Error() + "); yalnızca JSON döndür."
+		}
+		res, err := e.ai.Complete(ctx, aiusecase.Call{
+			OrganizationID: req.OrganizationID, TaxpayerID: tp, UserID: uid, Purpose: PurposeFields, Masker: m,
+			System:    []provider.SystemBlock{{Text: systemPrompt, Cache: true}},
+			Messages:  []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{provider.TextBlock(text)}}},
+			MaxTokens: 1536,
+		})
+		if err != nil {
+			return Result{}, fmt.Errorf("extract: ai call: %w", err)
+		}
+		out, err := Parse(res.Message.Text())
+		if err == nil {
+			out.Model = res.Model
+			out.OCRText = doc
+			if req.KindHint != "" && out.Kind == KindOther {
+				out.Kind = req.KindHint
+			}
+			return out, nil
+		}
+		lastErr = err
+	}
+	return Result{}, fmt.Errorf("extract: invalid answer: %w", lastErr)
+}
+
 // cleanTranscript trims the lines of a transcript and bounds its length.
 func cleanTranscript(s string) string {
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
@@ -448,7 +505,7 @@ func Parse(text string) (Result, error) {
 		return Result{}, fmt.Errorf("invalid JSON: %v", err)
 	}
 	switch a.Kind {
-	case KindExpense, KindFuel, KindZReport, KindOther:
+	case KindExpense, KindFuel, KindZReport, KindOther, KindPurchaseInvoice:
 	default:
 		return Result{}, fmt.Errorf("unknown kind %q", a.Kind)
 	}
@@ -457,7 +514,7 @@ func Parse(text string) (Result, error) {
 	switch a.Kind {
 	case KindZReport:
 		all = append(append([]string{}, Fields...), ZFields...)
-	case KindExpense, KindFuel:
+	case KindExpense, KindFuel, KindPurchaseInvoice:
 		all = append(append(append([]string{}, Fields...), VatFields...), BuyerFields...)
 	}
 	for _, f := range all {

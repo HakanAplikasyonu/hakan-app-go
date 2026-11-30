@@ -76,7 +76,7 @@ var DefaultCategories = []Category{
 		c.Deductible = "no"
 		return c
 	}(),
-	def(FallbackCategory, "Genel yönetim gideri", "770", []string{"okc_receipt", "expense_voucher", "smm", "other"}),
+	def(FallbackCategory, "Genel yönetim gideri", "770", []string{"okc_receipt", "expense_voucher", "smm", "other", "purchase_invoice"}),
 }
 
 func nonNil(s []string) []string {
