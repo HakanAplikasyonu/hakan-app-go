@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -138,10 +139,12 @@ type RemoteMap struct {
 // ErrNoRemoteMap sunucuda bu site için harita yok (404).
 var ErrNoRemoteMap = errors.New("sunucuda ekran haritası yok")
 
-// HelperMap sitenin sunucudaki haritasını ister.
+// HelperMap sitenin sunucudaki haritasını ister. ?schema= yardımcının
+// anladığı en yüksek harita şemasıdır: sunucu daha yüksek şemalı haritayı
+// vermez (404), eski yardımcı gömülü haritasında kalır.
 func (c TaskClient) HelperMap(ctx context.Context, site string) (RemoteMap, error) {
 	var m RemoteMap
-	err := c.T.DoJSON(ctx, http.MethodGet, helperMapsPath+url.PathEscape(site), nil, &m)
+	err := c.T.DoJSON(ctx, http.MethodGet, helperMapsPath+url.PathEscape(site)+"?schema="+strconv.Itoa(MapSchema), nil, &m)
 	if st, _ := apiStatus(err); st == http.StatusNotFound {
 		return RemoteMap{}, ErrNoRemoteMap
 	}

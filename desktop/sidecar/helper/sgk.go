@@ -456,8 +456,8 @@ func (h *Helper) sgkDocument(ctx context.Context, m *SGKMap) ([]byte, error) {
 	if err := h.sgkScreen(ctx, m, d.PDFLink); err != nil {
 		return nil, err
 	}
-	href, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var a=document.querySelector(`+js(d.PDFLink)+
-		`);if(!a)return "";var h=a.getAttribute("href")||a.getAttribute("data-href")||"";return h?new URL(h,location.href).href:""})()`))
+	href, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var a=`+jsEl(d.PDFLink)+
+		`;if(!a)return "";var h=a.getAttribute("href")||a.getAttribute("data-href")||"";return h?new URL(h,location.href).href:""})()`))
 	if err != nil || href == "" {
 		return nil, fmt.Errorf("%w (%s)", ErrScreenChanged, d.PDFLink)
 	}
@@ -555,8 +555,8 @@ func (h *Helper) sgkLogout(ctx context.Context, m *SGKMap) {
 }
 
 func clickJS(ctx context.Context, sel string) error {
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(sel)+
-		`);if(!b)return false;b.click();return true})()`))
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(sel)+
+		`;if(!b)return false;b.click();return true})()`))
 	if err != nil {
 		return err
 	}
