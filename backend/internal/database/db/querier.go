@@ -1277,6 +1277,10 @@ type Querier interface {
 	// (hâlâ ofis üyesi olanlar).
 	ListDocumentTaskOfficeRecipients(ctx context.Context, arg ListDocumentTaskOfficeRecipientsParams) ([]int64, error)
 	ListDocumentTaskRecipients(ctx context.Context, taxpayerID int64) ([]int64, error)
+	// A photo sent to a document request is read like a WhatsApp receipt: its
+	// capture carries the client key 'doctask:<engagement id>:<sha256>'
+	// (doctasks receiptKey), so the read is found from the upload without a
+	// link column.
 	ListDocumentTaskUploads(ctx context.Context, arg ListDocumentTaskUploadsParams) ([]ListDocumentTaskUploadsRow, error)
 	ListDocumentTasks(ctx context.Context, arg ListDocumentTasksParams) ([]ListDocumentTasksRow, error)
 	// tenant-lint: cross-org otomasyon zamanlayıcısı: e-posta açılmadıysa SMS kontrolü

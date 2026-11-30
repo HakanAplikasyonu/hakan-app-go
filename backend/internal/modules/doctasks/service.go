@@ -129,6 +129,7 @@ type Service struct {
 	notifier Notifier
 	sms      SMSSender
 	channels ChannelSender
+	receipts ReceiptReader
 	cfg      Config
 	log      *slog.Logger
 	now      func() time.Time
