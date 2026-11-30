@@ -26844,6 +26844,22 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description A photo sent to a document request is read like a WhatsApp receipt
+             *     (masraf fişi, fatura, Z raporu): the receipt capture of that read
+             *     (GET .../receipts/{uuid}). The same file is read once per
+             *     engagement. Null when the file is not read (PDF, HEIC, statement
+             *     file, a bank movement's receipt).
+             */
+            receipt_uuid?: string | null;
+            /**
+             * @description Status of the receipt read; `processing` while the background read runs.
+             * @enum {string|null}
+             */
+            receipt_status?: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected" | null;
+            /** @description Kind the read found: expense_receipt, fuel_receipt, z_report or other (`z_report` is the hint for a Z raporu request). */
+            receipt_kind?: string | null;
         };
         /**
          * @description A missing-document request. `reminder_count`, `last_reminded_at`,

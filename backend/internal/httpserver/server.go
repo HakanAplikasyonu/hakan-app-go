@@ -753,6 +753,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	receiptsSvc.WithLucaPlanGate(exportPlanGate(deps))
 	// Mükellef paneli ve mobil fiş yüklemesi aynı servisi kullanır (#199).
 	portalH.WithReceipts(receiptsSvc)
+	// Belge talebine gelen fotoğraf WhatsApp fotoğrafı gibi okunur (aday 6).
+	docTasksSvc.WithReceipts(receiptsSvc)
 	s.receipts = receiptsSvc
 	// Personel, bordro ve SGK (#382): ofis uçları ve mükellef panelinde bordro PDF'leri.
 	var payrollStore payrollmodule.ObjectStore
