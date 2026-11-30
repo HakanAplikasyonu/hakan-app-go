@@ -175,10 +175,14 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
       alındı: … arası N yeni hareket ofisinize aktarıldı" yazar. Müşavirinizin
       o ay için istediği ekstre talebi de kendiliğinden kapanır.
     - Aynı ekstreyi ikinci kez gönderirseniz yeni hareket eklenmez.
-    - Dosya otomatik okunamazsa (fotoğraf, taranmış PDF, bankanın
-      tanınmayan bir dosya biçimi) kaybolmaz: müşavirinizin görev listesine
-      düşer ve müşaviriniz kendisi aktarır. Sizin başka bir şey yapmanız
-      gerekmez.
+    - Kâğıt ekstrenin fotoğrafı da okunur: sayfanın tamamı, özellikle
+      **Bakiye** sütunu net görünsün. Her satırın bakiyesi bir önceki
+      bakiye ile tutarın toplamını tutarsa hareketler aktarılır; tutmayan
+      tek satır varsa hiçbiri aktarılmaz.
+    - Dosya otomatik okunamazsa (bakiyesi tutmayan ya da net olmayan
+      fotoğraf, taranmış PDF, bankanın tanınmayan bir dosya biçimi)
+      kaybolmaz: müşavirinizin görev listesine düşer ve müşaviriniz kendisi
+      aktarır. Sizin başka bir şey yapmanız gerekmez.
 
 İnternet yokken uygulama oturumunuzu silmez; "Bağlantı yok, tekrar dene"
 ekranı açılır.

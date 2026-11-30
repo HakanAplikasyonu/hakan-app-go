@@ -48890,7 +48890,9 @@ export interface operations {
             };
             /**
              * @description `UNKNOWN_BANK_ACCOUNT`, `BANK_ACCOUNT_REQUIRED`, `STATEMENT_UNREADABLE`, `STATEMENT_INVALID_ROW`,
-             *     `STATEMENT_BALANCE_MISMATCH` (text PDF), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF) or `STATEMENT_LAYOUT_UNKNOWN`
+             *     `STATEMENT_BALANCE_MISMATCH` (text PDF or photo), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF),
+             *     `PHOTO_UNREADABLE` (a JPEG / PNG / WebP photo of a paper statement the AI could not read into a table; a photo is read
+             *     only when every line's running balance adds up) or `STATEMENT_LAYOUT_UNKNOWN`
              *     (no template and no known header names; analyse the file with
              *     `POST /v1/tenant/bank-statement-templates/analyze` and save a template)
              */

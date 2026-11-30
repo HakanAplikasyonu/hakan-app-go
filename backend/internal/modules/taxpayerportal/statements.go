@@ -145,6 +145,8 @@ func unreadable(err error) (string, bool) {
 		return "STATEMENT_BALANCE_MISMATCH", true
 	case errors.Is(err, statement.ErrUnsupported):
 		return "UNSUPPORTED_FILE", true
+	case errors.Is(err, statement.ErrPhotoUnreadable):
+		return "PHOTO_UNREADABLE", true
 	}
 	return "", false
 }

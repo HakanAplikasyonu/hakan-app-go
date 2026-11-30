@@ -701,7 +701,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// Appliers are registered by the modules that own suggestion targets.
 	aiSvc := aimodule.NewService(cfg.AI, airepository.NewPostgres(deps.Queries).WithLedgerPool(deps.DB), log)
 	// Banka ekstresi şablon analizi (#383): bilinmeyen biçimde AI kolon eşleme.
-	bankImporter.WithColumnSuggester(bankstatement.NewAIColumnMapper(aiSvc))
+	bankImporter.WithColumnSuggester(bankstatement.NewAIColumnMapper(aiSvc)).
+		// Kâğıt ekstrenin fotoğrafı (#780 madde 5): görsel karartılarak okunur.
+		WithPhotoReader(bankstatement.NewAIPhotoReader(aiSvc))
 	// Appliers are registered by the modules that own suggestion targets.
 	reviewSvc := reviewusecase.New(reviewrepository.New(deps.DB, deps.Queries)).
 		Register(receiptsreviewlink.Kind, receiptsreviewlink.Applier{}).
