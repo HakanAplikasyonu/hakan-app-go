@@ -63,6 +63,7 @@ import { ExpenseCategoriesDialog } from "./expense-categories-dialog";
 import { ExpenseCreateDialog } from "./expense-create-dialog";
 import { ExpenseLucaDialog } from "./expense-luca-dialog";
 import { ExpenseVatBreakdown } from "./expense-vat-breakdown";
+import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
 import {
   FreshBadge,
@@ -579,9 +580,22 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               {t("office.receipts.import")}
             </Button>
           ) : null}
+          <BulkApproveButton
+            engagement={engagement}
+            kind="expense"
+            period={period ?? ""}
+            onDone={refresh}
+          />
           {imp.input}
         </div>
       </div>
+
+      <BulkApprovalNotice
+        engagement={engagement}
+        kind="expense"
+        period={period ?? ""}
+        onDone={refresh}
+      />
 
       <SummaryCards
         cards={[

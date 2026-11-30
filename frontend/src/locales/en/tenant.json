@@ -490,5 +490,13 @@
   "doc_upload_title": "Document type and period on upload",
   "doc_upload_label": "Pick the type and period (month) when uploading a document",
   "doc_upload_on": "On: the \"Upload a document\" section shows on the Uploads page; the month is suggested from the document date and a locked month asks what to do.",
-  "doc_upload_off": "Off: the section is hidden. e-Invoice upload and the other pages work as before."
+  "doc_upload_off": "Off: the section is hidden. e-Invoice upload and the other pages work as before.",
+  "bulk_approve_title": "Bulk approval of expenses and Z reports",
+  "bulk_approve_label": "Show the \"Approve the clean ones\" button",
+  "bulk_approve_on": "On: a person with approval permission previews documents with no warning that were read well and approves them at once. Documents are never approved automatically.",
+  "bulk_approve_off": "Off: expenses and Z reports are approved one by one only.",
+  "bulk_approve_threshold": "Reading confidence threshold",
+  "bulk_approve_threshold_option": "{percent}",
+  "bulk_approve_threshold_default": "{percent} (recommended)",
+  "bulk_approve_threshold_hint": "Every field of a document must be read with at least this confidence. A higher threshold lets fewer documents into a bulk approval."
 }

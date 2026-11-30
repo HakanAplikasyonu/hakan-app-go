@@ -6103,6 +6103,153 @@ export interface paths {
         patch: operations["setEngagementExpensePosting"];
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview "approve the clean expenses"
+         * @description Requires `tenant.receipts.read` and engagement access. Changes nothing.
+         *     Lists the pending expenses of the period that a bulk approval would
+         *     approve (no open warning of any code except UNAPPROVED_EXPENSE, not a
+         *     possible duplicate, no field to check, every read field at least the
+         *     office's confidence threshold, category / account determined, period
+         *     not locked, date not in the future, date and amount present) with
+         *     their total, and groups the rest by reason. Nothing is approved
+         *     automatically. `enabled` false: the office turned it off.
+         */
+        get: operations["previewEngagementExpenseBulkApprove"];
+        put?: never;
+        /**
+         * Approve the clean expenses of a preview
+         * @description Requires `tenant.receipts.approve` and engagement access. Approves the
+         *     given documents of the preview in one transaction: all or none. Each
+         *     gets its journal draft as with the single approval. A document that is
+         *     no longer clean refuses the request (409 `BULK_APPROVE_STALE`); a
+         *     document whose approval fails rolls all back (409
+         *     `BULK_APPROVE_FAILED`); 409 `BULK_APPROVE_OFF` when the office turned
+         *     it off. The bulk approval is recorded (who, how many, total,
+         *     threshold) and written to the audit log.
+         */
+        post: operations["bulkApproveEngagementExpenses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview "approve the clean Z reports"
+         * @description Requires `tenant.receipts.read` and engagement access. Changes nothing.
+         *     The same rules as the expense preview; a Z report also needs its VAT
+         *     breakdown to add up and its sales entry (100 / 108 – 600 – 391) to be
+         *     buildable from the plan.
+         */
+        get: operations["previewEngagementRetailSaleBulkApprove"];
+        put?: never;
+        /**
+         * Approve the clean Z reports of a preview
+         * @description Requires `tenant.receipts.approve` and engagement access. As the
+         *     expense bulk approval: one transaction, all or none; 409
+         *     `BULK_APPROVE_STALE` / `BULK_APPROVE_FAILED` / `BULK_APPROVE_OFF`.
+         */
+        post: operations["bulkApproveEngagementRetailSales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The latest bulk approvals of a period
+         * @description Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the kind and period, newest first, with their undo.
+         */
+        get: operations["listEngagementReceiptBulkApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                bulkApprovalUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a bulk approval back
+         * @description Requires `tenant.receipts.approve` and engagement access. Follows the
+         *     journal approval revert: a reason is required (400
+         *     `REASON_REQUIRED`). Every document waits for approval again and its
+         *     journal draft (still a draft, never exported) is removed, in one
+         *     transaction. 409 `BULK_UNDO_BLOCKED` when the period is locked, a
+         *     journal draft was approved or exported, or a document is no longer
+         *     approved; 409 when already undone. Who, when and why stay on the
+         *     record and in the audit log.
+         */
+        post: operations["undoEngagementReceiptBulkApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/approve": {
         parameters: {
             query?: never;
@@ -15647,6 +15794,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/receipt-bulk-approve-settings": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's bulk approval setting for expenses and Z reports
+         * @description Requires `tenant.receipts.read`. `enabled` defaults to true and `confidence_threshold` to 0.80 (today's "kontrol et" line). A document joins a bulk approval only when every read field was read with at least this confidence.
+         */
+        get: operations["getReceiptBulkApproveSettings"];
+        /**
+         * Turn the bulk approval on or off and set its confidence threshold
+         * @description Requires `tenant.settings.write` (office owner / admin). `confidence_threshold` is 0.80–0.99 with at most two decimals; a missing field keeps its value.
+         */
+        put: operations["putReceiptBulkApproveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/tax-return-settings": {
         parameters: {
             query?: never;
@@ -23078,6 +23255,97 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["ZReportPartsSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ReceiptBulkApproveSettings: {
+            /** @description The bulk approval button is shown (default true) */
+            enabled: boolean;
+            /** @description Decimal 0.80–0.99 (default 0.80) */
+            confidence_threshold: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        EnvelopeReceiptBulkApproveSettings: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkApproveSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @enum {string} */
+        ReceiptBulkSkipReason: "period_locked" | "open_warning" | "possible_duplicate" | "needs_review" | "low_confidence" | "account_unclear" | "future_date" | "incomplete";
+        ReceiptBulkDocument: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: date */
+            date: string | null;
+            /** @description Vendor, or ÖKC and Z number */
+            label: string;
+            /** @description Decimal */
+            amount: string;
+            currency: string;
+            reasons: components["schemas"]["ReceiptBulkSkipReason"][];
+            /** @description Open warning codes */
+            warnings: string[];
+        };
+        ReceiptBulkGroup: {
+            reason: components["schemas"]["ReceiptBulkSkipReason"];
+            count: number;
+            /** @description At most 10 */
+            documents: components["schemas"]["ReceiptBulkDocument"][];
+            warning_codes: string[];
+        };
+        ReceiptBulkPreview: {
+            /** @enum {string} */
+            kind: "expense" | "retail_sale";
+            period: string;
+            enabled: boolean;
+            confidence_threshold: string;
+            /** @description Documents a bulk approval would approve */
+            count: number;
+            /** @description Their total (decimal) */
+            total_amount: string;
+            documents: components["schemas"]["ReceiptBulkDocument"][];
+            /** @description Pending documents left out */
+            excluded: number;
+            groups: components["schemas"]["ReceiptBulkGroup"][];
+        };
+        EnvelopeReceiptBulkPreview: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkPreview"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ReceiptBulkApproveInput: {
+            period: string;
+            documents: string[];
+        };
+        ReceiptBulkApproval: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            kind: "expense" | "retail_sale";
+            period: string;
+            count: number;
+            total_amount: string;
+            confidence_threshold: string;
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: date-time */
+            undone_at: string | null;
+            undo_reason: string | null;
+        };
+        EnvelopeReceiptBulkApproval: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkApproval"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeReceiptBulkApprovalList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["ReceiptBulkApproval"][];
+            };
             meta: components["schemas"]["ResponseMeta"];
         };
         DocumentUploadSettings: {
@@ -38904,6 +39172,229 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    previewEngagementExpenseBulkApprove: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    bulkApproveEngagementExpenses: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptBulkApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    previewEngagementRetailSaleBulkApprove: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    bulkApproveEngagementRetailSales: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptBulkApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEngagementReceiptBulkApprovals: {
+        parameters: {
+            query: {
+                kind: "expense" | "retail_sale";
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApprovalList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    undoEngagementReceiptBulkApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                bulkApprovalUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     approveEngagementExpense: {
         parameters: {
             query?: never;
@@ -53719,6 +54210,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeZReportPartsSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getReceiptBulkApproveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproveSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putReceiptBulkApproveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled?: boolean;
+                    /** @description Decimal, 0.80–0.99 */
+                    confidence_threshold?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproveSettings"];
                 };
             };
             400: components["responses"]["BadRequest"];
