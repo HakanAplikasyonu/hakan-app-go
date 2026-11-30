@@ -8858,6 +8858,7 @@ paths:
             X-Expenses-Already-Exported: { schema: { type: integer }, description: "Left out: already exported to Luca and not re-included" }
             X-Expenses-Not-In-Plan: { schema: { type: integer }, description: "Left out: an account is not in the active plan or is a group account (same rule as the journal export)" }
             X-Expenses-Plan-Accounts: { schema: { type: string }, description: "The refused accounts, comma separated" }
+            X-Expenses-EDefter-Incomplete: { schema: { type: integer }, description: "Written, but missing Evrak No, Evrak Tarihi or the office's Luca belge türü code (e-Defter)" }
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }

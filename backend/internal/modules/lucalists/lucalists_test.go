@@ -46,7 +46,7 @@ type row struct{ no, account, debit, credit string }
 func fileRows(t *testing.T, list List, entries []Doc) ([][]string, []row) {
 	t.Helper()
 	es, _, _, _ := Entries(entries)
-	f, err := WriteFile(list, "2026-10", es)
+	f, err := WriteFile(list, "2026-10", es, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,6 +39,7 @@ import { useLedgerType } from "./ledger-type";
 
 /** Sunucunun gerekçe kodları; bilinmeyen kod genel metinle gösterilir. */
 const REASONS = new Set([
+  "EDEFTER_INCOMPLETE",
   "ITEM_ACCOUNT",
   "COUNTERPARTY_ACCOUNT",
   "VAT_ACCOUNT",

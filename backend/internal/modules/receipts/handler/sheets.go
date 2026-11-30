@@ -53,6 +53,7 @@ func (h *Handler) ExportExpensesLuca(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Expenses-Skipped", strconv.Itoa(f.Skipped))
 	w.Header().Set("X-Expenses-Already-Exported", strconv.Itoa(f.AlreadyExported))
 	w.Header().Set("X-Expenses-Not-In-Plan", strconv.Itoa(f.NotInPlan))
+	w.Header().Set("X-Expenses-EDefter-Incomplete", strconv.Itoa(f.EDefterIncomplete))
 	if len(f.PlanAccounts) > 0 {
 		w.Header().Set("X-Expenses-Plan-Accounts", strings.Join(f.PlanAccounts, ","))
 	}

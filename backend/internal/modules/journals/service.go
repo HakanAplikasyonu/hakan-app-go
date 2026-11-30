@@ -752,6 +752,12 @@ func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, row
 		b.Settings.InvoicesReachLucaDirectly = settings.InvoicesReachLucaDirectly
 	}
 	b.Settings.IncludeInvoiceEntries = in.IncludeInvoiceEntries
+	// e-Defter (#780): the office's Luca belge türü codes.
+	org, err := s.q.GetOrganizationByID(ctx, scope.OrganizationID)
+	if err != nil {
+		return b, nil, err
+	}
+	b.Settings.LucaDocTypes = accountingexport.LucaDocTypes(org.Settings)
 	// The portal's own KDV summary for the period (excel_formula shows it
 	// next to what the entries post to 391 / 191).
 	if in.Period != "" {
@@ -787,6 +793,8 @@ func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, row
 			}
 			e.Lines = append(e.Lines, line)
 		}
+		// e-Defter (#780): KDV tahakkuk fişine evrak no, tarih ve tür.
+		accountingexport.FillVATAccrual(&e)
 		b.Entries = append(b.Entries, e)
 	}
 	return b, saved, nil
