@@ -39,3 +39,20 @@ Bu rapordan çıkan taslak harita: `backend/internal/modules/agenttasks/helperma
 - Soldaki menü öğeleri `title` özniteliği taşır: ör. `div.menu-item-2[title='Mizan']`, `div.menu-item-2[title='Yevmiye Defteri']`, `div.menu-item-2[title='Hesap Plani']`, `div.menu-item-2[title='Fiş Listesi']`. Harita bunları kullanır.
 - Form alanlarının `name` değeri sabittir (`tarih_ilk`, `tarih_son`, `hesap_bas`, `bakiye_tipi` …). jqx bileşenlerinin id'leri (`jqxWidget…`) her açılışta değişir; haritada kullanılmaz.
 - Düğmelerin (Listele, Rapor) yalnızca rastgele id'si var; düz CSS seçici düğme metnine bakamaz. Yayına almadan önce ya keşif raporu düğmenin kapsayıcısını da kaydetmeli ya da haritaya düğme metniyle eşleme eklenmeli (ayrı iş).
+
+## İkinci kayıt (30.11.2026, klasik arayüz) ve harita revision 5
+
+Kayıt klasik arayüzden (`auygs.luca.com.tr/Luca/luca.do`) alındı; `jqMain.do` "Luca v2.1 beta"dır ve ana sayfadaki "Luca v2.1 betaya Giriş" bağlantısıyla açılır. Klasik arayüz varsayılan kabul edildi. Kayıttaki firma ve veri değerleri repoya alınmadı.
+
+Klasik arayüz çerçeve (frame) düzenidir: ekran `frm3`, firma/dönem `frm4`, menü `frm2`, güvenli çıkış `frm5` içinde. Yardımcı seçicileri yalnız üst belgede aradığı için harita ekranları çerçevenin kendi adresiyle açar.
+
+| Adım | Çerçeve adresi | Haritada | Doğrulanmadı / eksik |
+|---|---|---|---|
+| `accounts` | `listHesapPlaniFrame.do` | hazır işareti `HESAP_KODU` | satır, kod, ad, VKN hücreleri kayıtta yok |
+| `import` | `listFisAktarimAction.do` | dosya `fisAktarim`, Fiş Kes `#fis-kes-btn` | "Yükle"nin id'si/adı yok; Fiş Kes penceresi ve sonuç alanı bilinmiyor |
+| `plan_import` | `hesapPlaniAktarimAction.do` | dosya `formFile`, Yükle `#kaydetBtn` | `AYRAC` seçenek değerleri ve sonuç alanı bilinmiyor |
+| `mizan` | `raporMizanHazirla.do` | `TARIH_ILK` / `TARIH_SON`, Rapor Türü "Excel Liste (xlsx)", "Rapor" | tarih biçimi; şema "Listele" istiyor, ekranda yok |
+| `company` | `frm4` (`SirketCombo`) | yer tutucu | çerçeve içinde; VKN'nin yeri bilinmiyor |
+| `logout` | `frm5` | yer tutucu | çerçeve içinde |
+
+Masaüstü sürümü gerektiren eksikler: çerçeve içinde arama, düğmeyi yazısıyla seçme, arayüz algılama, "Bir daha gösterme" pencerelerini kapatma, rapor ekranında isteğe bağlı Listele, accounts/import/plan_import için menüden açma.
