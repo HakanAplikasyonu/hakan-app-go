@@ -818,7 +818,9 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 			return Task{}, ErrNotReady
 		}
 	}
-	first := r.Status == StatusQueued
+	// Files are built on the first claim only; a retried task ("Tekrar
+	// dene", retry.go) keeps claimed_at and its files.
+	first := r.Status == StatusQueued && !r.ClaimedAt.Valid
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if _, err := q.ClaimAgentTask(ctx, db.ClaimAgentTaskParams{

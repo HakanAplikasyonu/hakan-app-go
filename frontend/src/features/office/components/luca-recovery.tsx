@@ -6,6 +6,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -135,10 +140,13 @@ function DocList({
 }) {
   if (!rows.length) return null;
   return (
-    <details className="rounded-lg border text-xs" open={danger}>
-      <summary className={`cursor-pointer p-2 font-semibold ${danger ? "text-status-blocking" : ""}`}>
+    <Collapsible className="rounded-lg border text-xs" defaultOpen={danger}>
+      <CollapsibleTrigger
+        className={`w-full cursor-pointer p-2 text-left font-semibold ${danger ? "text-status-blocking" : ""}`}
+      >
         {title} ({rows.length})
-      </summary>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
       <ul className="divide-y border-t">
         {rows.map((d, i) => (
           <li key={`${d.key}-${i}`} className="flex flex-col p-2">
@@ -151,7 +159,8 @@ function DocList({
           </li>
         ))}
       </ul>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

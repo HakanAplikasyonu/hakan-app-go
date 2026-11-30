@@ -2309,7 +2309,7 @@ func (q *Queries) ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFi
 
 const requeueAgentTask = `-- name: RequeueAgentTask :one
 UPDATE agent_tasks x
-SET status = 'queued', agent_id = NULL, claimed_at = NULL, finished_at = NULL, progress = NULL,
+SET status = 'queued', agent_id = NULL, finished_at = NULL, progress = NULL,
     error_code = NULL, error_message = NULL
 WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $3
   AND x.kind = 'luca_bulk_export' AND x.status IN ('failed', 'partial') AND x.resolution IS NULL
@@ -2328,7 +2328,8 @@ type RequeueAgentTaskParams struct {
 }
 
 // "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-// aynı dönemin açık başka aktarımı varsa girmez.
+// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
+// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
 func (q *Queries) RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error) {
 	row := q.db.QueryRow(ctx, requeueAgentTask, arg.OrganizationID, arg.EngagementID, arg.ID)
 	var i AgentTask

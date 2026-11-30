@@ -267,9 +267,10 @@ RETURNING *;
 
 -- name: RequeueAgentTask :one
 -- "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
--- aynı dönemin açık başka aktarımı varsa girmez.
+-- aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
+-- yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
 UPDATE agent_tasks x
-SET status = 'queued', agent_id = NULL, claimed_at = NULL, finished_at = NULL, progress = NULL,
+SET status = 'queued', agent_id = NULL, finished_at = NULL, progress = NULL,
     error_code = NULL, error_message = NULL
 WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @id
   AND x.kind = 'luca_bulk_export' AND x.status IN ('failed', 'partial') AND x.resolution IS NULL

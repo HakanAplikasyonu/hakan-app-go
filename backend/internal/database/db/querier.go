@@ -2061,7 +2061,8 @@ type Querier interface {
 	// Rapor başlığı ve gönderim adresi.
 	ReportTaxpayer(ctx context.Context, taxpayerID int64) (ReportTaxpayerRow, error)
 	// "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-	// aynı dönemin açık başka aktarımı varsa girmez.
+	// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
+	// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
 	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)
 	// Yüklenen belge yeterli değil: görev yeniden açılır, son tarih ve
 	// hatırlatma baştan kurulur.
