@@ -462,7 +462,7 @@ func (s *Service) expenseCandidates(ctx context.Context, sc engagementctx.Scope,
 		if r.ExpenseDate.Valid {
 			c.Date = r.ExpenseDate.Time
 		}
-		c.Review = expenseReviewFields(r, lines[r.ID])
+		c.Review = slices.Concat(expenseReviewFields(r, lines[r.ID]), expenseReadChecks(r, lines[r.ID]))
 		if r.CaptureMethod == "ocr" {
 			c.Low = lowConfidenceFields(extract.Stored(r.OcrFields), expenseCurrent(r, lines[r.ID]), th)
 		}
