@@ -122,6 +122,9 @@ agent_tasks engagement
 agent_task_counterparties engagement
 agent_task_files engagement
 luca_screen_reports
+luca_company_matches engagement
 sgk_workplaces engagement
 sgk_debt_tasks engagement
 sgk_captcha_challenges engagement
+receipt_bulk_approve_settings
+receipt_bulk_approvals engagement

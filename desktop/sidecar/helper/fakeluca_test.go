@@ -23,6 +23,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -82,6 +83,16 @@ type fakeLuca struct {
 	reportQueries []string
 	excelCalls    []string
 	noExcel       bool
+	// Ana sayfa başlığı (şema 3): "Şu an X şirketinin … döneminde
+	// çalışıyorsunuz! TC Kimlik No: … Vergi No: …". noHeader başlık yok;
+	// headerID doluysa başlıkta seçili firmanınki yerine bu kimlik yazar;
+	// headerPeriod boşsa 01/01/2026-31/12/2026.
+	noHeader     bool
+	headerID     string
+	headerPeriod string
+	// firmBox firma seçimi ana sayfadaki seçim kutusundan (klasik Luca gibi):
+	// seçeneklerde yalnız firma adı var, VKN yok.
+	firmBox bool
 }
 
 func newFakeLuca(t *testing.T) *fakeLuca {
@@ -180,8 +191,54 @@ func (fl *fakeLuca) home(w http.ResponseWriter, r *http.Request) {
 	}
 	fl.mu.Lock()
 	cur, title := fl.current, fl.firms[fl.current]
+	header := fl.headerHTML()
+	box := fl.firmBoxHTML()
 	fl.mu.Unlock()
-	htmlPage(w, `<div id="oturum">Luca</div><div>Seçili firma: <span id="firma-vkn">VKN `+cur+`</span> <span id="firma-unvan">`+html.EscapeString(title)+`</span></div><a id="cikis" href="/cikis">Çıkış</a>`)
+	htmlPage(w, `<div id="oturum">Luca</div>`+header+box+`<div>Seçili firma: <span id="firma-vkn">VKN `+cur+`</span> <span id="firma-unvan">`+html.EscapeString(title)+`</span></div><a id="cikis" href="/cikis">Çıkış</a>`)
+}
+
+// headerHTML Luca ana sayfa başlığı (fl.mu tutulurken).
+func (fl *fakeLuca) headerHTML() string {
+	if fl.noHeader {
+		return ""
+	}
+	id := fl.current
+	if fl.headerID != "" {
+		id = fl.headerID
+	}
+	period := fl.headerPeriod
+	if period == "" {
+		period = "01/01/2026-31/12/2026"
+	}
+	tc, vergi := "", id
+	if len(id) == 11 {
+		tc, vergi = id, ""
+	}
+	return `<div id="baslik"><b>Şu an</b> ` + html.EscapeString(fl.firms[fl.current]) + ` şirketinin ` + period +
+		` döneminde çalışıyorsunuz! <span>TC Kimlik No: ` + tc + `</span>&nbsp;<span>Vergi No: ` + vergi + `</span></div>`
+}
+
+// firmBoxHTML firma seçim kutusu (fl.mu tutulurken): yalnız adlar.
+func (fl *fakeLuca) firmBoxHTML() string {
+	if !fl.firmBox {
+		return ""
+	}
+	ids := make([]string, 0, len(fl.firms))
+	for id := range fl.firms {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var b strings.Builder
+	b.WriteString(`<select id="firma-kutu" onchange="location.href='/firma-sec?vkn='+this.value">`)
+	for _, id := range ids {
+		sel := ""
+		if id == fl.current {
+			sel = " selected"
+		}
+		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, id, sel, html.EscapeString(fl.firms[id]))
+	}
+	b.WriteString(`</select>`)
+	return b.String()
 }
 
 func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {

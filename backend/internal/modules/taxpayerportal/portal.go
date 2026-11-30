@@ -47,6 +47,7 @@ type Handler struct {
 	uploads  Uploader
 	receipts ReceiptCapturer
 	store    Downloader
+	stmts    *statementDeps
 }
 
 // ReceiptCapturer is the receipt capture service subset (#199).
@@ -110,6 +111,8 @@ func mount(mux *http.ServeMux, h *Handler, mws ...func(http.Handler) http.Handle
 	route("GET /v1/taxpayer/uploads", h.listUploads)
 	route("POST /v1/taxpayer/uploads", h.createUpload)
 	route("GET /v1/taxpayer/uploads/{uuid}", h.getUpload)
+	route("GET /v1/taxpayer/bank-accounts", h.listBankAccounts)
+	route("POST /v1/taxpayer/bank-statements", h.sendStatement)
 }
 
 // Invoice is the panel's invoice row. Amounts are decimal strings.
@@ -595,6 +598,9 @@ func (h *Handler) addVehicle(w http.ResponseWriter, r *http.Request) {
 	var v receiptsusecase.Vehicle
 	err := forOffice(r.Context(), scope, func(ctx context.Context) error {
 		var err error
+		// Binek otomobil işareti vergi sınıflamasıdır (#780 KKEG): müşavir
+		// koyar, mükellefin eklediği araç işaretsiz girer.
+		in.PassengerCar = false
 		v, err = h.receipts.AddVehicle(ctx, scope, p.UserInternal, in)
 		return err
 	})

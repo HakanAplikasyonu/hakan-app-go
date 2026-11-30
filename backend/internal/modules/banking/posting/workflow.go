@@ -454,6 +454,17 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 	// 102.B / 102.A; the incoming leg joins the same draft, no lines.
 	var incoming []db.ListApprovedBankPostingsWithoutDraftRow
 	drafted := map[int64]uuid.UUID{}
+	// An account without a saved code takes the mizan's 102 leaf that
+	// names it (#780) instead of the bare 102.
+	codes, err := LedgerCodes(ctx, q, Subject{OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID})
+	if err != nil {
+		return res, err
+	}
+	for i := range rows {
+		if c, ok := codes[rows[i].CashBoxID]; ok {
+			rows[i].BankAccountCode = c
+		}
+	}
 	for _, r := range rows {
 		if r.TransferPartnerID > 0 && banking.Direction(r.DebitCredit) == banking.DirIn {
 			incoming = append(incoming, r)
@@ -484,7 +495,7 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 	sort.Strings(keys)
 	for _, k := range keys {
 		g := groups[k]
-		in := journals.DraftInput{Type: accountingexport.EntryMahsup, Date: g.day,
+		in := journals.DraftInput{Type: accountingexport.EntryMahsup, Date: g.day, DocumentType: DraftSourceKind,
 			Description: strings.TrimSpace(firstNonEmpty(g.name, "Banka") + " hareketleri " + g.day.Format("02.01.2006")),
 			Origin:      map[string]any{"source": "bank_transactions", "transactions": len(g.rows)}}
 		ids := make([]int64, 0, len(g.rows))
@@ -496,8 +507,15 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 			src := strconv.FormatInt(r.BankTransactionID, 10)
 			desc := strings.TrimSpace(firstNonEmpty(r.CounterpartyName.String, r.Description))
 			conf, _ := decimal.NewFromString(decString(r.Confidence, 4))
-			bank := journals.LineInput{Account: r.BankAccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src}
-			counter := journals.LineInput{Account: r.AccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, Confidence: &conf}
+			// e-Defter (#780): her satırda dekont numarası ve tarihi.
+			docNo := accountingexport.BankDocNo(r.DocumentNo, r.BankTransactionID)
+			var docDate *time.Time
+			if r.TransactionDate.Valid {
+				t := r.TransactionDate.Time
+				docDate = &t
+			}
+			bank := journals.LineInput{Account: r.BankAccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, DocumentNo: docNo, DocumentDate: docDate}
+			counter := journals.LineInput{Account: r.AccountCode, Description: desc, SourceKind: DraftSourceKind, SourceID: src, Confidence: &conf, DocumentNo: docNo, DocumentDate: docDate}
 			if banking.Direction(r.DebitCredit) == banking.DirIn {
 				bank.Debit, counter.Credit = amt, amt
 			} else {
@@ -508,7 +526,7 @@ func (w *Workflow) CreateDrafts(ctx context.Context, scope engagementctx.Scope, 
 			if c, code, ok := commissionLine(r); ok {
 				counter.Credit = amt.Add(c)
 				in.Lines = append(in.Lines, bank, journals.LineInput{Account: code, Description: desc + " POS komisyonu",
-					Debit: c, SourceKind: DraftSourceKind, SourceID: src}, counter)
+					Debit: c, SourceKind: DraftSourceKind, SourceID: src, DocumentNo: docNo, DocumentDate: docDate}, counter)
 				ids = append(ids, r.BankTransactionID)
 				continue
 			}
@@ -558,19 +576,29 @@ type LedgerAccount struct {
 	Currency    string    `json:"currency"`
 	AccountCode string    `json:"account_code"`
 	Default     bool      `json:"default"`
+	// Suggestion: the mizan's 102 leaf for an account without a saved code
+	// (#780); AccountCode then carries it and drafts use it.
+	Suggestion *LedgerSuggestion `json:"suggestion,omitempty"`
+	// Bare: the bank side would be the bare 102 (a group account Luca
+	// refuses when the mizan has sub-accounts).
+	Bare bool `json:"bare"`
 }
 
 // LedgerAccounts lists the taxpayer's bank accounts with their 102 code.
 func (w *Workflow) LedgerAccounts(ctx context.Context, sub Subject) ([]LedgerAccount, error) {
-	rows, err := w.q().ListBankLedgerAccounts(ctx, db.ListBankLedgerAccountsParams{OrganizationID: sub.OrganizationID,
-		EngagementID: sub.EngagementID, TaxpayerID: sub.TaxpayerID})
+	rows, sugg, err := ledgerRows(ctx, w.q(), sub)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]LedgerAccount, len(rows))
 	for i, r := range rows {
-		out[i] = LedgerAccount{CashBoxUUID: r.CashBoxUuid, Name: r.Name, IBAN: r.Iban.String, BankID: r.BankID.String,
+		a := LedgerAccount{CashBoxUUID: r.CashBoxUuid, Name: r.Name, IBAN: r.Iban.String, BankID: r.BankID.String,
 			Currency: r.Currency, AccountCode: firstNonEmpty(r.AccountCode.String, DefaultBankAccount), Default: !r.AccountCode.Valid}
+		if s, ok := sugg[r.ID]; ok {
+			a.Suggestion, a.AccountCode = &s, s.Code
+		}
+		a.Bare = normalizeLedgerCode(a.AccountCode) == DefaultBankAccount
+		out[i] = a
 	}
 	return out, nil
 }

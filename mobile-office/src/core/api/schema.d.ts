@@ -4663,6 +4663,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/taxpayer/bank-accounts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Şirketin banka hesapları ve kredi kartları
+         * @description Mobil "Ekstre gönder" (#780): ofisin şirket için tanımladığı banka
+         *     hesapları ve kredi kartları. IBAN'ın yalnız son 4 hanesi döner.
+         *     Aktif ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+         */
+        get: operations["listTaxpayerBankAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/taxpayer/bank-statements": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Banka ekstresi gönder (mobil)
+         * @description Mükellef ekstreyi (PDF, Excel, CSV, MT940 ya da fotoğraf) uygulamadan
+         *     gönderir (#780). Dosya panelin ekstre aktarımından geçer; hareketler
+         *     banka hesabına yazılır (`201 imported`), dönemin ekstre talebi kapanır,
+         *     eşleştirme ve banka hesap önerileri çalışır. Okunamayan dosya
+         *     (bilinmeyen sütunlar, taranmış PDF, fotoğraf, dosyada olmayan hesap)
+         *     ofisin görev listesine dosyasıyla birlikte düşer (`202 in_review`,
+         *     `reason` hata kodu); ofis oradan aktarır. `cash_box_uuid` dosya
+         *     IBAN içermiyorsa gerekir.
+         */
+        post: operations["sendTaxpayerBankStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/taxpayer/uploads": {
         parameters: {
             query?: never;
@@ -5831,7 +5892,12 @@ export interface paths {
         delete: operations["deleteTaxpayerVehicle"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Mark a vehicle binek otomobil
+         * @description Requires `tenant.receipts.write`. A binek otomobil's fuel and car
+         *     expenses book 30% to a KKEG account (GVK 40/5, KVK 11/1-ğ).
+         */
+        patch: operations["setTaxpayerVehiclePassengerCar"];
         trace?: never;
     };
     "/v1/tenant/expense-categories": {
@@ -6040,6 +6106,153 @@ export interface paths {
          *     account_code is stored as manual. 409 when the expense is decided.
          */
         patch: operations["setEngagementExpensePosting"];
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview "approve the clean expenses"
+         * @description Requires `tenant.receipts.read` and engagement access. Changes nothing.
+         *     Lists the pending expenses of the period that a bulk approval would
+         *     approve (no open warning of any code except UNAPPROVED_EXPENSE, not a
+         *     possible duplicate, no field to check, every read field at least the
+         *     office's confidence threshold, category / account determined, period
+         *     not locked, date not in the future, date and amount present) with
+         *     their total, and groups the rest by reason. Nothing is approved
+         *     automatically. `enabled` false: the office turned it off.
+         */
+        get: operations["previewEngagementExpenseBulkApprove"];
+        put?: never;
+        /**
+         * Approve the clean expenses of a preview
+         * @description Requires `tenant.receipts.approve` and engagement access. Approves the
+         *     given documents of the preview in one transaction: all or none. Each
+         *     gets its journal draft as with the single approval. A document that is
+         *     no longer clean refuses the request (409 `BULK_APPROVE_STALE`); a
+         *     document whose approval fails rolls all back (409
+         *     `BULK_APPROVE_FAILED`); 409 `BULK_APPROVE_OFF` when the office turned
+         *     it off. The bulk approval is recorded (who, how many, total,
+         *     threshold) and written to the audit log.
+         */
+        post: operations["bulkApproveEngagementExpenses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview "approve the clean Z reports"
+         * @description Requires `tenant.receipts.read` and engagement access. Changes nothing.
+         *     The same rules as the expense preview; a Z report also needs its VAT
+         *     breakdown to add up and its sales entry (100 / 108 – 600 – 391) to be
+         *     buildable from the plan.
+         */
+        get: operations["previewEngagementRetailSaleBulkApprove"];
+        put?: never;
+        /**
+         * Approve the clean Z reports of a preview
+         * @description Requires `tenant.receipts.approve` and engagement access. As the
+         *     expense bulk approval: one transaction, all or none; 409
+         *     `BULK_APPROVE_STALE` / `BULK_APPROVE_FAILED` / `BULK_APPROVE_OFF`.
+         */
+        post: operations["bulkApproveEngagementRetailSales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The latest bulk approvals of a period
+         * @description Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the period (of the kind when given), newest first, with their undo.
+         */
+        get: operations["listEngagementReceiptBulkApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                bulkApprovalUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a bulk approval back
+         * @description Requires `tenant.receipts.approve` and engagement access. Follows the
+         *     journal approval revert: a reason is required (400
+         *     `REASON_REQUIRED`). Every document waits for approval again and its
+         *     journal draft (still a draft, never exported) is removed, in one
+         *     transaction. 409 `BULK_UNDO_BLOCKED` when the period is locked, a
+         *     journal draft was approved or exported, or a document is no longer
+         *     approved; 409 when already undone. Who, when and why stay on the
+         *     record and in the audit log.
+         */
+        post: operations["undoEngagementReceiptBulkApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/approve": {
@@ -8123,6 +8336,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/agent-tasks/luca-edefter-check": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "e-Defter uyumu kontrol et": the helper reads a month's e-Defter compliance in Luca
+         * @description Requires `tenant.journals.export`. Opens a `luca_edefter_check` task
+         *     for one taxpayer and month. The office's desktop helper selects the
+         *     firm in Luca, opens the e-Defter listing screen and reads the number
+         *     of vouchers that do not fit the e-Defter (and, when its screen map has
+         *     it, the duplicate-entry check). Read only: the helper never writes,
+         *     saves or fixes anything in Luca. The result arrives with the task's
+         *     `POST …/result` (`outcome: done` with `edefter`) and is shown as
+         *     `AgentTask.edefter`. The e-Defter itself is sent with Nilvera.
+         *
+         *     Needs the office's Luca helper turned on, its Luca consent and a
+         *     computer that runs the helper. The caller's request is the approval.
+         *     A helper whose screen map has no e-Defter screen ends the task as
+         *     `failed` with `MAP_UNSUPPORTED`.
+         */
+        post: operations["startLucaEdefterCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/agent-tasks/{agentTaskUuid}": {
         parameters: {
             query?: never;
@@ -8760,9 +9011,87 @@ export interface paths {
          *     embedded in the desktop and its allowed hosts stay inside the
          *     embedded list. 404 when the server has no map for the site: the
          *     helper keeps its embedded map.
+         *
+         *     Schema gate: the helper sends the highest map schema it understands
+         *     (`schema`, missing = 1). A map whose schema is higher answers 404.
+         *     A live Luca map (`placeholder: false`) needs schema 3 (desktop
+         *     beta.12: the helper checks the firm's tax id and the period in
+         *     Luca's page header before it writes); schema 2 and older helpers get
+         *     404 and keep their embedded map.
          */
         get: operations["getDesktopHelperMap"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-companies": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The desktop helper sends the names of Luca's company list
+         * @description Requires `tenant.agents.write` (the desktop agent). The helper reads
+         *     the names in Luca's company list while it picks the taxpayer's firm
+         *     and sends them (only names: 10/11 digit numbers are removed, the
+         *     list is cleaned and de-duplicated, at most 2000). The panel's
+         *     "Luca'daki hangi firma?" question and the bulk matching suggest from
+         *     this list. `409 HELPER_DISABLED` when the office's Luca helper is
+         *     off.
+         */
+        post: operations["saveLucaCompanies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-companies/matches": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taxpayers with their Luca firm name or name suggestions
+         * @description Requires `tenant.journals.read`. The office's active taxpayers (the
+         *     caller's assigned ones without `tenant.engagements.read_all`), each
+         *     with the confirmed Luca firm name or up to three suggestions from
+         *     Luca's company list by name similarity. The tax id stays the key:
+         *     the helper checks it in Luca's page header every time.
+         */
+        get: operations["listLucaCompanyMatches"];
+        /**
+         * Confirm taxpayers' Luca firm names
+         * @description Requires `tenant.journals.export`. Stores the Luca firm name of one
+         *     or more taxpayers ("Luca'daki hangi firma?" answer or the bulk
+         *     matching). The helper picks that name in Luca's company list from
+         *     the next task on and still checks the tax id in Luca's page header
+         *     before it writes. A taxpayer that is not active or not visible
+         *     answers 404.
+         */
+        put: operations["saveLucaCompanyMatches"];
         post?: never;
         delete?: never;
         options?: never;
@@ -15656,6 +15985,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/receipt-bulk-approve-settings": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's bulk approval setting for expenses and Z reports
+         * @description Requires `tenant.receipts.read`. `enabled` defaults to true and `confidence_threshold` to 0.80 (today's "kontrol et" line). A document joins a bulk approval only when every read field was read with at least this confidence.
+         */
+        get: operations["getReceiptBulkApproveSettings"];
+        /**
+         * Turn the bulk approval on or off and set its confidence threshold
+         * @description Requires `tenant.settings.write` (office owner / admin). `confidence_threshold` is 0.80–0.99 with at most two decimals; a missing field keeps its value.
+         */
+        put: operations["putReceiptBulkApproveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/tax-return-settings": {
         parameters: {
             query?: never;
@@ -19289,7 +19648,7 @@ export interface components {
              */
             status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             /** @enum {string|null} */
-            kind: "expense_receipt" | "fuel_receipt" | "z_report" | "other" | null;
+            kind: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice" | "other" | null;
             media_type: string;
             fields: {
                 [key: string]: components["schemas"]["ReceiptField"];
@@ -19312,8 +19671,8 @@ export interface components {
             /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out. */
             checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             in_review?: string[];
-            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total. */
-            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
+            /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total; READ_TAX_ID_INVALID: the vendor VKN / TCKN fails its check digits; READ_VAT_RATE_NOT_LEGAL: a VAT rate not in force on the document's date (%8 / %18 before 10.07.2023, %10 / %20 from then); READ_DATE_IN_FUTURE: dated after today; READ_OKC_SERIAL_MISSING (Z report): no ÖKC serial number, Z continuity cannot be checked. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH" | "READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE" | "READ_OKC_SERIAL_MISSING")[];
             /** @description The ordered photos of a document captured in parts (a long Z report); absent for one photo. */
             parts?: {
                 part_no: number;
@@ -19334,6 +19693,8 @@ export interface components {
             valid_from: string | null;
             /** Format: date */
             valid_to: string | null;
+            /** @description binek otomobil; 30% of its expenses book to KKEG */
+            passenger_car: boolean;
         };
         VehicleInput: {
             plate: string;
@@ -19342,6 +19703,8 @@ export interface components {
             valid_from?: string | null;
             /** Format: date */
             valid_to?: string | null;
+            /** @description office only; the taxpayer portal ignores it */
+            passenger_car?: boolean;
         };
         ExpenseCategory: {
             /**
@@ -19449,6 +19812,8 @@ export interface components {
             receipt_read: "pending" | "read" | "mismatch" | "unreadable" | null;
             /** @description Fields to check on a pending photo receipt (#780): date, vendor_tax_number, total_amount, vat_10_tax, ... */
             review_fields: string[];
+            /** @description Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks. */
+            read_checks: ("READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE")[];
             /** @description Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen */
             checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
             journal: components["schemas"]["ReceiptJournalRef"] | null;
@@ -19487,7 +19852,7 @@ export interface components {
             document_no: string;
             /** Format: date */
             date?: string;
-            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT. Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
+            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan or is a group account; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
             reason: string;
             /** @description The account written (check rows) */
             account?: string;
@@ -19508,7 +19873,7 @@ export interface components {
             receipt_number?: string;
             description?: string;
             /** @enum {string} */
-            receipt_type?: "okc_receipt" | "fuel_receipt" | "expense_voucher" | "smm" | "bank_fee" | "salary" | "tax_payment" | "other";
+            receipt_type?: "okc_receipt" | "fuel_receipt" | "expense_voucher" | "smm" | "bank_fee" | "salary" | "tax_payment" | "other" | "purchase_invoice";
             /** @enum {string} */
             payment_method?: "" | "cash" | "bank_transfer" | "credit_card" | "check" | "promissory_note" | "credit";
             /** @description Decimal, total incl. VAT; used only without vat_lines */
@@ -19581,8 +19946,8 @@ export interface components {
             breakdown_mismatch: boolean;
             /** @description Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ... */
             review_fields: string[];
-            /** @description Read checks a pending photo Z report fails on its current amounts ("okuma kontrol edilmeli"); see ReceiptCapture.read_checks. */
-            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH")[];
+            /** @description Read checks a pending photo Z report fails on its current amounts, rates and date ("okuma kontrol edilmeli"); READ_OKC_SERIAL_MISSING on any Z report without a serial number; see ReceiptCapture.read_checks. */
+            read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH" | "READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE" | "READ_OKC_SERIAL_MISSING")[];
             /**
              * Format: uuid
              * @description The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N.
@@ -22089,8 +22454,19 @@ export interface components {
             iban?: string;
             bank_id?: string;
             currency: string;
+            /** @description Saved code; without one the mizan suggestion, else 102. */
             account_code: string;
+            /** @description No code saved for this account. */
             default: boolean;
+            /** @description The mizan's 102 leaf naming this account (#780), only when no code is saved. */
+            suggestion?: {
+                code: string;
+                name: string;
+                /** @enum {string} */
+                reason: "number" | "bank" | "only";
+            };
+            /** @description The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts). */
+            bare: boolean;
         };
         BankDifferenceRecord: {
             /** @enum {string} */
@@ -22500,6 +22876,48 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["BankStatementReport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerBankAccount: {
+            /** Format: uuid */
+            uuid: string;
+            name: string;
+            /** @enum {string} */
+            type: "bank_account" | "credit_card";
+            bank_name?: string;
+            iban_last4?: string;
+            currency: string;
+        };
+        EnvelopeTaxpayerBankAccountList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["TaxpayerBankAccount"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerStatementSent: {
+            /** @enum {string} */
+            status: "imported" | "in_review";
+            lines: number;
+            inserted: number;
+            /** @description Movements already there. */
+            skipped: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: uuid */
+            import_id?: string;
+            /** Format: uuid */
+            task_uuid?: string;
+            /** @description The import error code when in_review. */
+            reason?: string;
+        };
+        EnvelopeTaxpayerStatementSent: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerStatementSent"];
             meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeUBLUploadJob: {
@@ -23090,6 +23508,97 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["ZReportPartsSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ReceiptBulkApproveSettings: {
+            /** @description The bulk approval button is shown (default true) */
+            enabled: boolean;
+            /** @description Decimal 0.80–0.99 (default 0.80) */
+            confidence_threshold: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        EnvelopeReceiptBulkApproveSettings: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkApproveSettings"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @enum {string} */
+        ReceiptBulkSkipReason: "period_locked" | "open_warning" | "possible_duplicate" | "needs_review" | "low_confidence" | "account_unclear" | "future_date" | "incomplete";
+        ReceiptBulkDocument: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: date */
+            date: string | null;
+            /** @description Vendor, or ÖKC and Z number */
+            label: string;
+            /** @description Decimal */
+            amount: string;
+            currency: string;
+            reasons: components["schemas"]["ReceiptBulkSkipReason"][];
+            /** @description Open warning codes */
+            warnings: string[];
+        };
+        ReceiptBulkGroup: {
+            reason: components["schemas"]["ReceiptBulkSkipReason"];
+            count: number;
+            /** @description At most 10 */
+            documents: components["schemas"]["ReceiptBulkDocument"][];
+            warning_codes: string[];
+        };
+        ReceiptBulkPreview: {
+            /** @enum {string} */
+            kind: "expense" | "retail_sale";
+            period: string;
+            enabled: boolean;
+            confidence_threshold: string;
+            /** @description Documents a bulk approval would approve */
+            count: number;
+            /** @description Their total (decimal) */
+            total_amount: string;
+            documents: components["schemas"]["ReceiptBulkDocument"][];
+            /** @description Pending documents left out */
+            excluded: number;
+            groups: components["schemas"]["ReceiptBulkGroup"][];
+        };
+        EnvelopeReceiptBulkPreview: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkPreview"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ReceiptBulkApproveInput: {
+            period: string;
+            documents: string[];
+        };
+        ReceiptBulkApproval: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            kind: "expense" | "retail_sale";
+            period: string;
+            count: number;
+            total_amount: string;
+            confidence_threshold: string;
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: date-time */
+            undone_at: string | null;
+            undo_reason: string | null;
+        };
+        EnvelopeReceiptBulkApproval: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptBulkApproval"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeReceiptBulkApprovalList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["ReceiptBulkApproval"][];
+            };
             meta: components["schemas"]["ResponseMeta"];
         };
         DocumentUploadSettings: {
@@ -24338,7 +24847,7 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
-        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance";
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance" | "luca_edefter_check";
         /** @enum {string} */
         AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
         /** @enum {string} */
@@ -24419,6 +24928,12 @@ export interface components {
             taxpayer: {
                 title: string;
                 tax_id: string;
+                /**
+                 * @description The firm's name in Luca's company list as the office confirmed
+                 *     it; missing when not matched yet. The helper picks that entry
+                 *     and checks the tax id in Luca's page header before writing.
+                 */
+                luca_label?: string;
             };
             /** @description YYYY-MM; a trial balance's last month */
             period: string | null;
@@ -24462,6 +24977,21 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             sgk?: components["schemas"]["SgkTaskInfo"];
+            edefter?: components["schemas"]["AgentTaskEdefterResult"];
+        };
+        /** @description What an e-Defter check read in Luca (read only); set when the check is done */
+        AgentTaskEdefterResult: {
+            /** @description Vouchers Luca lists as not fit for the e-Defter */
+            uncompliant_count: number;
+            /** @description Duplicate-entry check; null when the helper's map has no such screen */
+            duplicate_count: number | null;
+            /** @description First rows of Luca's screen (optional) */
+            details: components["schemas"]["AgentTaskEdefterDetail"][];
+        };
+        AgentTaskEdefterDetail: {
+            document_no?: string;
+            document_date?: string;
+            reason?: string;
         };
         AgentTaskPage: {
             items: components["schemas"]["AgentTask"][];
@@ -24476,6 +25006,57 @@ export interface components {
             /** Format: uuid */
             run_uuid: string;
             items: components["schemas"]["AgentTask"][];
+        };
+        LucaCompaniesInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            names: string[];
+        };
+        LucaCompanyList: {
+            names: string[];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        LucaCompanySuggestion: {
+            label: string;
+            /** @description Name similarity (legal form words left out) */
+            score: number;
+        };
+        LucaCompanyMatchItem: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            luca_company_label: string | null;
+            /** Format: date-time */
+            matched_at: string | null;
+            suggestions: components["schemas"]["LucaCompanySuggestion"][];
+        };
+        LucaCompanyMatches: {
+            /** @description Names the helper last read in Luca's company list */
+            companies: string[];
+            /** Format: date-time */
+            companies_at: string | null;
+            items: components["schemas"]["LucaCompanyMatchItem"][];
+        };
+        LucaCompanyMatchInput: {
+            items: {
+                /** Format: uuid */
+                engagement_uuid: string;
+                luca_company_label: string;
+            }[];
+        };
+        EnvelopeLucaCompanyList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaCompanyList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaCompanyMatches: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaCompanyMatches"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeAgentTask: {
             /** @enum {boolean} */
@@ -24670,6 +25251,12 @@ export interface components {
             /** @description Trial balance's first month (same year, not after period); empty = January */
             period_start?: string;
         };
+        LucaEdefterCheckInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** @description Month checked; not in the future */
+            period: string;
+        };
         LucaExportInput: {
             engagement_uuids: string[];
             period: string;
@@ -24705,6 +25292,14 @@ export interface components {
             agent_uuid: string;
             /** @enum {string} */
             outcome: "done" | "failed" | "needs_check";
+            /**
+             * @description The helper's reason, e.g. `FIRM_MISMATCH` (the tax id in Luca's
+             *     page header is not the taxpayer's), `FIRM_CHOICE_NEEDED` (the
+             *     office has not told which Luca firm it is), `FIRM_UNVERIFIED`
+             *     (Luca's page header could not be read: nothing was written),
+             *     `PERIOD_MISMATCH` (Luca's work period does not cover the task or
+             *     its vouchers), `SCREEN_CHANGED`, `LOGIN_TIMEOUT`.
+             */
             error_code?: string;
             error_message?: string;
             counterparties?: {
@@ -24716,6 +25311,12 @@ export interface components {
                 title?: string;
                 message?: string;
             }[];
+            /** @description e-Defter check only: required with outcome done */
+            edefter?: {
+                uncompliant_count: number;
+                duplicate_count?: number | null;
+                details?: components["schemas"]["AgentTaskEdefterDetail"][];
+            };
         };
         JournalTransferPage: {
             items: components["schemas"]["JournalTransfer"][];
@@ -25177,7 +25778,7 @@ export interface components {
             /** Format: uuid */
             uuid: string;
             /** @enum {string} */
-            kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "other";
+            kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice" | "other";
             /** @enum {string} */
             status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             media_type: string;
@@ -26856,6 +27457,22 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description A photo sent to a document request is read like a WhatsApp receipt
+             *     (masraf fişi, fatura, Z raporu): the receipt capture of that read
+             *     (GET .../receipts/{uuid}). The same file is read once per
+             *     engagement. Null when the file is not read (PDF, HEIC, statement
+             *     file, a bank movement's receipt).
+             */
+            receipt_uuid?: string | null;
+            /**
+             * @description Status of the receipt read; `processing` while the background read runs.
+             * @enum {string|null}
+             */
+            receipt_status?: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected" | null;
+            /** @description Kind the read found: expense_receipt, fuel_receipt, z_report or other (`z_report` is the hint for a Z raporu request). */
+            receipt_kind?: string | null;
         };
         /**
          * @description A missing-document request. `reminder_count`, `last_reminded_at`,
@@ -36232,7 +36849,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order.
+                     * @description The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it).
                      */
                     image: string;
                     /**
@@ -36255,8 +36872,11 @@ export interface operations {
                      * @description Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off.
                      */
                     image_5?: string;
-                    /** @enum {string} */
-                    kind?: "expense_receipt" | "fuel_receipt" | "z_report";
+                    /**
+                     * @description purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft.
+                     * @enum {string}
+                     */
+                    kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice";
                 };
             };
         };
@@ -36607,6 +37227,145 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxpayerBankAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerBankAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    sendTaxpayerBankStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: uuid */
+                    cash_box_uuid?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            /** @description The office imports the file from the task */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerStatementSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `NO_ACTIVE_ENGAGEMENT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UPLOAD_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_FILE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description `STATEMENTS_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listTaxpayerUploads: {
@@ -38173,7 +38932,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order.
+                     * @description The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it).
                      */
                     image: string;
                     /**
@@ -38196,8 +38955,11 @@ export interface operations {
                      * @description Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off.
                      */
                     image_5?: string;
-                    /** @enum {string} */
-                    kind?: "expense_receipt" | "fuel_receipt" | "z_report";
+                    /**
+                     * @description purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft.
+                     * @enum {string}
+                     */
+                    kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice";
                 };
             };
         };
@@ -38422,6 +39184,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setTaxpayerVehiclePassengerCar: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                vehicleUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passenger_car: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeVehicle"];
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
@@ -38767,6 +39569,230 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeExpense"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    previewEngagementExpenseBulkApprove: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    bulkApproveEngagementExpenses: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptBulkApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    previewEngagementRetailSaleBulkApprove: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    bulkApproveEngagementRetailSales: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptBulkApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEngagementReceiptBulkApprovals: {
+        parameters: {
+            query: {
+                /** @description Omitted: expenses and Z reports together. */
+                kind?: "expense" | "retail_sale";
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApprovalList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    undoEngagementReceiptBulkApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                bulkApprovalUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproval"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -39176,6 +40202,12 @@ export interface operations {
                     "X-Expenses-Skipped"?: number;
                     /** @description Left out: already exported to Luca and not re-included */
                     "X-Expenses-Already-Exported"?: number;
+                    /** @description Left out: an account is not in the active plan or is a group account (same rule as the journal export) */
+                    "X-Expenses-Not-In-Plan"?: number;
+                    /** @description The refused accounts, comma separated */
+                    "X-Expenses-Plan-Accounts"?: string;
+                    /** @description Written, but missing Evrak No, Evrak Tarihi or the office's Luca belge türü code (e-Defter) */
+                    "X-Expenses-EDefter-Incomplete"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -41925,6 +42957,50 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    startLucaEdefterCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaEdefterCheckInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `EDEFTER_CHECK_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
     getAgentTask: {
         parameters: {
             query?: never;
@@ -42788,7 +43864,10 @@ export interface operations {
     };
     getDesktopHelperMap: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Highest map schema the helper understands (missing = 1) */
+                schema?: number;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
@@ -42812,6 +43891,106 @@ export interface operations {
                     "application/json": components["schemas"]["EnvelopeDesktopHelperMap"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveLucaCompanies: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaCompaniesInput"];
+            };
+        };
+        responses: {
+            /** @description The stored list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLucaCompanyMatches: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyMatches"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveLucaCompanyMatches: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaCompanyMatchInput"];
+            };
+        };
+        responses: {
+            /** @description Matching screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyMatches"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
@@ -48764,7 +49943,9 @@ export interface operations {
             };
             /**
              * @description `UNKNOWN_BANK_ACCOUNT`, `BANK_ACCOUNT_REQUIRED`, `STATEMENT_UNREADABLE`, `STATEMENT_INVALID_ROW`,
-             *     `STATEMENT_BALANCE_MISMATCH` (text PDF), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF) or `STATEMENT_LAYOUT_UNKNOWN`
+             *     `STATEMENT_BALANCE_MISMATCH` (text PDF or photo), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF),
+             *     `PHOTO_UNREADABLE` (a JPEG / PNG / WebP photo of a paper statement the AI could not read into a table; a photo is read
+             *     only when every line's running balance adds up) or `STATEMENT_LAYOUT_UNKNOWN`
              *     (no template and no known header names; analyse the file with
              *     `POST /v1/tenant/bank-statement-templates/analyze` and save a template)
              */
@@ -53664,6 +54845,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeZReportPartsSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getReceiptBulkApproveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproveSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putReceiptBulkApproveSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled?: boolean;
+                    /** @description Decimal, 0.80–0.99 */
+                    confidence_threshold?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptBulkApproveSettings"];
                 };
             };
             400: components["responses"]["BadRequest"];

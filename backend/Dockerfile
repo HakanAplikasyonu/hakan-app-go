@@ -36,7 +36,9 @@ FROM alpine:3.24 AS runtime
 
 # tesseract: OCR pre-pass that blacks out personal data in receipt photos
 # before they go to the AI provider (AI_IMAGE_REDACTION, issue #169).
-RUN apk add --no-cache ca-certificates tzdata tesseract-ocr tesseract-ocr-data-tur \
+# poppler-utils: pdftoppm turns scanned bank statement PDFs into page
+# images (first 5 pages, 150 DPI, 30 s; issue #780). About +10 MB.
+RUN apk add --no-cache ca-certificates tzdata tesseract-ocr tesseract-ocr-data-tur poppler-utils \
     && adduser -D -H -u 10001 appuser
 
 WORKDIR /app

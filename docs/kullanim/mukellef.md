@@ -118,6 +118,16 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    müşaviriniz onaylayınca fişe yazılır. İnternet yoksa fiş telefonda bekler,
    okunan bilgileri sonra **Fişler** ekranında görürsünüz.
 
+   **Kâğıt ya da PDF alış faturası:** üstten **Fatura**'yı seçin. Kâğıt
+   faturanın fotoğrafını çekin ya da e-postayla gelen PDF faturayı sağ
+   alttaki **PDF** düğmesiyle seçin (en çok 10 MB). Gider ve akaryakıt
+   fişinde de PDF seçebilirsiniz. PDF hemen gönderilir; satıcı, fatura no,
+   tarih, toplam ve KDV PDF'in yazısından okunur ve müşavirinize "Alış
+   faturası" olarak gider. Taranmış (yazısı olmayan) bir PDF okunamaz ama
+   kaybolmaz: müşaviriniz bilgileri dosyadan girer. e-Fatura ve e-Arşiv
+   faturalarınız zaten müşavirinize kendiliğinden gelir; bunları göndermeniz
+   gerekmez.
+
    Fiş okunurken yapay zekâ üç şeye de bakar ve önizlemede uyarır: fişteki
    alıcı (VKN/TCKN ya da unvan) şirketiniz değilse "Bu fiş başka biri adına
    kesilmiş"; akaryakıt fişindeki plaka araç listenizde yoksa "Plaka
@@ -153,7 +163,27 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    Plakayı (ör. 34 ABC 123) ve isterseniz kısa bir açıklama yazıp **Ekle**'ye
    basın; artık kullanmadığınız aracı **Kaldır**'la çıkarın. Akaryakıt
    fişindeki plaka bu listeyle karşılaştırılır. Liste müşavirinizinkiyle
-   aynıdır.
+   aynıdır. Binek otomobil işaretini müşaviriniz koyar.
+10. **Banka ekstresi gönder:** ana sayfadaki **Banka ekstresi gönder**
+    kartı. Ekstreyi WhatsApp'tan göndermenize gerek kalmaz. Hangi hesabın
+    ekstresi olduğunu seçin (her hesabın altında banka, TL hesabı ya da
+    kredi kartı ve IBAN'ın son 4 hanesi yazar; tek hesabınız varsa seçili
+    gelir). Bankanızdan indirdiğiniz PDF ya da Excel dosyasını **PDF / Excel
+    seç** ile ekleyin ya da kâğıt ekstrenin fotoğrafını çekin, sonra
+    **Ekstreyi gönder**'e basın (en çok 20 MB).
+    - Dosya okunursa hareketler müşavirinize hemen aktarılır ve "Ekstre
+      alındı: … arası N yeni hareket ofisinize aktarıldı" yazar. Müşavirinizin
+      o ay için istediği ekstre talebi de kendiliğinden kapanır.
+    - Aynı ekstreyi ikinci kez gönderirseniz yeni hareket eklenmez.
+    - Kâğıt ekstrenin fotoğrafı da okunur: sayfanın tamamı, özellikle
+      **Bakiye** sütunu net görünsün. Her satırın bakiyesi bir önceki
+      bakiye ile tutarın toplamını tutarsa hareketler aktarılır; tutmayan
+      tek satır varsa hiçbiri aktarılmaz. Taranmış PDF ekstre de aynı
+      yolla okunur (ilk 5 sayfası).
+    - Dosya otomatik okunamazsa (bakiyesi tutmayan ya da net olmayan
+      fotoğraf ya da taranmış PDF, bankanın tanınmayan bir dosya biçimi)
+      kaybolmaz: müşavirinizin görev listesine düşer ve müşaviriniz kendisi
+      aktarır. Sizin başka bir şey yapmanız gerekmez.
 
 İnternet yokken uygulama oturumunuzu silmez; "Bağlantı yok, tekrar dene"
 ekranı açılır.

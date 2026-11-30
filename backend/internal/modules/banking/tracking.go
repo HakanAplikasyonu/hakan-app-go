@@ -59,3 +59,10 @@ func BankName(id string) string {
 	}
 	return id
 }
+
+// SettingStatementAutoRequest is the office setting (organizations.settings)
+// of the monthly automatic statement request (#780): on days 1–5 the
+// missing statements of last month are requested from every taxpayer
+// without anyone pressing a button. Missing or false: off. It needs the
+// statement follow-up (SettingStatementTracking) on.
+const SettingStatementAutoRequest = "bank_statement_auto_request"

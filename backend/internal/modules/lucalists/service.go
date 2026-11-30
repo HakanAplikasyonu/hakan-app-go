@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
@@ -48,6 +49,21 @@ type Result struct {
 type Service struct {
 	pool database.Pool
 	q    *db.Queries
+	gate PlanGate
+}
+
+// PlanGate is the journal export's pre-export account check (#319,
+// journals.PlanGate): issues for accounts the engagement's active plan does
+// not have or that are group accounts; blockers when the office setting of
+// ACCOUNT_NOT_IN_TARGET_PLAN blocks. No plan loaded: no issues.
+type PlanGate func(ctx context.Context, scope engagementctx.Scope, driver string, entries []ae.Entry, block bool) ([]ae.Issue, error)
+
+// WithPlanGate applies the journal export's plan check to the list files
+// (#780): a document with a refused account stays out of the file and is
+// reported (ACCOUNT_NOT_IN_TARGET_PLAN) instead of reaching Luca.
+func (s *Service) WithPlanGate(g PlanGate) *Service {
+	s.gate = g
+	return s
 }
 
 // New builds the service.
@@ -98,6 +114,23 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	}
 	docs, confirmed, left := Guard(docs, prior, in.ConfirmDocuments, in.IncludeExported)
 	entries, kept, check, bad := Entries(docs)
+	if s.gate != nil && len(entries) > 0 {
+		issues, err := s.gate(ctx, sc, luca.Name, entries, true)
+		if err != nil {
+			return Result{}, err
+		}
+		var dropped, warned []Row
+		entries, kept, dropped, warned = applyPlan(entries, kept, issues)
+		bad, check = append(bad, dropped...), append(check, warned...)
+	}
+	// e-Defter (#780): the office's Luca belge türü codes; a voucher with a
+	// missing document field is written and listed for checking.
+	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
+	if err != nil {
+		return Result{}, err
+	}
+	codes := ae.LucaDocTypes(org.Settings)
+	check = append(check, edefterRows(entries, kept, codes)...)
 	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}}
 	for _, d := range left {
 		rep.AlreadyExported = append(rep.AlreadyExported, rowOf(d, ae.IssueDocumentAlreadyExported, ""))
@@ -105,7 +138,7 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	if len(entries) == 0 {
 		return Result{Report: rep}, ErrNothingToExport
 	}
-	f, err := WriteFile(list, period, entries)
+	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {
 		return Result{}, err
 	}
@@ -243,12 +276,21 @@ func (s *Service) bankDocs(ctx context.Context, sc engagementctx.Scope, period s
 	if err != nil {
 		return nil, nil, err
 	}
+	// A bank account without a saved code takes the mizan's 102 leaf
+	// that names it (#780), as in the bank drafts.
+	codes, err := bankposting.LedgerCodes(ctx, s.q, bankposting.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID})
+	if err != nil {
+		return nil, nil, err
+	}
 	var docs []Doc
 	var skipped []Row
 	for _, r := range rows {
+		if c, ok := codes[r.CashBoxID]; ok && r.BankAccountCode == "" {
+			r.BankAccountCode = c
+		}
 		m := Movement{UUID: r.Uuid, ID: r.ID, In: banking.Direction(r.DebitCredit) == banking.DirIn,
 			Amount: repository.Dec(r.Amount), Currency: r.Currency, Description: r.Description,
-			Counterparty: r.CounterpartyName, TaxID: r.CounterpartyTaxID, Detail: r.KindDetail,
+			Counterparty: r.CounterpartyName, TaxID: r.CounterpartyTaxID, DocNo: r.DocumentNo, Detail: r.KindDetail,
 			Account: r.AccountCode, BankAccount: r.BankAccountCode,
 			Commission: repository.Dec(r.CommissionAmount), CommissionAccount: r.CommissionAccountCode}
 		if r.TransactionDate.Valid {
@@ -291,12 +333,16 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 	}
 	var docs []Doc
 	var skipped []Row
+	pos := map[string]string{}
 	for _, r := range rows {
 		z := ZReport{UUID: r.Uuid, ZNumber: r.ZReportNumber, OKC: r.OkcSerialNumber, Currency: r.Currency,
 			Total: repository.Dec(r.TotalAmount), Tax: repository.Dec(r.TaxAmount),
 			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID]}
 		if r.SaleDate.Valid {
 			z.Date = r.SaleDate.Time
+		}
+		if z.CardAccount, err = s.learnedPOS(ctx, sc, r.OkcSerialNumber, plan, pos); err != nil {
+			return nil, nil, err
 		}
 		d, reason := ZDoc(z, plan)
 		if reason != "" {
@@ -306,6 +352,37 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 		docs = append(docs, d)
 	}
 	return docs, skipped, nil
+}
+
+// learnedPOS is the 108 leaf the office used last for the ÖKC, else for
+// the taxpayer (fiş / Z mizan hafızası, #780 madde 14), the same as the
+// Z report's journal draft; cache holds it per ÖKC.
+func (s *Service) learnedPOS(ctx context.Context, sc engagementctx.Scope, okc string, plan []engine.PlanAccount, cache map[string]string) (string, error) {
+	if code, ok := cache[okc]; ok {
+		return code, nil
+	}
+	try := []string{""}
+	if okc != "" {
+		try = []string{okc, ""}
+	}
+	out := ""
+	for _, o := range try {
+		code, err := s.q.LastReceiptLineAccount(ctx, db.LastReceiptLineAccountParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, SourcePrefix: "retail_sale:", MainCode: "108", OkcSerial: o,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if receiptposting.LearnedLeaf(code, "108", plan) {
+			out = code
+			break
+		}
+	}
+	cache[okc] = out
+	return out, nil
 }
 
 // plan loads the taxpayer's active plan accounts under the given main codes.

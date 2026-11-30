@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Link2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -42,6 +42,7 @@ import {
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
+import { needsFirmChoice } from "../lib/luca-match";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -52,6 +53,7 @@ import {
   type LucaHelperConsent,
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
+import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
 import { Panel } from "./office-ui";
 
 type Translate = (
@@ -145,6 +147,7 @@ export function LucaHelperPanel() {
   const tasks = useAgentTasks(slug);
   const periodText = usePeriodText();
   const [startOpen, setStartOpen] = useState(false);
+  const [matchOpen, setMatchOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const items = tasks.data?.items ?? [];
   const current = items.find((x) => x.uuid === selected) ?? null;
@@ -227,6 +230,18 @@ export function LucaHelperPanel() {
           {canExport ? (
             <Button
               size="sm"
+              variant="outline"
+              disabled={!enabled}
+              onClick={() => setMatchOpen(true)}
+              data-testid="luca-helper-match"
+            >
+              <Link2 className="size-4" aria-hidden />
+              {t("office.luca_match.open")}
+            </Button>
+          ) : null}
+          {canExport ? (
+            <Button
+              size="sm"
               disabled={!enabled}
               onClick={() => setStartOpen(true)}
               data-testid="luca-helper-start"
@@ -276,6 +291,9 @@ export function LucaHelperPanel() {
         />
       </div>
       <LucaExportDialog open={startOpen} onOpenChange={setStartOpen} />
+      {canExport ? (
+        <LucaCompanyMatchDialog open={matchOpen} onOpenChange={setMatchOpen} />
+      ) : null}
       <AgentTaskDialog
         task={current}
         canAct={canExport}
@@ -561,6 +579,13 @@ function AgentTaskDialog({
         ) : null}
         {needsApproval ? (
           <p className="text-xs">{t("office.luca_helper.approve_hint")}</p>
+        ) : null}
+        {needsFirmChoice(task) ? (
+          <LucaFirmChoice
+            engagementUuid={task.engagement_uuid}
+            title={task.taxpayer.title}
+            canAct={canAct}
+          />
         ) : null}
 
         {task.counterparties.length ? (

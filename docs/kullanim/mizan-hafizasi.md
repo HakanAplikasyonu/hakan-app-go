@@ -71,6 +71,17 @@ Mizanı ve kuralı olmayan mükellefte öneri kendiliğinden hazırlanmaz;
   alt hesaplar varsa kalemin oranına göre alt hesaba gider: adında "%20"
   geçen `191.01`, "%10" geçen `191.02` gibi. Oran adda yazmıyorsa ya da aynı
   oranda birden çok alt hesap varsa ana hesapta (191 / 391) kalır.
+- **Banka hesabı (102):** Banka hareketleri ekranındaki **Banka
+  hesaplarının mizan kodu** bölümünde kod girilmemiş her banka hesabı için
+  mizandaki 102 alt hesabı önerilir. Önce hesap adında hesap numarası ya da
+  IBAN'ın son rakamları aranır, yoksa banka adı ("Garanti", "İş Bankası",
+  "Ziraat Katılım" …); adında başka para birimi yazan hesap (ör. "USD")
+  TL hesabına önerilmez. Tek banka hesabınız ve mizanda tek 102 alt hesabı
+  varsa o önerilir. Öneri fiş taslağında ve Luca banka listesinde hemen
+  kullanılır; **Kaydet** ile onaylarsınız. Aynı bankanın iki alt hesabı
+  eşit uyuyorsa öneri yapılmaz: kodu siz yazarsınız. Eşleşme olmayan hesap
+  turuncu uyarıyla işaretlenir; mizanda 102 alt hesapları varken yalnız
+  102 yazılı fişi Luca kabul etmez.
 
 Kuyrukta önerinin altında **neden** önerildiği yazar (hangi kural, hangi
 geçmiş karar).
@@ -117,6 +128,27 @@ Dosya Windows-1254 kodludur, sütunlar `;` ile ayrılır. **İndirme geçmişi**
 hangi dosyanın ne zaman, kaç hesapla ve hangi planla karşılaştırılarak
 indirildiğini gösterir. Biçim Luca'da doğrulanmadı; ekrandaki uyarı bunu
 hatırlatır. İlk yüklemeyi bir deneme mükellefinde yapın.
+
+### Fiş ve Z raporu: ödeme ve POS hesabı da öğrenilir
+
+Masraf fişinin gider hesabı satıcının VKN'siyle hatırlanır (önce o
+satıcının son hesabı, yoksa mükellefin aynı kategorideki son hesabı).
+Ödeme ve POS satırları da artık öğrenilir:
+
+- **Z raporunun kredi kartı satırı (108):** mizanda birden çok 108 alt
+  hesabı varsa (ör. 108.01 Akbank POS, 108.02 Garanti POS) ilk Z raporu
+  hesap adına göre yazılır. Yevmiye taslağında bu satırı doğru POS
+  hesabına çevirdiğinizde aynı yazar kasanın (ÖKC sicil no) sonraki Z
+  raporları o hesaba yazılır. Başka bir yazar kasanın kaydı yoksa mükellefin
+  son kullandığı 108 hesabı izlenir. Luca listelerindeki Z raporu dosyası da
+  aynı hesabı kullanır.
+- **Masrafın ödeme satırı:** kasa (100), banka (102), kredi kartı (309) ya
+  da çek (103) için mizanda birden çok alt hesap varsa, taslakta en son
+  kullandığınız alt hesap izlenir (ör. şirket kartı 309.02). Veresiye (320)
+  satıcı carisi eskisi gibi satıcının VKN'sinden bulunur.
+
+Öğrenilen hesap mizandan kalkarsa izlenmez; öneri yeniden hesap adına göre
+yapılır.
 
 ## 4. Kural adayı: "Kural yapılsın mı?"
 
@@ -174,6 +206,14 @@ kodu yüklediğiniz mizanda aranır:
   çıktı **durdurulur** ve "Hesap kodu hedef hesap planında yok" yazar.
 - Alt hesabı olan bir **ana hesap** (örneğin `153.01` varken `153`) da
   durdurulur: Luca ana hesaba fiş almaz. Fişi alt hesapla düzeltin.
+
+Aynı denetim **Luca'ya aktar (Excel)** listelerinde (gelen ve giden
+fatura, banka, Z raporu) ve **Masraflar** ekranının Luca dosyasında da
+yapılır. Bu dosyalarda yalnız sorunlu belge dosyaya girmez; diğerleri
+girer. Dosyayı aldıktan sonra sorunlu belge "alınmayanlar" listesinde
+hesap koduyla görünür ("hesap planında yok ya da grup hesabı"). Uyarı
+ayarı yalnız uyarıya çekilmişse belge dosyaya girer ve kontrol listesinde
+görünür.
 
 Hesabı Luca'da açın, güncel mizanı yeniden yükleyin ve çıktıyı tekrar alın.
 Durum aynı zamanda **Uyarılar** ekranına "Hesap kodu hedef hesap planında

@@ -73,6 +73,9 @@ type Party struct {
 
 // Settings carry per-taxpayer and per-office choices.
 type Settings struct {
+	// LucaDocTypes: the office's Luca belge türü code per document kind
+	// (LucaDocTypes(settings)); nil: the defaults.
+	LucaDocTypes map[string]string
 	// BlockOnUnknownAccount turns ACCOUNT_NOT_IN_TARGET_PLAN into a blocker
 	// (docs/02 §5 test 4, "ayara bağlı").
 	BlockOnUnknownAccount bool

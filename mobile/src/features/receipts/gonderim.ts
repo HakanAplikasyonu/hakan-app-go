@@ -62,7 +62,7 @@ const TON: Record<Asama, Ton> = {
 export const asamaEtiketi = (a: Asama): string => ETIKET[a];
 export const asamaTonu = (a: Asama): Ton => TON[a];
 
-const TUR: Record<string, string> = { expense_receipt: 'Gider fişi', fuel_receipt: 'Akaryakıt fişi', z_report: 'Z raporu' };
+const TUR: Record<string, string> = { expense_receipt: 'Gider fişi', fuel_receipt: 'Akaryakıt fişi', z_report: 'Z raporu', purchase_invoice: 'Alış faturası' };
 export const turEtiketi = (kind: string | null | undefined): string => TUR[kind ?? ''] ?? 'Fiş';
 
 /** Sunucudaki durum → aşama. */

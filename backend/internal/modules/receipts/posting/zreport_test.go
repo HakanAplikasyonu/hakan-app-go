@@ -103,3 +103,30 @@ func TestZEntry(t *testing.T) {
 	}
 	_ = decimal.Zero
 }
+
+// #780 madde 14: öğrenilen 108 hesabı yalnız planda birden çok 108 yaprağı
+// varken ve hâlâ planda duruyorsa izlenir.
+func TestLearnedLeafAndCardAccount(t *testing.T) {
+	plan := []engine.PlanAccount{
+		{Code: "108.01", Name: "POS AKBANK", IsLeaf: true},
+		{Code: "108.02", Name: "POS GARANTİ", IsLeaf: true},
+		{Code: "102.01", Name: "AKBANK", IsLeaf: true},
+	}
+	if !LearnedLeaf("108.02", "108", plan) {
+		t.Fatal("learned leaf in a split plan")
+	}
+	if LearnedLeaf("108.09", "108", plan) || LearnedLeaf("102.01", "102", plan) || LearnedLeaf("", "108", plan) {
+		t.Fatal("a missing leaf, a single leaf or nothing is not followed")
+	}
+	card := decimal.RequireFromString("1000")
+	e, err := ZEntry(ZInput{Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Total: decimal.RequireFromString("1200"),
+		Tax: decimal.RequireFromString("200"), Card: &card, Plan: plan, CardAccount: "108.02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range e.Lines {
+		if l.Debit.Equal(card) && l.Account != "108.02" {
+			t.Fatalf("card line %s", l.Account)
+		}
+	}
+}

@@ -98,10 +98,10 @@ func TestDiscoveryFingerprintMatch(t *testing.T) {
 	screens := map[string]Screen{"company": mizan}
 	// Aynı ekran başka maddeye: uyarı + hangi madde.
 	p := discoveryPreview(SiteLuca, "mizan", again, screens)
-	if p.DuplicateOf != "company" || p.DuplicateTitle != "Firma seçimi / firma değiştirme" {
+	if p.DuplicateOf != "company" || p.DuplicateTitle != "Firma ve dönem seçimi" {
 		t.Fatalf("eşleşme = %+v", p)
 	}
-	want := "Bu ekran \"Firma seçimi / firma değiştirme\" olarak zaten kaydedildi; Luca'da doğru ekrana geçtiğinizden emin olun."
+	want := "Bu ekran \"Firma ve dönem seçimi\" olarak zaten kaydedildi; Luca'da doğru ekrana geçtiğinizden emin olun."
 	if p.Warning != want {
 		t.Fatalf("uyarı = %q", p.Warning)
 	}

@@ -6294,12 +6294,12 @@ paths:
               type: object
               required: [image]
               properties:
-                image: { type: string, format: binary, description: "The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order." }
+                image: { type: string, format: binary, description: "The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it)." }
                 image_2: { type: string, format: binary, description: "Parça 2 of a long Z report (optional)." }
                 image_3: { type: string, format: binary, description: "Parça 3 (optional)." }
                 image_4: { type: string, format: binary, description: "Parça 4 (optional)." }
                 image_5: { type: string, format: binary, description: "Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off." }
-                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report] }
+                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice], description: "purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft." }
       responses:
         "200":
           description: Aynı Idempotency-Key ile daha önce yüklenen kayıt
@@ -6582,6 +6582,115 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/taxpayer/bank-accounts:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    get:
+      tags: [TaxpayerPortal]
+      operationId: listTaxpayerBankAccounts
+      summary: Şirketin banka hesapları ve kredi kartları
+      description: |
+        Mobil "Ekstre gönder" (#780): ofisin şirket için tanımladığı banka
+        hesapları ve kredi kartları. IBAN'ın yalnız son 4 hanesi döner.
+        Aktif ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerBankAccountList"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`NO_ACTIVE_ENGAGEMENT`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/taxpayer/bank-statements:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    post:
+      tags: [TaxpayerPortal]
+      operationId: sendTaxpayerBankStatement
+      summary: Banka ekstresi gönder (mobil)
+      description: |
+        Mükellef ekstreyi (PDF, Excel, CSV, MT940 ya da fotoğraf) uygulamadan
+        gönderir (#780). Dosya panelin ekstre aktarımından geçer; hareketler
+        banka hesabına yazılır (`201 imported`), dönemin ekstre talebi kapanır,
+        eşleştirme ve banka hesap önerileri çalışır. Okunamayan dosya
+        (bilinmeyen sütunlar, taranmış PDF, fotoğraf, dosyada olmayan hesap)
+        ofisin görev listesine dosyasıyla birlikte düşer (`202 in_review`,
+        `reason` hata kodu); ofis oradan aktarır. `cash_box_uuid` dosya
+        IBAN içermiyorsa gerekir.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                cash_box_uuid: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerStatementSent"
+        "202":
+          description: The office imports the file from the task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerStatementSent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`NO_ACTIVE_ENGAGEMENT`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: "`UPLOAD_TOO_LARGE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: "`UNSUPPORTED_FILE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "`STATEMENTS_UNAVAILABLE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/taxpayer/uploads:
     parameters:
       - $ref: "#/components/parameters/XTaxpayer"
@@ -7733,12 +7842,12 @@ paths:
               type: object
               required: [image]
               properties:
-                image: { type: string, format: binary, description: "The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order." }
+                image: { type: string, format: binary, description: "The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it)." }
                 image_2: { type: string, format: binary, description: "Parça 2 of a long Z report (optional)." }
                 image_3: { type: string, format: binary, description: "Parça 3 (optional)." }
                 image_4: { type: string, format: binary, description: "Parça 4 (optional)." }
                 image_5: { type: string, format: binary, description: "Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off." }
-                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report] }
+                kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice], description: "purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft." }
       responses:
         "201":
           description: OK
@@ -7916,6 +8025,37 @@ paths:
       - $ref: "#/components/parameters/XOrganization"
       - $ref: "#/components/parameters/EngagementUuid"
       - { name: vehicleUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Receipts]
+      operationId: setTaxpayerVehiclePassengerCar
+      summary: Mark a vehicle binek otomobil
+      description: |
+        Requires `tenant.receipts.write`. A binek otomobil's fuel and car
+        expenses book 30% to a KKEG account (GVK 40/5, KVK 11/1-ğ).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [passenger_car]
+              properties:
+                passenger_car: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeVehicle"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [Receipts]
       operationId: deleteTaxpayerVehicle
@@ -8183,6 +8323,192 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeExpense" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: previewEngagementExpenseBulkApprove
+      summary: Preview "approve the clean expenses"
+      description: |
+        Requires `tenant.receipts.read` and engagement access. Changes nothing.
+        Lists the pending expenses of the period that a bulk approval would
+        approve (no open warning of any code except UNAPPROVED_EXPENSE, not a
+        possible duplicate, no field to check, every read field at least the
+        office's confidence threshold, category / account determined, period
+        not locked, date not in the future, date and amount present) with
+        their total, and groups the rest by reason. Nothing is approved
+        automatically. `enabled` false: the office turned it off.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Receipts]
+      operationId: bulkApproveEngagementExpenses
+      summary: Approve the clean expenses of a preview
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. Approves the
+        given documents of the preview in one transaction: all or none. Each
+        gets its journal draft as with the single approval. A document that is
+        no longer clean refuses the request (409 `BULK_APPROVE_STALE`); a
+        document whose approval fails rolls all back (409
+        `BULK_APPROVE_FAILED`); 409 `BULK_APPROVE_OFF` when the office turned
+        it off. The bulk approval is recorded (who, how many, total,
+        threshold) and written to the audit log.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptBulkApproveInput" }
+      responses:
+        "201":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: previewEngagementRetailSaleBulkApprove
+      summary: Preview "approve the clean Z reports"
+      description: |
+        Requires `tenant.receipts.read` and engagement access. Changes nothing.
+        The same rules as the expense preview; a Z report also needs its VAT
+        breakdown to add up and its sales entry (100 / 108 – 600 – 391) to be
+        buildable from the plan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Receipts]
+      operationId: bulkApproveEngagementRetailSales
+      summary: Approve the clean Z reports of a preview
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. As the
+        expense bulk approval: one transaction, all or none; 409
+        `BULK_APPROVE_STALE` / `BULK_APPROVE_FAILED` / `BULK_APPROVE_OFF`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptBulkApproveInput" }
+      responses:
+        "201":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: listEngagementReceiptBulkApprovals
+      summary: The latest bulk approvals of a period
+      description: Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the period (of the kind when given), newest first, with their undo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: kind, in: query, required: false, description: "Omitted: expenses and Z reports together.", schema: { type: string, enum: [expense, retail_sale] } }
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApprovalList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: bulkApprovalUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Receipts]
+      operationId: undoEngagementReceiptBulkApproval
+      summary: Take a bulk approval back
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. Follows the
+        journal approval revert: a reason is required (400
+        `REASON_REQUIRED`). Every document waits for approval again and its
+        journal draft (still a draft, never exported) is removed, in one
+        transaction. 409 `BULK_UNDO_BLOCKED` when the period is locked, a
+        journal draft was approved or exported, or a document is no longer
+        approved; 409 when already undone. Who, when and why stay on the
+        record and in the audit log.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Undone
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproval" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
@@ -8530,6 +8856,9 @@ paths:
             X-Expenses-No-Breakdown: { schema: { type: integer }, description: "Of them, without a VAT breakdown (one VAT line)" }
             X-Expenses-Skipped: { schema: { type: integer }, description: "Left out: no date, amount or account" }
             X-Expenses-Already-Exported: { schema: { type: integer }, description: "Left out: already exported to Luca and not re-included" }
+            X-Expenses-Not-In-Plan: { schema: { type: integer }, description: "Left out: an account is not in the active plan or is a group account (same rule as the journal export)" }
+            X-Expenses-Plan-Accounts: { schema: { type: string }, description: "The refused accounts, comma separated" }
+            X-Expenses-EDefter-Incomplete: { schema: { type: integer }, description: "Written, but missing Evrak No, Evrak Tarihi or the office's Luca belge türü code (e-Defter)" }
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
@@ -10831,6 +11160,51 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/agent-tasks/luca-edefter-check:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: startLucaEdefterCheck
+      summary: "\"e-Defter uyumu kontrol et\": the helper reads a month's e-Defter compliance in Luca"
+      description: |
+        Requires `tenant.journals.export`. Opens a `luca_edefter_check` task
+        for one taxpayer and month. The office's desktop helper selects the
+        firm in Luca, opens the e-Defter listing screen and reads the number
+        of vouchers that do not fit the e-Defter (and, when its screen map has
+        it, the duplicate-entry check). Read only: the helper never writes,
+        saves or fixes anything in Luca. The result arrives with the task's
+        `POST …/result` (`outcome: done` with `edefter`) and is shown as
+        `AgentTask.edefter`. The e-Defter itself is sent with Nilvera.
+
+        Needs the office's Luca helper turned on, its Luca consent and a
+        computer that runs the helper. The caller's request is the approval.
+        A helper whose screen map has no e-Defter screen ends the task as
+        `failed` with `MAP_UNSUPPORTED`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaEdefterCheckInput" }
+      responses:
+        "201":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `EDEFTER_CHECK_OPEN`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/agent-tasks/{agentTaskUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -11542,6 +11916,15 @@ paths:
         embedded in the desktop and its allowed hosts stay inside the
         embedded list. 404 when the server has no map for the site: the
         helper keeps its embedded map.
+
+        Schema gate: the helper sends the highest map schema it understands
+        (`schema`, missing = 1). A map whose schema is higher answers 404.
+        A live Luca map (`placeholder: false`) needs schema 3 (desktop
+        beta.12: the helper checks the firm's tax id and the period in
+        Luca's page header before it writes); schema 2 and older helpers get
+        404 and keep their embedded map.
+      parameters:
+        - { name: schema, in: query, required: false, schema: { type: integer, minimum: 1 }, description: "Highest map schema the helper understands (missing = 1)" }
       security:
         - bearerAuth: []
       responses:
@@ -11550,6 +11933,95 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeDesktopHelperMap" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-companies:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: saveLucaCompanies
+      summary: The desktop helper sends the names of Luca's company list
+      description: |
+        Requires `tenant.agents.write` (the desktop agent). The helper reads
+        the names in Luca's company list while it picks the taxpayer's firm
+        and sends them (only names: 10/11 digit numbers are removed, the
+        list is cleaned and de-duplicated, at most 2000). The panel's
+        "Luca'daki hangi firma?" question and the bulk matching suggest from
+        this list. `409 HELPER_DISABLED` when the office's Luca helper is
+        off.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaCompaniesInput" }
+      responses:
+        "200":
+          description: The stored list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-companies/matches:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: listLucaCompanyMatches
+      summary: Taxpayers with their Luca firm name or name suggestions
+      description: |
+        Requires `tenant.journals.read`. The office's active taxpayers (the
+        caller's assigned ones without `tenant.engagements.read_all`), each
+        with the confirmed Luca firm name or up to three suggestions from
+        Luca's company list by name similarity. The tax id stays the key:
+        the helper checks it in Luca's page header every time.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Matching screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyMatches" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Agents]
+      operationId: saveLucaCompanyMatches
+      summary: Confirm taxpayers' Luca firm names
+      description: |
+        Requires `tenant.journals.export`. Stores the Luca firm name of one
+        or more taxpayers ("Luca'daki hangi firma?" answer or the bulk
+        matching). The helper picks that name in Luca's company list from
+        the next task on and still checks the tax id in Luca's page header
+        before it writes. A taxpayer that is not active or not visible
+        answers 404.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaCompanyMatchInput" }
+      responses:
+        "200":
+          description: Matching screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyMatches" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -16354,7 +16826,9 @@ paths:
         "422":
           description: |
             `UNKNOWN_BANK_ACCOUNT`, `BANK_ACCOUNT_REQUIRED`, `STATEMENT_UNREADABLE`, `STATEMENT_INVALID_ROW`,
-            `STATEMENT_BALANCE_MISMATCH` (text PDF), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF) or `STATEMENT_LAYOUT_UNKNOWN`
+            `STATEMENT_BALANCE_MISMATCH` (text PDF or photo), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF),
+            `PHOTO_UNREADABLE` (a JPEG / PNG / WebP photo of a paper statement the AI could not read into a table; a photo is read
+            only when every line's running balance adds up) or `STATEMENT_LAYOUT_UNKNOWN`
             (no template and no known header names; analyse the file with
             `POST /v1/tenant/bank-statement-templates/analyze` and save a template)
           content:
@@ -20427,6 +20901,52 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeZReportPartsSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/receipt-bulk-approve-settings:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getReceiptBulkApproveSettings
+      summary: The office's bulk approval setting for expenses and Z reports
+      description: Requires `tenant.receipts.read`. `enabled` defaults to true and `confidence_threshold` to 0.80 (today's "kontrol et" line). A document joins a bulk approval only when every read field was read with at least this confidence.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproveSettings" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Tenant]
+      operationId: putReceiptBulkApproveSettings
+      summary: Turn the bulk approval on or off and set its confidence threshold
+      description: Requires `tenant.settings.write` (office owner / admin). `confidence_threshold` is 0.80–0.99 with at most two decimals; a missing field keeps its value.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                confidence_threshold: { type: string, description: "Decimal, 0.80–0.99" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptBulkApproveSettings" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
@@ -24905,7 +25425,7 @@ components:
       properties:
         uuid: { type: string, format: uuid }
         status: { type: string, enum: [processing, draft, duplicate, failed, approved, rejected], description: "processing: the photo is stored and its AI read runs in the background (mobile upload, #780); it then becomes draft, duplicate or failed." }
-        kind: { type: [string, "null"], enum: [expense_receipt, fuel_receipt, z_report, other, null] }
+        kind: { type: [string, "null"], enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice, other, null] }
         media_type: { type: string }
         fields:
           type: object
@@ -24928,8 +25448,8 @@ components:
           items: { type: string }
         read_checks:
           type: array
-          description: "Read checks a draft failed: the read amounts do not agree (\"okuma kontrol edilmeli\"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total."
-          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
+          description: "Read checks a draft failed: the read amounts do not agree (\"okuma kontrol edilmeli\"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total; READ_TAX_ID_INVALID: the vendor VKN / TCKN fails its check digits; READ_VAT_RATE_NOT_LEGAL: a VAT rate not in force on the document's date (%8 / %18 before 10.07.2023, %10 / %20 from then); READ_DATE_IN_FUTURE: dated after today; READ_OKC_SERIAL_MISSING (Z report): no ÖKC serial number, Z continuity cannot be checked."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH, READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE, READ_OKC_SERIAL_MISSING] }
         parts:
           type: array
           description: "The ordered photos of a document captured in parts (a long Z report); absent for one photo."
@@ -24944,13 +25464,14 @@ components:
 
     Vehicle:
       type: object
-      required: [uuid, plate, description, valid_from, valid_to]
+      required: [uuid, plate, description, valid_from, valid_to, passenger_car]
       properties:
         uuid: { type: string, format: uuid }
         plate: { type: string, example: 34ABC123 }
         description: { type: string }
         valid_from: { type: [string, "null"], format: date }
         valid_to: { type: [string, "null"], format: date }
+        passenger_car: { type: boolean, description: "binek otomobil; 30% of its expenses book to KKEG" }
 
     VehicleInput:
       type: object
@@ -24961,6 +25482,7 @@ components:
         description: { type: string }
         valid_from: { type: [string, "null"], format: date }
         valid_to: { type: [string, "null"], format: date }
+        passenger_car: { type: boolean, description: "office only; the taxpayer portal ignores it" }
 
     ExpenseCategory:
       type: object
@@ -25021,7 +25543,7 @@ components:
       type: object
       required: [uuid, expense_date, period, amount, tax_amount, currency, description, receipt_type, source_system,
                  capture_method, approval_status, has_attachment, category_code, account_code, suggested, journal, created_at,
-                 vat_lines, receipt_read, review_fields, checks]
+                 vat_lines, receipt_read, review_fields, read_checks, checks]
       properties:
         uuid: { type: string, format: uuid }
         expense_date: { type: [string, "null"], format: date }
@@ -25061,6 +25583,10 @@ components:
           type: array
           description: "Fields to check on a pending photo receipt (#780): date, vendor_tax_number, total_amount, vat_10_tax, ..."
           items: { type: string }
+        read_checks:
+          type: array
+          description: "Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks."
+          items: { type: string, enum: [READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE] }
         checks:
           type: array
           description: "Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen"
@@ -25112,7 +25638,7 @@ components:
         date: { type: string, format: date }
         reason:
           type: string
-          description: "Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT. Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED"
+          description: "Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan or is a group account; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED"
         account: { type: string, description: The account written (check rows) }
     LucaListReport:
       type: object
@@ -25133,7 +25659,7 @@ components:
         vendor_tax_number: { type: string, description: "VKN (10) or TCKN (11)" }
         receipt_number: { type: string }
         description: { type: string }
-        receipt_type: { type: string, enum: [okc_receipt, fuel_receipt, expense_voucher, smm, bank_fee, salary, tax_payment, other] }
+        receipt_type: { type: string, enum: [okc_receipt, fuel_receipt, expense_voucher, smm, bank_fee, salary, tax_payment, other, purchase_invoice] }
         payment_method: { type: string, enum: ["", cash, bank_transfer, credit_card, check, promissory_note, credit] }
         amount: { type: string, description: "Decimal, total incl. VAT; used only without vat_lines" }
         vat_lines:
@@ -25209,8 +25735,8 @@ components:
           items: { type: string }
         read_checks:
           type: array
-          description: "Read checks a pending photo Z report fails on its current amounts (\"okuma kontrol edilmeli\"); see ReceiptCapture.read_checks."
-          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
+          description: "Read checks a pending photo Z report fails on its current amounts, rates and date (\"okuma kontrol edilmeli\"); READ_OKC_SERIAL_MISSING on any Z report without a serial number; see ReceiptCapture.read_checks."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH, READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE, READ_OKC_SERIAL_MISSING] }
         receipt_uuid: { type: [string, "null"], format: uuid, description: "The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N." }
         part_count: { type: integer, description: "Photos of a Z report captured in parts; 1 for one photo, 0 without a capture." }
         approved_at: { type: [string, "null"], format: date-time }
@@ -28261,15 +28787,28 @@ components:
 
     BankLedgerAccount:
       type: object
-      required: [cash_box_uuid, name, currency, account_code, default]
+      required: [cash_box_uuid, name, currency, account_code, default, bare]
       properties:
         cash_box_uuid: { type: string, format: uuid }
         name: { type: string }
         iban: { type: string }
         bank_id: { type: string }
         currency: { type: string }
-        account_code: { type: string }
-        default: { type: boolean }
+        account_code:
+          type: string
+          description: Saved code; without one the mizan suggestion, else 102.
+        default: { type: boolean, description: No code saved for this account. }
+        suggestion:
+          description: The mizan's 102 leaf naming this account (#780), only when no code is saved.
+          type: object
+          required: [code, name, reason]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            reason: { type: string, enum: [number, bank, only] }
+        bare:
+          type: boolean
+          description: The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts).
 
     BankDifferenceRecord:
       type: object
@@ -28725,6 +29264,53 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/BankStatementReport" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    TaxpayerBankAccount:
+      type: object
+      required: [uuid, name, type, currency]
+      properties:
+        uuid: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [bank_account, credit_card] }
+        bank_name: { type: string }
+        iban_last4: { type: string }
+        currency: { type: string }
+
+    EnvelopeTaxpayerBankAccountList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/TaxpayerBankAccount" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    TaxpayerStatementSent:
+      type: object
+      required: [status, lines, inserted, skipped]
+      properties:
+        status: { type: string, enum: [imported, in_review] }
+        lines: { type: integer }
+        inserted: { type: integer }
+        skipped: { type: integer, description: Movements already there. }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        import_id: { type: string, format: uuid }
+        task_uuid: { type: string, format: uuid }
+        reason: { type: string, description: The import error code when in_review. }
+
+    EnvelopeTaxpayerStatementSent:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerStatementSent" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeUBLUploadJob:
@@ -29341,6 +29927,100 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/ZReportPartsSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkApproveSettings:
+      type: object
+      required: [enabled, confidence_threshold]
+      properties:
+        enabled: { type: boolean, description: "The bulk approval button is shown (default true)" }
+        confidence_threshold: { type: string, description: "Decimal 0.80–0.99 (default 0.80)" }
+        updated_at: { type: string, format: date-time }
+    EnvelopeReceiptBulkApproveSettings:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkApproveSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkSkipReason:
+      type: string
+      enum: [period_locked, open_warning, possible_duplicate, needs_review, low_confidence, account_unclear, future_date, incomplete]
+    ReceiptBulkDocument:
+      type: object
+      required: [uuid, date, label, amount, currency, reasons, warnings]
+      properties:
+        uuid: { type: string, format: uuid }
+        date: { type: [string, "null"], format: date }
+        label: { type: string, description: "Vendor, or ÖKC and Z number" }
+        amount: { type: string, description: Decimal }
+        currency: { type: string }
+        reasons: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkSkipReason" } }
+        warnings: { type: array, items: { type: string }, description: Open warning codes }
+    ReceiptBulkGroup:
+      type: object
+      required: [reason, count, documents, warning_codes]
+      properties:
+        reason: { $ref: "#/components/schemas/ReceiptBulkSkipReason" }
+        count: { type: integer }
+        documents: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkDocument" }, description: At most 10 }
+        warning_codes: { type: array, items: { type: string } }
+    ReceiptBulkPreview:
+      type: object
+      required: [kind, period, enabled, confidence_threshold, count, total_amount, documents, excluded, groups]
+      properties:
+        kind: { type: string, enum: [expense, retail_sale] }
+        period: { type: string }
+        enabled: { type: boolean }
+        confidence_threshold: { type: string }
+        count: { type: integer, description: Documents a bulk approval would approve }
+        total_amount: { type: string, description: Their total (decimal) }
+        documents: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkDocument" } }
+        excluded: { type: integer, description: Pending documents left out }
+        groups: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkGroup" } }
+    EnvelopeReceiptBulkPreview:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkPreview" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ReceiptBulkApproveInput:
+      type: object
+      required: [period, documents]
+      additionalProperties: false
+      properties:
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        documents: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
+    ReceiptBulkApproval:
+      type: object
+      required: [uuid, kind, period, count, total_amount, confidence_threshold, approved_at, undone_at, undo_reason]
+      properties:
+        uuid: { type: string, format: uuid }
+        kind: { type: string, enum: [expense, retail_sale] }
+        period: { type: string }
+        count: { type: integer }
+        total_amount: { type: string }
+        confidence_threshold: { type: string }
+        approved_at: { type: string, format: date-time }
+        undone_at: { type: [string, "null"], format: date-time }
+        undo_reason: { type: [string, "null"] }
+    EnvelopeReceiptBulkApproval:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptBulkApproval" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeReceiptBulkApprovalList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkApproval" } }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     DocumentUploadSettings:
       type: object
@@ -30735,7 +31415,7 @@ components:
 
     AgentTaskKind:
       type: string
-      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance]
+      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance, luca_edefter_check]
 
     AgentTaskStatus:
       type: string
@@ -30828,6 +31508,12 @@ components:
           properties:
             title: { type: string }
             tax_id: { type: string }
+            luca_label:
+              type: string
+              description: |
+                The firm's name in Luca's company list as the office confirmed
+                it; missing when not matched yet. The helper picks that entry
+                and checks the tax id in Luca's page header before writing.
         period: { type: [string, "null"], description: "YYYY-MM; a trial balance's last month" }
         period_start: { type: [string, "null"], description: "First month of a trial balance pulled from Luca; null otherwise" }
         kinds: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileKind" } }
@@ -30864,6 +31550,27 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         sgk: { $ref: "#/components/schemas/SgkTaskInfo" }
+        edefter: { $ref: "#/components/schemas/AgentTaskEdefterResult" }
+
+    AgentTaskEdefterResult:
+      type: object
+      description: "What an e-Defter check read in Luca (read only); set when the check is done"
+      required: [uncompliant_count, duplicate_count, details]
+      properties:
+        uncompliant_count: { type: integer, minimum: 0, maximum: 1000000, description: "Vouchers Luca lists as not fit for the e-Defter" }
+        duplicate_count: { type: [integer, "null"], minimum: 0, maximum: 1000000, description: "Duplicate-entry check; null when the helper's map has no such screen" }
+        details:
+          type: array
+          maxItems: 200
+          description: "First rows of Luca's screen (optional)"
+          items: { $ref: "#/components/schemas/AgentTaskEdefterDetail" }
+
+    AgentTaskEdefterDetail:
+      type: object
+      properties:
+        document_no: { type: string, maxLength: 200 }
+        document_date: { type: string, maxLength: 200 }
+        reason: { type: string, maxLength: 200 }
 
     AgentTaskPage:
       type: object
@@ -30880,6 +31587,77 @@ components:
       properties:
         run_uuid: { type: string, format: uuid }
         items: { type: array, items: { $ref: "#/components/schemas/AgentTask" } }
+
+    LucaCompaniesInput:
+      type: object
+      required: [agent_uuid, names]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        names: { type: array, maxItems: 4000, items: { type: string } }
+
+    LucaCompanyList:
+      type: object
+      required: [names, updated_at]
+      properties:
+        names: { type: array, items: { type: string } }
+        updated_at: { type: [string, "null"], format: date-time }
+
+    LucaCompanySuggestion:
+      type: object
+      required: [label, score]
+      properties:
+        label: { type: string }
+        score: { type: number, minimum: 0, maximum: 1, description: "Name similarity (legal form words left out)" }
+
+    LucaCompanyMatchItem:
+      type: object
+      required: [engagement_uuid, taxpayer_title, taxpayer_tax_id, luca_company_label, matched_at, suggestions]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        luca_company_label: { type: [string, "null"] }
+        matched_at: { type: [string, "null"], format: date-time }
+        suggestions: { type: array, items: { $ref: "#/components/schemas/LucaCompanySuggestion" } }
+
+    LucaCompanyMatches:
+      type: object
+      required: [companies, companies_at, items]
+      properties:
+        companies: { type: array, items: { type: string }, description: "Names the helper last read in Luca's company list" }
+        companies_at: { type: [string, "null"], format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/LucaCompanyMatchItem" } }
+
+    LucaCompanyMatchInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [engagement_uuid, luca_company_label]
+            properties:
+              engagement_uuid: { type: string, format: uuid }
+              luca_company_label: { type: string, minLength: 1, maxLength: 200 }
+
+    EnvelopeLucaCompanyList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaCompanyList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaCompanyMatches:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaCompanyMatches" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeAgentTask:
       type: object
@@ -31113,6 +31891,13 @@ components:
         period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Payroll month, or the trial balance's last month; not in the future" }
         period_start: { type: string, pattern: "^([0-9]{4}-(0[1-9]|1[0-2]))?$", description: "Trial balance's first month (same year, not after period); empty = January" }
 
+    LucaEdefterCheckInput:
+      type: object
+      required: [engagement_uuid, period]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Month checked; not in the future" }
+
     LucaExportInput:
       type: object
       required: [engagement_uuids, period]
@@ -31158,7 +31943,16 @@ components:
       properties:
         agent_uuid: { type: string, format: uuid }
         outcome: { type: string, enum: [done, failed, needs_check] }
-        error_code: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,63}$" }
+        error_code:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]{1,63}$"
+          description: |
+            The helper's reason, e.g. `FIRM_MISMATCH` (the tax id in Luca's
+            page header is not the taxpayer's), `FIRM_CHOICE_NEEDED` (the
+            office has not told which Luca firm it is), `FIRM_UNVERIFIED`
+            (Luca's page header could not be read: nothing was written),
+            `PERIOD_MISMATCH` (Luca's work period does not cover the task or
+            its vouchers), `SCREEN_CHANGED`, `LOGIN_TIMEOUT`.
         error_message: { type: string, maxLength: 2000 }
         counterparties:
           type: array
@@ -31173,6 +31967,14 @@ components:
               account_code: { type: string }
               title: { type: string }
               message: { type: string }
+        edefter:
+          description: "e-Defter check only: required with outcome done"
+          type: object
+          required: [uncompliant_count]
+          properties:
+            uncompliant_count: { type: integer, minimum: 0, maximum: 1000000 }
+            duplicate_count: { type: [integer, "null"], minimum: 0, maximum: 1000000 }
+            details: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/AgentTaskEdefterDetail" } }
 
     JournalTransferPage:
       type: object
@@ -31650,7 +32452,7 @@ components:
       required: [uuid, status, media_type, created_at]
       properties:
         uuid: { type: string, format: uuid }
-        kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, other] }
+        kind: { type: string, enum: [expense_receipt, fuel_receipt, z_report, purchase_invoice, other] }
         status: { type: string, enum: [processing, draft, duplicate, failed, approved, rejected] }
         media_type: { type: string }
         vendor_name: { type: string }
@@ -33496,6 +34298,22 @@ components:
         size_bytes: { type: integer, format: int64 }
         sha256: { type: string }
         created_at: { type: string, format: date-time }
+        receipt_uuid:
+          type: [string, "null"]
+          format: uuid
+          description: |
+            A photo sent to a document request is read like a WhatsApp receipt
+            (masraf fişi, fatura, Z raporu): the receipt capture of that read
+            (GET .../receipts/{uuid}). The same file is read once per
+            engagement. Null when the file is not read (PDF, HEIC, statement
+            file, a bank movement's receipt).
+        receipt_status:
+          type: [string, "null"]
+          enum: [processing, draft, duplicate, failed, approved, rejected, null]
+          description: Status of the receipt read; `processing` while the background read runs.
+        receipt_kind:
+          type: [string, "null"]
+          description: "Kind the read found: expense_receipt, fuel_receipt, z_report or other (`z_report` is the hint for a Z raporu request)."
 
     DocumentTask:
       type: object

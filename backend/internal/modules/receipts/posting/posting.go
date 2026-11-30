@@ -76,7 +76,7 @@ var DefaultCategories = []Category{
 		c.Deductible = "no"
 		return c
 	}(),
-	def(FallbackCategory, "Genel yönetim gideri", "770", []string{"okc_receipt", "expense_voucher", "smm", "other"}),
+	def(FallbackCategory, "Genel yönetim gideri", "770", []string{"okc_receipt", "expense_voucher", "smm", "other", "purchase_invoice"}),
 }
 
 func nonNil(s []string) []string {
@@ -241,6 +241,25 @@ func ResolveLeaf(code, hint string, plan []engine.PlanAccount) Resolution {
 	return Resolution{Code: best.Code, InPlan: true, Confidence: confGuess}
 }
 
+// LearnedLeaf reports whether code, the account the office used last
+// under main (fiş / Z mizan hafızası, #780 madde 14), should be followed:
+// the plan has several leaves under main (with one, ResolveLeaf already
+// finds it) and code is still one of them.
+func LearnedLeaf(code, main string, plan []engine.PlanAccount) bool {
+	if code == "" {
+		return false
+	}
+	leaves, found := 0, false
+	for _, a := range plan {
+		if !a.IsLeaf || !strings.HasPrefix(a.Code, main+".") {
+			continue
+		}
+		leaves++
+		found = found || a.Code == code
+	}
+	return found && leaves > 1
+}
+
 // words are the folded words of s longer than two letters.
 func words(s string) map[string]bool {
 	out := map[string]bool{}
@@ -342,3 +361,47 @@ func ForCategory(c Category, plan []engine.PlanAccount) Suggestion {
 
 // ManualConfidence is the confidence of a code the accountant typed.
 func ManualConfidence() decimal.Decimal { return confManual }
+
+// KKEGAccountFor is the account of a binek otomobil expense's KKEG share
+// (#780): a leaf under the expense's main account whose name says KKEG
+// ("770.01.099 KKEG BİNEK OTO GİDERLERİ"), else the "kkeg" category's
+// account (689 by default; the office can change it) resolved against the
+// plan.
+func KKEGAccountFor(expenseAccount string, cats []Category, plan []engine.PlanAccount) string {
+	main := expenseAccount
+	if i := strings.IndexByte(main, '.'); i > 0 {
+		main = main[:i]
+	}
+	var hits []string
+	for _, a := range plan {
+		if !a.IsLeaf || !strings.HasPrefix(a.Code, main+".") {
+			continue
+		}
+		w := words(a.Name)
+		if w["kkeg"] || (w["kanunen"] && w["kabul"]) {
+			hits = append(hits, a.Code)
+		}
+	}
+	if len(hits) > 0 {
+		sort.Strings(hits)
+		// Several KKEG leaves: the one under the expense's own branch.
+		for _, h := range hits {
+			if strings.HasPrefix(h, parentOf(expenseAccount)+".") {
+				return h
+			}
+		}
+		return hits[0]
+	}
+	acc := "689"
+	if c, ok := Find(cats, "kkeg"); ok && c.AccountCode != "" {
+		acc = c.AccountCode
+	}
+	return ResolveLeaf(acc, "kkeg kanunen kabul edilmeyen", plan).Code
+}
+
+func parentOf(code string) string {
+	if i := strings.LastIndexByte(code, '.'); i > 0 {
+		return code[:i]
+	}
+	return code
+}

@@ -246,9 +246,18 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 }
 
 // retailReadChecks runs the read checks on a pending photo Z report's
-// current amounts.
+// current amounts, rates and date. A Z report without its ÖKC serial number
+// is flagged whatever its status (READ_OKC_SERIAL_MISSING): its Z number
+// continuity is never checked (CheckZContinuity needs the serial).
 func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []string {
 	out := []string{}
+	serial := ""
+	if v.OKCSerial != nil {
+		serial = strings.TrimSpace(*v.OKCSerial)
+	}
+	if extract.MissingOKCSerial(extract.KindZReport, serial) {
+		out = append(out, extract.CheckOKCSerial)
+	}
 	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
 		return out
 	}
@@ -259,7 +268,17 @@ func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []str
 	for _, l := range v.VatLines {
 		a.Lines = append(a.Lines, extract.ZVat{Rate: l.Rate, Total: l.Base.Add(l.Tax), Tax: l.Tax, TaxRead: true})
 	}
-	return append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
+	f := extract.Facts{}
+	if v.Date != nil {
+		if d, err := time.Parse(time.DateOnly, *v.Date); err == nil {
+			f.Date = &d
+		}
+	}
+	for _, l := range v.VatLines {
+		f.Rates = append(f.Rates, l.Rate)
+	}
+	out = append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
+	return append(out, extract.CheckCodes(extract.FieldChecks(extract.KindZReport, f))...)
 }
 
 // retailReviewFields flags what the office should check on a pending photo
@@ -268,6 +287,16 @@ func retailReviewFields(r db.ListEngagementRetailSalesRow, lines []VatLine) []st
 	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
 		return []string{}
 	}
+	out := extract.ReviewFields(extract.KindZReport, extract.Stored(r.OcrFields), retailCurrent(r, lines))
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// retailCurrent is the Z report's present value per read field ("" =
+// empty), compared with the stored OCR answer.
+func retailCurrent(r db.ListEngagementRetailSalesRow, lines []VatLine) map[string]string {
 	cur := map[string]string{
 		extract.FieldZNumber: r.ZReportNumber.String, extract.FieldOKCSerial: r.OkcSerialNumber.String,
 		extract.FieldTotal: numText(r.TotalAmount), extract.FieldTax: numText(r.TaxAmount),
@@ -281,11 +310,7 @@ func retailReviewFields(r db.ListEngagementRetailSalesRow, lines []VatLine) []st
 	for _, l := range lines {
 		cur["vat_"+l.Rate.String()+"_tax"] = l.Tax.String()
 	}
-	out := extract.ReviewFields(extract.KindZReport, extract.Stored(r.OcrFields), cur)
-	if out == nil {
-		return []string{}
-	}
-	return out
+	return cur
 }
 
 // RetailSale returns one Z report.
@@ -640,6 +665,11 @@ func (s *Service) postRetailSale(ctx context.Context, q *db.Queries, sc engageme
 	in := posting.ZInput{SourceID: "retail_sale:" + r.Uuid.String(), Date: r.SaleDate.Time, ZNumber: r.ZReportNumber.String,
 		OKC: r.OkcSerialNumber.String, Total: dec(r.TotalAmount), Tax: dec(r.TaxAmount), Cash: decPtr(r.CashAmount),
 		Card: decPtr(r.CardAmount), Plan: plan}
+	// Mizan hafızası (#780 madde 14): the POS bank's 108 leaf the office
+	// used last for this ÖKC (each device belongs to one bank).
+	if in.CardAccount, err = learnedLeaf(ctx, q, sc, "retail_sale:", "108", r.OkcSerialNumber.String, plan); err != nil {
+		return err
+	}
 	for _, l := range lines[r.ID] {
 		in.Lines = append(in.Lines, posting.ZVatLine{Rate: l.Rate, Base: l.Base, Tax: l.Tax})
 	}

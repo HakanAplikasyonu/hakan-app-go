@@ -9,7 +9,7 @@ import (
 // "kontrol et" listesine girer.
 const expenseAnswer = `{"kind":"expense_receipt","kind_confidence":0.96,"fields":{
 "date":{"value":"21.11.2026","confidence":0.95},
-"vendor_tax_number":{"value":"4560012345","confidence":0.93},
+"vendor_tax_number":{"value":"4560012347","confidence":0.93},
 "vendor_name":{"value":"DEMO MARKET","confidence":0.62},
 "total_amount":{"value":"921,00","confidence":0.94},
 "tax_amount":{"value":"","confidence":0},

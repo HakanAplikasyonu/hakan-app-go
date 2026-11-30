@@ -834,9 +834,12 @@ func (q *Queries) ListDocumentTaskRecipients(ctx context.Context, taxpayerID int
 }
 
 const listDocumentTaskUploads = `-- name: ListDocumentTaskUploads :many
-SELECT u.uuid, u.created_at, a.uuid AS attachment_uuid, a.kind, a.content_type, a.file_name, a.size_bytes, a.sha256
+SELECT u.uuid, u.created_at, a.uuid AS attachment_uuid, a.kind, a.content_type, a.file_name, a.size_bytes, a.sha256,
+       rc.uuid AS receipt_uuid, rc.status AS receipt_status, rc.kind AS receipt_kind
 FROM document_task_uploads u
 JOIN attachments a ON a.taxpayer_id = u.taxpayer_id AND a.id = u.attachment_id
+LEFT JOIN receipt_captures rc ON rc.taxpayer_id = u.taxpayer_id
+    AND rc.client_key = 'doctask:' || u.engagement_id::text || ':' || a.sha256
 WHERE u.organization_id = $1 AND u.engagement_id = $2 AND u.task_id = $3
 ORDER BY u.created_at, u.id
 `
@@ -856,8 +859,15 @@ type ListDocumentTaskUploadsRow struct {
 	FileName       pgtype.Text        `json:"file_name"`
 	SizeBytes      int64              `json:"size_bytes"`
 	Sha256         string             `json:"sha256"`
+	ReceiptUuid    pgtype.UUID        `json:"receipt_uuid"`
+	ReceiptStatus  pgtype.Text        `json:"receipt_status"`
+	ReceiptKind    pgtype.Text        `json:"receipt_kind"`
 }
 
+// A photo sent to a document request is read like a WhatsApp receipt: its
+// capture carries the client key 'doctask:<engagement id>:<sha256>'
+// (doctasks receiptKey), so the read is found from the upload without a
+// link column.
 func (q *Queries) ListDocumentTaskUploads(ctx context.Context, arg ListDocumentTaskUploadsParams) ([]ListDocumentTaskUploadsRow, error) {
 	rows, err := q.db.Query(ctx, listDocumentTaskUploads, arg.OrganizationID, arg.EngagementID, arg.TaskID)
 	if err != nil {
@@ -876,6 +886,9 @@ func (q *Queries) ListDocumentTaskUploads(ctx context.Context, arg ListDocumentT
 			&i.FileName,
 			&i.SizeBytes,
 			&i.Sha256,
+			&i.ReceiptUuid,
+			&i.ReceiptStatus,
+			&i.ReceiptKind,
 		); err != nil {
 			return nil, err
 		}

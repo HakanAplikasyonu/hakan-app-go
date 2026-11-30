@@ -13,14 +13,16 @@ import (
 )
 
 const listLucaListBankMovements = `-- name: ListLucaListBankMovements :many
-SELECT t.id, t.uuid, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
+SELECT t.id, t.uuid, t.cash_box_id, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
        COALESCE(t.counterparty_name, '')::text AS counterparty_name,
        COALESCE(t.counterparty_tax_number, t.counterparty_identity_number, '')::text AS counterparty_tax_id,
        t.kind_detail,
        COALESCE(p.account_code, '')::text AS account_code,
        COALESCE(l.account_code, '')::text AS bank_account_code,
        p.commission_amount,
-       COALESCE(p.commission_account_code, '')::text AS commission_account_code
+       COALESCE(p.commission_account_code, '')::text AS commission_account_code,
+       -- e-Defter Evrak No (#780): dekont numarası, yoksa banka referansı.
+       COALESCE(NULLIF(t.receipt_number, ''), t.bank_reference, '')::text AS document_no
 FROM bank_transactions t
 LEFT JOIN bank_transaction_postings p
        ON p.organization_id = $1 AND p.engagement_id = $2 AND p.bank_transaction_id = t.id
@@ -40,6 +42,7 @@ type ListLucaListBankMovementsParams struct {
 type ListLucaListBankMovementsRow struct {
 	ID                    int64          `json:"id"`
 	Uuid                  uuid.UUID      `json:"uuid"`
+	CashBoxID             int64          `json:"cash_box_id"`
 	TransactionDate       pgtype.Date    `json:"transaction_date"`
 	DebitCredit           string         `json:"debit_credit"`
 	Amount                pgtype.Numeric `json:"amount"`
@@ -52,6 +55,7 @@ type ListLucaListBankMovementsRow struct {
 	BankAccountCode       string         `json:"bank_account_code"`
 	CommissionAmount      pgtype.Numeric `json:"commission_amount"`
 	CommissionAccountCode string         `json:"commission_account_code"`
+	DocumentNo            string         `json:"document_no"`
 }
 
 // Dönemin banka hareketleri: karşı hesap (onaylı ya da önerilen) ve banka
@@ -74,6 +78,7 @@ func (q *Queries) ListLucaListBankMovements(ctx context.Context, arg ListLucaLis
 		if err := rows.Scan(
 			&i.ID,
 			&i.Uuid,
+			&i.CashBoxID,
 			&i.TransactionDate,
 			&i.DebitCredit,
 			&i.Amount,
@@ -86,6 +91,7 @@ func (q *Queries) ListLucaListBankMovements(ctx context.Context, arg ListLucaLis
 			&i.BankAccountCode,
 			&i.CommissionAmount,
 			&i.CommissionAccountCode,
+			&i.DocumentNo,
 		); err != nil {
 			return nil, err
 		}

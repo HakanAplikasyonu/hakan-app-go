@@ -95,3 +95,17 @@ ON CONFLICT (engagement_id, cash_box_id, period) DO NOTHING;
 DELETE FROM bank_statement_marks
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id
   AND cash_box_id = @cash_box_id AND period = @period;
+
+-- name: ListAutoStatementRequestEngagements :many
+-- Ay başı otomatik ekstre talebi (#780): ofis ayarı
+-- bank_statement_auto_request açık (ve eksik ekstre takibi kapalı değil)
+-- olan ofislerin etkin hizmetleri. Bütün ofisleri tarar; sistem kapsamında
+-- çalışır.
+SELECT e.id, e.uuid, e.organization_id, e.taxpayer_id, t.uuid AS taxpayer_uuid
+FROM engagements e
+JOIN organizations o ON o.id = e.organization_id
+JOIN taxpayers t ON t.id = e.taxpayer_id
+WHERE e.status = 'active'
+  AND o.settings->>'bank_statement_auto_request' = 'true'
+  AND COALESCE(o.settings->>'bank_statement_tracking', 'true') <> 'false'
+ORDER BY e.id;

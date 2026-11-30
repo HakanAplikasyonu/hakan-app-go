@@ -119,6 +119,9 @@ type ZInput struct {
 	Card     *decimal.Decimal
 	Lines    []ZVatLine
 	Plan     []engine.PlanAccount
+	// CardAccount: the 108 leaf the office used last for this ÖKC
+	// (LearnedLeaf, #780 madde 14); empty: matched to the plan by name.
+	CardAccount string
 }
 
 // ErrZBreakdown: the rate lines do not add up to the Z total.
@@ -183,9 +186,13 @@ func ZEntry(in ZInput) (Entry, error) {
 		// Only cash given: the rest was collected by card.
 		cash, card = *in.Cash, in.Total.Sub(*in.Cash)
 	}
+	cardAccount := in.CardAccount
+	if cardAccount == "" {
+		cardAccount = ResolveLeaf("108", "pos kredi kartı", in.Plan).Code
+	}
 	out := []Line{
 		{Account: ResolveLeaf("100", "kasa", in.Plan).Code, Description: desc + " nakit", Debit: cash, SourceID: in.SourceID},
-		{Account: ResolveLeaf("108", "pos kredi kartı", in.Plan).Code, Description: desc + " kredi kartı", Debit: card, SourceID: in.SourceID},
+		{Account: cardAccount, Description: desc + " kredi kartı", Debit: card, SourceID: in.SourceID},
 	}
 	for _, l := range lines {
 		label := ""

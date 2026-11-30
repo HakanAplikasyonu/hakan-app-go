@@ -5,6 +5,7 @@ import { useTheme } from '@hakan/mobile-core/ui/theme';
 import { colors as temaRenkleri } from '@hakan/mobile-core/ui/tokens';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -18,8 +19,8 @@ import { useReceipts, type CapturedPhoto } from '@/features/receipts/provider';
 import { MAX_PARTS, type ReceiptKind } from '@/features/receipts/queue';
 import { activeStep, applyStep, hasUltraWideLens, pinchDistance, pinchZoom, ULTRA_WIDE, zoomSteps } from '@/features/receipts/zoom';
 
-const KINDS: ReceiptKind[] = ['expense_receipt', 'fuel_receipt', 'z_report'];
-const KISA: Record<ReceiptKind, string> = { expense_receipt: 'Gider fişi', fuel_receipt: 'Akaryakıt', z_report: 'Z raporu' };
+const KINDS: ReceiptKind[] = ['expense_receipt', 'fuel_receipt', 'z_report', 'purchase_invoice'];
+const KISA: Record<ReceiptKind, string> = { expense_receipt: 'Gider fişi', fuel_receipt: 'Akaryakıt', z_report: 'Z raporu', purchase_invoice: 'Fatura' };
 const isKind = (v: unknown): v is ReceiptKind => typeof v === 'string' && (KINDS as string[]).includes(v);
 
 /** Kamera ekranı her temada koyu (tasarım: MukellefMobil · 2). */
@@ -28,6 +29,9 @@ const HATA_KAMERA = 'Kamera açılamadı. Deklanşöre basınca telefonun kendi 
 const HATA_CEKIM = 'Fotoğraf çekilemedi. Bir daha deneyin ya da galeriden seçin.';
 const HATA_GALERI = 'Galeri açılamadı. Bir daha deneyin.';
 const HATA_GONDER = 'Fotoğraflar gönderilemedi. Bir daha deneyin; fotoğraflar bu ekranda duruyor.';
+const HATA_PDF = 'PDF seçilemedi. Bir daha deneyin.';
+/** Sunucunun fiş başına sınırı (10 MB). */
+const PDF_MAX = 10 * 1024 * 1024;
 
 /**
  * Fiş çek (MukellefMobil · 2): fiş türü seçici, canlı kamera vizörü, kenar
@@ -222,6 +226,32 @@ export default function CaptureScreen() {
     }
   }
 
+  /**
+   * PDF fiş ya da alış faturası (#780): tek dosya, hemen kuyruğa girer ve
+   * gönderim onayına geçilir (PDF önizlemede gösterilmez). Metni olan PDF
+   * okunur; taranmış PDF'i müşavir dosyadan girer.
+   */
+  async function pickPdf() {
+    setError(null);
+    setSent(null);
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+      if (res.canceled || !res.assets?.length) return;
+      const a = res.assets[0];
+      if (a.size && a.size > PDF_MAX) {
+        setError('PDF 10 MB’tan büyük. Daha küçük bir dosya seçin ya da faturanın fotoğrafını çekin.');
+        return;
+      }
+      setSaving(true);
+      const ids = await enqueue(kind, [{ uri: a.uri, mimeType: 'application/pdf' }]);
+      router.replace({ pathname: '/gonderildi', params: { ids: ids.join(',') } });
+    } catch {
+      setError(HATA_PDF);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function send() {
     setError(null);
     setSaving(true);
@@ -355,7 +385,9 @@ export default function CaptureScreen() {
                 ? 'Kamera açılamadı. Deklanşöre basınca telefonun kendi kamerası açılır.'
                 : kind === 'z_report'
                   ? 'Gün sonu Z raporunun tamamı kadrajda olsun.'
-                  : 'Fişi düz bir zemine koyun; toplam, tarih ve VKN okunur olsun.'}
+                  : kind === 'purchase_invoice'
+                    ? 'Kâğıt faturanın tamamı kadrajda olsun; PDF faturayı sağdaki PDF düğmesiyle seçin.'
+                    : 'Fişi düz bir zemine koyun; toplam, tarih ve VKN okunur olsun.'}
             </Text>
           </View>
         )}
@@ -505,6 +537,20 @@ export default function CaptureScreen() {
               <Ikon ad="onayla" renk={c.onBrand} />
             </View>
             <Text style={[styles.sideText, { color: BEYAZ }]}>Gönder ({photos.length})</Text>
+          </Pressable>
+        ) : kind !== 'z_report' ? (
+          <Pressable
+            testID="capture-pdf"
+            accessibilityRole="button"
+            accessibilityLabel={kind === 'purchase_invoice' ? 'Faturayı PDF olarak seç' : 'Fişi PDF olarak seç'}
+            accessibilityState={{ busy: saving, disabled: saving }}
+            disabled={saving}
+            onPress={pickPdf}
+            style={styles.side}>
+            <View style={styles.gallery}>
+              <Ikon ad="yukle" renk={BEYAZ} />
+            </View>
+            <Text style={[styles.sideText, { color: BEYAZ }]}>PDF</Text>
           </Pressable>
         ) : (
           <View style={styles.side} accessible accessibilityLabel="Seri çekim: çektikçe fotoğraflar birikir">

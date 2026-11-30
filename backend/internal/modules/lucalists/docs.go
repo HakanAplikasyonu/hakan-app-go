@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
@@ -25,6 +26,16 @@ func InvoiceKey(id uuid.UUID, ettn *uuid.UUID) string {
 		return strings.ToLower(ettn.String())
 	}
 	return "inv:" + strings.ToLower(id.String())
+}
+
+// ettnOf is the invoice ETTN of a guard key ("" for "inv:", "bank:", "z:"
+// keys): the Luca file writes it into Detay Açıklama like the journal
+// export (#466), so Luca shows which e-invoice a line came from.
+func ettnOf(key string) string {
+	if _, err := uuid.Parse(key); err != nil {
+		return ""
+	}
+	return key
 }
 
 // BankKey is a bank movement's guard key: "bank:<uuid>", the same as the
@@ -198,7 +209,9 @@ type Movement struct {
 	Description  string
 	Counterparty string
 	TaxID        string
-	Detail       string // kind_detail
+	// DocNo is the bank's dekont number or reference ("" = none).
+	DocNo  string
+	Detail string // kind_detail
 	// Account is the counter account (approved or suggested), BankAccount
 	// the bank account's 102 code; "" = unknown.
 	Account     string
@@ -221,7 +234,7 @@ type Movement struct {
 // 780) the commission, and the counter account takes the gross credit.
 func BankDoc(m Movement) (Doc, string) {
 	desc := strings.TrimSpace(firstNonEmpty(m.Counterparty, m.Description))
-	d := Doc{Key: BankKey(m.UUID), UUID: m.UUID, Date: m.Date, DocDate: m.Date, TaxID: m.TaxID,
+	d := Doc{Key: BankKey(m.UUID), UUID: m.UUID, No: ae.BankDocNo(m.DocNo, m.ID), Date: m.Date, DocDate: m.Date, TaxID: m.TaxID,
 		Description: strings.TrimSpace("Banka hareketi " + desc), DocumentType: "bank_transaction",
 		SourceKind: bankposting.DraftSourceKind, SourceID: strconv.FormatInt(m.ID, 10)}
 	switch {
@@ -274,6 +287,8 @@ type ZReport struct {
 	Total, Tax decimal.Decimal
 	Cash, Card *decimal.Decimal
 	Lines      []receiptposting.ZVatLine
+	// CardAccount: the learned 108 leaf of the ÖKC (#780 madde 14).
+	CardAccount string
 }
 
 // ZDoc is the fiş of one Z report: the same lines as its journal draft
@@ -291,7 +306,7 @@ func ZDoc(z ZReport, plan []engine.PlanAccount) (Doc, string) {
 		return d, SkipForeignCurrency
 	}
 	e, err := receiptposting.ZEntry(receiptposting.ZInput{SourceID: src, Date: z.Date, ZNumber: z.ZNumber, OKC: z.OKC,
-		Total: z.Total, Tax: z.Tax, Cash: z.Cash, Card: z.Card, Lines: z.Lines, Plan: plan})
+		Total: z.Total, Tax: z.Tax, Cash: z.Cash, Card: z.Card, Lines: z.Lines, Plan: plan, CardAccount: z.CardAccount})
 	if errors.Is(err, receiptposting.ErrZBreakdown) {
 		return d, SkipZBreakdown
 	}

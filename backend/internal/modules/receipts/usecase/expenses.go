@@ -87,6 +87,10 @@ type ExpenseView struct {
 	// ReviewFields are the fields to check ("kontrol et", #780): not read,
 	// unreadable or read with low confidence. Empty once decided.
 	ReviewFields []string `json:"review_fields"`
+	// ReadChecks are the field checks a pending photo / imported expense
+	// fails on its current values (extract/legal.go): READ_TAX_ID_INVALID,
+	// READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE. A correction clears it.
+	ReadChecks []string `json:"read_checks"`
 	// Checks are the open receipt-check warnings (Fiş yapay zekâ
 	// kontrolleri), shown as a badge on the approval screen.
 	Checks  []string    `json:"checks"`
@@ -173,6 +177,7 @@ func (s *Service) Expenses(ctx context.Context, sc engagementctx.Scope, f Expens
 		v.VatLines = nonNilLines(lines[r.ID])
 		v.ReceiptRead = receiptRead(r)
 		v.ReviewFields = expenseReviewFields(r, lines[r.ID])
+		v.ReadChecks = expenseReadChecks(r, lines[r.ID])
 		v.Checks = nonNilCodes(checks[r.ID])
 		v.setExportMark(marks)
 		out.Items = append(out.Items, v)
@@ -229,6 +234,22 @@ func expenseReviewFields(r db.ListEngagementExpensesRow, lines []VatLine) []stri
 	if r.ApprovalStatus != "pending" || (r.CaptureMethod != "ocr" && r.CaptureMethod != "api") {
 		return []string{}
 	}
+	cur := expenseCurrent(r, lines)
+	if r.CaptureMethod == "api" {
+		// From a pre-accounting program (Easytrade …): what the program did
+		// not send stays empty and is flagged, never guessed (#780).
+		return sourceReviewFields(cur)
+	}
+	out := extract.ReviewFields(extract.KindExpense, extract.Stored(r.OcrFields), cur)
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// expenseCurrent is the expense's present value per read field ("" =
+// empty), compared with the stored OCR answer.
+func expenseCurrent(r db.ListEngagementExpensesRow, lines []VatLine) map[string]string {
 	cur := map[string]string{
 		extract.FieldVendorTaxNumber: r.VendorTaxNumber.String, extract.FieldVendorName: r.VendorName.String,
 		extract.FieldReceiptNumber: r.ReceiptNumber.String, extract.FieldPlate: r.VehiclePlate.String,
@@ -247,16 +268,30 @@ func expenseReviewFields(r db.ListEngagementExpensesRow, lines []VatLine) []stri
 		// Several rates (read from the receipt, #780): no single rate.
 		cur[extract.FieldTaxRate] = "*"
 	}
-	if r.CaptureMethod == "api" {
-		// From a pre-accounting program (Easytrade …): what the program did
-		// not send stays empty and is flagged, never guessed (#780).
-		return sourceReviewFields(cur)
+	return cur
+}
+
+// expenseReadChecks runs the field checks (vendor VKN / TCKN, VAT rate in
+// force on the receipt's date, date after today) on a pending photo or
+// imported expense's current values.
+func expenseReadChecks(r db.ListEngagementExpensesRow, lines []VatLine) []string {
+	out := []string{}
+	if r.ApprovalStatus != "pending" || (r.CaptureMethod != "ocr" && r.CaptureMethod != "api") {
+		return out
 	}
-	out := extract.ReviewFields(extract.KindExpense, extract.Stored(r.OcrFields), cur)
-	if out == nil {
-		return []string{}
+	f := extract.Facts{VendorTaxID: r.VendorTaxNumber.String}
+	if r.ExpenseDate.Valid {
+		d := r.ExpenseDate.Time
+		f.Date = &d
 	}
-	return out
+	if r.TaxRate.Valid && r.TaxRate.Int != nil {
+		rate := dec(r.TaxRate)
+		f.Rate = &rate
+	}
+	for _, l := range lines {
+		f.Rates = append(f.Rates, l.Rate)
+	}
+	return append(out, extract.CheckCodes(extract.FieldChecks(extract.KindExpense, f))...)
 }
 
 // sourceRequired are the fields an imported expense needs for the VAT
@@ -300,6 +335,7 @@ func (s *Service) Expense(ctx context.Context, sc engagementctx.Scope, id uuid.U
 	v.VatLines = nonNilLines(lines[r.ID])
 	v.ReceiptRead = receiptRead(r)
 	v.ReviewFields = expenseReviewFields(r, lines[r.ID])
+	v.ReadChecks = expenseReadChecks(r, lines[r.ID])
 	v.Checks = nonNilCodes(s.expenseChecks(ctx, sc, []int64{r.ID})[r.ID])
 	marks, err := s.liveExports(ctx, sc, []string{journals.ExpenseDocumentKey(r.Uuid)})
 	if err != nil {
@@ -653,18 +689,36 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		lines = append(lines, VatLine{Rate: dec(l.TaxRate), Base: dec(l.TaxBase), Tax: dec(l.TaxAmount)})
 	}
 	rates := bookableRates(lines, dec(e.TaxAmount))
+	// Binek otomobil (#780): plakası listede binek işaretli fişin giderinin
+	// %30'u KKEG satırına.
+	var kkegShare decimal.Decimal
+	kkegAccount := ""
+	car, err := passengerCar(ctx, q, sc.TaxpayerID, e)
+	if err != nil {
+		return err
+	}
+	kkegVAT := false
+	if car {
+		org, err := q.GetOrganizationByID(ctx, sc.OrganizationID)
+		if err != nil {
+			return fmt.Errorf("office settings: %w", err)
+		}
+		kkegShare, kkegVAT = posting.PassengerCarRule(org.Settings)
+		kkegAccount = posting.KKEGAccountFor(p.AccountCode.String, sg.cats, sg.plan)
+	}
 	entry, err := posting.ExpenseEntry(posting.ExpenseInput{
 		SourceID: "expense:" + e.Uuid.String(), Date: e.ExpenseDate.Time, Total: dec(e.Amount), Tax: dec(e.TaxAmount),
 		TaxRate: decPtr(e.TaxRate), Deductible: deductible, ExpenseAccount: p.AccountCode.String, VATAccount: vatAccount,
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
+		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT, ReceiptType: e.ReceiptType,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)
 	}
 	return s.writeJournal(ctx, q, sc, userID, TargetExpense, e.ID, entry, map[string]any{
 		"source": "receipt", "target_type": TargetExpense, "expense_uuid": e.Uuid.String(),
-		"category_code": p.CategoryCode.String, "account_source": p.AccountSource.String,
+		"category_code": p.CategoryCode.String, "account_source": p.AccountSource.String, "passenger_car": car,
 	})
 }
 
@@ -687,7 +741,43 @@ func (s *Service) paymentAccount(ctx context.Context, q *db.Queries, sc engageme
 			return pr.AccountCode, nil
 		}
 	}
+	if main != "320" {
+		// Mizan hafızası (#780 madde 14): the payment leaf the office used
+		// last (ör. 102.02 Garanti, 309.01 şirket kartı).
+		code, err := learnedLeaf(ctx, q, sc, "expense:", main, "", plan)
+		if err != nil {
+			return "", err
+		}
+		if code != "" {
+			return code, nil
+		}
+	}
 	return posting.ResolveLeaf(main, hint, plan).Code, nil
+}
+
+// learnedLeaf is the leaf under main of the last receipt journal line
+// (prefix "expense:" or "retail_sale:"), of the ÖKC first when okc is
+// set; "" when there is none or the plan does not need it.
+func learnedLeaf(ctx context.Context, q *db.Queries, sc engagementctx.Scope, prefix, main, okc string, plan []engine.PlanAccount) (string, error) {
+	try := []string{""}
+	if okc != "" {
+		try = []string{okc, ""}
+	}
+	for _, o := range try {
+		code, err := q.LastReceiptLineAccount(ctx, db.LastReceiptLineAccountParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, SourcePrefix: prefix, MainCode: main, OkcSerial: o,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if posting.LearnedLeaf(code, main, plan) {
+			return code, nil
+		}
+	}
+	return "", nil
 }
 
 // writeJournal creates the draft and links it to the posting.

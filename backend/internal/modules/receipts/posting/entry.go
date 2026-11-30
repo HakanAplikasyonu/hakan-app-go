@@ -1,6 +1,7 @@
 package posting
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -76,6 +77,64 @@ type ExpenseInput struct {
 	// NoBreakdownNote is added to the single VAT line's description when
 	// the expense has no breakdown (Luca export, #780).
 	NoBreakdownNote string
+	// KKEGShare: the part of the expense that is kanunen kabul edilmeyen
+	// gider (#780: binek otomobil, PassengerCarKKEG). Zero: none. The
+	// expense line is split: the share goes to KKEGAccount on its own line.
+	KKEGShare   decimal.Decimal
+	KKEGAccount string
+	// KKEGVAT: the same share of the deductible VAT moves to the KKEG line
+	// too (office setting, default off: the whole VAT stays in 191).
+	KKEGVAT bool
+	// ReceiptType is expenses.receipt_type; it picks the entry's document
+	// type for the e-Defter (#780: Luca belge türü). Empty: ÖKC fişi.
+	ReceiptType string
+}
+
+// ExpenseDocumentType is the journal document type of an expense by its
+// receipt type: a purchase invoice is an invoice, an ÖKC / akaryakıt fişi a
+// receipt; the others (smm, expense_voucher, bank_fee, salary, tax_payment,
+// other) keep their own name (accountingexport maps them to belge türü).
+func ExpenseDocumentType(receiptType string) string {
+	switch receiptType {
+	case "", "okc_receipt", "fuel_receipt":
+		return "receipt"
+	case "purchase_invoice":
+		return "invoice_purchase"
+	}
+	return receiptType
+}
+
+// PassengerCarKKEG: 30% of a binek otomobil's expenses is KKEG (GVK 40/5,
+// KVK 11/1-b; the passenger car is not the business's main activity). The
+// office may change the rate (SettingPassengerCarKKEGRate).
+var PassengerCarKKEG = decimal.RequireFromString("0.30")
+
+// KKEGNote marks the KKEG line of a binek otomobil expense.
+const KKEGNote = "binek oto"
+
+// Office settings (organizations.settings) of the binek otomobil KKEG.
+const (
+	// SettingPassengerCarKKEGRate: the KKEG percent (0–100); missing or
+	// invalid: 30. 0 turns the split off.
+	SettingPassengerCarKKEGRate = "passenger_car_kkeg_rate"
+	// SettingPassengerCarKKEGVAT: the same share of the VAT is KKEG too;
+	// missing: false.
+	SettingPassengerCarKKEGVAT = "passenger_car_kkeg_vat"
+)
+
+// PassengerCarRule reads the office's binek otomobil KKEG share and VAT
+// choice from the settings JSON.
+func PassengerCarRule(settings []byte) (share decimal.Decimal, vat bool) {
+	share = PassengerCarKKEG
+	var m map[string]any
+	if len(settings) == 0 || json.Unmarshal(settings, &m) != nil {
+		return share, false
+	}
+	if r, ok := m[SettingPassengerCarKKEGRate].(float64); ok && r >= 0 && r <= 100 {
+		share = decimal.NewFromFloat(r).Div(decimal.NewFromInt(100)).Round(4)
+	}
+	vat, _ = m[SettingPassengerCarKKEGVAT].(bool)
+	return share, vat
 }
 
 // VatRate is the VAT of one rate.
@@ -168,8 +227,38 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 	} else {
 		lines = append(lines, Line{Account: in.ExpenseAccount, Description: desc, Debit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
 	}
+	lines = splitKKEG(lines, in)
 	lines = append(lines, Line{Account: in.PaymentAccount, Description: desc, Credit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
-	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: "receipt", DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: ExpenseDocumentType(in.ReceiptType), DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+}
+
+// splitKKEG moves KKEGShare of the expense line (the first line, always the
+// expense) to the KKEG account, rounded to kuruş; the expense keeps the
+// rest, so the entry still balances.
+func splitKKEG(lines []Line, in ExpenseInput) []Line {
+	if !in.KKEGShare.IsPositive() || in.KKEGAccount == "" || len(lines) == 0 {
+		return lines
+	}
+	exp := lines[0]
+	k := exp.Debit.Round(2).Mul(in.KKEGShare).Round(2)
+	if !k.IsPositive() || !k.LessThan(exp.Debit.Round(2)) {
+		return lines
+	}
+	lines[0].Debit = exp.Debit.Round(2).Sub(k)
+	if in.KKEGVAT {
+		// The lines after the expense are the deductible VAT lines.
+		for i := 1; i < len(lines); i++ {
+			v := lines[i].Debit.Round(2).Mul(in.KKEGShare).Round(2)
+			lines[i].Debit = lines[i].Debit.Round(2).Sub(v)
+			k = k.Add(v)
+		}
+	}
+	pct := in.KKEGShare.Mul(decimal.NewFromInt(100)).Round(2).String()
+	kkeg := Line{Account: in.KKEGAccount, Description: strings.TrimSpace(exp.Description + " (" + KKEGNote + " %" + pct + " KKEG)"),
+		Debit: k, SourceID: exp.SourceID, Confidence: exp.Confidence}
+	out := make([]Line, 0, len(lines)+1)
+	out = append(out, lines[0], kkeg)
+	return append(out, lines[1:]...)
 }
 
 func rateText(r *decimal.Decimal) string {

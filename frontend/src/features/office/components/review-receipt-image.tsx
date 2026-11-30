@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { FileText } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiConfig } from "@/config/api";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -17,7 +18,7 @@ async function fetchReceiptImage(
   engagement: string,
   receipt: string,
   part: number,
-): Promise<string | null> {
+): Promise<{ url: string; pdf: boolean } | null> {
   const base = apiConfig.baseUrl.replace(/\/$/, "");
   const query = part > 1 ? `?part=${part}` : "";
   const response = await fetch(
@@ -26,7 +27,11 @@ async function fetchReceiptImage(
   );
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`receipt image ${response.status}`);
-  return URL.createObjectURL(await response.blob());
+  const blob = await response.blob();
+  return {
+    url: URL.createObjectURL(blob),
+    pdf: blob.type === "application/pdf",
+  };
 }
 
 /**
@@ -59,7 +64,7 @@ export function ReviewReceiptImage({
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const url = q.data;
+  const url = q.data?.url;
 
   if (q.isPending) return <Skeleton className="h-48 w-full" />;
   if (q.isError)
@@ -83,13 +88,23 @@ export function ReviewReceiptImage({
       title={t("office.review.receipt_image_open")}
       data-testid="review-receipt-image"
     >
-      {/* Oturumlu uçtan gelen blob: next/image kullanılamaz. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={url}
-        alt={t("office.review.receipt_image_alt")}
-        className="max-h-96 w-auto max-w-full rounded-md border object-contain"
-      />
+      {q.data?.pdf ? (
+        // PDF fiş / alış faturası (#780): yeni sekmede açılır.
+        <span className="text-brand-text inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+          <FileText className="size-4" aria-hidden />
+          {t("office.review.receipt_pdf_open")}
+        </span>
+      ) : (
+        <>
+          {/* Oturumlu uçtan gelen blob: next/image kullanılamaz. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={t("office.review.receipt_image_alt")}
+            className="max-h-96 w-auto max-w-full rounded-md border object-contain"
+          />
+        </>
+      )}
     </a>
   );
 }

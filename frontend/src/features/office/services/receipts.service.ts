@@ -9,6 +9,8 @@ import { downloadFile as download, downloadPost } from "./download";
 export type Expense = components["schemas"]["Expense"];
 export type ExpensePage = components["schemas"]["EnvelopeExpensePage"]["data"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategory"];
+export type Vehicle = components["schemas"]["Vehicle"];
+export type VehicleInput = components["schemas"]["VehicleInput"];
 export type ExpenseCategoryInput =
   components["schemas"]["ExpenseCategoryInput"];
 export type ExpensePostingInput = components["schemas"]["ExpensePostingInput"];
@@ -24,6 +26,15 @@ export type ReceiptImportResult =
   components["schemas"]["EnvelopeReceiptImportResult"]["data"];
 export type ZReportPartsSettings =
   components["schemas"]["ZReportPartsSettings"];
+export type ReceiptBulkApproveSettings =
+  components["schemas"]["ReceiptBulkApproveSettings"];
+export type ReceiptBulkPreview = components["schemas"]["ReceiptBulkPreview"];
+export type ReceiptBulkApproval = components["schemas"]["ReceiptBulkApproval"];
+/** Toplu onayın belge türü: masraf ya da Z raporu (#780). */
+export type BulkKind = "expense" | "retail_sale";
+
+export const bulkSettingsKey = (slug: string) =>
+  ["tenant", slug.toLowerCase(), "receipt-bulk-approve-settings"] as const;
 
 /** At most this many photos make one Z report (the server's limit). */
 export const MAX_Z_PARTS = 5;
@@ -36,6 +47,9 @@ export const zPartsSettingsKey = (slug: string) =>
 
 const eng = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}`;
+
+const bulkPath = (kind: BulkKind) =>
+  kind === "expense" ? "expenses" : "retail-sales";
 
 const base = (slug: string, engagement: string) =>
   [
@@ -52,12 +66,16 @@ export const receiptKeys = {
     [...base(slug, engagement), "expenses", expense] as const,
   categories: (slug: string, engagement: string) =>
     [...base(slug, engagement), "expense-categories"] as const,
+  vehicles: (slug: string, engagement: string) =>
+    [...base(slug, engagement), "vehicles"] as const,
   captures: (slug: string, engagement: string, status: string) =>
     [...base(slug, engagement), "receipts", status] as const,
   retail: (slug: string, engagement: string) =>
     [...base(slug, engagement), "retail-sales"] as const,
   retailSale: (slug: string, engagement: string, sale: string) =>
     [...base(slug, engagement), "retail-sales", sale] as const,
+  bulk: (slug: string, engagement: string, kind: BulkKind, period: string) =>
+    [...base(slug, engagement), "bulk-approve", kind, period] as const,
 };
 
 export type ExpenseQuery = {
@@ -192,6 +210,82 @@ export const receiptsService = {
     const payload = await response.json().catch(() => undefined);
     return unwrap<ReceiptCapture>({ data: payload, response });
   },
+  /** Toplu onay ofis ayarı (#780): açık/kapalı ve okuma güveni eşiği. */
+  bulkSettings(slug: string) {
+    return tenantRequest<ReceiptBulkApproveSettings>(
+      slug,
+      "GET",
+      "/v1/tenant/receipt-bulk-approve-settings",
+      { silent: true },
+    );
+  },
+  saveBulkSettings(
+    slug: string,
+    input: { enabled?: boolean; confidence_threshold?: string },
+  ) {
+    return tenantRequest<ReceiptBulkApproveSettings>(
+      slug,
+      "PUT",
+      "/v1/tenant/receipt-bulk-approve-settings",
+      { body: input },
+    );
+  },
+  /** "Temiz olanları toplu onayla" önizlemesi: hiçbir şeyi değiştirmez. */
+  bulkPreview(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+  ) {
+    return tenantRequest<ReceiptBulkPreview>(
+      slug,
+      "GET",
+      `${eng(engagement)}/${bulkPath(kind)}/bulk-approve`,
+      { query: { period }, silent: true },
+    );
+  },
+  /** Önizlemedeki temiz belgeleri tek işlemde onaylar (ya hepsi ya hiçbiri). */
+  bulkApprove(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+    documents: string[],
+  ) {
+    return tenantRequest<ReceiptBulkApproval>(
+      slug,
+      "POST",
+      `${eng(engagement)}/${bulkPath(kind)}/bulk-approve`,
+      { body: { period, documents }, silent: true },
+    );
+  },
+  bulkApprovals(
+    slug: string,
+    engagement: string,
+    kind: BulkKind,
+    period: string,
+  ) {
+    return tenantRequest<{ items: ReceiptBulkApproval[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/receipt-bulk-approvals`,
+      { query: { kind, period }, silent: true },
+    );
+  },
+  /** Toplu onayı gerekçeyle geri alır (yevmiye onayı geri alma deseni). */
+  undoBulkApproval(
+    slug: string,
+    engagement: string,
+    approval: string,
+    reason: string,
+  ) {
+    return tenantRequest<ReceiptBulkApproval>(
+      slug,
+      "POST",
+      `${eng(engagement)}/receipt-bulk-approvals/${encodeURIComponent(approval)}/undo`,
+      { body: { reason }, silent: true },
+    );
+  },
   /** Parçalı Z raporu ofis ayarı; varsayılan açık. */
   partsSettings(slug: string) {
     return tenantRequest<ZReportPartsSettings>(
@@ -209,15 +303,23 @@ export const receiptsService = {
       { body: { enabled } },
     );
   },
-  /** Fiş fotoğrafı (yalnızca görsel); bulunamazsa null. */
-  async captureImage(slug: string, engagement: string, capture: string) {
+  /** Fiş fotoğrafı ya da PDF'i (#780); bulunamazsa null. */
+  async captureImage(
+    slug: string,
+    engagement: string,
+    capture: string,
+  ): Promise<{ url: string; pdf: boolean } | null> {
     const root = apiConfig.baseUrl.replace(/\/$/, "");
     const response = await fetch(
       `${root}${eng(engagement)}/receipts/${encodeURIComponent(capture)}/image`,
       { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
     );
     if (!response.ok) return null;
-    return URL.createObjectURL(await response.blob());
+    const blob = await response.blob();
+    return {
+      url: URL.createObjectURL(blob),
+      pdf: blob.type === "application/pdf",
+    };
   },
   categories(slug: string, engagement: string) {
     return tenantRequest<{ items: ExpenseCategory[] }>(
@@ -244,6 +346,40 @@ export const receiptsService = {
       ? `${eng(engagement)}/expense-categories/${encodeURIComponent(category)}`
       : `/v1/tenant/expense-categories/${encodeURIComponent(category)}`;
     return tenantRequest<void>(slug, "DELETE", path, { silent: true });
+  },
+  vehicles(slug: string, engagement: string) {
+    return tenantRequest<{ items: Vehicle[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/vehicles`,
+    );
+  },
+  addVehicle(slug: string, engagement: string, input: VehicleInput) {
+    return tenantRequest<Vehicle>(slug, "POST", `${eng(engagement)}/vehicles`, {
+      body: input,
+      silent: true,
+    });
+  },
+  setPassengerCar(
+    slug: string,
+    engagement: string,
+    vehicle: string,
+    passengerCar: boolean,
+  ) {
+    return tenantRequest<Vehicle>(
+      slug,
+      "PATCH",
+      `${eng(engagement)}/vehicles/${encodeURIComponent(vehicle)}`,
+      { body: { passenger_car: passengerCar }, silent: true },
+    );
+  },
+  deleteVehicle(slug: string, engagement: string, vehicle: string) {
+    return tenantRequest<void>(
+      slug,
+      "DELETE",
+      `${eng(engagement)}/vehicles/${encodeURIComponent(vehicle)}`,
+      { silent: true },
+    );
   },
   exportExpenses(
     slug: string,

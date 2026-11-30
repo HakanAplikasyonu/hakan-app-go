@@ -8,6 +8,7 @@ export const kindLabels: Record<ReceiptKind, string> = {
   expense_receipt: 'Masraf fişi',
   fuel_receipt: 'Yakıt fişi',
   z_report: 'Z raporu',
+  purchase_invoice: 'Alış faturası',
 };
 
 // Keys of backend/internal/modules/receipts/extract (Field* constants).

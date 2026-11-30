@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
+  Car,
   Check,
   Clock,
   Download,
@@ -60,15 +61,18 @@ import {
 import { FOCUS_PARAM } from "../lib/related-href";
 import { useLedgerType } from "./ledger-type";
 import { ExpenseCategoriesDialog } from "./expense-categories-dialog";
+import { VehiclesDialog } from "./vehicles-dialog";
 import { ExpenseCreateDialog } from "./expense-create-dialog";
 import { ExpenseLucaDialog } from "./expense-luca-dialog";
 import { ExpenseVatBreakdown } from "./expense-vat-breakdown";
+import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
 import {
   FreshBadge,
   ImportResultNote,
   isFreshCapture,
   LIVE_REFRESH_MS,
+  ReadChecks,
   ReceiptChecks,
   ReviewFlag,
   SummaryCards,
@@ -230,6 +234,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
   const category = listState.getParam("category") ?? "";
   const { limit, offset } = listState.params;
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [vehiclesOpen, setVehiclesOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [lucaOpen, setLucaOpen] = useState(false);
 
@@ -338,6 +343,8 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               </div>
               <div className="text-text-3 max-w-xs truncate text-xs">
                 {[
+                  x.receipt_type === "purchase_invoice" &&
+                    t("office.expenses.purchase_invoice"),
                   x.vendor_tax_number,
                   x.receipt_number && `#${x.receipt_number}`,
                   x.vehicle_plate,
@@ -356,6 +363,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               </div>
               <ReviewFlag fields={x.review_fields} />
               <ReceiptChecks codes={x.checks} />
+              <ReadChecks codes={x.read_checks} />
               {x.exported_at ? (
                 <div
                   className="text-text-3 text-xs"
@@ -544,6 +552,15 @@ function ExpensesInner({ engagement }: { engagement: string }) {
             variant="outline"
             size="sm"
             className="max-md:min-h-11"
+            onClick={() => setVehiclesOpen(true)}
+          >
+            <Car className="size-4" aria-hidden />
+            {t("office.expenses.vehicles")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:min-h-11"
             onClick={() =>
               void receiptsService
                 .exportExpenses(slug, engagement, filter)
@@ -577,9 +594,22 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               {t("office.receipts.import")}
             </Button>
           ) : null}
+          <BulkApproveButton
+            engagement={engagement}
+            kind="expense"
+            period={period ?? ""}
+            onDone={refresh}
+          />
           {imp.input}
         </div>
       </div>
+
+      <BulkApprovalNotice
+        engagement={engagement}
+        kind="expense"
+        period={period ?? ""}
+        onDone={refresh}
+      />
 
       <SummaryCards
         cards={[
@@ -693,6 +723,13 @@ function ExpensesInner({ engagement }: { engagement: string }) {
         onOpenChange={setCreateOpen}
         engagement={engagement}
         onCreated={refresh}
+      />
+
+      <VehiclesDialog
+        open={vehiclesOpen}
+        onOpenChange={setVehiclesOpen}
+        engagement={engagement}
+        canEdit={canApprove}
       />
 
       <ExpenseCategoriesDialog

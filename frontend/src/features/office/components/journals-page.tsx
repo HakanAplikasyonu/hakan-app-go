@@ -111,6 +111,7 @@ import {
   JournalTransfersPanel,
   TRANSFER_STATUS,
 } from "./journal-transfers-panel";
+import { EdefterCheckPanel } from "./edefter-check-panel";
 import { FilterSelect, Figure, Panel } from "./office-ui";
 import { JournalDraftLines } from "./journal-draft-lines";
 import { NewDraft } from "./journal-new-draft";
@@ -1540,6 +1541,8 @@ function JournalsInner() {
       <LucaPullSettingsPanel engagement={engagement} />
 
       <JournalTransfersPanel engagement={engagement} />
+
+      <EdefterCheckPanel engagement={engagement} period={period} />
     </div>
   );
 }

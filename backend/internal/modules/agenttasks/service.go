@@ -147,10 +147,14 @@ type Settings struct {
 	SGKMap *SGKMap `json:"sgk_map"`
 }
 
-// TaskTaxpayer names the taxpayer for the Luca firm check.
+// TaskTaxpayer names the taxpayer for the Luca firm check. LucaLabel is the
+// firm's name in Luca's company list as the office confirmed it (göç
+// 000265): the helper picks that entry and still checks the tax id in
+// Luca's page header every time. Empty: not matched yet.
 type TaskTaxpayer struct {
-	Title string `json:"title"`
-	TaxID string `json:"tax_id"`
+	Title     string `json:"title"`
+	TaxID     string `json:"tax_id"`
+	LucaLabel string `json:"luca_label,omitempty"`
 }
 
 // TaskAgent names the desktop agent of a task.
@@ -264,6 +268,9 @@ type Task struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 	// SGK is the workplace, code and document of an SGK task (sgk.go).
 	SGK *SGKTaskInfo `json:"sgk,omitempty"`
+	// Edefter is what an e-Defter check read in Luca (edefter.go); null
+	// until the check is done.
+	Edefter *EdefterResult `json:"edefter,omitempty"`
 }
 
 // TaskPage is a page of tasks.
@@ -563,6 +570,8 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, AgentUuid: r.AgentUuid, AgentName: r.AgentName,
 			RequestedByName: r.RequestedByName, ApprovedByName: r.ApprovedByName,
 			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
+			ManualCompletedBy: r.ManualCompletedBy, ManualCompletedAt: r.ManualCompletedAt,
+			LucaCompanyLabel: r.LucaCompanyLabel, ManualCompletedByName: r.ManualCompletedByName,
 		}, files[r.ID], cps[r.ID]))
 	}
 	byUUID := make(map[uuid.UUID]int64, len(rows))
@@ -1082,6 +1091,8 @@ type ResultInput struct {
 	ErrorCode      string               `json:"error_code"`
 	ErrorMessage   string               `json:"error_message"`
 	Counterparties []CounterpartyResult `json:"counterparties"`
+	// Edefter is an e-Defter check's reading (required when it ends done).
+	Edefter *EdefterResult `json:"edefter"`
 }
 
 // FinalStatus derives a task's end from the agent's outcome and its files:
@@ -1143,6 +1154,13 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 	if !r.AgentID.Valid || r.AgentID.Int64 != agentID || Terminal(r.Status) {
 		return Task{}, ErrState
 	}
+	if r.Kind == KindEdefterCheck && in.Outcome == StatusDone {
+		// A read-only check: no files, no counterparties; its reading ends it.
+		return s.finishEdefter(ctx, sc, r, agentID, in.Edefter)
+	}
+	if in.Edefter != nil && r.Kind != KindEdefterCheck {
+		return Task{}, fmt.Errorf("%w: edefter is only for an e-Defter check", ErrInvalid)
+	}
 	if IsReport(r.Kind) && in.Outcome == StatusDone {
 		// A report task is done only by its file (POST …/report-file).
 		return Task{}, fmt.Errorf("%w: a report task ends with its file; send outcome failed or needs_check otherwise", ErrInvalid)
@@ -1179,6 +1197,10 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 		status := FinalStatus(in.Outcome, sts)
 		if r.Kind == KindCariSync && in.Outcome == StatusDone {
 			status = cariStatus(in.Counterparties)
+		}
+		if r.Kind == KindEdefterCheck && status == StatusNeedsCheck {
+			// Nothing was written in Luca: there is nothing to check by hand.
+			status = StatusFailed
 		}
 		if _, err := q.FinishAgentTask(ctx, db.FinishAgentTaskParams{
 			Status: status, ErrorCode: optCode(code), ErrorMessage: optText(in.ErrorMessage, 2000),
@@ -1345,7 +1367,7 @@ func (s *Service) closeTransfers(ctx context.Context, q *db.Queries, orgID, engI
 func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTaskCounterparty) Task {
 	t := Task{
 		UUID: r.Uuid, Sequence: r.Sequence, Kind: r.Kind, EngagementUUID: r.EngagementUuid,
-		Taxpayer: TaskTaxpayer{Title: r.TaxpayerTitle, TaxID: r.TaxpayerTaxID},
+		Taxpayer: TaskTaxpayer{Title: r.TaxpayerTitle, TaxID: r.TaxpayerTaxID, LucaLabel: r.LucaCompanyLabel},
 		Kinds:    nonNilStrings(r.Kinds), Status: r.Status, Approved: r.ApprovedAt.Valid,
 		ApprovedByName: r.ApprovedByName, ApprovedAt: tsPtr(r.ApprovedAt), RequestedByName: r.RequestedByName,
 		ErrorCode: r.ErrorCode.String, ErrorMessage: r.ErrorMessage.String,
@@ -1376,6 +1398,7 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 		u := uuid.UUID(r.ResultUuid.Bytes)
 		t.ResultUUID = &u
 	}
+	t.Edefter = edefterView(r.EdefterResult)
 	if r.AgentUuid.Valid {
 		t.Agent = &TaskAgent{UUID: uuid.UUID(r.AgentUuid.Bytes), Name: r.AgentName.String}
 	}

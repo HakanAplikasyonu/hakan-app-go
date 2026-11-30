@@ -15,8 +15,17 @@ export type DesktopHelperSettings =
 export type DesktopHelperSettingsInput =
   components["schemas"]["DesktopHelperSettingsInput"];
 export type LucaExportInput = components["schemas"]["LucaExportInput"];
+export type LucaEdefterCheckInput =
+  components["schemas"]["LucaEdefterCheckInput"];
+export type AgentTaskEdefterResult =
+  components["schemas"]["AgentTaskEdefterResult"];
 export type LucaHelperConsent = components["schemas"]["LucaHelperConsent"];
 export type LucaHelperRunner = components["schemas"]["LucaHelperRunner"];
+export type LucaCompanyMatches = components["schemas"]["LucaCompanyMatches"];
+export type LucaCompanyMatchItem =
+  components["schemas"]["LucaCompanyMatchItem"];
+export type LucaCompanyMatchInput =
+  components["schemas"]["LucaCompanyMatchInput"];
 
 /** Yükleme sırası: banka, Z, fatura, masraf, fiş (sunucuyla aynı). */
 export const AGENT_FILE_KINDS: AgentTaskFileKind[] = [
@@ -41,8 +50,18 @@ const task = (id: string) => `${root}/${encodeURIComponent(id)}`;
 
 export const agentTaskKeys = {
   all: (slug: string) => ["tenant", slug.toLowerCase(), "agent-tasks"] as const,
+  edefter: (slug: string, engagement: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "agent-tasks",
+      "edefter",
+      engagement,
+    ] as const,
   settings: (slug: string) =>
     ["tenant", slug.toLowerCase(), "desktop-helper-settings"] as const,
+  lucaMatches: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "luca-company-matches"] as const,
 };
 
 /**
@@ -70,6 +89,25 @@ export const agentTaskService = {
       query: { limit: 100 },
     });
   },
+  /** Mükellefin e-Defter uyumu kontrolleri (en yenisi önce). */
+  listEdefterChecks(slug: string, engagement: string) {
+    return tenantRequest<AgentTaskPage>(slug, "GET", root, {
+      query: {
+        kind: "luca_edefter_check",
+        engagement_uuid: engagement,
+        limit: 20,
+      },
+    });
+  },
+  /** Luca'da e-Defter uyumu kontrolü (salt okuma; Luca'da hiçbir şey yazılmaz). */
+  startEdefterCheck(slug: string, input: LucaEdefterCheckInput) {
+    return tenantRequest<AgentTask>(
+      slug,
+      "POST",
+      `${root}/luca-edefter-check`,
+      { body: input },
+    );
+  },
   startLucaExport(slug: string, input: LucaExportInput) {
     return tenantRequest<AgentTaskRun>(slug, "POST", `${root}/luca-export`, {
       body: input,
@@ -80,6 +118,22 @@ export const agentTaskService = {
   },
   cancel(slug: string, id: string) {
     return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/cancel`);
+  },
+  /** Mükelleflerin Luca'daki firma adları ve yardımcının okuduğu adlar. */
+  lucaCompanyMatches(slug: string) {
+    return tenantRequest<LucaCompanyMatches>(
+      slug,
+      "GET",
+      "/v1/tenant/luca-companies/matches",
+    );
+  },
+  saveLucaCompanyMatches(slug: string, input: LucaCompanyMatchInput) {
+    return tenantRequest<LucaCompanyMatches>(
+      slug,
+      "PUT",
+      "/v1/tenant/luca-companies/matches",
+      { body: input },
+    );
   },
   resolve(slug: string, id: string, imported: boolean) {
     return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/resolve`, {

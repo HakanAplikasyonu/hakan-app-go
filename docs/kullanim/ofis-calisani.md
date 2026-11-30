@@ -147,6 +147,19 @@ Borç ve Alacak) gerekir, Bakiye isteğe bağlıdır. Eski Excel 97-2003 (.xls)
 dosyası da doğrudan okunur; .xlsx'e çevirmeniz gerekmez. Yalnız bozuk ya da
 şifre korumalı .xls okunamaz: Excel'de açıp yeniden kaydedin ya da CSV indirin.
 
+**Kâğıt ekstrenin fotoğrafı** (JPEG, PNG): yapay zekâ hareket tablosunu
+okur. Fotoğraf gönderilmeden önce IBAN, VKN / TCKN ve adlar karartılır.
+Metinli PDF'teki gibi her satırın bakiyesi bir önceki bakiye ile tutarın
+toplamını tutmalıdır. Bakiye sütunu yoksa ya da tek satır tutmazsa hiçbir
+hareket aktarılmaz ve **STATEMENT_BALANCE_MISMATCH** ya da
+**PHOTO_UNREADABLE** yazar. Mükellefin uygulamadan gönderdiği fotoğraf bu
+durumda görevinize düşer. Ofis ayarlarında banka ekstresi yapay zekâsı
+kapalıysa fotoğraf okunmaz. **Taranmış (yazısı olmayan) PDF** de aynı
+yolla okunur: ilk 5 sayfası görsele çevrilir, sayfalar birleştirilir ve
+bakiye zinciri aynı kuralla denetlenir. Daha uzun bir taranmış ekstreyi
+parça parça yükleyin ya da bankadan Excel isteyin. Okunamazsa
+**SCANNED_PDF** yazar.
+
 **Eksik ekstreler:** her kullanımdaki hesabın satırında son altı kapanmış
 ayın şeridi durur: **geldi**, **eksik** ya da **beklenmiyor**. O ay hareketi
 ya da gün sonu bakiyesi olan hesabın ekstresi gelmiş sayılır; içinde
@@ -449,6 +462,17 @@ okunamazsa Easytrade'in tek oranı kalır ve **Fiş okunamadı / tutmadı** yaza
 oranları fişten kontrol edin. Elle masraf eklerken **Oran satırı ekle** ile
 her oranı ayrı girersiniz. Luca dosyasında her oran kendi 191 satırına yazılır.
 
+### Mükellefin kâğıt / PDF alış faturası
+
+Mükellef uygulamada **Fatura** türünü seçip kâğıt faturanın fotoğrafını ya
+da PDF faturayı gönderebilir. Fatura fiş gibi okunur ve **Masraflar**
+ekranına düşer; satıcının altında **Alış faturası** yazar. Hesap önerisi,
+onay ve Luca dosyası masraf fişiyle aynıdır. PDF'in yazısı okunur, sayfa
+görseli yapay zekâya gitmez. Yazısı olmayan (taranmış) PDF okunamayan
+fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
+girin. İnceleme kuyruğunda PDF fişin yanında **PDF'i aç** bağlantısı
+çıkar.
+
 ### Fiş yapay zekâ kontrolleri
 
 Mükellefin telefondan çektiği fiş okunurken yapay zekâ alıcıya ve plakaya da
@@ -461,6 +485,63 @@ görür. Araç listesini mükellef, uygulamadaki **Araçlarım** ekranından
 düzenler. Bu uyarıları istemiyorsanız
 **Uyarı ayarları**'ndan ilgili kodu ofis ya da mükellef için kapatın; kapalı
 kod ne mükellefe ne size gösterilir.
+
+### Araçlar ve binek otomobil KKEG'si
+
+**Masraflar** ekranındaki **Araçlar** düğmesi mükellefin araç listesini açar.
+Plakayı ve isterseniz kısa bir açıklama yazıp **Araç ekle**'ye basın.
+Listedeki **Binek otomobil (KKEG)** kutusunu işaretlediğiniz aracın
+plakası fişte okunduğunda, masrafı onaylarken giderin %30'u ayrı bir satırla
+kanunen kabul edilmeyen gider (KKEG) hesabına yazılır. Program bu hesabı
+mizandan seçer: önce giderin altındaki adında "KKEG" geçen hesap, yoksa
+689. Ödeme satırı değişmez ve KDV'nin tamamı 191'de kalır. Aynı ayrım Luca
+dosyasına da gider. Ofis yöneticisi oranı ve KDV tercihini **Ayarlar**'daki
+**Binek otomobil KKEG'si** kartından değiştirir.
+Binek işaretini yalnızca ofis koyar; mükellefin **Araçlarım**'dan eklediği
+araç işaretsiz gelir. Ticari araçta (kamyonet, kamyon) kutuyu boş bırakın.
+
+### Okunan değer olamaz: VKN, KDV oranı, tarih, ÖKC seri no
+
+Fiş ya da Z raporu okunurken değerin mümkün olup olmadığına da bakılır.
+Satıcının VKN / TCKN'si sağlama hanesini tutmuyorsa (çoğunlukla bir hane
+yanlış okunmuştur) **VKN / TCKN geçersiz**; KDV oranı belgenin tarihinde
+geçerli değilse (10.07.2023'ten sonra %8 / %18, öncesinde %10 / %20 ya da
+hiç olmayan bir oran) **KDV oranı fiş tarihinde geçerli değil**; tarih
+bugünden sonraysa **Tarih bugünden sonra** rozeti **Masraflar** ekranında
+masrafın altında çıkar, alan "kontrol et" olarak inceleme kuyruğuna da düşer.
+Değeri fotoğrafla karşılaştırıp düzeltince rozet kalkar; onay engellenmez.
+**Z raporları** ekranında ÖKC seri no'su olmayan raporun altında **ÖKC seri
+no okunamadı, Z sürekliliği (atlanan Z) denetlenemedi** yazar: seri no
+olmadan atlanan ya da tekrarlanan Z numarası aranamaz.
+
+Faturada da satır KDV'sinin matrah × oran, tevkifat tutarının KDV × tevkifat
+oranı (ör. 603 → %70) olduğu denetlenir; 0,05 TL'yi aşan fark **Uyarılar**
+ekranına düşer. Bu denetimlerin toleransı sabittir (satır 0,01, toplam
+0,05 TL); uyarıyı istemiyorsanız **Uyarı ayarları**'ndan kapatın.
+
+### Temiz olanları toplu onayla
+
+Ay sonunda masrafları ve Z raporlarını tek tek onaylamak yerine **Masraflar**
+ya da **Z raporları** ekranında, üst çubuktan bir ay seçip **Temiz olanları
+toplu onayla**'ya basın. Önce bir önizleme açılır: "N belge onaylanacak,
+toplam tutar X" ve dışarıda kalan belgeler nedenleriyle (açık uyarısı var,
+olası mükerrer, kontrol edilmesi gereken alan var, bir alanı eşiğin altında
+okundu, hesap ya da kategori belli değil, dönem kilitli, tarihi bugünden
+sonra, tarihi ya da tutarı eksik). Hiçbir uyarısı olmayan, her alanı eşiğin
+üstünde okunmuş, hesabı belli ve dönemi açık belgeler onaylanır; gerisi tek
+tek bakmanız için listede kalır. Yeni bir uyarı türü eklendiğinde o uyarısı
+olan belge de kendiliğinden dışarıda kalır. Onaylayınca belgeler tek seferde
+onaylanır ve yevmiye taslakları oluşur; bir belge onaylanamazsa hiçbiri
+onaylanmaz. Belgeler hiçbir zaman kendiliğinden onaylanmaz; düğmeyi yalnız
+onay yetkisi olan kişi görür. Kimin, kaç belgeyi, hangi eşikle onayladığı
+denetim kaydına yazılır. Yanlış onayladıysanız listenin üstündeki "N belge
+toplu onaylandı" satırında **Geri al**'a basıp nedenini yazın: belgeler
+yeniden onay bekler, yevmiye taslakları silinir. Yevmiye fişi onaylanmış ya
+da programa aktarılmışsa önce **Yevmiye** ekranında onayını geri alın;
+kilitli dönemde geri alınmaz. Okuma güveni eşiği (varsayılan %80, en çok
+%99) ve düğmenin kendisi **Ayarlar → Belgeler → Masraf ve Z raporu toplu
+onayı**'ndan değiştirilir ya da kapatılır. Ofis mobil uygulamasında bu düğme
+henüz yok.
 
 ### Fişi reddederken gerekçe
 

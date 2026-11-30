@@ -146,12 +146,22 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	if ready == "" {
 		ready = im.FileInput
 	}
-	if err := h.visit(ctx, im.URL, ready); err != nil {
+	if err := h.openScreen(ctx, im.URL, im.Open, ready); err != nil {
 		return ImportResult{}, err
 	}
+	if im.OpenButton != "" {
+		// Dosya alanını gösteren pencere (ör. "Fiş Aktarım"). Pencere zaten
+		// açıksa düğmeye yine basılır; yalnızca pencere açar.
+		if err := h.click(ctx, im.OpenButton); err != nil {
+			return ImportResult{}, err
+		}
+		if err := h.waitFor(ctx, im.FileInput); err != nil {
+			return ImportResult{}, err
+		}
+	}
 	// Dosya alanı gerçekten dosya alanı mı (başka bir alana değer yazılmaz).
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(im.FileInput)+
-		`);return !!e&&e.tagName==="INPUT"&&e.type==="file"})()`))
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(im.FileInput)+
+		`;return !!e&&e.tagName==="INPUT"&&e.type==="file"})()`))
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -162,7 +172,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		return ImportResult{}, err
 	}
 	fctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-	err = chromedp.Do(fctx, chromedp.SetUploadFiles(chromedp.CSS(im.FileInput), []string{req.Path}))
+	err = setFiles(fctx, im.FileInput, []string{req.Path})
 	cancel()
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("dosya Luca ekranına verilemedi: %w", err)
@@ -192,10 +202,10 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	defer h.arm(false)
 	// "Yükle" düğmesine ve formun gönderilmesine dinleyici; doğrulama kodu
 	// alanına yalnızca odaklanılır.
-	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(im.UploadButton)+
-		`);if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`()}catch(e){}};`+
+	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
+		`;if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`()}catch(e){}};`+
 		`b.addEventListener("click",f,true);var fm=b.form||b.closest("form");if(fm)fm.addEventListener("submit",f,true);`+
-		`var c=`+js(im.CodeInput)+`?document.querySelector(`+js(im.CodeInput)+`):null;if(c&&c.type!=="password")c.focus();return true})()`))
+		`var c=`+js(im.CodeInput)+`?`+jsEl(im.CodeInput)+`:null;if(c&&c.type!=="password")c.focus();return true})()`))
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -217,8 +227,8 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 			return ImportResult{}, err
 		}
 		h.markClicked()
-		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(im.UploadButton)+
-			`);if(!b)return false;b.click();return true})()`))
+		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
+			`;if(!b)return false;b.click();return true})()`))
 		if err == nil && !pressed {
 			h.arm(false)
 			return ImportResult{}, fmt.Errorf("%w (%s)", ErrScreenChanged, im.UploadButton)
@@ -333,8 +343,8 @@ func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportReques
 	// görür; yardımcı basacaksa işaret tıklamadan ÖNCE düşülür.
 	h.armFisKes(true)
 	defer h.armFisKes(false)
-	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(au.Button)+
-		`);if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`(`+js(exposeFisKes)+`)}catch(e){}};`+
+	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(au.Button)+
+		`;if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`(`+js(exposeFisKes)+`)}catch(e){}};`+
 		`b.addEventListener("click",f,true);var fm=b.form||b.closest("form");if(fm)fm.addEventListener("submit",f,true);return true})()`))
 	if err != nil || !hooked {
 		return unknown(msgFisKesNotDone)
@@ -344,8 +354,8 @@ func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportReques
 			return unknown(msgFisKesNotDone)
 		}
 		h.markFisKes()
-		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(au.Button)+
-			`);if(!b)return false;b.click();return true})()`))
+		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(au.Button)+
+			`;if(!b)return false;b.click();return true})()`))
 		if err == nil && !pressed {
 			return unknown(msgFisKesNotDone)
 		}
@@ -401,10 +411,10 @@ func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]str
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=document.querySelector(`+js(s.Selector)+
-		`);if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
-		`;if(!Array.from(e.options).some(function(o){return o.value===v}))return "nooption";`+
-		`e.value=v;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
+	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(s.Selector)+
+		`;if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
+		`;var o=Array.from(e.options).find(function(o){return o.value===v})||Array.from(e.options).find(function(o){return (o.text||"").trim()===v});`+
+		`if(!o)return "nooption";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
 	if err != nil {
 		return err
 	}
@@ -443,7 +453,7 @@ func (h *Helper) readResult(ctx context.Context, im ImportMap, text string) (Imp
 	}
 	if im.ErrorRow != "" {
 		rows, err := chromedp.Run(ctx, chromedp.Evaluate[[]RowError](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
-			`return Array.from(document.querySelectorAll(`+js(im.ErrorRow)+`)).map(function(r){var m=t(r,`+js(im.ErrorMessage)+
+			`return Array.from(`+jsAll(im.ErrorRow)+`).map(function(r){var m=t(r,`+js(im.ErrorMessage)+
 			`);return {line:t(r,`+js(im.ErrorLine)+`),ref:t(r,`+js(im.ErrorRef)+`),message:m||(r.innerText||"").trim()}})})()`))
 		if err == nil {
 			for _, e := range rows {

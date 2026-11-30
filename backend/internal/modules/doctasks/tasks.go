@@ -37,6 +37,13 @@ type Upload struct {
 	SizeBytes      int64     `json:"size_bytes"`
 	SHA256         string    `json:"sha256"`
 	CreatedAt      time.Time `json:"created_at"`
+	// Receipt read of a photo sent to a document request (masraf fişi,
+	// fatura, Z raporu), as a WhatsApp photo is read: the capture, its
+	// status (processing, draft, duplicate, failed, approved, rejected) and
+	// the kind the read found. Null when the file was not read.
+	ReceiptUUID   *uuid.UUID `json:"receipt_uuid"`
+	ReceiptStatus *string    `json:"receipt_status"`
+	ReceiptKind   *string    `json:"receipt_kind"`
 }
 
 // Task is the API view of a document task. Office-only fields are omitted
@@ -247,7 +254,12 @@ func (s *Service) uploads(ctx context.Context, t Task) ([]Upload, error) {
 			UUID: r.Uuid, AttachmentUUID: r.AttachmentUuid, Kind: r.Kind,
 			ContentType: textPtr(r.ContentType), FileName: textPtr(r.FileName),
 			SizeBytes: r.SizeBytes, SHA256: r.Sha256, CreatedAt: r.CreatedAt.Time,
+			ReceiptStatus: textPtr(r.ReceiptStatus), ReceiptKind: textPtr(r.ReceiptKind),
 		})
+		if r.ReceiptUuid.Valid {
+			id := uuid.UUID(r.ReceiptUuid.Bytes)
+			out[len(out)-1].ReceiptUUID = &id
+		}
 	}
 	return out, nil
 }

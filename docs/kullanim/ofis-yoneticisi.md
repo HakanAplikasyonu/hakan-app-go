@@ -109,6 +109,29 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   açık). Kapatınca mükellefin banka hesapları listesi kalır; ay şeridi, ana
   sayfadaki eksik ekstre listesi ve ekstre yüklerken hesap ekleme önerisi
   görünmez.
+
+  Aynı bölümdeki **Ay başında eksik ekstreleri kendiliğinden iste**
+  anahtarı (varsayılan kapalı) açılırsa her ayın 1–5'inde geçen ayın
+  gelmeyen ekstreleri her mükelleften kendiliğinden istenir. Talep, elle
+  açtığınız taleple aynıdır: başlık "Akbank TRY hesabı – Ekim 2026
+  ekstresi", süre 5 gün, mükellef uygulamasına bildirim gider (SMS gitmez).
+  Açık talep yeniden açılmaz. Ekstre gelince (panelden, WhatsApp'tan ya da
+  mükellefin uygulamasından) talep kendiliğinden kapanır. Eksik ekstre
+  takibi kapalıyken bu anahtar çalışmaz.
+- **Binek otomobil KKEG'si:** **KKEG oranı** (varsayılan %30) ve **Binek
+  otomobil KDV'sinin %30'u da KKEG'ye eklensin** anahtarı (varsayılan
+  kapalı). Masraflar → **Araçlar**'da binek işaretli plakanın giderinden bu
+  oran onayda KKEG hesabına ayrılır; 0 yazarsanız ayrım yapılmaz. Anahtar
+  kapalıyken KDV'nin tamamı 191'de kalır (yaygın uygulama); açınca KDV'nin
+  aynı oranı da KKEG satırına geçer. Luca dosyası da aynı ayarı izler.
+- **Luca belge türü kodları (e-Defter):** Luca'ya giden her fişin **Belge
+  Türü** sütununa yazılan kodlar: fatura, ÖKC fişi, Z raporu, banka dekontu,
+  bordro, KDV tahakkuku, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
+  diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
+  ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
+  **MK**'dır. Kodu boş olan türün fişi dosyaya yine yazılır, ama Luca onu
+  "e-Defter uyumsuz fişler" arasında gösterir ve aktarım ekranında uyarı
+  çıkar.
 - **Masaüstü ajanları:** ofise bağlı ajanlar ve durumları.
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.
@@ -275,6 +298,31 @@ bir deneme şirketinde kontrol edin.
 **Önceki çıktılar** listesi hangi dosyada kaç fiş olduğunu ve geri alınanları
 gösterir.
 
+### e-Defter alanları (Luca)
+
+Luca'ya giden her fişin satırlarında **Evrak No**, **Evrak Tarihi** ve
+**Belge Türü** dolu gelir; Luca'da "e-Defter uyumsuz fişleri düzenleme"
+ekranında elle doldurmanız gerekmez:
+
+- **Fatura:** faturanın numarası ve tarihi, belge türü fatura.
+- **Masraf:** fişin numarası ve tarihi; belge türü fişin türüne göre (ÖKC
+  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …).
+- **Z raporu:** Z numarası ve tarihi.
+- **Banka hareketi:** dekont numarası, yoksa bankanın referansı, o da yoksa
+  hareketin numarası (BNK-…); tarih hareketin tarihidir.
+- **Bordro:** BORDRO-dönem ve ay sonu.
+- **KDV tahakkuk fişi:** yalnız 190 / 191 / 360 / 391 hesaplarına giden ve
+  391'i 191 ile kapatan belgesiz fiş KDV tahakkuku sayılır: Evrak No
+  KDV-yıl-ay, tarih fişin tarihi, belge türü "Diğer: KDV tahakkuku".
+  Luca'da en sık uyumsuz çıkan fişler budur.
+
+Belge türü sütununa ofisin Luca kodu yazılır (Ayarlar → **Luca belge türü
+kodları**). Bir fişte alan eksikse dosya yine yazılır, kontrol listesinde
+**e-Defter için eksik alan** uyarısı çıkar. Belgesi olmayan fiş (açılış,
+kapanış, belgesiz mahsup) uyarı almaz. **Ödeme yöntemi** Luca'nın fiş Excel
+şablonunda sütun olmadığı için dosyaya yazılmaz; Luca'da toplu düzenleme
+ekranından girilir.
+
 ### Çift kayıt koruması (Luca)
 
 Luca e-Faturaları entegratörden kendisi de çekebilir (İşNet NetteFatura,
@@ -320,6 +368,41 @@ aktarmayı programda siz yaparsınız. Bu yolun nedeni:
 
 Aktarıldı olarak işaretlenen bir çıktı bir daha gönderilemez. Luca aynı
 dosya iki kez yüklenince fişleri iki kez keser; bu kural bunu önler.
+
+### e-Defter uyumu kontrolü (Luca)
+
+Mükellefin **Fişler ve aktarım** ekranının altındaki **e-Defter uyumu
+(Luca)** bölümünde **e-Defter uyumu kontrol et** düğmesi seçili ay için
+ofis bilgisayarındaki Luca yardımcısına bir kontrol gönderir. Yardımcı
+Luca'da mükellefin firmasını doğrular ve e-Defter'e uyumsuz fişleri sayar;
+ekran haritasında varsa mükerrer kayıt denetiminin sonucunu da okur. Yalnızca
+okur: Luca'da hiçbir şey yazılmaz, kaydedilmez, düzeltilmez. Uyumsuz fiş
+varsa bölümde uyarı çıkar; fişleri Luca'da düzeltip e-Defter'i Nilvera ile
+gönderin. Kontrol için ofiste Luca yardımcısı açık ve izinli olmalı ve
+yardımcıyı çalıştıran bir bilgisayar bulunmalıdır. Yardımcının ekran
+haritası bu kontrolü henüz desteklemiyorsa bölüm bunu yazar ve Luca'ya
+gidilmez.
+
+### Luca yardımcısı: firma eşleştirme
+
+**Luca yardımcısı** dosyaları sizin Luca oturumunuzda yükler. Yanlış firmaya
+yazmamak için mükellefi Vergi No / TC Kimlik No ile tanır; firma adı yalnızca
+Luca'daki firmayı bulmaya yarar.
+
+- Yardımcı Luca'ya bir şey yüklemeden önce Luca ana sayfasındaki "Şu an …
+  şirketinin … döneminde çalışıyorsunuz" satırını okur. Oradaki Vergi No /
+  TC Kimlik No mükellefinkiyle aynı değilse, Luca'da açık dönem aktarılan
+  dönemi kapsamıyorsa ya da bir fişin tarihi bu dönemin dışındaysa **hiçbir
+  şey yüklemez**. Görevde nedeni yazar; ör. "Firma doğrulanamadı (Luca'da
+  Vergi No …, HAKAN'da …)".
+- Yardımcı firmayı Luca listesinde kendisi bulamazsa görev **Luca'daki hangi
+  firma?** sorusuyla durur. Görevi açın, Luca'daki adı seçin ya da yazın,
+  **Kaydet** deyin ve aktarımı yeniden başlatın. Sonraki aktarımlarda
+  yardımcı bu adı seçer; Vergi No / TC Kimlik No'yu yine her seferinde
+  kontrol eder.
+- Çok mükellefiniz varsa **Luca firma eşleştirme** düğmesiyle hepsini tek
+  ekranda eşleştirin. Yardımcının Luca'dan okuduğu firma adları unvana
+  benzerliğe göre önerilir; siz kaydetmeden hiçbir öneri kullanılmaz.
 
 ### Ofis genelinde aktarımlar
 

@@ -55,6 +55,7 @@ import {
 import { FOCUS_PARAM } from "../lib/related-href";
 import { approvalVariants, errText } from "./engagement-expenses-page";
 import { LucaListExport } from "./luca-list-export";
+import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
 import {
   FreshBadge,
@@ -235,6 +236,15 @@ function ZReportsInner({ engagement }: { engagement: string }) {
                 ) : null}
               </div>
               <ReviewFlag fields={x.review_fields} />
+              {readChecks(x, "device").map((key) => (
+                <div
+                  key={key}
+                  className="text-warn text-xs font-medium"
+                  data-testid="zreport-read-check"
+                >
+                  {t(key)}
+                </div>
+              ))}
             </>
           );
         },
@@ -463,9 +473,22 @@ function ZReportsInner({ engagement }: { engagement: string }) {
               {t("office.receipts.import")}
             </Button>
           ) : null}
+          <BulkApproveButton
+            engagement={engagement}
+            kind="retail_sale"
+            period={period ?? ""}
+            onDone={refresh}
+          />
           {imp.input}
         </div>
       </div>
+
+      <BulkApprovalNotice
+        engagement={engagement}
+        kind="retail_sale"
+        period={period ?? ""}
+        onDone={refresh}
+      />
 
       <SummaryCards
         cards={[
@@ -604,30 +627,49 @@ function ZReportsInner({ engagement }: { engagement: string }) {
 }
 
 /**
- * Okuma kontrolleri (read_checks): okunan tutarlar birbirini tutmuyor;
- * "okuma kontrol edilmeli". Kırılım sütunu KDV kontrollerini, ödeme sütunu
- * nakit + kart kontrolünü gösterir. Kırılım toplamı uyarısı zaten varsa
- * aynı şeyi söyleyen READ_VAT_SUM_MISMATCH tekrar yazılmaz.
+ * Okuma kontrolleri (read_checks): okunan değerler birbirini tutmuyor ya da
+ * olamaz; "okuma kontrol edilmeli". Kırılım sütunu KDV kontrollerini (yasal
+ * olmayan oran dahil), ödeme sütunu nakit + kart kontrolünü, cihaz sütunu
+ * ÖKC seri no ve tarih uyarısını gösterir. Kırılım toplamı uyarısı zaten
+ * varsa aynı şeyi söyleyen READ_VAT_SUM_MISMATCH tekrar yazılmaz.
  */
 const READ_CHECK_KEYS = {
   READ_VAT_SUM_MISMATCH: "office.zreports.read_check_vat_sum",
   READ_VAT_TOTAL_MISMATCH: "office.zreports.read_check_vat_total",
   READ_VAT_RATE_MISMATCH: "office.zreports.read_check_vat_rate",
   READ_PAYMENT_MISMATCH: "office.zreports.read_check_payment",
+  READ_VAT_RATE_NOT_LEGAL: "office.zreports.read_check_rate_not_legal",
+  READ_DATE_IN_FUTURE: "office.zreports.read_check_future_date",
+  READ_TAX_ID_INVALID: "office.zreports.read_check_tax_id",
+  READ_OKC_SERIAL_MISSING: "office.zreports.read_check_no_serial",
 } as const;
 
-type ReadCheckKey = (typeof READ_CHECK_KEYS)[keyof typeof READ_CHECK_KEYS];
+type ReadCheckCode = keyof typeof READ_CHECK_KEYS;
+type ReadCheckKey = (typeof READ_CHECK_KEYS)[ReadCheckCode];
+
+const READ_CHECK_COLUMN: Record<
+  ReadCheckCode,
+  "device" | "breakdown" | "payments"
+> = {
+  READ_VAT_SUM_MISMATCH: "breakdown",
+  READ_VAT_TOTAL_MISMATCH: "breakdown",
+  READ_VAT_RATE_MISMATCH: "breakdown",
+  READ_VAT_RATE_NOT_LEGAL: "breakdown",
+  READ_PAYMENT_MISMATCH: "payments",
+  READ_DATE_IN_FUTURE: "device",
+  READ_TAX_ID_INVALID: "device",
+  READ_OKC_SERIAL_MISSING: "device",
+};
 
 function readChecks(
   x: RetailSale,
-  column: "breakdown" | "payments",
+  column: "device" | "breakdown" | "payments",
 ): ReadCheckKey[] {
   return (x.read_checks ?? [])
-    .filter((c) =>
-      column === "payments"
-        ? c === "READ_PAYMENT_MISMATCH"
-        : c !== "READ_PAYMENT_MISMATCH" &&
-          !(x.breakdown_mismatch && c === "READ_VAT_SUM_MISMATCH"),
+    .filter(
+      (c) =>
+        READ_CHECK_COLUMN[c] === column &&
+        !(x.breakdown_mismatch && c === "READ_VAT_SUM_MISMATCH"),
     )
     .map((c) => READ_CHECK_KEYS[c]);
 }

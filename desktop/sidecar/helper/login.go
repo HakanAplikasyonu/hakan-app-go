@@ -184,8 +184,8 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 	if err := h.pace(ctx); err != nil {
 		return loginNoForm
 	}
-	clicked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=document.querySelector(`+js(l.Submit)+
-		`);if(!b)return false;b.click();return true})()`))
+	clicked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(l.Submit)+
+		`;if(!b)return false;b.click();return true})()`))
 	if err != nil || !clicked {
 		return loginNoForm
 	}
@@ -229,8 +229,8 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 // değer yazılmaz).
 func (h *Helper) loginFormReady(ctx context.Context) bool {
 	sel := h.CurrentMap().Session.Login.PasswordInput
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(sel)+
-		`);return !!e&&e.tagName==="INPUT"&&e.type==="password"})()`))
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(sel)+
+		`;return !!e&&e.tagName==="INPUT"&&e.type==="password"})()`))
 	return err == nil && ok
 }
 
@@ -250,8 +250,8 @@ func focusShown(ctx context.Context, sel string, focus bool) bool {
 	if sel == "" {
 		return false
 	}
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(sel)+
-		`);if(!e)return false;if(e.offsetParent===null&&getComputedStyle(e).position!=="fixed")return false;`+
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(sel)+
+		`;if(!e)return false;if(e.offsetParent===null&&getComputedStyle(e).position!=="fixed")return false;`+
 		`if(`+jsBool(focus)+`&&e.tagName==="INPUT"&&e.type!=="password")e.focus();return true})()`))
 	return err == nil && ok
 }
@@ -288,8 +288,8 @@ func fillField(ctx context.Context, sel, value string, timeout time.Duration) er
 	if err := chromedp.Do(fctx, chromedp.SetValue(chromedp.CSS(sel), value)); err != nil {
 		return errLoginForm
 	}
-	if _, err := chromedp.Run(fctx, chromedp.Evaluate[chromedp.Void](`(function(){var e=document.querySelector(`+js(sel)+
-		`);if(e){e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}})()`)); err != nil {
+	if _, err := chromedp.Run(fctx, chromedp.Evaluate[chromedp.Void](`(function(){var e=`+jsEl(sel)+
+		`;if(e){e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}})()`)); err != nil {
 		return errLoginForm
 	}
 	return nil

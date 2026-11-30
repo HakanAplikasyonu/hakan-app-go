@@ -92,6 +92,7 @@ var taxpayerWrites = map[string]sweepCase{
 	"POST /v1/taxpayer/vehicles":                           {body: `{"plate":"06 SWP 123","description":"Tarama aracı"}`},
 	"DELETE /v1/taxpayer/vehicles/{uuid}":                  {late: true},
 	"POST /v1/taxpayer/uploads":                            {file: "file", fileName: "atlas-03-tevkifat.xml", fileBody: "@ubl:atlas-03-tevkifat.xml"},
+	"POST /v1/taxpayer/bank-statements":                    {file: "file", fileName: "ekstre.csv", fileBody: "Gün;Metin;Para\n01.11.2026;X;5,00\n"},
 	"POST /v1/taxpayer/document-tasks/{taskUuid}/uploads":  {file: "file", fileName: "fatura.pdf", fileBody: "%PDF-1.4\n% sweep\n"},
 	"POST /v1/taxpayer/notifications/read-all":             {},
 	"POST /v1/taxpayer/notifications/{uuid}/read":          {},
@@ -180,6 +181,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/import":                        {file: "file", fileName: "masraf.csv", fileBody: "Tarih;Satıcı;Toplam\n01.10.2026;Tarama Kırtasiye;120,00\n"},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/import":                    {file: "file", fileName: "z.csv", fileBody: "Tarih;ÖKC Seri No;Z No;Toplam\n01.10.2026;TR0000001;0001;500,00\n"},
 	"POST /v1/tenant/engagements/{engagementUuid}/vehicles":                               {body: `{"plate":"34ABC123"}`},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/vehicles/{vehicleUuid}":                {body: `{"passenger_car":true}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/vehicles/{vehicleUuid}":               {},
 	"POST /v1/tenant/engagements/{engagementUuid}/controls/run":                           {body: `{"period":"2026-10"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/report/deliveries":                      {body: `{"period":"2026-10","recipient":"rapor@demo.hakan.local"}`},
@@ -229,6 +231,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/resolve":                                                  {body: `{"imported":false}`},
 	"POST /v1/tenant/agent-tasks/luca-trial-balance":                                                       {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
 	"POST /v1/tenant/agent-tasks/luca-payroll":                                                             {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
+	"POST /v1/tenant/agent-tasks/luca-edefter-check":                                                       {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/report-file":                                              {file: "file", fileName: "mizan.csv", fields: map[string]string{"agent_uuid": "00000000-0000-0000-0000-000000000000"}, fileBody: "Hesap Kodu;Hesap Adı;Borç;Alacak\n100;KASA;10,00;4,00\n"},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/cancel":                                                   {late: true},
 	"POST /v1/tenant/sgk-workplaces":                                                                       {body: `{"engagement_uuid":"{engagementUuid}","sicil_suffix":"4821","label":"Merkez","text_version":"1","authorized":true}`},
@@ -239,6 +242,8 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/captcha/{sgkCaptchaUuid}/take":                            {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document":                                             {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","content_base64":"JVBERi0xLjQK"}`},
 	"POST /v1/tenant/luca-screen-reports":                                                                  {body: `{"report":{"format":"hakan.luca-screens/1","map_version":"tarama","created_at":"2026-11-29T10:00:00Z","screens":[{"step":"home","captured_at":"2026-11-29T10:00:00Z","url_path":"agiris.luca.com.tr/LUCA/ana.erp","frames":[{"path":"0","accessible":true}],"elements":[{"frame":"0","tag":"a","id":"cikis","text":"Çıkış","selector":"#cikis","unique":true}],"labels":[],"truncated":false}]}}`},
+	"POST /v1/tenant/luca-companies":                                                                       {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","names":["ORNEK FIRMA LTD. STI."]}`},
+	"PUT /v1/tenant/luca-companies/matches":                                                                {body: `{"items":[{"engagement_uuid":"{engagementUuid}","luca_company_label":"ORNEK FIRMA LTD. STI."}]}`},
 	"PUT /v1/tenant/journal-export-settings":                                                               {body: `{"luca_pull_integrators":["isnet"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-matching":                                           {body: `{"period":"2026-10"}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/bank-transactions/{transactionUuid}/matches":              {body: `{"invoice_uuids":["00000000-0000-0000-0000-000000000001"]}`},
@@ -420,6 +425,12 @@ var tenantWrites = map[string]sweepCase{
 		fields:   map[string]string{"period": "2026-10", "kind": "isletme_defteri"}},
 	"PUT /v1/tenant/engagements/{engagementUuid}/ledgers/settings":        {body: `{"period_kind":"quarterly"}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
+
+	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
+	"POST /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve":                          {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve":                      {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {body: `{"reason":"tarama"}`, late: true},
+	"PUT /v1/tenant/receipt-bulk-approve-settings":                                                {body: `{"enabled":true,"confidence_threshold":"0.80"}`},
 }
 
 type sweepEnv struct {
@@ -798,6 +809,7 @@ var paramQueries = map[string]string{
 	"expenseUuid":         `SELECT uuid::text FROM expenses WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"categoryUuid":        `SELECT uuid::text FROM expense_categories WHERE organization_id = $1 AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"retailSaleUuid":      `SELECT uuid::text FROM retail_sales WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
+	"bulkApprovalUuid":    `SELECT uuid::text FROM receipt_bulk_approvals WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"vehicleUuid":         `SELECT uuid::text FROM taxpayer_vehicles WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"summaryUuid":         `SELECT uuid::text FROM period_summaries WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"automationUuid":      `SELECT uuid::text FROM automation_rules WHERE organization_id = $1 AND deleted_at IS NULL AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
