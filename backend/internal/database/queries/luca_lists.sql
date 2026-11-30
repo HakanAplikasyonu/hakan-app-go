@@ -35,7 +35,9 @@ SELECT t.id, t.uuid, t.cash_box_id, t.transaction_date, t.debit_credit, t.amount
        COALESCE(p.account_code, '')::text AS account_code,
        COALESCE(l.account_code, '')::text AS bank_account_code,
        p.commission_amount,
-       COALESCE(p.commission_account_code, '')::text AS commission_account_code
+       COALESCE(p.commission_account_code, '')::text AS commission_account_code,
+       -- e-Defter Evrak No (#780): dekont numarası, yoksa banka referansı.
+       COALESCE(NULLIF(t.receipt_number, ''), t.bank_reference, '')::text AS document_no
 FROM bank_transactions t
 LEFT JOIN bank_transaction_postings p
        ON p.organization_id = @organization_id AND p.engagement_id = @engagement_id AND p.bank_transaction_id = t.id

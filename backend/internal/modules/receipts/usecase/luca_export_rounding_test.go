@@ -38,7 +38,7 @@ func TestLucaExpenseFileFourDecimals(t *testing.T) {
 	if len(entries) != 2 || skipped != 0 || noBreakdown != 1 {
 		t.Fatalf("entries %d, no breakdown %d, skipped %d", len(entries), noBreakdown, skipped)
 	}
-	f, err := lucaFile("2026-10", entries)
+	f, err := lucaFile("2026-10", entries, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

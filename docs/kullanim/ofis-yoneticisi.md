@@ -124,6 +124,14 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   oran onayda KKEG hesabına ayrılır; 0 yazarsanız ayrım yapılmaz. Anahtar
   kapalıyken KDV'nin tamamı 191'de kalır (yaygın uygulama); açınca KDV'nin
   aynı oranı da KKEG satırına geçer. Luca dosyası da aynı ayarı izler.
+- **Luca belge türü kodları (e-Defter):** Luca'ya giden her fişin **Belge
+  Türü** sütununa yazılan kodlar: fatura, ÖKC fişi, Z raporu, banka dekontu,
+  bordro, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
+  diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
+  ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
+  **MK**'dır. Kodu boş olan türün fişi dosyaya yine yazılır, ama Luca onu
+  "e-Defter uyumsuz fişler" arasında gösterir ve aktarım ekranında uyarı
+  çıkar.
 - **Masaüstü ajanları:** ofise bağlı ajanlar ve durumları.
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.
@@ -287,6 +295,27 @@ bir deneme şirketinde kontrol edin.
 
 **Önceki çıktılar** listesi hangi dosyada kaç fiş olduğunu ve geri alınanları
 gösterir.
+
+### e-Defter alanları (Luca)
+
+Luca'ya giden her fişin satırlarında **Evrak No**, **Evrak Tarihi** ve
+**Belge Türü** dolu gelir; Luca'da "e-Defter uyumsuz fişleri düzenleme"
+ekranında elle doldurmanız gerekmez:
+
+- **Fatura:** faturanın numarası ve tarihi, belge türü fatura.
+- **Masraf:** fişin numarası ve tarihi; belge türü fişin türüne göre (ÖKC
+  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …).
+- **Z raporu:** Z numarası ve tarihi.
+- **Banka hareketi:** dekont numarası, yoksa bankanın referansı, o da yoksa
+  hareketin numarası (BNK-…); tarih hareketin tarihidir.
+- **Bordro:** BORDRO-dönem ve ay sonu.
+
+Belge türü sütununa ofisin Luca kodu yazılır (Ayarlar → **Luca belge türü
+kodları**). Bir fişte alan eksikse dosya yine yazılır, kontrol listesinde
+**e-Defter için eksik alan** uyarısı çıkar. Belgesi olmayan fiş (açılış,
+kapanış, belgesiz mahsup) uyarı almaz. **Ödeme yöntemi** Luca'nın fiş Excel
+şablonunda sütun olmadığı için dosyaya yazılmaz; Luca'da toplu düzenleme
+ekranından girilir.
 
 ### Çift kayıt koruması (Luca)
 

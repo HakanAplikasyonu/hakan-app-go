@@ -704,7 +704,7 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		TaxRate: decPtr(e.TaxRate), Deductible: deductible, ExpenseAccount: p.AccountCode.String, VATAccount: vatAccount,
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
-		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT,
+		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT, ReceiptType: e.ReceiptType,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)

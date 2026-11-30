@@ -123,6 +123,14 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		entries, kept, dropped, warned = applyPlan(entries, kept, issues)
 		bad, check = append(bad, dropped...), append(check, warned...)
 	}
+	// e-Defter (#780): the office's Luca belge türü codes; a voucher with a
+	// missing document field is written and listed for checking.
+	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
+	if err != nil {
+		return Result{}, err
+	}
+	codes := ae.LucaDocTypes(org.Settings)
+	check = append(check, edefterRows(entries, kept, codes)...)
 	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}}
 	for _, d := range left {
 		rep.AlreadyExported = append(rep.AlreadyExported, rowOf(d, ae.IssueDocumentAlreadyExported, ""))
@@ -130,7 +138,7 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	if len(entries) == 0 {
 		return Result{Report: rep}, ErrNothingToExport
 	}
-	f, err := WriteFile(list, period, entries)
+	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {
 		return Result{}, err
 	}
@@ -282,7 +290,7 @@ func (s *Service) bankDocs(ctx context.Context, sc engagementctx.Scope, period s
 		}
 		m := Movement{UUID: r.Uuid, ID: r.ID, In: banking.Direction(r.DebitCredit) == banking.DirIn,
 			Amount: repository.Dec(r.Amount), Currency: r.Currency, Description: r.Description,
-			Counterparty: r.CounterpartyName, TaxID: r.CounterpartyTaxID, Detail: r.KindDetail,
+			Counterparty: r.CounterpartyName, TaxID: r.CounterpartyTaxID, DocNo: r.DocumentNo, Detail: r.KindDetail,
 			Account: r.AccountCode, BankAccount: r.BankAccountCode,
 			Commission: repository.Dec(r.CommissionAmount), CommissionAccount: r.CommissionAccountCode}
 		if r.TransactionDate.Valid {

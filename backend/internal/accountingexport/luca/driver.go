@@ -120,6 +120,11 @@ func (d *driver) Validate(_ context.Context, b ae.Batch) []ae.Issue {
 			Params: map[string]any{"driver": Name, "template": d.t.Version}})
 	}
 	entries, _ := ae.SelectEntries(b)
+	if d.writesDocType() {
+		// e-Defter (#780): Evrak No, Evrak Tarihi and Belge Türü of every
+		// voucher, so Luca does not list it among "E-Defter uyumsuz fişler".
+		issues = append(issues, ae.EDefterIssues(entries, docTypes(b))...)
+	}
 	for _, e := range entries {
 		if _, ok := d.t.EntryTypes[e.Type]; !ok {
 			issues = append(issues, ae.Issue{Code: ae.IssueUnsupportedType, Severity: ae.SeverityBlocker, EntryNo: e.No,
@@ -154,7 +159,7 @@ func (d *driver) Export(ctx context.Context, b ae.Batch, w ae.FileWriter) (ae.Re
 	}
 	groups := ae.SplitIntoFiles(vouchers, d.t.Limits.MaxEntriesPerFile)
 	for i, g := range groups {
-		data, err := d.workbook(g)
+		data, err := d.workbook(g, docTypes(b))
 		if err != nil {
 			return res, err
 		}
@@ -182,7 +187,25 @@ func fileName(period string, n, total int) string {
 	return base + ".xlsx"
 }
 
-func (d *driver) workbook(vouchers []ae.Entry) ([]byte, error) {
+// docTypes is the batch's Luca belge türü codes (defaults when unset).
+func docTypes(b ae.Batch) map[string]string {
+	if b.Settings.LucaDocTypes != nil {
+		return b.Settings.LucaDocTypes
+	}
+	return ae.LucaDocTypes(nil)
+}
+
+// writesDocType: the template has a Belge Türü column.
+func (d *driver) writesDocType() bool {
+	for _, c := range d.t.Columns {
+		if c.Key == "document_type" {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *driver) workbook(vouchers []ae.Entry, codes map[string]string) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 	sheet := "Sheet1"
@@ -214,7 +237,7 @@ func (d *driver) workbook(vouchers []ae.Entry) ([]byte, error) {
 		for _, l := range e.Lines {
 			for i, c := range d.t.Columns {
 				ref, _ := excelize.CoordinatesToCellName(i+1, row)
-				if err := d.writeCell(f, sheet, ref, c, e, l, money, dateStyle); err != nil {
+				if err := d.writeCell(f, sheet, ref, c, e, l, codes, money, dateStyle); err != nil {
 					return nil, err
 				}
 			}
@@ -228,7 +251,7 @@ func (d *driver) workbook(vouchers []ae.Entry) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (d *driver) writeCell(f *excelize.File, sheet, ref string, c ae.Column, e ae.Entry, l ae.Line, money, dateStyle int) error {
+func (d *driver) writeCell(f *excelize.File, sheet, ref string, c ae.Column, e ae.Entry, l ae.Line, codes map[string]string, money, dateStyle int) error {
 	switch c.Key {
 	case "entry_no":
 		return f.SetCellStr(sheet, ref, e.No)
@@ -264,11 +287,13 @@ func (d *driver) writeCell(f *excelize.File, sheet, ref string, c ae.Column, e a
 		"ettn":              l.Source.ETTN,
 		"entry_description": e.Description,
 		"entry_type":        d.t.EntryTypes[e.Type],
-		"document_type":     e.DocumentType,
-		"doc_no":            l.DocNo,
-		"currency":          l.Currency,
-		"source_id":         l.Source.ID,
-		"tax_id":            l.TaxID,
+		// The office's Luca code of the document kind (FT, MK …), never
+		// HAKAN's own value: Luca does not know "invoice_sales".
+		"document_type": ae.LucaDocType(e.DocumentType, codes),
+		"doc_no":        l.DocNo,
+		"currency":      l.Currency,
+		"source_id":     l.Source.ID,
+		"tax_id":        l.TaxID,
 	}[c.Key]
 	if val == "" {
 		return nil

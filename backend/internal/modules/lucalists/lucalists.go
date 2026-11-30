@@ -134,6 +134,23 @@ func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, [
 	return pc.Kept, out, dropped, warned
 }
 
+// edefterRows lists the vouchers that lack an e-Defter field (#780: Evrak
+// No, Evrak Tarihi or the office's Luca belge türü code); they are written
+// and shown on the check list. entries and kept are aligned.
+func edefterRows(entries []ae.Entry, kept []Doc, codes map[string]string) []Row {
+	idx := map[string]int{}
+	for i, e := range entries {
+		idx[e.No] = i
+	}
+	var out []Row
+	for _, is := range ae.EDefterIssues(entries, codes) {
+		if i, ok := idx[is.EntryNo]; ok && i < len(kept) {
+			out = append(out, rowOf(kept[i], ae.IssueEDefterIncomplete, fmt.Sprint(is.Params["fields"])))
+		}
+	}
+	return out
+}
+
 // ErrNothingToExport: the period has no document that can go to Luca.
 var ErrNothingToExport = errors.New("lucalists: nothing to export in this period")
 
@@ -302,13 +319,13 @@ type File struct {
 // fiş template — the same header row as the journal export and the
 // expenses' file. More than one file (Luca: at most 50 vouchers per
 // upload) comes as a zip.
-func WriteFile(list List, period string, entries []ae.Entry) (File, error) {
+func WriteFile(list List, period string, entries []ae.Entry, codes map[string]string) (File, error) {
 	drv, err := ae.Open(luca.Name, ae.Config{})
 	if err != nil {
 		return File{}, err
 	}
 	mw := ae.NewMemoryWriter()
-	res, err := drv.Export(context.Background(), ae.Batch{Period: period, Entries: entries}, mw)
+	res, err := drv.Export(context.Background(), ae.Batch{Period: period, Entries: entries, Settings: ae.Settings{LucaDocTypes: codes}}, mw)
 	if err != nil {
 		return File{}, err
 	}

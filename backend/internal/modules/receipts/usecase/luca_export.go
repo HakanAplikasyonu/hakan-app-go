@@ -54,6 +54,10 @@ type LucaFile struct {
 	// those accounts.
 	NotInPlan    int
 	PlanAccounts []string
+	// EDefterIncomplete vouchers lack Evrak No, Evrak Tarihi or the office's
+	// Luca belge türü code (#780); they are written, Luca lists them among
+	// "E-Defter uyumsuz fişler".
+	EDefterIncomplete int
 	// Export names this export in expense_export_documents.
 	Export uuid.UUID
 	// entryFiles: expense uuid → file it went into.
@@ -89,7 +93,9 @@ type lucaExpense struct {
 	Total, Tax decimal.Decimal
 	// TaxRate is the single rate read from the receipt (expenses.tax_rate)
 	// when it has no per-rate breakdown; nil = rate unknown.
-	TaxRate        *decimal.Decimal
+	TaxRate *decimal.Decimal
+	// ReceiptType is expenses.receipt_type (e-Defter belge türü, #780).
+	ReceiptType    string
 	Deductible     bool
 	ExpenseAccount string
 	VATAccount     string
@@ -131,7 +137,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 			SourceID: "expense:" + x.ID, Date: x.Date, Total: x.Total, Tax: x.Tax, TaxRate: x.TaxRate, Deductible: x.Deductible,
 			ExpenseAccount: x.ExpenseAccount, VATAccount: x.VATAccount, PaymentAccount: x.PaymentAccount,
 			VendorName: x.VendorName, ReceiptNumber: x.ReceiptNumber, CategoryName: x.CategoryName, Plan: plan,
-			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount, KKEGVAT: x.KKEGVAT,
+			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount, KKEGVAT: x.KKEGVAT, ReceiptType: x.ReceiptType,
 		}
 		in.VatLines = bookableRates(x.VatLines, x.Tax)
 		noRate := len(in.VatLines) == 0 && x.TaxRate == nil
@@ -165,13 +171,13 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 // lucaFile writes the vouchers with the Luca driver's default (verified)
 // fiş template — the same header row as the journal export. More than one
 // file (Luca: at most 50 vouchers per upload) comes as a zip.
-func lucaFile(period string, entries []ae.Entry) (LucaFile, error) {
+func lucaFile(period string, entries []ae.Entry, codes map[string]string) (LucaFile, error) {
 	drv, err := ae.Open(luca.Name, ae.Config{})
 	if err != nil {
 		return LucaFile{}, err
 	}
 	mw := ae.NewMemoryWriter()
-	res, err := drv.Export(context.Background(), ae.Batch{Period: period, Entries: entries}, mw)
+	res, err := drv.Export(context.Background(), ae.Batch{Period: period, Entries: entries, Settings: ae.Settings{LucaDocTypes: codes}}, mw)
 	if err != nil {
 		return LucaFile{}, err
 	}
@@ -267,7 +273,7 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 			TaxRate: decPtr(e.TaxRate), Deductible: e.IsDeductible != "no" && cat.Deductible != "no", ExpenseAccount: *v.AccountCode,
 			VATAccount: cat.VATAccountCode, PaymentAccount: pay, VendorName: e.VendorName.String,
 			VendorTaxID: e.VendorTaxNumber.String, ReceiptNumber: e.ReceiptNumber.String, CategoryName: cat.Name,
-			VatLines: v.VatLines,
+			VatLines: v.VatLines, ReceiptType: e.ReceiptType,
 		}
 		car, err := passengerCar(ctx, s.q, sc.TaxpayerID, e)
 		if err != nil {
@@ -303,10 +309,12 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	if len(entries) == 0 {
 		return LucaFile{}, ErrNothingToExport
 	}
-	f, err := lucaFile(period, entries)
+	codes := ae.LucaDocTypes(org.Settings)
+	f, err := lucaFile(period, entries, codes)
 	if err != nil {
 		return LucaFile{}, err
 	}
+	f.EDefterIncomplete = len(ae.EDefterIssues(entries, codes))
 	f.Exported, f.NoBreakdown, f.Skipped, f.AlreadyExported = len(entries), noBreakdown, skipped+bad, already
 	f.NotInPlan, f.PlanAccounts = len(plan.Dropped), planAccounts(plan.Dropped)
 	f.Export = uuid.New()
