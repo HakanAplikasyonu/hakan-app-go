@@ -105,6 +105,20 @@ func TestEdefterCheckResult(t *testing.T) {
 	if err != nil || got.Edefter == nil || got.Edefter.UncompliantCount != 3 {
 		t.Fatalf("stored %+v %v", got.Edefter, err)
 	}
+	// Görev listesi de sonucu taşır (List eşlemesi EdefterResult'u kopyalar).
+	page, err := e.svc.List(ctx, e.sc, Filter{Kind: KindEdefterCheck, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed *Task
+	for i := range page.Items {
+		if page.Items[i].UUID == task.UUID {
+			listed = &page.Items[i]
+		}
+	}
+	if listed == nil || listed.Edefter == nil || listed.Edefter.UncompliantCount != 3 {
+		t.Fatalf("listed %+v", listed)
+	}
 	if _, err := e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusDone, Edefter: res}); !errors.Is(err, ErrState) {
 		t.Fatalf("second result = %v", err)
 	}

@@ -579,7 +579,7 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			EngagementStatus: r.EngagementStatus, EngagementStartedAt: r.EngagementStartedAt, TaxpayerUuid: r.TaxpayerUuid,
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, AgentUuid: r.AgentUuid, AgentName: r.AgentName,
 			RequestedByName: r.RequestedByName, ApprovedByName: r.ApprovedByName,
-			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
+			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid, EdefterResult: r.EdefterResult,
 			ManualCompletedBy: r.ManualCompletedBy, ManualCompletedAt: r.ManualCompletedAt,
 			LucaCompanyLabel: r.LucaCompanyLabel, ManualCompletedByName: r.ManualCompletedByName,
 		}, files[r.ID], cps[r.ID]))
