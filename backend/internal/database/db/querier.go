@@ -1825,6 +1825,13 @@ type Querier interface {
 	// tenant-lint: cross-org mükellef yüklemesi için görevi kilitler; taxpayer_id ve aktif engagement ile sınırlı
 	LockTaxpayerDocumentTask(ctx context.Context, arg LockTaxpayerDocumentTaskParams) (LockTaxpayerDocumentTaskRow, error)
 	LockTaxpayerImportBatch(ctx context.Context, arg LockTaxpayerImportBatchParams) (TaxpayerImportBatch, error)
+	// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+	ManualCompleteAgentTask(ctx context.Context, arg ManualCompleteAgentTaskParams) (AgentTask, error)
+	// Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
+	// aktarımı varsa dokunulmaz.
+	ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFinishLucaWebTransferParams) (int64, error)
+	// Luca'nın almadığı dosyalar elle yüklendi sayılır; bir daha gönderilmez.
+	MarkAgentTaskFilesManual(ctx context.Context, arg MarkAgentTaskFilesManualParams) ([]AgentTaskFile, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, userID pgtype.Int8) (int64, error)
 	MarkBankConnectionSynced(ctx context.Context, arg MarkBankConnectionSyncedParams) error
 	MarkBulkJobCompleted(ctx context.Context, arg MarkBulkJobCompletedParams) (BulkJob, error)
@@ -2022,12 +2029,17 @@ type Querier interface {
 	// Elle bağlanan kaydın bağı kaldırılır; bağ yoksa satır etkilenmez.
 	RemoveJournalDraftManualLink(ctx context.Context, arg RemoveJournalDraftManualLinkParams) (int64, error)
 	RemoveUserRoleBySlug(ctx context.Context, arg RemoveUserRoleBySlugParams) error
+	// Yeniden denenen dosyanın kapanmış fiş aktarımı yeniden açılır; o fiş
+	// dosyasının başka canlı aktarımı varsa açılmaz.
+	ReopenLucaWebTransfer(ctx context.Context, arg ReopenLucaWebTransferParams) (int64, error)
 	ReopenTaxReturn(ctx context.Context, arg ReopenTaxReturnParams) (TaxReturn, error)
 	// Daha yüksek öncelikli bir kaynak geldiğinde faturanın içeriği o kaynaktan
 	// yeniden yazılır (01 §6). Kimlik (id, uuid) ve ETTN korunur.
 	ReplaceInvoiceContent(ctx context.Context, arg ReplaceInvoiceContentParams) (int64, error)
 	ReplaceSecretRecord(ctx context.Context, arg ReplaceSecretRecordParams) (int64, error)
 	ReplaceUserRoles(ctx context.Context, userID int64) error
+	// imported_count: Luca'nın kısmen aldığı dosyada aldığı satır sayısı (yalnız
+	// bilgi; o dosya "Tekrar dene"de yeniden gönderilmez).
 	ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFileParams) (AgentTaskFile, error)
 	// Gider kategorileri: onaylı masraflar belge türüne göre. Masraf
 	// kategorileri gelince (masraf şeridi) anahtar o sütundan okunacak; usecase
@@ -2048,6 +2060,9 @@ type Querier interface {
 	ReportRetailMonthly(ctx context.Context, arg ReportRetailMonthlyParams) ([]ReportRetailMonthlyRow, error)
 	// Rapor başlığı ve gönderim adresi.
 	ReportTaxpayer(ctx context.Context, taxpayerID int64) (ReportTaxpayerRow, error)
+	// "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
+	// aynı dönemin açık başka aktarımı varsa girmez.
+	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)
 	// Yüklenen belge yeterli değil: görev yeniden açılır, son tarih ve
 	// hatırlatma baştan kurulur.
 	RerequestDocumentTask(ctx context.Context, arg RerequestDocumentTaskParams) (int64, error)
@@ -2057,6 +2072,9 @@ type Querier interface {
 	// ResendTaxpayerInvitation issues a new link for an open (or expired, never
 	// accepted or revoked) invitation: the old token stops working.
 	ResendTaxpayerInvitation(ctx context.Context, arg ResendTaxpayerInvitationParams) (TaxpayerInvitation, error)
+	// Luca'nın hiç almadığı dosyalar yeniden bekler; Luca'nın aldığı (ok) ya da
+	// kısmen aldığı (imported_count > 0) dosya yeniden gönderilmez.
+	ResetAgentTaskFilesForRetry(ctx context.Context, arg ResetAgentTaskFilesForRetryParams) ([]AgentTaskFile, error)
 	// needs_check görevini kullanıcı Luca'ya bakıp kapatır.
 	ResolveAgentTask(ctx context.Context, arg ResolveAgentTaskParams) (AgentTask, error)
 	// Banka fişi satırlarının kaynak hareketi: satırın source_id'si

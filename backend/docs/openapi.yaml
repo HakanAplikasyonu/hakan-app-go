@@ -11313,6 +11313,88 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/agent-tasks/{agentTaskUuid}/retry:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: retryAgentTask
+      summary: Run a failed or partial Luca export again ("Tekrar dene")
+      description: |
+        Requires `tenant.journals.export`. The task goes back to the queue.
+        Only files Luca did not take wait again; a file Luca took wholly
+        (`ok`) or partly (`imported_count` > 0) is not sent again. 409
+        `TASK_STATE` when the task is not a failed / partial export, was
+        closed by the office, its period has another open export, or
+        nothing is left to send.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/manual-complete:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: manualCompleteAgentTask
+      summary: Mark a Luca export as uploaded by hand ("Elle tamamlandı")
+      description: |
+        Requires `tenant.journals.export`. For a failed, partial or
+        needs_check export: files Luca did not take become `manual`, their
+        journal transfers `imported`; the task is never retried and the same
+        documents are never sent again.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/download:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: agentFileUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Agents]
+      operationId: downloadAgentTaskFileForOffice
+      summary: The same file of a Luca export for a manual upload ("Elle yap")
+      description: |
+        Requires `tenant.journals.export`. Any task status, unlike the agent
+        download.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: File
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/agent-tasks/{agentTaskUuid}/claim:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -31321,10 +31403,11 @@ components:
         sha256: { type: string }
         entries: { type: integer, description: "Vouchers in the file (Luca: at most 50 per upload)" }
         documents: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileDocument" } }
-        status: { type: string, enum: [pending, ok, failed, unknown] }
+        status: { type: string, enum: [pending, ok, failed, unknown, manual], description: "manual: the office uploaded it to Luca by hand" }
         luca_message: { type: string }
         entry_results: { type: array, items: { $ref: "#/components/schemas/AgentTaskEntryResult" } }
         reported_at: { type: string, format: date-time }
+        imported_count: { type: integer, minimum: 1, description: "Rows Luca took from a file it partly rejected; such a file is not sent again" }
 
     AgentTaskCounterparty:
       type: object
@@ -31406,7 +31489,9 @@ components:
             - { type: "null" }
         error_code: { type: string }
         error_message: { type: string }
-        resolution: { type: [string, "null"], enum: [imported, not_imported, null] }
+        resolution: { type: [string, "null"], enum: [imported, not_imported, manual, null] }
+        manual_completed_at: { type: string, format: date-time, description: "The office marked the export as uploaded by hand" }
+        manual_completed_by_name: { type: string }
         result_uuid: { type: [string, "null"], format: uuid, description: "Report task: the imported trial balance (account plan import) or payroll run" }
         claimed_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
@@ -31799,6 +31884,7 @@ components:
         status: { type: string, enum: [ok, failed, unknown] }
         luca_message: { type: string, maxLength: 500 }
         entries: { type: array, maxItems: 2000, items: { $ref: "#/components/schemas/AgentTaskEntryResult" } }
+        imported_count: { type: integer, minimum: 0, description: "Failed file only: rows Luca took anyway (partial import)" }
 
     AgentTaskResultInput:
       type: object

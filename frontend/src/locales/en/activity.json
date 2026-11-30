@@ -63,6 +63,8 @@
   "actions.agent_task.approved": "Desktop task approved",
   "actions.agent_task.cancelled": "Desktop task cancelled",
   "actions.agent_task.resolved": "Desktop task checked",
+  "actions.agent_task.retried": "Luca transfer retried",
+  "actions.agent_task.manual_completed": "Luca transfer completed by hand",
   "actions.agent_task.finished": "Desktop task finished",
   "actions.agent_task.luca_consent_given": "Office consent given for the Luca helper",
   "actions.agent_task.luca_consent_withdrawn": "Office consent for the Luca helper withdrawn",

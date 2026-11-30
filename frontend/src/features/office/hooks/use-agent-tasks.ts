@@ -83,6 +83,19 @@ export function useAgentTaskActions(slug: string) {
       mutationFn: (id: string) => agentTaskService.cancel(slug, id),
       onSuccess: refresh,
     }),
+    retry: useMutation({
+      mutationFn: (id: string) => agentTaskService.retry(slug, id),
+      onSuccess: refresh,
+    }),
+    manualComplete: useMutation({
+      mutationFn: (id: string) => agentTaskService.manualComplete(slug, id),
+      onSuccess: () => {
+        void refresh();
+        void qc.invalidateQueries({
+          queryKey: ["tenant", slug.toLowerCase(), "journal-transfers"],
+        });
+      },
+    }),
     resolve: useMutation({
       mutationFn: (v: { id: string; imported: boolean }) =>
         agentTaskService.resolve(slug, v.id, v.imported),

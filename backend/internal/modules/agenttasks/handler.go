@@ -37,7 +37,10 @@ const (
 	ActionApproved      = "agent_task.approved"
 	ActionCancelled     = "agent_task.cancelled"
 	ActionResolved      = "agent_task.resolved"
-	ActionFinished      = "agent_task.finished"
+	// "Tekrar dene" / "Elle yap" (retry.go).
+	ActionRetried         = "agent_task.retried"
+	ActionManualCompleted = "agent_task.manual_completed"
+	ActionFinished        = "agent_task.finished"
 	// Luca'dan mizan / bordro çekme (reports.go).
 	ActionReportStarted  = "agent_task.luca_report_started"
 	ActionReportReceived = "agent_task.luca_report_received"
@@ -119,6 +122,10 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+task+"/approve", export, h.approve, mw...)
 	r.Tenant("POST "+task+"/cancel", export, h.cancel, mw...)
 	r.Tenant("POST "+task+"/resolve", export, h.resolve, mw...)
+	// Hata yönetimi (retry.go): yeniden dene, elle tamamla, dosyayı indir.
+	r.Tenant("POST "+task+"/retry", export, h.retry, mw...)
+	r.Tenant("POST "+task+"/manual-complete", export, h.manualComplete, mw...)
+	r.Tenant("GET "+task+"/files/{agentFileUuid}/download", export, h.officeFile, mw...)
 	r.Tenant("POST "+task+"/claim", agent, h.claim, mw...)
 	r.Tenant("POST "+task+"/progress", agent, h.progress, mw...)
 	r.Tenant("POST "+task+"/result", agent, h.result, mw...)
@@ -470,6 +477,43 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, t)
 }
 
+// retry: POST /v1/tenant/agent-tasks/{uuid}/retry ("Tekrar dene").
+func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	t, err := h.svc.Retry(r.Context(), scopeOf(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.record(r, ActionRetried, t, nil)
+	response.JSON(w, r, http.StatusOK, t)
+}
+
+// manualComplete: POST /v1/tenant/agent-tasks/{uuid}/manual-complete
+// ("Elle tamamlandı").
+func (h *Handler) manualComplete(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	t, err := h.svc.ManualComplete(r.Context(), scopeOf(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.record(r, ActionManualCompleted, t, nil)
+	response.JSON(w, r, http.StatusOK, t)
+}
+
 func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
@@ -575,6 +619,32 @@ func (h *Handler) fileContent(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	h.sendFile(w, r, f)
+}
+
+// officeFile: GET …/files/{uuid}/download — the same file for the office to
+// upload to Luca by hand ("Elle yap").
+func (h *Handler) officeFile(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	fid, ok := pathUUID(w, r, "agentFileUuid")
+	if !ok {
+		return
+	}
+	f, err := h.svc.OfficeFile(r.Context(), scopeOf(r), id, fid)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.sendFile(w, r, f)
+}
+
+func (h *Handler) sendFile(w http.ResponseWriter, r *http.Request, f FileRef) {
 	if h.files == nil {
 		response.Error(w, r, http.StatusServiceUnavailable, "STORAGE_UNAVAILABLE", "file storage is not available")
 		return

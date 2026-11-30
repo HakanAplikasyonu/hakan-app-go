@@ -1,6 +1,8 @@
 import type { components } from "@/generated/api";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { downloadFile } from "./download";
+
 export type AgentTask = components["schemas"]["AgentTask"];
 export type AgentTaskPage = components["schemas"]["AgentTaskPage"];
 export type AgentTaskRun = components["schemas"]["AgentTaskRun"];
@@ -133,6 +135,23 @@ export const agentTaskService = {
       "PUT",
       "/v1/tenant/luca-companies/matches",
       { body: input },
+    );
+  },
+  /** "Tekrar dene": yalnız Luca'nın almadığı dosyalar yeniden gider. */
+  retry(slug: string, id: string) {
+    return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/retry`);
+  },
+  /** "Elle tamamlandı": dosyalar Luca'ya elle yüklendi; bir daha gönderilmez. */
+  manualComplete(slug: string, id: string) {
+    return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/manual-complete`);
+  },
+  /** "Elle yap": yardımcının yükleyeceği dosyanın aynısı. */
+  downloadFile(slug: string, id: string, fileId: string, name: string) {
+    return downloadFile(
+      slug,
+      `${task(id)}/files/${encodeURIComponent(fileId)}/download`,
+      {},
+      name,
     );
   },
   resolve(slug: string, id: string, imported: boolean) {

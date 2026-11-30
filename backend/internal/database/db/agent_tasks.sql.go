@@ -2066,10 +2066,190 @@ func (q *Queries) ListTaskFilesOfTask(ctx context.Context, arg ListTaskFilesOfTa
 	return items, nil
 }
 
+const manualCompleteAgentTask = `-- name: ManualCompleteAgentTask :one
+UPDATE agent_tasks
+SET resolution = 'manual', resolved_by = $1, manual_completed_by = $1, manual_completed_at = NOW()
+WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
+  AND kind = 'luca_bulk_export' AND status IN ('failed', 'partial', 'needs_check') AND resolution IS NULL
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
+`
+
+type ManualCompleteAgentTaskParams struct {
+	UserID         pgtype.Int8 `json:"user_id"`
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	ID             int64       `json:"id"`
+}
+
+// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+func (q *Queries) ManualCompleteAgentTask(ctx context.Context, arg ManualCompleteAgentTaskParams) (AgentTask, error) {
+	row := q.db.QueryRow(ctx, manualCompleteAgentTask,
+		arg.UserID,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.ID,
+	)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.Kind,
+		&i.RunUuid,
+		&i.Sequence,
+		&i.Period,
+		&i.Kinds,
+		&i.Status,
+		&i.Progress,
+		&i.ServerReport,
+		&i.ErrorCode,
+		&i.ErrorMessage,
+		&i.Resolution,
+		&i.RequestedBy,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ResolvedBy,
+		&i.AgentID,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
+		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
+	)
+	return i, err
+}
+
+const manualFinishLucaWebTransfer = `-- name: ManualFinishLucaWebTransfer :execrows
+UPDATE accounting_transfers t
+SET status = 'imported', completed_by = $1, completed_at = NOW(), error_code = NULL,
+    error_message = NULL
+WHERE t.organization_id = $2 AND t.engagement_id = $3 AND t.id = $4
+  AND t.method = 'luca_web' AND t.status IN ('claimed', 'failed')
+  AND NOT EXISTS (
+        SELECT 1 FROM accounting_transfers o
+        WHERE o.organization_id = t.organization_id AND o.export_batch_id = t.export_batch_id AND o.id <> t.id
+          AND o.status IN ('queued', 'claimed', 'delivered', 'imported'))
+`
+
+type ManualFinishLucaWebTransferParams struct {
+	CompletedBy    pgtype.Int8 `json:"completed_by"`
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	ID             int64       `json:"id"`
+}
+
+// Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
+// aktarımı varsa dokunulmaz.
+func (q *Queries) ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFinishLucaWebTransferParams) (int64, error) {
+	result, err := q.db.Exec(ctx, manualFinishLucaWebTransfer,
+		arg.CompletedBy,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markAgentTaskFilesManual = `-- name: MarkAgentTaskFilesManual :many
+UPDATE agent_task_files
+SET status = 'manual', reported_at = COALESCE(reported_at, NOW())
+WHERE organization_id = $1 AND engagement_id = $2 AND task_id = $3
+  AND status <> 'ok'
+RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count
+`
+
+type MarkAgentTaskFilesManualParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	TaskID         int64 `json:"task_id"`
+}
+
+// Luca'nın almadığı dosyalar elle yüklendi sayılır; bir daha gönderilmez.
+func (q *Queries) MarkAgentTaskFilesManual(ctx context.Context, arg MarkAgentTaskFilesManualParams) ([]AgentTaskFile, error) {
+	rows, err := q.db.Query(ctx, markAgentTaskFilesManual, arg.OrganizationID, arg.EngagementID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskFile{}
+	for rows.Next() {
+		var i AgentTaskFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.TaskID,
+			&i.Sequence,
+			&i.Kind,
+			&i.Name,
+			&i.ContentType,
+			&i.Size,
+			&i.Sha256,
+			&i.StorageKey,
+			&i.Entries,
+			&i.ExportUuid,
+			&i.TransferID,
+			&i.Documents,
+			&i.Status,
+			&i.LucaMessage,
+			&i.EntryResults,
+			&i.ReportedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ImportedCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reopenLucaWebTransfer = `-- name: ReopenLucaWebTransfer :execrows
+UPDATE accounting_transfers t
+SET status = 'claimed', completed_by = NULL, completed_at = NULL, error_code = NULL, error_message = NULL
+WHERE t.organization_id = $1 AND t.engagement_id = $2 AND t.id = $3
+  AND t.method = 'luca_web' AND t.status = 'failed'
+  AND NOT EXISTS (
+        SELECT 1 FROM accounting_transfers o
+        WHERE o.organization_id = t.organization_id AND o.export_batch_id = t.export_batch_id AND o.id <> t.id
+          AND o.status IN ('queued', 'claimed', 'delivered', 'imported'))
+`
+
+type ReopenLucaWebTransferParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	ID             int64 `json:"id"`
+}
+
+// Yeniden denenen dosyanın kapanmış fiş aktarımı yeniden açılır; o fiş
+// dosyasının başka canlı aktarımı varsa açılmaz.
+func (q *Queries) ReopenLucaWebTransfer(ctx context.Context, arg ReopenLucaWebTransferParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reopenLucaWebTransfer, arg.OrganizationID, arg.EngagementID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reportAgentTaskFile = `-- name: ReportAgentTaskFile :one
 UPDATE agent_task_files
-SET status = $1, luca_message = $2, entry_results = $3, reported_at = NOW()
-WHERE organization_id = $4 AND engagement_id = $5 AND task_id = $6 AND uuid = $7
+SET status = $1, luca_message = $2, entry_results = $3, reported_at = NOW(),
+    imported_count = $4
+WHERE organization_id = $5 AND engagement_id = $6 AND task_id = $7 AND uuid = $8
   AND status = 'pending'
 RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count
 `
@@ -2078,17 +2258,21 @@ type ReportAgentTaskFileParams struct {
 	Status         string      `json:"status"`
 	LucaMessage    pgtype.Text `json:"luca_message"`
 	EntryResults   []byte      `json:"entry_results"`
+	ImportedCount  pgtype.Int4 `json:"imported_count"`
 	OrganizationID int64       `json:"organization_id"`
 	EngagementID   int64       `json:"engagement_id"`
 	TaskID         int64       `json:"task_id"`
 	Uuid           uuid.UUID   `json:"uuid"`
 }
 
+// imported_count: Luca'nın kısmen aldığı dosyada aldığı satır sayısı (yalnız
+// bilgi; o dosya "Tekrar dene"de yeniden gönderilmez).
 func (q *Queries) ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFileParams) (AgentTaskFile, error) {
 	row := q.db.QueryRow(ctx, reportAgentTaskFile,
 		arg.Status,
 		arg.LucaMessage,
 		arg.EntryResults,
+		arg.ImportedCount,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.TaskID,
@@ -2121,6 +2305,126 @@ func (q *Queries) ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFi
 		&i.ImportedCount,
 	)
 	return i, err
+}
+
+const requeueAgentTask = `-- name: RequeueAgentTask :one
+UPDATE agent_tasks x
+SET status = 'queued', agent_id = NULL, claimed_at = NULL, finished_at = NULL, progress = NULL,
+    error_code = NULL, error_message = NULL
+WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $3
+  AND x.kind = 'luca_bulk_export' AND x.status IN ('failed', 'partial') AND x.resolution IS NULL
+  AND NOT EXISTS (
+        SELECT 1 FROM agent_tasks o
+        WHERE o.organization_id = x.organization_id AND o.engagement_id = x.engagement_id AND o.id <> x.id
+          AND o.kind = 'luca_bulk_export' AND o.period = x.period
+          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running'))
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
+`
+
+type RequeueAgentTaskParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	ID             int64 `json:"id"`
+}
+
+// "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
+// aynı dönemin açık başka aktarımı varsa girmez.
+func (q *Queries) RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error) {
+	row := q.db.QueryRow(ctx, requeueAgentTask, arg.OrganizationID, arg.EngagementID, arg.ID)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.Kind,
+		&i.RunUuid,
+		&i.Sequence,
+		&i.Period,
+		&i.Kinds,
+		&i.Status,
+		&i.Progress,
+		&i.ServerReport,
+		&i.ErrorCode,
+		&i.ErrorMessage,
+		&i.Resolution,
+		&i.RequestedBy,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ResolvedBy,
+		&i.AgentID,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
+		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
+	)
+	return i, err
+}
+
+const resetAgentTaskFilesForRetry = `-- name: ResetAgentTaskFilesForRetry :many
+UPDATE agent_task_files
+SET status = 'pending', luca_message = NULL, entry_results = '[]'::jsonb, reported_at = NULL, imported_count = NULL
+WHERE organization_id = $1 AND engagement_id = $2 AND task_id = $3
+  AND status = 'failed' AND COALESCE(imported_count, 0) = 0
+RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count
+`
+
+type ResetAgentTaskFilesForRetryParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	TaskID         int64 `json:"task_id"`
+}
+
+// Luca'nın hiç almadığı dosyalar yeniden bekler; Luca'nın aldığı (ok) ya da
+// kısmen aldığı (imported_count > 0) dosya yeniden gönderilmez.
+func (q *Queries) ResetAgentTaskFilesForRetry(ctx context.Context, arg ResetAgentTaskFilesForRetryParams) ([]AgentTaskFile, error) {
+	rows, err := q.db.Query(ctx, resetAgentTaskFilesForRetry, arg.OrganizationID, arg.EngagementID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskFile{}
+	for rows.Next() {
+		var i AgentTaskFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.TaskID,
+			&i.Sequence,
+			&i.Kind,
+			&i.Name,
+			&i.ContentType,
+			&i.Size,
+			&i.Sha256,
+			&i.StorageKey,
+			&i.Entries,
+			&i.ExportUuid,
+			&i.TransferID,
+			&i.Documents,
+			&i.Status,
+			&i.LucaMessage,
+			&i.EntryResults,
+			&i.ReportedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ImportedCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const resolveAgentTask = `-- name: ResolveAgentTask :one
