@@ -154,9 +154,11 @@ toplamını tutmalıdır. Bakiye sütunu yoksa ya da tek satır tutmazsa hiçbir
 hareket aktarılmaz ve **STATEMENT_BALANCE_MISMATCH** ya da
 **PHOTO_UNREADABLE** yazar. Mükellefin uygulamadan gönderdiği fotoğraf bu
 durumda görevinize düşer. Ofis ayarlarında banka ekstresi yapay zekâsı
-kapalıysa fotoğraf okunmaz. Taranmış (yazısı olmayan) PDF henüz okunmaz:
-bankadan Excel ya da metinli PDF isteyin ya da sayfanın fotoğrafını
-yükleyin.
+kapalıysa fotoğraf okunmaz. **Taranmış (yazısı olmayan) PDF** de aynı
+yolla okunur: ilk 5 sayfası görsele çevrilir, sayfalar birleştirilir ve
+bakiye zinciri aynı kuralla denetlenir. Daha uzun bir taranmış ekstreyi
+parça parça yükleyin ya da bankadan Excel isteyin. Okunamazsa
+**SCANNED_PDF** yazar.
 
 **Eksik ekstreler:** her kullanımdaki hesabın satırında son altı kapanmış
 ayın şeridi durur: **geldi**, **eksik** ya da **beklenmiyor**. O ay hareketi
