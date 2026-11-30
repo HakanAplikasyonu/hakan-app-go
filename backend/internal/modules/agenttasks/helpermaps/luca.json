@@ -1,7 +1,7 @@
 {
   "name": "luca",
-  "version": "placeholder-5",
-  "revision": 5,
+  "version": "placeholder-6",
+  "revision": 6,
   "schema": 2,
   "verified": false,
   "placeholder": true,
@@ -88,6 +88,7 @@
     "Oturum: Luca'da 'Oturum N sn sonra kapatılacak' sayacı var. Ekran açılırken oturum düşmüşse (giriş formu görünür ya da oturum işareti kaybolur) yardımcı kullanıcıdan yeniden giriş ister (kayıtlı giriş varsa onu kullanır), sonra aynı ekranı bir kez daha açar. Yükle ve Fiş Kes adımları yinelenmez.",
     "Luca kuralları (değişmedi): bir yüklemede en çok 50 fiş, mahsup fişinde en çok 400 satır; muhasebeleşmeyen kayıtlar 24 saat içinde silinir. Dosya CSV, ';' ayraçlı, büyük olasılıkla Windows-1254.",
     "Uygulama alan adı (auygs.luca.com.tr) tek ofisin kaydından; her ofiste aynı mı DOĞRULANMADI. Alan listesi değişmedi.",
+    "Revision 6 (30.11.2026): canlıya hazırlık. Kayıt (luca-ekranlar-2, harita placeholder-4) seçici önerici araçla (agenttasks.SuggestLucaSelectors) yeniden tarandı; revision 5'te yazılanların dışında haritaya girecek kararlı alan çıkmadı (home ve fis_export ekranları kayıtta yok, ana sayfa başlığı metni kayda girmemiş). Yer tutucu olarak eklendi: company.header (ana sayfa başlığı: VKN/TCKN ve dönem; şema 3 firma doğrulaması) ve fis_export (Fiş Listesi > Fiş Yedekle-Excel / Fiş Dökümü). placeholder=false yapılmadan önce agenttasks.LucaLiveMapProblems'in saydığı alanlar (home başlığı, firma seçimi, import dosya alanı ve Yükle, sonuç alanı ve başarı/hata sayısı, fis_export) dolu olmalı; test (TestServedLucaMapLiveFields) eksik alanla canlı haritayı reddeder.",
     "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez."
   ],
   "allowed_hosts": [
@@ -116,6 +117,7 @@
     "current_title": "#frm4 >> select[name='SirketCombo']",
     "select": "#frm4 >> select[name='SirketCombo']",
     "period_select": "#frm4 >> select[name='DonemCombo']",
+    "header": "[data-hakan-todo='ana-sayfa-basligi']",
     "switch_url": "/hakan-todo/firma-sec",
     "row": "[data-hakan-todo='firma-satiri']",
     "row_vkn": "[data-hakan-todo='firma-satiri-vkn']",
@@ -234,6 +236,17 @@
         "key": "address"
       }
     ]
+  },
+  "fis_export": {
+    "url": "/hakan-todo/fis-listesi",
+    "ready": "[data-hakan-todo='fis-listesi']",
+    "backup_button": "[data-hakan-todo='fis-yedekle-excel']",
+    "print_button": "[data-hakan-todo='fis-dokumu']",
+    "dialog": {
+      "ready": "[data-hakan-todo='fis-disa-aktar-penceresi']",
+      "report_type": "[data-hakan-todo='fis-disa-aktar-rapor-turu']",
+      "confirm_button": "[data-hakan-todo='fis-disa-aktar-onay']"
+    }
   },
   "logout": {
     "button": "#frm5 >> #guvenli_cikis_table a || #frm5 >> #guvenli_cikis_table td"
