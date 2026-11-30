@@ -175,6 +175,8 @@ type TaskResult struct {
 	ErrorCode      string               `json:"error_code,omitempty"`
 	ErrorMessage   string               `json:"error_message,omitempty"`
 	Counterparties []CounterpartyResult `json:"counterparties,omitempty"`
+	// Edefter e-Defter uyumu kontrolünün okuması (yalnızca done sonucunda).
+	Edefter *EdefterResult `json:"edefter,omitempty"`
 }
 
 // ProgressReport POST …/progress gövdesi.

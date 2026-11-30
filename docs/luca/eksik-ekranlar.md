@@ -60,3 +60,25 @@ Klasik arayüz çerçeve (frame) düzenidir: asıl ekran `frm3`, firma/dönem `f
 | Fatura Aktarımı, e-Defter denetimi | yok | kayıtta ekran yok |
 
 Harita `placeholder=true` kalır: hesap planı satırları ve firma VKN'si canlı denemede doğrulanınca kaldırılır.
+
+## e-Defter uyumu kontrolü (`edefter_check`, salt okuma)
+
+Görev türü `luca_edefter_check` sunucuda, ofis panelinde ve yardımcıda hazır;
+haritada `edefter_check` ekranı yokken yardımcı görevi Luca'ya gitmeden
+`MAP_UNSUPPORTED` ("harita desteklemiyor") ile bitirir. Seçiciler, harita
+değişikliği (PR #989) birleştikten sonra ayrı bir değişiklikle eklenecek.
+
+Bilinen yollar (doğrulanmadı):
+
+- Ana yol: **E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME** (`parameterBelgeTuruDuzenlemeAction`
+  → Listele → `listBelgeTuruDuzenlemeAction`). Yardımcı yalnızca ayı yazar ve
+  Listele'ye basar; ekrandaki düzenleme / kaydetme düğmelerine basmaz.
+- Yedek: Fiş Listesi'ndeki "e-Defter kapsamında uyumsuz" süzgeci.
+
+Harita biçimi: `edefter_check.uncompliant` (zorunlu) ve isteğe bağlı
+`edefter_check.duplicate`; her biri `url`, `menu`, `ready`, `fields`,
+`list_button`, `list_ready`, `row`, isteğe bağlı `total` + `total_pattern`
+ve satır hücreleri (`document_no`, `document_date`, `reason`). Şema 2'de `open`
+(birincil + yedek yol) ve sabit `selects` de kullanılabilir; `row` ve `total`
+çerçeve içi seçici (`#frm3 >> …`) olabilir. Klasik arayüzde ekran `frm3`'e
+yüklenir.

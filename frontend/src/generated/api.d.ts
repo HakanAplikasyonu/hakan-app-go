@@ -8336,6 +8336,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/agent-tasks/luca-edefter-check": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "e-Defter uyumu kontrol et": the helper reads a month's e-Defter compliance in Luca
+         * @description Requires `tenant.journals.export`. Opens a `luca_edefter_check` task
+         *     for one taxpayer and month. The office's desktop helper selects the
+         *     firm in Luca, opens the e-Defter listing screen and reads the number
+         *     of vouchers that do not fit the e-Defter (and, when its screen map has
+         *     it, the duplicate-entry check). Read only: the helper never writes,
+         *     saves or fixes anything in Luca. The result arrives with the task's
+         *     `POST …/result` (`outcome: done` with `edefter`) and is shown as
+         *     `AgentTask.edefter`. The e-Defter itself is sent with Nilvera.
+         *
+         *     Needs the office's Luca helper turned on, its Luca consent and a
+         *     computer that runs the helper. The caller's request is the approval.
+         *     A helper whose screen map has no e-Defter screen ends the task as
+         *     `failed` with `MAP_UNSUPPORTED`.
+         */
+        post: operations["startLucaEdefterCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/agent-tasks/{agentTaskUuid}": {
         parameters: {
             query?: never;
@@ -24603,7 +24641,7 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
-        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance";
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance" | "luca_edefter_check";
         /** @enum {string} */
         AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
         /** @enum {string} */
@@ -24727,6 +24765,21 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             sgk?: components["schemas"]["SgkTaskInfo"];
+            edefter?: components["schemas"]["AgentTaskEdefterResult"];
+        };
+        /** @description What an e-Defter check read in Luca (read only); set when the check is done */
+        AgentTaskEdefterResult: {
+            /** @description Vouchers Luca lists as not fit for the e-Defter */
+            uncompliant_count: number;
+            /** @description Duplicate-entry check; null when the helper's map has no such screen */
+            duplicate_count: number | null;
+            /** @description First rows of Luca's screen (optional) */
+            details: components["schemas"]["AgentTaskEdefterDetail"][];
+        };
+        AgentTaskEdefterDetail: {
+            document_no?: string;
+            document_date?: string;
+            reason?: string;
         };
         AgentTaskPage: {
             items: components["schemas"]["AgentTask"][];
@@ -24935,6 +24988,12 @@ export interface components {
             /** @description Trial balance's first month (same year, not after period); empty = January */
             period_start?: string;
         };
+        LucaEdefterCheckInput: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** @description Month checked; not in the future */
+            period: string;
+        };
         LucaExportInput: {
             engagement_uuids: string[];
             period: string;
@@ -24981,6 +25040,12 @@ export interface components {
                 title?: string;
                 message?: string;
             }[];
+            /** @description e-Defter check only: required with outcome done */
+            edefter?: {
+                uncompliant_count: number;
+                duplicate_count?: number | null;
+                details?: components["schemas"]["AgentTaskEdefterDetail"][];
+            };
         };
         JournalTransferPage: {
             items: components["schemas"]["JournalTransfer"][];
@@ -42610,6 +42675,50 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `REPORT_OPEN` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaEdefterCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaEdefterCheckInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER` or `EDEFTER_CHECK_OPEN` */
             409: {
                 headers: {
                     [name: string]: unknown;

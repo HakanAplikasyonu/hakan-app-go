@@ -60,7 +60,11 @@ type Map struct {
 	// Varsa yardımcının gömülü listesinin yerine geçer; böylece liste ve
 	// ipuçları masaüstü sürümü olmadan değişebilir.
 	DiscoverySteps []DiscoveryStep `json:"discovery_steps,omitempty"`
-	TODO           []string        `json:"todo,omitempty"`
+	// EdefterCheck e-Defter uyumu kontrolünün listeleme ekranları (salt
+	// okuma, edefter.go). Yoksa luca_edefter_check görevi MAP_UNSUPPORTED
+	// ile biter.
+	EdefterCheck *EdefterCheckMap `json:"edefter_check,omitempty"`
+	TODO         []string         `json:"todo,omitempty"`
 }
 
 // OpenStep bir ekranı açma yolu. Frame doluysa URL o çerçeveye yüklenir
@@ -342,6 +346,15 @@ func (m *Map) Validate() error {
 			}
 		}
 	}
+	if m.EdefterCheck != nil {
+		// validate eksikleri need ile ekler; geçersiz değerleri döner.
+		bad := m.EdefterCheck.Uncompliant.validate("edefter_check.uncompliant", need)
+		missing = append(missing, bad...)
+		if m.EdefterCheck.Duplicate != nil {
+			bad = m.EdefterCheck.Duplicate.validate("edefter_check.duplicate", need)
+			missing = append(missing, bad...)
+		}
+	}
 	if len(m.AllowedHosts) == 0 {
 		missing = append(missing, "allowed_hosts")
 	}
@@ -374,6 +387,12 @@ func (m *Map) validateOpen() error {
 	}
 	if m.Exports.Payroll != nil {
 		steps["exports.payroll"] = m.Exports.Payroll.Open
+	}
+	if m.EdefterCheck != nil {
+		steps["edefter_check.uncompliant"] = m.EdefterCheck.Uncompliant.Open
+		if m.EdefterCheck.Duplicate != nil {
+			steps["edefter_check.duplicate"] = m.EdefterCheck.Duplicate.Open
+		}
 	}
 	needApp := false
 	for name, list := range steps {

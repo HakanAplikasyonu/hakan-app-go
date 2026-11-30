@@ -458,7 +458,7 @@ func (r *Runner) eligible(tasks []Task, agent string) []Task {
 	runOrder := map[string]int{}
 	var out []Task
 	for _, t := range tasks {
-		if t.Kind != KindCariSync && t.Kind != KindBulkExport && !isReport(t.Kind) {
+		if t.Kind != KindCariSync && t.Kind != KindBulkExport && !isReport(t.Kind) && t.Kind != KindEdefterCheck {
 			continue
 		}
 		mine := t.Agent != nil && t.Agent.UUID == agent &&
@@ -682,6 +682,8 @@ func TaskTitle(kind string) string {
 		return "Luca'dan mizan çekme"
 	case KindPayrollExport:
 		return "Luca'dan bordro çekme"
+	case KindEdefterCheck:
+		return "e-Defter uyumu kontrolü"
 	case KindSGKDebt:
 		return "SGK borcu yoktur yazısı"
 	}
@@ -756,6 +758,7 @@ var codeReasons = map[string]string{
 	"REPORT_REJECTED":       "HAKAN Luca raporunu kabul etmedi.",
 	"REPORT_SEND_FAILED":    "Luca raporu HAKAN'a gönderilemedi.",
 	"DOWNLOAD_FAILED":       "Görev dosyası sunucudan indirilemedi.",
+	CodeMapUnsupported:      "Ekran haritası bu görevi henüz desteklemiyor; Luca'ya gidilmedi.",
 	CodeLoginTimeout:        "Luca'ya süre içinde giriş yapılmadı.",
 	CodeFirmMismatch:        "Luca'da seçili firma mükellefle tutmuyor; hiçbir şey yüklenmedi.",
 	CodeFirmNotFound:        "Luca firma listesinde mükellef bulunamadı.",
@@ -851,6 +854,12 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return false
 	}
 	t = claimed
+	if t.Kind == KindEdefterCheck && !r.Helper.CurrentMap().SupportsEdefter() {
+		// Haritada ekran yok: Luca'ya gidilmez, görev hemen biter (takılmaz).
+		r.clearRetries(t.UUID)
+		r.finish(ctx, agent, t, mapUnsupportedResult())
+		return false
+	}
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
 	defer r.setCurrent(nil)
@@ -893,6 +902,8 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		res = r.cariSync(ctx, agent, t, pos, total)
 	case KindBulkExport:
 		res, retry = r.uploadFiles(ctx, agent, t, pos, total)
+	case KindEdefterCheck:
+		res = r.edefter(ctx, agent, t, pos, total)
 	case KindTrialBalanceExport, KindPayrollExport:
 		var sent bool
 		res, sent, retry = r.report(ctx, agent, t, pos, total)

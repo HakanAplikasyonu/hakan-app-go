@@ -367,6 +367,20 @@ aktarmayı programda siz yaparsınız. Bu yolun nedeni:
 Aktarıldı olarak işaretlenen bir çıktı bir daha gönderilemez. Luca aynı
 dosya iki kez yüklenince fişleri iki kez keser; bu kural bunu önler.
 
+### e-Defter uyumu kontrolü (Luca)
+
+Mükellefin **Fişler ve aktarım** ekranının altındaki **e-Defter uyumu
+(Luca)** bölümünde **e-Defter uyumu kontrol et** düğmesi seçili ay için
+ofis bilgisayarındaki Luca yardımcısına bir kontrol gönderir. Yardımcı
+Luca'da mükellefin firmasını doğrular ve e-Defter'e uyumsuz fişleri sayar;
+ekran haritasında varsa mükerrer kayıt denetiminin sonucunu da okur. Yalnızca
+okur: Luca'da hiçbir şey yazılmaz, kaydedilmez, düzeltilmez. Uyumsuz fiş
+varsa bölümde uyarı çıkar; fişleri Luca'da düzeltip e-Defter'i Nilvera ile
+gönderin. Kontrol için ofiste Luca yardımcısı açık ve izinli olmalı ve
+yardımcıyı çalıştıran bir bilgisayar bulunmalıdır. Yardımcının ekran
+haritası bu kontrolü henüz desteklemiyorsa bölüm bunu yazar ve Luca'ya
+gidilmez.
+
 ### Ofis genelinde aktarımlar
 
 Kenar çubuğundaki **Programa aktarımlar** sayfası bütün mükellefleri tek

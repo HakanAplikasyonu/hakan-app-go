@@ -550,6 +550,8 @@ type Querier interface {
 	FinishAutomationFollowup(ctx context.Context, arg FinishAutomationFollowupParams) error
 	FinishAutomationRun(ctx context.Context, arg FinishAutomationRunParams) (AutomationRun, error)
 	FinishBulkSend(ctx context.Context, arg FinishBulkSendParams) error
+	// Yardımcının okuduğu e-Defter uyumu sonucu: görev biter (done).
+	FinishEdefterAgentTask(ctx context.Context, arg FinishEdefterAgentTaskParams) (AgentTask, error)
 	// Yardımcının dosya sonucu: aktarıldı ya da hata verdi.
 	FinishLucaWebTransfer(ctx context.Context, arg FinishLucaWebTransferParams) (int64, error)
 	FinishMailMessage(ctx context.Context, arg FinishMailMessageParams) (MailMessage, error)
@@ -936,6 +938,9 @@ type Querier interface {
 	InsertCounterpartyReconciliations(ctx context.Context, arg InsertCounterpartyReconciliationsParams) (int64, error)
 	InsertCustomer(ctx context.Context, arg InsertCustomerParams) (Customer, error)
 	InsertDocumentTaskUpload(ctx context.Context, arg InsertDocumentTaskUploadParams) (DocumentTaskUpload, error)
+	// Luca'da e-Defter uyumu kontrolü (salt okuma): açan kişi onaylamış sayılır.
+	// Aynı mükellef + ayın açık kontrolü varsa satır dönmez (409).
+	InsertEdefterAgentTask(ctx context.Context, arg InsertEdefterAgentTaskParams) (AgentTask, error)
 	InsertEmployee(ctx context.Context, arg InsertEmployeeParams) (Employee, error)
 	InsertExcelImportRow(ctx context.Context, arg InsertExcelImportRowParams) error
 	InsertExpenseDraft(ctx context.Context, arg InsertExpenseDraftParams) (Expense, error)

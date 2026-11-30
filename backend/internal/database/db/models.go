@@ -194,6 +194,7 @@ type AgentTask struct {
 	PeriodStart     string             `json:"period_start"`
 	AgentDocumentID pgtype.Int8        `json:"agent_document_id"`
 	ResultUuid      pgtype.UUID        `json:"result_uuid"`
+	EdefterResult   []byte             `json:"edefter_result"`
 }
 
 type AgentTaskCounterparty struct {

@@ -1533,6 +1533,7 @@ const HELPER_KIND = {
   luca_bulk_export: "Luca'ya aktarım",
   luca_trial_balance_export: "Luca'dan mizan",
   luca_payroll_export: "Luca'dan bordro",
+  luca_edefter_check: "e-Defter uyumu kontrolü",
 };
 
 async function loadHelper() {
