@@ -60,10 +60,13 @@ const (
 	CodeDownload     = "DOWNLOAD_TIMEOUT"
 )
 
-// Taxpayer görevdeki mükellef (firma doğrulaması için).
+// Taxpayer görevdeki mükellef (firma doğrulaması için). LucaLabel ofisin
+// onayladığı Luca firma adı (şema 3; boş: henüz eşleştirilmedi): yalnız
+// listede adayı bulmak içindir, VKN/TCKN her seferinde başlıktan doğrulanır.
 type Taxpayer struct {
-	Title string `json:"title"`
-	TaxID string `json:"tax_id"`
+	Title     string `json:"title"`
+	TaxID     string `json:"tax_id"`
+	LucaLabel string `json:"luca_label,omitempty"`
 }
 
 // TaskAgent görevi üstlenen ajan.
@@ -276,6 +279,15 @@ func (c TaskClient) DownloadFile(ctx context.Context, taskUUID string, f TaskFil
 
 // ErrNoUploader taşıyıcı dosya yüklemeyi desteklemiyor.
 var ErrNoUploader = errors.New("bu sürüm rapor dosyası yükleyemiyor")
+
+// LucaCompaniesPath Luca firma listesindeki adların gönderildiği uç.
+const LucaCompaniesPath = "/v1/tenant/luca-companies"
+
+// LucaCompanies POST /v1/tenant/luca-companies gövdesi (yalnız adlar).
+type LucaCompanies struct {
+	AgentUUID string   `json:"agent_uuid"`
+	Names     []string `json:"names"`
+}
 
 // ReportFilePath rapor dosyasının ucu (…/agent-tasks/{agentTaskUuid}/report-file).
 func ReportFilePath(taskUUID string) string { return taskPath(taskUUID) + "/report-file" }

@@ -66,6 +66,7 @@
   "actions.agent_task.finished": "Masaüstü görevi bitti",
   "actions.agent_task.luca_consent_given": "Luca yardımcısı için ofis izni verildi",
   "actions.agent_task.luca_consent_withdrawn": "Luca yardımcısı ofis izni geri alındı",
+  "actions.agent_task.luca_company_matched": "Mükelleflerin Luca firma adı eşleştirildi",
   "resources.agent_task": "Masaüstü görevi",
   "resources.desktop_helper_settings": "Masaüstü yardımcısı ayarı"
 }

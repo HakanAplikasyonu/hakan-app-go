@@ -204,3 +204,73 @@ func TestLucaMapRevision5(t *testing.T) {
 		t.Error("the map contains a 10/11 digit number (tax id?)")
 	}
 }
+
+// Schema gate (beta.12): a live (placeholder=false) Luca map goes only to a
+// helper of schema 3, which checks the firm's tax id and the period in
+// Luca's page header before writing; schema 2 and older helpers get 404
+// and keep their embedded map. A placeholder map keeps its own schema.
+func TestHelperMapSchemaGate(t *testing.T) {
+	fsys := fstest.MapFS{
+		"helpermaps/luca.json": {Data: []byte(`{"name":"luca","version":"canli-6","revision":6,"schema":2,"placeholder":false}`)},
+		"helpermaps/sgk.json":  {Data: []byte(`{"name":"sgk","version":"x","revision":2,"placeholder":false}`)},
+	}
+	for _, tc := range []struct {
+		site   string
+		schema int
+		ok     bool
+	}{
+		{"luca", 1, false}, {"luca", 2, false}, {"luca", 3, true}, {"luca", 4, true},
+		// SGK is not gated by the Luca firm check.
+		{"sgk", 1, true},
+	} {
+		m, err := helperMapFor(fsys, tc.site, tc.schema)
+		if tc.ok && (err != nil || m.Site != tc.site) {
+			t.Errorf("%s schema %d: want the map, got %v", tc.site, tc.schema, err)
+		}
+		if !tc.ok && !errors.Is(err, ErrHelperMapNotFound) {
+			t.Errorf("%s schema %d: want 404, got %+v %v", tc.site, tc.schema, m, err)
+		}
+	}
+
+	// No placeholder field = live map: gated as well.
+	live := fstest.MapFS{"helpermaps/luca.json": {Data: []byte(`{"name":"luca","version":"v","revision":7}`)}}
+	if _, err := helperMapFor(live, "luca", 2); !errors.Is(err, ErrHelperMapNotFound) {
+		t.Errorf("live map without schema to a schema 2 helper: %v", err)
+	}
+	if m, err := helperMapFor(live, "luca", 3); err != nil || m.RequiredSchema() != LucaFirmCheckSchema {
+		t.Errorf("live map to a schema 3 helper: %+v %v", m, err)
+	}
+
+	// A placeholder map keeps its own schema (today's rev 5: schema 2).
+	ph := fstest.MapFS{"helpermaps/luca.json": {Data: []byte(`{"name":"luca","version":"p","revision":5,"schema":2,"placeholder":true}`)}}
+	if _, err := helperMapFor(ph, "luca", 1); !errors.Is(err, ErrHelperMapNotFound) {
+		t.Errorf("schema 2 placeholder to a schema 1 helper: %v", err)
+	}
+	for _, schema := range []int{2, 3} {
+		if m, err := helperMapFor(ph, "luca", schema); err != nil || m.RequiredSchema() != 2 {
+			t.Errorf("schema 2 placeholder to a schema %d helper: %+v %v", schema, m, err)
+		}
+	}
+}
+
+// The served Luca map stays a placeholder in beta.12 and so reaches schema 2
+// and schema 3 helpers alike (the gate is ready for the live map).
+func TestServedLucaMapReachesSchema2And3(t *testing.T) {
+	mux := http.NewServeMux()
+	h := &Handler{}
+	mux.HandleFunc("GET /v1/tenant/desktop-helper-maps/{site}", h.getHelperMap)
+	for _, q := range []string{"?schema=2", "?schema=3"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca"+q, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("luca%s: %d", q, rec.Code)
+		}
+	}
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Placeholder {
+		t.Error("luca.json is live: the live map needs a schema 3 helper (desktop beta.12)")
+	}
+}

@@ -167,34 +167,36 @@ type AgentDocument struct {
 }
 
 type AgentTask struct {
-	ID              int64              `json:"id"`
-	Uuid            uuid.UUID          `json:"uuid"`
-	OrganizationID  int64              `json:"organization_id"`
-	EngagementID    int64              `json:"engagement_id"`
-	Kind            string             `json:"kind"`
-	RunUuid         pgtype.UUID        `json:"run_uuid"`
-	Sequence        int32              `json:"sequence"`
-	Period          pgtype.Text        `json:"period"`
-	Kinds           []string           `json:"kinds"`
-	Status          string             `json:"status"`
-	Progress        []byte             `json:"progress"`
-	ServerReport    []byte             `json:"server_report"`
-	ErrorCode       pgtype.Text        `json:"error_code"`
-	ErrorMessage    pgtype.Text        `json:"error_message"`
-	Resolution      pgtype.Text        `json:"resolution"`
-	RequestedBy     pgtype.Int8        `json:"requested_by"`
-	ApprovedBy      pgtype.Int8        `json:"approved_by"`
-	ApprovedAt      pgtype.Timestamptz `json:"approved_at"`
-	ResolvedBy      pgtype.Int8        `json:"resolved_by"`
-	AgentID         pgtype.Int8        `json:"agent_id"`
-	ClaimedAt       pgtype.Timestamptz `json:"claimed_at"`
-	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	PeriodStart     string             `json:"period_start"`
-	AgentDocumentID pgtype.Int8        `json:"agent_document_id"`
-	ResultUuid      pgtype.UUID        `json:"result_uuid"`
-	EdefterResult   []byte             `json:"edefter_result"`
+	ID                int64              `json:"id"`
+	Uuid              uuid.UUID          `json:"uuid"`
+	OrganizationID    int64              `json:"organization_id"`
+	EngagementID      int64              `json:"engagement_id"`
+	Kind              string             `json:"kind"`
+	RunUuid           pgtype.UUID        `json:"run_uuid"`
+	Sequence          int32              `json:"sequence"`
+	Period            pgtype.Text        `json:"period"`
+	Kinds             []string           `json:"kinds"`
+	Status            string             `json:"status"`
+	Progress          []byte             `json:"progress"`
+	ServerReport      []byte             `json:"server_report"`
+	ErrorCode         pgtype.Text        `json:"error_code"`
+	ErrorMessage      pgtype.Text        `json:"error_message"`
+	Resolution        pgtype.Text        `json:"resolution"`
+	RequestedBy       pgtype.Int8        `json:"requested_by"`
+	ApprovedBy        pgtype.Int8        `json:"approved_by"`
+	ApprovedAt        pgtype.Timestamptz `json:"approved_at"`
+	ResolvedBy        pgtype.Int8        `json:"resolved_by"`
+	AgentID           pgtype.Int8        `json:"agent_id"`
+	ClaimedAt         pgtype.Timestamptz `json:"claimed_at"`
+	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart       string             `json:"period_start"`
+	AgentDocumentID   pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid        pgtype.UUID        `json:"result_uuid"`
+	EdefterResult     []byte             `json:"edefter_result"`
+	ManualCompletedBy pgtype.Int8        `json:"manual_completed_by"`
+	ManualCompletedAt pgtype.Timestamptz `json:"manual_completed_at"`
 }
 
 type AgentTaskCounterparty struct {
@@ -236,6 +238,7 @@ type AgentTaskFile struct {
 	ReportedAt     pgtype.Timestamptz `json:"reported_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ImportedCount  pgtype.Int4        `json:"imported_count"`
 }
 
 type AiUsageEvent struct {
@@ -989,6 +992,8 @@ type DesktopHelperSetting struct {
 	LucaConsentBy          pgtype.Int8        `json:"luca_consent_by"`
 	LucaConsentAgentID     pgtype.Int8        `json:"luca_consent_agent_id"`
 	LucaConsentTextVersion pgtype.Text        `json:"luca_consent_text_version"`
+	LucaCompanies          []byte             `json:"luca_companies"`
+	LucaCompaniesAt        pgtype.Timestamptz `json:"luca_companies_at"`
 }
 
 type DocumentTask struct {
@@ -1778,6 +1783,16 @@ type LogPurgeRule struct {
 	LastDeletedCount int64              `json:"last_deleted_count"`
 	LastError        pgtype.Text        `json:"last_error"`
 	CreatedBy        pgtype.Int8        `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LucaCompanyMatch struct {
+	ID               int64              `json:"id"`
+	OrganizationID   int64              `json:"organization_id"`
+	EngagementID     int64              `json:"engagement_id"`
+	LucaCompanyLabel string             `json:"luca_company_label"`
+	DecidedBy        pgtype.Int8        `json:"decided_by"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }

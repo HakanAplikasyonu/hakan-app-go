@@ -46,6 +46,8 @@ const (
 	// The office's Luca consent (consent.go).
 	ActionConsentGiven     = "agent_task.luca_consent_given"
 	ActionConsentWithdrawn = "agent_task.luca_consent_withdrawn"
+	// The office confirmed taxpayers' Luca firm names (lucacompanies.go).
+	ActionLucaCompanyMatched = "agent_task.luca_company_matched"
 	// A Luca screen report (screens.go) was sent.
 	ActionScreenReport   = "agent_task.luca_screen_report_sent"
 	screenReportResource = "luca_screen_report"
@@ -137,6 +139,11 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/luca-edefter-check", export, h.startEdefterCheck, mw...)
 	// Versioned screen maps of the desktop helper (helpermaps.go).
 	r.Tenant("GET /v1/tenant/desktop-helper-maps/{site}", agent, h.getHelperMap, mw...)
+	// Luca mükellef eşleştirme (lucacompanies.go): the helper sends the
+	// names of Luca's company list; the office confirms each taxpayer's.
+	r.Tenant("POST /v1/tenant/luca-companies", agent, h.saveLucaCompanies, mw...)
+	r.Tenant("GET /v1/tenant/luca-companies/matches", read, h.lucaCompanyMatches, mw...)
+	r.Tenant("PUT /v1/tenant/luca-companies/matches", export, h.saveLucaCompanyMatches, mw...)
 	// SGK e-Borcu Yoktur (sgk_handler.go).
 	sgkRoutes(r, h, mw...)
 }
@@ -782,4 +789,57 @@ func (h *Handler) startEdefterCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(r, ActionEdefterCheckStarted, t, nil)
 	response.JSON(w, r, http.StatusCreated, t)
+}
+
+// saveLucaCompanies: POST /v1/tenant/luca-companies (helper).
+func (h *Handler) saveLucaCompanies(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	var in LucaCompaniesInput
+	if !decode(w, r, &in) {
+		return
+	}
+	out, err := h.svc.SaveLucaCompanies(r.Context(), scopeOf(r), in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
+// lucaCompanyMatches: GET /v1/tenant/luca-companies/matches.
+func (h *Handler) lucaCompanyMatches(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	out, err := h.svc.LucaCompanyMatches(r.Context(), scopeOf(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
+// saveLucaCompanyMatches: PUT /v1/tenant/luca-companies/matches.
+func (h *Handler) saveLucaCompanyMatches(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	var in LucaCompanyMatchInput
+	if !decode(w, r, &in) {
+		return
+	}
+	sc := scopeOf(r)
+	out, err := h.svc.SaveLucaCompanyMatches(r.Context(), sc, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	engs := make([]string, 0, len(in.Items))
+	for _, it := range in.Items {
+		engs = append(engs, it.EngagementUUID.String())
+	}
+	h.recordSettings(r, sc, ActionLucaCompanyMatched, map[string]any{"engagement_uuids": engs})
+	response.JSON(w, r, http.StatusOK, out)
 }

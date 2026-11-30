@@ -15,6 +15,15 @@ package agenttasks
 // answers 404 so an older helper keeps its embedded map instead of running
 // selectors it cannot read.
 //
+// Schema 3 (desktop beta.12) is the firm check: before it writes to Luca
+// (upload, Fiş Kes, opening a counterparty) the helper reads Luca's page
+// header ("Şu an … şirketinin dd/mm/yyyy-dd/mm/yyyy döneminde
+// çalışıyorsunuz! TC Kimlik No: … Vergi No: …") and stops unless the tax id
+// and the period match the task. A Luca map that is no longer a
+// placeholder lets the helper take Luca tasks, so it goes only to a helper
+// of schema 3 or later, whatever schema the map itself declares; older
+// helpers get 404 and keep their embedded (placeholder) map.
+//
 // The map travels as a string (content) with its SHA-256 so the helper
 // checks the exact bytes it parses.
 
@@ -55,6 +64,27 @@ type HelperMap struct {
 	Content  string `json:"content"`
 	// Schema is the map's schema (1 when the file has none); not sent.
 	Schema int `json:"-"`
+	// Placeholder: the map's selectors are not live yet (the helper takes
+	// no task with it); not sent.
+	Placeholder bool `json:"-"`
+}
+
+// LucaFirmCheckSchema is the first helper schema that checks the firm's tax
+// id and the period in Luca's page header before writing.
+const LucaFirmCheckSchema = 3
+
+// RequiredSchema is the lowest helper schema that may get the map: the
+// map's own schema, and for a live (non-placeholder) Luca map at least
+// LucaFirmCheckSchema.
+func (m HelperMap) RequiredSchema() int {
+	n := m.Schema
+	if n <= 0 {
+		n = 1
+	}
+	if m.Site == ScreenSiteLuca && !m.Placeholder && n < LucaFirmCheckSchema {
+		n = LucaFirmCheckSchema
+	}
+	return n
 }
 
 // LoadHelperMap reads the site's map from the embedded files and checks its
@@ -82,6 +112,8 @@ func loadHelperMap(fsys fs.FS, site string) (HelperMap, error) {
 		Version  string `json:"version"`
 		Revision int    `json:"revision"`
 		Schema   int    `json:"schema"`
+		// A map without the field is live (the helper's default).
+		Placeholder bool `json:"placeholder"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(&head); err != nil {
@@ -97,7 +129,22 @@ func loadHelperMap(fsys fs.FS, site string) (HelperMap, error) {
 	return HelperMap{
 		Site: site, Revision: head.Revision, Version: head.Version,
 		SHA256: hex.EncodeToString(sum[:]), Content: string(data), Schema: head.Schema,
+		Placeholder: head.Placeholder,
 	}, nil
+}
+
+// helperMapFor is the map a helper of the given schema gets: the site's map
+// unless it needs a later helper (ErrHelperMapNotFound: the helper keeps
+// its embedded map).
+func helperMapFor(fsys fs.FS, site string, schema int) (HelperMap, error) {
+	m, err := loadHelperMap(fsys, site)
+	if err != nil {
+		return HelperMap{}, err
+	}
+	if m.RequiredSchema() > schema {
+		return HelperMap{}, ErrHelperMapNotFound
+	}
+	return m, nil
 }
 
 // helperSchema is the map schema the helper says it understands (?schema=N);
@@ -112,10 +159,7 @@ func helperSchema(r *http.Request) int {
 
 // getHelperMap: GET /v1/tenant/desktop-helper-maps/{site}.
 func (h *Handler) getHelperMap(w http.ResponseWriter, r *http.Request) {
-	m, err := LoadHelperMap(r.PathValue("site"))
-	if err == nil && m.Schema > helperSchema(r) {
-		err = ErrHelperMapNotFound
-	}
+	m, err := helperMapFor(helperMapFiles, r.PathValue("site"), helperSchema(r))
 	if errors.Is(err, ErrHelperMapNotFound) {
 		response.NotFound(w, r, "the server has no screen map for this site; the helper keeps its embedded map")
 		return

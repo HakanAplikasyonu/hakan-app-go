@@ -165,6 +165,9 @@ type Runner struct {
 	// userStopped görev bu bilgisayarda "Görevi iptal et"le durduruldu;
 	// sunucuya USER_CANCELLED ile bildirilir.
 	userStopped bool
+	// companiesSent HAKAN'a son gönderilen Luca firma adları (değişmediyse
+	// yeniden gönderilmez).
+	companiesSent string
 	// retries görev başına indirme / gönderme denemesi (bellekte).
 	retries map[string]int
 }
@@ -876,11 +879,13 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		r.finish(ctx, agent, t, res)
 		return r.userCancelled() || res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
-	if _, err := r.Helper.VerifyCompany(ctx, t.Taxpayer.TaxID); err != nil {
+	_, verr := r.Helper.VerifyFirm(ctx, FirmTarget{TaxID: t.Taxpayer.TaxID, Label: t.Taxpayer.LucaLabel})
+	r.syncCompanyNames(ctx, agent)
+	if verr != nil {
 		if r.cancelled(t) {
 			return false
 		}
-		r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
+		r.finish(ctx, agent, t, r.userStopResult(failure(verr, r.Helper)))
 		return r.userCancelled()
 	}
 	if t.Period != nil && len(*t.Period) >= 4 {
@@ -891,6 +896,14 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 			r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
 			return r.userCancelled()
 		}
+	}
+	// Şema 3: Luca'ya yazmadan önce başlıktan firma ve dönem (beta.12).
+	if err := r.checkFirmHeader(ctx, t); err != nil {
+		if r.cancelled(t) {
+			return false
+		}
+		r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
+		return r.userCancelled()
 	}
 	if r.cancelled(t) {
 		return false
@@ -957,10 +970,35 @@ func errCode(err error, h *Helper) (string, string) {
 	switch {
 	case errors.Is(err, ErrLoginTimeout):
 		return CodeLoginTimeout, "Luca'ya süre içinde giriş yapılmadı."
+	case errors.Is(err, ErrCompanyChoice):
+		var ce *CompanyChoiceError
+		if errors.As(err, &ce) && ce.Label != "" {
+			return CodeFirmChoice, fmt.Sprintf("Kayıtlı Luca firması \"%s\" Luca'nın firma listesinde bulunamadı; Luca'ya hiçbir şey yazılmadı. Panelde \"Luca'daki hangi firma?\" sorusunu yanıtlayıp yeniden deneyin.", clip(ce.Label, 200))
+		}
+		return CodeFirmChoice, "Bu mükellefin Luca'daki firması henüz seçilmedi; Luca'ya hiçbir şey yazılmadı. Panelde \"Luca'daki hangi firma?\" sorusunu yanıtlayıp yeniden deneyin."
 	case errors.Is(err, ErrCompanyMismatch):
+		var fe *FirmMismatchError
+		if errors.As(err, &fe) {
+			return CodeFirmMismatch, fmt.Sprintf("Firma doğrulanamadı (Luca'da %s, HAKAN'da %s); Luca'ya hiçbir şey yazılmadı.", fe.Luca, fe.Hakan)
+		}
 		return CodeFirmMismatch, "Luca'da seçili firma mükellefin VKN'siyle tutmuyor; hiçbir şey yüklenmedi."
 	case errors.Is(err, ErrCompanyNotFound):
 		return CodeFirmNotFound, "Luca firma listesinde mükellefin VKN'si bulunamadı."
+	case errors.Is(err, ErrHeaderUnread):
+		return CodeFirmUnverified, "Luca ana sayfasındaki firma ve dönem başlığı okunamadı; firma doğrulanamadığı için Luca'ya hiçbir şey yazılmadı."
+	case errors.Is(err, ErrPeriodMismatch):
+		var pe *PeriodMismatchError
+		if errors.As(err, &pe) && pe.Date != "" {
+			doc := ""
+			if pe.DocNo != "" {
+				doc = " (" + clip(pe.DocNo, 40) + ")"
+			}
+			return CodePeriodMismatch, fmt.Sprintf("Dönem uyuşmuyor: %s tarihli fiş%s Luca'da açık olan %s döneminin dışında; Luca'ya hiçbir şey yazılmadı.", pe.Date, doc, pe.Luca)
+		}
+		if errors.As(err, &pe) {
+			return CodePeriodMismatch, fmt.Sprintf("Dönem uyuşmuyor: Luca'da %s dönemi açık, görevin dönemi %s; Luca'ya hiçbir şey yazılmadı.", pe.Luca, periodLabel(pe.Task))
+		}
+		return CodePeriodMismatch, "Dönem uyuşmuyor; Luca'ya hiçbir şey yazılmadı."
 	case errors.Is(err, ErrPeriodNotFound):
 		return CodeScreen, "Luca'da görevin dönemi (yılı) seçilemedi; hiçbir şey yüklenmedi."
 	case errors.Is(err, ErrScreenChanged):
@@ -985,6 +1023,72 @@ func errCode(err error, h *Helper) (string, string) {
 		return CodeBrowser, "Yardımcı tarayıcı kapandı."
 	}
 	return CodeScreen, "Luca ekranında beklenmeyen bir durum oluştu; yardımcı durdu."
+}
+
+// writesLuca görev Luca'da kayıt değiştirir mi (fiş yükleme, cari açma).
+func writesLuca(kind string) bool { return kind == KindBulkExport || kind == KindCariSync }
+
+// checkFirmHeader Luca ana sayfa başlığını görevle karşılaştırır (şema 3).
+// Yazan görevde (aktarım, cari) başlık okunmalı, VKN/TCKN tutmalı; aktarımda
+// görevin dönemi ve gönderilecek fişlerin tarihleri başlıktaki dönemin
+// içinde kalmalı. Salt okuyan görevde (mizan, bordro) başlık okunabiliyorsa
+// VKN/TCKN denetlenir; okunamıyorsa firma doğrulaması (VerifyFirm) yeter.
+func (r *Runner) checkFirmHeader(ctx context.Context, t Task) error {
+	write := writesLuca(t.Kind)
+	hdr, err := r.Helper.ReadHeader(ctx, write)
+	if err != nil {
+		if !write && errors.Is(err, ErrHeaderUnread) {
+			return nil
+		}
+		return err
+	}
+	period := ""
+	var docs []TaskDocument
+	if t.Kind == KindBulkExport {
+		if t.Period != nil {
+			period = *t.Period
+		}
+		for _, f := range t.Files {
+			if f.Status == "" || f.Status == "pending" {
+				docs = append(docs, f.Documents...)
+			}
+		}
+	}
+	return CheckHeader(hdr, t.Taxpayer.TaxID, period, docs)
+}
+
+// periodLabel "2026-10" → "10.2026".
+func periodLabel(p string) string {
+	if len(p) == 7 && p[4] == '-' {
+		return p[5:] + "." + p[:4]
+	}
+	return p
+}
+
+// syncCompanyNames Luca firma listesinde okunan adları (değiştiyse) HAKAN'a
+// gönderir: panel "Luca'daki hangi firma?" sorusunda ve toplu eşleştirmede
+// bu adlardan önerir. Yalnız adlar gider (VKN çıkarılmış); gönderilemezse
+// sonraki görevde yeniden denenir.
+func (r *Runner) syncCompanyNames(ctx context.Context, agent string) {
+	names := r.Helper.CompanyNames()
+	if len(names) == 0 {
+		return
+	}
+	key := strings.Join(names, "\n")
+	r.mu.Lock()
+	same := r.companiesSent == key
+	r.mu.Unlock()
+	if same {
+		return
+	}
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	if err := r.API.Post(sctx, LucaCompaniesPath, LucaCompanies{AgentUUID: agent, Names: names}); err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.companiesSent = key
+	r.mu.Unlock()
 }
 
 // finish görevin sonucunu gönderir.

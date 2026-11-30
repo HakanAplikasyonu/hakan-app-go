@@ -147,10 +147,14 @@ type Settings struct {
 	SGKMap *SGKMap `json:"sgk_map"`
 }
 
-// TaskTaxpayer names the taxpayer for the Luca firm check.
+// TaskTaxpayer names the taxpayer for the Luca firm check. LucaLabel is the
+// firm's name in Luca's company list as the office confirmed it (göç
+// 000265): the helper picks that entry and still checks the tax id in
+// Luca's page header every time. Empty: not matched yet.
 type TaskTaxpayer struct {
-	Title string `json:"title"`
-	TaxID string `json:"tax_id"`
+	Title     string `json:"title"`
+	TaxID     string `json:"tax_id"`
+	LucaLabel string `json:"luca_label,omitempty"`
 }
 
 // TaskAgent names the desktop agent of a task.
@@ -566,6 +570,8 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, AgentUuid: r.AgentUuid, AgentName: r.AgentName,
 			RequestedByName: r.RequestedByName, ApprovedByName: r.ApprovedByName,
 			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
+			ManualCompletedBy: r.ManualCompletedBy, ManualCompletedAt: r.ManualCompletedAt,
+			LucaCompanyLabel: r.LucaCompanyLabel, ManualCompletedByName: r.ManualCompletedByName,
 		}, files[r.ID], cps[r.ID]))
 	}
 	byUUID := make(map[uuid.UUID]int64, len(rows))
@@ -1361,7 +1367,7 @@ func (s *Service) closeTransfers(ctx context.Context, q *db.Queries, orgID, engI
 func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTaskCounterparty) Task {
 	t := Task{
 		UUID: r.Uuid, Sequence: r.Sequence, Kind: r.Kind, EngagementUUID: r.EngagementUuid,
-		Taxpayer: TaskTaxpayer{Title: r.TaxpayerTitle, TaxID: r.TaxpayerTaxID},
+		Taxpayer: TaskTaxpayer{Title: r.TaxpayerTitle, TaxID: r.TaxpayerTaxID, LucaLabel: r.LucaCompanyLabel},
 		Kinds:    nonNilStrings(r.Kinds), Status: r.Status, Approved: r.ApprovedAt.Valid,
 		ApprovedByName: r.ApprovedByName, ApprovedAt: tsPtr(r.ApprovedAt), RequestedByName: r.RequestedByName,
 		ErrorCode: r.ErrorCode.String, ErrorMessage: r.ErrorMessage.String,
