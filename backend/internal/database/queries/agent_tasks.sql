@@ -265,6 +265,72 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
   AND status = 'needs_check' AND resolution IS NULL
 RETURNING *;
 
+-- name: RequeueAgentTask :one
+-- "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
+-- aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
+-- yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
+UPDATE agent_tasks x
+SET status = 'queued', agent_id = NULL, finished_at = NULL, progress = NULL,
+    error_code = NULL, error_message = NULL
+WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @id
+  AND x.kind = 'luca_bulk_export' AND x.status IN ('failed', 'partial') AND x.resolution IS NULL
+  AND NOT EXISTS (
+        SELECT 1 FROM agent_tasks o
+        WHERE o.organization_id = x.organization_id AND o.engagement_id = x.engagement_id AND o.id <> x.id
+          AND o.kind = 'luca_bulk_export' AND o.period = x.period
+          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running'))
+RETURNING *;
+
+-- name: ResetAgentTaskFilesForRetry :many
+-- Luca'nın hiç almadığı dosyalar yeniden bekler; Luca'nın aldığı (ok) ya da
+-- kısmen aldığı (imported_count > 0) dosya yeniden gönderilmez.
+UPDATE agent_task_files
+SET status = 'pending', luca_message = NULL, entry_results = '[]'::jsonb, reported_at = NULL, imported_count = NULL
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id
+  AND status = 'failed' AND COALESCE(imported_count, 0) = 0
+RETURNING *;
+
+-- name: ReopenLucaWebTransfer :execrows
+-- Yeniden denenen dosyanın kapanmış fiş aktarımı yeniden açılır; o fiş
+-- dosyasının başka canlı aktarımı varsa açılmaz.
+UPDATE accounting_transfers t
+SET status = 'claimed', completed_by = NULL, completed_at = NULL, error_code = NULL, error_message = NULL
+WHERE t.organization_id = @organization_id AND t.engagement_id = @engagement_id AND t.id = @id
+  AND t.method = 'luca_web' AND t.status = 'failed'
+  AND NOT EXISTS (
+        SELECT 1 FROM accounting_transfers o
+        WHERE o.organization_id = t.organization_id AND o.export_batch_id = t.export_batch_id AND o.id <> t.id
+          AND o.status IN ('queued', 'claimed', 'delivered', 'imported'));
+
+-- name: ManualCompleteAgentTask :one
+-- "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+UPDATE agent_tasks
+SET resolution = 'manual', resolved_by = @user_id, manual_completed_by = @user_id, manual_completed_at = NOW()
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND kind = 'luca_bulk_export' AND status IN ('failed', 'partial', 'needs_check') AND resolution IS NULL
+RETURNING *;
+
+-- name: MarkAgentTaskFilesManual :many
+-- Luca'nın almadığı dosyalar elle yüklendi sayılır; bir daha gönderilmez.
+UPDATE agent_task_files
+SET status = 'manual', reported_at = COALESCE(reported_at, NOW())
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id
+  AND status <> 'ok'
+RETURNING *;
+
+-- name: ManualFinishLucaWebTransfer :execrows
+-- Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
+-- aktarımı varsa dokunulmaz.
+UPDATE accounting_transfers t
+SET status = 'imported', completed_by = sqlc.narg(completed_by), completed_at = NOW(), error_code = NULL,
+    error_message = NULL
+WHERE t.organization_id = @organization_id AND t.engagement_id = @engagement_id AND t.id = @id
+  AND t.method = 'luca_web' AND t.status IN ('claimed', 'failed')
+  AND NOT EXISTS (
+        SELECT 1 FROM accounting_transfers o
+        WHERE o.organization_id = t.organization_id AND o.export_batch_id = t.export_batch_id AND o.id <> t.id
+          AND o.status IN ('queued', 'claimed', 'delivered', 'imported'));
+
 -- name: InsertAgentTaskFile :one
 INSERT INTO agent_task_files (organization_id, engagement_id, task_id, sequence, kind, name, content_type,
                               size, sha256, storage_key, entries, export_uuid, transfer_id, documents)
@@ -277,8 +343,11 @@ SELECT * FROM agent_task_files
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id AND uuid = @uuid;
 
 -- name: ReportAgentTaskFile :one
+-- imported_count: Luca'nın kısmen aldığı dosyada aldığı satır sayısı (yalnız
+-- bilgi; o dosya "Tekrar dene"de yeniden gönderilmez).
 UPDATE agent_task_files
-SET status = @status, luca_message = sqlc.narg(luca_message), entry_results = @entry_results, reported_at = NOW()
+SET status = @status, luca_message = sqlc.narg(luca_message), entry_results = @entry_results, reported_at = NOW(),
+    imported_count = sqlc.narg(imported_count)
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id AND uuid = @uuid
   AND status = 'pending'
 RETURNING *;

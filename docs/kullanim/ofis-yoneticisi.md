@@ -404,6 +404,26 @@ Luca'daki firmayı bulmaya yarar.
   ekranda eşleştirin. Yardımcının Luca'dan okuduğu firma adları unvana
   benzerliğe göre önerilir; siz kaydetmeden hiçbir öneri kullanılmaz.
 
+### Luca yardımcısı: aktarım hata verirse
+
+Görevi açınca nedeni sade bir cümleyle görürsünüz: firma doğrulanamadı,
+dönem uyuşmuyor, Luca oturumu düştü, Luca ekranı değişmiş ya da Luca bazı
+satırları reddetti (Luca'nın kendi sözleriyle). Luca dosyanın bir kısmını
+aldıysa **Luca'ya gönderilen** ve **gönderilmeyen** belgeler ayrı listelenir.
+İki çıkış vardır:
+
+- **Tekrar dene:** Görev yeniden sıraya girer. Yalnızca Luca'nın hiç almadığı
+  dosyalar yeniden gönderilir; Luca'nın aldığı ya da kısmen aldığı dosya
+  ikinci kez gönderilmez.
+- **Elle yap:** Yardımcının yükleyeceği dosyaların aynısını indirin. Luca'da
+  **Fiş İşlemleri → Excel Veri Aktarımı** ekranında dosyayı seçip **Yükle**'ye,
+  sonra **Fiş Kes**'e basın. Bitince **Elle tamamlandı** deyin; bu belgeler
+  bir daha gönderilmez. Luca'nın kısmen aldığı dosyayı yeniden yüklemeyin;
+  yalnız reddedilen satırları Luca'da düzeltin.
+
+Luca ekranı değişmişse yardımcı hiçbir şeye tıklamadan durur; dosyaları
+**Elle yap** ile yükleyebilirsiniz.
+
 ### Ofis genelinde aktarımlar
 
 Kenar çubuğundaki **Programa aktarımlar** sayfası bütün mükellefleri tek

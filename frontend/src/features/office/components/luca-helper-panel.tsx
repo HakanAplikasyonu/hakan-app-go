@@ -54,6 +54,7 @@ import {
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
+import { LucaRecovery } from "./luca-recovery";
 import { Panel } from "./office-ui";
 
 type Translate = (
@@ -79,6 +80,7 @@ const FILE_TONE = {
   ok: "ok",
   failed: "danger",
   unknown: "warn",
+  manual: "ok",
 } as const;
 
 const CARI_TONE = {
@@ -114,6 +116,7 @@ function summary(t: Translate, task: AgentTask) {
         })
       : "";
   }
+  if (task.resolution === "manual") return t("office.luca_recovery.summary_manual");
   if (task.status === "failed" || task.status === "cancelled")
     return task.error_message || task.error_code || "";
   if (task.kind === "luca_cari_sync") {
@@ -675,6 +678,8 @@ function AgentTaskDialog({
             </ul>
           </section>
         ) : null}
+
+        <LucaRecovery task={task} canAct={canAct} />
 
         {report ? (
           <>

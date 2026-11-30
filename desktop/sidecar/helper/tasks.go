@@ -159,6 +159,9 @@ type FileResult struct {
 	Status      string        `json:"status"` // ok | failed | unknown
 	LucaMessage string        `json:"luca_message,omitempty"`
 	Entries     []EntryResult `json:"entries"`
+	// ImportedCount Luca'nın kısmen aldığı dosyada aldığı satır sayısı
+	// (status failed). Sunucu bu dosyayı "Tekrar dene"de yeniden göndermez.
+	ImportedCount *int `json:"imported_count,omitempty"`
 }
 
 // CounterpartyResult görev sonucundaki cari.

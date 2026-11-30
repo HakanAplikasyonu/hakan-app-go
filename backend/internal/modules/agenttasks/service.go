@@ -81,6 +81,9 @@ const (
 	FileOK      = "ok"
 	FileFailed  = "failed"
 	FileUnknown = "unknown"
+	// FileManual: the office uploaded the file to Luca by hand ("Elle
+	// yap", retry.go); it is never sent again.
+	FileManual = "manual"
 )
 
 // Counterparty row statuses.
@@ -220,6 +223,9 @@ type FileView struct {
 	LucaMessage  string         `json:"luca_message,omitempty"`
 	EntryResults []EntryResult  `json:"entry_results"`
 	ReportedAt   *time.Time     `json:"reported_at,omitempty"`
+	// ImportedCount is how many rows Luca took from a file it partly
+	// rejected; such a file is not sent again by "Tekrar dene".
+	ImportedCount *int32 `json:"imported_count,omitempty"`
 }
 
 // CounterpartyView is one counterparty of a cari task.
@@ -271,6 +277,10 @@ type Task struct {
 	// Edefter is what an e-Defter check read in Luca (edefter.go); null
 	// until the check is done.
 	Edefter *EdefterResult `json:"edefter,omitempty"`
+	// ManualCompletedAt / ManualCompletedByName: the office marked the
+	// export "elle tamamlandı" (retry.go).
+	ManualCompletedAt     *time.Time `json:"manual_completed_at,omitempty"`
+	ManualCompletedByName string     `json:"manual_completed_by_name,omitempty"`
 }
 
 // TaskPage is a page of tasks.
@@ -569,7 +579,7 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			EngagementStatus: r.EngagementStatus, EngagementStartedAt: r.EngagementStartedAt, TaxpayerUuid: r.TaxpayerUuid,
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, AgentUuid: r.AgentUuid, AgentName: r.AgentName,
 			RequestedByName: r.RequestedByName, ApprovedByName: r.ApprovedByName,
-			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid,
+			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid, EdefterResult: r.EdefterResult,
 			ManualCompletedBy: r.ManualCompletedBy, ManualCompletedAt: r.ManualCompletedAt,
 			LucaCompanyLabel: r.LucaCompanyLabel, ManualCompletedByName: r.ManualCompletedByName,
 		}, files[r.ID], cps[r.ID]))
@@ -808,7 +818,9 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 			return Task{}, ErrNotReady
 		}
 	}
-	first := r.Status == StatusQueued
+	// Files are built on the first claim only; a retried task ("Tekrar
+	// dene", retry.go) keeps claimed_at and its files.
+	first := r.Status == StatusQueued && !r.ClaimedAt.Valid
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if _, err := q.ClaimAgentTask(ctx, db.ClaimAgentTaskParams{
@@ -927,6 +939,9 @@ type FileResultInput struct {
 	Status      string        `json:"status"`
 	LucaMessage string        `json:"luca_message"`
 	Entries     []EntryResult `json:"entries"`
+	// ImportedCount: rows Luca took from a file it partly rejected
+	// (status failed); missing when Luca took none or did not say.
+	ImportedCount *int32 `json:"imported_count"`
 }
 
 // maxEntryResults bounds the error report of one file.
@@ -944,6 +959,13 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 	}
 	if len(in.Entries) > maxEntryResults {
 		return Task{}, fmt.Errorf("%w: at most %d entry results", ErrInvalid, maxEntryResults)
+	}
+	imported := pgtype.Int4{}
+	if in.ImportedCount != nil {
+		if *in.ImportedCount < 0 || in.Status != FileFailed {
+			return Task{}, fmt.Errorf("%w: imported_count is only for a failed file and not negative", ErrInvalid)
+		}
+		imported = pgtype.Int4{Int32: *in.ImportedCount, Valid: *in.ImportedCount > 0}
 	}
 	agentID, err := s.agentID(ctx, sc, in.AgentUUID)
 	if err != nil {
@@ -973,7 +995,7 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if _, err := q.ReportAgentTaskFile(ctx, db.ReportAgentTaskFileParams{
-			Status: in.Status, LucaMessage: optText(in.LucaMessage, 500), EntryResults: raw,
+			Status: in.Status, LucaMessage: optText(in.LucaMessage, 500), EntryResults: raw, ImportedCount: imported,
 			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID, Uuid: file,
 		}); errors.Is(err, pgx.ErrNoRows) {
 			return ErrState
@@ -1399,6 +1421,10 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 		t.ResultUUID = &u
 	}
 	t.Edefter = edefterView(r.EdefterResult)
+	if r.ManualCompletedAt.Valid {
+		t.ManualCompletedAt = tsPtr(r.ManualCompletedAt)
+		t.ManualCompletedByName = r.ManualCompletedByName
+	}
 	if r.AgentUuid.Valid {
 		t.Agent = &TaskAgent{UUID: uuid.UUID(r.AgentUuid.Bytes), Name: r.AgentName.String}
 	}
@@ -1428,6 +1454,10 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 		}
 		if v.EntryResults == nil {
 			v.EntryResults = []EntryResult{}
+		}
+		if f.ImportedCount.Valid {
+			n := f.ImportedCount.Int32
+			v.ImportedCount = &n
 		}
 		t.Files = append(t.Files, v)
 	}

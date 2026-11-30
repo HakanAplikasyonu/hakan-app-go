@@ -1220,6 +1220,11 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 			status = FileFailed // sözleşme: ok | failed | unknown; satırlar entries'te
 		}
 		fr := FileResult{AgentUUID: agent, Status: status, LucaMessage: res.Message, Entries: entryResults(res.Errors)}
+		if res.Status == FilePartial {
+			// Kısmi: Luca en az bir satırı aldı; sayıyı okuyamadıysa 1.
+			n := max(res.SuccessCount, 1)
+			fr.ImportedCount = &n
+		}
 		r.send(ctx, t.UUID, FileResultPath(t.UUID, f.UUID), fr)
 		if res.Status == FileOK || res.Status == FilePartial {
 			_ = r.State.MarkUploaded(vkn, f.SHA256, time.Now().UTC())

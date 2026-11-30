@@ -8490,6 +8490,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/retry": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a failed or partial Luca export again ("Tekrar dene")
+         * @description Requires `tenant.journals.export`. The task goes back to the queue.
+         *     Only files Luca did not take wait again; a file Luca took wholly
+         *     (`ok`) or partly (`imported_count` > 0) is not sent again. 409
+         *     `TASK_STATE` when the task is not a failed / partial export, was
+         *     closed by the office, its period has another open export, or
+         *     nothing is left to send.
+         */
+        post: operations["retryAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/manual-complete": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a Luca export as uploaded by hand ("Elle tamamlandı")
+         * @description Requires `tenant.journals.export`. For a failed, partial or
+         *     needs_check export: files Luca did not take become `manual`, their
+         *     journal transfers `imported`; the task is never retried and the same
+         *     documents are never sent again.
+         */
+        post: operations["manualCompleteAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/download": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The same file of a Luca export for a manual upload ("Elle yap")
+         * @description Requires `tenant.journals.export`. Any task status, unlike the agent
+         *     download.
+         */
+        get: operations["downloadAgentTaskFileForOffice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/agent-tasks/{agentTaskUuid}/claim": {
         parameters: {
             query?: never;
@@ -24884,12 +24978,17 @@ export interface components {
             /** @description Vouchers in the file (Luca: at most 50 per upload) */
             entries: number;
             documents: components["schemas"]["AgentTaskFileDocument"][];
-            /** @enum {string} */
-            status: "pending" | "ok" | "failed" | "unknown";
+            /**
+             * @description manual: the office uploaded it to Luca by hand
+             * @enum {string}
+             */
+            status: "pending" | "ok" | "failed" | "unknown" | "manual";
             luca_message?: string;
             entry_results: components["schemas"]["AgentTaskEntryResult"][];
             /** Format: date-time */
             reported_at?: string;
+            /** @description Rows Luca took from a file it partly rejected; such a file is not sent again */
+            imported_count?: number;
         };
         AgentTaskCounterparty: {
             tax_id: string;
@@ -24962,7 +25061,13 @@ export interface components {
             error_code?: string;
             error_message?: string;
             /** @enum {string|null} */
-            resolution: "imported" | "not_imported" | null;
+            resolution: "imported" | "not_imported" | "manual" | null;
+            /**
+             * Format: date-time
+             * @description The office marked the export as uploaded by hand
+             */
+            manual_completed_at?: string;
+            manual_completed_by_name?: string;
             /**
              * Format: uuid
              * @description Report task: the imported trial balance (account plan import) or payroll run
@@ -25286,6 +25391,8 @@ export interface components {
             status: "ok" | "failed" | "unknown";
             luca_message?: string;
             entries?: components["schemas"]["AgentTaskEntryResult"][];
+            /** @description Failed file only: rows Luca took anyway (partial import) */
+            imported_count?: number;
         };
         AgentTaskResultInput: {
             /** Format: uuid */
@@ -43143,6 +43250,106 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    retryAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    manualCompleteAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    downloadAgentTaskFileForOffice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+                agentFileUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["InternalError"];
         };
     };
     claimAgentTask: {

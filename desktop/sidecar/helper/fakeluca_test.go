@@ -876,6 +876,10 @@ func TestRunnerBulkExportEndToEnd(t *testing.T) {
 	if r2.Status != FileFailed || len(r2.Entries) != 1 || r2.Entries[0].DocumentNo != "ABC2026000000012" || r2.Entries[0].Row != 12 || r2.Entries[0].Status != "failed" {
 		t.Fatalf("f2 = %+v", r2)
 	}
+	// Kısmi: Luca 3 satırı aldı; sunucu bu dosyayı yeniden göndermez.
+	if r2.ImportedCount == nil || *r2.ImportedCount != 3 || r1.ImportedCount != nil {
+		t.Fatalf("imported_count = %v / %v", r2.ImportedCount, r1.ImportedCount)
+	}
 	var res TaskResult
 	lastBody(t, api, "/task-bulk/result", &res)
 	if res.Outcome != OutcomeDone {

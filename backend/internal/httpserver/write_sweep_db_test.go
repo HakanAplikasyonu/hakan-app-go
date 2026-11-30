@@ -229,6 +229,8 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/result":                             {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","status":"ok"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/result":                                                   {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","outcome":"done"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/resolve":                                                  {body: `{"imported":false}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/retry":                                                    {},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/manual-complete":                                          {},
 	"POST /v1/tenant/agent-tasks/luca-trial-balance":                                                       {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
 	"POST /v1/tenant/agent-tasks/luca-payroll":                                                             {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
 	"POST /v1/tenant/agent-tasks/luca-edefter-check":                                                       {body: `{"engagement_uuid":"{engagementUuid}","period":"2026-10"}`},
