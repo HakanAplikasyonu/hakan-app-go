@@ -399,6 +399,8 @@ var authzTable = map[string]authzClass{
 	"PUT /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/credentials":                        azTenantWrite,
 	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/sync":                              azTenantWrite,
 	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/test":                              azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/completeness":                       azTenantRead,
+	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/retry-missing":                     azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/bank-connections":                                                         azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-connections":                                                        azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/bank-connections/{connectionUuid}":                                        azTenantRead,

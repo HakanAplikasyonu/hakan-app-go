@@ -462,6 +462,9 @@ type Querier interface {
 	// First device registration opts the user into push (the OS permission
 	// prompt is the consent). An existing preference row is left untouched.
 	EnsureNotificationPreferencesPushDefault(ctx context.Context, userID int64) error
+	// Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
+	// eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+	EntegratorCompletenessMonths(ctx context.Context, arg EntegratorCompletenessMonthsParams) ([]EntegratorCompletenessMonthsRow, error)
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana oluşturulan belgeler,
 	// bu ayınkiler ve UBL'i (fatura) bekleyenler.
 	EntegratorDocumentProgress(ctx context.Context, arg EntegratorDocumentProgressParams) (EntegratorDocumentProgressRow, error)
@@ -1375,7 +1378,17 @@ type Querier interface {
 	// kuralı engagement_document_visible'da (migration 000048).
 	ListEngagementVisibleInvoices(ctx context.Context, arg ListEngagementVisibleInvoicesParams) ([]ListEngagementVisibleInvoicesRow, error)
 	ListEngagementsByOrg(ctx context.Context, arg ListEngagementsByOrgParams) ([]ListEngagementsByOrgRow, error)
+	// Dönem eksiksizliği (#780): entegratörde listelenen ama UBL'i inmeyen ya da
+	// kaynakta artık görünmeyen belgeler. Belgenin dönemi düzenleme tarihinin
+	// ayıdır; tarih yoksa entegratörde oluşturulma (yoksa ilk görülme) ayı
+	// (İstanbul). UBL eksik: deneme hakkı biten hatalılar ve entegratörün
+	// vermediği (not_available) belgeler.
+	// Uyarı üreticisinin (UBL_MISSING, MISSING_AT_SOURCE) bakacağı belgeler:
+	// eksik olanlar ve açık uyarısı kalanlar (koşul kalktıysa kapanır).
+	ListEntegratorDocumentGaps(ctx context.Context, arg ListEntegratorDocumentGapsParams) ([]ListEntegratorDocumentGapsRow, error)
 	ListEntegratorDocuments(ctx context.Context, arg ListEntegratorDocumentsParams) ([]EntegratorDocument, error)
+	// Bir dönemin eksik belgeleri (bağlantı kartındaki liste).
+	ListEntegratorPeriodGaps(ctx context.Context, arg ListEntegratorPeriodGapsParams) ([]ListEntegratorPeriodGapsRow, error)
 	// UBL kuyruğu (37 §5.4): bekleyenler ve deneme hakkı kalan hatalılar.
 	ListEntegratorUBLQueue(ctx context.Context, arg ListEntegratorUBLQueueParams) ([]EntegratorDocument, error)
 	ListEntityDataWarnings(ctx context.Context, arg ListEntityDataWarningsParams) ([]DataWarning, error)
@@ -2117,6 +2130,9 @@ type Querier interface {
 	RespondReconciliationLetter(ctx context.Context, arg RespondReconciliationLetterParams) (ReconciliationLetter, error)
 	RetireAccountRule(ctx context.Context, arg RetireAccountRuleParams) (int64, error)
 	RetireOlderLegalDocuments(ctx context.Context, arg RetireOlderLegalDocumentsParams) error
+	// "Yeniden dene": UBL'i inmeyen belgeler kuyruğa döner, deneme hakkı yenilenir.
+	// Açık UBL_MISSING uyarısı belge inene kadar kalır.
+	RetryEntegratorMissingUBL(ctx context.Context, arg RetryEntegratorMissingUBLParams) (int64, error)
 	// Geri alma: kim, ne zaman, neden. Fiş tekrar onaylı olur ve yeniden çıktıya alınabilir.
 	ReverseExportBatchItem(ctx context.Context, arg ReverseExportBatchItemParams) (int64, error)
 	RevertCaptureStatusForExpenses(ctx context.Context, arg RevertCaptureStatusForExpensesParams) error

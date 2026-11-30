@@ -269,6 +269,7 @@ var tenantWrites = map[string]sweepCase{
 	"PUT /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/credentials":        {body: `{"values":{"username":"` + testfakes.EDMUsername + `","password":"` + testfakes.EDMPassword + `"}}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/sync":              {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/test":              {late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/retry-missing":     {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-connections":                                        {body: `{"bank_id":"vakifbank","environment":"test"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-connections/{connectionUuid}/submitted":             {},
 	"PUT /v1/tenant/engagements/{engagementUuid}/bank-connections/{connectionUuid}/credentials":            {body: `{"values":{"customer_no":"123456789","username":"atlas_ws","password":"sweep-pw"}}`},

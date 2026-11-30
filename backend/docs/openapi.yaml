@@ -16750,6 +16750,81 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/completeness:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - $ref: "#/components/parameters/SourceConnectionUuid"
+    get:
+      tags: [Sources]
+      operationId: getTenantEinvoiceConnectionCompleteness
+      summary: Period completeness of an integrator connection
+      description: |
+        Requires `tenant.invoices.read`. For the period (`period`, YYYY-MM,
+        default the current month in Istanbul): documents the integrator
+        listed, those in the panel (with an invoice), those whose UBL could
+        not be downloaded or processed (`missing`), those still waiting
+        (`pending`) and those no longer listed at the integrator
+        (`not_at_source`); `months` has the same counts for the last 12
+        months; `items` lists the missing documents (at most 200). The
+        counterparty of a real person (11-digit TCKN) is masked and has no
+        name. 400 `INVALID_PERIOD`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+      responses:
+        "200":
+          description: Period summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeEinvoiceCompleteness" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/retry-missing:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - $ref: "#/components/parameters/SourceConnectionUuid"
+    post:
+      tags: [Sources]
+      operationId: retryTenantEinvoiceConnectionMissing
+      summary: Retry the documents whose UBL did not come in ("yeniden dene")
+      description: |
+        Requires `tenant.invoices.write`. Puts the connection's documents
+        whose UBL could not be downloaded or processed (of `period` only
+        when given) back in the download queue with fresh attempts and
+        queues a sync when possible. Open `UBL_MISSING` warnings stay until
+        the invoices come in. 400 `INVALID_PERIOD`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+      responses:
+        "200":
+          description: Documents put back in the queue
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeEinvoiceRetryMissing" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/bank-statements:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -24116,6 +24191,68 @@ components:
                 kind: { type: string, description: "go-ubltr error kind: auth, permission, timeout, unavailable, transport, rate-limit … (empty when unknown)" }
                 message: { type: string }
         created_at: { type: string, format: date-time }
+    EinvoiceCompletenessMonth:
+      type: object
+      required: [period, listed, in_panel, missing, pending, not_at_source]
+      properties:
+        period: { type: string, example: "2026-11" }
+        listed: { type: integer, description: "Documents the integrator listed for the period" }
+        in_panel: { type: integer, description: "Documents whose invoice is in the panel" }
+        missing: { type: integer, description: "Listed; the UBL could not be downloaded or processed" }
+        pending: { type: integer, description: "UBL still being downloaded or retried" }
+        not_at_source: { type: integer, description: "Listed before; no longer seen at the integrator" }
+    EinvoiceGapDocument:
+      type: object
+      required: [ettn, direction, doc_kind, state, attempts, in_panel]
+      properties:
+        ettn: { type: string }
+        invoice_number: { type: [string, "null"] }
+        issue_date: { type: [string, "null"], format: date }
+        direction: { type: string, enum: [incoming, outgoing] }
+        doc_kind: { type: string, enum: [e_invoice, e_archive] }
+        counterparty_tax_id: { type: [string, "null"], description: "VKN; a TCKN is masked" }
+        counterparty_name: { type: [string, "null"], description: "Empty for a real person" }
+        amount: { type: [string, "null"], description: "Payable amount as listed" }
+        currency: { type: [string, "null"] }
+        state: { type: string, enum: [missing, not_at_source] }
+        reason:
+          type: [string, "null"]
+          description: "Why the UBL is missing: not_available, fetch_failed, payload_unknown, uuid_mismatch, party_mismatch, mapping_failed or store_failed"
+        attempts: { type: integer }
+        in_panel: { type: boolean }
+    EinvoiceCompleteness:
+      allOf:
+        - $ref: "#/components/schemas/EinvoiceCompletenessMonth"
+        - type: object
+          required: [months, items, truncated]
+          properties:
+            months:
+              type: array
+              items: { $ref: "#/components/schemas/EinvoiceCompletenessMonth" }
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/EinvoiceGapDocument" }
+            truncated: { type: boolean }
+    EnvelopeEinvoiceCompleteness:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EinvoiceCompleteness" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EinvoiceRetryMissing:
+      type: object
+      required: [reset, queued]
+      properties:
+        reset: { type: integer }
+        queued: { type: boolean }
+    EnvelopeEinvoiceRetryMissing:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EinvoiceRetryMissing" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     EinvoiceConnectionTest:
       type: object
       required: [ok, tested_at]

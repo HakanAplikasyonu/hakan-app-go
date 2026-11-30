@@ -11,6 +11,74 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const entegratorCompletenessMonths = `-- name: EntegratorCompletenessMonths :many
+SELECT g.period::text AS period,
+       COUNT(*)::int AS listed,
+       COUNT(*) FILTER (WHERE g.invoice_id IS NOT NULL)::int AS in_panel,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'not_available' OR (g.ubl_status = 'failed' AND g.ubl_attempts >= $1::int))::int AS missing,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'pending' OR (g.ubl_status = 'failed' AND g.ubl_attempts < $1::int))::int AS pending,
+       COUNT(*) FILTER (WHERE g.missing_since IS NOT NULL)::int AS not_at_source
+FROM (
+    SELECT d.invoice_id, d.ubl_status, d.ubl_attempts, d.missing_since,
+           to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') AS period
+    FROM entegrator_documents d
+    WHERE d.taxpayer_id = $2 AND d.connection_id = $3
+) g
+WHERE g.period >= $4::text
+GROUP BY g.period
+ORDER BY g.period DESC
+`
+
+type EntegratorCompletenessMonthsParams struct {
+	MaxAttempts  int32  `json:"max_attempts"`
+	TaxpayerID   int64  `json:"taxpayer_id"`
+	ConnectionID int64  `json:"connection_id"`
+	SincePeriod  string `json:"since_period"`
+}
+
+type EntegratorCompletenessMonthsRow struct {
+	Period      string `json:"period"`
+	Listed      int32  `json:"listed"`
+	InPanel     int32  `json:"in_panel"`
+	Missing     int32  `json:"missing"`
+	Pending     int32  `json:"pending"`
+	NotAtSource int32  `json:"not_at_source"`
+}
+
+// Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
+// eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+func (q *Queries) EntegratorCompletenessMonths(ctx context.Context, arg EntegratorCompletenessMonthsParams) ([]EntegratorCompletenessMonthsRow, error) {
+	rows, err := q.db.Query(ctx, entegratorCompletenessMonths,
+		arg.MaxAttempts,
+		arg.TaxpayerID,
+		arg.ConnectionID,
+		arg.SincePeriod,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EntegratorCompletenessMonthsRow{}
+	for rows.Next() {
+		var i EntegratorCompletenessMonthsRow
+		if err := rows.Scan(
+			&i.Period,
+			&i.Listed,
+			&i.InPanel,
+			&i.Missing,
+			&i.Pending,
+			&i.NotAtSource,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const entegratorDocumentProgress = `-- name: EntegratorDocumentProgress :one
 SELECT COUNT(*) FILTER (WHERE created_at_source >= $1)::int AS this_month,
        COUNT(*) FILTER (WHERE created_at_source >= $1 AND invoice_id IS NOT NULL)::int AS this_month_invoices,
@@ -115,6 +183,101 @@ func (q *Queries) LastSyncRunStartedAt(ctx context.Context, arg LastSyncRunStart
 	return started_at, err
 }
 
+const listEntegratorDocumentGaps = `-- name: ListEntegratorDocumentGaps :many
+
+SELECT d.id, d.ettn, d.doc_kind, d.direction, d.invoice_number, d.ubl_status, d.ubl_error, d.missing_since,
+       to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM')::text AS period,
+       (d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= $1::int))::bool AS ubl_missing,
+       EXISTS (SELECT 1 FROM data_warnings w
+               WHERE w.organization_id = $2 AND w.engagement_id = $3
+                 AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                 AND w.producer = $4 AND w.code = 'UBL_MISSING' AND w.status = 'open')::bool AS ubl_warned,
+       EXISTS (SELECT 1 FROM data_warnings w
+               WHERE w.organization_id = $2 AND w.engagement_id = $3
+                 AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                 AND w.producer = $4 AND w.code = 'MISSING_AT_SOURCE' AND w.status = 'open')::bool AS missing_warned
+FROM entegrator_documents d
+WHERE d.taxpayer_id = $5 AND d.connection_id = $6
+  AND (d.ubl_status IN ('failed', 'not_available')
+       OR d.missing_since IS NOT NULL
+       OR EXISTS (SELECT 1 FROM data_warnings w
+                  WHERE w.organization_id = $2 AND w.engagement_id = $3
+                    AND w.entity_type = 'entegrator_document' AND w.entity_id = d.id
+                    AND w.producer = $4 AND w.status = 'open'))
+ORDER BY d.id
+`
+
+type ListEntegratorDocumentGapsParams struct {
+	MaxAttempts    int32  `json:"max_attempts"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	Producer       string `json:"producer"`
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	ConnectionID   int64  `json:"connection_id"`
+}
+
+type ListEntegratorDocumentGapsRow struct {
+	ID            int64              `json:"id"`
+	Ettn          string             `json:"ettn"`
+	DocKind       string             `json:"doc_kind"`
+	Direction     string             `json:"direction"`
+	InvoiceNumber pgtype.Text        `json:"invoice_number"`
+	UblStatus     string             `json:"ubl_status"`
+	UblError      []byte             `json:"ubl_error"`
+	MissingSince  pgtype.Timestamptz `json:"missing_since"`
+	Period        string             `json:"period"`
+	UblMissing    bool               `json:"ubl_missing"`
+	UblWarned     bool               `json:"ubl_warned"`
+	MissingWarned bool               `json:"missing_warned"`
+}
+
+// Dönem eksiksizliği (#780): entegratörde listelenen ama UBL'i inmeyen ya da
+// kaynakta artık görünmeyen belgeler. Belgenin dönemi düzenleme tarihinin
+// ayıdır; tarih yoksa entegratörde oluşturulma (yoksa ilk görülme) ayı
+// (İstanbul). UBL eksik: deneme hakkı biten hatalılar ve entegratörün
+// vermediği (not_available) belgeler.
+// Uyarı üreticisinin (UBL_MISSING, MISSING_AT_SOURCE) bakacağı belgeler:
+// eksik olanlar ve açık uyarısı kalanlar (koşul kalktıysa kapanır).
+func (q *Queries) ListEntegratorDocumentGaps(ctx context.Context, arg ListEntegratorDocumentGapsParams) ([]ListEntegratorDocumentGapsRow, error) {
+	rows, err := q.db.Query(ctx, listEntegratorDocumentGaps,
+		arg.MaxAttempts,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Producer,
+		arg.TaxpayerID,
+		arg.ConnectionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntegratorDocumentGapsRow{}
+	for rows.Next() {
+		var i ListEntegratorDocumentGapsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ettn,
+			&i.DocKind,
+			&i.Direction,
+			&i.InvoiceNumber,
+			&i.UblStatus,
+			&i.UblError,
+			&i.MissingSince,
+			&i.Period,
+			&i.UblMissing,
+			&i.UblWarned,
+			&i.MissingWarned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntegratorDocuments = `-- name: ListEntegratorDocuments :many
 SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at FROM entegrator_documents
 WHERE taxpayer_id = $1 AND connection_id = $2
@@ -160,6 +323,86 @@ func (q *Queries) ListEntegratorDocuments(ctx context.Context, arg ListEntegrato
 			&i.MissingSince,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntegratorPeriodGaps = `-- name: ListEntegratorPeriodGaps :many
+SELECT d.id, d.ettn, d.doc_kind, d.direction, d.invoice_number, d.issue_date, d.created_at_source,
+       d.ubl_status, d.ubl_attempts, d.ubl_error, d.missing_since, d.invoice_id, d.header_raw,
+       (d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= $1::int))::bool AS ubl_missing
+FROM entegrator_documents d
+WHERE d.taxpayer_id = $2 AND d.connection_id = $3
+  AND to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') = $4::text
+  AND ((d.ubl_status = 'not_available' OR (d.ubl_status = 'failed' AND d.ubl_attempts >= $1::int))
+       OR d.missing_since IS NOT NULL)
+ORDER BY d.issue_date NULLS LAST, d.id
+LIMIT $5
+`
+
+type ListEntegratorPeriodGapsParams struct {
+	MaxAttempts  int32  `json:"max_attempts"`
+	TaxpayerID   int64  `json:"taxpayer_id"`
+	ConnectionID int64  `json:"connection_id"`
+	Period       string `json:"period"`
+	Lim          int32  `json:"lim"`
+}
+
+type ListEntegratorPeriodGapsRow struct {
+	ID              int64              `json:"id"`
+	Ettn            string             `json:"ettn"`
+	DocKind         string             `json:"doc_kind"`
+	Direction       string             `json:"direction"`
+	InvoiceNumber   pgtype.Text        `json:"invoice_number"`
+	IssueDate       pgtype.Date        `json:"issue_date"`
+	CreatedAtSource pgtype.Timestamptz `json:"created_at_source"`
+	UblStatus       string             `json:"ubl_status"`
+	UblAttempts     int32              `json:"ubl_attempts"`
+	UblError        []byte             `json:"ubl_error"`
+	MissingSince    pgtype.Timestamptz `json:"missing_since"`
+	InvoiceID       pgtype.Int8        `json:"invoice_id"`
+	HeaderRaw       []byte             `json:"header_raw"`
+	UblMissing      bool               `json:"ubl_missing"`
+}
+
+// Bir dönemin eksik belgeleri (bağlantı kartındaki liste).
+func (q *Queries) ListEntegratorPeriodGaps(ctx context.Context, arg ListEntegratorPeriodGapsParams) ([]ListEntegratorPeriodGapsRow, error) {
+	rows, err := q.db.Query(ctx, listEntegratorPeriodGaps,
+		arg.MaxAttempts,
+		arg.TaxpayerID,
+		arg.ConnectionID,
+		arg.Period,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntegratorPeriodGapsRow{}
+	for rows.Next() {
+		var i ListEntegratorPeriodGapsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ettn,
+			&i.DocKind,
+			&i.Direction,
+			&i.InvoiceNumber,
+			&i.IssueDate,
+			&i.CreatedAtSource,
+			&i.UblStatus,
+			&i.UblAttempts,
+			&i.UblError,
+			&i.MissingSince,
+			&i.InvoiceID,
+			&i.HeaderRaw,
+			&i.UblMissing,
 		); err != nil {
 			return nil, err
 		}
@@ -384,6 +627,31 @@ func (q *Queries) PlanSyncWindow(ctx context.Context, arg PlanSyncWindowParams) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const retryEntegratorMissingUBL = `-- name: RetryEntegratorMissingUBL :execrows
+UPDATE entegrator_documents d
+SET ubl_status = 'pending', ubl_attempts = 0, ubl_error = NULL
+WHERE d.taxpayer_id = $1 AND d.connection_id = $2
+  AND d.ubl_status IN ('failed', 'not_available')
+  AND ($3::text IS NULL
+       OR to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM') = $3::text)
+`
+
+type RetryEntegratorMissingUBLParams struct {
+	TaxpayerID   int64       `json:"taxpayer_id"`
+	ConnectionID int64       `json:"connection_id"`
+	Period       pgtype.Text `json:"period"`
+}
+
+// "Yeniden dene": UBL'i inmeyen belgeler kuyruğa döner, deneme hakkı yenilenir.
+// Açık UBL_MISSING uyarısı belge inene kadar kalır.
+func (q *Queries) RetryEntegratorMissingUBL(ctx context.Context, arg RetryEntegratorMissingUBLParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryEntegratorMissingUBL, arg.TaxpayerID, arg.ConnectionID, arg.Period)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setEntegratorDocumentUBL = `-- name: SetEntegratorDocumentUBL :execrows

@@ -12674,6 +12674,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/completeness": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Period completeness of an integrator connection
+         * @description Requires `tenant.invoices.read`. For the period (`period`, YYYY-MM,
+         *     default the current month in Istanbul): documents the integrator
+         *     listed, those in the panel (with an invoice), those whose UBL could
+         *     not be downloaded or processed (`missing`), those still waiting
+         *     (`pending`) and those no longer listed at the integrator
+         *     (`not_at_source`); `months` has the same counts for the last 12
+         *     months; `items` lists the missing documents (at most 200). The
+         *     counterparty of a real person (11-digit TCKN) is masked and has no
+         *     name. 400 `INVALID_PERIOD`.
+         */
+        get: operations["getTenantEinvoiceConnectionCompleteness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/einvoice-connections/{connectionUuid}/retry-missing": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry the documents whose UBL did not come in ("yeniden dene")
+         * @description Requires `tenant.invoices.write`. Puts the connection's documents
+         *     whose UBL could not be downloaded or processed (of `period` only
+         *     when given) back in the download queue with fresh attempts and
+         *     queues a sync when possible. Open `UBL_MISSING` warnings stay until
+         *     the invoices come in. 400 `INVALID_PERIOD`.
+         */
+        post: operations["retryTenantEinvoiceConnectionMissing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/bank-statements": {
         parameters: {
             query?: never;
@@ -18538,6 +18608,64 @@ export interface components {
             };
             /** Format: date-time */
             created_at: string;
+        };
+        EinvoiceCompletenessMonth: {
+            /** @example 2026-11 */
+            period: string;
+            /** @description Documents the integrator listed for the period */
+            listed: number;
+            /** @description Documents whose invoice is in the panel */
+            in_panel: number;
+            /** @description Listed; the UBL could not be downloaded or processed */
+            missing: number;
+            /** @description UBL still being downloaded or retried */
+            pending: number;
+            /** @description Listed before; no longer seen at the integrator */
+            not_at_source: number;
+        };
+        EinvoiceGapDocument: {
+            ettn: string;
+            invoice_number?: string | null;
+            /** Format: date */
+            issue_date?: string | null;
+            /** @enum {string} */
+            direction: "incoming" | "outgoing";
+            /** @enum {string} */
+            doc_kind: "e_invoice" | "e_archive";
+            /** @description VKN; a TCKN is masked */
+            counterparty_tax_id?: string | null;
+            /** @description Empty for a real person */
+            counterparty_name?: string | null;
+            /** @description Payable amount as listed */
+            amount?: string | null;
+            currency?: string | null;
+            /** @enum {string} */
+            state: "missing" | "not_at_source";
+            /** @description Why the UBL is missing: not_available, fetch_failed, payload_unknown, uuid_mismatch, party_mismatch, mapping_failed or store_failed */
+            reason?: string | null;
+            attempts: number;
+            in_panel: boolean;
+        };
+        EinvoiceCompleteness: components["schemas"]["EinvoiceCompletenessMonth"] & {
+            months: components["schemas"]["EinvoiceCompletenessMonth"][];
+            items: components["schemas"]["EinvoiceGapDocument"][];
+            truncated: boolean;
+        };
+        EnvelopeEinvoiceCompleteness: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EinvoiceCompleteness"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EinvoiceRetryMissing: {
+            reset: number;
+            queued: boolean;
+        };
+        EnvelopeEinvoiceRetryMissing: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EinvoiceRetryMissing"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EinvoiceConnectionTest: {
             ok: boolean;
@@ -49872,6 +50000,82 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getTenantEinvoiceConnectionCompleteness: {
+        parameters: {
+            query?: {
+                period?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Period summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEinvoiceCompleteness"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retryTenantEinvoiceConnectionMissing: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    period?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Documents put back in the queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEinvoiceRetryMissing"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
     importTenantBankStatement: {
