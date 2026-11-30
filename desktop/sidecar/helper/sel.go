@@ -24,8 +24,11 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// MapSchema bu yardımcının anladığı en yüksek harita şeması.
-const MapSchema = 2
+// MapSchema bu yardımcının anladığı en yüksek harita şeması. 3 (beta.12):
+// Luca'ya yazmadan önce ana sayfa başlığından firma VKN/TCKN'si ve dönem
+// doğrulanır (header.go); sunucu canlı (placeholder=false) Luca haritasını
+// yalnız şema 3 yardımcıya verir.
+const MapSchema = 3
 
 // Seçici ekleri.
 const (
@@ -108,4 +111,28 @@ func chooseOption(ctx context.Context, sel, match string) (string, error) {
 		`;var o=Array.from(e.options).find(function(o){return f((o.text||"").trim())});if(!o)return "none";`+
 		`if(e.value===o.value)return "same";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));`+
 		`e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
+}
+
+// readOptions seçim kutusundaki seçeneklerin yazıları (en çok 4000).
+// Kutu yoksa found=false.
+func readOptions(ctx context.Context, sel string) ([]string, bool, error) {
+	res, err := chromedp.Run(ctx, chromedp.Evaluate[*[]string](`(function(){var e=`+jsEl(sel)+
+		`;if(!e||e.tagName!=="SELECT")return null;return Array.from(e.options).slice(0,4000).map(function(o){return (o.text||"").trim()})})()`))
+	if err != nil {
+		return nil, false, err
+	}
+	if res == nil {
+		return nil, false, nil
+	}
+	return *res, true, nil
+}
+
+// selectOptionAt seçim kutusunda sırası verilen seçeneği seçer ve change
+// olayını yollar. Sonuç: ok, same (zaten seçili), none (sıra yok), missing
+// (kutu yok).
+func selectOptionAt(ctx context.Context, sel string, idx int) (string, error) {
+	return chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(sel)+
+		`;if(!e||e.tagName!=="SELECT")return "missing";var o=e.options[`+fmt.Sprint(idx)+`];if(!o)return "none";`+
+		`if(e.selectedIndex===`+fmt.Sprint(idx)+`)return "same";e.selectedIndex=`+fmt.Sprint(idx)+`;`+
+		`e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
 }

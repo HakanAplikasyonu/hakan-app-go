@@ -169,8 +169,14 @@ type CompanyMap struct {
 	RowVKN       string `json:"row_vkn"`
 	RowOpen      string `json:"row_open"`
 	// Select firma seçim kutusu (şema 2): seçeneğin yazısında VKN'si geçen
-	// firma seçilir. Doluysa switch_url / row yolu kullanılmaz.
+	// firma, yoksa ofisin onayladığı adla (görevde taxpayer.luca_label) aynı
+	// olan seçilir (şema 3). Doluysa switch_url / row yolu kullanılmaz.
 	Select string `json:"select,omitempty"`
+	// Header Luca ana sayfa başlığı ("Şu an … şirketinin … döneminde
+	// çalışıyorsunuz! TC Kimlik No: … Vergi No: …"; şema 3). Yalnız
+	// doğrulanmış haritada kullanılır; yoksa başlık sayfa metninde desenle
+	// aranır (header.go).
+	Header string `json:"header,omitempty"`
 	// PeriodSelect dönem seçim kutusu (şema 2): görevin dönem yılını içeren
 	// seçenek seçilir; seçili dönem zaten o yılsa dokunulmaz.
 	PeriodSelect string `json:"period_select,omitempty"`

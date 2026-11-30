@@ -718,6 +718,9 @@ type Querier interface {
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
+	// Luca mükellef eşleştirme (göç 000265): mükellefin Luca'daki firma adı ve
+	// yardımcının Luca firma listesinden okuduğu adlar.
+	GetLucaCompanyList(ctx context.Context, organizationID int64) (GetLucaCompanyListRow, error)
 	// İzni verenin ve bilgisayarın adı (panel ve masaüstü gösterir).
 	GetLucaConsentNames(ctx context.Context, organizationID int64) (GetLucaConsentNamesRow, error)
 	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
@@ -1492,6 +1495,10 @@ type Querier interface {
 	ListLucaListItemSuggestions(ctx context.Context, arg ListLucaListItemSuggestionsParams) ([]ListLucaListItemSuggestionsRow, error)
 	// Dönemin onaylı ve bekleyen Z raporları (reddedilen alınmaz).
 	ListLucaListRetailSales(ctx context.Context, arg ListLucaListRetailSalesParams) ([]ListLucaListRetailSalesRow, error)
+	// tenant-lint: org-wide eşleştirme listesi; read_all yoksa engagement_assignments ile süzülür
+	// Ofisin etkin mükellefleri ve kayıtlı Luca firma adları (kullanıcının
+	// görebildikleri).
+	ListLucaMatchEngagements(ctx context.Context, arg ListLucaMatchEngagementsParams) ([]ListLucaMatchEngagementsRow, error)
 	// site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
 	ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error)
 	ListMessageContacts(ctx context.Context, arg ListMessageContactsParams) ([]ListMessageContactsRow, error)
@@ -2204,6 +2211,8 @@ type Querier interface {
 	// kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 	// satırının tutarı kaynağından gelir.
 	SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error)
+	// Yardımcı Luca'nın firma listesini okuyunca yazar (yalnız adlar).
+	SetLucaCompanyList(ctx context.Context, arg SetLucaCompanyListParams) error
 	// Ofis izni ve aktarıcı bilgisayar (luca-ajan-sozlesme 1.3).
 	SetLucaConsent(ctx context.Context, arg SetLucaConsentParams) (DesktopHelperSetting, error)
 	// Karşı tarafın VKN/TCKN'si kaynakta yoksa ya da geçersizse ofis girer
@@ -2481,6 +2490,9 @@ type Querier interface {
 	UpsertImportantDocumentSettings(ctx context.Context, arg UpsertImportantDocumentSettingsParams) (ImportantDocumentSetting, error)
 	UpsertInvoiceSource(ctx context.Context, arg UpsertInvoiceSourceParams) (InvoiceSource, error)
 	UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (string, error)
+	// Müşavirin seçtiği Luca firması (birincil anahtar yine VKN/TCKN: yardımcı
+	// her seferinde Luca başlığından doğrular).
+	UpsertLucaCompanyMatch(ctx context.Context, arg UpsertLucaCompanyMatchParams) error
 	UpsertNotificationPreferences(ctx context.Context, arg UpsertNotificationPreferencesParams) (NotificationPreference, error)
 	UpsertOfficeAutomationSettings(ctx context.Context, arg UpsertOfficeAutomationSettingsParams) (OfficeAutomationSetting, error)
 	UpsertOfficeExportSettings(ctx context.Context, arg UpsertOfficeExportSettingsParams) (OfficeExportSetting, error)

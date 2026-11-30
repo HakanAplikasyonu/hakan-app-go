@@ -9011,9 +9011,87 @@ export interface paths {
          *     embedded in the desktop and its allowed hosts stay inside the
          *     embedded list. 404 when the server has no map for the site: the
          *     helper keeps its embedded map.
+         *
+         *     Schema gate: the helper sends the highest map schema it understands
+         *     (`schema`, missing = 1). A map whose schema is higher answers 404.
+         *     A live Luca map (`placeholder: false`) needs schema 3 (desktop
+         *     beta.12: the helper checks the firm's tax id and the period in
+         *     Luca's page header before it writes); schema 2 and older helpers get
+         *     404 and keep their embedded map.
          */
         get: operations["getDesktopHelperMap"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-companies": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The desktop helper sends the names of Luca's company list
+         * @description Requires `tenant.agents.write` (the desktop agent). The helper reads
+         *     the names in Luca's company list while it picks the taxpayer's firm
+         *     and sends them (only names: 10/11 digit numbers are removed, the
+         *     list is cleaned and de-duplicated, at most 2000). The panel's
+         *     "Luca'daki hangi firma?" question and the bulk matching suggest from
+         *     this list. `409 HELPER_DISABLED` when the office's Luca helper is
+         *     off.
+         */
+        post: operations["saveLucaCompanies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-companies/matches": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taxpayers with their Luca firm name or name suggestions
+         * @description Requires `tenant.journals.read`. The office's active taxpayers (the
+         *     caller's assigned ones without `tenant.engagements.read_all`), each
+         *     with the confirmed Luca firm name or up to three suggestions from
+         *     Luca's company list by name similarity. The tax id stays the key:
+         *     the helper checks it in Luca's page header every time.
+         */
+        get: operations["listLucaCompanyMatches"];
+        /**
+         * Confirm taxpayers' Luca firm names
+         * @description Requires `tenant.journals.export`. Stores the Luca firm name of one
+         *     or more taxpayers ("Luca'daki hangi firma?" answer or the bulk
+         *     matching). The helper picks that name in Luca's company list from
+         *     the next task on and still checks the tax id in Luca's page header
+         *     before it writes. A taxpayer that is not active or not visible
+         *     answers 404.
+         */
+        put: operations["saveLucaCompanyMatches"];
         post?: never;
         delete?: never;
         options?: never;
@@ -24722,6 +24800,12 @@ export interface components {
             taxpayer: {
                 title: string;
                 tax_id: string;
+                /**
+                 * @description The firm's name in Luca's company list as the office confirmed
+                 *     it; missing when not matched yet. The helper picks that entry
+                 *     and checks the tax id in Luca's page header before writing.
+                 */
+                luca_label?: string;
             };
             /** @description YYYY-MM; a trial balance's last month */
             period: string | null;
@@ -24794,6 +24878,57 @@ export interface components {
             /** Format: uuid */
             run_uuid: string;
             items: components["schemas"]["AgentTask"][];
+        };
+        LucaCompaniesInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            names: string[];
+        };
+        LucaCompanyList: {
+            names: string[];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        LucaCompanySuggestion: {
+            label: string;
+            /** @description Name similarity (legal form words left out) */
+            score: number;
+        };
+        LucaCompanyMatchItem: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            luca_company_label: string | null;
+            /** Format: date-time */
+            matched_at: string | null;
+            suggestions: components["schemas"]["LucaCompanySuggestion"][];
+        };
+        LucaCompanyMatches: {
+            /** @description Names the helper last read in Luca's company list */
+            companies: string[];
+            /** Format: date-time */
+            companies_at: string | null;
+            items: components["schemas"]["LucaCompanyMatchItem"][];
+        };
+        LucaCompanyMatchInput: {
+            items: {
+                /** Format: uuid */
+                engagement_uuid: string;
+                luca_company_label: string;
+            }[];
+        };
+        EnvelopeLucaCompanyList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaCompanyList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaCompanyMatches: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaCompanyMatches"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeAgentTask: {
             /** @enum {boolean} */
@@ -25029,6 +25164,14 @@ export interface components {
             agent_uuid: string;
             /** @enum {string} */
             outcome: "done" | "failed" | "needs_check";
+            /**
+             * @description The helper's reason, e.g. `FIRM_MISMATCH` (the tax id in Luca's
+             *     page header is not the taxpayer's), `FIRM_CHOICE_NEEDED` (the
+             *     office has not told which Luca firm it is), `FIRM_UNVERIFIED`
+             *     (Luca's page header could not be read: nothing was written),
+             *     `PERIOD_MISMATCH` (Luca's work period does not cover the task or
+             *     its vouchers), `SCREEN_CHANGED`, `LOGIN_TIMEOUT`.
+             */
             error_code?: string;
             error_message?: string;
             counterparties?: {
@@ -43593,7 +43736,10 @@ export interface operations {
     };
     getDesktopHelperMap: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Highest map schema the helper understands (missing = 1) */
+                schema?: number;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
@@ -43617,6 +43763,106 @@ export interface operations {
                     "application/json": components["schemas"]["EnvelopeDesktopHelperMap"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveLucaCompanies: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaCompaniesInput"];
+            };
+        };
+        responses: {
+            /** @description The stored list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLucaCompanyMatches: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyMatches"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveLucaCompanyMatches: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaCompanyMatchInput"];
+            };
+        };
+        responses: {
+            /** @description Matching screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaCompanyMatches"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];

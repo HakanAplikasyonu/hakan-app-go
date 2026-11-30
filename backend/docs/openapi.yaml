@@ -11916,6 +11916,15 @@ paths:
         embedded in the desktop and its allowed hosts stay inside the
         embedded list. 404 when the server has no map for the site: the
         helper keeps its embedded map.
+
+        Schema gate: the helper sends the highest map schema it understands
+        (`schema`, missing = 1). A map whose schema is higher answers 404.
+        A live Luca map (`placeholder: false`) needs schema 3 (desktop
+        beta.12: the helper checks the firm's tax id and the period in
+        Luca's page header before it writes); schema 2 and older helpers get
+        404 and keep their embedded map.
+      parameters:
+        - { name: schema, in: query, required: false, schema: { type: integer, minimum: 1 }, description: "Highest map schema the helper understands (missing = 1)" }
       security:
         - bearerAuth: []
       responses:
@@ -11924,6 +11933,95 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeDesktopHelperMap" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-companies:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: saveLucaCompanies
+      summary: The desktop helper sends the names of Luca's company list
+      description: |
+        Requires `tenant.agents.write` (the desktop agent). The helper reads
+        the names in Luca's company list while it picks the taxpayer's firm
+        and sends them (only names: 10/11 digit numbers are removed, the
+        list is cleaned and de-duplicated, at most 2000). The panel's
+        "Luca'daki hangi firma?" question and the bulk matching suggest from
+        this list. `409 HELPER_DISABLED` when the office's Luca helper is
+        off.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaCompaniesInput" }
+      responses:
+        "200":
+          description: The stored list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-companies/matches:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: listLucaCompanyMatches
+      summary: Taxpayers with their Luca firm name or name suggestions
+      description: |
+        Requires `tenant.journals.read`. The office's active taxpayers (the
+        caller's assigned ones without `tenant.engagements.read_all`), each
+        with the confirmed Luca firm name or up to three suggestions from
+        Luca's company list by name similarity. The tax id stays the key:
+        the helper checks it in Luca's page header every time.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Matching screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyMatches" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Agents]
+      operationId: saveLucaCompanyMatches
+      summary: Confirm taxpayers' Luca firm names
+      description: |
+        Requires `tenant.journals.export`. Stores the Luca firm name of one
+        or more taxpayers ("Luca'daki hangi firma?" answer or the bulk
+        matching). The helper picks that name in Luca's company list from
+        the next task on and still checks the tax id in Luca's page header
+        before it writes. A taxpayer that is not active or not visible
+        answers 404.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaCompanyMatchInput" }
+      responses:
+        "200":
+          description: Matching screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaCompanyMatches" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -31273,6 +31371,12 @@ components:
           properties:
             title: { type: string }
             tax_id: { type: string }
+            luca_label:
+              type: string
+              description: |
+                The firm's name in Luca's company list as the office confirmed
+                it; missing when not matched yet. The helper picks that entry
+                and checks the tax id in Luca's page header before writing.
         period: { type: [string, "null"], description: "YYYY-MM; a trial balance's last month" }
         period_start: { type: [string, "null"], description: "First month of a trial balance pulled from Luca; null otherwise" }
         kinds: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileKind" } }
@@ -31346,6 +31450,77 @@ components:
       properties:
         run_uuid: { type: string, format: uuid }
         items: { type: array, items: { $ref: "#/components/schemas/AgentTask" } }
+
+    LucaCompaniesInput:
+      type: object
+      required: [agent_uuid, names]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        names: { type: array, maxItems: 4000, items: { type: string } }
+
+    LucaCompanyList:
+      type: object
+      required: [names, updated_at]
+      properties:
+        names: { type: array, items: { type: string } }
+        updated_at: { type: [string, "null"], format: date-time }
+
+    LucaCompanySuggestion:
+      type: object
+      required: [label, score]
+      properties:
+        label: { type: string }
+        score: { type: number, minimum: 0, maximum: 1, description: "Name similarity (legal form words left out)" }
+
+    LucaCompanyMatchItem:
+      type: object
+      required: [engagement_uuid, taxpayer_title, taxpayer_tax_id, luca_company_label, matched_at, suggestions]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        luca_company_label: { type: [string, "null"] }
+        matched_at: { type: [string, "null"], format: date-time }
+        suggestions: { type: array, items: { $ref: "#/components/schemas/LucaCompanySuggestion" } }
+
+    LucaCompanyMatches:
+      type: object
+      required: [companies, companies_at, items]
+      properties:
+        companies: { type: array, items: { type: string }, description: "Names the helper last read in Luca's company list" }
+        companies_at: { type: [string, "null"], format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/LucaCompanyMatchItem" } }
+
+    LucaCompanyMatchInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [engagement_uuid, luca_company_label]
+            properties:
+              engagement_uuid: { type: string, format: uuid }
+              luca_company_label: { type: string, minLength: 1, maxLength: 200 }
+
+    EnvelopeLucaCompanyList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaCompanyList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaCompanyMatches:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaCompanyMatches" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeAgentTask:
       type: object
@@ -31631,7 +31806,16 @@ components:
       properties:
         agent_uuid: { type: string, format: uuid }
         outcome: { type: string, enum: [done, failed, needs_check] }
-        error_code: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,63}$" }
+        error_code:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]{1,63}$"
+          description: |
+            The helper's reason, e.g. `FIRM_MISMATCH` (the tax id in Luca's
+            page header is not the taxpayer's), `FIRM_CHOICE_NEEDED` (the
+            office has not told which Luca firm it is), `FIRM_UNVERIFIED`
+            (Luca's page header could not be read: nothing was written),
+            `PERIOD_MISMATCH` (Luca's work period does not cover the task or
+            its vouchers), `SCREEN_CHANGED`, `LOGIN_TIMEOUT`.
         error_message: { type: string, maxLength: 2000 }
         counterparties:
           type: array

@@ -21,6 +21,11 @@ export type AgentTaskEdefterResult =
   components["schemas"]["AgentTaskEdefterResult"];
 export type LucaHelperConsent = components["schemas"]["LucaHelperConsent"];
 export type LucaHelperRunner = components["schemas"]["LucaHelperRunner"];
+export type LucaCompanyMatches = components["schemas"]["LucaCompanyMatches"];
+export type LucaCompanyMatchItem =
+  components["schemas"]["LucaCompanyMatchItem"];
+export type LucaCompanyMatchInput =
+  components["schemas"]["LucaCompanyMatchInput"];
 
 /** Yükleme sırası: banka, Z, fatura, masraf, fiş (sunucuyla aynı). */
 export const AGENT_FILE_KINDS: AgentTaskFileKind[] = [
@@ -55,6 +60,8 @@ export const agentTaskKeys = {
     ] as const,
   settings: (slug: string) =>
     ["tenant", slug.toLowerCase(), "desktop-helper-settings"] as const,
+  lucaMatches: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "luca-company-matches"] as const,
 };
 
 /**
@@ -111,6 +118,22 @@ export const agentTaskService = {
   },
   cancel(slug: string, id: string) {
     return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/cancel`);
+  },
+  /** Mükelleflerin Luca'daki firma adları ve yardımcının okuduğu adlar. */
+  lucaCompanyMatches(slug: string) {
+    return tenantRequest<LucaCompanyMatches>(
+      slug,
+      "GET",
+      "/v1/tenant/luca-companies/matches",
+    );
+  },
+  saveLucaCompanyMatches(slug: string, input: LucaCompanyMatchInput) {
+    return tenantRequest<LucaCompanyMatches>(
+      slug,
+      "PUT",
+      "/v1/tenant/luca-companies/matches",
+      { body: input },
+    );
   },
   resolve(slug: string, id: string, imported: boolean) {
     return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/resolve`, {

@@ -135,13 +135,17 @@ SELECT x.*, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_sta
        t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
-       btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name
+       btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name,
+       COALESCE(m.luca_company_label, '')::text AS luca_company_label,
+       btrim(COALESCE(mu.name, '') || ' ' || COALESCE(mu.surname, ''))::text AS manual_completed_by_name
 FROM agent_tasks x
 JOIN engagements e ON e.organization_id = x.organization_id AND e.id = x.engagement_id
 JOIN taxpayers t ON t.id = e.taxpayer_id
 LEFT JOIN desktop_agents a ON a.id = x.agent_id AND a.organization_id = x.organization_id
 LEFT JOIN users ru ON ru.id = x.requested_by
 LEFT JOIN users au ON au.id = x.approved_by
+LEFT JOIN users mu ON mu.id = x.manual_completed_by
+LEFT JOIN luca_company_matches m ON m.organization_id = x.organization_id AND m.engagement_id = x.engagement_id
 WHERE x.organization_id = @organization_id AND x.uuid = @uuid
   AND (@all_engagements::bool OR x.engagement_id IN (
         SELECT g.engagement_id FROM engagement_assignments g
@@ -154,6 +158,8 @@ SELECT x.*, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_sta
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
        btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name,
+       COALESCE(m.luca_company_label, '')::text AS luca_company_label,
+       btrim(COALESCE(mu.name, '') || ' ' || COALESCE(mu.surname, ''))::text AS manual_completed_by_name,
        count(*) OVER ()::bigint AS total
 FROM agent_tasks x
 JOIN engagements e ON e.organization_id = x.organization_id AND e.id = x.engagement_id
@@ -161,6 +167,8 @@ JOIN taxpayers t ON t.id = e.taxpayer_id
 LEFT JOIN desktop_agents a ON a.id = x.agent_id AND a.organization_id = x.organization_id
 LEFT JOIN users ru ON ru.id = x.requested_by
 LEFT JOIN users au ON au.id = x.approved_by
+LEFT JOIN users mu ON mu.id = x.manual_completed_by
+LEFT JOIN luca_company_matches m ON m.organization_id = x.organization_id AND m.engagement_id = x.engagement_id
 WHERE x.organization_id = @organization_id
   AND (@all_engagements::bool OR x.engagement_id IN (
         SELECT g.engagement_id FROM engagement_assignments g

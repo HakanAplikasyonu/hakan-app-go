@@ -381,6 +381,27 @@ yardımcıyı çalıştıran bir bilgisayar bulunmalıdır. Yardımcının ekran
 haritası bu kontrolü henüz desteklemiyorsa bölüm bunu yazar ve Luca'ya
 gidilmez.
 
+### Luca yardımcısı: firma eşleştirme
+
+**Luca yardımcısı** dosyaları sizin Luca oturumunuzda yükler. Yanlış firmaya
+yazmamak için mükellefi Vergi No / TC Kimlik No ile tanır; firma adı yalnızca
+Luca'daki firmayı bulmaya yarar.
+
+- Yardımcı Luca'ya bir şey yüklemeden önce Luca ana sayfasındaki "Şu an …
+  şirketinin … döneminde çalışıyorsunuz" satırını okur. Oradaki Vergi No /
+  TC Kimlik No mükellefinkiyle aynı değilse, Luca'da açık dönem aktarılan
+  dönemi kapsamıyorsa ya da bir fişin tarihi bu dönemin dışındaysa **hiçbir
+  şey yüklemez**. Görevde nedeni yazar; ör. "Firma doğrulanamadı (Luca'da
+  Vergi No …, HAKAN'da …)".
+- Yardımcı firmayı Luca listesinde kendisi bulamazsa görev **Luca'daki hangi
+  firma?** sorusuyla durur. Görevi açın, Luca'daki adı seçin ya da yazın,
+  **Kaydet** deyin ve aktarımı yeniden başlatın. Sonraki aktarımlarda
+  yardımcı bu adı seçer; Vergi No / TC Kimlik No'yu yine her seferinde
+  kontrol eder.
+- Çok mükellefiniz varsa **Luca firma eşleştirme** düğmesiyle hepsini tek
+  ekranda eşleştirin. Yardımcının Luca'dan okuduğu firma adları unvana
+  benzerliğe göre önerilir; siz kaydetmeden hiçbir öneri kullanılmaz.
+
 ### Ofis genelinde aktarımlar
 
 Kenar çubuğundaki **Programa aktarımlar** sayfası bütün mükellefleri tek

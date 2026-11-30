@@ -47,7 +47,7 @@ const approveAgentTask = `-- name: ApproveAgentTask :one
 UPDATE agent_tasks SET approved_by = $1, approved_at = NOW()
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND status = 'queued' AND approved_at IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type ApproveAgentTaskParams struct {
@@ -94,6 +94,8 @@ func (q *Queries) ApproveAgentTask(ctx context.Context, arg ApproveAgentTaskPara
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -103,7 +105,7 @@ UPDATE agent_tasks
 SET run_uuid = $1, sequence = $2, approved_by = $3, approved_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND kind = 'luca_cari_sync' AND status = 'queued' AND approved_at IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type AttachCariAgentTaskToRunParams struct {
@@ -155,6 +157,8 @@ func (q *Queries) AttachCariAgentTaskToRun(ctx context.Context, arg AttachCariAg
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -164,7 +168,7 @@ UPDATE agent_tasks SET status = 'cancelled', resolved_by = $1, finished_at = NOW
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND (status IN ('queued', 'claimed', 'waiting_user')
        OR (status = 'running' AND updated_at < $5::timestamptz))
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type CancelAgentTaskParams struct {
@@ -215,6 +219,8 @@ func (q *Queries) CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -226,7 +232,7 @@ SET status = CASE WHEN status = 'queued' THEN 'claimed' ELSE status END,
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND approved_at IS NOT NULL
   AND (status = 'queued' OR (status IN ('claimed', 'waiting_user', 'running') AND agent_id = $1))
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type ClaimAgentTaskParams struct {
@@ -274,6 +280,8 @@ func (q *Queries) ClaimAgentTask(ctx context.Context, arg ClaimAgentTaskParams) 
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -419,7 +427,7 @@ INSERT INTO agent_tasks (organization_id, engagement_id, kind, requested_by)
 VALUES ($1, $2, 'luca_cari_sync', $3)
 ON CONFLICT (engagement_id) WHERE kind = 'luca_cari_sync' AND status = 'queued' AND approved_at IS NULL
 DO UPDATE SET updated_at = NOW()
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type EnsureCariAgentTaskParams struct {
@@ -461,6 +469,8 @@ func (q *Queries) EnsureCariAgentTask(ctx context.Context, arg EnsureCariAgentTa
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -528,7 +538,7 @@ UPDATE agent_tasks
 SET status = $1, error_code = $2, error_message = $3, finished_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND agent_id = $7 AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type FinishAgentTaskParams struct {
@@ -582,6 +592,8 @@ func (q *Queries) FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -591,7 +603,7 @@ UPDATE agent_tasks
 SET status = $1, error_code = $2, error_message = $3, finished_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND id = $6
   AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type FinishAgentTaskBySystemParams struct {
@@ -643,6 +655,8 @@ func (q *Queries) FinishAgentTaskBySystem(ctx context.Context, arg FinishAgentTa
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -653,7 +667,7 @@ SET status = 'done', edefter_result = $1, error_code = NULL, error_message = NUL
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
   AND agent_id = $5 AND status IN ('claimed', 'waiting_user', 'running')
   AND kind = 'luca_edefter_check'
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type FinishEdefterAgentTaskParams struct {
@@ -703,6 +717,8 @@ func (q *Queries) FinishEdefterAgentTask(ctx context.Context, arg FinishEdefterA
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -749,7 +765,7 @@ SET status = $1, error_code = $2, error_message = $3,
 WHERE organization_id = $6 AND engagement_id = $7 AND id = $8
   AND agent_id = $9 AND status IN ('claimed', 'waiting_user', 'running')
   AND kind IN ('luca_trial_balance_export', 'luca_payroll_export')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type FinishReportAgentTaskParams struct {
@@ -807,22 +823,28 @@ func (q *Queries) FinishReportAgentTask(ctx context.Context, arg FinishReportAge
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
 
 const getAgentTask = `-- name: GetAgentTask :one
-SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, x.edefter_result, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
+SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, x.edefter_result, x.manual_completed_by, x.manual_completed_at, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
        t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
-       btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name
+       btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name,
+       COALESCE(m.luca_company_label, '')::text AS luca_company_label,
+       btrim(COALESCE(mu.name, '') || ' ' || COALESCE(mu.surname, ''))::text AS manual_completed_by_name
 FROM agent_tasks x
 JOIN engagements e ON e.organization_id = x.organization_id AND e.id = x.engagement_id
 JOIN taxpayers t ON t.id = e.taxpayer_id
 LEFT JOIN desktop_agents a ON a.id = x.agent_id AND a.organization_id = x.organization_id
 LEFT JOIN users ru ON ru.id = x.requested_by
 LEFT JOIN users au ON au.id = x.approved_by
+LEFT JOIN users mu ON mu.id = x.manual_completed_by
+LEFT JOIN luca_company_matches m ON m.organization_id = x.organization_id AND m.engagement_id = x.engagement_id
 WHERE x.organization_id = $1 AND x.uuid = $2
   AND ($3::bool OR x.engagement_id IN (
         SELECT g.engagement_id FROM engagement_assignments g
@@ -837,45 +859,49 @@ type GetAgentTaskParams struct {
 }
 
 type GetAgentTaskRow struct {
-	ID                  int64              `json:"id"`
-	Uuid                uuid.UUID          `json:"uuid"`
-	OrganizationID      int64              `json:"organization_id"`
-	EngagementID        int64              `json:"engagement_id"`
-	Kind                string             `json:"kind"`
-	RunUuid             pgtype.UUID        `json:"run_uuid"`
-	Sequence            int32              `json:"sequence"`
-	Period              pgtype.Text        `json:"period"`
-	Kinds               []string           `json:"kinds"`
-	Status              string             `json:"status"`
-	Progress            []byte             `json:"progress"`
-	ServerReport        []byte             `json:"server_report"`
-	ErrorCode           pgtype.Text        `json:"error_code"`
-	ErrorMessage        pgtype.Text        `json:"error_message"`
-	Resolution          pgtype.Text        `json:"resolution"`
-	RequestedBy         pgtype.Int8        `json:"requested_by"`
-	ApprovedBy          pgtype.Int8        `json:"approved_by"`
-	ApprovedAt          pgtype.Timestamptz `json:"approved_at"`
-	ResolvedBy          pgtype.Int8        `json:"resolved_by"`
-	AgentID             pgtype.Int8        `json:"agent_id"`
-	ClaimedAt           pgtype.Timestamptz `json:"claimed_at"`
-	FinishedAt          pgtype.Timestamptz `json:"finished_at"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	PeriodStart         string             `json:"period_start"`
-	AgentDocumentID     pgtype.Int8        `json:"agent_document_id"`
-	ResultUuid          pgtype.UUID        `json:"result_uuid"`
-	EdefterResult       []byte             `json:"edefter_result"`
-	EngagementUuid      uuid.UUID          `json:"engagement_uuid"`
-	TaxpayerID          int64              `json:"taxpayer_id"`
-	EngagementStatus    string             `json:"engagement_status"`
-	EngagementStartedAt pgtype.Timestamptz `json:"engagement_started_at"`
-	TaxpayerUuid        uuid.UUID          `json:"taxpayer_uuid"`
-	TaxpayerTitle       string             `json:"taxpayer_title"`
-	TaxpayerTaxID       string             `json:"taxpayer_tax_id"`
-	AgentUuid           pgtype.UUID        `json:"agent_uuid"`
-	AgentName           pgtype.Text        `json:"agent_name"`
-	RequestedByName     string             `json:"requested_by_name"`
-	ApprovedByName      string             `json:"approved_by_name"`
+	ID                    int64              `json:"id"`
+	Uuid                  uuid.UUID          `json:"uuid"`
+	OrganizationID        int64              `json:"organization_id"`
+	EngagementID          int64              `json:"engagement_id"`
+	Kind                  string             `json:"kind"`
+	RunUuid               pgtype.UUID        `json:"run_uuid"`
+	Sequence              int32              `json:"sequence"`
+	Period                pgtype.Text        `json:"period"`
+	Kinds                 []string           `json:"kinds"`
+	Status                string             `json:"status"`
+	Progress              []byte             `json:"progress"`
+	ServerReport          []byte             `json:"server_report"`
+	ErrorCode             pgtype.Text        `json:"error_code"`
+	ErrorMessage          pgtype.Text        `json:"error_message"`
+	Resolution            pgtype.Text        `json:"resolution"`
+	RequestedBy           pgtype.Int8        `json:"requested_by"`
+	ApprovedBy            pgtype.Int8        `json:"approved_by"`
+	ApprovedAt            pgtype.Timestamptz `json:"approved_at"`
+	ResolvedBy            pgtype.Int8        `json:"resolved_by"`
+	AgentID               pgtype.Int8        `json:"agent_id"`
+	ClaimedAt             pgtype.Timestamptz `json:"claimed_at"`
+	FinishedAt            pgtype.Timestamptz `json:"finished_at"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart           string             `json:"period_start"`
+	AgentDocumentID       pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid            pgtype.UUID        `json:"result_uuid"`
+	EdefterResult         []byte             `json:"edefter_result"`
+	ManualCompletedBy     pgtype.Int8        `json:"manual_completed_by"`
+	ManualCompletedAt     pgtype.Timestamptz `json:"manual_completed_at"`
+	EngagementUuid        uuid.UUID          `json:"engagement_uuid"`
+	TaxpayerID            int64              `json:"taxpayer_id"`
+	EngagementStatus      string             `json:"engagement_status"`
+	EngagementStartedAt   pgtype.Timestamptz `json:"engagement_started_at"`
+	TaxpayerUuid          uuid.UUID          `json:"taxpayer_uuid"`
+	TaxpayerTitle         string             `json:"taxpayer_title"`
+	TaxpayerTaxID         string             `json:"taxpayer_tax_id"`
+	AgentUuid             pgtype.UUID        `json:"agent_uuid"`
+	AgentName             pgtype.Text        `json:"agent_name"`
+	RequestedByName       string             `json:"requested_by_name"`
+	ApprovedByName        string             `json:"approved_by_name"`
+	LucaCompanyLabel      string             `json:"luca_company_label"`
+	ManualCompletedByName string             `json:"manual_completed_by_name"`
 }
 
 // tenant-lint: org-wide görev ayrıntısı uuid ile; read_all yoksa engagement_assignments ile süzülür
@@ -916,6 +942,8 @@ func (q *Queries) GetAgentTask(ctx context.Context, arg GetAgentTaskParams) (Get
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 		&i.EngagementUuid,
 		&i.TaxpayerID,
 		&i.EngagementStatus,
@@ -927,12 +955,14 @@ func (q *Queries) GetAgentTask(ctx context.Context, arg GetAgentTaskParams) (Get
 		&i.AgentName,
 		&i.RequestedByName,
 		&i.ApprovedByName,
+		&i.LucaCompanyLabel,
+		&i.ManualCompletedByName,
 	)
 	return i, err
 }
 
 const getAgentTaskFile = `-- name: GetAgentTaskFile :one
-SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at FROM agent_task_files
+SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count FROM agent_task_files
 WHERE organization_id = $1 AND engagement_id = $2 AND task_id = $3 AND uuid = $4
 `
 
@@ -974,6 +1004,7 @@ func (q *Queries) GetAgentTaskFile(ctx context.Context, arg GetAgentTaskFilePara
 		&i.ReportedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImportedCount,
 	)
 	return i, err
 }
@@ -1005,7 +1036,7 @@ func (q *Queries) GetCounterpartyAccountCode(ctx context.Context, arg GetCounter
 
 const getDesktopHelperSettings = `-- name: GetDesktopHelperSettings :one
 
-SELECT organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version FROM desktop_helper_settings WHERE organization_id = $1
+SELECT organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at FROM desktop_helper_settings WHERE organization_id = $1
 `
 
 // Masaüstü yardımcısı görevleri (docs/tasarim/masaustu-luca-sgk.md §2).
@@ -1023,6 +1054,8 @@ func (q *Queries) GetDesktopHelperSettings(ctx context.Context, organizationID i
 		&i.LucaConsentBy,
 		&i.LucaConsentAgentID,
 		&i.LucaConsentTextVersion,
+		&i.LucaCompanies,
+		&i.LucaCompaniesAt,
 	)
 	return i, err
 }
@@ -1082,7 +1115,7 @@ INSERT INTO agent_task_files (organization_id, engagement_id, task_id, sequence,
                               size, sha256, storage_key, entries, export_uuid, transfer_id, documents)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10, $11, $12, $13, $14)
-RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count
 `
 
 type InsertAgentTaskFileParams struct {
@@ -1143,6 +1176,7 @@ func (q *Queries) InsertAgentTaskFile(ctx context.Context, arg InsertAgentTaskFi
 		&i.ReportedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImportedCount,
 	)
 	return i, err
 }
@@ -1154,7 +1188,7 @@ VALUES ($1, $2, 'luca_bulk_export', $3, $4, $5, $6,
         $7, $7, NOW())
 ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
 DO NOTHING
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type InsertBulkAgentTaskParams struct {
@@ -1207,6 +1241,8 @@ func (q *Queries) InsertBulkAgentTask(ctx context.Context, arg InsertBulkAgentTa
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -1255,7 +1291,7 @@ VALUES ($1, $2, 'luca_edefter_check', $3,
 ON CONFLICT (engagement_id, period)
     WHERE kind = 'luca_edefter_check' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
 DO NOTHING
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type InsertEdefterAgentTaskParams struct {
@@ -1304,6 +1340,8 @@ func (q *Queries) InsertEdefterAgentTask(ctx context.Context, arg InsertEdefterA
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -1370,7 +1408,7 @@ ON CONFLICT (engagement_id, kind, period, period_start)
     WHERE kind IN ('luca_trial_balance_export', 'luca_payroll_export')
       AND status IN ('queued', 'claimed', 'waiting_user', 'running')
 DO NOTHING
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type InsertReportAgentTaskParams struct {
@@ -1423,6 +1461,8 @@ func (q *Queries) InsertReportAgentTask(ctx context.Context, arg InsertReportAge
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -1474,7 +1514,7 @@ func (q *Queries) ListAgentTaskCounterparties(ctx context.Context, arg ListAgent
 }
 
 const listAgentTaskFiles = `-- name: ListAgentTaskFiles :many
-SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at FROM agent_task_files
+SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count FROM agent_task_files
 WHERE organization_id = $1 AND task_id = ANY($2::bigint[])
 ORDER BY task_id, sequence
 `
@@ -1517,6 +1557,7 @@ func (q *Queries) ListAgentTaskFiles(ctx context.Context, arg ListAgentTaskFiles
 			&i.ReportedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ImportedCount,
 		); err != nil {
 			return nil, err
 		}
@@ -1529,11 +1570,13 @@ func (q *Queries) ListAgentTaskFiles(ctx context.Context, arg ListAgentTaskFiles
 }
 
 const listAgentTasks = `-- name: ListAgentTasks :many
-SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, x.edefter_result, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
+SELECT x.id, x.uuid, x.organization_id, x.engagement_id, x.kind, x.run_uuid, x.sequence, x.period, x.kinds, x.status, x.progress, x.server_report, x.error_code, x.error_message, x.resolution, x.requested_by, x.approved_by, x.approved_at, x.resolved_by, x.agent_id, x.claimed_at, x.finished_at, x.created_at, x.updated_at, x.period_start, x.agent_document_id, x.result_uuid, x.edefter_result, x.manual_completed_by, x.manual_completed_at, e.uuid AS engagement_uuid, e.taxpayer_id, e.status AS engagement_status, e.started_at AS engagement_started_at,
        t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        a.uuid AS agent_uuid, a.name AS agent_name,
        btrim(COALESCE(ru.name, '') || ' ' || COALESCE(ru.surname, ''))::text AS requested_by_name,
        btrim(COALESCE(au.name, '') || ' ' || COALESCE(au.surname, ''))::text AS approved_by_name,
+       COALESCE(m.luca_company_label, '')::text AS luca_company_label,
+       btrim(COALESCE(mu.name, '') || ' ' || COALESCE(mu.surname, ''))::text AS manual_completed_by_name,
        count(*) OVER ()::bigint AS total
 FROM agent_tasks x
 JOIN engagements e ON e.organization_id = x.organization_id AND e.id = x.engagement_id
@@ -1541,6 +1584,8 @@ JOIN taxpayers t ON t.id = e.taxpayer_id
 LEFT JOIN desktop_agents a ON a.id = x.agent_id AND a.organization_id = x.organization_id
 LEFT JOIN users ru ON ru.id = x.requested_by
 LEFT JOIN users au ON au.id = x.approved_by
+LEFT JOIN users mu ON mu.id = x.manual_completed_by
+LEFT JOIN luca_company_matches m ON m.organization_id = x.organization_id AND m.engagement_id = x.engagement_id
 WHERE x.organization_id = $1
   AND ($2::bool OR x.engagement_id IN (
         SELECT g.engagement_id FROM engagement_assignments g
@@ -1568,46 +1613,50 @@ type ListAgentTasksParams struct {
 }
 
 type ListAgentTasksRow struct {
-	ID                  int64              `json:"id"`
-	Uuid                uuid.UUID          `json:"uuid"`
-	OrganizationID      int64              `json:"organization_id"`
-	EngagementID        int64              `json:"engagement_id"`
-	Kind                string             `json:"kind"`
-	RunUuid             pgtype.UUID        `json:"run_uuid"`
-	Sequence            int32              `json:"sequence"`
-	Period              pgtype.Text        `json:"period"`
-	Kinds               []string           `json:"kinds"`
-	Status              string             `json:"status"`
-	Progress            []byte             `json:"progress"`
-	ServerReport        []byte             `json:"server_report"`
-	ErrorCode           pgtype.Text        `json:"error_code"`
-	ErrorMessage        pgtype.Text        `json:"error_message"`
-	Resolution          pgtype.Text        `json:"resolution"`
-	RequestedBy         pgtype.Int8        `json:"requested_by"`
-	ApprovedBy          pgtype.Int8        `json:"approved_by"`
-	ApprovedAt          pgtype.Timestamptz `json:"approved_at"`
-	ResolvedBy          pgtype.Int8        `json:"resolved_by"`
-	AgentID             pgtype.Int8        `json:"agent_id"`
-	ClaimedAt           pgtype.Timestamptz `json:"claimed_at"`
-	FinishedAt          pgtype.Timestamptz `json:"finished_at"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	PeriodStart         string             `json:"period_start"`
-	AgentDocumentID     pgtype.Int8        `json:"agent_document_id"`
-	ResultUuid          pgtype.UUID        `json:"result_uuid"`
-	EdefterResult       []byte             `json:"edefter_result"`
-	EngagementUuid      uuid.UUID          `json:"engagement_uuid"`
-	TaxpayerID          int64              `json:"taxpayer_id"`
-	EngagementStatus    string             `json:"engagement_status"`
-	EngagementStartedAt pgtype.Timestamptz `json:"engagement_started_at"`
-	TaxpayerUuid        uuid.UUID          `json:"taxpayer_uuid"`
-	TaxpayerTitle       string             `json:"taxpayer_title"`
-	TaxpayerTaxID       string             `json:"taxpayer_tax_id"`
-	AgentUuid           pgtype.UUID        `json:"agent_uuid"`
-	AgentName           pgtype.Text        `json:"agent_name"`
-	RequestedByName     string             `json:"requested_by_name"`
-	ApprovedByName      string             `json:"approved_by_name"`
-	Total               int64              `json:"total"`
+	ID                    int64              `json:"id"`
+	Uuid                  uuid.UUID          `json:"uuid"`
+	OrganizationID        int64              `json:"organization_id"`
+	EngagementID          int64              `json:"engagement_id"`
+	Kind                  string             `json:"kind"`
+	RunUuid               pgtype.UUID        `json:"run_uuid"`
+	Sequence              int32              `json:"sequence"`
+	Period                pgtype.Text        `json:"period"`
+	Kinds                 []string           `json:"kinds"`
+	Status                string             `json:"status"`
+	Progress              []byte             `json:"progress"`
+	ServerReport          []byte             `json:"server_report"`
+	ErrorCode             pgtype.Text        `json:"error_code"`
+	ErrorMessage          pgtype.Text        `json:"error_message"`
+	Resolution            pgtype.Text        `json:"resolution"`
+	RequestedBy           pgtype.Int8        `json:"requested_by"`
+	ApprovedBy            pgtype.Int8        `json:"approved_by"`
+	ApprovedAt            pgtype.Timestamptz `json:"approved_at"`
+	ResolvedBy            pgtype.Int8        `json:"resolved_by"`
+	AgentID               pgtype.Int8        `json:"agent_id"`
+	ClaimedAt             pgtype.Timestamptz `json:"claimed_at"`
+	FinishedAt            pgtype.Timestamptz `json:"finished_at"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart           string             `json:"period_start"`
+	AgentDocumentID       pgtype.Int8        `json:"agent_document_id"`
+	ResultUuid            pgtype.UUID        `json:"result_uuid"`
+	EdefterResult         []byte             `json:"edefter_result"`
+	ManualCompletedBy     pgtype.Int8        `json:"manual_completed_by"`
+	ManualCompletedAt     pgtype.Timestamptz `json:"manual_completed_at"`
+	EngagementUuid        uuid.UUID          `json:"engagement_uuid"`
+	TaxpayerID            int64              `json:"taxpayer_id"`
+	EngagementStatus      string             `json:"engagement_status"`
+	EngagementStartedAt   pgtype.Timestamptz `json:"engagement_started_at"`
+	TaxpayerUuid          uuid.UUID          `json:"taxpayer_uuid"`
+	TaxpayerTitle         string             `json:"taxpayer_title"`
+	TaxpayerTaxID         string             `json:"taxpayer_tax_id"`
+	AgentUuid             pgtype.UUID        `json:"agent_uuid"`
+	AgentName             pgtype.Text        `json:"agent_name"`
+	RequestedByName       string             `json:"requested_by_name"`
+	ApprovedByName        string             `json:"approved_by_name"`
+	LucaCompanyLabel      string             `json:"luca_company_label"`
+	ManualCompletedByName string             `json:"manual_completed_by_name"`
+	Total                 int64              `json:"total"`
 }
 
 // tenant-lint: org-wide ofis görev listesi; read_all yoksa engagement_assignments ile süzülür
@@ -1660,6 +1709,8 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.AgentDocumentID,
 			&i.ResultUuid,
 			&i.EdefterResult,
+			&i.ManualCompletedBy,
+			&i.ManualCompletedAt,
 			&i.EngagementUuid,
 			&i.TaxpayerID,
 			&i.EngagementStatus,
@@ -1671,6 +1722,8 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.AgentName,
 			&i.RequestedByName,
 			&i.ApprovedByName,
+			&i.LucaCompanyLabel,
+			&i.ManualCompletedByName,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -1958,7 +2011,7 @@ func (q *Queries) ListTaskCounterpartiesOfTask(ctx context.Context, arg ListTask
 }
 
 const listTaskFilesOfTask = `-- name: ListTaskFilesOfTask :many
-SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at FROM agent_task_files
+SELECT id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count FROM agent_task_files
 WHERE organization_id = $1 AND engagement_id = $2 AND task_id = $3
 ORDER BY sequence
 `
@@ -2001,6 +2054,7 @@ func (q *Queries) ListTaskFilesOfTask(ctx context.Context, arg ListTaskFilesOfTa
 			&i.ReportedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ImportedCount,
 		); err != nil {
 			return nil, err
 		}
@@ -2017,7 +2071,7 @@ UPDATE agent_task_files
 SET status = $1, luca_message = $2, entry_results = $3, reported_at = NOW()
 WHERE organization_id = $4 AND engagement_id = $5 AND task_id = $6 AND uuid = $7
   AND status = 'pending'
-RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at
+RETURNING id, uuid, organization_id, engagement_id, task_id, sequence, kind, name, content_type, size, sha256, storage_key, entries, export_uuid, transfer_id, documents, status, luca_message, entry_results, reported_at, created_at, updated_at, imported_count
 `
 
 type ReportAgentTaskFileParams struct {
@@ -2064,6 +2118,7 @@ func (q *Queries) ReportAgentTaskFile(ctx context.Context, arg ReportAgentTaskFi
 		&i.ReportedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImportedCount,
 	)
 	return i, err
 }
@@ -2072,7 +2127,7 @@ const resolveAgentTask = `-- name: ResolveAgentTask :one
 UPDATE agent_tasks SET resolution = $1, resolved_by = $2
 WHERE organization_id = $3 AND engagement_id = $4 AND id = $5
   AND status = 'needs_check' AND resolution IS NULL
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type ResolveAgentTaskParams struct {
@@ -2122,6 +2177,8 @@ func (q *Queries) ResolveAgentTask(ctx context.Context, arg ResolveAgentTaskPara
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -2171,7 +2228,7 @@ UPDATE agent_tasks
 SET status = $1, progress = $2
 WHERE organization_id = $3 AND engagement_id = $4 AND id = $5
   AND agent_id = $6 AND status IN ('claimed', 'waiting_user', 'running')
-RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
 type SetAgentTaskProgressParams struct {
@@ -2222,6 +2279,8 @@ func (q *Queries) SetAgentTaskProgress(ctx context.Context, arg SetAgentTaskProg
 		&i.AgentDocumentID,
 		&i.ResultUuid,
 		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
 	)
 	return i, err
 }
@@ -2255,7 +2314,7 @@ VALUES ($1, NOW(), $2, $3, $4)
 ON CONFLICT (organization_id) DO UPDATE
 SET luca_consent_at = NOW(), luca_consent_by = EXCLUDED.luca_consent_by,
     luca_consent_agent_id = EXCLUDED.luca_consent_agent_id, luca_consent_text_version = EXCLUDED.luca_consent_text_version
-RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version
+RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at
 `
 
 type SetLucaConsentParams struct {
@@ -2285,6 +2344,8 @@ func (q *Queries) SetLucaConsent(ctx context.Context, arg SetLucaConsentParams) 
 		&i.LucaConsentBy,
 		&i.LucaConsentAgentID,
 		&i.LucaConsentTextVersion,
+		&i.LucaCompanies,
+		&i.LucaCompaniesAt,
 	)
 	return i, err
 }
@@ -2311,7 +2372,7 @@ INSERT INTO desktop_helper_settings (organization_id, luca_enabled, sgk_enabled,
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (organization_id) DO UPDATE
 SET luca_enabled = EXCLUDED.luca_enabled, sgk_enabled = EXCLUDED.sgk_enabled, updated_by = EXCLUDED.updated_by
-RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version
+RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at
 `
 
 type UpsertDesktopHelperSettingsParams struct {
@@ -2340,6 +2401,8 @@ func (q *Queries) UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDes
 		&i.LucaConsentBy,
 		&i.LucaConsentAgentID,
 		&i.LucaConsentTextVersion,
+		&i.LucaCompanies,
+		&i.LucaCompaniesAt,
 	)
 	return i, err
 }

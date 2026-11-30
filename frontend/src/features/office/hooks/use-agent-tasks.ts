@@ -8,6 +8,7 @@ import {
   OPEN_TASK_STATUSES,
   type DesktopHelperSettingsInput,
   type LucaEdefterCheckInput,
+  type LucaCompanyMatchInput,
   type LucaExportInput,
 } from "../services/agent-tasks.service";
 
@@ -94,4 +95,23 @@ export function useAgentTaskActions(slug: string) {
       },
     }),
   };
+}
+
+/** Luca firma eşleştirmesi: liste ve müşavir onayı. */
+export function useLucaCompanyMatches(slug: string, enabled = true) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: agentTaskKeys.lucaMatches(slug),
+    queryFn: () => agentTaskService.lucaCompanyMatches(slug),
+    enabled,
+  });
+  const save = useMutation({
+    mutationFn: (input: LucaCompanyMatchInput) =>
+      agentTaskService.saveLucaCompanyMatches(slug, input),
+    onSuccess: (data) => {
+      qc.setQueryData(agentTaskKeys.lucaMatches(slug), data);
+      void qc.invalidateQueries({ queryKey: agentTaskKeys.all(slug) });
+    },
+  });
+  return { query, save };
 }

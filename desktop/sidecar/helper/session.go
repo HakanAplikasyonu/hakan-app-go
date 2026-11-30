@@ -126,6 +126,8 @@ type Helper struct {
 	waiting     string
 	lastAction  time.Time
 	uploads     []time.Time
+	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
+	companyNames []string
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
 	creds         *Credentials
 	credsRejected bool
@@ -894,30 +896,69 @@ type CompanyInfo struct {
 	VKN      string `json:"vkn"`
 	Title    string `json:"title,omitempty"`
 	Switched bool   `json:"switched"`
+	// seen Luca başlığındaki kimlikler (hata iletisi için; gönderilmez).
+	seen string
 }
 
-// VerifyCompany seçili firmayı mükellefin VKN'siyle karşılaştırır; farklıysa
-// firma listesinden VKN'si tutan satırı seçer ve yeniden doğrular. Tutmazsa
-// durur (hiçbir şey yüklenmez).
+// FirmTarget görevdeki mükellef: VKN/TCKN (birincil anahtar) ve ofisin
+// onayladığı Luca firma adı (varsa; yalnız listede adayı bulmak için).
+type FirmTarget struct {
+	TaxID string
+	Label string
+}
+
+// VerifyCompany seçili firmayı mükellefin VKN'siyle karşılaştırır (bkz.
+// VerifyFirm).
 func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, error) {
-	vkn = digits(vkn)
+	return h.VerifyFirm(ctx, FirmTarget{TaxID: vkn})
+}
+
+// VerifyFirm seçili firmayı mükellefin VKN/TCKN'siyle karşılaştırır: önce
+// Luca ana sayfa başlığındaki Vergi No / TC Kimlik No'ya (header.go), başlık
+// yoksa haritadaki company.current_vkn öğesine bakar. Farklıysa firma
+// listesinden seçer: seçim kutusunda (company.select) yazısında VKN geçen,
+// yoksa ofisin onayladığı adla aynı olan seçenek; bulunamazsa tahmin etmez,
+// CompanyChoiceError ile durur (okunan adlar hatada). Satırlı listede
+// (switch_url) VKN sütunu tutan satır açılır. Seçimden sonra VKN yeniden
+// doğrulanır; tutmazsa durur (hiçbir şey yüklenmez).
+func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo, error) {
+	vkn := digits(target.TaxID)
 	if len(vkn) != 10 && len(vkn) != 11 {
 		return CompanyInfo{}, errors.New("mükellefin VKN/TCKN'si geçersiz")
 	}
 	var info CompanyInfo
 	err := h.withOp(ctx, func(ctx context.Context) error {
-		cur, err := h.currentCompany(ctx)
-		if err == nil && cur.VKN == vkn {
+		ok, cur, err := h.companyIs(ctx, vkn)
+		if err == nil && ok {
 			info = cur
 			return nil
+		}
+		mismatch := func() error {
+			if cur.VKN != "" || cur.seen != "" {
+				return &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
+			}
+			return ErrCompanyMismatch
 		}
 		c := h.CurrentMap().Company
 		var res string
 		if c.Select != "" {
+			opts, found, err := readOptions(ctx, c.Select)
+			if err != nil {
+				return err
+			}
+			if !found {
+				return fmt.Errorf("%w (%s)", ErrScreenChanged, c.Select)
+			}
+			names := cleanCompanyNames(opts)
+			h.setCompanyNames(names)
+			idx := pickCompanyOption(opts, vkn, target.Label)
+			if idx < 0 {
+				return &CompanyChoiceError{Label: target.Label, Names: names}
+			}
 			if err := h.pace(ctx); err != nil {
 				return err
 			}
-			res, err = chooseOption(ctx, c.Select, `(function(t){return /(^|\D)`+digits(vkn)+`(\D|$)/.test(t)})`)
+			res, err = selectOptionAt(ctx, c.Select, idx)
 			if err != nil {
 				return err
 			}
@@ -926,7 +967,7 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 			}
 		} else {
 			if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
-				return ErrCompanyMismatch
+				return mismatch()
 			}
 			if err := h.visit(ctx, c.SwitchURL, c.Row); err != nil {
 				return err
@@ -955,17 +996,20 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 			}
 			// Sayfa başlığında eski firma bir süre görünebilir: süre dolana
 			// kadar beklenir, sonra durulur.
-			cur, err := h.currentCompany(ctx)
-			if err == nil && cur.VKN == vkn {
-				cur.Switched = true
-				info = cur
+			ok, now, err := h.companyIs(ctx, vkn)
+			if err == nil && ok {
+				now.Switched = true
+				info = now
 				return nil
+			}
+			if err == nil {
+				cur = now
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			if time.Now().After(deadline) {
-				return ErrCompanyMismatch
+				return mismatch()
 			}
 			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
 				return err
@@ -973,6 +1017,45 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 		}
 	})
 	return info, err
+}
+
+// companyIs seçili firma mükellef mi: Luca başlığı okunabiliyorsa onun
+// Vergi No / TC Kimlik No'su, okunamıyorsa company.current_vkn öğesi.
+func (h *Helper) companyIs(ctx context.Context, vkn string) (bool, CompanyInfo, error) {
+	if hdr, ok, err := h.readHeader(ctx); err == nil && ok {
+		info := CompanyInfo{VKN: nonEmptyStr(hdr.VKN, hdr.TCKN), Title: mask(hdr.Company, 200), seen: hdr.IDs()}
+		if hdr.Has(vkn) {
+			info.VKN = vkn
+			return true, info, nil
+		}
+		return false, info, nil
+	}
+	cur, err := h.currentCompany(ctx)
+	if err != nil {
+		return false, cur, err
+	}
+	return cur.VKN == vkn, cur, nil
+}
+
+// setCompanyNames Luca firma listesinde okunan adları saklar.
+func (h *Helper) setCompanyNames(names []string) {
+	h.mu.Lock()
+	h.companyNames = append([]string(nil), names...)
+	h.mu.Unlock()
+}
+
+// CompanyNames Luca firma listesinde son okunan adlar (VKN'siz).
+func (h *Helper) CompanyNames() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]string(nil), h.companyNames...)
+}
+
+func nonEmptyStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // VerifyPeriod dönem seçim kutusunda (company.period_select) görevin yılını
