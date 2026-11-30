@@ -498,5 +498,13 @@
   "doc_upload_title": "Evrak yüklemede tür ve dönem",
   "doc_upload_label": "Evrak yüklerken tür ve dönem (ay) seçilsin",
   "doc_upload_on": "Açık: Yüklemeler sayfasında \"Evrak yükle\" bölümü görünür; ay belge tarihinden önerilir, kilitli ayda ne yapılacağı sorulur.",
-  "doc_upload_off": "Kapalı: bölüm gizlenir. e-Fatura yükleme ve diğer sayfalar eskisi gibi çalışır."
+  "doc_upload_off": "Kapalı: bölüm gizlenir. e-Fatura yükleme ve diğer sayfalar eskisi gibi çalışır.",
+  "bulk_approve_title": "Masraf ve Z raporu toplu onayı",
+  "bulk_approve_label": "\"Temiz olanları toplu onayla\" düğmesi görünsün",
+  "bulk_approve_on": "Açık: onay yetkisi olan kişi, uyarısı olmayan ve iyi okunmuş belgeleri önizleyip tek seferde onaylar. Belgeler hiçbir zaman kendiliğinden onaylanmaz.",
+  "bulk_approve_off": "Kapalı: masraf ve Z raporları yalnızca tek tek onaylanır.",
+  "bulk_approve_threshold": "Okuma güveni eşiği",
+  "bulk_approve_threshold_option": "{percent}",
+  "bulk_approve_threshold_default": "{percent} (önerilen)",
+  "bulk_approve_threshold_hint": "Bir belgenin her alanı en az bu güvenle okunmuş olmalı. Eşiği yükseltirseniz daha az belge toplu onaya girer."
 }

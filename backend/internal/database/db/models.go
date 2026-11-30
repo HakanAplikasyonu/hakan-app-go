@@ -2297,6 +2297,33 @@ type PushTicket struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type ReceiptBulkApproval struct {
+	ID                  int64              `json:"id"`
+	Uuid                uuid.UUID          `json:"uuid"`
+	OrganizationID      int64              `json:"organization_id"`
+	EngagementID        int64              `json:"engagement_id"`
+	TaxpayerID          int64              `json:"taxpayer_id"`
+	TargetType          string             `json:"target_type"`
+	Period              string             `json:"period"`
+	ConfidenceThreshold pgtype.Numeric     `json:"confidence_threshold"`
+	ItemCount           int32              `json:"item_count"`
+	TotalAmount         pgtype.Numeric     `json:"total_amount"`
+	TargetIds           []int64            `json:"target_ids"`
+	ApprovedBy          pgtype.Int8        `json:"approved_by"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UndoneAt            pgtype.Timestamptz `json:"undone_at"`
+	UndoneBy            pgtype.Int8        `json:"undone_by"`
+	UndoReason          pgtype.Text        `json:"undo_reason"`
+}
+
+type ReceiptBulkApproveSetting struct {
+	OrganizationID      int64              `json:"organization_id"`
+	Enabled             bool               `json:"enabled"`
+	ConfidenceThreshold pgtype.Numeric     `json:"confidence_threshold"`
+	UpdatedBy           pgtype.Int8        `json:"updated_by"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ReceiptCapture struct {
 	ID               int64              `json:"id"`
 	Uuid             uuid.UUID          `json:"uuid"`

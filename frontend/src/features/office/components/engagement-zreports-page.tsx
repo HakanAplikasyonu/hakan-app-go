@@ -55,6 +55,7 @@ import {
 import { FOCUS_PARAM } from "../lib/related-href";
 import { approvalVariants, errText } from "./engagement-expenses-page";
 import { LucaListExport } from "./luca-list-export";
+import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
 import {
   FreshBadge,
@@ -472,9 +473,22 @@ function ZReportsInner({ engagement }: { engagement: string }) {
               {t("office.receipts.import")}
             </Button>
           ) : null}
+          <BulkApproveButton
+            engagement={engagement}
+            kind="retail_sale"
+            period={period ?? ""}
+            onDone={refresh}
+          />
           {imp.input}
         </div>
       </div>
+
+      <BulkApprovalNotice
+        engagement={engagement}
+        kind="retail_sale"
+        period={period ?? ""}
+        onDone={refresh}
+      />
 
       <SummaryCards
         cards={[

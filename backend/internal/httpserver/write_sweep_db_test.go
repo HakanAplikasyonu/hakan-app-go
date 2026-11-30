@@ -421,6 +421,12 @@ var tenantWrites = map[string]sweepCase{
 		fields:   map[string]string{"period": "2026-10", "kind": "isletme_defteri"}},
 	"PUT /v1/tenant/engagements/{engagementUuid}/ledgers/settings":        {body: `{"period_kind":"quarterly"}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
+
+	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
+	"POST /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve":                          {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve":                      {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {body: `{"reason":"tarama"}`, late: true},
+	"PUT /v1/tenant/receipt-bulk-approve-settings":                                                {body: `{"enabled":true,"confidence_threshold":"0.80"}`},
 }
 
 type sweepEnv struct {
@@ -799,6 +805,7 @@ var paramQueries = map[string]string{
 	"expenseUuid":         `SELECT uuid::text FROM expenses WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"categoryUuid":        `SELECT uuid::text FROM expense_categories WHERE organization_id = $1 AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"retailSaleUuid":      `SELECT uuid::text FROM retail_sales WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
+	"bulkApprovalUuid":    `SELECT uuid::text FROM receipt_bulk_approvals WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"vehicleUuid":         `SELECT uuid::text FROM taxpayer_vehicles WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"summaryUuid":         `SELECT uuid::text FROM period_summaries WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"automationUuid":      `SELECT uuid::text FROM automation_rules WHERE organization_id = $1 AND deleted_at IS NULL AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
