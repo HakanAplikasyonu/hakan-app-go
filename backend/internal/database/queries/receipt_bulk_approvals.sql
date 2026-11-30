@@ -68,7 +68,8 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 -- Ekrandaki "son toplu onaylar" (geri al düğmesiyle).
 SELECT * FROM receipt_bulk_approvals
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id
-  AND target_type = @target_type AND period = @period
+  AND (sqlc.narg(target_type)::text IS NULL OR target_type = sqlc.narg(target_type)::text)
+  AND period = @period
 ORDER BY created_at DESC, id DESC
 LIMIT @lim;
 

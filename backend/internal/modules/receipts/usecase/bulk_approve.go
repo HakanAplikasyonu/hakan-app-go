@@ -749,16 +749,21 @@ func bulkApprovalOf(r db.ReceiptBulkApproval) BulkApproval {
 	return out
 }
 
-// BulkApprovals lists the latest bulk approvals of the period (newest first).
+// BulkApprovals lists the latest bulk approvals of the period (newest first);
+// an empty kind lists expenses and Z reports together.
 func (s *Service) BulkApprovals(ctx context.Context, sc engagementctx.Scope, kind, period string) ([]BulkApproval, error) {
-	if err := checkKind(kind); err != nil {
-		return nil, err
+	var target pgtype.Text
+	if kind != "" {
+		if err := checkKind(kind); err != nil {
+			return nil, err
+		}
+		target = pgtype.Text{String: kind, Valid: true}
 	}
 	if err := checkPeriod(period); err != nil {
 		return nil, err
 	}
 	rows, err := s.q.ListReceiptBulkApprovals(ctx, db.ListReceiptBulkApprovalsParams{
-		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TargetType: kind, Period: period, Lim: 5,
+		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TargetType: target, Period: period, Lim: 5,
 	})
 	if err != nil {
 		return nil, err

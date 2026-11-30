@@ -351,17 +351,18 @@ func (q *Queries) ListPossibleDuplicateRetailSales(ctx context.Context, arg List
 const listReceiptBulkApprovals = `-- name: ListReceiptBulkApprovals :many
 SELECT id, uuid, organization_id, engagement_id, taxpayer_id, target_type, period, confidence_threshold, item_count, total_amount, target_ids, approved_by, created_at, undone_at, undone_by, undo_reason FROM receipt_bulk_approvals
 WHERE organization_id = $1 AND engagement_id = $2
-  AND target_type = $3 AND period = $4
+  AND ($3::text IS NULL OR target_type = $3::text)
+  AND period = $4
 ORDER BY created_at DESC, id DESC
 LIMIT $5
 `
 
 type ListReceiptBulkApprovalsParams struct {
-	OrganizationID int64  `json:"organization_id"`
-	EngagementID   int64  `json:"engagement_id"`
-	TargetType     string `json:"target_type"`
-	Period         string `json:"period"`
-	Lim            int32  `json:"lim"`
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	TargetType     pgtype.Text `json:"target_type"`
+	Period         string      `json:"period"`
+	Lim            int32       `json:"lim"`
 }
 
 // Ekrandaki "son toplu onaylar" (geri al düğmesiyle).

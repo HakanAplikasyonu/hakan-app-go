@@ -8456,11 +8456,11 @@ paths:
       tags: [Receipts]
       operationId: listEngagementReceiptBulkApprovals
       summary: The latest bulk approvals of a period
-      description: Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the kind and period, newest first, with their undo.
+      description: Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the period (of the kind when given), newest first, with their undo.
       security:
         - bearerAuth: []
       parameters:
-        - { name: kind, in: query, required: true, schema: { type: string, enum: [expense, retail_sale] } }
+        - { name: kind, in: query, required: false, description: "Omitted: expenses and Z reports together.", schema: { type: string, enum: [expense, retail_sale] } }
         - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
       responses:
         "200":

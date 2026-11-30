@@ -34,7 +34,7 @@ func (f *failingJournals) CreateDraft(ctx context.Context, sc engagementctx.Scop
 	return f.inner.CreateDraft(ctx, sc, actor, in)
 }
 
-// ocrClean: every field read at 0,85; Petrol keyword → akaryakıt (770.02).
+// ocrClean: every field read at 0,85 (the office picks its account below).
 const ocrClean = `{"kind":"expense_receipt","kind_confidence":0.95,"fields":{
 "date":{"value":"14.10.2026","confidence":0.85},"vendor_tax_number":{"value":"5555555553","confidence":0.85},
 "vendor_name":{"value":"Petrol Ofisi Bayi","confidence":0.85},"receipt_number":{"value":"0077","confidence":0.85},
@@ -103,6 +103,17 @@ func TestBulkApproveAgainstPostgres(t *testing.T) {
 	if ocr.Status != StatusDraft {
 		t.Fatalf("ocr capture %+v", ocr)
 	}
+	// Temiz belgelerin hesabını ofis seçer: hesap kesin, eşikten bağımsız.
+	// Böylece eşik sınırında yalnız okuma güveni (0,85) belirleyici olur;
+	// ofis seçmeden kalan öneriler (güveni 0,85) 0,86'da haklı olarak
+	// "hesap belirsiz" sayılır.
+	office := "770.02"
+	var ocrExpense uuid.UUID
+	must(pool.QueryRow(ctx, `SELECT uuid FROM expenses WHERE taxpayer_id = $1 AND vendor_tax_number = '5555555553'`, tp).Scan(&ocrExpense))
+	for _, u := range []uuid.UUID{cleanA.UUID, cleanB.UUID, ocrExpense} {
+		_, err := svc.SetExpensePosting(ctx, sc, u, user, PostingInput{AccountCode: &office})
+		must(err)
+	}
 
 	reasonsOf := func(p BulkPreview) map[uuid.UUID][]string {
 		out := map[uuid.UUID][]string{}
@@ -147,6 +158,9 @@ func TestBulkApproveAgainstPostgres(t *testing.T) {
 	}
 	if !low {
 		t.Fatalf("threshold 0.86: no low_confidence group %+v", p.Groups)
+	}
+	if r := reasonsOf(p)[ocrExpense]; !slices.Equal(r, []string{SkipLowConfidence}) {
+		t.Fatalf("threshold 0.86: ocr reasons %v, want only low_confidence", r)
 	}
 	th("0.85")
 	p, err = svc.PreviewBulkApprove(ctx, sc, TargetExpense, "2026-10")

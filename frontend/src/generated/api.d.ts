@@ -6208,7 +6208,7 @@ export interface paths {
         };
         /**
          * The latest bulk approvals of a period
-         * @description Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the kind and period, newest first, with their undo.
+         * @description Requires `tenant.receipts.read` and engagement access. The five latest bulk approvals of the period (of the kind when given), newest first, with their undo.
          */
         get: operations["listEngagementReceiptBulkApprovals"];
         put?: never;
@@ -39370,7 +39370,8 @@ export interface operations {
     listEngagementReceiptBulkApprovals: {
         parameters: {
             query: {
-                kind: "expense" | "retail_sale";
+                /** @description Omitted: expenses and Z reports together. */
+                kind?: "expense" | "retail_sale";
                 period: string;
             };
             header: {
