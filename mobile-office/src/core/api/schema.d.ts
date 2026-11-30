@@ -19404,7 +19404,7 @@ export interface components {
              */
             status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             /** @enum {string|null} */
-            kind: "expense_receipt" | "fuel_receipt" | "z_report" | "other" | null;
+            kind: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice" | "other" | null;
             media_type: string;
             fields: {
                 [key: string]: components["schemas"]["ReceiptField"];
@@ -19629,7 +19629,7 @@ export interface components {
             receipt_number?: string;
             description?: string;
             /** @enum {string} */
-            receipt_type?: "okc_receipt" | "fuel_receipt" | "expense_voucher" | "smm" | "bank_fee" | "salary" | "tax_payment" | "other";
+            receipt_type?: "okc_receipt" | "fuel_receipt" | "expense_voucher" | "smm" | "bank_fee" | "salary" | "tax_payment" | "other" | "purchase_invoice";
             /** @enum {string} */
             payment_method?: "" | "cash" | "bank_transfer" | "credit_card" | "check" | "promissory_note" | "credit";
             /** @description Decimal, total incl. VAT; used only without vat_lines */
@@ -25442,7 +25442,7 @@ export interface components {
             /** Format: uuid */
             uuid: string;
             /** @enum {string} */
-            kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "other";
+            kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice" | "other";
             /** @enum {string} */
             status: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected";
             media_type: string;
@@ -27121,6 +27121,22 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description A photo sent to a document request is read like a WhatsApp receipt
+             *     (masraf fişi, fatura, Z raporu): the receipt capture of that read
+             *     (GET .../receipts/{uuid}). The same file is read once per
+             *     engagement. Null when the file is not read (PDF, HEIC, statement
+             *     file, a bank movement's receipt).
+             */
+            receipt_uuid?: string | null;
+            /**
+             * @description Status of the receipt read; `processing` while the background read runs.
+             * @enum {string|null}
+             */
+            receipt_status?: "processing" | "draft" | "duplicate" | "failed" | "approved" | "rejected" | null;
+            /** @description Kind the read found: expense_receipt, fuel_receipt, z_report or other (`z_report` is the hint for a Z raporu request). */
+            receipt_kind?: string | null;
         };
         /**
          * @description A missing-document request. `reminder_count`, `last_reminded_at`,
@@ -36497,7 +36513,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order.
+                     * @description The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it).
                      */
                     image: string;
                     /**
@@ -36520,8 +36536,11 @@ export interface operations {
                      * @description Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off.
                      */
                     image_5?: string;
-                    /** @enum {string} */
-                    kind?: "expense_receipt" | "fuel_receipt" | "z_report";
+                    /**
+                     * @description purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft.
+                     * @enum {string}
+                     */
+                    kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice";
                 };
             };
         };
@@ -38577,7 +38596,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The photo, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order.
+                     * @description The photo (JPEG, PNG, WebP, GIF) or a PDF, or parça 1 of a document photographed in parts. Repeat the field for more parts, in order. A PDF is sent on its own; it is read from its text layer, a scanned PDF without text becomes failed (the office enters it).
                      */
                     image: string;
                     /**
@@ -38600,8 +38619,11 @@ export interface operations {
                      * @description Parça 5 (optional; at most 5 photos). More than one photo is refused with 409 `Z_REPORT_PARTS_OFF` when the office turned the parçalı Z raporu setting off.
                      */
                     image_5?: string;
-                    /** @enum {string} */
-                    kind?: "expense_receipt" | "fuel_receipt" | "z_report";
+                    /**
+                     * @description purchase_invoice: kâğıt ya da PDF alış faturası (#780); stays an expense draft.
+                     * @enum {string}
+                     */
+                    kind?: "expense_receipt" | "fuel_receipt" | "z_report" | "purchase_invoice";
                 };
             };
         };

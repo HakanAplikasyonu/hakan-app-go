@@ -198,6 +198,19 @@ func (s *Service) upload(ctx context.Context, taxpayerID int64, taskID uuid.UUID
 		UUID: up.Uuid, AttachmentUUID: att.Uuid, Kind: att.Kind, ContentType: textPtr(att.ContentType),
 		FileName: textPtr(att.FileName), SizeBytes: att.SizeBytes, SHA256: att.Sha256, CreatedAt: up.CreatedAt.Time,
 	}
+	// A photo answering a document request goes to the receipt read, as a
+	// WhatsApp photo does. A failed read start keeps the upload.
+	if readsAsReceipt(task.Kind, task.BankTransactionID.Valid, kind, contentType, len(data)) {
+		sc := engagementctx.Scope{ID: task.EngagementID, OrganizationID: task.OrganizationID, TaxpayerID: taxpayerID}
+		if v, ok := s.readReceipt(ctx, sc, userID, task.Title, name, sha, data); ok {
+			id, st := v.UUID, v.Status
+			res.Upload.ReceiptUUID, res.Upload.ReceiptStatus = &id, &st
+			if v.Kind != nil {
+				k := *v.Kind
+				res.Upload.ReceiptKind = &k
+			}
+		}
+	}
 
 	// Re-run the control for this transaction. A failure here leaves the
 	// match in place; the next detection run resolves the warning.

@@ -145,7 +145,8 @@ func New(pool DB, store ObjectStore, reader Reader, reviewer Reviewer, warnings 
 // WithReviewer sets the review queue adapter.
 func (s *Service) WithReviewer(r Reviewer) *Service { s.reviewer = r; return s }
 
-var mediaTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
+var mediaTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true,
+	extract.MediaPDF: true}
 
 // Capture stores a photo and turns it into a draft.
 func (s *Service) Capture(ctx context.Context, sc engagementctx.Scope, userID int64, fileName string, data []byte, kindHint string) (View, error) {
@@ -259,7 +260,11 @@ func (s *Service) storePart(ctx context.Context, sc engagementctx.Scope, p Part)
 	}
 	media := http.DetectContentType(p.Data)
 	if !mediaTypes[media] {
-		return storedPart{}, fmt.Errorf("%w: image must be JPEG, PNG, WebP or GIF (got %s)", ErrInvalid, media)
+		return storedPart{}, fmt.Errorf("%w: image must be JPEG, PNG, WebP, GIF or PDF (got %s)", ErrInvalid, media)
+	}
+	kind := "image"
+	if media == extract.MediaPDF {
+		kind = "pdf"
 	}
 	sum := sha256.Sum256(p.Data)
 	sha := hex.EncodeToString(sum[:])
@@ -269,7 +274,7 @@ func (s *Service) storePart(ctx context.Context, sc engagementctx.Scope, p Part)
 		return storedPart{}, fmt.Errorf("receipts: store image: %w", err)
 	}
 	att, err := s.q.UpsertAttachment(ctx, db.UpsertAttachmentParams{
-		TaxpayerID: sc.TaxpayerID, Kind: "image", StorageKey: key, Sha256: sha, SizeBytes: int64(len(p.Data)),
+		TaxpayerID: sc.TaxpayerID, Kind: kind, StorageKey: key, Sha256: sha, SizeBytes: int64(len(p.Data)),
 		ContentType: text(media), FileName: text(name),
 	})
 	if err != nil {
@@ -331,7 +336,7 @@ func (s *Service) prepare(ctx context.Context, sc engagementctx.Scope, userID in
 		return prepared{}, View{}, false, fmt.Errorf("%w: send 1 to %d photos", ErrInvalid, MaxParts)
 	}
 	switch kindHint {
-	case "", extract.KindExpense, extract.KindFuel, extract.KindZReport:
+	case "", extract.KindExpense, extract.KindFuel, extract.KindZReport, extract.KindPurchaseInvoice:
 	default:
 		return prepared{}, View{}, false, fmt.Errorf("%w: kind", ErrInvalid)
 	}
@@ -344,6 +349,14 @@ func (s *Service) prepare(ctx context.Context, sc engagementctx.Scope, userID in
 		}
 		anyNew = anyNew || sp.att.Inserted
 		stored = append(stored, sp)
+	}
+	// A PDF is one whole document; parts are photos of one Z report.
+	if len(stored) > 1 {
+		for _, sp := range stored {
+			if sp.media == extract.MediaPDF {
+				return prepared{}, View{}, false, fmt.Errorf("%w: a PDF is sent on its own", ErrInvalid)
+			}
+		}
 	}
 	att, media := stored[0].att, stored[0].media
 	base := db.InsertReceiptCaptureParams{
@@ -414,6 +427,11 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 	// an expense receipt became an expense draft.
 	if kindHint == extract.KindZReport {
 		res.Kind = extract.KindZReport
+	}
+	// "Alış faturası" (#780): the uploader's choice wins over a model
+	// that reads the invoice as a receipt; it stays an expense draft.
+	if kindHint == extract.KindPurchaseInvoice && extract.ExpenseLike(res.Kind) {
+		res.Kind = extract.KindPurchaseInvoice
 	}
 	// Read checks: amounts that do not agree are marked for review, not
 	// stored silently (validate.go).
@@ -875,13 +893,15 @@ func receiptType(kind string) string {
 		return "fuel_receipt"
 	case extract.KindExpense:
 		return "okc_receipt"
+	case extract.KindPurchaseInvoice:
+		return "purchase_invoice"
 	default:
 		return "other"
 	}
 }
 
 func ext(media string) string {
-	return map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}[media]
+	return map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", extract.MediaPDF: ".pdf"}[media]
 }
 
 func cleanName(n string) string {

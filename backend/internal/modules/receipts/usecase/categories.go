@@ -29,7 +29,7 @@ type CategoryInput struct {
 
 var (
 	categoryCodeRe = regexp.MustCompile(`^[a-z0-9_]{1,48}$`)
-	receiptTypes   = map[string]bool{"okc_receipt": true, "fuel_receipt": true, "expense_voucher": true, "smm": true,
+	receiptTypes   = map[string]bool{"purchase_invoice": true, "okc_receipt": true, "fuel_receipt": true, "expense_voucher": true, "smm": true,
 		"bank_fee": true, "salary": true, "tax_payment": true, "other": true}
 )
 

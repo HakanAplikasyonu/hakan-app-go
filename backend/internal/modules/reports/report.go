@@ -338,6 +338,7 @@ func Build(ctx context.Context, q Queries, taxpayerID int64, rg Range, opt Optio
 var categoryLabels = map[string]string{
 	"purchase_invoices": "Alış faturaları",
 	"okc_receipt":       "Yazar kasa fişleri",
+	"purchase_invoice":  "Kâğıt / PDF alış faturaları",
 	"fuel_receipt":      "Akaryakıt",
 	"expense_voucher":   "Gider pusulası",
 	"smm":               "Serbest meslek makbuzu",

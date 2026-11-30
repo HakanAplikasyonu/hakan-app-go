@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Paperclip, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { permissions } from "@/config/permissions";
@@ -20,7 +21,24 @@ import { BankStatementUpload } from "./bank-statement-upload";
 /** Yeniden istenen belgenin son günü: bugünden bu kadar gün sonra. */
 const REREQUEST_DUE_DAYS = 3;
 
-type TaskUpload = { uuid: string; file_name: string | null; kind: string };
+type TaskUpload = {
+  uuid: string;
+  file_name: string | null;
+  kind: string;
+  /** Fotoğrafın fiş okuması (WhatsApp fotoğrafı gibi): durum ve tür. */
+  receipt_status?: string | null;
+  receipt_kind?: string | null;
+};
+
+const READ_STATUSES = [
+  "processing",
+  "draft",
+  "duplicate",
+  "failed",
+  "approved",
+  "rejected",
+];
+const READ_KINDS = ["expense_receipt", "fuel_receipt", "z_report", "other"];
 type TaskDetail = {
   uuid: string;
   status: string;
@@ -135,20 +153,33 @@ export function DocTaskSubmission({
       data-testid="doc-task-submission"
     >
       {uploads.map((u, i) => (
-        <Button
-          key={u.uuid}
-          size="sm"
-          variant="outline"
-          className="h-7 max-w-56 px-2 text-xs"
-          disabled={open.isPending}
-          onClick={() => open.mutate(u)}
-        >
-          <Paperclip className="size-3.5" aria-hidden />
-          <span className="truncate">
-            {u.file_name ??
-              t("office.engagement.task_file", { index: String(i + 1) })}
-          </span>
-        </Button>
+        <span key={u.uuid} className="inline-flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 max-w-56 px-2 text-xs"
+            disabled={open.isPending}
+            onClick={() => open.mutate(u)}
+          >
+            <Paperclip className="size-3.5" aria-hidden />
+            <span className="truncate">
+              {u.file_name ??
+                t("office.engagement.task_file", { index: String(i + 1) })}
+            </span>
+          </Button>
+          {u.receipt_status && READ_STATUSES.includes(u.receipt_status) ? (
+            <Badge
+              variant={u.receipt_status === "failed" ? "danger" : "secondary"}
+              className="text-xs"
+              data-testid="doc-task-receipt-read"
+            >
+              {t(`office.engagement.task_read_${u.receipt_status}`)}
+              {u.receipt_kind && READ_KINDS.includes(u.receipt_kind)
+                ? ` · ${t(`office.engagement.task_read_kind_${u.receipt_kind}`)}`
+                : ""}
+            </Badge>
+          ) : null}
+        </span>
       ))}
       {statements.map((u) => (
         <BankStatementUpload

@@ -665,6 +665,11 @@ func (s *Service) postRetailSale(ctx context.Context, q *db.Queries, sc engageme
 	in := posting.ZInput{SourceID: "retail_sale:" + r.Uuid.String(), Date: r.SaleDate.Time, ZNumber: r.ZReportNumber.String,
 		OKC: r.OkcSerialNumber.String, Total: dec(r.TotalAmount), Tax: dec(r.TaxAmount), Cash: decPtr(r.CashAmount),
 		Card: decPtr(r.CardAmount), Plan: plan}
+	// Mizan hafızası (#780 madde 14): the POS bank's 108 leaf the office
+	// used last for this ÖKC (each device belongs to one bank).
+	if in.CardAccount, err = learnedLeaf(ctx, q, sc, "retail_sale:", "108", r.OkcSerialNumber.String, plan); err != nil {
+		return err
+	}
 	for _, l := range lines[r.ID] {
 		in.Lines = append(in.Lines, posting.ZVatLine{Rate: l.Rate, Base: l.Base, Tax: l.Tax})
 	}

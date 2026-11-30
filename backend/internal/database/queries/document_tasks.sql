@@ -108,9 +108,16 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id
   AND status = 'open';
 
 -- name: ListDocumentTaskUploads :many
-SELECT u.uuid, u.created_at, a.uuid AS attachment_uuid, a.kind, a.content_type, a.file_name, a.size_bytes, a.sha256
+-- A photo sent to a document request is read like a WhatsApp receipt: its
+-- capture carries the client key 'doctask:<engagement id>:<sha256>'
+-- (doctasks receiptKey), so the read is found from the upload without a
+-- link column.
+SELECT u.uuid, u.created_at, a.uuid AS attachment_uuid, a.kind, a.content_type, a.file_name, a.size_bytes, a.sha256,
+       rc.uuid AS receipt_uuid, rc.status AS receipt_status, rc.kind AS receipt_kind
 FROM document_task_uploads u
 JOIN attachments a ON a.taxpayer_id = u.taxpayer_id AND a.id = u.attachment_id
+LEFT JOIN receipt_captures rc ON rc.taxpayer_id = u.taxpayer_id
+    AND rc.client_key = 'doctask:' || u.engagement_id::text || ':' || a.sha256
 WHERE u.organization_id = @organization_id AND u.engagement_id = @engagement_id AND u.task_id = @task_id
 ORDER BY u.created_at, u.id;
 

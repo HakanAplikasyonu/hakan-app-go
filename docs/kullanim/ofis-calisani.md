@@ -449,6 +449,17 @@ okunamazsa Easytrade'in tek oranı kalır ve **Fiş okunamadı / tutmadı** yaza
 oranları fişten kontrol edin. Elle masraf eklerken **Oran satırı ekle** ile
 her oranı ayrı girersiniz. Luca dosyasında her oran kendi 191 satırına yazılır.
 
+### Mükellefin kâğıt / PDF alış faturası
+
+Mükellef uygulamada **Fatura** türünü seçip kâğıt faturanın fotoğrafını ya
+da PDF faturayı gönderebilir. Fatura fiş gibi okunur ve **Masraflar**
+ekranına düşer; satıcının altında **Alış faturası** yazar. Hesap önerisi,
+onay ve Luca dosyası masraf fişiyle aynıdır. PDF'in yazısı okunur, sayfa
+görseli yapay zekâya gitmez. Yazısı olmayan (taranmış) PDF okunamayan
+fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
+girin. İnceleme kuyruğunda PDF fişin yanında **PDF'i aç** bağlantısı
+çıkar.
+
 ### Fiş yapay zekâ kontrolleri
 
 Mükellefin telefondan çektiği fiş okunurken yapay zekâ alıcıya ve plakaya da

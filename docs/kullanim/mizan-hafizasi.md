@@ -129,6 +129,27 @@ hangi dosyanın ne zaman, kaç hesapla ve hangi planla karşılaştırılarak
 indirildiğini gösterir. Biçim Luca'da doğrulanmadı; ekrandaki uyarı bunu
 hatırlatır. İlk yüklemeyi bir deneme mükellefinde yapın.
 
+### Fiş ve Z raporu: ödeme ve POS hesabı da öğrenilir
+
+Masraf fişinin gider hesabı satıcının VKN'siyle hatırlanır (önce o
+satıcının son hesabı, yoksa mükellefin aynı kategorideki son hesabı).
+Ödeme ve POS satırları da artık öğrenilir:
+
+- **Z raporunun kredi kartı satırı (108):** mizanda birden çok 108 alt
+  hesabı varsa (ör. 108.01 Akbank POS, 108.02 Garanti POS) ilk Z raporu
+  hesap adına göre yazılır. Yevmiye taslağında bu satırı doğru POS
+  hesabına çevirdiğinizde aynı yazar kasanın (ÖKC sicil no) sonraki Z
+  raporları o hesaba yazılır. Başka bir yazar kasanın kaydı yoksa mükellefin
+  son kullandığı 108 hesabı izlenir. Luca listelerindeki Z raporu dosyası da
+  aynı hesabı kullanır.
+- **Masrafın ödeme satırı:** kasa (100), banka (102), kredi kartı (309) ya
+  da çek (103) için mizanda birden çok alt hesap varsa, taslakta en son
+  kullandığınız alt hesap izlenir (ör. şirket kartı 309.02). Veresiye (320)
+  satıcı carisi eskisi gibi satıcının VKN'sinden bulunur.
+
+Öğrenilen hesap mizandan kalkarsa izlenmez; öneri yeniden hesap adına göre
+yapılır.
+
 ## 4. Kural adayı: "Kural yapılsın mı?"
 
 Aynı firmanın kalemleri **en az 3 kez** aynı hesap koduna işlendiğinde

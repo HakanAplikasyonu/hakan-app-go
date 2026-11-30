@@ -1075,6 +1075,12 @@ type Querier interface {
 	// başka bir fişte de var.
 	JournalDraftIssues(ctx context.Context, arg JournalDraftIssuesParams) ([]JournalDraftIssuesRow, error)
 	JournalDraftTotals(ctx context.Context, arg JournalDraftTotalsParams) (JournalDraftTotalsRow, error)
+	// Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
+	// recent receipt journal line under main_code (108 POS, 102 / 309 / 100
+	// payment) of this taxpayer, optionally of one ÖKC. Draft lines are
+	// generated with the plan's default leaf; a line the office corrected in
+	// the draft (SetJournalDraftLineAccount) is what the next one follows.
+	LastReceiptLineAccount(ctx context.Context, arg LastReceiptLineAccountParams) (string, error)
 	// Ekrandaki "son çekim": belge getiren (başarılı ya da kısmi) son çalışmanın bitişi.
 	LastSuccessfulSyncRunFinishedAt(ctx context.Context, arg LastSuccessfulSyncRunFinishedAtParams) (pgtype.Timestamptz, error)
 	// Artımlı pencerenin başı: son başarılı (ya da kısmi; başarısız pencereleri
@@ -1290,6 +1296,10 @@ type Querier interface {
 	// (hâlâ ofis üyesi olanlar).
 	ListDocumentTaskOfficeRecipients(ctx context.Context, arg ListDocumentTaskOfficeRecipientsParams) ([]int64, error)
 	ListDocumentTaskRecipients(ctx context.Context, taxpayerID int64) ([]int64, error)
+	// A photo sent to a document request is read like a WhatsApp receipt: its
+	// capture carries the client key 'doctask:<engagement id>:<sha256>'
+	// (doctasks receiptKey), so the read is found from the upload without a
+	// link column.
 	ListDocumentTaskUploads(ctx context.Context, arg ListDocumentTaskUploadsParams) ([]ListDocumentTaskUploadsRow, error)
 	ListDocumentTasks(ctx context.Context, arg ListDocumentTasksParams) ([]ListDocumentTasksRow, error)
 	// tenant-lint: cross-org otomasyon zamanlayıcısı: e-posta açılmadıysa SMS kontrolü

@@ -32,6 +32,12 @@ tags: [smoke]
     commands:
       - assertVisible:
           id: "capture-open-settings"
+# Alış faturası (#780): "Fatura" türü seçilir; fotoğraf yokken sağda PDF
+# seçme düğmesi durur (sistem dosya seçicisi açılmaz, yalnız görünür).
+- tapOn:
+    id: "capture-kind-purchase_invoice"
+- assertVisible:
+    id: "capture-pdf"
 # Canlı kamera açıldıysa: vizöre dokununca kamera odaklanır (çekmez); Z
 # raporunda deklanşörle çekilen fotoğraf birikir ve "Gönder" çıkar; çekim
 # olmazsa ekranda Türkçe hata yazılır.

@@ -118,6 +118,16 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    müşaviriniz onaylayınca fişe yazılır. İnternet yoksa fiş telefonda bekler,
    okunan bilgileri sonra **Fişler** ekranında görürsünüz.
 
+   **Kâğıt ya da PDF alış faturası:** üstten **Fatura**'yı seçin. Kâğıt
+   faturanın fotoğrafını çekin ya da e-postayla gelen PDF faturayı sağ
+   alttaki **PDF** düğmesiyle seçin (en çok 10 MB). Gider ve akaryakıt
+   fişinde de PDF seçebilirsiniz. PDF hemen gönderilir; satıcı, fatura no,
+   tarih, toplam ve KDV PDF'in yazısından okunur ve müşavirinize "Alış
+   faturası" olarak gider. Taranmış (yazısı olmayan) bir PDF okunamaz ama
+   kaybolmaz: müşaviriniz bilgileri dosyadan girer. e-Fatura ve e-Arşiv
+   faturalarınız zaten müşavirinize kendiliğinden gelir; bunları göndermeniz
+   gerekmez.
+
    Fiş okunurken yapay zekâ üç şeye de bakar ve önizlemede uyarır: fişteki
    alıcı (VKN/TCKN ya da unvan) şirketiniz değilse "Bu fiş başka biri adına
    kesilmiş"; akaryakıt fişindeki plaka araç listenizde yoksa "Plaka

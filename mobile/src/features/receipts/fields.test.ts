@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fieldLabel, fieldsToCheck, needsAttention, orderedFields, statusLabel } from './fields.ts';
+import { fieldLabel, fieldsToCheck, kindLabels, needsAttention, orderedFields, statusLabel } from './fields.ts';
 import { addCorrection, markFailed, markUploaded, newItem } from './queue.ts';
 
 const base = newItem({ id: 'a', taxpayer: 't', kind: 'fuel_receipt', fileUri: 'f', mimeType: 'image/jpeg', now: 1 });
@@ -47,4 +47,11 @@ test('VAT rate fields have Turkish labels', () => {
 test('a field that failed a read check needs attention even when read confidently', () => {
   assert.equal(needsAttention({ raw: '1', value: '1', valid: true, confidence: 0.99 }), false);
   assert.equal(needsAttention({ raw: '1', value: '1', valid: true, confidence: 0.99, inconsistent: true }), true);
+});
+
+test('alış faturası türünün etiketi (#780)', () => {
+  assert.equal(kindLabels.purchase_invoice, 'Alış faturası');
+  const pdf = newItem({ id: 'p', taxpayer: 't', kind: 'purchase_invoice', fileUri: 'f.pdf', mimeType: 'application/pdf', now: 1 });
+  assert.equal(pdf.kind, 'purchase_invoice');
+  assert.equal(pdf.mimeType, 'application/pdf');
 });
