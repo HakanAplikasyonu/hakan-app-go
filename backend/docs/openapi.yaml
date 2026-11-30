@@ -8025,6 +8025,37 @@ paths:
       - $ref: "#/components/parameters/XOrganization"
       - $ref: "#/components/parameters/EngagementUuid"
       - { name: vehicleUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Receipts]
+      operationId: setTaxpayerVehiclePassengerCar
+      summary: Mark a vehicle binek otomobil
+      description: |
+        Requires `tenant.receipts.write`. A binek otomobil's fuel and car
+        expenses book 30% to a KKEG account (GVK 40/5, KVK 11/1-ğ).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [passenger_car]
+              properties:
+                passenger_car: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeVehicle"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [Receipts]
       operationId: deleteTaxpayerVehicle
@@ -25150,13 +25181,14 @@ components:
 
     Vehicle:
       type: object
-      required: [uuid, plate, description, valid_from, valid_to]
+      required: [uuid, plate, description, valid_from, valid_to, passenger_car]
       properties:
         uuid: { type: string, format: uuid }
         plate: { type: string, example: 34ABC123 }
         description: { type: string }
         valid_from: { type: [string, "null"], format: date }
         valid_to: { type: [string, "null"], format: date }
+        passenger_car: { type: boolean, description: "binek otomobil; 30% of its expenses book to KKEG" }
 
     VehicleInput:
       type: object
@@ -25167,6 +25199,7 @@ components:
         description: { type: string }
         valid_from: { type: [string, "null"], format: date }
         valid_to: { type: [string, "null"], format: date }
+        passenger_car: { type: boolean, description: "office only; the taxpayer portal ignores it" }
 
     ExpenseCategory:
       type: object

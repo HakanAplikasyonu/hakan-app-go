@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -26,6 +27,9 @@ type Vehicle struct {
 	Description string    `json:"description"`
 	ValidFrom   *string   `json:"valid_from"`
 	ValidTo     *string   `json:"valid_to"`
+	// PassengerCar: binek otomobil (#780); its receipts book 30% of the
+	// expense as KKEG.
+	PassengerCar bool `json:"passenger_car"`
 }
 
 // VehicleInput adds a vehicle.
@@ -34,6 +38,9 @@ type VehicleInput struct {
 	Description string  `json:"description"`
 	ValidFrom   *string `json:"valid_from"`
 	ValidTo     *string `json:"valid_to"`
+	// PassengerCar: binek otomobil (#780). The office sets it; the
+	// mükellef's own list sends none (false).
+	PassengerCar bool `json:"passenger_car"`
 }
 
 // Vehicles lists the taxpayer's vehicles.
@@ -68,7 +75,7 @@ func (s *Service) AddVehicle(ctx context.Context, sc engagementctx.Scope, userID
 	}
 	row, err := s.q.InsertTaxpayerVehicle(ctx, db.InsertTaxpayerVehicleParams{
 		TaxpayerID: sc.TaxpayerID, Plate: plate, Description: strings.TrimSpace(in.Description),
-		ValidFrom: from, ValidTo: to, CreatedBy: optID(userID),
+		ValidFrom: from, ValidTo: to, CreatedBy: optID(userID), PassengerCar: in.PassengerCar,
 	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
@@ -78,6 +85,28 @@ func (s *Service) AddVehicle(ctx context.Context, sc engagementctx.Scope, userID
 		return Vehicle{}, err
 	}
 	return vehicle(row), nil
+}
+
+// SetVehiclePassengerCar marks a vehicle binek otomobil or takes the mark
+// back (#780). Expenses approved afterwards follow the mark.
+func (s *Service) SetVehiclePassengerCar(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, on bool) (Vehicle, error) {
+	row, err := s.q.SetTaxpayerVehiclePassengerCar(ctx, db.SetTaxpayerVehiclePassengerCarParams{TaxpayerID: sc.TaxpayerID, Uuid: id, PassengerCar: on})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Vehicle{}, ErrNotFound
+	}
+	if err != nil {
+		return Vehicle{}, err
+	}
+	return vehicle(row), nil
+}
+
+// passengerCar: the expense's plate is a binek otomobil on its date.
+func passengerCar(ctx context.Context, q *db.Queries, taxpayerID int64, e db.Expense) (bool, error) {
+	plate, ok := extract.NormalizePlate(e.VehiclePlate.String)
+	if !e.VehiclePlate.Valid || !ok {
+		return false, nil
+	}
+	return q.PassengerCarOn(ctx, db.PassengerCarOnParams{TaxpayerID: taxpayerID, Plate: plate, OnDate: e.ExpenseDate})
 }
 
 // DeleteVehicle removes a plate.
@@ -93,7 +122,7 @@ func (s *Service) DeleteVehicle(ctx context.Context, sc engagementctx.Scope, id 
 }
 
 func vehicle(r db.TaxpayerVehicle) Vehicle {
-	v := Vehicle{UUID: r.Uuid, Plate: r.Plate, Description: r.Description}
+	v := Vehicle{UUID: r.Uuid, Plate: r.Plate, Description: r.Description, PassengerCar: r.PassengerCar}
 	if r.ValidFrom.Valid {
 		s := r.ValidFrom.Time.Format("2006-01-02")
 		v.ValidFrom = &s

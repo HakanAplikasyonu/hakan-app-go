@@ -3082,16 +3082,17 @@ type TaxpayerOnboardingRequest struct {
 }
 
 type TaxpayerVehicle struct {
-	ID          int64              `json:"id"`
-	Uuid        uuid.UUID          `json:"uuid"`
-	TaxpayerID  int64              `json:"taxpayer_id"`
-	Plate       string             `json:"plate"`
-	Description string             `json:"description"`
-	ValidFrom   pgtype.Date        `json:"valid_from"`
-	ValidTo     pgtype.Date        `json:"valid_to"`
-	CreatedBy   pgtype.Int8        `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID           int64              `json:"id"`
+	Uuid         uuid.UUID          `json:"uuid"`
+	TaxpayerID   int64              `json:"taxpayer_id"`
+	Plate        string             `json:"plate"`
+	Description  string             `json:"description"`
+	ValidFrom    pgtype.Date        `json:"valid_from"`
+	ValidTo      pgtype.Date        `json:"valid_to"`
+	CreatedBy    pgtype.Int8        `json:"created_by"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	PassengerCar bool               `json:"passenger_car"`
 }
 
 type TrialBalanceLine struct {

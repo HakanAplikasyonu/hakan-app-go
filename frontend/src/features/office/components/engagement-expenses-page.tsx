@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
+  Car,
   Check,
   Clock,
   Download,
@@ -60,6 +61,7 @@ import {
 import { FOCUS_PARAM } from "../lib/related-href";
 import { useLedgerType } from "./ledger-type";
 import { ExpenseCategoriesDialog } from "./expense-categories-dialog";
+import { VehiclesDialog } from "./vehicles-dialog";
 import { ExpenseCreateDialog } from "./expense-create-dialog";
 import { ExpenseLucaDialog } from "./expense-luca-dialog";
 import { ExpenseVatBreakdown } from "./expense-vat-breakdown";
@@ -232,6 +234,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
   const category = listState.getParam("category") ?? "";
   const { limit, offset } = listState.params;
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [vehiclesOpen, setVehiclesOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [lucaOpen, setLucaOpen] = useState(false);
 
@@ -547,6 +550,15 @@ function ExpensesInner({ engagement }: { engagement: string }) {
             variant="outline"
             size="sm"
             className="max-md:min-h-11"
+            onClick={() => setVehiclesOpen(true)}
+          >
+            <Car className="size-4" aria-hidden />
+            {t("office.expenses.vehicles")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:min-h-11"
             onClick={() =>
               void receiptsService
                 .exportExpenses(slug, engagement, filter)
@@ -709,6 +721,13 @@ function ExpensesInner({ engagement }: { engagement: string }) {
         onOpenChange={setCreateOpen}
         engagement={engagement}
         onCreated={refresh}
+      />
+
+      <VehiclesDialog
+        open={vehiclesOpen}
+        onOpenChange={setVehiclesOpen}
+        engagement={engagement}
+        canEdit={canApprove}
       />
 
       <ExpenseCategoriesDialog
