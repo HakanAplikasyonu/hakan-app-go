@@ -342,3 +342,47 @@ func ForCategory(c Category, plan []engine.PlanAccount) Suggestion {
 
 // ManualConfidence is the confidence of a code the accountant typed.
 func ManualConfidence() decimal.Decimal { return confManual }
+
+// KKEGAccountFor is the account of a binek otomobil expense's KKEG share
+// (#780): a leaf under the expense's main account whose name says KKEG
+// ("770.01.099 KKEG BİNEK OTO GİDERLERİ"), else the "kkeg" category's
+// account (689 by default; the office can change it) resolved against the
+// plan.
+func KKEGAccountFor(expenseAccount string, cats []Category, plan []engine.PlanAccount) string {
+	main := expenseAccount
+	if i := strings.IndexByte(main, '.'); i > 0 {
+		main = main[:i]
+	}
+	var hits []string
+	for _, a := range plan {
+		if !a.IsLeaf || !strings.HasPrefix(a.Code, main+".") {
+			continue
+		}
+		w := words(a.Name)
+		if w["kkeg"] || (w["kanunen"] && w["kabul"]) {
+			hits = append(hits, a.Code)
+		}
+	}
+	if len(hits) > 0 {
+		sort.Strings(hits)
+		// Several KKEG leaves: the one under the expense's own branch.
+		for _, h := range hits {
+			if strings.HasPrefix(h, parentOf(expenseAccount)+".") {
+				return h
+			}
+		}
+		return hits[0]
+	}
+	acc := "689"
+	if c, ok := Find(cats, "kkeg"); ok && c.AccountCode != "" {
+		acc = c.AccountCode
+	}
+	return ResolveLeaf(acc, "kkeg kanunen kabul edilmeyen", plan).Code
+}
+
+func parentOf(code string) string {
+	if i := strings.LastIndexByte(code, '.'); i > 0 {
+		return code[:i]
+	}
+	return code
+}

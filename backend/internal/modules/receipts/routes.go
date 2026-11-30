@@ -73,5 +73,6 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/retail-sales/{retailSaleUuid}/reject", approve, h.RejectRetailSale, eng...)
 	r.Tenant("GET "+base+"/vehicles", read, h.Vehicles, eng...)
 	r.Tenant("POST "+base+"/vehicles", write, h.AddVehicle, eng...)
+	r.Tenant("PATCH "+base+"/vehicles/{vehicleUuid}", write, h.SetVehicle, eng...)
 	r.Tenant("DELETE "+base+"/vehicles/{vehicleUuid}", write, h.DeleteVehicle, eng...)
 }

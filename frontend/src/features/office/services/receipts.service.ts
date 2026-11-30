@@ -9,6 +9,8 @@ import { downloadFile as download, downloadPost } from "./download";
 export type Expense = components["schemas"]["Expense"];
 export type ExpensePage = components["schemas"]["EnvelopeExpensePage"]["data"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategory"];
+export type Vehicle = components["schemas"]["Vehicle"];
+export type VehicleInput = components["schemas"]["VehicleInput"];
 export type ExpenseCategoryInput =
   components["schemas"]["ExpenseCategoryInput"];
 export type ExpensePostingInput = components["schemas"]["ExpensePostingInput"];
@@ -52,6 +54,8 @@ export const receiptKeys = {
     [...base(slug, engagement), "expenses", expense] as const,
   categories: (slug: string, engagement: string) =>
     [...base(slug, engagement), "expense-categories"] as const,
+  vehicles: (slug: string, engagement: string) =>
+    [...base(slug, engagement), "vehicles"] as const,
   captures: (slug: string, engagement: string, status: string) =>
     [...base(slug, engagement), "receipts", status] as const,
   retail: (slug: string, engagement: string) =>
@@ -252,6 +256,40 @@ export const receiptsService = {
       ? `${eng(engagement)}/expense-categories/${encodeURIComponent(category)}`
       : `/v1/tenant/expense-categories/${encodeURIComponent(category)}`;
     return tenantRequest<void>(slug, "DELETE", path, { silent: true });
+  },
+  vehicles(slug: string, engagement: string) {
+    return tenantRequest<{ items: Vehicle[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/vehicles`,
+    );
+  },
+  addVehicle(slug: string, engagement: string, input: VehicleInput) {
+    return tenantRequest<Vehicle>(slug, "POST", `${eng(engagement)}/vehicles`, {
+      body: input,
+      silent: true,
+    });
+  },
+  setPassengerCar(
+    slug: string,
+    engagement: string,
+    vehicle: string,
+    passengerCar: boolean,
+  ) {
+    return tenantRequest<Vehicle>(
+      slug,
+      "PATCH",
+      `${eng(engagement)}/vehicles/${encodeURIComponent(vehicle)}`,
+      { body: { passenger_car: passengerCar }, silent: true },
+    );
+  },
+  deleteVehicle(slug: string, engagement: string, vehicle: string) {
+    return tenantRequest<void>(
+      slug,
+      "DELETE",
+      `${eng(engagement)}/vehicles/${encodeURIComponent(vehicle)}`,
+      { silent: true },
+    );
   },
   exportExpenses(
     slug: string,

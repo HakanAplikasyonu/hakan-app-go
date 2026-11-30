@@ -163,7 +163,7 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    Plakayı (ör. 34 ABC 123) ve isterseniz kısa bir açıklama yazıp **Ekle**'ye
    basın; artık kullanmadığınız aracı **Kaldır**'la çıkarın. Akaryakıt
    fişindeki plaka bu listeyle karşılaştırılır. Liste müşavirinizinkiyle
-   aynıdır.
+   aynıdır. Binek otomobil işaretini müşaviriniz koyar.
 10. **Banka ekstresi gönder:** ana sayfadaki **Banka ekstresi gönder**
     kartı. Ekstreyi WhatsApp'tan göndermenize gerek kalmaz. Hangi hesabın
     ekstresi olduğunu seçin (her hesabın altında banka, TL hesabı ya da

@@ -847,18 +847,19 @@ func (q *Queries) InsertRetailSaleDraft(ctx context.Context, arg InsertRetailSal
 }
 
 const insertTaxpayerVehicle = `-- name: InsertTaxpayerVehicle :one
-INSERT INTO taxpayer_vehicles (taxpayer_id, plate, description, valid_from, valid_to, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, uuid, taxpayer_id, plate, description, valid_from, valid_to, created_by, created_at, updated_at
+INSERT INTO taxpayer_vehicles (taxpayer_id, plate, description, valid_from, valid_to, created_by, passenger_car)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, uuid, taxpayer_id, plate, description, valid_from, valid_to, created_by, created_at, updated_at, passenger_car
 `
 
 type InsertTaxpayerVehicleParams struct {
-	TaxpayerID  int64       `json:"taxpayer_id"`
-	Plate       string      `json:"plate"`
-	Description string      `json:"description"`
-	ValidFrom   pgtype.Date `json:"valid_from"`
-	ValidTo     pgtype.Date `json:"valid_to"`
-	CreatedBy   pgtype.Int8 `json:"created_by"`
+	TaxpayerID   int64       `json:"taxpayer_id"`
+	Plate        string      `json:"plate"`
+	Description  string      `json:"description"`
+	ValidFrom    pgtype.Date `json:"valid_from"`
+	ValidTo      pgtype.Date `json:"valid_to"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
+	PassengerCar bool        `json:"passenger_car"`
 }
 
 func (q *Queries) InsertTaxpayerVehicle(ctx context.Context, arg InsertTaxpayerVehicleParams) (TaxpayerVehicle, error) {
@@ -869,6 +870,7 @@ func (q *Queries) InsertTaxpayerVehicle(ctx context.Context, arg InsertTaxpayerV
 		arg.ValidFrom,
 		arg.ValidTo,
 		arg.CreatedBy,
+		arg.PassengerCar,
 	)
 	var i TaxpayerVehicle
 	err := row.Scan(
@@ -882,6 +884,7 @@ func (q *Queries) InsertTaxpayerVehicle(ctx context.Context, arg InsertTaxpayerV
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PassengerCar,
 	)
 	return i, err
 }
@@ -955,7 +958,7 @@ func (q *Queries) ListReceiptCaptures(ctx context.Context, arg ListReceiptCaptur
 
 const listTaxpayerVehicles = `-- name: ListTaxpayerVehicles :many
 
-SELECT id, uuid, taxpayer_id, plate, description, valid_from, valid_to, created_by, created_at, updated_at FROM taxpayer_vehicles WHERE taxpayer_id = $1 ORDER BY plate
+SELECT id, uuid, taxpayer_id, plate, description, valid_from, valid_to, created_by, created_at, updated_at, passenger_car FROM taxpayer_vehicles WHERE taxpayer_id = $1 ORDER BY plate
 `
 
 // Fiş yakalama (issue #23).
@@ -979,6 +982,7 @@ func (q *Queries) ListTaxpayerVehicles(ctx context.Context, taxpayerID int64) ([
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PassengerCar,
 		); err != nil {
 			return nil, err
 		}
@@ -988,6 +992,29 @@ func (q *Queries) ListTaxpayerVehicles(ctx context.Context, taxpayerID int64) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const passengerCarOn = `-- name: PassengerCarOn :one
+SELECT EXISTS (
+    SELECT 1 FROM taxpayer_vehicles
+    WHERE taxpayer_id = $1 AND plate = $2 AND passenger_car
+      AND (valid_from IS NULL OR $3::date IS NULL OR valid_from <= $3::date)
+      AND (valid_to IS NULL OR $3::date IS NULL OR valid_to >= $3::date)
+)::bool
+`
+
+type PassengerCarOnParams struct {
+	TaxpayerID int64       `json:"taxpayer_id"`
+	Plate      string      `json:"plate"`
+	OnDate     pgtype.Date `json:"on_date"`
+}
+
+// Plaka, fiş tarihinde geçerli binek otomobil mi (#780 KKEG %30).
+func (q *Queries) PassengerCarOn(ctx context.Context, arg PassengerCarOnParams) (bool, error) {
+	row := q.db.QueryRow(ctx, passengerCarOn, arg.TaxpayerID, arg.Plate, arg.OnDate)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const setExpenseApproval = `-- name: SetExpenseApproval :one
@@ -1154,6 +1181,38 @@ func (q *Queries) SetRetailSaleApproval(ctx context.Context, arg SetRetailSaleAp
 		&i.CardAmount,
 		&i.OtherPaymentAmount,
 		&i.ReceiptCount,
+	)
+	return i, err
+}
+
+const setTaxpayerVehiclePassengerCar = `-- name: SetTaxpayerVehiclePassengerCar :one
+UPDATE taxpayer_vehicles SET passenger_car = $1
+WHERE taxpayer_id = $2 AND uuid = $3
+RETURNING id, uuid, taxpayer_id, plate, description, valid_from, valid_to, created_by, created_at, updated_at, passenger_car
+`
+
+type SetTaxpayerVehiclePassengerCarParams struct {
+	PassengerCar bool      `json:"passenger_car"`
+	TaxpayerID   int64     `json:"taxpayer_id"`
+	Uuid         uuid.UUID `json:"uuid"`
+}
+
+// Binek otomobil işareti (#780): müşavir koyar ya da kaldırır.
+func (q *Queries) SetTaxpayerVehiclePassengerCar(ctx context.Context, arg SetTaxpayerVehiclePassengerCarParams) (TaxpayerVehicle, error) {
+	row := q.db.QueryRow(ctx, setTaxpayerVehiclePassengerCar, arg.PassengerCar, arg.TaxpayerID, arg.Uuid)
+	var i TaxpayerVehicle
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.TaxpayerID,
+		&i.Plate,
+		&i.Description,
+		&i.ValidFrom,
+		&i.ValidTo,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PassengerCar,
 	)
 	return i, err
 }

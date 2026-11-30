@@ -5892,7 +5892,12 @@ export interface paths {
         delete: operations["deleteTaxpayerVehicle"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Mark a vehicle binek otomobil
+         * @description Requires `tenant.receipts.write`. A binek otomobil's fuel and car
+         *     expenses book 30% to a KKEG account (GVK 40/5, KVK 11/1-ğ).
+         */
+        patch: operations["setTaxpayerVehiclePassengerCar"];
         trace?: never;
     };
     "/v1/tenant/expense-categories": {
@@ -19267,6 +19272,8 @@ export interface components {
             valid_from: string | null;
             /** Format: date */
             valid_to: string | null;
+            /** @description binek otomobil; 30% of its expenses book to KKEG */
+            passenger_car: boolean;
         };
         VehicleInput: {
             plate: string;
@@ -19275,6 +19282,8 @@ export interface components {
             valid_from?: string | null;
             /** Format: date */
             valid_to?: string | null;
+            /** @description office only; the taxpayer portal ignores it */
+            passenger_car?: boolean;
         };
         ExpenseCategory: {
             /**
@@ -38555,6 +38564,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setTaxpayerVehiclePassengerCar: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                vehicleUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    passenger_car: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeVehicle"];
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
