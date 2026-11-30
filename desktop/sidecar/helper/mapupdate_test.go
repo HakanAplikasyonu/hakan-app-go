@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,11 @@ func (f *mapAPI) DoJSON(_ context.Context, method, path string, _, out any) erro
 	defer f.mu.Unlock()
 	f.calls++
 	site, ok := strings.CutPrefix(path, helperMapsPath)
+	// Yardımcı anladığı şemayı bildirir (?schema=N).
+	site, query, _ := strings.Cut(site, "?")
+	if query != "schema="+strconv.Itoa(MapSchema) {
+		return fakeErr{status: 400, code: "BAD_QUERY"}
+	}
 	if method != http.MethodGet || !ok {
 		return fakeErr{status: 404, code: "NOT_FOUND"}
 	}

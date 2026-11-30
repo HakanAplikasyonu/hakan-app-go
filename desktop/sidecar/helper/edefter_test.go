@@ -78,14 +78,18 @@ func TestEdefterMapValidate(t *testing.T) {
 			"url": "/edefter", "ready": "#form", "list_button": "#listele", "row": "table.sonuc tbody tr",
 			"fields": []any{map[string]any{"selector": "#bas", "value": "start", "layout": "02.01.2006"}},
 		},
-		"duplicate": map[string]any{"url": "/mukerrer", "ready": "#form2", "list_button": "#listele2", "row": "tr.mukerrer"},
+		// Şema 2: url yerine açma yolu, çerçeve içi satır seçicisi.
+		"duplicate": map[string]any{
+			"open":  []any{map[string]any{"url": "/mukerrer"}},
+			"ready": "#form2", "list_button": "#listele2", "row": "#frm3 >> tr.mukerrer",
+		},
 	}
 	raw, _ = json.Marshal(doc)
 	m, err = ParseMap(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !m.SupportsEdefter() || m.EdefterCheck.Duplicate == nil {
+	if !m.SupportsEdefter() || m.EdefterCheck.Duplicate == nil || len(m.EdefterCheck.Duplicate.Open) != 1 {
 		t.Fatalf("e-Defter ekranı okunmalı: %+v", m.EdefterCheck)
 	}
 }

@@ -57,15 +57,20 @@ type CountScreenMap struct {
 	URL string `json:"url"`
 	// Menu adrese gittikten sonra sırayla tıklanan menü öğeleri.
 	Menu []string `json:"menu,omitempty"`
+	// Open ekranı açma yolları (şema 2; varsa URL ve Menu yerine).
+	Open []OpenStep `json:"open,omitempty"`
 	// Ready süzgeç formunun işareti.
 	Ready string `json:"ready"`
 	// Fields dönem alanları (ReportMap ile aynı biçim).
 	Fields []PeriodField `json:"fields,omitempty"`
+	// Selects sabit seçimler (ör. süzgeç = "e-Defter kapsamında uyumsuz").
+	Selects []SelectStep `json:"selects,omitempty"`
 	// ListButton "Listele" düğmesi.
 	ListButton string `json:"list_button"`
 	// ListReady Listele'den sonra sonucun göründüğü öğe (isteğe bağlı).
 	ListReady string `json:"list_ready,omitempty"`
-	// Row sonuçtaki her satır (sayılır).
+	// Row sonuçtaki her satır (sayılır). Şema 2 seçici dili geçerlidir
+	// (çerçeve içi ">>", yedek "||"); satır hücreleri satıra göre düz CSS.
 	Row string `json:"row"`
 	// Total toplam kayıt metni (sayfalı listede); TotalPattern ilk grubu
 	// sayıdır. İkisi de isteğe bağlı; yoksa satırlar sayılır.
@@ -93,7 +98,9 @@ type EdefterResult struct {
 
 // validate ekranın zorunlu alanları.
 func (c *CountScreenMap) validate(name string, need func(name, v string)) []string {
-	need(name+".url", c.URL)
+	if len(c.Open) == 0 {
+		need(name+".url", c.URL)
+	}
 	need(name+".ready", c.Ready)
 	need(name+".list_button", c.ListButton)
 	need(name+".row", c.Row)
@@ -169,12 +176,18 @@ func (h *Helper) readCount(ctx context.Context, c *CountScreenMap, period string
 	}
 	var rd countReading
 	err = h.withOp(ctx, func(ctx context.Context) error {
-		ready := c.Ready
-		if len(c.Menu) > 0 {
-			ready = c.Menu[0]
-		}
-		if err := h.visit(ctx, c.URL, ready); err != nil {
-			return err
+		if len(c.Open) > 0 {
+			if err := h.openScreen(ctx, c.URL, c.Open, c.Ready); err != nil {
+				return err
+			}
+		} else {
+			ready := c.Ready
+			if len(c.Menu) > 0 {
+				ready = c.Menu[0]
+			}
+			if err := h.visit(ctx, c.URL, ready); err != nil {
+				return err
+			}
 		}
 		for _, sel := range c.Menu {
 			if err := h.waitFor(ctx, sel); err != nil {
@@ -192,6 +205,11 @@ func (h *Helper) readCount(ctx context.Context, c *CountScreenMap, period string
 				return err
 			}
 		}
+		for _, st := range c.Selects {
+			if err := h.choose(ctx, st, nil); err != nil {
+				return err
+			}
+		}
 		if err := h.click(ctx, c.ListButton); err != nil {
 			return err
 		}
@@ -203,9 +221,13 @@ func (h *Helper) readCount(ctx context.Context, c *CountScreenMap, period string
 		if err := h.pace(ctx); err != nil {
 			return err
 		}
-		script := `(function(){var rows=Array.from(document.querySelectorAll(` + js(c.Row) + `));` +
+		total := "null"
+		if c.Total != "" {
+			total = jsEl(c.Total)
+		}
+		script := `(function(){var rows=Array.from(` + jsAll(c.Row) + `||[]);` +
 			`function cell(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.textContent||"").trim():""}` +
-			`var t=` + js(c.Total) + `?document.querySelector(` + js(c.Total) + `):null;` +
+			`var t=` + total + `;` +
 			`return {rows:rows.length,total:t?(t.textContent||"").trim():"",has_total:!!t,` +
 			`details:rows.slice(0,` + strconv.Itoa(maxEdefterDetails) + `).map(function(r){return [cell(r,` + js(c.DocumentNo) + `),cell(r,` +
 			js(c.DocumentDate) + `),cell(r,` + js(c.Reason) + `)]})}})()`
