@@ -109,6 +109,7 @@
   "receipt_kind_expense_receipt": "Gider fişi",
   "receipt_kind_fuel_receipt": "Akaryakıt fişi",
   "receipt_kind_z_report": "Z raporu",
+  "receipt_kind_purchase_invoice": "Alış faturası",
   "receipt_kind_other": "Fiş",
   "receipt_status_processing": "Okunuyor",
   "receipt_status_draft": "İncelemede",

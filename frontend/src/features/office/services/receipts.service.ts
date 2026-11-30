@@ -213,15 +213,23 @@ export const receiptsService = {
       { body: { enabled } },
     );
   },
-  /** Fiş fotoğrafı (yalnızca görsel); bulunamazsa null. */
-  async captureImage(slug: string, engagement: string, capture: string) {
+  /** Fiş fotoğrafı ya da PDF'i (#780); bulunamazsa null. */
+  async captureImage(
+    slug: string,
+    engagement: string,
+    capture: string,
+  ): Promise<{ url: string; pdf: boolean } | null> {
     const root = apiConfig.baseUrl.replace(/\/$/, "");
     const response = await fetch(
       `${root}${eng(engagement)}/receipts/${encodeURIComponent(capture)}/image`,
       { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
     );
     if (!response.ok) return null;
-    return URL.createObjectURL(await response.blob());
+    const blob = await response.blob();
+    return {
+      url: URL.createObjectURL(blob),
+      pdf: blob.type === "application/pdf",
+    };
   },
   categories(slug: string, engagement: string) {
     return tenantRequest<{ items: ExpenseCategory[] }>(

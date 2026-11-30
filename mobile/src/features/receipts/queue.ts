@@ -20,7 +20,8 @@
  * Uç nokta: POST /v1/taxpayer/receipts (#199). Aynı fotoğraf aynı
  * Idempotency-Key ile tekrar gönderilirse sunucu ilk kaydı 200 ile döner.
  */
-export type ReceiptKind = 'expense_receipt' | 'fuel_receipt' | 'z_report';
+/** purchase_invoice: kâğıt ya da PDF alış faturası (#780); ofiste masraf olarak işlenir. */
+export type ReceiptKind = 'expense_receipt' | 'fuel_receipt' | 'z_report' | 'purchase_invoice';
 
 export type QueueStatus = 'pending' | 'uploading' | 'uploaded' | 'failed' | 'blocked';
 

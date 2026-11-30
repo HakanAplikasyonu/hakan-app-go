@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImageOff, MessageSquareWarning, X } from "lucide-react";
+import { FileText, ImageOff, MessageSquareWarning, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -99,16 +99,16 @@ function UnreadableItem({
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
-  const [src, setSrc] = useState<string | null>(null);
+  const [src, setSrc] = useState<{ url: string; pdf: boolean } | null>(null);
   useEffect(() => {
     let url: string | null = null;
     let alive = true;
     void receiptsService
       .captureImage(slug, engagement, capture.uuid)
       .then((u) => {
-        url = u;
+        url = u?.url ?? null;
         if (alive) setSrc(u);
-        else if (u) URL.revokeObjectURL(u);
+        else if (url) URL.revokeObjectURL(url);
       })
       .catch(() => undefined);
     return () => {
@@ -133,10 +133,22 @@ function UnreadableItem({
   return (
     <li className="bg-surface border-line flex gap-3 rounded-lg border p-3">
       <div className="bg-surface-3 flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-md">
-        {src ? (
+        {src?.pdf ? (
+          // PDF fiş / fatura (#780): taranmış PDF okunamaz; yeni sekmede açılır.
+          <a
+            href={src.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-brand-text flex flex-col items-center gap-1 text-xs"
+            title={t("office.receipts.unreadable_pdf_open")}
+          >
+            <FileText className="size-6" aria-hidden />
+            PDF
+          </a>
+        ) : src ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob URL
           <img
-            src={src}
+            src={src.url}
             alt={t("office.receipts.unreadable_photo", { date: when })}
             className="size-full object-cover"
           />
