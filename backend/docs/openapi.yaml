@@ -6582,6 +6582,115 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/taxpayer/bank-accounts:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    get:
+      tags: [TaxpayerPortal]
+      operationId: listTaxpayerBankAccounts
+      summary: Şirketin banka hesapları ve kredi kartları
+      description: |
+        Mobil "Ekstre gönder" (#780): ofisin şirket için tanımladığı banka
+        hesapları ve kredi kartları. IBAN'ın yalnız son 4 hanesi döner.
+        Aktif ofis yoksa `409 NO_ACTIVE_ENGAGEMENT`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerBankAccountList"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`NO_ACTIVE_ENGAGEMENT`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/taxpayer/bank-statements:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    post:
+      tags: [TaxpayerPortal]
+      operationId: sendTaxpayerBankStatement
+      summary: Banka ekstresi gönder (mobil)
+      description: |
+        Mükellef ekstreyi (PDF, Excel, CSV, MT940 ya da fotoğraf) uygulamadan
+        gönderir (#780). Dosya panelin ekstre aktarımından geçer; hareketler
+        banka hesabına yazılır (`201 imported`), dönemin ekstre talebi kapanır,
+        eşleştirme ve banka hesap önerileri çalışır. Okunamayan dosya
+        (bilinmeyen sütunlar, taranmış PDF, fotoğraf, dosyada olmayan hesap)
+        ofisin görev listesine dosyasıyla birlikte düşer (`202 in_review`,
+        `reason` hata kodu); ofis oradan aktarır. `cash_box_uuid` dosya
+        IBAN içermiyorsa gerekir.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                cash_box_uuid: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerStatementSent"
+        "202":
+          description: The office imports the file from the task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerStatementSent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`NO_ACTIVE_ENGAGEMENT`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: "`UPLOAD_TOO_LARGE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: "`UNSUPPORTED_FILE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "`STATEMENTS_UNAVAILABLE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/taxpayer/uploads:
     parameters:
       - $ref: "#/components/parameters/XTaxpayer"
@@ -24824,8 +24933,8 @@ components:
           items: { type: string }
         read_checks:
           type: array
-          description: "Read checks a draft failed: the read amounts do not agree (\"okuma kontrol edilmeli\"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total."
-          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
+          description: "Read checks a draft failed: the read amounts do not agree (\"okuma kontrol edilmeli\"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total; READ_TAX_ID_INVALID: the vendor VKN / TCKN fails its check digits; READ_VAT_RATE_NOT_LEGAL: a VAT rate not in force on the document's date (%8 / %18 before 10.07.2023, %10 / %20 from then); READ_DATE_IN_FUTURE: dated after today; READ_OKC_SERIAL_MISSING (Z report): no ÖKC serial number, Z continuity cannot be checked."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH, READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE, READ_OKC_SERIAL_MISSING] }
         parts:
           type: array
           description: "The ordered photos of a document captured in parts (a long Z report); absent for one photo."
@@ -24919,7 +25028,7 @@ components:
       type: object
       required: [uuid, expense_date, period, amount, tax_amount, currency, description, receipt_type, source_system,
                  capture_method, approval_status, has_attachment, category_code, account_code, suggested, journal, created_at,
-                 vat_lines, receipt_read, review_fields, checks]
+                 vat_lines, receipt_read, review_fields, read_checks, checks]
       properties:
         uuid: { type: string, format: uuid }
         expense_date: { type: [string, "null"], format: date }
@@ -24959,6 +25068,10 @@ components:
           type: array
           description: "Fields to check on a pending photo receipt (#780): date, vendor_tax_number, total_amount, vat_10_tax, ..."
           items: { type: string }
+        read_checks:
+          type: array
+          description: "Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks."
+          items: { type: string, enum: [READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE] }
         checks:
           type: array
           description: "Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen"
@@ -25107,8 +25220,8 @@ components:
           items: { type: string }
         read_checks:
           type: array
-          description: "Read checks a pending photo Z report fails on its current amounts (\"okuma kontrol edilmeli\"); see ReceiptCapture.read_checks."
-          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH] }
+          description: "Read checks a pending photo Z report fails on its current amounts, rates and date (\"okuma kontrol edilmeli\"); READ_OKC_SERIAL_MISSING on any Z report without a serial number; see ReceiptCapture.read_checks."
+          items: { type: string, enum: [READ_VAT_SUM_MISMATCH, READ_VAT_TOTAL_MISMATCH, READ_VAT_RATE_MISMATCH, READ_PAYMENT_MISMATCH, READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE, READ_OKC_SERIAL_MISSING] }
         receipt_uuid: { type: [string, "null"], format: uuid, description: "The photo capture the Z report was read from; photos at .../receipts/{receiptUuid}/image?part=N." }
         part_count: { type: integer, description: "Photos of a Z report captured in parts; 1 for one photo, 0 without a capture." }
         approved_at: { type: [string, "null"], format: date-time }
@@ -28159,15 +28272,28 @@ components:
 
     BankLedgerAccount:
       type: object
-      required: [cash_box_uuid, name, currency, account_code, default]
+      required: [cash_box_uuid, name, currency, account_code, default, bare]
       properties:
         cash_box_uuid: { type: string, format: uuid }
         name: { type: string }
         iban: { type: string }
         bank_id: { type: string }
         currency: { type: string }
-        account_code: { type: string }
-        default: { type: boolean }
+        account_code:
+          type: string
+          description: Saved code; without one the mizan suggestion, else 102.
+        default: { type: boolean, description: No code saved for this account. }
+        suggestion:
+          description: The mizan's 102 leaf naming this account (#780), only when no code is saved.
+          type: object
+          required: [code, name, reason]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            reason: { type: string, enum: [number, bank, only] }
+        bare:
+          type: boolean
+          description: The bank side is the bare 102 (Luca refuses it when the mizan has sub-accounts).
 
     BankDifferenceRecord:
       type: object
@@ -28623,6 +28749,53 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/BankStatementReport" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    TaxpayerBankAccount:
+      type: object
+      required: [uuid, name, type, currency]
+      properties:
+        uuid: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [bank_account, credit_card] }
+        bank_name: { type: string }
+        iban_last4: { type: string }
+        currency: { type: string }
+
+    EnvelopeTaxpayerBankAccountList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/TaxpayerBankAccount" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    TaxpayerStatementSent:
+      type: object
+      required: [status, lines, inserted, skipped]
+      properties:
+        status: { type: string, enum: [imported, in_review] }
+        lines: { type: integer }
+        inserted: { type: integer }
+        skipped: { type: integer, description: Movements already there. }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        import_id: { type: string, format: uuid }
+        task_uuid: { type: string, format: uuid }
+        reason: { type: string, description: The import error code when in_review. }
+
+    EnvelopeTaxpayerStatementSent:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerStatementSent" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeUBLUploadJob:

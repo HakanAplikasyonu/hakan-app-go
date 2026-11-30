@@ -17,6 +17,7 @@ import { dueLine, lateBadge, waitingLine } from '@/features/home/crown';
 import { KdvDurumuKarti, YabanciFaturaKarti } from '@/features/kdv/kartlar';
 import { useInbox } from '@/features/notifications/api';
 import { useReceipts } from '@/features/receipts/provider';
+import { EkstreKarti } from '@/features/statements/kart';
 import { bekleyenIstekMetni, bekleyenIstekSayisi } from '@/features/tasks/tasks';
 import { openTask, useTasks } from '@/features/tasks/use-tasks';
 
@@ -188,6 +189,7 @@ export default function HomeScreen() {
 
         {/* #780: ofis kapattıysa ikisi de görünmez. */}
         <KdvDurumuKarti />
+        <EkstreKarti />
         <YabanciFaturaKarti />
 
         {waiting > 0 || !online ? (

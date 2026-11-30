@@ -109,6 +109,15 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   açık). Kapatınca mükellefin banka hesapları listesi kalır; ay şeridi, ana
   sayfadaki eksik ekstre listesi ve ekstre yüklerken hesap ekleme önerisi
   görünmez.
+
+  Aynı bölümdeki **Ay başında eksik ekstreleri kendiliğinden iste**
+  anahtarı (varsayılan kapalı) açılırsa her ayın 1–5'inde geçen ayın
+  gelmeyen ekstreleri her mükelleften kendiliğinden istenir. Talep, elle
+  açtığınız taleple aynıdır: başlık "Akbank TRY hesabı – Ekim 2026
+  ekstresi", süre 5 gün, mükellef uygulamasına bildirim gider (SMS gitmez).
+  Açık talep yeniden açılmaz. Ekstre gelince (panelden, WhatsApp'tan ya da
+  mükellefin uygulamasından) talep kendiliğinden kapanır. Eksik ekstre
+  takibi kapalıyken bu anahtar çalışmaz.
 - **Binek otomobil KKEG'si:** **KKEG oranı** (varsayılan %30) ve **Binek
   otomobil KDV'sinin %30'u da KKEG'ye eklensin** anahtarı (varsayılan
   kapalı). Masraflar → **Araçlar**'da binek işaretli plakanın giderinden bu

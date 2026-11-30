@@ -257,9 +257,7 @@ export function BankPostingPanel({
                 <div
                   className={cn(
                     "max-w-sm truncate text-xs",
-                    x.marketplace.account_missing
-                      ? "text-warn"
-                      : "text-text-3",
+                    x.marketplace.account_missing ? "text-warn" : "text-text-3",
                   )}
                   title={x.reason}
                 >
@@ -624,6 +622,21 @@ function LedgerAccounts({
                 <span className="text-text-3 figure block truncate text-xs">
                   {a.iban} · {a.currency}
                 </span>
+                {a.suggestion ? (
+                  <span className="text-text-2 block text-xs">
+                    {t(
+                      `office.bank.posting.ledger_suggested_${a.suggestion.reason}`,
+                      { name: `${a.suggestion.code} ${a.suggestion.name}` },
+                    )}
+                  </span>
+                ) : a.bare ? (
+                  <span
+                    role="note"
+                    className="block text-xs text-amber-700 dark:text-amber-300"
+                  >
+                    {t("office.bank.posting.ledger_bare")}
+                  </span>
+                ) : null}
               </span>
               <span className="flex items-center gap-2">
                 <Input

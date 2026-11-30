@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
@@ -267,9 +268,18 @@ func (s *Service) bankDocs(ctx context.Context, sc engagementctx.Scope, period s
 	if err != nil {
 		return nil, nil, err
 	}
+	// A bank account without a saved code takes the mizan's 102 leaf
+	// that names it (#780), as in the bank drafts.
+	codes, err := bankposting.LedgerCodes(ctx, s.q, bankposting.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID})
+	if err != nil {
+		return nil, nil, err
+	}
 	var docs []Doc
 	var skipped []Row
 	for _, r := range rows {
+		if c, ok := codes[r.CashBoxID]; ok && r.BankAccountCode == "" {
+			r.BankAccountCode = c
+		}
 		m := Movement{UUID: r.Uuid, ID: r.ID, In: banking.Direction(r.DebitCredit) == banking.DirIn,
 			Amount: repository.Dec(r.Amount), Currency: r.Currency, Description: r.Description,
 			Counterparty: r.CounterpartyName, TaxID: r.CounterpartyTaxID, Detail: r.KindDetail,

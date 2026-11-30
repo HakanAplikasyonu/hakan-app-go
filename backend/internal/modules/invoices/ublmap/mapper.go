@@ -547,6 +547,7 @@ func (m *mapper) line(idx int, l cac.InvoiceLineType) model.InvoiceItem {
 			switch taxField(code) {
 			case fieldVAT:
 				it.TotalTaxAmount = it.TotalTaxAmount.Add(amt)
+				m.checkLineVAT(idx, l, st, amt)
 				if !vatSeen {
 					vatSeen = true
 					it.TaxRate = percent(st)
@@ -570,8 +571,10 @@ func (m *mapper) line(idx int, l cac.InvoiceLineType) model.InvoiceItem {
 			}
 		}
 	}
+	var withholdings []cac.TaxSubtotalType
 	for _, wt := range l.WithholdingTaxTotal {
 		for _, st := range wt.TaxSubtotal {
+			withholdings = append(withholdings, st)
 			code := taxTypeCode(st)
 			it.TaxBreakdowns = append(it.TaxBreakdowns, breakdown("withholding", st))
 			if !codelist.ValidWithholdingTax(code) {
@@ -584,6 +587,8 @@ func (m *mapper) line(idx int, l cac.InvoiceLineType) model.InvoiceItem {
 			}
 		}
 	}
+
+	m.checkLineWithholding(it, withholdings)
 
 	// Special base (801–811) and export-registered (701–704) codes sit in the
 	// KDV subtotal's TaxExemptionReasonCode (`31` §5.2).
@@ -716,6 +721,7 @@ func (m *mapper) checks() {
 		exceeds(payable.Sub(out.Amounts.IncomeTaxWithholdingAmount), out.Amounts.PayableAmount) {
 		m.warn(model.WarnPayableMismatch, map[string]any{"expected": out.Amounts.PayableAmount.StringFixed(2), "actual": payable.StringFixed(2)})
 	}
+	m.checkHeaderWithholding()
 	rates := map[string]bool{}
 	for k := range m.headerVATByRate {
 		rates[k] = true
@@ -735,6 +741,91 @@ func (m *mapper) checks() {
 		}
 	}
 }
+
+// lineNo is the line number a warning carries (cbc:ID, else its position).
+func lineNo(idx int, l cac.InvoiceLineType) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(l.ID.Value)); err == nil && n > 0 {
+		return n
+	}
+	return idx + 1
+}
+
+// checkLineVAT: a line's KDV must be its KDV base × rate (LINE_VAT_MISMATCH;
+// #780 denetim). Before only the totals were compared, so a line whose VAT
+// was computed on the wrong base or rate passed when the header repeated
+// it. The allowed difference is the totals' rounding tolerance (0,05 TL):
+// software that rounds the VAT per unit lands a few kuruş off.
+func (m *mapper) checkLineVAT(idx int, l cac.InvoiceLineType, st cac.TaxSubtotalType, amt decimal.Decimal) {
+	if st.TaxableAmount == nil || st.Percent == nil {
+		return
+	}
+	base := decOrZero(st.TaxableAmount.Value)
+	rate := percent(st)
+	want := base.Mul(rate).Div(hundred).Round(2)
+	if exceeds(want, amt) {
+		m.warnLine(model.WarnLineVATMismatch, lineNo(idx, l), map[string]any{
+			"base": base.StringFixed(2), "rate": rate.String(), "expected": want.StringFixed(2), "actual": amt.StringFixed(2),
+		})
+	}
+}
+
+// checkLineWithholding: tevkifat = the line's KDV × tevkifat rate
+// (WITHHOLDING_MISMATCH; e.g. 603 → 7/10 = %70). With one withholding
+// subtotal the line's KDV is the base; with several, each subtotal's own
+// TaxableAmount (the VAT it withholds from). A subtotal without a rate is
+// not checked.
+func (m *mapper) checkLineWithholding(it model.InvoiceItem, sts []cac.TaxSubtotalType) {
+	for _, st := range sts {
+		if st.Percent == nil {
+			continue
+		}
+		base := it.TotalTaxAmount
+		if len(sts) > 1 {
+			if st.TaxableAmount == nil {
+				continue
+			}
+			base = decOrZero(st.TaxableAmount.Value)
+		}
+		m.checkWithholding(it.LineNo, taxTypeCode(st), base, percent(st), decOrZero(st.TaxAmount.Value))
+	}
+}
+
+// checkHeaderWithholding checks the invoice-level withholding subtotals
+// (TaxableAmount = the VAT withheld from) when no line carries its own:
+// otherwise the lines were checked one by one.
+func (m *mapper) checkHeaderWithholding() {
+	for _, it := range m.res.Invoice.Items {
+		if it.WithholdingCode != "" || it.WithholdingAmount.IsPositive() {
+			return
+		}
+	}
+	for _, wt := range m.inv.WithholdingTaxTotal {
+		for _, st := range wt.TaxSubtotal {
+			if st.Percent == nil || st.TaxableAmount == nil {
+				continue
+			}
+			m.checkWithholding(0, taxTypeCode(st), decOrZero(st.TaxableAmount.Value), percent(st), decOrZero(st.TaxAmount.Value))
+		}
+	}
+}
+
+// checkWithholding raises WITHHOLDING_MISMATCH when the withheld amount is
+// not vat × rate (totals' tolerance). lineNo 0 = invoice level.
+func (m *mapper) checkWithholding(lineNo int, code string, vat, rate, amt decimal.Decimal) {
+	want := vat.Mul(rate).Div(hundred).Round(2)
+	if !exceeds(want, amt) {
+		return
+	}
+	params := map[string]any{"code": code, "vat": vat.StringFixed(2), "rate": rate.String(),
+		"expected": want.StringFixed(2), "actual": amt.StringFixed(2)}
+	if lineNo > 0 {
+		m.warnLine(model.WarnWithholdingMismatch, lineNo, params)
+		return
+	}
+	m.warn(model.WarnWithholdingMismatch, params)
+}
+
+var hundred = decimal.NewFromInt(100)
 
 // headerEstimate handles an invoice without lines (`31` §5.2, `01` §4.6 rule 3).
 func (m *mapper) headerEstimate() {

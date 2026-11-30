@@ -411,3 +411,49 @@ func (s *Service) enqueue(ctx context.Context, template string, organizationID, 
 		s.log.Warn("doctasks_notify_failed", "error", err, "template", template)
 	}
 }
+
+// SubmitUnrequested keeps a file the mükellef sent without a request (the
+// mobile app's "Ekstre gönder" when the statement could not be imported,
+// #780): it opens — or reuses, when one with the same title is open — a
+// document request of the engagement without telling the mükellef, and
+// uploads the file into it, which tells the office. The office then imports
+// or answers it from the task as usual.
+func (s *Service) SubmitUnrequested(ctx context.Context, scope engagementctx.Scope, userID int64, title, fileName string, data []byte) (UploadResult, error) {
+	title, err := cleanText(title, 200, "title")
+	if err != nil {
+		return UploadResult{}, err
+	}
+	if title == "" {
+		return UploadResult{}, fmt.Errorf("%w: title is required", ErrBadInput)
+	}
+	// Refuse a file the upload would refuse before a request is opened.
+	switch {
+	case len(data) == 0:
+		return UploadResult{}, ErrEmpty
+	case len(data) > MaxUploadBytes:
+		return UploadResult{}, ErrTooLarge
+	}
+	if _, _, _, ok := sniff(data); !ok {
+		if _, _, _, ok := sniffStatement(data); !ok {
+			return UploadResult{}, ErrUnsupported
+		}
+	}
+	id, err := s.q.OpenDocumentRequestByTitle(ctx, db.OpenDocumentRequestByTitleParams{
+		OrganizationID: scope.OrganizationID, EngagementID: scope.ID, Title: title,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		due := s.now().AddDate(0, 0, s.cfg.ReminderBaseDays)
+		row, err := s.q.CreateDocumentRequest(ctx, db.CreateDocumentRequestParams{
+			OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID,
+			Period: s.now().In(istanbul).Format("2006-01"), Title: title, DueAt: ts(due),
+			CreatedBy: pgtype.Int8{Int64: userID, Valid: userID > 0}, Channels: []string{},
+		})
+		if err != nil {
+			return UploadResult{}, fmt.Errorf("doctasks: create request: %w", err)
+		}
+		id = row.Uuid
+	} else if err != nil {
+		return UploadResult{}, fmt.Errorf("doctasks: open request: %w", err)
+	}
+	return s.upload(ctx, scope.TaxpayerID, id, userID, fileName, data, true)
+}

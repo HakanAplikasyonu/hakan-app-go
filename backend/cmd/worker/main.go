@@ -26,6 +26,7 @@ import (
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
 	airepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
+	bankcoverage "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/coverage"
 	bulkusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bulk/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
 	doctasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks"
@@ -281,6 +282,14 @@ func main() {
 		WithDocTaskReminders(systemCount(pool, "doctasks: reminders across offices", doctasksmodule.New(pool, store, notifSvc,
 			doctasksmodule.Config{FrontendURL: cfg.Auth.FrontendURL}, log).
 			WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc}).SendRemindersCount)).
+		// Ay başı otomatik ekstre talebi (#780): ayarı açık ofislerde
+		// geçen ayın eksik ekstreleri 1–5'inde kendiliğinden istenir.
+		WithStatementAutoRequests(systemCount(pool, "bank coverage: monthly statement requests across offices", func(ctx context.Context) (int, error) {
+			q := database.NewQueries(pool)
+			docs := doctasksmodule.New(pool, store, notifSvc, doctasksmodule.Config{FrontendURL: cfg.Auth.FrontendURL}, log).
+				WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc})
+			return bankcoverage.New(q, docs).AutoRequest(ctx, q)
+		})).
 		WithBlockerAlerts(systemCount(pool, "officedash: blocker alerts across offices", (&officedash.Alerts{
 			Q: database.NewQueries(pool), Notifier: notifSvc, FrontendURL: cfg.Auth.FrontendURL, Log: log,
 		}).SendBlockerAlerts)).
@@ -394,6 +403,10 @@ func main() {
 		}
 		if err := queue.RegisterDocTaskRemindersSchedule(scheduler); err != nil {
 			log.Error("doc_task_reminders_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterStatementAutoRequestsSchedule(scheduler); err != nil {
+			log.Error("statement_auto_requests_scheduler_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterBlockerAlertsSchedule(scheduler); err != nil {

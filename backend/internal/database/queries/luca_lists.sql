@@ -28,7 +28,7 @@ ORDER BY it.line_no, s.target_field, s.created_at DESC;
 -- Dönemin banka hareketleri: karşı hesap (onaylı ya da önerilen) ve banka
 -- hesabının 102 kodu (bank_ledger_accounts); yoksa boş. POS tahsilatında
 -- bankanın kestiği komisyon (#565, bank_transaction_postings) da gelir.
-SELECT t.id, t.uuid, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
+SELECT t.id, t.uuid, t.cash_box_id, t.transaction_date, t.debit_credit, t.amount, t.currency, t.description,
        COALESCE(t.counterparty_name, '')::text AS counterparty_name,
        COALESCE(t.counterparty_tax_number, t.counterparty_identity_number, '')::text AS counterparty_tax_id,
        t.kind_detail,

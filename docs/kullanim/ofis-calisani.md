@@ -476,6 +476,25 @@ dosyasına da gider. Ofis yöneticisi oranı ve KDV tercihini **Ayarlar**'daki
 Binek işaretini yalnızca ofis koyar; mükellefin **Araçlarım**'dan eklediği
 araç işaretsiz gelir. Ticari araçta (kamyonet, kamyon) kutuyu boş bırakın.
 
+### Okunan değer olamaz: VKN, KDV oranı, tarih, ÖKC seri no
+
+Fiş ya da Z raporu okunurken değerin mümkün olup olmadığına da bakılır.
+Satıcının VKN / TCKN'si sağlama hanesini tutmuyorsa (çoğunlukla bir hane
+yanlış okunmuştur) **VKN / TCKN geçersiz**; KDV oranı belgenin tarihinde
+geçerli değilse (10.07.2023'ten sonra %8 / %18, öncesinde %10 / %20 ya da
+hiç olmayan bir oran) **KDV oranı fiş tarihinde geçerli değil**; tarih
+bugünden sonraysa **Tarih bugünden sonra** rozeti **Masraflar** ekranında
+masrafın altında çıkar, alan "kontrol et" olarak inceleme kuyruğuna da düşer.
+Değeri fotoğrafla karşılaştırıp düzeltince rozet kalkar; onay engellenmez.
+**Z raporları** ekranında ÖKC seri no'su olmayan raporun altında **ÖKC seri
+no okunamadı, Z sürekliliği (atlanan Z) denetlenemedi** yazar: seri no
+olmadan atlanan ya da tekrarlanan Z numarası aranamaz.
+
+Faturada da satır KDV'sinin matrah × oran, tevkifat tutarının KDV × tevkifat
+oranı (ör. 603 → %70) olduğu denetlenir; 0,05 TL'yi aşan fark **Uyarılar**
+ekranına düşer. Bu denetimlerin toleransı sabittir (satır 0,01, toplam
+0,05 TL); uyarıyı istemiyorsanız **Uyarı ayarları**'ndan kapatın.
+
 ### Fişi reddederken gerekçe
 
 **Masraflar**, **Z raporları**, okunamayan fişler ve yan paneldeki masraf ya

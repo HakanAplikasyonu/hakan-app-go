@@ -37,7 +37,7 @@ func TestLiveDemoExpenseAgainstPostgres(t *testing.T) {
 	sc := engagementctx.Scope{ID: eng, OrganizationID: org, TaxpayerID: tp}
 
 	reader.answer = `{"kind":"expense_receipt","kind_confidence":0.95,"fields":{
-"date":{"value":"14.10.2026","confidence":0.95},"vendor_tax_number":{"value":"4560012345","confidence":0.93},
+"date":{"value":"14.10.2026","confidence":0.95},"vendor_tax_number":{"value":"4560012347","confidence":0.93},
 "vendor_name":{"value":"DEMO MARKET","confidence":0.9},"receipt_number":{"value":"0042","confidence":0.9},
 "total_amount":{"value":"921,00","confidence":0.94},"tax_amount":{"value":"121,00","confidence":0.92},
 "vat_1_total":{"value":"101,00","confidence":0.9},"vat_1_tax":{"value":"1,00","confidence":0.9},
@@ -69,7 +69,7 @@ func TestLiveDemoExpenseAgainstPostgres(t *testing.T) {
 
 	// Second receipt: another vendor, no date and no total read.
 	reader.answer = `{"kind":"expense_receipt","kind_confidence":0.9,"fields":{
-"vendor_tax_number":{"value":"7770012345","confidence":0.9},"vendor_name":{"value":"BAŞKA DÜKKAN","confidence":0.9},
+"vendor_tax_number":{"value":"7770012349","confidence":0.9},"vendor_name":{"value":"BAŞKA DÜKKAN","confidence":0.9},
 "receipt_number":{"value":"7","confidence":0.9},"tax_amount":{"value":"10,00","confidence":0.9}}}`
 	c2, err := svc.Capture(ctx, sc, user, "f2.png", png("demo-f2"), extract.KindExpense)
 	must(err)
@@ -90,7 +90,7 @@ func TestLiveDemoExpenseAgainstPostgres(t *testing.T) {
 	// Akaryakıt fişi, satıcı adında anahtar kelime yok: mükellefin son
 	// (genel) hesabı değil, akaryakıt kategorisi önerilir.
 	reader.answer = `{"kind":"fuel_receipt","kind_confidence":0.9,"fields":{
-"vendor_tax_number":{"value":"8880012345","confidence":0.9},"vendor_name":{"value":"YILDIZ LTD","confidence":0.9},
+"vendor_tax_number":{"value":"8880012343","confidence":0.9},"vendor_name":{"value":"YILDIZ LTD","confidence":0.9},
 "date":{"value":"15.10.2026","confidence":0.9},"total_amount":{"value":"1.250,00","confidence":0.9}}}`
 	c3, err := svc.Capture(ctx, sc, user, "f3.png", png("demo-f3"), extract.KindFuel)
 	must(err)

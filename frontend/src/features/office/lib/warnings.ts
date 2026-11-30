@@ -17,6 +17,8 @@ export const warningSeverity: Record<string, Severity> = {
   TAX_TOTAL_MISMATCH: "warning",
   BASE_TOTAL_MISMATCH: "warning",
   PAYABLE_MISMATCH: "warning",
+  LINE_VAT_MISMATCH: "warning",
+  WITHHOLDING_MISMATCH: "warning",
   HEADER_ESTIMATE: "warning",
   POSSIBLE_DUPLICATE: "warning",
   INVALID_TAX_ID: "warning",

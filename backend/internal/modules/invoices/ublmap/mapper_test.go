@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -436,5 +437,89 @@ func TestExtractEnvelope(t *testing.T) {
 		if _, err := MapXML(it.XML, Options{OwnTaxID: ownVKN}); err != nil {
 			t.Errorf("%s: %v", it.Name, err)
 		}
+	}
+}
+
+const cbcNS = `xmlns="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" currencyID="TRY"`
+
+// subtotal is a TaxSubtotal's TaxableAmount + TaxAmount pair as the
+// fixtures write it; indent is the TaxAmount's indentation (8 spaces on a
+// line, 6 on the invoice header).
+func subtotal(taxable, amount, indent string) string {
+	return "<TaxableAmount " + cbcNS + ">" + taxable + "</TaxableAmount>\n" + indent + "<TaxAmount " + cbcNS + ">" + amount + "</TaxAmount>"
+}
+
+func mapString(t *testing.T, x string) *Result {
+	t.Helper()
+	r, err := MapXML([]byte(x), Options{OwnTaxID: ownVKN})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func replaceOnce(t *testing.T, x, old, new string) string {
+	t.Helper()
+	if strings.Count(x, old) != 1 {
+		t.Fatalf("fixture pattern found %d times: %q", strings.Count(x, old), old)
+	}
+	return strings.Replace(x, old, new, 1)
+}
+
+const lineIndent, headerIndent = "        ", "      "
+
+// #780 denetim: satır KDV'si = KDV matrahı × oran (±0,05).
+func TestLineVATMismatch(t *testing.T) {
+	x := string(fixture(t, "temelfatura-satis.xml")) // line 2: 120,00 × %10 = 12,00
+	ok := subtotal("120.00", "12.00", lineIndent)
+
+	// 0,05 off: rounding, no warning (the totals' tolerance holds too).
+	noWarnings(t, mapString(t, replaceOnce(t, x, ok, subtotal("120.00", "12.05", lineIndent))))
+
+	// 0,06 off: flagged on line 2.
+	r := mapString(t, replaceOnce(t, x, ok, subtotal("120.00", "12.06", lineIndent)))
+	w := hasWarning(t, r, model.WarnLineVATMismatch)
+	if w.EntityType != model.EntityInvoiceItem || w.LineNo != 2 || w.Params["expected"] != "12.00" || w.Params["actual"] != "12.06" || w.Params["rate"] != "10" {
+		t.Errorf("warning: %+v", w)
+	}
+
+	// VAT at the wrong rate (%20 on a %10 line) is flagged even if the
+	// header repeats it.
+	r = mapString(t, replaceOnce(t, x, ok, subtotal("120.00", "24.00", lineIndent)))
+	hasWarning(t, r, model.WarnLineVATMismatch)
+}
+
+// #780 denetim: tevkifat = KDV × tevkifat oranı (603: %70).
+func TestWithholdingMismatch(t *testing.T) {
+	x := string(fixture(t, "temelfatura-tevkifat.xml")) // line 1: KDV 2000 × %70 = 1400
+	ok := subtotal("2000.00", "1400.00", lineIndent)
+
+	noWarnings(t, mapString(t, replaceOnce(t, x, ok, subtotal("2000.00", "1400.05", lineIndent))))
+
+	r := mapString(t, replaceOnce(t, x, ok, subtotal("2000.00", "1500.00", lineIndent)))
+	w := hasWarning(t, r, model.WarnWithholdingMismatch)
+	if w.EntityType != model.EntityInvoiceItem || w.LineNo != 1 || w.Params["expected"] != "1400.00" ||
+		w.Params["actual"] != "1500.00" || w.Params["code"] != "603" || w.Params["rate"] != "70" {
+		t.Errorf("warning: %+v", w)
+	}
+	for _, x := range r.Warnings {
+		if x.Code == model.WarnWithholdingMismatch && x.LineNo == 2 {
+			t.Errorf("line 2 is right: %+v", x)
+		}
+	}
+}
+
+// Without line withholding the invoice-level withholding is checked.
+func TestHeaderWithholdingMismatch(t *testing.T) {
+	x := string(fixture(t, "temelfatura-tevkifat.xml"))
+	i := strings.Index(x, "<InvoiceLine")
+	lines := regexp.MustCompile(`(?s)\s*<WithholdingTaxTotal[^>]*>.*?</WithholdingTaxTotal>`).ReplaceAllString(x[i:], "")
+	x = x[:i] + lines
+	noWarnings(t, mapString(t, x))
+
+	r := mapString(t, replaceOnce(t, x, subtotal("2000.00", "1400.00", headerIndent), subtotal("2000.00", "1450.00", headerIndent)))
+	w := hasWarning(t, r, model.WarnWithholdingMismatch)
+	if w.EntityType != model.EntityInvoice || w.Params["expected"] != "1400.00" || w.Params["actual"] != "1450.00" {
+		t.Errorf("warning: %+v", w)
 	}
 }

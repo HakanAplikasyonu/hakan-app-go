@@ -246,9 +246,18 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 }
 
 // retailReadChecks runs the read checks on a pending photo Z report's
-// current amounts.
+// current amounts, rates and date. A Z report without its ÖKC serial number
+// is flagged whatever its status (READ_OKC_SERIAL_MISSING): its Z number
+// continuity is never checked (CheckZContinuity needs the serial).
 func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []string {
 	out := []string{}
+	serial := ""
+	if v.OKCSerial != nil {
+		serial = strings.TrimSpace(*v.OKCSerial)
+	}
+	if extract.MissingOKCSerial(extract.KindZReport, serial) {
+		out = append(out, extract.CheckOKCSerial)
+	}
 	if r.ApprovalStatus != "pending" || r.CaptureMethod != "ocr" {
 		return out
 	}
@@ -259,7 +268,17 @@ func retailReadChecks(v RetailSaleView, r db.ListEngagementRetailSalesRow) []str
 	for _, l := range v.VatLines {
 		a.Lines = append(a.Lines, extract.ZVat{Rate: l.Rate, Total: l.Base.Add(l.Tax), Tax: l.Tax, TaxRead: true})
 	}
-	return append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
+	f := extract.Facts{}
+	if v.Date != nil {
+		if d, err := time.Parse(time.DateOnly, *v.Date); err == nil {
+			f.Date = &d
+		}
+	}
+	for _, l := range v.VatLines {
+		f.Rates = append(f.Rates, l.Rate)
+	}
+	out = append(out, extract.CheckCodes(extract.Validate(extract.KindZReport, a))...)
+	return append(out, extract.CheckCodes(extract.FieldChecks(extract.KindZReport, f))...)
 }
 
 // retailReviewFields flags what the office should check on a pending photo

@@ -412,7 +412,7 @@ func (q *Queries) ListApprovedBankPostingsWithoutDraft(ctx context.Context, arg 
 }
 
 const listBankLedgerAccounts = `-- name: ListBankLedgerAccounts :many
-SELECT cb.uuid AS cash_box_uuid, cb.name, cb.iban, cb.bank_id, cb.currency, l.account_code
+SELECT cb.id, cb.uuid AS cash_box_uuid, cb.type, cb.name, cb.iban, cb.bank_id, cb.bank_account_number, cb.currency, l.account_code
 FROM cash_boxes cb
 LEFT JOIN bank_ledger_accounts l
        ON l.organization_id = $1 AND l.engagement_id = $2 AND l.cash_box_id = cb.id
@@ -427,12 +427,15 @@ type ListBankLedgerAccountsParams struct {
 }
 
 type ListBankLedgerAccountsRow struct {
-	CashBoxUuid uuid.UUID   `json:"cash_box_uuid"`
-	Name        string      `json:"name"`
-	Iban        pgtype.Text `json:"iban"`
-	BankID      pgtype.Text `json:"bank_id"`
-	Currency    string      `json:"currency"`
-	AccountCode pgtype.Text `json:"account_code"`
+	ID                int64       `json:"id"`
+	CashBoxUuid       uuid.UUID   `json:"cash_box_uuid"`
+	Type              string      `json:"type"`
+	Name              string      `json:"name"`
+	Iban              pgtype.Text `json:"iban"`
+	BankID            pgtype.Text `json:"bank_id"`
+	BankAccountNumber pgtype.Text `json:"bank_account_number"`
+	Currency          string      `json:"currency"`
+	AccountCode       pgtype.Text `json:"account_code"`
 }
 
 func (q *Queries) ListBankLedgerAccounts(ctx context.Context, arg ListBankLedgerAccountsParams) ([]ListBankLedgerAccountsRow, error) {
@@ -445,10 +448,13 @@ func (q *Queries) ListBankLedgerAccounts(ctx context.Context, arg ListBankLedger
 	for rows.Next() {
 		var i ListBankLedgerAccountsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.CashBoxUuid,
+			&i.Type,
 			&i.Name,
 			&i.Iban,
 			&i.BankID,
+			&i.BankAccountNumber,
 			&i.Currency,
 			&i.AccountCode,
 		); err != nil {

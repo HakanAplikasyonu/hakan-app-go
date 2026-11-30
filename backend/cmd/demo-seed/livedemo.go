@@ -27,7 +27,7 @@ var liveDemoPhotos = []struct {
 	name, kind, answer string
 }{
 	{"fis-market-kasim.png", extract.KindExpense, `{"kind":"expense_receipt","kind_confidence":0.96,"fields":{
-"date":{"value":"18.11.2026","confidence":0.95},"vendor_tax_number":{"value":"9000000068","confidence":0.93},
+"date":{"value":"18.11.2026","confidence":0.95},"vendor_tax_number":{"value":"9000000066","confidence":0.93},
 "vendor_name":{"value":"Yıldız Market Gıda Ltd. Şti.","confidence":0.66},"receipt_number":{"value":"0457","confidence":0.9},
 "total_amount":{"value":"671,00","confidence":0.95},"tax_amount":{"value":"71,00","confidence":0.92},
 "payment_method":{"value":"KREDİ KARTI","confidence":0.9},

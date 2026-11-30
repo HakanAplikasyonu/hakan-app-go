@@ -145,6 +145,7 @@ func validate(cur repository.CodeLayers, in SetInput) (engine.Layer, error) {
 		l.Severity = &sev
 	}
 	l.Enabled = in.Enabled
+	in.Params = withoutRetired(cur.Code, in.Params)
 	var defaults map[string]any
 	_ = json.Unmarshal(cur.Default.Params, &defaults)
 	for k, v := range in.Params {
@@ -179,32 +180,66 @@ func validate(cur repository.CodeLayers, in SetInput) (engine.Layer, error) {
 	return l, nil
 }
 
+// retiredParams are params a code no longer has (000260): the invoice total
+// checks' "tolerance" never changed anything (the UBL mapper uses fixed
+// tolerances). An office layer may still carry the old key; it is accepted
+// and dropped on write and left out on read, never rejected, so a PUT that
+// sends the old params back (the on/off switch) keeps working. The stored
+// rows are not touched.
+var retiredParams = map[string][]string{
+	"LINE_TAXABLE_MISMATCH": {"tolerance"},
+	"TAX_TOTAL_MISMATCH":    {"tolerance"},
+	"BASE_TOTAL_MISMATCH":   {"tolerance"},
+	"PAYABLE_MISMATCH":      {"tolerance"},
+}
+
+// withoutRetired returns params without the code's retired keys (a copy
+// when one is dropped).
+func withoutRetired(code string, params map[string]any) map[string]any {
+	keys := retiredParams[code]
+	if len(keys) == 0 || len(params) == 0 {
+		return params
+	}
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	for _, k := range keys {
+		delete(out, k)
+	}
+	return out
+}
+
 func view(l repository.CodeLayers, withEngagement bool) RuleView {
 	c, _ := catalog.Lookup(l.Code)
 	eff := l.Effective()
 	v := RuleView{
 		Code: l.Code, Section: l.Section, EntityTypes: c.EntityTypes,
-		Default:   layerView(l.Default),
-		Effective: EffectiveView{Enabled: eff.Enabled, Severity: string(eff.Severity), Params: eff.Params},
+		Default:   layerView(l.Code, l.Default),
+		Effective: EffectiveView{Enabled: eff.Enabled, Severity: string(eff.Severity), Params: withoutRetired(l.Code, eff.Params)},
+	}
+	if v.Effective.Params == nil {
+		v.Effective.Params = map[string]any{}
 	}
 	if l.Office != nil {
-		lv := layerView(*l.Office)
+		lv := layerView(l.Code, *l.Office)
 		v.Office = &lv
 	}
 	if withEngagement && l.Engagement != nil {
-		lv := layerView(*l.Engagement)
+		lv := layerView(l.Code, *l.Engagement)
 		v.Engagement = &lv
 	}
 	return v
 }
 
-func layerView(l engine.Layer) LayerView {
+func layerView(code string, l engine.Layer) LayerView {
 	v := LayerView{Enabled: l.Enabled, Params: map[string]any{}}
 	if l.Severity != nil {
 		s := string(*l.Severity)
 		v.Severity = &s
 	}
 	_ = json.Unmarshal(l.Params, &v.Params)
+	v.Params = withoutRetired(code, v.Params)
 	if v.Params == nil {
 		v.Params = map[string]any{}
 	}

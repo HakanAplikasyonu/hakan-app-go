@@ -45,7 +45,9 @@ func TestConfigLayersAgainstPostgres(t *testing.T) {
 
 	cfg := NewConfig(db.New(pool))
 	subj := engine.Subject{OrganizationID: orgID, EngagementID: engID, TaxpayerID: tpID}
-	code := "TAX_TOTAL_MISMATCH"
+	// VAT_REPORT_MISMATCH keeps a "tolerance" param (the invoice total
+	// checks lost theirs in 000260: the UBL mapper never read it).
+	code := "VAT_REPORT_MISMATCH"
 
 	eff, err := cfg.Resolve(ctx, subj, []string{code})
 	must(err)
