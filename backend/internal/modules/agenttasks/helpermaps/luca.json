@@ -6,6 +6,63 @@
   "verified": false,
   "placeholder": true,
   "checked_at": "",
+  "discovery_steps": [
+    {
+      "key": "home",
+      "title": "Giriş sonrası ana sayfa",
+      "hint": "Luca'ya girdikten sonra açılan ana sayfa görünürken kaydedin."
+    },
+    {
+      "key": "company",
+      "title": "Firma ve dönem seçimi",
+      "hint": "Sağ üstteki firma açılır listesi AÇIKKEN kaydedin; firma seçmeyin."
+    },
+    {
+      "key": "accounts",
+      "title": "Hesap planı listesi",
+      "hint": "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."
+    },
+    {
+      "key": "import",
+      "title": "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı",
+      "hint": "Deneme dosyasıyla Yükle'ye bastıktan sonra, sonuç ekranı görünürken kaydedin. Fiş Kes'e basmayın."
+    },
+    {
+      "key": "plan_import",
+      "title": "Hesap Planı XML Aktar",
+      "hint": "Hesap Planı CSV/XML aktarım ekranı açıkken kaydedin; dosya seçmeyin."
+    },
+    {
+      "key": "fatura_aktarim",
+      "title": "Muhasebe > Fiş İşlemleri > Fatura Aktarımı",
+      "hint": "Fatura Aktarımı ekranı açıkken kaydedin; dosya seçmeyin, aktarmayın."
+    },
+    {
+      "key": "edefter_uyumsuz",
+      "title": "Fiş Listesi > e-Defter kapsamında uyumsuz",
+      "hint": "Fiş Listesi'nde ay seçili ve 'e-Defter kapsamında uyumsuz' süzgeci uygulanmış liste görünürken kaydedin; hiçbir şeyi düzeltmeyin."
+    },
+    {
+      "key": "edefter_toplu",
+      "title": "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme",
+      "hint": "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme listesi görünürken kaydedin; kaydet ya da düzelt düğmesine basmayın."
+    },
+    {
+      "key": "mizan",
+      "title": "Mizan raporu",
+      "hint": "Rapor Türü Excel seçili, Rapor'a bastıktan sonra kaydedin."
+    },
+    {
+      "key": "bordro",
+      "title": "Bordro dökümü",
+      "hint": "Bordro Dökümü ekranında Rapor Türü EXCEL seçili, Rapor'a bastıktan sonra kaydedin."
+    },
+    {
+      "key": "logout",
+      "title": "Çıkış düğmesinin göründüğü yer",
+      "hint": "Çıkış düğmesi görünürken kaydedin; çıkışa basmayın."
+    }
+  ],
   "todo": [
     "Revision 5 (30.11.2026), şema 2 (masaüstü yardımcısı beta.11 gerekir; sunucu bu haritayı ?schema=2 istemeyen eski yardımcıya vermez, onlar gömülü haritada kalır). Kaynak: ikinci 'Luca ekranlarını tanıt' kaydı (klasik arayüz luca.do) ve ofisin ekran videosundan aktarılan yapı. Kayıttaki firma, kişi, VKN ve veri değerleri bu dosyaya ALINMADI; yalnız alan adları (name), kararlı id'ler ve düğme yazıları kullanıldı. jqx bileşenlerinin her açılışta değişen id'leri kullanılmaz.",
     "Arayüz: klasik luca.do VARSAYILAN ve tek hedef. jqMain.do 'Luca v2.1 beta'dır (ana sayfa sağ panelde 'Luca v2.1 betaya Giriş'); ilk kayıt (helpermaps/taslak/luca-mizan.json) o arayüzdendir, bu haritada referans alınmadı.",
@@ -20,7 +77,8 @@
     "e-Defter: ofis e-Defter'i Nilvera ile gönderiyor; Luca e-Defter masaüstü uygulaması ve imza hedeflenmez, otomatikleştirilmez. Salt okuma 'edefter_check' (uyumsuz fiş sayısı) bu revizyonda YOK: sunucuda bu görev türü yok (yeni tür, göç, OpenAPI ve panel gerekir) ve ekranlar kayıtta yok. Birincil yol: E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME (parameterBelgeTuruDuzenlemeAction → Listele → listBelgeTuruDuzenlemeAction); yedek yol: Fiş Listesi'ndeki 'e-Defter kapsamında uyumlu/uyumsuz' süzgeci. İki yolun seçicileri de DOĞRULANMADI.",
     "Oturum: Luca'da 'Oturum N sn sonra kapatılacak' sayacı var. Ekran açılırken oturum düşmüşse (giriş formu görünür ya da oturum işareti kaybolur) yardımcı kullanıcıdan yeniden giriş ister (kayıtlı giriş varsa onu kullanır), sonra aynı ekranı bir kez daha açar. Yükle ve Fiş Kes adımları yinelenmez.",
     "Luca kuralları (değişmedi): bir yüklemede en çok 50 fiş, mahsup fişinde en çok 400 satır; muhasebeleşmeyen kayıtlar 24 saat içinde silinir. Dosya CSV, ';' ayraçlı, büyük olasılıkla Windows-1254.",
-    "Uygulama alan adı (auygs.luca.com.tr) tek ofisin kaydından; her ofiste aynı mı DOĞRULANMADI. Alan listesi değişmedi."
+    "Uygulama alan adı (auygs.luca.com.tr) tek ofisin kaydından; her ofiste aynı mı DOĞRULANMADI. Alan listesi değişmedi.",
+    "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez."
   ],
   "allowed_hosts": [
     "luca.com.tr",
