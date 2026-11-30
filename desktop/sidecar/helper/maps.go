@@ -24,6 +24,11 @@ type Map struct {
 	// Revision her harita değişikliğinde artar; sunucudan gelen harita
 	// yalnızca gömülününkinden büyükse kullanılır (mapupdate.go).
 	Revision int `json:"revision"`
+	// Schema harita şeması (boş = 1). 2: genişletilmiş seçiciler (sel.go),
+	// ekran açma yolları (open), açılır pencere kapatma (popups), firma ve
+	// dönem seçim kutuları, rapor seçimleri. Yardımcının bilmediği şema
+	// reddedilir.
+	Schema int `json:"schema,omitempty"`
 	// Verified keşifle doğrulandı mı (tasarım §3.1). Placeholder doğruysa
 	// seçiciler yer tutucudur: yardımcı görev üstlenmez.
 	Verified    bool   `json:"verified"`
@@ -34,6 +39,12 @@ type Map struct {
 	AllowedHosts []string `json:"allowed_hosts"`
 	// StartURL Luca giriş / ana sayfası. Diğer adresler buna göre çözülür.
 	StartURL string `json:"start_url"`
+	// AppURL giriş sonrası uygulama sayfası (ör. çerçeveli Luca ana sayfası).
+	// Çerçeveye yüklenen ekranlarda çerçeve yoksa önce buraya gidilir.
+	AppURL string `json:"app_url,omitempty"`
+	// Popups açılır pencere kapatma düğmeleri ("Bir daha gösterme" gibi).
+	// Oturum açılınca ve her ekran açılışında görünen hepsine basılır.
+	Popups []string `json:"popups,omitempty"`
 
 	Session    SessionMap  `json:"session"`
 	Company    CompanyMap  `json:"company"`
@@ -45,7 +56,21 @@ type Map struct {
 	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
 	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
 	Exports ExportsMap `json:"exports"`
-	TODO    []string   `json:"todo,omitempty"`
+	// DiscoverySteps "Luca ekranlarını tanıt" kontrol listesi (beta.11).
+	// Varsa yardımcının gömülü listesinin yerine geçer; böylece liste ve
+	// ipuçları masaüstü sürümü olmadan değişebilir.
+	DiscoverySteps []DiscoveryStep `json:"discovery_steps,omitempty"`
+	TODO           []string        `json:"todo,omitempty"`
+}
+
+// OpenStep bir ekranı açma yolu. Frame doluysa URL o çerçeveye yüklenir
+// (çerçeve yoksa önce app_url açılır); boşsa sekme URL'e gider. Ardından
+// Menu öğelerine sırayla basılır. Ekranda birden çok yol varsa sırayla
+// denenir: ilki birincil, sonrakiler yedektir.
+type OpenStep struct {
+	Frame string   `json:"frame,omitempty"`
+	URL   string   `json:"url,omitempty"`
+	Menu  []string `json:"menu,omitempty"`
 }
 
 // ExportsMap Luca rapor ekranları. Bir ekran haritada yoksa o tür görev
@@ -64,12 +89,18 @@ type ReportMap struct {
 	// Menu adrese gittikten sonra sırayla tıklanan menü öğeleri (isteğe
 	// bağlı; ekran yalnızca menüden açılıyorsa).
 	Menu []string `json:"menu,omitempty"`
+	// Open ekranı açma yolları (şema 2; varsa URL ve Menu yerine).
+	Open []OpenStep `json:"open,omitempty"`
 	// Ready rapor süzgeç formunun işareti.
 	Ready string `json:"ready"`
 	// Fields dönem alanları (başlangıç / bitiş tarihi, ay, yıl).
 	Fields []PeriodField `json:"fields"`
-	// ListButton "Listele" düğmesi.
-	ListButton string `json:"list_button"`
+	// Selects sabit seçimler (ör. Rapor Türü = Excel). Değer seçeneğin
+	// value'su ya da görünen yazısıdır.
+	Selects []SelectStep `json:"selects,omitempty"`
+	// ListButton "Listele" düğmesi. Şema 2'de isteğe bağlı (ekranda Listele
+	// yoksa rapor doğrudan Excel düğmesiyle alınır).
+	ListButton string `json:"list_button,omitempty"`
 	// ListReady Listele'den sonra raporun göründüğü öğe (isteğe bağlı).
 	ListReady string `json:"list_ready,omitempty"`
 	// ExcelButton "Excel'e aktar" düğmesi.
@@ -133,16 +164,24 @@ type CompanyMap struct {
 	Row          string `json:"row"`
 	RowVKN       string `json:"row_vkn"`
 	RowOpen      string `json:"row_open"`
+	// Select firma seçim kutusu (şema 2): seçeneğin yazısında VKN'si geçen
+	// firma seçilir. Doluysa switch_url / row yolu kullanılmaz.
+	Select string `json:"select,omitempty"`
+	// PeriodSelect dönem seçim kutusu (şema 2): görevin dönem yılını içeren
+	// seçenek seçilir; seçili dönem zaten o yılsa dokunulmaz.
+	PeriodSelect string `json:"period_select,omitempty"`
 }
 
 // AccountsMap hesap planı / cari listesi ekranı (Senaryo 1, adım 2).
 type AccountsMap struct {
-	URL   string `json:"url"`
-	Ready string `json:"ready"`
-	Row   string `json:"row"`
-	Code  string `json:"code"`
-	Name  string `json:"name"`
-	VKN   string `json:"vkn"`
+	URL string `json:"url"`
+	// Open ekranı açma yolları (şema 2; varsa URL yerine).
+	Open  []OpenStep `json:"open,omitempty"`
+	Ready string     `json:"ready"`
+	Row   string     `json:"row"`
+	Code  string     `json:"code"`
+	Name  string     `json:"name"`
+	VKN   string     `json:"vkn"`
 }
 
 // SelectStep içe aktarma ekranındaki bir seçim (Fiş Tipi, Belge Türü …).
@@ -156,10 +195,15 @@ type SelectStep struct {
 
 // ImportMap Luca'nın kendi içe aktarma ekranı (yöntem (a), §3).
 type ImportMap struct {
-	URL       string       `json:"url"`
-	Ready     string       `json:"ready"`
-	FileInput string       `json:"file_input"`
-	Selects   []SelectStep `json:"selects,omitempty"`
+	URL string `json:"url"`
+	// Open ekranı açma yolları (şema 2; varsa URL yerine).
+	Open  []OpenStep `json:"open,omitempty"`
+	Ready string     `json:"ready"`
+	// OpenButton dosya alanını gösteren pencereyi açan düğme (şema 2, ör.
+	// "Fiş Aktarım"). Doluysa ekran açılınca basılır, dosya alanı beklenir.
+	OpenButton string       `json:"open_button,omitempty"`
+	FileInput  string       `json:"file_input"`
+	Selects    []SelectStep `json:"selects,omitempty"`
 	// CodeInput doğrulama kodu alanı: yardımcı yalnızca odaklar, kodu
 	// kullanıcı yazar (§5.2). İsteğe bağlı: haritada yoksa ya da ekranda
 	// görünmüyorsa aktarım kod istemiyor demektir (Rahat Aktarım gibi);
@@ -252,14 +296,21 @@ func (m *Map) Validate() error {
 			missing = append(missing, name)
 		}
 	}
+	if m.Schema > MapSchema {
+		return fmt.Errorf("ekran haritası şema %d; bu yardımcı en çok şema %d'yi tanıyor", m.Schema, MapSchema)
+	}
 	need("start_url", m.StartURL)
 	need("session.logged_in", m.Session.LoggedIn)
 	need("company.current_vkn", m.Company.CurrentVKN)
-	need("accounts.url", m.Accounts.URL)
+	if len(m.Accounts.Open) == 0 {
+		need("accounts.url", m.Accounts.URL)
+	}
 	need("accounts.row", m.Accounts.Row)
 	need("accounts.code", m.Accounts.Code)
 	for name, im := range map[string]ImportMap{"import": m.Import, "plan_import": m.PlanImport} {
-		need(name+".url", im.URL)
+		if len(im.Open) == 0 {
+			need(name+".url", im.URL)
+		}
 		need(name+".file_input", im.FileInput)
 		need(name+".upload_button", im.UploadButton)
 		need(name+".result", im.Result)
@@ -272,9 +323,13 @@ func (m *Map) Validate() error {
 		if rm == nil {
 			continue
 		}
-		need(name+".url", rm.URL)
+		if len(rm.Open) == 0 {
+			need(name+".url", rm.URL)
+		}
 		need(name+".ready", rm.Ready)
-		need(name+".list_button", rm.ListButton)
+		if m.Schema < 2 {
+			need(name+".list_button", rm.ListButton)
+		}
 		need(name+".excel_button", rm.ExcelButton)
 		if len(rm.Fields) == 0 {
 			missing = append(missing, name+".fields")
@@ -302,6 +357,47 @@ func (m *Map) Validate() error {
 	}
 	if !hostAllowed(m.AllowedHosts, u.Hostname()) {
 		return errors.New("ekran haritası: start_url alan listesinde değil")
+	}
+	if err := validateDiscoverySteps(m.DiscoverySteps); err != nil {
+		return err
+	}
+	return m.validateOpen()
+}
+
+// validateOpen şema 2 ekran açma yollarını ve app_url'i denetler.
+func (m *Map) validateOpen() error {
+	steps := map[string][]OpenStep{
+		"accounts": m.Accounts.Open, "import": m.Import.Open, "plan_import": m.PlanImport.Open,
+	}
+	if m.Exports.TrialBalance != nil {
+		steps["exports.trial_balance"] = m.Exports.TrialBalance.Open
+	}
+	if m.Exports.Payroll != nil {
+		steps["exports.payroll"] = m.Exports.Payroll.Open
+	}
+	needApp := false
+	for name, list := range steps {
+		for i, st := range list {
+			if strings.TrimSpace(st.URL) == "" && len(st.Menu) == 0 {
+				return fmt.Errorf("ekran haritası: %s.open[%d] boş", name, i)
+			}
+			if st.URL != "" {
+				if _, err := m.Resolve(st.URL); err != nil {
+					return fmt.Errorf("ekran haritası: %s.open[%d]: %w", name, i, err)
+				}
+			}
+			if st.Frame != "" {
+				needApp = true
+			}
+		}
+	}
+	if m.AppURL != "" || needApp {
+		if strings.TrimSpace(m.AppURL) == "" {
+			return errors.New("ekran haritası: çerçeveli ekran yolu için app_url gerekli")
+		}
+		if _, err := m.Resolve(m.AppURL); err != nil {
+			return fmt.Errorf("ekran haritası: app_url: %w", err)
+		}
 	}
 	return nil
 }

@@ -82,6 +82,8 @@ var (
 	ErrCompanyMismatch = errors.New("luca'da seçili firma mükellefin VKN'siyle tutmuyor; hiçbir şey yüklenmedi")
 	// ErrCompanyNotFound firma listesinde mükellefin VKN'si yok.
 	ErrCompanyNotFound = errors.New("luca firma listesinde mükellefin VKN'si bulunamadı")
+	// ErrPeriodNotFound Luca dönem listesinde görevin yılı yok.
+	ErrPeriodNotFound = errors.New("luca dönem listesinde görevin yılı bulunamadı; hiçbir şey yüklenmedi")
 	// ErrThrottled Luca üst üste "çok istek / hata" sayfası gösterdi.
 	ErrThrottled = errors.New("luca üst üste hata sayfası gösterdi; görev durduruldu")
 	// ErrRateLimit saatlik yükleme sınırı doldu.
@@ -564,12 +566,12 @@ func exists(ctx context.Context, sel string) (bool, error) {
 	if sel == "" {
 		return false, nil
 	}
-	return chromedp.Run(ctx, chromedp.Evaluate[bool](`!!document.querySelector(`+js(sel)+`)`))
+	return chromedp.Run(ctx, chromedp.Evaluate[bool](`!!`+jsEl(sel)))
 }
 
 func textOf(ctx context.Context, sel string) (*string, error) {
-	return chromedp.Run(ctx, chromedp.Evaluate[*string](`(function(){var e=document.querySelector(`+js(sel)+
-		`);return e?(e.innerText||e.textContent||"").trim():null})()`))
+	return chromedp.Run(ctx, chromedp.Evaluate[*string](`(function(){var e=`+jsEl(sel)+
+		`;if(!e)return null;if(e.tagName==="SELECT"){var o=e.options[e.selectedIndex];return o?(o.text||"").trim():""}return (e.innerText||e.textContent||"").trim()})()`))
 }
 
 // waitFor seçici görünene kadar yoklar; süre dolarsa ErrScreenChanged.
@@ -647,7 +649,13 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 // Kayıtlı giriş yoksa ("her seferinde kendim gireyim") forma dokunmaz,
 // yalnızca "oturum açık" işaretinin gelmesini yoklar.
 func (h *Helper) EnsureSession(ctx context.Context) error {
-	return h.withOp(ctx, func(ctx context.Context) error {
+	return h.withOp(ctx, h.ensureSession)
+}
+
+// ensureSession EnsureSession'ın gövdesi; ops kilidi tutulurken çağrılır
+// (ekran açarken oturum düşerse openScreen de bunu kullanır).
+func (h *Helper) ensureSession(ctx context.Context) error {
+	{
 		loc, _ := chromedp.Run(ctx, chromedp.Location())
 		if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			m := h.CurrentMap()
@@ -670,6 +678,7 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 			if err == nil && ok {
 				h.releaseCredentials()
 				h.setWaiting("", "Luca oturumu açık.")
+				h.dismissPopups(ctx)
 				return nil
 			}
 			if ctx.Err() != nil {
@@ -713,7 +722,169 @@ func (h *Helper) EnsureSession(ctx context.Context) error {
 				return err
 			}
 		}
-	})
+	}
+}
+
+// --- Ekran açma (şema 2) -----------------------------------------------------
+
+// msgSessionLost oturum ekran açarken düştü.
+const msgSessionLost = "Luca oturumu kapanmış. Luca'ya yeniden giriş yapın; HAKAN kaldığı ekrandan devam edecek."
+
+// openScreen ekranı açar: open yolları varsa sırayla dener (birincil,
+// sonra yedekler), yoksa adrese gider. Ekran gelmezse ve Luca oturumu
+// düşmüşse kullanıcının (ya da kayıtlı girişin) yeniden girmesini bekler ve
+// ekranı bir kez daha açar. Yalnızca ekran açmayı yineler; yükleme ve
+// Fiş Kes adımları asla yinelenmez.
+func (h *Helper) openScreen(ctx context.Context, path string, steps []OpenStep, ready string) error {
+	err := h.openOnce(ctx, path, steps, ready)
+	// Oturum düşmesi yalnız şema 2 haritalarda ele alınır (eski haritalarda
+	// davranış aynı: ekran gelmezse görev durur).
+	if err == nil || !errors.Is(err, ErrScreenChanged) || h.CurrentMap().Schema < 2 || !h.sessionLost(ctx) {
+		return err
+	}
+	h.setWaiting("login", msgSessionLost)
+	// Giriş sayfası üst belgede değilse (ör. çerçevenin içinde) temiz bir
+	// giriş için başlangıç adresine gidilir. Parolayı yardımcı yalnızca
+	// kayıtlı giriş varsa yazar (ensureSession); yoksa kullanıcı girer.
+	m := h.CurrentMap()
+	if su, err := url.Parse(m.StartURL); err == nil {
+		loc, _ := chromedp.Run(ctx, chromedp.Location())
+		if lu, err := url.Parse(loc); err != nil || !strings.EqualFold(lu.Hostname(), su.Hostname()) {
+			if err := h.visit(ctx, m.StartURL, ""); err != nil && ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
+	}
+	if err := h.ensureSession(ctx); err != nil {
+		return err
+	}
+	return h.openOnce(ctx, path, steps, ready)
+}
+
+func (h *Helper) openOnce(ctx context.Context, path string, steps []OpenStep, ready string) error {
+	if len(steps) == 0 {
+		if err := h.visit(ctx, path, ready); err != nil {
+			return err
+		}
+		h.dismissPopups(ctx)
+		return nil
+	}
+	var last error
+	for _, st := range steps {
+		err := h.openStep(ctx, st, ready)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if gerr := h.guardErr(); gerr != nil {
+			return gerr
+		}
+		last = err
+	}
+	return last
+}
+
+// openStep bir açma yolunu dener.
+func (h *Helper) openStep(ctx context.Context, st OpenStep, ready string) error {
+	m := h.CurrentMap()
+	switch {
+	case st.Frame != "":
+		if ok, _ := exists(ctx, st.Frame); !ok {
+			if err := h.visit(ctx, m.AppURL, st.Frame); err != nil {
+				return err
+			}
+		}
+		h.dismissPopups(ctx)
+		if st.URL != "" {
+			if err := h.loadFrame(ctx, st.Frame, st.URL); err != nil {
+				return err
+			}
+		}
+	case st.URL != "":
+		if err := h.visit(ctx, st.URL, ""); err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	for _, sel := range st.Menu {
+		if err := h.waitFor(ctx, sel); err != nil {
+			return err
+		}
+		if err := h.click(ctx, sel); err != nil {
+			return err
+		}
+	}
+	if ready != "" {
+		if err := h.waitFor(ctx, ready); err != nil {
+			return err
+		}
+	}
+	h.dismissPopups(ctx)
+	return nil
+}
+
+// loadFrame çerçeveye adres yükler ve çerçevenin o adreste yüklenmesini
+// bekler (eski ekranın hazır işareti yanıltmasın).
+func (h *Helper) loadFrame(ctx context.Context, frame, path string) error {
+	target, err := h.CurrentMap().Resolve(path)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return err
+	}
+	if err := h.pace(ctx); err != nil {
+		return err
+	}
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var f=`+jsEl(frame)+
+		`;if(!f||!f.contentWindow)return false;f.contentWindow.location.href=`+js(target)+`;return true})()`))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w (%s)", ErrScreenChanged, frame)
+	}
+	deadline := time.Now().Add(h.Opts.ReadyTimeout)
+	for {
+		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
+			return err
+		}
+		if gerr := h.guardErr(); gerr != nil {
+			return gerr
+		}
+		loaded, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var f=`+jsEl(frame)+
+			`;try{return !!f&&f.contentWindow.location.pathname===`+js(u.Path)+`&&f.contentDocument.readyState==="complete"}catch(x){return false}})()`))
+		if err == nil && loaded {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%w (%s)", ErrScreenChanged, path)
+		}
+	}
+}
+
+// dismissPopups haritadaki açılır pencere kapatma düğmelerinin görünen
+// hepsine basar ("Bir daha gösterme" gibi). Hata görevi durdurmaz.
+func (h *Helper) dismissPopups(ctx context.Context) {
+	for _, sel := range h.CurrentMap().Popups {
+		if strings.TrimSpace(sel) == "" {
+			continue
+		}
+		_, _ = clickAllShown(ctx, sel, 20)
+	}
+}
+
+// sessionLost Luca oturumu düşmüş mü: giriş formu görünüyor ya da "oturum
+// açık" işareti yok.
+func (h *Helper) sessionLost(ctx context.Context) bool {
+	s := h.CurrentMap().Session
+	if ok, err := exists(ctx, s.LoginForm); err == nil && ok {
+		return true
+	}
+	ok, err := exists(ctx, s.LoggedIn)
+	return err == nil && !ok
 }
 
 // --- Firma doğrulama --------------------------------------------------------
@@ -741,21 +912,35 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 			return nil
 		}
 		c := h.CurrentMap().Company
-		if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
-			return ErrCompanyMismatch
-		}
-		if err := h.visit(ctx, c.SwitchURL, c.Row); err != nil {
-			return err
-		}
-		if err := h.pace(ctx); err != nil {
-			return err
-		}
-		res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=document.querySelectorAll(`+js(c.Row)+
-			`);for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
-			`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
-			`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
-		if err != nil {
-			return err
+		var res string
+		if c.Select != "" {
+			if err := h.pace(ctx); err != nil {
+				return err
+			}
+			res, err = chooseOption(ctx, c.Select, `(function(t){return /(^|\D)`+digits(vkn)+`(\D|$)/.test(t)})`)
+			if err != nil {
+				return err
+			}
+			if res == "missing" {
+				return fmt.Errorf("%w (%s)", ErrScreenChanged, c.Select)
+			}
+		} else {
+			if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
+				return ErrCompanyMismatch
+			}
+			if err := h.visit(ctx, c.SwitchURL, c.Row); err != nil {
+				return err
+			}
+			if err := h.pace(ctx); err != nil {
+				return err
+			}
+			res, err = chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=`+jsAll(c.Row)+
+				`;for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
+				`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
+				`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
+			if err != nil {
+				return err
+			}
 		}
 		switch res {
 		case "none":
@@ -788,6 +973,58 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 		}
 	})
 	return info, err
+}
+
+// VerifyPeriod dönem seçim kutusunda (company.period_select) görevin yılını
+// içeren dönemi seçer. Kutu haritada yoksa ya da seçili dönem zaten o yılsa
+// bir şey yapmaz. Dönem bulunamazsa durur (hiçbir şey yüklenmez).
+func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
+	sel := h.CurrentMap().Company.PeriodSelect
+	if sel == "" || len(year) != 4 || digits(year) != year {
+		return nil
+	}
+	return h.withOp(ctx, func(ctx context.Context) error {
+		match := `(function(t){return t.indexOf(` + js(year) + `)>=0})`
+		cur, err := textOf(ctx, sel)
+		if err != nil {
+			return err
+		}
+		if cur == nil {
+			return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
+		}
+		if strings.Contains(*cur, year) {
+			return nil
+		}
+		if err := h.pace(ctx); err != nil {
+			return err
+		}
+		res, err := chooseOption(ctx, sel, match)
+		if err != nil {
+			return err
+		}
+		switch res {
+		case "missing":
+			return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
+		case "none":
+			return ErrPeriodNotFound
+		}
+		deadline := time.Now().Add(h.Opts.ReadyTimeout)
+		for {
+			if err := h.guardErr(); err != nil {
+				return err
+			}
+			if t, err := textOf(ctx, sel); err == nil && t != nil && strings.Contains(*t, year) {
+				h.dismissPopups(ctx)
+				return nil
+			}
+			if time.Now().After(deadline) {
+				return ErrPeriodNotFound
+			}
+			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
+				return err
+			}
+		}
+	})
 }
 
 func (h *Helper) currentCompany(ctx context.Context) (CompanyInfo, error) {
@@ -829,11 +1066,11 @@ func (h *Helper) ReadAccounts(ctx context.Context) ([]Account, error) {
 		if ready == "" {
 			ready = a.Row
 		}
-		if err := h.visit(ctx, a.URL, ready); err != nil {
+		if err := h.openScreen(ctx, a.URL, a.Open, ready); err != nil {
 			return err
 		}
 		rows, err := chromedp.Run(ctx, chromedp.Evaluate[[]Account](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
-			`return Array.from(document.querySelectorAll(`+js(a.Row)+`)).map(function(r){return {code:t(r,`+js(a.Code)+`),name:t(r,`+js(a.Name)+`),vkn:t(r,`+js(a.VKN)+`)}})})()`))
+			`return Array.from(`+jsAll(a.Row)+`).map(function(r){return {code:t(r,`+js(a.Code)+`),name:t(r,`+js(a.Name)+`),vkn:t(r,`+js(a.VKN)+`)}})})()`))
 		if err != nil {
 			return err
 		}
@@ -859,7 +1096,7 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 	return h.withOp(ctx, func(ctx context.Context) error {
 		if sel := h.CurrentMap().Logout.Button; sel != "" {
 			if ok, _ := exists(ctx, sel); ok {
-				_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](`document.querySelector(`+js(sel)+`).click()`))
+				_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(sel)+`.click()`))
 				_ = sleep(ctx, 2*time.Second)
 			}
 		}

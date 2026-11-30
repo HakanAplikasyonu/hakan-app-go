@@ -148,7 +148,11 @@ func (h *Helper) ExportReport(ctx context.Context, req ReportRequest) (string, e
 	}
 	var path string
 	err = h.withOp(ctx, func(ctx context.Context) error {
-		if err := h.visit(ctx, rm.URL, menuOrReady(rm)); err != nil {
+		if len(rm.Open) > 0 {
+			if err := h.openScreen(ctx, rm.URL, rm.Open, rm.Ready); err != nil {
+				return err
+			}
+		} else if err := h.visit(ctx, rm.URL, menuOrReady(rm)); err != nil {
 			return err
 		}
 		for _, sel := range rm.Menu {
@@ -167,12 +171,19 @@ func (h *Helper) ExportReport(ctx context.Context, req ReportRequest) (string, e
 				return err
 			}
 		}
-		if err := h.click(ctx, rm.ListButton); err != nil {
-			return err
-		}
-		if rm.ListReady != "" {
-			if err := h.waitFor(ctx, rm.ListReady); err != nil {
+		for _, s := range rm.Selects {
+			if err := h.choose(ctx, s, nil); err != nil {
 				return err
+			}
+		}
+		if rm.ListButton != "" {
+			if err := h.click(ctx, rm.ListButton); err != nil {
+				return err
+			}
+			if rm.ListReady != "" {
+				if err := h.waitFor(ctx, rm.ListReady); err != nil {
+					return err
+				}
 			}
 		}
 		clearDownloads(dir)
@@ -213,7 +224,7 @@ func (h *Helper) click(ctx context.Context, sel string) error {
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=document.querySelector(`+js(sel)+`);if(!e)return false;e.click();return true})()`))
+	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(sel)+`;if(!e)return false;e.click();return true})()`))
 	if err != nil {
 		return err
 	}
@@ -229,8 +240,8 @@ func (h *Helper) fill(ctx context.Context, f PeriodField, v string) error {
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=document.querySelector(`+js(f.Selector)+
-		`);if(!e)return "missing";var v=`+js(v)+`;`+
+	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(f.Selector)+
+		`;if(!e)return "missing";var v=`+js(v)+`;`+
 		`if(e.tagName==="SELECT"){var o=Array.from(e.options).find(function(o){return o.value===v||(o.text||"").trim()===v});`+
 		`if(!o)return "nooption";e.value=o.value}else if(e.tagName==="INPUT"||e.tagName==="TEXTAREA"){e.focus();e.value=v}else{return "missing"}`+
 		`e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));if(e.blur)e.blur();return "ok"})()`))

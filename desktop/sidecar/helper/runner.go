@@ -874,6 +874,15 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
 		return r.userCancelled()
 	}
+	if t.Period != nil && len(*t.Period) >= 4 {
+		if err := r.Helper.VerifyPeriod(ctx, (*t.Period)[:4]); err != nil {
+			if r.cancelled(t) {
+				return false
+			}
+			r.finish(ctx, agent, t, r.userStopResult(failure(err, r.Helper)))
+			return r.userCancelled()
+		}
+	}
 	if r.cancelled(t) {
 		return false
 	}
@@ -941,6 +950,8 @@ func errCode(err error, h *Helper) (string, string) {
 		return CodeFirmMismatch, "Luca'da seçili firma mükellefin VKN'siyle tutmuyor; hiçbir şey yüklenmedi."
 	case errors.Is(err, ErrCompanyNotFound):
 		return CodeFirmNotFound, "Luca firma listesinde mükellefin VKN'si bulunamadı."
+	case errors.Is(err, ErrPeriodNotFound):
+		return CodeScreen, "Luca'da görevin dönemi (yılı) seçilemedi; hiçbir şey yüklenmedi."
 	case errors.Is(err, ErrScreenChanged):
 		return CodeScreen, "Luca ekranı değişmiş olabilir; yardımcı tahmin etmeden durdu."
 	case errors.Is(err, ErrOutsideHost):
