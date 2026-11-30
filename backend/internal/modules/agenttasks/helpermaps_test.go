@@ -64,8 +64,22 @@ func TestGetHelperMapHandler(t *testing.T) {
 	h := &Handler{}
 	mux.HandleFunc("GET /v1/tenant/desktop-helper-maps/{site}", h.getHelperMap)
 
+	// A helper before beta.11 (no ?schema) does not get the schema-2 Luca
+	// map: it keeps its embedded map.
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("luca without schema: %d", rec.Code)
+	}
+	// SGK has no schema: served to every helper.
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/sgk", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sgk without schema: %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca?schema=2", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("luca: %d %s", rec.Code, rec.Body.String())
 	}
@@ -143,6 +157,9 @@ func TestLucaMapRevision5(t *testing.T) {
 	}
 	if m.Revision < 5 {
 		t.Fatalf("revision %d, want >= 5", m.Revision)
+	}
+	if m.Schema != 2 {
+		t.Errorf("schema %d, want 2 (extended selectors need helper beta.11)", m.Schema)
 	}
 	var v struct {
 		Placeholder  bool     `json:"placeholder"`

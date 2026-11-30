@@ -40,19 +40,23 @@ Bu rapordan çıkan taslak harita: `backend/internal/modules/agenttasks/helperma
 - Form alanlarının `name` değeri sabittir (`tarih_ilk`, `tarih_son`, `hesap_bas`, `bakiye_tipi` …). jqx bileşenlerinin id'leri (`jqxWidget…`) her açılışta değişir; haritada kullanılmaz.
 - Düğmelerin (Listele, Rapor) yalnızca rastgele id'si var; düz CSS seçici düğme metnine bakamaz. Yayına almadan önce ya keşif raporu düğmenin kapsayıcısını da kaydetmeli ya da haritaya düğme metniyle eşleme eklenmeli (ayrı iş).
 
-## İkinci kayıt (30.11.2026, klasik arayüz) ve harita revision 5
+## İkinci kayıt (30.11.2026, klasik arayüz) ve harita revision 5 (şema 2)
 
-Kayıt klasik arayüzden (`auygs.luca.com.tr/Luca/luca.do`) alındı; `jqMain.do` "Luca v2.1 beta"dır ve ana sayfadaki "Luca v2.1 betaya Giriş" bağlantısıyla açılır. Klasik arayüz varsayılan kabul edildi. Kayıttaki firma ve veri değerleri repoya alınmadı.
+Kayıt klasik arayüzden (`auygs.luca.com.tr/Luca/luca.do`) alındı; bu arayüz varsayılan ve tek hedeftir. `jqMain.do` "Luca v2.1 beta"dır (ana sayfada "Luca v2.1 betaya Giriş"); yukarıdaki ilk kayıt o arayüzdendir. Kayıttaki firma ve veri değerleri repoya alınmadı.
 
-Klasik arayüz çerçeve (frame) düzenidir: ekran `frm3`, firma/dönem `frm4`, menü `frm2`, güvenli çıkış `frm5` içinde. Yardımcı seçicileri yalnız üst belgede aradığı için harita ekranları çerçevenin kendi adresiyle açar.
+Klasik arayüz çerçeve (frame) düzenidir: asıl ekran `frm3`, firma/dönem `frm4`, menü `frm2`, güvenli çıkış `frm5` içinde. Harita şema 2 (masaüstü beta.11) çerçeve içi seçici (`#frm3 >> …`), yazıyla seçme (`button:text('Yükle')`) ve yedek seçici (`A || B`) kullanır; ekranlar önce kayıttaki çerçeve adresi `frm3`'e yüklenerek, olmazsa sağ panel / menü bağlantısıyla açılır.
 
-| Adım | Çerçeve adresi | Haritada | Doğrulanmadı / eksik |
-|---|---|---|---|
-| `accounts` | `listHesapPlaniFrame.do` | hazır işareti `HESAP_KODU` | satır, kod, ad, VKN hücreleri kayıtta yok |
-| `import` | `listFisAktarimAction.do` | dosya `fisAktarim`, Fiş Kes `#fis-kes-btn` | "Yükle"nin id'si/adı yok; Fiş Kes penceresi ve sonuç alanı bilinmiyor |
-| `plan_import` | `hesapPlaniAktarimAction.do` | dosya `formFile`, Yükle `#kaydetBtn` | `AYRAC` seçenek değerleri ve sonuç alanı bilinmiyor |
-| `mizan` | `raporMizanHazirla.do` | `TARIH_ILK` / `TARIH_SON`, Rapor Türü "Excel Liste (xlsx)", "Rapor" | tarih biçimi; şema "Listele" istiyor, ekranda yok |
-| `company` | `frm4` (`SirketCombo`) | yer tutucu | çerçeve içinde; VKN'nin yeri bilinmiyor |
-| `logout` | `frm5` | yer tutucu | çerçeve içinde |
+| Adım | Haritada | Durum |
+|---|---|---|
+| giriş | üye no, kullanıcı adı, parola, GİRİŞ | 28.11'de doğrulandı |
+| firma / dönem | `SirketCombo`, `DonemCombo` (frm4) | kutular kayıtla doğrulandı; VKN'nin seçenek yazısında geçtiği tahmin |
+| "Bir daha gösterme" | frm3'teki düğmeler | kayıtla doğrulandı |
+| hesap planı | `listHesapPlaniFrame.do`, `HESAP_KODU` | satır, kod, ad, VKN hücreleri bilinmiyor |
+| fiş aktarım | `listFisAktarimAction.do`, "Fiş Aktarım", `fisAktarim`, "Yükle", `#fis-kes-btn` | sonuç alanı bilinmiyor; Fiş Kes davranışı tahmin |
+| hesap planı aktarımı | `hesapPlaniAktarimAction.do`, `formFile`, `#kaydetBtn` | `AYRAC` değerleri ve sonuç alanı bilinmiyor |
+| mizan | `raporMizanHazirla.do`, `TARIH_ILK`/`TARIH_SON`, Rapor Türü "Excel Liste (xlsx)", "Rapor" | tarih biçimi tahmin |
+| bordro dökümü | `raporPersonelSonucAction.do`, `P_YIL`, `P_AY`, Rapor Türü "EXCEL", "Rapor" | ay seçeneğinin değeri tahmin |
+| çıkış | `#guvenli_cikis_table` (frm5) | tıklanacak öğe tahmin |
+| Fatura Aktarımı, e-Defter denetimi | yok | kayıtta ekran yok |
 
-Masaüstü sürümü gerektiren eksikler: çerçeve içinde arama, düğmeyi yazısıyla seçme, arayüz algılama, "Bir daha gösterme" pencerelerini kapatma, rapor ekranında isteğe bağlı Listele, accounts/import/plan_import için menüden açma.
+Harita `placeholder=true` kalır: hesap planı satırları ve firma VKN'si canlı denemede doğrulanınca kaldırılır.
