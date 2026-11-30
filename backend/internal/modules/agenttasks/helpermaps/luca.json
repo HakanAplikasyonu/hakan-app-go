@@ -58,6 +58,16 @@
       "hint": "Bordro Dökümü ekranında Rapor Türü EXCEL seçili, Rapor'a bastıktan sonra kaydedin."
     },
     {
+      "key": "fis_export",
+      "title": "Fiş Listesi > Fiş Yedekle-Excel / Fiş Dökümü",
+      "hint": "Fiş Listesi'nde ay seçiliyken, altta 'Fiş Yedekle-Excel' ve 'Fiş Dökümü' düğmeleri görünürken kaydedin."
+    },
+    {
+      "key": "fis_export_dialog",
+      "title": "Fiş Yedekle-Excel / Fiş Dökümü seçenek penceresi",
+      "hint": "Mümkünse 'Fiş Yedekle-Excel' ya da 'Fiş Dökümü'ne basıp açılan seçenek penceresi açıkken kaydedin; indirmeyi onaylamayın."
+    },
+    {
       "key": "logout",
       "title": "Çıkış düğmesinin göründüğü yer",
       "hint": "Çıkış düğmesi görünürken kaydedin; çıkışa basmayın."

@@ -91,6 +91,8 @@ var DiscoverySteps = []DiscoveryStep{
 	{"edefter_toplu", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme listesi görünürken kaydedin; kaydet ya da düzelt düğmesine basmayın."},
 	{"mizan", "Mizan raporu", "Rapor Türü Excel seçili, Rapor'a bastıktan sonra kaydedin."},
 	{"bordro", "Bordro dökümü", "Bordro Dökümü ekranında Rapor Türü EXCEL seçili, Rapor'a bastıktan sonra kaydedin."},
+	{"fis_export", "Fiş Listesi > Fiş Yedekle-Excel / Fiş Dökümü", "Fiş Listesi'nde ay seçiliyken, altta 'Fiş Yedekle-Excel' ve 'Fiş Dökümü' düğmeleri görünürken kaydedin."},
+	{"fis_export_dialog", "Fiş Yedekle-Excel / Fiş Dökümü seçenek penceresi", "Mümkünse 'Fiş Yedekle-Excel' ya da 'Fiş Dökümü'ne basıp açılan seçenek penceresi açıkken kaydedin; indirmeyi onaylamayın."},
 	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi görünürken kaydedin; çıkışa basmayın."},
 }
 
