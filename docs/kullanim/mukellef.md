@@ -178,9 +178,10 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
     - Kâğıt ekstrenin fotoğrafı da okunur: sayfanın tamamı, özellikle
       **Bakiye** sütunu net görünsün. Her satırın bakiyesi bir önceki
       bakiye ile tutarın toplamını tutarsa hareketler aktarılır; tutmayan
-      tek satır varsa hiçbiri aktarılmaz.
+      tek satır varsa hiçbiri aktarılmaz. Taranmış PDF ekstre de aynı
+      yolla okunur (ilk 5 sayfası).
     - Dosya otomatik okunamazsa (bakiyesi tutmayan ya da net olmayan
-      fotoğraf, taranmış PDF, bankanın tanınmayan bir dosya biçimi)
+      fotoğraf ya da taranmış PDF, bankanın tanınmayan bir dosya biçimi)
       kaybolmaz: müşavirinizin görev listesine düşer ve müşaviriniz kendisi
       aktarır. Sizin başka bir şey yapmanız gerekmez.
 

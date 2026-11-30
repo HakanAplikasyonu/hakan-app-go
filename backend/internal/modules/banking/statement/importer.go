@@ -164,6 +164,11 @@ func (im *Importer) Import(ctx context.Context, req Request) (Report, error) {
 		sts = []Statement{st}
 	} else {
 		sts, format, err = ParseWith(req.FileName, req.Data, tpls)
+		if errors.Is(err, ErrScannedPDF) {
+			// Taranmış PDF ekstre: sayfalar görsele çevrilip fotoğraf gibi
+			// okunur; bakiye zinciri aynı kuralla denetlenir.
+			sts, err = im.readScanned(ctx, req, tpls)
+		}
 	}
 	if err != nil {
 		return Report{}, parseError{err}
