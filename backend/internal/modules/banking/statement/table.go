@@ -83,7 +83,7 @@ func readTable(format string, data []byte, tpls []Template) ([][]string, error) 
 // capture method and running-balance checks).
 func statementFromRows(rows [][]string, format string, tpls []Template) (Statement, error) {
 	st, err := ParseTabularWith(rows, format, tpls)
-	if err != nil || format != "pdf" {
+	if err != nil || (format != "pdf" && format != FormatPhoto) {
 		return st, err
 	}
 	for i := range st.Lines {

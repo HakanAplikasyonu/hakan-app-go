@@ -128,6 +128,8 @@ type Importer struct {
 	pool *pgxpool.Pool
 	bank *banking.Service
 	ai   ColumnSuggester
+	// photo reads photographed paper statements (#780 madde 5).
+	photo PhotoReader
 }
 
 // NewImporter builds the importer.
@@ -151,12 +153,22 @@ func (im *Importer) Import(ctx context.Context, req Request) (Report, error) {
 	}
 	var sts []Statement
 	format := Detect(req.FileName, req.Data)
-	if req.Overrides != nil && format != "mt940" {
+	if media := photoMedia(req.Data); media != "" {
+		// Kâğıt ekstrenin fotoğrafı (#780 madde 5): AI tabloyu yazar, satır
+		// satır bakiye tutmazsa hiçbir hareket aktarılmaz.
+		format = FormatPhoto
+		sts, err = im.readPhoto(ctx, req, media, tpls)
+	} else if req.Overrides != nil && format != "mt940" {
 		var st Statement
 		st, err = parseWithOverrides(format, req.Data, tpls, *req.Overrides)
 		sts = []Statement{st}
 	} else {
 		sts, format, err = ParseWith(req.FileName, req.Data, tpls)
+		if errors.Is(err, ErrScannedPDF) {
+			// Taranmış PDF ekstre: sayfalar görsele çevrilip fotoğraf gibi
+			// okunur; bakiye zinciri aynı kuralla denetlenir.
+			sts, err = im.readScanned(ctx, req, tpls)
+		}
 	}
 	if err != nil {
 		return Report{}, parseError{err}
