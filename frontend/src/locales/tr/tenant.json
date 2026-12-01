@@ -523,7 +523,7 @@
   "bulk_approve_on": "Açık: onay yetkisi olan kişi, uyarısı olmayan ve iyi okunmuş belgeleri önizleyip tek seferde onaylar. Belgeler hiçbir zaman kendiliğinden onaylanmaz.",
   "bulk_approve_off": "Kapalı: masraf ve Z raporları yalnızca tek tek onaylanır.",
   "bulk_approve_threshold": "Okuma güveni eşiği",
-  "bulk_approve_threshold_option": "{percent}",
-  "bulk_approve_threshold_default": "{percent} (önerilen)",
+  "bulk_approve_threshold_option": "{{percent}}",
+  "bulk_approve_threshold_default": "{{percent}} (önerilen)",
   "bulk_approve_threshold_hint": "Bir belgenin her alanı en az bu güvenle okunmuş olmalı. Eşiği yükseltirseniz daha az belge toplu onaya girer."
 }
