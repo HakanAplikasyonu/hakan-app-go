@@ -25340,6 +25340,10 @@ export interface components {
             login_wait: boolean;
             /** @description The runner's Luca screen map is a placeholder */
             map_placeholder: boolean;
+            /** @description The helper's Edge window is open (absent: older desktop) */
+            browser_open?: boolean;
+            /** @description Last problem the helper showed its user (e.g. Edge closed); the panel shows it when the runner drops */
+            last_error?: string;
         };
         LucaConsentInput: {
             /** Format: uuid */

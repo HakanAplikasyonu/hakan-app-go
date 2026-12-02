@@ -19,6 +19,10 @@ const (
 	ScanInterval = 15 * time.Second
 	// beatRetry heartbeat hata verdiyse sonraki deneme (bağlantı sorunu).
 	beatRetry = 30 * time.Second
+	// HelperBeat yardımcı açıkken heartbeat sıklığı: ofis paneli yardımcının
+	// durumunu (Edge kapandı, giriş bekleniyor) en geç bu kadar gecikmeyle
+	// görür.
+	HelperBeat = 15 * time.Second
 )
 
 // Emitter kabuğa olay yollar (rpc.Server.Emit).
@@ -88,6 +92,11 @@ type HelperStat struct {
 	LoginWait bool `json:"login_wait"`
 	// MapPlaceholder Luca ekran haritası yer tutucu: görev alınmaz.
 	MapPlaceholder bool `json:"map_placeholder"`
+	// BrowserOpen yardımcının Edge penceresi açık.
+	BrowserOpen bool `json:"browser_open"`
+	// LastError yardımcının kullanıcıya gösterdiği son sorun ("Edge
+	// kapandı" gibi); panel bağlantı kopunca nedeni buradan gösterir.
+	LastError string `json:"last_error,omitempty"`
 }
 
 // SetHelperState heartbeat'e yardımcı durumunu ekleyen işlevi kurar.
@@ -412,7 +421,11 @@ func (r *Runtime) beatLoop(ctx context.Context) {
 			// Bağlantı sorunu: ağ gelince "Bağlı"ya 5 dk beklemeden dönülsün.
 			d = beatRetry
 		}
+		fn := r.helperFn
 		r.mu.Unlock()
+		if fn != nil && d > HelperBeat && fn().Enabled {
+			d = HelperBeat
+		}
 		select {
 		case <-ctx.Done():
 			return

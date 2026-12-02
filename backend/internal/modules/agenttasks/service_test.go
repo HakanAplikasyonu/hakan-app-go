@@ -189,6 +189,10 @@ func TestHelperStateOf(t *testing.T) {
 	if got == nil || !got.Enabled || !got.DiscoveryActive || got.LoginWait || !got.MapPlaceholder {
 		t.Fatalf("helperStateOf = %+v", got)
 	}
+	got = helperStateOf([]byte(`{"helper": {"enabled": true, "browser_open": false, "last_error": "Edge kapandı."}}`))
+	if got == nil || got.BrowserOpen == nil || *got.BrowserOpen || got.LastError != "Edge kapandı." {
+		t.Fatalf("helperStateOf = %+v", got)
+	}
 	if got := helperStateOf([]byte(`{"helper": "bozuk"}`)); got != nil {
 		t.Fatalf("bozuk alan nil olmalı: %+v", got)
 	}

@@ -36,7 +36,9 @@ const (
 const (
 	msgProfileLocked = "Yardımcı Edge penceresi açık kalmış; kapatıp yeniden deneyin."
 	msgNoBrowser     = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
-	msgBrowserClosed = "Yardımcı tarayıcı kapatıldı; görevler durdu. Görevlere devam etmek için Yardımcıyı aç'a basın."
+	// msgBrowserClosed yardımcı açıkken Edge penceresi kapandı: yoklama
+	// sürer, sırada görev olunca pencere yeniden açılır.
+	msgBrowserClosed = "Edge kapandı. Yardımcı açık; sırada görev olunca Luca penceresi yeniden açılır."
 	msgTaskCancelled = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
 	// msgTaskUserCancelled görev bu bilgisayarda "Görevi iptal et"le durdu.
 	msgTaskUserCancelled = "Görev bu bilgisayarda iptal edildi; yardımcı durdu. Yarım kalan adım Luca'da tamamlanmadı."
@@ -169,7 +171,8 @@ type Runner struct {
 	sgk *Helper
 	// browserErr tarayıcı açılamadı: yoklama notları bu uyarıyı silmez.
 	browserErr string
-	// browserClosed kullanıcı yardımcı tarayıcıyı kapattı; yoklama durdu.
+	// browserClosed yardımcı açıkken Edge penceresi kapandı; yoklama sürer,
+	// sıradaki görevde pencere yeniden açılınca silinir.
 	browserClosed bool
 	// taskStop çalışan görevin bağlamını iptal eder; taskStopped ofis
 	// görevi iptal etti (sunucu ilerleme bildirimini reddetti).
@@ -223,7 +226,7 @@ func (r *Runner) Status() RunnerStatus {
 	}
 	st.Discovery = r.discoveryStatusLocked()
 	st.DiscoveryNotice = r.discNotice
-	if r.browserClosed && !r.enabled {
+	if r.browserClosed && r.enabled && !st.Browser.Open {
 		st.Note = msgBrowserClosed
 	}
 	// Yardımcı kapalıyken de Luca kartı ve tepsi neden görev alınmadığını
@@ -356,6 +359,29 @@ func (r *Runner) Enable() error {
 	return nil
 }
 
+// reopenClosed Edge penceresi kapandıysa sıradaki görev için yeniden açar.
+// Açılamazsa (profil kilitli, tarayıcı yok) uyarı kalır, görev alınmaz;
+// sonraki turda yeniden denenir.
+func (r *Runner) reopenClosed() bool {
+	r.mu.Lock()
+	closed := r.browserClosed
+	r.mu.Unlock()
+	if !closed {
+		return true
+	}
+	err := r.Helper.Open()
+	r.setBrowserErr(err)
+	if err != nil {
+		r.emit()
+		return false
+	}
+	r.mu.Lock()
+	r.browserClosed = false
+	r.mu.Unlock()
+	r.emit()
+	return true
+}
+
 func (r *Runner) openBrowser() {
 	r.setBrowserErr(r.Helper.Open())
 	r.emit()
@@ -385,7 +411,7 @@ func (r *Runner) Disable() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	r.enabled, r.cancel = false, nil
+	r.enabled, r.cancel, r.browserClosed = false, nil, false
 	r.mu.Unlock()
 	r.Helper.Close()
 	r.emit()
@@ -472,6 +498,9 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote(fmt.Sprintf(msgLoginHeld, len(todo)), "")
 		return
 	}
+	if !r.reopenClosed() {
+		return
+	}
 	r.setNote("", "")
 	for i, t := range todo {
 		if ctx.Err() != nil {
@@ -493,19 +522,34 @@ func (r *Runner) RunOnce(ctx context.Context) {
 	}
 }
 
+// HeartbeatInfo heartbeat'e giden yardımcı durumu (Luca'dan okunan değer
+// yok; yalnız açık / kapalı bilgileri ve kullanıcıya gösterilen son sorun).
+type HeartbeatInfo struct {
+	Enabled, Discovery, LoginWait, Placeholder, BrowserOpen bool
+	LastError                                               string
+}
+
 // HeartbeatState heartbeat'e giden yardımcı durumu: yoklama açık mı, ekran
-// tanıtma açık mı, Luca girişi bekleniyor mu, harita yer tutucu mu.
-func (r *Runner) HeartbeatState() (enabled, discovery, loginWait, placeholder bool) {
+// tanıtma açık mı, Luca girişi bekleniyor mu, harita yer tutucu mu, Edge
+// penceresi açık mı ve son sorun.
+func (r *Runner) HeartbeatState() HeartbeatInfo {
 	r.mu.Lock()
-	enabled = r.enabled
-	discovery = r.disc != nil && r.disc.active
-	loginWait = r.loginWait
+	hb := HeartbeatInfo{Enabled: r.enabled, Discovery: r.disc != nil && r.disc.active, LoginWait: r.loginWait}
 	if c := r.current; c != nil && strings.HasPrefix(c.Waiting, "login") {
-		loginWait = true
+		hb.LoginWait = true
+	}
+	closed := r.browserClosed && r.enabled
+	hb.LastError = r.browserErr
+	if hb.LastError == "" {
+		hb.LastError = r.lastError
 	}
 	r.mu.Unlock()
-	placeholder = r.Helper.CurrentMap().Placeholder
-	return
+	hb.Placeholder = r.Helper.CurrentMap().Placeholder
+	hb.BrowserOpen = r.Helper.State().Open
+	if closed && !hb.BrowserOpen && hb.LastError == "" {
+		hb.LastError = msgBrowserClosed
+	}
+	return hb
 }
 
 // setLoginWait giriş beklemesini açar ya da kapatır (denetim D2-10).
@@ -588,16 +632,19 @@ func (r *Runner) updateCurrent(fn func(c *CurrentTask)) *CurrentTask {
 }
 
 // onHelperEvent yardımcının bekleme durumunu sunucuya ve arayüze taşır.
-// Kullanıcı yardımcı tarayıcıyı kapatırsa yoklama durur: tarayıcı sıradaki
-// görev için kendiliğinden yeniden açılmaz.
+// Edge penceresi kapanırsa yardımcı kapanmaz: "Edge kapandı" gösterilir,
+// yoklama sürer ve sırada görev olunca pencere yeniden açılır (çalışan
+// görev tarayıcı gidince BROWSER_CLOSED ile biter).
 func (r *Runner) onHelperEvent(ev Event) {
 	if ev.Kind == "closed" {
 		r.mu.Lock()
 		if r.enabled {
-			if r.cancel != nil {
-				r.cancel()
+			r.browserClosed = true
+			// Çalışan görev eskisi gibi hemen durur (eskiden yoklamanın
+			// bağlamı iptal ediliyordu); yoklama ise sürer.
+			if r.taskStop != nil {
+				r.taskStop()
 			}
-			r.enabled, r.cancel, r.browserClosed = false, nil, true
 		}
 		r.mu.Unlock()
 		r.emit()

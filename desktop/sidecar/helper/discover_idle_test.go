@@ -23,7 +23,7 @@ func TestDiscoveryIdleClosesAndKeepsScreens(t *testing.T) {
 	r.mu.Lock()
 	r.disc = d
 	r.mu.Unlock()
-	if _, disc, _, _ := r.HeartbeatState(); !disc {
+	if !r.HeartbeatState().Discovery {
 		t.Fatal("heartbeat tanıtmayı göstermeli")
 	}
 	done := make(chan struct{})
@@ -40,7 +40,7 @@ func TestDiscoveryIdleClosesAndKeepsScreens(t *testing.T) {
 	if st.Discovery != nil || !strings.Contains(st.DiscoveryNotice, "1 ekran") {
 		t.Fatalf("durum = %+v", st)
 	}
-	if _, disc, _, _ := r.HeartbeatState(); disc {
+	if r.HeartbeatState().Discovery {
 		t.Fatal("kapanınca heartbeat tanıtmayı göstermemeli")
 	}
 
