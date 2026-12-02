@@ -199,3 +199,26 @@ func TestServedLucaMapLiveFields(t *testing.T) {
 		t.Fatalf("luca.json is live (placeholder=false) but lacks: %s", strings.Join(p, ", "))
 	}
 }
+
+// No selector or screen address of the served map may reach the "Luca v2.1
+// beta" link (jqMain.do) on the home page: the helper must never open it.
+// The notes (todo, discovery_steps) may name it.
+func TestLucaMapAvoidsBeta(t *testing.T) {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
+		t.Fatal(err)
+	}
+	delete(v, "todo")
+	delete(v, "discovery_steps")
+	b, _ := json.Marshal(v)
+	low := strings.ToLower(string(b))
+	for _, bad := range []string{"v2.1", "jqmain", "beta"} {
+		if strings.Contains(low, bad) {
+			t.Errorf("a selector or address of luca.json reaches %q", bad)
+		}
+	}
+}

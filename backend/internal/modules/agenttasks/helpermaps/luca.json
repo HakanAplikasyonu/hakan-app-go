@@ -1,7 +1,7 @@
 {
   "name": "luca",
-  "version": "placeholder-6",
-  "revision": 6,
+  "version": "placeholder-7",
+  "revision": 7,
   "schema": 2,
   "verified": false,
   "placeholder": true,
@@ -78,10 +78,10 @@
     "Arayüz: klasik luca.do VARSAYILAN ve tek hedef. jqMain.do 'Luca v2.1 beta'dır (ana sayfa sağ panelde 'Luca v2.1 betaya Giriş'); ilk kayıt (helpermaps/taslak/luca-mizan.json) o arayüzdendir, bu haritada referans alınmadı.",
     "Seçici dili (şema 2): 'A || B' A yoksa B (birincil / yedek); '#frm3 >> css' frm3 çerçevesinin içinde arar; \"button:text('Yükle')\" görünen yazısı tam bu olan en içteki öğe.",
     "Klasik arayüz çerçeve düzenidir: luca.do = frm1 başlık, frm2 menü (menu.do), frm3 asıl ekran, frm4 firma/dönem (TopFrameAction.do: SirketCombo, DonemCombo), frm5 kısayollar ve güvenli çıkış (YMFrameAction.do). Ekranlar 'open' yollarıyla açılır: birincil yol kayıtta görülen çerçeve adresini frm3'e yüklemek (menünün yaptığı), yedek yol sağ panel / menü bağlantısına yazısıyla basmak.",
-    "placeholder=true KALIR. Nedenler: (1) firma: seçili firmanın VKN'sinin SirketCombo seçenek yazısında geçtiği TAHMİN (kayıtta seçenekler yok); (2) hesap planı listesinin satır/kod/ad/VKN hücreleri kayıtta yok; yer tutucu satır seçiciyle liste boş okunur ve cari aktarımı tüm carileri yeni sanar, bu yüzden canlı denemeden önce açılmamalı. Canlı denemede bu iki nokta doldurulunca placeholder=false, verified=true ve checked_at yazılır.",
-    "DOĞRULAMA DURUMU — kayıtla doğrulandı: çerçeve adları ve adresleri; hesap planı HESAP_KODU; fiş aktarım fisAktarim, #fis-kes-btn, 'Fiş Aktarım' ve 'Yükle' düğme yazıları; hesap planı aktarımı formFile, AYRAC, #kaydetBtn; mizan TARIH_ILK / TARIH_SON / REPORT_TYPE ve 'Rapor'; bordro P_AY, P_YIL, REPORT_TYPE ve .rapor-btn; SirketCombo, DonemCombo; 'Bir daha gösterme' düğmeleri; #guvenli_cikis_table. Videodan (yapı): giriş üç alan + GİRİŞ, mizan Rapor Türü 'Excel Liste (xlsx)', bordro Rapor Türü 'EXCEL', menü ve sağ panel yazıları.",
+    "placeholder=true KALIR (revision 7'de de). Nedenler revision 7 notunda: ana sayfa başlığı (firma VKN'si ve dönem) kayda girmedi; firma kutusunun seçeneklerinde VKN yok; hesap planı satırları ve aktarım sonucu kayıtta yok. Canlı denemede bunlar doldurulunca placeholder=false, verified=true ve checked_at yazılır.",
+    "DOĞRULAMA DURUMU — kayıtla doğrulandı: çerçeve adları ve adresleri; hesap planı HESAP_KODU; fiş aktarım fisAktarim, #fis-kes-btn, 'Fiş Aktarım' ve 'Yükle' düğme yazıları; hesap planı aktarımı formFile, AYRAC, #kaydetBtn; mizan TARIH_ILK / TARIH_SON / REPORT_TYPE ve 'Rapor'; bordro P_AY, P_YIL, REPORT_TYPE ve .rapor-btn; SirketCombo, DonemCombo; 'Bir daha gösterme' düğmeleri; #guvenli_cikis_table. Videodan (yapı): giriş üç alan + GİRİŞ, bordro Rapor Türü 'EXCEL', menü ve sağ panel yazıları. Revision 7'de mizan Rapor Türü kayıtla düzeltildi: seçenekler EXCEL / RTF / PDF ('Excel Liste (xlsx)' v2.1 arayüzündendi).",
     "TAHMİN (canlıda denenmeli): çerçeveye doğrudan adres yüklemenin menüyle aynı ekranı açması (kayıttaki adreslerde sorgu parametresi saklanmıyor); 'Yükle' düğmesinin #fis-aktarim-window içinde olması; Fiş Kes'in (#fis-kes-btn) yüklenen fişleri seçim yapmadan kesmesi ya da bir pencere açması; tarih biçimi 02.01.2006; bordro ay seçeneğinin değeri '1'..'12'; çıkış bağlantısının #guvenli_cikis_table içindeki ilk a/td olması; oturum düşünce giriş formunun üst belgede ya da frm3'te görünmesi; dönem seçeneğinin yazısında yılın geçmesi.",
-    "BİLİNMİYOR (yer tutucu): accounts row/code/name/vkn; import ve plan_import sonuç alanı, başarı sayısı, hata satırları (Yükle / Fiş Kes sonrası sonuç okunamazsa dosya needs_check olur, asla yeniden yüklenmez); AYRAC seçeneklerinin değerleri (Luca varsayılanı ';' değilse yükleme bozulur); session.throttled; session.login.otp; Fiş Kes penceresindeki Fiş Tipi / Belge Türü.",
+    "BİLİNMİYOR (yer tutucu): accounts row/code/name/vkn; import ve plan_import sonuç alanı, başarı sayısı, hata satırları (Yükle / Fiş Kes sonrası sonuç okunamazsa dosya needs_check olur, asla yeniden yüklenmez); session.throttled; session.login.otp; Fiş Kes penceresindeki Fiş Tipi / Belge Türü.",
     "Yardımcı bu ekranlarda kayıt değiştiren düğmelerden yalnız 'Yükle' ve 'Fiş Kes'e (ofis izni ve kurallarla) basar. 'Taslak Kaydet', 'Taslak Sil', 'Fişi Kaldır', 'Sil', 'Rapor Düzen Kaydet' asla basılmaz. Açılır pencerelerde yalnız 'Bir daha gösterme'ye basılır.",
     "Fatura Aktarımı (Muhasebe > Fiş İşlemleri) bu haritada yok: kayıtta ekran yok.",
     "e-Defter: ofis e-Defter'i Nilvera ile gönderiyor; Luca e-Defter masaüstü uygulaması ve imza hedeflenmez, otomatikleştirilmez. Salt okuma 'edefter_check' (uyumsuz fiş sayısı) bu revizyonda YOK: sunucuda bu görev türü yok (yeni tür, göç, OpenAPI ve panel gerekir) ve ekranlar kayıtta yok. Birincil yol: E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME (parameterBelgeTuruDuzenlemeAction → Listele → listBelgeTuruDuzenlemeAction); yedek yol: Fiş Listesi'ndeki 'e-Defter kapsamında uyumlu/uyumsuz' süzgeci. İki yolun seçicileri de DOĞRULANMADI.",
@@ -89,6 +89,11 @@
     "Luca kuralları (değişmedi): bir yüklemede en çok 50 fiş, mahsup fişinde en çok 400 satır; muhasebeleşmeyen kayıtlar 24 saat içinde silinir. Dosya CSV, ';' ayraçlı, büyük olasılıkla Windows-1254.",
     "Uygulama alan adı (auygs.luca.com.tr) tek ofisin kaydından; her ofiste aynı mı DOĞRULANMADI. Alan listesi değişmedi.",
     "Revision 6 (30.11.2026): canlıya hazırlık. Kayıt (luca-ekranlar-2, harita placeholder-4) seçici önerici araçla (agenttasks.SuggestLucaSelectors) yeniden tarandı; revision 5'te yazılanların dışında haritaya girecek kararlı alan çıkmadı (home ve fis_export ekranları kayıtta yok, ana sayfa başlığı metni kayda girmemiş). Yer tutucu olarak eklendi: company.header (ana sayfa başlığı: VKN/TCKN ve dönem; şema 3 firma doğrulaması) ve fis_export (Fiş Listesi > Fiş Yedekle-Excel / Fiş Dökümü). placeholder=false yapılmadan önce agenttasks.LucaLiveMapProblems'in saydığı alanlar (home başlığı, firma seçimi, import dosya alanı ve Yükle, sonuç alanı ve başarı/hata sayısı, fis_export) dolu olmalı; test (TestServedLucaMapLiveFields) eksik alanla canlı haritayı reddeder.",
+    "Revision 7 (02.12.2026): üçüncü kayıt (luca-ekranlar-3, 13 adım) önerici araçla ve elle tarandı; kayıttaki firma, kişi, VKN ve tutarlar alınmadı. Doğrulanan / eklenen: fis_export (Fiş Listesi = listFisParametreAction.do, frm3; 'Fiş Yedekle-Excel' ve 'Fiş Dökümü' düğme yazıları; seçenek alanı select[name='report_type']); plan_import Yükle = #kaydetBtn (yazısı 'Yükle'); AYRAC'ın tek seçeneği '; (Türkçe)' (ayraç ';' doğrulandı); mizan Rapor Türü seçenekleri EXCEL / RTF / PDF, 'Rapor' düğmesi (yanında 'Kümülatif Rapor' var, tam yazı eşleşmesi onu seçmez); bordro P_AY seçenek yazıları OCAK..ARALIK, Rapor Türü EXCEL / IBM / Epson, Rapor = button.rapor-btn ('Rapor Düzen Kaydet/Kopyala' basılmaz); çıkış alanında tıklanabilir öğe #guvenli_cikis_table içindeki tr (içinde a yok).",
+    "Revision 7 EKSİKLER (kayıtta yok): (1) home adımı Luca ana sayfası değil, ortak giriş sayfası (agiris main.erp, 14 öğe) kaydedildi. Ofis fotoğrafına göre banner orta üstte 'SEÇİLİ MÜŞTERİ ve DÖNEM BİLGİLERİ' başlığının altında ('Şu an <ünvan> şirketinin <dönem> döneminde çalışıyorsunuz! Vergi No: <no>'; ünvan, dönem ve numara ayrı kırmızı yazı olabilir). Kayıtta yalnız başlık hücresi var: company adımında frm3 (musteriBilgileri.do) içinde table.ana_cerceve'nin th'si; banner yazısı ('çalışıyorsunuz', 'Vergi No') company ve accounts adımlarının hiçbir öğesinde, etiketinde ya da tablosunda yok → company.header ve company.current_vkn yer tutucu. home adımı firma seçildikten sonra, banner görünürken yeniden kaydedilmeli. Sağ üstteki 'Oturum N dk sonra kapatılacak' sayacı da kayda girmedi. (2) SirketCombo seçeneklerinde yalnız firma adı var, VKN yok; firma adla seçilebilir ama VKN doğrulaması başlıktan yapılmalı. (3) Hesap planı listesi ağaç görünümünde, satır / kod / ad / VKN hücreleri kayda girmedi. (4) import sonuç alanı (Yükle sonrası) kayıtta yok. (5) fis_export_dialog ve logout adımları fis_export ile birebir aynı kayıt: seçenek penceresi açılmadan kaydedilmiş. Sayfada gizli 'Excel Dosya Oluştur' (button.csv-btn), 'Fiş Dökümü Al' (button.dokum-btn) ve 'Vazgeç' düğmeleri var; pencerenin bunlar olduğu TAHMİN, dialog.ready / confirm_button yer tutucu. (6) bordro P_AY seçeneklerinin değerleri kayıtta yok (yazılar ay adı); layout '1' TAHMİN. (7) 600 öğe sınırı: luca.do adımlarında öğelerin çoğunu gizli frm6 (listAltHesapTempAction) yiyor; frm7 hiç okunmadı, mizan adımında frm5 düştü.",
+    "Luca v2.1 beta (jqMain.do) bağlantısına yardımcı ASLA basmaz: haritadaki hiçbir seçici yazı ya da adresle bu bağlantıya eşleşmez (menü seçicileri tam yazı eşleşmesidir: 'Mizan', 'Excel Veri Aktarımı', 'Hesap Planı(ALT+F12)'); TestLucaMapAvoidsBeta bunu denetler.",
+    "İndirilen dosyalar (örnek çıktılarla, yalnız biçim): mizan .xlsx, tek sayfa 'MİZAN', ilk 4 satır firma / tarih aralığı (gg/aa/yyyy-gg/aa/yyyy), 6. satır başlık HESAP KODU | HESAP ADI | (boş) | BORÇ | ALACAK | BORÇ BAKİYESİ | ALACAK BAKİYESİ, alt hesap kodlarında Türkçe harf olabilir (ör. 320.01.Ç001 biçimi), sonda 'GENEL TOPLAM :'. Bordro .xls (Excel 97-2003, BIFF8), 3 sayfa (ilki dolu), 2. satırda 'AY YIL ÜCRET BORDROSU', kişi satırı yok; 6. satırdan BRÜT ÖDEMELER (Gün/Saat, Tutar) ve NET ÖDEMELER (Tutar) blokları, 'Net Gelir Vergisi' / 'Net Damga Vergisi' etiketleri. Fiş Yedekle-Excel .xlsx, tek sayfa 'fis_listesi', fiş başına üst bilgi satırları, 10. satır başlık HESAP KODU | HESAP ADI | AÇIKLAMA | BORÇ | ALACAK; sunucuda bunu okuyan kod yok.",
+    "Fatura Aktarımı adımı editCsvAktarim.do (ayrı pencere: CSV aktarım şablonu, dosya input[name='dosya'], ayraç select[name='ayrac'], 'Kaydet ve Dosyayı Yükle') olarak kaydedildi; haritada karşılığı yok, eklenmedi. e-Defter adımları da ayrı pencerede: parameterBelgeTuruDuzenlemeAction.do (EDEFTER_UYUMSUZ kutusu, EDEFTER_UYUMSUZ_FISLER, FIS_TARIHI_BAS/BIT, 'Listele') ve listBelgeTuruDuzenlemeAction.do (satır başına input[name='item'], EVRAK_NO / EVRAK_TARIHI / BELGE_TURU / ODEME_YONTEMI). Sunucuda edefter_check görev türü olmadığından edefter_check bu haritaya eklenmedi.",
     "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez."
   ],
   "allowed_hosts": [
@@ -113,7 +118,7 @@
     }
   },
   "company": {
-    "current_vkn": "#frm4 >> select[name='SirketCombo']",
+    "current_vkn": "[data-hakan-todo='ana-sayfa-basligi']",
     "current_title": "#frm4 >> select[name='SirketCombo']",
     "select": "#frm4 >> select[name='SirketCombo']",
     "period_select": "#frm4 >> select[name='DonemCombo']",
@@ -194,7 +199,7 @@
     ],
     "ready": "#frm3 >> input[name='formFile']",
     "file_input": "#frm3 >> input[name='formFile']",
-    "upload_button": "#frm3 >> #kaydetBtn",
+    "upload_button": "#frm3 >> #kaydetBtn || #frm3 >> button:text('Yükle')",
     "result": "[data-hakan-todo='plan-sonucu']",
     "success_count": "[data-hakan-todo='plan-basarili-sayisi']",
     "success_pattern": "(\\d+)\\s+hesap",
@@ -238,18 +243,24 @@
     ]
   },
   "fis_export": {
-    "url": "/hakan-todo/fis-listesi",
-    "ready": "[data-hakan-todo='fis-listesi']",
-    "backup_button": "[data-hakan-todo='fis-yedekle-excel']",
-    "print_button": "[data-hakan-todo='fis-dokumu']",
+    "url": "https://auygs.luca.com.tr/Luca/listFisParametreAction.do",
+    "open": [
+      {
+        "frame": "#frm3",
+        "url": "https://auygs.luca.com.tr/Luca/listFisParametreAction.do"
+      }
+    ],
+    "ready": "#frm3 >> button:text('Fiş Yedekle-Excel')",
+    "backup_button": "#frm3 >> button:text('Fiş Yedekle-Excel')",
+    "print_button": "#frm3 >> button:text('Fiş Dökümü')",
     "dialog": {
       "ready": "[data-hakan-todo='fis-disa-aktar-penceresi']",
-      "report_type": "[data-hakan-todo='fis-disa-aktar-rapor-turu']",
+      "report_type": "#frm3 >> select[name='report_type']",
       "confirm_button": "[data-hakan-todo='fis-disa-aktar-onay']"
     }
   },
   "logout": {
-    "button": "#frm5 >> #guvenli_cikis_table a || #frm5 >> #guvenli_cikis_table td"
+    "button": "#frm5 >> #guvenli_cikis_table tr || #frm5 >> #guvenli_cikis_table td"
   },
   "exports": {
     "trial_balance": {
@@ -281,7 +292,7 @@
       "selects": [
         {
           "selector": "#frm3 >> select[name='REPORT_TYPE']",
-          "value": "Excel Liste (xlsx)"
+          "value": "EXCEL"
         }
       ],
       "excel_button": "#frm3 >> button:text('Rapor')",
@@ -314,7 +325,7 @@
           "value": "EXCEL"
         }
       ],
-      "excel_button": "#frm3 >> button.rapor-btn",
+      "excel_button": "#frm3 >> button.rapor-btn || #frm3 >> button:text('Rapor')",
       "download_timeout_seconds": 120
     }
   }

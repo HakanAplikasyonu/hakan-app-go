@@ -94,7 +94,9 @@ func findMizan(sheets []xparse.Sheet) (xparse.Sheet, int, mizanCols, bool) {
 	return xparse.Sheet{}, -1, mizanCols{}, false
 }
 
-var mizanCodeRe = regexp.MustCompile(`^[0-9]{3}([.\- ][0-9A-Za-z]+)*$`)
+// mizanCodeRe: a three-digit main account and its sub-segments; Luca's
+// sub-account codes may carry Turkish letters ("320.01.Ç001").
+var mizanCodeRe = regexp.MustCompile(`^[0-9]{3}([.\- ][0-9\p{L}]+)*$`)
 
 // Mizan reads a mizan export (xlsx / csv / .xls). The reason is non-empty when it
 // cannot.
