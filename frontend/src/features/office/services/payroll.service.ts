@@ -18,6 +18,7 @@ export type PayrollBankMatchResult =
   components["schemas"]["PayrollBankMatchResult"];
 export type SgkPremium = components["schemas"]["SgkPremium"];
 export type SgkPremiumPage = components["schemas"]["SgkPremiumPage"];
+export type SgkPremiumInput = components["schemas"]["SgkPremiumInput"];
 export type PayrollDocument = components["schemas"]["PayrollDocument"];
 export type PayrollDocumentPage = components["schemas"]["PayrollDocumentPage"];
 export type JournalDraft = components["schemas"]["JournalDraft"];
@@ -196,6 +197,20 @@ export const payrollService = {
       "GET",
       `${root(engagement)}/sgk-premiums`,
       { query: { year, limit: 200 } },
+    );
+  },
+  /** Tahakkuk fişindeki tutarlar: kayıt elle girilmiş sayılır (from_payroll false). */
+  updatePremium(
+    slug: string,
+    engagement: string,
+    uuid: string,
+    body: SgkPremiumInput,
+  ) {
+    return tenantRequest<SgkPremium>(
+      slug,
+      "PATCH",
+      `${root(engagement)}/sgk-premiums/${encodeURIComponent(uuid)}`,
+      { body },
     );
   },
   markPremiumPaid(slug: string, engagement: string, p: SgkPremium) {
