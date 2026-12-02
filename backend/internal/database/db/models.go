@@ -2670,6 +2670,7 @@ type SgkPremium struct {
 	Note              pgtype.Text        `json:"note"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	AccrualSource     string             `json:"accrual_source"`
 }
 
 type SgkWorkplace struct {

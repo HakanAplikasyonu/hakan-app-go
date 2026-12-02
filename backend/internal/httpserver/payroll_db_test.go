@@ -131,6 +131,47 @@ func TestPayrollFlow(t *testing.T) {
 	}
 	run := runs.Items[j].UUID
 
+	// SGK tahakkuku: bordrodan hesaplanan tutar tahmindir; tahakkuk fişindeki
+	// tutar elle girilince bordro yeniden yüklense de değişmez (denetim-sgk K1).
+	var prems struct {
+		Items []struct {
+			UUID        string `json:"uuid"`
+			Period      string `json:"period"`
+			Payable     string `json:"payable_amount"`
+			FromPayroll bool   `json:"from_payroll"`
+		} `json:"items"`
+	}
+	julyPremium := func() (string, string, bool) {
+		t.Helper()
+		get(t, base+"/sgk-premiums", &prems)
+		for _, p := range prems.Items {
+			if p.Period == "2026-07" {
+				return p.UUID, p.Payable, p.FromPayroll
+			}
+		}
+		t.Fatalf("no 2026-07 premium: %+v", prems.Items)
+		return "", "", false
+	}
+	premium, payable, fromPayroll := julyPremium()
+	if payable != "21451.79" || !fromPayroll {
+		t.Fatalf("payroll premium: %s %v", payable, fromPayroll)
+	}
+	if rec := e.do(t, http.MethodPatch, base+"/sgk-premiums/"+premium, sweepCase{body: `{"accrual_amount":"25000.00"}`}, false); rec.Code != http.StatusOK {
+		t.Fatalf("correct accrual: %d %s", rec.Code, rec.Body)
+	}
+	if rec := form(t, base+"/imports", nil, "luca.csv", csv, false); rec.Code != http.StatusCreated {
+		t.Fatalf("re-import after manual accrual: %d %s", rec.Code, rec.Body)
+	}
+	if _, payable, fromPayroll = julyPremium(); payable != "21699.72" || fromPayroll { // 25000 − 3300.28 teşvik
+		t.Fatalf("manual premium after re-import: %s %v", payable, fromPayroll)
+	}
+	if rec := e.do(t, http.MethodPatch, base+"/sgk-premiums/"+premium, sweepCase{body: `{"accrual_amount":"24752.07"}`}, false); rec.Code != http.StatusOK {
+		t.Fatalf("accrual back: %d %s", rec.Code, rec.Body)
+	}
+	if _, payable, _ = julyPremium(); payable != "21451.79" {
+		t.Fatalf("premium back: %s", payable)
+	}
+
 	var emps struct {
 		Items []struct {
 			FullName string  `json:"full_name"`

@@ -175,6 +175,16 @@ func TestComputeMUHSGK(t *testing.T) {
 		}
 	}
 
+	// Bordrodan hesaplanan tahakkuk karşılaştırma değildir: fark yok,
+	// "tahakkuk girilmedi" uyarısı var (denetim-sgk K1).
+	in.Premium = &Premium{Accrual: d("19500"), Incentive: d("1300"), Payable: d("18200"), FromPayroll: true}
+	est, items := ComputeMUHSGK(in)
+	c = codes(items)
+	if _, ok := c["SGK_ACCRUAL_MISMATCH"]; ok || c["SGK_ACCRUAL_MISSING"].Severity != SeverityWarning || est.Premium.Difference != nil {
+		t.Errorf("payroll accrual: diff %v items %+v", est.Premium.Difference, items)
+	}
+	eq(t, "estimated premium payable", est.Totals.PremiumPayable, "18200")
+
 	none, items := ComputeMUHSGK(MUHSGKInput{})
 	if none.Payroll != nil || codes(items)["NO_PAYROLL"].Severity != SeverityWarning {
 		t.Errorf("no payroll: %+v %+v", none, items)
