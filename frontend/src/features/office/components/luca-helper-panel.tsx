@@ -37,6 +37,7 @@ import { usePermission } from "@/providers/permission-provider";
 
 import {
   useAgentTaskActions,
+  useLucaAutoExports,
   useLucaPreflight,
   useAgentTasks,
   useDesktopHelperSettings,
@@ -64,6 +65,7 @@ import {
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
+import { AutoBadge, AutoPausedLine, todoStep } from "./luca-auto-export";
 import { LucaPreflightView } from "./luca-preflight";
 import { LucaNotReadyNotice, LucaRecovery } from "./luca-recovery";
 import { Panel } from "./office-ui";
@@ -192,9 +194,38 @@ export function LucaHelperPanel() {
   const { hideOld, retry } = useAgentTaskActions(slug);
   const periodText = usePeriodText();
   const [startOpen, setStartOpen] = useState(false);
-  const [matchOpen, setMatchOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const items = tasks.data?.items ?? [];
+  // "Yapılacak": ön kontrol o mükellef için doğrudan açılır; key her
+  // açılışta pencereyi baştan kurar.
+  const [startFor, setStartFor] = useState<{ engagement: string; action: string } | null>(null);
+  const [startKey, setStartKey] = useState(0);
+  const openStart = (target: { engagement: string; action: string } | null) => {
+    setStartFor(target);
+    setStartKey((k) => k + 1);
+    setStartOpen(true);
+  };
+  const canAdmin = can(permissions.tenant.settings.write);
+  const auto = useLucaAutoExports(slug, enabled);
+  const autoItems = (auto.query.data?.items ?? []).filter(
+    (i) => i.enabled && (i.paused || !!i.display_reason),
+  );
+  const autoDirectory = useEngagementDirectory(autoItems.length > 0);
+  const onTodo = (engagement: string, action: string) => {
+    if (action === "confirm_first_import") {
+      // İlk aktarım onay bekliyor: o mükellefin "Kontrol gerekli" satırı açılır.
+      const task = items.find(
+        (x) => x.engagement_uuid === engagement && x.status === "needs_check",
+      );
+      if (task) {
+        setSelected(task.uuid);
+        return;
+      }
+    }
+    openStart({ engagement, action });
+  };
+  const loginRequired = enabled && !!settings.data?.luca_runner?.helper?.login_required;
+  const [matchOpen, setMatchOpen] = useState(false);
   const current = items.find((x) => x.uuid === selected) ?? null;
 
   const columns = useMemo<ColumnDef<AgentTask, unknown>[]>(
@@ -219,6 +250,12 @@ export function LucaHelperPanel() {
         id: "kind",
         labelKey: "office.luca_helper.col_kind",
         accessorFn: (r) => t(`office.luca_helper.kind_${r.kind}`),
+        cell: ({ row }) => (
+          <span>
+            {t(`office.luca_helper.kind_${row.original.kind}`)}
+            {row.original.auto ? <AutoBadge /> : null}
+          </span>
+        ),
       }),
       createStatusColumn<AgentTask>({
         id: "status",
@@ -350,7 +387,7 @@ export function LucaHelperPanel() {
             <Button
               size="sm"
               disabled={!enabled}
-              onClick={() => setStartOpen(true)}
+              onClick={() => openStart(null)}
               data-testid="luca-helper-start"
             >
               <Upload className="size-4" aria-hidden />
@@ -363,6 +400,49 @@ export function LucaHelperPanel() {
       <div className="space-y-3 p-4">
         {!enabled && !settings.isLoading ? (
           <p className="text-muted-foreground text-xs">{t("office.luca_helper.off_hint")}</p>
+        ) : null}
+        {loginRequired ? (
+          <div
+            role="alert"
+            className="border-status-blocking bg-status-blocking/10 text-status-blocking rounded-lg border-2 p-3"
+            data-testid="luca-login-required"
+          >
+            <p className="text-base font-semibold">{t("office.luca_auto.login_required")}</p>
+            <p className="text-sm">{t("office.luca_auto.login_required_hint")}</p>
+          </div>
+        ) : null}
+        {autoItems.length ? (
+          <section className="space-y-1 rounded-lg border p-3" data-testid="luca-auto-list">
+            <h3 className="text-xs font-semibold">{t("office.luca_auto.list_title")}</h3>
+            <ul className="divide-y text-sm">
+              {autoItems.map((i) => (
+                <li key={i.engagement_uuid} className="flex flex-col gap-1 py-2">
+                  <span className="font-medium">
+                    {autoDirectory.entries.get(i.engagement_uuid)?.title ??
+                      items.find((x) => x.engagement_uuid === i.engagement_uuid)
+                        ?.taxpayer.title ??
+                      "—"}
+                    <AutoBadge />
+                  </span>
+                  {i.paused ? (
+                    <AutoPausedLine item={i} canWrite={canAdmin} />
+                  ) : (
+                    <div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!canExport}
+                        onClick={() => onTodo(i.engagement_uuid, i.todo_action)}
+                        data-testid="luca-auto-todo"
+                      >
+                        {t("office.luca_auto.todo", { step: todoStep(i.display_reason) })}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
         {discoveryPaused(settings.data?.luca_runner) ? (
           <div
@@ -408,7 +488,12 @@ export function LucaHelperPanel() {
           }}
         />
       </div>
-      <LucaExportDialog open={startOpen} onOpenChange={setStartOpen} />
+      <LucaExportDialog
+        key={startKey}
+        open={startOpen}
+        onOpenChange={setStartOpen}
+        initial={startFor}
+      />
       {canExport ? (
         <LucaCompanyMatchDialog open={matchOpen} onOpenChange={setMatchOpen} />
       ) : null}
@@ -425,9 +510,12 @@ export function LucaHelperPanel() {
 function LucaExportDialog({
   open,
   onOpenChange,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** "Yapılacak": mükellef seçili, ön kontrol açık, ilgili satır vurgulu. */
+  initial?: { engagement: string; action: string } | null;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -436,7 +524,9 @@ function LucaExportDialog({
   const periodText = usePeriodText();
   const { start } = useAgentTaskActions(slug);
   const [period, setPeriod] = useState(officePeriod ?? declarationPeriod());
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string>>(
+    () => new Set(initial ? [initial.engagement] : []),
+  );
   const [kinds, setKinds] = useState<Set<AgentTaskFileKind>>(
     new Set(AGENT_FILE_KINDS),
   );
@@ -445,7 +535,7 @@ function LucaExportDialog({
   // gerektiren faturalar aktarımdan sonra bu pencerede gösterilir.
   const [notice, setNotice] = useState<LucaCariNotice | null>(null);
   // Ön kontrol adımı: "Devam" görev oluşturmaz, önce kontrol satırları gelir.
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(!!initial);
   const [skipAccepted, setSkipAccepted] = useState(false);
   const chosenKinds = AGENT_FILE_KINDS.filter((k) => kinds.has(k));
   const preflight = useLucaPreflight(
@@ -530,6 +620,7 @@ function LucaExportDialog({
             {pf ? (
               <LucaPreflightView
                 preflight={pf}
+                focusAction={initial?.action}
                 skipAccepted={skipAccepted}
                 onSkipAccepted={setSkipAccepted}
                 onRefresh={() => void preflight.refetch()}

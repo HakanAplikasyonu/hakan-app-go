@@ -21,6 +21,7 @@ export type DesktopHelperSettingsInput =
   components["schemas"]["DesktopHelperSettingsInput"];
 export type LucaExportInput = components["schemas"]["LucaExportInput"];
 export type LucaPreflight = components["schemas"]["LucaPreflight"];
+export type LucaAutoExport = components["schemas"]["LucaAutoExport"];
 export type LucaPreflightCheck = components["schemas"]["LucaPreflightCheck"];
 
 /** Ön kontrolün sorgusu: dönem, seçilen mükellefler ve dosya türleri. */
@@ -84,6 +85,8 @@ export const agentTaskKeys = {
       [...q.engagements].sort().join(","),
       q.kinds.join(","),
     ] as const,
+  autoExports: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "luca-auto-exports"] as const,
   lucaMatches: (slug: string) =>
     ["tenant", slug.toLowerCase(), "luca-company-matches"] as const,
 };
@@ -171,6 +174,22 @@ export const agentTaskService = {
       "PUT",
       "/v1/tenant/luca-companies/matches",
       { body: input },
+    );
+  },
+  /**
+   * Arka planda otomatik aktarım ayarları (mükellef başına; satırı olmayan
+   * mükellefte kapalı): askı nedeni ve "Yapılacak: …".
+   */
+  lucaAutoExports(slug: string) {
+    return tenantRequest<{ items: LucaAutoExport[] }>(slug, "GET", "/v1/tenant/luca-auto-exports");
+  },
+  /** Otomatik aktarımı açar / kapatır (yalnız yönetici); açmak askıyı kaldırır. */
+  setLucaAutoExport(slug: string, engagement: string, enabled: boolean) {
+    return tenantRequest<LucaAutoExport>(
+      slug,
+      "PUT",
+      `/v1/tenant/luca-auto-exports/${encodeURIComponent(engagement)}`,
+      { body: { enabled } },
     );
   },
   /** "Eskileri temizle": başarısız, iptal ve belgesiz eski satırları gizler; silmez. */

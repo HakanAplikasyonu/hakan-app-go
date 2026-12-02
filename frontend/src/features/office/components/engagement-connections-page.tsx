@@ -61,6 +61,7 @@ import type { EasytradeConnection } from "../hooks/use-easytrade";
 
 import { AccountingSection } from "./accounting-connections-section";
 import { EinvoiceSection } from "./einvoice-connections-section";
+import { LucaAutoExportSection } from "./luca-auto-export";
 
 type BC = ReturnType<typeof useBankConnections>;
 
@@ -111,6 +112,8 @@ export function EngagementConnectionsPage({
       {can(Permission.TenantInvoicesRead) ? (
         <AccountingSection engagement={engagement} />
       ) : null}
+      {/* Arka planda Luca aktarımı: yalnız ofis yöneticisine görünür. */}
+      <LucaAutoExportSection engagement={engagement} />
       <OtherConnections engagement={engagement} />
     </div>
   );
