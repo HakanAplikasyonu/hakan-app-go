@@ -51,7 +51,7 @@ func TestSGKServiceListEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	if env.Data.Ready || len(env.Data.Lines) != 2 || env.Data.Lines[0].NationalIDMasked != "111******10" ||
-		env.Data.Lines[1].MissingDays != 5 || len(env.Data.Catalog.DocumentTypes) == 0 {
+		env.Data.Lines[1].MissingDays != 6 || len(env.Data.Catalog.DocumentTypes) == 0 {
 		t.Fatalf("list %+v", env.Data)
 	}
 

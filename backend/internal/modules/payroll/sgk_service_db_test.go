@@ -63,7 +63,8 @@ func TestSGKServiceListAgainstPostgres(t *testing.T) {
 		ayse.PEK.StringFixed(2) != "30000.00" {
 		t.Fatalf("ayşe %+v", ayse)
 	}
-	if mehmet.MissingDays != 10 || codes(mehmet)[IssueSGKMissingDayReason] != SeverityError || mehmet.EmployeeUUID == nil {
+	// Ekim 31 gün: 20 prim günü = 11 eksik gün (takvim günü - prim günü).
+	if mehmet.MissingDays != 11 || codes(mehmet)[IssueSGKMissingDayReason] != SeverityError || mehmet.EmployeeUUID == nil {
 		t.Fatalf("mehmet %+v", mehmet)
 	}
 	raw, _ := json.Marshal(list)
@@ -108,7 +109,7 @@ func TestSGKServiceListAgainstPostgres(t *testing.T) {
 	rows := sheets[0].Rows
 	if len(rows) != 3 || rows[0][1] != "TC Kimlik No" || rows[1][1] != fakeTCKN || rows[1][2] != "Ayşe" || rows[1][3] != "Yılmaz" ||
 		rows[2][1] != fakeTCKN2 || rows[2][4] != "01" || rows[2][5] != "00000" || rows[2][6] != "20" ||
-		rows[2][10] != "10" || rows[2][11] != "01" || rows[2][15] != "2411.01" {
+		rows[2][10] != "11" || rows[2][11] != "01" || rows[2][15] != "2411.01" {
 		t.Fatalf("xlsx rows %q", rows)
 	}
 	c, err := svc.ExportServiceList(ctx, tp, "2026-10", "csv")
