@@ -2,6 +2,9 @@ package lucalists
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/xuri/excelize/v2"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
@@ -37,6 +41,14 @@ var plan = []engine.PlanAccount{
 	{Code: "100.01", Name: "MERKEZ KASA", IsLeaf: true},
 	{Code: "108.01", Name: "POS KREDİ KARTI", IsLeaf: true},
 	{Code: "600.01", Name: "YURT İÇİ SATIŞLAR", IsLeaf: true},
+}
+
+// amtCell reads a Borç / Alacak cell; the line's empty side is zero.
+func amtCell(s string) decimal.Decimal {
+	if s == "" {
+		return decimal.Zero
+	}
+	return decimal.RequireFromString(s)
 }
 
 type row struct{ no, account, debit, credit string }
@@ -141,10 +153,10 @@ func TestIncomingInvoices(t *testing.T) {
 	}
 	rows, got := fileRows(t, IncomingInvoices, []Doc{second, first})
 	sameRows(t, got, []row{
-		{"1", "153.01", "1000.00", "0.00"}, {"1", "770.01", "500.00", "0.00"},
-		{"1", "191.01", "200.00", "0.00"}, {"1", "191.02", "50.00", "0.00"}, {"1", "320.01.005", "0.00", "1750.00"},
-		{"2", "153.01", "1000.00", "0.00"}, {"2", "153", "500.00", "0.00"},
-		{"2", "191.01", "200.00", "0.00"}, {"2", "191.02", "50.00", "0.00"}, {"2", "320", "0.00", "1750.00"},
+		{"1", "153.01", "1000.00", ""}, {"1", "770.01", "500.00", ""},
+		{"1", "191.01", "200.00", ""}, {"1", "191.02", "50.00", ""}, {"1", "320.01.005", "", "1750.00"},
+		{"2", "153.01", "1000.00", ""}, {"2", "153", "500.00", ""},
+		{"2", "191.01", "200.00", ""}, {"2", "191.02", "50.00", ""}, {"2", "320", "", "1750.00"},
 	})
 	if rows[1][4] != "ABC2026000000123" || rows[1][14] != "1234567890" {
 		t.Errorf("evrak no / vkn: %q %q", rows[1][4], rows[1][14])
@@ -191,8 +203,8 @@ func TestOutgoingInvoices(t *testing.T) {
 	}
 	_, got := fileRows(t, OutgoingInvoices, []Doc{d})
 	sameRows(t, got, []row{
-		{"1", "120.01.002", "2300.00", "0.00"}, {"1", "600.01", "0.00", "2000.00"},
-		{"1", "391.01", "0.00", "200.00"}, {"1", "391.02", "0.00", "100.00"},
+		{"1", "120.01.002", "2300.00", ""}, {"1", "600.01", "", "2000.00"},
+		{"1", "391.01", "", "200.00"}, {"1", "391.02", "", "100.00"},
 	})
 	in := salesInput()
 	in.Plan = []engine.PlanAccount{{Code: "391.01", Name: "HESAPLANAN KDV A", IsLeaf: true}, {Code: "391.02", Name: "HESAPLANAN KDV B", IsLeaf: true}}
@@ -229,8 +241,8 @@ func TestVATRatesSameAccountSeparateRows(t *testing.T) {
 		if r[3] == "191" {
 			vat = append(vat, r)
 		}
-		debit = debit.Add(decimal.RequireFromString(r[7]))
-		credit = credit.Add(decimal.RequireFromString(r[8]))
+		debit = debit.Add(amtCell(r[7]))
+		credit = credit.Add(amtCell(r[8]))
 	}
 	if len(vat) != 2 {
 		t.Fatalf("191 rows %v", vat)
@@ -260,8 +272,8 @@ func TestBankTransactions(t *testing.T) {
 	}
 	rows, got := fileRows(t, BankTransactions, []Doc{out, in})
 	sameRows(t, got, []row{
-		{"1", "102.01", "1180.00", "0.00"}, {"1", "120.01.002", "0.00", "1180.00"},
-		{"2", "102", "0.00", "45.50"}, {"2", out.Lines[1].Account, "45.50", "0.00"},
+		{"1", "102.01", "1180.00", ""}, {"1", "120.01.002", "", "1180.00"},
+		{"2", "102", "", "45.50"}, {"2", out.Lines[1].Account, "45.50", ""},
 	})
 	if out.Lines[1].Account == "" || out.Lines[1].Check != CheckCounterAccount || out.Lines[0].Check != CheckBankAccount {
 		t.Fatalf("fallback lines %+v", out.Lines)
@@ -297,8 +309,8 @@ func TestBankPOSCommission(t *testing.T) {
 	}
 	_, got := fileRows(t, BankTransactions, []Doc{in, out})
 	sameRows(t, got, []row{
-		{"1", "102.01", "970.40", "0.00"}, {"1", "653.01", "29.60", "0.00"}, {"1", "108.01", "0.00", "1000.00"},
-		{"2", "102.01", "0.00", "50.00"}, {"2", "320.01", "50.00", "0.00"},
+		{"1", "102.01", "970.40", ""}, {"1", "653.01", "29.60", ""}, {"1", "108.01", "", "1000.00"},
+		{"2", "102.01", "", "50.00"}, {"2", "320.01", "50.00", ""},
 	})
 	debit, credit := decimal.Zero, decimal.Zero
 	for _, l := range in.Lines {
@@ -320,9 +332,9 @@ func TestZReports(t *testing.T) {
 	}
 	_, got := fileRows(t, ZReports, []Doc{z})
 	sameRows(t, got, []row{
-		{"1", "100.01", "700.00", "0.00"}, {"1", "108.01", "400.00", "0.00"},
-		{"1", "600.01", "0.00", "500.00"}, {"1", "391.01", "0.00", "100.00"},
-		{"1", "600.01", "0.00", "450.00"}, {"1", "391.02", "0.00", "50.00"},
+		{"1", "100.01", "700.00", ""}, {"1", "108.01", "400.00", ""},
+		{"1", "600.01", "", "500.00"}, {"1", "391.01", "", "100.00"},
+		{"1", "600.01", "", "450.00"}, {"1", "391.02", "", "50.00"},
 	})
 	// Planı olmayan mükellef: ana hesaplar "kontrol edin" ile.
 	z, _ = ZDoc(ZReport{UUID: uuid.New(), Date: day(10), ZNumber: "0043", Total: dd("120"), Tax: dd("20")}, nil)
@@ -443,5 +455,38 @@ func TestEveryRowHasDocTypeAndNo(t *testing.T) {
 				t.Errorf("%s row %d: Evrak No %q, Belge Türü %q, Evrak Tarihi %q", tc.list, i+1, r[4], r[10], r[5])
 			}
 		}
+	}
+}
+
+// The 422 of a second download carries when the documents went and how
+// many, for "Bu dönemin belgeleri daha önce Luca'ya aktarıldı (tarih)".
+func TestNothingToExportDetails(t *testing.T) {
+	at := time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC)
+	rec := httptest.NewRecorder()
+	NothingToExport(rec, httptest.NewRequest(http.MethodPost, "/", nil), ae.NothingToExport(ErrNothingToExport, 2, at))
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details []struct{ Field, Code, Message string }
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, d := range body.Error.Details {
+		if d.Code == ae.IssueDocumentAlreadyExported {
+			got[d.Field] = d.Message
+		}
+	}
+	if rec.Code != http.StatusUnprocessableEntity || body.Error.Code != "NOTHING_TO_EXPORT" ||
+		got["exported_at"] != "2026-11-05T09:30:00Z" || got["count"] != "2" {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	// An empty period: no details.
+	rec = httptest.NewRecorder()
+	NothingToExport(rec, httptest.NewRequest(http.MethodPost, "/", nil), ErrNothingToExport)
+	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "exported_at") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }

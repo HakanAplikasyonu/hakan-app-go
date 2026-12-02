@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -111,7 +112,7 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		keys = append(keys, d.Key)
 	}
 	docs = uniq
-	prior, err := s.prior(ctx, sc, keys)
+	prior, priorAt, err := s.prior(ctx, sc, keys)
 	if err != nil {
 		return Result{}, err
 	}
@@ -142,7 +143,15 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		rep.AlreadyExported = append(rep.AlreadyExported, rowOf(d, ae.IssueDocumentAlreadyExported, ""))
 	}
 	if len(entries) == 0 {
-		return Result{Report: rep}, ErrNothingToExport
+		// Every document already went to Luca (a second download of the
+		// period): say so with the date, not "no documents" (#780).
+		var at time.Time
+		for _, d := range left {
+			if t := priorAt[d.Key]; t.After(at) {
+				at = t
+			}
+		}
+		return Result{Report: rep}, ae.NothingToExport(ErrNothingToExport, len(left), at)
 	}
 	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {
@@ -187,21 +196,22 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 // prior returns the keys already exported to Luca in a live export: the
 // journal export (export_batch_documents) or a list / expense file
 // (expense_export_documents).
-func (s *Service) prior(ctx context.Context, sc engagementctx.Scope, keys []string) (map[string]bool, error) {
-	out := map[string]bool{}
+func (s *Service) prior(ctx context.Context, sc engagementctx.Scope, keys []string) (map[string]bool, map[string]time.Time, error) {
+	out, at := map[string]bool{}, map[string]time.Time{}
 	if len(keys) == 0 {
-		return out, nil
+		return out, at, nil
 	}
 	rows, err := s.q.ListLiveDocumentExports(ctx, db.ListLiveDocumentExportsParams{
 		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Driver: luca.Name, DocumentKeys: keys,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	for _, r := range rows {
+	for _, r := range rows { // oldest first: the latest wins
 		out[r.DocumentKey] = true
+		at[r.DocumentKey] = r.CreatedAt.Time
 	}
-	return out, nil
+	return out, at, nil
 }
 
 // docs loads the period's documents of list; the ones that cannot become a

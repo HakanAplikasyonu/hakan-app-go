@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { FileSpreadsheet } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,14 @@ import {
   type LucaListReportRow,
 } from "../services/luca-lists.service";
 import { useLedgerType } from "./ledger-type";
+import {
+  alreadyExported,
+  LucaAlreadyExported,
+  type AlreadyExported,
+} from "./luca-already-exported";
 import { LucaDocTypeWarning, missingDocTypes } from "./luca-doc-type-warning";
+
+type RunOptions = { allowMissing?: boolean; all?: boolean };
 
 /** Sunucunun gerekçe kodları; bilinmeyen kod genel metinle gösterilir. */
 const REASONS = new Set([
@@ -99,16 +106,22 @@ export function LucaListExport({
   const [empty, setEmpty] = useState(false);
   // Belge türü kodu eksik türler: dosya inmeden önce sorulur.
   const [missing, setMissing] = useState<string[] | null>(null);
+  // Dönemin bütün belgeleri daha önce aktarıldı (aynı dönem ikinci kez).
+  const [already, setAlready] = useState<AlreadyExported | null>(null);
+  // Son istek: "Yine de indir" (belge türü) aynı seçimle yinelenir.
+  const last = useRef<RunOptions>({});
   const list: LucaList =
     picked && lists.includes(picked) ? picked : (lists[0] ?? "z-reports");
 
   const run = useMutation({
-    mutationFn: (allowMissing: boolean = false) =>
-      lucaListsService.export(slug, engagement, list, {
+    mutationFn: (opts: RunOptions = {}) => {
+      last.current = opts;
+      return lucaListsService.export(slug, engagement, list, {
         period: month,
-        include_exported: reinclude || undefined,
-        allow_missing_doc_type: allowMissing || undefined,
-      }),
+        include_exported: reinclude || opts.all || undefined,
+        allow_missing_doc_type: opts.allowMissing || undefined,
+      });
+    },
     onSuccess: (h) => {
       const rep = decodeLucaReport(h.get("X-Luca-Report")) ?? {
         exported: Number(h.get("X-Luca-Exported") ?? 0),
@@ -119,6 +132,7 @@ export function LucaListExport({
       setReport(rep);
       setEmpty(false);
       setMissing(null);
+      setAlready(null);
       toast.success(t("office.luca_lists.done_count", { count: rep.exported }));
     },
     onError: (e) => {
@@ -127,11 +141,14 @@ export function LucaListExport({
       if (kinds) {
         setMissing(kinds);
         setEmpty(false);
+        setAlready(null);
         return;
       }
       setMissing(null);
+      const done = alreadyExported(e);
+      setAlready(done);
       if ((e as { status?: number }).status === 422) {
-        setEmpty(true);
+        setEmpty(!done);
         return;
       }
       setEmpty(false);
@@ -170,6 +187,7 @@ export function LucaListExport({
           setReport(null);
           setEmpty(false);
           setMissing(null);
+          setAlready(null);
           setPicked(null);
           setOpen(true);
         }}
@@ -204,6 +222,7 @@ export function LucaListExport({
                   setReport(null);
                   setEmpty(false);
                   setMissing(null);
+                  setAlready(null);
                 }}
                 data-testid="luca-list-kind"
               >
@@ -231,6 +250,7 @@ export function LucaListExport({
                 setReport(null);
                 setEmpty(false);
                 setMissing(null);
+                setAlready(null);
               }}
             />
           </div>
@@ -254,7 +274,16 @@ export function LucaListExport({
               slug={slug}
               kinds={missing}
               busy={run.isPending}
-              onContinue={() => run.mutate(true)}
+              onContinue={() =>
+                run.mutate({ ...last.current, allowMissing: true })
+              }
+            />
+          ) : null}
+          {already ? (
+            <LucaAlreadyExported
+              info={already}
+              busy={run.isPending}
+              onDownloadAgain={() => run.mutate({ all: true })}
             />
           ) : null}
           {empty ? (
@@ -304,7 +333,7 @@ export function LucaListExport({
             </Button>
             <Button
               disabled={!month || run.isPending}
-              onClick={() => run.mutate(false)}
+              onClick={() => run.mutate({})}
               data-testid="luca-list-download"
             >
               <FileSpreadsheet className="size-4" aria-hidden />

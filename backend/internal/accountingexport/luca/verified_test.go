@@ -1,11 +1,13 @@
 package luca
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/shopspring/decimal"
+	"github.com/xuri/excelize/v2"
 
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 )
@@ -15,6 +17,14 @@ var lucaHeader = []string{
 	"Fiş No", "Fiş Tarihi", "Fiş Açıklama", "Hesap Kodu", "Evrak No", "Evrak Tarihi",
 	"Detay Açıklama", "Borç", "Alacak", "Miktar", "Belge Türü", "Para Birimi", "Kur",
 	"Döviz Tutar", "TC/Vergi No",
+}
+
+// amt reads an amount cell; the empty side of a line is zero.
+func amt(s string) decimal.Decimal {
+	if s == "" {
+		return decimal.Zero
+	}
+	return d(s)
 }
 
 func openDefault(t *testing.T) ae.Driver {
@@ -93,12 +103,12 @@ func TestLucaExportOneVoucherPerInvoice(t *testing.T) {
 		if vouchers[no] == nil {
 			vouchers[no], docs[no] = &sums{}, map[string]bool{}
 		}
-		vouchers[no].debit = vouchers[no].debit.Add(d(at(r, "Borç")))
-		vouchers[no].credit = vouchers[no].credit.Add(d(at(r, "Alacak")))
+		vouchers[no].debit = vouchers[no].debit.Add(amt(at(r, "Borç")))
+		vouchers[no].credit = vouchers[no].credit.Add(amt(at(r, "Alacak")))
 		docs[no][at(r, "Evrak No")] = true
 		if at(r, "Hesap Kodu") == "191.20" {
 			vatRows++
-			if !d(at(r, "Alacak")).IsZero() {
+			if at(r, "Alacak") != "" {
 				t.Fatalf("VAT row on credit: %v", r)
 			}
 		}
@@ -174,5 +184,54 @@ func TestLucaExportTurkishLetterAccount(t *testing.T) {
 	}
 	if fmt.Sprint(codes) != "[770.01.İ01 191.20 320.01.Ç001]" {
 		t.Fatalf("codes: %v", codes)
+	}
+}
+
+// Luca's Şablon İndir layout cell by cell (#780: "tutarlar 0 geliyor"):
+// every line's amount is a number cell on its own side, the other side is
+// empty (not 0, as in the file Luca accepted), no formula, and no total row
+// after the last fiş line.
+func TestLucaExportAmountCells(t *testing.T) {
+	b := ae.Batch{Period: "2026-10", Entries: []ae.Entry{
+		invoiceEntry("1", "ABC2026000000001", "1234567890", day, "1234.56", "246.91"),
+		invoiceEntry("2", "ABC2026000000002", "10000000146", day.AddDate(0, 0, 1), "1", "0.20"),
+	}}
+	_, w := run(t, openDefault(t), b)
+	data, _ := w.File("luca_fis_2026-10.xlsx")
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	sheet := f.GetSheetList()[0]
+	all, err := f.GetRows(sheet, excelize.Options{RawCellValue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 1+6 {
+		t.Fatalf("rows: %d (a total row?)", len(all))
+	}
+	want := [][2]string{ // Borç, Alacak per line
+		{"1234.56", ""}, {"246.91", ""}, {"", "1481.47"},
+		{"1", ""}, {"0.2", ""}, {"", "1.2"},
+	}
+	for i, w := range want {
+		row := i + 2
+		for j, col := range []string{"H", "I"} {
+			ref := fmt.Sprintf("%s%d", col, row)
+			v, _ := f.GetCellValue(sheet, ref, excelize.Options{RawCellValue: true})
+			if v != w[j] {
+				t.Fatalf("%s = %q, want %q", ref, v, w[j])
+			}
+			if fx, _ := f.GetCellFormula(sheet, ref); fx != "" {
+				t.Fatalf("%s is a formula: %s", ref, fx)
+			}
+			if w[j] == "" {
+				continue
+			}
+			if typ, _ := f.GetCellType(sheet, ref); typ == excelize.CellTypeSharedString || typ == excelize.CellTypeInlineString {
+				t.Fatalf("%s is text, not a number", ref)
+			}
+		}
 	}
 }

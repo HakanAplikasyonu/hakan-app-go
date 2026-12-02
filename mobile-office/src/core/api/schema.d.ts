@@ -40842,7 +40842,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `NOTHING_TO_EXPORT`: no expense to export in the period (all may be already exported) */
+            /** @description `NOTHING_TO_EXPORT`: no expense to export in the period (all may be already exported). When every document of the period already went to Luca, `details` carries two `DOCUMENT_ALREADY_EXPORTED` entries: field `exported_at` (latest export, RFC 3339) and field `count` (documents left out); send `include_exported` to download them again. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -40912,7 +40912,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `NOTHING_TO_EXPORT`: no document to export in the period (all may be already exported) */
+            /** @description `NOTHING_TO_EXPORT`: no document to export in the period (all may be already exported). When every document of the period already went to Luca, `details` carries two `DOCUMENT_ALREADY_EXPORTED` entries: field `exported_at` (latest export, RFC 3339) and field `count` (documents left out); send `include_exported` to download them again. */
             422: {
                 headers: {
                     /** @description LucaListReport as base64url JSON */

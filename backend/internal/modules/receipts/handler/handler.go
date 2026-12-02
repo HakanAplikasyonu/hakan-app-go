@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -320,6 +322,15 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	case incomplete(err):
 		response.Error(w, r, http.StatusUnprocessableEntity, "RECORD_INCOMPLETE", err.Error())
 	case errors.Is(err, usecase.ErrNothingToExport):
+		var done *ae.AlreadyExportedError
+		if errors.As(err, &done) {
+			// Second download of the period (#780): when and how many.
+			response.ErrorWithDetails(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT", err.Error(), []response.Detail{
+				{Field: "exported_at", Code: ae.IssueDocumentAlreadyExported, Message: done.At.UTC().Format(time.RFC3339)},
+				{Field: "count", Code: ae.IssueDocumentAlreadyExported, Message: strconv.Itoa(done.Count)},
+			})
+			return
+		}
 		response.Error(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT", err.Error())
 	case errors.Is(err, usecase.ErrInvalid):
 		response.BadRequest(w, r, response.CodeValidationError, err.Error())

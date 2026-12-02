@@ -316,7 +316,15 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		entries = plan.Kept
 	}
 	if len(entries) == 0 {
-		return LucaFile{}, ErrNothingToExport
+		// Every expense already went to Luca (a second download of the
+		// period): say so with the date, not "no expense" (#780).
+		var at time.Time
+		for _, m := range prior {
+			if m.At.After(at) {
+				at = m.At
+			}
+		}
+		return LucaFile{}, ae.NothingToExport(ErrNothingToExport, already, at)
 	}
 	codes := ae.LucaDocTypes(org.Settings)
 	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType); err != nil {

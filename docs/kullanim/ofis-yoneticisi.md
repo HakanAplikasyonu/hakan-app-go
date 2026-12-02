@@ -328,6 +328,19 @@ kapanış, belgesiz mahsup) uyarı almaz. **Ödeme yöntemi** Luca'nın fiş Exc
 şablonunda sütun olmadığı için dosyaya yazılmaz; Luca'da toplu düzenleme
 ekranından girilir.
 
+Dosyada her satırın tutarı kendi tarafında sayı olarak yazılır: borç
+satırında **Borç**, alacak satırında **Alacak** dolu, öbür taraf boş kalır
+(0 yazılmaz). Toplam satırı yoktur; her fişin borcu alacağına eşittir.
+
+**Aynı dönemi ikinci kez indirme:** Luca'ya aktar (Excel) bir belgeyi bir kez
+dosyaya koyar; çift kayıt olmasın diye aynı dönemi yeniden indirdiğinizde
+daha önce gidenler dosyaya girmez. Dönemin bütün belgeleri daha önce
+gittiyse pencerede "Bu dönemin belgeleri daha önce Luca'ya aktarıldı
+(tarih)" yazar ve yanında **Yine de tekrar indir** çıkar. Bu düğme dönemin
+bütün belgelerini, daha önce aktarılanlar dahil, yeniden indirir; aynı fişler
+Luca'da zaten duruyorsa yükleme çift kayıt yaratır. Her mükellef
+ayrı tutulur: bir mükellefin aktarımı ötekini etkilemez.
+
 ### Çift kayıt koruması (Luca)
 
 Luca e-Faturaları entegratörden kendisi de çekebilir (İşNet NetteFatura,
