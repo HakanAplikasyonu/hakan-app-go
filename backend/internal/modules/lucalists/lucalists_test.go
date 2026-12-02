@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca/lucatest"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
@@ -488,5 +491,57 @@ func TestNothingToExportDetails(t *testing.T) {
 	NothingToExport(rec, httptest.NewRequest(http.MethodPost, "/", nil), ErrNothingToExport)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "exported_at") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Golden (#780, "fişler hiç düzgün çalışmamıştı"): the gelen / giden fatura,
+// banka and Z raporu files have the cell types and formats of the file Luca
+// accepted (lucatest): text codes, date cells, two-decimal amounts on one
+// side only, no total row, balanced fişler, Evrak No and Belge Türü on
+// every row.
+func TestFilesMatchLucaAcceptedLayout(t *testing.T) {
+	codes := map[string]string{"fatura": "FT", "dekont": "DK", "z_raporu": "ZR", "diger": "DG"}
+	inv, reason := InvoiceDoc("00000000-0000-4000-8000-000000000001", uuid.New(), "1234567890", purchaseInput(), nil)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	sale, reason := InvoiceDoc("00000000-0000-4000-8000-000000000002", uuid.New(), "9876543210", salesInput(), nil)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	in, _ := BankDoc(Movement{UUID: uuid.New(), ID: 1, Date: day(5), In: true, Amount: dd("1180"), Currency: "TRY",
+		Counterparty: "Örnek Müşteri Ltd.", Account: "120.01.002", BankAccount: "102.01"})
+	pos, _ := BankDoc(Movement{UUID: uuid.New(), ID: 3, Date: day(8), In: true, Amount: dd("970.40"), Currency: "TRY",
+		Account: "108.01", BankAccount: "102.01", Commission: dd("29.60"), CommissionAccount: "653.01"})
+	card := dd("400")
+	z, reason := ZDoc(ZReport{UUID: uuid.New(), Date: day(9), ZNumber: "0042", OKC: "AB12345678", Currency: "TRY",
+		Total: dd("1100"), Tax: dd("150"), Card: &card,
+		Lines: []receiptposting.ZVatLine{{Rate: dd("20"), Base: dd("500"), Tax: dd("100")}, {Rate: dd("10"), Base: dd("450"), Tax: dd("50")}}}, plan)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	for _, tc := range []struct {
+		list List
+		docs []Doc
+	}{
+		{IncomingInvoices, []Doc{inv}},
+		{OutgoingInvoices, []Doc{sale}},
+		{BankTransactions, []Doc{in, pos}},
+		{ZReports, []Doc{z}},
+	} {
+		es, _, _, _ := Entries(tc.docs)
+		f, err := WriteFile(tc.list, "2026-10", es, codes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := lucatest.Problems(f.Data)
+		if err != nil || len(p) != 0 {
+			t.Errorf("%s: %v\n%s", tc.list, err, strings.Join(p, "\n"))
+		}
+		if dir := os.Getenv("LUCA_SAMPLE_DIR"); dir != "" {
+			if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

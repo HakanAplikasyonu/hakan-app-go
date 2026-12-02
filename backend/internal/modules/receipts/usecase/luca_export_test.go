@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca/lucatest"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 )
@@ -150,5 +153,37 @@ func TestLucaExpenseEveryRowHasDocTypeAndNo(t *testing.T) {
 	}
 	if len(seen) != 2 {
 		t.Fatalf("documents %v", seen)
+	}
+}
+
+// Golden (#780): the masraf file has the cell types and formats of the file
+// Luca accepted (lucatest), with and without a KDV breakdown.
+func TestLucaExpenseFileMatchesAcceptedLayout(t *testing.T) {
+	day := time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC)
+	xs := []lucaExpense{
+		{ID: "a", Date: day, Total: dd("820"), Tax: dd("120"), Deductible: true, ExpenseAccount: "770.01",
+			VATAccount: "191", PaymentAccount: "100.01", VendorName: "Örnek Kırtasiye", VendorTaxID: "1234567890",
+			ReceiptNumber: "A-1", VatLines: []VatLine{{Rate: dd("20"), Base: dd("500"), Tax: dd("100")}, {Rate: dd("10"), Base: dd("200"), Tax: dd("20")}}},
+		{ID: "b", Date: day, Total: dd("1"), Tax: dd("0"), Deductible: true, ExpenseAccount: "770.01",
+			VATAccount: "191", PaymentAccount: "100.01", ReceiptNumber: "B-2"},
+		{ID: "c", Date: day, Total: dd("120.50"), Tax: dd("20.08"), Deductible: true, ExpenseAccount: "770.01",
+			VATAccount: "191", PaymentAccount: "108.01"},
+	}
+	entries, _, skipped := lucaEntries(xs, nil)
+	if skipped != 0 {
+		t.Fatalf("skipped %d", skipped)
+	}
+	f, err := lucaFile("2026-10", entries, map[string]string{"fatura": "FT", "okc_fisi": "OKC", "diger": "DG"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := lucatest.Problems(f.Data)
+	if err != nil || len(p) != 0 {
+		t.Fatalf("%v\n%s", err, strings.Join(p, "\n"))
+	}
+	if dir := os.Getenv("LUCA_SAMPLE_DIR"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
