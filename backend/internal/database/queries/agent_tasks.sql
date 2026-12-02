@@ -25,9 +25,9 @@ ORDER BY t.title, e.id;
 
 -- name: InsertBulkAgentTask :one
 INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, sequence, period, kinds,
-                         requested_by, approved_by, approved_at)
+                         requested_by, approved_by, approved_at, auto)
 VALUES (@organization_id, @engagement_id, 'luca_bulk_export', @run_uuid, @sequence, @period, @kinds,
-        @requested_by, @requested_by, NOW())
+        @requested_by, @requested_by, NOW(), @auto)
 ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
 DO NOTHING
 RETURNING *;

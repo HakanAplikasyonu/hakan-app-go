@@ -177,7 +177,7 @@ func TestHelperOffByDefault(t *testing.T) {
 	if err != nil || st.LucaEnabled || st.SGKEnabled {
 		t.Fatalf("default settings %+v %v", st, err)
 	}
-	if _, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrDisabled) {
+	if _, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("start while off = %v", err)
 	}
 	inv := e.invoice(t, "ORN2026000000010", "incoming", "1111111111", "2026-10")
@@ -208,7 +208,7 @@ func TestCariTriggerJoinsNextExport(t *testing.T) {
 	if tasks, rows := e.cariRows(t); tasks != 0 || rows != 0 {
 		t.Fatalf("trigger without export: %d tasks, %d rows", tasks, rows)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
 	if err != nil || len(run.Items) != 1 || len(run.Items[0].Counterparties) != 1 {
 		t.Fatalf("run %+v %v", run.Items, err)
 	}
@@ -252,7 +252,7 @@ func TestRunOrderAndCariWriteBack(t *testing.T) {
 	e.enable(t)
 	ctx := context.Background()
 	e.legacyCari(t, [3]string{"1111111111", "320", "Tedarikçi A"}, [3]string{"4444444444", "120", "Müşteri B"})
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileZ}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileZ}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestRunOrderAndCariWriteBack(t *testing.T) {
 		t.Fatalf("run %+v", run.Items)
 	}
 	// İkinci tıklama aynı dönemi yeniden açmaz.
-	if _, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrState) {
+	if _, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrState) {
 		t.Fatalf("second run = %v", err)
 	}
 	// The old cari task is not in the list (only asked by kind).
@@ -347,7 +347,7 @@ func TestNeedsCheckIsNeverRetried(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
 	ctx := context.Background()
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run, err)
 	}
@@ -387,7 +387,7 @@ func TestNeedsCheckIsNeverRetried(t *testing.T) {
 		t.Fatalf("second resolve = %v", err)
 	}
 	// The agent is free again for the next task.
-	run2, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
+	run2, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 
 	// Running task: cancel refused while the agent reports, allowed after
 	// 5 silent minutes.
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run, err)
 	}
@@ -448,7 +448,7 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 	// Sweep: a running or claimed export that stopped for 15 minutes
 	// becomes needs_check (it may have uploaded) and no longer blocks the
 	// computer (AGENT_BUSY); a reporting task is left alone.
-	run2, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
+	run2, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 		t.Fatalf("swept running task %+v %v", swept, err)
 	}
 
-	run3, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-12", Kinds: []string{FileBank}})
+	run3, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-12", Kinds: []string{FileBank}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +493,7 @@ func TestNothingToExportBefore(t *testing.T) {
 	e.svc.candidates = nil
 	e.enable(t)
 	ctx := context.Background()
-	_, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ, FileBank}})
+	_, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ, FileBank}})
 	if !errors.Is(err, ErrNothingBefore) {
 		t.Fatalf("empty period = %v, want ErrNothingBefore", err)
 	}
@@ -506,7 +506,7 @@ func TestNothingToExportBefore(t *testing.T) {
 		VALUES ($1, 'test', 'ORN-Z-1', 'manual', '2026-10-05', '2026-10', 118, 'approved')`, e.taxpID); err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run with a Z report %+v %v", run.Items, err)
 	}
@@ -532,7 +532,7 @@ func TestUntakenTaskAndHideOld(t *testing.T) {
 		}
 		return n
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run.Items, err)
 	}
@@ -641,7 +641,7 @@ func TestJournalExportTransferRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,7 +755,7 @@ func TestCariWithoutAccountList(t *testing.T) {
 		        make_date(2026, 10, 5), '2026-10', 'TRY', '1111111111', 'ORNEK FIRMA', 100, 'items')`, e.taxpID); err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 || run.Items[0].Kind != KindBulkExport {
 		t.Fatalf("run %+v %v", run.Items, err)
 	}
@@ -812,7 +812,7 @@ func TestExportCariStep(t *testing.T) {
 		        make_date(2026, 10, 7), '2026-10', 'TRY', '1111111111', 'ORNEK FIRMA', 100, 'items')`, e.taxpID); err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run.Items, err)
 	}

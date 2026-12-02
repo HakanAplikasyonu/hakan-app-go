@@ -261,8 +261,10 @@ type Task struct {
 	Period         *string      `json:"period"`
 	// PeriodStart is the first month of a trial balance pulled from Luca
 	// (period is the last); null for the other kinds.
-	PeriodStart     *string            `json:"period_start"`
-	Kinds           []string           `json:"kinds"`
+	PeriodStart *string  `json:"period_start"`
+	Kinds       []string `json:"kinds"`
+	// Auto: opened by the background auto export ("Otomatik").
+	Auto            bool               `json:"auto"`
 	Status          string             `json:"status"`
 	Approved        bool               `json:"approved"`
 	ApprovedByName  string             `json:"approved_by_name,omitempty"`
@@ -478,6 +480,8 @@ type ExportInput struct {
 	// SkipInvoices leaves the invoice files out (the pre-check's account
 	// plan row is a warning: the plan cannot be read).
 	SkipInvoices bool `json:"skip_invoices"`
+	// auto: opened by the background auto export (auto.go), not a click.
+	auto bool
 }
 
 // maxRunEngagements bounds one click.
@@ -514,7 +518,7 @@ func validFileKind(k string) bool {
 	return false
 }
 
-// StartExport opens a run: one bulk export per taxpayer (in title order) —
+// startExport opens a run: one bulk export per taxpayer (in title order) —
 // one row per transfer. Its first step is the cari step: with invoices
 // and a readable account plan, the period's invoice counterparties missing
 // from the counterparty memory are the export's counterparties; no
@@ -522,7 +526,7 @@ func validFileKind(k string) bool {
 // only). The request is the approval (one confirmation for the whole list,
 // recorded with who and when). A taxpayer whose period already has an
 // open export, or no document of the chosen kinds, is skipped.
-func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
+func (s *Service) startExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Run{}, err
 	}
@@ -596,6 +600,7 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 			bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
 				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq,
 				Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
+				Auto: in.auto,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The period already has an open export: skip the taxpayer.
@@ -706,6 +711,7 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 			PeriodStart: r.PeriodStart, AgentDocumentID: r.AgentDocumentID, ResultUuid: r.ResultUuid, EdefterResult: r.EdefterResult,
 			ManualCompletedBy: r.ManualCompletedBy, ManualCompletedAt: r.ManualCompletedAt,
 			LucaCompanyLabel: r.LucaCompanyLabel, ManualCompletedByName: r.ManualCompletedByName,
+			Auto: r.Auto,
 		}, files[r.ID], cps[r.ID]))
 	}
 	byUUID := make(map[uuid.UUID]int64, len(rows))
@@ -1634,7 +1640,7 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 	t := Task{
 		UUID: r.Uuid, Sequence: r.Sequence, Kind: r.Kind, EngagementUUID: r.EngagementUuid,
 		Taxpayer: TaskTaxpayer{Title: r.TaxpayerTitle, TaxID: r.TaxpayerTaxID, LucaLabel: r.LucaCompanyLabel},
-		Kinds:    nonNilStrings(r.Kinds), Status: r.Status, Approved: r.ApprovedAt.Valid,
+		Kinds:    nonNilStrings(r.Kinds), Auto: r.Auto, Status: r.Status, Approved: r.ApprovedAt.Valid,
 		ApprovedByName: r.ApprovedByName, ApprovedAt: tsPtr(r.ApprovedAt), RequestedByName: r.RequestedByName,
 		ErrorCode: r.ErrorCode.String, ErrorMessage: r.ErrorMessage.String,
 		ClaimedAt: tsPtr(r.ClaimedAt), FinishedAt: tsPtr(r.FinishedAt),

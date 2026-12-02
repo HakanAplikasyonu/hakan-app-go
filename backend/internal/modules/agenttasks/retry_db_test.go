@@ -36,7 +36,7 @@ func (e env) importedBefore(t *testing.T) {
 func (e env) bankTask(t *testing.T, machine, period string) (Task, uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: period, Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: period, Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run, err)
 	}
@@ -172,7 +172,7 @@ func TestManualCompleteClosesJournalTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestManualCompleteQueuedExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run, err)
 	}
@@ -347,7 +347,7 @@ func TestManualCompleteQueuedExport(t *testing.T) {
 	if _, err := js.RequestTransfer(ctx, e.eng, e.actor, batch.UUID, journals.MethodManual); !errors.Is(err, journals.ErrTransferExists) {
 		t.Fatalf("request after manual complete = %v", err)
 	}
-	if run2, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}}); err == nil {
+	if run2, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileJournals}}); err == nil {
 		if len(run2.Items) != 1 {
 			t.Fatalf("run 2 %+v", run2)
 		}
@@ -365,7 +365,7 @@ func TestManualRefusedWhileHelperHoldsTask(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
 	ctx := context.Background()
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-09", Kinds: []string{FileBank}})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-09", Kinds: []string{FileBank}})
 	if err != nil || len(run.Items) != 1 {
 		t.Fatalf("run %+v %v", run, err)
 	}

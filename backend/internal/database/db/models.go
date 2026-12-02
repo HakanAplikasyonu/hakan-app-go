@@ -199,6 +199,7 @@ type AgentTask struct {
 	ManualCompletedAt pgtype.Timestamptz `json:"manual_completed_at"`
 	HiddenAt          pgtype.Timestamptz `json:"hidden_at"`
 	HiddenBy          pgtype.Int8        `json:"hidden_by"`
+	Auto              bool               `json:"auto"`
 }
 
 type AgentTaskCounterparty struct {
@@ -1797,6 +1798,22 @@ type LogPurgeRule struct {
 	CreatedBy        pgtype.Int8        `json:"created_by"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LucaAutoExport struct {
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	Enabled        bool               `json:"enabled"`
+	ChangedBy      pgtype.Int8        `json:"changed_by"`
+	ResumedAt      pgtype.Timestamptz `json:"resumed_at"`
+	PausedAt       pgtype.Timestamptz `json:"paused_at"`
+	PausedReason   pgtype.Text        `json:"paused_reason"`
+	PausedTaskUuid pgtype.UUID        `json:"paused_task_uuid"`
+	Todo           pgtype.Text        `json:"todo"`
+	TodoAction     pgtype.Text        `json:"todo_action"`
+	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 type LucaCompanyMatch struct {

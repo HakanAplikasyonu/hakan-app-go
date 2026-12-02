@@ -9161,6 +9161,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/luca-auto-exports": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taxpayers' background Luca auto export settings
+         * @description Requires `tenant.journals.read`. The office's "Onaylanan belgeleri
+         *     Luca'ya kendiliğinden aktar" settings the caller can see; a taxpayer
+         *     without a row is off. `paused` + `paused_reason`: a stop rule
+         *     stopped auto mode (an auto export ended needs-check, the Luca firm /
+         *     VKN did not match or the upload result could not be read); turning
+         *     the setting on again resumes it. `display_reason`: "Yapılacak: …",
+         *     the one step of the server pre-check's red row (no task was opened).
+         */
+        get: operations["listLucaAutoExports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-auto-exports/{engagementUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a taxpayer's background Luca auto export on or off
+         * @description Requires `tenant.settings.write` (the office administrator). Default
+         *     off. While on, not paused, after the firm's first export was
+         *     confirmed and with the office's helper online, the server opens an
+         *     approved bulk export (`auto: true`) through the same pre-check as
+         *     "Luca'ya aktar" at most every 5 minutes, one open export per
+         *     taxpayer and period; invoices are skipped while the account plan
+         *     cannot be read. The change is written to the audit log
+         *     (`agent_task.luca_auto_export_changed`). Turning it on clears a
+         *     pause.
+         */
+        put: operations["setLucaAutoExport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/luca-screen-reports": {
         parameters: {
             query?: never;
@@ -25607,6 +25675,8 @@ export interface components {
             /** @description First month of a trial balance pulled from Luca; null otherwise */
             period_start: string | null;
             kinds: components["schemas"]["AgentTaskFileKind"][];
+            /** @description Opened by the background auto export ("Otomatik") */
+            auto?: boolean;
             status: components["schemas"]["AgentTaskStatus"];
             approved: boolean;
             approved_by_name?: string;
@@ -25936,6 +26006,47 @@ export interface components {
         HiddenAgentTasks: {
             /** Format: int64 */
             hidden: number;
+        };
+        LucaAutoExportInput: {
+            enabled: boolean;
+        };
+        LucaAutoExport: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            enabled: boolean;
+            /** Format: date-time */
+            changed_at: string;
+            paused: boolean;
+            /** Format: date-time */
+            paused_at: string | null;
+            /** @description Turkish; empty unless paused */
+            paused_reason: string;
+            /**
+             * Format: uuid
+             * @description The auto export that stopped auto mode
+             */
+            paused_task_uuid: string | null;
+            /** @description "Yapılacak: <tek adım>" from the server pre-check's red row; empty when nothing is to do */
+            display_reason: string;
+            /** @description The pre-check row's action (open_helper, choose_firm, set_doc_types, … or confirm_first_import) */
+            todo_action: string;
+            /** Format: date-time */
+            checked_at: string | null;
+        };
+        LucaAutoExports: {
+            items: components["schemas"]["LucaAutoExport"][];
+        };
+        EnvelopeLucaAutoExport: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaAutoExport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaAutoExports: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaAutoExports"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeHiddenAgentTasks: {
             /** @enum {boolean} */
@@ -44807,6 +44918,72 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLucaAutoExports: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auto export settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaAutoExports"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setLucaAutoExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LucaAutoExportInput"];
+            };
+        };
+        responses: {
+            /** @description The setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaAutoExport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

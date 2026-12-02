@@ -12079,6 +12079,70 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/luca-auto-exports:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: listLucaAutoExports
+      summary: Taxpayers' background Luca auto export settings
+      description: |
+        Requires `tenant.journals.read`. The office's "Onaylanan belgeleri
+        Luca'ya kendiliğinden aktar" settings the caller can see; a taxpayer
+        without a row is off. `paused` + `paused_reason`: a stop rule
+        stopped auto mode (an auto export ended needs-check, the Luca firm /
+        VKN did not match or the upload result could not be read); turning
+        the setting on again resumes it. `display_reason`: "Yapılacak: …",
+        the one step of the server pre-check's red row (no task was opened).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Auto export settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaAutoExports" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-auto-exports/{engagementUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    put:
+      tags: [Agents]
+      operationId: setLucaAutoExport
+      summary: Turn a taxpayer's background Luca auto export on or off
+      description: |
+        Requires `tenant.settings.write` (the office administrator). Default
+        off. While on, not paused, after the firm's first export was
+        confirmed and with the office's helper online, the server opens an
+        approved bulk export (`auto: true`) through the same pre-check as
+        "Luca'ya aktar" at most every 5 minutes, one open export per
+        taxpayer and period; invoices are skipped while the account plan
+        cannot be read. The change is written to the audit log
+        (`agent_task.luca_auto_export_changed`). Turning it on clears a
+        pause.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaAutoExportInput" }
+      responses:
+        "200":
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaAutoExport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/luca-screen-reports:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -32239,6 +32303,7 @@ components:
         period: { type: [string, "null"], description: "YYYY-MM; a trial balance's last month" }
         period_start: { type: [string, "null"], description: "First month of a trial balance pulled from Luca; null otherwise" }
         kinds: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileKind" } }
+        auto: { type: boolean, description: "Opened by the background auto export (\"Otomatik\")" }
         status: { $ref: "#/components/schemas/AgentTaskStatus" }
         approved: { type: boolean }
         approved_by_name: { type: string }
@@ -32653,6 +32718,53 @@ components:
       required: [hidden]
       properties:
         hidden: { type: integer, format: int64 }
+
+    LucaAutoExportInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
+    LucaAutoExport:
+      type: object
+      required: [engagement_uuid, enabled, changed_at, paused, paused_at, paused_reason, paused_task_uuid, display_reason, todo_action, checked_at]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        enabled: { type: boolean }
+        changed_at: { type: string, format: date-time }
+        paused: { type: boolean }
+        paused_at: { type: [string, "null"], format: date-time }
+        paused_reason: { type: string, description: "Turkish; empty unless paused" }
+        paused_task_uuid: { type: [string, "null"], format: uuid, description: "The auto export that stopped auto mode" }
+        display_reason:
+          type: string
+          description: '"Yapılacak: <tek adım>" from the server pre-check''s red row; empty when nothing is to do'
+        todo_action:
+          type: string
+          description: "The pre-check row's action (open_helper, choose_firm, set_doc_types, … or confirm_first_import)"
+        checked_at: { type: [string, "null"], format: date-time }
+
+    LucaAutoExports:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LucaAutoExport" } }
+
+    EnvelopeLucaAutoExport:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaAutoExport" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaAutoExports:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaAutoExports" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeHiddenAgentTasks:
       type: object
