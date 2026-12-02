@@ -1,7 +1,7 @@
 "use client";
 
 import { Link2, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -42,6 +42,7 @@ import {
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
+import { runnerOnline, seenAgo } from "../lib/last-seen";
 import { needsFirmChoice } from "../lib/luca-match";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
@@ -788,6 +789,14 @@ function HelperOfficeStatus({
   consent: LucaHelperConsent | null;
   runner: LucaHelperRunner | null;
 }) {
+  // "Son görülme X dk önce" ve çevrimiçi durumu kendi kendine yenilenir.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const online = runner ? runnerOnline(runner, now) : false;
+  const seen = runner?.last_seen_at ? seenAgo(runner.last_seen_at, now) : null;
   return (
     <div className="flex flex-col gap-1 text-xs" data-testid="luca-helper-office">
       {runner ? (
@@ -795,12 +804,14 @@ function HelperOfficeStatus({
           <span>
             {t("office.luca_helper.runner", { name: runner.name || "—" })}
           </span>
-          <StatusPill tone={runner.online ? "ok" : "neutral"}>
-            {t(runner.online ? "office.luca_helper.runner_online" : "office.luca_helper.runner_offline")}
+          <StatusPill tone={online ? "ok" : "neutral"}>
+            {t(online ? "office.luca_helper.runner_online" : "office.luca_helper.runner_offline")}
           </StatusPill>
-          {runner.last_seen_at ? (
-            <span className="text-muted-foreground">
-              {t("office.luca_helper.runner_seen", { time: shortDateTime(runner.last_seen_at, locale) })}
+          {runner.last_seen_at && seen ? (
+            <span className="text-muted-foreground" data-testid="luca-helper-runner-seen">
+              {seen.unit === "date"
+                ? t("office.luca_helper.runner_seen", { time: shortDateTime(runner.last_seen_at, locale) })
+                : t(`office.luca_helper.runner_seen_${seen.unit}`, { count: seen.count })}
             </span>
           ) : null}
         </div>

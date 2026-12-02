@@ -720,6 +720,29 @@ func TestRunnerGiveConsent(t *testing.T) {
 	}
 }
 
+// "Yardımcıyı aç" seçimi kalıcı: sidecar çöküp yeniden başlayınca yoklama
+// sürer; "kapat" kaydı siler.
+func TestHelperOnPersists(t *testing.T) {
+	dir := t.TempDir()
+	st, _ := LoadLocalState(dir)
+	if st.HelperOn() {
+		t.Fatal("varsayılan kapalı")
+	}
+	if err := st.SetHelperOn(true); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := LoadLocalState(dir)
+	if err != nil || !st2.HelperOn() {
+		t.Fatalf("seçim kalıcı olmalı: %v", err)
+	}
+	if err := st2.SetHelperOn(false); err != nil {
+		t.Fatal(err)
+	}
+	if st3, _ := LoadLocalState(dir); st3.HelperOn() {
+		t.Fatal("kapatınca kayıt silinmeli")
+	}
+}
+
 func TestAlwaysOnPersists(t *testing.T) {
 	dir := t.TempDir()
 	st, _ := LoadLocalState(dir)
