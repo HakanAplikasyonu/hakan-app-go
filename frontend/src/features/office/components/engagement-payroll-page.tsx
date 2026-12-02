@@ -1032,7 +1032,7 @@ function SgkView({ engagement }: { engagement: string }) {
           ) : null,
       }),
     ],
-    [t, periodLabel, canWrite, pay],
+    [t, periodLabel, canWrite, pay, setEditing],
   );
   return (
     <div className="space-y-3">
