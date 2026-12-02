@@ -1302,7 +1302,11 @@ mod tests {
     fn autostart_choice_persists() {
         let dir = std::env::temp_dir().join(format!("hakan-autostart-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(load_autostart_choice(&dir), None, "seçim yoksa varsayılan uygulanır");
+        assert_eq!(
+            load_autostart_choice(&dir),
+            None,
+            "seçim yoksa varsayılan uygulanır"
+        );
         save_autostart_choice(&dir, false).unwrap();
         assert_eq!(load_autostart_choice(&dir), Some(false), "kapatma kalıcı");
         save_autostart_choice(&dir, true).unwrap();
