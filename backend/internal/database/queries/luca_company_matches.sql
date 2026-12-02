@@ -36,3 +36,11 @@ VALUES (@organization_id, @engagement_id, @luca_company_label, sqlc.narg(decided
 ON CONFLICT (engagement_id) DO UPDATE
 SET luca_company_label = EXCLUDED.luca_company_label, decided_by = EXCLUDED.decided_by
 WHERE luca_company_matches.organization_id = EXCLUDED.organization_id;
+
+-- name: LearnLucaCompanyMatch :exec
+-- Yardımcı firmayı mükellefin ünvanıyla tek adaydan seçti ve Luca
+-- başlığındaki VKN/TCKN tuttu: Luca'daki adı öğrenilir. Ofisin seçtiği ad
+-- varsa değişmez.
+INSERT INTO luca_company_matches (organization_id, engagement_id, luca_company_label, decided_by)
+VALUES (@organization_id, @engagement_id, @luca_company_label, NULL)
+ON CONFLICT (engagement_id) DO NOTHING;

@@ -36,6 +36,8 @@ describe("Luca firma eşleştirme", () => {
   it("firma seçimi yalnız FIRM_CHOICE_NEEDED ile başarısız görevde sorulur", () => {
     expect(needsFirmChoice({ status: "failed", error_code: "FIRM_CHOICE_NEEDED" })).toBe(true);
     expect(needsFirmChoice({ status: "failed", error_code: "FIRM_MISMATCH" })).toBe(false);
+    // Mükellef Luca listesinde görünmüyor: elle seçim yine mümkün.
+    expect(needsFirmChoice({ status: "failed", error_code: "FIRM_NOT_IN_LUCA" })).toBe(true);
     expect(needsFirmChoice({ status: "running", error_code: "FIRM_CHOICE_NEEDED" })).toBe(false);
   });
 });

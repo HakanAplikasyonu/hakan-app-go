@@ -1234,6 +1234,11 @@ type ResultInput struct {
 	Counterparties []CounterpartyResult `json:"counterparties"`
 	// Edefter is an e-Defter check's reading (required when it ends done).
 	Edefter *EdefterResult `json:"edefter"`
+	// LucaLabel is the Luca name of the taxpayer's firm when the helper
+	// picked it as the only candidate by the taxpayer's title and Luca's
+	// page header showed the taxpayer's tax id. Stored as the engagement's
+	// luca_label unless the office already chose one.
+	LucaLabel string `json:"luca_label"`
 }
 
 // FinalStatus derives a task's end from the agent's outcome and its files:
@@ -1351,6 +1356,13 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 		} else if err != nil {
 			return err
 		}
+		if label := CleanLucaCompanyName(in.LucaLabel); label != "" {
+			if err := q.LearnLucaCompanyMatch(ctx, db.LearnLucaCompanyMatchParams{
+				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, LucaCompanyLabel: label,
+			}); err != nil {
+				return err
+			}
+		}
 		if status == StatusFailed {
 			// Nothing was uploaded for the files without an outcome.
 			return s.closeTransfers(ctx, q, sc.OrganizationID, r.EngagementID, r.ID, 0, nonEmpty(code, "TASK_FAILED"))
@@ -1375,6 +1387,8 @@ func reportFailText(code, message string) string {
 	switch code {
 	case "FIRM_NOT_FOUND", "FIRM_MISMATCH":
 		return "Mükellefin firması Luca'da bulunamadı."
+	case "FIRM_NOT_IN_LUCA":
+		return "Bu mükellef Luca kayıtlarında görünmüyor."
 	case "LOGIN_TIMEOUT":
 		return "Ofis bilgisayarında Luca'ya giriş yapılmadı."
 	case "SCREEN_CHANGED":

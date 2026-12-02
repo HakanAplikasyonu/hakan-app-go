@@ -111,7 +111,10 @@ func TestRunnerFirmChoiceThenLabel(t *testing.T) {
 	ctx := testCtx(t)
 	p := "2026-10"
 	api := &fakeAPI{}
-	api.tasks = []Task{bulkTask(api, "task-sec", &p, "")}
+	first := bulkTask(api, "task-sec", &p, "")
+	// Ünvan yok: ünvanla tek aday aranmaz (firmauto_test.go), seçim sorulur.
+	first.Taxpayer.Title = ""
+	api.tasks = []Task{first}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)

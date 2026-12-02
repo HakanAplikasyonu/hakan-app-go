@@ -25882,13 +25882,24 @@ export interface components {
             /**
              * @description The helper's reason, e.g. `FIRM_MISMATCH` (the tax id in Luca's
              *     page header is not the taxpayer's), `FIRM_CHOICE_NEEDED` (the
-             *     office has not told which Luca firm it is), `FIRM_UNVERIFIED`
+             *     office has not told which Luca firm it is and several Luca firms
+             *     fit the taxpayer's title), `FIRM_NOT_IN_LUCA` (no firm of Luca's
+             *     company list fits the taxpayer's title: nothing was written; the
+             *     names read are sent to /luca-companies), `FIRM_UNVERIFIED`
              *     (Luca's page header could not be read: nothing was written),
              *     `PERIOD_MISMATCH` (Luca's work period does not cover the task or
              *     its vouchers), `SCREEN_CHANGED`, `LOGIN_TIMEOUT`.
              */
             error_code?: string;
             error_message?: string;
+            /**
+             * @description The Luca name of the taxpayer's firm when the helper picked it as
+             *     the only firm of Luca's list fitting the taxpayer's title and
+             *     Luca's page header showed the taxpayer's tax id. Stored as the
+             *     engagement's Luca name (luca_company_matches) unless the office
+             *     already chose one; later tasks carry it as `taxpayer.luca_label`.
+             */
+            luca_label?: string;
             counterparties?: {
                 tax_id: string;
                 main_code: string;

@@ -4325,6 +4325,7 @@
   "luca_recovery.reason_firm": "Company could not be verified",
   "luca_recovery.reason_firm_unverified": "Company could not be verified: the company line on Luca's home page could not be read",
   "luca_recovery.reason_firm_choice": "It is not known which company in Luca this is",
+  "luca_recovery.reason_firm_not_in_luca": "This taxpayer does not appear in Luca's records. Open the company in Luca or pick it by hand with 'Which company in Luca?'; nothing was written to Luca.",
   "luca_recovery.reason_period": "Period does not match",
   "luca_recovery.reason_session": "The Luca session dropped",
   "luca_recovery.reason_screen": "Luca's screen has changed (screen not recognized)",

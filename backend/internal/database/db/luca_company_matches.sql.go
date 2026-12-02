@@ -32,6 +32,26 @@ func (q *Queries) GetLucaCompanyList(ctx context.Context, organizationID int64) 
 	return i, err
 }
 
+const learnLucaCompanyMatch = `-- name: LearnLucaCompanyMatch :exec
+INSERT INTO luca_company_matches (organization_id, engagement_id, luca_company_label, decided_by)
+VALUES ($1, $2, $3, NULL)
+ON CONFLICT (engagement_id) DO NOTHING
+`
+
+type LearnLucaCompanyMatchParams struct {
+	OrganizationID   int64  `json:"organization_id"`
+	EngagementID     int64  `json:"engagement_id"`
+	LucaCompanyLabel string `json:"luca_company_label"`
+}
+
+// Yardımcı firmayı mükellefin ünvanıyla tek adaydan seçti ve Luca
+// başlığındaki VKN/TCKN tuttu: Luca'daki adı öğrenilir. Ofisin seçtiği ad
+// varsa değişmez.
+func (q *Queries) LearnLucaCompanyMatch(ctx context.Context, arg LearnLucaCompanyMatchParams) error {
+	_, err := q.db.Exec(ctx, learnLucaCompanyMatch, arg.OrganizationID, arg.EngagementID, arg.LucaCompanyLabel)
+	return err
+}
+
 const listLucaMatchEngagements = `-- name: ListLucaMatchEngagements :many
 SELECT e.id, e.uuid AS engagement_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
        COALESCE(m.luca_company_label, '')::text AS luca_company_label, m.updated_at AS matched_at

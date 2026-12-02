@@ -37,8 +37,12 @@ import (
 
 // Ajan hata kodları (şema 3).
 const (
-	// CodeFirmChoice ofis mükellefin Luca'daki firmasını henüz söylemedi.
+	// CodeFirmChoice ofis mükellefin Luca'daki firmasını henüz söylemedi
+	// (ünvanla birden çok aday var ya da kayıtlı ad listede yok).
 	CodeFirmChoice = "FIRM_CHOICE_NEEDED"
+	// CodeFirmNotInLuca mükellefin ünvanına uyan firma Luca'nın firma
+	// listesinde yok; hiçbir şey yazılmadı.
+	CodeFirmNotInLuca = "FIRM_NOT_IN_LUCA"
 	// CodeFirmUnverified Luca başlığı okunamadı; hiçbir şey yazılmadı.
 	CodeFirmUnverified = "FIRM_UNVERIFIED"
 	// CodePeriodMismatch Luca'daki çalışma dönemi görevi kapsamıyor.
@@ -53,6 +57,8 @@ var (
 	// ErrCompanyChoice mükellefin Luca'daki firması seçilemedi (ad yok ya da
 	// listede bulunamadı); ofis panelden seçer.
 	ErrCompanyChoice = errors.New("mükellefin luca'daki firması seçilemedi")
+	// ErrFirmNotInLuca mükellefin ünvanına uyan firma Luca listesinde yok.
+	ErrFirmNotInLuca = errors.New("mükellef luca'nın firma listesinde görünmüyor")
 )
 
 // LucaHeader Luca ana sayfa başlığından okunan firma ve dönem.
@@ -195,6 +201,20 @@ func (e *CompanyChoiceError) Error() string {
 // Is ErrCompanyChoice ile aynı sınıf.
 func (e *CompanyChoiceError) Is(target error) bool { return target == ErrCompanyChoice }
 
+// FirmNotInLucaError mükellefin ünvanına uyan firma Luca'nın firma
+// listesinde yok. Names okunan adlar (HAKAN'a gider; elle seçim için).
+type FirmNotInLucaError struct {
+	Title string
+	Names []string
+}
+
+func (e *FirmNotInLucaError) Error() string {
+	return fmt.Sprintf("%q luca'nın firma listesinde görünmüyor", e.Title)
+}
+
+// Is ErrFirmNotInLuca ile aynı sınıf.
+func (e *FirmNotInLucaError) Is(target error) bool { return target == ErrFirmNotInLuca }
+
 // CheckHeader başlığı görevle karşılaştırır: VKN/TCKN aynı olmalı; dönem
 // (YYYY-MM) verilmişse ayın tamamı, fiş tarihleri (YYYY-MM-DD) verilmişse
 // her biri başlıktaki dönemin içinde kalmalı.
@@ -336,6 +356,68 @@ func cleanCompanyNames(in []string) []string {
 		out = append(out, n)
 		if len(out) == 2000 {
 			break
+		}
+	}
+	return out
+}
+
+// firmLegalWords firmanın kim olduğunu söylemeyen şirket türü ekleri
+// ("A.Ş.", "Ltd. Şti.", "Tic.", "San." …; sunucudaki legalWords ile aynı).
+var firmLegalWords = map[string]bool{
+	"ltd": true, "limited": true, "sti": true, "sirketi": true, "sirket": true, "as": true, "anonim": true,
+	"a": true, "s": true, "ve": true, "tic": true, "ticaret": true, "san": true, "sanayi": true,
+	"ith": true, "ihr": true, "ithalat": true, "ihracat": true, "paz": true, "pazarlama": true,
+	"ltdsti": true, "koop": true, "kooperatifi": true,
+}
+
+// firmTitleWords ünvanı karşılaştırma için sözcüklere ayırır: Türkçe küçük
+// harf ve harf katlama, noktalama ve yalnız rakam sözcükler (kod, VKN)
+// atılır, şirket türü ekleri atılır (başka bir şey kalıyorsa).
+func firmTitleWords(s string) []string {
+	s = strings.NewReplacer("ç", "c", "ğ", "g", "ı", "i", "ö", "o", "ş", "s", "ü", "u", "â", "a", "î", "i", "û", "u").
+		Replace(strings.ToLowerSpecial(unicode.TurkishCase, s))
+	words := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	var named, kept []string
+	for _, w := range words {
+		if strings.Trim(w, "0123456789") == "" {
+			continue
+		}
+		named = append(named, w)
+		if !firmLegalWords[w] {
+			kept = append(kept, w)
+		}
+	}
+	if len(kept) == 0 {
+		return named
+	}
+	return kept
+}
+
+// firmTitleMatches Luca seçeneği mükellefin ünvanı mı: ekler atıldıktan
+// sonra aynı ad ya da Luca'daki kısa ad ünvanın baş kısmı ("ORNEK FIRMA"
+// ~ "Örnek Firma Tekstil Tic. Ltd. Şti.").
+func firmTitleMatches(option, title string) bool {
+	o, t := firmTitleWords(option), firmTitleWords(title)
+	if len(o) == 0 || len(o) > len(t) {
+		return false
+	}
+	for i := range o {
+		if o[i] != t[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// titleCandidates ünvana uyan seçeneklerin sırası.
+func titleCandidates(opts []string, title string) []int {
+	var out []int
+	if strings.TrimSpace(title) == "" {
+		return out
+	}
+	for i, o := range opts {
+		if cleanCompanyName(o) != "" && firmTitleMatches(o, title) {
+			out = append(out, i)
 		}
 	}
 	return out

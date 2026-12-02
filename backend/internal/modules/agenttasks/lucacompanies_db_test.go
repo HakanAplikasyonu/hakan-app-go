@@ -106,3 +106,30 @@ func findMatch(t *testing.T, m LucaCompanyMatches, eng uuid.UUID) LucaCompanyMat
 	t.Fatalf("engagement %s not in %+v", eng, m.Items)
 	return LucaCompanyMatchItem{}
 }
+
+// Yardımcı firmayı ünvanla tek adaydan seçip VKN'yi doğruladıysa Luca adı
+// sonuçla gelir ve mükellefin luca_label'ı olur (VKN gibi sayı saklanmaz);
+// sonraki görev bu adı taşır.
+func TestLucaLabelLearnedFromResult(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	e.importedBefore(t)
+	ctx := context.Background()
+	task, ag := e.bankTask(t, "machine-learn", "2026-10")
+	if _, err := e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusFailed, ErrorCode: "PERIOD_MISMATCH",
+		LucaLabel: "ORNEK FIRMA 1111111111"}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := e.svc.LucaCompanyMatches(ctx, e.sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := findMatch(t, m, e.engID)
+	if item.LucaCompanyLabel == nil || *item.LucaCompanyLabel != "ORNEK FIRMA" {
+		t.Fatalf("learned label = %+v", item)
+	}
+	got, err := e.svc.Get(ctx, e.sc, task.UUID)
+	if err != nil || got.Taxpayer.LucaLabel != "ORNEK FIRMA" {
+		t.Fatalf("task taxpayer = %+v %v", got.Taxpayer, err)
+	}
+}

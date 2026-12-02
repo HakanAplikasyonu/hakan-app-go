@@ -4325,6 +4325,7 @@
   "luca_recovery.reason_firm": "Firma doğrulanamadı",
   "luca_recovery.reason_firm_unverified": "Firma doğrulanamadı: Luca ana sayfasındaki firma satırı okunamadı",
   "luca_recovery.reason_firm_choice": "Luca'daki hangi firma olduğu bilinmiyor",
+  "luca_recovery.reason_firm_not_in_luca": "Bu mükellef Luca kayıtlarında görünmüyor. Luca'da firmayı açın ya da 'Luca'daki hangi firma?' ile elle seçin; Luca'ya hiçbir şey yazılmadı.",
   "luca_recovery.reason_period": "Dönem uyuşmuyor",
   "luca_recovery.reason_session": "Luca oturumu düştü",
   "luca_recovery.reason_screen": "Luca ekranı değişmiş (ekran tanınmadı)",

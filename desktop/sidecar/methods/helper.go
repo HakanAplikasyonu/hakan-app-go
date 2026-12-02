@@ -249,6 +249,7 @@ func knownHelperErr(err error) error {
 		{helper.ErrCompanyMismatch, helper.CodeFirmMismatch},
 		{helper.ErrCompanyNotFound, helper.CodeFirmNotFound},
 		{helper.ErrCompanyChoice, helper.CodeFirmChoice},
+		{helper.ErrFirmNotInLuca, helper.CodeFirmNotInLuca},
 		{helper.ErrHeaderUnread, helper.CodeFirmUnverified},
 		{helper.ErrPeriodMismatch, helper.CodePeriodMismatch},
 		{helper.ErrScreenChanged, helper.CodeScreen},

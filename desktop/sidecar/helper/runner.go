@@ -174,6 +174,9 @@ type Runner struct {
 	// companiesSent HAKAN'a son gönderilen Luca firma adları (değişmediyse
 	// yeniden gönderilmez).
 	companiesSent string
+	// firmLabel ünvanla seçilip VKN'si doğrulanan Luca adı (firmTask
+	// görevinin sonucuyla gider).
+	firmTask, firmLabel string
 	// retries görev başına indirme / gönderme denemesi (bellekte).
 	retries map[string]int
 	// loginWait bir görevde Luca girişi süresinde yapılmadı (denetim
@@ -951,7 +954,13 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 		return r.userCancelled() || res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
-	_, verr := r.Helper.VerifyFirm(ctx, FirmTarget{TaxID: t.Taxpayer.TaxID, Label: t.Taxpayer.LucaLabel})
+	firm, verr := r.Helper.VerifyFirm(ctx, FirmTarget{TaxID: t.Taxpayer.TaxID, Label: t.Taxpayer.LucaLabel, Title: t.Taxpayer.Title})
+	r.mu.Lock()
+	r.firmTask, r.firmLabel = "", ""
+	if verr == nil && firm.LucaLabel != "" {
+		r.firmTask, r.firmLabel = t.UUID, firm.LucaLabel
+	}
+	r.mu.Unlock()
 	r.syncCompanyNames(ctx, agent)
 	if verr != nil {
 		if r.cancelled(t) {
@@ -1042,6 +1051,8 @@ func errCode(err error, h *Helper) (string, string) {
 	switch {
 	case errors.Is(err, ErrLoginTimeout):
 		return CodeLoginTimeout, "Luca'ya süre içinde giriş yapılmadı."
+	case errors.Is(err, ErrFirmNotInLuca):
+		return CodeFirmNotInLuca, "Bu mükellef Luca kayıtlarında görünmüyor. Luca'da firmayı açın ya da \"Luca'daki hangi firma?\" ile elle seçin; Luca'ya hiçbir şey yazılmadı."
 	case errors.Is(err, ErrCompanyChoice):
 		var ce *CompanyChoiceError
 		if errors.As(err, &ce) && ce.Label != "" {
@@ -1166,6 +1177,11 @@ func (r *Runner) syncCompanyNames(ctx context.Context, agent string) {
 // finish görevin sonucunu gönderir.
 func (r *Runner) finish(ctx context.Context, agent string, t Task, res TaskResult) {
 	res.AgentUUID = agent
+	r.mu.Lock()
+	if r.firmTask == t.UUID && r.firmLabel != "" {
+		res.LucaLabel = r.firmLabel
+	}
+	r.mu.Unlock()
 	res.ErrorMessage = clip(res.ErrorMessage, 500)
 	r.send(ctx, t.UUID, ResultPath(t.UUID), res)
 	outcome := res.Outcome
