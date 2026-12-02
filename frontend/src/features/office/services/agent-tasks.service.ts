@@ -6,6 +6,7 @@ import { downloadFile } from "./download";
 export type AgentTask = components["schemas"]["AgentTask"];
 export type AgentTaskPage = components["schemas"]["AgentTaskPage"];
 export type AgentTaskRun = components["schemas"]["AgentTaskRun"];
+export type HiddenAgentTasks = components["schemas"]["HiddenAgentTasks"];
 export type LucaCariNotice = components["schemas"]["LucaCariNotice"];
 export type LucaCariDocument = components["schemas"]["LucaCariDocument"];
 export type AgentTaskFile = components["schemas"]["AgentTaskFile"];
@@ -138,6 +139,10 @@ export const agentTaskService = {
       "/v1/tenant/luca-companies/matches",
       { body: input },
     );
+  },
+  /** "Eskileri temizle": başarısız, iptal ve belgesiz eski satırları gizler; silmez. */
+  hideOld(slug: string) {
+    return tenantRequest<HiddenAgentTasks>(slug, "POST", `${root}/hide-old`);
   },
   /** "Tekrar dene": yalnız Luca'nın almadığı dosyalar yeniden gider. */
   retry(slug: string, id: string) {

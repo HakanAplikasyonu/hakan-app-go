@@ -42,6 +42,7 @@ import {
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
+import { displayStatus } from "../lib/agent-task-status";
 import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { needsFirmChoice } from "../lib/luca-match";
 import { discoveryPaused } from "../lib/luca-recovery";
@@ -76,6 +77,9 @@ export const AGENT_TASK_STATUS: Record<string, StatusVariant> = {
   failed: { labelKey: "office.luca_helper.status_failed", tone: "danger" },
   needs_check: { labelKey: "office.luca_helper.status_needs_check", tone: "warn" },
   cancelled: { labelKey: "office.luca_helper.status_cancelled", tone: "neutral" },
+  // Gösterilen durumlar (displayStatus): belgesiz bitti, yardımcı almadı.
+  empty: { labelKey: "office.luca_helper.status_empty", tone: "neutral" },
+  not_taken: { labelKey: "office.luca_helper.status_not_taken", tone: "warn" },
 };
 
 const FILE_TONE = {
@@ -120,6 +124,7 @@ function summary(t: Translate, task: AgentTask) {
       : "";
   }
   if (task.resolution === "manual") return t("office.luca_recovery.summary_manual");
+  if (displayStatus(task) === "empty") return t("office.luca_helper.summary_empty");
   if (task.status === "failed" || task.status === "cancelled")
     return task.error_message || task.error_code || "";
   if (task.kind === "luca_cari_sync") {
@@ -151,6 +156,7 @@ export function LucaHelperPanel() {
   const { query: settings, save } = useDesktopHelperSettings(slug);
   const enabled = settings.data?.luca_enabled ?? false;
   const tasks = useAgentTasks(slug);
+  const { hideOld } = useAgentTaskActions(slug);
   const periodText = usePeriodText();
   const [startOpen, setStartOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
@@ -184,7 +190,7 @@ export function LucaHelperPanel() {
       createStatusColumn<AgentTask>({
         id: "status",
         labelKey: "office.col_status",
-        accessor: (r) => r.status,
+        accessor: (r) => displayStatus(r),
         variants: AGENT_TASK_STATUS,
         gridSecondary: true,
       }),
@@ -243,6 +249,23 @@ export function LucaHelperPanel() {
             >
               <Link2 className="size-4" aria-hidden />
               {t("office.luca_match.open")}
+            </Button>
+          ) : null}
+          {canExport ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={hideOld.isPending}
+              onClick={() =>
+                hideOld.mutate(undefined, {
+                  onSuccess: (r) =>
+                    toast.success(t("office.luca_helper.hide_old_done", { count: r.hidden })),
+                  onError: () => toast.error(t("office.luca_helper.action_failed")),
+                })
+              }
+              data-testid="luca-helper-hide-old"
+            >
+              {t("office.luca_helper.hide_old")}
             </Button>
           ) : null}
           {canExport ? (
@@ -613,7 +636,7 @@ function AgentTaskDialog({
 
   const fail = (e: unknown) =>
     toast.error(apiErrorText(t, e, t("office.luca_helper.action_failed")));
-  const status = AGENT_TASK_STATUS[task.status];
+  const status = AGENT_TASK_STATUS[displayStatus(task)];
   const needsApproval =
     task.kind === "luca_cari_sync" && !task.approved && task.status === "queued";
   // Çalışan görev yalnızca masaüstü uygulaması sessizse (denetim K5).

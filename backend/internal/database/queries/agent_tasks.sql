@@ -194,6 +194,7 @@ WHERE x.organization_id = @organization_id
   AND (sqlc.narg(kind)::text IS NULL OR x.kind = sqlc.narg(kind))
   AND (sqlc.narg(run_uuid)::uuid IS NULL OR x.run_uuid = sqlc.narg(run_uuid))
   AND (sqlc.narg(engagement_uuid)::uuid IS NULL OR e.uuid = sqlc.narg(engagement_uuid))
+  AND x.hidden_at IS NULL
 ORDER BY x.created_at DESC, x.run_uuid, x.sequence, x.id DESC
 LIMIT @lim OFFSET @off;
 
@@ -279,6 +280,17 @@ RETURNING *;
 UPDATE agent_tasks SET resolution = @resolution, resolved_by = @resolved_by
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
   AND status = 'needs_check' AND resolution IS NULL
+RETURNING *;
+
+-- name: RequeueUntakenAgentTask :one
+-- "Tekrar dene" yardımcının almadığı görevde (HELPER_DID_NOT_TAKE): görev
+-- hiç alınmadığı için dosyası yoktur; yalnız yeniden sıraya girer.
+UPDATE agent_tasks
+SET status = 'queued', agent_id = NULL, finished_at = NULL, progress = NULL,
+    error_code = NULL, error_message = NULL
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND status = 'failed' AND error_code = 'HELPER_DID_NOT_TAKE' AND claimed_at IS NULL
+  AND resolution IS NULL AND hidden_at IS NULL
 RETURNING *;
 
 -- name: RequeueAgentTask :one
@@ -535,15 +547,95 @@ LIMIT 1;
 -- tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
 -- name: ExpireStaleAgentTasks :many
 -- Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
--- yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
--- Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
--- diğerleri "başarısız" olur.
+-- yenilenir). Uzun süre ilerlemeyen görev sonsuza dek açık kalmaz ve
+-- bilgisayarın kuyruğunu (AGENT_BUSY) tıkamaz: Luca'ya yükleme yapmış
+-- olabilecek aktarım ve cari görevi (alınmış, bekleyen ya da yükleniyor)
+-- "kontrol gerekli", diğerleri "başarısız" olur.
 UPDATE agent_tasks
 SET status = CASE
-        WHEN status IN ('waiting_user', 'running') AND kind IN ('luca_bulk_export', 'luca_cari_sync') THEN 'needs_check'
+        WHEN kind IN ('luca_bulk_export', 'luca_cari_sync') THEN 'needs_check'
         ELSE 'failed'
     END,
     error_code = 'AGENT_TIMEOUT', error_message = @error_message, finished_at = NOW()
 WHERE status IN ('claimed', 'waiting_user', 'running')
   AND updated_at < @stale_before::timestamptz
 RETURNING id, uuid, organization_id, engagement_id, kind, status;
+
+-- tenant-lint: cross-org alınmayan görevler bütün ofislerde aranır (zamanlanmış süpürme)
+-- name: ListUntakenAgentTasks :many
+-- Onaylı, sırada ve uzun süredir yardımcının almadığı Luca görevleri. İş
+-- sırasında önündeki görev hâlâ sürüyorsa beklemesi doğaldır, alınmaz.
+SELECT x.id, x.organization_id, x.engagement_id, x.kind
+FROM agent_tasks x
+WHERE x.status = 'queued' AND x.approved_at IS NOT NULL
+  AND x.kind <> 'sgk_debt_clearance'
+  AND x.updated_at < @stale_before::timestamptz
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_tasks o
+    WHERE x.run_uuid IS NOT NULL AND o.organization_id = x.organization_id AND o.run_uuid = x.run_uuid
+      AND o.sequence < x.sequence AND o.status IN ('claimed', 'waiting_user', 'running'))
+ORDER BY x.organization_id, x.id
+LIMIT 500;
+
+-- tenant-lint: cross-org zamanlanmış süpürme tek görevi kapatır; organizasyon koşulu satırda
+-- name: FailUntakenAgentTask :execrows
+-- "Yardımcı almadı": görev başarısız olur, son bilinen sebep yazılır;
+-- "Tekrar dene" yeniden sıraya koyar.
+UPDATE agent_tasks
+SET status = 'failed', error_code = 'HELPER_DID_NOT_TAKE', error_message = @error_message, finished_at = NOW()
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND status = 'queued';
+
+-- tenant-lint: cross-org yardımcının son durumu süpürmede ofis başına okunur
+-- name: GetHelperRunnerState :one
+-- Ofisin son yoklayan yardımcısı, son heartbeat'i ve üstündeki açık görev
+-- sayısı ("başka görev sürüyor").
+SELECT a.id, a.helper_seen_at, a.last_seen_at, a.last_heartbeat,
+       (SELECT COUNT(*) FROM agent_tasks o
+        WHERE o.organization_id = a.organization_id AND o.agent_id = a.id
+          AND o.status IN ('claimed', 'waiting_user', 'running'))::bigint AS busy
+FROM desktop_agents a
+WHERE a.organization_id = @organization_id AND a.revoked_at IS NULL AND a.helper_seen_at IS NOT NULL
+ORDER BY a.helper_seen_at DESC
+LIMIT 1;
+
+-- name: HideOldAgentTasks :execrows
+-- "Eskileri temizle": başarısız, iptal edilmiş, alınmamış ve belgesiz
+-- (NOTHING_TO_EXPORT) bitmiş satırlar listeden gizlenir; hiçbir satır
+-- silinmez. Açık, kontrol bekleyen ve aktarılmış görevler kalır.
+UPDATE agent_tasks x
+SET hidden_at = NOW(), hidden_by = sqlc.narg(hidden_by)
+WHERE x.organization_id = @organization_id AND x.hidden_at IS NULL
+  AND (@all_engagements::bool OR x.engagement_id IN (
+        SELECT g.engagement_id FROM engagement_assignments g
+        WHERE g.organization_id = @organization_id AND g.user_id = @user_id))
+  AND (x.status IN ('failed', 'cancelled')
+       OR (x.status = 'done' AND x.error_code = 'NOTHING_TO_EXPORT'));
+
+-- name: CountLucaExportCandidates :one
+-- "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
+-- var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise
+-- kesinlikle aktarılacak belge yoktur ve görev açılmaz.
+SELECT (
+    CASE WHEN 'bank' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM bank_transactions t
+        WHERE t.taxpayer_id = @taxpayer_id AND NOT t.is_cancelled AND t.period = @period::text) ELSE 0 END
+  + CASE WHEN 'z' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM retail_sales r
+        WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text AND r.approval_status IN ('approved', 'pending')) ELSE 0 END
+  + CASE WHEN 'incoming_invoices' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM invoices i
+        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'incoming'
+          AND COALESCE(i.vat_deduction_period, i.period) = @period::text) ELSE 0 END
+  + CASE WHEN 'outgoing_invoices' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM invoices i
+        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'outgoing'
+          AND i.period = @period::text) ELSE 0 END
+  + CASE WHEN 'expenses' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM expenses x
+        WHERE x.taxpayer_id = @taxpayer_id AND x.period = @period::text AND x.approval_status IN ('approved', 'pending')) ELSE 0 END
+  + CASE WHEN 'journals' = ANY(@kinds::text[]) THEN (
+        SELECT COUNT(*) FROM journal_drafts d
+        WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+          AND d.status = 'approved' AND d.period = @period::text) ELSE 0 END
+)::bigint AS candidates;

@@ -197,6 +197,8 @@ type AgentTask struct {
 	EdefterResult     []byte             `json:"edefter_result"`
 	ManualCompletedBy pgtype.Int8        `json:"manual_completed_by"`
 	ManualCompletedAt pgtype.Timestamptz `json:"manual_completed_at"`
+	HiddenAt          pgtype.Timestamptz `json:"hidden_at"`
+	HiddenBy          pgtype.Int8        `json:"hidden_by"`
 }
 
 type AgentTaskCounterparty struct {

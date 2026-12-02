@@ -108,6 +108,9 @@ var (
 	ErrAgentBusy     = errors.New("agenttasks: the agent already works on another task")
 	ErrAgentUnknown  = errors.New("agenttasks: desktop agent not found or revoked")
 	ErrNothingToSend = errors.New("agenttasks: nothing to export")
+	// ErrNothingBefore: "Luca'ya aktar" found no document of the chosen
+	// kinds in the period for any chosen taxpayer; no task is opened.
+	ErrNothingBefore = errors.New("agenttasks: the period has no document to transfer")
 	// ErrConsentRequired: the office has not given its explicit consent for
 	// the helper to sign in to Luca and transfer on its behalf.
 	ErrConsentRequired = errors.New("agenttasks: the office has not consented to the Luca helper")
@@ -359,6 +362,9 @@ type Service struct {
 	log         *slog.Logger
 	// now is the clock (tests); nil is time.Now.
 	now func() time.Time
+	// candidates counts a taxpayer's documents to transfer before a run
+	// opens its task (tests); nil runs CountLucaExportCandidates.
+	candidates func(ctx context.Context, q *db.Queries, p db.CountLucaExportCandidatesParams) (int64, error)
 	// accountsKnown reports whether the served Luca map can read the
 	// account plan list (tests); nil reads helpermaps/luca.json.
 	accountsKnown func() bool
@@ -384,6 +390,13 @@ func (s *Service) lucaAccountsKnown() bool {
 		return true
 	}
 	return LucaAccountsReadable([]byte(m.Content))
+}
+
+func (s *Service) countCandidates(ctx context.Context, q *db.Queries, p db.CountLucaExportCandidatesParams) (int64, error) {
+	if s.candidates != nil {
+		return s.candidates(ctx, q, p)
+	}
+	return q.CountLucaExportCandidates(ctx, p)
 }
 
 func (s *Service) clock() time.Time {
@@ -533,10 +546,23 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 		notice = &CariNotice{Message: msgCariNotice, Documents: []CariDocument{}}
 	}
 	var ids []uuid.UUID
+	empty := 0
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		seq := int32(0)
 		for _, e := range engs {
+			// No document of the chosen kinds: no task ("0 dosya" never
+			// shows as done).
+			n, err := s.countCandidates(ctx, q, db.CountLucaExportCandidatesParams{
+				Kinds: kinds, TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
+			})
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				empty++
+				continue
+			}
 			if !accounts {
 				docs, err := q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
 					TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
@@ -581,13 +607,13 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 					return err
 				}
 			}
-			n, err := q.CountAgentTaskCounterparties(ctx, db.CountAgentTaskCounterpartiesParams{
+			pending, err := q.CountAgentTaskCounterparties(ctx, db.CountAgentTaskCounterpartiesParams{
 				OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: cari.ID,
 			})
 			if err != nil {
 				return err
 			}
-			if n == 0 {
+			if pending == 0 {
 				if err := q.DeleteEmptyCariAgentTask(ctx, db.DeleteEmptyCariAgentTaskParams{
 					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
 				}); err != nil {
@@ -606,7 +632,7 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 			if err != nil {
 				return err
 			}
-			if n > 0 {
+			if pending > 0 {
 				c, err := q.AttachCariAgentTaskToRun(ctx, db.AttachCariAgentTaskToRunParams{
 					RunUuid: runID, Sequence: seq + 1, ApprovedBy: optInt8(sc.UserID),
 					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
@@ -625,6 +651,9 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 		return Run{}, err
 	}
 	out := Run{RunUUID: run, Items: []Task{}}
+	if len(ids) == 0 && empty == len(engs) {
+		return out, ErrNothingBefore
+	}
 	if len(ids) == 0 {
 		return out, ErrState
 	}
@@ -1537,13 +1566,14 @@ func (s *Service) writeCounterparty(ctx context.Context, q *db.Queries, r db.Get
 	return err
 }
 
-// StaleTaskAfter is how long a claimed or running task may go without a
-// report from its agent (the helper reports every 20 s) before the sweep
-// ends it (desktop audit K5).
-const StaleTaskAfter = 30 * time.Minute
+// StaleTaskAfter is how long a claimed or running task may go without
+// progress from its agent (the helper reports every 20 s) before the sweep
+// ends it (desktop audit K5); it then no longer blocks the computer's
+// queue (AGENT_BUSY).
+const StaleTaskAfter = 15 * time.Minute
 
 // msgAgentTimeout is the user's reason of a task its agent left.
-const msgAgentTimeout = "Masaüstü uygulaması 30 dakikadır bu görevden haber vermedi; görev kapatıldı. Bilgisayarın açık ve uygulamanın çalışır olduğunu denetleyip görevi yeniden başlatın."
+const msgAgentTimeout = "Masaüstü uygulaması 15 dakikadır bu görevde ilerlemedi; görev kapatıldı. Luca'ya yüklenmiş olabilecek aktarımı Luca'da kontrol edin; bilgisayarın açık ve uygulamanın çalışır olduğunu denetleyip gerekirse görevi yeniden başlatın."
 
 // SweepStaleTasks is the scheduled sweep across offices (rls.System): a
 // task whose agent stopped reporting ends (desktop audit K5). Luca export

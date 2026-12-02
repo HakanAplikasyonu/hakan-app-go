@@ -11123,6 +11123,8 @@ paths:
         exports; `kinds` empty = all). The files are built when the agent
         claims the export, after the cari task. A taxpayer whose period
         already has an open export is skipped; `409 EXPORT_OPEN` when all are.
+        A taxpayer with no document of the chosen kinds in the period gets no
+        task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
       security:
         - bearerAuth: []
       requestBody:
@@ -11145,6 +11147,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "`NOTHING_TO_EXPORT_BEFORE`: the period has no document to transfer; no task was opened"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/hide-old:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: hideOldAgentTasks
+      summary: "\"Eskileri temizle\": hide old failed, cancelled and empty tasks"
+      description: |
+        Requires `tenant.journals.export`. Failed (including
+        `HELPER_DID_NOT_TAKE`), cancelled and document-less finished
+        (`NOTHING_TO_EXPORT`) tasks the caller can see leave the task list.
+        No row is deleted; open, needs-check and transferred tasks stay.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: How many tasks were hidden
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeHiddenAgentTasks" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/agent-tasks/luca-trial-balance:
@@ -32545,6 +32576,20 @@ components:
       properties:
         agent_uuid: { type: string, format: uuid }
         content_base64: { type: string, description: "The PDF; at most 5 MB" }
+
+    HiddenAgentTasks:
+      type: object
+      required: [hidden]
+      properties:
+        hidden: { type: integer, format: int64 }
+
+    EnvelopeHiddenAgentTasks:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/HiddenAgentTasks" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeAgentTaskRun:
       type: object

@@ -35,6 +35,7 @@ const REASONS: Record<string, string> = {
   SCREEN_CHANGED: "screen",
   MAP_UNSUPPORTED: "screen",
   UPLOAD_RESULT_UNREAD: "unread",
+  HELPER_DID_NOT_TAKE: "not_taken",
 };
 
 /** Görevin nedeni; bilinmeyen kodda null (yardımcının iletisi gösterilir). */
@@ -58,10 +59,11 @@ export function canCompleteManually(task: RecoveryTask): boolean {
 
 /** "Tekrar dene": Luca'nın hiç almadığı dosya kaldıysa (sunucu da denetler). */
 export function canRetry(task: RecoveryTask): boolean {
+  if (task.kind !== "luca_bulk_export" || task.resolution) return false;
+  // Yardımcı görevi hiç almadı: dosyası yok, yalnız yeniden sıraya girer.
+  if (task.status === "failed" && task.error_code === "HELPER_DID_NOT_TAKE") return true;
   return (
-    task.kind === "luca_bulk_export" &&
     (task.status === "failed" || task.status === "partial") &&
-    !task.resolution &&
     task.files.some(
       (f) => f.status === "pending" || (f.status === "failed" && !f.imported_count),
     )

@@ -117,6 +117,8 @@ func (m Module) Routes(r *module.Router) {
 	base := "/v1/tenant/agent-tasks"
 	r.Tenant("GET "+base, read, h.list, mw...)
 	r.Tenant("POST "+base+"/luca-export", export, h.startExport, mw...)
+	// "Eskileri temizle": başarısız, iptal ve belgesiz eski satırlar gizlenir.
+	r.Tenant("POST "+base+"/hide-old", export, h.hideOld, mw...)
 	task := base + "/{agentTaskUuid}"
 	r.Tenant("GET "+task, read, h.get, mw...)
 	r.Tenant("POST "+task+"/approve", export, h.approve, mw...)
@@ -211,6 +213,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "TASK_RUNNING", "the desktop helper is working on the task")
 	case errors.Is(err, ErrState):
 		response.Conflict(w, r, "TASK_STATE", "the task is not in a state that allows this")
+	case errors.Is(err, ErrNothingBefore):
+		response.Error(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT_BEFORE", "the period has no approved document to transfer; no task was opened")
 	default:
 		response.InternalErr(w, r, err, "could not process the task")
 	}
@@ -406,6 +410,25 @@ func (h *Handler) startExport(w http.ResponseWriter, r *http.Request) {
 		h.record(r, ActionExportStarted, t, nil)
 	}
 	response.JSON(w, r, http.StatusCreated, run)
+}
+
+// HiddenTasks is the answer of "Eskileri temizle".
+type HiddenTasks struct {
+	Hidden int64 `json:"hidden"`
+}
+
+// hideOld: POST /v1/tenant/agent-tasks/hide-old. Failed, cancelled and
+// document-less finished tasks leave the list; no row is deleted.
+func (h *Handler) hideOld(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	n, err := h.svc.HideOld(r.Context(), scopeOf(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, HiddenTasks{Hidden: n})
 }
 
 // get: GET /v1/tenant/agent-tasks/{agentTaskUuid}.

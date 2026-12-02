@@ -108,3 +108,11 @@ describe("Luca otomatik aktarımı henüz açılmadı", () => {
     ]);
   });
 });
+
+describe("yardımcının almadığı görev", () => {
+  it("Tekrar dene açık, neden not_taken", () => {
+    const t = task({ status: "failed", error_code: "HELPER_DID_NOT_TAKE", files: [] });
+    expect(canRetry(t)).toBe(true);
+    expect(recoveryReason(t)).toBe("not_taken");
+  });
+});
