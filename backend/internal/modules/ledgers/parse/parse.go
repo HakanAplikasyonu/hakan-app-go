@@ -179,6 +179,11 @@ func sheetKind(name string, data []byte) string {
 			return KindMizan
 		}
 		for _, sh := range sheets {
+			if isFisSheet(sh) {
+				return KindOther // Luca fiş dökümü: no book summary
+			}
+		}
+		for _, sh := range sheets {
 			if _, ok := isletmeSheet(sh); ok {
 				return KindIsletme
 			}

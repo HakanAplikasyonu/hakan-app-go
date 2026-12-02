@@ -272,7 +272,7 @@ func mergeHeader(above, row []string) []string {
 }
 
 func cell(r []string, j int) string {
-	if j < len(r) {
+	if j >= 0 && j < len(r) {
 		return strings.TrimSpace(r[j])
 	}
 	return ""
