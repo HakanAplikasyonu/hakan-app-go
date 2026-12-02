@@ -14,7 +14,7 @@ import {
 /**
  * Mükellef özeti, dörtlü düzen (Oğuz'un demo geri bildirimi): en üstte
  * Fatura, Z raporu, Masraf ve Banka kartları dönemin sayısıyla; karta
- * tıklayınca o ayın listesi açılır. Yanında "Luca'ya aktar" ve "Luca'nın
+ * tıklayınca o ayın listesi açılır. Yanında "Excel indir (elle yükleme)" ve "Luca'nın
  * API'si yok" açıklaması; işletme defterinde düğme yerine neden yazar.
  * Kartların altında diğer bölümler; "Önemli belgeler"de tek düğme ve tek
  * kısa açıklama.
@@ -110,17 +110,17 @@ test("dört kart sayıyla görünür ve tıklayınca o ayın listesi açılır",
   await page.waitForURL((u) => u.pathname.endsWith(`/engagements/${engagement}/z-reports`));
 });
 
-test("Luca'ya aktar: düğme, açıklama; işletme defterinde neden yazar", async ({ page }) => {
+test("Excel indir (elle yükleme): düğme, açıklama; işletme defterinde neden yazar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath(`/engagements/${engagement}`));
 
   const luca = page.getByTestId("luca-export");
   await expect(luca).toBeVisible({ timeout: 30_000 });
-  await expect(luca.getByRole("heading", { name: "Luca'ya aktar" })).toBeVisible();
+  await expect(luca.getByRole("heading", { name: "Excel indir (elle yükleme)" })).toBeVisible();
   await expect(luca.getByTestId("luca-hint")).toContainText("Luca'nın API'si yok");
   await expect(luca.getByTestId("luca-hint")).toContainText("Luca'ya siz yüklersiniz");
-  const button = luca.getByRole("button", { name: "Luca'ya aktar" });
+  const button = luca.getByRole("button", { name: "Excel indir (elle yükleme)" });
   await expect(button).toBeEnabled();
 
   // Yeni mükellefin onaylı fişi yok: dosya yerine Fişler sayfasına yol gösterir
@@ -140,7 +140,7 @@ test("Luca'ya aktar: düğme, açıklama; işletme defterinde neden yazar", asyn
     await expect(luca.getByTestId("luca-single-entry")).toContainText("yevmiye fişi yok", {
       timeout: 30_000,
     });
-    await expect(luca.getByRole("button", { name: "Luca'ya aktar" })).toHaveCount(0);
+    await expect(luca.getByRole("button", { name: "Excel indir (elle yükleme)" })).toHaveCount(0);
     await expect(luca.getByRole("link", { name: "İşletme hesabını aç" })).toBeVisible();
   } finally {
     const back = await api.put(`${base()}/ledger-type`, { ledger_type: "bilanco" });

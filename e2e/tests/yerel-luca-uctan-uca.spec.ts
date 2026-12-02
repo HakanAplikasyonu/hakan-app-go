@@ -20,7 +20,7 @@ import {
  * kaydet") gönderdiği masraf fişi ve Z raporu ofise ulaşır; ofis Luca'ya
  * iki yoldan aktarır:
  *
- *   - Masraflar / Z raporları listesinin "Luca'ya aktar (Excel)" dosyası
+ *   - Masraflar / Z raporları listesinin "Excel indir (elle yükleme)" dosyası
  *     (her KDV oranı kendi satırında, borç = alacak); ikinci çıktı aynı
  *     belgeleri almaz (çift aktarım koruması);
  *   - onaylanan yevmiye fişlerinin Luca fiş dosyası (journal-exports): liste
@@ -376,7 +376,7 @@ test("AI yoksa ofis aynı fişleri elle girer, Z raporlarını Excel'le yükler"
   );
 });
 
-test("Masraflar: Luca'ya aktar (Excel) KDV oranlarını ayrı satırda yazar, ikinci aktarım boş", async ({ page }) => {
+test("Masraflar: Excel indir (elle yükleme) KDV oranlarını ayrı satırda yazar, ikinci aktarım boş", async ({ page }) => {
   test.setTimeout(120_000);
   await uiLogin(page, DEMO.owner);
   for (const period of [...new Set(expenses.map((e) => e.period))]) {
@@ -400,7 +400,7 @@ test("Masraflar: Luca'ya aktar (Excel) KDV oranlarını ayrı satırda yazar, ik
   }
 });
 
-test("Z raporları: Luca'ya aktar (Excel) yazarkasa başına fiş, oran başına satır; ikinci aktarım boş", async ({ page }) => {
+test("Z raporları: Excel indir (elle yükleme) yazarkasa başına fiş, oran başına satır; ikinci aktarım boş", async ({ page }) => {
   test.setTimeout(120_000);
   await uiLogin(page, DEMO.owner);
   for (const period of [...new Set(zReports.map((z) => z.period))]) {

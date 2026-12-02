@@ -112,7 +112,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         href: routes.tenant.reports,
       },
       {
-        // "Luca'ya aktar" düğmesi mükellefin Özet sayfasında; mükellef
+        // "Excel indir (elle yükleme)" düğmesi mükellefin Özet sayfasında; mükellef
         // seçilmeden açılamadığı için Mükellefler listesine gider.
         id: "luca-export",
         titleKey: "help.guide.monthly.luca_export.title",

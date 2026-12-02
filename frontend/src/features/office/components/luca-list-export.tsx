@@ -73,7 +73,7 @@ const REASONS = new Set([
 ]);
 
 /**
- * "Luca'ya aktar (Excel)" listelerde (Oğuz'un geri bildirimi): seçilen
+ * "Excel indir (elle yükleme)" listelerde (Oğuz'un geri bildirimi): seçilen
  * dönemin gelen / giden faturaları, banka hareketleri ya da Z raporları
  * Luca fiş dosyası olarak iner. Luca'nın API'si yok: dosyayı müşavir
  * Luca'ya kendisi yükler. Daha önce aktarılan belge, açıkça yeniden dahil
