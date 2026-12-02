@@ -442,6 +442,9 @@ type ExportInput struct {
 	EngagementUUIDs []uuid.UUID `json:"engagement_uuids"`
 	Period          string      `json:"period"`
 	Kinds           []string    `json:"kinds"`
+	// SkipInvoices leaves the invoice files out (the pre-check's account
+	// plan row is a warning: the plan cannot be read).
+	SkipInvoices bool `json:"skip_invoices"`
 }
 
 // maxRunEngagements bounds one click.
@@ -497,6 +500,11 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 	kinds, err := NormalizeKinds(in.Kinds)
 	if err != nil {
 		return Run{}, err
+	}
+	if in.SkipInvoices {
+		if kinds = withoutInvoices(kinds); len(kinds) == 0 {
+			return Run{RunUUID: uuid.Nil, Items: []Task{}}, ErrNothingBefore
+		}
 	}
 	engs, err := s.q.ListHelperEngagements(ctx, db.ListHelperEngagementsParams{
 		OrganizationID: sc.OrganizationID, Uuids: in.EngagementUUIDs, AllEngagements: sc.ReadAll, UserID: sc.UserID,

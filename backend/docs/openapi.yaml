@@ -11125,6 +11125,9 @@ paths:
         already has an open export is skipped; `409 EXPORT_OPEN` when all are.
         A taxpayer with no document of the chosen kinds in the period gets no
         task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
+        The pre-check (`GET .../luca-export/preflight`) runs first: an error
+        row stops the run (`409 PRECHECK_FAILED`); an unreadable account plan
+        (warning) starts it with `skip_invoices`.
       security:
         - bearerAuth: []
       requestBody:
@@ -11143,7 +11146,10 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: "`HELPER_DISABLED` or `EXPORT_OPEN`"
+          description: >-
+            `HELPER_DISABLED`, `EXPORT_OPEN` or `PRECHECK_FAILED` (the
+            pre-check has error rows: one detail per row, `field` the row key,
+            `code` its action, `message` the Turkish text)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -11152,6 +11158,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/luca-export/preflight:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: getLucaExportPreflight
+      summary: "Pre-check of \"Luca'ya aktar\": helper, discovery, firm, document types, account plan, documents"
+      description: |
+        Requires `tenant.journals.export`. Office rows: `helper` (polled in
+        the last minute; the last known reason from the heartbeat),
+        `discovery` (screen discovery off), `accounts` (the Luca map reads
+        the account plan; a warning when invoices are chosen and it cannot).
+        Per chosen taxpayer: `firm` (confirmed or learned Luca name, else the
+        single close name of Luca's company list), `doc_types` (the office's
+        Luca belge türü codes of the chosen kinds), `doc_count` (documents of
+        the period). Every row has `status` ok / warn / error, a TR / EN
+        `message` and the one `action` to take.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - name: engagement_uuid
+          in: query
+          description: Chosen taxpayers (repeat or comma-separated); none returns the office rows only
+          schema: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+          style: form
+          explode: true
+        - { name: kinds, in: query, description: "Comma-separated file kinds; empty = all", schema: { type: string } }
+      responses:
+        "200":
+          description: Pre-check rows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaPreflight" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/agent-tasks/hide-old:
@@ -32573,6 +32619,53 @@ components:
         engagement_uuids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
         period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
         kinds: { type: array, items: { $ref: "#/components/schemas/AgentTaskFileKind" }, description: "Empty = all" }
+        skip_invoices:
+          type: boolean
+          description: >-
+            Leave the invoice files out. The server sets it itself when the
+            pre-check's account plan row is a warning.
+
+    LucaLocalText:
+      type: object
+      required: [tr, en]
+      properties:
+        tr: { type: string }
+        en: { type: string }
+
+    LucaPreflightCheck:
+      type: object
+      required: [key, status, message, action, engagement_uuid, taxpayer_title]
+      properties:
+        key: { type: string, enum: [helper, discovery, firm, doc_types, accounts, doc_count] }
+        status: { type: string, enum: [ok, warn, error] }
+        message: { $ref: "#/components/schemas/LucaLocalText" }
+        action:
+          type: string
+          enum: ["", open_helper, finish_discovery, choose_firm, set_doc_types, skip_invoices, introduce_account_plan]
+          description: The one step the screen offers; empty for none
+        engagement_uuid: { type: [string, "null"], format: uuid, description: "Set on the taxpayer rows (firm, doc_types, doc_count)" }
+        taxpayer_title: { type: string }
+
+    LucaPreflight:
+      type: object
+      required: [period, checks, can_start, skip_invoices]
+      properties:
+        period: { type: string }
+        checks: { type: array, items: { $ref: "#/components/schemas/LucaPreflightCheck" } }
+        can_start:
+          type: boolean
+          description: No error row (an empty taxpayer only is skipped) and at least one chosen taxpayer has documents
+        skip_invoices:
+          type: boolean
+          description: The account plan cannot be read; the run leaves the invoices out
+
+    EnvelopeLucaPreflight:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaPreflight" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     AgentTaskResolveInput:
       type: object

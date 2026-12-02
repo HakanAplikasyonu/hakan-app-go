@@ -44,3 +44,9 @@ WHERE luca_company_matches.organization_id = EXCLUDED.organization_id;
 INSERT INTO luca_company_matches (organization_id, engagement_id, luca_company_label, decided_by)
 VALUES (@organization_id, @engagement_id, @luca_company_label, NULL)
 ON CONFLICT (engagement_id) DO NOTHING;
+
+-- name: GetLucaCompanyLabel :one
+-- Mükellefin kayıtlı Luca firma adı (ofisin seçtiği ya da yardımcının VKN
+-- doğrulamasıyla öğrendiği); yoksa satır yok.
+SELECT luca_company_label, decided_by FROM luca_company_matches
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id;

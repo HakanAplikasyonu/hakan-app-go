@@ -4312,6 +4312,7 @@
   "luca_helper.error_TASK_STATE": "The task cannot be changed in this state; the list was refreshed.",
   "luca_helper.error_TASK_NOT_APPROVED": "Approve the new accounts first.",
   "luca_helper.error_AGENT_BUSY": "The desktop helper is busy with another task.",
+  "luca_helper.error_PRECHECK_FAILED": "The pre-check failed:",
   "luca_helper.requested_by": "Requested by {{name}}",
   "luca_helper.needs_check_hint": "The upload ran but its result could not be read. This task is never retried automatically; check in Luca and mark the result below.",
   "luca_helper.approve_hint": "The accounts below are not in Luca. If you approve, the helper opens them in Luca; otherwise the transfer does not start.",

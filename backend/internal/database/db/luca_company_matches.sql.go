@@ -12,6 +12,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getLucaCompanyLabel = `-- name: GetLucaCompanyLabel :one
+SELECT luca_company_label, decided_by FROM luca_company_matches
+WHERE organization_id = $1 AND engagement_id = $2
+`
+
+type GetLucaCompanyLabelParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+type GetLucaCompanyLabelRow struct {
+	LucaCompanyLabel string      `json:"luca_company_label"`
+	DecidedBy        pgtype.Int8 `json:"decided_by"`
+}
+
+// Mükellefin kayıtlı Luca firma adı (ofisin seçtiği ya da yardımcının VKN
+// doğrulamasıyla öğrendiği); yoksa satır yok.
+func (q *Queries) GetLucaCompanyLabel(ctx context.Context, arg GetLucaCompanyLabelParams) (GetLucaCompanyLabelRow, error) {
+	row := q.db.QueryRow(ctx, getLucaCompanyLabel, arg.OrganizationID, arg.EngagementID)
+	var i GetLucaCompanyLabelRow
+	err := row.Scan(&i.LucaCompanyLabel, &i.DecidedBy)
+	return i, err
+}
+
 const getLucaCompanyList = `-- name: GetLucaCompanyList :one
 
 SELECT luca_companies, luca_companies_at FROM desktop_helper_settings

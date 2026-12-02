@@ -623,3 +623,23 @@ SELECT (
         WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
           AND d.status = 'approved' AND d.period = @period::text) ELSE 0 END
 )::bigint AS candidates;
+
+-- name: LucaExportCandidateCounts :one
+-- Ön kontrol: dönemdeki aday belgeler türlerine göre (CountLucaExportCandidates
+-- ile aynı gevşek sayım; daha önce aktarılanlar da sayılır).
+SELECT
+    (SELECT COUNT(*) FROM bank_transactions t
+     WHERE t.taxpayer_id = @taxpayer_id AND NOT t.is_cancelled AND t.period = @period::text)::bigint AS bank,
+    (SELECT COUNT(*) FROM retail_sales r
+     WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text AND r.approval_status IN ('approved', 'pending'))::bigint AS z,
+    (SELECT COUNT(*) FROM invoices i
+     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'incoming'
+       AND COALESCE(i.vat_deduction_period, i.period) = @period::text)::bigint AS incoming_invoices,
+    (SELECT COUNT(*) FROM invoices i
+     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'outgoing'
+       AND i.period = @period::text)::bigint AS outgoing_invoices,
+    (SELECT COUNT(*) FROM expenses x
+     WHERE x.taxpayer_id = @taxpayer_id AND x.period = @period::text AND x.approval_status IN ('approved', 'pending'))::bigint AS expenses,
+    (SELECT COUNT(*) FROM journal_drafts d
+     WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+       AND d.status = 'approved' AND d.period = @period::text)::bigint AS journals;

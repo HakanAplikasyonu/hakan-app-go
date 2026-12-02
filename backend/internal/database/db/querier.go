@@ -743,6 +743,9 @@ type Querier interface {
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
+	// Mükellefin kayıtlı Luca firma adı (ofisin seçtiği ya da yardımcının VKN
+	// doğrulamasıyla öğrendiği); yoksa satır yok.
+	GetLucaCompanyLabel(ctx context.Context, arg GetLucaCompanyLabelParams) (GetLucaCompanyLabelRow, error)
 	// Luca mükellef eşleştirme (göç 000265): mükellefin Luca'daki firma adı ve
 	// yardımcının Luca firma listesinden okuduğu adlar.
 	GetLucaCompanyList(ctx context.Context, organizationID int64) (GetLucaCompanyListRow, error)
@@ -1898,6 +1901,9 @@ type Querier interface {
 	// tenant-lint: cross-org mükellef yüklemesi için görevi kilitler; taxpayer_id ve aktif engagement ile sınırlı
 	LockTaxpayerDocumentTask(ctx context.Context, arg LockTaxpayerDocumentTaskParams) (LockTaxpayerDocumentTaskRow, error)
 	LockTaxpayerImportBatch(ctx context.Context, arg LockTaxpayerImportBatchParams) (TaxpayerImportBatch, error)
+	// Ön kontrol: dönemdeki aday belgeler türlerine göre (CountLucaExportCandidates
+	// ile aynı gevşek sayım; daha önce aktarılanlar da sayılır).
+	LucaExportCandidateCounts(ctx context.Context, arg LucaExportCandidateCountsParams) (LucaExportCandidateCountsRow, error)
 	// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi. Bekleyen
 	// (queued) görev de kapanabilir, dosyaları hazırlandıysa (claimed_at): görev
 	// "done" olur ve yardımcı artık üstlenemez. Koşullu UPDATE satırı kilitler;
