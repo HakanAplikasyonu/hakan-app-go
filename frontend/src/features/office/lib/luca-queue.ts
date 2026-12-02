@@ -1,8 +1,8 @@
 /**
  * "Sırada" bekleyen Luca görevinin nedeni ve tek adımlık talimat
  * (saha testi, beta.15). Aktarıcı bilgisayarın son heartbeat'inden türetilir
- * (`luca_runner.helper`); ileride sunucunun display_status / display_reason
- * alanları gelince onlar kullanılacak.
+ * (`luca_runner.helper`). Bilinen bir neden yoksa panel sunucunun
+ * `display_reason`ını yazar.
  */
 
 /** Yardımcı bu süreden uzun sessizse çevrimdışı sayılır. */
@@ -12,6 +12,7 @@ export type QueueReason =
   | "approval"
   | "offline"
   | "helper_off"
+  | "browser_closed"
   | "discovery"
   | "login"
   | "map_placeholder";
@@ -26,6 +27,8 @@ type QueueRunner = {
     discovery_active: boolean;
     login_wait: boolean;
     map_placeholder: boolean;
+    browser_open?: boolean;
+    last_error?: string;
   } | null;
 } | null;
 
@@ -51,6 +54,8 @@ export function queueReason(
   if (!runner || !runner.online || !(now - seen <= RUNNER_OFFLINE_MS)) return "offline";
   const h = runner.helper;
   if (h && !h.enabled) return "helper_off";
+  // Edge kapandı (yardımcı açık): sırada görev olunca pencereyi kendisi açar.
+  if (h?.browser_open === false && h.last_error) return "browser_closed";
   if (h?.discovery_active) return "discovery";
   if (h?.login_wait) return "login";
   if (h?.map_placeholder || settings?.luca_map?.placeholder) return "map_placeholder";

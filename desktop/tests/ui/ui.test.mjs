@@ -8,7 +8,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -755,6 +755,11 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   // Tanıtma açıkken büyük kırmızı uyarı; yanındaki Bitir tanıtmayı kapatır.
   const paused = card.locator("#disc-paused");
   await paused.getByText("Ekran tanıtma açık, aktarım duraklatıldı").waitFor();
+  if (process.env.DEMO_DIR) {
+    // Demo görüntüsü (08): sahte IPC verisiyle ekran tanıtma uyarısı.
+    await mkdir(process.env.DEMO_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(process.env.DEMO_DIR, "08-yardimci-tanitma-uyarisi.png"), fullPage: true });
+  }
   await paused.getByRole("button", { name: "Bitir" }).click();
   await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
   assert.ok(await paused.isHidden(), "tanıtma kapanınca uyarı gizlenir");

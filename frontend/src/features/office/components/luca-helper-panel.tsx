@@ -37,6 +37,7 @@ import { usePermission } from "@/providers/permission-provider";
 
 import {
   useAgentTaskActions,
+  useLucaPreflight,
   useAgentTasks,
   useDesktopHelperSettings,
 } from "../hooks/use-agent-tasks";
@@ -46,8 +47,9 @@ import { displayStatus } from "../lib/agent-task-status";
 import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { runnerOnline, seenAgo } from "../lib/last-seen";
 import { needsFirmChoice } from "../lib/luca-match";
+import { canStartExport, needsInvoiceSkip } from "../lib/luca-preflight";
 import { queueReason, type QueueReason } from "../lib/luca-queue";
-import { discoveryPaused } from "../lib/luca-recovery";
+import { canCompleteManually, canRetry, discoveryPaused } from "../lib/luca-recovery";
 import { runnerReason, type RunnerReason } from "../lib/runner-reason";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
@@ -62,6 +64,7 @@ import {
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
+import { LucaPreflightView } from "./luca-preflight";
 import { LucaNotReadyNotice, LucaRecovery } from "./luca-recovery";
 import { Panel } from "./office-ui";
 
@@ -134,12 +137,15 @@ function summary(t: Translate, task: AgentTask, settings?: DesktopHelperSettings
       count: task.counterparties.length,
     });
   if (OPEN_TASK_STATUSES.has(task.status)) {
-    if (task.display_reason) return task.display_reason;
-    if (task.progress?.message) return task.progress.message;
+    // Sırada: aktarıcının heartbeat'inden bilinen neden ve tek adım önce;
+    // yoksa sunucunun sade nedeni (display_reason).
     if (task.status === "queued") {
       const reason = queueReason(task, settings);
-      return reason ? queueText(t, reason) : t("office.luca_helper.summary_waiting_agent");
+      if (reason) return queueText(t, reason);
+      return task.display_reason || t("office.luca_helper.summary_waiting_agent");
     }
+    if (task.display_reason) return task.display_reason;
+    if (task.progress?.message) return task.progress.message;
     if (task.status === "waiting_user") return t("office.luca_helper.summary_waiting_user");
     return task.progress
       ? t("office.luca_helper.summary_step", {
@@ -149,6 +155,8 @@ function summary(t: Translate, task: AgentTask, settings?: DesktopHelperSettings
       : "";
   }
   if (task.resolution === "manual") return t("office.luca_recovery.summary_manual");
+  // Biten satır: sunucunun sade nedeni ("8 fiş aktarıldı.", hata nedeni).
+  if (task.display_reason) return task.display_reason;
   if (displayStatus(task) === "empty") return t("office.luca_helper.summary_empty");
   if (task.status === "failed" || task.status === "cancelled")
     return task.error_message || task.error_code || "";
@@ -181,7 +189,7 @@ export function LucaHelperPanel() {
   const { query: settings, save } = useDesktopHelperSettings(slug);
   const enabled = settings.data?.luca_enabled ?? false;
   const tasks = useAgentTasks(slug);
-  const { hideOld } = useAgentTaskActions(slug);
+  const { hideOld, retry } = useAgentTaskActions(slug);
   const periodText = usePeriodText();
   const [startOpen, setStartOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
@@ -229,6 +237,51 @@ export function LucaHelperPanel() {
           </span>
         ),
       }),
+      createColumn<AgentTask>({
+        id: "actions",
+        labelKey: "office.luca_helper.col_actions",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const task = row.original;
+          const retryable = canExport && canRetry(task);
+          const manualable = canExport && canCompleteManually(task);
+          if (!retryable && !manualable) return null;
+          return (
+            <div className="flex flex-wrap gap-1">
+              {retryable ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={retry.isPending}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    retry.mutate(task.uuid, {
+                      onSuccess: () => toast.success(t("office.luca_recovery.retried")),
+                      onError: () => toast.error(t("office.luca_recovery.retry_failed")),
+                    });
+                  }}
+                  data-testid="luca-row-retry"
+                >
+                  {t("office.luca_recovery.retry")}
+                </Button>
+              ) : null}
+              {manualable ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected(task.uuid);
+                  }}
+                  data-testid="luca-row-manual"
+                >
+                  {t("office.luca_recovery.manual_open")}
+                </Button>
+              ) : null}
+            </div>
+          );
+        },
+      }),
       createDateColumn<AgentTask>({
         id: "created_at",
         labelKey: "office.journals.transfer_col_requested",
@@ -236,7 +289,7 @@ export function LucaHelperPanel() {
         style: "datetime",
       }),
     ],
-    [t, periodText, settings.data],
+    [t, periodText, settings.data, canExport, retry],
   );
 
   return (
@@ -380,6 +433,7 @@ function LucaExportDialog({
   const { slug } = useTenant();
   const { period: officePeriod } = useOfficePeriod();
   const directory = useEngagementDirectory(open);
+  const periodText = usePeriodText();
   const { start } = useAgentTaskActions(slug);
   const [period, setPeriod] = useState(officePeriod ?? declarationPeriod());
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -390,6 +444,16 @@ function LucaExportDialog({
   // Hesap planı okunamazken aktarım cari görevi açmaz; not ve yeni cari
   // gerektiren faturalar aktarımdan sonra bu pencerede gösterilir.
   const [notice, setNotice] = useState<LucaCariNotice | null>(null);
+  // Ön kontrol adımı: "Devam" görev oluşturmaz, önce kontrol satırları gelir.
+  const [checking, setChecking] = useState(false);
+  const [skipAccepted, setSkipAccepted] = useState(false);
+  const chosenKinds = AGENT_FILE_KINDS.filter((k) => kinds.has(k));
+  const preflight = useLucaPreflight(
+    slug,
+    open && checking ? { period, engagements: [...chosen], kinds: chosenKinds } : null,
+  );
+  const pf = preflight.data ?? null;
+  const startable = !!pf && canStartExport(pf, skipAccepted);
 
   const visible = useMemo(() => {
     const q = filter.trim().toLocaleLowerCase("tr");
@@ -413,7 +477,8 @@ function LucaExportDialog({
       {
         engagement_uuids: [...chosen],
         period,
-        kinds: AGENT_FILE_KINDS.filter((k) => kinds.has(k)),
+        kinds: chosenKinds,
+        ...(pf && needsInvoiceSkip(pf) ? { skip_invoices: true } : {}),
       },
       {
         onSuccess: (run) => {
@@ -421,7 +486,11 @@ function LucaExportDialog({
           if (run.cari_notice) setNotice(run.cari_notice);
           else onOpenChange(false);
         },
-        onError: (e) => toast.error(apiErrorText(t, e, t("office.luca_helper.start_failed"))),
+        onError: (e) => {
+          toast.error(apiErrorText(t, e, t("office.luca_helper.start_failed")));
+          // Durum değişmiş olabilir (yardımcı kapandı, tanıtma açıldı).
+          void preflight.refetch();
+        },
       },
     );
 
@@ -435,6 +504,8 @@ function LucaExportDialog({
           setKinds(new Set(AGENT_FILE_KINDS));
           setFilter("");
           setNotice(null);
+          setChecking(false);
+          setSkipAccepted(false);
         }
         onOpenChange(o);
       }}
@@ -442,6 +513,48 @@ function LucaExportDialog({
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         {notice ? (
           <CariNoticeView notice={notice} onClose={() => onOpenChange(false)} />
+        ) : checking ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                {t("office.luca_preflight.title", {
+                  who:
+                    chosen.size === 1
+                      ? (directory.entries.get([...chosen][0])?.title ?? "")
+                      : t("office.luca_preflight.many", { count: chosen.size }),
+                  period: periodText(period),
+                })}
+              </DialogTitle>
+              <DialogDescription>{t("office.luca_preflight.hint")}</DialogDescription>
+            </DialogHeader>
+            {pf ? (
+              <LucaPreflightView
+                preflight={pf}
+                skipAccepted={skipAccepted}
+                onSkipAccepted={setSkipAccepted}
+                onRefresh={() => void preflight.refetch()}
+                refreshing={preflight.isFetching}
+              />
+            ) : preflight.isError ? (
+              <p className="text-status-blocking text-sm">
+                {apiErrorText(t, preflight.error, t("office.luca_preflight.load_failed"))}
+              </p>
+            ) : (
+              <p className="text-muted-foreground text-xs">{t("common.loading")}</p>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setChecking(false)}>
+                {t("office.luca_preflight.back")}
+              </Button>
+              <Button
+                onClick={submit}
+                disabled={!startable || start.isPending}
+                data-testid="luca-helper-submit"
+              >
+                {t("office.luca_preflight.start")}
+              </Button>
+            </DialogFooter>
+          </>
         ) : (
           <>
             <DialogHeader>
@@ -540,11 +653,11 @@ function LucaExportDialog({
                 {t("office.luca_helper.cancel")}
               </Button>
               <Button
-                onClick={submit}
-                disabled={!chosen.size || !kinds.size || start.isPending}
-                data-testid="luca-helper-submit"
+                onClick={() => setChecking(true)}
+                disabled={!chosen.size || !kinds.size}
+                data-testid="luca-helper-check"
               >
-                {t("office.luca_helper.start_submit", { count: chosen.size })}
+                {t("office.luca_preflight.check", { count: chosen.size })}
               </Button>
             </DialogFooter>
           </>

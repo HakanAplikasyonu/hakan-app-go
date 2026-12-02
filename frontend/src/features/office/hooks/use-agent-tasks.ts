@@ -10,6 +10,7 @@ import {
   type LucaEdefterCheckInput,
   type LucaCompanyMatchInput,
   type LucaExportInput,
+  type LucaPreflightQuery,
 } from "../services/agent-tasks.service";
 
 export function useDesktopHelperSettings(slug: string) {
@@ -54,6 +55,19 @@ export function useEdefterChecks(slug: string, engagement: string) {
       q.state.data?.items.some((t) => OPEN_TASK_STATUSES.has(t.status))
         ? 10_000
         : false,
+  });
+}
+
+/**
+ * "Luca'ya aktar" ön kontrolü: pencere açıkken 15 sn'de bir yenilenir
+ * (yardımcının "son görülme"si ve tanıtma durumu güncel kalsın).
+ */
+export function useLucaPreflight(slug: string, q: LucaPreflightQuery | null) {
+  return useQuery({
+    queryKey: q ? agentTaskKeys.preflight(slug, q) : ["tenant", slug.toLowerCase(), "agent-tasks", "preflight"],
+    queryFn: () => agentTaskService.lucaPreflight(slug, q as LucaPreflightQuery),
+    enabled: !!q,
+    refetchInterval: 15_000,
   });
 }
 
