@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testdb"
 )
@@ -27,6 +29,7 @@ func TestLucaListsAgainstPostgres(t *testing.T) {
 		}
 	}
 	org := d.Organization(t)
+	d.LucaOtherDocType(t, org)
 	user := d.User(t)
 	tp := d.Taxpayer(t, "legal", "1288331521")
 	eng := d.Engagement(t, org, tp)
@@ -141,8 +144,11 @@ func TestLucaListsAgainstPostgres(t *testing.T) {
 		}
 
 		// İkinci çıktı: aktarılan belge dışarıda, dosya yok.
+		// Hata "boş dönem" değil, tarihli "daha önce aktarıldı" (#780).
 		res, err = svc.Export(ctx, sc, user, list, Input{Period: "2026-10"})
-		if !errors.Is(err, ErrNothingToExport) || len(res.Report.AlreadyExported) != 1 {
+		var done *ae.AlreadyExportedError
+		if !errors.Is(err, ErrNothingToExport) || len(res.Report.AlreadyExported) != 1 ||
+			!errors.As(err, &done) || done.Count != 1 || done.At.IsZero() || time.Since(done.At) > time.Hour {
 			t.Fatalf("%s second export: %v %+v", list, err, res.Report)
 		}
 		// Yeniden dahil et: onay koduyla kaydedilir.
@@ -160,6 +166,33 @@ func TestLucaListsAgainstPostgres(t *testing.T) {
 		if rows2 != 2 || confirmed != 1 {
 			t.Fatalf("%s recorded rows %d, confirmed %d", list, rows2, confirmed)
 		}
+	}
+
+	// Farklı mükellefte art arda (#780): ilk mükellefin aktarımı ikinciyi
+	// etkilemez; boş ay "daha önce aktarıldı" değil, düz "boş" kalır.
+	tp2 := d.Taxpayer(t, "legal", "1288331523")
+	eng2 := d.Engagement(t, org, tp2)
+	sc2 := engagementctx.Scope{ID: eng2, OrganizationID: org, TaxpayerID: tp2}
+	var z2 int64
+	must(pool.QueryRow(ctx, `INSERT INTO retail_sales (taxpayer_id, source_system, source_id, capture_method, sale_date, period,
+		z_report_number, okc_serial_number, tax_amount, total_amount, card_amount)
+		VALUES ($1, 'test', 'z-2', 'manual', '2026-10-09', '2026-10', '0042', 'AB12345678', 150, 1100, 400) RETURNING id`, tp2).Scan(&z2))
+	_, err = pool.Exec(ctx, `INSERT INTO retail_sale_vat_lines (taxpayer_id, retail_sale_id, tax_rate, tax_base, tax_amount)
+		VALUES ($1, $2, 20, 500, 100), ($1, $2, 10, 450, 50)`, tp2, z2)
+	must(err)
+	res, err := svc.Export(ctx, sc2, user, ZReports, Input{Period: "2026-10"})
+	must(err)
+	if res.Report.Exported != 1 || len(res.Report.AlreadyExported) != 0 {
+		t.Fatalf("second taxpayer first export %+v", res.Report)
+	}
+	for _, s := range []engagementctx.Scope{sc2, sc} {
+		var done *ae.AlreadyExportedError
+		if _, err := svc.Export(ctx, s, user, ZReports, Input{Period: "2026-10"}); !errors.As(err, &done) {
+			t.Fatalf("engagement %d again: %v", s.ID, err)
+		}
+	}
+	if _, err := svc.Export(ctx, sc2, user, ZReports, Input{Period: "2026-11"}); !errors.Is(err, ErrNothingToExport) || errors.As(err, new(*ae.AlreadyExportedError)) {
+		t.Fatalf("empty month: %v", err)
 	}
 
 	// Bilinmeyen liste ve bozuk dönem.
@@ -185,6 +218,7 @@ func TestLucaBankPOSCommissionAgainstPostgres(t *testing.T) {
 		}
 	}
 	org := d.Organization(t)
+	d.LucaOtherDocType(t, org)
 	user := d.User(t)
 	tp := d.Taxpayer(t, "legal", "1288331522")
 	eng := d.Engagement(t, org, tp)
@@ -224,6 +258,6 @@ func TestLucaBankPOSCommissionAgainstPostgres(t *testing.T) {
 		got = append(got, row{r[0], r[3], r[7], r[8]})
 	}
 	sameRows(t, got, []row{
-		{"1", "102.01", "970.40", "0.00"}, {"1", "653.01", "29.60", "0.00"}, {"1", "108.01", "0.00", "1000.00"},
+		{"1", "102.01", "970.40", ""}, {"1", "653.01", "29.60", ""}, {"1", "108.01", "", "1000.00"},
 	})
 }

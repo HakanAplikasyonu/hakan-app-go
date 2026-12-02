@@ -83,6 +83,9 @@ type LucaExportInput struct {
 	// IncludeExported re-includes every already exported expense of the
 	// period in this export.
 	IncludeExported bool `json:"include_exported,omitempty"`
+	// AllowMissingDocType writes the file although some vouchers have no
+	// Luca belge türü code (the accountant saw the warning).
+	AllowMissingDocType bool `json:"allow_missing_doc_type,omitempty"`
 }
 
 // lucaExpense is one expense ready for the Luca fiş: accounts resolved.
@@ -153,6 +156,12 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 			noBreakdown++
 		}
 		d := x.Date
+		// Luca refuses an empty Evrak No (20042): a receipt whose number
+		// was not read gets a stable one from the expense id.
+		docNo := strings.TrimSpace(x.ReceiptNumber)
+		if docNo == "" {
+			docNo = ae.FallbackDocNo("MSF", x.ID)
+		}
 		entry := ae.Entry{ID: x.ID, No: strconv.Itoa(len(out) + 1), Date: x.Date, Type: ae.EntryMahsup,
 			Description: e.Description, DocumentType: e.DocumentType}
 		for _, l := range e.Lines {
@@ -160,7 +169,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 				l.Description = strings.TrimSpace(l.Description + " " + GroupAccountNote)
 			}
 			entry.Lines = append(entry.Lines, ae.Line{Account: l.Account, Description: l.Description, Debit: l.Debit,
-				Credit: l.Credit, DocNo: x.ReceiptNumber, DocDate: &d, TaxID: x.VendorTaxID,
+				Credit: l.Credit, DocNo: docNo, DocDate: &d, TaxID: x.VendorTaxID,
 				Source: ae.SourceRef{Kind: posting.SourceKind, ID: l.SourceID}})
 		}
 		out = append(out, entry)
@@ -307,9 +316,20 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		entries = plan.Kept
 	}
 	if len(entries) == 0 {
-		return LucaFile{}, ErrNothingToExport
+		// Every expense already went to Luca (a second download of the
+		// period): say so with the date, not "no expense" (#780).
+		var at time.Time
+		for _, m := range prior {
+			if m.At.After(at) {
+				at = m.At
+			}
+		}
+		return LucaFile{}, ae.NothingToExport(ErrNothingToExport, already, at)
 	}
 	codes := ae.LucaDocTypes(org.Settings)
+	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType); err != nil {
+		return LucaFile{}, err
+	}
 	f, err := lucaFile(period, entries, codes)
 	if err != nil {
 		return LucaFile{}, err

@@ -57,10 +57,26 @@ export async function downloadPost(
 }
 
 async function save(response: Response, fallbackName: string) {
-  if (!response.ok)
+  if (!response.ok) {
+    // The error envelope's code and details (e.g. LUCA_DOC_TYPE_MISSING
+    // with the document kinds); a body that is not JSON leaves them empty.
+    let code: string | undefined;
+    let details: { field?: string; code?: string; message?: string }[] = [];
+    try {
+      const body = (await response.json()) as {
+        error?: { code?: string; details?: typeof details };
+      };
+      code = body?.error?.code;
+      details = body?.error?.details ?? [];
+    } catch {
+      // not JSON
+    }
     throw Object.assign(new Error(`download ${response.status}`), {
       status: response.status,
+      code,
+      details,
     });
+  }
   const name =
     /filename="([^"]+)"/.exec(
       response.headers.get("Content-Disposition") ?? "",

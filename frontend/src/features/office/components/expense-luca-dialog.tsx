@@ -2,7 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { FileSpreadsheet } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,14 @@ import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
 import { receiptsService } from "../services/receipts.service";
+import {
+  alreadyExported,
+  LucaAlreadyExported,
+  type AlreadyExported,
+} from "./luca-already-exported";
+import { LucaDocTypeWarning, missingDocTypes } from "./luca-doc-type-warning";
+
+type RunOptions = { allowMissing?: boolean; all?: boolean };
 
 /**
  * "Luca'ya aktar (Excel)" (#780): seçilen dönemin masrafları Luca fiş
@@ -43,12 +51,34 @@ export function ExpenseLucaDialog({
   const { slug } = useTenant();
   const [month, setMonth] = useState(period);
   const [reinclude, setReinclude] = useState(false);
+  // Belge türü kodu eksik türler: dosya inmeden önce sorulur.
+  const [missing, setMissing] = useState<string[] | null>(null);
+  // Dönemin bütün masrafları daha önce aktarıldı (aynı dönem ikinci kez).
+  const [already, setAlready] = useState<AlreadyExported | null>(null);
+  // Pencere sayfadan (open ile) açılır: Radix o zaman onOpenChange(true)
+  // çağırmaz. Her açılışta sayfanın dönemi ve temiz durum burada kurulur;
+  // yoksa önceki açılışın dönemi kalır ve yanlış dönem indirilir.
+  const [shown, setShown] = useState(open);
+  if (open !== shown) {
+    setShown(open);
+    if (open) {
+      setMonth(period);
+      setReinclude(false);
+      setMissing(null);
+      setAlready(null);
+    }
+  }
+  // Son istek: "Yine de indir" (belge türü) aynı seçimle yinelenir.
+  const last = useRef<RunOptions>({});
   const run = useMutation({
-    mutationFn: () =>
-      receiptsService.exportExpensesLuca(slug, engagement, {
+    mutationFn: (opts: RunOptions = {}) => {
+      last.current = opts;
+      return receiptsService.exportExpensesLuca(slug, engagement, {
         period: month,
-        include_exported: reinclude || undefined,
-      }),
+        include_exported: reinclude || opts.all || undefined,
+        allow_missing_doc_type: opts.allowMissing || undefined,
+      });
+    },
     onSuccess: (h) => {
       const n = (k: string) => Number(h.get(k) ?? 0);
       // Sayılar başlıkta gelir; okunamazsa yalnız "indirildi" yazılır.
@@ -96,24 +126,28 @@ export function ExpenseLucaDialog({
       else toast.success(parts.join(" "));
       onOpenChange(false);
     },
-    onError: (e) =>
+    onError: (e) => {
+      const kinds = missingDocTypes(e);
+      if (kinds) {
+        setMissing(kinds);
+        setAlready(null);
+        return;
+      }
+      const done = alreadyExported(e);
+      if (done) {
+        setAlready(done);
+        setMissing(null);
+        return;
+      }
       toast.error(
         (e as { status?: number }).status === 422
           ? t("office.expenses.luca_empty")
           : t("office.expenses.luca_failed"),
-      ),
+      );
+    },
   });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setMonth(period);
-          setReinclude(false);
-        }
-        onOpenChange(o);
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("office.expenses.luca_title")}</DialogTitle>
@@ -132,7 +166,11 @@ export function ExpenseLucaDialog({
             id="expense-luca-period"
             className="w-48"
             value={month}
-            onChange={setMonth}
+            onChange={(m) => {
+              setMonth(m);
+              setMissing(null);
+              setAlready(null);
+            }}
           />
         </div>
         {/* Çift aktarım koruması (#780): daha önce Luca'ya giden masraf
@@ -150,13 +188,30 @@ export function ExpenseLucaDialog({
             </span>
           </span>
         </Label>
+        {missing ? (
+          <LucaDocTypeWarning
+            slug={slug}
+            kinds={missing}
+            busy={run.isPending}
+            onContinue={() =>
+              run.mutate({ ...last.current, allowMissing: true })
+            }
+          />
+        ) : null}
+        {already ? (
+          <LucaAlreadyExported
+            info={already}
+            busy={run.isPending}
+            onDownloadAgain={() => run.mutate({ all: true })}
+          />
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("office.expenses.create_cancel")}
           </Button>
           <Button
             disabled={!month || run.isPending}
-            onClick={() => run.mutate()}
+            onClick={() => run.mutate({})}
             data-testid="expense-luca-download"
           >
             <FileSpreadsheet className="size-4" aria-hidden />

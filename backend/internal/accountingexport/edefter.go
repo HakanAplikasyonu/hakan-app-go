@@ -116,14 +116,82 @@ func LucaDocTypes(settings []byte) map[string]string {
 }
 
 // LucaDocType is the Luca belge türü code of an entry: the office's code of
-// its kind; "" when the entry has no document type or the office has no
-// code for the kind.
+// its kind, else the office's "Diğer" code (the office default); "" when
+// the entry has no document type or the office has neither code.
 func LucaDocType(documentType string, codes map[string]string) string {
 	k, ok := docKindOf(documentType)
 	if !ok {
 		return ""
 	}
-	return codes[k.Key]
+	if c := codes[k.Key]; c != "" {
+		return c
+	}
+	return codes[KindOther.Key]
+}
+
+// MissingLucaDocTypes lists the document kinds (DocKinds order) of the
+// mahsup vouchers that would go to Luca with an empty Belge Türü: the
+// office has no code for the kind and no "Diğer" code. The list exports
+// ask the accountant before writing such a file.
+func MissingLucaDocTypes(entries []Entry, codes map[string]string) []DocKind {
+	miss := map[string]bool{}
+	for _, e := range entries {
+		if e.Type != EntryMahsup {
+			continue
+		}
+		if k, ok := docKindOf(e.DocumentType); ok && LucaDocType(e.DocumentType, codes) == "" {
+			miss[k.Key] = true
+		}
+	}
+	var out []DocKind
+	for _, k := range DocKinds {
+		if miss[k.Key] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// DocTypeMissingError: vouchers of these kinds (DocKind keys) would go to
+// Luca with an empty Belge Türü. The list and expense exports return it
+// before writing the file; the screen warns and may ask again with
+// allow_missing_doc_type.
+type DocTypeMissingError struct{ Kinds []string }
+
+func (e *DocTypeMissingError) Error() string {
+	return "accountingexport: no Luca belge türü code for " + strings.Join(e.Kinds, ", ")
+}
+
+// CheckLucaDocTypes returns a *DocTypeMissingError when a voucher would go
+// with an empty Belge Türü and the export was not told to go on anyway.
+func CheckLucaDocTypes(entries []Entry, codes map[string]string, allow bool) error {
+	miss := MissingLucaDocTypes(entries, codes)
+	if len(miss) == 0 || allow {
+		return nil
+	}
+	err := &DocTypeMissingError{}
+	for _, k := range miss {
+		err.Kinds = append(err.Kinds, k.Key)
+	}
+	return err
+}
+
+// FallbackDocNo is the Evrak No of a document that has none (a Z report
+// without its number, a receipt whose number was not read): prefix, a dash
+// and the first eight letters / digits of its id in upper case
+// ("Z-3F2A9C1B"). It is stable, so the same document gets the same number
+// in every file; Luca refuses an empty Evrak No (hata 20042).
+func FallbackDocNo(prefix, id string) string {
+	var b strings.Builder
+	for _, r := range id {
+		if b.Len() == 8 {
+			break
+		}
+		if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			b.WriteRune(r)
+		}
+	}
+	return prefix + "-" + strings.ToUpper(b.String())
 }
 
 // IssueEDefterIncomplete: a voucher line that goes to the program lacks an
@@ -156,7 +224,7 @@ func EDefterIssues(entries []Entry, codes map[string]string) []Issue {
 			continue // no document: the kılavuz leaves all three out
 		}
 		var missing []string
-		if !hasType || codes[k.Key] == "" {
+		if !hasType || LucaDocType(e.DocumentType, codes) == "" {
 			missing = append(missing, "Belge Türü")
 		}
 		noNo, noDate := false, false

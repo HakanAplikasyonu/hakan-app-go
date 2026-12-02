@@ -162,8 +162,12 @@ func TestLucaFileEndToEnd(t *testing.T) {
 		} else if strings.HasPrefix(acc, "191") || strings.HasPrefix(acc, "391") {
 			vat[acc[:3]]++
 		}
-		// Tutarlar sayı hücresi, nokta ondalık (Excel), iki hane.
+		// Tutarlar sayı hücresi, nokta ondalık (Excel), iki hane; satırın
+		// öbür tarafı boş (Luca'nın kendi dosyasındaki gibi, 0 değil).
 		for _, h := range []string{"Borç", "Alacak"} {
+			if at(r, h) == "" {
+				continue
+			}
 			v, err := decimal.NewFromString(at(r, h))
 			if err != nil || !v.Equal(v.Round(2)) || v.IsNegative() {
 				t.Errorf("row %d: %s %q", rn, h, at(r, h))
@@ -173,7 +177,7 @@ func TestLucaFileEndToEnd(t *testing.T) {
 				t.Errorf("row %d: %s is text", rn, h)
 			}
 		}
-		b, a := decimal.RequireFromString(at(r, "Borç")), decimal.RequireFromString(at(r, "Alacak"))
+		b, a := amtCell(at(r, "Borç")), amtCell(at(r, "Alacak"))
 		if b.IsZero() == a.IsZero() {
 			t.Errorf("row %d: one of Borç / Alacak must be set (%s / %s)", rn, b, a)
 		}

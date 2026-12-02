@@ -23,6 +23,14 @@ func entry(no string, date time.Time, lines ...ae.Line) ae.Entry {
 	return ae.Entry{ID: "id-" + no, No: no, Date: date, Type: ae.EntryMahsup, Description: "fiş " + no, Lines: lines}
 }
 
+// cellAt is r[i], or "" past the row's last filled cell.
+func cellAt(r []string, i int) string {
+	if i < len(r) {
+		return r[i]
+	}
+	return ""
+}
+
 func dr(acc, amt string) ae.Line { return ae.Line{Account: acc, Debit: d(amt)} }
 func cr(acc, amt string) ae.Line { return ae.Line{Account: acc, Credit: d(amt)} }
 
@@ -112,7 +120,7 @@ func TestThreeEntriesGrouping(t *testing.T) {
 			order = append(order, k)
 		}
 		s := sums[k]
-		s[0], s[1] = s[0].Add(d(r[3])), s[1].Add(d(r[4]))
+		s[0], s[1] = s[0].Add(amt(cellAt(r, 3))), s[1].Add(amt(cellAt(r, 4)))
 		sums[k] = s
 	}
 	if len(order) != 3 || order[0].no != "1" || order[2].no != "3" || order[0].date == order[2].date {
@@ -123,7 +131,7 @@ func TestThreeEntriesGrouping(t *testing.T) {
 			t.Errorf("voucher %v unbalanced: %v", k, s)
 		}
 	}
-	if got[3][2] != "153" || got[3][3] != "50.5" || got[1][4] != "0" {
+	if got[3][2] != "153" || got[3][3] != "50.5" || got[1][4] != "" { // empty side is blank, not 0
 		t.Fatalf("amounts: %v %v", got[3], got[1])
 	}
 }
@@ -168,7 +176,7 @@ func TestLongMahsupSplit(t *testing.T) {
 	bal := map[string]decimal.Decimal{}
 	for _, r := range got {
 		counts[r[0]]++
-		bal[r[0]] = bal[r[0]].Add(d(r[3])).Sub(d(r[4]))
+		bal[r[0]] = bal[r[0]].Add(amt(cellAt(r, 3))).Sub(amt(cellAt(r, 4)))
 	}
 	if counts["7-1"] != 400 || counts["7-2"] != 50 || !bal["7-1"].IsZero() || !bal["7-2"].IsZero() {
 		t.Fatalf("pieces: %v %v", counts, bal)

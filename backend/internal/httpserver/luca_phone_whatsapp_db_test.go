@@ -42,6 +42,7 @@ import (
 func TestLucaExportsFromPhoneAndWhatsApp(t *testing.T) {
 	e := newSweepEnv(t)
 	eng := e.param(t, "engagementUuid", "")
+	e.d.LucaOtherDocType(t, e.orgID)
 	// Gerçekçi hesap planı: demo planında KDV yalnız %20'nin alt hesabıyla
 	// (191.01 / 391.01) açık. Fiş %1 / %10 / %20 KDV taşıdığından her oranın
 	// 191 / 391 alt hesabı açılır; Luca grup hesabına (191, 391) kayıt almaz.

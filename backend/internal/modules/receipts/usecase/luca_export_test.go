@@ -74,9 +74,9 @@ func TestLucaExpenseFile(t *testing.T) {
 		got = append(got, row{r[0], r[3], r[7], r[8]})
 	}
 	want := []row{
-		{"1", "770.01", "700.00", "0.00"}, {"1", "191.01", "100.00", "0.00"}, {"1", "191.02", "20.00", "0.00"}, {"1", "100.01", "0.00", "820.00"},
-		{"2", "770.01", "250.00", "0.00"}, {"2", "100.01", "0.00", "250.00"},
-		{"3", "770.01", "100.00", "0.00"}, {"3", "191", "20.00", "0.00"}, {"3", "100.01", "0.00", "120.00"},
+		{"1", "770.01", "700.00", ""}, {"1", "191.01", "100.00", ""}, {"1", "191.02", "20.00", ""}, {"1", "100.01", "", "820.00"},
+		{"2", "770.01", "250.00", ""}, {"2", "100.01", "", "250.00"},
+		{"3", "770.01", "100.00", ""}, {"3", "191", "20.00", ""}, {"3", "100.01", "", "120.00"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("rows %+v", got)
@@ -114,5 +114,41 @@ func TestGuardExpenses(t *testing.T) {
 	out, confirmed, left = guardExpenses(xs, prior, nil, true)
 	if len(out) != 3 || left != 0 || len(confirmed) != 2 {
 		t.Fatalf("include all: %d %v %d", len(out), confirmed, left)
+	}
+}
+
+// Golden (Luca hata 20042): every row has a Belge Türü and an Evrak No; a
+// receipt whose number was not read gets a stable fallback from its id.
+func TestLucaExpenseEveryRowHasDocTypeAndNo(t *testing.T) {
+	day := time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC)
+	xs := []lucaExpense{
+		{ID: "9c1b2a3f-0000-4000-8000-000000000001", Date: day, Total: dd("120"), Tax: dd("20"), Deductible: true,
+			ExpenseAccount: "770.01", VATAccount: "191", PaymentAccount: "100.01"},
+		{ID: "e2", Date: day, Total: dd("60"), Tax: dd("10"), Deductible: true, ExpenseAccount: "770.01",
+			VATAccount: "191", PaymentAccount: "100.01", ReceiptNumber: "F-77", ReceiptType: "purchase_invoice"},
+	}
+	entries, _, _ := lucaEntries(xs, nil)
+	f, err := lucaFile("2026-10", entries, map[string]string{"fatura": "FT", "okc_fisi": "OKC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := excelize.OpenReader(bytes.NewReader(f.Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := x.GetRows(x.GetSheetName(0))
+	want := map[string]string{"MSF-9C1B2A3F": "OKC", "F-77": "FT"}
+	seen := map[string]bool{}
+	for i, r := range rows[1:] {
+		for len(r) < 15 {
+			r = append(r, "")
+		}
+		if typ, ok := want[r[4]]; !ok || r[10] != typ {
+			t.Errorf("row %d: Evrak No %q, Belge Türü %q", i+1, r[4], r[10])
+		}
+		seen[r[4]] = true
+	}
+	if len(seen) != 2 {
+		t.Fatalf("documents %v", seen)
 	}
 }

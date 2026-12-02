@@ -129,9 +129,11 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   bordro, KDV tahakkuku, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
   diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
   ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
-  **MK**'dır. Kodu boş olan türün fişi dosyaya yine yazılır, ama Luca onu
-  "e-Defter uyumsuz fişler" arasında gösterir ve aktarım ekranında uyarı
-  çıkar.
+  **MK**'dır. Kendi kodu olmayan tür **Diğer** kodunu alır. Ne kendi kodu ne
+  de Diğer kodu varsa **Luca'ya aktar (Excel)** dosya inmeden önce hangi
+  türlerin kodu eksik olduğunu söyler; buradan ayara gidebilir ya da
+  **Yine de indir** diyebilirsiniz. O zaman bu fişlerin Belge Türü boş kalır
+  ve Luca onları "e-Defter uyumsuz fişler" arasında gösterir.
 - **Masaüstü ajanları:** ofise bağlı ajanlar ve durumları.
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.
@@ -306,8 +308,11 @@ ekranında elle doldurmanız gerekmez:
 
 - **Fatura:** faturanın numarası ve tarihi, belge türü fatura.
 - **Masraf:** fişin numarası ve tarihi; belge türü fişin türüne göre (ÖKC
-  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …).
-- **Z raporu:** Z numarası ve tarihi.
+  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …). Numarası
+  okunmamış fişe MSF-… ile başlayan sabit bir numara verilir; Luca boş Evrak
+  No'yu kabul etmez.
+- **Z raporu:** Z numarası ve tarihi; numarası okunmamış Z raporuna
+  Z-… ile başlayan sabit bir numara verilir.
 - **Banka hareketi:** dekont numarası, yoksa bankanın referansı, o da yoksa
   hareketin numarası (BNK-…); tarih hareketin tarihidir.
 - **Bordro:** BORDRO-dönem ve ay sonu.
@@ -322,6 +327,19 @@ kodları**). Bir fişte alan eksikse dosya yine yazılır, kontrol listesinde
 kapanış, belgesiz mahsup) uyarı almaz. **Ödeme yöntemi** Luca'nın fiş Excel
 şablonunda sütun olmadığı için dosyaya yazılmaz; Luca'da toplu düzenleme
 ekranından girilir.
+
+Dosyada her satırın tutarı kendi tarafında sayı olarak yazılır: borç
+satırında **Borç**, alacak satırında **Alacak** dolu, öbür taraf boş kalır
+(0 yazılmaz). Toplam satırı yoktur; her fişin borcu alacağına eşittir.
+
+**Aynı dönemi ikinci kez indirme:** Luca'ya aktar (Excel) bir belgeyi bir kez
+dosyaya koyar; çift kayıt olmasın diye aynı dönemi yeniden indirdiğinizde
+daha önce gidenler dosyaya girmez. Dönemin bütün belgeleri daha önce
+gittiyse pencerede "Bu dönemin belgeleri daha önce Luca'ya aktarıldı
+(tarih)" yazar ve yanında **Yine de tekrar indir** çıkar. Bu düğme dönemin
+bütün belgelerini, daha önce aktarılanlar dahil, yeniden indirir; aynı fişler
+Luca'da zaten duruyorsa yükleme çift kayıt yaratır. Her mükellef
+ayrı tutulur: bir mükellefin aktarımı ötekini etkilemez.
 
 ### Çift kayıt koruması (Luca)
 

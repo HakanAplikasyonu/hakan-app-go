@@ -265,9 +265,9 @@ func (d *driver) writeCell(f *excelize.File, sheet, ref string, c ae.Column, e a
 	case "account":
 		return f.SetCellStr(sheet, ref, l.Account)
 	case "debit":
-		return writeAmount(f, sheet, ref, c, l.Debit, money)
+		return writeSide(f, sheet, ref, c, l.Debit, l.Credit, money)
 	case "credit":
-		return writeAmount(f, sheet, ref, c, l.Credit, money)
+		return writeSide(f, sheet, ref, c, l.Credit, l.Debit, money)
 	case "quantity", "exchange_rate", "foreign_amount":
 		v := map[string]*decimal.Decimal{"quantity": l.Quantity, "exchange_rate": l.ExchangeRate, "foreign_amount": l.ForeignAmount}[c.Key]
 		if v == nil {
@@ -311,6 +311,16 @@ func writeDate(f *excelize.File, sheet, ref string, c ae.Column, t time.Time, st
 		return err
 	}
 	return f.SetCellStyle(sheet, ref, ref, style)
+}
+
+// writeSide writes a line's Borç or Alacak. A numeric cell whose side is
+// zero while the other side carries the amount stays empty, as in Luca's
+// own fiş Excel: a "0,00" on every row read as "all amounts are zero" (#780).
+func writeSide(f *excelize.File, sheet, ref string, c ae.Column, v, other decimal.Decimal, style int) error {
+	if c.Decimal == "" && v.IsZero() && !other.IsZero() {
+		return nil
+	}
+	return writeAmount(f, sheet, ref, c, v, style)
 }
 
 // writeAmount writes a numeric cell, or text with the template's decimal

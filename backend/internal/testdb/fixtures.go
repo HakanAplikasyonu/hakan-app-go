@@ -103,3 +103,16 @@ func (d *DB) EndEngagement(t testing.TB, engagementID int64) {
 		t.Fatalf("testdb: end engagement: %v", err)
 	}
 }
+
+// LucaOtherDocType gives the office a Luca "Diğer" belge türü code (#780):
+// every document kind without its own code goes with it, as in an office
+// that filled the setting, so the Luca exports do not stop to warn.
+func (d *DB) LucaOtherDocType(t testing.TB, orgID int64) {
+	t.Helper()
+	_, err := d.Pool.Exec(context.Background(), `
+		UPDATE organizations SET settings = settings || '{"luca_document_type_codes": {"diger": "DG"}}'::jsonb
+		WHERE id = $1`, orgID)
+	if err != nil {
+		t.Fatalf("testdb: luca doc type: %v", err)
+	}
+}
