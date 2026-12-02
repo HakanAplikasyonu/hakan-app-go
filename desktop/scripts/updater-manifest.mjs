@@ -95,6 +95,13 @@ function fileUrl({ name, channel, tag, baseUrl }) {
 /**
  * files: [{ name, signature }] (imzası olan güncelleme paketleri).
  * macOS universal paket hem darwin-aarch64 hem darwin-x86_64 için kullanılır.
+ *
+ * Windows (denetim D2-2): güncelleyici önce kurulum türüne özel anahtarı
+ * (`windows-x86_64-msi` / `windows-x86_64-nsis`) arar, yoksa
+ * `windows-x86_64`'e düşer. MSI ile kuran bilgisayara MSI, NSIS ile kurana
+ * NSIS iner; aksi hâlde MSI kullanıcısına NSIS kurulur ve bilgisayarda iki
+ * ayrı kopya oluşur. Genel anahtar NSIS'te kalır (kurulum türü bilinmeyen
+ * eski sürümler).
  */
 export function buildManifest({ version, channel, tag, baseUrl = "", notes = "", pubDate, files }) {
   if (channelFor(version) !== channel) {
@@ -110,10 +117,17 @@ export function buildManifest({ version, channel, tag, baseUrl = "", notes = "",
       add("darwin-x86_64", f);
     } else if (/-setup\.exe$/i.test(f.name) || f.name.endsWith(".nsis.zip")) {
       add("windows-x86_64", f);
+      add("windows-x86_64-nsis", f);
+    } else if (/\.msi$/i.test(f.name) || f.name.endsWith(".msi.zip")) {
+      add("windows-x86_64-msi", f);
     }
   }
+  if (platforms["windows-x86_64-msi"] && !platforms["windows-x86_64"]) {
+    // Yalnız MSI imzalandıysa genel anahtar da MSI'ı göstersin.
+    platforms["windows-x86_64"] = platforms["windows-x86_64-msi"];
+  }
   if (Object.keys(platforms).length === 0) {
-    throw new Error("no signed updater bundles (.app.tar.gz / -setup.exe with .sig)");
+    throw new Error("no signed updater bundles (.app.tar.gz / -setup.exe / .msi with .sig)");
   }
   return { version, notes, pub_date: pubDate ?? new Date().toISOString(), platforms };
 }
