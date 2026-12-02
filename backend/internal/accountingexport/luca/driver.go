@@ -215,8 +215,9 @@ func (d *driver) workbook(vouchers []ae.Entry, codes map[string]string) ([]byte,
 		}
 		sheet = d.t.File.Sheet
 	}
-	moneyFmt := "0.00"
-	money, err := f.NewStyle(&excelize.Style{CustomNumFmt: &moneyFmt})
+	// Excel's built-in "0.00" (number format 2), as in the file Luca
+	// accepted (#780).
+	money, err := f.NewStyle(&excelize.Style{NumFmt: 2})
 	if err != nil {
 		return nil, err
 	}

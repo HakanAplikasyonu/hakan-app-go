@@ -10,6 +10,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca/lucatest"
 )
 
 // The header row of Luca's own fiş Excel (Oğuz'un geri bildirimi), in order.
@@ -203,6 +204,9 @@ func TestLucaExportAmountCells(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
+	if p, err := lucatest.Problems(data); err != nil || len(p) != 0 {
+		t.Fatalf("layout: %v %v", err, p)
+	}
 	sheet := f.GetSheetList()[0]
 	all, err := f.GetRows(sheet, excelize.Options{RawCellValue: true})
 	if err != nil {
@@ -231,6 +235,11 @@ func TestLucaExportAmountCells(t *testing.T) {
 			}
 			if typ, _ := f.GetCellType(sheet, ref); typ == excelize.CellTypeSharedString || typ == excelize.CellTypeInlineString {
 				t.Fatalf("%s is text, not a number", ref)
+			}
+			// Excel's built-in "0.00", the format of the file Luca accepted.
+			id, _ := f.GetCellStyle(sheet, ref)
+			if st, err := f.GetStyle(id); err != nil || st.NumFmt != 2 || st.CustomNumFmt != nil {
+				t.Fatalf("%s number format: %+v %v", ref, st, err)
 			}
 		}
 	}
