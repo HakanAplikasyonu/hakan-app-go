@@ -220,6 +220,11 @@
 
             <div id="helper-card" class="card pad col gap-10" aria-labelledby="helper-title" hidden>
               <div class="row"><b id="helper-title" class="grow">Luca yardımcısı</b><span id="helper-pill" class="pill">Kapalı</span></div>
+              <div id="disc-paused" class="paused-alert row" role="alert" hidden>
+                <b class="grow">Ekran tanıtma açık, aktarım duraklatıldı</b>
+                <button id="disc-paused-stop" type="button" class="btn btn-danger">Bitir</button>
+              </div>
+              <p id="disc-notice" class="msg" data-kind="warn" role="status" hidden></p>
               <span class="t-sm t-2">Ofis panelinde “Luca'ya aktar” dediğiniz işleri bu bilgisayarda, ayrı bir tarayıcı penceresinde Luca'ya yükler. Luca'ya kayıtlı bilgilerinizle yardımcı girer ya da siz girersiniz; şifre yalnızca bu bilgisayarın şifre kasasında durur, HAKAN sunucusuna gitmez. Güvenlik kodu çıkarsa kodu siz yazarsınız.</span>
               <div id="helper-consent" class="col gap-6" role="region" aria-labelledby="helper-consent-title" hidden>
                 <b id="helper-consent-title" class="t-sm">Ofis izni gerekiyor</b>

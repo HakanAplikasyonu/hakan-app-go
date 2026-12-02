@@ -178,3 +178,18 @@ func TestSGKMapOf(t *testing.T) {
 		}
 	}
 }
+
+// Panel "Ekran tanıtma açık" ve "Sırada" nedenleri: heartbeat'teki
+// yardımcı durumu; eski masaüstünde (alan yok) ya da bozuksa nil.
+func TestHelperStateOf(t *testing.T) {
+	if got := helperStateOf([]byte(`{"luca_map": {"version": "v", "placeholder": true}}`)); got != nil {
+		t.Fatalf("helper yokken nil olmalı: %+v", got)
+	}
+	got := helperStateOf([]byte(`{"helper": {"enabled": true, "discovery_active": true, "login_wait": false, "map_placeholder": true}}`))
+	if got == nil || !got.Enabled || !got.DiscoveryActive || got.LoginWait || !got.MapPlaceholder {
+		t.Fatalf("helperStateOf = %+v", got)
+	}
+	if got := helperStateOf([]byte(`{"helper": "bozuk"}`)); got != nil {
+		t.Fatalf("bozuk alan nil olmalı: %+v", got)
+	}
+}

@@ -10,15 +10,18 @@ import (
 // working (Luca aktarım akışı tasarımı, 1 ve 6).
 const HelperOnlineWithin = 60 // seconds
 
-// helperBeat is the helper's own part of the desktop heartbeat
-// (`stats.helper`, desktop design §6): screen discovery open, waiting for
-// the Luca sign-in, the Edge window open, the last error. Older desktops
-// do not send it; every field is then its zero value (unknown).
+// helperBeat is the helper's part of the desktop heartbeat (`stats.helper`,
+// the same object as HelperState): "Yardımcıyı aç" on, screen discovery
+// open, waiting for the Luca sign-in; later desktops (design §6) may add
+// the Edge window and the last error. Older desktops do not send it; every
+// field is then its zero value (unknown).
 type helperBeat struct {
-	Discovery    bool   `json:"discovery"`
-	WaitingLogin bool   `json:"waiting_login"`
-	BrowserOpen  *bool  `json:"browser_open"`
-	LastError    string `json:"last_error"`
+	Enabled         *bool  `json:"enabled"`
+	DiscoveryActive bool   `json:"discovery_active"`
+	LoginWait       bool   `json:"login_wait"`
+	MapPlaceholder  bool   `json:"map_placeholder"`
+	BrowserOpen     *bool  `json:"browser_open"`
+	LastError       string `json:"last_error"`
 }
 
 // helperBeatOf reads `stats.helper` of a heartbeat; anything else is the
