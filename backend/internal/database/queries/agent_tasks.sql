@@ -495,23 +495,27 @@ ORDER BY id;
 -- tenant-lint: cross-org yeni fatura mükellefin etkin dönemine ve yardımcısı açık ofise bağlanır
 -- name: EnqueueCariForInvoice :execrows
 -- Yeni cari tetiği: fatura gelince karşı tarafın VKN / TCKN'si mükellefin
--- cari hafızasında yoksa ve ofiste yardımcı açıksa onaysız cari görevine
--- eklenir (yoksa açılır). Etkin dönemi olmayan mükellefte bir şey olmaz.
-WITH eng AS (
-    SELECT e.organization_id, e.id AS engagement_id
-    FROM engagements e
-    JOIN desktop_helper_settings s ON s.organization_id = e.organization_id AND s.luca_enabled
+-- cari hafızasında yoksa, faturanın dönemini kapsayan ve yardımcının henüz
+-- almadığı aktarımın cari adımına eklenir (bir aktarım = tek satır). Böyle
+-- bir aktarım yoksa bir şey açılmaz; sonraki "Luca'ya aktar" eksik carileri
+-- kendisi toplar. Ayrı luca_cari_sync görevi açılmaz.
+WITH inv AS (
+    SELECT i.period, i.vat_deduction_period
+    FROM invoices i
+    WHERE i.id = @invoice_id AND i.taxpayer_id = @taxpayer_id
+), task AS (
+    SELECT x.id, x.organization_id, x.engagement_id
+    FROM agent_tasks x
+    JOIN engagements e ON e.id = x.engagement_id AND e.organization_id = x.organization_id
+    JOIN desktop_helper_settings s ON s.organization_id = x.organization_id AND s.luca_enabled
+    JOIN inv ON x.period IN (inv.period, inv.vat_deduction_period)
     WHERE e.taxpayer_id = @taxpayer_id AND e.status = 'active'
+      AND x.kind = 'luca_bulk_export' AND x.status = 'queued' AND x.claimed_at IS NULL
+      AND @file_kind::text = ANY (x.kinds)
       AND NOT EXISTS (
         SELECT 1 FROM counterparty_accounts c
-        WHERE c.organization_id = e.organization_id AND c.engagement_id = e.id
+        WHERE c.organization_id = x.organization_id AND c.engagement_id = x.engagement_id
           AND c.counterparty_tax_id = @tax_id::text AND c.main_code = @main_code::text)
-), task AS (
-    INSERT INTO agent_tasks (organization_id, engagement_id, kind)
-    SELECT organization_id, engagement_id, 'luca_cari_sync' FROM eng
-    ON CONFLICT (engagement_id) WHERE kind = 'luca_cari_sync' AND status = 'queued' AND approved_at IS NULL
-    DO UPDATE SET updated_at = NOW()
-    RETURNING id, organization_id, engagement_id
 )
 INSERT INTO agent_task_counterparties (organization_id, engagement_id, task_id, tax_id, main_code, title)
 SELECT organization_id, engagement_id, id, @tax_id::text, @main_code::text, @title::text FROM task

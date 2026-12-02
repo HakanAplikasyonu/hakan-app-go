@@ -59,9 +59,11 @@ export function canCompleteManually(task: RecoveryTask): boolean {
 
 /** "Tekrar dene": Luca'nın hiç almadığı dosya kaldıysa (sunucu da denetler). */
 export function canRetry(task: RecoveryTask): boolean {
-  if (task.kind !== "luca_bulk_export" || task.resolution) return false;
-  // Yardımcı görevi hiç almadı: dosyası yok, yalnız yeniden sıraya girer.
+  if (task.resolution) return false;
+  // Yardımcı görevi hiç almadı (aktarım ya da rapor): dosyası yok, yalnız
+  // yeniden sıraya girer.
   if (task.status === "failed" && task.error_code === "HELPER_DID_NOT_TAKE") return true;
+  if (task.kind !== "luca_bulk_export") return false;
   return (
     (task.status === "failed" || task.status === "partial") &&
     task.files.some(

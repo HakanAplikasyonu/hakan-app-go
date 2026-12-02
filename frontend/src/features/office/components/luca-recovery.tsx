@@ -54,7 +54,8 @@ export function LucaRecovery({ task, canAct }: { task: AgentTask; canAct: boolea
   const { slug } = useTenant();
   const { retry } = useAgentTaskActions(slug);
   const [manualOpen, setManualOpen] = useState(false);
-  if (task.kind !== "luca_bulk_export") return null;
+  // Rapor görevlerinde yalnız "Yardımcı almadı" nedeni ve "Tekrar dene".
+  if (task.kind !== "luca_bulk_export" && !canRetry(task)) return null;
 
   const reason = recoveryReason(task);
   const docs = splitDocuments(task);
