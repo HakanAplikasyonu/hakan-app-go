@@ -635,6 +635,38 @@ func TestRunnerWithoutConsentClaimsNothing(t *testing.T) {
 	}
 }
 
+// Denetim D2-10: bir görevde Luca girişi süresinde yapılmadıysa sıradaki
+// görevler üstlenilmez (tek tek 15 dk bekleyip düşmez); not kaç görevin
+// beklediğini söyler.
+func TestRunnerLoginWaitClaimsNothing(t *testing.T) {
+	m := testMap(t, "http://127.0.0.1:1/")
+	api := &fakeAPI{tasks: []Task{
+		{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true},
+		{UUID: "t2", Kind: KindCariSync, Status: StatusQueued, Approved: true},
+	}}
+	st, _ := LoadLocalState(t.TempDir())
+	h := New(m, Options{ExecPath: "/olmayan"}, nil)
+	r := NewRunner(h, TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
+	r.setLoginWait(true)
+	r.RunOnce(context.Background())
+	for _, tk := range api.tasks {
+		if tk.Status != StatusQueued {
+			t.Fatalf("giriş beklenirken görev üstlenilmemeli: %+v", tk)
+		}
+	}
+	if note := r.Status().Note; !strings.Contains(note, "giriş bekleniyor") || !strings.Contains(note, "2 görev") {
+		t.Fatalf("not = %q", note)
+	}
+	if h.State().Open {
+		t.Fatal("bekleme sırasında tarayıcı açılmamalı")
+	}
+	r.setLoginWait(false)
+	r.RunOnce(context.Background())
+	if strings.Contains(r.Status().Note, "giriş bekleniyor") {
+		t.Fatalf("bekleme kalkınca not kalmamalı: %q", r.Status().Note)
+	}
+}
+
 func TestRunnerHelperDisabledClaimsNothing(t *testing.T) {
 	m := testMap(t, "http://127.0.0.1:1/")
 	api := &fakeAPI{disabled: true, tasks: []Task{{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true}}}
