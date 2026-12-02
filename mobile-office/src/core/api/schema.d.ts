@@ -10684,6 +10684,94 @@ export interface paths {
         patch: operations["updateSgkPremium"];
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * SGK service list (APHB / MUHSGK) of a period
+         * @description Requires `tenant.payroll.read`. One line per employee of the period's payroll: premium days, PEK, bonus, missing days and reason, document type (default `01`), entry / exit day, exit code, occupation code and incentive law (default `00000`). National ids are masked; `national_id_stored` tells whether the full (encrypted) value is known. Findings with `severity: error` (missing national id, missing day reason when days are missing, premium days outside 0..30, bonus above PEK) block the file; `ready` is true when there are none. `catalog` carries the document type and missing day reason lists. A period without a payroll answers `has_payroll: false` and no lines.
+         */
+        get: operations["getSgkServiceList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/employees/{employeeUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+                employeeUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the declaration fields of an employee's service line
+         * @description Requires `tenant.payroll.write`. Only for an employee in the period's payroll (404 otherwise). An omitted field stays; an empty string clears it (`document_type` and `incentive_law` go back to `01` / `00000`). `document_type` and `missing_day_reason` must be in the catalog; `occupation_code` is `NNNN.NN`, `incentive_law` five digits, `exit_code` two digits. The values survive a payroll re-import. Answers the employee's service line.
+         */
+        patch: operations["updateSgkServiceEntry"];
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/export": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * SGK service list file (full national ids)
+         * @description Requires `tenant.payroll.sgk_export` (owner, admin and accountant by default; not a read-only role). The only place the full national id is decrypted. An intermediate file for e-Bildirge (Excel, or `;` separated UTF-8 CSV): it is downloaded only, nothing is sent to SGK. Columns: row, national id, first name, last name, document type, law no, premium days, earnings, bonus, PEK, missing days, missing day reason, entry day, exit day, exit code, occupation code. Blocking findings answer 422 `SGK_SERVICE_INCOMPLETE` with one detail per row (`field: row:N`, `code`), never a national id. 404 when the period has no payroll.
+         */
+        get: operations["exportSgkServiceList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/payroll/documents": {
         parameters: {
             query?: never;
@@ -23522,6 +23610,86 @@ export interface components {
             /** Format: date */
             paid_at?: string;
             note?: string;
+        };
+        SgkCode: {
+            code: string;
+            label: string;
+        };
+        SgkServiceIssue: {
+            /** @enum {string} */
+            code: "SGK_NATIONAL_ID_MISSING" | "SGK_MISSING_DAY_REASON" | "SGK_PREMIUM_DAYS_INVALID" | "SGK_BONUS_OVER_PEK" | "SGK_EXIT_CODE_MISSING" | "SGK_OCCUPATION_MISSING" | "SGK_REASON_WITHOUT_MISSING_DAYS";
+            /** @enum {string} */
+            severity: "error" | "warning";
+            message: string;
+        };
+        SgkServiceLine: {
+            row: number;
+            /** Format: uuid */
+            employee_uuid: string | null;
+            full_name: string;
+            /** @description Masked (123******01); the full value is only in the file. */
+            national_id_masked: string | null;
+            /** @description The full national id is stored (encrypted) for the file. */
+            national_id_stored: boolean;
+            /** @description Belge türü, default 01 */
+            document_type: string;
+            /** @description Kanun no, 00000 without an incentive */
+            incentive_law: string;
+            premium_days: number;
+            /** @description Days employed in the period (a whole month is 30). */
+            expected_days: number;
+            missing_days: number;
+            /** @description Only when there are missing days. */
+            missing_day_reason: string | null;
+            /** @description Hak edilen ücret: PEK minus bonus */
+            earnings: string;
+            /** @description Prim, ikramiye */
+            bonus: string;
+            /** @description Prime esas kazanç (the payroll's SGK base). */
+            pek: string;
+            /** @description Day of the month when the entry is in the period. */
+            hire_day: number | null;
+            /** @description Day of the month when the exit is in the period. */
+            exit_day: number | null;
+            exit_code: string | null;
+            occupation_code: string | null;
+            issues: components["schemas"]["SgkServiceIssue"][];
+        };
+        SgkServiceList: {
+            period: string;
+            has_payroll: boolean;
+            lines: components["schemas"]["SgkServiceLine"][];
+            totals: {
+                employees: number;
+                premium_days: number;
+                pek: string;
+                bonus: string;
+            };
+            /** @description Blocking findings. */
+            errors: number;
+            warnings: number;
+            /** @description The file can be produced. */
+            ready: boolean;
+            catalog: {
+                document_types: components["schemas"]["SgkCode"][];
+                missing_day_reasons: components["schemas"]["SgkCode"][];
+                default_document_type: string;
+                default_incentive_law: string;
+            };
+        };
+        SgkServiceEntryInput: {
+            /** @description Catalog code; empty = 01 */
+            document_type?: string;
+            /** @description Catalog code; empty clears */
+            missing_day_reason?: string;
+            /** @description NNNN.NN; empty clears */
+            occupation_code?: string;
+            /** @description Five digits; empty = 00000 */
+            incentive_law?: string;
+            /** @description Two digits; empty clears */
+            exit_code?: string;
+            /** @description Prim / ikramiye part of PEK, e.g. 1500.00 */
+            bonus?: string;
         };
         SgkPremiumPage: {
             items: components["schemas"]["SgkPremium"][];
@@ -46607,6 +46775,135 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSgkServiceList: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkServiceList"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateSgkServiceEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+                employeeUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkServiceEntryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkServiceLine"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportSgkServiceList: {
+        parameters: {
+            query?: {
+                format?: "xlsx" | "csv";
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `SGK_SERVICE_INCOMPLETE` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };
