@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/common/error-state";
 import { StatusPill } from "@/components/tables";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Dialog,
@@ -547,14 +548,16 @@ function NoticeDialog({
                   ))}
                 </NativeSelect>,
               )}
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          <div className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id={`${id}-already-filed`}
               checked={form.filed}
-              onChange={(e) => set("filed", e.target.checked)}
+              onCheckedChange={(v) => set("filed", v === true)}
             />
-            {t("office.sgk_notices.already_filed")}
-          </label>
+            <Label htmlFor={`${id}-already-filed`}>
+              {t("office.sgk_notices.already_filed")}
+            </Label>
+          </div>
           {form.filed
             ? field(
                 "filed",
