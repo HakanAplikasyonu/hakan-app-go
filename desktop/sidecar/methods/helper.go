@@ -198,6 +198,14 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Status(), nil
 	})
+	// "Luca penceresini yeniden aç": canlı pencerede Luca'ya gider ve öne
+	// getirir; tarayıcı ölüyse yeniden başlatır. Görev çalışırken HELPER_BUSY.
+	s.Handle("helper.reopen_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		if err := r.ReopenLuca(ctx); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
 	s.Handle("helper.logout_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := r.Helper.LogoutLuca(ctx); err != nil {
 			return nil, helperErr(err)
@@ -237,6 +245,7 @@ func knownHelperErr(err error) error {
 		{helper.ErrNoBrowser, "NO_BROWSER"},
 		{helper.ErrNotOpen, "HELPER_CLOSED"},
 		{helper.ErrBusy, "HELPER_BUSY"},
+		{helper.ErrProfileLocked, "PROFILE_LOCKED"},
 		{helper.ErrCompanyMismatch, helper.CodeFirmMismatch},
 		{helper.ErrCompanyNotFound, helper.CodeFirmNotFound},
 		{helper.ErrCompanyChoice, helper.CodeFirmChoice},

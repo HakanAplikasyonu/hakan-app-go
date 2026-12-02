@@ -34,6 +34,7 @@ const (
 
 // Kullanıcıya gösterilen yardımcı notları.
 const (
+	msgProfileLocked = "Yardımcı Edge penceresi açık kalmış; kapatıp yeniden deneyin."
 	msgNoBrowser     = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
 	msgBrowserClosed = "Yardımcı tarayıcı kapatıldı; görevler durdu. Görevlere devam etmek için Yardımcıyı aç'a basın."
 	msgTaskCancelled = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
@@ -356,6 +357,8 @@ func (r *Runner) setBrowserErr(err error) {
 	case err == nil:
 	case errors.Is(err, ErrNoBrowser):
 		msg = msgNoBrowser
+	case errors.Is(err, ErrProfileLocked):
+		msg = msgProfileLocked
 	default:
 		msg = "Yardımcı tarayıcı açılamadı: " + err.Error() + ". Yardımcıyı aç'a yeniden basın."
 	}
@@ -698,6 +701,24 @@ func (r *Runner) CancelCurrent() error {
 	stop()
 	r.emit()
 	return nil
+}
+
+// ReopenLuca "Luca penceresini yeniden aç": canlı pencerede Luca'ya gider
+// ve öne getirir, tarayıcı ölüyse yeniden başlatır. Görev çalışırken
+// ErrBusy: görev penceresine dokunulmaz.
+func (r *Runner) ReopenLuca(ctx context.Context) error {
+	r.mu.Lock()
+	busy := r.current != nil
+	r.mu.Unlock()
+	if busy {
+		return ErrBusy
+	}
+	err := r.Helper.Reopen(ctx)
+	if !errors.Is(err, ErrBusy) {
+		r.setBrowserErr(err)
+	}
+	r.emit()
+	return err
 }
 
 // userCancelled çalışan görev bu bilgisayarda iptal edildi.

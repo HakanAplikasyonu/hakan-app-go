@@ -117,7 +117,7 @@ var (
 	errorCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 	taxIDRe     = regexp.MustCompile(`^[0-9]{10,11}$`)
 	mainCodeRe  = regexp.MustCompile(`^[0-9]{3}$`)
-	accountRe   = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+	accountRe   = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 )
 
 // Terminal reports whether status ends a task.

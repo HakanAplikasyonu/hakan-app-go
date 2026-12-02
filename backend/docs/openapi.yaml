@@ -25906,8 +25906,8 @@ components:
       properties:
         code: { type: string, pattern: "^[a-z0-9_]{1,48}$" }
         name: { type: string, maxLength: 120 }
-        account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-z]+)*$" }
-        vat_account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-z]+)*$", default: "191" }
+        account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$" }
+        vat_account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$", default: "191" }
         deductible: { type: string, enum: ["yes", "no"], default: "yes" }
         receipt_types:
           type: array
@@ -26007,7 +26007,7 @@ components:
       additionalProperties: false
       properties:
         category_code: { type: string }
-        account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-z]+)*$" }
+        account_code: { type: string, pattern: "^[0-9]{3}(\\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$" }
     ExpenseLucaExportInput:
       type: object
       required: [period]

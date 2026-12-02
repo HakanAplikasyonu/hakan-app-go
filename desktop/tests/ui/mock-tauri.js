@@ -149,6 +149,10 @@
           return this.helper;
         case "helper.logout_luca":
           return this.helper;
+        case "helper.reopen_luca":
+          if (this.helper?.current) throw { code: "HELPER_BUSY", message: "yardımcı şu an başka bir iş yapıyor" };
+          this.helper = { ...this.helper, browser: { open: true, browser: "Microsoft Edge" } };
+          return this.helper;
         case "helper.office":
           return this.helper;
         case "helper.consent":

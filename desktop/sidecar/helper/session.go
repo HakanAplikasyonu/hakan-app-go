@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/storage"
@@ -91,6 +96,8 @@ var (
 	// ErrNotUploaded kullanıcı "Yükle"ye basmadan pencere kapandı ya da süre
 	// doldu: dosya Luca'ya gitmedi.
 	ErrNotUploaded = errors.New("dosya yüklenmedi: doğrulama kodu girilip Yükle'ye basılmadı")
+	// ErrProfileLocked eski yardımcı penceresi açık kaldı; yeni pencere açılamadı.
+	ErrProfileLocked = errors.New("yardımcı Edge penceresi açık kalmış; kapatıp yeniden deneyin")
 	// ErrBusy yardımcı başka bir iş yapıyor.
 	ErrBusy = errors.New("yardımcı şu an başka bir iş yapıyor")
 )
@@ -197,16 +204,133 @@ func (h *Helper) State() State {
 }
 
 // Open tarayıcıyı HAKAN profiliyle görünür pencerede açar ve Luca giriş
-// sayfasına gider. Açıksa bir şey yapmaz.
+// sayfasına gider. Pencere açıksa ama tarayıcı ölmüş / yanıt vermiyorsa eski
+// durum temizlenip yeni pencere açılır. Pencere canlıysa ve iş yoksa: izinli
+// bir sayfa kalmamışsa ya da oturum düşmüşse başlangıç adresine gidilir;
+// pencere öne getirilir (keşif ve görev başlarken). Görev ops kilidini
+// tutuyorsa sayfaya dokunulmaz.
 func (h *Helper) Open() error {
+	if _, err := h.ensureOpen(); err != nil {
+		return err
+	}
+	if !h.ops.TryLock() {
+		return nil
+	}
+	defer h.ops.Unlock()
+	if err := h.refreshWindow(context.Background(), false); err != nil {
+		slog.Debug("yardımcı pencere öne getirilemedi", "err", err)
+	}
+	return nil
+}
+
+// Reopen "Luca penceresini yeniden aç": canlı pencerede Luca başlangıç
+// adresine gider ve öne getirir; tarayıcı ölüyse yeniden başlatır. Bir iş
+// sayfayı kullanıyorsa ErrBusy (görev bozulmaz).
+func (h *Helper) Reopen(ctx context.Context) error {
+	if !h.ops.TryLock() {
+		return ErrBusy
+	}
+	defer h.ops.Unlock()
+	fresh, err := h.ensureOpen()
+	if err != nil {
+		return err
+	}
+	return h.refreshWindow(ctx, !fresh)
+}
+
+// aliveTimeout canlılık yoklamasının üst süresi.
+var aliveTimeout = 3 * time.Second
+
+// tabAlive tarayıcı hâlâ yanıt veriyor mu: sekme bağlamı bitmemiş ve
+// tarayıcıya yapılan CDP çağrısı süresi içinde dönüyor (testte değişir).
+var tabAlive = func(tab context.Context) bool {
+	if tab == nil || tab.Err() != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(tab, aliveTimeout)
+	defer cancel()
+	_, err := chromedp.CallBrowser(ctx, browser.GetVersion, cdp.Empty{})
+	return err == nil
+}
+
+// ensureOpen pencere yoksa ya da tarayıcı ölüyse açar; yeni açtıysa true.
+func (h *Helper) ensureOpen() (bool, error) {
 	h.life.Lock()
 	defer h.life.Unlock()
 	h.mu.Lock()
-	open := h.tab != nil
+	tab := h.tab
 	h.mu.Unlock()
-	if open {
-		return nil
+	if tab != nil {
+		if tabAlive(tab) {
+			return false, nil
+		}
+		// Tarayıcı kapanmış ya da yanıt vermiyor: eski sekme, sayfa ve
+		// iptal işlevleri bırakılır, yeni pencere açılır.
+		slog.Warn("yardımcı tarayıcı yanıt vermiyor; yeniden açılıyor")
+		h.closeTab(tab)
 	}
+	return true, h.launch()
+}
+
+// refreshWindow ops kilidi tutulurken: izinli sayfa yoksa, oturum düşmüşse
+// ya da force ise başlangıç adresine gider; pencereyi öne getirir.
+func (h *Helper) refreshWindow(parent context.Context, force bool) error {
+	// Pencere Luca dışına gezinmişse (koruyucu kaydı): iş yokken Luca'ya
+	// geri dönülür; kayıt silinir (görev başında da silinir).
+	if h.guardErr() != nil {
+		h.ResetGuard()
+		force = true
+	}
+	parent, cancel := context.WithTimeout(parent, 2*h.Opts.ReadyTimeout)
+	defer cancel()
+	return h.runOp(parent, func(ctx context.Context) error {
+		m := h.CurrentMap()
+		start, err := m.Resolve(m.StartURL)
+		if err != nil {
+			return err
+		}
+		loc, _ := chromedp.Run(ctx, chromedp.Location())
+		if force || h.needsStart(ctx, loc, start) {
+			nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
+			err := chromedp.Do(nctx, chromedp.Navigate(start))
+			cancel()
+			if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
+			}
+		}
+		_, err = chromedp.Call(ctx, page.BringToFront, cdp.Empty{})
+		return err
+	})
+}
+
+// needsStart canlı pencerede başlangıç adresine gitmek gerekir mi: izinli
+// (Luca) bir sayfa yok ya da oturum düşmüş (oturum işareti yok, giriş formu
+// var, Luca paketinde oturum zaman aşımı). Zaten başlangıç adresindeyse
+// gidilmez (kullanıcının yazdığı silinmez).
+func (h *Helper) needsStart(ctx context.Context, loc, start string) bool {
+	if loc == start {
+		return false
+	}
+	m := h.CurrentMap()
+	// Çalışılan sayfa (workPage: izinli en yeni sayfa, yoksa ilk sekme)
+	// izinli bir adreste değilse açık Luca sekmesi yoktur.
+	if !webPage(loc) || !urlAllowed(m.AllowedHosts, loc) {
+		return true
+	}
+	// Giriş sitesindeyse (başlangıç adresinin alan adı) kullanıcı zaten
+	// giriş sayfasında: yazdığı silinmesin diye gidilmez.
+	if m.Session.LoggedIn == "" || m.Session.LoginForm == "" || hostOf(loc) == hostOf(start) {
+		return false
+	}
+	if in, err := exists(ctx, m.Session.LoggedIn); err != nil || in {
+		return false
+	}
+	form, err := exists(ctx, m.Session.LoginForm)
+	return err == nil && form
+}
+
+// launch tarayıcıyı başlatır (life kilidi tutulurken).
+func (h *Helper) launch() error {
 	path := h.Opts.ExecPath
 	if path == "" {
 		p, err := FindBrowser()
@@ -248,6 +372,11 @@ func (h *Helper) Open() error {
 	fail := func(err error) error {
 		tabCancel()
 		allocCancel()
+		if profileLocked(h.Opts.ProfileDir) {
+			// Eski yardımcı penceresi profili tutuyor: ikinci örnek hemen çıkar.
+			slog.Warn("yardımcı profil kilitli", "err", err)
+			return ErrProfileLocked
+		}
 		return fmt.Errorf("yardımcı tarayıcı açılamadı: %w", err)
 	}
 	if err := chromedp.Do(tab); err != nil {
@@ -303,6 +432,20 @@ func (h *Helper) Open() error {
 		return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
 	}
 	return nil
+}
+
+// profileLocked yardımcı profilini başka bir tarayıcı örneği tutuyor mu
+// (Chrome / Edge: SingletonLock, Windows'ta lockfile).
+func profileLocked(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	for _, name := range []string{"SingletonLock", "lockfile"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Close tarayıcıyı kapatır. Profil (Luca oturum çerezi dahil) kalır.

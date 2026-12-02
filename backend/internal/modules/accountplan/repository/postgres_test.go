@@ -271,3 +271,33 @@ func TestTrialBalanceReport(t *testing.T) {
 		t.Fatalf("other engagement by uuid: %v", err)
 	}
 }
+
+// Migration 000271: a mizan with Luca's Turkish-letter sub-accounts is
+// stored whole; the plan check finds those codes.
+func TestTrialBalanceTurkishLetterCodes(t *testing.T) {
+	d := testdb.Open(t)
+	ctx := context.Background()
+	org := d.Organization(t)
+	eng := d.Engagement(t, org, d.Taxpayer(t, "legal", "1234567894"))
+	svc := usecase.New(New(d.Pool, db.New(d.Pool)))
+	sub := usecase.Subject{OrganizationID: org, EngagementID: eng}
+	mizan := "MİZAN 01.01.2026 - 31.10.2026\n" +
+		"Hesap Kodu;Hesap Adı;Borç;Alacak;Borç Bakiye;Alacak Bakiye\n" +
+		"120;ALICILAR;3.000,00;0,00;3.000,00;\n120.01;ALICILAR;3.000,00;0,00;3.000,00;\n" +
+		"120.01.Ç001;ÇINAR ÖRNEK;2.000,00;0,00;2.000,00;\n120.01.İ001;İLKE DENEME;1.000,00;0,00;1.000,00;\n" +
+		"600;SATIŞLAR;0,00;3.000,00;;3.000,00\n600.01;YURTİÇİ;0,00;3.000,00;;3.000,00\n"
+	res, err := svc.Import(ctx, sub, 0, "", "ekim.csv", "", []byte(mizan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Skipped) != 0 {
+		t.Fatalf("skipped: %+v", res.Skipped)
+	}
+	chk, err := svc.Check(ctx, sub, "", []string{"120.01.Ç001", "120.01.İ001", "120.01.Ş001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chk.Invalid) != 0 || len(chk.Missing) != 1 || chk.Missing[0] != "120.01.Ş001" {
+		t.Fatalf("check = %+v", chk)
+	}
+}
