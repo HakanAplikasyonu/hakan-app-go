@@ -98,6 +98,9 @@ pub struct Model {
     /// Luca yardımcısı açık ama ekran haritası yer tutucu: görev almaz,
     /// müşavir dosyayı panelden indirip elle yükler (`helper` olayı).
     pub luca_not_ready: bool,
+    /// Yardımcı açık ve Luca girişi müşaviri bekliyor (kayıtlı girişle
+    /// yeniden giriş olmadı ya da kod isteniyor; `helper` olayı).
+    pub luca_login_required: bool,
 }
 
 impl Model {
@@ -116,6 +119,7 @@ impl Model {
             up_to_date: false,
             autostart: false,
             luca_not_ready: false,
+            luca_login_required: false,
         }
     }
 
@@ -153,6 +157,11 @@ impl Model {
                     .unwrap_or(false);
                 let placeholder = data["map"]["placeholder"].as_bool().unwrap_or(false);
                 self.luca_not_ready = enabled && placeholder;
+                self.luca_login_required = enabled
+                    && data
+                        .get("login_required")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
                 false
             }
             _ => false,
@@ -262,6 +271,13 @@ impl Model {
                 "Bu dosyalar gönderilmeyecek.".to_string()
             };
             return Some((format!("{} dosya gönderilemedi", files.len()), detail));
+        }
+        if self.luca_login_required {
+            return Some((
+                "Luca girişi gerekiyor".into(),
+                "Yardımcı penceresinde Luca'ya giriş yapın; doğrulama kodunu siz yazarsınız."
+                    .into(),
+            ));
         }
         if self.luca_not_ready {
             return Some((
@@ -1319,6 +1335,27 @@ mod tests {
         );
         m.on_event("helper", &helper(true, false), now, day());
         assert!(m.problem(now).is_none(), "harita gerçekse sorun yok");
+    }
+
+    #[test]
+    fn luca_girisi_gerekiyor_tek_uyari() {
+        let now = Instant::now();
+        let mut m = ready(now);
+        let helper = |enabled: bool, login: bool| {
+            json!({
+                "enabled": enabled,
+                "login_required": login,
+                "map": { "version": "luca-5", "placeholder": false }
+            })
+        };
+        m.on_event("helper", &helper(true, true), now, day());
+        let (head, detail) = m.problem(now).expect("giriş gerekirken uyarı olmalı");
+        assert_eq!(head, "Luca girişi gerekiyor");
+        assert!(detail.contains("kodunu siz yazarsınız"));
+        m.on_event("helper", &helper(false, true), now, day());
+        assert!(m.problem(now).is_none(), "yardımcı kapalıyken uyarı yok");
+        m.on_event("helper", &helper(true, false), now, day());
+        assert!(m.problem(now).is_none(), "giriş yapılınca uyarı kalkar");
     }
 
     #[test]

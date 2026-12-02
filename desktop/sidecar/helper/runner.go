@@ -134,6 +134,10 @@ type RunnerStatus struct {
 	// DiscoveryNotice ekran tanıtma işlemsiz kaldığı için kendiliğinden
 	// kapandı (tanıtma yeniden açılınca ya da Bitir'le silinir).
 	DiscoveryNotice string `json:"discovery_notice,omitempty"`
+	// LoginRequired yardımcı açık ve Luca girişi müşaviri bekliyor (kayıtlı
+	// girişle yeniden giriş olmadı ya da kod isteniyor): tepside ve
+	// yardımcıda tek uyarı "Luca girişi gerekiyor".
+	LoginRequired bool `json:"login_required"`
 }
 
 // Runner görev çalıştırıcı.
@@ -226,6 +230,7 @@ func (r *Runner) Status() RunnerStatus {
 	}
 	st.Discovery = r.discoveryStatusLocked()
 	st.DiscoveryNotice = r.discNotice
+	st.LoginRequired = r.loginRequiredLocked()
 	if r.browserClosed && r.enabled && !st.Browser.Open {
 		st.Note = msgBrowserClosed
 	}
@@ -369,7 +374,7 @@ func (r *Runner) reopenClosed() bool {
 	if !closed {
 		return true
 	}
-	err := r.Helper.Open()
+	err := r.Helper.OpenBackground()
 	r.setBrowserErr(err)
 	if err != nil {
 		r.emit()
@@ -526,7 +531,9 @@ func (r *Runner) RunOnce(ctx context.Context) {
 // yok; yalnız açık / kapalı bilgileri ve kullanıcıya gösterilen son sorun).
 type HeartbeatInfo struct {
 	Enabled, Discovery, LoginWait, Placeholder, BrowserOpen bool
-	LastError                                               string
+	// LoginRequired: "Luca girişi gerekiyor" (RunnerStatus.LoginRequired).
+	LoginRequired bool
+	LastError     string
 }
 
 // HeartbeatState heartbeat'e giden yardımcı durumu: yoklama açık mı, ekran
@@ -538,6 +545,7 @@ func (r *Runner) HeartbeatState() HeartbeatInfo {
 	if c := r.current; c != nil && strings.HasPrefix(c.Waiting, "login") {
 		hb.LoginWait = true
 	}
+	hb.LoginRequired = r.loginRequiredLocked()
 	closed := r.browserClosed && r.enabled
 	hb.LastError = r.browserErr
 	if hb.LastError == "" {
@@ -550,6 +558,20 @@ func (r *Runner) HeartbeatState() HeartbeatInfo {
 		hb.LastError = msgBrowserClosed
 	}
 	return hb
+}
+
+// loginRequiredLocked (r.mu tutulurken): yardımcı açık ve Luca girişi
+// müşaviri bekliyor: görevde giriş ekranı, kod ekranı ya da süresinde
+// yapılmamış giriş (loginWait).
+func (r *Runner) loginRequiredLocked() bool {
+	if !r.enabled {
+		return false
+	}
+	if r.loginWait {
+		return true
+	}
+	c := r.current
+	return c != nil && strings.HasPrefix(c.Waiting, "login")
 }
 
 // setLoginWait giriş beklemesini açar ya da kapatır (denetim D2-10).
@@ -964,7 +986,9 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return false
 	}
 	// Tarayıcı görev üstlenilmeden açılır: açılamıyorsa görev alınmaz.
-	if err := r.Helper.Open(); err != nil {
+	// Pencere öne getirilmez (arka planda aktarım); müşaviri gerektiren
+	// adımda kendisi öne gelir.
+	if err := r.Helper.OpenBackground(); err != nil {
 		r.setBrowserErr(err)
 		r.emit()
 		return true
@@ -1024,6 +1048,8 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 		return r.userCancelled() || res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
+	// Luca oturumu açık: pencere küçültülür, görev arka planda sürer.
+	r.Helper.Minimize()
 	firm, verr := r.Helper.VerifyFirm(ctx, FirmTarget{TaxID: t.Taxpayer.TaxID, Label: t.Taxpayer.LucaLabel, Title: t.Taxpayer.Title})
 	r.mu.Lock()
 	r.firmTask, r.firmLabel = "", ""

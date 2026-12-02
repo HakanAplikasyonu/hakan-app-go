@@ -210,6 +210,17 @@ func (h *Helper) State() State {
 // pencere öne getirilir (keşif ve görev başlarken). Görev ops kilidini
 // tutuyorsa sayfaya dokunulmaz.
 func (h *Helper) Open() error {
+	return h.open(true)
+}
+
+// OpenBackground görev başında Open gibi pencereyi açar ya da canlılığını
+// yoklar ama öne getirmez (arka planda aktarım, window.go). Yeni açılan
+// pencere işletim sisteminde zaten görünür; Luca oturumu açılınca küçültülür.
+func (h *Helper) OpenBackground() error {
+	return h.open(false)
+}
+
+func (h *Helper) open(front bool) error {
 	if _, err := h.ensureOpen(); err != nil {
 		return err
 	}
@@ -217,8 +228,11 @@ func (h *Helper) Open() error {
 		return nil
 	}
 	defer h.ops.Unlock()
-	if err := h.refreshWindow(context.Background(), false); err != nil {
+	if err := h.refreshWindow(context.Background(), false, front); err != nil {
 		slog.Debug("yardımcı pencere öne getirilemedi", "err", err)
+	}
+	if front {
+		h.showWindow()
 	}
 	return nil
 }
@@ -235,7 +249,11 @@ func (h *Helper) Reopen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return h.refreshWindow(ctx, !fresh)
+	if err := h.refreshWindow(ctx, !fresh, true); err != nil {
+		return err
+	}
+	h.showWindow()
+	return nil
 }
 
 // aliveTimeout canlılık yoklamasının üst süresi.
@@ -273,8 +291,8 @@ func (h *Helper) ensureOpen() (bool, error) {
 }
 
 // refreshWindow ops kilidi tutulurken: izinli sayfa yoksa, oturum düşmüşse
-// ya da force ise başlangıç adresine gider; pencereyi öne getirir.
-func (h *Helper) refreshWindow(parent context.Context, force bool) error {
+// ya da force ise başlangıç adresine gider; front ise pencereyi öne getirir.
+func (h *Helper) refreshWindow(parent context.Context, force, front bool) error {
 	// Pencere Luca dışına gezinmişse (koruyucu kaydı): iş yokken Luca'ya
 	// geri dönülür; kayıt silinir (görev başında da silinir).
 	if h.guardErr() != nil {
@@ -297,6 +315,9 @@ func (h *Helper) refreshWindow(parent context.Context, force bool) error {
 			if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 				return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
 			}
+		}
+		if !front {
+			return nil
 		}
 		_, err = chromedp.Call(ctx, page.BringToFront, cdp.Empty{})
 		return err
@@ -363,6 +384,7 @@ func (h *Helper) launch() error {
 		opts = append(opts, chromedp.Headless)
 	} else {
 		opts = append(opts, chromedp.WindowSize(1280, 900))
+		opts = append(opts, backgroundFlags...)
 	}
 	if h.Opts.NoSandbox {
 		opts = append(opts, chromedp.NoSandbox)
@@ -667,6 +689,8 @@ func (h *Helper) setWaiting(reason, msg string) {
 	h.mu.Unlock()
 	if changed && reason != "" {
 		h.Notify(Event{Kind: "waiting_user", Reason: reason, Message: msg})
+		// Müşaviri gerektiren adım: küçültülmüş pencere geri açılır.
+		go h.showWindow()
 	}
 	if changed && reason == "" {
 		h.Notify(Event{Kind: "running", Message: msg})

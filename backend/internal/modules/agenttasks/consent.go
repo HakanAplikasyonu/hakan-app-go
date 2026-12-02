@@ -73,6 +73,10 @@ type HelperState struct {
 	LoginWait bool `json:"login_wait"`
 	// MapPlaceholder: the runner's Luca screen map is a placeholder.
 	MapPlaceholder bool `json:"map_placeholder"`
+	// LoginRequired: the Luca sign-in waits for the accountant (the saved
+	// sign-in did not work or a code is asked); the panel shows "Luca
+	// girişi gerekiyor".
+	LoginRequired bool `json:"login_required,omitempty"`
 	// BrowserOpen: the helper's Edge window is open (nil: an older desktop
 	// that does not report it).
 	BrowserOpen *bool `json:"browser_open,omitempty"`

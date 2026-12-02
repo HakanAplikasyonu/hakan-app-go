@@ -1523,6 +1523,8 @@ async function officeCall(cmd) {
 let helperStatus = null;
 // Tanıtma kendiliğinden kapanınca bildirim bir kez gösterilir.
 let discNoticeShown = "";
+// "Luca girişi gerekiyor" bildirimi bir kez (uyarı kalkıp yeniden çıkınca yine).
+let loginNoticeShown = false;
 let helperWaiting = "";
 
 const HELPER_OUTCOME = {
@@ -1612,7 +1614,14 @@ function renderHelper() {
   $("helper-toggle").textContent = on ? "Yardımcıyı kapat" : "Yardımcıyı aç";
   $("helper-toggle").className = on ? "btn" : "btn btn-pri";
   const notReady = h.map?.placeholder && !h.discovery ? LUCA_NOT_READY : "";
-  const msg = on ? h.last_error || h.note || notReady : notReady;
+  // "Luca girişi gerekiyor": tek uyarı; aynı şeyi söyleyen not gösterilmez.
+  const loginRequired = on && !!h.login_required;
+  $("helper-login-required").hidden = !loginRequired;
+  // Görevde giriş ekranı zaten "sizi bekliyor" bildirimini verdi: ikinci bildirim yok.
+  const loginWaitNotified = (h.current?.waiting || "").startsWith("login");
+  if (loginRequired && !loginNoticeShown && !loginWaitNotified) systemNotification("Luca girişi gerekiyor", "Yardımcı penceresinde Luca'ya giriş yapın; doğrulama kodunu siz yazarsınız.");
+  loginNoticeShown = loginRequired;
+  const msg = loginRequired ? h.last_error || "" : on ? h.last_error || h.note || notReady : notReady;
   show($("helper-msg"), msg, h.last_error ? undefined : "info");
   const office = h.office || {};
   $("helper-consent").hidden = !consentMissing(h);

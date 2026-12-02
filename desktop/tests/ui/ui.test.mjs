@@ -514,14 +514,19 @@ test("Luca yardımcısı: aç / kapat, giriş bekleme ve görev sonucu; şifre y
     map: { version: "1", verified: true, placeholder: false },
     current: { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "luca_bulk_export", taxpayer: "Zeytin Gıda Ltd. Şti.", position: 1, total: 2, message: "Mükellef 1/2 · hazırlanıyor", waiting: "login" },
     recent: [],
+    login_required: true,
   };
   await page.evaluate((d) => window.__mock.emit("sidecar://event", { event: "helper", data: d }), waiting);
   await card.getByText("Sizi bekliyor", { exact: true }).waitFor();
   await card.getByText("Yardımcı pencerede Luca'ya giriş yapın.", { exact: false }).waitFor();
+  // Tek uyarı: "Luca girişi gerekiyor".
+  const loginAlert = card.locator("#helper-login-required");
+  await loginAlert.getByText("Luca girişi gerekiyor", { exact: true }).waitFor();
 
   // Görev bitti: sonuç listede mükellef adıyla, iç kod olmadan görünür.
   const done = {
     ...waiting,
+    login_required: false,
     current: undefined,
     recent: [
       { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "luca_bulk_export", taxpayer: "Zeytin Gıda Ltd. Şti.", outcome: "needs_check", reason: "Yükle'ye basıldı ama sonuç okunamadı.", at: new Date().toISOString() },
@@ -533,6 +538,7 @@ test("Luca yardımcısı: aç / kapat, giriş bekleme ve görev sonucu; şifre y
   await list.getByText("Luca'ya bakın").waitFor();
   await list.getByText("Aktarıldı").waitFor();
   await list.getByText("Ahmet Yılmaz · Cari eşitleme").waitFor();
+  assert.ok(await loginAlert.isHidden(), "giriş yapılınca uyarı kalkar");
   await assertClean(page, "Luca yardımcısı");
 
   await card.getByRole("button", { name: "Luca oturumunu kapat" }).click();

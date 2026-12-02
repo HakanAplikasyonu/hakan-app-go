@@ -31947,6 +31947,7 @@ components:
         discovery_active: { type: boolean, description: "Screen discovery is open: transfers wait" }
         login_wait: { type: boolean, description: "The helper waits for the Luca sign-in in its window" }
         map_placeholder: { type: boolean, description: "The runner's Luca screen map is a placeholder" }
+        login_required: { type: boolean, description: "The Luca sign-in waits for the accountant (saved sign-in failed or a code is asked)" }
         browser_open: { type: boolean, description: "The helper's Edge window is open (absent: older desktop)" }
         last_error: { type: string, description: "Last problem the helper showed its user (e.g. Edge closed); the panel shows it when the runner drops" }
 
