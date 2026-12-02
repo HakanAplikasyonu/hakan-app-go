@@ -13,7 +13,7 @@ import {
 
 /**
  * Luca biçimleri (Oğuz'un geri bildirimi):
- * - "Luca'ya aktar" fiş dosyası .xlsx'tir ve tek başlık satırı Luca'nın fiş
+ * - "Excel indir (elle yükleme)" fiş dosyası .xlsx'tir ve tek başlık satırı Luca'nın fiş
  *   Excel'indeki 15 sütundur (Fiş No … TC/Vergi No). Dosya testte açılıp
  *   başlık satırı okunur (e2e'de xlsx kütüphanesi yok; küçük bir zip okuyucu
  *   yeter). Fiş / KDV satırı / denge ayrıntısı Go testlerinde.

@@ -129,6 +129,9 @@ type RunnerStatus struct {
 	LastRun   *time.Time   `json:"last_run,omitempty"`
 	// Discovery "Luca ekranlarını tanıt" modu açıkken dolu.
 	Discovery *DiscoveryStatus `json:"discovery,omitempty"`
+	// DiscoveryNotice ekran tanıtma işlemsiz kaldığı için kendiliğinden
+	// kapandı (tanıtma yeniden açılınca ya da Bitir'le silinir).
+	DiscoveryNotice string `json:"discovery_notice,omitempty"`
 }
 
 // Runner görev çalıştırıcı.
@@ -157,6 +160,10 @@ type Runner struct {
 	office    OfficeInfo
 	// disc keşif modu (discover_runner.go); açıkken görev alınmaz.
 	disc *discovery
+	// parkedDisc süre dolunca kapanan keşfin gönderilmemiş ekranları;
+	// discNotice kullanıcıya kapanış bildirimi.
+	parkedDisc *discovery
+	discNotice string
 	// sgk "SGK ekranlarını tanıt" için SGK yardımcısı (kendi profili ve
 	// sgk.json haritası); nil ise SGK keşfi açılmaz.
 	sgk *Helper
@@ -215,6 +222,7 @@ func (r *Runner) Status() RunnerStatus {
 		st.Current = &c
 	}
 	st.Discovery = r.discoveryStatusLocked()
+	st.DiscoveryNotice = r.discNotice
 	if r.browserClosed && !r.enabled {
 		st.Note = msgBrowserClosed
 	}
@@ -483,6 +491,21 @@ func (r *Runner) RunOnce(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// HeartbeatState heartbeat'e giden yardımcı durumu: yoklama açık mı, ekran
+// tanıtma açık mı, Luca girişi bekleniyor mu, harita yer tutucu mu.
+func (r *Runner) HeartbeatState() (enabled, discovery, loginWait, placeholder bool) {
+	r.mu.Lock()
+	enabled = r.enabled
+	discovery = r.disc != nil && r.disc.active
+	loginWait = r.loginWait
+	if c := r.current; c != nil && strings.HasPrefix(c.Waiting, "login") {
+		loginWait = true
+	}
+	r.mu.Unlock()
+	placeholder = r.Helper.CurrentMap().Placeholder
+	return
 }
 
 // setLoginWait giriş beklemesini açar ya da kapatır (denetim D2-10).

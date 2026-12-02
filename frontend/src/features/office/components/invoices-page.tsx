@@ -348,7 +348,7 @@ function InvoicesInner() {
             { value: "incoming", label: t("office.direction_purchase") },
           ]}
         />
-        {/* Luca'ya aktar (Excel): süzgeçteki yönün faturaları; "tümü"
+        {/* Excel indir (elle yükleme): süzgeçteki yönün faturaları; "tümü"
             seçiliyse pencerede gelen / giden seçilir. */}
         {engagement ? (
           <div className="flex items-end">

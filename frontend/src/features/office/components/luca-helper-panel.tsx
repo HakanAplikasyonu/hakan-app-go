@@ -42,8 +42,11 @@ import {
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
+import { displayStatus } from "../lib/agent-task-status";
+import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { needsFirmChoice } from "../lib/luca-match";
 import { queueReason, type QueueReason } from "../lib/luca-queue";
+import { discoveryPaused } from "../lib/luca-recovery";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -52,6 +55,7 @@ import {
   type AgentTaskFileKind,
   type AgentTaskReportRow,
   type DesktopHelperSettings,
+  type LucaCariNotice,
   type LucaHelperConsent,
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
@@ -75,6 +79,9 @@ export const AGENT_TASK_STATUS: Record<string, StatusVariant> = {
   failed: { labelKey: "office.luca_helper.status_failed", tone: "danger" },
   needs_check: { labelKey: "office.luca_helper.status_needs_check", tone: "warn" },
   cancelled: { labelKey: "office.luca_helper.status_cancelled", tone: "neutral" },
+  // Gösterilen durumlar (displayStatus): belgesiz bitti, yardımcı almadı.
+  empty: { labelKey: "office.luca_helper.status_empty", tone: "neutral" },
+  not_taken: { labelKey: "office.luca_helper.status_not_taken", tone: "warn" },
 };
 
 const FILE_TONE = {
@@ -101,7 +108,6 @@ function apiErrorText(t: Translate, err: unknown, fallback: string) {
   return msg === key ? err.message || fallback : msg;
 }
 
-/** Görev satırının kısa özeti: ilerleme, hata ya da dosya sonucu. */
 /** Sıradaki görevin nedeni ve tek adım ("Yardımcı bekleniyor: …"). */
 function queueText(t: Translate, reason: QueueReason) {
   if (reason === "map_placeholder") return t("office.luca_recovery.not_ready");
@@ -111,6 +117,7 @@ function queueText(t: Translate, reason: QueueReason) {
   });
 }
 
+/** Görev satırının kısa özeti: ilerleme, hata ya da dosya sonucu. */
 function summary(t: Translate, task: AgentTask, settings?: DesktopHelperSettings | null) {
   if (task.kind === "luca_cari_sync" && !task.approved && task.status === "queued")
     return t("office.luca_helper.summary_needs_approval", {
@@ -131,6 +138,7 @@ function summary(t: Translate, task: AgentTask, settings?: DesktopHelperSettings
       : "";
   }
   if (task.resolution === "manual") return t("office.luca_recovery.summary_manual");
+  if (displayStatus(task) === "empty") return t("office.luca_helper.summary_empty");
   if (task.status === "failed" || task.status === "cancelled")
     return task.error_message || task.error_code || "";
   if (task.kind === "luca_cari_sync") {
@@ -162,6 +170,7 @@ export function LucaHelperPanel() {
   const { query: settings, save } = useDesktopHelperSettings(slug);
   const enabled = settings.data?.luca_enabled ?? false;
   const tasks = useAgentTasks(slug);
+  const { hideOld } = useAgentTaskActions(slug);
   const periodText = usePeriodText();
   const [startOpen, setStartOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
@@ -195,7 +204,7 @@ export function LucaHelperPanel() {
       createStatusColumn<AgentTask>({
         id: "status",
         labelKey: "office.col_status",
-        accessor: (r) => r.status,
+        accessor: (r) => displayStatus(r),
         variants: AGENT_TASK_STATUS,
         gridSecondary: true,
       }),
@@ -259,6 +268,23 @@ export function LucaHelperPanel() {
           {canExport ? (
             <Button
               size="sm"
+              variant="outline"
+              disabled={hideOld.isPending}
+              onClick={() =>
+                hideOld.mutate(undefined, {
+                  onSuccess: (r) =>
+                    toast.success(t("office.luca_helper.hide_old_done", { count: r.hidden })),
+                  onError: () => toast.error(t("office.luca_helper.action_failed")),
+                })
+              }
+              data-testid="luca-helper-hide-old"
+            >
+              {t("office.luca_helper.hide_old")}
+            </Button>
+          ) : null}
+          {canExport ? (
+            <Button
+              size="sm"
               disabled={!enabled}
               onClick={() => setStartOpen(true)}
               data-testid="luca-helper-start"
@@ -273,6 +299,16 @@ export function LucaHelperPanel() {
       <div className="space-y-3 p-4">
         {!enabled && !settings.isLoading ? (
           <p className="text-muted-foreground text-xs">{t("office.luca_helper.off_hint")}</p>
+        ) : null}
+        {discoveryPaused(settings.data?.luca_runner) ? (
+          <div
+            role="alert"
+            className="border-status-blocking bg-status-blocking/10 text-status-blocking rounded-lg border-2 p-3"
+            data-testid="luca-discovery-paused"
+          >
+            <p className="text-base font-semibold">{t("office.luca_helper.discovery_paused")}</p>
+            <p className="text-sm">{t("office.luca_helper.discovery_paused_hint")}</p>
+          </div>
         ) : null}
         {settings.data ? (
           <HelperOfficeStatus
@@ -340,6 +376,9 @@ function LucaExportDialog({
     new Set(AGENT_FILE_KINDS),
   );
   const [filter, setFilter] = useState("");
+  // Hesap planı okunamazken aktarım cari görevi açmaz; not ve yeni cari
+  // gerektiren faturalar aktarımdan sonra bu pencerede gösterilir.
+  const [notice, setNotice] = useState<LucaCariNotice | null>(null);
 
   const visible = useMemo(() => {
     const q = filter.trim().toLocaleLowerCase("tr");
@@ -368,7 +407,8 @@ function LucaExportDialog({
       {
         onSuccess: (run) => {
           toast.success(t("office.luca_helper.started", { count: run.items.length }));
-          onOpenChange(false);
+          if (run.cari_notice) setNotice(run.cari_notice);
+          else onOpenChange(false);
         },
         onError: (e) => toast.error(apiErrorText(t, e, t("office.luca_helper.start_failed"))),
       },
@@ -383,116 +423,172 @@ function LucaExportDialog({
           setChosen(new Set());
           setKinds(new Set(AGENT_FILE_KINDS));
           setFilter("");
+          setNotice(null);
         }
         onOpenChange(o);
       }}
     >
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("office.luca_helper.start_title")}</DialogTitle>
-          <DialogDescription>{t("office.luca_helper.start_hint")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-1">
-          <Label
-            htmlFor="luca-helper-period"
-            className="text-xs leading-normal font-normal"
-          >
-            {t("office.luca_helper.period")}
-          </Label>
-          <MonthPicker
-            id="luca-helper-period"
-            className="w-48"
-            value={period}
-            onChange={setPeriod}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs">
-              {t("office.luca_helper.taxpayers", { count: chosen.size })}
-            </span>
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() =>
-                setChosen(
-                  chosen.size === visible.length && visible.length
-                    ? new Set()
-                    : new Set(visible.map((e) => e.engagementUuid)),
-                )
-              }
-            >
-              {chosen.size === visible.length && visible.length
-                ? t("office.luca_helper.select_none")
-                : t("office.luca_helper.select_all")}
-            </Button>
-          </div>
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t("office.luca_helper.search")}
-            aria-label={t("office.luca_helper.search")}
-          />
-          <div className="max-h-56 overflow-y-auto rounded-lg border p-2">
-            {directory.isLoading ? (
-              <p className="text-muted-foreground text-xs">
-                {t("common.loading")}
-              </p>
-            ) : (
-              visible.map((e) => (
+        {notice ? (
+          <CariNoticeView notice={notice} onClose={() => onOpenChange(false)} />
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>{t("office.luca_helper.start_title")}</DialogTitle>
+              <DialogDescription>{t("office.luca_helper.start_hint")}</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1">
+              <Label
+                htmlFor="luca-helper-period"
+                className="text-xs leading-normal font-normal"
+              >
+                {t("office.luca_helper.period")}
+              </Label>
+              <MonthPicker
+                id="luca-helper-period"
+                className="w-48"
+                value={period}
+                onChange={setPeriod}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs">
+                  {t("office.luca_helper.taxpayers", { count: chosen.size })}
+                </span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() =>
+                    setChosen(
+                      chosen.size === visible.length && visible.length
+                        ? new Set()
+                        : new Set(visible.map((e) => e.engagementUuid)),
+                    )
+                  }
+                >
+                  {chosen.size === visible.length && visible.length
+                    ? t("office.luca_helper.select_none")
+                    : t("office.luca_helper.select_all")}
+                </Button>
+              </div>
+              <Input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder={t("office.luca_helper.search")}
+                aria-label={t("office.luca_helper.search")}
+              />
+              <div className="max-h-56 overflow-y-auto rounded-lg border p-2">
+                {directory.isLoading ? (
+                  <p className="text-muted-foreground text-xs">
+                    {t("common.loading")}
+                  </p>
+                ) : (
+                  visible.map((e) => (
+                    <Label
+                      key={e.engagementUuid}
+                      className="flex items-center gap-2 py-1 text-sm font-normal"
+                    >
+                      <Checkbox
+                        checked={chosen.has(e.engagementUuid)}
+                        onCheckedChange={(v) =>
+                          setChosen(toggle(chosen, e.engagementUuid, v === true))
+                        }
+                      />
+                      <span className="truncate">{e.title}</span>
+                      <span className="text-muted-foreground ml-auto text-xs">
+                        {e.taxId}
+                      </span>
+                    </Label>
+                  ))
+                )}
+              </div>
+            </div>
+            <FieldSet className="gap-1">
+              <FieldLegend variant="label" className="mb-1 text-xs font-normal">
+                {t("office.luca_helper.kinds")}
+              </FieldLegend>
+              {AGENT_FILE_KINDS.map((k) => (
                 <Label
-                  key={e.engagementUuid}
-                  className="flex items-center gap-2 py-1 text-sm font-normal"
+                  key={k}
+                  className="flex items-center gap-2 text-sm font-normal"
                 >
                   <Checkbox
-                    checked={chosen.has(e.engagementUuid)}
-                    onCheckedChange={(v) =>
-                      setChosen(toggle(chosen, e.engagementUuid, v === true))
-                    }
+                    checked={kinds.has(k)}
+                    onCheckedChange={(v) => setKinds(toggle(kinds, k, v === true))}
                   />
-                  <span className="truncate">{e.title}</span>
-                  <span className="text-muted-foreground ml-auto text-xs">
-                    {e.taxId}
-                  </span>
+                  {t(`office.luca_helper.file_${k}`)}
                 </Label>
-              ))
-            )}
-          </div>
-        </div>
-        <FieldSet className="gap-1">
-          <FieldLegend variant="label" className="mb-1 text-xs font-normal">
-            {t("office.luca_helper.kinds")}
-          </FieldLegend>
-          {AGENT_FILE_KINDS.map((k) => (
-            <Label
-              key={k}
-              className="flex items-center gap-2 text-sm font-normal"
-            >
-              <Checkbox
-                checked={kinds.has(k)}
-                onCheckedChange={(v) => setKinds(toggle(kinds, k, v === true))}
-              />
-              {t(`office.luca_helper.file_${k}`)}
-            </Label>
-          ))}
-        </FieldSet>
-        <p className="text-muted-foreground text-xs">
-          {t("office.luca_helper.responsibility")}
-        </p>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t("office.luca_helper.cancel")}
-          </Button>
-          <Button
-            onClick={submit}
-            disabled={!chosen.size || !kinds.size || start.isPending}
-            data-testid="luca-helper-submit"
-          >
-            {t("office.luca_helper.start_submit", { count: chosen.size })}
-          </Button>
-        </DialogFooter>
+              ))}
+            </FieldSet>
+            <p className="text-muted-foreground text-xs">
+              {t("office.luca_helper.responsibility")}
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                {t("office.luca_helper.cancel")}
+              </Button>
+              <Button
+                onClick={submit}
+                disabled={!chosen.size || !kinds.size || start.isPending}
+                data-testid="luca-helper-submit"
+              >
+                {t("office.luca_helper.start_submit", { count: chosen.size })}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Hesap planı tanıtılmadan aktarım: sade not ve yeni cari gerektiren
+ * faturalar. Bu faturaların aktarımı değişmez; yalnız görünür olurlar.
+ */
+function CariNoticeView({
+  notice,
+  onClose,
+}: {
+  notice: LucaCariNotice;
+  onClose: () => void;
+}) {
+  const { t } = useLocale();
+  const many = cariNoticeManyTaxpayers(notice.documents);
+  return (
+    <div className="flex flex-col gap-3" data-testid="luca-cari-notice">
+      <DialogHeader>
+        <DialogTitle>{t("office.luca_helper.start_title")}</DialogTitle>
+        <DialogDescription>{t("office.luca_helper.cari_notice")}</DialogDescription>
+      </DialogHeader>
+      {notice.documents.length ? (
+        <section className="space-y-1">
+          <h3 className="text-xs font-semibold">
+            {t("office.luca_helper.cari_notice_title")} ({notice.documents.length})
+          </h3>
+          <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-xs">
+            {notice.documents.map((d, i) => (
+              <li key={`${d.taxpayer_title}-${d.document_no}-${i}`} className="p-2">
+                {cariNoticeLine(d, many)}
+              </li>
+            ))}
+          </ul>
+          {notice.more ? (
+            <p className="text-muted-foreground text-xs">
+              {t("office.luca_helper.cari_notice_more")}
+            </p>
+          ) : null}
+        </section>
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          {t("office.luca_helper.cari_notice_none")}
+        </p>
+      )}
+      <DialogFooter>
+        <Button onClick={onClose}>{t("office.luca_helper.cari_notice_close")}</Button>
+      </DialogFooter>
+    </div>
   );
 }
 
@@ -555,7 +651,7 @@ function AgentTaskDialog({
 
   const fail = (e: unknown) =>
     toast.error(apiErrorText(t, e, t("office.luca_helper.action_failed")));
-  const status = AGENT_TASK_STATUS[task.status];
+  const status = AGENT_TASK_STATUS[displayStatus(task)];
   const needsApproval =
     task.kind === "luca_cari_sync" && !task.approved && task.status === "queued";
   // Çalışan görev yalnızca masaüstü uygulaması sessizse (denetim K5).

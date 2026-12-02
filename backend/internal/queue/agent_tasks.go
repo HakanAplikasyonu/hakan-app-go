@@ -11,11 +11,13 @@ import (
 // TaskStaleAgentTasksSweep ends desktop helper tasks whose agent stopped
 // reporting (desktop audit K5): a task left by a closed or crashed
 // computer does not stay open forever and block the office's other tasks.
+// It also ends queued tasks the helper did not take ("Yardımcı almadı").
 const TaskStaleAgentTasksSweep = "app:agenttasks:stale_sweep"
 
-// The helper reports every 20 s and a task ends after 30 silent minutes; a
-// 5-minute sweep ends it at most about 35 minutes after the last report.
-const staleAgentTasksSweepCron = "@every 5m"
+// The helper reports every 20 s; a task ends after 15 minutes without
+// progress, a queued task the helper did not take after 10 minutes. A
+// 1-minute sweep keeps both close to their limit.
+const staleAgentTasksSweepCron = "@every 1m"
 
 // NewStaleAgentTasksSweepTask builds the periodic sweep.
 func NewStaleAgentTasksSweepTask() *asynq.Task {
@@ -40,12 +42,12 @@ func (w *Worker) WithStaleAgentTasksSweep(fn StaleAgentTasksSweepFunc) *Worker {
 	return w
 }
 
-// RegisterStaleAgentTasksSweepSchedule adds the 5-minute sweep.
+// RegisterStaleAgentTasksSweepSchedule adds the 1-minute sweep.
 func RegisterStaleAgentTasksSweepSchedule(scheduler *asynq.Scheduler) error {
 	if _, err := scheduler.Register(
 		staleAgentTasksSweepCron, NewStaleAgentTasksSweepTask(),
 		asynq.Queue(QueueMaintenance), asynq.MaxRetry(1),
-		asynq.Timeout(time.Minute), asynq.Unique(4*time.Minute),
+		asynq.Timeout(time.Minute), asynq.Unique(50*time.Second),
 	); err != nil {
 		return fmt.Errorf("queue: register stale agent tasks sweep: %w", err)
 	}

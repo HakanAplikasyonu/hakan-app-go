@@ -36,6 +36,18 @@ func (s *Service) Retry(ctx context.Context, sc Scope, id uuid.UUID) (Task, erro
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Task{}, err
 	}
+	if r.ErrorCode.String == CodeHelperDidNotTake && !r.ClaimedAt.Valid {
+		// "Yardımcı almadı": the task never reached the helper, it has no
+		// files; it only queues again.
+		if _, err := s.q.RequeueUntakenAgentTask(ctx, db.RequeueUntakenAgentTaskParams{
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+		}); errors.Is(err, pgx.ErrNoRows) || isUniqueViolation(err) {
+			return Task{}, ErrState
+		} else if err != nil {
+			return Task{}, err
+		}
+		return s.Get(ctx, sc, id)
+	}
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if _, err := q.RequeueAgentTask(ctx, db.RequeueAgentTaskParams{
