@@ -32206,10 +32206,40 @@ components:
 
     AgentTaskRun:
       type: object
-      required: [run_uuid, items]
+      required: [run_uuid, items, cari_notice]
       properties:
         run_uuid: { type: string, format: uuid }
         items: { type: array, items: { $ref: "#/components/schemas/AgentTask" } }
+        cari_notice:
+          description: >-
+            Set while the Luca screen map cannot read the account plan rows:
+            the run opens no cari task (invoiced transfer needs the account
+            plan introduced; expense and Z files can go) and lists the
+            period's invoices whose counterparty needs a new cari account.
+            Null otherwise.
+          oneOf:
+            - $ref: "#/components/schemas/LucaCariNotice"
+            - type: "null"
+
+    LucaCariNotice:
+      type: object
+      required: [message, documents, more]
+      properties:
+        message: { type: string }
+        documents:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/LucaCariDocument" }
+        more: { type: boolean, description: "The list was cut at 50 invoices" }
+
+    LucaCariDocument:
+      type: object
+      required: [taxpayer_title, document_no, date, counterparty]
+      properties:
+        taxpayer_title: { type: string }
+        document_no: { type: string }
+        date: { type: string, description: "YYYY-MM-DD; empty when unknown" }
+        counterparty: { type: string }
 
     LucaCompaniesInput:
       type: object

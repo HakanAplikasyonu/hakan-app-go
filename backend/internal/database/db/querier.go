@@ -1494,6 +1494,9 @@ type Querier interface {
 	// Elle eşleştirmede seçilen faturalar: aynı yön, aktif; açık tutar bu
 	// hareketin eski eşleşmeleri hariç (yeniden eşleştirme).
 	ListInvoicesForManualMatch(ctx context.Context, arg ListInvoicesForManualMatchParams) ([]ListInvoicesForManualMatchRow, error)
+	// Dönemin faturalarından karşı tarafı cari hafızasında olmayanlar (yeni cari
+	// gerektiren belgeler); hesap planı okunamazken aktarım ekranında listelenir.
+	ListInvoicesNeedingCari(ctx context.Context, arg ListInvoicesNeedingCariParams) ([]ListInvoicesNeedingCariRow, error)
 	// Fiş ekranında hesap adları: önce etkin hesap planı (son yüklenen hedef),
 	// yoksa cari hafızası. Planda adı olmayan kod listede yoktur.
 	ListJournalAccountNames(ctx context.Context, arg ListJournalAccountNamesParams) ([]ListJournalAccountNamesRow, error)

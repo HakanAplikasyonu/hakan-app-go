@@ -1833,6 +1833,63 @@ func (q *Queries) ListHelperEngagements(ctx context.Context, arg ListHelperEngag
 	return items, nil
 }
 
+const listInvoicesNeedingCari = `-- name: ListInvoicesNeedingCari :many
+SELECT COALESCE(i.invoice_number, '')::text AS invoice_number, i.issue_date,
+       COALESCE(i.customer_name, '')::text AS counterparty
+FROM invoices i
+WHERE i.taxpayer_id = $1 AND i.period = $2
+  AND COALESCE(NULLIF(i.customer_tax_number, ''), i.customer_identity_number) ~ '^[0-9]{10,11}$'
+  AND NOT EXISTS (
+    SELECT 1 FROM counterparty_accounts c
+    WHERE c.organization_id = $3 AND c.engagement_id = $4
+      AND c.counterparty_tax_id = COALESCE(NULLIF(i.customer_tax_number, ''), i.customer_identity_number)
+      AND c.main_code = CASE WHEN i.direction = 'incoming' THEN '320' ELSE '120' END)
+ORDER BY i.issue_date, i.invoice_number, i.id
+LIMIT $5
+`
+
+type ListInvoicesNeedingCariParams struct {
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	Period         string `json:"period"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	Lim            int32  `json:"lim"`
+}
+
+type ListInvoicesNeedingCariRow struct {
+	InvoiceNumber string      `json:"invoice_number"`
+	IssueDate     pgtype.Date `json:"issue_date"`
+	Counterparty  string      `json:"counterparty"`
+}
+
+// Dönemin faturalarından karşı tarafı cari hafızasında olmayanlar (yeni cari
+// gerektiren belgeler); hesap planı okunamazken aktarım ekranında listelenir.
+func (q *Queries) ListInvoicesNeedingCari(ctx context.Context, arg ListInvoicesNeedingCariParams) ([]ListInvoicesNeedingCariRow, error) {
+	rows, err := q.db.Query(ctx, listInvoicesNeedingCari,
+		arg.TaxpayerID,
+		arg.Period,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoicesNeedingCariRow{}
+	for rows.Next() {
+		var i ListInvoicesNeedingCariRow
+		if err := rows.Scan(&i.InvoiceNumber, &i.IssueDate, &i.Counterparty); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLucaBatchesWithoutTransfer = `-- name: ListLucaBatchesWithoutTransfer :many
 SELECT b.id, b.uuid, b.organization_id, b.engagement_id, b.taxpayer_id, b.driver, b.template_version, b.template_verified, b.period, b.files, b.issues, b.created_by, b.created_at FROM export_batches b
 WHERE b.organization_id = $1 AND b.engagement_id = $2

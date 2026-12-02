@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks/caritrigger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
@@ -526,25 +527,63 @@ func TestLucaConsentAndRunner(t *testing.T) {
 	}
 }
 
-// While the live Luca map cannot read the account plan rows, a cari task
-// ends at claim without touching Luca (the helper would see an empty plan
-// and open every counterparty again); the bulk export after it still runs.
+// While the live Luca map cannot read the account plan rows, "Luca'ya
+// aktar" opens no cari task (the helper would see an empty plan and open
+// every counterparty again): the run is the bulk export alone and carries
+// a notice listing the invoices that need a new cari. A cari task opened
+// earlier (trigger, approved by hand) still ends at claim without touching
+// Luca.
 func TestCariWithoutAccountList(t *testing.T) {
 	e := setup(t)
 	e.svc.accountsKnown = func() bool { return false }
 	e.enable(t)
 	ctx := context.Background()
 	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
+	if _, err := e.d.Pool.Exec(ctx, `
+		INSERT INTO invoices (taxpayer_id, source_system, source_id, capture_method, invoice_number, direction, type,
+		                      issue_date, period, currency, customer_tax_number, customer_name, payable_amount, tax_summary_source)
+		VALUES ($1, 'manual_upload', 'ORN2026000000001', 'ubl_upload', 'ORN2026000000001', 'incoming', 'SATIS',
+		        make_date(2026, 10, 5), '2026-10', 'TRY', '1111111111', 'ORNEK FIRMA', 100, 'items')`, e.taxpID); err != nil {
+		t.Fatal(err)
+	}
 	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
-	if err != nil || len(run.Items) != 2 || run.Items[0].Kind != KindCariSync {
+	if err != nil || len(run.Items) != 1 || run.Items[0].Kind != KindBulkExport {
 		t.Fatalf("run %+v %v", run.Items, err)
 	}
-	ag := e.agent(t, "machine-m-noaccounts")
-	c, err := e.svc.Claim(ctx, e.sc, run.Items[0].UUID, ag)
-	if err != nil || c.Status != StatusFailed || c.ErrorCode != "MAP_UNSUPPORTED" {
-		t.Fatalf("claim cari %+v %v", c, err)
+	n := run.CariNotice
+	if n == nil || n.Message != msgCariNotice || len(n.Documents) != 1 || n.More {
+		t.Fatalf("notice %+v", n)
 	}
-	if _, err := e.svc.Claim(ctx, e.sc, run.Items[1].UUID, ag); err != nil {
-		t.Fatalf("bulk after the closed cari task = %v", err)
+	if d := n.Documents[0]; d.DocumentNo != "ORN2026000000001" || d.Date != "2026-10-05" || d.Counterparty != "ORNEK FIRMA" || d.TaxpayerTitle == "" {
+		t.Fatalf("document %+v", d)
+	}
+	// No cari task joined the run; the trigger's task stays pending, as before.
+	page, err := e.svc.List(ctx, e.sc, Filter{Kind: KindCariSync, Limit: 50})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Approved || page.Items[0].RunUUID != nil {
+		t.Fatalf("cari tasks %+v %v", page.Items, err)
+	}
+	ag := e.agent(t, "machine-m-noaccounts")
+	if _, err := e.svc.Claim(ctx, e.sc, run.Items[0].UUID, ag); err != nil {
+		t.Fatalf("bulk claim = %v", err)
+	}
+	// An old cari task approved by hand ends without touching Luca.
+	old := page.Items[0]
+	if _, err := e.svc.Approve(ctx, e.sc, old.UUID); err != nil {
+		t.Fatal(err)
+	}
+	ag2 := e.agent(t, "machine-m-noaccounts-2")
+	c, err := e.svc.Claim(ctx, e.sc, old.UUID, ag2)
+	if err != nil || c.Status != StatusFailed || c.ErrorCode != "MAP_UNSUPPORTED" {
+		t.Fatalf("claim old cari %+v %v", c, err)
+	}
+}
+
+// The notice list stops at maxCariDocuments and says there is more.
+func TestCariNoticeCap(t *testing.T) {
+	n := &CariNotice{Message: msgCariNotice, Documents: []CariDocument{}}
+	rows := make([]db.ListInvoicesNeedingCariRow, maxCariDocuments+1)
+	n.add("ORNEK FIRMA", rows)
+	if len(n.Documents) != maxCariDocuments || !n.More {
+		t.Fatalf("cap: %d more=%v", len(n.Documents), n.More)
 	}
 }

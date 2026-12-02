@@ -25591,6 +25591,21 @@ export interface components {
             /** Format: uuid */
             run_uuid: string;
             items: components["schemas"]["AgentTask"][];
+            /** @description Set while the Luca screen map cannot read the account plan rows: the run opens no cari task (invoiced transfer needs the account plan introduced; expense and Z files can go) and lists the period's invoices whose counterparty needs a new cari account. Null otherwise. */
+            cari_notice: components["schemas"]["LucaCariNotice"] | null;
+        };
+        LucaCariNotice: {
+            message: string;
+            documents: components["schemas"]["LucaCariDocument"][];
+            /** @description The list was cut at 50 invoices */
+            more: boolean;
+        };
+        LucaCariDocument: {
+            taxpayer_title: string;
+            document_no: string;
+            /** @description YYYY-MM-DD; empty when unknown */
+            date: string;
+            counterparty: string;
         };
         LucaCompaniesInput: {
             /** Format: uuid */
