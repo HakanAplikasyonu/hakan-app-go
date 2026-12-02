@@ -12,7 +12,7 @@ import (
 // Producer of the SGK notice warnings (05 §1: control:<rule>).
 const Producer = "control:sgk_notice"
 
-// Warning codes (seed 000269_sgk_notices).
+// Warning codes (seed 000270_sgk_notices).
 const (
 	CodeDueSoon     = "SGK_NOTICE_DUE_SOON"
 	CodeOverdue     = "SGK_NOTICE_OVERDUE"
