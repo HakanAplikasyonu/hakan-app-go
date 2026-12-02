@@ -14,6 +14,12 @@ export type AccountRule = components["schemas"]["AccountRule"];
 export type AccountRuleInput = components["schemas"]["AccountRuleInput"];
 export type AccountRulePreview = components["schemas"]["AccountRulePreview"];
 export type MissingPlanAccount = components["schemas"]["MissingPlanAccount"];
+export type ReceiptRuleCandidates =
+  components["schemas"]["ReceiptRuleCandidates"];
+export type ReceiptRuleCandidate =
+  components["schemas"]["ReceiptRuleCandidate"];
+export type ReceiptRuleDecisionInput =
+  components["schemas"]["ReceiptRuleDecisionInput"];
 
 const eng = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}`;
@@ -33,6 +39,8 @@ export const accountMemoryKeys = {
     [...base(slug, engagement), "imports"] as const,
   candidates: (slug: string, engagement: string) =>
     [...base(slug, engagement), "candidates"] as const,
+  receiptCandidates: (slug: string, engagement: string) =>
+    [...base(slug, engagement), "receipt-candidates"] as const,
   rules: (slug: string, engagement: string) =>
     [...base(slug, engagement), "rules"] as const,
   missing: (slug: string, engagement: string) =>
@@ -75,6 +83,26 @@ export const accountMemoryService = {
       slug,
       "GET",
       `${eng(engagement)}/account-rule-candidates`,
+    );
+  },
+  /** Fiş kural adayları ve kabul edilmiş fiş kuralları (#780). */
+  receiptCandidates(slug: string, engagement: string) {
+    return tenantRequest<ReceiptRuleCandidates>(
+      slug,
+      "GET",
+      `${eng(engagement)}/receipt-rule-candidates`,
+    );
+  },
+  decideReceiptRule(
+    slug: string,
+    engagement: string,
+    input: ReceiptRuleDecisionInput,
+  ) {
+    return tenantRequest<unknown>(
+      slug,
+      "POST",
+      `${eng(engagement)}/receipt-rule-candidates`,
+      { body: input },
     );
   },
   promote(slug: string, engagement: string, input: AccountRulePromoteInput) {

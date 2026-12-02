@@ -1094,7 +1094,7 @@ WHERE e.taxpayer_id = $1
   AND e.period = $2
   AND e.approval_status = 'approved'
   AND e.currency = 'TRY'
-  AND e.receipt_type IN ('other', 'smm')
+  AND e.receipt_type IN ('other', 'smm', 'purchase_invoice')
   AND e.vendor_tax_number ~ '^[0-9]{10,11}$'
 GROUP BY e.vendor_tax_number
 ORDER BY 4 DESC, 1
@@ -1113,7 +1113,8 @@ type TaxReturnExpenseCounterpartiesRow struct {
 }
 
 // Ba (#575): masraf olarak işlenen, fatura ya da fatura yerine geçen alış
-// belgeleri (kâğıt fatura = other, serbest meslek makbuzu = smm), satıcı
+// belgeleri (kâğıt fatura = other ya da mükellefin uygulamadan gönderdiği
+// purchase_invoice, serbest meslek makbuzu = smm), satıcı
 // VKN / TCKN'sine göre. ÖKC / akaryakıt fişi, gider pusulası ve banka
 // masrafı Ba'ya girmez.
 func (q *Queries) TaxReturnExpenseCounterparties(ctx context.Context, arg TaxReturnExpenseCounterpartiesParams) ([]TaxReturnExpenseCounterpartiesRow, error) {
@@ -1149,7 +1150,7 @@ WHERE e.taxpayer_id = $1
   AND e.period = $2
   AND e.approval_status = 'approved'
   AND e.currency = 'TRY'
-  AND e.receipt_type IN ('other', 'smm')
+  AND e.receipt_type IN ('other', 'smm', 'purchase_invoice')
   AND (e.vendor_tax_number IS NULL OR e.vendor_tax_number !~ '^[0-9]{10,11}$')
 `
 
@@ -1198,20 +1199,34 @@ func (q *Queries) TaxReturnExpenseStats(ctx context.Context, arg TaxReturnExpens
 }
 
 const taxReturnExpenseVAT = `-- name: TaxReturnExpenseVAT :many
-SELECT COALESCE(e.tax_rate, -1)::numeric AS tax_rate,
-       COUNT(*)::bigint AS expense_count,
-       COALESCE(SUM(ROUND(COALESCE(e.tax_exclusive_amount, e.amount - e.tax_amount, 0), 2)), 0)::numeric AS base,
-       COALESCE(SUM(ROUND(e.tax_amount, 2)), 0)::numeric AS vat
-FROM expenses e
-WHERE e.taxpayer_id = $1
-  AND e.period = $2
-  AND e.approval_status = 'approved'
-  AND e.is_deductible <> 'no'
-  AND e.currency = 'TRY'
-  AND e.receipt_type NOT IN ('salary', 'tax_payment', 'bank_fee')
-  AND COALESCE(e.tax_amount, 0) > 0
-GROUP BY COALESCE(e.tax_rate, -1)
-ORDER BY 1
+WITH x AS (
+    SELECT e.id, e.taxpayer_id, e.tax_rate, e.tax_exclusive_amount, e.amount, e.tax_amount,
+           (e.receipt_type = 'purchase_invoice') AS is_invoice
+    FROM expenses e
+    WHERE e.taxpayer_id = $1
+      AND e.period = $2
+      AND e.approval_status = 'approved'
+      AND e.is_deductible <> 'no'
+      AND e.currency = 'TRY'
+      AND e.receipt_type NOT IN ('salary', 'tax_payment', 'bank_fee')
+), rows AS (
+    SELECT x.id, x.is_invoice, l.tax_rate, l.tax_base AS base, l.tax_amount AS vat
+    FROM x JOIN expense_vat_lines l ON l.taxpayer_id = x.taxpayer_id AND l.expense_id = x.id
+    WHERE x.is_invoice
+    UNION ALL
+    SELECT x.id, x.is_invoice, COALESCE(x.tax_rate, -1), COALESCE(x.tax_exclusive_amount, x.amount - x.tax_amount, 0), x.tax_amount
+    FROM x
+    WHERE NOT x.is_invoice
+       OR NOT EXISTS (SELECT 1 FROM expense_vat_lines l WHERE l.taxpayer_id = x.taxpayer_id AND l.expense_id = x.id)
+)
+SELECT rows.is_invoice::bool AS is_invoice,
+       rows.tax_rate::numeric AS tax_rate,
+       COUNT(DISTINCT rows.id)::bigint AS expense_count,
+       COALESCE(SUM(ROUND(rows.base, 2)), 0)::numeric AS base,
+       COALESCE(SUM(ROUND(rows.vat, 2)), 0)::numeric AS vat
+FROM rows
+GROUP BY 1, 2
+ORDER BY 1, 2
 `
 
 type TaxReturnExpenseVATParams struct {
@@ -1220,6 +1235,7 @@ type TaxReturnExpenseVATParams struct {
 }
 
 type TaxReturnExpenseVATRow struct {
+	IsInvoice    bool           `json:"is_invoice"`
 	TaxRate      pgtype.Numeric `json:"tax_rate"`
 	ExpenseCount int64          `json:"expense_count"`
 	Base         pgtype.Numeric `json:"base"`
@@ -1228,6 +1244,10 @@ type TaxReturnExpenseVATRow struct {
 
 // Onaylı, KDV'si indirilebilir masraf fişlerinin (ÖKC, akaryakıt, SMM ...)
 // oran kırılımı. Maaş, vergi ödemesi ve banka masrafı KDV taşımaz.
+// Mükellefin uygulamadan gönderdiği kâğıt / PDF alış faturası (#780,
+// receipt_type = 'purchase_invoice') is_invoice ile ayrı gelir: KDV1'de
+// alış faturası olarak sayılır ve oran kırılımı expense_vat_lines'tan
+// alınır (yoksa fişin tek oranı).
 func (q *Queries) TaxReturnExpenseVAT(ctx context.Context, arg TaxReturnExpenseVATParams) ([]TaxReturnExpenseVATRow, error) {
 	rows, err := q.db.Query(ctx, taxReturnExpenseVAT, arg.TaxpayerID, arg.Period)
 	if err != nil {
@@ -1238,6 +1258,7 @@ func (q *Queries) TaxReturnExpenseVAT(ctx context.Context, arg TaxReturnExpenseV
 	for rows.Next() {
 		var i TaxReturnExpenseVATRow
 		if err := rows.Scan(
+			&i.IsInvoice,
 			&i.TaxRate,
 			&i.ExpenseCount,
 			&i.Base,
