@@ -19,6 +19,8 @@ type Querier interface {
 	AcceptOrganizationInvitation(ctx context.Context, id int64) (OrganizationInvitation, error)
 	// tenant-lint: cross-org kabul, token özetiyle bulunan satırın id'siyle tek kullanımlık
 	AcceptTaxpayerInvitation(ctx context.Context, id int64) (int64, error)
+	// Satıcının kabul edilmiş fiş kuralı (en son kabul edilen).
+	AcceptedReceiptRule(ctx context.Context, arg AcceptedReceiptRuleParams) (string, error)
 	// Etkin plandaki hesap adları (canlı mizanın adları, #669 E).
 	AccountPlanNames(ctx context.Context, arg AccountPlanNamesParams) ([]AccountPlanNamesRow, error)
 	// Kural adayı: müşavirin aynı karşı taraf için aynı hesap koduna verdiği
@@ -339,6 +341,9 @@ type Querier interface {
 	DecideOnboardingRequest(ctx context.Context, arg DecideOnboardingRequestParams) error
 	// Only a pending request is decided, once.
 	DecidePrivacyRequest(ctx context.Context, arg DecidePrivacyRequestParams) (PrivacyRequest, error)
+	// Müşavirin kural adayı kararı (kabul / ret); aynı satıcı + hesap için son
+	// karar geçerli.
+	DecideReceiptRule(ctx context.Context, arg DecideReceiptRuleParams) (ReceiptRuleDecision, error)
 	DeleteAccountAssignment(ctx context.Context, arg DeleteAccountAssignmentParams) (int64, error)
 	// Yeni sürüm gelince etkin plan değişir; eski sürümün özeti imports'ta kalır.
 	DeleteAccountPlanAccounts(ctx context.Context, arg DeleteAccountPlanAccountsParams) (int64, error)
@@ -1114,6 +1119,8 @@ type Querier interface {
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
 	LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppCaptureTaskParams) (int64, error)
+	// Kabul edilmiş fiş kuralları (Mizan hafızası ekranı).
+	ListAcceptedReceiptRules(ctx context.Context, arg ListAcceptedReceiptRulesParams) ([]ListAcceptedReceiptRulesRow, error)
 	ListAccountAssignmentsForTargets(ctx context.Context, arg ListAccountAssignmentsForTargetsParams) ([]AccountAssignment, error)
 	ListAccountPlanAccounts(ctx context.Context, arg ListAccountPlanAccountsParams) ([]AccountPlanAccount, error)
 	// Çıktı (journals, #26) için etkin planın bütün kodları.
@@ -2003,6 +2010,11 @@ type Querier interface {
 	PurgeLucaScreenReports(ctx context.Context, arg PurgeLucaScreenReportsParams) (int64, error)
 	QueueImportJob(ctx context.Context, argUuid uuid.UUID) (ImportJob, error)
 	QueueReconciliationLetter(ctx context.Context, arg QueueReconciliationLetterParams) (ReconciliationLetter, error)
+	// Fiş kural adayı (#780): onaylı masraflarda aynı satıcı (VKN / TCKN) aynı
+	// hesap koduna en az min_count kez işlendiyse. include_accepts false iken
+	// yalnız müşavirin elle seçtiği hesaplar (account_source = 'manual') sayılır.
+	// Kabul ya da reddedilmiş aday ve hafızadan zaten kural olan satıcı gelmez.
+	ReceiptRuleCandidates(ctx context.Context, arg ReceiptRuleCandidatesParams) ([]ReceiptRuleCandidatesRow, error)
 	// Her banka hesabının (cash box) dönem sonuna kadarki son hareketinin
 	// bakiyesi; bakiyesi okunmamış hesap sayılmaz.
 	ReconciliationBankClosingBalances(ctx context.Context, arg ReconciliationBankClosingBalancesParams) ([]ReconciliationBankClosingBalancesRow, error)

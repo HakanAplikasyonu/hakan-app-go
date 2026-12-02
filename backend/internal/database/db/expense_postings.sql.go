@@ -12,6 +12,74 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptedReceiptRule = `-- name: AcceptedReceiptRule :one
+SELECT account_code FROM receipt_rule_decisions
+WHERE organization_id = $1 AND engagement_id = $2
+  AND vendor_tax_number = $3 AND decision = 'accepted'
+ORDER BY decided_at DESC
+LIMIT 1
+`
+
+type AcceptedReceiptRuleParams struct {
+	OrganizationID  int64  `json:"organization_id"`
+	EngagementID    int64  `json:"engagement_id"`
+	VendorTaxNumber string `json:"vendor_tax_number"`
+}
+
+// Satıcının kabul edilmiş fiş kuralı (en son kabul edilen).
+func (q *Queries) AcceptedReceiptRule(ctx context.Context, arg AcceptedReceiptRuleParams) (string, error) {
+	row := q.db.QueryRow(ctx, acceptedReceiptRule, arg.OrganizationID, arg.EngagementID, arg.VendorTaxNumber)
+	var account_code string
+	err := row.Scan(&account_code)
+	return account_code, err
+}
+
+const decideReceiptRule = `-- name: DecideReceiptRule :one
+INSERT INTO receipt_rule_decisions (organization_id, engagement_id, vendor_tax_number, vendor_name, account_code, decision, decided_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (organization_id, engagement_id, vendor_tax_number, account_code)
+DO UPDATE SET decision = EXCLUDED.decision, vendor_name = EXCLUDED.vendor_name,
+              decided_by = EXCLUDED.decided_by, decided_at = NOW()
+RETURNING id, organization_id, engagement_id, vendor_tax_number, vendor_name, account_code, decision, decided_by, decided_at
+`
+
+type DecideReceiptRuleParams struct {
+	OrganizationID  int64       `json:"organization_id"`
+	EngagementID    int64       `json:"engagement_id"`
+	VendorTaxNumber string      `json:"vendor_tax_number"`
+	VendorName      string      `json:"vendor_name"`
+	AccountCode     string      `json:"account_code"`
+	Decision        string      `json:"decision"`
+	DecidedBy       pgtype.Int8 `json:"decided_by"`
+}
+
+// Müşavirin kural adayı kararı (kabul / ret); aynı satıcı + hesap için son
+// karar geçerli.
+func (q *Queries) DecideReceiptRule(ctx context.Context, arg DecideReceiptRuleParams) (ReceiptRuleDecision, error) {
+	row := q.db.QueryRow(ctx, decideReceiptRule,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.VendorTaxNumber,
+		arg.VendorName,
+		arg.AccountCode,
+		arg.Decision,
+		arg.DecidedBy,
+	)
+	var i ReceiptRuleDecision
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.VendorTaxNumber,
+		&i.VendorName,
+		&i.AccountCode,
+		&i.Decision,
+		&i.DecidedBy,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
 const deleteExpenseCategory = `-- name: DeleteExpenseCategory :execrows
 DELETE FROM expense_categories WHERE organization_id = $1 AND uuid = $2
 `
@@ -440,6 +508,52 @@ func (q *Queries) InsertManualExpense(ctx context.Context, arg InsertManualExpen
 	return i, err
 }
 
+const listAcceptedReceiptRules = `-- name: ListAcceptedReceiptRules :many
+SELECT vendor_tax_number, vendor_name, account_code, decided_at
+FROM receipt_rule_decisions
+WHERE organization_id = $1 AND engagement_id = $2 AND decision = 'accepted'
+ORDER BY decided_at DESC
+LIMIT 200
+`
+
+type ListAcceptedReceiptRulesParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+type ListAcceptedReceiptRulesRow struct {
+	VendorTaxNumber string             `json:"vendor_tax_number"`
+	VendorName      string             `json:"vendor_name"`
+	AccountCode     string             `json:"account_code"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+}
+
+// Kabul edilmiş fiş kuralları (Mizan hafızası ekranı).
+func (q *Queries) ListAcceptedReceiptRules(ctx context.Context, arg ListAcceptedReceiptRulesParams) ([]ListAcceptedReceiptRulesRow, error) {
+	rows, err := q.db.Query(ctx, listAcceptedReceiptRules, arg.OrganizationID, arg.EngagementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAcceptedReceiptRulesRow{}
+	for rows.Next() {
+		var i ListAcceptedReceiptRulesRow
+		if err := rows.Scan(
+			&i.VendorTaxNumber,
+			&i.VendorName,
+			&i.AccountCode,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEngagementExpenses = `-- name: ListEngagementExpenses :many
 SELECT e.id, e.uuid, e.source_system, e.capture_method, e.expense_date, e.period, e.amount, e.currency, e.tax_rate,
        e.tax_exclusive_amount, e.tax_amount, e.description, e.receipt_type, e.vendor_tax_number, e.vendor_name,
@@ -779,6 +893,78 @@ type MarkExpenseOcrFieldReviewedParams struct {
 func (q *Queries) MarkExpenseOcrFieldReviewed(ctx context.Context, arg MarkExpenseOcrFieldReviewedParams) error {
 	_, err := q.db.Exec(ctx, markExpenseOcrFieldReviewed, arg.Field, arg.TaxpayerID, arg.ID)
 	return err
+}
+
+const receiptRuleCandidates = `-- name: ReceiptRuleCandidates :many
+SELECT e.vendor_tax_number::text AS vendor_tax_number,
+       MAX(COALESCE(e.vendor_name, ''))::text AS vendor_name,
+       p.account_code::text AS account_code,
+       COUNT(*)::bigint AS decisions,
+       MAX(e.approved_at)::timestamptz AS last_decided_at
+FROM receipt_postings p
+JOIN expenses e ON e.taxpayer_id = p.taxpayer_id AND e.id = p.target_id
+WHERE p.organization_id = $1 AND p.engagement_id = $2 AND p.target_type = 'expense'
+  AND e.approval_status = 'approved' AND p.account_code IS NOT NULL
+  AND e.vendor_tax_number ~ '^[0-9]{10,11}$'
+  AND ($3::bool OR p.account_source = 'manual')
+  AND NOT EXISTS (SELECT 1 FROM receipt_rule_decisions d
+                  WHERE d.organization_id = p.organization_id AND d.engagement_id = p.engagement_id
+                    AND d.vendor_tax_number = e.vendor_tax_number
+                    AND (d.account_code = p.account_code OR d.decision = 'accepted'))
+GROUP BY e.vendor_tax_number, p.account_code
+HAVING COUNT(*) >= $4::bigint
+ORDER BY decisions DESC, vendor_tax_number, account_code
+LIMIT 200
+`
+
+type ReceiptRuleCandidatesParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	IncludeAccepts bool  `json:"include_accepts"`
+	MinCount       int64 `json:"min_count"`
+}
+
+type ReceiptRuleCandidatesRow struct {
+	VendorTaxNumber string             `json:"vendor_tax_number"`
+	VendorName      string             `json:"vendor_name"`
+	AccountCode     string             `json:"account_code"`
+	Decisions       int64              `json:"decisions"`
+	LastDecidedAt   pgtype.Timestamptz `json:"last_decided_at"`
+}
+
+// Fiş kural adayı (#780): onaylı masraflarda aynı satıcı (VKN / TCKN) aynı
+// hesap koduna en az min_count kez işlendiyse. include_accepts false iken
+// yalnız müşavirin elle seçtiği hesaplar (account_source = 'manual') sayılır.
+// Kabul ya da reddedilmiş aday ve hafızadan zaten kural olan satıcı gelmez.
+func (q *Queries) ReceiptRuleCandidates(ctx context.Context, arg ReceiptRuleCandidatesParams) ([]ReceiptRuleCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, receiptRuleCandidates,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.IncludeAccepts,
+		arg.MinCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReceiptRuleCandidatesRow{}
+	for rows.Next() {
+		var i ReceiptRuleCandidatesRow
+		if err := rows.Scan(
+			&i.VendorTaxNumber,
+			&i.VendorName,
+			&i.AccountCode,
+			&i.Decisions,
+			&i.LastDecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setCaptureStatusForExpense = `-- name: SetCaptureStatusForExpense :exec

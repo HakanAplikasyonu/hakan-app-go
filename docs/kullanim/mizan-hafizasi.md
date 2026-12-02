@@ -164,6 +164,21 @@ bölümünden değiştirilir; değiştirmeden önce bugünkü ve yeni ayarla ka�
 **Kural yap**'a bastığınızda kural yalnızca **bu mükellef** için oluşur ve
 **Etkin kurallar** listesine geçer. Kaynağı "Kararlarınızdan" diye yazar.
 
+### Fiş kural adayları
+
+Masraf fişlerinde de aynı soru sorulur. Onayladığınız masraflarda aynı
+satıcı (VKN / TCKN) aynı hesaba yukarıdaki eşik kadar işlenince **Mizan
+hafızası** sayfasındaki **Fiş kural adayları** kartında görünür: "Örnek
+Petrol fişleri 4 kez 770.01 hesabına işlendi. Kural yapılsın mı?".
+
+- **Kabul et:** o satıcının sonraki fişleri bu hesapla önerilir; masraf
+  listesinde hesabın kaynağı **Fiş kuralı** yazar. Kural satıcının son
+  hesabından önce gelir.
+- **Reddet:** bu satıcı ve hesap bir daha sorulmaz.
+
+"Yalnızca düzeltmeler" ayarında yalnız sizin elle seçtiğiniz hesaplar
+sayılır. Kabul edilmiş fiş kuralları kartın altında listelenir.
+
 ### Elle kural yazmak
 
 **Etkin kurallar** panelindeki **+ Yeni kural** sağda kural editörünü açar.

@@ -233,3 +233,54 @@ WHERE w.organization_id = @organization_id AND w.engagement_id = @engagement_id
   AND w.entity_type = 'expense' AND w.entity_id = ANY(@ids::bigint[])
   AND w.status = 'open' AND w.code = ANY(@codes::text[])
 GROUP BY w.entity_id;
+
+-- name: ReceiptRuleCandidates :many
+-- Fiş kural adayı (#780): onaylı masraflarda aynı satıcı (VKN / TCKN) aynı
+-- hesap koduna en az min_count kez işlendiyse. include_accepts false iken
+-- yalnız müşavirin elle seçtiği hesaplar (account_source = 'manual') sayılır.
+-- Kabul ya da reddedilmiş aday ve hafızadan zaten kural olan satıcı gelmez.
+SELECT e.vendor_tax_number::text AS vendor_tax_number,
+       MAX(COALESCE(e.vendor_name, ''))::text AS vendor_name,
+       p.account_code::text AS account_code,
+       COUNT(*)::bigint AS decisions,
+       MAX(e.approved_at)::timestamptz AS last_decided_at
+FROM receipt_postings p
+JOIN expenses e ON e.taxpayer_id = p.taxpayer_id AND e.id = p.target_id
+WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id AND p.target_type = 'expense'
+  AND e.approval_status = 'approved' AND p.account_code IS NOT NULL
+  AND e.vendor_tax_number ~ '^[0-9]{10,11}$'
+  AND (@include_accepts::bool OR p.account_source = 'manual')
+  AND NOT EXISTS (SELECT 1 FROM receipt_rule_decisions d
+                  WHERE d.organization_id = p.organization_id AND d.engagement_id = p.engagement_id
+                    AND d.vendor_tax_number = e.vendor_tax_number
+                    AND (d.account_code = p.account_code OR d.decision = 'accepted'))
+GROUP BY e.vendor_tax_number, p.account_code
+HAVING COUNT(*) >= @min_count::bigint
+ORDER BY decisions DESC, vendor_tax_number, account_code
+LIMIT 200;
+
+-- name: DecideReceiptRule :one
+-- Müşavirin kural adayı kararı (kabul / ret); aynı satıcı + hesap için son
+-- karar geçerli.
+INSERT INTO receipt_rule_decisions (organization_id, engagement_id, vendor_tax_number, vendor_name, account_code, decision, decided_by)
+VALUES (@organization_id, @engagement_id, @vendor_tax_number, @vendor_name, @account_code, @decision, sqlc.narg(decided_by))
+ON CONFLICT (organization_id, engagement_id, vendor_tax_number, account_code)
+DO UPDATE SET decision = EXCLUDED.decision, vendor_name = EXCLUDED.vendor_name,
+              decided_by = EXCLUDED.decided_by, decided_at = NOW()
+RETURNING *;
+
+-- name: AcceptedReceiptRule :one
+-- Satıcının kabul edilmiş fiş kuralı (en son kabul edilen).
+SELECT account_code FROM receipt_rule_decisions
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id
+  AND vendor_tax_number = @vendor_tax_number AND decision = 'accepted'
+ORDER BY decided_at DESC
+LIMIT 1;
+
+-- name: ListAcceptedReceiptRules :many
+-- Kabul edilmiş fiş kuralları (Mizan hafızası ekranı).
+SELECT vendor_tax_number, vendor_name, account_code, decided_at
+FROM receipt_rule_decisions
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND decision = 'accepted'
+ORDER BY decided_at DESC
+LIMIT 200;

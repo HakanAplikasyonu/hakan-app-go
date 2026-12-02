@@ -10,6 +10,7 @@ import {
   type AccountRuleInput,
   type AccountRulePromoteInput,
   type MissingPlanAccount,
+  type ReceiptRuleDecisionInput,
 } from "../services/account-memory.service";
 import { reviewKeys } from "../services/review.service";
 
@@ -26,6 +27,26 @@ export function useRuleCandidates(slug: string, engagement: string) {
     queryKey: accountMemoryKeys.candidates(slug, engagement),
     queryFn: () => accountMemoryService.candidates(slug, engagement),
     enabled: !!engagement,
+  });
+}
+
+export function useReceiptRuleCandidates(slug: string, engagement: string) {
+  return useQuery({
+    queryKey: accountMemoryKeys.receiptCandidates(slug, engagement),
+    queryFn: () => accountMemoryService.receiptCandidates(slug, engagement),
+    enabled: !!engagement,
+  });
+}
+
+export function useDecideReceiptRule(slug: string, engagement: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ReceiptRuleDecisionInput) =>
+      accountMemoryService.decideReceiptRule(slug, engagement, input),
+    onSuccess: () =>
+      void qc.invalidateQueries({
+        queryKey: accountMemoryKeys.receiptCandidates(slug, engagement),
+      }),
   });
 }
 
