@@ -56,7 +56,7 @@ func (c *Checker) Check(ctx context.Context, s engine.Subject) (engine.Report, e
 	if err != nil {
 		return engine.Report{}, fmt.Errorf("sgknotices: exits: %w", err)
 	}
-	in := Input{Today: today, Notices: make([]OpenNotice, 0, len(open)), Exits: make([]MissingExit, 0, len(exits))}
+	in := RuleInput{Today: today, Notices: make([]OpenNotice, 0, len(open)), Exits: make([]MissingExit, 0, len(exits))}
 	noticeIDs := make([]int64, 0, len(open))
 	for _, n := range open {
 		in.Notices = append(in.Notices, OpenNotice{

@@ -111,7 +111,7 @@ func TestExitCodes(t *testing.T) {
 
 func TestRuleCheck(t *testing.T) {
 	today := d("2026-12-02")
-	in := Input{
+	in := RuleInput{
 		Today: today,
 		Notices: []OpenNotice{
 			{ID: 1, Kind: KindHire, Employee: "Ayşe Demir", EventDate: d("2026-12-10"), Due: d("2026-12-09")}, // süre var

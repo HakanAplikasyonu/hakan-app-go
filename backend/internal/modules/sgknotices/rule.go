@@ -35,21 +35,21 @@ type MissingExit struct {
 	ExitDate   time.Time
 }
 
-// Input is one taxpayer's open notices and unrecorded exits on one day.
-type Input struct {
+// RuleInput is one taxpayer's open notices and unrecorded exits on one day.
+type RuleInput struct {
 	Today   time.Time
 	Notices []OpenNotice
 	Exits   []MissingExit
 }
 
-// Rule checks the notice deadlines (engine.Rule[Input]).
+// Rule checks the notice deadlines (engine.Rule[RuleInput]).
 //
 // Params are stable on purpose (an acknowledged warning stays acknowledged
 // until they change): names and dates, never "days left". variant (hire /
 // exit) picks the warning text.
 type Rule struct{}
 
-var _ engine.Rule[Input] = Rule{}
+var _ engine.Rule[RuleInput] = Rule{}
 
 // Producer implements engine.Rule.
 func (Rule) Producer() string { return Producer }
@@ -60,7 +60,7 @@ func (Rule) Codes() []string { return []string{CodeDueSoon, CodeOverdue, CodeExi
 // Check implements engine.Rule. Every open notice is an outcome (owning the
 // two deadline codes, so a notice that moved from "due soon" to "late"
 // closes the first); every unrecorded exit within lookback_days is one.
-func (Rule) Check(in Input, cfg map[string]engine.Effective) ([]engine.Outcome, error) {
+func (Rule) Check(in RuleInput, cfg map[string]engine.Effective) ([]engine.Outcome, error) {
 	before, err := paramInt(cfg, CodeDueSoon, "days_before", DefaultDaysBefore)
 	if err != nil {
 		return nil, err
