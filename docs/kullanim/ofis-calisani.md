@@ -629,6 +629,27 @@ eksik dönem sayımında defter yerine geçmez. Luca bordroyu ya da mizanı eski
 .xls olarak verirse dosyayı olduğu gibi yükleyin: tür dosyanın içindeki
 başlıktan, o yetmezse dosya adından ("bordro", "mizan") bulunur.
 
+## SGK hizmet listesi (APHB / MUHSGK)
+
+**Mükellefler → mükellef → Personel ve bordro → Hizmet listesi** sekmesinde
+dönemi seçin. Dönem bordrosundaki her personel için bir hizmet satırı
+görünür: TCKN (maskeli), prim günü, prime esas kazanç (PEK), ikramiye, eksik
+gün, belge türü, giriş / çıkış günü. Belge türü varsayılan olarak **01 (tüm
+sigorta kolları)**, kanun numarası teşvik yoksa **00000** olur. Prim günü
+çalışılan günden azsa **eksik gün nedeni** seçmeniz gerekir; seçilmezse
+satır kırmızı uyarı verir ve dosya indirilmez. Meslek kodu ya da dönem
+içinde çıkışta çıkış kodu eksikse sarı uyarı görünür, dosyayı engellemez.
+Seçtikleriniz bordroyu yeniden yükleseniz de kalır. Uyarılar kapanınca
+**Excel indir** ya da **CSV indir** ile dosyayı alırsınız. Dosyada tam TCKN
+bulunur; bu yüzden yalnızca SGK hizmet listesi dosyası yetkisi olanlar
+(varsayılan: ofis sahibi, yönetici, muhasebeci) indirebilir. Tam TCKN
+sistemde şifreli saklanır; ekranlarda hep maskeli görünür. Daha önce
+yüklenmiş bordroların personelinde tam TCKN yoksa satır "Tam TCKN kayıtlı
+değil" der: o dönemin bordrosunu TCKN sütunuyla yeniden yükleyin ya da
+personel kartına TCKN'yi girin. Dosya e-Bildirge'ye gönderilmez; bir ara
+dosyadır, e-Bildirge'deki toplu yükleme biçimiyle karşılaştırıp kendiniz
+yüklersiniz.
+
 ## Sık sorulanlar
 
 - **"Çok fazla deneme" uyarısı:** kısa sürede çok sayıda istek gönderdiniz

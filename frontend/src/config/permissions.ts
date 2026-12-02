@@ -72,6 +72,8 @@ export const Permission = {
   /** Personel, bordro ve SGK (issue #382). */
   TenantPayrollRead: "tenant.payroll.read",
   TenantPayrollWrite: "tenant.payroll.write",
+  /** SGK hizmet listesi dosyası (tam TCKN). */
+  TenantPayrollSGKExport: "tenant.payroll.sgk_export",
   /** Mutabakat: mizan – kaynak ve cari mutabakat (#389). */
   TenantReconciliationRead: "tenant.reconciliation.read",
   TenantReconciliationWrite: "tenant.reconciliation.write",
