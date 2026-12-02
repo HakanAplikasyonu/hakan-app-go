@@ -99,6 +99,11 @@ const LUCA_LOGIN_KEY: &str = secrets::LUCA_LOGIN_KEY;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Windows güncellemesinde sidecar durdurulduktan sonra kurucu başlamadan
+/// önce beklenen süre: süreç kapanıp `hakan-sidecar.exe` serbest kalsın
+/// (denetim D2-1).
+const SIDECAR_EXIT_WAIT: Duration = Duration::from_millis(800);
+
 /// Oturum açılışında başlatılan uygulama bu argümanla açılır: pencere
 /// gösterilmez, yalnızca tepside çalışır (#204).
 const BACKGROUND_ARG: &str = "--background";
@@ -970,7 +975,18 @@ async fn install_update(
     cfg: &updater::Config,
     channel: updater::Channel,
 ) -> Result<bool, String> {
-    let u = updater::updater_for(app, cfg, channel, None)?;
+    // Denetim D2-1: Windows'ta güncelleyici kurucuyu başlatıp süreci hemen
+    // kapatır; `update_install`'daki `stop_sidecar` satırına hiç gelinmez.
+    // Sidecar açık kalırsa kurucu `hakan-sidecar.exe`'yi yazamaz ("dosya
+    // yazılamadı" penceresi, yarım kurulum). Kurucu başlamadan sidecar
+    // durdurulur ve kapanması için kısa süre beklenir.
+    let exit_app = app.clone();
+    let before_exit = move || {
+        log::info!("güncelleme kurucusu başlıyor: arka plan hizmeti durduruluyor");
+        stop_sidecar(&exit_app, Mode::ShuttingDown);
+        std::thread::sleep(SIDECAR_EXIT_WAIT);
+    };
+    let u = updater::updater_with_exit_hook(app, cfg, channel, None, Some(before_exit))?;
     let Some(update) = u.check().await.map_err(|e| e.to_string())? else {
         return Ok(false);
     };
