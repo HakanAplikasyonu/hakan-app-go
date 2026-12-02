@@ -322,6 +322,31 @@ type Service struct {
 	log         *slog.Logger
 	// now is the clock (tests); nil is time.Now.
 	now func() time.Time
+	// accountsKnown reports whether the served Luca map can read the
+	// account plan list (tests); nil reads helpermaps/luca.json.
+	accountsKnown func() bool
+}
+
+// msgCariNoAccounts: a cari task ends without touching Luca while the map
+// cannot read the account plan rows.
+const msgCariNoAccounts = "Luca hesap planı listesi henüz tanıtılmadı; yardımcı carileri okuyamaz. Yeni cariler çift açılmasın diye bu görev Luca'ya dokunmadan kapatıldı; carileri Luca'da elle açın."
+
+// lucaAccountsKnown: a live Luca map whose accounts row / code selectors are
+// still placeholders would read an empty account plan, and the helper
+// would open every counterparty again (duplicate cari accounts in Luca).
+// A placeholder map is not judged here (the helper keeps its own map).
+func (s *Service) lucaAccountsKnown() bool {
+	if s.accountsKnown != nil {
+		return s.accountsKnown()
+	}
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		return false
+	}
+	if m.Placeholder {
+		return true
+	}
+	return LucaAccountsReadable([]byte(m.Content))
 }
 
 func (s *Service) clock() time.Time {
@@ -828,6 +853,13 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 		}); errors.Is(err, pgx.ErrNoRows) {
 			return ErrState
 		} else if err != nil {
+			return err
+		}
+		if r.Kind == KindCariSync && !s.lucaAccountsKnown() {
+			_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
+				Status: StatusFailed, ErrorCode: optCode("MAP_UNSUPPORTED"), ErrorMessage: optText(msgCariNoAccounts, 2000),
+				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+			})
 			return err
 		}
 		if !first || r.Kind != KindBulkExport {

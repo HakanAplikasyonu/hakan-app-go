@@ -108,6 +108,24 @@ func LucaLiveMapProblems(content []byte) ([]string, error) {
 	return missing, nil
 }
 
+// LucaAccountsReadable reports whether a Luca map can read the account
+// plan list: accounts.row and accounts.code are real selectors (not
+// placeholders). Without them a cari task would see an empty plan.
+func LucaAccountsReadable(content []byte) bool {
+	var m map[string]any
+	if err := json.Unmarshal(content, &m); err != nil {
+		return false
+	}
+	for _, p := range []string{"accounts.row", "accounts.code"} {
+		v, ok := lookupPath(m, p)
+		s, _ := v.(string)
+		if !ok || strings.TrimSpace(s) == "" || strings.Contains(s, lucaTodoMark) {
+			return false
+		}
+	}
+	return true
+}
+
 // lookupPath reads a dotted path ("import.after_upload.ready").
 func lookupPath(m map[string]any, path string) (any, bool) {
 	var cur any = m

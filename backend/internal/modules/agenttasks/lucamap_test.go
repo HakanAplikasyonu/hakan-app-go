@@ -235,3 +235,17 @@ func TestLucaMapAvoidsBeta(t *testing.T) {
 		}
 	}
 }
+
+func TestLucaAccountsReadable(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"td:nth-child(1)"}}`:                true,
+		`{"accounts":{"row":"[data-hakan-todo='hesap-satiri']","code":"td:nth-child(1)"}}`: false,
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":""}}`:                               false,
+		`{"accounts":{}}`: false,
+		`not json`:        false,
+	} {
+		if got := LucaAccountsReadable([]byte(raw)); got != want {
+			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
+	}
+}

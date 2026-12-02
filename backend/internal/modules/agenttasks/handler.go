@@ -697,14 +697,25 @@ func derefString(s *string) string {
 	return *s
 }
 
-// saveScreenReport: POST /v1/tenant/luca-screen-reports. The body may be up
-// to ScreenReportMaxBytes plus the envelope.
+// screenReportBodyMax bounds the raw report: the helper sends it before
+// cleaning (long selectors, labels), which may be several times the stored
+// ScreenReportMaxBytes; the cleaned report is checked against that.
+const screenReportBodyMax = 16 << 20
+
+// saveScreenReport: POST /v1/tenant/luca-screen-reports. A body over
+// screenReportBodyMax is 413 REPORT_TOO_LARGE (it used to be cut and read
+// as invalid JSON).
 func (h *Handler) saveScreenReport(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
 	}
 	var in ScreenReportInput
-	if err := json.NewDecoder(io.LimitReader(r.Body, ScreenReportMaxBytes+64<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, screenReportBodyMax)).Decode(&in); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			response.Error(w, r, http.StatusRequestEntityTooLarge, "REPORT_TOO_LARGE", "the screen report is larger than 16 MB")
+			return
+		}
 		response.BadRequest(w, r, "INVALID_BODY", "request body is not valid JSON")
 		return
 	}
