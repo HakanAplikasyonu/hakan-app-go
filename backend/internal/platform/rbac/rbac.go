@@ -121,6 +121,9 @@ const (
 	// Personel, bordro ve SGK (issue #382).
 	PermTenantPayrollRead  = "tenant.payroll.read"
 	PermTenantPayrollWrite = "tenant.payroll.write"
+	// PermTenantPayrollSGKExport: the SGK service list file (APHB / MUHSGK),
+	// the only place the full TCKN is opened.
+	PermTenantPayrollSGKExport = "tenant.payroll.sgk_export"
 	// Beyanname önizlemesi ve beyan kayıtları (issue #390).
 	PermTenantTaxReturnsRead  = "tenant.tax_returns.read"
 	PermTenantTaxReturnsWrite = "tenant.tax_returns.write"

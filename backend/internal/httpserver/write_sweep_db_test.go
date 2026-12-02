@@ -291,6 +291,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/cash-boxes":                                              {body: `{"type":"cash","name":"Tarama kasası"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/employees":                                       {body: `{"full_name":"Tarama Personel","job_title":"Muhasebe"}`},
 	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/employees/{employeeUuid}":                       {body: `{"department":"Finans"}`, late: true},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/employees/{employeeUuid}":  {body: `{"missing_day_reason":"01","document_type":"01","incentive_law":"00000","bonus":"0"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/imports":                                         {file: "file", fileName: "bordro.csv", fileBody: "Dönem: 2026/10\n\nAdı Soyadı;TC Kimlik No;Brüt Ücret;SGK İşçi Payı;İşsizlik İşçi Payı;Gelir Vergisi;Damga Vergisi;Net Ücret;SGK İşveren Payı;İşsizlik İşveren Payı\nTarama Kişi;10000000146;30000,00;4200,00;300,00;2000,00;100,00;23400,00;4650,00;600,00\n"},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}":                                {last: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}/journal-draft":                    {late: true},

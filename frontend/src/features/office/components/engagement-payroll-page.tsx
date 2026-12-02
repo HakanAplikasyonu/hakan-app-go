@@ -14,6 +14,7 @@ import {
   FileText,
   Landmark,
   Link2,
+  ListChecks,
   Pencil,
   Plus,
   Upload,
@@ -60,13 +61,14 @@ import { Money } from "./office-ui";
 import { PayrollEmployeeDialog } from "./payroll-employee-dialog";
 import { PayrollLineSheet } from "./payroll-line-sheet";
 import { PayrollPremiumDialog } from "./payroll-premium-dialog";
+import { PayrollSgkServiceView } from "./payroll-sgk-service-view";
 import { useRelatedColumn } from "./related-column";
 
 /** Form alanı etiketi: normal kalınlıkta (önceki görünümle aynı). */
 const FIELD_LABEL = "leading-normal font-normal";
 
-type View = "runs" | "employees" | "sgk" | "documents";
-const VIEWS: View[] = ["runs", "employees", "sgk", "documents"];
+type View = "runs" | "employees" | "sgk" | "service" | "documents";
+const VIEWS: View[] = ["runs", "employees", "sgk", "service", "documents"];
 const PAGE = 50;
 
 const paymentVariants: Record<string, StatusVariant> = {
@@ -118,6 +120,7 @@ export function EngagementPayrollPage({ engagement }: { engagement: string }) {
     runs: FileSpreadsheet,
     employees: Users,
     sgk: Landmark,
+    service: ListChecks,
     documents: FileText,
   };
 
@@ -154,6 +157,9 @@ export function EngagementPayrollPage({ engagement }: { engagement: string }) {
       {view === "runs" ? <RunsView engagement={engagement} /> : null}
       {view === "employees" ? <EmployeesView engagement={engagement} /> : null}
       {view === "sgk" ? <SgkView engagement={engagement} /> : null}
+      {view === "service" ? (
+        <PayrollSgkServiceView engagement={engagement} />
+      ) : null}
       {view === "documents" ? <DocumentsView engagement={engagement} /> : null}
     </div>
   );

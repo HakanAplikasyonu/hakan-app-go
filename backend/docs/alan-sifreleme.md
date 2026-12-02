@@ -19,6 +19,7 @@ Kod: `internal/platform/secrets/field.go` (şifre), `internal/platform/fieldcryp
 | `expenses.raw_payload` | `expense.raw_payload` |
 | `retail_sales.raw_payload` | `retail_sale.raw_payload` |
 | `entegrator_documents.header_raw` | `entegrator.header_raw` |
+| `employee_national_ids.sealed` (SGK hizmet listesi için tam TCKN) | `employee.national_id` |
 
 Aralarında değer kopyalanan kolonlar (banka kaynağı → hareket) aynı amacı
 paylaşır. Amaç AAD'ye girer: bir değer başka türde bir kolona taşınırsa açılmaz.
