@@ -1306,12 +1306,17 @@ mod tests {
             })
         };
         assert!(!m.on_event("helper", &helper(true, true), now, day()));
-        let (head, detail) = m.problem(now).expect("yer tutucu haritada sorun gösterilmeli");
+        let (head, detail) = m
+            .problem(now)
+            .expect("yer tutucu haritada sorun gösterilmeli");
         assert_eq!(head, "Luca otomatik aktarımı henüz açılmadı");
         assert!(detail.contains("panelinden indirip"));
         assert!(!infos(&m.menu(now, wall(), day())).contains(&"Her şey yolunda".to_string()));
         m.on_event("helper", &helper(false, true), now, day());
-        assert!(m.problem(now).is_none(), "yardımcı kapalıyken tepsi uyarmaz");
+        assert!(
+            m.problem(now).is_none(),
+            "yardımcı kapalıyken tepsi uyarmaz"
+        );
         m.on_event("helper", &helper(true, false), now, day());
         assert!(m.problem(now).is_none(), "harita gerçekse sorun yok");
     }
