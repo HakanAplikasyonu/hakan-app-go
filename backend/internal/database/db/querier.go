@@ -2462,6 +2462,7 @@ type Querier interface {
 	UpdateReconciliationRunSummary(ctx context.Context, arg UpdateReconciliationRunSummaryParams) error
 	UpdateRetailSaleField(ctx context.Context, arg UpdateRetailSaleFieldParams) (RetailSale, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) (Role, error)
+	// accrual_source: tutar elle düzeltildiyse 'manual' (SGK tahakkuk fişi).
 	UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumParams) (SgkPremium, error)
 	UpdateStepupSettings(ctx context.Context, arg UpdateStepupSettingsParams) (StepupSetting, error)
 	UpdateSuggestionDecision(ctx context.Context, arg UpdateSuggestionDecisionParams) (Suggestion, error)
@@ -2569,7 +2570,9 @@ type Querier interface {
 	// Yardımcıda "SGK girişleri"nden eklenen işyeri ve "yetkiliyim" onayı;
 	// aynı işyeri yeniden kaydedilirse ad ve onay (kim, ne zaman) güncellenir.
 	UpsertSGKWorkplace(ctx context.Context, arg UpsertSGKWorkplaceParams) (SgkWorkplace, error)
-	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
+	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur. SGK tahakkuk fişinden
+	// elle girilmiş tutar (accrual_source = 'manual') bordro yeniden yüklense de
+	// değişmez; yalnızca bordro bağlantısı güncellenir.
 	UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualParams) (SgkPremium, error)
 	UpsertSgkServiceEntry(ctx context.Context, arg UpsertSgkServiceEntryParams) (SgkServiceEntry, error)
 	// Ön muhasebe programlarından gelen masraflar (#47 Paraşüt): kaynak anahtarıyla

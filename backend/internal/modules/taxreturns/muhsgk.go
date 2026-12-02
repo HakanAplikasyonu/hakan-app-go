@@ -42,6 +42,10 @@ type Premium struct {
 	Payable   decimal.Decimal
 	Paid      decimal.Decimal
 	DueDate   string
+	// FromPayroll: the amounts were computed from the payroll at import
+	// (sgk_premiums.accrual_source = payroll), not entered from the SGK
+	// tahakkuk fişi; comparing them with the payroll proves nothing.
+	FromPayroll bool
 }
 
 // IncomeWithholding is income tax withheld on incoming invoices of one
@@ -169,9 +173,11 @@ func withholdingKind(class string) string {
 //   - Ücret dışı: income tax withheld on incoming invoices, by document
 //     class (SMM → serbest meslek, müstahsil → zirai kazanç, others).
 //   - SGK: the payroll's employee + employer and unemployment shares are
-//     compared with the entered accrual (sgk_premiums); a difference over
-//     1 TL is a warning. Premium payable = accrual − incentive (the payroll's
-//     estimate when no accrual is entered).
+//     compared with the accrual entered from the SGK tahakkuk fişi
+//     (sgk_premiums); a difference over 1 TL is a warning. An accrual the
+//     payroll import computed is not a comparison: it counts as missing.
+//     Premium payable = accrual − incentive (the payroll's estimate when no
+//     accrual is entered).
 func ComputeMUHSGK(in MUHSGKInput) (MUHSGK, []CheckItem) {
 	out := MUHSGK{Withholdings: []MUHSGKWithholding{}, Employees: []MUHSGKEmployee{}}
 	var p MUHSGKPayroll
@@ -257,7 +263,10 @@ func ComputeMUHSGK(in MUHSGKInput) (MUHSGK, []CheckItem) {
 		diff = in.Premium.Accrual.Sub(expected)
 		d := M(diff)
 		out.Premium.Accrual, out.Premium.Incentive, out.Premium.Payable, out.Premium.Paid = &a, &i, &pay, &paid
-		out.Premium.Difference, out.Premium.DueDate = &d, in.Premium.DueDate
+		out.Premium.DueDate = in.Premium.DueDate
+		if !in.Premium.FromPayroll {
+			out.Premium.Difference = &d
+		}
 		premiumPayable = in.Premium.Payable
 	}
 	out.Totals = MUHSGKTotals{
@@ -271,12 +280,16 @@ func ComputeMUHSGK(in MUHSGKInput) (MUHSGK, []CheckItem) {
 	} else {
 		if in.Run.IssueCount > 0 {
 			c = append(c, item("PAYROLL_ISSUES", SeverityWarning,
-				fmt.Sprintf("Bordroda %d satır denetimi bulgusu var (net uyuşmazlığı, TCKN ...).", in.Run.IssueCount), int64(in.Run.IssueCount)))
+				fmt.Sprintf("Bordroda %d satır denetimi bulgusu var (net uyuşmazlığı, TCKN, prim günü ...).", in.Run.IssueCount), int64(in.Run.IssueCount)))
 		}
-		if in.Premium == nil {
+		switch {
+		case in.Premium == nil:
 			c = append(c, item("SGK_ACCRUAL_MISSING", SeverityWarning,
 				"Dönemin SGK tahakkuku girilmedi; prim tutarı bordrodan tahmin edildi.", 0))
-		} else if diff.Abs().GreaterThan(decimal.NewFromInt(1)) {
+		case in.Premium.FromPayroll:
+			c = append(c, item("SGK_ACCRUAL_MISSING", SeverityWarning,
+				"SGK tahakkuku bordrodan hesaplandı; SGK'nın tahakkuk fişiyle karşılaştırılmadı. Bordro > SGK sekmesinde tahakkuk fişindeki tutarı girin.", 0))
+		case diff.Abs().GreaterThan(decimal.NewFromInt(1)):
 			c = append(c, itemAmount("SGK_ACCRUAL_MISMATCH", SeverityWarning,
 				"SGK tahakkuku bordrodaki prim toplamından farklı.", 0, diff))
 		}

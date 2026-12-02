@@ -464,7 +464,9 @@ func (s *Service) loadStamp(ctx context.Context, sc engagementctx.Scope, period 
 		return in, fmt.Errorf("payroll lines: %w", err)
 	}
 	for _, l := range lines {
-		in.PayrollStampTax = in.PayrollStampTax.Add(dec(l.StampTax)).Sub(dec(l.StampTaxExemption))
+		// stamp_tax is already the payable amount (after the exemption,
+		// payroll.Line); subtracting the exemption again hid the warning.
+		in.PayrollStampTax = in.PayrollStampTax.Add(dec(l.StampTax))
 	}
 	return in, nil
 }
@@ -663,7 +665,7 @@ func (s *Service) loadMUHSGK(ctx context.Context, sc engagementctx.Scope, period
 	default:
 		in.Premium = &Premium{
 			Accrual: dec(prem.AccrualAmount), Incentive: dec(prem.IncentiveAmount), Payable: dec(prem.PayableAmount),
-			Paid: dec(prem.PaidAmount), DueDate: dateStr(prem.DueDate),
+			Paid: dec(prem.PaidAmount), DueDate: dateStr(prem.DueDate), FromPayroll: prem.AccrualSource == "payroll",
 		}
 	}
 	wh, err := s.q.TaxReturnIncomeWithholdings(ctx, db.TaxReturnIncomeWithholdingsParams{TaxpayerID: tp, Period: period})

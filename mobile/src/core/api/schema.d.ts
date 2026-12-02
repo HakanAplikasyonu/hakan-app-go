@@ -10679,7 +10679,7 @@ export interface paths {
         head?: never;
         /**
          * Record an SGK payment or correct an accrual
-         * @description Requires `tenant.payroll.write` (#382). `paid_amount` / `paid_at` record the payment. The amounts of an accrual that comes from a payroll cannot be changed.
+         * @description Requires `tenant.payroll.write` (#382). `paid_amount` / `paid_at` record the payment. `accrual_amount` / `incentive_amount` correct the accrual from the SGK tahakkuk fişi; an accrual computed from the payroll then becomes hand-entered (`from_payroll` false) and a payroll re-import no longer overwrites it.
          */
         patch: operations["updateSgkPremium"];
         trace?: never;
@@ -23448,7 +23448,7 @@ export interface components {
             /** @description 1-based sheet row; 0 for the whole file */
             row: number;
             /** @enum {string} */
-            code: "NET_MISMATCH" | "INVALID_TCKN" | "MISSING_NAME" | "ZERO_GROSS" | "EMPLOYER_COST_MISMATCH" | "DUPLICATE_TCKN" | "NEGATIVE_AMOUNT" | "MISSING_REQUIRED_COLUMN" | "NO_ROWS" | "PERIOD_UNKNOWN" | "TOTAL_ROW_SKIPPED";
+            code: "NET_MISMATCH" | "INVALID_TCKN" | "MISSING_NAME" | "ZERO_GROSS" | "EMPLOYER_COST_MISMATCH" | "DUPLICATE_TCKN" | "NEGATIVE_AMOUNT" | "MISSING_REQUIRED_COLUMN" | "NO_ROWS" | "PERIOD_UNKNOWN" | "TOTAL_ROW_SKIPPED" | "SGK_DAYS_INVALID" | "EXIT_BEFORE_HIRE" | "OUT_OF_PERIOD" | "SGK_DAYS_OVER_DATES";
             message: string;
         };
         /** @description One employee row. Amounts are decimal strings; taxes are payable amounts after the exemptions. */
@@ -23596,6 +23596,7 @@ export interface components {
             /** Format: uuid */
             bank_transaction_uuid: string | null;
             note: string | null;
+            /** @description The amounts were computed from the payroll (an estimate refreshed by a re-import); false when entered from the SGK tahakkuk fişi */
             from_payroll: boolean;
         };
         SgkPremiumInput: {
