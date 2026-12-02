@@ -615,13 +615,13 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 					return err
 				}
 			}
-			n, err := q.CountAgentTaskCounterparties(ctx, db.CountAgentTaskCounterpartiesParams{
+			pending, err := q.CountAgentTaskCounterparties(ctx, db.CountAgentTaskCounterpartiesParams{
 				OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: cari.ID,
 			})
 			if err != nil {
 				return err
 			}
-			if n == 0 {
+			if pending == 0 {
 				if err := q.DeleteEmptyCariAgentTask(ctx, db.DeleteEmptyCariAgentTaskParams{
 					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
 				}); err != nil {
@@ -640,7 +640,7 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 			if err != nil {
 				return err
 			}
-			if n > 0 {
+			if pending > 0 {
 				c, err := q.AttachCariAgentTaskToRun(ctx, db.AttachCariAgentTaskToRunParams{
 					RunUuid: runID, Sequence: seq + 1, ApprovedBy: optInt8(sc.UserID),
 					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
