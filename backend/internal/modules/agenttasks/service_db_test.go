@@ -178,8 +178,10 @@ func TestCariTriggerOneRowPerCounterparty(t *testing.T) {
 	}
 }
 
-// İş sırası: önce cari görevi, sonra aktarım; ajan aynı anda tek görev.
-// Cari sonucu hafızaya yazılır, farklı karar ezilmez (conflict).
+// Tek satır: "Luca'ya aktar" ayrı cari görevi açmaz, çalıştırma yalnız
+// aktarımdır ve ajan aynı anda tek görev alır. Daha önce açılmış (eski) bir
+// cari görevi elle onaylanırsa sonucu hafızaya yazılır, farklı karar
+// ezilmez (conflict).
 func TestRunOrderAndCariWriteBack(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
@@ -190,21 +192,27 @@ func TestRunOrderAndCariWriteBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(run.Items) != 2 || run.Items[0].Kind != KindCariSync || run.Items[1].Kind != KindBulkExport || !run.Items[0].Approved || !run.Items[1].Approved {
+	if len(run.Items) != 1 || run.Items[0].Kind != KindBulkExport || !run.Items[0].Approved || run.Items[0].DisplayStatus != DisplayWaitingHelper {
 		t.Fatalf("run %+v", run.Items)
 	}
 	// İkinci tıklama aynı dönemi yeniden açmaz.
 	if _, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrState) {
 		t.Fatalf("second run = %v", err)
 	}
-	cari, bulk := run.Items[0], run.Items[1]
+	// The old cari task is not in the list (only asked by kind).
+	page, err := e.svc.List(ctx, e.sc, Filter{Limit: 50})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Kind != KindBulkExport {
+		t.Fatalf("list %+v %v", page.Items, err)
+	}
+	old := e.pendingCari(t)
+	if len(old) != 1 {
+		t.Fatalf("old cari tasks %+v", old)
+	}
+	if _, err := e.svc.Approve(ctx, e.sc, old[0].UUID); err != nil {
+		t.Fatal(err)
+	}
+	cari, bulk := old[0], run.Items[0]
 	ag := e.agent(t, "machine-m-run")
-	if _, err := e.svc.Claim(ctx, e.sc, bulk.UUID, ag); !errors.Is(err, ErrNotReady) {
-		t.Fatalf("bulk before cari = %v", err)
-	}
-	if e.lists.calls != 0 {
-		t.Fatal("files built before the cari task")
-	}
 	c, err := e.svc.Claim(ctx, e.sc, cari.UUID, ag)
 	if err != nil || c.Status != StatusClaimed || c.Agent == nil {
 		t.Fatalf("claim cari %+v %v", c, err)
@@ -687,5 +695,49 @@ func TestCariNoticeCap(t *testing.T) {
 	n.add("ORNEK FIRMA", rows)
 	if len(n.Documents) != maxCariDocuments || !n.More {
 		t.Fatalf("cap: %d more=%v", len(n.Documents), n.More)
+	}
+}
+
+// Cari açma aktarımın ilk adımıdır: hesap planı okunabiliyorsa ve fatura
+// seçildiyse dönemin hafızada olmayan karşı tarafları aktarımın carileridir;
+// ayrı cari görevi açılmaz. Adımı yürüten yardımcı henüz yok: faturalar
+// dosyaya girmez (CARI_STEP_PENDING), diğer dosyalar gider.
+func TestExportCariStep(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	ctx := context.Background()
+	if _, err := e.d.Pool.Exec(ctx, `
+		INSERT INTO invoices (taxpayer_id, source_system, source_id, capture_method, invoice_number, direction, type,
+		                      issue_date, period, currency, customer_tax_number, customer_name, payable_amount, tax_summary_source)
+		VALUES ($1, 'manual_upload', 'ORN2026000000002', 'ubl_upload', 'ORN2026000000002', 'incoming', 'SATIS',
+		        make_date(2026, 10, 7), '2026-10', 'TRY', '1111111111', 'ORNEK FIRMA', 100, 'items')`, e.taxpID); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
+	if err != nil || len(run.Items) != 1 {
+		t.Fatalf("run %+v %v", run.Items, err)
+	}
+	bulk := run.Items[0]
+	if bulk.Kind != KindBulkExport || len(bulk.Counterparties) != 1 || bulk.Counterparties[0].TaxID != "1111111111" ||
+		bulk.Counterparties[0].MainCode != "320" || bulk.Counterparties[0].Status != CariPending {
+		t.Fatalf("cari step %+v", bulk)
+	}
+	if got, err := e.svc.List(ctx, e.sc, Filter{Kind: KindCariSync, Limit: 50}); err != nil || len(got.Items) != 0 {
+		t.Fatalf("separate cari tasks %+v %v", got.Items, err)
+	}
+	ag := e.agent(t, "machine-m-caristep")
+	b, err := e.svc.Claim(ctx, e.sc, bulk.UUID, ag)
+	if err != nil || len(b.Files) != 1 || b.Files[0].Kind != FileBank {
+		t.Fatalf("claim %+v %v", b, err)
+	}
+	held := false
+	for _, r := range b.ServerReport.Skipped {
+		held = held || (r.Kind == FileIncoming && r.Reason == ReasonCariStepPending)
+	}
+	if !held {
+		t.Fatalf("invoices not held: %+v", b.ServerReport)
+	}
+	if b.DisplayStatus != DisplayPreparing {
+		t.Fatalf("display %q", b.DisplayStatus)
 	}
 }

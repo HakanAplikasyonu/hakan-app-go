@@ -79,6 +79,9 @@ export const AGENT_TASK_STATUS: Record<string, StatusVariant> = {
   cancelled: { labelKey: "office.luca_helper.status_cancelled", tone: "neutral" },
   // Gösterilen durumlar (displayStatus): belgesiz bitti, yardımcı almadı.
   empty: { labelKey: "office.luca_helper.status_empty", tone: "neutral" },
+  preparing: { labelKey: "office.luca_helper.status_preparing", tone: "info" },
+  waiting_helper: { labelKey: "office.luca_helper.status_waiting_helper", tone: "info" },
+  uploading: { labelKey: "office.luca_helper.status_uploading", tone: "info" },
   not_taken: { labelKey: "office.luca_helper.status_not_taken", tone: "warn" },
 };
 
@@ -118,6 +121,7 @@ function summary(t: Translate, task: AgentTask) {
       count: task.counterparties.length,
     });
   if (OPEN_TASK_STATUSES.has(task.status)) {
+    if (task.display_reason) return task.display_reason;
     if (task.progress?.message) return task.progress.message;
     if (task.status === "queued") return t("office.luca_helper.summary_waiting_agent");
     if (task.status === "waiting_user") return t("office.luca_helper.summary_waiting_user");

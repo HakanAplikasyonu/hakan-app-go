@@ -8268,7 +8268,9 @@ export interface paths {
          *     their order; without `tenant.engagements.read_all` only the caller's
          *     assigned engagements. The desktop agent polls with `open=true`
          *     (every 10–15 s while the helper window is open) and takes approved
-         *     queued tasks in `run_uuid` + `sequence` order.
+         *     queued tasks in `run_uuid` + `sequence` order. Old separate cari
+         *     tasks (`luca_cari_sync`) are listed only with `kind=luca_cari_sync`:
+         *     opening counterparties is the first step of the export.
          */
         get: operations["listAgentTasks"];
         put?: never;
@@ -8299,11 +8301,13 @@ export interface paths {
          * @description Requires `tenant.journals.export`; the office's Luca helper must be on
          *     (`409 HELPER_DISABLED`). One confirmation for the whole list: the
          *     caller approves every task (who and when are recorded). Per taxpayer,
-         *     in title order: its pending cari task (with the period's invoice
-         *     counterparties missing from the counterparty memory) and one
-         *     `luca_bulk_export` (bank, Z reports, invoices, expenses, journal
-         *     exports; `kinds` empty = all). The files are built when the agent
-         *     claims the export, after the cari task. A taxpayer whose period
+         *     in title order: one `luca_bulk_export` (bank, Z reports, invoices,
+         *     expenses, journal exports; `kinds` empty = all) — one row per
+         *     transfer. With invoices and a readable account plan its
+         *     `counterparties` are the cari step (the period's invoice
+         *     counterparties missing from the counterparty memory); no separate
+         *     cari task is opened. The files are built when the agent claims the
+         *     export. A taxpayer whose period
          *     already has an open export is skipped; `409 EXPORT_OPEN` when all are.
          *     A taxpayer with no document of the chosen kinds in the period gets no
          *     task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
@@ -25616,8 +25620,16 @@ export interface components {
                 message?: string;
             } | null;
             files: components["schemas"]["AgentTaskFile"][];
+            /** @description Cari task (older runs) or the cari step of a bulk export: the period's invoice counterparties missing from the counterparty memory. While the step is pending the export's invoice files wait (`server_report.skipped` reason `CARI_STEP_PENDING`). */
             counterparties: components["schemas"]["AgentTaskCounterparty"][];
             server_report: components["schemas"]["AgentTaskServerReport"] | null;
+            /**
+             * @description The row's plain status, derived from `status`, `resolution`, `error_code` and the files (Luca transfer flow design §3).
+             * @enum {string}
+             */
+            display_status?: "preparing" | "waiting_helper" | "uploading" | "done" | "needs_check" | "failed";
+            /** @description Short Turkish reason of `display_status` ("Yardımcının görevi alması bekleniyor.", "Luca'ya yükleniyor (adım 2/4: Z raporları)", "8 fiş aktarıldı.", "Aktarılacak belge yoktu."); empty when none. */
+            display_reason?: string;
             error_code?: string;
             error_message?: string;
             /** @enum {string|null} */

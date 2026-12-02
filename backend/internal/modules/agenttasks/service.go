@@ -292,6 +292,10 @@ type Task struct {
 	// export "elle tamamlandı" (retry.go).
 	ManualCompletedAt     *time.Time `json:"manual_completed_at,omitempty"`
 	ManualCompletedByName string     `json:"manual_completed_by_name,omitempty"`
+	// DisplayStatus / DisplayReason: the plain status of the row (display.go)
+	// and its short reason.
+	DisplayStatus string `json:"display_status"`
+	DisplayReason string `json:"display_reason"`
 }
 
 // TaskPage is a page of tasks.
@@ -510,11 +514,14 @@ func validFileKind(k string) bool {
 	return false
 }
 
-// StartExport opens a run: per taxpayer (in title order) its pending cari
-// task — with the period's invoice counterparties missing from the
-// counterparty memory — and one bulk export. The request is the approval
-// (one confirmation for the whole list, recorded with who and when). A
-// taxpayer whose period already has an open export is skipped.
+// StartExport opens a run: one bulk export per taxpayer (in title order) —
+// one row per transfer. Its first step is the cari step: with invoices
+// and a readable account plan, the period's invoice counterparties missing
+// from the counterparty memory are the export's counterparties; no
+// separate luca_cari_sync task is opened (older helpers get the export
+// only). The request is the approval (one confirmation for the whole list,
+// recorded with who and when). A taxpayer whose period already has an
+// open export, or no document of the chosen kinds, is skipped.
 func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Run{}, err
@@ -555,6 +562,10 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 	}
 	var ids []uuid.UUID
 	empty := 0
+	// The cari step (open the new counterparties in Luca) is the first step
+	// of the export, never a task of its own; it goes only with invoices and
+	// a readable account plan.
+	cariStep := accounts && (hasKind(kinds, FileIncoming) || hasKind(kinds, FileOutgoing))
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		seq := int32(0)
@@ -571,87 +582,50 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 				empty++
 				continue
 			}
+			var docs []db.ListInvoicesNeedingCariRow
 			if !accounts {
-				docs, err := q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
+				docs, err = q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
 					TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
 					Lim: maxCariDocuments + 1,
 				})
 				if err != nil {
 					return err
 				}
-				bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
-					OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq + 2,
-					Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
-				})
-				if errors.Is(err, pgx.ErrNoRows) {
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				notice.add(e.TaxpayerTitle, docs)
-				ids = append(ids, bulk.Uuid)
-				seq += 2
-				continue
 			}
-			// Pending cari task + the period's counterparties not in memory.
-			cari, err := q.EnsureCariAgentTask(ctx, db.EnsureCariAgentTaskParams{
-				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RequestedBy: optInt8(sc.UserID),
-			})
-			if err != nil {
-				return err
-			}
-			missing, err := q.ListMissingCounterparties(ctx, db.ListMissingCounterpartiesParams{
-				TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
-			})
-			if err != nil {
-				return err
-			}
-			for _, m := range missing {
-				if _, err := q.AddAgentTaskCounterparty(ctx, db.AddAgentTaskCounterpartyParams{
-					OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: cari.ID,
-					TaxID: m.TaxID, MainCode: m.MainCode, Title: clip(m.Title, 300),
-				}); err != nil {
-					return err
-				}
-			}
-			n, err := q.CountAgentTaskCounterparties(ctx, db.CountAgentTaskCounterpartiesParams{
-				OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: cari.ID,
-			})
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				if err := q.DeleteEmptyCariAgentTask(ctx, db.DeleteEmptyCariAgentTaskParams{
-					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
-				}); err != nil {
-					return err
-				}
-			}
+			seq++
 			bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
-				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq + 2,
+				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq,
 				Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
-				// The period already has an open export: skip the taxpayer,
-				// its cari task stays pending.
+				// The period already has an open export: skip the taxpayer.
 				continue
 			}
 			if err != nil {
 				return err
 			}
-			if n > 0 {
-				c, err := q.AttachCariAgentTaskToRun(ctx, db.AttachCariAgentTaskToRunParams{
-					RunUuid: runID, Sequence: seq + 1, ApprovedBy: optInt8(sc.UserID),
-					OrganizationID: sc.OrganizationID, EngagementID: e.ID, ID: cari.ID,
+			if notice != nil {
+				notice.add(e.TaxpayerTitle, docs)
+			}
+			if cariStep {
+				// The export's cari step: the period's invoice
+				// counterparties missing from the counterparty memory.
+				missing, err := q.ListMissingCounterparties(ctx, db.ListMissingCounterpartiesParams{
+					TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
 				})
 				if err != nil {
 					return err
 				}
-				ids = append(ids, c.Uuid)
+				for _, m := range missing {
+					if _, err := q.AddAgentTaskCounterparty(ctx, db.AddAgentTaskCounterpartyParams{
+						OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: bulk.ID,
+						TaxID: m.TaxID, MainCode: m.MainCode, Title: clip(m.Title, 300),
+					}); err != nil {
+						return err
+					}
+				}
 			}
 			ids = append(ids, bulk.Uuid)
-			seq += 2
 		}
 		return nil
 	})
@@ -1026,16 +1000,35 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 	if s.builder == nil {
 		return fmt.Errorf("agenttasks: no file builder")
 	}
+	// Cari step not done (no helper runs it inside the export yet): the
+	// invoices wait, their new counterparties are not in Luca.
+	kinds := r.Kinds
+	pending, err := q.CountPendingAgentTaskCounterparties(ctx, db.CountPendingAgentTaskCounterpartiesParams{
+		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID,
+	})
+	if err != nil {
+		return err
+	}
+	var held []ReportRow
+	if pending > 0 {
+		for _, k := range []string{FileIncoming, FileOutgoing} {
+			if hasKind(kinds, k) {
+				held = append(held, ReportRow{Kind: k, Reason: ReasonCariStepPending})
+			}
+		}
+		kinds = withoutInvoices(kinds)
+	}
 	built, err := s.builder.Build(ctx, q, BuildInput{
 		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
 		TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
 		EngagementStartedAt: r.EngagementStartedAt.Time,
-		TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: r.Kinds,
+		TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: kinds,
 		UserID: sc.UserID, AgentID: agentID,
 	})
 	if err != nil {
 		return err
 	}
+	built.Report.Skipped = append(built.Report.Skipped, held...)
 	rep, _ := json.Marshal(built.Report)
 	if err := q.SetAgentTaskServerReport(ctx, db.SetAgentTaskServerReportParams{
 		ServerReport: rep, OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
@@ -1051,6 +1044,10 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 	}
 	return nil
 }
+
+// ReasonCariStepPending: the invoices of an export wait for its cari step
+// (new counterparties not opened in Luca yet); they are not in the files.
+const ReasonCariStepPending = "CARI_STEP_PENDING"
 
 // ProgressInput is the agent's counter.
 type ProgressInput struct {
@@ -1714,6 +1711,7 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 			AccountCode: c.AccountCode.String, HakanAccountCode: c.HakanAccountCode.String, Message: c.Message.String,
 		})
 	}
+	t.DisplayStatus, t.DisplayReason = displayOf(t)
 	return t
 }
 

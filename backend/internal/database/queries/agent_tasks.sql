@@ -129,6 +129,12 @@ LIMIT @lim;
 SELECT COUNT(*)::bigint FROM agent_task_counterparties
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id;
 
+-- name: CountPendingAgentTaskCounterparties :one
+-- Aktarımın cari adımında henüz Luca'da bulunmamış / açılmamış cariler.
+SELECT COUNT(*)::bigint FROM agent_task_counterparties
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id
+  AND status = 'pending';
+
 -- name: AttachCariAgentTaskToRun :one
 -- Bekleyen cari görevi aktarım sırasına girer: onaylanır, sırada önce gelir.
 UPDATE agent_tasks
@@ -195,6 +201,9 @@ WHERE x.organization_id = @organization_id
   AND (sqlc.narg(run_uuid)::uuid IS NULL OR x.run_uuid = sqlc.narg(run_uuid))
   AND (sqlc.narg(engagement_uuid)::uuid IS NULL OR e.uuid = sqlc.narg(engagement_uuid))
   AND x.hidden_at IS NULL
+  -- Cari açma aktarımın adımıdır: eski ayrı cari görevleri yalnız açıkça
+  -- istenince (kind=luca_cari_sync) listelenir; eski yardımcılar da almaz.
+  AND (x.kind <> 'luca_cari_sync' OR sqlc.narg(kind)::text = 'luca_cari_sync')
 ORDER BY x.created_at DESC, x.run_uuid, x.sequence, x.id DESC
 LIMIT @lim OFFSET @off;
 
@@ -218,10 +227,12 @@ WHERE organization_id = @organization_id AND agent_id = @agent_id AND id <> @id
 
 -- tenant-lint: org-wide bir iş sırası birden çok mükellefi kapsar
 -- name: CountRunBlockers :one
--- Aynı sırada önce gelen ve bitmemiş görevler (iş sırası).
+-- Aynı sırada önce gelen ve bitmemiş görevler (iş sırası). Eski ayrı cari
+-- görevleri yardımcıya verilmediği için aktarımı bekletmez.
 SELECT COUNT(*)::bigint FROM agent_tasks
 WHERE organization_id = @organization_id AND run_uuid = @run_uuid AND sequence < @sequence
-  AND status IN ('queued', 'claimed', 'waiting_user', 'running');
+  AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+  AND kind <> 'luca_cari_sync';
 
 -- name: ClaimAgentTask :one
 -- Onaylı bekleyen görevi ajan üstlenir; aynı ajan tekrar üstlenirse aynı görev.
