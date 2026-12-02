@@ -306,7 +306,36 @@ type TaskPage struct {
 type Run struct {
 	RunUUID uuid.UUID `json:"run_uuid"`
 	Items   []Task    `json:"items"`
+	// CariNotice is set when the Luca map cannot read the account plan
+	// rows: the run opens no cari task and the office sees which invoices
+	// need a new counterparty account (nil otherwise).
+	CariNotice *CariNotice `json:"cari_notice"`
 }
+
+// CariNotice: invoiced transfer needs the account plan introduced; the
+// listed invoices' counterparties are not in the counterparty memory.
+type CariNotice struct {
+	Message   string         `json:"message"`
+	Documents []CariDocument `json:"documents"`
+	// More: the list was cut at maxCariDocuments.
+	More bool `json:"more"`
+}
+
+// CariDocument is one invoice whose counterparty needs a new cari account.
+type CariDocument struct {
+	TaxpayerTitle string `json:"taxpayer_title"`
+	DocumentNo    string `json:"document_no"`
+	// Date is YYYY-MM-DD, "" when unknown.
+	Date         string `json:"date"`
+	Counterparty string `json:"counterparty"`
+}
+
+// msgCariNotice is the transfer screen's note while the account plan rows
+// cannot be read.
+const msgCariNotice = "Faturalı aktarım için hesap planı tanıtılmalı; masraf ve Z aktarılabilir."
+
+// maxCariDocuments caps the notice list of a run.
+const maxCariDocuments = 50
 
 // Filter narrows List.
 type Filter struct {
@@ -517,6 +546,13 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 	}
 	run := uuid.New()
 	runID := pgtype.UUID{Bytes: run, Valid: true}
+	// Without readable account plan rows the helper would open every
+	// counterparty again: the run gets no cari task, only a notice.
+	accounts := s.lucaAccountsKnown()
+	var notice *CariNotice
+	if !accounts {
+		notice = &CariNotice{Message: msgCariNotice, Documents: []CariDocument{}}
+	}
 	var ids []uuid.UUID
 	empty := 0
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -533,6 +569,29 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 			}
 			if n == 0 {
 				empty++
+				continue
+			}
+			if !accounts {
+				docs, err := q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
+					TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
+					Lim: maxCariDocuments + 1,
+				})
+				if err != nil {
+					return err
+				}
+				bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
+					OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq + 2,
+					Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
+				})
+				if errors.Is(err, pgx.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				notice.add(e.TaxpayerTitle, docs)
+				ids = append(ids, bulk.Uuid)
+				seq += 2
 				continue
 			}
 			// Pending cari task + the period's counterparties not in memory.
@@ -611,7 +670,24 @@ func (s *Service) StartExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 		return Run{}, err
 	}
 	out.Items = page.Items
+	out.CariNotice = notice
 	return out, nil
+}
+
+// add appends a taxpayer's invoices that need a new cari, up to
+// maxCariDocuments in all.
+func (n *CariNotice) add(taxpayer string, rows []db.ListInvoicesNeedingCariRow) {
+	for _, r := range rows {
+		if len(n.Documents) >= maxCariDocuments {
+			n.More = true
+			return
+		}
+		d := CariDocument{TaxpayerTitle: taxpayer, DocumentNo: r.InvoiceNumber, Counterparty: r.Counterparty}
+		if r.IssueDate.Valid {
+			d.Date = r.IssueDate.Time.Format("2006-01-02")
+		}
+		n.Documents = append(n.Documents, d)
+	}
 }
 
 // List lists the office's tasks the caller can see, newest first; a run's

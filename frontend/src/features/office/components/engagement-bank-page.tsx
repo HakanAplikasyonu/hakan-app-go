@@ -366,7 +366,7 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
               <Download className="size-4" aria-hidden />
               {t("office.bank.export")}
             </Button>
-            {/* Luca'ya aktar (Excel): dönemin hareketleri Luca fiş dosyası. */}
+            {/* Excel indir (elle yükleme): dönemin hareketleri Luca fiş dosyası. */}
             <LucaListExport
               engagement={engagement}
               period={focus}

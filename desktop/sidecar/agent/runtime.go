@@ -54,6 +54,8 @@ type Runtime struct {
 	sgkMap *MapStat
 	// lucaMap heartbeat'e eklenen Luca ekran haritası (mu ile korunur).
 	lucaMap *MapStat
+	// helperFn heartbeat'teki yardımcı durumu (mu ile korunur).
+	helperFn func() HelperStat
 }
 
 // MapStat yardımcının ekran haritası: sürüm ve yer tutucu mu. Web panel
@@ -70,6 +72,29 @@ type beatStats struct {
 	SGKMap *MapStat `json:"sgk_map,omitempty"`
 	// LucaMap yer tutucuysa web panel Luca görevinde elle yolu gösterir.
 	LucaMap *MapStat `json:"luca_map,omitempty"`
+	// Helper Luca yardımcısının durumu: panel "Sırada" görevin nedenini ve
+	// "Ekran tanıtma açık" uyarısını buradan gösterir.
+	Helper *HelperStat `json:"helper,omitempty"`
+}
+
+// HelperStat yardımcının heartbeat'teki durumu (yalnız açık / kapalı
+// bilgileri; Luca'dan okunan değer yok).
+type HelperStat struct {
+	// Enabled "Yardımcıyı aç" açık (görev yoklanıyor).
+	Enabled bool `json:"enabled"`
+	// DiscoveryActive ekran tanıtma açık: aktarım duraklatıldı.
+	DiscoveryActive bool `json:"discovery_active"`
+	// LoginWait yardımcı penceresinde Luca girişi bekleniyor.
+	LoginWait bool `json:"login_wait"`
+	// MapPlaceholder Luca ekran haritası yer tutucu: görev alınmaz.
+	MapPlaceholder bool `json:"map_placeholder"`
+}
+
+// SetHelperState heartbeat'e yardımcı durumunu ekleyen işlevi kurar.
+func (r *Runtime) SetHelperState(fn func() HelperStat) {
+	r.mu.Lock()
+	r.helperFn = fn
+	r.mu.Unlock()
 }
 
 // SetSGKMap SGK ekran haritasının sürümünü heartbeat'e ekler.
@@ -415,7 +440,12 @@ func (r *Runtime) Beat(ctx context.Context) {
 	r.mu.Lock()
 	stats.SGKMap = r.sgkMap
 	stats.LucaMap = r.lucaMap
+	fn := r.helperFn
 	r.mu.Unlock()
+	if fn != nil {
+		hs := fn()
+		stats.Helper = &hs
+	}
 	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, stats)
 	var ae *APIError
 	if errors.As(err, &ae) && ae.Status == 404 {

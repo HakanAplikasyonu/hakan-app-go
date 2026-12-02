@@ -43,6 +43,9 @@ type Runner struct {
 	Name       string     `json:"name"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
 	Online     bool       `json:"online"`
+	// Helper is the helper's state from the runner's last heartbeat (null:
+	// an older desktop that does not report it).
+	Helper *HelperState `json:"helper"`
 	// sgkMap is the SGK screen map the runner reported in its last
 	// heartbeat (nil: an older desktop that does not report it).
 	sgkMap *SGKMap
@@ -57,6 +60,33 @@ type Runner struct {
 type SGKMap struct {
 	Version     string `json:"version"`
 	Placeholder bool   `json:"placeholder"`
+}
+
+// HelperState is the Luca helper's state on the runner computer, from its
+// last heartbeat (`stats.helper`). The panel explains a queued task with it.
+type HelperState struct {
+	// Enabled: "Yardımcıyı aç" is on (the helper polls for tasks).
+	Enabled bool `json:"enabled"`
+	// DiscoveryActive: "Luca ekranlarını tanıt" is open; transfers wait.
+	DiscoveryActive bool `json:"discovery_active"`
+	// LoginWait: the helper waits for the Luca sign-in in its window.
+	LoginWait bool `json:"login_wait"`
+	// MapPlaceholder: the runner's Luca screen map is a placeholder.
+	MapPlaceholder bool `json:"map_placeholder"`
+}
+
+// helperStateOf reads `stats.helper` of a heartbeat; anything else is nil.
+func helperStateOf(heartbeat []byte) *HelperState {
+	if len(heartbeat) == 0 {
+		return nil
+	}
+	var hb struct {
+		Helper *HelperState `json:"helper"`
+	}
+	if err := json.Unmarshal(heartbeat, &hb); err != nil {
+		return nil
+	}
+	return hb.Helper
 }
 
 // sgkMapOf reads `stats.sgk_map` of a heartbeat; anything else is nil.
@@ -130,7 +160,7 @@ func (s *Service) lucaRunner(ctx context.Context, sc Scope) (*Runner, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt), sgkMap: sgkMapOf(r.LastHeartbeat), lucaMap: lucaMapOf(r.LastHeartbeat)}
+	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt), sgkMap: sgkMapOf(r.LastHeartbeat), lucaMap: lucaMapOf(r.LastHeartbeat), Helper: helperStateOf(r.LastHeartbeat)}
 	if out.LastSeenAt != nil {
 		out.Online = time.Since(*out.LastSeenAt) < RunnerOnlineWindow
 	}

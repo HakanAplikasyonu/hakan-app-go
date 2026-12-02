@@ -31919,12 +31919,30 @@ components:
     LucaHelperRunner:
       type: object
       description: The computer that polled for helper tasks last.
-      required: [agent_uuid, name, last_seen_at, online]
+      required: [agent_uuid, name, last_seen_at, online, helper]
       properties:
         agent_uuid: { type: string, format: uuid }
         name: { type: string }
         last_seen_at: { type: [string, "null"], format: date-time }
         online: { type: boolean, description: "Polled within the last 2 minutes" }
+        helper:
+          description: >-
+            The Luca helper's state from the runner's last heartbeat
+            (`stats.helper`); null for an older desktop that does not report
+            it. The panel explains a queued task and shows "Ekran tanıtma
+            açık, aktarım duraklatıldı" with it.
+          oneOf:
+            - $ref: "#/components/schemas/LucaHelperState"
+            - type: "null"
+
+    LucaHelperState:
+      type: object
+      required: [enabled, discovery_active, login_wait, map_placeholder]
+      properties:
+        enabled: { type: boolean, description: "\"Yardımcıyı aç\" is on: the helper polls for tasks" }
+        discovery_active: { type: boolean, description: "Screen discovery is open: transfers wait" }
+        login_wait: { type: boolean, description: "The helper waits for the Luca sign-in in its window" }
+        map_placeholder: { type: boolean, description: "The runner's Luca screen map is a placeholder" }
 
     LucaConsentInput:
       type: object
@@ -32283,10 +32301,40 @@ components:
 
     AgentTaskRun:
       type: object
-      required: [run_uuid, items]
+      required: [run_uuid, items, cari_notice]
       properties:
         run_uuid: { type: string, format: uuid }
         items: { type: array, items: { $ref: "#/components/schemas/AgentTask" } }
+        cari_notice:
+          description: >-
+            Set while the Luca screen map cannot read the account plan rows:
+            the run opens no cari task (invoiced transfer needs the account
+            plan introduced; expense and Z files can go) and lists the
+            period's invoices whose counterparty needs a new cari account.
+            Null otherwise.
+          oneOf:
+            - $ref: "#/components/schemas/LucaCariNotice"
+            - type: "null"
+
+    LucaCariNotice:
+      type: object
+      required: [message, documents, more]
+      properties:
+        message: { type: string }
+        documents:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/LucaCariDocument" }
+        more: { type: boolean, description: "The list was cut at 50 invoices" }
+
+    LucaCariDocument:
+      type: object
+      required: [taxpayer_title, document_no, date, counterparty]
+      properties:
+        taxpayer_title: { type: string }
+        document_no: { type: string }
+        date: { type: string, description: "YYYY-MM-DD; empty when unknown" }
+        counterparty: { type: string }
 
     LucaCompaniesInput:
       type: object

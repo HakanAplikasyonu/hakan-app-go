@@ -183,6 +183,8 @@ main { flex: 1; overflow: auto; }
 
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; background: var(--brand-tint); color: var(--brand-text); font-weight: 600; border-bottom: 1px solid var(--line); }
 .banner.warn { background: var(--warn-tint); color: var(--warn); }
+/* Ekran tanıtma açıkken aktarım duraklar: büyük, kırmızı uyarı. */
+.paused-alert { align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--danger); border-radius: 10px; background: var(--danger-tint); color: var(--danger); font-size: 16px; }
 
 /* Klasör satırları */
 .list { overflow: hidden; }

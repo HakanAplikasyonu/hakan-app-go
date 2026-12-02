@@ -17,7 +17,7 @@ import {
 } from "./lib";
 
 /**
- * Listelerde "Luca'ya aktar (Excel)" (Oğuz'un geri bildirimi): Gelen
+ * Listelerde "Excel indir (elle yükleme)" (Oğuz'un geri bildirimi): Gelen
  * faturalar, Giden faturalar, Banka hareketleri ve Z raporları listesinde
  * düğme dönemin Luca fiş dosyasını (.xlsx) indirir; dosyanın tek başlık
  * satırı Luca'nın fiş Excel'indeki 15 sütundur. Aynı dönem ikinci kez
@@ -166,7 +166,7 @@ async function exportTwice(page: Page, list?: string) {
   await expect(dialog.getByTestId("luca-list-empty")).toBeVisible();
 }
 
-test.describe("Luca'ya aktar (Excel) listeleri", () => {
+test.describe("Excel indir (elle yükleme) listeleri", () => {
   let engagement = "";
   let api: Api;
   const base = () => `/v1/tenant/engagements/${engagement}`;

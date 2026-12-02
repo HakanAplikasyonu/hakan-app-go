@@ -109,6 +109,22 @@ WHERE x.tax_id ~ '^[0-9]{10,11}$'
 ORDER BY x.tax_id, x.main_code, x.id
 LIMIT 500;
 
+-- name: ListInvoicesNeedingCari :many
+-- Dönemin faturalarından karşı tarafı cari hafızasında olmayanlar (yeni cari
+-- gerektiren belgeler); hesap planı okunamazken aktarım ekranında listelenir.
+SELECT COALESCE(i.invoice_number, '')::text AS invoice_number, i.issue_date,
+       COALESCE(i.customer_name, '')::text AS counterparty
+FROM invoices i
+WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period
+  AND COALESCE(NULLIF(i.customer_tax_number, ''), i.customer_identity_number) ~ '^[0-9]{10,11}$'
+  AND NOT EXISTS (
+    SELECT 1 FROM counterparty_accounts c
+    WHERE c.organization_id = @organization_id AND c.engagement_id = @engagement_id
+      AND c.counterparty_tax_id = COALESCE(NULLIF(i.customer_tax_number, ''), i.customer_identity_number)
+      AND c.main_code = CASE WHEN i.direction = 'incoming' THEN '320' ELSE '120' END)
+ORDER BY i.issue_date, i.invoice_number, i.id
+LIMIT @lim;
+
 -- name: CountAgentTaskCounterparties :one
 SELECT COUNT(*)::bigint FROM agent_task_counterparties
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id;

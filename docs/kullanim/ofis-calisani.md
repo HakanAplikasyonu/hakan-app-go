@@ -400,13 +400,13 @@ kendiliğinden onaylanmaz. **Otomasyonlar**'daki "Ayın 1'i yabancı
 faturalarınızı gönderin" hazır kuralı açılırsa mükelleflere her ay
 hatırlatma gider.
 
-## Mükellef özeti: dört kart ve Luca'ya aktar
+## Mükellef özeti: dört kart ve Excel indir (elle yükleme)
 
 Mükellef ayrıntısının **Özet** sayfasında en üstte seçili ayın dört kartı
 durur: **Fatura** (gelen / giden sayısı), **Z raporu**, **Masraf** (kaç
 tanesi onay bekliyor, kaçı işlendi) ve **Banka** (bekleyen ve eşleşen
 hareketler, yüklenmemiş ekstre). Karta tıklayınca o mükellefin o ayki listesi
-açılır. Kartların yanındaki **Luca'ya aktar** dönemin onaylı fişlerinden Luca
+açılır. Kartların yanındaki **Excel indir (elle yükleme)** dönemin onaylı fişlerinden Luca
 fiş dosyasını üretir ve indirir; Luca'nın API'si olmadığı için dosyayı
 Luca'ya siz yüklersiniz. Dosya .xlsx'tir ve tek başlık satırı Luca'nın fiş
 Excel'iyle aynıdır: Fiş No, Fiş Tarihi, Fiş Açıklama, Hesap Kodu, Evrak No,
@@ -419,10 +419,10 @@ olmadığından düğme yerine nedeni yazar. Kartların altında **Diğer bölü
 (Excel aktarımı, geçmiş dönem, beyannameler, dilekçeler...) kısa
 açıklamalarıyla listelenir; üstteki sekmeler de yerinde durur.
 
-### Listelerde Luca'ya aktar (Excel)
+### Listelerde Excel indir (elle yükleme)
 
 Mükellefin **Faturalar**, **Banka** ve **Z raporları** sayfalarında (Masraflar
-gibi) **Luca'ya aktar (Excel)** düğmesi vardır. Açılan pencerede dönemi (ay)
+gibi) **Excel indir (elle yükleme)** düğmesi vardır. Açılan pencerede dönemi (ay)
 seçin; faturalarda süzgeç "tümü" ise gelen ya da giden faturaları da seçin.
 Luca'nın API'si yok, dosya iner, Luca'ya siz yüklersiniz. Dosya yukarıdaki
 fiş Excel'iyle aynı başlık satırını taşır; her belge bir fiştir, her KDV

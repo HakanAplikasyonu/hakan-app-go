@@ -69,8 +69,11 @@ func untakenReason(r *db.GetHelperRunnerStateRow, now time.Time) string {
 	hb := helperBeatOf(r.LastHeartbeat)
 	if since := now.Sub(r.HelperSeenAt.Time); since > HelperOnlineWithin*time.Second {
 		why := "yardımcı kapalı"
-		if hb.BrowserOpen != nil && !*hb.BrowserOpen {
+		switch {
+		case hb.BrowserOpen != nil && !*hb.BrowserOpen:
 			why = "Edge penceresi kapandı"
+		case hb.Enabled != nil && !*hb.Enabled:
+			why = "“Yardımcıyı aç” kapalı"
 		}
 		msg := fmt.Sprintf("%s (son görülme %s önce).", why, ago(since))
 		if hb.LastError != "" {
@@ -79,10 +82,12 @@ func untakenReason(r *db.GetHelperRunnerStateRow, now time.Time) string {
 		return head + msg + " Müşavirin bilgisayarında HAKAN'ı açıp yardımcıyı başlatın." + retry
 	}
 	switch {
-	case hb.Discovery:
+	case hb.DiscoveryActive:
 		return head + "ekran tanıtma açık. Masaüstünde ekran tanıtmada “Bitir”e basın." + retry
-	case hb.WaitingLogin:
+	case hb.LoginWait:
 		return head + "Luca girişi bekleniyor. Masaüstünde Luca'ya giriş yapın." + retry
+	case hb.MapPlaceholder:
+		return head + "bu bilgisayardaki Luca ekran haritası henüz tanıtılmadı; yardımcı Luca görevi almaz. Masaüstü uygulamasını güncelleyin." + retry
 	case r.Busy > 0:
 		return head + "bilgisayar başka bir görevi sürdürüyor. O görev bitince Tekrar dene'ye basın."
 	}
