@@ -41,6 +41,9 @@ const (
 	ActionDocTypes        = "set_doc_types"
 	ActionSkipInvoices    = "skip_invoices"
 	ActionAccountPlan     = "introduce_account_plan"
+	// ActionFirstImport: the auto export waits for the firm's first
+	// export, started by hand and confirmed in the panel (auto.go).
+	ActionFirstImport = "confirm_first_import"
 )
 
 // LocalText is a message in Turkish and English.
@@ -404,8 +407,15 @@ func (e *PrecheckError) Error() string {
 // StartCheckedExport is "Luca'ya aktar" behind the pre-check: an error row
 // (helper, discovery, firm, document type codes) stops it with a
 // *PrecheckError; an unreadable account plan (warning) starts it without
-// the invoices; an empty taxpayer is skipped by StartExport.
+// the invoices; an empty taxpayer is skipped by startExport.
 func (s *Service) StartCheckedExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
+	in.auto = false
+	return s.checkedExport(ctx, sc, in)
+}
+
+// checkedExport is the only caller of startExport: the panel's "Luca'ya
+// aktar" and the background auto export (auto.go) both pass the pre-check.
+func (s *Service) checkedExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Run{}, err
 	}
@@ -421,7 +431,7 @@ func (s *Service) StartCheckedExport(ctx context.Context, sc Scope, in ExportInp
 			in.SkipInvoices = true
 		}
 	}
-	return s.StartExport(ctx, sc, in)
+	return s.startExport(ctx, sc, in)
 }
 
 // failedChecks are the rows that stop a run (409 PRECHECK_FAILED).

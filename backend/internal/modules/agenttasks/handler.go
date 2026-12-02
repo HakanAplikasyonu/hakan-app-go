@@ -52,10 +52,13 @@ const (
 	// The office confirmed taxpayers' Luca firm names (lucacompanies.go).
 	ActionLucaCompanyMatched = "agent_task.luca_company_matched"
 	// A Luca screen report (screens.go) was sent.
-	ActionScreenReport   = "agent_task.luca_screen_report_sent"
-	screenReportResource = "luca_screen_report"
-	auditResource        = "agent_task"
-	settingsResource     = "desktop_helper_settings"
+	ActionScreenReport = "agent_task.luca_screen_report_sent"
+	// ActionAutoExportChanged: the office administrator turned a
+	// taxpayer's background auto export on or off (auto.go).
+	ActionAutoExportChanged = "agent_task.luca_auto_export_changed"
+	screenReportResource    = "luca_screen_report"
+	auditResource           = "agent_task"
+	settingsResource        = "desktop_helper_settings"
 )
 
 // ScreenReportPermission guards the Luca screen reports: the office
@@ -141,6 +144,10 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST /v1/tenant/luca-screen-reports", admin, h.saveScreenReport, mw...)
 	r.Tenant("GET /v1/tenant/luca-screen-reports", admin, h.listScreenReports, mw...)
 	r.Tenant("GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}", admin, h.getScreenReport, mw...)
+	// Arka planda otomatik aktarım (auto.go): herkes görür, yalnız ofis
+	// yöneticisi açar / kapatır; değişiklik audit'e düşer.
+	r.Tenant("GET /v1/tenant/luca-auto-exports", read, h.listAutoExports, mw...)
+	r.Tenant("PUT /v1/tenant/luca-auto-exports/{engagementUuid}", admin, h.setAutoExport, mw...)
 	r.Tenant("POST "+task+"/files/{agentFileUuid}/result", agent, h.fileResult, mw...)
 	// Luca'dan mizan / bordro çekme (sözleşme 1.6): opening needs the
 	// import permission of the report; the helper uploads the Excel.
@@ -276,6 +283,48 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, st)
+}
+
+// AutoExports is the office's auto export settings.
+type AutoExports struct {
+	Items []AutoExport `json:"items"`
+}
+
+// listAutoExports: GET /v1/tenant/luca-auto-exports.
+func (h *Handler) listAutoExports(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	items, err := h.svc.ListAutoExports(r.Context(), scopeOf(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, AutoExports{Items: items})
+}
+
+// setAutoExport: PUT /v1/tenant/luca-auto-exports/{engagementUuid}
+// ("Onaylanan belgeleri Luca'ya kendiliğinden aktar").
+func (h *Handler) setAutoExport(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "engagementUuid")
+	if !ok {
+		return
+	}
+	var in AutoExportInput
+	if !decode(w, r, &in) {
+		return
+	}
+	sc := scopeOf(r)
+	a, err := h.svc.SetAutoExport(r.Context(), sc, id, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.recordSettings(r, sc, ActionAutoExportChanged, map[string]any{"engagement_uuid": id.String(), "enabled": in.Enabled})
+	response.JSON(w, r, http.StatusOK, a)
 }
 
 // giveConsent: POST /v1/tenant/desktop-helper-settings/luca-consent.

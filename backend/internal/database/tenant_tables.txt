@@ -123,6 +123,7 @@ agent_task_counterparties engagement
 agent_task_files engagement
 luca_screen_reports
 luca_company_matches engagement
+luca_auto_exports engagement
 sgk_workplaces engagement
 sgk_debt_tasks engagement
 sgk_captcha_challenges engagement

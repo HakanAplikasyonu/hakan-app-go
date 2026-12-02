@@ -748,6 +748,11 @@ type Querier interface {
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
+	GetLucaAutoExport(ctx context.Context, arg GetLucaAutoExportParams) (LucaAutoExport, error)
+	// Durma kuralı: ayar son açıldıktan sonra açılan otomatik aktarım "Kontrol
+	// gerekli" olduysa, firma / VKN tutmadıysa ya da yükleme sonucu
+	// okunamadıysa o mükellefte otomatik mod askıya alınır.
+	GetLucaAutoExportStopper(ctx context.Context, arg GetLucaAutoExportStopperParams) (GetLucaAutoExportStopperRow, error)
 	// Mükellefin kayıtlı Luca firma adı (ofisin seçtiği ya da yardımcının VKN
 	// doğrulamasıyla öğrendiği); yoksa satır yok.
 	GetLucaCompanyLabel(ctx context.Context, arg GetLucaCompanyLabelParams) (GetLucaCompanyLabelRow, error)
@@ -931,6 +936,13 @@ type Querier interface {
 	// aldığı (ok) bir dosya ya da kullanıcının "aktarıldı" diye kapattığı görev.
 	// Yoksa ilk aktarım müşavirin gözle onayını bekler (needs_check).
 	HasLucaImportBefore(ctx context.Context, arg HasLucaImportBeforeParams) (bool, error)
+	// Dönemin son aktarımının dosyaları kurulduktan (claimed_at; hiç alınmadıysa
+	// açıldığı an) sonra eklenen ya da değişen onaylı belge var mı. İptal edilen
+	// aktarım sayılmaz. Aynı belgenin ikinci kez yüklenmemesini aktarıldı işareti
+	// sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
+	HasNewLucaExportDocuments(ctx context.Context, arg HasNewLucaExportDocumentsParams) (bool, error)
+	// Mükellef + dönemin açık aktarımı var mı (tek açık görev kuralı).
+	HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error)
 	HasPendingOwnerOrganizationInvitationForEmail(ctx context.Context, arg HasPendingOwnerOrganizationInvitationForEmailParams) (bool, error)
 	// Önceki durumu da döner: offline → online geçişi kayda değer.
 	HeartbeatDesktopAgent(ctx context.Context, arg HeartbeatDesktopAgentParams) (HeartbeatDesktopAgentRow, error)
@@ -1544,6 +1556,12 @@ type Querier interface {
 	// (expense_export_documents): batch_uuid o çıktının uuid'si, fiş no 0.
 	ListLiveDocumentExports(ctx context.Context, arg ListLiveDocumentExportsParams) ([]ListLiveDocumentExportsRow, error)
 	ListLogPurgeRules(ctx context.Context) ([]LogPurgeRule, error)
+	// tenant-lint: cross-org otomatik aktarımı açık mükellefler bütün ofislerde aranır (zamanlanmış süpürme)
+	// Ayarı açık, askıda olmayan, yardımcısı açık ofisteki etkin mükellefler.
+	ListLucaAutoExportEngagements(ctx context.Context) ([]ListLucaAutoExportEngagementsRow, error)
+	// Arka planda otomatik aktarım (Luca aktarım akışı tasarımı, 7).
+	// tenant-lint: org-wide ofisin otomatik aktarım ayarları; read_all yoksa engagement_assignments ile süzülür
+	ListLucaAutoExports(ctx context.Context, arg ListLucaAutoExportsParams) ([]ListLucaAutoExportsRow, error)
 	// Dönemin aktarılmamış Luca yevmiye çıktıları (yalnız geri alınmamış fişi olan).
 	ListLucaBatchesWithoutTransfer(ctx context.Context, arg ListLucaBatchesWithoutTransferParams) ([]ExportBatch, error)
 	// Dönemin banka hareketleri: karşı hesap (onaylı ya da önerilen) ve banka
@@ -2033,6 +2051,7 @@ type Querier interface {
 	PartySeenBefore(ctx context.Context, arg PartySeenBeforeParams) (bool, error)
 	// Plaka, fiş tarihinde geçerli binek otomobil mi (#780 KKEG %30).
 	PassengerCarOn(ctx context.Context, arg PassengerCarOnParams) (bool, error)
+	PauseLucaAutoExport(ctx context.Context, arg PauseLucaAutoExportParams) error
 	// Personel bu dönemin bordrosunda mı (hizmet satırı düzeltmesi için).
 	PayrollLineOfEmployee(ctx context.Context, arg PayrollLineOfEmployeeParams) (bool, error)
 	PayrollRunNetPaid(ctx context.Context, arg PayrollRunNetPaidParams) (pgtype.Numeric, error)
@@ -2339,6 +2358,11 @@ type Querier interface {
 	// kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 	// satırının tutarı kaynağından gelir.
 	SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error)
+	// Ayarı ofis yöneticisi açar ya da kapatır. Açmak askıyı ve "Yapılacak"
+	// notunu temizler; askıya alma kuralı bu andan sonraki görevlere bakar.
+	SetLucaAutoExport(ctx context.Context, arg SetLucaAutoExportParams) (LucaAutoExport, error)
+	// Sunucudaki ön kontrolün sonucu: kırmızı satırın tek adımı ya da boş.
+	SetLucaAutoExportTodo(ctx context.Context, arg SetLucaAutoExportTodoParams) error
 	// Yardımcı Luca'nın firma listesini okuyunca yazar (yalnız adlar).
 	SetLucaCompanyList(ctx context.Context, arg SetLucaCompanyListParams) error
 	// Ofis izni ve aktarıcı bilgisayar (luca-ajan-sozlesme 1.3).

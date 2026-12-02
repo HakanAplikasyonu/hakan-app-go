@@ -73,7 +73,7 @@ func TestLucaCompanyMatching(t *testing.T) {
 	}
 
 	// Görev yardımcıya kayıtlı adı taşır; VKN yine görevde.
-	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"})
+	run, err := e.svc.startExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"})
 	if err != nil {
 		t.Fatal(err)
 	}

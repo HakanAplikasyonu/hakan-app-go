@@ -349,6 +349,8 @@ var authzTable = map[string]authzClass{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/sgk-document":                               azTenantWrite,
 	"GET /v1/tenant/luca-screen-reports":                                                     azTenantReadPriv,
 	"GET /v1/tenant/luca-screen-reports/{lucaScreenReportUuid}":                              azTenantReadPriv,
+	"GET /v1/tenant/luca-auto-exports":                                                       azTenantRead,
+	"PUT /v1/tenant/luca-auto-exports/{engagementUuid}":                                      azTenantWrite,
 	"GET /v1/tenant/agents":                                                                  azTenantRead,
 	"POST /v1/tenant/agents":                                                                 azTenantWrite,
 	"DELETE /v1/tenant/agents/{agentUuid}":                                                   azTenantWrite,

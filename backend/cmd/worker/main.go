@@ -313,6 +313,13 @@ func main() {
 				m, err := svc.SweepUntakenTasks(ctx, now)
 				return n + m, err
 			})).
+		// Arka planda otomatik Luca aktarımı (tasarım 7): ayarı açık
+		// mükelleflerde, yardımcı çevrimiçiyken ön kontrolden geçen onaylı
+		// aktarım açılır; durma kuralları askıya alır.
+		WithLucaAutoExportSweep(systemCount(pool, "agenttasks: Luca auto export across offices",
+			func(ctx context.Context) (int, error) {
+				return agenttasks.New(pool, nil).SweepAutoExports(ctx, time.Now())
+			})).
 		// Okuması takılan fişler (#780): bütün ofisler; servis kendi gerekçeli
 		// satır güvenliği atlamasını açar (başarısızlıklar bir işlemde,
 		// bildirimler ayrı işlemlerde).
@@ -435,6 +442,10 @@ func main() {
 		}
 		if err := queue.RegisterStaleAgentTasksSweepSchedule(scheduler); err != nil {
 			log.Error("stale_agent_tasks_sweep_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterLucaAutoExportSweepSchedule(scheduler); err != nil {
+			log.Error("luca_auto_export_sweep_scheduler_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterStaleReceiptReadsSchedule(scheduler); err != nil {
