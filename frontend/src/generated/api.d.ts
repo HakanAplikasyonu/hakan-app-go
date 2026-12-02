@@ -6108,6 +6108,46 @@ export interface paths {
         patch: operations["setEngagementExpensePosting"];
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Receipt rule candidates and accepted receipt rules
+         * @description Requires `tenant.receipts.read` and engagement access. A candidate is a
+         *     vendor (VKN / TCKN) whose approved expenses went to the same account
+         *     at least the office's rule candidate threshold times (the account
+         *     rules' setting; only manual choices when it counts corrections only).
+         *     One candidate per vendor; decided pairs are not listed. `rules` are
+         *     the accepted receipt rules.
+         */
+        get: operations["listEngagementReceiptRuleCandidates"];
+        put?: never;
+        /**
+         * Accept or reject a receipt rule candidate
+         * @description Requires `tenant.receipts.approve` and engagement access. `accepted`:
+         *     the vendor's later receipts are suggested with the account (source
+         *     `rule`). `rejected`: the candidate is not asked again. Written to the
+         *     audit log.
+         */
+        post: operations["decideEngagementReceiptRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve": {
         parameters: {
             query?: never;
@@ -19893,7 +19933,7 @@ export interface components {
             category_name?: string | null;
             account_code: string | null;
             /** @enum {string|null} */
-            account_source?: "category" | "vendor_memory" | "taxpayer_memory" | "plan" | "manual" | null;
+            account_source?: "category" | "vendor_memory" | "taxpayer_memory" | "plan" | "manual" | "rule" | null;
             account_confidence?: string | null;
             /** @description category / account are a proposal nobody chose yet */
             suggested: boolean;
@@ -23656,6 +23696,46 @@ export interface components {
             /** @description Pending documents left out */
             excluded: number;
             groups: components["schemas"]["ReceiptBulkGroup"][];
+        };
+        ReceiptRuleCandidate: {
+            vendor_tax_number: string;
+            vendor_name: string;
+            account_code: string;
+            /** Format: int64 */
+            decisions: number;
+            /** Format: date-time */
+            last_decided_at: string;
+            question: string;
+        };
+        ReceiptRule: {
+            vendor_tax_number: string;
+            vendor_name: string;
+            account_code: string;
+            /** Format: date-time */
+            decided_at: string;
+        };
+        ReceiptRuleCandidates: {
+            items: components["schemas"]["ReceiptRuleCandidate"][];
+            rules: components["schemas"]["ReceiptRule"][];
+        };
+        ReceiptRuleDecisionInput: {
+            vendor_tax_number: string;
+            vendor_name?: string;
+            account_code: string;
+            /** @enum {string} */
+            decision: "accepted" | "rejected";
+        };
+        EnvelopeReceiptRuleCandidates: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptRuleCandidates"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeReceiptRule: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptRule"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeReceiptBulkPreview: {
             /** @enum {boolean} */
@@ -39684,6 +39764,75 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEngagementReceiptRuleCandidates: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates and rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptRuleCandidates"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    decideEngagementReceiptRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRuleDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptRule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

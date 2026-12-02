@@ -49,6 +49,9 @@ func (m Module) Routes(r *module.Router) {
 	base := "/v1/tenant/engagements/{engagementUuid}"
 	// "Temiz olanları toplu onayla" (#780): önizleme okur; onay ve geri alma
 	// yalnız onay yetkisiyle. Otomatik onay yok.
+	// Fiş kural adayı (#780): onaylı masraflardan "kural yapılsın mı?".
+	r.Tenant("GET "+base+"/receipt-rule-candidates", read, h.ReceiptRuleCandidates, eng...)
+	r.Tenant("POST "+base+"/receipt-rule-candidates", approve, h.DecideReceiptRule, eng...)
 	r.Tenant("GET "+base+"/expenses/bulk-approve", read, h.PreviewExpenseBulk, eng...)
 	r.Tenant("POST "+base+"/expenses/bulk-approve", approve, h.BulkApproveExpenses, eng...)
 	r.Tenant("GET "+base+"/retail-sales/bulk-approve", read, h.PreviewRetailBulk, eng...)
