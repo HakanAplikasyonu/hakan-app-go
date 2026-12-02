@@ -19,7 +19,8 @@ import (
 // ikincisi onu dışarıda bırakır, "yeniden dahil et" yeniden alır.
 func TestExpenseLucaDoubleExportAgainstPostgres(t *testing.T) {
 	ctx := context.Background()
-	pool := testdb.Open(t).Pool
+	d := testdb.Open(t)
+	pool := d.Pool
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -29,6 +30,7 @@ func TestExpenseLucaDoubleExportAgainstPostgres(t *testing.T) {
 	var org, user int64
 	tag := time.Now().Format("150405.000000")
 	must(pool.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ($1, 'R') RETURNING id`, "lx-"+tag).Scan(&org))
+	d.LucaOtherDocType(t, org)
 	must(pool.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, surname) VALUES ($1, 'x', 'A', 'B') RETURNING id`, tag+"@example.test").Scan(&user))
 	// One taxpayer of the office with its own account plan.
 	taxpayer := func(taxID string) engagementctx.Scope {

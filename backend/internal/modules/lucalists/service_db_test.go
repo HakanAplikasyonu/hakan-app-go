@@ -29,6 +29,7 @@ func TestLucaListsAgainstPostgres(t *testing.T) {
 		}
 	}
 	org := d.Organization(t)
+	d.LucaOtherDocType(t, org)
 	user := d.User(t)
 	tp := d.Taxpayer(t, "legal", "1288331521")
 	eng := d.Engagement(t, org, tp)
@@ -217,6 +218,7 @@ func TestLucaBankPOSCommissionAgainstPostgres(t *testing.T) {
 		}
 	}
 	org := d.Organization(t)
+	d.LucaOtherDocType(t, org)
 	user := d.User(t)
 	tp := d.Taxpayer(t, "legal", "1288331522")
 	eng := d.Engagement(t, org, tp)

@@ -49,7 +49,8 @@ func TestFallbackDocNo(t *testing.T) {
 	if got := FallbackDocNo("MSF", "ab"); got != "MSF-AB" {
 		t.Fatalf("short id: %q", got)
 	}
-	if FallbackDocNo("FT", "x-1") != FallbackDocNo("FT", "x-1") {
-		t.Fatal("not stable")
+	first, again := FallbackDocNo("FT", "x-1"), FallbackDocNo("FT", "x-1")
+	if first != again || first != "FT-X1" {
+		t.Fatalf("not stable: %q %q", first, again)
 	}
 }

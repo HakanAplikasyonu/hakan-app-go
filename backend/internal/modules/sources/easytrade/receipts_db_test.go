@@ -57,6 +57,7 @@ func TestReceiptRatesToLucaAgainstPostgres(t *testing.T) {
 	ctx := context.Background()
 	tp := d.Taxpayer(t, "legal", "9000000025")
 	org := d.Organization(t)
+	d.LucaOtherDocType(t, org)
 	eng := d.Engagement(t, org, tp)
 	user := d.User(t)
 	var imp int64
