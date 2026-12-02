@@ -44,10 +44,16 @@ export function changedLucaMatches(
   return out;
 }
 
-/** Yardımcı firmayı kendisi seçemedi; ofis "Luca'daki hangi firma?" yanıtlar. */
+/**
+ * Yardımcı firmayı kendisi seçemedi (ünvana uyan birden çok firma ya da
+ * mükellef Luca listesinde görünmüyor); ofis "Luca'daki hangi firma?" yanıtlar.
+ */
 export function needsFirmChoice(task: {
   status: string;
   error_code?: string | null;
 }): boolean {
-  return task.status === "failed" && task.error_code === "FIRM_CHOICE_NEEDED";
+  return (
+    task.status === "failed" &&
+    (task.error_code === "FIRM_CHOICE_NEEDED" || task.error_code === "FIRM_NOT_IN_LUCA")
+  );
 }

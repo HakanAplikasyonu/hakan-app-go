@@ -1127,6 +1127,10 @@ type Querier interface {
 	LatestReconciliationRunsByPeriod(ctx context.Context, arg LatestReconciliationRunsByPeriodParams) ([]LatestReconciliationRunsByPeriodRow, error)
 	// Mükellefe bu dönem için son söylenen.
 	LatestVATNotice(ctx context.Context, arg LatestVATNoticeParams) (LatestVATNoticeRow, error)
+	// Yardımcı firmayı mükellefin ünvanıyla tek adaydan seçti ve Luca
+	// başlığındaki VKN/TCKN tuttu: Luca'daki adı öğrenilir. Ofisin seçtiği ad
+	// varsa değişmez.
+	LearnLucaCompanyMatch(ctx context.Context, arg LearnLucaCompanyMatchParams) error
 	LinkCashBoxToBankConnection(ctx context.Context, arg LinkCashBoxToBankConnectionParams) (CashBox, error)
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.

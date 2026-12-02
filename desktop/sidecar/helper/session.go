@@ -1039,6 +1039,9 @@ type CompanyInfo struct {
 	VKN      string `json:"vkn"`
 	Title    string `json:"title,omitempty"`
 	Switched bool   `json:"switched"`
+	// LucaLabel firma ünvan eşleşmesiyle seçildi ve VKN/TCKN doğrulandı:
+	// Luca'daki adı (sunucu luca_label olarak saklar).
+	LucaLabel string `json:"luca_label,omitempty"`
 	// seen Luca başlığındaki kimlikler (hata iletisi için; gönderilmez).
 	seen string
 }
@@ -1048,6 +1051,9 @@ type CompanyInfo struct {
 type FirmTarget struct {
 	TaxID string
 	Label string
+	// Title mükellefin ünvanı: onaylı ad yokken Luca listesinde tek aday
+	// aramak için (seçimden sonra VKN/TCKN yine doğrulanır).
+	Title string
 }
 
 // VerifyCompany seçili firmayı mükellefin VKN'siyle karşılaştırır (bkz.
@@ -1061,7 +1067,10 @@ func (h *Helper) VerifyCompany(ctx context.Context, vkn string) (CompanyInfo, er
 // yoksa haritadaki company.current_vkn öğesine bakar. Farklıysa firma
 // listesinden seçer: seçim kutusunda (company.select) yazısında VKN geçen,
 // yoksa ofisin onayladığı adla aynı olan seçenek; bulunamazsa tahmin etmez,
-// CompanyChoiceError ile durur (okunan adlar hatada). Satırlı listede
+// CompanyChoiceError ile durur (okunan adlar hatada). Onaylı ad yoksa
+// mükellefin ünvanına uyan TEK aday seçilir (birden çoksa
+// CompanyChoiceError, hiç yoksa FirmNotInLucaError); VKN doğrulanınca
+// Luca'daki adı CompanyInfo.LucaLabel'da döner. Satırlı listede
 // (switch_url) VKN sütunu tutan satır açılır. Seçimden sonra VKN yeniden
 // doğrulanır; tutmazsa durur (hiçbir şey yüklenmez).
 func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo, error) {
@@ -1083,7 +1092,7 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			return ErrCompanyMismatch
 		}
 		c := h.CurrentMap().Company
-		var res string
+		var res, learned string
 		if c.Select != "" {
 			opts, found, err := readOptions(ctx, c.Select)
 			if err != nil {
@@ -1095,6 +1104,16 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			names := cleanCompanyNames(opts)
 			h.setCompanyNames(names)
 			idx := pickCompanyOption(opts, vkn, target.Label)
+			if idx < 0 && target.Label == "" && strings.TrimSpace(target.Title) != "" {
+				// Onaylı ad yok: ünvana uyan TEK aday seçilir; seçimden
+				// sonra başlıktaki VKN/TCKN tutmazsa yine durulur.
+				switch c := titleCandidates(opts, target.Title); len(c) {
+				case 0:
+					return &FirmNotInLucaError{Title: target.Title, Names: names}
+				case 1:
+					idx, learned = c[0], cleanCompanyName(opts[c[0]])
+				}
+			}
 			if idx < 0 {
 				return &CompanyChoiceError{Label: target.Label, Names: names}
 			}
@@ -1142,6 +1161,7 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			ok, now, err := h.companyIs(ctx, vkn)
 			if err == nil && ok {
 				now.Switched = true
+				now.LucaLabel = learned
 				info = now
 				return nil
 			}

@@ -67,6 +67,7 @@ describe("Luca hata yönetimi", () => {
 
   it("hata koduna göre sade neden; ekran tanınmadıysa elle yol önerilir", () => {
     expect(recoveryReason(task({ status: "failed", error_code: "FIRM_MISMATCH" }))).toBe("firm");
+    expect(recoveryReason(task({ status: "failed", error_code: "FIRM_NOT_IN_LUCA" }))).toBe("firm_not_in_luca");
     expect(recoveryReason(task({ status: "failed", error_code: "PERIOD_MISMATCH" }))).toBe("period");
     expect(recoveryReason(task({ status: "failed", error_code: "LOGIN_TIMEOUT" }))).toBe("session");
     expect(recoveryReason(task())).toBe("rejected");

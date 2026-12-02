@@ -28,6 +28,7 @@ const REASONS: Record<string, string> = {
   FIRM_NOT_FOUND: "firm",
   FIRM_UNVERIFIED: "firm_unverified",
   FIRM_CHOICE_NEEDED: "firm_choice",
+  FIRM_NOT_IN_LUCA: "firm_not_in_luca",
   PERIOD_MISMATCH: "period",
   LOGIN_TIMEOUT: "session",
   BROWSER_CLOSED: "session",

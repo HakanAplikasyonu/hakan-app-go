@@ -183,6 +183,10 @@ type TaskResult struct {
 	Counterparties []CounterpartyResult `json:"counterparties,omitempty"`
 	// Edefter e-Defter uyumu kontrolünün okuması (yalnızca done sonucunda).
 	Edefter *EdefterResult `json:"edefter,omitempty"`
+	// LucaLabel yardımcı firmayı ünvan eşleşmesiyle seçti ve başlıktaki
+	// VKN/TCKN tuttu: Luca'daki adı. Sunucu mükellefin luca_label'ı olarak
+	// saklar; sonraki görevde doğrudan kullanılır.
+	LucaLabel string `json:"luca_label,omitempty"`
 }
 
 // ProgressReport POST …/progress gövdesi.
