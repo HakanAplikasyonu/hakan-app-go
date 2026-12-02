@@ -5,3 +5,5 @@ test-results-visual/
 playwright-report/
 test-results-flows/
 playwright-report-flows/
+test-results-demo/
+demo-luca/

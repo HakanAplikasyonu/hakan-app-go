@@ -546,7 +546,7 @@ jobs:
           # Ayrı rapor ve çıktı klasörü: akışların hata bağlamı (sayfa
           # görüntüsü, iz) artefaktta kalsın.
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-flows
-        run: npx playwright test --grep-invert "@a11y|@docs|@visual" --shard=${{ matrix.pay }} --output=test-results-flows
+        run: npx playwright test --grep-invert "@a11y|@docs|@visual|@demo" --shard=${{ matrix.pay }} --output=test-results-flows
       - name: Akış testleri sonucu
         if: steps.flows.outcome == 'failure'
         run: echo "::warning title=e2e::Akış testleri düştü (zorunlu değil, pay ${{ matrix.pay }}). Ayrıntı e2e-report-${{ matrix.bacak }} artefaktında."
@@ -568,6 +568,26 @@ jobs:
           name: kilavuz-goruntuleri
           path: frontend/public/yardim/img/
           retention-days: 14
+      # Luca aktarım akışının demo görüntüleri (ön kontrol, sade liste):
+      # sahte veriyle (page.route), e2e/demo-luca/*.png. Zorunlu değil.
+      - name: Luca demo görüntüleri (zorunlu değil)
+        id: demo_luca
+        if: matrix.bacak == 'temel'
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          CI: "true"
+        run: npx playwright test --grep @demo --output=test-results-demo
+      - name: Luca demo sonucu
+        if: steps.demo_luca.outcome == 'failure'
+        run: echo "::warning title=e2e::Luca demo görüntüleri üretilemedi; ayrıntı e2e-report-temel artefaktında."
+      - uses: actions/upload-artifact@v5
+        if: matrix.bacak == 'temel' && steps.demo_luca.outcome != 'skipped'
+        with:
+          name: demo-luca
+          path: e2e/demo-luca/
+          retention-days: 14
+          if-no-files-found: warn
       - name: Logs on failure
         if: failure() || steps.flows.outcome == 'failure'
         run: |
@@ -584,6 +604,7 @@ jobs:
             e2e/test-results/
             e2e/test-results-flows/
             e2e/test-results-visual/
+            e2e/test-results-demo/
             e2e/.run/*.log
           retention-days: 7
           if-no-files-found: ignore
@@ -1168,9 +1189,19 @@ jobs:
         run: npm test
       # HAKAN (#206): ui/ dosyaları Chromium'da sahte Tauri IPC'siyle.
       - name: UI test (Playwright, mock IPC)
+        env:
+          # Ekran tanıtma uyarısının demo görüntüsü (08), sahte IPC verisiyle.
+          DEMO_DIR: ${{ github.workspace }}/desktop/demo-luca
         run: |
           npx playwright install --with-deps chromium
           npm run test:ui
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: demo-luca-masaustu
+          path: desktop/demo-luca/
+          retention-days: 14
+          if-no-files-found: ignore
       # #332: ajan penceresinin ana ekranları dört temada ve üç pencere
       # genişliğinde temel görüntüyle karşılaştırılır
       # (desktop/tests/ui/gorsel/temel). Temel görüntüler CI'da doğrulanana

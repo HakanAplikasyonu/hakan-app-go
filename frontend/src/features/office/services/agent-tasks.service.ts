@@ -20,6 +20,15 @@ export type DesktopHelperSettings =
 export type DesktopHelperSettingsInput =
   components["schemas"]["DesktopHelperSettingsInput"];
 export type LucaExportInput = components["schemas"]["LucaExportInput"];
+export type LucaPreflight = components["schemas"]["LucaPreflight"];
+export type LucaPreflightCheck = components["schemas"]["LucaPreflightCheck"];
+
+/** Ön kontrolün sorgusu: dönem, seçilen mükellefler ve dosya türleri. */
+export type LucaPreflightQuery = {
+  period: string;
+  engagements: string[];
+  kinds: AgentTaskFileKind[];
+};
 export type LucaEdefterCheckInput =
   components["schemas"]["LucaEdefterCheckInput"];
 export type AgentTaskEdefterResult =
@@ -65,6 +74,16 @@ export const agentTaskKeys = {
     ] as const,
   settings: (slug: string) =>
     ["tenant", slug.toLowerCase(), "desktop-helper-settings"] as const,
+  preflight: (slug: string, q: LucaPreflightQuery) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "agent-tasks",
+      "preflight",
+      q.period,
+      [...q.engagements].sort().join(","),
+      q.kinds.join(","),
+    ] as const,
   lucaMatches: (slug: string) =>
     ["tenant", slug.toLowerCase(), "luca-company-matches"] as const,
 };
@@ -112,6 +131,20 @@ export const agentTaskService = {
       `${root}/luca-edefter-check`,
       { body: input },
     );
+  },
+  /**
+   * "Luca'ya aktar" ön kontrolü: yardımcı, ekran tanıtma, hesap planı ve
+   * mükellef başına firma, belge türü, belge sayısı. Görev oluşturmaz.
+   */
+  lucaPreflight(slug: string, q: LucaPreflightQuery) {
+    return tenantRequest<LucaPreflight>(slug, "GET", `${root}/luca-export/preflight`, {
+      query: {
+        period: q.period,
+        engagement_uuid: q.engagements.join(","),
+        kinds: q.kinds.join(","),
+      },
+      silent: true,
+    });
   },
   startLucaExport(slug: string, input: LucaExportInput) {
     return tenantRequest<AgentTaskRun>(slug, "POST", `${root}/luca-export`, {
