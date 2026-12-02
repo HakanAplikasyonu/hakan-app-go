@@ -125,6 +125,7 @@ func (m Module) Routes(r *module.Router) {
 	// Hata yönetimi (retry.go): yeniden dene, elle tamamla, dosyayı indir.
 	r.Tenant("POST "+task+"/retry", export, h.retry, mw...)
 	r.Tenant("POST "+task+"/manual-complete", export, h.manualComplete, mw...)
+	r.Tenant("POST "+task+"/manual-files", export, h.prepareManual, mw...)
 	r.Tenant("GET "+task+"/files/{agentFileUuid}/download", export, h.officeFile, mw...)
 	r.Tenant("POST "+task+"/claim", agent, h.claim, mw...)
 	r.Tenant("POST "+task+"/progress", agent, h.progress, mw...)
@@ -206,6 +207,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "TASK_NOT_READY", "an earlier task of the run is not finished")
 	case errors.Is(err, ErrNotApproved):
 		response.Conflict(w, r, "TASK_NOT_APPROVED", "the task is not approved")
+	case errors.Is(err, ErrTaskRunning):
+		response.Conflict(w, r, "TASK_RUNNING", "the desktop helper is working on the task")
 	case errors.Is(err, ErrState):
 		response.Conflict(w, r, "TASK_STATE", "the task is not in a state that allows this")
 	default:
@@ -511,6 +514,24 @@ func (h *Handler) manualComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.record(r, ActionManualCompleted, t, nil)
+	response.JSON(w, r, http.StatusOK, t)
+}
+
+// prepareManual: POST /v1/tenant/agent-tasks/{uuid}/manual-files — builds
+// a queued Luca export's files for the office to upload by hand.
+func (h *Handler) prepareManual(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	t, err := h.svc.PrepareManual(r.Context(), scopeOf(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	response.JSON(w, r, http.StatusOK, t)
 }
 

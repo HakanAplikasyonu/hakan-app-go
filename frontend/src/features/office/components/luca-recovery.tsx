@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ApiError } from "@/lib/api/errors";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
@@ -36,7 +37,7 @@ import {
   recoveryReason,
   splitDocuments,
   suggestsManual,
-  waitingLucaFiles,
+  waitingLucaTasks,
   type DocLine,
 } from "../lib/luca-recovery";
 import { agentTaskService, type AgentTask } from "../services/agent-tasks.service";
@@ -141,7 +142,9 @@ export function LucaRecovery({ task, canAct }: { task: AgentTask; canAct: boolea
  * "Luca otomatik aktarımı henüz açılmadı": aktarıcı bilgisayarın Luca ekran
  * haritası yer tutucu, yardımcı görev almaz. Görev bekler kalmasın diye
  * bekleyen aktarımların dosyaları "Elle yap"taki aynı indirme ucundan
- * (/files/{id}/download) indirilir. Harita gerçekse hiçbir şey çizilmez.
+ * (/files/{id}/download) indirilir; dosyası henüz yoksa sunucu bir kez
+ * hazırlar. Elle yükleyen "Luca'ya elle yükledim, tamamlandı" der; belgeler
+ * aktarıldı sayılır, görev kapanır. Harita gerçekse hiçbir şey çizilmez.
  */
 export function LucaNotReadyNotice({
   tasks,
@@ -150,19 +153,43 @@ export function LucaNotReadyNotice({
 }: {
   tasks: AgentTask[];
   engagement?: string;
-  /** Bekleyen dosya yoksa hiç gösterme (mükellef ekranı). */
+  /** Bekleyen aktarım yoksa hiç gösterme (mükellef ekranı). */
   onlyWithFiles?: boolean;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
+  const { confirm } = useDialogs();
   const { query: settings } = useDesktopHelperSettings(slug);
+  const { prepareManual, manualComplete } = useAgentTaskActions(slug);
   if (!lucaNotReady(settings.data)) return null;
-  const files = waitingLucaFiles(tasks, engagement);
-  if (onlyWithFiles && !files.length) return null;
+  const waiting = waitingLucaTasks(tasks, engagement);
+  if (onlyWithFiles && !waiting.length) return null;
+  const failed = (err: unknown, fallback: string) =>
+    toast.error(
+      err instanceof ApiError && err.code === "TASK_RUNNING"
+        ? t("office.luca_recovery.not_ready_running")
+        : t(fallback),
+    );
   const download = (taskId: string, fileId: string, name: string) =>
     void agentTaskService
       .downloadFile(slug, taskId, fileId, name)
       .catch(() => toast.error(t("office.luca_recovery.download_failed")));
+  const prepare = (taskId: string) =>
+    prepareManual.mutate(taskId, {
+      onError: (err) => failed(err, "office.luca_recovery.not_ready_prepare_failed"),
+    });
+  const complete = async (taskId: string) => {
+    const ok = await confirm({
+      title: t("office.luca_recovery.complete_title"),
+      description: t("office.luca_recovery.not_ready_complete_description"),
+      confirmLabel: t("office.luca_recovery.not_ready_complete"),
+    });
+    if (!ok) return;
+    manualComplete.mutate(taskId, {
+      onSuccess: () => toast.success(t("office.luca_recovery.completed")),
+      onError: (err) => failed(err, "office.luca_recovery.complete_failed"),
+    });
+  };
   return (
     <div
       className="border-status-warning/40 space-y-2 rounded-lg border p-3 text-xs"
@@ -170,24 +197,52 @@ export function LucaNotReadyNotice({
       data-testid="luca-not-ready"
     >
       <p className="font-semibold">{t("office.luca_recovery.not_ready")}</p>
-      {files.length ? (
+      {waiting.length ? (
         <>
           <p className="text-muted-foreground">{t("office.luca_recovery.not_ready_files")}</p>
           <ul className="divide-y rounded-lg border">
-            {files.map((f) => (
-              <li key={`${f.taskId}-${f.fileId}`} className="flex flex-wrap items-center gap-2 p-2">
-                <span className="font-medium">{f.name}</span>
-                <span className="text-muted-foreground">{f.taxpayer}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto"
-                  onClick={() => download(f.taskId, f.fileId, f.name)}
-                  data-testid="luca-not-ready-download"
-                >
-                  <Download className="size-4" aria-hidden />
-                  {t("office.luca_recovery.not_ready_download")}
-                </Button>
+            {waiting.map((w) => (
+              <li key={w.taskId} className="space-y-1 p-2" data-testid="luca-not-ready-task">
+                <span className="text-muted-foreground">{w.taxpayer}</span>
+                {w.files.map((f) => (
+                  <div key={f.fileId} className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{f.name}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="ml-auto"
+                      onClick={() => download(w.taskId, f.fileId, f.name)}
+                      data-testid="luca-not-ready-download"
+                    >
+                      <Download className="size-4" aria-hidden />
+                      {t("office.luca_recovery.not_ready_download")}
+                    </Button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap justify-end gap-2">
+                  {w.canPrepare && !w.files.length ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={prepareManual.isPending}
+                      onClick={() => prepare(w.taskId)}
+                      data-testid="luca-not-ready-prepare"
+                    >
+                      <Download className="size-4" aria-hidden />
+                      {t("office.luca_recovery.not_ready_prepare")}
+                    </Button>
+                  ) : null}
+                  {w.canComplete ? (
+                    <Button
+                      size="sm"
+                      disabled={manualComplete.isPending}
+                      onClick={() => void complete(w.taskId)}
+                      data-testid="luca-not-ready-complete"
+                    >
+                      {t("office.luca_recovery.not_ready_complete")}
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

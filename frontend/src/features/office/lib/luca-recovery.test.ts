@@ -8,7 +8,7 @@ import {
   recoveryReason,
   splitDocuments,
   suggestsManual,
-  waitingLucaFiles,
+  waitingLucaTasks,
   type RecoveryTask,
 } from "./luca-recovery";
 
@@ -84,19 +84,21 @@ describe("Luca otomatik aktarımı henüz açılmadı", () => {
     expect(lucaNotReady(undefined)).toBe(false);
   });
 
-  it("bekleyen aktarımın Luca'nın almadığı dosyaları indirilir; mükellefe göre süzülür", () => {
-    const open = {
-      ...task({ status: "queued" }),
-      uuid: "t1",
-      engagement_uuid: "e1",
-      taxpayer: { title: "Zeytin Gıda" },
-    };
-    const ended = { ...task({ status: "failed" }), uuid: "t2", engagement_uuid: "e1", taxpayer: { title: "Zeytin Gıda" } };
-    const other = { ...task({ status: "running" }), uuid: "t3", engagement_uuid: "e2", taxpayer: { title: "Ahmet" } };
-    expect(waitingLucaFiles([open, ended, other], "e1").map((f) => [f.taskId, f.name])).toEqual([
-      ["t1", "fatura.xlsx"],
-      ["t1", "z.xlsx"],
+  it("bekleyen aktarım: dosyalar, hazırlama ve elle tamamlama; mükellefe göre süzülür", () => {
+    const meta = (uuid: string, eng: string) => ({ uuid, engagement_uuid: eng, taxpayer: { title: "Zeytin Gıda" } });
+    const queued = { ...task({ status: "queued" }), ...meta("t1", "e1") };
+    const unbuilt = { ...task({ status: "queued", files: [] }), ...meta("t4", "e1") };
+    const ended = { ...task({ status: "failed" }), ...meta("t2", "e1") };
+    const running = { ...task({ status: "running" }), ...meta("t3", "e2") };
+    const got = waitingLucaTasks([queued, unbuilt, ended, running], "e1");
+    expect(got.map((w) => [w.taskId, w.files.map((f) => f.name), w.canPrepare, w.canComplete])).toEqual([
+      ["t1", ["fatura.xlsx", "z.xlsx"], true, true],
+      ["t4", [], true, false],
     ]);
-    expect(waitingLucaFiles([open, ended, other]).map((f) => f.taskId)).toEqual(["t1", "t1", "t3", "t3"]);
+    const all = waitingLucaTasks([queued, running]);
+    expect(all.map((w) => [w.taskId, w.canPrepare, w.canComplete])).toEqual([
+      ["t1", true, true],
+      ["t3", false, false],
+    ]);
   });
 });

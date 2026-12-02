@@ -11410,7 +11410,41 @@ paths:
         Requires `tenant.journals.export`. For a failed, partial or
         needs_check export: files Luca did not take become `manual`, their
         journal transfers `imported`; the task is never retried and the same
-        documents are never sent again.
+        documents are never sent again. A queued export whose files were
+        prepared (`manual-files`) closes as `done` with resolution `manual`;
+        no helper can claim it afterwards. `409 TASK_RUNNING` when a helper
+        holds the task (claimed, waiting_user, running); `409 TASK_STATE`
+        otherwise.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/manual-files:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: prepareAgentTaskManualFiles
+      summary: Build a queued Luca export's files for a manual upload
+      description: |
+        Requires `tenant.journals.export`. When Luca's automatic transfer is
+        not enabled yet (the helper's Luca map is a placeholder) a queued
+        export waits with no files. This builds them once, with the same
+        builder and double export guard as a helper's claim; the task stays
+        queued. Download them from `files/{uuid}/download`, upload to Luca,
+        then `manual-complete`. A task whose files exist is returned as is;
+        `409 TASK_RUNNING` when a helper holds it.
       security:
         - bearerAuth: []
       responses:

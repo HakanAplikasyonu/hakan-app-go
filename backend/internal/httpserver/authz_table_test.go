@@ -324,6 +324,7 @@ var authzTable = map[string]authzClass{
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/resolve":                                    azTenantWrite,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/retry":                                      azTenantWrite,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/manual-complete":                            azTenantWrite,
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/manual-files":                               azTenantWrite,
 	"GET /v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/download":              azTenantReadPriv,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/claim":                                      azTenantWrite,
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/progress":                                   azTenantWrite,

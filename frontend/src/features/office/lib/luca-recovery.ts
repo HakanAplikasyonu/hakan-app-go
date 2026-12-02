@@ -133,27 +133,43 @@ export function lucaNotReady(settings?: {
 
 const WAITING = new Set(["queued", "claimed", "waiting_user", "running"]);
 
-export type WaitingFile = { taskId: string; taxpayer: string; fileId: string; name: string };
+export type WaitingTask = {
+  taskId: string;
+  taxpayer: string;
+  files: { fileId: string; name: string }[];
+  /** Yardımcı üstlenmedi: dosya hazırlanıp indirilebilir. */
+  canPrepare: boolean;
+  /** Dosyalar hazır, yardımcı üstlenmedi: "Luca'ya elle yükledim, tamamlandı". */
+  canComplete: boolean;
+};
 
 /**
- * Yardımcıyı bekleyen Luca aktarımlarının dosyaları (Luca'nın henüz
- * almadığı); engagement verilirse yalnız o mükellefinkiler.
+ * Yardımcıyı bekleyen Luca aktarımları ve Luca'nın henüz almadığı
+ * dosyaları; engagement verilirse yalnız o mükellefinkiler. Bekleyen
+ * (queued) görevin dosyaları ilk kez "Dosyayı indir"de hazırlanır; yardımcı
+ * görevi üstlendiyse elle kapatılamaz.
  */
-export function waitingLucaFiles(
+export function waitingLucaTasks(
   tasks: (RecoveryTask & {
     uuid: string;
     engagement_uuid: string;
     taxpayer: { title: string };
   })[],
   engagement?: string,
-): WaitingFile[] {
-  const out: WaitingFile[] = [];
+): WaitingTask[] {
+  const out: WaitingTask[] = [];
   for (const t of tasks) {
     if (t.kind !== "luca_bulk_export" || !WAITING.has(t.status)) continue;
     if (engagement && t.engagement_uuid !== engagement) continue;
-    for (const f of filesToUpload(t)) {
-      out.push({ taskId: t.uuid, taxpayer: t.taxpayer.title, fileId: f.uuid, name: f.name });
-    }
+    const files = filesToUpload(t).map((f) => ({ fileId: f.uuid, name: f.name }));
+    const queued = t.status === "queued";
+    out.push({
+      taskId: t.uuid,
+      taxpayer: t.taxpayer.title,
+      files,
+      canPrepare: queued,
+      canComplete: queued && files.length > 0,
+    });
   }
   return out;
 }
