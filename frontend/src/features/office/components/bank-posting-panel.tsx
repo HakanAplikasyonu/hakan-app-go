@@ -546,7 +546,7 @@ function AccountDialog({
             <Button
               type="submit"
               disabled={
-                !/^\d{3}(\.[0-9A-Za-z]+)*$/.test(current.code.trim()) ||
+                !/^\d{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(current.code.trim()) ||
                 save.isPending
               }
             >

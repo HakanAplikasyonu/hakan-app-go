@@ -554,7 +554,7 @@ function ResolveDialog({
   const valid =
     current.text.trim() !== "" &&
     (!corrected ||
-      (/^\d{3}(\.[0-9A-Za-z]+)*$/.test(current.counter.trim()) &&
+      (/^\d{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(current.counter.trim()) &&
         Number.isFinite(amount) &&
         amount !== 0));
   return (

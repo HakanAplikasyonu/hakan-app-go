@@ -25,7 +25,7 @@ export function proposedCode(v: unknown): string | null {
  */
 export function isValidAccountCode(code: string): boolean {
   const c = code.trim();
-  return c.length <= 64 && /^[0-9]{3}(\.[0-9A-Za-z]+)*$/.test(c);
+  return c.length <= 64 && /^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(c);
 }
 
 /** "0.8700" → "%87". */
