@@ -629,6 +629,24 @@ eksik dönem sayımında defter yerine geçmez. Luca bordroyu ya da mizanı eski
 .xls olarak verirse dosyayı olduğu gibi yükleyin: tür dosyanın içindeki
 başlıktan, o yetmezse dosya adından ("bordro", "mizan") bulunur.
 
+## SGK işe giriş / işten çıkış bildirgeleri
+
+Mükellef ayrıntısındaki **SGK** sekmesinin başında personelin işe giriş ve
+işten çıkış bildirgeleri listelenir. Bildirgeyi her zamanki gibi
+e-Bildirge'de verirsiniz; HAKAN SGK'ya bir şey göndermez, yalnızca kaydı ve
+süreyi tutar. **Yeni kayıt** ile personeli, bildirge türünü ve tarihi
+seçin; tarihi boş bırakırsanız personel kartındaki işe giriş ya da çıkış
+tarihi kullanılır. İşe girişte süre kuralını seçin (genel kural: en geç işe
+başlamadan bir gün önce; inşaat, tarım ve balıkçılıkta en geç işe başladığı
+gün; yeni işyerinde bir ay içinde). İşten çıkışta SGK çıkış kodunu
+listeden seçin; son gün çıkıştan sonraki 10. gündür. Bildirgeyi verdikten
+sonra **Bildirge verildi** ile verdiğiniz günü işaretleyin. Son günü iki gün
+ya da daha az kalan ve süresi geçen bildirgeler **Uyarılar** listesine
+düşer, işaretleyince kendiliğinden kapanır. Bordroda ya da personel
+kartında çıkış tarihi olup işten çıkış bildirgesi kaydı olmayan personel
+listenin üstünde ve Uyarılar'da görünür; **Çıkış kaydı aç** ile kaydı
+açarsınız. TC kimlik numaraları her yerde maskeli görünür.
+
 ## Sık sorulanlar
 
 - **"Çok fazla deneme" uyarısı:** kısa sürede çok sayıda istek gönderdiniz

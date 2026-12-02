@@ -47,6 +47,7 @@ import (
 	reportsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/reports"
 	reviewrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/repository"
 	reviewusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/usecase"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sgknotices"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/easytrade"
 	vatnotice "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/vatforecast/notice"
 	vatreportrules "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/vatforecast/reportrules"
@@ -316,6 +317,10 @@ func main() {
 		// güvenliği atlaması).
 		WithConnectionWarnings(systemCount(pool, "warnings: connection health across offices",
 			connectionWarnings(database.NewQueries(pool)).Sweep)).
+		// SGK işe giriş / işten çıkış bildirgesi süreleri (denetim-sgk A2):
+		// bütün ofisler (gerekçeli satır güvenliği atlaması).
+		WithSgkNoticeWarnings(systemCount(pool, "warnings: SGK notice deadlines across offices",
+			sgkNoticeWarnings(database.NewQueries(pool)).Sweep)).
 		// Fatura risk uyarıları (olağandışı tutar, yeni cariye yüksek tutar,
 		// dönem dışı): son gelen faturaların dönemlerinde müşavir kontrolleri,
 		// bütün ofisler (gerekçeli satır güvenliği atlaması).
@@ -431,6 +436,10 @@ func main() {
 		}
 		if err := queue.RegisterConnectionWarningsSchedule(scheduler); err != nil {
 			log.Error("connection_warnings_scheduler_failed", "error", err)
+			exit(1)
+		}
+		if err := queue.RegisterSgkNoticeWarningsSchedule(scheduler); err != nil {
+			log.Error("sgk_notice_warnings_scheduler_failed", "error", err)
 			exit(1)
 		}
 		if err := queue.RegisterInvoiceControlsSchedule(scheduler); err != nil {
@@ -617,6 +626,11 @@ func invoiceControls(q *db.Queries) *warningscontrols.Runner {
 
 func connectionWarnings(q *db.Queries) *warningsconnections.Checker {
 	return warningsconnections.New(q, warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
+}
+
+// sgkNoticeWarnings builds the SGK notice deadline checker over q.
+func sgkNoticeWarnings(q *db.Queries) *sgknotices.Checker {
+	return sgknotices.NewChecker(q, warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
 }
 
 func systemCount(pool *pgxpool.Pool, reason string, fn func(context.Context) (int, error)) func(context.Context) (int, error) {

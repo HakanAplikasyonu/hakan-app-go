@@ -10595,6 +10595,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * SGK hire and exit notices
+         * @description Requires `tenant.payroll.read` (denetim-sgk A2). The taxpayer's SGK işe giriş / işten çıkış bildirgesi records: open (not filed) first, then by last day, newest first. `missing_exits` lists the employees whose exit date (payroll import or employee card) of the last 90 days has no exit notice record. The national id is masked. Nothing is sent to SGK; the müşavir files the notice in e-Bildirge and marks it here.
+         */
+        get: operations["listSgkNotices"];
+        put?: never;
+        /**
+         * Record an SGK hire or exit notice
+         * @description Requires `tenant.payroll.write` (denetim-sgk A2). `event_date` defaults to the employee's hire / exit date. A hire notice takes `hire_rule` (default `standard`: the day before the start; `same_day`: construction, fishing and agriculture; `one_month`: within a month of the start). An exit notice needs `exit_code` from the SGK exit reason catalog; its last day is 10 days after the exit. `filed_at` marks the notice as filed. The warnings SGK_NOTICE_DUE_SOON, SGK_NOTICE_OVERDUE and SGK_EXIT_NOTICE_MISSING are refreshed.
+         */
+        post: operations["createSgkNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/exit-codes": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * SGK exit reason codes
+         * @description Requires `tenant.payroll.read` (denetim-sgk A2). The fixed catalog of SGK işten ayrılış nedeni codes (two digits) with their official Turkish names, in code order.
+         */
+        get: operations["listSgkExitCodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/{noticeUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                noticeUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark an SGK notice as filed or correct it
+         * @description Requires `tenant.payroll.write` (denetim-sgk A2). `filed_at` marks the notice as filed (an empty string clears it); `event_date`, `hire_rule`, `exit_code` and `note` correct it. `employee_uuid` and `kind` cannot change. The last day is recomputed and the warnings refreshed.
+         */
+        patch: operations["updateSgkNotice"];
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/payroll/sgk-premiums": {
         parameters: {
             query?: never;
@@ -23292,6 +23381,102 @@ export interface components {
                  */
                 unmatched_booked: number;
             };
+        };
+        /** @description An SGK işe giriş / işten çıkış bildirgesi record (denetim-sgk A2). The national id is masked. */
+        SgkNotice: {
+            /** Format: uuid */
+            uuid: string;
+            /** Format: uuid */
+            employee_uuid: string;
+            employee_name: string;
+            /** @example 123******01 */
+            national_id_masked: string | null;
+            /** @enum {string} */
+            kind: "hire" | "exit";
+            /**
+             * Format: date
+             * @description Start or exit date
+             */
+            event_date: string;
+            /**
+             * @description Hire notices only
+             * @enum {string|null}
+             */
+            hire_rule: "standard" | "same_day" | "one_month" | null;
+            /** @description SGK exit reason code; exit notices only */
+            exit_code: string | null;
+            exit_code_name: string | null;
+            /**
+             * Format: date
+             * @description Last day to file the notice
+             */
+            due_date: string;
+            /**
+             * Format: date
+             * @description When the notice was filed; null when not filed
+             */
+            filed_at: string | null;
+            /**
+             * @description `due_soon`: 2 days or fewer left
+             * @enum {string}
+             */
+            status: "pending" | "due_soon" | "overdue" | "filed" | "filed_late";
+            /** @description Days until the last day (negative when late); null when filed */
+            days_left: number | null;
+            note: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        SgkNoticeInput: {
+            /**
+             * Format: uuid
+             * @description Create only
+             */
+            employee_uuid?: string;
+            /**
+             * @description Create only
+             * @enum {string}
+             */
+            kind?: "hire" | "exit";
+            /** Format: date */
+            event_date?: string;
+            /** @enum {string} */
+            hire_rule?: "standard" | "same_day" | "one_month";
+            exit_code?: string;
+            /** @description YYYY-MM-DD, not in the future; empty clears */
+            filed_at?: string;
+            note?: string;
+        };
+        /** @description An employee whose exit date has no exit notice record. */
+        SgkMissingExit: {
+            /** Format: uuid */
+            employee_uuid: string;
+            employee_name: string;
+            national_id_masked: string | null;
+            /** Format: date */
+            exit_date: string;
+            /** Format: date */
+            due_date: string;
+            /** @enum {string} */
+            status: "pending" | "due_soon" | "overdue";
+            days_left: number;
+        };
+        SgkNoticePage: {
+            items: components["schemas"]["SgkNotice"][];
+            /** Format: int64 */
+            total: number;
+            limit: number;
+            offset: number;
+            missing_exits: components["schemas"]["SgkMissingExit"][];
+        };
+        SgkExitCode: {
+            code: string;
+            name: string;
+        };
+        SgkExitCodeList: {
+            items: components["schemas"]["SgkExitCode"][];
         };
         /** @description An employee of the taxpayer (#382). The national id is never returned in clear. */
         PayrollEmployee: {
@@ -46444,6 +46629,173 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSgkNotices: {
+        parameters: {
+            query?: {
+                kind?: "hire" | "exit";
+                status?: "open" | "filed" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkNoticePage"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createSgkNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkNotice"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSgkExitCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkExitCodeList"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateSgkNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                noticeUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SgkNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["SgkNotice"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

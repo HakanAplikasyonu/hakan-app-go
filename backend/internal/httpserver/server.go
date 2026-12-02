@@ -132,6 +132,7 @@ import (
 	settingsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/settings"
 	settingshandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/settings/handler"
 	settingsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/settings/usecase"
+	sgknoticesmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sgknotices"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/easytrade"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/kolaybi"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/parasut"
@@ -769,6 +770,11 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	payrollH := payrollmodule.NewHandler(payrollSvc)
 	payrollmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, payrollH)
 	payrollmodule.RegisterTaxpayerRoutes(mux, tokens, loader, taxpayerResolver, payrollH)
+	// SGK işe giriş / işten çıkış bildirgeleri (denetim-sgk A2): kayıt, son
+	// gün ve süre uyarıları (uyarı motoru, control:sgk_notice).
+	sgknoticesmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
+		sgknoticesmodule.NewHandler(sgknoticesmodule.New(database.Ambient{Pool: deps.DB}).
+			WithWarnings(sgknoticesmodule.NewChecker(deps.Queries, warningEngine))))
 	// Beyanname formatına uygunluk (#390): KDV1, MUHSGK ve Ba/Bs önizlemesi, beyan kayıtları.
 	// Tahakkuk PDF'i (#575) aynı nesne deposunda durur.
 	taxreturnsSvc := taxreturnsmodule.New(deps.DB).WithAccounts(taxPaymentBooker{bankFlow})
