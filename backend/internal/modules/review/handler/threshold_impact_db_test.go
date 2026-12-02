@@ -61,7 +61,7 @@ func TestThresholdImpact(t *testing.T) {
 	ins(org, eng1, tp1, "receipt_field", "0.95", "auto_accepted", "1 day", false)
 	ins(org, eng1, tp1, "receipt_field", "0.92", "corrected", "10 days", true)
 	ins(org, eng1, tp1, "receipt_field", "0.91", "rejected", "20 days", true)
-	ins(org, eng1, tp1, "receipt_field", "0.90", "accepted", "30 days", true)
+	ins(org, eng1, tp1, "receipt_field", "0.90", "accepted", "27 days", true)
 	ins(org, eng1, tp1, "receipt_field", "0.85", "corrected", "40 days", true)
 	ins(org, eng1, tp1, "receipt_field", "0.50", "rejected", "50 days", true)
 	ins(org, eng1, tp1, "receipt_field", "0.99", "pending", "", false)
