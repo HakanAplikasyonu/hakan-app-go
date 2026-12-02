@@ -752,8 +752,12 @@ test("Luca ekranlarını tanıt: kontrol listesi, ekran kaydı, özet onayıyla 
   await card.getByRole("button", { name: "Dosyaya kaydet" }).click();
   await card.getByText("Ekran raporu kaydedildi: luca-ekranlar.json").waitFor();
 
-  await card.getByRole("button", { name: "Bitir" }).click();
+  // Tanıtma açıkken büyük kırmızı uyarı; yanındaki Bitir tanıtmayı kapatır.
+  const paused = card.locator("#disc-paused");
+  await paused.getByText("Ekran tanıtma açık, aktarım duraklatıldı").waitFor();
+  await paused.getByRole("button", { name: "Bitir" }).click();
   await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
+  assert.ok(await paused.isHidden(), "tanıtma kapanınca uyarı gizlenir");
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -783,7 +787,7 @@ test("SGK ekranlarını tanıt: SGK girişleri yanından açılır, kontrol list
   assert.ok(await page.evaluate(() => window.__mock.calls.some((c) => c.cmd === "luca_screens_save" && c.args?.site === "sgk")));
 
   // Gönderilmemiş kayıt varken bitirmek onay ister.
-  await card.getByRole("button", { name: "Bitir" }).click();
+  await card.locator("#disc-stop").click();
   await page.getByRole("dialog").getByRole("button", { name: "Bitir" }).click();
   await card.getByRole("button", { name: "Luca ekranlarını tanıt" }).waitFor();
   assert.deepEqual(errors, []);

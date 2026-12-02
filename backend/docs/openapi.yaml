@@ -31842,12 +31842,30 @@ components:
     LucaHelperRunner:
       type: object
       description: The computer that polled for helper tasks last.
-      required: [agent_uuid, name, last_seen_at, online]
+      required: [agent_uuid, name, last_seen_at, online, helper]
       properties:
         agent_uuid: { type: string, format: uuid }
         name: { type: string }
         last_seen_at: { type: [string, "null"], format: date-time }
         online: { type: boolean, description: "Polled within the last 2 minutes" }
+        helper:
+          description: >-
+            The Luca helper's state from the runner's last heartbeat
+            (`stats.helper`); null for an older desktop that does not report
+            it. The panel explains a queued task and shows "Ekran tanıtma
+            açık, aktarım duraklatıldı" with it.
+          oneOf:
+            - $ref: "#/components/schemas/LucaHelperState"
+            - type: "null"
+
+    LucaHelperState:
+      type: object
+      required: [enabled, discovery_active, login_wait, map_placeholder]
+      properties:
+        enabled: { type: boolean, description: "\"Yardımcıyı aç\" is on: the helper polls for tasks" }
+        discovery_active: { type: boolean, description: "Screen discovery is open: transfers wait" }
+        login_wait: { type: boolean, description: "The helper waits for the Luca sign-in in its window" }
+        map_placeholder: { type: boolean, description: "The runner's Luca screen map is a placeholder" }
 
     LucaConsentInput:
       type: object

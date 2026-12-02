@@ -4237,6 +4237,8 @@
   "luca_helper.runner_online": "Çevrimiçi",
   "luca_helper.runner_offline": "Çevrimdışı",
   "luca_helper.runner_seen": "son görülme {{time}}",
+  "luca_helper.discovery_paused": "Ekran tanıtma açık, aktarım duraklatıldı",
+  "luca_helper.discovery_paused_hint": "Masaüstünde Bitir'e basın.",
   "luca_helper.runner_none": "Henüz aktarıcı bilgisayar yok. Masaüstü programında Ayarlar → “Bu bilgisayar aktarıcı olsun” seçilen bilgisayar görevleri yapar.",
   "luca_helper.consent_given": "Ofis izni: {{name}}, {{time}}",
   "luca_helper.consent_missing": "Ofis izni verilmedi. Masaüstü programındaki izin ekranı onaylanmadan yardımcı Luca görevi almaz.",
