@@ -2353,7 +2353,8 @@ type Querier interface {
 	// işlenmeyen belgeleri; örnek olarak ilk bekleyen belgenin adı.
 	TaxReturnDocumentTaskStats(ctx context.Context, arg TaxReturnDocumentTaskStatsParams) (TaxReturnDocumentTaskStatsRow, error)
 	// Ba (#575): masraf olarak işlenen, fatura ya da fatura yerine geçen alış
-	// belgeleri (kâğıt fatura = other, serbest meslek makbuzu = smm), satıcı
+	// belgeleri (kâğıt fatura = other ya da mükellefin uygulamadan gönderdiği
+	// purchase_invoice, serbest meslek makbuzu = smm), satıcı
 	// VKN / TCKN'sine göre. ÖKC / akaryakıt fişi, gider pusulası ve banka
 	// masrafı Ba'ya girmez.
 	TaxReturnExpenseCounterparties(ctx context.Context, arg TaxReturnExpenseCounterpartiesParams) ([]TaxReturnExpenseCounterpartiesRow, error)
@@ -2362,6 +2363,10 @@ type Querier interface {
 	TaxReturnExpenseStats(ctx context.Context, arg TaxReturnExpenseStatsParams) (TaxReturnExpenseStatsRow, error)
 	// Onaylı, KDV'si indirilebilir masraf fişlerinin (ÖKC, akaryakıt, SMM ...)
 	// oran kırılımı. Maaş, vergi ödemesi ve banka masrafı KDV taşımaz.
+	// Mükellefin uygulamadan gönderdiği kâğıt / PDF alış faturası (#780,
+	// receipt_type = 'purchase_invoice') is_invoice ile ayrı gelir: KDV1'de
+	// alış faturası olarak sayılır ve oran kırılımı expense_vat_lines'tan
+	// alınır (yoksa fişin tek oranı).
 	TaxReturnExpenseVAT(ctx context.Context, arg TaxReturnExpenseVATParams) ([]TaxReturnExpenseVATRow, error)
 	// KDV2 ve muhtasar önizlemesi (#780 C): dönemin bütün yabancı hizmet
 	// faturaları (onaysız ve kursuzlar denetim için sayılır).

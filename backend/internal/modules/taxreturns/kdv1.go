@@ -84,10 +84,14 @@ type RetailStats struct {
 // ExpenseLine is the rate breakdown of approved deductible expenses. A
 // negative Rate means the receipt carried no rate.
 type ExpenseLine struct {
-	Rate  decimal.Decimal
-	Count int64
-	Base  decimal.Decimal
-	VAT   decimal.Decimal
+	// Invoice: the taxpayer's paper / PDF purchase invoice sent from the
+	// app (#780, receipt_type purchase_invoice); it counts as a purchase
+	// invoice, not a receipt.
+	Invoice bool
+	Rate    decimal.Decimal
+	Count   int64
+	Base    decimal.Decimal
+	VAT     decimal.Decimal
 }
 
 // ExpenseStats summarises the period's expenses.
@@ -386,6 +390,11 @@ func ComputeKDV1(in KDV1Input) (KDV1, []CheckItem) {
 			key = rateString(e.VAT.Mul(hundred).Div(e.Base).Round(0))
 		}
 		a := purchKey(key)
+		if e.Invoice {
+			a.ib, a.iv = a.ib.Add(e.Base), a.iv.Add(e.VAT)
+			a.ic += e.Count
+			continue
+		}
 		a.eb, a.ev = a.eb.Add(e.Base), a.ev.Add(e.VAT)
 		a.ec += e.Count
 	}
