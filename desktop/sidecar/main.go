@@ -188,7 +188,9 @@ func main() {
 	methods.RegisterSGK(srv, sgkRunner)
 	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)
 	// başlar; tarayıcı ilk görevde açılır. Ofis izni yoksa görev alınmaz.
-	if helperState.AlwaysOn() {
+	// Kullanıcı "Yardımcıyı aç"a basmış ve kapatmamışsa (sidecar çöküp
+	// kabuk yeniden başlattıysa da) yoklama sürer.
+	if helperState.AlwaysOn() || helperState.HelperOn() {
 		runner.EnableBackground()
 	}
 	if err := srv.Emit("ready", info); err != nil {

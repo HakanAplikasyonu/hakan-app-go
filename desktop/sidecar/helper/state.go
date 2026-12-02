@@ -40,7 +40,10 @@ type ArmedFile struct {
 type localData struct {
 	// AlwaysOn bu bilgisayar aktarıcı: uygulama açılınca (pencere
 	// gizliyken de) yardımcı görev yoklamasını kendisi başlatır.
-	AlwaysOn bool                 `json:"always_on,omitempty"`
+	AlwaysOn bool `json:"always_on,omitempty"`
+	// HelperOn kullanıcı "Yardımcıyı aç"a bastı (kapat'a basana kadar):
+	// sidecar çöküp yeniden başlayınca yoklama kendiliğinden sürer.
+	HelperOn bool                 `json:"helper_on,omitempty"`
 	Uploaded map[string]time.Time `json:"uploaded"`
 	Armed    map[string]ArmedFile `json:"armed"`
 	Outbox   []OutboxCall         `json:"outbox,omitempty"`
@@ -249,6 +252,25 @@ func (s *LocalState) AlwaysOn() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.data.AlwaysOn
+}
+
+// HelperOn kullanıcı "Yardımcıyı aç"a basmış ve kapatmamış.
+func (s *LocalState) HelperOn() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.HelperOn
+}
+
+// SetHelperOn "Yardımcıyı aç / kapat" seçimini kaydeder (yalnız kullanıcı
+// düğmesi; uygulama kapanırken yazılmaz).
+func (s *LocalState) SetHelperOn(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.data.HelperOn == on {
+		return nil
+	}
+	s.data.HelperOn = on
+	return s.saveLocked()
 }
 
 // SetAlwaysOn ayarı kaydeder.

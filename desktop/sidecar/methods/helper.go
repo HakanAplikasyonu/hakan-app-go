@@ -28,10 +28,17 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		if err := r.Enable(); err != nil {
 			return nil, helperErr(err)
 		}
+		// Sidecar çöküp yeniden başlarsa yoklama kendiliğinden sürer.
+		if r.State != nil {
+			_ = r.State.SetHelperOn(true)
+		}
 		return r.Status(), nil
 	})
 	s.Handle("helper.stop", func(context.Context, json.RawMessage) (any, error) {
 		r.Disable()
+		if r.State != nil {
+			_ = r.State.SetHelperOn(false)
+		}
 		return r.Status(), nil
 	})
 	s.Handle("helper.run_now", func(context.Context, json.RawMessage) (any, error) {

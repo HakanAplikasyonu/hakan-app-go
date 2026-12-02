@@ -17,6 +17,8 @@ export function useDesktopHelperSettings(slug: string) {
   const query = useQuery({
     queryKey: agentTaskKeys.settings(slug),
     queryFn: () => agentTaskService.settings(slug),
+    // Aktarıcının son görülmesi ve yardımcı durumu sayfa yenilenmeden güncel kalsın.
+    refetchInterval: 30_000,
   });
   const save = useMutation({
     mutationFn: (input: DesktopHelperSettingsInput) =>
