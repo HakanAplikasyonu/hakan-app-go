@@ -1079,7 +1079,7 @@
   "payroll.service_format_note": "Dosya ara biçimdir (Excel / CSV, tam TCKN içerir). e-Bildirge'deki toplu yükleme biçimiyle karşılaştırıp yükleyin; dosyayı paylaşmayın.",
   "payroll.service_issue_SGK_NATIONAL_ID_MISSING": "Tam TCKN kayıtlı değil: bordroyu TCKN sütunuyla yeniden yükleyin ya da personel kartına TCKN girin.",
   "payroll.service_issue_SGK_MISSING_DAY_REASON": "Eksik gün var: eksik gün nedeni seçin.",
-  "payroll.service_issue_SGK_PREMIUM_DAYS_INVALID": "Prim günü 0 ile 30 arasında olmalı.",
+  "payroll.service_issue_SGK_PREMIUM_DAYS_INVALID": "Prim günü 0 ile 30 arasında olmalı; ayın tamamı çalışıldıysa 30 (Şubat ve 31 çeken aylar dahil).",
   "payroll.service_issue_SGK_BONUS_OVER_PEK": "İkramiye prime esas kazançtan büyük olamaz.",
   "payroll.service_issue_SGK_EXIT_CODE_MISSING": "Dönem içinde çıkış var: çıkış kodu girilmeli.",
   "payroll.service_issue_SGK_OCCUPATION_MISSING": "Meslek kodu girilmemiş.",

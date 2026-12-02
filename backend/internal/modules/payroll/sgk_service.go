@@ -130,10 +130,10 @@ type serviceSource struct {
 	Entry            ServiceEntry
 }
 
-// expectedDays is how many days of the period the employee was employed:
-// a whole month is 30 days (5510 md. 80), a partial month its calendar
-// days, capped at 30.
-func expectedDays(period time.Time, hire, exit *time.Time) int32 {
+// employedSpan is the calendar days of the period the employee was
+// employed (hire and exit days included) and whether that is the whole
+// month.
+func employedSpan(period time.Time, hire, exit *time.Time) (days int32, whole bool) {
 	first := period
 	last := period.AddDate(0, 1, -1)
 	start, end := first, last
@@ -144,16 +144,39 @@ func expectedDays(period time.Time, hire, exit *time.Time) int32 {
 		end = *exit
 	}
 	if end.Before(start) {
-		return 0
+		return 0, false
 	}
-	if start.Equal(first) && end.Equal(last) {
+	return int32(end.Sub(start).Hours()/24) + 1, start.Equal(first) && end.Equal(last) //nolint:gosec // at most 31
+}
+
+// expectedDays is the premium days of an employee with no unpaid days
+// (GİB 1003A MUHSGK kılavuzu 4.2.12): a whole month is 30 days whatever
+// its length (28, 29 or 31); a month with an entry or exit is counted by
+// calendar days, entry and exit days included (19 Mart girişi: 13 gün;
+// 17-27 Mart: 11 gün; 19 Şubat çıkışı: 19 gün), capped at 30.
+func expectedDays(period time.Time, hire, exit *time.Time) int32 {
+	d, whole := employedSpan(period, hire, exit)
+	if whole || d > 30 {
 		return 30
 	}
-	d := int32(end.Sub(start).Hours()/24) + 1 //nolint:gosec // at most 31
-	if d > 30 {
-		d = 30
-	}
 	return d
+}
+
+// missingDays is the unpaid days behind premiumDays (kılavuz 4.2.12.5):
+// premium days are the calendar days employed minus the unpaid days, so
+// the unpaid days are the calendar days minus the premium days, not
+// 30 minus them (Şubat 2020, 10 gün ücretsiz izin: 29 - 10 = 19 prim
+// günü; Mart, 9 gün: 31 - 9 = 22). A whole month paid in full is 30 days
+// with no missing day.
+func missingDays(period time.Time, hire, exit *time.Time, premiumDays int32) int32 {
+	if premiumDays >= expectedDays(period, hire, exit) {
+		return 0
+	}
+	span, _ := employedSpan(period, hire, exit)
+	if d := span - premiumDays; d > 0 {
+		return d
+	}
+	return 0
 }
 
 func dayIn(period time.Time, t *time.Time) *int32 {
@@ -192,16 +215,20 @@ func BuildServiceLine(period time.Time, src serviceSource) ServiceLine {
 		l.PremiumDays = *src.DaysWorked
 	}
 	l.Earnings = l.PEK.Sub(l.Bonus)
-	if l.MissingDays = l.ExpectedDays - l.PremiumDays; l.MissingDays < 0 {
-		l.MissingDays = 0
-	}
+	l.MissingDays = missingDays(period, src.Hire, src.Exit, l.PremiumDays)
 	add := func(code, sev, msg string) { l.Issues = append(l.Issues, ServiceIssue{code, sev, msg}) }
 	if !src.NationalIDStored {
 		add(IssueSGKNationalIDMissing, SeverityError,
 			"Tam TCKN kayıtlı değil: bordroyu TCKN sütunuyla yeniden yükleyin ya da personel kartına TCKN girin")
 	}
-	if l.PremiumDays < 0 || l.PremiumDays > 30 {
+	switch {
+	case l.PremiumDays < 0 || l.PremiumDays > 30:
 		add(IssueSGKPremiumDaysInvalid, SeverityError, "Prim günü 0 ile 30 arasında olmalı")
+	case l.PremiumDays < l.ExpectedDays && l.MissingDays == 0:
+		// Tam Şubat'ta 28 / 29 gün: ay ücretsiz gün olmadan çalışıldıysa
+		// 30, ücretsiz gün varsa takvim gününden düşülür.
+		add(IssueSGKPremiumDaysInvalid, SeverityError,
+			"Ayın tamamı çalışıldıysa prim günü 30 olmalı; ücretsiz gün varsa ayın takvim gününden düşülür")
 	}
 	switch {
 	case l.MissingDays > 0 && e.MissingDayReason == "":

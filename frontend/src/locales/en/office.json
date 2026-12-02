@@ -1079,7 +1079,7 @@
   "payroll.service_format_note": "The file is an intermediate format (Excel / CSV, with full national ids). Compare it with the e-Bildirge bulk upload format before uploading; do not share it.",
   "payroll.service_issue_SGK_NATIONAL_ID_MISSING": "The full national id is not stored: re-import the payroll with its national id column or enter it on the employee card.",
   "payroll.service_issue_SGK_MISSING_DAY_REASON": "Days are missing: pick a missing day reason.",
-  "payroll.service_issue_SGK_PREMIUM_DAYS_INVALID": "Premium days must be between 0 and 30.",
+  "payroll.service_issue_SGK_PREMIUM_DAYS_INVALID": "Premium days must be between 0 and 30; a whole month worked is 30 (February and 31-day months included).",
   "payroll.service_issue_SGK_BONUS_OVER_PEK": "The bonus cannot exceed the PEK.",
   "payroll.service_issue_SGK_EXIT_CODE_MISSING": "The employee left in the period: enter the exit code.",
   "payroll.service_issue_SGK_OCCUPATION_MISSING": "No occupation code.",

@@ -82,7 +82,8 @@ func TestServiceLineMissingDayReasonRequired(t *testing.T) {
 	src := serviceSource{Row: 1, NationalIDStored: true, DaysWorked: i32(25), SGKBase: decimal.NewFromInt(25000),
 		Entry: ServiceEntry{OccupationCode: "2411.01"}}
 	l := BuildServiceLine(month(t, "2026-10"), src)
-	if l.MissingDays != 5 || codes(l)[IssueSGKMissingDayReason] != SeverityError {
+	// Ekim 31 gün: 25 prim günü 6 eksik gündür (31 - 6 = 25).
+	if l.MissingDays != 6 || codes(l)[IssueSGKMissingDayReason] != SeverityError {
 		t.Fatalf("missing reason not flagged: %+v", l)
 	}
 	list, err := BuildServiceList("2026-10", true, []serviceSource{src})
@@ -276,5 +277,57 @@ func TestServiceCSV(t *testing.T) {
 	}
 	if trMoney(decimal.RequireFromString("1234.5")) != "1234,50" {
 		t.Fatal("money")
+	}
+}
+
+// Prim günü ve eksik gün, GİB 1003A MUHSGK kılavuzu 4.2.12 örnekleriyle.
+func TestServiceDaysOfficialExamples(t *testing.T) {
+	cases := []struct {
+		name             string
+		period           string
+		hire, exit       string
+		premium          int32
+		expected, missed int32
+	}{
+		// Ayın tamamı: 28, 29 ya da 31 gün çekse de 30.
+		{"tam mart", "2020-03", "", "", 30, 30, 0},
+		{"tam şubat 29", "2020-02", "", "", 30, 30, 0},
+		{"tam şubat 28", "2026-02", "", "", 30, 30, 0},
+		// Ay içinde giriş: parmak hesabı (19/03 girişi 13 gün).
+		{"mart 19 giriş", "2020-03", "2020-03-19", "", 13, 13, 0},
+		// Ay içinde çıkış (19/02 çıkışı 19 gün).
+		{"şubat 19 çıkış", "2020-02", "2019-05-01", "2020-02-19", 19, 19, 0},
+		// Aynı ay giriş ve çıkış (17-27/03: 11 gün).
+		{"mart 17-27", "2020-03", "2020-03-17", "2020-03-27", 11, 11, 0},
+		// 31 çeken ayın 2'sinde giriş: 30 gün, tavan 30.
+		{"mart 2 giriş", "2020-03", "2020-03-02", "", 30, 30, 0},
+		// Giriş/çıkış yok, ücretsiz gün: takvim gününden düşülür.
+		{"şubat 10 gün izin", "2020-02", "", "", 19, 30, 10},
+		{"mart 9 gün istirahat", "2020-03", "", "", 22, 30, 9},
+		// Giriş + istirahat: 31 - 8 - 3 = 20.
+		{"mart 9 giriş 3 gün istirahat", "2020-03", "2020-03-09", "", 20, 23, 3},
+	}
+	for _, c := range cases {
+		var hire, exit *time.Time
+		if c.hire != "" {
+			hire = day(t, c.hire)
+		}
+		if c.exit != "" {
+			exit = day(t, c.exit)
+		}
+		l := BuildServiceLine(month(t, c.period), serviceSource{NationalIDStored: true, DaysWorked: i32(c.premium),
+			SGKBase: decimal.NewFromInt(1000), Hire: hire, Exit: exit,
+			Entry: ServiceEntry{OccupationCode: "2411.01", MissingDayReason: "01", ExitCode: "03"}})
+		if l.ExpectedDays != c.expected || l.MissingDays != c.missed || codes(l)[IssueSGKPremiumDaysInvalid] != "" {
+			t.Errorf("%s: beklenen %d eksik %d, bulunan %d eksik %d %v", c.name, c.expected, c.missed,
+				l.ExpectedDays, l.MissingDays, l.Issues)
+		}
+	}
+	// Tam Şubat 28 gün bildirilirse eksik gün çıkmaz ama prim günü 30
+	// olmalıdır: engelleyici.
+	l := BuildServiceLine(month(t, "2026-02"), serviceSource{NationalIDStored: true, DaysWorked: i32(28),
+		SGKBase: decimal.NewFromInt(1000), Entry: ServiceEntry{OccupationCode: "2411.01"}})
+	if l.MissingDays != 0 || codes(l)[IssueSGKPremiumDaysInvalid] != SeverityError {
+		t.Fatalf("şubat 28: %+v", l)
 	}
 }
