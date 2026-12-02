@@ -419,6 +419,16 @@ func (g *suggester) memory(ctx context.Context, vkn string, exclude int64) *post
 	}); err == nil && r.AccountCode.Valid {
 		m = &posting.Memory{CategoryCode: r.CategoryCode.String, AccountCode: r.AccountCode.String}
 	}
+	// Kabul edilmiş fiş kuralı (#780) satıcının son hesabından önce gelir.
+	if code, err := g.s.q.AcceptedReceiptRule(ctx, db.AcceptedReceiptRuleParams{
+		OrganizationID: g.sc.OrganizationID, EngagementID: g.sc.ID, VendorTaxNumber: vkn,
+	}); err == nil && code != "" {
+		cat := ""
+		if m != nil {
+			cat = m.CategoryCode
+		}
+		m = &posting.Memory{CategoryCode: cat, AccountCode: code, Rule: true}
+	}
 	g.mem[vkn] = m
 	return m
 }

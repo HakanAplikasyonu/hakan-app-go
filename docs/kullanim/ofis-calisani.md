@@ -473,6 +473,12 @@ fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
 girin. İnceleme kuyruğunda PDF fişin yanında **PDF'i aç** bağlantısı
 çıkar.
 
+Onaylanan alış faturası KDV1 beyannamesinde **fatura** olarak sayılır:
+"Bu döneme ait indirilecek KDV" bölümünde e-Fatura ile gelenlerle aynı sütuna, faturada
+birden çok KDV oranı varsa her oran kendi satırına yazılır. Ba formuna da
+girer. Not: masrafın indirim dönemi yoktur; fatura, tarihinin düştüğü ayın
+beyannamesinde indirilir.
+
 ### Fiş yapay zekâ kontrolleri
 
 Mükellefin telefondan çektiği fiş okunurken yapay zekâ alıcıya ve plakaya da

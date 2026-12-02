@@ -2403,6 +2403,18 @@ type ReceiptPosting struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ReceiptRuleDecision struct {
+	ID              int64              `json:"id"`
+	OrganizationID  int64              `json:"organization_id"`
+	EngagementID    int64              `json:"engagement_id"`
+	VendorTaxNumber string             `json:"vendor_tax_number"`
+	VendorName      string             `json:"vendor_name"`
+	AccountCode     string             `json:"account_code"`
+	Decision        string             `json:"decision"`
+	DecidedBy       pgtype.Int8        `json:"decided_by"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+}
+
 type ReconciliationItem struct {
 	ID                   int64              `json:"id"`
 	Uuid                 uuid.UUID          `json:"uuid"`

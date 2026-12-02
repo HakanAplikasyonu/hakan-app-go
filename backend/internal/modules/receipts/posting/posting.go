@@ -32,6 +32,9 @@ const (
 	SourceTaxpayerMemory = "taxpayer_memory"
 	SourcePlan           = "plan"
 	SourceManual         = "manual"
+	// SourceRule: the vendor's receipt rule the accountant accepted from a
+	// rule candidate (#780, receipt_rule_decisions).
+	SourceRule = "rule"
 )
 
 // FallbackCategory is used when nothing else matches.
@@ -190,6 +193,9 @@ var (
 	confByName = decimal.RequireFromString("0.8000")
 	confExact  = decimal.RequireFromString("0.8500")
 	confMemory = decimal.RequireFromString("0.9500")
+	// confRule: an accepted receipt rule (the account rules' candidate
+	// confidence).
+	confRule = decimal.RequireFromString("0.9600")
 	// confTaxpayer: same taxpayer, another vendor: a weaker hint.
 	confTaxpayer    = decimal.RequireFromString("0.7000")
 	confManual      = decimal.RequireFromString("1.0000")
@@ -291,6 +297,9 @@ type Suggestion struct {
 type Memory struct {
 	CategoryCode string
 	AccountCode  string
+	// Rule: the account is the vendor's accepted receipt rule (#780), not
+	// only its last approved expense.
+	Rule bool
 }
 
 // Suggest proposes the category and expense account: the vendor memory
@@ -329,6 +338,9 @@ func SuggestWith(cats []Category, receiptType, vendorName, description string, m
 			if c, ok := Pick(cats, receiptType, vendorName, description); ok {
 				cat = c.Code
 			}
+		}
+		if mem.Rule {
+			return Suggestion{CategoryCode: cat, AccountCode: mem.AccountCode, Source: SourceRule, Confidence: confRule}, true
 		}
 		return Suggestion{CategoryCode: cat, AccountCode: mem.AccountCode, Source: SourceVendorMemory, Confidence: confMemory}, true
 	}

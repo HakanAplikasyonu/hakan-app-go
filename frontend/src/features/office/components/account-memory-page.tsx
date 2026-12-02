@@ -53,6 +53,7 @@ import type {
 import type { ReviewSuggestion } from "../services/review.service";
 import { EngagementPicker, useSelectedEngagement } from "./engagement-picker";
 import { LucaPlanPanel } from "./luca-plan-panel";
+import { ReceiptRuleCandidatesPanel } from "./receipt-rule-candidates-panel";
 import { Panel } from "./office-ui";
 import { RuleEditor } from "./rule-editor";
 
@@ -637,6 +638,7 @@ function AccountMemoryInner() {
       {/* OfisMizan sırası: kurallar, hafıza (adaylar ve otomatik kodlananlar), hesap planı. */}
       <RulesPanel engagement={engagement} />
       <CandidatesPanel engagement={engagement} />
+      <ReceiptRuleCandidatesPanel engagement={engagement} />
       <AutoCodedPanel engagement={engagement} />
       <PlanPanel engagement={engagement} />
       <MissingPanel engagement={engagement} />

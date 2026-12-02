@@ -8329,6 +8329,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: listEngagementReceiptRuleCandidates
+      summary: Receipt rule candidates and accepted receipt rules
+      description: |
+        Requires `tenant.receipts.read` and engagement access. A candidate is a
+        vendor (VKN / TCKN) whose approved expenses went to the same account
+        at least the office's rule candidate threshold times (the account
+        rules' setting; only manual choices when it counts corrections only).
+        One candidate per vendor; decided pairs are not listed. `rules` are
+        the accepted receipt rules.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Candidates and rules
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptRuleCandidates" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Receipts]
+      operationId: decideEngagementReceiptRule
+      summary: Accept or reject a receipt rule candidate
+      description: |
+        Requires `tenant.receipts.approve` and engagement access. `accepted`:
+        the vendor's later receipts are suggested with the account (source
+        `rule`). `rejected`: the candidate is not asked again. Written to the
+        audit log.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptRuleDecisionInput" }
+      responses:
+        "200":
+          description: The decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptRule" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -25749,7 +25803,7 @@ components:
         category_code: { type: [string, "null"] }
         category_name: { type: [string, "null"] }
         account_code: { type: [string, "null"] }
-        account_source: { type: [string, "null"], enum: [category, vendor_memory, taxpayer_memory, plan, manual, null] }
+        account_source: { type: [string, "null"], enum: [category, vendor_memory, taxpayer_memory, plan, manual, rule, null] }
         account_confidence: { type: [string, "null"] }
         suggested: { type: boolean, description: category / account are a proposal nobody chose yet }
         vat_lines:
@@ -30240,6 +30294,52 @@ components:
         documents: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkDocument" } }
         excluded: { type: integer, description: Pending documents left out }
         groups: { type: array, items: { $ref: "#/components/schemas/ReceiptBulkGroup" } }
+    ReceiptRuleCandidate:
+      type: object
+      required: [vendor_tax_number, vendor_name, account_code, decisions, last_decided_at, question]
+      properties:
+        vendor_tax_number: { type: string }
+        vendor_name: { type: string }
+        account_code: { type: string }
+        decisions: { type: integer, format: int64 }
+        last_decided_at: { type: string, format: date-time }
+        question: { type: string }
+    ReceiptRule:
+      type: object
+      required: [vendor_tax_number, vendor_name, account_code, decided_at]
+      properties:
+        vendor_tax_number: { type: string }
+        vendor_name: { type: string }
+        account_code: { type: string }
+        decided_at: { type: string, format: date-time }
+    ReceiptRuleCandidates:
+      type: object
+      required: [items, rules]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ReceiptRuleCandidate" } }
+        rules: { type: array, items: { $ref: "#/components/schemas/ReceiptRule" } }
+    ReceiptRuleDecisionInput:
+      type: object
+      required: [vendor_tax_number, account_code, decision]
+      properties:
+        vendor_tax_number: { type: string, pattern: "^[0-9]{10,11}$" }
+        vendor_name: { type: string }
+        account_code: { type: string }
+        decision: { type: string, enum: [accepted, rejected] }
+    EnvelopeReceiptRuleCandidates:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptRuleCandidates" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeReceiptRule:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptRule" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeReceiptBulkPreview:
       type: object
       required: [success, data, meta]

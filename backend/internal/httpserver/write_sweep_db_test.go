@@ -430,6 +430,7 @@ var tenantWrites = map[string]sweepCase{
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
 
 	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
+	"POST /v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates":                        {body: `{"vendor_tax_number":"1234567890","account_code":"770.01","decision":"rejected"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve":                          {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve":                      {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {body: `{"reason":"tarama"}`, late: true},
