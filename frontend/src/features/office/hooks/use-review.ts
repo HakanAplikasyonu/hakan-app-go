@@ -234,7 +234,7 @@ export function correctedAccountValue(
 }
 
 /** Mirrors the server's `engine.ValidCode`. */
-export const ACCOUNT_CODE_RE = /^[0-9]{3}(\.[0-9A-Za-z]+)*$/;
+export const ACCOUNT_CODE_RE = /^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/;
 
 /** Readable text for a failed decision (409 = already decided elsewhere). */
 export function useDecisionErrorText() {

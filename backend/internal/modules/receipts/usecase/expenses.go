@@ -516,7 +516,7 @@ type PostingInput struct {
 	AccountCode  *string `json:"account_code"`
 }
 
-var accountRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+var accountRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 
 // SetExpensePosting stores the category and / or account of a pending
 // expense. A category without an account takes the category's account

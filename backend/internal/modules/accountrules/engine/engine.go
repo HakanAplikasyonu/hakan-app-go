@@ -51,7 +51,7 @@ type Conditions struct {
 }
 
 var (
-	codeRe  = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+	codeRe  = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 	taxIDRe = regexp.MustCompile(`^[0-9]{10,11}$`)
 )
 

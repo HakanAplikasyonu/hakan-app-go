@@ -69,7 +69,7 @@ type Parsed struct {
 const maxSkippedSamples = 20
 
 var (
-	codeRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+	codeRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 	sepRe  = regexp.MustCompile(`[\s\-_/,]+`)
 	dotsRe = regexp.MustCompile(`\.{2,}`)
 )

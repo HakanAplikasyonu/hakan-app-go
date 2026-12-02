@@ -21,7 +21,7 @@ var ErrNoPosting = errors.New("posting: pick the movement's account first")
 
 // commissionCodeRe: the commission is an expense, 653 (komisyon giderleri)
 // or 780 (finansman giderleri), or one of their sub accounts.
-var commissionCodeRe = regexp.MustCompile(`^(653|780)(\.[0-9A-Za-z]+)*$`)
+var commissionCodeRe = regexp.MustCompile(`^(653|780)(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 
 // CommissionInput is the POS commission the bank kept from a collection
 // (#565). A nil Amount removes it.
