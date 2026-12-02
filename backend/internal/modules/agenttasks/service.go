@@ -96,10 +96,13 @@ const (
 )
 
 var (
-	ErrNotFound      = errors.New("agenttasks: not found")
-	ErrDisabled      = errors.New("agenttasks: the desktop helper is turned off for this office")
-	ErrInvalid       = errors.New("agenttasks: invalid request")
-	ErrState         = errors.New("agenttasks: the task is not in a state that allows this")
+	ErrNotFound = errors.New("agenttasks: not found")
+	ErrDisabled = errors.New("agenttasks: the desktop helper is turned off for this office")
+	ErrInvalid  = errors.New("agenttasks: invalid request")
+	ErrState    = errors.New("agenttasks: the task is not in a state that allows this")
+	// ErrTaskRunning: the desktop helper holds the task (claimed, waiting
+	// for the user or running); the office cannot close it by hand.
+	ErrTaskRunning   = errors.New("agenttasks: the desktop helper is working on the task")
 	ErrNotApproved   = errors.New("agenttasks: the task is not approved")
 	ErrNotReady      = errors.New("agenttasks: an earlier task of the run is not finished")
 	ErrAgentBusy     = errors.New("agenttasks: the agent already works on another task")
@@ -114,7 +117,7 @@ var (
 	errorCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 	taxIDRe     = regexp.MustCompile(`^[0-9]{10,11}$`)
 	mainCodeRe  = regexp.MustCompile(`^[0-9]{3}$`)
-	accountRe   = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+	accountRe   = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 )
 
 // Terminal reports whether status ends a task.
@@ -148,6 +151,11 @@ type Settings struct {
 	// SGKMap is the runner's SGK screen map (null: unknown, e.g. an older
 	// desktop or no runner).
 	SGKMap *SGKMap `json:"sgk_map"`
+	// LucaMap is the runner's Luca screen map; without a report (an older
+	// desktop or no runner) the server's own Luca map. Placeholder: the
+	// helper takes no Luca task yet; the panel offers the file to upload
+	// by hand (null: unknown).
+	LucaMap *SGKMap `json:"luca_map"`
 }
 
 // TaskTaxpayer names the taxpayer for the Luca firm check. LucaLabel is the
@@ -386,6 +394,10 @@ func (s *Service) GetSettings(ctx context.Context, sc Scope) (Settings, error) {
 	}
 	if st.LucaRunner != nil {
 		st.SGKMap = st.LucaRunner.sgkMap
+		st.LucaMap = st.LucaRunner.lucaMap
+	}
+	if st.LucaMap == nil {
+		st.LucaMap = serverLucaMap()
 	}
 	return st, nil
 }
@@ -845,9 +857,18 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 	}
 	// Files are built on the first claim only; a retried task ("Tekrar
 	// dene", retry.go) keeps claimed_at and its files.
-	first := r.Status == StatusQueued && !r.ClaimedAt.Valid
+	first := r.Status == StatusQueued && !r.ClaimedAt.Valid && r.Kind == KindBulkExport
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if first {
+			// Ofis dosyaları "Dosyayı hazırla" ile önce kurduysa (elle yol)
+			// yeniden kurulmaz; satır kilidi yarışı tek kazanana bırakır.
+			if built, err := s.markFilesBuilt(ctx, q, sc, r); err != nil {
+				return err
+			} else if !built {
+				first = false
+			}
+		}
 		if _, err := q.ClaimAgentTask(ctx, db.ClaimAgentTaskParams{
 			AgentID: optInt8(agentID), OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
 		}); errors.Is(err, pgx.ErrNoRows) {
@@ -862,41 +883,60 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 			})
 			return err
 		}
-		if !first || r.Kind != KindBulkExport {
+		if !first {
 			return nil
 		}
-		if s.builder == nil {
-			return fmt.Errorf("agenttasks: no file builder")
-		}
-		built, err := s.builder.Build(ctx, q, BuildInput{
-			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
-			TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
-			EngagementStartedAt: r.EngagementStartedAt.Time,
-			TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: r.Kinds,
-			UserID: sc.UserID, AgentID: agentID,
-		})
-		if err != nil {
-			return err
-		}
-		rep, _ := json.Marshal(built.Report)
-		if err := q.SetAgentTaskServerReport(ctx, db.SetAgentTaskServerReportParams{
-			ServerReport: rep, OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
-		}); err != nil {
-			return err
-		}
-		if built.Files == 0 {
-			_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
-				Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
-				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
-			})
-			return err
-		}
-		return nil
+		return s.buildFiles(ctx, q, sc, r, agentID)
 	})
 	if err != nil {
 		return Task{}, err
 	}
 	return s.Get(ctx, sc, id)
+}
+
+// markFilesBuilt locks a queued bulk export whose files were never built
+// and marks them built (claimed_at). False: someone else built them first
+// or the task no longer waits.
+func (s *Service) markFilesBuilt(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow) (bool, error) {
+	_, err := q.MarkAgentTaskFilesBuilt(ctx, db.MarkAgentTaskFilesBuiltParams{
+		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// buildFiles builds a bulk export's files inside the double export guard;
+// when nothing can go, the task ends as done with NOTHING_TO_EXPORT.
+func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow, agentID int64) error {
+	if s.builder == nil {
+		return fmt.Errorf("agenttasks: no file builder")
+	}
+	built, err := s.builder.Build(ctx, q, BuildInput{
+		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
+		TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
+		EngagementStartedAt: r.EngagementStartedAt.Time,
+		TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: r.Kinds,
+		UserID: sc.UserID, AgentID: agentID,
+	})
+	if err != nil {
+		return err
+	}
+	rep, _ := json.Marshal(built.Report)
+	if err := q.SetAgentTaskServerReport(ctx, db.SetAgentTaskServerReportParams{
+		ServerReport: rep, OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+	}); err != nil {
+		return err
+	}
+	if built.Files == 0 {
+		_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
+			Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+		})
+		return err
+	}
+	return nil
 }
 
 // ProgressInput is the agent's counter.

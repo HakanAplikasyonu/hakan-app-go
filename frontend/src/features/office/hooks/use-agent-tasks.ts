@@ -87,6 +87,10 @@ export function useAgentTaskActions(slug: string) {
       mutationFn: (id: string) => agentTaskService.retry(slug, id),
       onSuccess: refresh,
     }),
+    prepareManual: useMutation({
+      mutationFn: (id: string) => agentTaskService.prepareManual(slug, id),
+      onSuccess: refresh,
+    }),
     manualComplete: useMutation({
       mutationFn: (id: string) => agentTaskService.manualComplete(slug, id),
       onSuccess: () => {

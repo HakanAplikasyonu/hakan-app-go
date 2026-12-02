@@ -95,6 +95,9 @@ pub struct Model {
     /// Güncelleyici "güncel" dedi mi (sürüm satırında "· güncel").
     pub up_to_date: bool,
     pub autostart: bool,
+    /// Luca yardımcısı açık ama ekran haritası yer tutucu: görev almaz,
+    /// müşavir dosyayı panelden indirip elle yükler (`helper` olayı).
+    pub luca_not_ready: bool,
 }
 
 impl Model {
@@ -112,6 +115,7 @@ impl Model {
             update: None,
             up_to_date: false,
             autostart: false,
+            luca_not_ready: false,
         }
     }
 
@@ -142,6 +146,15 @@ impl Model {
                 true
             }
             "agent.heartbeat" | "auth.signed_out" | "agent.revoked" => true,
+            "helper" => {
+                let enabled = data
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let placeholder = data["map"]["placeholder"].as_bool().unwrap_or(false);
+                self.luca_not_ready = enabled && placeholder;
+                false
+            }
             _ => false,
         }
     }
@@ -249,6 +262,12 @@ impl Model {
                 "Bu dosyalar gönderilmeyecek.".to_string()
             };
             return Some((format!("{} dosya gönderilemedi", files.len()), detail));
+        }
+        if self.luca_not_ready {
+            return Some((
+                "Luca otomatik aktarımı henüz açılmadı".into(),
+                "Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.".into(),
+            ));
         }
         None
     }
@@ -1274,6 +1293,32 @@ mod tests {
         assert!(spec
             .iter()
             .any(|e| matches!(e, Entry::Action { id, enabled: false, .. } if id == "scan")));
+    }
+
+    #[test]
+    fn luca_hazir_degilse_her_sey_yolunda_denmez() {
+        let now = Instant::now();
+        let mut m = ready(now);
+        let helper = |enabled: bool, placeholder: bool| {
+            json!({
+                "enabled": enabled,
+                "map": { "version": "placeholder-5", "placeholder": placeholder }
+            })
+        };
+        assert!(!m.on_event("helper", &helper(true, true), now, day()));
+        let (head, detail) = m
+            .problem(now)
+            .expect("yer tutucu haritada sorun gösterilmeli");
+        assert_eq!(head, "Luca otomatik aktarımı henüz açılmadı");
+        assert!(detail.contains("panelinden indirip"));
+        assert!(!infos(&m.menu(now, wall(), day())).contains(&"Her şey yolunda".to_string()));
+        m.on_event("helper", &helper(false, true), now, day());
+        assert!(
+            m.problem(now).is_none(),
+            "yardımcı kapalıyken tepsi uyarmaz"
+        );
+        m.on_event("helper", &helper(true, false), now, day());
+        assert!(m.problem(now).is_none(), "harita gerçekse sorun yok");
     }
 
     #[test]

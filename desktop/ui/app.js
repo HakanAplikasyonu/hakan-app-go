@@ -56,6 +56,7 @@ const ERROR_TEXT = {
   UNAVAILABLE: "Sunucuya ulaşılamadı. İnternet bağlantınızı ve sunucu adresini denetleyin.",
   TIMEOUT: "Sunucu zamanında yanıt vermedi. Yeniden deneyin.",
   NOT_FOUND: "Kayıt bulunamadı.",
+  PROFILE_LOCKED: "Yardımcı Edge penceresi açık kalmış; kapatıp yeniden deneyin.",
   NO_BROWSER: "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın.",
   HELPER_CLOSED: "Luca yardımcısı açık değil.",
   HELPER_BUSY: "Yardımcı şu an Luca'da bir görev yürütüyor. Görevin bitmesini bekleyin ya da “Görevi iptal et” düğmesiyle durdurup yeniden deneyin.",
@@ -544,11 +545,22 @@ $("first-form").addEventListener("submit", async (ev) => {
 $("first-skip").addEventListener("click", finishSetup);
 
 function finishSetup() {
+  applyFirstAutostart();
   firstRunSkipped = true;
   store.set("hakan.kurulum.atlandi", true);
   currentTab = "folders";
   setView("folders");
   refresh();
+}
+
+// Denetim D2-7: kurulumdaki "Bilgisayar açılınca başlasın" seçimi kabukta
+// kaydedilir; kapatılırsa açılışta yeniden açılmaz.
+async function applyFirstAutostart() {
+  try {
+    $("set-autostart").checked = await invoke("set_autostart_enabled", { enabled: $("first-autostart").checked });
+  } catch {
+    /* Ayarlar'daki anahtardan yeniden denenebilir */
+  }
 }
 
 // --- Klasörler --------------------------------------------------------------
@@ -1556,6 +1568,10 @@ async function loadHelper() {
 
 const consentMissing = (h) => !!h?.office?.known && !h.office.consent;
 
+// Ekran haritası yer tutucu: yardımcı Luca görevi almaz; müşavire elle yol
+// gösterilir (sidecar MsgPlaceholderMap ile aynı metin).
+const LUCA_NOT_READY = "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.";
+
 function helperUpdate(st) {
   helperStatus = st;
   const waiting = st?.current?.waiting || "";
@@ -1593,7 +1609,8 @@ function renderHelper() {
   else delete $("helper-pill").dataset.state;
   $("helper-toggle").textContent = on ? "Yardımcıyı kapat" : "Yardımcıyı aç";
   $("helper-toggle").className = on ? "btn" : "btn btn-pri";
-  const msg = on ? h.last_error || h.note || "" : "";
+  const notReady = h.map?.placeholder && !h.discovery ? LUCA_NOT_READY : "";
+  const msg = on ? h.last_error || h.note || notReady : notReady;
   show($("helper-msg"), msg, h.last_error ? undefined : "info");
   const office = h.office || {};
   $("helper-consent").hidden = !consentMissing(h);
@@ -1621,6 +1638,8 @@ function renderHelper() {
     ? [c.taxpayer, HELPER_KIND[c.kind], c.waiting ? HELPER_WAIT[c.waiting] || c.message : c.message].filter(Boolean).join(" · ")
     : "";
   show($("helper-current"), cur);
+  // Görev çalışırken pencereye dokunulmaz (sidecar da HELPER_BUSY döner).
+  $("helper-reopen").disabled = !!c;
   $("helper-map").textContent = mapLine("Luca", h.map);
   renderDiscovery();
   $("helper-recent").replaceChildren(
@@ -1656,6 +1675,19 @@ $("helper-toggle").addEventListener("click", async () => {
     show($("helper-msg"), errText(e));
   }
 });
+// "Luca penceresini yeniden aç": canlı pencerede Luca'ya gider ve öne
+// getirir; pencere kapanmış ya da yanıt vermiyorsa yeniden açar.
+async function reopenLuca(msgId) {
+  show($(msgId), "");
+  try {
+    helperUpdate(await call("helper.reopen_luca"));
+    show($(msgId), "Luca penceresi açıldı ve öne getirildi.", "ok");
+  } catch (e) {
+    show($(msgId), errText(e));
+  }
+}
+$("helper-reopen").addEventListener("click", () => reopenLuca("helper-msg"));
+$("disc-reopen").addEventListener("click", () => reopenLuca("disc-msg"));
 $("helper-logout").addEventListener("click", async () => {
   show($("helper-msg"), "");
   try {
@@ -1723,6 +1755,8 @@ function renderDiscovery() {
   if (on) show($("disc-task-msg"), "");
   $("disc-toggle").hidden = on;
   $("disc-toggle-sgk").disabled = on;
+  $("disc-reopen").hidden = !on || discSite() === "sgk";
+  $("disc-reopen").disabled = !!c;
   $("disc-body").hidden = !on;
   if (!on) {
     $("disc-title").textContent = "Luca ve SGK ekranlarını tanıt";

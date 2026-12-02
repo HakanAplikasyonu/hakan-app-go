@@ -112,7 +112,7 @@ func DefaultExpenseAccount(kind string) string {
 // accountRe: a Tek Düzen code with optional sub-accounts (770, 770.01,
 // 360.02.001, 320-ABC). Whether the taxpayer's plan has it is checked on the
 // entry (journals plan gate): a code missing from the plan is a warning.
-var accountRe = regexp.MustCompile(`^[0-9]{3}([.\-][0-9A-Za-z]{1,12}){0,5}$`)
+var accountRe = regexp.MustCompile(`^[0-9]{3}([.\-][0-9A-Za-zÇĞİÖŞÜçğıöşü]{1,12}){0,5}$`)
 
 // ValidAccount reports whether code is a well-formed account code.
 func ValidAccount(code string) bool { return accountRe.MatchString(code) }

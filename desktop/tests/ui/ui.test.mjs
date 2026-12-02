@@ -138,6 +138,25 @@ test("kurulum 3: ilk klasör mükellef adıyla bağlanır, sonra ana pencere", a
   await page.close();
 });
 
+// Denetim D2-7: kurulumda "bilgisayar açılınca başlasın" varsayılan açık;
+// kapatılırsa kabuğa kapalı gider.
+test("kurulum 3: otomatik başlatma varsayılan açık, kapatılabilir", async () => {
+  const { page, errors } = await open();
+  await login(page);
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await page.getByRole("heading", { name: "İlk klasörü bağla" }).waitFor();
+  const sw = page.getByRole("switch", { name: "Bilgisayar açılınca HAKAN kendiliğinden başlasın" });
+  assert.equal(await sw.isChecked(), true, "varsayılan açık");
+  await sw.uncheck();
+  await page.getByRole("button", { name: "Şimdilik atla" }).click();
+  await page.getByRole("heading", { name: "İzlenen klasörler" }).waitFor();
+  await page.waitForFunction(() => window.__mock.calls.some((c) => c.cmd === "set_autostart_enabled"));
+  const calls = await page.evaluate(() => window.__mock.calls.filter((c) => c.cmd === "set_autostart_enabled").map((c) => c.args.enabled));
+  assert.deepEqual(calls, [false]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("mükellef listesi yüklenemezse hata görünür, boş liste sanılmaz; yeniden açınca gelir", async () => {
   const { page, errors } = await open();
   await page.evaluate(() => (window.__mock.engagementsFail = true));
@@ -532,6 +551,8 @@ test("Luca yardımcısı: ekranlar tanıtılmadan Hazır değil; geçmişte Tür
   await signIn(page);
   await page.getByRole("tab", { name: "Ofis paneli" }).click();
   const card = page.locator("#helper-card");
+  // Yardımcı kapalıyken de neden görev alınmadığı ve elle yol görünür.
+  await card.getByText("Luca otomatik aktarımı henüz açılmadı", { exact: false }).waitFor();
   await card.getByRole("button", { name: "Yardımcıyı aç" }).click();
   await card.getByText("Hazır değil", { exact: true }).waitFor();
   assert.equal(await card.getByText("Açık", { exact: true }).count(), 0, "yer tutucu haritayla Açık görünmemeli");
@@ -541,14 +562,15 @@ test("Luca yardımcısı: ekranlar tanıtılmadan Hazır değil; geçmişte Tür
     enabled: true,
     browser: { open: false },
     map: { version: "placeholder-1", verified: false, placeholder: true },
-    note: "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın.",
+    note: "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.",
     recent: [
       { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "luca_bulk_export", taxpayer: "Zeytin Gıda Ltd. Şti.", outcome: "nothing", reason: "Aktarılacak belge yoktu.", code: "NOTHING_TO_EXPORT", at },
       { task_uuid: "22223333-4444-4555-8666-777788889999", kind: "luca_trial_balance_export", taxpayer: "Ahmet Yılmaz", outcome: "failed", reason: "HAKAN Luca'dan gelen dosyayı içe aktaramadı.", code: "IMPORT_FAILED", at },
     ],
   };
   await page.evaluate((d) => window.__mock.emit("sidecar://event", { event: "helper", data: d }), st);
-  await card.getByText("Luca ekranları henüz tanıtılmadı", { exact: false }).waitFor();
+  await card.getByText("Luca otomatik aktarımı henüz açılmadı", { exact: false }).waitFor();
+  await card.getByText("HAKAN panelinden indirip", { exact: false }).waitFor();
   const list = page.getByRole("list", { name: "Son Luca görevleri" });
   await list.getByText("Aktarılacak belge yoktu", { exact: true }).waitFor();
   assert.equal(await list.getByText("Aktarıldı", { exact: true }).count(), 0, "belge yokken Aktarıldı denmemeli");
@@ -806,6 +828,34 @@ test("ekran tanıtma: çalışan görevin adı ve onaylı \"Görevi iptal et\"; 
   await card.getByText("Vazgeçildi", { exact: true }).waitFor();
   assert.ok(await cancel.isHidden(), "görev bitince düğme gizlenir");
   await assertClean(page, "Görevi iptal et");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("\"Luca penceresini yeniden aç\": görev yokken çağrılır, görev çalışırken kapalı", async () => {
+  const { page, errors } = await open();
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ofis paneli" }).click();
+  const card = page.locator("#helper-card");
+  const reopen = card.locator("#helper-reopen");
+  await reopen.waitFor();
+  const calls = () => page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "helper.reopen_luca").length);
+  await reopen.click();
+  await card.getByText("Luca penceresi açıldı ve öne getirildi.").waitFor();
+  assert.equal(await calls(), 1);
+
+  await page.evaluate(() => {
+    const m = window.__mock;
+    m.helper = {
+      ...m.helper,
+      enabled: true,
+      current: { task_uuid: "c0ffee00-1111-4222-8333-444455556666", kind: "luca_bulk_export", title: "Luca'ya fiş aktarımı", taxpayer: "Zeytin Gıda Ltd. Şti.", position: 1, total: 1, message: "Mükellef 1/1 · hazırlanıyor" },
+    };
+    m.emit("sidecar://event", { event: "helper", data: m.helper });
+  });
+  await card.getByText("Çalışan görev: Luca'ya fiş aktarımı", { exact: false }).waitFor();
+  assert.ok(await reopen.isDisabled(), "görev çalışırken düğme kapalı");
+  assert.equal(await calls(), 1);
   assert.deepEqual(errors, []);
   await page.close();
 });

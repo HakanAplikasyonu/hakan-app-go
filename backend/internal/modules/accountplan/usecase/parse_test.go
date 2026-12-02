@@ -189,3 +189,41 @@ func TestParseTrialBalanceWithoutBalanceColumns(t *testing.T) {
 		t.Fatalf("plan = %+v %v", p, err)
 	}
 }
+
+// Luca writes Turkish letters in sub-account codes ("120.01.Ç001"); they
+// are account codes like the ASCII ones and must not be skipped.
+func TestTurkishLetterCodes(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []string{"120.01.Ç001", "320.01.İ004", "120.01.ş1", "120.01.Ğ001", "120.01.Ö01.Ü1", "120.01.ı1"} {
+		if !ValidCode(NormalizeCode(ok)) {
+			t.Errorf("%q must be valid", ok)
+		}
+	}
+	for _, bad := range []string{"Ç20.01", "120.01.Ç-001", "120.01.€1"} {
+		if ValidCode(bad) {
+			t.Errorf("%q must be invalid", bad)
+		}
+	}
+	src := "Hesap Kodu;Hesap Adı;Borç;Alacak;Borç Bakiye;Alacak Bakiye\n" +
+		"1;DÖNEN VARLIKLAR;3.000,00;0,00;3.000,00;\n" +
+		"120;ALICILAR;3.000,00;0,00;3.000,00;\n" +
+		"120.01;ALICILAR;3.000,00;0,00;3.000,00;\n" +
+		"120.01.A001;ALTIN DENEME;1.000,00;0,00;1.000,00;\n" +
+		"120.01.Ç001;ÇINAR ÖRNEK;1.500,00;0,00;1.500,00;\n" +
+		"120.01.İ001;İLKE DENEME;500,00;0,00;500,00;\n"
+	enc, err := charmap.Windows1254.NewEncoder().Bytes([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Parse("mizan.csv", enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, a := range p.Accounts {
+		got[a.Code] = true
+	}
+	if len(p.Accounts) != 5 || !got["120.01.Ç001"] || !got["120.01.İ001"] || p.SkipCount != 1 {
+		t.Fatalf("accounts=%v skip=%d", got, p.SkipCount)
+	}
+}

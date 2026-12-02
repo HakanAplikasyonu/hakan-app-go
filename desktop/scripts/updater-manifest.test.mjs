@@ -49,12 +49,44 @@ test("manifest: universal mac bundle serves both arches, windows NSIS", () => {
   });
   assert.equal(m.version, "1.2.3");
   assert.equal(m.pub_date, "2026-11-16T00:00:00Z");
-  assert.deepEqual(Object.keys(m.platforms).sort(), ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]);
+  assert.deepEqual(Object.keys(m.platforms).sort(), [
+    "darwin-aarch64",
+    "darwin-x86_64",
+    "windows-x86_64",
+    "windows-x86_64-nsis",
+  ]);
   assert.equal(m.platforms["darwin-aarch64"].signature, "SIGMAC");
   assert.equal(
     m.platforms["windows-x86_64"].url,
     "https://github.com/HakanAplikasyonu/hakan-app-go/releases/download/desktop-v1.2.3/Hakan_1.2.3_x64-setup.exe",
   );
+});
+
+// Denetim D2-2: MSI ile kuran bilgisayar MSI, NSIS ile kuran NSIS alır;
+// genel anahtar NSIS'te kalır.
+test("manifest: windows MSI and NSIS get installer-specific keys", () => {
+  const m = buildManifest({
+    version: "1.2.3",
+    channel: "stable",
+    tag: "desktop-v1.2.3",
+    files: [
+      { name: "Hakan_1.2.3_x64-setup.exe", signature: "SIGNSIS" },
+      { name: "Hakan_1.2.3_x64_en-US.msi", signature: "SIGMSI" },
+    ],
+  });
+  assert.equal(m.platforms["windows-x86_64-msi"].signature, "SIGMSI");
+  assert.ok(m.platforms["windows-x86_64-msi"].url.endsWith("/Hakan_1.2.3_x64_en-US.msi"));
+  assert.equal(m.platforms["windows-x86_64-nsis"].signature, "SIGNSIS");
+  assert.equal(m.platforms["windows-x86_64"].signature, "SIGNSIS");
+
+  const msiOnly = buildManifest({
+    version: "1.2.3",
+    channel: "stable",
+    tag: "desktop-v1.2.3",
+    files: [{ name: "Hakan_1.2.3_x64_en-US.msi", signature: "SIGMSI" }],
+  });
+  assert.deepEqual(Object.keys(msiOnly.platforms).sort(), ["windows-x86_64", "windows-x86_64-msi"]);
+  assert.equal(msiOnly.platforms["windows-x86_64"].signature, "SIGMSI");
 });
 
 test("manifest: base URL puts files under the channel; channel must match version", () => {

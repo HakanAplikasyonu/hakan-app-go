@@ -432,13 +432,17 @@ func TestRunnerPlaceholderMapClaimsNothing(t *testing.T) {
 	if api.tasks[0].Status != StatusQueued || len(api.posts) != 0 {
 		t.Fatal("yer tutucu haritayla görev üstlenilmemeli")
 	}
-	if !strings.Contains(r.Status().Note, "keşif") {
+	if r.Status().Note != MsgPlaceholderMap || strings.Contains(r.Status().Note, "tanıt") {
 		t.Fatalf("not: %q", r.Status().Note)
+	}
+	// Ofis paneli aktarıcı bilgisayarı görsün diye yoklanır, görev alınmaz.
+	if len(api.openPaths) != 1 {
+		t.Fatalf("yoklama = %v", api.openPaths)
 	}
 }
 
 // Denetim O10: ekran haritası yer tutucuyken "Yardımcıyı aç" Luca
-// penceresini açmaz; not "Luca ekranlarını tanıt"ı önerir.
+// penceresini açmaz; not elle yolu (panelden indir, Luca'ya yükle) söyler.
 func TestRunnerPlaceholderMapOpensNoBrowser(t *testing.T) {
 	m, err := DefaultLucaMap()
 	if err != nil {
@@ -464,7 +468,7 @@ func TestRunnerPlaceholderMapOpensNoBrowser(t *testing.T) {
 	if h.State().Open || got.LastError != "" {
 		t.Fatalf("yer tutucu haritayla tarayıcı açılmaya çalışılmamalı: %+v", got)
 	}
-	if !got.Enabled || !got.Map.Placeholder || !strings.Contains(got.Note, "Luca ekranlarını tanıt") {
+	if !got.Enabled || !got.Map.Placeholder || got.Note != MsgPlaceholderMap {
 		t.Fatalf("durum = %+v", got)
 	}
 }
@@ -632,6 +636,38 @@ func TestRunnerWithoutConsentClaimsNothing(t *testing.T) {
 	}
 	if h.State().Open {
 		t.Fatal("tarayıcı açılmamalı")
+	}
+}
+
+// Denetim D2-10: bir görevde Luca girişi süresinde yapılmadıysa sıradaki
+// görevler üstlenilmez (tek tek 15 dk bekleyip düşmez); not kaç görevin
+// beklediğini söyler.
+func TestRunnerLoginWaitClaimsNothing(t *testing.T) {
+	m := testMap(t, "http://127.0.0.1:1/")
+	api := &fakeAPI{tasks: []Task{
+		{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true},
+		{UUID: "t2", Kind: KindCariSync, Status: StatusQueued, Approved: true},
+	}}
+	st, _ := LoadLocalState(t.TempDir())
+	h := New(m, Options{ExecPath: "/olmayan"}, nil)
+	r := NewRunner(h, TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
+	r.setLoginWait(true)
+	r.RunOnce(context.Background())
+	for _, tk := range api.tasks {
+		if tk.Status != StatusQueued {
+			t.Fatalf("giriş beklenirken görev üstlenilmemeli: %+v", tk)
+		}
+	}
+	if note := r.Status().Note; !strings.Contains(note, "giriş bekleniyor") || !strings.Contains(note, "2 görev") {
+		t.Fatalf("not = %q", note)
+	}
+	if h.State().Open {
+		t.Fatal("bekleme sırasında tarayıcı açılmamalı")
+	}
+	r.setLoginWait(false)
+	r.RunOnce(context.Background())
+	if strings.Contains(r.Status().Note, "giriş bekleniyor") {
+		t.Fatalf("bekleme kalkınca not kalmamalı: %q", r.Status().Note)
 	}
 }
 

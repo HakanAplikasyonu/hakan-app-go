@@ -308,6 +308,25 @@ pub fn updater_for<R: Runtime, M: Manager<R>>(
     channel: Channel,
     executable: Option<&PathBuf>,
 ) -> Result<Updater, String> {
+    updater_with_exit_hook(app, cfg, channel, executable, None::<fn()>)
+}
+
+/// `updater_for` ile aynı; ek olarak `before_exit` Windows'ta kurucu
+/// başlatılıp uygulama `process::exit` ile kapanmadan hemen önce çalışır
+/// (denetim D2-1). Kurulum oradan dönmez; kurucunun yazacağı dosyaları
+/// tutan süreçler (sidecar) bu kancada durdurulmalıdır. macOS'ta çağrılmaz.
+pub fn updater_with_exit_hook<R, M, F>(
+    app: &M,
+    cfg: &Config,
+    channel: Channel,
+    executable: Option<&PathBuf>,
+    before_exit: Option<F>,
+) -> Result<Updater, String>
+where
+    R: Runtime,
+    M: Manager<R>,
+    F: Fn() + Send + Sync + 'static,
+{
     let mut b = app
         .updater_builder()
         .pubkey(cfg.pubkey.clone())
@@ -316,6 +335,9 @@ pub fn updater_for<R: Runtime, M: Manager<R>>(
         .timeout(Duration::from_secs(60));
     if let Some(p) = executable {
         b = b.executable_path(p);
+    }
+    if let Some(f) = before_exit {
+        b = b.on_before_exit(f);
     }
     b.build().map_err(|e| e.to_string())
 }

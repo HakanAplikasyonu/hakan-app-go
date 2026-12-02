@@ -1297,3 +1297,34 @@ func TestHelperLoginTwoFactorAsksUser(t *testing.T) {
 		})
 	}
 }
+
+// Denetim D2-10: Luca girişi süresinde yapılmazsa ilk görev LOGIN_TIMEOUT
+// ile kapanır, sıradaki görev üstlenilmez (o da 15 dk bekleyip düşmez).
+// Kullanıcı yardımcı penceresinde girince görevler kendiliğinden sürer.
+func TestRunnerLoginTimeoutHoldsQueue(t *testing.T) {
+	fl := newFakeLuca(t)
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Opts.LoginTimeout = 2 * time.Second
+	ctx := testCtx(t)
+	api := &fakeAPI{tasks: []Task{
+		{UUID: "task-1", Kind: KindCariSync, Status: StatusQueued, Approved: true,
+			Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"}},
+		{UUID: "task-2", Kind: KindCariSync, Status: StatusQueued, Approved: true,
+			Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"}},
+	}}
+	r, _ := newTestRunner(t, h, api, events)
+	r.RunOnce(ctx)
+	var res TaskResult
+	lastBody(t, api, "/task-1/result", &res)
+	if res.ErrorCode != CodeLoginTimeout {
+		t.Fatalf("ilk görev giriş süresiyle kapanmalı: %+v", res)
+	}
+	r.RunOnce(ctx)
+	if api.tasks[1].Status != StatusQueued {
+		t.Fatalf("giriş beklenirken sıradaki görev üstlenilmemeli: %+v", api.tasks[1])
+	}
+	if !strings.Contains(r.Status().Note, "giriş bekleniyor") {
+		t.Fatalf("not = %q", r.Status().Note)
+	}
+}

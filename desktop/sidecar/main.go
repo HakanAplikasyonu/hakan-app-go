@@ -88,6 +88,13 @@ func main() {
 		ProfileDir: filepath.Join(dir, "helper-profile"),
 		ActionGap:  1500 * time.Millisecond,
 	}, nil)
+	// Web panel yer tutucu Luca haritasını heartbeat'ten görür ve Luca
+	// görevinde elle yolu (dosyayı indir) gösterir.
+	if mi := lucaHelper.MapInfo(); mi.Version != "" {
+		rt.SetLucaMap(mi.Version, mi.Placeholder)
+	} else {
+		rt.SetLucaMap(lucaMap.Version, lucaMap.Placeholder)
+	}
 	runner := helper.NewRunner(lucaHelper, helper.TaskClient{T: rt.Client}, helperState, func() string {
 		if !rt.Client.SignedIn() {
 			return ""
@@ -150,6 +157,7 @@ func main() {
 				_ = srv.Emit("helper_sgk", sgkRunner.Status())
 				return
 			}
+			rt.SetLucaMap(mi.Version, mi.Placeholder)
 			_ = srv.Emit("helper", runner.Status())
 		},
 	}

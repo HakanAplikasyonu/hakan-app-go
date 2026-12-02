@@ -90,6 +90,10 @@ func (s *Service) ManualComplete(ctx context.Context, sc Scope, id uuid.UUID) (T
 	if err != nil {
 		return Task{}, err
 	}
+	// Yardımcı görevi üstlendiyse (Luca'ya yazıyor olabilir) elle kapatılmaz.
+	if r.Kind == KindBulkExport && helperHolds(r.Status) {
+		return Task{}, ErrTaskRunning
+	}
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if _, err := q.ManualCompleteAgentTask(ctx, db.ManualCompleteAgentTaskParams{
@@ -118,6 +122,53 @@ func (s *Service) ManualComplete(ctx context.Context, sc Scope, id uuid.UUID) (T
 			}
 		}
 		return nil
+	})
+	if errors.Is(err, ErrState) {
+		// Yarış: okumadan sonra yardımcı görevi üstlendiyse açık hata.
+		if cur, rerr := s.row(ctx, sc, id); rerr == nil && cur.Kind == KindBulkExport && helperHolds(cur.Status) {
+			return Task{}, ErrTaskRunning
+		}
+	}
+	if err != nil {
+		return Task{}, err
+	}
+	return s.Get(ctx, sc, id)
+}
+
+// helperHolds: the helper claimed the task and may be writing to Luca.
+func helperHolds(status string) bool {
+	return status == StatusClaimed || status == StatusWaitingUser || status == StatusRunning
+}
+
+// PrepareManual builds the files of a queued Luca export that no helper
+// took yet, so the office can download them and upload them to Luca by hand
+// (Luca otomatik aktarımı henüz açık değil). The same builder and double
+// export guard as the helper's claim; the files are built once, whoever
+// comes first (MarkAgentTaskFilesBuilt locks the row). The task stays
+// queued: a helper may still take it, or the office closes it with
+// ManualComplete after uploading. A task whose files exist is returned as
+// is; one the helper holds is refused (ErrTaskRunning).
+func (s *Service) PrepareManual(ctx context.Context, sc Scope, id uuid.UUID) (Task, error) {
+	r, err := s.row(ctx, sc, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if r.Kind != KindBulkExport {
+		return Task{}, ErrState
+	}
+	if helperHolds(r.Status) {
+		return Task{}, ErrTaskRunning
+	}
+	if r.Status != StatusQueued || r.ClaimedAt.Valid {
+		return s.Get(ctx, sc, id)
+	}
+	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		built, err := s.markFilesBuilt(ctx, q, sc, r)
+		if err != nil || !built {
+			return err
+		}
+		return s.buildFiles(ctx, q, sc, r, 0)
 	})
 	if err != nil {
 		return Task{}, err

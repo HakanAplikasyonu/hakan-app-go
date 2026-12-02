@@ -190,7 +190,7 @@ func (s *Service) SetLineAmounts(ctx context.Context, scope engagementctx.Scope,
 	return nil
 }
 
-var accountCodeRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-z]+)*$`)
+var accountCodeRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 
 // SetLineAccount changes one line's account code of a draft (#566): the
 // control screen's "Hesabı düzelt". Approved or exported entries are not

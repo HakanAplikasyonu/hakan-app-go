@@ -145,6 +145,10 @@ export const agentTaskService = {
   manualComplete(slug: string, id: string) {
     return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/manual-complete`);
   },
+  /** Bekleyen aktarımın dosyalarını elle yükleme için hazırlar. */
+  prepareManual(slug: string, id: string) {
+    return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/manual-files`);
+  },
   /** "Elle yap": yardımcının yükleyeceği dosyanın aynısı. */
   downloadFile(slug: string, id: string, fileId: string, name: string) {
     return downloadFile(

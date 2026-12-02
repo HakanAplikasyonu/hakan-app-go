@@ -356,7 +356,7 @@ function AliasForm({
           type="submit"
           disabled={
             !value.trim() ||
-            !/^\d{3}(\.[0-9A-Za-z]+)*$/.test(code.trim()) ||
+            !/^\d{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(code.trim()) ||
             save.isPending
           }
         >

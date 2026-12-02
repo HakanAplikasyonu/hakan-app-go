@@ -132,8 +132,14 @@ func TestRunnerPlaceholderMapClaimsNoKind(t *testing.T) {
 	st, _ := LoadLocalState(t.TempDir())
 	r := NewRunner(New(m, Options{ExecPath: "/olmayan/tarayici"}, nil), TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
 	r.RunOnce(context.Background())
-	if len(api.openPaths) != 0 || len(api.posts) != 0 {
-		t.Fatalf("yer tutucu haritayla görev istenmemeli: %v %v", api.openPaths, api.posts)
+	// Yoklanır (panel aktarıcıyı görsün) ama hiçbir görev üstlenilmez.
+	if len(api.posts) != 0 {
+		t.Fatalf("yer tutucu haritayla görev üstlenilmemeli: %v", api.posts)
+	}
+	for _, tk := range api.tasks {
+		if tk.Status != StatusQueued {
+			t.Fatalf("görev üstlenildi: %+v", tk)
+		}
 	}
 }
 

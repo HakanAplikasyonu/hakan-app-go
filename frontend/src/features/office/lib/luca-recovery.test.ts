@@ -4,9 +4,11 @@ import {
   canCompleteManually,
   canRetry,
   filesToUpload,
+  lucaNotReady,
   recoveryReason,
   splitDocuments,
   suggestsManual,
+  waitingLucaTasks,
   type RecoveryTask,
 } from "./luca-recovery";
 
@@ -70,5 +72,33 @@ describe("Luca hata yönetimi", () => {
     expect(recoveryReason(task())).toBe("rejected");
     expect(suggestsManual(task({ status: "failed", error_code: "SCREEN_CHANGED" }))).toBe(true);
     expect(recoveryReason(task({ files: [], error_code: "BILINMEYEN" }))).toBe(null);
+  });
+});
+
+describe("Luca otomatik aktarımı henüz açılmadı", () => {
+  it("yalnız Luca açık ve harita yer tutucuyken", () => {
+    expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: true } })).toBe(true);
+    expect(lucaNotReady({ luca_enabled: false, luca_map: { placeholder: true } })).toBe(false);
+    expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: false } })).toBe(false);
+    expect(lucaNotReady({ luca_enabled: true, luca_map: null })).toBe(false);
+    expect(lucaNotReady(undefined)).toBe(false);
+  });
+
+  it("bekleyen aktarım: dosyalar, hazırlama ve elle tamamlama; mükellefe göre süzülür", () => {
+    const meta = (uuid: string, eng: string) => ({ uuid, engagement_uuid: eng, taxpayer: { title: "Zeytin Gıda" } });
+    const queued = { ...task({ status: "queued" }), ...meta("t1", "e1") };
+    const unbuilt = { ...task({ status: "queued", files: [] }), ...meta("t4", "e1") };
+    const ended = { ...task({ status: "failed" }), ...meta("t2", "e1") };
+    const running = { ...task({ status: "running" }), ...meta("t3", "e2") };
+    const got = waitingLucaTasks([queued, unbuilt, ended, running], "e1");
+    expect(got.map((w) => [w.taskId, w.files.map((f) => f.name), w.canPrepare, w.canComplete])).toEqual([
+      ["t1", ["fatura.xlsx", "z.xlsx"], true, true],
+      ["t4", [], true, false],
+    ]);
+    const all = waitingLucaTasks([queued, running]);
+    expect(all.map((w) => [w.taskId, w.canPrepare, w.canComplete])).toEqual([
+      ["t1", true, true],
+      ["t3", false, false],
+    ]);
   });
 });

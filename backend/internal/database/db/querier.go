@@ -1873,11 +1873,20 @@ type Querier interface {
 	// tenant-lint: cross-org mükellef yüklemesi için görevi kilitler; taxpayer_id ve aktif engagement ile sınırlı
 	LockTaxpayerDocumentTask(ctx context.Context, arg LockTaxpayerDocumentTaskParams) (LockTaxpayerDocumentTaskRow, error)
 	LockTaxpayerImportBatch(ctx context.Context, arg LockTaxpayerImportBatchParams) (TaxpayerImportBatch, error)
-	// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+	// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi. Bekleyen
+	// (queued) görev de kapanabilir, dosyaları hazırlandıysa (claimed_at): görev
+	// "done" olur ve yardımcı artık üstlenemez. Koşullu UPDATE satırı kilitler;
+	// yardımcının ClaimAgentTask'ı ile yarışta yalnız biri kazanır. Yardımcının
+	// üzerindeki görev (claimed, waiting_user, running) kapanmaz.
 	ManualCompleteAgentTask(ctx context.Context, arg ManualCompleteAgentTaskParams) (AgentTask, error)
 	// Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
 	// aktarımı varsa dokunulmaz.
 	ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFinishLucaWebTransferParams) (int64, error)
+	// Toplu aktarımın dosyaları ilk kez kurulacak: bekleyen, hiç kurulmamış
+	// görev kilitlenir ve kuruldu işaretlenir (claimed_at). Satır dönmezse
+	// dosyaları başkası (yardımcının Claim'i ya da ofisin "Dosyayı hazırla"sı)
+	// kurdu ya da görev artık beklemiyor: ikinci kez kurulmaz.
+	MarkAgentTaskFilesBuilt(ctx context.Context, arg MarkAgentTaskFilesBuiltParams) (int64, error)
 	// Luca'nın almadığı dosyalar elle yüklendi sayılır; bir daha gönderilmez.
 	MarkAgentTaskFilesManual(ctx context.Context, arg MarkAgentTaskFilesManualParams) ([]AgentTaskFile, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, userID pgtype.Int8) (int64, error)

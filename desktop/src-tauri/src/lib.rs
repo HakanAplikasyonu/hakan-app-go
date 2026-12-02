@@ -64,6 +64,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.check_session",
     "helper.verify_company",
     "helper.logout_luca",
+    // "Luca penceresini yeniden aç": Luca'ya gider, pencereyi öne getirir.
+    "helper.reopen_luca",
     // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
     "helper.cancel_task",
     // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`
@@ -98,6 +100,11 @@ const REFRESH_KEY: &str = "refresh_token";
 const LUCA_LOGIN_KEY: &str = secrets::LUCA_LOGIN_KEY;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Windows güncellemesinde sidecar durdurulduktan sonra kurucu başlamadan
+/// önce beklenen süre: süreç kapanıp `hakan-sidecar.exe` serbest kalsın
+/// (denetim D2-1).
+const SIDECAR_EXIT_WAIT: Duration = Duration::from_millis(800);
 
 /// Oturum açılışında başlatılan uygulama bu argümanla açılır: pencere
 /// gösterilmez, yalnızca tepside çalışır (#204).
@@ -369,6 +376,33 @@ fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Otomatik başlatma seçiminin yazıldığı dosya (uygulama yapılandırma
+/// klasöründe). Dosya yoksa kullanıcı hiç seçim yapmamıştır.
+const AUTOSTART_FILE: &str = "autostart.json";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AutostartChoice {
+    enabled: bool,
+}
+
+/// Kullanıcının kayıtlı seçimi; dosya yoksa ya da bozuksa `None`.
+fn load_autostart_choice(dir: &std::path::Path) -> Option<bool> {
+    let raw = std::fs::read(dir.join(AUTOSTART_FILE)).ok()?;
+    serde_json::from_slice::<AutostartChoice>(&raw)
+        .ok()
+        .map(|c| c.enabled)
+}
+
+fn save_autostart_choice(dir: &std::path::Path, enabled: bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let body = serde_json::to_vec(&AutostartChoice { enabled })?;
+    let tmp = dir.join(format!("{AUTOSTART_FILE}.tmp"));
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(tmp, dir.join(AUTOSTART_FILE))
+}
+
+/// Otomatik başlatmayı açar ya da kapatır ve seçimi kaydeder: kullanıcı
+/// kapattıysa açılışta yeniden açılmaz (denetim D2-7).
 fn set_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
     let launcher = app.autolaunch();
     let res = if enabled {
@@ -376,7 +410,32 @@ fn set_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
     } else {
         launcher.disable()
     };
-    res.map_err(|e| e.to_string())
+    res.map_err(|e| e.to_string())?;
+    if let Ok(dir) = app.path().app_config_dir() {
+        if let Err(e) = save_autostart_choice(&dir, enabled) {
+            log::warn!("otomatik başlatma seçimi kaydedilemedi: {e}");
+        }
+    }
+    Ok(())
+}
+
+/// Denetim D2-7: "Bilgisayar açılınca başlat" varsayılan açıktır. Kullanıcı
+/// hiç seçim yapmadıysa (yeni ya da eski kurulum) açılışta bir kez açılır ve
+/// seçim kaydedilir; kullanıcı kapattıysa dokunulmaz. Geliştirici
+/// derlemesinde (debug) uygulanmaz.
+fn apply_default_autostart(app: &AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    if load_autostart_choice(&dir).is_some() {
+        return;
+    }
+    if let Err(e) = set_autostart(app, true) {
+        log::warn!("otomatik başlatma varsayılan olarak açılamadı: {e}");
+    }
 }
 
 /// Oturum olayları kabukta kalır: yenileme belirteci ön yüze hiç gitmez.
@@ -970,7 +1029,18 @@ async fn install_update(
     cfg: &updater::Config,
     channel: updater::Channel,
 ) -> Result<bool, String> {
-    let u = updater::updater_for(app, cfg, channel, None)?;
+    // Denetim D2-1: Windows'ta güncelleyici kurucuyu başlatıp süreci hemen
+    // kapatır; `update_install`'daki `stop_sidecar` satırına hiç gelinmez.
+    // Sidecar açık kalırsa kurucu `hakan-sidecar.exe`'yi yazamaz ("dosya
+    // yazılamadı" penceresi, yarım kurulum). Kurucu başlamadan sidecar
+    // durdurulur ve kapanması için kısa süre beklenir.
+    let exit_app = app.clone();
+    let before_exit = move || {
+        log::info!("güncelleme kurucusu başlıyor: arka plan hizmeti durduruluyor");
+        stop_sidecar(&exit_app, Mode::ShuttingDown);
+        std::thread::sleep(SIDECAR_EXIT_WAIT);
+    };
+    let u = updater::updater_with_exit_hook(app, cfg, channel, None, Some(before_exit))?;
     let Some(update) = u.check().await.map_err(|e| e.to_string())? else {
         return Ok(false);
     };
@@ -1134,6 +1204,7 @@ pub fn run() {
                 self_test(app.handle().clone());
                 return Ok(());
             }
+            apply_default_autostart(app.handle());
             if enabled {
                 spawn_update_loop(app.handle().clone());
                 spawn_night_install_loop(app.handle().clone());
@@ -1225,7 +1296,25 @@ struct TrayReady(bool);
 
 #[cfg(test)]
 mod tests {
-    use super::{clip_text, with_rejected};
+    use super::{clip_text, load_autostart_choice, save_autostart_choice, with_rejected};
+
+    #[test]
+    fn autostart_choice_persists() {
+        let dir = std::env::temp_dir().join(format!("hakan-autostart-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            load_autostart_choice(&dir),
+            None,
+            "seçim yoksa varsayılan uygulanır"
+        );
+        save_autostart_choice(&dir, false).unwrap();
+        assert_eq!(load_autostart_choice(&dir), Some(false), "kapatma kalıcı");
+        save_autostart_choice(&dir, true).unwrap();
+        assert_eq!(load_autostart_choice(&dir), Some(true));
+        std::fs::write(dir.join(super::AUTOSTART_FILE), b"{bozuk").unwrap();
+        assert_eq!(load_autostart_choice(&dir), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn luca_rejection_is_stored_once() {

@@ -2097,9 +2097,12 @@ func (q *Queries) ListTaskFilesOfTask(ctx context.Context, arg ListTaskFilesOfTa
 
 const manualCompleteAgentTask = `-- name: ManualCompleteAgentTask :one
 UPDATE agent_tasks
-SET resolution = 'manual', resolved_by = $1, manual_completed_by = $1, manual_completed_at = NOW()
+SET resolution = 'manual', resolved_by = $1, manual_completed_by = $1, manual_completed_at = NOW(),
+    status = CASE WHEN status = 'queued' THEN 'done' ELSE status END,
+    finished_at = CASE WHEN status = 'queued' THEN NOW() ELSE finished_at END
 WHERE organization_id = $2 AND engagement_id = $3 AND id = $4
-  AND kind = 'luca_bulk_export' AND status IN ('failed', 'partial', 'needs_check') AND resolution IS NULL
+  AND kind = 'luca_bulk_export' AND resolution IS NULL
+  AND (status IN ('failed', 'partial', 'needs_check') OR (status = 'queued' AND claimed_at IS NOT NULL))
 RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at
 `
 
@@ -2110,7 +2113,11 @@ type ManualCompleteAgentTaskParams struct {
 	ID             int64       `json:"id"`
 }
 
-// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+// "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi. Bekleyen
+// (queued) görev de kapanabilir, dosyaları hazırlandıysa (claimed_at): görev
+// "done" olur ve yardımcı artık üstlenemez. Koşullu UPDATE satırı kilitler;
+// yardımcının ClaimAgentTask'ı ile yarışta yalnız biri kazanır. Yardımcının
+// üzerindeki görev (claimed, waiting_user, running) kapanmaz.
 func (q *Queries) ManualCompleteAgentTask(ctx context.Context, arg ManualCompleteAgentTaskParams) (AgentTask, error) {
 	row := q.db.QueryRow(ctx, manualCompleteAgentTask,
 		arg.UserID,
@@ -2186,6 +2193,30 @@ func (q *Queries) ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFin
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const markAgentTaskFilesBuilt = `-- name: MarkAgentTaskFilesBuilt :one
+UPDATE agent_tasks SET claimed_at = NOW()
+WHERE organization_id = $1 AND engagement_id = $2 AND id = $3
+  AND kind = 'luca_bulk_export' AND status = 'queued' AND claimed_at IS NULL
+RETURNING id
+`
+
+type MarkAgentTaskFilesBuiltParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	ID             int64 `json:"id"`
+}
+
+// Toplu aktarımın dosyaları ilk kez kurulacak: bekleyen, hiç kurulmamış
+// görev kilitlenir ve kuruldu işaretlenir (claimed_at). Satır dönmezse
+// dosyaları başkası (yardımcının Claim'i ya da ofisin "Dosyayı hazırla"sı)
+// kurdu ya da görev artık beklemiyor: ikinci kez kurulmaz.
+func (q *Queries) MarkAgentTaskFilesBuilt(ctx context.Context, arg MarkAgentTaskFilesBuiltParams) (int64, error) {
+	row := q.db.QueryRow(ctx, markAgentTaskFilesBuilt, arg.OrganizationID, arg.EngagementID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const markAgentTaskFilesManual = `-- name: MarkAgentTaskFilesManual :many

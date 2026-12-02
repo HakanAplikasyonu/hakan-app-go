@@ -393,6 +393,9 @@ func discoveryOpenMessage(err error) string {
 	if errors.Is(err, ErrNoBrowser) {
 		return msgNoBrowser
 	}
+	if errors.Is(err, ErrProfileLocked) {
+		return msgProfileLocked
+	}
 	return "Yardımcı tarayıcı açılamadı. \"Bitir\"e basıp ekranları tanıtmayı yeniden açın; sorun sürerse HAKAN'ı kapatıp yeniden açın."
 }
 

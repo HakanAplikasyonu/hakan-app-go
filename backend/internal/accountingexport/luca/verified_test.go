@@ -150,3 +150,29 @@ func TestLucaExportForeignCurrency(t *testing.T) {
 		t.Fatalf("row: %v", r)
 	}
 }
+
+// A sub-account with Turkish letters ("320.01.Ç001", as Luca writes it)
+// goes to Luca exactly as it is: no transliteration, no dropped row.
+func TestLucaExportTurkishLetterAccount(t *testing.T) {
+	e := invoiceEntry("1", "ABC2026000000001", "1234567890", day, "1000", "200")
+	e.Lines[2].Account = "320.01.Ç001"
+	e.Lines[0].Account = "770.01.İ01"
+	res, w := run(t, openDefault(t), ae.Batch{Period: "2026-10", Entries: []ae.Entry{e}})
+	if len(res.Files) != 1 || res.Files[0].Entries != 1 {
+		t.Fatalf("result: %+v", res)
+	}
+	got := rows(t, w, "luca_fis_2026-10.xlsx")
+	col := -1
+	for i, h := range got[0] {
+		if h == "Hesap Kodu" {
+			col = i
+		}
+	}
+	var codes []string
+	for _, r := range got[1:] {
+		codes = append(codes, r[col])
+	}
+	if fmt.Sprint(codes) != "[770.01.İ01 191.20 320.01.Ç001]" {
+		t.Fatalf("codes: %v", codes)
+	}
+}

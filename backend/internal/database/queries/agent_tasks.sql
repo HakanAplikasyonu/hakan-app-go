@@ -303,12 +303,29 @@ WHERE t.organization_id = @organization_id AND t.engagement_id = @engagement_id 
           AND o.status IN ('queued', 'claimed', 'delivered', 'imported'));
 
 -- name: ManualCompleteAgentTask :one
--- "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi.
+-- "Elle tamamlandı": kullanıcı dosyaları Luca'ya kendisi yükledi. Bekleyen
+-- (queued) görev de kapanabilir, dosyaları hazırlandıysa (claimed_at): görev
+-- "done" olur ve yardımcı artık üstlenemez. Koşullu UPDATE satırı kilitler;
+-- yardımcının ClaimAgentTask'ı ile yarışta yalnız biri kazanır. Yardımcının
+-- üzerindeki görev (claimed, waiting_user, running) kapanmaz.
 UPDATE agent_tasks
-SET resolution = 'manual', resolved_by = @user_id, manual_completed_by = @user_id, manual_completed_at = NOW()
+SET resolution = 'manual', resolved_by = @user_id, manual_completed_by = @user_id, manual_completed_at = NOW(),
+    status = CASE WHEN status = 'queued' THEN 'done' ELSE status END,
+    finished_at = CASE WHEN status = 'queued' THEN NOW() ELSE finished_at END
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
-  AND kind = 'luca_bulk_export' AND status IN ('failed', 'partial', 'needs_check') AND resolution IS NULL
+  AND kind = 'luca_bulk_export' AND resolution IS NULL
+  AND (status IN ('failed', 'partial', 'needs_check') OR (status = 'queued' AND claimed_at IS NOT NULL))
 RETURNING *;
+
+-- name: MarkAgentTaskFilesBuilt :one
+-- Toplu aktarımın dosyaları ilk kez kurulacak: bekleyen, hiç kurulmamış
+-- görev kilitlenir ve kuruldu işaretlenir (claimed_at). Satır dönmezse
+-- dosyaları başkası (yardımcının Claim'i ya da ofisin "Dosyayı hazırla"sı)
+-- kurdu ya da görev artık beklemiyor: ikinci kez kurulmaz.
+UPDATE agent_tasks SET claimed_at = NOW()
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
+  AND kind = 'luca_bulk_export' AND status = 'queued' AND claimed_at IS NULL
+RETURNING id;
 
 -- name: MarkAgentTaskFilesManual :many
 -- Luca'nın almadığı dosyalar elle yüklendi sayılır; bir daha gönderilmez.

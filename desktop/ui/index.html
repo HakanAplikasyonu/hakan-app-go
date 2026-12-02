@@ -118,6 +118,8 @@
               <span class="yukleyici kucuk" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="grow t-sm">İlk gönderim arka planda yapılacak</span>
             </div>
+            <!-- Denetim D2-7: kapalıysa bilgisayar yeniden başlayınca klasörler izlenmez. -->
+            <label class="fl switch-row"><span class="grow t-sm">Bilgisayar açılınca HAKAN kendiliğinden başlasın</span><input id="first-autostart" type="checkbox" role="switch" class="switch" checked /></label>
             <p id="first-msg" class="msg" role="alert" hidden></p>
             <div class="setup-actions">
               <button id="first-skip" type="button" class="btn btn-lg btn-ghost">Şimdilik atla</button>
@@ -241,6 +243,7 @@
               <div class="row">
                 <button id="helper-toggle" type="button" class="btn btn-pri">Yardımcıyı aç</button>
                 <span class="grow"></span>
+                <button id="helper-reopen" type="button" class="btn btn-sm" title="Luca'ya gider ve yardımcı pencereyi öne getirir; pencere kapanmışsa yeniden açar. Görev çalışırken kullanılamaz.">Luca penceresini yeniden aç</button>
                 <button id="helper-logout" type="button" class="btn btn-sm btn-ghost">Luca oturumunu kapat</button>
               </div>
               <div id="helper-recent" class="col gap-6" role="list" aria-label="Son Luca görevleri"></div>
@@ -270,6 +273,7 @@
                     <button id="disc-review" type="button" class="btn btn-sm btn-pri">Gönder…</button>
                     <button id="disc-file" type="button" class="btn btn-sm">Dosyaya kaydet</button>
                     <span class="grow"></span>
+                    <button id="disc-reopen" type="button" class="btn btn-sm btn-ghost">Luca penceresini yeniden aç</button>
                     <button id="disc-stop" type="button" class="btn btn-sm btn-ghost">Bitir</button>
                   </div>
                   <div id="disc-confirm" class="col gap-6" role="region" aria-labelledby="disc-sum" hidden>

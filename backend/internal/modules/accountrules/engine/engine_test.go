@@ -220,3 +220,15 @@ func TestDefaultsExpenseKeywords(t *testing.T) {
 		t.Errorf("outgoing kargo = %s", a.AccountCode)
 	}
 }
+
+// A rule may point at a Luca sub-account with Turkish letters.
+func TestValidCodeTurkishLetters(t *testing.T) {
+	for _, ok := range []string{"120.01.Ç001", "320.01.İ004", "770.01.ş1"} {
+		if !ValidCode(ok) {
+			t.Errorf("%q must be valid", ok)
+		}
+	}
+	if ValidCode("120.01.Ç 1") || ValidCode("Ç20") {
+		t.Error("invalid codes accepted")
+	}
+}
