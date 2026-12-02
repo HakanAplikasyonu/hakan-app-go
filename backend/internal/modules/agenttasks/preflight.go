@@ -225,6 +225,8 @@ func helperCheck(r *db.GetHelperRunnerStateRow, now time.Time) PreflightCheck {
 	whyTR, whyEN := "", ""
 	if hb.BrowserOpen != nil && !*hb.BrowserOpen {
 		whyTR, whyEN = " Sebep: Edge penceresi kapatıldı.", " Reason: the Edge window was closed."
+	} else if hb.Enabled != nil && !*hb.Enabled {
+		whyTR, whyEN = " Sebep: “Yardımcıyı aç” kapalı.", " Reason: “Start helper” is off."
 	} else if hb.LastError != "" {
 		whyTR, whyEN = " Son hata: "+hb.LastError+".", " Last error: "+hb.LastError+"."
 	}
@@ -237,7 +239,7 @@ func helperCheck(r *db.GetHelperRunnerStateRow, now time.Time) PreflightCheck {
 }
 
 func discoveryCheck(r *db.GetHelperRunnerStateRow) PreflightCheck {
-	if r != nil && helperBeatOf(r.LastHeartbeat).Discovery {
+	if r != nil && helperBeatOf(r.LastHeartbeat).DiscoveryActive {
 		return PreflightCheck{Key: CheckDiscovery, Status: CheckError, Action: ActionFinishDiscovery, Message: LocalText{
 			TR: "Ekran tanıtma açık. Masaüstünde ekran tanıtmada “Bitir”e basın.",
 			EN: "Screen discovery is on. Press “Finish” in screen discovery on the desktop.",
