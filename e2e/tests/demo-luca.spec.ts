@@ -315,6 +315,8 @@ const matrix = {
   offset: 0,
 };
 
+const MATRIX = /\/api\/v1\/tenant\/periods\/matrix(\?|$)/;
+
 async function mock(page: Page) {
   const json = (route: Route, data: unknown, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: envelope(data) });
@@ -343,7 +345,7 @@ async function mock(page: Page) {
   await page.route(/\/api\/v1\/tenant\/agent-tasks(\?|$)/, (route) =>
     json(route, { items: state.tasks, total: state.tasks.length, limit: 100, offset: 0 }),
   );
-  await page.route(/\/api\/v1\/tenant\/periods\/matrix(\?|$)/, (route) => json(route, matrix));
+  await page.route(MATRIX, (route) => json(route, matrix));
 }
 
 async function shot(page: Page, name: string) {
@@ -445,6 +447,8 @@ test("@demo Otomatik aktarım ayarı: açarken uyarı onaylanır", async ({ page
   const engagement = await engagementOf(api, DEMO.atlas.title);
   state.auto = [];
   state.autoPut = [];
+  // Mükellef sayfası başlığı matristen gelir: gerçek Atlas için sahte matris kalkar.
+  await page.unroute(MATRIX);
   await page.goto(officePath(`/engagements/${engagement}/connections`));
   const section = page.getByTestId("luca-auto-section");
   await expect(section).toBeVisible();
