@@ -128,6 +128,46 @@ func TestComputeKDV1CarryOutAndAdjustments(t *testing.T) {
 	eq(t, "carry out", k.Totals.CarryOut, "875") // 1000 + 100 + 25 − 250
 }
 
+// Mobilden gelen alış faturası (#780): fatura sütunlarına, oran oran düşer.
+func TestComputeKDV1PurchaseInvoiceExpense(t *testing.T) {
+	in := KDV1Input{
+		Carry: Carry{Source: CarryNone},
+		Invoices: []InvoiceLine{
+			{Direction: "incoming", Type: "ALIS", Rate: d("20"), Count: 2, Base: d("1000"), VAT: d("200")},
+		},
+		Expenses: []ExpenseLine{
+			{Rate: d("20"), Count: 1, Base: d("500"), VAT: d("100"), Invoice: true},
+			{Rate: d("10"), Count: 1, Base: d("300"), VAT: d("30"), Invoice: true},
+			{Rate: d("20"), Count: 3, Base: d("200"), VAT: d("40")},
+		},
+	}
+	k, _ := ComputeKDV1(in)
+	var p20, p10 *PurchaseRate
+	for i := range k.Purchases {
+		switch k.Purchases[i].Rate {
+		case "20":
+			p20 = &k.Purchases[i]
+		case "10":
+			p10 = &k.Purchases[i]
+		}
+	}
+	if p20 == nil || p10 == nil {
+		t.Fatalf("purchases: %+v", k.Purchases)
+	}
+	eq(t, "20 invoice base", p20.InvoiceBase, "1500")
+	eq(t, "20 invoice vat", p20.InvoiceVAT, "300")
+	eq(t, "20 expense vat", p20.ExpenseVAT, "40")
+	eq(t, "20 vat", p20.VAT, "340")
+	if p20.InvoiceCount != 3 || p20.ExpenseCount != 3 {
+		t.Errorf("20 counts: %+v", p20)
+	}
+	eq(t, "10 invoice vat", p10.InvoiceVAT, "30")
+	if p10.InvoiceCount != 1 || p10.ExpenseCount != 0 {
+		t.Errorf("10 counts: %+v", p10)
+	}
+	eq(t, "current input", k.Totals.CurrentInput, "370")
+}
+
 func TestComputeKDV1Empty(t *testing.T) {
 	k, items := ComputeKDV1(KDV1Input{Carry: Carry{Source: CarryNone}})
 	if k.Sales == nil || k.Purchases == nil || k.Exemptions == nil {

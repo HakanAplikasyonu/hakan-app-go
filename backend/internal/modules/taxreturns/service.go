@@ -571,7 +571,7 @@ func (s *Service) loadKDV1(ctx context.Context, sc engagementctx.Scope, period s
 		return in, fmt.Errorf("tax return expenses: %w", err)
 	}
 	for _, r := range exp {
-		in.Expenses = append(in.Expenses, ExpenseLine{Rate: dec(r.TaxRate), Count: r.ExpenseCount, Base: dec(r.Base), VAT: dec(r.Vat)})
+		in.Expenses = append(in.Expenses, ExpenseLine{Invoice: r.IsInvoice, Rate: dec(r.TaxRate), Count: r.ExpenseCount, Base: dec(r.Base), VAT: dec(r.Vat)})
 	}
 	es, err := s.q.TaxReturnExpenseStats(ctx, db.TaxReturnExpenseStatsParams{TaxpayerID: tp, Period: p})
 	if err != nil {
