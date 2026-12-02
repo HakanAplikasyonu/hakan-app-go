@@ -1067,6 +1067,16 @@ type Employee struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type EmployeeNationalID struct {
+	ID               int64              `json:"id"`
+	TaxpayerID       int64              `json:"taxpayer_id"`
+	EmployeeID       int64              `json:"employee_id"`
+	NationalIDDigest string             `json:"national_id_digest"`
+	Sealed           []byte             `json:"sealed"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Engagement struct {
 	ID             int64              `json:"id"`
 	Uuid           uuid.UUID          `json:"uuid"`
@@ -2653,6 +2663,22 @@ type SgkPremium struct {
 	Note              pgtype.Text        `json:"note"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SgkServiceEntry struct {
+	ID               int64              `json:"id"`
+	TaxpayerID       int64              `json:"taxpayer_id"`
+	Period           string             `json:"period"`
+	EmployeeID       int64              `json:"employee_id"`
+	DocumentType     string             `json:"document_type"`
+	MissingDayReason pgtype.Text        `json:"missing_day_reason"`
+	OccupationCode   pgtype.Text        `json:"occupation_code"`
+	IncentiveLaw     string             `json:"incentive_law"`
+	ExitCode         pgtype.Text        `json:"exit_code"`
+	Bonus            pgtype.Numeric     `json:"bonus"`
+	UpdatedBy        pgtype.Int8        `json:"updated_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
 type SgkWorkplace struct {
