@@ -1568,6 +1568,10 @@ async function loadHelper() {
 
 const consentMissing = (h) => !!h?.office?.known && !h.office.consent;
 
+// Ekran haritası yer tutucu: yardımcı Luca görevi almaz; müşavire elle yol
+// gösterilir (sidecar MsgPlaceholderMap ile aynı metin).
+const LUCA_NOT_READY = "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.";
+
 function helperUpdate(st) {
   helperStatus = st;
   const waiting = st?.current?.waiting || "";
@@ -1605,7 +1609,8 @@ function renderHelper() {
   else delete $("helper-pill").dataset.state;
   $("helper-toggle").textContent = on ? "Yardımcıyı kapat" : "Yardımcıyı aç";
   $("helper-toggle").className = on ? "btn" : "btn btn-pri";
-  const msg = on ? h.last_error || h.note || "" : "";
+  const notReady = h.map?.placeholder && !h.discovery ? LUCA_NOT_READY : "";
+  const msg = on ? h.last_error || h.note || notReady : notReady;
   show($("helper-msg"), msg, h.last_error ? undefined : "info");
   const office = h.office || {};
   $("helper-consent").hidden = !consentMissing(h);

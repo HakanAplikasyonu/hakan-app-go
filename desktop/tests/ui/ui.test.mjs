@@ -551,6 +551,8 @@ test("Luca yardımcısı: ekranlar tanıtılmadan Hazır değil; geçmişte Tür
   await signIn(page);
   await page.getByRole("tab", { name: "Ofis paneli" }).click();
   const card = page.locator("#helper-card");
+  // Yardımcı kapalıyken de neden görev alınmadığı ve elle yol görünür.
+  await card.getByText("Luca otomatik aktarımı henüz açılmadı", { exact: false }).waitFor();
   await card.getByRole("button", { name: "Yardımcıyı aç" }).click();
   await card.getByText("Hazır değil", { exact: true }).waitFor();
   assert.equal(await card.getByText("Açık", { exact: true }).count(), 0, "yer tutucu haritayla Açık görünmemeli");
@@ -560,14 +562,15 @@ test("Luca yardımcısı: ekranlar tanıtılmadan Hazır değil; geçmişte Tür
     enabled: true,
     browser: { open: false },
     map: { version: "placeholder-1", verified: false, placeholder: true },
-    note: "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın.",
+    note: "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.",
     recent: [
       { task_uuid: "11112222-3333-4444-8555-666677778888", kind: "luca_bulk_export", taxpayer: "Zeytin Gıda Ltd. Şti.", outcome: "nothing", reason: "Aktarılacak belge yoktu.", code: "NOTHING_TO_EXPORT", at },
       { task_uuid: "22223333-4444-4555-8666-777788889999", kind: "luca_trial_balance_export", taxpayer: "Ahmet Yılmaz", outcome: "failed", reason: "HAKAN Luca'dan gelen dosyayı içe aktaramadı.", code: "IMPORT_FAILED", at },
     ],
   };
   await page.evaluate((d) => window.__mock.emit("sidecar://event", { event: "helper", data: d }), st);
-  await card.getByText("Luca ekranları henüz tanıtılmadı", { exact: false }).waitFor();
+  await card.getByText("Luca otomatik aktarımı henüz açılmadı", { exact: false }).waitFor();
+  await card.getByText("HAKAN panelinden indirip", { exact: false }).waitFor();
   const list = page.getByRole("list", { name: "Son Luca görevleri" });
   await list.getByText("Aktarılacak belge yoktu", { exact: true }).waitFor();
   assert.equal(await list.getByText("Aktarıldı", { exact: true }).count(), 0, "belge yokken Aktarıldı denmemeli");

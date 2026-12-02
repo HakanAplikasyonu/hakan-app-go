@@ -54,7 +54,7 @@ import {
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
-import { LucaRecovery } from "./luca-recovery";
+import { LucaNotReadyNotice, LucaRecovery } from "./luca-recovery";
 import { Panel } from "./office-ui";
 
 type Translate = (
@@ -269,6 +269,7 @@ export function LucaHelperPanel() {
             runner={settings.data.luca_runner ?? null}
           />
         ) : null}
+        <LucaNotReadyNotice tasks={items} />
         <EntityTable<AgentTask>
           columns={columns}
           data={items}

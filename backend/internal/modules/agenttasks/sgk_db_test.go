@@ -463,4 +463,14 @@ func TestSettingsSGKMapFromRunnerHeartbeat(t *testing.T) {
 	if err != nil || st.SGKMap == nil || st.SGKMap.Placeholder || st.SGKMap.Version != "2026-12-01" {
 		t.Fatalf("real map = %+v %v", st.SGKMap, err)
 	}
+	// Luca haritası: masaüstü bildirmezse sunucunun haritası; bildirirse o.
+	server := serverLucaMap()
+	if st.LucaMap == nil || server == nil || *st.LucaMap != *server {
+		t.Fatalf("luca map fallback = %+v, server %+v", st.LucaMap, server)
+	}
+	beat(`{"luca_map": {"version": "placeholder-5", "placeholder": true}}`)
+	st, err = e.svc.GetSettings(ctx, e.sc)
+	if err != nil || st.LucaMap == nil || !st.LucaMap.Placeholder || st.LucaMap.Version != "placeholder-5" {
+		t.Fatalf("luca placeholder map = %+v %v", st.LucaMap, err)
+	}
 }

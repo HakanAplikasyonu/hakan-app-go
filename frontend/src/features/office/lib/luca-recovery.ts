@@ -118,3 +118,58 @@ export function splitDocuments(task: RecoveryTask): {
   }
   return { sent, notSent, manual };
 }
+
+/**
+ * Luca otomatik aktarımı henüz açılmadı: aktarıcı bilgisayarın Luca ekran
+ * haritası yer tutucu (sunucu ayarlarda `luca_map`). Yardımcı görev almaz;
+ * görev bekler kalmasın diye panel dosyayı indirip elle yüklemeyi gösterir.
+ */
+export function lucaNotReady(settings?: {
+  luca_enabled?: boolean;
+  luca_map?: { placeholder: boolean } | null;
+} | null): boolean {
+  return !!settings?.luca_enabled && !!settings.luca_map?.placeholder;
+}
+
+const WAITING = new Set(["queued", "claimed", "waiting_user", "running"]);
+
+export type WaitingTask = {
+  taskId: string;
+  taxpayer: string;
+  files: { fileId: string; name: string }[];
+  /** Yardımcı üstlenmedi: dosya hazırlanıp indirilebilir. */
+  canPrepare: boolean;
+  /** Dosyalar hazır, yardımcı üstlenmedi: "Luca'ya elle yükledim, tamamlandı". */
+  canComplete: boolean;
+};
+
+/**
+ * Yardımcıyı bekleyen Luca aktarımları ve Luca'nın henüz almadığı
+ * dosyaları; engagement verilirse yalnız o mükellefinkiler. Bekleyen
+ * (queued) görevin dosyaları ilk kez "Dosyayı indir"de hazırlanır; yardımcı
+ * görevi üstlendiyse elle kapatılamaz.
+ */
+export function waitingLucaTasks(
+  tasks: (RecoveryTask & {
+    uuid: string;
+    engagement_uuid: string;
+    taxpayer: { title: string };
+  })[],
+  engagement?: string,
+): WaitingTask[] {
+  const out: WaitingTask[] = [];
+  for (const t of tasks) {
+    if (t.kind !== "luca_bulk_export" || !WAITING.has(t.status)) continue;
+    if (engagement && t.engagement_uuid !== engagement) continue;
+    const files = filesToUpload(t).map((f) => ({ fileId: f.uuid, name: f.name }));
+    const queued = t.status === "queued";
+    out.push({
+      taskId: t.uuid,
+      taxpayer: t.taxpayer.title,
+      files,
+      canPrepare: queued,
+      canComplete: queued && files.length > 0,
+    });
+  }
+  return out;
+}

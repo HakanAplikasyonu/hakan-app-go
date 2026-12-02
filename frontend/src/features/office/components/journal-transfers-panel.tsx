@@ -32,6 +32,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { useJournalActions, useJournalTransfers } from "../hooks/use-journals";
+import { EngagementLucaNotReady } from "./luca-recovery";
 import { useOfficePeriod } from "../period";
 import type { JournalTransfer } from "../services/journals.service";
 import {
@@ -489,6 +490,7 @@ export function JournalTransfersPanel({ engagement }: { engagement: string }) {
       description={t("office.journals.transfers_description")}
     >
       <div className="space-y-3 p-4">
+        <EngagementLucaNotReady engagement={engagement} />
         {openFailures.length || notTransferred.length ? (
           <section
             aria-label={t("office.journals.transfer_problems_title")}

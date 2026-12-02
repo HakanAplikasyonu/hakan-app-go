@@ -466,6 +466,21 @@ func TestBeatStatsSGKMap(t *testing.T) {
 	}
 }
 
+// Luca haritası `luca_map` altında gider: web panel yer tutucuyken Luca
+// görevinde elle yolu gösterir.
+func TestBeatStatsLucaMap(t *testing.T) {
+	b, _ := json.Marshal(beatStats{WatchStats: WatchStats{Folders: 1}})
+	if strings.Contains(string(b), "luca_map") {
+		t.Fatalf("harita yokken: %s", b)
+	}
+	r := &Runtime{}
+	r.SetLucaMap("placeholder-5", true)
+	b, _ = json.Marshal(beatStats{LucaMap: r.lucaMap})
+	if !strings.Contains(string(b), `"luca_map":{"version":"placeholder-5","placeholder":true}`) {
+		t.Fatalf("harita varken: %s", b)
+	}
+}
+
 // Derleme zamanı varsayılan sunucu adresi yalnız kayıtlı adres yokken önerilir.
 func TestStatusDefaultBaseURL(t *testing.T) {
 	rt, err := NewRuntime(t.TempDir(), "0.1.0", nil)

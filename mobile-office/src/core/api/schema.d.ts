@@ -8197,7 +8197,9 @@ export interface paths {
          *     default. `luca_consent` is the office's explicit consent (who, when);
          *     without it no agent can claim a task. `luca_runner` is the computer
          *     that polled for helper tasks last ("online" when within 2 minutes);
-         *     `sgk_map` is the SGK screen map version from its last heartbeat.
+         *     `sgk_map` is the SGK screen map version from its last heartbeat;
+         *     `luca_map` is its Luca screen map (or the server's when the desktop
+         *     does not report it).
          */
         get: operations["getDesktopHelperSettings"];
         /**
@@ -8585,9 +8587,47 @@ export interface paths {
          * @description Requires `tenant.journals.export`. For a failed, partial or
          *     needs_check export: files Luca did not take become `manual`, their
          *     journal transfers `imported`; the task is never retried and the same
-         *     documents are never sent again.
+         *     documents are never sent again. A queued export whose files were
+         *     prepared (`manual-files`) closes as `done` with resolution `manual`;
+         *     no helper can claim it afterwards. `409 TASK_RUNNING` when a helper
+         *     holds the task (claimed, waiting_user, running); `409 TASK_STATE`
+         *     otherwise.
          */
         post: operations["manualCompleteAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/manual-files": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build a queued Luca export's files for a manual upload
+         * @description Requires `tenant.journals.export`. When Luca's automatic transfer is
+         *     not enabled yet (the helper's Luca map is a placeholder) a queued
+         *     export waits with no files. This builds them once, with the same
+         *     builder and double export guard as a helper's claim; the task stays
+         *     queued. Download them from `files/{uuid}/download`, upload to Luca,
+         *     then `manual-complete`. A task whose files exist is returned as is;
+         *     `409 TASK_RUNNING` when a helper holds it.
+         */
+        post: operations["prepareAgentTaskManualFiles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25187,6 +25227,8 @@ export interface components {
             luca_runner: components["schemas"]["LucaHelperRunner"] | null;
             /** @description The SGK screen map the runner computer reported in its last heartbeat; null when unknown (no runner or an older desktop). `placeholder`: the SGK screens were not introduced yet, the helper takes no SGK task. */
             sgk_map?: components["schemas"]["SgkScreenMap"] | null;
+            /** @description The Luca screen map the runner computer reported in its last heartbeat; without a report (no runner or an older desktop) the server's own Luca map. `placeholder`: Luca screens are not live yet, the helper takes no Luca task; the panel offers the file to upload to Luca by hand. Null when unknown. */
+            luca_map?: components["schemas"]["SgkScreenMap"] | null;
         };
         SgkScreenMap: {
             version: string;
@@ -43789,6 +43831,39 @@ export interface operations {
         };
     };
     manualCompleteAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    prepareAgentTaskManualFiles: {
         parameters: {
             query?: never;
             header: {

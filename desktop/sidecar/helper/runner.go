@@ -50,8 +50,10 @@ const (
 	OutcomeNothing = "nothing"
 	// msgDiscoveryPaused ekran tanıtma açıkken görev alınmaz.
 	msgDiscoveryPaused = "Ekran tanıtma açık; görevler duraklatıldı. Tanıtmayı bitirince görevler kendiliğinden sürer."
-	// msgPlaceholderMap ekran haritası yer tutucu (denetim O10).
-	msgPlaceholderMap = "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın."
+	// MsgPlaceholderMap ekran haritası yer tutucu (denetim O10): yardımcı
+	// görev almaz, Luca penceresini açmaz. Müşavire elle yol gösterilir;
+	// "Luca ekranlarını tanıt" ayrı bir iş, bu metinde önerilmez.
+	MsgPlaceholderMap = "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz."
 	// msgLoginHeld Luca girişi süresinde yapılmadı; sıradaki görevler
 	// üstlenilmeden bekler (denetim D2-10).
 	msgLoginHeld = "Luca'ya giriş bekleniyor: %d görev sırada, hiçbiri başlatılmadı. Yardımcı penceresinde Luca'ya giriş yapın; giriş görülünce görevler kendiliğinden sürer."
@@ -212,6 +214,11 @@ func (r *Runner) Status() RunnerStatus {
 	st.Discovery = r.discoveryStatusLocked()
 	if r.browserClosed && !r.enabled {
 		st.Note = msgBrowserClosed
+	}
+	// Yardımcı kapalıyken de Luca kartı ve tepsi neden görev alınmadığını
+	// söylesin (keşif açıkken onun notu kalır).
+	if st.Map.Placeholder && st.Note == "" && st.Discovery == nil {
+		st.Note = MsgPlaceholderMap
 	}
 	if r.browserErr != "" {
 		st.LastError = r.browserErr
@@ -414,7 +421,11 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		return
 	}
 	if r.Helper.Map.Placeholder {
-		r.setNote(msgPlaceholderMap, "")
+		// Görev üstlenilmez; yalnız yoklanır ki ofis paneli aktarıcı
+		// bilgisayarı ve Luca haritasının yer tutucu olduğunu görsün
+		// (heartbeat'teki luca_map) ve elle yolu göstersin.
+		_, _ = r.API.Open(ctx, agent)
+		r.setNote(MsgPlaceholderMap, "")
 		return
 	}
 	if err := r.flush(ctx); err != nil {
