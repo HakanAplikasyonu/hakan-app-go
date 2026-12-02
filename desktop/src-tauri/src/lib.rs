@@ -64,6 +64,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.check_session",
     "helper.verify_company",
     "helper.logout_luca",
+    // "Luca penceresini yeniden aç": Luca'ya gider, pencereyi öne getirir.
+    "helper.reopen_luca",
     // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
     "helper.cancel_task",
     // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`

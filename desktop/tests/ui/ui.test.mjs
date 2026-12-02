@@ -829,6 +829,34 @@ test("ekran tanıtma: çalışan görevin adı ve onaylı \"Görevi iptal et\"; 
   await page.close();
 });
 
+test("\"Luca penceresini yeniden aç\": görev yokken çağrılır, görev çalışırken kapalı", async () => {
+  const { page, errors } = await open();
+  await signIn(page);
+  await page.getByRole("tab", { name: "Ofis paneli" }).click();
+  const card = page.locator("#helper-card");
+  const reopen = card.locator("#helper-reopen");
+  await reopen.waitFor();
+  const calls = () => page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "helper.reopen_luca").length);
+  await reopen.click();
+  await card.getByText("Luca penceresi açıldı ve öne getirildi.").waitFor();
+  assert.equal(await calls(), 1);
+
+  await page.evaluate(() => {
+    const m = window.__mock;
+    m.helper = {
+      ...m.helper,
+      enabled: true,
+      current: { task_uuid: "c0ffee00-1111-4222-8333-444455556666", kind: "luca_bulk_export", title: "Luca'ya fiş aktarımı", taxpayer: "Zeytin Gıda Ltd. Şti.", position: 1, total: 1, message: "Mükellef 1/1 · hazırlanıyor" },
+    };
+    m.emit("sidecar://event", { event: "helper", data: m.helper });
+  });
+  await card.getByText("Çalışan görev: Luca'ya fiş aktarımı", { exact: false }).waitFor();
+  assert.ok(await reopen.isDisabled(), "görev çalışırken düğme kapalı");
+  assert.equal(await calls(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("SGK girişleri: yetki onayı zorunlu, şifreler arayüze dönmez, silinir", async () => {
   const { page, errors } = await open();
   await page.evaluate(() => {
