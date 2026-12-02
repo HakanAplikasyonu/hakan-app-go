@@ -24,7 +24,13 @@ func TestNormalizeCode(t *testing.T) {
 			t.Errorf("NormalizeCode(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for _, bad := range []string{"12", "TOPLAM", "", "1200", "12A.01"} {
+	// Luca sub-account codes may hold Turkish letters.
+	for _, good := range []string{"320.01.Ç001", "120.ŞB.01"} {
+		if !ValidCode(NormalizeCode(good)) {
+			t.Errorf("%q must be valid", good)
+		}
+	}
+	for _, bad := range []string{"12", "TOPLAM", "", "1200", "12A.01", "Ç20.01"} {
 		if ValidCode(NormalizeCode(bad)) {
 			t.Errorf("%q must be invalid", bad)
 		}

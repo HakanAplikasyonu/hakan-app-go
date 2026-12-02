@@ -330,6 +330,31 @@ type Service struct {
 	log         *slog.Logger
 	// now is the clock (tests); nil is time.Now.
 	now func() time.Time
+	// accountsKnown reports whether the served Luca map can read the
+	// account plan list (tests); nil reads helpermaps/luca.json.
+	accountsKnown func() bool
+}
+
+// msgCariNoAccounts: a cari task ends without touching Luca while the map
+// cannot read the account plan rows.
+const msgCariNoAccounts = "Luca hesap planı listesi henüz tanıtılmadı; yardımcı carileri okuyamaz. Yeni cariler çift açılmasın diye bu görev Luca'ya dokunmadan kapatıldı; carileri Luca'da elle açın."
+
+// lucaAccountsKnown: a live Luca map whose accounts row / code selectors are
+// still placeholders would read an empty account plan, and the helper
+// would open every counterparty again (duplicate cari accounts in Luca).
+// A placeholder map is not judged here (the helper keeps its own map).
+func (s *Service) lucaAccountsKnown() bool {
+	if s.accountsKnown != nil {
+		return s.accountsKnown()
+	}
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		return false
+	}
+	if m.Placeholder {
+		return true
+	}
+	return LucaAccountsReadable([]byte(m.Content))
 }
 
 func (s *Service) clock() time.Time {
@@ -851,6 +876,13 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 		} else if err != nil {
 			return err
 		}
+		if r.Kind == KindCariSync && !s.lucaAccountsKnown() {
+			_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
+				Status: StatusFailed, ErrorCode: optCode("MAP_UNSUPPORTED"), ErrorMessage: optText(msgCariNoAccounts, 2000),
+				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+			})
+			return err
+		}
 		if !first {
 			return nil
 		}
@@ -1025,6 +1057,18 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 	if err != nil {
 		return Task{}, err
 	}
+	if r.Kind == KindBulkExport && in.Status != FileUnknown {
+		before, err := s.q.HasLucaImportBefore(ctx, db.HasLucaImportBeforeParams{
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID,
+		})
+		if err != nil {
+			return Task{}, err
+		}
+		in.Status, in.LucaMessage = ReviewLucaFileResult(in.Status, in.LucaMessage, len(in.Entries), in.ImportedCount != nil, before)
+		if in.Status != FileFailed {
+			imported = pgtype.Int4{}
+		}
+	}
 	var docs []FileDocument
 	_ = json.Unmarshal(f.Documents, &docs)
 	entries, err := MatchEntries(in.Entries, docs)
@@ -1051,6 +1095,41 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 		return Task{}, err
 	}
 	return s.Get(ctx, sc, id)
+}
+
+// Review messages of a Luca upload the server does not take as settled.
+const (
+	msgLucaResultUnclear = "Luca'nın sonucu anlaşılamadı; sonucu Luca'da kontrol edip panelden onaylayın. Belgeler aktarıldı sayılmadı."
+	msgLucaFirstImport   = "Bu firmaya yardımcıyla ilk Luca aktarımı: sonucu Luca'da kontrol edip panelden onaylayın. Belgeler aktarıldı sayılmadı."
+)
+
+// ReviewLucaFileResult is the server's guard over a bulk export file's
+// outcome (desktop beta.12 sends the status and the result text it read):
+//   - "ok" without any result text, and "failed" without a matched error
+//     row or an imported count (only a failure word in the page text), are
+//     not understood: the file becomes unknown, the task needs_check, its
+//     documents are not marked transferred and "Tekrar dene" never sends it
+//     again (a failed file would be re-uploaded: a duplicate in Luca);
+//   - the first Luca upload of a firm (importedBefore false) always waits
+//     for the accountant's own check, whatever the helper read.
+//
+// The helper's text is kept after the reason.
+func ReviewLucaFileResult(status, message string, entries int, importedCount, importedBefore bool) (string, string) {
+	note := ""
+	switch {
+	case status == FileOK && strings.TrimSpace(message) == "",
+		status == FileFailed && entries == 0 && !importedCount:
+		note = msgLucaResultUnclear
+	case !importedBefore && (status == FileOK || status == FileFailed):
+		note = msgLucaFirstImport
+	}
+	if note == "" {
+		return status, message
+	}
+	if m := strings.TrimSpace(message); m != "" {
+		note += " Luca: " + m
+	}
+	return FileUnknown, note
 }
 
 // TransferOutcome is a journal export's transfer status once each of its

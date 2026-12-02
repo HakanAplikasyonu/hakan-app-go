@@ -59,6 +59,9 @@ func setup(t *testing.T) env {
 	store := storage.NewMemory()
 	lists := &fakeLists{}
 	svc := New(d.Pool, &Builder{Lists: lists, Store: store})
+	// The tests' Luca map reads the account plan (TestCariWithoutAccountList
+	// covers the guard).
+	svc.accountsKnown = func() bool { return true }
 	return env{
 		d: d, svc: svc, lists: lists, store: store, actor: user, engID: engUUID, taxpID: tp,
 		sc:  Scope{OrganizationID: org, UserID: user, ReadAll: true},
@@ -411,6 +414,7 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 func TestJournalExportTransferRule(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
+	e.importedBefore(t)
 	ctx := context.Background()
 	js := journals.New(e.d.Pool, e.store)
 	oct := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
@@ -448,7 +452,7 @@ func TestJournalExportTransferRule(t *testing.T) {
 		t.Fatalf("folder agent claims luca_web = %v", err)
 	}
 	for _, f := range task.Files {
-		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileOK}); err != nil {
+		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileOK, LucaMessage: "1 fiş aktarıldı"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -519,5 +523,28 @@ func TestLucaConsentAndRunner(t *testing.T) {
 	}
 	if _, err := e.svc.Claim(ctx, e.sc, uuid.New(), ag); !errors.Is(err, ErrConsentRequired) {
 		t.Fatalf("claim after withdraw = %v", err)
+	}
+}
+
+// While the live Luca map cannot read the account plan rows, a cari task
+// ends at claim without touching Luca (the helper would see an empty plan
+// and open every counterparty again); the bulk export after it still runs.
+func TestCariWithoutAccountList(t *testing.T) {
+	e := setup(t)
+	e.svc.accountsKnown = func() bool { return false }
+	e.enable(t)
+	ctx := context.Background()
+	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	if err != nil || len(run.Items) != 2 || run.Items[0].Kind != KindCariSync {
+		t.Fatalf("run %+v %v", run.Items, err)
+	}
+	ag := e.agent(t, "machine-m-noaccounts")
+	c, err := e.svc.Claim(ctx, e.sc, run.Items[0].UUID, ag)
+	if err != nil || c.Status != StatusFailed || c.ErrorCode != "MAP_UNSUPPORTED" {
+		t.Fatalf("claim cari %+v %v", c, err)
+	}
+	if _, err := e.svc.Claim(ctx, e.sc, run.Items[1].UUID, ag); err != nil {
+		t.Fatalf("bulk after the closed cari task = %v", err)
 	}
 }

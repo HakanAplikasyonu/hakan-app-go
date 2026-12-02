@@ -38,6 +38,20 @@ func TestParseLucaHeader(t *testing.T) {
 		t.Fatalf("kimlikler = %q", h.IDs())
 	}
 
+	// Luca ana sayfası (frm3 musteriBilgileri.do): başlık tablosunun yazısı;
+	// ünvan, dönem ve numara ayrı kırmızı span olduğundan innerText'te satır
+	// sonu ve çift boşluk olabilir.
+	for _, text := range []string{
+		"Şu an ORNEK FIRMA şirketinin 01/01/2026-31/12/2026 döneminde çalışıyorsunuz! Vergi No: 1111111111",
+		"SEÇİLİ MÜŞTERİ ve DÖNEM BİLGİLERİ\nŞu an \nORNEK FIRMA\n şirketinin \n01/01/2026-31/12/2026\n döneminde çalışıyorsunuz!  Vergi No: \n1111111111\n",
+	} {
+		h, ok = ParseLucaHeader(text)
+		if !ok || h.Company != "ORNEK FIRMA" || h.VKN != "1111111111" || h.TCKN != "" ||
+			h.Start.Format("2006-01-02") != "2026-01-01" || h.End.Format("2006-01-02") != "2026-12-31" {
+			t.Fatalf("ana sayfa başlığı %q = %+v %v", text, h, ok)
+		}
+	}
+
 	for _, bad := range []string{
 		"", "Hoş geldiniz", "Şu an ORNEK şirketinin 31/12/2026-01/01/2026 döneminde çalışıyorsunuz!",
 		"Şu an ORNEK şirketinin 2026 döneminde çalışıyorsunuz!",

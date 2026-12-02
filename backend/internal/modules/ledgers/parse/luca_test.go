@@ -343,3 +343,106 @@ func TestBordroWithoutSummary(t *testing.T) {
 		t.Fatalf("summary = %+v", s.Bordro)
 	}
 }
+
+// The mizan layout Luca's classic screen writes (made-up firm and amounts):
+// four info rows with "gg/aa/yyyy-gg/aa/yyyy" ranges, a blank row, the
+// header, group rows ("1", "10"), sub-account codes with Turkish letters
+// and a "GENEL TOPLAM :" row.
+func TestMizanLucaClassicLayout(t *testing.T) {
+	rows := [][]any{
+		{"ORNEK FIRMA"},
+		{"MİZAN"},
+		{"Tarih Aralığı :", "01/01/2026-31/10/2026"},
+		{"Fiş Tarih Aralığı :", "01/01/2026-31/10/2026"},
+		{},
+		{"HESAP KODU", "HESAP ADI", "", "BORÇ", "ALACAK", "BORÇ BAKİYESİ", "ALACAK BAKİYESİ"},
+		{"1", "DÖNEN VARLIKLAR", "", 5000.0, 3000.0, 2000.0, 0.0},
+		{"10", "HAZIR DEĞERLER", "", 5000.0, 3000.0, 2000.0, 0.0},
+		{"100", "KASA", "", 5000.0, 3000.0, 2000.0, 0.0},
+		{"320", "SATICILAR", "", 1000.0, 4000.0, 0.0, 3000.0},
+		{"320.01.Ç001", "ORNEK TEDARIKCI", "", 1000.0, 4000.0, 0.0, 3000.0},
+		{"600", "YURT İÇİ SATIŞLAR", "", 0.0, 1000.0, 0.0, 1000.0},
+		{"770", "GENEL YÖNETİM GİDERLERİ", "", 2000.0, 0.0, 2000.0, 0.0},
+		{"GENEL TOPLAM :", "", "", 8000.0, 8000.0, 4000.0, 4000.0},
+	}
+	s := Summarize(KindMizan, "mizan.xlsx", xlsxOf(t, rows))
+	if !s.Readable || s.Mizan == nil {
+		t.Fatalf("summary = %+v", s)
+	}
+	m := s.Mizan
+	if m.HeaderRow != 6 || m.PeriodStart != "2026-01-01" || m.PeriodEnd != "2026-10-31" || m.Period != "2026-10" {
+		t.Fatalf("header / period: %+v", m)
+	}
+	// 100, 320, 320.01.Ç001, 600, 770; the group and total rows are skipped.
+	if m.Accounts != 5 || len(m.Lines) != 4 {
+		t.Fatalf("accounts %d lines %+v", m.Accounts, m.Lines)
+	}
+	if m.DebitTotal != "8000.00" || m.CreditTotal != "8000.00" || !m.Balanced {
+		t.Fatalf("totals: %+v", m)
+	}
+}
+
+// The ücret bordrosu Luca's "Bordro Dökümü" (Rapor Türü EXCEL) writes: an
+// .xls of three sheets (the first filled), no person rows, only the BRÜT
+// ÖDEMELER / NET ÖDEMELER blocks with "Net Gelir Vergisi" and "Net Damga
+// Vergisi" (after the teşvik rows) and a "Toplam Kişi Sayısı:" label.
+// Made-up amounts.
+func TestBordroLucaSummaryOnlyXLS(t *testing.T) {
+	net := func(label string, v ...any) []any {
+		return append([]any{"", "", "", "", label, "", "", "", ""}, v...)
+	}
+	rows := [][]any{
+		{},
+		{"", "", "", "", "", "", "", "", "EKİM 2026 ÜCRET BORDROSU", "", "", "", "", "Tarih: 05/11/2026"},
+		{},
+		{"ORNEK FIRMA 1 SUBE"},
+		{},
+		{"BRÜT ÖDEMELER", "", "Gün/Saat", "Tutar", "NET ÖDEMELER", "", "", "", "", "Tutar"},
+		{},
+		{"Normal Kazançlar", "", 60.0, 50000.0, "Gelir Vergisi", "", "", "", "", 6000.0},
+		append([]any{"Yıllık İzinler"}, net("Gelir Vergisi Teşvikleri", 2000.0)[1:]...),
+		append([]any{"Fazla Mesai Saat"}, net("Net Gelir Vergisi", 4000.0)[1:]...),
+		append([]any{"Fazla Mesai Gün"}, net("Damga Vergisi", 379.5, 0.0)[1:]...),
+		append([]any{"Yol"}, net("Damga Vergisi Teşvikleri", 151.8)[1:]...),
+		append([]any{"Yemek"}, net("Net Damga Vergisi", 227.7)[1:]...),
+		append([]any{"Kıdem"}, net("Sigorta Toplam Prim", 7000.0)[1:]...),
+		append([]any{"İhbar"}, net("Emekli")[1:]...),
+		append([]any{"Gece Mesaisi"}, net("Normal")[1:]...),
+		append([]any{"Diğer"}, net("İşsizlik Sigortası", 500.0)[1:]...),
+		{"Toplam Kişi Sayısı:", "", 2.0},
+		{"Toplam SGK Matrahı:", "", "", 50000.0, "Net Ödemeler Toplam", "", "", "", "", 38272.3},
+		{"Brüt Kazançlar Toplamı", "", "", 50000.0, "Özel Kesintiler", "", "", "", "", 0.0},
+		{"Sigorta İşveren Hissesi", "", "", 10750.0},
+		{"SGK İşveren Teşvikleri", "", "", 2500.0},
+		{"Net Sigorta İşveren Hissesi", "", "", 8250.0},
+		{"İşsizlik İşveren Hissesi", "", "", 1000.0, "Vergi İndirimi(Toplamda yok)", "", "", "", "", 0.0},
+		{},
+		{"TOPLAM", "", "", 59250.0, "TOPLAM", "", "", "", "", 50000.0},
+	}
+	data := xlstest.Write(xlstest.Sheet{Name: "Sheet1", Rows: rows}, xlstest.Sheet{Name: "Sheet2"}, xlstest.Sheet{Name: "Sheet3"})
+	s := Summarize(KindBordro, "Bordro.xls", data)
+	if !s.Readable || s.Bordro == nil {
+		t.Fatalf("summary = %+v", s)
+	}
+	b := s.Bordro
+	if b.Period != "2026-10" || b.Persons != 2 || !b.FromTotals || len(b.Employees) != 0 {
+		t.Fatalf("period / persons: %+v", b)
+	}
+	got := map[string]string{
+		"gross": b.Gross, "sgk_base": b.SGKBase, "sgk_employee": b.SGKEmployee, "sgk_employer": b.SGKEmployer,
+		"sgk_incentive": b.SGKIncentive, "unemployment_employee": b.UnemploymentEmployee,
+		"unemployment_employer": b.UnemploymentEmployer, "income_tax": b.IncomeTax, "stamp_tax": b.StampTax,
+		"net": b.Net, "employer_cost": b.EmployerCost,
+	}
+	expect := map[string]string{
+		"gross": "50000.00", "sgk_base": "50000.00", "sgk_employee": "7000.00", "sgk_employer": "8250.00",
+		"sgk_incentive": "2500.00", "unemployment_employee": "500.00", "unemployment_employer": "1000.00",
+		// The net taxes, not the gross "Gelir Vergisi" / "Damga Vergisi".
+		"income_tax": "4000.00", "stamp_tax": "227.70", "net": "38272.30", "employer_cost": "59250.00",
+	}
+	for k, v := range expect {
+		if got[k] != v {
+			t.Errorf("%s = %s, want %s", k, got[k], v)
+		}
+	}
+}

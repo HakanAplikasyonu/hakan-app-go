@@ -905,6 +905,11 @@ type Querier interface {
 	// Kod başına sayım: en ağır seviye, uyarı ve engagement sayısı, son güncelleme.
 	GroupTenantDataWarnings(ctx context.Context, arg GroupTenantDataWarningsParams) ([]GroupTenantDataWarningsRow, error)
 	HasActivePushDevices(ctx context.Context, userID int64) (bool, error)
+	// Bu firmada (engagement) yardımcının daha önce Luca'ya aktardığı ve
+	// doğrulanmış bir yükleme var mı: başka bir toplu aktarım görevinde Luca'nın
+	// aldığı (ok) bir dosya ya da kullanıcının "aktarıldı" diye kapattığı görev.
+	// Yoksa ilk aktarım müşavirin gözle onayını bekler (needs_check).
+	HasLucaImportBefore(ctx context.Context, arg HasLucaImportBeforeParams) (bool, error)
 	HasPendingOwnerOrganizationInvitationForEmail(ctx context.Context, arg HasPendingOwnerOrganizationInvitationForEmailParams) (bool, error)
 	// Önceki durumu da döner: offline → online geçişi kayda değer.
 	HeartbeatDesktopAgent(ctx context.Context, arg HeartbeatDesktopAgentParams) (HeartbeatDesktopAgentRow, error)

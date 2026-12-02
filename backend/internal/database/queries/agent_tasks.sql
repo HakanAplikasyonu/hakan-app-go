@@ -369,6 +369,21 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
   AND status = 'pending'
 RETURNING *;
 
+-- name: HasLucaImportBefore :one
+-- Bu firmada (engagement) yardımcının daha önce Luca'ya aktardığı ve
+-- doğrulanmış bir yükleme var mı: başka bir toplu aktarım görevinde Luca'nın
+-- aldığı (ok) bir dosya ya da kullanıcının "aktarıldı" diye kapattığı görev.
+-- Yoksa ilk aktarım müşavirin gözle onayını bekler (needs_check).
+SELECT EXISTS (
+  SELECT 1 FROM agent_tasks x
+  WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id
+    AND x.id <> @task_id AND x.kind = 'luca_bulk_export'
+    AND (x.resolution = 'imported' OR EXISTS (
+          SELECT 1 FROM agent_task_files f
+          WHERE f.organization_id = x.organization_id AND f.engagement_id = x.engagement_id
+            AND f.task_id = x.id AND f.status = 'ok'))
+)::bool AS imported;
+
 -- name: ListTaskFilesOfTask :many
 SELECT * FROM agent_task_files
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND task_id = @task_id
