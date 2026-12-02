@@ -470,8 +470,10 @@ type Querier interface {
 	EngagementIDsByUUIDs(ctx context.Context, arg EngagementIDsByUUIDsParams) ([]int64, error)
 	// tenant-lint: cross-org yeni fatura mükellefin etkin dönemine ve yardımcısı açık ofise bağlanır
 	// Yeni cari tetiği: fatura gelince karşı tarafın VKN / TCKN'si mükellefin
-	// cari hafızasında yoksa ve ofiste yardımcı açıksa onaysız cari görevine
-	// eklenir (yoksa açılır). Etkin dönemi olmayan mükellefte bir şey olmaz.
+	// cari hafızasında yoksa, faturanın dönemini kapsayan ve yardımcının henüz
+	// almadığı aktarımın cari adımına eklenir (bir aktarım = tek satır). Böyle
+	// bir aktarım yoksa bir şey açılmaz; sonraki "Luca'ya aktar" eksik carileri
+	// kendisi toplar. Ayrı luca_cari_sync görevi açılmaz.
 	EnqueueCariForInvoice(ctx context.Context, arg EnqueueCariForInvoiceParams) (int64, error)
 	// Mükellefin onaysız cari görevi: yoksa açılır, varsa o döner.
 	EnsureCariAgentTask(ctx context.Context, arg EnsureCariAgentTaskParams) (AgentTask, error)

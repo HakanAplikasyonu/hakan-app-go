@@ -115,4 +115,12 @@ describe("yardımcının almadığı görev", () => {
     expect(canRetry(t)).toBe(true);
     expect(recoveryReason(t)).toBe("not_taken");
   });
+  it("rapor görevinde de Tekrar dene açık", () => {
+    for (const kind of ["luca_trial_balance_export", "luca_payroll_export"]) {
+      const t = task({ kind, status: "failed", error_code: "HELPER_DID_NOT_TAKE", files: [] });
+      expect(canRetry(t)).toBe(true);
+      expect(canRetry({ ...t, resolution: "manual" })).toBe(false);
+      expect(canRetry({ ...t, error_code: "LOGIN_TIMEOUT" })).toBe(false);
+    }
+  });
 });

@@ -184,9 +184,9 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 	}
 	res := SaveResult{InvoiceID: row.ID, InvoiceUUID: row.Uuid, Outcome: OutcomeCreated, MatchRule: model.MatchNew, Written: true, ItemIDs: ids}
 	// Yeni cari tetiği (masaüstü yardımcısı): karşı taraf cari hafızasında
-	// yoksa Luca'da açılacak cariler listesine girer (yan etki).
+	// yoksa dönemin sıradaki aktarımının cari adımına girer (yan etki).
 	caritrigger.Enqueue(ctx, tx, taxpayerID, caritrigger.Counterparty{
-		Direction: string(inv.Direction), TaxNumber: inv.Counterparty.TaxNumber,
+		InvoiceID: row.ID, Direction: string(inv.Direction), TaxNumber: inv.Counterparty.TaxNumber,
 		IdentityNumber: inv.Counterparty.IdentityNumber, Name: inv.Counterparty.Name,
 	})
 	if res.PossibleDuplicates, err = possibleDuplicates(ctx, q, taxpayerID, row.ID, inv); err != nil {

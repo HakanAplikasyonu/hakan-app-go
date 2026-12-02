@@ -2,10 +2,12 @@
 // (docs/tasarim/masaustu-luca-sgk.md §0.1 Senaryo 1): when an invoice
 // arrives and its counterparty's VKN / TCKN is not in the taxpayer's
 // counterparty memory (counterparty_accounts), the counterparty joins the
-// taxpayer's pending luca_cari_sync task (opened when there is none) — one
-// row per VKN and main account. Only offices that turned the Luca helper on
-// get the task; the agent runs it after the office's single confirmation or
-// as the first step of a "Luca'ya aktar" run.
+// cari step of the taxpayer's next export: the queued "Luca'ya aktar" task
+// of the invoice's period that the helper has not taken yet — one row per
+// VKN and main account. With no such export nothing is opened: the next
+// "Luca'ya aktar" collects the missing counterparties itself. No separate
+// luca_cari_sync task is opened (one export = one row). Only offices that
+// turned the Luca helper on are concerned.
 //
 // The package only needs the generated queries, so invoice ingestion can
 // call it without importing the helper module.
@@ -27,6 +29,8 @@ var taxIDRe = regexp.MustCompile(`^[0-9]{10,11}$`)
 
 // Counterparty is the invoice's other party.
 type Counterparty struct {
+	// InvoiceID is the saved invoice; its period picks the export.
+	InvoiceID int64
 	// Direction: "incoming" (a supplier, 320) or "outgoing" (a customer, 120).
 	Direction      string
 	TaxNumber      string
@@ -46,6 +50,17 @@ func MainCode(direction string) string {
 	return ""
 }
 
+// FileKind is the export file kind that carries the invoice.
+func FileKind(direction string) string {
+	switch direction {
+	case "incoming":
+		return "incoming_invoices"
+	case "outgoing":
+		return "outgoing_invoices"
+	}
+	return ""
+}
+
 // TaxID is the VKN, else the TCKN; "" when neither is valid.
 func TaxID(c Counterparty) string {
 	for _, v := range []string{c.TaxNumber, c.IdentityNumber} {
@@ -57,13 +72,13 @@ func TaxID(c Counterparty) string {
 	return ""
 }
 
-// Enqueue adds the counterparty of a new invoice of taxpayerID to the
-// pending cari task. It runs in a savepoint of tx and is a side effect: a
+// Enqueue adds the counterparty of a new invoice of taxpayerID to the cari
+// step of the next export. It runs in a savepoint of tx and is a side effect: a
 // refusal (no office scope, a constraint) is rolled back alone and logged,
 // the invoice is saved anyway.
 func Enqueue(ctx context.Context, tx pgx.Tx, taxpayerID int64, c Counterparty) {
 	main, tax := MainCode(c.Direction), TaxID(c)
-	if main == "" || tax == "" || tx == nil {
+	if main == "" || tax == "" || tx == nil || c.InvoiceID == 0 {
 		return
 	}
 	name := strings.TrimSpace(c.Name)
@@ -77,6 +92,7 @@ func Enqueue(ctx context.Context, tx pgx.Tx, taxpayerID int64, c Counterparty) {
 	}
 	if _, err := db.New(sp).EnqueueCariForInvoice(ctx, db.EnqueueCariForInvoiceParams{
 		TaxID: tax, MainCode: main, Title: name, TaxpayerID: taxpayerID,
+		InvoiceID: c.InvoiceID, FileKind: FileKind(c.Direction),
 	}); err != nil {
 		_ = sp.Rollback(ctx)
 		slog.WarnContext(ctx, "side_effect_failed", "name", "luca_cari_trigger", "error", err)

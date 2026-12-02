@@ -6,6 +6,9 @@ func TestMainCodeAndTaxID(t *testing.T) {
 	if MainCode("incoming") != "320" || MainCode("outgoing") != "120" || MainCode("") != "" {
 		t.Fatal("main code")
 	}
+	if FileKind("incoming") != "incoming_invoices" || FileKind("outgoing") != "outgoing_invoices" || FileKind("x") != "" {
+		t.Fatal("file kind")
+	}
 	cases := []struct {
 		c    Counterparty
 		want string

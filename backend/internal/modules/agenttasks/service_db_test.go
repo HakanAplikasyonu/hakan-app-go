@@ -111,6 +111,55 @@ func (e env) trigger(t *testing.T, c caritrigger.Counterparty) {
 	}
 }
 
+// invoice saves a fake invoice of the taxpayer and returns its id.
+func (e env) invoice(t *testing.T, no, direction, taxID, period string) int64 {
+	t.Helper()
+	var id int64
+	if err := e.d.Pool.QueryRow(context.Background(), `
+		INSERT INTO invoices (taxpayer_id, source_system, source_id, capture_method, invoice_number, direction, type,
+		                      issue_date, period, currency, customer_tax_number, customer_name, payable_amount, tax_summary_source)
+		VALUES ($1, 'manual_upload', $2, 'ubl_upload', $2, $3, 'SATIS',
+		        to_date($4 || '-05', 'YYYY-MM-DD'), $4, 'TRY', $5, 'ORNEK FIRMA', 100, 'items')
+		RETURNING id`, e.taxpID, no, direction, period, taxID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// legacyCari is a pending luca_cari_sync task opened before the cari step
+// joined the export (the trigger no longer opens one).
+func (e env) legacyCari(t *testing.T, rows ...[3]string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := rls.System(ctx, e.d.Pool, "test: legacy cari task", func(ctx context.Context, tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO agent_tasks (organization_id, engagement_id, kind) VALUES ($1, $2, 'luca_cari_sync') RETURNING id`,
+			e.sc.OrganizationID, e.eng.ID).Scan(&id); err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if _, err := tx.Exec(ctx, `INSERT INTO agent_task_counterparties (organization_id, engagement_id, task_id, tax_id, main_code, title)
+				VALUES ($1, $2, $3, $4, $5, $6)`, e.sc.OrganizationID, e.eng.ID, id, r[0], r[1], r[2]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// cariRows counts luca_cari_sync tasks and counterparty rows of the engagement.
+func (e env) cariRows(t *testing.T) (tasks, counterparties int) {
+	t.Helper()
+	if err := e.d.Pool.QueryRow(context.Background(), `SELECT
+		(SELECT count(*) FROM agent_tasks WHERE engagement_id = $1 AND kind = 'luca_cari_sync'),
+		(SELECT count(*) FROM agent_task_counterparties WHERE engagement_id = $1)`, e.eng.ID).Scan(&tasks, &counterparties); err != nil {
+		t.Fatal(err)
+	}
+	return tasks, counterparties
+}
+
 func (e env) pendingCari(t *testing.T) []Task {
 	t.Helper()
 	page, err := e.svc.List(context.Background(), e.sc, Filter{Kind: KindCariSync, Status: StatusQueued, Limit: 50})
@@ -131,50 +180,66 @@ func TestHelperOffByDefault(t *testing.T) {
 	if _, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10"}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("start while off = %v", err)
 	}
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
-	if got := e.pendingCari(t); len(got) != 0 {
-		t.Fatalf("trigger while off opened %d tasks", len(got))
+	inv := e.invoice(t, "ORN2026000000010", "incoming", "1111111111", "2026-10")
+	e.trigger(t, caritrigger.Counterparty{InvoiceID: inv, Direction: "incoming", TaxNumber: "1111111111", Name: "ORNEK FIRMA"})
+	if tasks, rows := e.cariRows(t); tasks != 0 || rows != 0 {
+		t.Fatalf("trigger while off: %d tasks, %d rows", tasks, rows)
 	}
 	if _, err := e.svc.Claim(ctx, e.sc, uuid.New(), e.agent(t, "machine-m-off")); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("claim while off = %v", err)
 	}
 }
 
-// Aynı VKN'li iki fatura tek cari satırı açar; hafızadaki cari girmez.
-func TestCariTriggerOneRowPerCounterparty(t *testing.T) {
+// Fatura tetiği ayrı cari görevi açmaz: eksik karşı taraf, faturanın
+// dönemini kapsayan ve yardımcının henüz almadığı aktarımın cari adımına
+// girer. Aktarım yoksa hiçbir satır oluşmaz; aynı cari iki kez girmez,
+// hafızadaki cari ve aktarımın kapsamadığı tür / dönem girmez.
+func TestCariTriggerJoinsNextExport(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
-	// Same firm as a customer is another row (120).
-	e.trigger(t, caritrigger.Counterparty{Direction: "outgoing", TaxNumber: "1111111111", Name: "Tedarikçi A"})
-	_, err := e.d.Pool.Exec(context.Background(), `INSERT INTO counterparty_accounts (organization_id, engagement_id, taxpayer_id, counterparty_tax_id, main_code, account_code)
-		VALUES ($1, $2, $3, '2222222222', '320', '320.01.E07')`, e.sc.OrganizationID, e.eng.ID, e.taxpID)
-	if err != nil {
+	ctx := context.Background()
+	trig := func(no, dir, vkn, period string) {
+		t.Helper()
+		inv := e.invoice(t, no, dir, vkn, period)
+		e.trigger(t, caritrigger.Counterparty{InvoiceID: inv, Direction: dir, TaxNumber: vkn, Name: "ORNEK FIRMA"})
+	}
+	// No export yet: nothing is opened (the next export collects it).
+	trig("ORN2026000000011", "incoming", "1111111111", "2026-10")
+	if tasks, rows := e.cariRows(t); tasks != 0 || rows != 0 {
+		t.Fatalf("trigger without export: %d tasks, %d rows", tasks, rows)
+	}
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileIncoming}})
+	if err != nil || len(run.Items) != 1 || len(run.Items[0].Counterparties) != 1 {
+		t.Fatalf("run %+v %v", run.Items, err)
+	}
+	bulk := run.Items[0].UUID
+	if _, err := e.d.Pool.Exec(ctx, `INSERT INTO counterparty_accounts (organization_id, engagement_id, taxpayer_id, counterparty_tax_id, main_code, account_code)
+		VALUES ($1, $2, $3, '3333333333', '320', '320.01.001')`, e.sc.OrganizationID, e.eng.ID, e.taxpID); err != nil {
 		t.Fatal(err)
 	}
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "2222222222", Name: "Bilinen"})
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "bad", Name: "VKN yok"})
-	tasks := e.pendingCari(t)
-	if len(tasks) != 1 {
-		t.Fatalf("pending cari tasks = %d", len(tasks))
+	trig("ORN2026000000012", "incoming", "2222222222", "2026-10") // joins
+	trig("ORN2026000000013", "incoming", "2222222222", "2026-10") // same cari: one row
+	trig("ORN2026000000014", "outgoing", "2222222222", "2026-10") // outgoing not in the export
+	trig("ORN2026000000015", "incoming", "3333333333", "2026-10") // in memory
+	trig("ORN2026000000016", "incoming", "4444444444", "2026-11") // another period
+	got, err := e.svc.Get(ctx, e.sc, bulk)
+	if err != nil || len(got.Counterparties) != 2 {
+		t.Fatalf("cari step %+v %v", got.Counterparties, err)
 	}
-	if tasks[0].Approved || len(tasks[0].Counterparties) != 2 {
-		t.Fatalf("task %+v", tasks[0])
+	seen := map[string]bool{}
+	for _, c := range got.Counterparties {
+		seen[c.TaxID+"/"+c.MainCode] = true
 	}
-	// Onaysız görevi ajan alamaz.
-	ag := e.agent(t, "machine-m-cari")
-	if _, err := e.svc.Claim(context.Background(), e.sc, tasks[0].UUID, ag); !errors.Is(err, ErrNotApproved) {
-		t.Fatalf("claim unapproved = %v", err)
+	if !seen["1111111111/320"] || !seen["2222222222/320"] {
+		t.Fatalf("cari step rows %+v", got.Counterparties)
 	}
-	ap, err := e.svc.Approve(context.Background(), e.sc, tasks[0].UUID)
-	if err != nil || !ap.Approved || ap.ApprovedAt == nil {
-		t.Fatalf("approve %+v %v", ap, err)
+	// Once the helper took the export, a new invoice waits for the next one.
+	if _, err := e.svc.Claim(ctx, e.sc, bulk, e.agent(t, "machine-m-trigger")); err != nil {
+		t.Fatal(err)
 	}
-	// A new counterparty after the approval opens a new pending task.
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "3333333333", Name: "Yeni"})
-	if got := e.pendingCari(t); len(got) != 2 {
-		t.Fatalf("after approval %d queued cari tasks", len(got))
+	trig("ORN2026000000017", "incoming", "5555555555", "2026-10")
+	if tasks, rows := e.cariRows(t); tasks != 0 || rows != 2 {
+		t.Fatalf("after claim: %d cari tasks, %d rows", tasks, rows)
 	}
 }
 
@@ -186,8 +251,7 @@ func TestRunOrderAndCariWriteBack(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
 	ctx := context.Background()
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
-	e.trigger(t, caritrigger.Counterparty{Direction: "outgoing", TaxNumber: "4444444444", Name: "Müşteri B"})
+	e.legacyCari(t, [3]string{"1111111111", "320", "Tedarikçi A"}, [3]string{"4444444444", "120", "Müşteri B"})
 	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank, FileZ}})
 	if err != nil {
 		t.Fatal(err)
@@ -519,6 +583,41 @@ func TestUntakenTaskAndHideOld(t *testing.T) {
 	}
 }
 
+// Rapor görevi (mizan) de 10 dakikada alınmazsa "Yardımcı almadı" olur ve
+// "Tekrar dene" onu yeniden sıraya koyar.
+func TestUntakenReportTaskRetry(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	ctx := context.Background()
+	ag := e.agent(t, "machine-m-report-untaken")
+	if err := e.svc.TouchHelper(ctx, e.sc, ag); err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.svc.StartReport(ctx, e.sc, KindTrialBalanceExport, ReportInput{EngagementUUID: e.engID, Period: "2026-10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := rls.System(ctx, e.d.Pool, "test: untaken task sweep", func(ctx context.Context, _ pgx.Tx) error {
+		var err error
+		n, err = e.svc.SweepUntakenTasks(ctx, time.Now().Add(UntakenTaskAfter+time.Minute))
+		return err
+	}); err != nil || n != 1 {
+		t.Fatalf("sweep ended %d tasks %v", n, err)
+	}
+	got, err := e.svc.Get(ctx, e.sc, task.UUID)
+	if err != nil || got.Status != StatusFailed || got.ErrorCode != CodeHelperDidNotTake {
+		t.Fatalf("untaken report %+v %v", got, err)
+	}
+	again, err := e.svc.Retry(ctx, e.sc, task.UUID)
+	if err != nil || again.Status != StatusQueued || again.ErrorCode != "" || again.Kind != KindTrialBalanceExport {
+		t.Fatalf("retry %+v %v", again, err)
+	}
+	if c, err := e.svc.Claim(ctx, e.sc, task.UUID, ag); err != nil || c.Status != StatusClaimed {
+		t.Fatalf("claim after retry %+v %v", c, err)
+	}
+}
+
 // Yevmiye çıktısı yardımcıyla gidince luca_web aktarımı açılır; bir
 // çıktının tek açık ya da aktarılmış görevi kuralı aynen geçerli, klasör
 // ajanı bu görevi üstlenemez; dosya sonucu aktarımı kapatır.
@@ -641,14 +740,14 @@ func TestLucaConsentAndRunner(t *testing.T) {
 // aktar" opens no cari task (the helper would see an empty plan and open
 // every counterparty again): the run is the bulk export alone and carries
 // a notice listing the invoices that need a new cari. A cari task opened
-// earlier (trigger, approved by hand) still ends at claim without touching
+// earlier (before the cari step, approved by hand) still ends at claim without touching
 // Luca.
 func TestCariWithoutAccountList(t *testing.T) {
 	e := setup(t)
 	e.svc.accountsKnown = func() bool { return false }
 	e.enable(t)
 	ctx := context.Background()
-	e.trigger(t, caritrigger.Counterparty{Direction: "incoming", TaxNumber: "1111111111", Name: "Tedarikçi A"})
+	e.legacyCari(t, [3]string{"1111111111", "320", "Tedarikçi A"})
 	if _, err := e.d.Pool.Exec(ctx, `
 		INSERT INTO invoices (taxpayer_id, source_system, source_id, capture_method, invoice_number, direction, type,
 		                      issue_date, period, currency, customer_tax_number, customer_name, payable_amount, tax_summary_source)
@@ -667,7 +766,7 @@ func TestCariWithoutAccountList(t *testing.T) {
 	if d := n.Documents[0]; d.DocumentNo != "ORN2026000000001" || d.Date != "2026-10-05" || d.Counterparty != "ORNEK FIRMA" || d.TaxpayerTitle == "" {
 		t.Fatalf("document %+v", d)
 	}
-	// No cari task joined the run; the trigger's task stays pending, as before.
+	// No cari task joined the run; the old cari task stays pending.
 	page, err := e.svc.List(ctx, e.sc, Filter{Kind: KindCariSync, Limit: 50})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Approved || page.Items[0].RunUUID != nil {
 		t.Fatalf("cari tasks %+v %v", page.Items, err)
