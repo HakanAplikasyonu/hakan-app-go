@@ -222,7 +222,7 @@ kodu yüklediğiniz mizanda aranır:
 - Alt hesabı olan bir **ana hesap** (örneğin `153.01` varken `153`) da
   durdurulur: Luca ana hesaba fiş almaz. Fişi alt hesapla düzeltin.
 
-Aynı denetim **Luca'ya aktar (Excel)** listelerinde (gelen ve giden
+Aynı denetim **Excel indir (elle yükleme)** listelerinde (gelen ve giden
 fatura, banka, Z raporu) ve **Masraflar** ekranının Luca dosyasında da
 yapılır. Bu dosyalarda yalnız sorunlu belge dosyaya girmez; diğerleri
 girer. Dosyayı aldıktan sonra sorunlu belge "alınmayanlar" listesinde

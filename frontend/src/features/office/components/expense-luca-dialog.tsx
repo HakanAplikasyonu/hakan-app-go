@@ -31,7 +31,7 @@ import { LucaDocTypeWarning, missingDocTypes } from "./luca-doc-type-warning";
 type RunOptions = { allowMissing?: boolean; all?: boolean };
 
 /**
- * "Luca'ya aktar (Excel)" (#780): seçilen dönemin masrafları Luca fiş
+ * "Excel indir (elle yükleme)" (#780): seçilen dönemin masrafları Luca fiş
  * dosyası olarak iner (fiş dosyasıyla aynı başlık satırı). Her KDV oranı
  * kendi 191 satırında; kırılımı olmayan masraf tek 191 satırıyla ve
  * açıklamada işaretli yazılır.

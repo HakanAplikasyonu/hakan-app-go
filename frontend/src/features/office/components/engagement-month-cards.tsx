@@ -117,7 +117,7 @@ function MonthCard({
 /**
  * Mükellef özetinin üstü (Oğuz'un demo geri bildirimi): dönemin dört ana
  * işi — Fatura, Z raporu, Masraf, Banka — sayı ve durumla; karta tıklayınca
- * o ayın listesi açılır. Yanında "Luca'ya aktar". Mevcut liste uçları
+ * o ayın listesi açılır. Yanında "Excel indir (elle yükleme)". Mevcut liste uçları
  * (`limit=1`) ve dönem matrisinin bekleyen sayıları kullanılır.
  */
 export function EngagementMonthCards({
@@ -338,7 +338,7 @@ export function EngagementMonthCards({
 }
 
 /**
- * "Luca'ya aktar": dönemin onaylı fişlerinden mevcut Luca fiş dosyası
+ * "Excel indir (elle yükleme)": dönemin onaylı fişlerinden mevcut Luca fiş dosyası
  * üretilir ve iner (yevmiye aktarımıyla aynı uç). Luca'nın API'si yok;
  * müşavir dosyayı Luca'ya kendisi yükler. Uyarılı ya da çift kayıt şüpheli
  * belge varsa Fişler sayfasındaki ayrıntılı aktarıma yönlendirir. İşletme
