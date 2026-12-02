@@ -47,6 +47,7 @@ import {
 import { archiveService } from "../services/archive-documents.service";
 import type { AgentTask } from "../services/agent-tasks.service";
 import type { SgkWorkplace } from "../services/sgk.service";
+import { SgkNoticesSection } from "./sgk-notices-section";
 
 type Translate = (
   key: string,
@@ -78,7 +79,12 @@ export function EngagementSgkPage({ engagement }: { engagement: string }) {
   const tasks = useSgkTasks(slug, engagement, canRead);
 
   if (!canRead)
-    return (
+    // Giriş / çıkış bildirgeleri bordro yetkisiyle görünür.
+    return can(Permission.TenantPayrollRead) ? (
+      <div className="min-w-0 space-y-5" data-testid="engagement-sgk">
+        <SgkNoticesSection engagement={engagement} />
+      </div>
+    ) : (
       <BosDurum
         baslik={t("office.sgk.forbidden_title")}
         aciklama={t("office.sgk.forbidden")}
@@ -100,6 +106,8 @@ export function EngagementSgkPage({ engagement }: { engagement: string }) {
         </h2>
         <p className="text-text-2 text-sm">{t("office.sgk.description")}</p>
       </div>
+
+      <SgkNoticesSection engagement={engagement} />
 
       {warnings.length > 0 ? (
         <div className="space-y-2" data-testid="sgk-warnings">

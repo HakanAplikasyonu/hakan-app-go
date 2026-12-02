@@ -1,6 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, letterToken, officePath, uiLogin, uniqueEmail, uniqueVkn } from "./lib";
+import {
+  Api,
+  DEMO,
+  engagementOf,
+  letterToken,
+  officePath,
+  setOfficePeriod,
+  uiLogin,
+  uniqueEmail,
+  uniqueVkn,
+} from "./lib";
 
 /**
  * Mutabakat panosu (#389, #452): Atlas Gıda'nın demo mutabakatı (mizan –
@@ -18,6 +28,7 @@ let engagement = "";
 
 async function openReconciliation(page: Page) {
   await uiLogin(page, DEMO.owner);
+  await setOfficePeriod(page);
   await page.goto(officePath(`/engagements/${engagement}/reconciliation`));
   await expect(page.getByRole("heading", { level: 1, name: DEMO.atlas.title })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Mutabakat görünümü" })).toBeVisible();

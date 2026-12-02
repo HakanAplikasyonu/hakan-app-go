@@ -30,6 +30,23 @@ export const DEMO = {
 
 export const officePath = (p = "") => `/t/${DEMO.org}${p}`;
 
+/** Demonun sabit ayı (cmd/demo-seed: mutabakat, beyan ve UBL faturaları). */
+export const DEMO_PERIOD = "2026-10";
+
+/**
+ * Üst çubuktaki ofis dönemini seçer (localStorage, use-office-period).
+ * Tek dönemlik ekranlar seçim yoksa geçen ayı açar; demo verisi sabit ayda
+ * olduğu için test o ayı seçer, ay dönünce kırılmaz. Sayfa açıkken çağrılır,
+ * etkisi sonraki goto'da görülür.
+ */
+export async function setOfficePeriod(page: Page, period: string = DEMO_PERIOD) {
+  await page.evaluate(
+    ([org, p]) =>
+      localStorage.setItem("hakan.office-period", JSON.stringify({ state: { byOffice: { [org]: p } }, version: 1 })),
+    [DEMO.org, period] as const,
+  );
+}
+
 /** Arayüzden e-posta + şifre ile giriş. */
 export async function uiLogin(page: Page, email: string, password = DEMO.password) {
   await page.goto("/login");

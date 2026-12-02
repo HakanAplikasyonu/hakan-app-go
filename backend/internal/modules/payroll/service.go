@@ -263,6 +263,10 @@ func (s *Service) CreateEmployee(ctx context.Context, taxpayerID, actorID int64,
 	if err != nil {
 		return Employee{}, err
 	}
+	// SGK hizmet listesi için tam TCKN mühürlü saklanır (#sgk-hizmet).
+	if err := s.storeNationalID(ctx, s.q, taxpayerID, row.ID, in.NationalID); err != nil {
+		return Employee{}, err
+	}
 	return s.employeeView(row), nil
 }
 
@@ -290,6 +294,10 @@ func (s *Service) UpdateEmployee(ctx context.Context, taxpayerID int64, id uuid.
 		return Employee{}, ErrDuplicate
 	}
 	if err != nil {
+		return Employee{}, err
+	}
+	// SGK hizmet listesi için tam TCKN mühürlü saklanır (#sgk-hizmet).
+	if err := s.storeNationalID(ctx, s.q, taxpayerID, row.ID, in.NationalID); err != nil {
 		return Employee{}, err
 	}
 	return s.employeeView(row), nil
@@ -357,6 +365,7 @@ func (s *Service) Import(ctx context.Context, scope engagementctx.Scope, actorID
 	}
 	lines, issues, rowPeriod := Lines(p)
 	res.Period = firstNonEmpty(opt.Period, p.Period, rowPeriod)
+	issues = append(issues, PeriodIssues(lines, res.Period)...)
 	res.Issues = issues
 	if res.Issues == nil {
 		res.Issues = []Issue{}
@@ -421,6 +430,11 @@ func (s *Service) commit(ctx context.Context, scope engagementctx.Scope, actorID
 			empID, err := s.employeeFor(ctx, q, scope.TaxpayerID, actorID, l)
 			if err != nil {
 				return fmt.Errorf("payroll: row %d: %w", l.Row, err)
+			}
+			if empID.Valid && l.nationalID != "" {
+				if err := s.storeNationalID(ctx, q, scope.TaxpayerID, empID.Int64, &l.nationalID); err != nil {
+					return fmt.Errorf("payroll: row %d: %w", l.Row, err)
+				}
 			}
 			if err := q.InsertPayrollLine(ctx, lineParams(scope.TaxpayerID, run.ID, empID, int32(i+1), l)); err != nil { //nolint:gosec // bounded by MaxRows
 				return fmt.Errorf("payroll: row %d: %w", l.Row, err)
@@ -898,7 +912,7 @@ func (s *Service) premiumView(p db.SgkPremium, bt pgtype.UUID) Premium {
 	v := Premium{
 		UUID: p.Uuid, Period: p.Period, Accrual: dec(p.AccrualAmount), Incentive: dec(p.IncentiveAmount), Payable: dec(p.PayableAmount),
 		DueDate: p.DueDate.Time.Format(time.DateOnly), DocumentNo: textPtr(p.DocumentNo), Paid: dec(p.PaidAmount),
-		PaidAt: datePtr(p.PaidAt), Note: textPtr(p.Note), FromPayroll: p.PayrollRunID.Valid,
+		PaidAt: datePtr(p.PaidAt), Note: textPtr(p.Note), FromPayroll: p.AccrualSource == AccrualFromPayroll,
 	}
 	v.Status = premiumStatus(v.Payable, v.Paid, p.DueDate.Time, s.now())
 	if bt.Valid {
@@ -927,7 +941,7 @@ func (s *Service) ListPremiums(ctx context.Context, taxpayerID int64, year strin
 			ID: r.ID, Uuid: r.Uuid, TaxpayerID: r.TaxpayerID, Period: r.Period, PayrollRunID: r.PayrollRunID,
 			AccrualAmount: r.AccrualAmount, IncentiveAmount: r.IncentiveAmount, PayableAmount: r.PayableAmount,
 			DueDate: r.DueDate, DocumentNo: r.DocumentNo, PaidAmount: r.PaidAmount, PaidAt: r.PaidAt,
-			BankTransactionID: r.BankTransactionID, Note: r.Note,
+			BankTransactionID: r.BankTransactionID, Note: r.Note, AccrualSource: r.AccrualSource,
 		}, r.BankTransactionUuid)
 	}
 	return p, nil
@@ -980,8 +994,10 @@ func (s *Service) CreatePremium(ctx context.Context, taxpayerID int64, in Premiu
 	return s.premiumView(row, pgtype.UUID{}), nil
 }
 
-// UpdatePremium records the payment (paid_amount, paid_at) or corrects a
-// hand-entered accrual. An accrual from a payroll keeps its amounts.
+// UpdatePremium records the payment (paid_amount, paid_at) or corrects the
+// accrual. An accrual computed from the payroll is an estimate: once its
+// amounts are corrected from the SGK tahakkuk fişi it becomes "manual" and a
+// payroll re-import no longer overwrites it (denetim-sgk K1).
 func (s *Service) UpdatePremium(ctx context.Context, taxpayerID int64, id uuid.UUID, in PremiumInput) (Premium, error) {
 	p, err := s.q.GetSgkPremiumByUUID(ctx, db.GetSgkPremiumByUUIDParams{TaxpayerID: taxpayerID, Uuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -991,8 +1007,9 @@ func (s *Service) UpdatePremium(ctx context.Context, taxpayerID int64, id uuid.U
 		return Premium{}, err
 	}
 	accrual, incentive := dec(p.AccrualAmount), dec(p.IncentiveAmount)
-	if (in.Accrual != nil || in.Incentive != nil) && p.PayrollRunID.Valid {
-		return Premium{}, fmt.Errorf("%w: the accrual comes from the payroll; re-import the payroll to change it", ErrInvalid)
+	source := p.AccrualSource
+	if in.Accrual != nil || in.Incentive != nil {
+		source = AccrualManual
 	}
 	if in.Accrual != nil {
 		accrual = *in.Accrual
@@ -1048,7 +1065,7 @@ func (s *Service) UpdatePremium(ctx context.Context, taxpayerID int64, id uuid.U
 	row, err := s.q.UpdateSgkPremium(ctx, db.UpdateSgkPremiumParams{
 		TaxpayerID: taxpayerID, ID: p.ID, AccrualAmount: num(accrual), IncentiveAmount: num(incentive),
 		PayableAmount: num(accrual.Sub(incentive)), DueDate: due, DocumentNo: docNo, PaidAmount: num(paid), PaidAt: paidAt,
-		BankTransactionID: bt, Note: note,
+		BankTransactionID: bt, Note: note, AccrualSource: source,
 	})
 	if err != nil {
 		return Premium{}, err

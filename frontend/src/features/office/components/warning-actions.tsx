@@ -67,6 +67,28 @@ function ConnectionLink({ warning }: { warning: ApiDataWarning }) {
   );
 }
 
+/**
+ * SGK bildirge uyarıları (SGK_NOTICE_DUE_SOON, SGK_NOTICE_OVERDUE,
+ * SGK_EXIT_NOTICE_MISSING): giriş / çıkış listesi mükellefin SGK
+ * bölümündedir; "bildirge verildi" orada işaretlenince uyarı kapanır.
+ */
+export const SGK_NOTICE_ENTITIES = new Set(["sgk_notice", "employee"]);
+
+function SgkNoticesLink({ warning }: { warning: ApiDataWarning }) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  return (
+    <Button asChild size="sm" className="min-h-11 md:min-h-8">
+      <Link
+        href={`${routes.tenant.engagementSgk(slug, warning.engagement_uuid)}#sgk-notices`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {t("office.warning_sgk_notice.action")}
+      </Link>
+    </Button>
+  );
+}
+
 export const MIN_NOTE = 3;
 export const MAX_NOTE = 500;
 
@@ -234,6 +256,8 @@ export function ApiWarningActions({
     warning.entity_type === CONNECTION_ENTITY ||
     warning.entity_type === ENTEGRATOR_DOCUMENT_ENTITY ? (
       <ConnectionLink warning={warning} />
+    ) : SGK_NOTICE_ENTITIES.has(warning.entity_type) ? (
+      <SgkNoticesLink warning={warning} />
     ) : null;
   if (warning.status !== "open")
     return <WarningDecisionInfo warning={warning} />;

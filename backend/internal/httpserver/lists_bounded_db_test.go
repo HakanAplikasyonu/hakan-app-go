@@ -16,6 +16,7 @@ import (
 
 // boundedLists ignore limit; each is bounded by its domain.
 var boundedLists = map[string]string{
+	"GET /v1/tenant/engagements/{engagementUuid}/document-tasks/missing":      "missing documents of one taxpayer for one month (#780): one row per document kind / bank account",
 	"GET /v1/tenant/engagements/{engagementUuid}/late-documents":              "late documents of one taxpayer (#780 C), capped in SQL",
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers":                     "uploaded books of one taxpayer, a few per period (#780), capped in SQL (LIMIT 500)",
 	"GET /v1/tenant/late-documents/summary":                                   "one row per taxpayer with late documents (#780 C), capped in SQL",
@@ -53,6 +54,9 @@ var boundedLists = map[string]string{
 	"GET /v1/taxpayer/foreign-invoices":                                       "a company's foreign invoices of one month (#780 A2), capped in SQL (LIMIT 500)",
 	"GET /v1/tenant/engagement-assignments":                                   "server-side cap (LIMIT): assignees of the office's engagements, one request instead of one per row (#639)",
 	"GET /v1/tenant/communication/groups":                                     "office taxpayer groups (a handful per office, unique by name) (#780)",
+
+	// SGK işe giriş / işten çıkış bildirgeleri (denetim-sgk A2).
+	"GET /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/exit-codes": "SGK exit reason code catalog (fixed in code, about 50 codes)",
 }
 
 var fileListRe = regexp.MustCompile(`/(export|pdf|file)$`)

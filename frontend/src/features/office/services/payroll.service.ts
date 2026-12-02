@@ -18,9 +18,14 @@ export type PayrollBankMatchResult =
   components["schemas"]["PayrollBankMatchResult"];
 export type SgkPremium = components["schemas"]["SgkPremium"];
 export type SgkPremiumPage = components["schemas"]["SgkPremiumPage"];
+export type SgkPremiumInput = components["schemas"]["SgkPremiumInput"];
 export type PayrollDocument = components["schemas"]["PayrollDocument"];
 export type PayrollDocumentPage = components["schemas"]["PayrollDocumentPage"];
 export type JournalDraft = components["schemas"]["JournalDraft"];
+export type SgkServiceList = components["schemas"]["SgkServiceList"];
+export type SgkServiceLine = components["schemas"]["SgkServiceLine"];
+export type SgkServiceEntryInput =
+  components["schemas"]["SgkServiceEntryInput"];
 
 const root = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}/payroll`;
@@ -198,12 +203,66 @@ export const payrollService = {
       { query: { year, limit: 200 } },
     );
   },
+  /** Tahakkuk fişindeki tutarlar: kayıt elle girilmiş sayılır (from_payroll false). */
+  updatePremium(
+    slug: string,
+    engagement: string,
+    uuid: string,
+    body: SgkPremiumInput,
+  ) {
+    return tenantRequest<SgkPremium>(
+      slug,
+      "PATCH",
+      `${root(engagement)}/sgk-premiums/${encodeURIComponent(uuid)}`,
+      { body },
+    );
+  },
   markPremiumPaid(slug: string, engagement: string, p: SgkPremium) {
     return tenantRequest<SgkPremium>(
       slug,
       "PATCH",
       `${root(engagement)}/sgk-premiums/${encodeURIComponent(p.uuid)}`,
       { body: { paid_amount: p.payable_amount } },
+    );
+  },
+  /** SGK hizmet listesi (APHB / MUHSGK): TCKN maskeli. */
+  serviceList(slug: string, engagement: string, period: string) {
+    return tenantRequest<SgkServiceList>(
+      slug,
+      "GET",
+      `${root(engagement)}/sgk-service/${encodeURIComponent(period)}`,
+    );
+  },
+  /** Bir personelin bildirge alanları (belge türü, eksik gün nedeni…). */
+  updateServiceEntry(
+    slug: string,
+    engagement: string,
+    period: string,
+    employee: string,
+    body: SgkServiceEntryInput,
+  ) {
+    return tenantRequest<SgkServiceLine>(
+      slug,
+      "PATCH",
+      `${root(engagement)}/sgk-service/${encodeURIComponent(period)}/employees/${encodeURIComponent(employee)}`,
+      { body, silent: true },
+    );
+  },
+  /**
+   * Hizmet listesi dosyası (tam TCKN; tenant.payroll.sgk_export). Yalnızca
+   * indirilir, e-Bildirge'ye gönderilmez.
+   */
+  exportServiceList(
+    slug: string,
+    engagement: string,
+    period: string,
+    format: "xlsx" | "csv",
+  ) {
+    return downloadFile(
+      slug,
+      `${root(engagement)}/sgk-service/${encodeURIComponent(period)}/export`,
+      { format },
+      `sgk-hizmet-listesi-${period}.${format}`,
     );
   },
   documents(

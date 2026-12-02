@@ -473,6 +473,12 @@ fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
 girin. İnceleme kuyruğunda PDF fişin yanında **PDF'i aç** bağlantısı
 çıkar.
 
+Onaylanan alış faturası KDV1 beyannamesinde **fatura** olarak sayılır:
+"Bu döneme ait indirilecek KDV" bölümünde e-Fatura ile gelenlerle aynı sütuna, faturada
+birden çok KDV oranı varsa her oran kendi satırına yazılır. Ba formuna da
+girer. Not: masrafın indirim dönemi yoktur; fatura, tarihinin düştüğü ayın
+beyannamesinde indirilir.
+
 ### Fiş yapay zekâ kontrolleri
 
 Mükellefin telefondan çektiği fiş okunurken yapay zekâ alıcıya ve plakaya da
@@ -628,6 +634,45 @@ sayısı okunur; bordro fişini bu toplamlarla kesersiniz. Mizan ve bordro
 eksik dönem sayımında defter yerine geçmez. Luca bordroyu ya da mizanı eski
 .xls olarak verirse dosyayı olduğu gibi yükleyin: tür dosyanın içindeki
 başlıktan, o yetmezse dosya adından ("bordro", "mizan") bulunur.
+
+## SGK işe giriş / işten çıkış bildirgeleri
+
+Mükellef ayrıntısındaki **SGK** sekmesinin başında personelin işe giriş ve
+işten çıkış bildirgeleri listelenir. Bildirgeyi her zamanki gibi
+e-Bildirge'de verirsiniz; HAKAN SGK'ya bir şey göndermez, yalnızca kaydı ve
+süreyi tutar. **Yeni kayıt** ile personeli, bildirge türünü ve tarihi
+seçin; tarihi boş bırakırsanız personel kartındaki işe giriş ya da çıkış
+tarihi kullanılır. İşe girişte süre kuralını seçin (genel kural: en geç işe
+başlamadan bir gün önce; inşaat, tarım ve balıkçılıkta en geç işe başladığı
+gün; yeni işyerinde bir ay içinde). İşten çıkışta SGK çıkış kodunu
+listeden seçin; son gün çıkıştan sonraki 10. gündür. Bildirgeyi verdikten
+sonra **Bildirge verildi** ile verdiğiniz günü işaretleyin. Son günü iki gün
+ya da daha az kalan ve süresi geçen bildirgeler **Uyarılar** listesine
+düşer, işaretleyince kendiliğinden kapanır. Bordroda ya da personel
+kartında çıkış tarihi olup işten çıkış bildirgesi kaydı olmayan personel
+listenin üstünde ve Uyarılar'da görünür; **Çıkış kaydı aç** ile kaydı
+açarsınız. TC kimlik numaraları her yerde maskeli görünür.
+
+## SGK hizmet listesi (APHB / MUHSGK)
+
+**Mükellefler → mükellef → Personel ve bordro → Hizmet listesi** sekmesinde
+dönemi seçin. Dönem bordrosundaki her personel için bir hizmet satırı
+görünür: TCKN (maskeli), prim günü, prime esas kazanç (PEK), ikramiye, eksik
+gün, belge türü, giriş / çıkış günü. Belge türü varsayılan olarak **01 (tüm
+sigorta kolları)**, kanun numarası teşvik yoksa **00000** olur. Prim günü
+çalışılan günden azsa **eksik gün nedeni** seçmeniz gerekir; seçilmezse
+satır kırmızı uyarı verir ve dosya indirilmez. Meslek kodu ya da dönem
+içinde çıkışta çıkış kodu eksikse sarı uyarı görünür, dosyayı engellemez.
+Seçtikleriniz bordroyu yeniden yükleseniz de kalır. Uyarılar kapanınca
+**Excel indir** ya da **CSV indir** ile dosyayı alırsınız. Dosyada tam TCKN
+bulunur; bu yüzden yalnızca SGK hizmet listesi dosyası yetkisi olanlar
+(varsayılan: ofis sahibi, yönetici, muhasebeci) indirebilir. Tam TCKN
+sistemde şifreli saklanır; ekranlarda hep maskeli görünür. Daha önce
+yüklenmiş bordroların personelinde tam TCKN yoksa satır "Tam TCKN kayıtlı
+değil" der: o dönemin bordrosunu TCKN sütunuyla yeniden yükleyin ya da
+personel kartına TCKN'yi girin. Dosya e-Bildirge'ye gönderilmez; bir ara
+dosyadır, e-Bildirge'deki toplu yükleme biçimiyle karşılaştırıp kendiniz
+yüklersiniz.
 
 ## Sık sorulanlar
 

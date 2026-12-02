@@ -291,10 +291,13 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/cash-boxes":                                              {body: `{"type":"cash","name":"Tarama kasası"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/employees":                                       {body: `{"full_name":"Tarama Personel","job_title":"Muhasebe"}`},
 	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/employees/{employeeUuid}":                       {body: `{"department":"Finans"}`, late: true},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/employees/{employeeUuid}":  {body: `{"missing_day_reason":"01","document_type":"01","incentive_law":"00000","bonus":"0"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/imports":                                         {file: "file", fileName: "bordro.csv", fileBody: "Dönem: 2026/10\n\nAdı Soyadı;TC Kimlik No;Brüt Ücret;SGK İşçi Payı;İşsizlik İşçi Payı;Gelir Vergisi;Damga Vergisi;Net Ücret;SGK İşveren Payı;İşsizlik İşveren Payı\nTarama Kişi;10000000146;30000,00;4200,00;300,00;2000,00;100,00;23400,00;4650,00;600,00\n"},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}":                                {last: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}/journal-draft":                    {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/bank-match":                                      {body: `{"period":"2026-10"}`, late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices":                                     {body: `{"employee_uuid":"{employeeUuid}","kind":"hire","event_date":"2026-10-01","hire_rule":"standard","note":"Tarama"}`},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/{noticeUuid}":                       {body: `{"filed_at":"2026-09-30"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/sgk-premiums":                                    {body: `{"period":"2026-09","accrual_amount":"1000.00"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/reconciliation/runs":                                     {body: `{"period":"2026-10"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/reconciliation/items/{itemUuid}/review":                  {body: `{"note":"Tarama incelemesi"}`, late: true},
@@ -429,6 +432,7 @@ var tenantWrites = map[string]sweepCase{
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
 
 	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
+	"POST /v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates":                        {body: `{"vendor_tax_number":"1234567890","account_code":"770.01","decision":"rejected"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/bulk-approve":                          {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve":                      {body: `{"period":"2026-10","documents":["00000000-0000-0000-0000-000000000000"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo": {body: `{"reason":"tarama"}`, late: true},
@@ -735,6 +739,10 @@ func (e *sweepEnv) call(t *testing.T, op specOp, c sweepCase, taxpayer bool) {
 	if strings.Contains(c.body, "{engagementUuid}") {
 		c.body = strings.ReplaceAll(c.body, "{engagementUuid}", e.param(t, "engagementUuid", op.path))
 	}
+	// ... or an employee of the taxpayer (SGK notices).
+	if strings.Contains(c.body, "{employeeUuid}") {
+		c.body = strings.ReplaceAll(c.body, "{employeeUuid}", e.param(t, "employeeUuid", op.path))
+	}
 	rec := e.do(t, op.method, path, c, taxpayer)
 	if os.Getenv("SWEEP_VERBOSE") != "" {
 		t.Logf("%d %s %s %s", rec.Code, op.method, op.path, strings.TrimSpace(firstLine(rec.Body.String())))
@@ -839,6 +847,7 @@ var paramQueries = map[string]string{
 	"employeeUuid":        `SELECT uuid::text FROM employees WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"runUuid":             `SELECT uuid::text FROM payroll_runs WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"premiumUuid":         `SELECT uuid::text FROM sgk_premiums WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
+	"noticeUuid":          `SELECT COALESCE((SELECT uuid::text FROM sgk_notices WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1), '00000000-0000-0000-0000-000000000000')`,
 	"documentUuid":        `SELECT uuid::text FROM payroll_documents WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"invoiceUuid":         `SELECT uuid::text FROM invoices WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"connectionUuid":      `SELECT uuid::text FROM source_connections WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,

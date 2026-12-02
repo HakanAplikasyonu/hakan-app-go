@@ -464,7 +464,9 @@ func (s *Service) loadStamp(ctx context.Context, sc engagementctx.Scope, period 
 		return in, fmt.Errorf("payroll lines: %w", err)
 	}
 	for _, l := range lines {
-		in.PayrollStampTax = in.PayrollStampTax.Add(dec(l.StampTax)).Sub(dec(l.StampTaxExemption))
+		// stamp_tax is already the payable amount (after the exemption,
+		// payroll.Line); subtracting the exemption again hid the warning.
+		in.PayrollStampTax = in.PayrollStampTax.Add(dec(l.StampTax))
 	}
 	return in, nil
 }
@@ -571,7 +573,7 @@ func (s *Service) loadKDV1(ctx context.Context, sc engagementctx.Scope, period s
 		return in, fmt.Errorf("tax return expenses: %w", err)
 	}
 	for _, r := range exp {
-		in.Expenses = append(in.Expenses, ExpenseLine{Rate: dec(r.TaxRate), Count: r.ExpenseCount, Base: dec(r.Base), VAT: dec(r.Vat)})
+		in.Expenses = append(in.Expenses, ExpenseLine{Invoice: r.IsInvoice, Rate: dec(r.TaxRate), Count: r.ExpenseCount, Base: dec(r.Base), VAT: dec(r.Vat)})
 	}
 	es, err := s.q.TaxReturnExpenseStats(ctx, db.TaxReturnExpenseStatsParams{TaxpayerID: tp, Period: p})
 	if err != nil {
@@ -663,7 +665,7 @@ func (s *Service) loadMUHSGK(ctx context.Context, sc engagementctx.Scope, period
 	default:
 		in.Premium = &Premium{
 			Accrual: dec(prem.AccrualAmount), Incentive: dec(prem.IncentiveAmount), Payable: dec(prem.PayableAmount),
-			Paid: dec(prem.PaidAmount), DueDate: dateStr(prem.DueDate),
+			Paid: dec(prem.PaidAmount), DueDate: dateStr(prem.DueDate), FromPayroll: prem.AccrualSource == "payroll",
 		}
 	}
 	wh, err := s.q.TaxReturnIncomeWithholdings(ctx, db.TaxReturnIncomeWithholdingsParams{TaxpayerID: tp, Period: period})

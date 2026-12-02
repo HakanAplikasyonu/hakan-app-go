@@ -19,6 +19,8 @@ type Querier interface {
 	AcceptOrganizationInvitation(ctx context.Context, id int64) (OrganizationInvitation, error)
 	// tenant-lint: cross-org kabul, token özetiyle bulunan satırın id'siyle tek kullanımlık
 	AcceptTaxpayerInvitation(ctx context.Context, id int64) (int64, error)
+	// Satıcının kabul edilmiş fiş kuralı (en son kabul edilen).
+	AcceptedReceiptRule(ctx context.Context, arg AcceptedReceiptRuleParams) (string, error)
 	// Etkin plandaki hesap adları (canlı mizanın adları, #669 E).
 	AccountPlanNames(ctx context.Context, arg AccountPlanNamesParams) ([]AccountPlanNamesRow, error)
 	// Kural adayı: müşavirin aynı karşı taraf için aynı hesap koduna verdiği
@@ -71,6 +73,9 @@ type Querier interface {
 	// Bağlantı uyarısı içinde bulunulan aya yazılır. Önceki aylarda açık kalanlar
 	// ve artık bulunmayan bağlantılarınkiler kendiliğinden kapanır.
 	AutoResolveOtherConnectionWarnings(ctx context.Context, arg AutoResolveOtherConnectionWarningsParams) (int64, error)
+	// Bu taramada bulgusu olmayan bildirge / personel uyarıları kendiliğinden
+	// kapanır (bildirge verildi, çıkış kaydı açıldı, çıkış tarihi silindi).
+	AutoResolveOtherSgkNoticeWarnings(ctx context.Context, arg AutoResolveOtherSgkNoticeWarningsParams) (int64, error)
 	AutomationStats(ctx context.Context, organizationID int64) (AutomationStatsRow, error)
 	// Dönemin ekstre bakiye kontrolü (#570): her hesapta ilk hareketin önceki
 	// bakiyesi + giriş − çıkış, son hareketin sonraki bakiyesiyle karşılaştırılır.
@@ -339,6 +344,9 @@ type Querier interface {
 	DecideOnboardingRequest(ctx context.Context, arg DecideOnboardingRequestParams) error
 	// Only a pending request is decided, once.
 	DecidePrivacyRequest(ctx context.Context, arg DecidePrivacyRequestParams) (PrivacyRequest, error)
+	// Müşavirin kural adayı kararı (kabul / ret); aynı satıcı + hesap için son
+	// karar geçerli.
+	DecideReceiptRule(ctx context.Context, arg DecideReceiptRuleParams) (ReceiptRuleDecision, error)
 	DeleteAccountAssignment(ctx context.Context, arg DeleteAccountAssignmentParams) (int64, error)
 	// Yeni sürüm gelince etkin plan değişir; eski sürümün özeti imports'ta kalır.
 	DeleteAccountPlanAccounts(ctx context.Context, arg DeleteAccountPlanAccountsParams) (int64, error)
@@ -364,6 +372,7 @@ type Querier interface {
 	DeleteBulkApprovalJournalDrafts(ctx context.Context, arg DeleteBulkApprovalJournalDraftsParams) (int64, error)
 	// Kararı geri alınan eşleme unutulur.
 	DeleteCounterpartyAccountBySuggestion(ctx context.Context, arg DeleteCounterpartyAccountBySuggestionParams) (int64, error)
+	DeleteEmployeeNationalID(ctx context.Context, arg DeleteEmployeeNationalIDParams) error
 	// Satırı olmayan cari görevi kalmaz.
 	DeleteEmptyCariAgentTask(ctx context.Context, arg DeleteEmptyCariAgentTaskParams) error
 	DeleteEngagementAssignment(ctx context.Context, arg DeleteEngagementAssignmentParams) (int64, error)
@@ -814,8 +823,10 @@ type Querier interface {
 	// tenant-lint: org-wide işyeri uuid ile; read_all yoksa engagement_assignments ile süzülür
 	GetSGKWorkplace(ctx context.Context, arg GetSGKWorkplaceParams) (SgkWorkplace, error)
 	GetSecretRecord(ctx context.Context, argUuid uuid.UUID) (GetSecretRecordRow, error)
+	GetSgkNoticeByUUID(ctx context.Context, arg GetSgkNoticeByUUIDParams) (GetSgkNoticeByUUIDRow, error)
 	GetSgkPremiumByPeriod(ctx context.Context, arg GetSgkPremiumByPeriodParams) (SgkPremium, error)
 	GetSgkPremiumByUUID(ctx context.Context, arg GetSgkPremiumByUUIDParams) (SgkPremium, error)
+	GetSgkServiceEntry(ctx context.Context, arg GetSgkServiceEntryParams) (SgkServiceEntry, error)
 	GetSourceConnection(ctx context.Context, arg GetSourceConnectionParams) (SourceConnection, error)
 	GetSourceConnectionBySystem(ctx context.Context, arg GetSourceConnectionBySystemParams) (SourceConnection, error)
 	GetStepupSettings(ctx context.Context) (StepupSetting, error)
@@ -1042,6 +1053,7 @@ type Querier interface {
 	InsertSGKAgentTask(ctx context.Context, arg InsertSGKAgentTaskParams) (InsertSGKAgentTaskRow, error)
 	InsertSGKDebtTask(ctx context.Context, arg InsertSGKDebtTaskParams) error
 	InsertSecretRecord(ctx context.Context, arg InsertSecretRecordParams) error
+	InsertSgkNotice(ctx context.Context, arg InsertSgkNoticeParams) (uuid.UUID, error)
 	// Bordrosu olmayan dönem için elle girilen tahakkuk.
 	InsertSgkPremium(ctx context.Context, arg InsertSgkPremiumParams) (SgkPremium, error)
 	InsertSmsMessage(ctx context.Context, arg InsertSmsMessageParams) (SmsMessage, error)
@@ -1114,6 +1126,8 @@ type Querier interface {
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
 	LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppCaptureTaskParams) (int64, error)
+	// Kabul edilmiş fiş kuralları (Mizan hafızası ekranı).
+	ListAcceptedReceiptRules(ctx context.Context, arg ListAcceptedReceiptRulesParams) ([]ListAcceptedReceiptRulesRow, error)
 	ListAccountAssignmentsForTargets(ctx context.Context, arg ListAccountAssignmentsForTargetsParams) ([]AccountAssignment, error)
 	ListAccountPlanAccounts(ctx context.Context, arg ListAccountPlanAccountsParams) ([]AccountPlanAccount, error)
 	// Çıktı (journals, #26) için etkin planın bütün kodları.
@@ -1401,6 +1415,9 @@ type Querier interface {
 	ListExchangeRateDates(ctx context.Context, arg ListExchangeRateDatesParams) ([]pgtype.Date, error)
 	// Bir dövizin fatura tarihinden önceki son 14 gündeki bültenleri, yeni önce.
 	ListExchangeRatesBefore(ctx context.Context, arg ListExchangeRatesBeforeParams) ([]ExchangeRate, error)
+	// Çıkış tarihi @since ve sonrası olan, o tarihli işten çıkış bildirgesi
+	// kaydı olmayan personel (bordrodan ya da elle girilen çıkış tarihi).
+	ListExitsWithoutNotice(ctx context.Context, arg ListExitsWithoutNoticeParams) ([]ListExitsWithoutNoticeRow, error)
 	// Masraf kategorileri, masraf listesi ve fiş muhasebeleştirme (issue #384).
 	// Ofis şablonu (engagement_id NULL) ve mükellefe özel satırlar; @engagement_id
 	// 0 iken yalnızca şablon.
@@ -1682,10 +1699,20 @@ type Querier interface {
 	// tenant-lint: cross-org kullanıcının kendi bildirimleri; ofis filtresi parametreyle
 	ListScopedInbox(ctx context.Context, arg ListScopedInboxParams) ([]Notification, error)
 	ListSecretRecordsNotOnKEK(ctx context.Context, arg ListSecretRecordsNotOnKEKParams) ([]ListSecretRecordsNotOnKEKRow, error)
+	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin verilmemiş bildirgesi, son çıkışı ya da açık bildirge uyarısı olan mükelleflerini tarar
+	ListSgkNoticeWarningSubjects(ctx context.Context, since pgtype.Date) ([]ListSgkNoticeWarningSubjectsRow, error)
+	// SGK işe giriş / işten çıkış bildirgeleri (denetim-sgk A2). sgk_notices ve
+	// employees mükellef kapsamlı (taxpayer_tables.txt).
+	// status: open (verilmedi), filed (verildi), NULL = hepsi. Son günü en
+	// yakın / en yeni olan önce.
+	ListSgkNotices(ctx context.Context, arg ListSgkNoticesParams) ([]ListSgkNoticesRow, error)
 	ListSgkPremiums(ctx context.Context, arg ListSgkPremiumsParams) ([]ListSgkPremiumsRow, error)
 	// Elle bağlanabilecek SGK primleri (#565): dönem aralığında; ödenen tutar
 	// bu hareketin payı hariç (yeniden bağlama).
 	ListSgkPremiumsForBankMatch(ctx context.Context, arg ListSgkPremiumsForBankMatchParams) ([]ListSgkPremiumsForBankMatchRow, error)
+	// Dönem bordrosunun satırları, personel, mühürlü TCKN ve elle girilen
+	// bildirge alanlarıyla. sealed yalnızca dosya üretiminde açılır.
+	ListSgkServiceLines(ctx context.Context, arg ListSgkServiceLinesParams) ([]ListSgkServiceLinesRow, error)
 	ListSharedKeys(ctx context.Context, keys []string) ([]string, error)
 	ListSkippedExcelImportRows(ctx context.Context, arg ListSkippedExcelImportRowsParams) ([]int32, error)
 	// İletim raporu taraması (#780 D): NetGSM'in kabul ettiği, henüz iletim
@@ -1783,6 +1810,9 @@ type Querier interface {
 	// Kritik uyarı bildirimi (issue #241). Zamanlanmış iş bütün ofisleri tarar.
 	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin bildirilmemiş açık engelleyicilerini tarar
 	ListUnalertedBlockerWarnings(ctx context.Context, arg ListUnalertedBlockerWarningsParams) ([]ListUnalertedBlockerWarningsRow, error)
+	// Süre uyarısı için verilmemiş bildirgeler (en fazla 500; bir mükellefte
+	// aynı anda bu kadar açık bildirge olmaz).
+	ListUnfiledSgkNotices(ctx context.Context, taxpayerID int64) ([]ListUnfiledSgkNoticesRow, error)
 	// Fişi olmayan, bu fiş dönemine düşen faturalar: satış belge ayında, alış
 	// KDV indirim ayında (#640). Görünürlük ofisin dönemine göre (#8).
 	ListUnpostedInvoices(ctx context.Context, arg ListUnpostedInvoicesParams) ([]ListUnpostedInvoicesRow, error)
@@ -1950,6 +1980,8 @@ type Querier interface {
 	PartySeenBefore(ctx context.Context, arg PartySeenBeforeParams) (bool, error)
 	// Plaka, fiş tarihinde geçerli binek otomobil mi (#780 KKEG %30).
 	PassengerCarOn(ctx context.Context, arg PassengerCarOnParams) (bool, error)
+	// Personel bu dönemin bordrosunda mı (hizmet satırı düzeltmesi için).
+	PayrollLineOfEmployee(ctx context.Context, arg PayrollLineOfEmployeeParams) (bool, error)
 	PayrollRunNetPaid(ctx context.Context, arg PayrollRunNetPaidParams) (pgtype.Numeric, error)
 	// Dönemin kapanışları (OUT_OF_PERIOD): ofisin kilidi ya da verilmiş beyan;
 	// ilk kapanış önce. late_documents taramasıyla aynı kaynaklar.
@@ -2003,6 +2035,11 @@ type Querier interface {
 	PurgeLucaScreenReports(ctx context.Context, arg PurgeLucaScreenReportsParams) (int64, error)
 	QueueImportJob(ctx context.Context, argUuid uuid.UUID) (ImportJob, error)
 	QueueReconciliationLetter(ctx context.Context, arg QueueReconciliationLetterParams) (ReconciliationLetter, error)
+	// Fiş kural adayı (#780): onaylı masraflarda aynı satıcı (VKN / TCKN) aynı
+	// hesap koduna en az min_count kez işlendiyse. include_accepts false iken
+	// yalnız müşavirin elle seçtiği hesaplar (account_source = 'manual') sayılır.
+	// Kabul ya da reddedilmiş aday ve hafızadan zaten kural olan satıcı gelmez.
+	ReceiptRuleCandidates(ctx context.Context, arg ReceiptRuleCandidatesParams) ([]ReceiptRuleCandidatesRow, error)
 	// Her banka hesabının (cash box) dönem sonuna kadarki son hareketinin
 	// bakiyesi; bakiyesi okunmamış hesap sayılmaz.
 	ReconciliationBankClosingBalances(ctx context.Context, arg ReconciliationBankClosingBalancesParams) ([]ReconciliationBankClosingBalancesRow, error)
@@ -2341,7 +2378,8 @@ type Querier interface {
 	// işlenmeyen belgeleri; örnek olarak ilk bekleyen belgenin adı.
 	TaxReturnDocumentTaskStats(ctx context.Context, arg TaxReturnDocumentTaskStatsParams) (TaxReturnDocumentTaskStatsRow, error)
 	// Ba (#575): masraf olarak işlenen, fatura ya da fatura yerine geçen alış
-	// belgeleri (kâğıt fatura = other, serbest meslek makbuzu = smm), satıcı
+	// belgeleri (kâğıt fatura = other ya da mükellefin uygulamadan gönderdiği
+	// purchase_invoice, serbest meslek makbuzu = smm), satıcı
 	// VKN / TCKN'sine göre. ÖKC / akaryakıt fişi, gider pusulası ve banka
 	// masrafı Ba'ya girmez.
 	TaxReturnExpenseCounterparties(ctx context.Context, arg TaxReturnExpenseCounterpartiesParams) ([]TaxReturnExpenseCounterpartiesRow, error)
@@ -2350,6 +2388,10 @@ type Querier interface {
 	TaxReturnExpenseStats(ctx context.Context, arg TaxReturnExpenseStatsParams) (TaxReturnExpenseStatsRow, error)
 	// Onaylı, KDV'si indirilebilir masraf fişlerinin (ÖKC, akaryakıt, SMM ...)
 	// oran kırılımı. Maaş, vergi ödemesi ve banka masrafı KDV taşımaz.
+	// Mükellefin uygulamadan gönderdiği kâğıt / PDF alış faturası (#780,
+	// receipt_type = 'purchase_invoice') is_invoice ile ayrı gelir: KDV1'de
+	// alış faturası olarak sayılır ve oran kırılımı expense_vat_lines'tan
+	// alınır (yoksa fişin tek oranı).
 	TaxReturnExpenseVAT(ctx context.Context, arg TaxReturnExpenseVATParams) ([]TaxReturnExpenseVATRow, error)
 	// KDV2 ve muhtasar önizlemesi (#780 C): dönemin bütün yabancı hizmet
 	// faturaları (onaysız ve kursuzlar denetim için sayılır).
@@ -2455,6 +2497,8 @@ type Querier interface {
 	UpdateReconciliationRunSummary(ctx context.Context, arg UpdateReconciliationRunSummaryParams) error
 	UpdateRetailSaleField(ctx context.Context, arg UpdateRetailSaleFieldParams) (RetailSale, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) (Role, error)
+	UpdateSgkNotice(ctx context.Context, arg UpdateSgkNoticeParams) error
+	// accrual_source: tutar elle düzeltildiyse 'manual' (SGK tahakkuk fişi).
 	UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumParams) (SgkPremium, error)
 	UpdateStepupSettings(ctx context.Context, arg UpdateStepupSettingsParams) (StepupSetting, error)
 	UpdateSuggestionDecision(ctx context.Context, arg UpdateSuggestionDecisionParams) (Suggestion, error)
@@ -2496,6 +2540,9 @@ type Querier interface {
 	UpsertDesktopAgent(ctx context.Context, arg UpsertDesktopAgentParams) (DesktopAgent, error)
 	UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDesktopHelperSettingsParams) (DesktopHelperSetting, error)
 	UpsertDocumentUploadSettings(ctx context.Context, arg UpsertDocumentUploadSettingsParams) (DocumentUploadSetting, error)
+	// SGK hizmet listesi (APHB / MUHSGK hizmet bildirimi). Tablolar mükellef
+	// kapsamlı (taxpayer_tables.txt). Tam TCKN yalnızca mühürlü (sealed) durur.
+	UpsertEmployeeNationalID(ctx context.Context, arg UpsertEmployeeNationalIDParams) error
 	UpsertEngagementReviewSetting(ctx context.Context, arg UpsertEngagementReviewSettingParams) error
 	UpsertEngagementWarningRule(ctx context.Context, arg UpsertEngagementWarningRuleParams) error
 	// Listeden görülen belge (37 §5.2). prev_* alanları bu çağrıdan önceki hali
@@ -2559,8 +2606,11 @@ type Querier interface {
 	// Yardımcıda "SGK girişleri"nden eklenen işyeri ve "yetkiliyim" onayı;
 	// aynı işyeri yeniden kaydedilirse ad ve onay (kim, ne zaman) güncellenir.
 	UpsertSGKWorkplace(ctx context.Context, arg UpsertSGKWorkplaceParams) (SgkWorkplace, error)
-	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
+	// Bordrodan gelen tahakkuk; ödeme bilgisi korunur. SGK tahakkuk fişinden
+	// elle girilmiş tutar (accrual_source = 'manual') bordro yeniden yüklense de
+	// değişmez; yalnızca bordro bağlantısı güncellenir.
 	UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualParams) (SgkPremium, error)
+	UpsertSgkServiceEntry(ctx context.Context, arg UpsertSgkServiceEntryParams) (SgkServiceEntry, error)
 	// Ön muhasebe programlarından gelen masraflar (#47 Paraşüt): kaynak anahtarıyla
 	// tekil (uq_expenses_source); aynı kayıt tekrar gelirse tutarlar güncellenir.
 	UpsertSourceExpense(ctx context.Context, arg UpsertSourceExpenseParams) (UpsertSourceExpenseRow, error)

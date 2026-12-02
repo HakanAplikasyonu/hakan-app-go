@@ -91,6 +91,7 @@
   "labels.tenant.members.read": "Ofis üyelerini görüntüle",
   "labels.tenant.members.write": "Ofis üyelerini yönet",
   "labels.tenant.payroll.read": "Bordroları görüntüle",
+  "labels.tenant.payroll.sgk_export": "SGK hizmet listesi dosyasını indir (tam TCKN)",
   "labels.tenant.payroll.write": "Bordroları düzenle",
   "labels.tenant.periods.lock": "Dönem kilitle",
   "labels.tenant.periods.read": "Dönemleri görüntüle",

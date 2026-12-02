@@ -91,6 +91,7 @@
   "labels.tenant.members.read": "View office members",
   "labels.tenant.members.write": "Manage office members",
   "labels.tenant.payroll.read": "View payroll",
+  "labels.tenant.payroll.sgk_export": "Download the SGK service list file (full national id)",
   "labels.tenant.payroll.write": "Edit payroll",
   "labels.tenant.periods.lock": "Lock periods",
   "labels.tenant.periods.read": "View periods",

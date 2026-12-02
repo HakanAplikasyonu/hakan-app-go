@@ -135,12 +135,17 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 DELETE FROM payroll_runs WHERE taxpayer_id = @taxpayer_id AND id = @id;
 
 -- name: UpsertSgkAccrual :one
--- Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
-INSERT INTO sgk_premiums (taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date)
-VALUES (@taxpayer_id, @period, sqlc.narg(payroll_run_id), @accrual_amount, @incentive_amount, @payable_amount, @due_date)
+-- Bordrodan gelen tahakkuk; ödeme bilgisi korunur. SGK tahakkuk fişinden
+-- elle girilmiş tutar (accrual_source = 'manual') bordro yeniden yüklense de
+-- değişmez; yalnızca bordro bağlantısı güncellenir.
+INSERT INTO sgk_premiums (taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, accrual_source)
+VALUES (@taxpayer_id, @period, sqlc.narg(payroll_run_id), @accrual_amount, @incentive_amount, @payable_amount, @due_date, 'payroll')
 ON CONFLICT (taxpayer_id, period) DO UPDATE SET
-    payroll_run_id = EXCLUDED.payroll_run_id, accrual_amount = EXCLUDED.accrual_amount,
-    incentive_amount = EXCLUDED.incentive_amount, payable_amount = EXCLUDED.payable_amount, due_date = EXCLUDED.due_date
+    payroll_run_id = EXCLUDED.payroll_run_id,
+    accrual_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.accrual_amount ELSE sgk_premiums.accrual_amount END,
+    incentive_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.incentive_amount ELSE sgk_premiums.incentive_amount END,
+    payable_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.payable_amount ELSE sgk_premiums.payable_amount END,
+    due_date = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.due_date ELSE sgk_premiums.due_date END
 RETURNING *;
 
 -- name: ListSgkPremiums :many
@@ -165,10 +170,11 @@ VALUES (@taxpayer_id, @period, @accrual_amount, @incentive_amount, @payable_amou
 RETURNING *;
 
 -- name: UpdateSgkPremium :one
+-- accrual_source: tutar elle düzeltildiyse 'manual' (SGK tahakkuk fişi).
 UPDATE sgk_premiums SET accrual_amount = @accrual_amount, incentive_amount = @incentive_amount,
        payable_amount = @payable_amount, due_date = @due_date, document_no = sqlc.narg(document_no),
        paid_amount = @paid_amount, paid_at = sqlc.narg(paid_at), bank_transaction_id = sqlc.narg(bank_transaction_id),
-       note = sqlc.narg(note)
+       note = sqlc.narg(note), accrual_source = @accrual_source
 WHERE taxpayer_id = @taxpayer_id AND id = @id
 RETURNING *;
 
