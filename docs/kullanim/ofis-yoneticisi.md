@@ -129,9 +129,11 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   bordro, KDV tahakkuku, serbest meslek makbuzu, gider pusulası, makbuz, çek, senet ve
   diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
   ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
-  **MK**'dır. Kodu boş olan türün fişi dosyaya yine yazılır, ama Luca onu
-  "e-Defter uyumsuz fişler" arasında gösterir ve aktarım ekranında uyarı
-  çıkar.
+  **MK**'dır. Kendi kodu olmayan tür **Diğer** kodunu alır. Ne kendi kodu ne
+  de Diğer kodu varsa **Luca'ya aktar (Excel)** dosya inmeden önce hangi
+  türlerin kodu eksik olduğunu söyler; buradan ayara gidebilir ya da
+  **Yine de indir** diyebilirsiniz. O zaman bu fişlerin Belge Türü boş kalır
+  ve Luca onları "e-Defter uyumsuz fişler" arasında gösterir.
 - **Masaüstü ajanları:** ofise bağlı ajanlar ve durumları.
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.
@@ -306,8 +308,11 @@ ekranında elle doldurmanız gerekmez:
 
 - **Fatura:** faturanın numarası ve tarihi, belge türü fatura.
 - **Masraf:** fişin numarası ve tarihi; belge türü fişin türüne göre (ÖKC
-  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …).
-- **Z raporu:** Z numarası ve tarihi.
+  fişi, alış faturası, serbest meslek makbuzu, gider pusulası …). Numarası
+  okunmamış fişe MSF-… ile başlayan sabit bir numara verilir; Luca boş Evrak
+  No'yu kabul etmez.
+- **Z raporu:** Z numarası ve tarihi; numarası okunmamış Z raporuna
+  Z-… ile başlayan sabit bir numara verilir.
 - **Banka hareketi:** dekont numarası, yoksa bankanın referansı, o da yoksa
   hareketin numarası (BNK-…); tarih hareketin tarihidir.
 - **Bordro:** BORDRO-dönem ve ay sonu.

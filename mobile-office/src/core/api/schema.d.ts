@@ -20150,6 +20150,8 @@ export interface components {
             confirm_documents?: string[];
             /** @description Include every already exported expense of the period again (yeniden dahil et) */
             include_exported?: boolean;
+            /** @description Write the file although some documents have no Luca belge türü code (the accountant saw the LUCA_DOC_TYPE_MISSING warning) */
+            allow_missing_doc_type?: boolean;
         };
         LucaListExportInput: {
             period: string;
@@ -20157,6 +20159,8 @@ export interface components {
             confirm_documents?: string[];
             /** @description Include every already exported document of the period again (yeniden dahil et) */
             include_exported?: boolean;
+            /** @description Write the file although some documents have no Luca belge türü code (the accountant saw the LUCA_DOC_TYPE_MISSING warning) */
+            allow_missing_doc_type?: boolean;
         };
         LucaListReportRow: {
             /** @description Document number; a bank movement's description */
@@ -40829,6 +40833,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            /** @description `LUCA_DOC_TYPE_MISSING`: some documents would go to Luca with an empty Belge Türü (the office has no Luca belge türü code for their kind and no "Diğer" code). Each detail's `code` is the kind key of the office setting (luca_document_type_codes); send `allow_missing_doc_type` to write the file anyway */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `NOTHING_TO_EXPORT`: no expense to export in the period (all may be already exported) */
             422: {
                 headers: {
@@ -40890,6 +40903,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            /** @description `LUCA_DOC_TYPE_MISSING`: some documents would go to Luca with an empty Belge Türü (the office has no Luca belge türü code for their kind and no "Diğer" code). Each detail's `code` is the kind key of the office setting (luca_document_type_codes); send `allow_missing_doc_type` to write the file anyway */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `NOTHING_TO_EXPORT`: no document to export in the period (all may be already exported) */
             422: {
                 headers: {

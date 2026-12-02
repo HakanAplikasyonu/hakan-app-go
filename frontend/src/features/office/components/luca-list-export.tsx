@@ -36,6 +36,7 @@ import {
   type LucaListReportRow,
 } from "../services/luca-lists.service";
 import { useLedgerType } from "./ledger-type";
+import { LucaDocTypeWarning, missingDocTypes } from "./luca-doc-type-warning";
 
 /** Sunucunun gerekçe kodları; bilinmeyen kod genel metinle gösterilir. */
 const REASONS = new Set([
@@ -96,14 +97,17 @@ export function LucaListExport({
   const [reinclude, setReinclude] = useState(false);
   const [report, setReport] = useState<LucaListReport | null>(null);
   const [empty, setEmpty] = useState(false);
+  // Belge türü kodu eksik türler: dosya inmeden önce sorulur.
+  const [missing, setMissing] = useState<string[] | null>(null);
   const list: LucaList =
     picked && lists.includes(picked) ? picked : (lists[0] ?? "z-reports");
 
   const run = useMutation({
-    mutationFn: () =>
+    mutationFn: (allowMissing: boolean = false) =>
       lucaListsService.export(slug, engagement, list, {
         period: month,
         include_exported: reinclude || undefined,
+        allow_missing_doc_type: allowMissing || undefined,
       }),
     onSuccess: (h) => {
       const rep = decodeLucaReport(h.get("X-Luca-Report")) ?? {
@@ -114,10 +118,18 @@ export function LucaListExport({
       };
       setReport(rep);
       setEmpty(false);
+      setMissing(null);
       toast.success(t("office.luca_lists.done_count", { count: rep.exported }));
     },
     onError: (e) => {
       setReport(null);
+      const kinds = missingDocTypes(e);
+      if (kinds) {
+        setMissing(kinds);
+        setEmpty(false);
+        return;
+      }
+      setMissing(null);
       if ((e as { status?: number }).status === 422) {
         setEmpty(true);
         return;
@@ -157,6 +169,7 @@ export function LucaListExport({
           setReinclude(false);
           setReport(null);
           setEmpty(false);
+          setMissing(null);
           setPicked(null);
           setOpen(true);
         }}
@@ -190,6 +203,7 @@ export function LucaListExport({
                   setPicked(e.target.value as LucaList);
                   setReport(null);
                   setEmpty(false);
+                  setMissing(null);
                 }}
                 data-testid="luca-list-kind"
               >
@@ -216,6 +230,7 @@ export function LucaListExport({
                 setMonth(m);
                 setReport(null);
                 setEmpty(false);
+                setMissing(null);
               }}
             />
           </div>
@@ -234,6 +249,14 @@ export function LucaListExport({
               </span>
             </span>
           </Label>
+          {missing ? (
+            <LucaDocTypeWarning
+              slug={slug}
+              kinds={missing}
+              busy={run.isPending}
+              onContinue={() => run.mutate(true)}
+            />
+          ) : null}
           {empty ? (
             <p
               role="status"
@@ -281,7 +304,7 @@ export function LucaListExport({
             </Button>
             <Button
               disabled={!month || run.isPending}
-              onClick={() => run.mutate()}
+              onClick={() => run.mutate(false)}
               data-testid="luca-list-download"
             >
               <FileSpreadsheet className="size-4" aria-hidden />

@@ -8922,6 +8922,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`LUCA_DOC_TYPE_MISSING`: some documents would go to Luca with an empty Belge Türü (the office has no Luca belge türü code for their kind and no \"Diğer\" code). Each detail's `code` is the kind key of the office setting (luca_document_type_codes); send `allow_missing_doc_type` to write the file anyway"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422":
           description: "`NOTHING_TO_EXPORT`: no expense to export in the period (all may be already exported)"
           content:
@@ -9001,6 +9006,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`LUCA_DOC_TYPE_MISSING`: some documents would go to Luca with an empty Belge Türü (the office has no Luca belge türü code for their kind and no \"Diğer\" code). Each detail's `code` is the kind key of the office setting (luca_document_type_codes); send `allow_missing_doc_type` to write the file anyway"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422":
           description: "`NOTHING_TO_EXPORT`: no document to export in the period (all may be already exported)"
           headers:
@@ -25983,6 +25993,7 @@ components:
           description: "Document keys (exp:<expense uuid>) of already exported expenses to include again in this export"
           items: { type: string }
         include_exported: { type: boolean, description: "Include every already exported expense of the period again (yeniden dahil et)" }
+        allow_missing_doc_type: { type: boolean, description: "Write the file although some documents have no Luca belge türü code (the accountant saw the LUCA_DOC_TYPE_MISSING warning)" }
     LucaListExportInput:
       type: object
       required: [period]
@@ -25994,6 +26005,7 @@ components:
           description: "Document keys (ETTN, inv:<uuid>, bank:<uuid>, z:<uuid>) of already exported documents to include again in this export"
           items: { type: string }
         include_exported: { type: boolean, description: "Include every already exported document of the period again (yeniden dahil et)" }
+        allow_missing_doc_type: { type: boolean, description: "Write the file although some documents have no Luca belge türü code (the accountant saw the LUCA_DOC_TYPE_MISSING warning)" }
     LucaListReportRow:
       type: object
       required: [document_no, reason]

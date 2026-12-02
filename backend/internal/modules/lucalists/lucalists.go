@@ -259,6 +259,12 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 		if docDate.IsZero() {
 			docDate = d.Date
 		}
+		// Luca refuses an empty Evrak No (20042): a document without a
+		// number gets a stable one from its id.
+		docNo := strings.TrimSpace(d.No)
+		if docNo == "" {
+			docNo = ae.FallbackDocNo(docNoPrefix(d.DocumentType), d.UUID.String())
+		}
 		e := ae.Entry{ID: d.Key, No: strconv.Itoa(len(entries) + 1), Date: d.Date, Type: ae.EntryMahsup,
 			Description: d.Description, DocumentType: d.DocumentType}
 		seen := map[string]bool{}
@@ -273,12 +279,25 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 			}
 			dd := docDate
 			e.Lines = append(e.Lines, ae.Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit,
-				DocNo: d.No, DocDate: &dd, TaxID: d.TaxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
+				DocNo: docNo, DocDate: &dd, TaxID: d.TaxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
 		}
 		entries = append(entries, e)
 		kept = append(kept, d)
 	}
 	return entries, kept, check, skipped
+}
+
+// docNoPrefix: the fallback Evrak No prefix of a document type.
+func docNoPrefix(documentType string) string {
+	switch documentType {
+	case "z_report":
+		return "Z"
+	case "bank_transaction":
+		return "BNK"
+	case "invoice_sales", "invoice_purchase":
+		return "FT"
+	}
+	return "BLG"
 }
 
 // Guard leaves out the documents already exported (prior holds their

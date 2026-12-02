@@ -35,6 +35,9 @@ type Input struct {
 	// IncludeExported re-includes every already exported document of the
 	// period in this export.
 	IncludeExported bool `json:"include_exported,omitempty"`
+	// AllowMissingDocType writes the file although some vouchers have no
+	// Luca belge türü code (the accountant saw the warning).
+	AllowMissingDocType bool `json:"allow_missing_doc_type,omitempty"`
 }
 
 // Result is the file and what went into it.
@@ -130,6 +133,9 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		return Result{}, err
 	}
 	codes := ae.LucaDocTypes(org.Settings)
+	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType); err != nil {
+		return Result{}, err
+	}
 	check = append(check, edefterRows(entries, kept, codes)...)
 	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}}
 	for _, d := range left {

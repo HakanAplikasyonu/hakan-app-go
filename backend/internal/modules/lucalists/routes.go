@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/middleware"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
@@ -89,7 +90,11 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		user = p.UserInternal
 	}
 	res, err := h.svc.Export(r.Context(), engagementctx.Must(r.Context()), user, list, in)
+	var missing *accountingexport.DocTypeMissingError
 	switch {
+	case errors.As(err, &missing):
+		DocTypeMissing(w, r, missing.Kinds)
+		return
 	case errors.Is(err, ErrNothingToExport):
 		w.Header().Set("X-Luca-Report", encodeReport(res.Report))
 		response.Error(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT", err.Error())
@@ -112,6 +117,21 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Luca-Report", encodeReport(res.Report))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(res.Data)
+}
+
+// CodeDocTypeMissing: some vouchers would go to Luca with an empty Belge
+// Türü; the screen warns and may send allow_missing_doc_type.
+const CodeDocTypeMissing = "LUCA_DOC_TYPE_MISSING"
+
+// DocTypeMissing writes 409 LUCA_DOC_TYPE_MISSING with one detail per
+// document kind (code: the kind key of the office setting).
+func DocTypeMissing(w http.ResponseWriter, r *http.Request, kinds []string) {
+	details := make([]response.Detail, 0, len(kinds))
+	for _, k := range kinds {
+		details = append(details, response.Detail{Field: "kind", Code: k, Message: "no Luca belge türü code"})
+	}
+	response.ErrorWithDetails(w, r, http.StatusConflict, CodeDocTypeMissing,
+		"some documents have no Luca belge türü code; set it in the office settings or send allow_missing_doc_type", details)
 }
 
 // encodeReport is the report as base64url JSON, each list cut to

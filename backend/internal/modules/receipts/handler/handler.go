@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
@@ -303,7 +304,15 @@ func reply(w http.ResponseWriter, r *http.Request, v usecase.View, err error) {
 // WriteError maps service errors to responses.
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	response.RecordFailure(w, err)
+	var missing *ae.DocTypeMissingError
 	switch {
+	case errors.As(err, &missing):
+		details := make([]response.Detail, 0, len(missing.Kinds))
+		for _, k := range missing.Kinds {
+			details = append(details, response.Detail{Field: "kind", Code: k, Message: "no Luca belge türü code"})
+		}
+		response.ErrorWithDetails(w, r, http.StatusConflict, "LUCA_DOC_TYPE_MISSING",
+			"some documents have no Luca belge türü code; set it in the office settings or send allow_missing_doc_type", details)
 	case errors.Is(err, usecase.ErrNotFound):
 		response.NotFound(w, r, "Receipt or vehicle not found")
 	case errors.Is(err, usecase.ErrPartsOff):

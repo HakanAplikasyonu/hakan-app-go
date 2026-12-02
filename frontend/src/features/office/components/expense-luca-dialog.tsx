@@ -21,6 +21,7 @@ import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
 import { receiptsService } from "../services/receipts.service";
+import { LucaDocTypeWarning, missingDocTypes } from "./luca-doc-type-warning";
 
 /**
  * "Luca'ya aktar (Excel)" (#780): seçilen dönemin masrafları Luca fiş
@@ -43,11 +44,14 @@ export function ExpenseLucaDialog({
   const { slug } = useTenant();
   const [month, setMonth] = useState(period);
   const [reinclude, setReinclude] = useState(false);
+  // Belge türü kodu eksik türler: dosya inmeden önce sorulur.
+  const [missing, setMissing] = useState<string[] | null>(null);
   const run = useMutation({
-    mutationFn: () =>
+    mutationFn: (allowMissing: boolean = false) =>
       receiptsService.exportExpensesLuca(slug, engagement, {
         period: month,
         include_exported: reinclude || undefined,
+        allow_missing_doc_type: allowMissing || undefined,
       }),
     onSuccess: (h) => {
       const n = (k: string) => Number(h.get(k) ?? 0);
@@ -96,12 +100,18 @@ export function ExpenseLucaDialog({
       else toast.success(parts.join(" "));
       onOpenChange(false);
     },
-    onError: (e) =>
+    onError: (e) => {
+      const kinds = missingDocTypes(e);
+      if (kinds) {
+        setMissing(kinds);
+        return;
+      }
       toast.error(
         (e as { status?: number }).status === 422
           ? t("office.expenses.luca_empty")
           : t("office.expenses.luca_failed"),
-      ),
+      );
+    },
   });
   return (
     <Dialog
@@ -110,6 +120,7 @@ export function ExpenseLucaDialog({
         if (o) {
           setMonth(period);
           setReinclude(false);
+          setMissing(null);
         }
         onOpenChange(o);
       }}
@@ -132,7 +143,10 @@ export function ExpenseLucaDialog({
             id="expense-luca-period"
             className="w-48"
             value={month}
-            onChange={setMonth}
+            onChange={(m) => {
+              setMonth(m);
+              setMissing(null);
+            }}
           />
         </div>
         {/* Çift aktarım koruması (#780): daha önce Luca'ya giden masraf
@@ -150,13 +164,21 @@ export function ExpenseLucaDialog({
             </span>
           </span>
         </Label>
+        {missing ? (
+          <LucaDocTypeWarning
+            slug={slug}
+            kinds={missing}
+            busy={run.isPending}
+            onContinue={() => run.mutate(true)}
+          />
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("office.expenses.create_cancel")}
           </Button>
           <Button
             disabled={!month || run.isPending}
-            onClick={() => run.mutate()}
+            onClick={() => run.mutate(false)}
             data-testid="expense-luca-download"
           >
             <FileSpreadsheet className="size-4" aria-hidden />

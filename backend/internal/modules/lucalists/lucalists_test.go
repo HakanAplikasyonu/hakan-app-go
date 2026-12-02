@@ -393,3 +393,55 @@ func TestListValid(t *testing.T) {
 		t.Fatalf("report header %q", rep)
 	}
 }
+
+// Golden (Oğuz'un geri bildirimi, Luca hata 20042): every row of every
+// list file has a Belge Türü and an Evrak No. A Z report without its
+// number and a bank movement without a dekont number get stable fallback
+// numbers; kinds without their own code take the office's Diğer code.
+func TestEveryRowHasDocTypeAndNo(t *testing.T) {
+	codes := map[string]string{"fatura": "FT", "diger": "DG"}
+	inv, reason := InvoiceDoc("00000000-0000-4000-8000-000000000001", uuid.New(), "1234567890", purchaseInput(), nil)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	bank, _ := BankDoc(Movement{UUID: uuid.New(), ID: 7, Date: day(5), In: true, Amount: dd("100"), Currency: "TRY",
+		Account: "120.01.002", BankAccount: "102.01"})
+	zid := uuid.MustParse("3f2a9c1b-1111-4000-8000-000000000002")
+	z, reason := ZDoc(ZReport{UUID: zid, Date: day(9), Currency: "TRY", Total: dd("120"), Tax: dd("20"),
+		Lines: []receiptposting.ZVatLine{{Rate: dd("20"), Base: dd("100"), Tax: dd("20")}}}, plan)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	for _, tc := range []struct {
+		list List
+		doc  Doc
+		no   string
+		typ  string
+	}{
+		{IncomingInvoices, inv, inv.No, "FT"},
+		{BankTransactions, bank, "BNK-7", "DG"},
+		{ZReports, z, "Z-3F2A9C1B", "DG"},
+	} {
+		es, _, _, _ := Entries([]Doc{tc.doc})
+		f, err := WriteFile(tc.list, "2026-10", es, codes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, err := excelize.OpenReader(bytes.NewReader(f.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, _ := x.GetRows(x.GetSheetName(0))
+		if len(rows) < 3 {
+			t.Fatalf("%s rows %v", tc.list, rows)
+		}
+		for i, r := range rows[1:] {
+			for len(r) < len(lucaHeader) {
+				r = append(r, "")
+			}
+			if r[4] != tc.no || r[10] != tc.typ || r[5] == "" {
+				t.Errorf("%s row %d: Evrak No %q, Belge Türü %q, Evrak Tarihi %q", tc.list, i+1, r[4], r[10], r[5])
+			}
+		}
+	}
+}
