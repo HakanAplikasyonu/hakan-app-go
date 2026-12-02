@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -106,6 +107,28 @@ func main() {
 		}
 	})
 	defer runner.Disable()
+	// Heartbeat'te yardımcı durumu (panel: "Ekran tanıtma açık", "Sırada"
+	// nedenleri). Durum değişince heartbeat beklemeden gider.
+	helperStat := func() agent.HelperStat {
+		on, disc, login, ph := runner.HeartbeatState()
+		return agent.HelperStat{Enabled: on, DiscoveryActive: disc, LoginWait: login, MapPlaceholder: ph}
+	}
+	rt.SetHelperState(helperStat)
+	var beatMu sync.Mutex
+	lastStat := helperStat()
+	runner.Emit = func(st helper.RunnerStatus) {
+		if err := srv.Emit("helper", st); err != nil {
+			log.Warn("olay yazılamadı", "event", "helper", "err", err)
+		}
+		now := helperStat()
+		beatMu.Lock()
+		changed := now != lastStat
+		lastStat = now
+		beatMu.Unlock()
+		if changed {
+			go rt.Beat(ctx)
+		}
+	}
 	methods.RegisterHelper(srv, runner)
 	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca
 	// çalıştırıcısı açıkken SGK görevlerini yoklar. Harita placeholder iken

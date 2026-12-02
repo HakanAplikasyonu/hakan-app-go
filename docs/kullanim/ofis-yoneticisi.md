@@ -130,7 +130,7 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
   diğer. Kodları Luca'da **Yönetici → Diğer Tanımlar → Belge Türleri**
   ekranındaki gibi girin. Varsayılan fatura için **FT**, makbuz için
   **MK**'dır. Kendi kodu olmayan tür **Diğer** kodunu alır. Ne kendi kodu ne
-  de Diğer kodu varsa **Luca'ya aktar (Excel)** dosya inmeden önce hangi
+  de Diğer kodu varsa **Excel indir (elle yükleme)** dosya inmeden önce hangi
   türlerin kodu eksik olduğunu söyler; buradan ayara gidebilir ya da
   **Yine de indir** diyebilirsiniz. O zaman bu fişlerin Belge Türü boş kalır
   ve Luca onları "e-Defter uyumsuz fişler" arasında gösterir.
@@ -332,7 +332,7 @@ Dosyada her satırın tutarı kendi tarafında sayı olarak yazılır: borç
 satırında **Borç**, alacak satırında **Alacak** dolu, öbür taraf boş kalır
 (0 yazılmaz). Toplam satırı yoktur; her fişin borcu alacağına eşittir.
 
-**Aynı dönemi ikinci kez indirme:** Luca'ya aktar (Excel) bir belgeyi bir kez
+**Aynı dönemi ikinci kez indirme:** Excel indir (elle yükleme) bir belgeyi bir kez
 dosyaya koyar; çift kayıt olmasın diye aynı dönemi yeniden indirdiğinizde
 daha önce gidenler dosyaya girmez. Dönemin bütün belgeleri daha önce
 gittiyse pencerede "Bu dönemin belgeleri daha önce Luca'ya aktarıldı

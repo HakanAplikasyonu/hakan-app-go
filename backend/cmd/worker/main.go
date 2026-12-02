@@ -302,9 +302,16 @@ func main() {
 			agenttasks.New(pool, nil).WithSGK(notifSvc, nil, cfg.Auth.FrontendURL, log).SweepSGKCaptchas)).
 		// Ajanı sessiz kalan yardımcı görevleri (denetim K5) bütün ofislerde
 		// biter; takılı görev bilgisayarın diğer görevlerini kilitlemez.
+		// Yardımcının 10 dakikada almadığı görev "Yardımcı almadı" olur.
 		WithStaleAgentTasksSweep(systemCount(pool, "agenttasks: silent helper tasks across offices",
 			func(ctx context.Context) (int, error) {
-				return agenttasks.New(pool, nil).SweepStaleTasks(ctx, time.Now())
+				svc, now := agenttasks.New(pool, nil), time.Now()
+				n, err := svc.SweepStaleTasks(ctx, now)
+				if err != nil {
+					return n, err
+				}
+				m, err := svc.SweepUntakenTasks(ctx, now)
+				return n + m, err
 			})).
 		// Okuması takılan fişler (#780): bütün ofisler; servis kendi gerekçeli
 		// satır güvenliği atlamasını açar (başarısızlıklar bir işlemde,

@@ -83,7 +83,7 @@ type DocTask = PendingDocTask;
 /**
  * `/t/{slug}/engagements/{uuid}` (arayüz 6/9, #329; tuval OfisMukellefler):
  * başlık, sekmeler, dönem şeridi; üstte dönemin dört kartı (Fatura, Z raporu,
- * Masraf, Banka) ve "Luca'ya aktar", altında diğer bölümler, seçili dönemin
+ * Masraf, Banka) ve "Excel indir (elle yükleme)", altında diğer bölümler, seçili dönemin
  * hazırlığı ve açık belge istekleri.
  */
 export function EngagementOverviewPage({ engagement }: { engagement: string }) {
@@ -173,7 +173,7 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
 
   return (
     <div className="space-y-5">
-      {/* Üstte dönemin dört ana işi ve "Luca'ya aktar" (Oğuz'un demo geri
+      {/* Üstte dönemin dört ana işi ve "Excel indir (elle yükleme)" (Oğuz'un demo geri
           bildirimi); altında diğer bölümler. */}
       <EngagementMonthCards
         engagement={engagement}

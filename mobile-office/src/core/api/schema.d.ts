@@ -8305,8 +8305,39 @@ export interface paths {
          *     exports; `kinds` empty = all). The files are built when the agent
          *     claims the export, after the cari task. A taxpayer whose period
          *     already has an open export is skipped; `409 EXPORT_OPEN` when all are.
+         *     A taxpayer with no document of the chosen kinds in the period gets no
+         *     task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
          */
         post: operations["startLucaExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/hide-old": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Eskileri temizle": hide old failed, cancelled and empty tasks
+         * @description Requires `tenant.journals.export`. Failed (including
+         *     `HELPER_DID_NOT_TAKE`), cancelled and document-less finished
+         *     (`NOTHING_TO_EXPORT`) tasks the caller can see leave the task list.
+         *     No row is deleted; open, needs-check and transferred tasks stay.
+         */
+        post: operations["hideOldAgentTasks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25256,6 +25287,18 @@ export interface components {
             last_seen_at: string | null;
             /** @description Polled within the last 2 minutes */
             online: boolean;
+            /** @description The Luca helper's state from the runner's last heartbeat (`stats.helper`); null for an older desktop that does not report it. The panel explains a queued task and shows "Ekran tanıtma açık, aktarım duraklatıldı" with it. */
+            helper: components["schemas"]["LucaHelperState"] | null;
+        };
+        LucaHelperState: {
+            /** @description "Yardımcıyı aç" is on: the helper polls for tasks */
+            enabled: boolean;
+            /** @description Screen discovery is open: transfers wait */
+            discovery_active: boolean;
+            /** @description The helper waits for the Luca sign-in in its window */
+            login_wait: boolean;
+            /** @description The runner's Luca screen map is a placeholder */
+            map_placeholder: boolean;
         };
         LucaConsentInput: {
             /** Format: uuid */
@@ -25591,6 +25634,21 @@ export interface components {
             /** Format: uuid */
             run_uuid: string;
             items: components["schemas"]["AgentTask"][];
+            /** @description Set while the Luca screen map cannot read the account plan rows: the run opens no cari task (invoiced transfer needs the account plan introduced; expense and Z files can go) and lists the period's invoices whose counterparty needs a new cari account. Null otherwise. */
+            cari_notice: components["schemas"]["LucaCariNotice"] | null;
+        };
+        LucaCariNotice: {
+            message: string;
+            documents: components["schemas"]["LucaCariDocument"][];
+            /** @description The list was cut at 50 invoices */
+            more: boolean;
+        };
+        LucaCariDocument: {
+            taxpayer_title: string;
+            document_no: string;
+            /** @description YYYY-MM-DD; empty when unknown */
+            date: string;
+            counterparty: string;
         };
         LucaCompaniesInput: {
             /** Format: uuid */
@@ -25821,6 +25879,16 @@ export interface components {
             agent_uuid: string;
             /** @description The PDF; at most 5 MB */
             content_base64: string;
+        };
+        HiddenAgentTasks: {
+            /** Format: int64 */
+            hidden: number;
+        };
+        EnvelopeHiddenAgentTasks: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["HiddenAgentTasks"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeAgentTaskRun: {
             /** @enum {boolean} */
@@ -43551,6 +43619,44 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description `NOTHING_TO_EXPORT_BEFORE`: the period has no document to transfer; no task was opened */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    hideOldAgentTasks: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many tasks were hidden */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeHiddenAgentTasks"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

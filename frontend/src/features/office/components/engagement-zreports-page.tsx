@@ -455,7 +455,7 @@ function ZReportsInner({ engagement }: { engagement: string }) {
             <Download className="size-4" aria-hidden />
             {t("office.receipts.export")}
           </Button>
-          {/* Luca'ya aktar (Excel): dönemin Z raporları Luca fiş dosyası. */}
+          {/* Excel indir (elle yükleme): dönemin Z raporları Luca fiş dosyası. */}
           <LucaListExport
             engagement={engagement}
             period={focus}

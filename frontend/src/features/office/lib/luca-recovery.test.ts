@@ -4,6 +4,7 @@ import {
   canCompleteManually,
   canRetry,
   filesToUpload,
+  discoveryPaused,
   lucaNotReady,
   recoveryReason,
   splitDocuments,
@@ -78,6 +79,10 @@ describe("Luca hata yönetimi", () => {
 
 describe("Luca otomatik aktarımı henüz açılmadı", () => {
   it("yalnız Luca açık ve harita yer tutucuyken", () => {
+    expect(discoveryPaused({ helper: { discovery_active: true } })).toBe(true);
+    expect(discoveryPaused({ helper: { discovery_active: false } })).toBe(false);
+    expect(discoveryPaused({ helper: null })).toBe(false);
+    expect(discoveryPaused(null)).toBe(false);
     expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: true } })).toBe(true);
     expect(lucaNotReady({ luca_enabled: false, luca_map: { placeholder: true } })).toBe(false);
     expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: false } })).toBe(false);
@@ -101,5 +106,13 @@ describe("Luca otomatik aktarımı henüz açılmadı", () => {
       ["t1", true, true],
       ["t3", false, false],
     ]);
+  });
+});
+
+describe("yardımcının almadığı görev", () => {
+  it("Tekrar dene açık, neden not_taken", () => {
+    const t = task({ status: "failed", error_code: "HELPER_DID_NOT_TAKE", files: [] });
+    expect(canRetry(t)).toBe(true);
+    expect(recoveryReason(t)).toBe("not_taken");
   });
 });

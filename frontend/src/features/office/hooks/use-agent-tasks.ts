@@ -89,6 +89,11 @@ export function useAgentTaskActions(slug: string) {
       mutationFn: (id: string) => agentTaskService.retry(slug, id),
       onSuccess: refresh,
     }),
+    /** "Eskileri temizle": başarısız, iptal ve belgesiz satırlar gizlenir. */
+    hideOld: useMutation({
+      mutationFn: () => agentTaskService.hideOld(slug),
+      onSuccess: refresh,
+    }),
     prepareManual: useMutation({
       mutationFn: (id: string) => agentTaskService.prepareManual(slug, id),
       onSuccess: refresh,
