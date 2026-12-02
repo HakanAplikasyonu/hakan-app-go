@@ -79,11 +79,7 @@ func TestOpenDeadTabReopens(t *testing.T) {
 	if cancels != 2 || pageID != "" {
 		t.Fatalf("eski durum temizlenmeli: cancels=%d page=%q", cancels, pageID)
 	}
-<<<<<<< HEAD
 	if loc := location(t, tab); !onLuca(h, loc) {
-=======
-	if loc := location(t, tab); !urlAllowed(h.CurrentMap().AllowedHosts, loc) {
->>>>>>> refs/remotes/origin/main
 		t.Fatalf("yeni pencere Luca'ya gitmeli: %q", loc)
 	}
 
@@ -120,11 +116,7 @@ func TestOpenLiveWithoutLucaTabNavigates(t *testing.T) {
 		if err := chromedp.Do(ctx, chromedp.Navigate("about:blank")); err != nil {
 			t.Fatal(err)
 		}
-<<<<<<< HEAD
 		if loc := location(t, tab); webPage(loc) {
-=======
-		if loc := location(t, tab); urlAllowed(h.CurrentMap().AllowedHosts, loc) {
->>>>>>> refs/remotes/origin/main
 			t.Fatalf("sekme Luca dışında olmalı: %q", loc)
 		}
 	}
@@ -138,11 +130,7 @@ func TestOpenLiveWithoutLucaTabNavigates(t *testing.T) {
 	if !same {
 		t.Fatal("canlı pencere yeniden açılmamalı")
 	}
-<<<<<<< HEAD
 	if loc := location(t, tab); !onLuca(h, loc) {
-=======
-	if loc := location(t, tab); !urlAllowed(h.CurrentMap().AllowedHosts, loc) {
->>>>>>> refs/remotes/origin/main
 		t.Fatalf("Open Luca'ya gitmeli: %q", loc)
 	}
 
@@ -150,11 +138,7 @@ func TestOpenLiveWithoutLucaTabNavigates(t *testing.T) {
 	if err := h.Reopen(testCtx(t)); err != nil {
 		t.Fatal(err)
 	}
-<<<<<<< HEAD
 	if loc := location(t, tab); !onLuca(h, loc) {
-=======
-	if loc := location(t, tab); !urlAllowed(h.CurrentMap().AllowedHosts, loc) {
->>>>>>> refs/remotes/origin/main
 		t.Fatalf("Reopen Luca'ya gitmeli: %q", loc)
 	}
 }
@@ -169,11 +153,8 @@ func location(t *testing.T, tab context.Context) string {
 	}
 	return loc
 }
-<<<<<<< HEAD
 
 // onLuca adres izinli bir web sayfası mı (about:blank sayılmaz).
 func onLuca(h *Helper, loc string) bool {
 	return webPage(loc) && urlAllowed(h.CurrentMap().AllowedHosts, loc)
 }
-=======
->>>>>>> refs/remotes/origin/main
