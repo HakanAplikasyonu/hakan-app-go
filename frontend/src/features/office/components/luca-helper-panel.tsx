@@ -46,6 +46,7 @@ import { displayStatus } from "../lib/agent-task-status";
 import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { needsFirmChoice } from "../lib/luca-match";
 import { discoveryPaused } from "../lib/luca-recovery";
+import { runnerReason, type RunnerReason } from "../lib/runner-reason";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -871,6 +872,26 @@ function shortDateTime(iso: string | null | undefined, locale: string): string {
  * Ofis izni ve aktarıcı bilgisayar (sözleşme 1.3): izin masaüstünde verilir;
  * izin yoksa yardımcı görev almaz. Aktarıcı, son yoklayan masaüstüdür.
  */
+/** Aktarıcının neden görev yapamadığı: çevrimdışı, yardımcı kapalı, Edge kapandı. */
+function RunnerReasonLine({ t, reason }: { t: Translate; reason: RunnerReason | null }) {
+  if (!reason) return null;
+  let text: string;
+  if (reason.kind === "offline") {
+    text = reason.detail
+      ? t("office.luca_helper.runner_reason_offline_detail", { detail: reason.detail })
+      : t("office.luca_helper.runner_reason_offline");
+  } else if (reason.kind === "error") {
+    text = reason.detail;
+  } else {
+    text = t(`office.luca_helper.runner_reason_${reason.kind}`);
+  }
+  return (
+    <p className="text-amber-700 dark:text-amber-400" data-testid="luca-helper-runner-reason">
+      {text}
+    </p>
+  );
+}
+
 function HelperOfficeStatus({
   t,
   locale,
@@ -903,6 +924,7 @@ function HelperOfficeStatus({
       ) : (
         <p className="text-muted-foreground">{t("office.luca_helper.runner_none")}</p>
       )}
+      <RunnerReasonLine t={t} reason={runnerReason(runner)} />
       {consent ? (
         <p className="text-muted-foreground" data-testid="luca-helper-consent">
           {t("office.luca_helper.consent_given", {

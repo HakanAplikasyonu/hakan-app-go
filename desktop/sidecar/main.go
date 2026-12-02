@@ -110,8 +110,11 @@ func main() {
 	// Heartbeat'te yardımcı durumu (panel: "Ekran tanıtma açık", "Sırada"
 	// nedenleri). Durum değişince heartbeat beklemeden gider.
 	helperStat := func() agent.HelperStat {
-		on, disc, login, ph := runner.HeartbeatState()
-		return agent.HelperStat{Enabled: on, DiscoveryActive: disc, LoginWait: login, MapPlaceholder: ph}
+		hb := runner.HeartbeatState()
+		return agent.HelperStat{
+			Enabled: hb.Enabled, DiscoveryActive: hb.Discovery, LoginWait: hb.LoginWait,
+			MapPlaceholder: hb.Placeholder, BrowserOpen: hb.BrowserOpen, LastError: hb.LastError,
+		}
 	}
 	rt.SetHelperState(helperStat)
 	var beatMu sync.Mutex

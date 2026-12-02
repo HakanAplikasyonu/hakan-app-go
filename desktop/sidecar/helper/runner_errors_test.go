@@ -146,25 +146,48 @@ func TestEnableWithoutBrowser(t *testing.T) {
 	}
 }
 
-// Kullanıcı yardımcı tarayıcıyı kapatınca yoklama durur ve not kalır;
-// yardımcı yeniden açılınca not kalkar.
-func TestBrowserClosedStopsRunner(t *testing.T) {
+// Edge penceresi kapanınca yardımcı kapanmaz: yoklama sürer, "Edge
+// kapandı" notu ve heartbeat'teki son sorun görünür; çalışan görev durur.
+// Yardımcıyı kapatmak notu siler.
+func TestBrowserClosedKeepsRunner(t *testing.T) {
 	r := quietRunner(t, &fakeAPI{})
 	r.Interval = time.Hour
 	r.EnableBackground()
+	t.Cleanup(r.Disable)
+	tctx, done := r.beginTask(context.Background(), "ajan-1", "gorev-1")
+	defer done()
 	r.onHelperEvent(Event{Kind: "closed", Message: "Yardımcı tarayıcı kapandı."})
 	st := r.Status()
-	if st.Enabled || st.Note != msgBrowserClosed {
+	if !st.Enabled || st.Note != msgBrowserClosed {
 		t.Fatalf("durum = %+v", st)
+	}
+	if tctx.Err() == nil {
+		t.Fatal("çalışan görev durmalı")
+	}
+	hb := r.HeartbeatState()
+	if !hb.Enabled || hb.BrowserOpen || hb.LastError != msgBrowserClosed {
+		t.Fatalf("heartbeat = %+v", hb)
 	}
 	r.setNote("Bekleyen Luca görevi yok.", "")
 	if st := r.Status(); st.Note != msgBrowserClosed {
 		t.Fatalf("not kalmalı: %q", st.Note)
 	}
-	r.EnableBackground()
-	t.Cleanup(r.Disable)
-	if st := r.Status(); !st.Enabled || st.Note == msgBrowserClosed {
-		t.Fatalf("yeniden açılınca not kalkmalı: %+v", st)
+	r.Disable()
+	if st := r.Status(); st.Enabled || st.Note == msgBrowserClosed {
+		t.Fatalf("yardımcı kapatılınca not kalkmalı: %+v", st)
+	}
+	if hb := r.HeartbeatState(); hb.Enabled || hb.LastError == msgBrowserClosed {
+		t.Fatalf("heartbeat = %+v", hb)
+	}
+}
+
+// Yardımcı kapalıyken pencere kapanması (ör. tanıtma penceresi) not
+// bırakmaz.
+func TestBrowserClosedWhileOffNoNote(t *testing.T) {
+	r := quietRunner(t, &fakeAPI{})
+	r.onHelperEvent(Event{Kind: "closed"})
+	if st := r.Status(); st.Note == msgBrowserClosed {
+		t.Fatalf("not olmamalı: %+v", st)
 	}
 }
 
