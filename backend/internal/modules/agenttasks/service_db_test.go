@@ -3,6 +3,7 @@ package agenttasks
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks/caritrigger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
@@ -59,6 +61,9 @@ func setup(t *testing.T) env {
 	store := storage.NewMemory()
 	lists := &fakeLists{}
 	svc := New(d.Pool, &Builder{Lists: lists, Store: store})
+	// The fake list exporter makes files without documents in the database;
+	// TestNothingToExportBefore runs the real count.
+	svc.candidates = func(context.Context, *db.Queries, db.CountLucaExportCandidatesParams) (int64, error) { return 1, nil }
 	// The tests' Luca map reads the account plan (TestCariWithoutAccountList
 	// covers the guard).
 	svc.accountsKnown = func() bool { return true }
@@ -321,7 +326,7 @@ func TestNeedsCheckIsNeverRetried(t *testing.T) {
 
 // Denetim K5: ajanı sessiz kalan görev sonsuza dek açık kalmaz. Çalışan
 // görev ajan bildirdikçe iptal edilemez, 5 dakika sessizlikten sonra
-// edilir; süpürme 30 dakika sessiz görevi bitirir, biten görevin dosyası
+// edilir; süpürme 15 dakika ilerlemeyen görevi bitirir, biten görevin dosyası
 // yeniden indirilemez.
 func TestSilentAgentTaskEnds(t *testing.T) {
 	e := setup(t)
@@ -368,8 +373,9 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 		t.Fatalf("file of an ended task = %v, want ErrState", err)
 	}
 
-	// Sweep: a running export becomes needs_check (it may have uploaded),
-	// a claimed one failed; a reporting task is left alone.
+	// Sweep: a running or claimed export that stopped for 15 minutes
+	// becomes needs_check (it may have uploaded) and no longer blocks the
+	// computer (AGENT_BUSY); a reporting task is left alone.
 	run2, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-11", Kinds: []string{FileBank}})
 	if err != nil {
 		t.Fatal(err)
@@ -403,8 +409,105 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 	if n := sweep(time.Now().Add(StaleTaskAfter + time.Minute)); n != 1 {
 		t.Fatalf("sweep ended %d tasks, want 1", n)
 	}
-	if c, err := e.svc.Get(ctx, e.sc, claimed.UUID); err != nil || c.Status != StatusFailed || c.ErrorCode != "AGENT_TIMEOUT" {
+	if c, err := e.svc.Get(ctx, e.sc, claimed.UUID); err != nil || c.Status != StatusNeedsCheck || c.ErrorCode != "AGENT_TIMEOUT" {
 		t.Fatalf("swept claimed task %+v %v", c, err)
+	}
+}
+
+// "Luca'ya aktar" with no document of the chosen kinds in the period opens
+// no task; the real count sees a seeded (fake) Z report.
+func TestNothingToExportBefore(t *testing.T) {
+	e := setup(t)
+	e.svc.candidates = nil
+	e.enable(t)
+	ctx := context.Background()
+	_, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ, FileBank}})
+	if !errors.Is(err, ErrNothingBefore) {
+		t.Fatalf("empty period = %v, want ErrNothingBefore", err)
+	}
+	page, err := e.svc.List(ctx, e.sc, Filter{Limit: 50})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("tasks after an empty period %+v %v", page.Items, err)
+	}
+	if _, err := e.d.Pool.Exec(ctx, `
+		INSERT INTO retail_sales (taxpayer_id, source_system, source_id, capture_method, sale_date, period, total_amount, approval_status)
+		VALUES ($1, 'test', 'ORN-Z-1', 'manual', '2026-10-05', '2026-10', 118, 'approved')`, e.taxpID); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileZ}})
+	if err != nil || len(run.Items) != 1 {
+		t.Fatalf("run with a Z report %+v %v", run.Items, err)
+	}
+}
+
+// A queued task the helper does not take for 10 minutes becomes "Yardımcı
+// almadı" with the runner's last known reason; Tekrar dene queues it
+// again. "Eskileri temizle" hides it without deleting it.
+func TestUntakenTaskAndHideOld(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	ctx := context.Background()
+	sweep := func(at time.Time) int {
+		t.Helper()
+		var n int
+		err := rls.System(ctx, e.d.Pool, "test: untaken task sweep", func(ctx context.Context, _ pgx.Tx) error {
+			var err error
+			n, err = e.svc.SweepUntakenTasks(ctx, at)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	run, err := e.svc.StartExport(ctx, e.sc, ExportInput{EngagementUUIDs: []uuid.UUID{e.engID}, Period: "2026-10", Kinds: []string{FileBank}})
+	if err != nil || len(run.Items) != 1 {
+		t.Fatalf("run %+v %v", run.Items, err)
+	}
+	id := run.Items[0].UUID
+	if n := sweep(time.Now().Add(UntakenTaskAfter - time.Minute)); n != 0 {
+		t.Fatalf("sweep ended %d fresh tasks", n)
+	}
+	if n := sweep(time.Now().Add(UntakenTaskAfter + time.Minute)); n != 1 {
+		t.Fatalf("sweep ended %d tasks, want 1", n)
+	}
+	got, err := e.svc.Get(ctx, e.sc, id)
+	if err != nil || got.Status != StatusFailed || got.ErrorCode != CodeHelperDidNotTake ||
+		!strings.Contains(got.ErrorMessage, "aktarıcı bilgisayar yok") {
+		t.Fatalf("untaken task %+v %v", got, err)
+	}
+	// Tekrar dene: queued again, no files needed.
+	again, err := e.svc.Retry(ctx, e.sc, id)
+	if err != nil || again.Status != StatusQueued || again.ErrorCode != "" {
+		t.Fatalf("retry %+v %v", again, err)
+	}
+	// At the sweep the helper polled 30 s ago and reports screen discovery
+	// open (the sweep runs 11 minutes ahead).
+	ag := e.agent(t, "machine-m-untaken")
+	if err := rls.System(ctx, e.d.Pool, "test: helper heartbeat", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE desktop_agents SET helper_seen_at = NOW() + INTERVAL '630 seconds',
+			last_heartbeat = '{"helper":{"discovery":true}}' WHERE organization_id = $1 AND uuid = $2`, e.sc.OrganizationID, ag)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := sweep(time.Now().Add(UntakenTaskAfter + time.Minute)); n != 1 {
+		t.Fatalf("second sweep ended %d tasks, want 1", n)
+	}
+	if got, _ := e.svc.Get(ctx, e.sc, id); !strings.Contains(got.ErrorMessage, "ekran tanıtma açık") {
+		t.Fatalf("reason %q", got.ErrorMessage)
+	}
+	// Eskileri temizle: hidden from the list, the row stays.
+	n, err := e.svc.HideOld(ctx, e.sc)
+	if err != nil || n != 1 {
+		t.Fatalf("hide old = %d %v", n, err)
+	}
+	page, err := e.svc.List(ctx, e.sc, Filter{Limit: 50})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("list after hide %+v %v", page.Items, err)
+	}
+	if kept, err := e.svc.Get(ctx, e.sc, id); err != nil || kept.Status != StatusFailed {
+		t.Fatalf("hidden task is kept %+v %v", kept, err)
 	}
 }
 

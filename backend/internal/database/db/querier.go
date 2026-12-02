@@ -218,6 +218,10 @@ type Querier interface {
 	CountInboxItems(ctx context.Context, arg CountInboxItemsParams) (CountInboxItemsRow, error)
 	CountJournalDrafts(ctx context.Context, arg CountJournalDraftsParams) (int64, error)
 	CountLateDocumentsByStatus(ctx context.Context, arg CountLateDocumentsByStatusParams) ([]CountLateDocumentsByStatusRow, error)
+	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
+	// var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise
+	// kesinlikle aktarılacak belge yoktur ve görev açılmaz.
+	CountLucaExportCandidates(ctx context.Context, arg CountLucaExportCandidatesParams) (int64, error)
 	CountNotificationsForUser(ctx context.Context, arg CountNotificationsForUserParams) (int64, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi sayımı; ListOfficeReportDeliveries ile aynı süzgeç
 	CountOfficeReportDeliveries(ctx context.Context, arg CountOfficeReportDeliveriesParams) (int64, error)
@@ -481,9 +485,10 @@ type Querier interface {
 	ExpireSGKTasks(ctx context.Context, arg ExpireSGKTasksParams) ([]ExpireSGKTasksRow, error)
 	// tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
 	// Denetim K5: ajan 20 sn'de bir durum bildirir (updated_at tetikleyiciyle
-	// yenilenir). Uzun süre bildirim gelmeyen görev sonsuza dek açık kalmaz:
-	// Luca'ya yükleme yapmış olabilecek aktarım ve cari görevi "kontrol gerekli",
-	// diğerleri "başarısız" olur.
+	// yenilenir). Uzun süre ilerlemeyen görev sonsuza dek açık kalmaz ve
+	// bilgisayarın kuyruğunu (AGENT_BUSY) tıkamaz: Luca'ya yükleme yapmış
+	// olabilecek aktarım ve cari görevi (alınmış, bekleyen ya da yükleniyor)
+	// "kontrol gerekli", diğerleri "başarısız" olur.
 	ExpireStaleAgentTasks(ctx context.Context, arg ExpireStaleAgentTasksParams) ([]ExpireStaleAgentTasksRow, error)
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
@@ -493,6 +498,10 @@ type Querier interface {
 	// Arka plan okuması bitmeden kalan (sunucu yeniden başladı, okuma
 	// kesildi) yakalamalar okunamayan fiş olur; ofis yenisini ister.
 	FailStaleReceiptCaptures(ctx context.Context, arg FailStaleReceiptCapturesParams) ([]ReceiptCapture, error)
+	// tenant-lint: cross-org zamanlanmış süpürme tek görevi kapatır; organizasyon koşulu satırda
+	// "Yardımcı almadı": görev başarısız olur, son bilinen sebep yazılır;
+	// "Tekrar dene" yeniden sıraya koyar.
+	FailUntakenAgentTask(ctx context.Context, arg FailUntakenAgentTaskParams) (int64, error)
 	FileTaxReturn(ctx context.Context, arg FileTaxReturnParams) (TaxReturn, error)
 	// Düşük öncelikli kanaldaki ek bilgi yalnızca boş alanlara yazılır (21 §5).
 	FillBankTransactionGaps(ctx context.Context, arg FillBankTransactionGapsParams) error
@@ -702,6 +711,10 @@ type Querier interface {
 	GetForeignInvoiceSourceFile(ctx context.Context, arg GetForeignInvoiceSourceFileParams) (GetForeignInvoiceSourceFileRow, error)
 	GetGeneratedSubaccount(ctx context.Context, arg GetGeneratedSubaccountParams) (GeneratedSubaccount, error)
 	GetGitHubAppSettings(ctx context.Context) (GithubAppSetting, error)
+	// tenant-lint: cross-org yardımcının son durumu süpürmede ofis başına okunur
+	// Ofisin son yoklayan yardımcısı, son heartbeat'i ve üstündeki açık görev
+	// sayısı ("başka görev sürüyor").
+	GetHelperRunnerState(ctx context.Context, organizationID int64) (GetHelperRunnerStateRow, error)
 	GetImportJobByID(ctx context.Context, id int64) (ImportJob, error)
 	GetImportJobByUUID(ctx context.Context, argUuid uuid.UUID) (ImportJob, error)
 	// "Önemli belgeler" bölümü ofis ayarı (#780 B); satırı yoksa açık.
@@ -913,6 +926,10 @@ type Querier interface {
 	HasPendingOwnerOrganizationInvitationForEmail(ctx context.Context, arg HasPendingOwnerOrganizationInvitationForEmailParams) (bool, error)
 	// Önceki durumu da döner: offline → online geçişi kayda değer.
 	HeartbeatDesktopAgent(ctx context.Context, arg HeartbeatDesktopAgentParams) (HeartbeatDesktopAgentRow, error)
+	// "Eskileri temizle": başarısız, iptal edilmiş, alınmamış ve belgesiz
+	// (NOTHING_TO_EXPORT) bitmiş satırlar listeden gizlenir; hiçbir satır
+	// silinmez. Açık, kontrol bekleyen ve aktarılmış görevler kalır.
+	HideOldAgentTasks(ctx context.Context, arg HideOldAgentTasksParams) (int64, error)
 	IncrementBankCounterpartyAliasHits(ctx context.Context, arg IncrementBankCounterpartyAliasHitsParams) error
 	IncrementBankRuleHits(ctx context.Context, arg IncrementBankRuleHitsParams) error
 	IncrementOTPAttempts(ctx context.Context, id int64) (OtpCode, error)
@@ -1825,6 +1842,10 @@ type Querier interface {
 	// Fişi olmayan, bu fiş dönemine düşen faturalar: satış belge ayında, alış
 	// KDV indirim ayında (#640). Görünürlük ofisin dönemine göre (#8).
 	ListUnpostedInvoices(ctx context.Context, arg ListUnpostedInvoicesParams) ([]ListUnpostedInvoicesRow, error)
+	// tenant-lint: cross-org alınmayan görevler bütün ofislerde aranır (zamanlanmış süpürme)
+	// Onaylı, sırada ve uzun süredir yardımcının almadığı Luca görevleri. İş
+	// sırasında önündeki görev hâlâ sürüyorsa beklemesi doğaldır, alınmaz.
+	ListUntakenAgentTasks(ctx context.Context, staleBefore pgtype.Timestamptz) ([]ListUntakenAgentTasksRow, error)
 	ListUserLegalAcceptances(ctx context.Context, userID int64) ([]ListUserLegalAcceptancesRow, error)
 	ListUserRoleSlugs(ctx context.Context, userID int64) ([]string, error)
 	ListUserRolesByUserID(ctx context.Context, userID int64) ([]Role, error)
@@ -2132,6 +2153,9 @@ type Querier interface {
 	// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
 	// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
 	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)
+	// "Tekrar dene" yardımcının almadığı görevde (HELPER_DID_NOT_TAKE): görev
+	// hiç alınmadığı için dosyası yoktur; yalnız yeniden sıraya girer.
+	RequeueUntakenAgentTask(ctx context.Context, arg RequeueUntakenAgentTaskParams) (AgentTask, error)
 	// Yüklenen belge yeterli değil: görev yeniden açılır, son tarih ve
 	// hatırlatma baştan kurulur.
 	RerequestDocumentTask(ctx context.Context, arg RerequestDocumentTaskParams) (int64, error)

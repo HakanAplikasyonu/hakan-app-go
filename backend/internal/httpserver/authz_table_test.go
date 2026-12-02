@@ -314,6 +314,7 @@ var authzTable = map[string]authzClass{
 	"DELETE /v1/tenant/desktop-helper-settings/luca-consent":                                 azTenantWrite,
 	"GET /v1/tenant/agent-tasks":                                                             azTenantRead,
 	"POST /v1/tenant/agent-tasks/luca-export":                                                azTenantWrite,
+	"POST /v1/tenant/agent-tasks/hide-old":                                                   azTenantWrite,
 	"POST /v1/tenant/agent-tasks/luca-trial-balance":                                         azTenantWrite,
 	"POST /v1/tenant/agent-tasks/luca-payroll":                                               azTenantWrite,
 	"POST /v1/tenant/agent-tasks/luca-edefter-check":                                         azTenantWrite,
