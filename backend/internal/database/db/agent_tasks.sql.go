@@ -393,10 +393,31 @@ func (q *Queries) CountLucaExportCandidates(ctx context.Context, arg CountLucaEx
 	return candidates, err
 }
 
+const countPendingAgentTaskCounterparties = `-- name: CountPendingAgentTaskCounterparties :one
+SELECT COUNT(*)::bigint FROM agent_task_counterparties
+WHERE organization_id = $1 AND engagement_id = $2 AND task_id = $3
+  AND status = 'pending'
+`
+
+type CountPendingAgentTaskCounterpartiesParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	TaskID         int64 `json:"task_id"`
+}
+
+// Aktarımın cari adımında henüz Luca'da bulunmamış / açılmamış cariler.
+func (q *Queries) CountPendingAgentTaskCounterparties(ctx context.Context, arg CountPendingAgentTaskCounterpartiesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingAgentTaskCounterparties, arg.OrganizationID, arg.EngagementID, arg.TaskID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRunBlockers = `-- name: CountRunBlockers :one
 SELECT COUNT(*)::bigint FROM agent_tasks
 WHERE organization_id = $1 AND run_uuid = $2 AND sequence < $3
   AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+  AND kind <> 'luca_cari_sync'
 `
 
 type CountRunBlockersParams struct {
@@ -406,7 +427,8 @@ type CountRunBlockersParams struct {
 }
 
 // tenant-lint: org-wide bir iş sırası birden çok mükellefi kapsar
-// Aynı sırada önce gelen ve bitmemiş görevler (iş sırası).
+// Aynı sırada önce gelen ve bitmemiş görevler (iş sırası). Eski ayrı cari
+// görevleri yardımcıya verilmediği için aktarımı bekletmez.
 func (q *Queries) CountRunBlockers(ctx context.Context, arg CountRunBlockersParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countRunBlockers, arg.OrganizationID, arg.RunUuid, arg.Sequence)
 	var column_1 int64
@@ -1803,6 +1825,9 @@ WHERE x.organization_id = $1
   AND ($7::uuid IS NULL OR x.run_uuid = $7)
   AND ($8::uuid IS NULL OR e.uuid = $8)
   AND x.hidden_at IS NULL
+  -- Cari açma aktarımın adımıdır: eski ayrı cari görevleri yalnız açıkça
+  -- istenince (kind=luca_cari_sync) listelenir; eski yardımcılar da almaz.
+  AND (x.kind <> 'luca_cari_sync' OR $6::text = 'luca_cari_sync')
 ORDER BY x.created_at DESC, x.run_uuid, x.sequence, x.id DESC
 LIMIT $10 OFFSET $9
 `

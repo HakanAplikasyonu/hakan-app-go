@@ -238,6 +238,8 @@ type Querier interface {
 	CountOrganizationRoleUsage(ctx context.Context, arg CountOrganizationRoleUsageParams) (int32, error)
 	CountOrganizations(ctx context.Context, arg CountOrganizationsParams) (int64, error)
 	CountOutboxByStatus(ctx context.Context, status string) (int64, error)
+	// Aktarımın cari adımında henüz Luca'da bulunmamış / açılmamış cariler.
+	CountPendingAgentTaskCounterparties(ctx context.Context, arg CountPendingAgentTaskCounterpartiesParams) (int64, error)
 	CountPendingOrganizationInvitations(ctx context.Context, organizationID int64) (int64, error)
 	// tenant-lint: org-wide ofis dönem matrisi sayımı; ListPeriodMatrixEngagements ile aynı süzgeç
 	CountPeriodMatrixEngagements(ctx context.Context, arg CountPeriodMatrixEngagementsParams) (int64, error)
@@ -253,7 +255,8 @@ type Querier interface {
 	CountReceiptCaptures(ctx context.Context, arg CountReceiptCapturesParams) (int64, error)
 	CountRoles(ctx context.Context, q_ pgtype.Text) (int64, error)
 	// tenant-lint: org-wide bir iş sırası birden çok mükellefi kapsar
-	// Aynı sırada önce gelen ve bitmemiş görevler (iş sırası).
+	// Aynı sırada önce gelen ve bitmemiş görevler (iş sırası). Eski ayrı cari
+	// görevleri yardımcıya verilmediği için aktarımı bekletmez.
 	CountRunBlockers(ctx context.Context, arg CountRunBlockersParams) (int64, error)
 	// tenant-lint: cross-org kullanıcının kendi bildirimleri; ofis filtresi parametreyle
 	CountScopedInbox(ctx context.Context, arg CountScopedInboxParams) (CountScopedInboxRow, error)
