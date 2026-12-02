@@ -275,7 +275,8 @@ impl Model {
         if self.luca_login_required {
             return Some((
                 "Luca girişi gerekiyor".into(),
-                "Yardımcı penceresinde Luca'ya giriş yapın; doğrulama kodunu siz yazarsınız.".into(),
+                "Yardımcı penceresinde Luca'ya giriş yapın; doğrulama kodunu siz yazarsınız."
+                    .into(),
             ));
         }
         if self.luca_not_ready {
