@@ -3,13 +3,15 @@ import path from "node:path";
 
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-import { DEMO, officePath, uiLogin } from "./lib";
+import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
 
 /**
  * "Luca'ya aktar" akışının demo görüntüleri (tasarım: Luca aktarım akışı):
  * ön kontrol penceresi (kırmızı / yeşil / belge yok) ve sade görev listesi
  * (hazırlanıyor, yardımcı bekleniyor, yükleniyor adım x/y, tamamlandı N fiş,
- * kontrol gerekli, başarısız + Tekrar dene / Elle yap).
+ * kontrol gerekli, başarısız + Tekrar dene / Elle yap), otomatik aktarım
+ * ayarı (mükellef bağlantıları) ve listedeki "Otomatik" / askı / "Yapılacak"
+ * satırları.
  *
  * Veri tamamen sahtedir: yardımcı ayarı, görev listesi, ön kontrol ve
  * mükellef listesi page.route ile taklit edilir (ORNEK FIRMA, VKN
@@ -30,6 +32,8 @@ const AGENT = "33333333-3333-4333-8333-333333333333";
 const PERIOD = "2026-11";
 const TITLE = "ORNEK FIRMA";
 const VKN = "1111111111";
+const ENG2 = "77777777-7777-4777-8777-777777777777";
+const TITLE2 = "ORNEK TICARET";
 
 type Json = Record<string, unknown>;
 
@@ -39,7 +43,7 @@ function envelope(data: unknown) {
   return JSON.stringify({ success: true, data, meta: { request_id: "demo" } });
 }
 
-function settings(): Json {
+function settings(loginRequired = false): Json {
   return {
     luca_enabled: true,
     sgk_enabled: false,
@@ -61,6 +65,7 @@ function settings(): Json {
         login_wait: false,
         map_placeholder: false,
         browser_open: true,
+        ...(loginRequired ? { login_required: true } : {}),
       },
     },
     luca_map: { version: "demo-1", placeholder: false },
@@ -248,10 +253,36 @@ const PREFLIGHT = {
   ),
 };
 
-const state: { tasks: Json[]; preflight: Json; started: Json[] } = {
+function autoExport(over: Json): Json {
+  return {
+    engagement_uuid: ENG,
+    enabled: true,
+    changed_at: iso(86400),
+    paused: false,
+    paused_at: null,
+    paused_reason: "",
+    paused_task_uuid: null,
+    display_reason: "",
+    todo_action: "",
+    checked_at: iso(60),
+    ...over,
+  };
+}
+
+const state: {
+  tasks: Json[];
+  preflight: Json;
+  started: Json[];
+  auto: Json[];
+  autoPut: Json[];
+  loginRequired: boolean;
+} = {
   tasks: [],
   preflight: PREFLIGHT.red,
   started: [],
+  auto: [],
+  autoPut: [],
+  loginRequired: false,
 };
 
 const matrix = {
@@ -268,16 +299,42 @@ const matrix = {
       taxpayer_email: null,
       cells: [],
     },
+    {
+      engagement_uuid: ENG2,
+      taxpayer_uuid: "88888888-8888-4888-8888-888888888888",
+      taxpayer_title: TITLE2,
+      taxpayer_tax_id: "2222222222",
+      ledger_type: "bilanco",
+      taxpayer_phone: null,
+      taxpayer_email: null,
+      cells: [],
+    },
   ],
-  total: 1,
+  total: 2,
   limit: 200,
   offset: 0,
 };
 
+const MATRIX = /\/api\/v1\/tenant\/periods\/matrix(\?|$)/;
+
 async function mock(page: Page) {
   const json = (route: Route, data: unknown, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: envelope(data) });
-  await page.route(/\/api\/v1\/tenant\/desktop-helper-settings(\?|$)/, (route) => json(route, settings()));
+  await page.route(/\/api\/v1\/tenant\/desktop-helper-settings(\?|$)/, (route) =>
+    json(route, settings(state.loginRequired)),
+  );
+  await page.route(/\/api\/v1\/tenant\/luca-auto-exports(\/[^/?]+)?(\?|$)/, (route) => {
+    const req = route.request();
+    if (req.method() === "PUT") {
+      const engagement = new URL(req.url()).pathname.split("/").pop() ?? "";
+      const body = req.postDataJSON() as { enabled: boolean };
+      state.autoPut.push({ engagement, ...body });
+      const item = autoExport({ engagement_uuid: engagement, enabled: body.enabled, checked_at: null });
+      state.auto = [...state.auto.filter((i) => i.engagement_uuid !== engagement), item];
+      return json(route, item);
+    }
+    return json(route, { items: state.auto });
+  });
   await page.route(/\/api\/v1\/tenant\/agent-tasks\/luca-export\/preflight/, (route) => json(route, state.preflight));
   await page.route(/\/api\/v1\/tenant\/agent-tasks\/luca-export$/, (route) => {
     const run = { run_uuid: RUN, items: [TASKS.waiting()], cari_notice: null };
@@ -288,7 +345,7 @@ async function mock(page: Page) {
   await page.route(/\/api\/v1\/tenant\/agent-tasks(\?|$)/, (route) =>
     json(route, { items: state.tasks, total: state.tasks.length, limit: 100, offset: 0 }),
   );
-  await page.route(/\/api\/v1\/tenant\/periods\/matrix(\?|$)/, (route) => json(route, matrix));
+  await page.route(MATRIX, (route) => json(route, matrix));
 }
 
 async function shot(page: Page, name: string) {
@@ -383,4 +440,60 @@ test("@demo Luca ön kontrolü: dönemde belge yoksa görev oluşmaz", async ({ 
   await expect(dialog.getByTestId("luca-helper-submit")).toBeDisabled();
   await shot(page, "07-aktarilacak-belge-yok");
   expect(state.started).toEqual([]);
+});
+
+test("@demo Otomatik aktarım ayarı: açarken uyarı onaylanır", async ({ page }) => {
+  const api = await Api.login(DEMO.owner);
+  const engagement = await engagementOf(api, DEMO.atlas.title);
+  state.auto = [];
+  state.autoPut = [];
+  // Mükellef sayfası başlığı matristen gelir: gerçek Atlas için sahte matris kalkar.
+  await page.unroute(MATRIX);
+  await page.goto(officePath(`/engagements/${engagement}/connections`));
+  const section = page.getByTestId("luca-auto-section");
+  await expect(section).toBeVisible();
+  await section.scrollIntoViewIfNeeded();
+  await section.getByTestId("luca-auto-switch").click();
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await expect(confirm).toBeVisible();
+  await shot(page, "09-otomatik-ayar");
+
+  await confirm.getByRole("button", { name: "Aç", exact: true }).click();
+  await expect(section.getByTestId("luca-auto-switch")).toHaveAttribute("data-state", "checked");
+  expect(state.autoPut).toEqual([{ engagement, enabled: true }]);
+});
+
+test("@demo Otomatik aktarım listesi: etiket, askı nedeni, Yapılacak ve giriş uyarısı", async ({ page }) => {
+  state.preflight = PREFLIGHT.red;
+  state.loginRequired = true;
+  state.tasks = [{ ...TASKS.done(), auto: true }, { ...TASKS.waiting(), auto: true }];
+  state.auto = [
+    autoExport({
+      paused: true,
+      paused_at: iso(900),
+      paused_reason: "Luca 2 belgeyi almadı: Evrak tarihi dönem dışında.",
+    }),
+    autoExport({
+      engagement_uuid: ENG2,
+      display_reason: "Yapılacak: Belge türü kodlarını tamamlayın",
+      todo_action: "set_doc_types",
+    }),
+  ];
+  try {
+    await openTransfers(page);
+    await expect(page.getByTestId("luca-login-required")).toBeVisible();
+    const list = page.getByTestId("luca-auto-list");
+    await expect(list.getByTestId("luca-auto-paused")).toContainText("Evrak tarihi dönem dışında.");
+    await expect(list.getByTestId("luca-auto-resume")).toBeVisible();
+    await expect(page.getByTestId("luca-auto-badge").first()).toBeVisible();
+    await shot(page, "10-otomatik-liste");
+
+    // "Yapılacak": ön kontrol o mükellef için açılır, ilgili adım vurgulanır.
+    await list.getByTestId("luca-auto-todo").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByTestId("luca-preflight-doc_types")).toHaveAttribute("data-focus", "true");
+  } finally {
+    state.loginRequired = false;
+    state.auto = [];
+  }
 });

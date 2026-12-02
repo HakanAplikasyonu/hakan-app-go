@@ -135,6 +135,28 @@ export function useAgentTaskActions(slug: string) {
   };
 }
 
+/**
+ * Arka planda otomatik aktarım ayarları: 30 sn'de bir yenilenir ("Yapılacak"
+ * ve askı nedeni sunucunun 5 dakikalık turunda değişir). set: yalnız yönetici.
+ */
+export function useLucaAutoExports(slug: string, enabled = true) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: agentTaskKeys.autoExports(slug),
+    queryFn: () => agentTaskService.lucaAutoExports(slug),
+    enabled,
+    refetchInterval: 30_000,
+  });
+  const set = useMutation({
+    mutationFn: (v: { engagement: string; enabled: boolean }) =>
+      agentTaskService.setLucaAutoExport(slug, v.engagement, v.enabled),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: agentTaskKeys.autoExports(slug) });
+    },
+  });
+  return { query, set };
+}
+
 /** Luca firma eşleştirmesi: liste ve müşavir onayı. */
 export function useLucaCompanyMatches(slug: string, enabled = true) {
   const qc = useQueryClient();

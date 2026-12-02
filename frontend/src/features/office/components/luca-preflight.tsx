@@ -44,12 +44,15 @@ export function LucaPreflightView({
   onSkipAccepted,
   onRefresh,
   refreshing,
+  focusAction,
 }: {
   preflight: LucaPreflight;
   skipAccepted: boolean;
   onSkipAccepted: (on: boolean) => void;
   onRefresh: () => void;
   refreshing: boolean;
+  /** "Yapılacak" düğmesinden gelindiyse ilgili adım vurgulanır. */
+  focusAction?: string;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
@@ -103,12 +106,16 @@ export function LucaPreflightView({
           <ul className="divide-y rounded-lg border">
             {g.checks.map((c) => {
               const status = shownStatus(c, preflight);
+              const focused = !!focusAction && status !== "ok" && c.action === focusAction;
+              const rowClass = focused ? "ring-primary rounded-md ring-2" : "";
               return (
                 <li
                   key={`${c.key}-${c.engagement_uuid ?? ""}`}
-                  className="flex flex-col gap-1 p-2 text-sm"
+                  ref={focused ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                  className={`flex flex-col gap-1 p-2 text-sm ${rowClass}`}
                   data-testid={`luca-preflight-${c.key}`}
                   data-status={status}
+                  data-focus={focused ? "true" : undefined}
                 >
                   <div className="flex items-start gap-2">
                     <StatusIcon status={status} />
