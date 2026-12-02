@@ -43,6 +43,7 @@ import {
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
 import { needsFirmChoice } from "../lib/luca-match";
+import { discoveryPaused } from "../lib/luca-recovery";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -259,6 +260,16 @@ export function LucaHelperPanel() {
       <div className="space-y-3 p-4">
         {!enabled && !settings.isLoading ? (
           <p className="text-muted-foreground text-xs">{t("office.luca_helper.off_hint")}</p>
+        ) : null}
+        {discoveryPaused(settings.data?.luca_runner) ? (
+          <div
+            role="alert"
+            className="border-status-blocking bg-status-blocking/10 text-status-blocking rounded-lg border-2 p-3"
+            data-testid="luca-discovery-paused"
+          >
+            <p className="text-base font-semibold">{t("office.luca_helper.discovery_paused")}</p>
+            <p className="text-sm">{t("office.luca_helper.discovery_paused_hint")}</p>
+          </div>
         ) : null}
         {settings.data ? (
           <HelperOfficeStatus

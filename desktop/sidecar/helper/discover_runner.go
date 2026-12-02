@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -75,7 +76,24 @@ type discovery struct {
 	sentAt  *time.Time
 	// pending önizlemesi gösterilen, henüz kaydedilmemiş ekran.
 	pending *pendingCapture
+	// lastAct son işlem (açılış, önizleme, kaydet, gönder): discoveryIdle
+	// boyunca işlem olmazsa tanıtma kendiliğinden kapanır.
+	lastAct time.Time
 }
+
+// discoveryIdle işlemsiz ekran tanıtmanın kendiliğinden kapanma süresi;
+// discoveryIdleCheck yoklama aralığı (testte kısalır).
+var (
+	discoveryIdle      = 10 * time.Minute
+	discoveryIdleCheck = 30 * time.Second
+)
+
+// msgDiscoveryIdle tanıtma işlemsiz kaldığı için kapandı (%d: saklanan
+// ekran sayısı; 0 ise ikinci cümle yok).
+const (
+	msgDiscoveryIdle       = "Ekran tanıtma 10 dakika işlem yapılmadığı için kapandı; Luca aktarımları sürüyor."
+	msgDiscoveryIdleParked = " Kaydettiğiniz %d ekran bu bilgisayarda saklandı; \"Luca ekranlarını tanıt\"a basınca kaldığınız yerden sürer (HAKAN kapanırsa silinir)."
+)
 
 // pendingCapture "Bu ekranı kaydet" önizlemesinde okunan ekran; "Kaydet"
 // aynı okumayı saklar (Luca'ya ikinci kez bakılmaz).
@@ -331,6 +349,7 @@ func (r *Runner) StartDiscovery(site string) error {
 		return ErrBusy
 	}
 	var prev *Helper
+	fresh := false
 	if r.disc == nil || !r.disc.active || r.disc.site != site {
 		if r.disc != nil && r.disc.active && r.disc.site != site {
 			prev = r.Helper
@@ -339,7 +358,15 @@ func (r *Runner) StartDiscovery(site string) error {
 			}
 		}
 		r.disc = &discovery{active: true, site: site, screens: map[string]Screen{}}
+		// Süre dolunca kapanan tanıtmanın kaydedilen ekranları geri gelir.
+		if p := r.parkedDisc; p != nil && p.site == site {
+			r.disc.screens = p.screens
+		}
+		fresh = true
 	}
+	r.parkedDisc, r.discNotice = nil, ""
+	r.disc.lastAct = time.Now()
+	disc := r.disc
 	if site == SiteSGK {
 		r.disc.message = "Yardımcı pencerede SGK İşveren Sistemi'ne kendiniz giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı SGK'da hiçbir şeye tıklamaz ve yazmaz; güvenlik kodu resminin kendisini almaz."
 	} else {
@@ -351,6 +378,9 @@ func (r *Runner) StartDiscovery(site string) error {
 		prev.StopPageWatch()
 	}
 	r.emit()
+	if fresh {
+		go r.watchDiscoveryIdle(disc)
+	}
 	go func() {
 		if err := sh.Open(); err != nil {
 			slog.Warn("ekran tanıtma: yardımcı tarayıcı açılamadı", "err", ErrorDetail(err))
@@ -375,7 +405,15 @@ func (r *Runner) StartDiscovery(site string) error {
 // Luca oturumuna ve yardımcı pencereye dokunmaz.
 func (r *Runner) StopDiscovery() {
 	r.mu.Lock()
-	r.disc = nil
+	r.disc, r.parkedDisc, r.discNotice = nil, nil, ""
+	r.mu.Unlock()
+	r.stopDiscoveryWatches()
+}
+
+// stopDiscoveryWatches keşfin sayfa izlemelerini durdurur, görev
+// yoklamasını hemen sürdürür.
+func (r *Runner) stopDiscoveryWatches() {
+	r.mu.Lock()
 	sgk := r.sgk
 	r.mu.Unlock()
 	r.Helper.StopDiscoveryLoginAndWatch()
@@ -385,6 +423,47 @@ func (r *Runner) StopDiscovery() {
 	r.emit()
 	// Duraklayan görev yoklaması hemen sürsün.
 	r.Kick()
+}
+
+// touchDiscovery keşifte işlem yapıldı (önizleme, kaydet, gönder).
+func (r *Runner) touchDiscovery() {
+	r.mu.Lock()
+	if r.disc != nil {
+		r.disc.lastAct = time.Now()
+	}
+	r.mu.Unlock()
+}
+
+// watchDiscoveryIdle keşif discoveryIdle boyunca işlemsiz kalırsa kapatır.
+// Kaydedilip HAKAN'a gönderilmemiş ekranlar silinmez: bellekte saklanır
+// (parkedDisc), aynı site için tanıtma yeniden açılınca geri gelir; kapanış
+// yardımcı notunda kullanıcıya bildirilir. Rapor dosyaya yazılmaz (dosyayı
+// yalnız kabuk yazar).
+func (r *Runner) watchDiscoveryIdle(d *discovery) {
+	t := time.NewTicker(discoveryIdleCheck)
+	defer t.Stop()
+	for range t.C {
+		r.mu.Lock()
+		if r.disc != d || !d.active {
+			r.mu.Unlock()
+			return
+		}
+		if time.Since(d.lastAct) < discoveryIdle {
+			r.mu.Unlock()
+			continue
+		}
+		r.disc = nil
+		msg := msgDiscoveryIdle
+		if n := len(d.screens); n > 0 && d.sent == "" {
+			r.parkedDisc = d
+			msg += fmt.Sprintf(msgDiscoveryIdleParked, n)
+		}
+		r.discNotice = msg
+		r.mu.Unlock()
+		slog.Info("ekran tanıtma işlemsiz kaldığı için kapandı", "site", d.site, "screens", len(d.screens))
+		r.stopDiscoveryWatches()
+		return
+	}
 }
 
 // discoveryOpenMessage tarayıcı açılamayınca gösterilen sade metin (teknik
@@ -428,6 +507,7 @@ func (r *Runner) readDiscovery(ctx context.Context, step string) (string, Screen
 // basılınca (CaptureDiscovery, token ile) yapılır. Aynı ekran başka bir
 // maddeye kaydedildiyse uyarı içerir.
 func (r *Runner) PreviewDiscovery(ctx context.Context, step string) (DiscoveryPreview, error) {
+	r.touchDiscovery()
 	site, sc, err := r.readDiscovery(ctx, step)
 	if err != nil {
 		return DiscoveryPreview{}, err
@@ -504,6 +584,7 @@ func siteName(site string) string {
 // önizlemesiyse ErrPreviewStale. token boşsa ekran o an okunur (eski
 // arayüzler).
 func (r *Runner) CaptureDiscovery(ctx context.Context, step, token string) (DiscoveryStepStatus, error) {
+	r.touchDiscovery()
 	var sc Screen
 	site := ""
 	if token == "" {
@@ -619,6 +700,7 @@ func (r *Runner) SummarizeDiscovery() (DiscoverySummary, error) {
 // SendDiscovery raporu HAKAN sunucusuna gönderir (ofis yöneticisi; sunucu
 // raporu sınırlı süre saklar). Döner: sunucudaki rapor kimliği.
 func (r *Runner) SendDiscovery(ctx context.Context) (string, error) {
+	r.touchDiscovery()
 	agent := r.AgentUUID()
 	if agent == "" {
 		return "", ErrNoAgent

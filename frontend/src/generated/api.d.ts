@@ -25256,6 +25256,18 @@ export interface components {
             last_seen_at: string | null;
             /** @description Polled within the last 2 minutes */
             online: boolean;
+            /** @description The Luca helper's state from the runner's last heartbeat (`stats.helper`); null for an older desktop that does not report it. The panel explains a queued task and shows "Ekran tanıtma açık, aktarım duraklatıldı" with it. */
+            helper: components["schemas"]["LucaHelperState"] | null;
+        };
+        LucaHelperState: {
+            /** @description "Yardımcıyı aç" is on: the helper polls for tasks */
+            enabled: boolean;
+            /** @description Screen discovery is open: transfers wait */
+            discovery_active: boolean;
+            /** @description The helper waits for the Luca sign-in in its window */
+            login_wait: boolean;
+            /** @description The runner's Luca screen map is a placeholder */
+            map_placeholder: boolean;
         };
         LucaConsentInput: {
             /** Format: uuid */

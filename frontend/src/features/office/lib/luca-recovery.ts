@@ -132,6 +132,17 @@ export function lucaNotReady(settings?: {
   return !!settings?.luca_enabled && !!settings.luca_map?.placeholder;
 }
 
+/**
+ * Aktarıcı bilgisayarda "Luca ekranlarını tanıt" açık: yardımcı görev almaz,
+ * aktarım duraklatıldı (heartbeat'teki yardımcı durumu).
+ */
+export function discoveryPaused(runner?: {
+  online?: boolean;
+  helper?: { discovery_active: boolean } | null;
+} | null): boolean {
+  return !!runner?.helper?.discovery_active;
+}
+
 const WAITING = new Set(["queued", "claimed", "waiting_user", "running"]);
 
 export type WaitingTask = {

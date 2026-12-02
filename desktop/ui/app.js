@@ -1521,6 +1521,8 @@ async function officeCall(cmd) {
 // Ofis izni (kim, ne zaman) sunucuda tutulur; izin yoksa yardımcı görev almaz.
 
 let helperStatus = null;
+// Tanıtma kendiliğinden kapanınca bildirim bir kez gösterilir.
+let discNoticeShown = "";
 let helperWaiting = "";
 
 const HELPER_OUTCOME = {
@@ -1755,6 +1757,12 @@ function renderDiscovery() {
   if (on) show($("disc-task-msg"), "");
   $("disc-toggle").hidden = on;
   $("disc-toggle-sgk").disabled = on;
+  // Tanıtma açıkken görev alınmaz: büyük kırmızı uyarı ve Bitir.
+  $("disc-paused").hidden = !on;
+  const notice = helperStatus?.discovery_notice || "";
+  show($("disc-notice"), on ? "" : notice, "warn");
+  if (notice && notice !== discNoticeShown) systemNotification("Ekran tanıtma kapandı", notice);
+  discNoticeShown = notice;
   $("disc-reopen").hidden = !on || discSite() === "sgk";
   $("disc-reopen").disabled = !!c;
   $("disc-body").hidden = !on;
@@ -1927,6 +1935,7 @@ $("disc-toggle-sgk").addEventListener("click", async () => {
     $("disc").scrollIntoView({ block: "nearest" });
   }
 });
+$("disc-paused-stop").addEventListener("click", () => $("disc-stop").click());
 $("disc-stop").addEventListener("click", async () => {
   if (helperStatus?.discovery?.steps?.some((s) => s.captured) && !helperStatus.discovery.sent_uuid) {
     if (!(await confirmBox("Kaydedilen ekranlar gönderilmedi ve dosyaya da kaydedilmediyse kaybolur. Bitirilsin mi?", "Bitir"))) return;

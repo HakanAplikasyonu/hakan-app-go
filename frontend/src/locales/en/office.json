@@ -4237,6 +4237,8 @@
   "luca_helper.runner_online": "Online",
   "luca_helper.runner_offline": "Offline",
   "luca_helper.runner_seen": "last seen {{time}}",
+  "luca_helper.discovery_paused": "Screen discovery is open, transfers are paused",
+  "luca_helper.discovery_paused_hint": "Press Finish (Bitir) in the desktop app.",
   "luca_helper.runner_none": "No runner computer yet. The computer where Settings → “Make this computer the runner” is on in the desktop app does the tasks.",
   "luca_helper.consent_given": "Office consent: {{name}}, {{time}}",
   "luca_helper.consent_missing": "Office consent not given. The helper takes no Luca task until the consent screen in the desktop app is approved.",
