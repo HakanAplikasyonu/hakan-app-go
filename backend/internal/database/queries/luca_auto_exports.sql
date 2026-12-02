@@ -74,11 +74,12 @@ SELECT EXISTS (
 )::bool AS open;
 
 -- name: HasNewLucaExportDocuments :one
--- Dönemin son aktarımından (iptal edilenler hariç) sonra eklenen ya da
--- değişen onaylı belge var mı. Aynı belgenin ikinci kez yüklenmemesini
--- aktarıldı işareti sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
+-- Dönemin son aktarımının dosyaları kurulduktan (claimed_at; hiç alınmadıysa
+-- açıldığı an) sonra eklenen ya da değişen onaylı belge var mı. İptal edilen
+-- aktarım sayılmaz. Aynı belgenin ikinci kez yüklenmemesini aktarıldı işareti
+-- sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
 WITH last AS (
-  SELECT COALESCE(MAX(x.created_at), '-infinity'::timestamptz) AS at
+  SELECT COALESCE(MAX(COALESCE(x.claimed_at, x.created_at)), '-infinity'::timestamptz) AS at
   FROM agent_tasks x
   WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id
     AND x.kind = 'luca_bulk_export' AND x.period = @period::text AND x.status <> 'cancelled'

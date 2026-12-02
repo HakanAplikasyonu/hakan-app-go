@@ -78,7 +78,7 @@ func (q *Queries) GetLucaAutoExportStopper(ctx context.Context, arg GetLucaAutoE
 
 const hasNewLucaExportDocuments = `-- name: HasNewLucaExportDocuments :one
 WITH last AS (
-  SELECT COALESCE(MAX(x.created_at), '-infinity'::timestamptz) AS at
+  SELECT COALESCE(MAX(COALESCE(x.claimed_at, x.created_at)), '-infinity'::timestamptz) AS at
   FROM agent_tasks x
   WHERE x.organization_id = $3 AND x.engagement_id = $4
     AND x.kind = 'luca_bulk_export' AND x.period = $2::text AND x.status <> 'cancelled'
@@ -107,9 +107,10 @@ type HasNewLucaExportDocumentsParams struct {
 	IncludeInvoices bool   `json:"include_invoices"`
 }
 
-// Dönemin son aktarımından (iptal edilenler hariç) sonra eklenen ya da
-// değişen onaylı belge var mı. Aynı belgenin ikinci kez yüklenmemesini
-// aktarıldı işareti sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
+// Dönemin son aktarımının dosyaları kurulduktan (claimed_at; hiç alınmadıysa
+// açıldığı an) sonra eklenen ya da değişen onaylı belge var mı. İptal edilen
+// aktarım sayılmaz. Aynı belgenin ikinci kez yüklenmemesini aktarıldı işareti
+// sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
 func (q *Queries) HasNewLucaExportDocuments(ctx context.Context, arg HasNewLucaExportDocumentsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, hasNewLucaExportDocuments,
 		arg.TaxpayerID,

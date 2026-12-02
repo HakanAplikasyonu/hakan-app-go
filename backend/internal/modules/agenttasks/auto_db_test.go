@@ -144,7 +144,12 @@ func TestAutoExportOffAndOn(t *testing.T) {
 	if n := a.sweep(t); n != 0 {
 		t.Fatalf("second sweep with an open export opened %d", n)
 	}
-	// The export ends; without a new document nothing opens.
+	// The helper takes the export (its files hold every approved document
+	// so far, the second Z too) and it ends; without a new document
+	// nothing opens.
+	if _, err := a.svc.Claim(context.Background(), a.sc, got[0].UUID, a.agent); err != nil {
+		t.Fatal(err)
+	}
 	a.sys(t, "test: export done", `UPDATE agent_tasks SET status = 'done', finished_at = NOW() WHERE uuid = $1`, got[0].UUID)
 	if n := a.sweep(t); n != 0 {
 		t.Fatalf("sweep without new documents opened %d", n)
@@ -280,12 +285,12 @@ func TestAutoExportNoDoubleUpload(t *testing.T) {
 		($1, $2, $3, '600.01', 'YURT İÇİ SATIŞLAR', '600', 2, true)`, a.sc.OrganizationID, a.eng.ID, imp); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.d.Pool.Exec(ctx, `UPDATE retail_sales SET z_report_number = '0001', okc_serial_number = 'AB00000001', tax_amount = 18, total_amount = 118
+	if _, err := a.d.Pool.Exec(ctx, `UPDATE retail_sales SET z_report_number = '0001', okc_serial_number = 'AB00000001', tax_amount = 20, total_amount = 120
 		WHERE taxpayer_id = $1`, a.taxpID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.d.Pool.Exec(ctx, `INSERT INTO retail_sale_vat_lines (taxpayer_id, retail_sale_id, tax_rate, tax_base, tax_amount)
-		SELECT taxpayer_id, id, 20, 90, 18 FROM retail_sales WHERE taxpayer_id = $1`, a.taxpID); err != nil {
+		SELECT taxpayer_id, id, 20, 100, 20 FROM retail_sales WHERE taxpayer_id = $1`, a.taxpID); err != nil {
 		t.Fatal(err)
 	}
 	a.on(t, true)

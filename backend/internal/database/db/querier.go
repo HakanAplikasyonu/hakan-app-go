@@ -936,9 +936,10 @@ type Querier interface {
 	// aldığı (ok) bir dosya ya da kullanıcının "aktarıldı" diye kapattığı görev.
 	// Yoksa ilk aktarım müşavirin gözle onayını bekler (needs_check).
 	HasLucaImportBefore(ctx context.Context, arg HasLucaImportBeforeParams) (bool, error)
-	// Dönemin son aktarımından (iptal edilenler hariç) sonra eklenen ya da
-	// değişen onaylı belge var mı. Aynı belgenin ikinci kez yüklenmemesini
-	// aktarıldı işareti sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
+	// Dönemin son aktarımının dosyaları kurulduktan (claimed_at; hiç alınmadıysa
+	// açıldığı an) sonra eklenen ya da değişen onaylı belge var mı. İptal edilen
+	// aktarım sayılmaz. Aynı belgenin ikinci kez yüklenmemesini aktarıldı işareti
+	// sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
 	HasNewLucaExportDocuments(ctx context.Context, arg HasNewLucaExportDocumentsParams) (bool, error)
 	// Mükellef + dönemin açık aktarımı var mı (tek açık görev kuralı).
 	HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error)
