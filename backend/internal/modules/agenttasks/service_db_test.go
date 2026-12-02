@@ -118,8 +118,8 @@ func (e env) invoice(t *testing.T, no, direction, taxID, period string) int64 {
 	if err := e.d.Pool.QueryRow(context.Background(), `
 		INSERT INTO invoices (taxpayer_id, source_system, source_id, capture_method, invoice_number, direction, type,
 		                      issue_date, period, currency, customer_tax_number, customer_name, payable_amount, tax_summary_source)
-		VALUES ($1, 'manual_upload', $2, 'ubl_upload', $2, $3, 'SATIS',
-		        to_date($4 || '-05', 'YYYY-MM-DD'), $4, 'TRY', $5, 'ORNEK FIRMA', 100, 'items')
+		VALUES ($1, 'manual_upload', $2::text, 'ubl_upload', $2::text, $3, 'SATIS',
+		        to_date($4::text || '-05', 'YYYY-MM-DD'), $4::text, 'TRY', $5, 'ORNEK FIRMA', 100, 'items')
 		RETURNING id`, e.taxpID, no, direction, period, taxID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
