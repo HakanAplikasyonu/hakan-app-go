@@ -44,6 +44,10 @@ const (
 	PurposeEntegratorHeader     = "entegrator.header_raw"   // entegrator_documents
 	// PurposeFinancialTxRawPayload: source_financial_transactions (issue #385).
 	PurposeFinancialTxRawPayload = "source_financial_transaction.raw_payload"
+	// PurposeEmployeeNationalID: employee_national_ids.sealed, the full
+	// TCKN an SGK service list (APHB / MUHSGK) needs. Read only to build the
+	// file; screens, API lists and logs show the masked form.
+	PurposeEmployeeNationalID = "employee.national_id"
 )
 
 var ErrFieldKeyReused = errors.New("secrets: field key must differ from APP_ENCRYPTION_KEY and the vault keys")

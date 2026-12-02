@@ -263,6 +263,10 @@ func (s *Service) CreateEmployee(ctx context.Context, taxpayerID, actorID int64,
 	if err != nil {
 		return Employee{}, err
 	}
+	// SGK hizmet listesi için tam TCKN mühürlü saklanır (#sgk-hizmet).
+	if err := s.storeNationalID(ctx, s.q, taxpayerID, row.ID, in.NationalID); err != nil {
+		return Employee{}, err
+	}
 	return s.employeeView(row), nil
 }
 
@@ -290,6 +294,10 @@ func (s *Service) UpdateEmployee(ctx context.Context, taxpayerID int64, id uuid.
 		return Employee{}, ErrDuplicate
 	}
 	if err != nil {
+		return Employee{}, err
+	}
+	// SGK hizmet listesi için tam TCKN mühürlü saklanır (#sgk-hizmet).
+	if err := s.storeNationalID(ctx, s.q, taxpayerID, row.ID, in.NationalID); err != nil {
 		return Employee{}, err
 	}
 	return s.employeeView(row), nil
@@ -422,6 +430,11 @@ func (s *Service) commit(ctx context.Context, scope engagementctx.Scope, actorID
 			empID, err := s.employeeFor(ctx, q, scope.TaxpayerID, actorID, l)
 			if err != nil {
 				return fmt.Errorf("payroll: row %d: %w", l.Row, err)
+			}
+			if empID.Valid && l.nationalID != "" {
+				if err := s.storeNationalID(ctx, q, scope.TaxpayerID, empID.Int64, &l.nationalID); err != nil {
+					return fmt.Errorf("payroll: row %d: %w", l.Row, err)
+				}
 			}
 			if err := q.InsertPayrollLine(ctx, lineParams(scope.TaxpayerID, run.ID, empID, int32(i+1), l)); err != nil { //nolint:gosec // bounded by MaxRows
 				return fmt.Errorf("payroll: row %d: %w", l.Row, err)

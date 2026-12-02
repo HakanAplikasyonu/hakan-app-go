@@ -69,6 +69,7 @@ var Columns = []Column{
 	{"retail_sales", "raw_payload", secrets.PurposeRetailSaleRawPayload},
 	{"entegrator_documents", "header_raw", secrets.PurposeEntegratorHeader},
 	{"source_financial_transactions", "raw_payload", secrets.PurposeFinancialTxRawPayload},
+	{"employee_national_ids", "sealed", secrets.PurposeEmployeeNationalID},
 }
 
 // Mode is what Run does to each value.

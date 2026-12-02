@@ -14019,6 +14019,105 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: period, in: path, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" } }
+    get:
+      tags: [Payroll]
+      operationId: getSgkServiceList
+      summary: SGK service list (APHB / MUHSGK) of a period
+      description: |
+        Requires `tenant.payroll.read`. One line per employee of the period's payroll: premium days, PEK, bonus, missing days and reason, document type (default `01`), entry / exit day, exit code, occupation code and incentive law (default `00000`). National ids are masked; `national_id_stored` tells whether the full (encrypted) value is known. Findings with `severity: error` (missing national id, missing day reason when days are missing, premium days outside 0..30, bonus above PEK) block the file; `ready` is true when there are none. `catalog` carries the document type and missing day reason lists. A period without a payroll answers `has_payroll: false` and no lines.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkServiceList" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/employees/{employeeUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: period, in: path, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" } }
+      - { name: employeeUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Payroll]
+      operationId: updateSgkServiceEntry
+      summary: Set the declaration fields of an employee's service line
+      description: |
+        Requires `tenant.payroll.write`. Only for an employee in the period's payroll (404 otherwise). An omitted field stays; an empty string clears it (`document_type` and `incentive_law` go back to `01` / `00000`). `document_type` and `missing_day_reason` must be in the catalog; `occupation_code` is `NNNN.NN`, `incentive_law` five digits, `exit_code` two digits. The values survive a payroll re-import. Answers the employee's service line.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkServiceEntryInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkServiceLine" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-service/{period}/export:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: period, in: path, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" } }
+    get:
+      tags: [Payroll]
+      operationId: exportSgkServiceList
+      summary: SGK service list file (full national ids)
+      description: |
+        Requires `tenant.payroll.sgk_export` (owner, admin and accountant by default; not a read-only role). The only place the full national id is decrypted. An intermediate file for e-Bildirge (Excel, or `;` separated UTF-8 CSV): it is downloaded only, nothing is sent to SGK. Columns: row, national id, first name, last name, document type, law no, premium days, earnings, bonus, PEK, missing days, missing day reason, entry day, exit day, exit code, occupation code. Blocking findings answer 422 `SGK_SERVICE_INCOMPLETE` with one detail per row (`field: row:N`, `code`), never a national id. 404 when the period has no payroll.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [xlsx, csv], default: xlsx } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`SGK_SERVICE_INCOMPLETE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/payroll/documents:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -29986,6 +30085,88 @@ components:
         paid_amount: { type: string }
         paid_at: { type: string, format: date }
         note: { type: string }
+    SgkCode:
+      type: object
+      required: [code, label]
+      properties:
+        code: { type: string, pattern: "^[0-9]{2}$" }
+        label: { type: string }
+    SgkServiceIssue:
+      type: object
+      required: [code, severity, message]
+      properties:
+        code:
+          type: string
+          enum: [SGK_NATIONAL_ID_MISSING, SGK_MISSING_DAY_REASON, SGK_PREMIUM_DAYS_INVALID, SGK_BONUS_OVER_PEK, SGK_EXIT_CODE_MISSING, SGK_OCCUPATION_MISSING, SGK_REASON_WITHOUT_MISSING_DAYS]
+        severity: { type: string, enum: [error, warning] }
+        message: { type: string }
+    SgkServiceLine:
+      type: object
+      required: [row, employee_uuid, full_name, national_id_masked, national_id_stored, document_type, incentive_law, premium_days, expected_days, missing_days, missing_day_reason, earnings, bonus, pek, hire_day, exit_day, exit_code, occupation_code, issues]
+      properties:
+        row: { type: integer }
+        employee_uuid: { type: [string, "null"], format: uuid }
+        full_name: { type: string }
+        national_id_masked: { type: [string, "null"], description: "Masked (123******01); the full value is only in the file." }
+        national_id_stored: { type: boolean, description: The full national id is stored (encrypted) for the file. }
+        document_type: { type: string, description: "Belge türü, default 01" }
+        incentive_law: { type: string, description: "Kanun no, 00000 without an incentive" }
+        premium_days: { type: integer }
+        expected_days: { type: integer, description: Days employed in the period (a whole month is 30). }
+        missing_days: { type: integer }
+        missing_day_reason: { type: [string, "null"], description: Only when there are missing days. }
+        earnings: { type: string, description: "Hak edilen ücret: PEK minus bonus" }
+        bonus: { type: string, description: "Prim, ikramiye" }
+        pek: { type: string, description: Prime esas kazanç (the payroll's SGK base). }
+        hire_day: { type: [integer, "null"], description: Day of the month when the entry is in the period. }
+        exit_day: { type: [integer, "null"], description: Day of the month when the exit is in the period. }
+        exit_code: { type: [string, "null"] }
+        occupation_code: { type: [string, "null"] }
+        issues:
+          type: array
+          items: { $ref: "#/components/schemas/SgkServiceIssue" }
+    SgkServiceList:
+      type: object
+      required: [period, has_payroll, lines, totals, errors, warnings, ready, catalog]
+      properties:
+        period: { type: string }
+        has_payroll: { type: boolean }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/SgkServiceLine" }
+        totals:
+          type: object
+          required: [employees, premium_days, pek, bonus]
+          properties:
+            employees: { type: integer }
+            premium_days: { type: integer }
+            pek: { type: string }
+            bonus: { type: string }
+        errors: { type: integer, description: Blocking findings. }
+        warnings: { type: integer }
+        ready: { type: boolean, description: The file can be produced. }
+        catalog:
+          type: object
+          required: [document_types, missing_day_reasons, default_document_type, default_incentive_law]
+          properties:
+            document_types:
+              type: array
+              items: { $ref: "#/components/schemas/SgkCode" }
+            missing_day_reasons:
+              type: array
+              items: { $ref: "#/components/schemas/SgkCode" }
+            default_document_type: { type: string }
+            default_incentive_law: { type: string }
+    SgkServiceEntryInput:
+      type: object
+      additionalProperties: false
+      properties:
+        document_type: { type: string, description: "Catalog code; empty = 01" }
+        missing_day_reason: { type: string, description: Catalog code; empty clears }
+        occupation_code: { type: string, description: "NNNN.NN; empty clears" }
+        incentive_law: { type: string, description: "Five digits; empty = 00000" }
+        exit_code: { type: string, description: Two digits; empty clears }
+        bonus: { type: string, description: "Prim / ikramiye part of PEK, e.g. 1500.00" }
     SgkPremiumPage:
       type: object
       required: [items, limit, offset]
