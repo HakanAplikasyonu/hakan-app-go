@@ -443,7 +443,7 @@ func (q *Queries) GetPayrollRunByUUID(ctx context.Context, arg GetPayrollRunByUU
 }
 
 const getSgkPremiumByPeriod = `-- name: GetSgkPremiumByPeriod :one
-SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at FROM sgk_premiums WHERE taxpayer_id = $1 AND period = $2
+SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source FROM sgk_premiums WHERE taxpayer_id = $1 AND period = $2
 `
 
 type GetSgkPremiumByPeriodParams struct {
@@ -471,12 +471,13 @@ func (q *Queries) GetSgkPremiumByPeriod(ctx context.Context, arg GetSgkPremiumBy
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccrualSource,
 	)
 	return i, err
 }
 
 const getSgkPremiumByUUID = `-- name: GetSgkPremiumByUUID :one
-SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at FROM sgk_premiums WHERE taxpayer_id = $1 AND uuid = $2
+SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source FROM sgk_premiums WHERE taxpayer_id = $1 AND uuid = $2
 `
 
 type GetSgkPremiumByUUIDParams struct {
@@ -504,6 +505,7 @@ func (q *Queries) GetSgkPremiumByUUID(ctx context.Context, arg GetSgkPremiumByUU
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccrualSource,
 	)
 	return i, err
 }
@@ -701,7 +703,7 @@ func (q *Queries) InsertPayrollLine(ctx context.Context, arg InsertPayrollLinePa
 const insertSgkPremium = `-- name: InsertSgkPremium :one
 INSERT INTO sgk_premiums (taxpayer_id, period, accrual_amount, incentive_amount, payable_amount, due_date, document_no, note)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at
+RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source
 `
 
 type InsertSgkPremiumParams struct {
@@ -745,6 +747,7 @@ func (q *Queries) InsertSgkPremium(ctx context.Context, arg InsertSgkPremiumPara
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccrualSource,
 	)
 	return i, err
 }
@@ -839,7 +842,7 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 }
 
 const listOpenSgkPremiums = `-- name: ListOpenSgkPremiums :many
-SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at FROM sgk_premiums
+SELECT id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source FROM sgk_premiums
 WHERE taxpayer_id = $1 AND paid_amount < payable_amount AND payable_amount > 0
 ORDER BY period
 `
@@ -870,6 +873,7 @@ func (q *Queries) ListOpenSgkPremiums(ctx context.Context, taxpayerID int64) ([]
 			&i.Note,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccrualSource,
 		); err != nil {
 			return nil, err
 		}
@@ -1242,7 +1246,7 @@ func (q *Queries) ListPayrollRuns(ctx context.Context, arg ListPayrollRunsParams
 }
 
 const listSgkPremiums = `-- name: ListSgkPremiums :many
-SELECT s.id, s.uuid, s.taxpayer_id, s.period, s.payroll_run_id, s.accrual_amount, s.incentive_amount, s.payable_amount, s.due_date, s.document_no, s.paid_amount, s.paid_at, s.bank_transaction_id, s.note, s.created_at, s.updated_at, bt.uuid AS bank_transaction_uuid
+SELECT s.id, s.uuid, s.taxpayer_id, s.period, s.payroll_run_id, s.accrual_amount, s.incentive_amount, s.payable_amount, s.due_date, s.document_no, s.paid_amount, s.paid_at, s.bank_transaction_id, s.note, s.created_at, s.updated_at, s.accrual_source, bt.uuid AS bank_transaction_uuid
 FROM sgk_premiums s
 LEFT JOIN bank_transactions bt ON bt.id = s.bank_transaction_id AND bt.taxpayer_id = s.taxpayer_id
 WHERE s.taxpayer_id = $1
@@ -1275,6 +1279,7 @@ type ListSgkPremiumsRow struct {
 	Note                pgtype.Text        `json:"note"`
 	CreatedAt           pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	AccrualSource       string             `json:"accrual_source"`
 	BankTransactionUuid pgtype.UUID        `json:"bank_transaction_uuid"`
 }
 
@@ -1309,6 +1314,7 @@ func (q *Queries) ListSgkPremiums(ctx context.Context, arg ListSgkPremiumsParams
 			&i.Note,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccrualSource,
 			&i.BankTransactionUuid,
 		); err != nil {
 			return nil, err
@@ -1420,9 +1426,9 @@ const updateSgkPremium = `-- name: UpdateSgkPremium :one
 UPDATE sgk_premiums SET accrual_amount = $1, incentive_amount = $2,
        payable_amount = $3, due_date = $4, document_no = $5,
        paid_amount = $6, paid_at = $7, bank_transaction_id = $8,
-       note = $9
-WHERE taxpayer_id = $10 AND id = $11
-RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at
+       note = $9, accrual_source = $10
+WHERE taxpayer_id = $11 AND id = $12
+RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source
 `
 
 type UpdateSgkPremiumParams struct {
@@ -1435,10 +1441,12 @@ type UpdateSgkPremiumParams struct {
 	PaidAt            pgtype.Date    `json:"paid_at"`
 	BankTransactionID pgtype.Int8    `json:"bank_transaction_id"`
 	Note              pgtype.Text    `json:"note"`
+	AccrualSource     string         `json:"accrual_source"`
 	TaxpayerID        int64          `json:"taxpayer_id"`
 	ID                int64          `json:"id"`
 }
 
+// accrual_source: tutar elle düzeltildiyse 'manual' (SGK tahakkuk fişi).
 func (q *Queries) UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumParams) (SgkPremium, error) {
 	row := q.db.QueryRow(ctx, updateSgkPremium,
 		arg.AccrualAmount,
@@ -1450,6 +1458,7 @@ func (q *Queries) UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumPara
 		arg.PaidAt,
 		arg.BankTransactionID,
 		arg.Note,
+		arg.AccrualSource,
 		arg.TaxpayerID,
 		arg.ID,
 	)
@@ -1471,6 +1480,7 @@ func (q *Queries) UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumPara
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccrualSource,
 	)
 	return i, err
 }
@@ -1575,12 +1585,15 @@ func (q *Queries) UpsertPayrollRun(ctx context.Context, arg UpsertPayrollRunPara
 }
 
 const upsertSgkAccrual = `-- name: UpsertSgkAccrual :one
-INSERT INTO sgk_premiums (taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO sgk_premiums (taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, accrual_source)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'payroll')
 ON CONFLICT (taxpayer_id, period) DO UPDATE SET
-    payroll_run_id = EXCLUDED.payroll_run_id, accrual_amount = EXCLUDED.accrual_amount,
-    incentive_amount = EXCLUDED.incentive_amount, payable_amount = EXCLUDED.payable_amount, due_date = EXCLUDED.due_date
-RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at
+    payroll_run_id = EXCLUDED.payroll_run_id,
+    accrual_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.accrual_amount ELSE sgk_premiums.accrual_amount END,
+    incentive_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.incentive_amount ELSE sgk_premiums.incentive_amount END,
+    payable_amount = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.payable_amount ELSE sgk_premiums.payable_amount END,
+    due_date = CASE WHEN sgk_premiums.accrual_source = 'payroll' THEN EXCLUDED.due_date ELSE sgk_premiums.due_date END
+RETURNING id, uuid, taxpayer_id, period, payroll_run_id, accrual_amount, incentive_amount, payable_amount, due_date, document_no, paid_amount, paid_at, bank_transaction_id, note, created_at, updated_at, accrual_source
 `
 
 type UpsertSgkAccrualParams struct {
@@ -1593,7 +1606,9 @@ type UpsertSgkAccrualParams struct {
 	DueDate         pgtype.Date    `json:"due_date"`
 }
 
-// Bordrodan gelen tahakkuk; ödeme bilgisi korunur.
+// Bordrodan gelen tahakkuk; ödeme bilgisi korunur. SGK tahakkuk fişinden
+// elle girilmiş tutar (accrual_source = 'manual') bordro yeniden yüklense de
+// değişmez; yalnızca bordro bağlantısı güncellenir.
 func (q *Queries) UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualParams) (SgkPremium, error) {
 	row := q.db.QueryRow(ctx, upsertSgkAccrual,
 		arg.TaxpayerID,
@@ -1622,6 +1637,7 @@ func (q *Queries) UpsertSgkAccrual(ctx context.Context, arg UpsertSgkAccrualPara
 		&i.Note,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccrualSource,
 	)
 	return i, err
 }

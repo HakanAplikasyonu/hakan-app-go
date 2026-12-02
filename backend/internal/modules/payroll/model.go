@@ -99,7 +99,15 @@ const (
 	IssueNoRows           = "NO_ROWS"
 	IssuePeriodNotInFile  = "PERIOD_UNKNOWN"
 	IssueRowTotalsSkipped = "TOTAL_ROW_SKIPPED"
+	// SGK checks (denetim-sgk K2): wrong days or dates reach MUHSGK.
+	IssueDaysInvalid    = "SGK_DAYS_INVALID"
+	IssueExitBeforeHire = "EXIT_BEFORE_HIRE"
+	IssueOutOfPeriod    = "OUT_OF_PERIOD"
+	IssueDaysOverDates  = "SGK_DAYS_OVER_DATES"
 )
+
+// maxSGKDays: SGK counts a month as at most 30 premium days.
+const maxSGKDays = 30
 
 // tolerance: rounding in payroll programs (kuruş farkları).
 var tolerance = decimal.NewFromInt(1)
@@ -161,6 +169,58 @@ func (l Line) Check() []Issue {
 		out = append(out, Issue{l.Row, IssueCostMismatch,
 			fmt.Sprintf("İşverene maliyet, brüt ve işveren paylarından %s TL farklı", d.StringFixed(2))})
 	}
+	if l.DaysWorked != nil && *l.DaysWorked > maxSGKDays {
+		out = append(out, Issue{l.Row, IssueDaysInvalid,
+			fmt.Sprintf("Prim günü %d; SGK'da bir ay en çok 30 gündür", *l.DaysWorked)})
+	}
+	if l.HireDate != nil && l.ExitDate != nil && l.ExitDate.Before(*l.HireDate) {
+		out = append(out, Issue{l.Row, IssueExitBeforeHire, "İşten çıkış tarihi işe giriş tarihinden önce"})
+	}
+	return out
+}
+
+// PeriodIssues checks the hire and exit dates against the payroll period:
+// an employee who left before the period or starts after it should not be
+// on it, and the premium days cannot exceed the days employed in the period
+// (a full month counts as 30, SGK). Wrong days reach the MUHSGK annex.
+func PeriodIssues(lines []Line, period string) []Issue {
+	start, err := time.Parse("2006-01", period)
+	if err != nil {
+		return nil
+	}
+	end := start.AddDate(0, 1, -1)
+	var out []Issue
+	for _, l := range lines {
+		if l.HireDate != nil && l.ExitDate != nil && l.ExitDate.Before(*l.HireDate) {
+			continue // Check reported it
+		}
+		if (l.HireDate != nil && l.HireDate.After(end)) || (l.ExitDate != nil && l.ExitDate.Before(start)) {
+			out = append(out, Issue{l.Row, IssueOutOfPeriod,
+				fmt.Sprintf("İşe giriş / işten çıkış tarihi %s dönemi dışında; personel bu dönemde çalışmıyor görünüyor", period)})
+			continue
+		}
+		if l.DaysWorked == nil {
+			continue
+		}
+		from, to := start, end
+		if l.HireDate != nil && l.HireDate.After(from) {
+			from = *l.HireDate
+		}
+		if l.ExitDate != nil && l.ExitDate.Before(to) {
+			to = *l.ExitDate
+		}
+		if from.Equal(start) && to.Equal(end) {
+			continue // full month: 30 days, Check covers more
+		}
+		limit := int32(to.Sub(from).Hours()/24) + 1
+		if limit > maxSGKDays {
+			limit = maxSGKDays
+		}
+		if *l.DaysWorked > limit {
+			out = append(out, Issue{l.Row, IssueDaysOverDates,
+				fmt.Sprintf("Prim günü %d; işe giriş / işten çıkış tarihlerine göre bu dönemde en çok %d gün olabilir", *l.DaysWorked, limit)})
+		}
+	}
 	return out
 }
 
@@ -184,6 +244,14 @@ func Sum(lines []Line) Totals {
 	}
 	return t
 }
+
+// Sources of an SGK accrual (sgk_premiums.accrual_source): computed from the
+// payroll (an estimate, refreshed by a re-import) or entered from the SGK
+// tahakkuk fişi (kept on re-import).
+const (
+	AccrualFromPayroll = "payroll"
+	AccrualManual      = "manual"
+)
 
 // SGKAccrual is the period's SGK premium accrual (işçi + işveren SGK ve
 // işsizlik payları) and the payable amount after incentives.

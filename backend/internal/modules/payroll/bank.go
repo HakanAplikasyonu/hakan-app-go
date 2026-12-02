@@ -99,7 +99,7 @@ func (s *Service) MatchBank(ctx context.Context, scope engagementctx.Scope, acto
 						TaxpayerID: scope.TaxpayerID, ID: p.ID, AccrualAmount: p.AccrualAmount, IncentiveAmount: p.IncentiveAmount,
 						PayableAmount: p.PayableAmount, DueDate: p.DueDate, DocumentNo: p.DocumentNo,
 						PaidAmount: num(dec(p.PaidAmount).Add(amt)), PaidAt: c.TransactionDate,
-						BankTransactionID: pgtype.Int8{Int64: c.ID, Valid: true}, Note: p.Note,
+						BankTransactionID: pgtype.Int8{Int64: c.ID, Valid: true}, Note: p.Note, AccrualSource: p.AccrualSource,
 					}); err != nil {
 						return err
 					}

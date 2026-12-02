@@ -59,6 +59,7 @@ import {
 import { Money } from "./office-ui";
 import { PayrollEmployeeDialog } from "./payroll-employee-dialog";
 import { PayrollLineSheet } from "./payroll-line-sheet";
+import { PayrollPremiumDialog } from "./payroll-premium-dialog";
 import { useRelatedColumn } from "./related-column";
 
 /** Form alanı etiketi: normal kalınlıkta (önceki görünümle aynı). */
@@ -917,6 +918,7 @@ function SgkView({ engagement }: { engagement: string }) {
   const qc = useQueryClient();
   const periodLabel = usePeriodLabel();
   const keyBase = payrollKeys.all(slug, engagement);
+  const [editing, setEditing] = useState<SgkPremium | null>(null);
   const list = useQuery({
     queryKey: [...keyBase, "sgk"],
     queryFn: () => payrollService.premiums(slug, engagement),
@@ -976,24 +978,61 @@ function SgkView({ engagement }: { engagement: string }) {
         variants: sgkVariants,
         fallback: sgkVariants.accrued,
       }),
+      // Bordrodan hesaplanan tahakkuk tahmindir (denetim-sgk K1).
+      createColumn<SgkPremium>({
+        id: "source",
+        labelKey: "office.payroll.col_source",
+        accessorFn: (p) =>
+          t(
+            p.from_payroll
+              ? "office.payroll.sgk_source_payroll"
+              : "office.payroll.sgk_source_manual",
+          ),
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              "whitespace-nowrap",
+              row.original.from_payroll ? "text-warn" : "text-text-2",
+            )}
+          >
+            {t(
+              row.original.from_payroll
+                ? "office.payroll.sgk_source_payroll"
+                : "office.payroll.sgk_source_manual",
+            )}
+          </span>
+        ),
+      }),
       createColumn<SgkPremium>({
         id: "action",
         labelKey: "common.actions",
         accessorFn: () => "",
         cell: ({ row }) =>
-          canWrite && row.original.status !== "paid" ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pay.isPending}
-              onClick={() => pay.mutate(row.original)}
-            >
-              {t("office.payroll.sgk_mark_paid")}
-            </Button>
+          canWrite ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditing(row.original)}
+              >
+                <Pencil className="size-4" aria-hidden />
+                {t("office.payroll.sgk_edit")}
+              </Button>
+              {row.original.status !== "paid" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pay.isPending}
+                  onClick={() => pay.mutate(row.original)}
+                >
+                  {t("office.payroll.sgk_mark_paid")}
+                </Button>
+              ) : null}
+            </div>
           ) : null,
       }),
     ],
-    [t, periodLabel, canWrite, pay],
+    [t, periodLabel, canWrite, pay, setEditing],
   );
   return (
     <div className="space-y-3">
@@ -1013,6 +1052,15 @@ function SgkView({ engagement }: { engagement: string }) {
         emptyDescription={t("office.payroll.sgk_empty")}
         features={{ ...tableFeatures, persistKey: "office.payroll.sgk" }}
       />
+      {editing ? (
+        <PayrollPremiumDialog
+          engagement={engagement}
+          premium={editing}
+          periodLabel={periodLabel(editing.period)}
+          onClose={() => setEditing(null)}
+          onSaved={() => void qc.invalidateQueries({ queryKey: keyBase })}
+        />
+      ) : null}
     </div>
   );
 }

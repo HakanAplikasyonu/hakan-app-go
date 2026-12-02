@@ -2,6 +2,7 @@ package payroll
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,5 +201,58 @@ func TestDigestIsPerTaxpayerAndKeyed(t *testing.T) {
 	}
 	if MaskNationalID("10000000146") != "100******46" {
 		t.Fatal(MaskNationalID("10000000146"))
+	}
+}
+
+// SGK gün ve tarih denetimleri (denetim-sgk K2): yanlış prim günü MUHSGK
+// ekine gider; satırda bulgu olarak görünür, aktarımı durdurmaz.
+func TestSGKDayAndDateIssues(t *testing.T) {
+	day := func(s string) *time.Time {
+		d, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &d
+	}
+	days := func(n int32) *int32 { return &n }
+	lines := []Line{
+		{Row: 1, DaysWorked: days(30)},                                                           // tam ay
+		{Row: 2, DaysWorked: days(31)},                                                           // 30'u aşar
+		{Row: 3, HireDate: day("2026-10-20"), DaysWorked: days(12)},                              // 20–31: 12 gün
+		{Row: 4, HireDate: day("2026-10-20"), DaysWorked: days(30)},                              // en çok 12
+		{Row: 5, ExitDate: day("2026-10-10"), DaysWorked: days(10)},                              // 1–10
+		{Row: 6, ExitDate: day("2026-09-30"), DaysWorked: days(30)},                              // dönemden önce çıktı
+		{Row: 7, HireDate: day("2026-11-02")},                                                    // dönemden sonra girdi
+		{Row: 8, HireDate: day("2026-10-15"), ExitDate: day("2026-10-01"), DaysWorked: days(5)},  // çıkış girişten önce
+		{Row: 9, HireDate: day("2024-03-15"), ExitDate: day("2026-10-31"), DaysWorked: days(30)}, // ay sonu çıkış: tam ay
+	}
+	got := map[int][]string{}
+	for _, l := range lines {
+		for _, is := range l.Check() {
+			if is.Code == IssueDaysInvalid || is.Code == IssueExitBeforeHire {
+				got[is.Row] = append(got[is.Row], is.Code)
+			}
+		}
+	}
+	for _, is := range PeriodIssues(lines, "2026-10") {
+		got[is.Row] = append(got[is.Row], is.Code)
+	}
+	want := map[int][]string{
+		2: {IssueDaysInvalid},
+		4: {IssueDaysOverDates},
+		6: {IssueOutOfPeriod},
+		7: {IssueOutOfPeriod},
+		8: {IssueExitBeforeHire},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("issues %v, want %v", got, want)
+	}
+	for row, codes := range want {
+		if strings.Join(got[row], ",") != strings.Join(codes, ",") {
+			t.Errorf("row %d: %v, want %v", row, got[row], codes)
+		}
+	}
+	if PeriodIssues(lines, "") != nil {
+		t.Error("no period: no issues")
 	}
 }
