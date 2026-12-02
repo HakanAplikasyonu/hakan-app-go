@@ -51,6 +51,9 @@ const (
 	msgDiscoveryPaused = "Ekran tanıtma açık; görevler duraklatıldı. Tanıtmayı bitirince görevler kendiliğinden sürer."
 	// msgPlaceholderMap ekran haritası yer tutucu (denetim O10).
 	msgPlaceholderMap = "Luca ekranları henüz tanıtılmadı (keşif yapılmadı): yardımcı görev almaz ve Luca penceresini açmaz. Aşağıdaki \"Luca ekranlarını tanıt\" ile ekranları bir kez tanıtın."
+	// msgLoginHeld Luca girişi süresinde yapılmadı; sıradaki görevler
+	// üstlenilmeden bekler (denetim D2-10).
+	msgLoginHeld = "Luca'ya giriş bekleniyor: %d görev sırada, hiçbiri başlatılmadı. Yardımcı penceresinde Luca'ya giriş yapın; giriş görülünce görevler kendiliğinden sürer."
 )
 
 // findBrowser tarayıcı arama (testte değiştirilir).
@@ -170,6 +173,11 @@ type Runner struct {
 	companiesSent string
 	// retries görev başına indirme / gönderme denemesi (bellekte).
 	retries map[string]int
+	// loginWait bir görevde Luca girişi süresinde yapılmadı (denetim
+	// D2-10): Luca oturumu açık görülene ya da "Yardımcıyı aç"a basılana
+	// kadar yeni görev üstlenilmez; sıradaki görevler tek tek 15 dakika
+	// bekleyip düşmez.
+	loginWait bool
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.
@@ -225,7 +233,7 @@ func (r *Runner) EnableBackground() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r.enabled, r.cancel, r.browserClosed = true, cancel, false
+	r.enabled, r.cancel, r.browserClosed, r.loginWait = true, cancel, false, false
 	r.mu.Unlock()
 	go r.loop(ctx)
 	r.emit()
@@ -308,7 +316,8 @@ func (r *Runner) Enable() error {
 	// açar.
 	open := !r.Helper.Map.Placeholder
 	r.mu.Lock()
-	r.browserClosed = false
+	// "Yardımcıyı aç": kullanıcı başında, giriş beklemesi kalkar.
+	r.browserClosed, r.loginWait = false, false
 	if r.enabled {
 		r.mu.Unlock()
 		r.Kick()
@@ -434,6 +443,10 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote("Bekleyen Luca görevi yok.", "")
 		return
 	}
+	if r.loginHeld(ctx) {
+		r.setNote(fmt.Sprintf(msgLoginHeld, len(todo)), "")
+		return
+	}
 	r.setNote("", "")
 	for i, t := range todo {
 		if ctx.Err() != nil {
@@ -453,6 +466,30 @@ func (r *Runner) RunOnce(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// setLoginWait giriş beklemesini açar ya da kapatır (denetim D2-10).
+func (r *Runner) setLoginWait(on bool) {
+	r.mu.Lock()
+	r.loginWait = on
+	r.mu.Unlock()
+}
+
+// loginHeld önceki görevde Luca girişi süresinde yapılmadıysa ve Luca
+// oturumu hâlâ açık değilse doğru döner: görev üstlenilmez. Oturum açık
+// görülürse (kullanıcı yardımcı penceresinde girdi) bekleme kalkar.
+func (r *Runner) loginHeld(ctx context.Context) bool {
+	r.mu.Lock()
+	held := r.loginWait
+	r.mu.Unlock()
+	if !held {
+		return false
+	}
+	if ok, err := r.Helper.SessionOpen(ctx); err == nil && ok {
+		r.setLoginWait(false)
+		return false
+	}
+	return true
 }
 
 // eligible ajanın alabileceği görevler: kendi açık görevleri önce, sonra
@@ -877,6 +914,9 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 		res := r.userStopResult(failure(err, r.Helper))
 		r.finish(ctx, agent, t, res)
+		if res.ErrorCode == CodeLoginTimeout {
+			r.setLoginWait(true)
+		}
 		return r.userCancelled() || res.ErrorCode == CodeLoginTimeout || res.ErrorCode == CodeBrowser
 	}
 	_, verr := r.Helper.VerifyFirm(ctx, FirmTarget{TaxID: t.Taxpayer.TaxID, Label: t.Taxpayer.LucaLabel})
