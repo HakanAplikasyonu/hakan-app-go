@@ -6,6 +6,8 @@ import { downloadFile } from "./download";
 export type AgentTask = components["schemas"]["AgentTask"];
 export type AgentTaskPage = components["schemas"]["AgentTaskPage"];
 export type AgentTaskRun = components["schemas"]["AgentTaskRun"];
+export type LucaCariNotice = components["schemas"]["LucaCariNotice"];
+export type LucaCariDocument = components["schemas"]["LucaCariDocument"];
 export type AgentTaskFile = components["schemas"]["AgentTaskFile"];
 export type AgentTaskFileKind = components["schemas"]["AgentTaskFileKind"];
 export type AgentTaskStatus = components["schemas"]["AgentTaskStatus"];
