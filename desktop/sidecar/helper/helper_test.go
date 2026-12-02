@@ -432,13 +432,17 @@ func TestRunnerPlaceholderMapClaimsNothing(t *testing.T) {
 	if api.tasks[0].Status != StatusQueued || len(api.posts) != 0 {
 		t.Fatal("yer tutucu haritayla görev üstlenilmemeli")
 	}
-	if !strings.Contains(r.Status().Note, "keşif") {
+	if r.Status().Note != MsgPlaceholderMap || strings.Contains(r.Status().Note, "tanıt") {
 		t.Fatalf("not: %q", r.Status().Note)
+	}
+	// Ofis paneli aktarıcı bilgisayarı görsün diye yoklanır, görev alınmaz.
+	if len(api.openPaths) != 1 {
+		t.Fatalf("yoklama = %v", api.openPaths)
 	}
 }
 
 // Denetim O10: ekran haritası yer tutucuyken "Yardımcıyı aç" Luca
-// penceresini açmaz; not "Luca ekranlarını tanıt"ı önerir.
+// penceresini açmaz; not elle yolu (panelden indir, Luca'ya yükle) söyler.
 func TestRunnerPlaceholderMapOpensNoBrowser(t *testing.T) {
 	m, err := DefaultLucaMap()
 	if err != nil {
@@ -464,7 +468,7 @@ func TestRunnerPlaceholderMapOpensNoBrowser(t *testing.T) {
 	if h.State().Open || got.LastError != "" {
 		t.Fatalf("yer tutucu haritayla tarayıcı açılmaya çalışılmamalı: %+v", got)
 	}
-	if !got.Enabled || !got.Map.Placeholder || !strings.Contains(got.Note, "Luca ekranlarını tanıt") {
+	if !got.Enabled || !got.Map.Placeholder || got.Note != MsgPlaceholderMap {
 		t.Fatalf("durum = %+v", got)
 	}
 }

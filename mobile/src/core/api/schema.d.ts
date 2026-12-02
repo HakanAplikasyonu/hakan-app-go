@@ -8197,7 +8197,9 @@ export interface paths {
          *     default. `luca_consent` is the office's explicit consent (who, when);
          *     without it no agent can claim a task. `luca_runner` is the computer
          *     that polled for helper tasks last ("online" when within 2 minutes);
-         *     `sgk_map` is the SGK screen map version from its last heartbeat.
+         *     `sgk_map` is the SGK screen map version from its last heartbeat;
+         *     `luca_map` is its Luca screen map (or the server's when the desktop
+         *     does not report it).
          */
         get: operations["getDesktopHelperSettings"];
         /**
@@ -25187,6 +25189,8 @@ export interface components {
             luca_runner: components["schemas"]["LucaHelperRunner"] | null;
             /** @description The SGK screen map the runner computer reported in its last heartbeat; null when unknown (no runner or an older desktop). `placeholder`: the SGK screens were not introduced yet, the helper takes no SGK task. */
             sgk_map?: components["schemas"]["SgkScreenMap"] | null;
+            /** @description The Luca screen map the runner computer reported in its last heartbeat; without a report (no runner or an older desktop) the server's own Luca map. `placeholder`: Luca screens are not live yet, the helper takes no Luca task; the panel offers the file to upload to Luca by hand. Null when unknown. */
+            luca_map?: components["schemas"]["SgkScreenMap"] | null;
         };
         SgkScreenMap: {
             version: string;

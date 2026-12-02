@@ -52,6 +52,8 @@ type Runtime struct {
 	DefaultBaseURL string
 	// sgkMap heartbeat'e eklenen SGK ekran haritası sürümü (mu ile korunur).
 	sgkMap *MapStat
+	// lucaMap heartbeat'e eklenen Luca ekran haritası (mu ile korunur).
+	lucaMap *MapStat
 }
 
 // MapStat yardımcının ekran haritası: sürüm ve yer tutucu mu. Web panel
@@ -61,16 +63,26 @@ type MapStat struct {
 	Placeholder bool   `json:"placeholder"`
 }
 
-// beatStats heartbeat gövdesindeki `stats`: klasör sayaçları ve SGK haritası.
+// beatStats heartbeat gövdesindeki `stats`: klasör sayaçları, SGK ve Luca
+// haritaları.
 type beatStats struct {
 	WatchStats
 	SGKMap *MapStat `json:"sgk_map,omitempty"`
+	// LucaMap yer tutucuysa web panel Luca görevinde elle yolu gösterir.
+	LucaMap *MapStat `json:"luca_map,omitempty"`
 }
 
 // SetSGKMap SGK ekran haritasının sürümünü heartbeat'e ekler.
 func (r *Runtime) SetSGKMap(version string, placeholder bool) {
 	r.mu.Lock()
 	r.sgkMap = &MapStat{Version: version, Placeholder: placeholder}
+	r.mu.Unlock()
+}
+
+// SetLucaMap Luca ekran haritasının sürümünü heartbeat'e ekler.
+func (r *Runtime) SetLucaMap(version string, placeholder bool) {
+	r.mu.Lock()
+	r.lucaMap = &MapStat{Version: version, Placeholder: placeholder}
 	r.mu.Unlock()
 }
 
@@ -402,6 +414,7 @@ func (r *Runtime) Beat(ctx context.Context) {
 	stats := beatStats{WatchStats: r.Watcher.Stats()}
 	r.mu.Lock()
 	stats.SGKMap = r.sgkMap
+	stats.LucaMap = r.lucaMap
 	r.mu.Unlock()
 	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, stats)
 	var ae *APIError

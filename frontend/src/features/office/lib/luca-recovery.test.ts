@@ -4,9 +4,11 @@ import {
   canCompleteManually,
   canRetry,
   filesToUpload,
+  lucaNotReady,
   recoveryReason,
   splitDocuments,
   suggestsManual,
+  waitingLucaFiles,
   type RecoveryTask,
 } from "./luca-recovery";
 
@@ -70,5 +72,31 @@ describe("Luca hata yönetimi", () => {
     expect(recoveryReason(task())).toBe("rejected");
     expect(suggestsManual(task({ status: "failed", error_code: "SCREEN_CHANGED" }))).toBe(true);
     expect(recoveryReason(task({ files: [], error_code: "BILINMEYEN" }))).toBe(null);
+  });
+});
+
+describe("Luca otomatik aktarımı henüz açılmadı", () => {
+  it("yalnız Luca açık ve harita yer tutucuyken", () => {
+    expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: true } })).toBe(true);
+    expect(lucaNotReady({ luca_enabled: false, luca_map: { placeholder: true } })).toBe(false);
+    expect(lucaNotReady({ luca_enabled: true, luca_map: { placeholder: false } })).toBe(false);
+    expect(lucaNotReady({ luca_enabled: true, luca_map: null })).toBe(false);
+    expect(lucaNotReady(undefined)).toBe(false);
+  });
+
+  it("bekleyen aktarımın Luca'nın almadığı dosyaları indirilir; mükellefe göre süzülür", () => {
+    const open = {
+      ...task({ status: "queued" }),
+      uuid: "t1",
+      engagement_uuid: "e1",
+      taxpayer: { title: "Zeytin Gıda" },
+    };
+    const ended = { ...task({ status: "failed" }), uuid: "t2", engagement_uuid: "e1", taxpayer: { title: "Zeytin Gıda" } };
+    const other = { ...task({ status: "running" }), uuid: "t3", engagement_uuid: "e2", taxpayer: { title: "Ahmet" } };
+    expect(waitingLucaFiles([open, ended, other], "e1").map((f) => [f.taskId, f.name])).toEqual([
+      ["t1", "fatura.xlsx"],
+      ["t1", "z.xlsx"],
+    ]);
+    expect(waitingLucaFiles([open, ended, other]).map((f) => f.taskId)).toEqual(["t1", "t1", "t3", "t3"]);
   });
 });

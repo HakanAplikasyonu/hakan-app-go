@@ -46,6 +46,9 @@ type Runner struct {
 	// sgkMap is the SGK screen map the runner reported in its last
 	// heartbeat (nil: an older desktop that does not report it).
 	sgkMap *SGKMap
+	// lucaMap is the runner's Luca screen map from its last heartbeat (nil:
+	// an older desktop that does not report it).
+	lucaMap *SGKMap
 }
 
 // SGKMap is the SGK screen map of the runner computer. Placeholder: the SGK
@@ -57,20 +60,44 @@ type SGKMap struct {
 }
 
 // sgkMapOf reads `stats.sgk_map` of a heartbeat; anything else is nil.
-func sgkMapOf(heartbeat []byte) *SGKMap {
+func sgkMapOf(heartbeat []byte) *SGKMap { return screenMapOf(heartbeat, "sgk_map") }
+
+// lucaMapOf reads `stats.luca_map` of a heartbeat; anything else is nil.
+func lucaMapOf(heartbeat []byte) *SGKMap { return screenMapOf(heartbeat, "luca_map") }
+
+func screenMapOf(heartbeat []byte, key string) *SGKMap {
 	if len(heartbeat) == 0 {
 		return nil
 	}
-	var hb struct {
-		SGKMap *SGKMap `json:"sgk_map"`
-	}
-	if err := json.Unmarshal(heartbeat, &hb); err != nil || hb.SGKMap == nil {
+	var hb map[string]json.RawMessage
+	if err := json.Unmarshal(heartbeat, &hb); err != nil {
 		return nil
 	}
-	if len(hb.SGKMap.Version) > 64 {
-		hb.SGKMap.Version = hb.SGKMap.Version[:64]
+	raw, ok := hb[key]
+	if !ok {
+		return nil
 	}
-	return hb.SGKMap
+	var m *SGKMap
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return nil
+	}
+	if len(m.Version) > 64 {
+		m.Version = m.Version[:64]
+	}
+	return m
+}
+
+// serverLucaMap is the server's own Luca map as a fallback when the runner
+// does not report its map (an older desktop, or no runner yet: a helper
+// with a placeholder map never polled before desktop beta.13). A
+// placeholder there means no helper can take Luca tasks yet: the embedded
+// map is a placeholder too. Nil when the server has no Luca map.
+func serverLucaMap() *SGKMap {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		return nil
+	}
+	return &SGKMap{Version: m.Version, Placeholder: m.Placeholder}
 }
 
 // ConsentInput is POST /v1/tenant/desktop-helper-settings/luca-consent.
@@ -103,7 +130,7 @@ func (s *Service) lucaRunner(ctx context.Context, sc Scope) (*Runner, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt), sgkMap: sgkMapOf(r.LastHeartbeat)}
+	out := &Runner{AgentUUID: r.Uuid, Name: r.Name, LastSeenAt: tsPtr(r.HelperSeenAt), sgkMap: sgkMapOf(r.LastHeartbeat), lucaMap: lucaMapOf(r.LastHeartbeat)}
 	if out.LastSeenAt != nil {
 		out.Online = time.Since(*out.LastSeenAt) < RunnerOnlineWindow
 	}

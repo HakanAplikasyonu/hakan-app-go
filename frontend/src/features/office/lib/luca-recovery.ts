@@ -118,3 +118,42 @@ export function splitDocuments(task: RecoveryTask): {
   }
   return { sent, notSent, manual };
 }
+
+/**
+ * Luca otomatik aktarımı henüz açılmadı: aktarıcı bilgisayarın Luca ekran
+ * haritası yer tutucu (sunucu ayarlarda `luca_map`). Yardımcı görev almaz;
+ * görev bekler kalmasın diye panel dosyayı indirip elle yüklemeyi gösterir.
+ */
+export function lucaNotReady(settings?: {
+  luca_enabled?: boolean;
+  luca_map?: { placeholder: boolean } | null;
+} | null): boolean {
+  return !!settings?.luca_enabled && !!settings.luca_map?.placeholder;
+}
+
+const WAITING = new Set(["queued", "claimed", "waiting_user", "running"]);
+
+export type WaitingFile = { taskId: string; taxpayer: string; fileId: string; name: string };
+
+/**
+ * Yardımcıyı bekleyen Luca aktarımlarının dosyaları (Luca'nın henüz
+ * almadığı); engagement verilirse yalnız o mükellefinkiler.
+ */
+export function waitingLucaFiles(
+  tasks: (RecoveryTask & {
+    uuid: string;
+    engagement_uuid: string;
+    taxpayer: { title: string };
+  })[],
+  engagement?: string,
+): WaitingFile[] {
+  const out: WaitingFile[] = [];
+  for (const t of tasks) {
+    if (t.kind !== "luca_bulk_export" || !WAITING.has(t.status)) continue;
+    if (engagement && t.engagement_uuid !== engagement) continue;
+    for (const f of filesToUpload(t)) {
+      out.push({ taskId: t.uuid, taxpayer: t.taxpayer.title, fileId: f.uuid, name: f.name });
+    }
+  }
+  return out;
+}

@@ -148,6 +148,11 @@ type Settings struct {
 	// SGKMap is the runner's SGK screen map (null: unknown, e.g. an older
 	// desktop or no runner).
 	SGKMap *SGKMap `json:"sgk_map"`
+	// LucaMap is the runner's Luca screen map; without a report (an older
+	// desktop or no runner) the server's own Luca map. Placeholder: the
+	// helper takes no Luca task yet; the panel offers the file to upload
+	// by hand (null: unknown).
+	LucaMap *SGKMap `json:"luca_map"`
 }
 
 // TaskTaxpayer names the taxpayer for the Luca firm check. LucaLabel is the
@@ -361,6 +366,10 @@ func (s *Service) GetSettings(ctx context.Context, sc Scope) (Settings, error) {
 	}
 	if st.LucaRunner != nil {
 		st.SGKMap = st.LucaRunner.sgkMap
+		st.LucaMap = st.LucaRunner.lucaMap
+	}
+	if st.LucaMap == nil {
+		st.LucaMap = serverLucaMap()
 	}
 	return st, nil
 }

@@ -139,6 +139,28 @@ func TestCheckCounterparty(t *testing.T) {
 	}
 }
 
+// Web panelin "Luca otomatik aktarımı henüz açılmadı" uyarısı: aktarıcı
+// bilgisayarın heartbeat'indeki Luca haritası; yoksa sunucunun haritası.
+func TestLucaMapOf(t *testing.T) {
+	if got := lucaMapOf([]byte(`{"sgk_map": {"version": "s", "placeholder": true}}`)); got != nil {
+		t.Fatalf("luca_map yokken nil olmalı: %+v", got)
+	}
+	got := lucaMapOf([]byte(`{"luca_map": {"version": "placeholder-5", "placeholder": true}}`))
+	if got == nil || !got.Placeholder || got.Version != "placeholder-5" {
+		t.Fatalf("lucaMapOf = %+v", got)
+	}
+	if got := lucaMapOf([]byte(`{"luca_map": "bozuk"}`)); got != nil {
+		t.Fatalf("bozuk alan nil olmalı: %+v", got)
+	}
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := serverLucaMap(); s == nil || s.Placeholder != m.Placeholder || s.Version != m.Version {
+		t.Fatalf("serverLucaMap = %+v, harita %+v", s, m)
+	}
+}
+
 func TestSGKMapOf(t *testing.T) {
 	for _, c := range []struct {
 		in   string
