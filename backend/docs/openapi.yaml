@@ -13895,6 +13895,135 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Payroll]
+      operationId: listSgkNotices
+      summary: SGK hire and exit notices
+      description: |
+        Requires `tenant.payroll.read` (denetim-sgk A2). The taxpayer's SGK işe giriş / işten çıkış bildirgesi records: open (not filed) first, then by last day, newest first. `missing_exits` lists the employees whose exit date (payroll import or employee card) of the last 90 days has no exit notice record. The national id is masked. Nothing is sent to SGK; the müşavir files the notice in e-Bildirge and marks it here.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [hire, exit] } }
+        - { name: status, in: query, schema: { type: string, enum: [open, filed, all] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkNoticePage" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Payroll]
+      operationId: createSgkNotice
+      summary: Record an SGK hire or exit notice
+      description: |
+        Requires `tenant.payroll.write` (denetim-sgk A2). `event_date` defaults to the employee's hire / exit date. A hire notice takes `hire_rule` (default `standard`: the day before the start; `same_day`: construction, fishing and agriculture; `one_month`: within a month of the start). An exit notice needs `exit_code` from the SGK exit reason catalog; its last day is 10 days after the exit. `filed_at` marks the notice as filed. The warnings SGK_NOTICE_DUE_SOON, SGK_NOTICE_OVERDUE and SGK_EXIT_NOTICE_MISSING are refreshed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkNoticeInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkNotice" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/exit-codes:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Payroll]
+      operationId: listSgkExitCodes
+      summary: SGK exit reason codes
+      description: |
+        Requires `tenant.payroll.read` (denetim-sgk A2). The fixed catalog of SGK işten ayrılış nedeni codes (two digits) with their official Turkish names, in code order.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkExitCodeList" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/{noticeUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: noticeUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Payroll]
+      operationId: updateSgkNotice
+      summary: Mark an SGK notice as filed or correct it
+      description: |
+        Requires `tenant.payroll.write` (denetim-sgk A2). `filed_at` marks the notice as filed (an empty string clears it); `event_date`, `hire_rule`, `exit_code` and `note` correct it. `employee_uuid` and `kind` cannot change. The last day is recomputed and the warnings refreshed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SgkNoticeInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/SgkNotice" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/payroll/sgk-premiums:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -29849,6 +29978,76 @@ components:
             suggested: { type: integer, format: int64 }
             matched: { type: integer, format: int64 }
             unmatched_booked: { type: integer, format: int64, description: "Unmatched movements whose counter account is approved (tax, SGK, salary, fees): done, not waiting (#710)" }
+    SgkNotice:
+      type: object
+      description: An SGK işe giriş / işten çıkış bildirgesi record (denetim-sgk A2). The national id is masked.
+      required: [uuid, employee_uuid, employee_name, national_id_masked, kind, event_date, hire_rule, exit_code, exit_code_name, due_date, filed_at, status, days_left, note, created_at, updated_at]
+      properties:
+        uuid: { type: string, format: uuid }
+        employee_uuid: { type: string, format: uuid }
+        employee_name: { type: string }
+        national_id_masked: { type: [string, "null"], example: "123******01" }
+        kind: { type: string, enum: [hire, exit] }
+        event_date: { type: string, format: date, description: Start or exit date }
+        hire_rule: { type: [string, "null"], enum: [standard, same_day, one_month, null], description: Hire notices only }
+        exit_code: { type: [string, "null"], pattern: "^[0-9]{2}$", description: SGK exit reason code; exit notices only }
+        exit_code_name: { type: [string, "null"] }
+        due_date: { type: string, format: date, description: Last day to file the notice }
+        filed_at: { type: [string, "null"], format: date, description: When the notice was filed; null when not filed }
+        status: { type: string, enum: [pending, due_soon, overdue, filed, filed_late], description: "`due_soon`: 2 days or fewer left" }
+        days_left: { type: [integer, "null"], description: Days until the last day (negative when late); null when filed }
+        note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, "null"], format: date-time }
+    SgkNoticeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        employee_uuid: { type: string, format: uuid, description: Create only }
+        kind: { type: string, enum: [hire, exit], description: Create only }
+        event_date: { type: string, format: date }
+        hire_rule: { type: string, enum: [standard, same_day, one_month] }
+        exit_code: { type: string, pattern: "^[0-9]{2}$" }
+        filed_at: { type: string, description: "YYYY-MM-DD, not in the future; empty clears" }
+        note: { type: string, maxLength: 500 }
+    SgkMissingExit:
+      type: object
+      description: An employee whose exit date has no exit notice record.
+      required: [employee_uuid, employee_name, national_id_masked, exit_date, due_date, status, days_left]
+      properties:
+        employee_uuid: { type: string, format: uuid }
+        employee_name: { type: string }
+        national_id_masked: { type: [string, "null"] }
+        exit_date: { type: string, format: date }
+        due_date: { type: string, format: date }
+        status: { type: string, enum: [pending, due_soon, overdue] }
+        days_left: { type: integer }
+    SgkNoticePage:
+      type: object
+      required: [items, total, limit, offset, missing_exits]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SgkNotice" }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+        missing_exits:
+          type: array
+          items: { $ref: "#/components/schemas/SgkMissingExit" }
+    SgkExitCode:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, pattern: "^[0-9]{2}$" }
+        name: { type: string }
+    SgkExitCodeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SgkExitCode" }
     PayrollEmployee:
       type: object
       description: An employee of the taxpayer (#382). The national id is never returned in clear.

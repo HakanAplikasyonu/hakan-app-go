@@ -73,6 +73,9 @@ type Querier interface {
 	// Bağlantı uyarısı içinde bulunulan aya yazılır. Önceki aylarda açık kalanlar
 	// ve artık bulunmayan bağlantılarınkiler kendiliğinden kapanır.
 	AutoResolveOtherConnectionWarnings(ctx context.Context, arg AutoResolveOtherConnectionWarningsParams) (int64, error)
+	// Bu taramada bulgusu olmayan bildirge / personel uyarıları kendiliğinden
+	// kapanır (bildirge verildi, çıkış kaydı açıldı, çıkış tarihi silindi).
+	AutoResolveOtherSgkNoticeWarnings(ctx context.Context, arg AutoResolveOtherSgkNoticeWarningsParams) (int64, error)
 	AutomationStats(ctx context.Context, organizationID int64) (AutomationStatsRow, error)
 	// Dönemin ekstre bakiye kontrolü (#570): her hesapta ilk hareketin önceki
 	// bakiyesi + giriş − çıkış, son hareketin sonraki bakiyesiyle karşılaştırılır.
@@ -820,6 +823,7 @@ type Querier interface {
 	// tenant-lint: org-wide işyeri uuid ile; read_all yoksa engagement_assignments ile süzülür
 	GetSGKWorkplace(ctx context.Context, arg GetSGKWorkplaceParams) (SgkWorkplace, error)
 	GetSecretRecord(ctx context.Context, argUuid uuid.UUID) (GetSecretRecordRow, error)
+	GetSgkNoticeByUUID(ctx context.Context, arg GetSgkNoticeByUUIDParams) (GetSgkNoticeByUUIDRow, error)
 	GetSgkPremiumByPeriod(ctx context.Context, arg GetSgkPremiumByPeriodParams) (SgkPremium, error)
 	GetSgkPremiumByUUID(ctx context.Context, arg GetSgkPremiumByUUIDParams) (SgkPremium, error)
 	GetSgkServiceEntry(ctx context.Context, arg GetSgkServiceEntryParams) (SgkServiceEntry, error)
@@ -1049,6 +1053,7 @@ type Querier interface {
 	InsertSGKAgentTask(ctx context.Context, arg InsertSGKAgentTaskParams) (InsertSGKAgentTaskRow, error)
 	InsertSGKDebtTask(ctx context.Context, arg InsertSGKDebtTaskParams) error
 	InsertSecretRecord(ctx context.Context, arg InsertSecretRecordParams) error
+	InsertSgkNotice(ctx context.Context, arg InsertSgkNoticeParams) (uuid.UUID, error)
 	// Bordrosu olmayan dönem için elle girilen tahakkuk.
 	InsertSgkPremium(ctx context.Context, arg InsertSgkPremiumParams) (SgkPremium, error)
 	InsertSmsMessage(ctx context.Context, arg InsertSmsMessageParams) (SmsMessage, error)
@@ -1410,6 +1415,9 @@ type Querier interface {
 	ListExchangeRateDates(ctx context.Context, arg ListExchangeRateDatesParams) ([]pgtype.Date, error)
 	// Bir dövizin fatura tarihinden önceki son 14 gündeki bültenleri, yeni önce.
 	ListExchangeRatesBefore(ctx context.Context, arg ListExchangeRatesBeforeParams) ([]ExchangeRate, error)
+	// Çıkış tarihi @since ve sonrası olan, o tarihli işten çıkış bildirgesi
+	// kaydı olmayan personel (bordrodan ya da elle girilen çıkış tarihi).
+	ListExitsWithoutNotice(ctx context.Context, arg ListExitsWithoutNoticeParams) ([]ListExitsWithoutNoticeRow, error)
 	// Masraf kategorileri, masraf listesi ve fiş muhasebeleştirme (issue #384).
 	// Ofis şablonu (engagement_id NULL) ve mükellefe özel satırlar; @engagement_id
 	// 0 iken yalnızca şablon.
@@ -1691,6 +1699,13 @@ type Querier interface {
 	// tenant-lint: cross-org kullanıcının kendi bildirimleri; ofis filtresi parametreyle
 	ListScopedInbox(ctx context.Context, arg ListScopedInboxParams) ([]Notification, error)
 	ListSecretRecordsNotOnKEK(ctx context.Context, arg ListSecretRecordsNotOnKEKParams) ([]ListSecretRecordsNotOnKEKRow, error)
+	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin verilmemiş bildirgesi, son çıkışı ya da açık bildirge uyarısı olan mükelleflerini tarar
+	ListSgkNoticeWarningSubjects(ctx context.Context, since pgtype.Date) ([]ListSgkNoticeWarningSubjectsRow, error)
+	// SGK işe giriş / işten çıkış bildirgeleri (denetim-sgk A2). sgk_notices ve
+	// employees mükellef kapsamlı (taxpayer_tables.txt).
+	// status: open (verilmedi), filed (verildi), NULL = hepsi. Son günü en
+	// yakın / en yeni olan önce.
+	ListSgkNotices(ctx context.Context, arg ListSgkNoticesParams) ([]ListSgkNoticesRow, error)
 	ListSgkPremiums(ctx context.Context, arg ListSgkPremiumsParams) ([]ListSgkPremiumsRow, error)
 	// Elle bağlanabilecek SGK primleri (#565): dönem aralığında; ödenen tutar
 	// bu hareketin payı hariç (yeniden bağlama).
@@ -1795,6 +1810,9 @@ type Querier interface {
 	// Kritik uyarı bildirimi (issue #241). Zamanlanmış iş bütün ofisleri tarar.
 	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin bildirilmemiş açık engelleyicilerini tarar
 	ListUnalertedBlockerWarnings(ctx context.Context, arg ListUnalertedBlockerWarningsParams) ([]ListUnalertedBlockerWarningsRow, error)
+	// Süre uyarısı için verilmemiş bildirgeler (en fazla 500; bir mükellefte
+	// aynı anda bu kadar açık bildirge olmaz).
+	ListUnfiledSgkNotices(ctx context.Context, taxpayerID int64) ([]ListUnfiledSgkNoticesRow, error)
 	// Fişi olmayan, bu fiş dönemine düşen faturalar: satış belge ayında, alış
 	// KDV indirim ayında (#640). Görünürlük ofisin dönemine göre (#8).
 	ListUnpostedInvoices(ctx context.Context, arg ListUnpostedInvoicesParams) ([]ListUnpostedInvoicesRow, error)
@@ -2479,6 +2497,7 @@ type Querier interface {
 	UpdateReconciliationRunSummary(ctx context.Context, arg UpdateReconciliationRunSummaryParams) error
 	UpdateRetailSaleField(ctx context.Context, arg UpdateRetailSaleFieldParams) (RetailSale, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) (Role, error)
+	UpdateSgkNotice(ctx context.Context, arg UpdateSgkNoticeParams) error
 	// accrual_source: tutar elle düzeltildiyse 'manual' (SGK tahakkuk fişi).
 	UpdateSgkPremium(ctx context.Context, arg UpdateSgkPremiumParams) (SgkPremium, error)
 	UpdateStepupSettings(ctx context.Context, arg UpdateStepupSettingsParams) (StepupSetting, error)

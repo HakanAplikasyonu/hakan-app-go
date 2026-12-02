@@ -35,6 +35,7 @@ payroll_runs
 payroll_lines
 sgk_premiums
 payroll_documents
+sgk_notices
 employee_national_ids
 sgk_service_entries
 taxpayer_documents

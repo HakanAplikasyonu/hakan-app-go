@@ -2658,6 +2658,23 @@ type SgkDebtTask struct {
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 }
 
+type SgkNotice struct {
+	ID         int64              `json:"id"`
+	Uuid       uuid.UUID          `json:"uuid"`
+	TaxpayerID int64              `json:"taxpayer_id"`
+	EmployeeID int64              `json:"employee_id"`
+	Kind       string             `json:"kind"`
+	EventDate  pgtype.Date        `json:"event_date"`
+	HireRule   pgtype.Text        `json:"hire_rule"`
+	ExitCode   pgtype.Text        `json:"exit_code"`
+	DueDate    pgtype.Date        `json:"due_date"`
+	FiledAt    pgtype.Date        `json:"filed_at"`
+	Note       pgtype.Text        `json:"note"`
+	CreatedBy  pgtype.Int8        `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type SgkPremium struct {
 	ID                int64              `json:"id"`
 	Uuid              uuid.UUID          `json:"uuid"`

@@ -296,6 +296,8 @@ var tenantWrites = map[string]sweepCase{
 	"DELETE /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}":                                {last: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/runs/{runUuid}/journal-draft":                    {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/bank-match":                                      {body: `{"period":"2026-10"}`, late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices":                                     {body: `{"employee_uuid":"{employeeUuid}","kind":"hire","event_date":"2026-10-01","hire_rule":"standard","note":"Tarama"}`},
+	"PATCH /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/{noticeUuid}":                       {body: `{"filed_at":"2026-09-30"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/payroll/sgk-premiums":                                    {body: `{"period":"2026-09","accrual_amount":"1000.00"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/reconciliation/runs":                                     {body: `{"period":"2026-10"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/reconciliation/items/{itemUuid}/review":                  {body: `{"note":"Tarama incelemesi"}`, late: true},
@@ -737,6 +739,10 @@ func (e *sweepEnv) call(t *testing.T, op specOp, c sweepCase, taxpayer bool) {
 	if strings.Contains(c.body, "{engagementUuid}") {
 		c.body = strings.ReplaceAll(c.body, "{engagementUuid}", e.param(t, "engagementUuid", op.path))
 	}
+	// ... or an employee of the taxpayer (SGK notices).
+	if strings.Contains(c.body, "{employeeUuid}") {
+		c.body = strings.ReplaceAll(c.body, "{employeeUuid}", e.param(t, "employeeUuid", op.path))
+	}
 	rec := e.do(t, op.method, path, c, taxpayer)
 	if os.Getenv("SWEEP_VERBOSE") != "" {
 		t.Logf("%d %s %s %s", rec.Code, op.method, op.path, strings.TrimSpace(firstLine(rec.Body.String())))
@@ -841,6 +847,7 @@ var paramQueries = map[string]string{
 	"employeeUuid":        `SELECT uuid::text FROM employees WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"runUuid":             `SELECT uuid::text FROM payroll_runs WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"premiumUuid":         `SELECT uuid::text FROM sgk_premiums WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
+	"noticeUuid":          `SELECT COALESCE((SELECT uuid::text FROM sgk_notices WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1), '00000000-0000-0000-0000-000000000000')`,
 	"documentUuid":        `SELECT uuid::text FROM payroll_documents WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"invoiceUuid":         `SELECT uuid::text FROM invoices WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"connectionUuid":      `SELECT uuid::text FROM source_connections WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,

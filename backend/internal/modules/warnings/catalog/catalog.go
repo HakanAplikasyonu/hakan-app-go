@@ -55,6 +55,8 @@ const (
 	EntityEntegratorDocument   = "entegrator_document"
 	EntitySourceConnection     = "source_connection"
 	EntityPeriod               = "period"
+	EntitySgkNotice            = "sgk_notice"
+	EntityEmployee             = "employee"
 	AnyEntity                  = "*"
 )
 
@@ -63,6 +65,7 @@ var EntityTypes = []string{
 	EntityInvoice, EntityInvoiceItem, EntityCustomer, EntityExpense,
 	EntityFinancialTransaction, EntityRetailSale, EntityBankTransaction,
 	EntityEntegratorDocument, EntitySourceConnection, EntityPeriod,
+	EntitySgkNotice, EntityEmployee,
 }
 
 // Code is one catalog entry.
@@ -146,6 +149,11 @@ var Codes = []Code{
 	{"Z_NUMBER_GAP", "3.2", []string{EntityRetailSale}},
 	{"Z_NUMBER_DUPLICATE", "3.2", []string{EntityRetailSale}},
 	{"Z_DAY_GAP", "3.2", []string{EntityRetailSale}},
+	// SGK işe giriş / işten çıkış bildirgesi süreleri (docs/05, denetim-sgk
+	// A2). Seed: *_sgk_notices.up.sql.
+	{"SGK_NOTICE_DUE_SOON", "05", []string{EntitySgkNotice}},
+	{"SGK_NOTICE_OVERDUE", "05", []string{EntitySgkNotice}},
+	{"SGK_EXIT_NOTICE_MISSING", "05", []string{EntityEmployee}},
 }
 
 var bank = []string{EntityBankTransaction, EntityPeriod}

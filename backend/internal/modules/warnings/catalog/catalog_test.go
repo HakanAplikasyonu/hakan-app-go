@@ -89,6 +89,8 @@ func TestCatalogMatchesDocAndSeed(t *testing.T) {
 		"VAT_PAYABLE_THRESHOLD": true, "VAT_DEADLINE_NEAR": true,
 		// Z raporu sürekliliği (issue #384)
 		"Z_NUMBER_GAP": true, "Z_NUMBER_DUPLICATE": true, "Z_DAY_GAP": true,
+		// SGK bildirge süreleri (docs/05, denetim-sgk A2)
+		"SGK_NOTICE_DUE_SOON": true, "SGK_NOTICE_OVERDUE": true, "SGK_EXIT_NOTICE_MISSING": true,
 	}
 	for code, sev := range doc {
 		if _, ok := Lookup(code); !ok {
