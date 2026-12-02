@@ -544,11 +544,22 @@ $("first-form").addEventListener("submit", async (ev) => {
 $("first-skip").addEventListener("click", finishSetup);
 
 function finishSetup() {
+  applyFirstAutostart();
   firstRunSkipped = true;
   store.set("hakan.kurulum.atlandi", true);
   currentTab = "folders";
   setView("folders");
   refresh();
+}
+
+// Denetim D2-7: kurulumdaki "Bilgisayar açılınca başlasın" seçimi kabukta
+// kaydedilir; kapatılırsa açılışta yeniden açılmaz.
+async function applyFirstAutostart() {
+  try {
+    $("set-autostart").checked = await invoke("set_autostart_enabled", { enabled: $("first-autostart").checked });
+  } catch {
+    /* Ayarlar'daki anahtardan yeniden denenebilir */
+  }
 }
 
 // --- Klasörler --------------------------------------------------------------

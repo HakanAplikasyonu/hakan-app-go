@@ -138,6 +138,25 @@ test("kurulum 3: ilk klasör mükellef adıyla bağlanır, sonra ana pencere", a
   await page.close();
 });
 
+// Denetim D2-7: kurulumda "bilgisayar açılınca başlasın" varsayılan açık;
+// kapatılırsa kabuğa kapalı gider.
+test("kurulum 3: otomatik başlatma varsayılan açık, kapatılabilir", async () => {
+  const { page, errors } = await open();
+  await login(page);
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await page.getByRole("heading", { name: "İlk klasörü bağla" }).waitFor();
+  const sw = page.getByRole("switch", { name: "Bilgisayar açılınca HAKAN kendiliğinden başlasın" });
+  assert.equal(await sw.isChecked(), true, "varsayılan açık");
+  await sw.uncheck();
+  await page.getByRole("button", { name: "Şimdilik atla" }).click();
+  await page.getByRole("heading", { name: "İzlenen klasörler" }).waitFor();
+  await page.waitForFunction(() => window.__mock.calls.some((c) => c.cmd === "set_autostart_enabled"));
+  const calls = await page.evaluate(() => window.__mock.calls.filter((c) => c.cmd === "set_autostart_enabled").map((c) => c.args.enabled));
+  assert.deepEqual(calls, [false]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("mükellef listesi yüklenemezse hata görünür, boş liste sanılmaz; yeniden açınca gelir", async () => {
   const { page, errors } = await open();
   await page.evaluate(() => (window.__mock.engagementsFail = true));
