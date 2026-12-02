@@ -114,6 +114,7 @@ func main() {
 		return agent.HelperStat{
 			Enabled: hb.Enabled, DiscoveryActive: hb.Discovery, LoginWait: hb.LoginWait,
 			MapPlaceholder: hb.Placeholder, BrowserOpen: hb.BrowserOpen, LastError: hb.LastError,
+			LoginRequired: hb.LoginRequired,
 		}
 	}
 	rt.SetHelperState(helperStat)

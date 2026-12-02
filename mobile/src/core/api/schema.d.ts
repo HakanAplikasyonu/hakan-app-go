@@ -25340,6 +25340,8 @@ export interface components {
             login_wait: boolean;
             /** @description The runner's Luca screen map is a placeholder */
             map_placeholder: boolean;
+            /** @description The Luca sign-in waits for the accountant (saved sign-in failed or a code is asked) */
+            login_required?: boolean;
             /** @description The helper's Edge window is open (absent: older desktop) */
             browser_open?: boolean;
             /** @description Last problem the helper showed its user (e.g. Edge closed); the panel shows it when the runner drops */

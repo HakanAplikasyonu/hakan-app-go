@@ -92,6 +92,9 @@ type HelperStat struct {
 	LoginWait bool `json:"login_wait"`
 	// MapPlaceholder Luca ekran haritası yer tutucu: görev alınmaz.
 	MapPlaceholder bool `json:"map_placeholder"`
+	// LoginRequired Luca girişi müşaviri bekliyor (kayıtlı girişle yeniden
+	// giriş olmadı ya da kod isteniyor): panel "Luca girişi gerekiyor" der.
+	LoginRequired bool `json:"login_required"`
 	// BrowserOpen yardımcının Edge penceresi açık.
 	BrowserOpen bool `json:"browser_open"`
 	// LastError yardımcının kullanıcıya gösterdiği son sorun ("Edge
