@@ -12,8 +12,9 @@ package agenttasks
 //     select box, or switch_url + row + row_vkn + row_open);
 //   - import: how to open it, the file field and the "Yükle" button (and
 //     the Fiş Kes window's ready + button when after_upload is used);
-//   - result: the result area, the success count (element or pattern) and
-//     the failures (error rows or pattern);
+//   - result: the result area with the success count (element or pattern)
+//     and the failures (error rows or pattern), or, without a result area,
+//     both success_pattern and failure_pattern (the page text);
 //   - fis_export: the Fiş Listesi export screen (open path, ready mark and
 //     the "Fiş Yedekle-Excel" or "Fiş Dökümü" button).
 //
@@ -89,10 +90,17 @@ func LucaLiveMapProblems(content []byte) ([]string, error) {
 	if _, ok := lookupPath(m, "import.after_upload"); ok {
 		need("import.after_upload.ready", "import.after_upload.button")
 	}
-	// result screen: success and failure counts.
-	need("import.result")
-	anyOf("import.success_count", "import.success_pattern")
-	anyOf("import.error_row", "import.failure_pattern")
+	// result: the success count and the failures. Without a result area
+	// (no recording of the result screen) the page text is read with the
+	// patterns, so both patterns are then required; text the patterns do
+	// not understand ends as needs_check on the server
+	// (ReviewLucaFileResult).
+	if set("import.result") {
+		anyOf("import.success_count", "import.success_pattern")
+		anyOf("import.error_row", "import.failure_pattern")
+	} else {
+		need("import.success_pattern", "import.failure_pattern")
+	}
 	// fis_export: Fiş Listesi export.
 	anyOf("fis_export.open", "fis_export.url")
 	need("fis_export.ready")

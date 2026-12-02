@@ -6,14 +6,32 @@ package agenttasks
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 )
+
+// importedBefore records an earlier bulk export of the firm the office
+// confirmed as imported, so the next upload is not the firm's first (the
+// first always waits for the accountant's check, ReviewLucaFileResult).
+func (e env) importedBefore(t *testing.T) {
+	t.Helper()
+	err := rls.System(context.Background(), e.d.Pool, "test: earlier luca import", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, period, status, resolution, finished_at)
+			VALUES ($1, $2, 'luca_bulk_export', gen_random_uuid(), '2020-01', 'needs_check', 'imported', NOW())`, e.sc.OrganizationID, e.eng.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func (e env) bankTask(t *testing.T, machine, period string) (Task, uuid.UUID) {
 	t.Helper()
@@ -36,6 +54,7 @@ func (e env) bankTask(t *testing.T, machine, period string) (Task, uuid.UUID) {
 func TestRetryResendsOnlyUntakenFiles(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
+	e.importedBefore(t)
 	ctx := context.Background()
 	task, ag := e.bankTask(t, "machine-r-1", "2026-10")
 	fin, err := e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusFailed, ErrorCode: "FIRM_MISMATCH",
@@ -53,7 +72,7 @@ func TestRetryResendsOnlyUntakenFiles(t *testing.T) {
 	if _, err := e.svc.Claim(ctx, e.sc, task.UUID, ag); err != nil {
 		t.Fatalf("claim after retry = %v", err)
 	}
-	if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, task.Files[0].UUID, FileResultInput{AgentUUID: ag, Status: FileFailed, LucaMessage: "Hatalı satır"}); err != nil {
+	if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, task.Files[0].UUID, FileResultInput{AgentUUID: ag, Status: FileFailed, LucaMessage: "Hatalı satır", Entries: []EntryResult{{Row: 1, Status: "failed", Reason: "Hesap kodu bulunamadı"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if fin, err = e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusDone}); err != nil || fin.Status != StatusPartial {
@@ -66,7 +85,7 @@ func TestRetryResendsOnlyUntakenFiles(t *testing.T) {
 	if _, err := e.svc.Claim(ctx, e.sc, task.UUID, ag); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, task.Files[0].UUID, FileResultInput{AgentUUID: ag, Status: FileOK}); err != nil {
+	if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, task.Files[0].UUID, FileResultInput{AgentUUID: ag, Status: FileOK, LucaMessage: "1 fiş aktarıldı"}); err != nil {
 		t.Fatal(err)
 	}
 	if fin, err = e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusDone}); err != nil || fin.Status != StatusDone {
@@ -86,6 +105,7 @@ func TestRetryResendsOnlyUntakenFiles(t *testing.T) {
 func TestPartialFileIsNotResentAndManualComplete(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
+	e.importedBefore(t)
 	ctx := context.Background()
 	task, ag := e.bankTask(t, "machine-r-2", "2026-10")
 	three := int32(3)
@@ -135,6 +155,7 @@ func TestPartialFileIsNotResentAndManualComplete(t *testing.T) {
 func TestManualCompleteClosesJournalTransfer(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
+	e.importedBefore(t)
 	ctx := context.Background()
 	js := journals.New(e.d.Pool, e.store)
 	oct := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
@@ -161,7 +182,7 @@ func TestManualCompleteClosesJournalTransfer(t *testing.T) {
 		t.Fatalf("claim %+v %v", task, err)
 	}
 	for _, f := range task.Files {
-		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileFailed, LucaMessage: "Reddedildi"}); err != nil {
+		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileFailed, LucaMessage: "Reddedildi", Entries: []EntryResult{{Row: 1, Status: "failed", Reason: "Hesap kodu bulunamadı"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -200,5 +221,64 @@ func TestManualCompleteClosesJournalTransfer(t *testing.T) {
 	}
 	if _, err := js.RequestTransfer(ctx, e.eng, e.actor, batch.UUID, journals.MethodManual); !errors.Is(err, journals.ErrTransferExists) {
 		t.Fatalf("request after manual complete = %v", err)
+	}
+}
+
+// The firm's first Luca upload waits for the accountant's own check even
+// when the helper read "ok": the file is unknown, the task needs_check and
+// it is never sent again by itself. After the office confirms it as
+// imported, a "failed" the helper only guessed from a failure word (no
+// error row) is still not trusted: it is not resent (a duplicate in Luca).
+func TestFirstLucaImportNeedsReview(t *testing.T) {
+	e := setup(t)
+	e.enable(t)
+	ctx := context.Background()
+	task, ag := e.bankTask(t, "machine-r-first", "2026-10")
+	got, err := e.svc.ReportFile(ctx, e.sc, task.UUID, task.Files[0].UUID, FileResultInput{AgentUUID: ag, Status: FileOK, LucaMessage: "1 fiş aktarıldı"})
+	if err != nil || got.Files[0].Status != FileUnknown || !strings.Contains(got.Files[0].LucaMessage, "ilk Luca aktarımı") || !strings.Contains(got.Files[0].LucaMessage, "1 fiş aktarıldı") {
+		t.Fatalf("first upload %+v %v", got.Files, err)
+	}
+	fin, err := e.svc.Finish(ctx, e.sc, task.UUID, ResultInput{AgentUUID: ag, Outcome: StatusDone})
+	if err != nil || fin.Status != StatusNeedsCheck {
+		t.Fatalf("finish %+v %v", fin, err)
+	}
+	if _, err := e.svc.Retry(ctx, e.sc, task.UUID); !errors.Is(err, ErrState) {
+		t.Fatalf("retry of a first upload under review = %v", err)
+	}
+	yes := true
+	if _, err := e.svc.Resolve(ctx, e.sc, task.UUID, ResolveInput{Imported: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	var before bool
+	err = rls.System(ctx, e.d.Pool, "test: imported before", func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_tasks WHERE engagement_id = $1 AND resolution = 'imported')`, e.eng.ID).Scan(&before)
+	})
+	if err != nil || !before {
+		t.Fatalf("resolution imported not stored: %v %v", before, err)
+	}
+}
+
+func TestReviewLucaFileResult(t *testing.T) {
+	cases := []struct {
+		name                     string
+		status, message          string
+		entries                  int
+		imported, before         bool
+		wantStatus, wantContains string
+	}{
+		{"ok read, imported before", FileOK, "2 fiş aktarıldı", 0, false, true, FileOK, "2 fiş"},
+		{"ok without text", FileOK, "  ", 0, false, true, FileUnknown, "anlaşılamadı"},
+		{"failed with error rows", FileFailed, "hata", 1, false, true, FileFailed, "hata"},
+		{"failed with imported count", FileFailed, "hata", 0, true, true, FileFailed, "hata"},
+		{"failed from a word only", FileFailed, "hata", 0, false, true, FileUnknown, "anlaşılamadı"},
+		{"first upload ok", FileOK, "2 fiş aktarıldı", 0, false, false, FileUnknown, "ilk Luca aktarımı"},
+		{"first upload failed", FileFailed, "hata", 1, false, false, FileUnknown, "ilk Luca aktarımı"},
+		{"unknown stays", FileUnknown, "", 0, false, false, FileUnknown, ""},
+	}
+	for _, c := range cases {
+		st, msg := ReviewLucaFileResult(c.status, c.message, c.entries, c.imported, c.before)
+		if st != c.wantStatus || !strings.Contains(msg, c.wantContains) {
+			t.Errorf("%s: %s %q", c.name, st, msg)
+		}
 	}
 }

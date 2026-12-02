@@ -411,6 +411,7 @@ func TestSilentAgentTaskEnds(t *testing.T) {
 func TestJournalExportTransferRule(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
+	e.importedBefore(t)
 	ctx := context.Background()
 	js := journals.New(e.d.Pool, e.store)
 	oct := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
@@ -448,7 +449,7 @@ func TestJournalExportTransferRule(t *testing.T) {
 		t.Fatalf("folder agent claims luca_web = %v", err)
 	}
 	for _, f := range task.Files {
-		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileOK}); err != nil {
+		if _, err := e.svc.ReportFile(ctx, e.sc, task.UUID, f.UUID, FileResultInput{AgentUUID: ag, Status: FileOK, LucaMessage: "1 fiş aktarıldı"}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -139,6 +139,18 @@ func TestLucaLiveMapProblems(t *testing.T) {
 		t.Fatalf("complete map: %v %v", p, err)
 	}
 
+	// The result screen was never recorded: the page text with both
+	// patterns is enough (a result text they do not understand ends as
+	// needs_check on the server).
+	noResult := strings.Replace(complete, `"result":"#frm3 >> #sonuc",`, ``, 1)
+	if p, err := LucaLiveMapProblems([]byte(noResult)); err != nil || len(p) != 0 {
+		t.Fatalf("map without a result area: %v %v", p, err)
+	}
+	noFailure := strings.Replace(noResult, `"failure_pattern":"hata",`, ``, 1)
+	if p, _ := LucaLiveMapProblems([]byte(noFailure)); !slices.Contains(p, "import.failure_pattern") {
+		t.Fatalf("no result area and no failure pattern: %v", p)
+	}
+
 	var m map[string]any
 	if err := json.Unmarshal([]byte(complete), &m); err != nil {
 		t.Fatal(err)
@@ -159,8 +171,9 @@ func TestLucaLiveMapProblems(t *testing.T) {
 	}
 	for _, want := range []string{
 		"verified", "company.header", "company.switch_url", "company.row_vkn",
-		"import.open | import.url", "import.after_upload.button", "import.result",
-		"import.success_count | import.success_pattern",
+		"import.open | import.url", "import.after_upload.button",
+		// No result area: the page text is read, both patterns are needed.
+		"import.success_pattern",
 		"fis_export.open | fis_export.url", "fis_export.ready", "fis_export.backup_button | fis_export.print_button",
 	} {
 		if !slices.Contains(p, want) {

@@ -1110,6 +1110,35 @@ func (q *Queries) GetLucaRunner(ctx context.Context, organizationID int64) (GetL
 	return i, err
 }
 
+const hasLucaImportBefore = `-- name: HasLucaImportBefore :one
+SELECT EXISTS (
+  SELECT 1 FROM agent_tasks x
+  WHERE x.organization_id = $1 AND x.engagement_id = $2
+    AND x.id <> $3 AND x.kind = 'luca_bulk_export'
+    AND (x.resolution = 'imported' OR EXISTS (
+          SELECT 1 FROM agent_task_files f
+          WHERE f.organization_id = x.organization_id AND f.engagement_id = x.engagement_id
+            AND f.task_id = x.id AND f.status = 'ok'))
+)::bool AS imported
+`
+
+type HasLucaImportBeforeParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	TaskID         int64 `json:"task_id"`
+}
+
+// Bu firmada (engagement) yardımcının daha önce Luca'ya aktardığı ve
+// doğrulanmış bir yükleme var mı: başka bir toplu aktarım görevinde Luca'nın
+// aldığı (ok) bir dosya ya da kullanıcının "aktarıldı" diye kapattığı görev.
+// Yoksa ilk aktarım müşavirin gözle onayını bekler (needs_check).
+func (q *Queries) HasLucaImportBefore(ctx context.Context, arg HasLucaImportBeforeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLucaImportBefore, arg.OrganizationID, arg.EngagementID, arg.TaskID)
+	var imported bool
+	err := row.Scan(&imported)
+	return imported, err
+}
+
 const insertAgentTaskFile = `-- name: InsertAgentTaskFile :one
 INSERT INTO agent_task_files (organization_id, engagement_id, task_id, sequence, kind, name, content_type,
                               size, sha256, storage_key, entries, export_uuid, transfer_id, documents)
