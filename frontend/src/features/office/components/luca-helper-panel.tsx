@@ -43,6 +43,7 @@ import {
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
 import { needsFirmChoice } from "../lib/luca-match";
+import { queueReason, type QueueReason } from "../lib/luca-queue";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
@@ -50,6 +51,7 @@ import {
   type AgentTask,
   type AgentTaskFileKind,
   type AgentTaskReportRow,
+  type DesktopHelperSettings,
   type LucaHelperConsent,
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
@@ -100,14 +102,26 @@ function apiErrorText(t: Translate, err: unknown, fallback: string) {
 }
 
 /** Görev satırının kısa özeti: ilerleme, hata ya da dosya sonucu. */
-function summary(t: Translate, task: AgentTask) {
+/** Sıradaki görevin nedeni ve tek adım ("Yardımcı bekleniyor: …"). */
+function queueText(t: Translate, reason: QueueReason) {
+  if (reason === "map_placeholder") return t("office.luca_recovery.not_ready");
+  return t("office.luca_helper.queue_waiting", {
+    reason: t(`office.luca_helper.queue_reason_${reason}`),
+    step: t(`office.luca_helper.queue_step_${reason}`),
+  });
+}
+
+function summary(t: Translate, task: AgentTask, settings?: DesktopHelperSettings | null) {
   if (task.kind === "luca_cari_sync" && !task.approved && task.status === "queued")
     return t("office.luca_helper.summary_needs_approval", {
       count: task.counterparties.length,
     });
   if (OPEN_TASK_STATUSES.has(task.status)) {
     if (task.progress?.message) return task.progress.message;
-    if (task.status === "queued") return t("office.luca_helper.summary_waiting_agent");
+    if (task.status === "queued") {
+      const reason = queueReason(task, settings);
+      return reason ? queueText(t, reason) : t("office.luca_helper.summary_waiting_agent");
+    }
     if (task.status === "waiting_user") return t("office.luca_helper.summary_waiting_user");
     return task.progress
       ? t("office.luca_helper.summary_step", {
@@ -191,7 +205,7 @@ export function LucaHelperPanel() {
         enableSorting: false,
         cell: ({ row }) => (
           <span className="text-muted-foreground text-xs">
-            {summary(t, row.original)}
+            {summary(t, row.original, settings.data)}
           </span>
         ),
       }),
@@ -202,7 +216,7 @@ export function LucaHelperPanel() {
         style: "datetime",
       }),
     ],
-    [t, periodText],
+    [t, periodText, settings.data],
   );
 
   return (
@@ -535,6 +549,7 @@ function AgentTaskDialog({
   const { slug } = useTenant();
   const { confirm } = useDialogs();
   const { approve, cancel, resolve } = useAgentTaskActions(slug);
+  const { query: settings } = useDesktopHelperSettings(slug);
   const periodText = usePeriodText();
   if (!task) return null;
 
@@ -573,7 +588,7 @@ function AgentTaskDialog({
             {status ? t(status.labelKey) : task.status}
           </StatusPill>
           <span className="text-muted-foreground text-xs">
-            {summary(t, task)}
+            {summary(t, task, settings.data)}
           </span>
         </div>
         {task.status === "needs_check" ? (
