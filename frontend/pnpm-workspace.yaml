@@ -17,6 +17,7 @@ overrides:
   source-map-js@<1.2.2: ^1.2.2
   minimatch@>=7.0.0 <11.0.1: ^11.0.5
   glob@>=9.0.0 <14.0.2: ^14.0.3
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
 
 # Düzeltmesi yayımlanmamış açıklar için gerekçeli ve süreli yok sayma
 # (docs/guvenlik-taramalari.md, "audit"). Düzeltme çıkınca satır silinip

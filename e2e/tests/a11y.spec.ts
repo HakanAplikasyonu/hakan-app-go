@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { scan } from "./a11y";
-import { Api, DEMO, engagementOf, letterToken, officePath, uiLogin } from "./lib";
+import { Api, DEMO, engagementOf, letterToken, officePath, setOfficePeriod, uiLogin } from "./lib";
 
 /**
  * Erişilebilirlik denetimi (#194, #455): ana sayfalarda axe-core (WCAG 2.1
@@ -102,6 +102,8 @@ test.describe("@a11y ofis paneli", () => {
   // #455: durumla (Trigger'sız) açılan diyaloglarda odak body'ye düşüyordu.
   test("klavye: diyalog Enter ile açılır, odak içeride, Esc ile açan düğmeye döner", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
+    // Mutabakat demo ayında (2026-10) var; seçim yoksa ekran geçen ayı açar.
+    await setOfficePeriod(page);
     const cases = [
       { path: `/engagements/${atlas}/expenses`, button: "Kategoriler" },
       { path: `/engagements/${atlas}/report`, button: "E-postayla gönder" },
