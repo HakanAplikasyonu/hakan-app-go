@@ -8307,8 +8307,45 @@ export interface paths {
          *     already has an open export is skipped; `409 EXPORT_OPEN` when all are.
          *     A taxpayer with no document of the chosen kinds in the period gets no
          *     task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
+         *     The pre-check (`GET .../luca-export/preflight`) runs first: an error
+         *     row stops the run (`409 PRECHECK_FAILED`); an unreadable account plan
+         *     (warning) starts it with `skip_invoices`.
          */
         post: operations["startLucaExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/luca-export/preflight": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pre-check of "Luca'ya aktar": helper, discovery, firm, document types, account plan, documents
+         * @description Requires `tenant.journals.export`. Office rows: `helper` (polled in
+         *     the last minute; the last known reason from the heartbeat),
+         *     `discovery` (screen discovery off), `accounts` (the Luca map reads
+         *     the account plan; a warning when invoices are chosen and it cannot).
+         *     Per chosen taxpayer: `firm` (confirmed or learned Luca name, else the
+         *     single close name of Luca's company list), `doc_types` (the office's
+         *     Luca belge türü codes of the chosen kinds), `doc_count` (documents of
+         *     the period). Every row has `status` ok / warn / error, a TR / EN
+         *     `message` and the one `action` to take.
+         */
+        get: operations["getLucaExportPreflight"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -25915,6 +25952,44 @@ export interface components {
             period: string;
             /** @description Empty = all */
             kinds?: components["schemas"]["AgentTaskFileKind"][];
+            /** @description Leave the invoice files out. The server sets it itself when the pre-check's account plan row is a warning. */
+            skip_invoices?: boolean;
+        };
+        LucaLocalText: {
+            tr: string;
+            en: string;
+        };
+        LucaPreflightCheck: {
+            /** @enum {string} */
+            key: "helper" | "discovery" | "firm" | "doc_types" | "accounts" | "doc_count";
+            /** @enum {string} */
+            status: "ok" | "warn" | "error";
+            message: components["schemas"]["LucaLocalText"];
+            /**
+             * @description The one step the screen offers; empty for none
+             * @enum {string}
+             */
+            action: "" | "open_helper" | "finish_discovery" | "choose_firm" | "set_doc_types" | "skip_invoices" | "introduce_account_plan";
+            /**
+             * Format: uuid
+             * @description Set on the taxpayer rows (firm, doc_types, doc_count)
+             */
+            engagement_uuid: string | null;
+            taxpayer_title: string;
+        };
+        LucaPreflight: {
+            period: string;
+            checks: components["schemas"]["LucaPreflightCheck"][];
+            /** @description No error row (an empty taxpayer only is skipped) and at least one chosen taxpayer has documents */
+            can_start: boolean;
+            /** @description The account plan cannot be read; the run leaves the invoices out */
+            skip_invoices: boolean;
+        };
+        EnvelopeLucaPreflight: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaPreflight"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         AgentTaskResolveInput: {
             imported: boolean;
@@ -43610,7 +43685,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
-            /** @description `HELPER_DISABLED` or `EXPORT_OPEN` */
+            /** @description `HELPER_DISABLED`, `EXPORT_OPEN` or `PRECHECK_FAILED` (the pre-check has error rows: one detail per row, `field` the row key, `code` its action, `message` the Turkish text) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43628,6 +43703,43 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLucaExportPreflight: {
+        parameters: {
+            query: {
+                period: string;
+                /** @description Chosen taxpayers (repeat or comma-separated); none returns the office rows only */
+                engagement_uuid?: string[];
+                /** @description Comma-separated file kinds; empty = all */
+                kinds?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pre-check rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaPreflight"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

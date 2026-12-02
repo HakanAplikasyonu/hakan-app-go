@@ -117,6 +117,9 @@ func (m Module) Routes(r *module.Router) {
 	base := "/v1/tenant/agent-tasks"
 	r.Tenant("GET "+base, read, h.list, mw...)
 	r.Tenant("POST "+base+"/luca-export", export, h.startExport, mw...)
+	// Ön kontrol: yardımcı, ekran tanıtma, firma, belge türü, hesap planı,
+	// belge sayısı (tasarım: Luca'ya aktar ön kontrol penceresi).
+	r.Tenant("GET "+base+"/luca-export/preflight", export, h.preflight, mw...)
 	// "Eskileri temizle": başarısız, iptal ve belgesiz eski satırlar gizlenir.
 	r.Tenant("POST "+base+"/hide-old", export, h.hideOld, mw...)
 	task := base + "/{agentTaskUuid}"
@@ -397,7 +400,17 @@ func (h *Handler) startExport(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	run, err := h.svc.StartExport(r.Context(), scopeOf(r), in)
+	run, err := h.svc.StartCheckedExport(r.Context(), scopeOf(r), in)
+	var pre *PrecheckError
+	if errors.As(err, &pre) {
+		details := make([]response.Detail, 0, len(pre.Checks))
+		for _, c := range pre.Checks {
+			details = append(details, response.Detail{Field: c.Key, Code: c.Action, Message: c.Message.TR})
+		}
+		response.ErrorWithDetails(w, r, http.StatusConflict, "PRECHECK_FAILED",
+			"the pre-check has failing rows; see details or GET luca-export/preflight", details)
+		return
+	}
 	if errors.Is(err, ErrState) {
 		response.Conflict(w, r, "EXPORT_OPEN", "the chosen taxpayers already have an open export for this period")
 		return
@@ -410,6 +423,39 @@ func (h *Handler) startExport(w http.ResponseWriter, r *http.Request) {
 		h.record(r, ActionExportStarted, t, nil)
 	}
 	response.JSON(w, r, http.StatusCreated, run)
+}
+
+// preflight: GET /v1/tenant/agent-tasks/luca-export/preflight?period=YYYY-MM
+// [&engagement_uuid=…]…[&kinds=bank,z]. Without a taxpayer only the
+// office rows (helper, discovery, accounts) come back.
+func (h *Handler) preflight(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	in := PreflightInput{Period: q.Get("period")}
+	for _, v := range q["engagement_uuid"] {
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part == "" {
+				continue
+			}
+			id, err := uuid.Parse(part)
+			if err != nil {
+				response.BadRequest(w, r, response.CodeValidationError, "engagement_uuid must be a uuid")
+				return
+			}
+			in.EngagementUUIDs = append(in.EngagementUUIDs, id)
+		}
+	}
+	if k := strings.TrimSpace(q.Get("kinds")); k != "" {
+		in.Kinds = strings.Split(k, ",")
+	}
+	pf, err := h.svc.Preflight(r.Context(), scopeOf(r), in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, pf)
 }
 
 // HiddenTasks is the answer of "Eskileri temizle".

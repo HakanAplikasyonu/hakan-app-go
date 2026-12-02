@@ -2384,6 +2384,62 @@ func (q *Queries) ListUntakenAgentTasks(ctx context.Context, staleBefore pgtype.
 	return items, nil
 }
 
+const lucaExportCandidateCounts = `-- name: LucaExportCandidateCounts :one
+SELECT
+    (SELECT COUNT(*) FROM bank_transactions t
+     WHERE t.taxpayer_id = $1 AND NOT t.is_cancelled AND t.period = $2::text)::bigint AS bank,
+    (SELECT COUNT(*) FROM retail_sales r
+     WHERE r.taxpayer_id = $1 AND r.period = $2::text AND r.approval_status IN ('approved', 'pending'))::bigint AS z,
+    (SELECT COUNT(*) FROM invoices i
+     WHERE i.taxpayer_id = $1 AND i.status_normalized = 'active' AND i.direction = 'incoming'
+       AND COALESCE(i.vat_deduction_period, i.period) = $2::text)::bigint AS incoming_invoices,
+    (SELECT COUNT(*) FROM invoices i
+     WHERE i.taxpayer_id = $1 AND i.status_normalized = 'active' AND i.direction = 'outgoing'
+       AND i.period = $2::text)::bigint AS outgoing_invoices,
+    (SELECT COUNT(*) FROM expenses x
+     WHERE x.taxpayer_id = $1 AND x.period = $2::text AND x.approval_status IN ('approved', 'pending'))::bigint AS expenses,
+    (SELECT COUNT(*) FROM journal_drafts d
+     WHERE d.organization_id = $3 AND d.engagement_id = $4
+       AND d.status = 'approved' AND d.period = $2::text)::bigint AS journals
+`
+
+type LucaExportCandidateCountsParams struct {
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	Period         string `json:"period"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+}
+
+type LucaExportCandidateCountsRow struct {
+	Bank             int64 `json:"bank"`
+	Z                int64 `json:"z"`
+	IncomingInvoices int64 `json:"incoming_invoices"`
+	OutgoingInvoices int64 `json:"outgoing_invoices"`
+	Expenses         int64 `json:"expenses"`
+	Journals         int64 `json:"journals"`
+}
+
+// Ön kontrol: dönemdeki aday belgeler türlerine göre (CountLucaExportCandidates
+// ile aynı gevşek sayım; daha önce aktarılanlar da sayılır).
+func (q *Queries) LucaExportCandidateCounts(ctx context.Context, arg LucaExportCandidateCountsParams) (LucaExportCandidateCountsRow, error) {
+	row := q.db.QueryRow(ctx, lucaExportCandidateCounts,
+		arg.TaxpayerID,
+		arg.Period,
+		arg.OrganizationID,
+		arg.EngagementID,
+	)
+	var i LucaExportCandidateCountsRow
+	err := row.Scan(
+		&i.Bank,
+		&i.Z,
+		&i.IncomingInvoices,
+		&i.OutgoingInvoices,
+		&i.Expenses,
+		&i.Journals,
+	)
+	return i, err
+}
+
 const manualCompleteAgentTask = `-- name: ManualCompleteAgentTask :one
 UPDATE agent_tasks
 SET resolution = 'manual', resolved_by = $1, manual_completed_by = $1, manual_completed_at = NOW(),

@@ -4333,6 +4333,7 @@
   "luca_helper.error_TASK_STATE": "Görev bu durumda değiştirilemez; liste yenilendi.",
   "luca_helper.error_TASK_NOT_APPROVED": "Önce yeni cari hesapları onaylayın.",
   "luca_helper.error_AGENT_BUSY": "Masaüstü yardımcısı başka bir görevle meşgul.",
+  "luca_helper.error_PRECHECK_FAILED": "Ön kontrol geçmedi:",
   "luca_helper.requested_by": "İsteyen: {{name}}",
   "luca_helper.needs_check_hint": "Yükleme yapıldı ama sonucu okunamadı. Bu görev kendiliğinden tekrar denenmez; Luca'da kontrol edip aşağıdan sonucu işaretleyin.",
   "luca_helper.approve_hint": "Aşağıdaki cari hesaplar Luca'da yok. Onaylarsanız yardımcı bunları Luca'da açar; onaylamazsanız aktarım başlamaz.",
