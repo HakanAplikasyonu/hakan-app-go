@@ -83,9 +83,14 @@ func mizanHeader(row []string) (mizanCols, bool) {
 }
 
 // findMizan returns the first sheet with a mizan header in its first rows.
+// A Luca fiş dökümü (MAHSUP FİŞİ with Fiş No / Yevmiye Madde No above a
+// HESAP KODU … BORÇ / ALACAK table) is not a mizan.
 func findMizan(sheets []xparse.Sheet) (xparse.Sheet, int, mizanCols, bool) {
 	for _, sh := range sheets {
 		for i := 0; i < len(sh.Rows) && i < maxHeaderScan; i++ {
+			if isFisRow(sh.Rows[i]) {
+				break
+			}
 			if c, ok := mizanHeader(sh.Rows[i]); ok {
 				return sh, i, c, true
 			}
@@ -94,7 +99,29 @@ func findMizan(sheets []xparse.Sheet) (xparse.Sheet, int, mizanCols, bool) {
 	return xparse.Sheet{}, -1, mizanCols{}, false
 }
 
-var mizanCodeRe = regexp.MustCompile(`^[0-9]{3}([.\- ][0-9A-Za-z]+)*$`)
+// Sub-account segments may carry Turkish letters (Luca: "120.01.Ç001").
+// isFisRow: a voucher's header labels (Luca "Fiş No", "Yevmiye Madde No").
+func isFisRow(row []string) bool {
+	for _, v := range row {
+		switch xparse.Normalize(v) {
+		case "fis no", "yevmiye madde no", "yevmiye no":
+			return true
+		}
+	}
+	return false
+}
+
+// isFisSheet: a Luca fiş dökümü sheet.
+func isFisSheet(sh xparse.Sheet) bool {
+	for i := 0; i < len(sh.Rows) && i < maxHeaderScan; i++ {
+		if isFisRow(sh.Rows[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+var mizanCodeRe = regexp.MustCompile(`^[0-9]{3}([.\- ][0-9\p{L}]+)*$`)
 
 // Mizan reads a mizan export (xlsx / csv / .xls). The reason is non-empty when it
 // cannot.
