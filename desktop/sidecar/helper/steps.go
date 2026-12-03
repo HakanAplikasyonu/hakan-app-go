@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
@@ -41,10 +42,14 @@ type StepEvent struct {
 	Seq   int    `json:"seq"`
 	Key   string `json:"key"`
 	Title string `json:"title"`
-	State string `json:"state"`
+	// TitleNote, ExpectNote, SawNote metnin kodu; arayüz kendi dilinde yazar.
+	TitleNote *notes.Note `json:"title_note,omitempty"`
+	State     string      `json:"state"`
 	// Expect beklenen kanıt, Saw ekranda görülen.
-	Expect string `json:"expect,omitempty"`
-	Saw    string `json:"saw,omitempty"`
+	Expect     string      `json:"expect,omitempty"`
+	ExpectNote *notes.Note `json:"expect_note,omitempty"`
+	Saw        string      `json:"saw,omitempty"`
+	SawNote    *notes.Note `json:"saw_note,omitempty"`
 	// Target adımın öğesi (haritadaki seçici).
 	Target string `json:"target,omitempty"`
 	// Explain gösteride tek cümlelik açıklama; Place adımın gösteri
@@ -151,7 +156,7 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 		if saw, ok, err := s.proof(ctx); err != nil {
 			return err
 		} else if ok {
-			return stop("aksiyondan önce zaten ekrandaydı: " + saw)
+			return stop(notes.Say("proof_before", "saw", saw))
 		}
 	}
 	if s.act != nil {
@@ -180,7 +185,7 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 		if msg, open := h.dialog(); open {
 			// Luca'nın uyarı kutusu açıkken sayfa yanıt vermez; kutuyu
 			// kullanıcı yanıtlar, süre işlemez.
-			saw = "Luca uyarısı: " + msg
+			saw = notes.Say("proof_luca_warning", "text", msg)
 		} else {
 			left -= now.Sub(last)
 			pctx, cancel := context.WithTimeout(ctx, proofTimeout)
@@ -200,7 +205,7 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 		}
 		if left <= 0 {
 			if msg := h.lastDialog(); msg != "" {
-				saw = strings.TrimSpace(saw + " Luca uyarısı: " + msg)
+				saw = strings.TrimSpace(saw + " " + notes.Say("proof_luca_warning", "text", msg))
 			}
 			return stop(saw)
 		}
@@ -223,6 +228,7 @@ func (h *Helper) emitStep(ev StepEvent) {
 		ev.item = h.itemKey(ev)
 		s.decorate(&ev, h.titleFor(ev.Key))
 	}
+	ev.TitleNote, ev.ExpectNote, ev.SawNote = notes.Find(ev.Title), notes.Find(ev.Expect), notes.Find(ev.Saw)
 	h.smu.Lock()
 	h.stepSeq++
 	ev.Seq, ev.At = h.stepSeq, time.Now().UTC()
@@ -306,7 +312,7 @@ func (h *Helper) onDialog(ev any) bool {
 		h.smu.Lock()
 		h.dialogOpen, h.dialogText = true, msg
 		h.smu.Unlock()
-		h.setWaiting("luca_dialog", "Luca bir uyarı gösterdi: \""+msg+"\" Luca penceresindeki kutuyu siz yanıtlayın.")
+		h.setWaiting("luca_dialog", notes.Say("luca_dialog", "text", msg))
 		return true
 	case *page.EventJavascriptDialogClosed:
 		h.smu.Lock()
@@ -324,7 +330,7 @@ func (h *Helper) clearWaiting(reason string) {
 	same := h.waiting == reason
 	h.mu.Unlock()
 	if same {
-		h.setWaiting("", "Luca uyarısı yanıtlandı; devam ediliyor.")
+		h.setWaiting("", notes.Say("luca_dialog_done"))
 	}
 }
 
@@ -377,15 +383,15 @@ type look struct {
 func (l look) String() string {
 	switch {
 	case l.Found == 0:
-		return "öğe yok"
+		return notes.Say("proof_missing")
 	case l.Shown == 0:
-		return "öğe var ama görünmüyor"
+		return notes.Say("proof_hidden")
 	case l.Shown > 1:
-		return fmt.Sprintf("%d görünen öğe", l.Shown)
+		return notes.Say("proof_many", "count", l.Shown)
 	case !l.Enabled:
-		return "öğe görünüyor ama pasif"
+		return notes.Say("proof_disabled")
 	}
-	return "görünüyor"
+	return notes.Say("proof_visible")
 }
 
 func lookAt(ctx context.Context, sel string) (look, error) {

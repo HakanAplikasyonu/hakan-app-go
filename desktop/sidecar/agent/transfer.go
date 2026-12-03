@@ -12,13 +12,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // TransferInterval bekleyen aktarımların yoklanma sıklığı.
@@ -72,16 +73,17 @@ type TransferAPI interface {
 
 // TransferEvent bir aktarımın ajan tarafındaki sonucu (arayüz geçmişi).
 type TransferEvent struct {
-	TransferUUID   string    `json:"transfer_uuid"`
-	EngagementUUID string    `json:"engagement_uuid"`
-	TaxpayerTitle  string    `json:"taxpayer_title,omitempty"`
-	Driver         string    `json:"driver"`
-	Period         string    `json:"period,omitempty"`
-	Outcome        string    `json:"outcome"` // delivered | failed | retry
-	Files          []string  `json:"files,omitempty"`
-	Folder         string    `json:"folder"`
-	Reason         string    `json:"reason,omitempty"`
-	At             time.Time `json:"at"`
+	TransferUUID   string      `json:"transfer_uuid"`
+	EngagementUUID string      `json:"engagement_uuid"`
+	TaxpayerTitle  string      `json:"taxpayer_title,omitempty"`
+	Driver         string      `json:"driver"`
+	Period         string      `json:"period,omitempty"`
+	Outcome        string      `json:"outcome"` // delivered | failed | retry
+	Files          []string    `json:"files,omitempty"`
+	Folder         string      `json:"folder"`
+	Reason         string      `json:"reason,omitempty"`
+	ReasonNote     *notes.Note `json:"reason_note,omitempty"`
+	At             time.Time   `json:"at"`
 }
 
 // maxTransferEvents bellekte tutulan son aktarım sonucu sayısı.
@@ -103,16 +105,17 @@ type Transferrer struct {
 
 // TransferActivity arayüz için özet.
 type TransferActivity struct {
-	Recent    []TransferEvent `json:"recent"`
-	LastRun   *time.Time      `json:"last_run,omitempty"`
-	LastError string          `json:"last_error,omitempty"`
+	Recent        []TransferEvent `json:"recent"`
+	LastRun       *time.Time      `json:"last_run,omitempty"`
+	LastError     string          `json:"last_error,omitempty"`
+	LastErrorNote *notes.Note     `json:"last_error_note,omitempty"`
 }
 
 // Activity son sonuçların kopyası.
 func (t *Transferrer) Activity() TransferActivity {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := TransferActivity{Recent: append([]TransferEvent{}, t.recent...), LastError: t.lastError}
+	out := TransferActivity{Recent: append([]TransferEvent{}, t.recent...), LastError: t.lastError, LastErrorNote: notes.Find(t.lastError)}
 	if t.lastRun != nil {
 		v := *t.lastRun
 		out.LastRun = &v
@@ -220,10 +223,10 @@ func (t *Transferrer) handle(ctx context.Context, agentUUID string, tg TransferT
 func (t *Transferrer) deliver(ctx context.Context, tg TransferTarget, it RemoteTransfer) ([]RemoteFile, string, string, error) {
 	info, err := os.Stat(tg.Path)
 	if err != nil || !info.IsDir() {
-		return nil, "FOLDER_MISSING", "Aktarım klasörü bulunamadı. Klasör taşınmış ya da ağ sürücüsü bağlı değil.", errors.New("folder missing")
+		return nil, "FOLDER_MISSING", notes.Say("target_missing"), errors.New("folder missing")
 	}
 	if len(it.Files) == 0 {
-		return nil, "NO_FILES", "Çıktıda aktarılacak dosya yok.", errors.New("no files")
+		return nil, "NO_FILES", notes.Say("no_files"), errors.New("no files")
 	}
 	out := make([]RemoteFile, 0, len(it.Files))
 	for _, f := range it.Files {
@@ -231,14 +234,14 @@ func (t *Transferrer) deliver(ctx context.Context, tg TransferTarget, it RemoteT
 		if err != nil {
 			var ae *APIError
 			if errors.As(err, &ae) && ae.Status == 404 {
-				return nil, "FILE_MISSING", "Çıktı dosyası sunucuda bulunamadı.", err
+				return nil, "FILE_MISSING", notes.Say("output_missing"), err
 			}
 			return nil, "", transferReason(err), err
 		}
 		sum := sha256.Sum256(data)
 		got := hex.EncodeToString(sum[:])
 		if f.SHA256 != "" && !strings.EqualFold(got, f.SHA256) {
-			return nil, "CHECKSUM_MISMATCH", "İndirilen dosya çıktıdaki dosyayla aynı değil (özet tutmadı).", errors.New("checksum")
+			return nil, "CHECKSUM_MISMATCH", notes.Say("checksum_mismatch"), errors.New("checksum")
 		}
 		name := TransferFileName(f.Name, it.BatchUUID)
 		if code, reason, err := writeInto(tg.Path, name, data, got); err != nil {
@@ -274,7 +277,7 @@ func writeInto(dir, name string, data []byte, sum string) (string, string, error
 		if hex.EncodeToString(s[:]) == sum {
 			return "", "", nil
 		}
-		return "FILE_EXISTS", fmt.Sprintf("Klasörde aynı adla farklı bir dosya var: %s. Dosyayı taşıyıp yeniden deneyin.", name), errors.New("exists")
+		return "FILE_EXISTS", notes.Say("file_exists", "name", name), errors.New("exists")
 	}
 	tmp := filepath.Join(dir, "."+name+".part")
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
@@ -289,9 +292,9 @@ func writeInto(dir, name string, data []byte, sum string) (string, string, error
 
 func writeFailure(err error) (string, string, error) {
 	if errors.Is(err, fs.ErrPermission) {
-		return "WRITE_DENIED", "Aktarım klasörüne yazma izni yok.", err
+		return "WRITE_DENIED", notes.Say("write_denied"), err
 	}
-	return "WRITE_FAILED", "Dosya aktarım klasörüne yazılamadı (disk dolu ya da klasör kilitli olabilir).", err
+	return "WRITE_FAILED", notes.Say("write_failed"), err
 }
 
 // folderLabel kullanıcıya gösterilen klasör adı: tam yol sunucuya gitmez.
@@ -307,22 +310,22 @@ func transferReason(err error) string {
 	var ae *APIError
 	switch {
 	case errors.Is(err, ErrSignedOut):
-		return "Oturum kapandı; yeniden oturum açın."
+		return notes.Say("signed_out")
 	case errors.As(err, &ae) && ae.Status == 403:
-		return "Bu mükellef için aktarım yetkiniz yok."
+		return notes.Say("no_transfer_right")
 	case errors.As(err, &ae) && ae.Status >= 500:
-		return "Sunucu şu an yanıt vermiyor; bir dakika sonra yeniden denenecek."
+		return notes.Say("server_down")
 	case errors.As(err, &ae):
-		return "Sunucu isteği kabul etmedi; bir dakika sonra yeniden denenecek."
+		return notes.Say("server_refused")
 	}
-	return "Sunucuya ulaşılamadı; bir dakika sonra yeniden denenecek."
+	return notes.Say("server_unreachable")
 }
 
 func (t *Transferrer) note(tg TransferTarget, it RemoteTransfer, outcome string, files []string, reason string) {
 	ev := TransferEvent{
 		TransferUUID: it.UUID, EngagementUUID: tg.EngagementUUID, TaxpayerTitle: tg.TaxpayerTitle,
 		Driver: it.Driver, Period: it.Period, Outcome: outcome, Files: files, Folder: folderLabel(tg.Path),
-		Reason: reason, At: t.now(),
+		Reason: reason, ReasonNote: notes.Find(reason), At: t.now(),
 	}
 	t.mu.Lock()
 	if len(t.recent) > 0 && t.recent[0].TransferUUID == ev.TransferUUID && t.recent[0].Outcome == "retry" {

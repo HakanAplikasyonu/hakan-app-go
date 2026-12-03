@@ -118,10 +118,10 @@ var (
 // denetimden sonra yazılır.
 func ValidateFirmPeriod(firm, period string) error {
 	if !firmNoRe.MatchString(firm) {
-		return rpc.Errorf(rpc.CodeInvalidParams, "firma no tam 3 haneli rakam olmalı (ör. 001), gelen: %q", firm)
+		return rpc.Errorf("SOURCE_FIRM_NO", "firma no tam 3 haneli rakam olmalı (ör. 001), gelen: %q", firm)
 	}
 	if !periodNoRe.MatchString(period) {
-		return rpc.Errorf(rpc.CodeInvalidParams, "dönem no tam 2 haneli rakam olmalı (ör. 01), gelen: %q", period)
+		return rpc.Errorf("SOURCE_PERIOD_NO", "dönem no tam 2 haneli rakam olmalı (ör. 01), gelen: %q", period)
 	}
 	return nil
 }
@@ -132,22 +132,22 @@ func (c Config) Validate() error {
 		return rpc.Errorf(rpc.CodeInvalidParams, "bilinmeyen kaynak türü: %q", c.Kind)
 	}
 	if strings.TrimSpace(c.Host) == "" {
-		return rpc.Errorf(rpc.CodeInvalidParams, "sunucu adresi gerekli")
+		return rpc.Errorf("SOURCE_HOST", "sunucu adresi gerekli")
 	}
 	if strings.ContainsAny(c.Host, "/\\@?#") {
-		return rpc.Errorf(rpc.CodeInvalidParams, "sunucu adresi geçersiz; adlandırılmış örnek için instance alanını kullanın")
+		return rpc.Errorf("SOURCE_HOST", "sunucu adresi geçersiz; adlandırılmış örnek için instance alanını kullanın")
 	}
 	if c.Instance != "" && !instanceRe.MatchString(c.Instance) {
-		return rpc.Errorf(rpc.CodeInvalidParams, "SQL Server örnek adı geçersiz")
+		return rpc.Errorf("SOURCE_HOST", "SQL Server örnek adı geçersiz")
 	}
 	if c.Port < 0 || c.Port > 65535 {
-		return rpc.Errorf(rpc.CodeInvalidParams, "port geçersiz: %d", c.Port)
+		return rpc.Errorf("SOURCE_PORT", "port geçersiz: %d", c.Port)
 	}
 	if strings.TrimSpace(c.Database) == "" {
-		return rpc.Errorf(rpc.CodeInvalidParams, "veritabanı adı gerekli")
+		return rpc.Errorf("SOURCE_DATABASE", "veritabanı adı gerekli")
 	}
 	if strings.TrimSpace(c.User) == "" {
-		return rpc.Errorf(rpc.CodeInvalidParams, "SQL kullanıcısı gerekli")
+		return rpc.Errorf("SOURCE_USER", "SQL kullanıcısı gerekli")
 	}
 	if c.Kind.IsLogo() {
 		if err := ValidateFirmPeriod(c.FirmNo, c.PeriodNo); err != nil {

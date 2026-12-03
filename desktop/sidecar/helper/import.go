@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/chromedp"
 )
 
@@ -263,7 +264,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		}
 		h.setWaiting("upload_confirm", msg)
 	}
-	defer h.setWaiting("", "Sonuç okunuyor.")
+	defer h.setWaiting("", notes.Say("result_reading"))
 
 	if im.AfterUpload != nil {
 		return h.afterUpload(ctx, im, req, base)

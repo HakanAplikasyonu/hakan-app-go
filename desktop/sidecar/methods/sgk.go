@@ -25,7 +25,7 @@ func RegisterSGK(s *rpc.Server, r *helper.SGKRunner) {
 			return nil, rpc.Errorf(rpc.CodeInvalidParams, "SGK girişleri okunamadı")
 		}
 		if err := r.Logins.Set(p.Logins); err != nil {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+			return nil, inputErr(err)
 		}
 		r.Kick()
 		return r.Status(), nil
@@ -41,7 +41,7 @@ func RegisterSGK(s *rpc.Server, r *helper.SGKRunner) {
 			return nil, err
 		}
 		if !p.Authorized {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "“Bu mükellefin SGK işlemleri için yetkiliyim” onayı gerekli")
+			return nil, rpc.Errorf("SGK_CONSENT_NEEDED", "“Bu mükellefin SGK işlemleri için yetkiliyim” onayı gerekli")
 		}
 		w, err := r.RegisterWorkplace(ctx, p.EngagementUUID, p.RegistrySuffix, p.Label, p.Authorized)
 		if err != nil {

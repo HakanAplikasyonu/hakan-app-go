@@ -5,5 +5,6 @@
   "yesterday": "dün",
   "taxpayer": "Mükellef",
   "taxpayer_unnamed": "Adı girilmemiş mükellef",
-  "no_taxpayer": "Size atanmış etkin mükellef yok. Ofis yöneticiniz HAKAN Web'den atar."
+  "no_taxpayer": "Size atanmış etkin mükellef yok. Ofis yöneticiniz HAKAN Web'den atar.",
+  "foreign": "{{text}}"
 }

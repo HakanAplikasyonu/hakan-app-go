@@ -12,6 +12,7 @@ mod secrets;
 mod session;
 mod sgk;
 pub mod supervisor;
+mod texts;
 mod tray;
 pub mod updater;
 
@@ -541,7 +542,7 @@ async fn luca_login_save(
     customer: String,
     user: String,
     password: String,
-) -> Result<LucaLoginStatus, String> {
+) -> Result<LucaLoginStatus, RpcError> {
     let login = LucaLogin {
         customer: customer.trim().to_string(),
         user: user.trim().to_string(),
@@ -549,10 +550,13 @@ async fn luca_login_save(
         rejected: false,
     };
     if login.user.is_empty() || login.password.is_empty() {
-        return Err("Kullanıcı adı ve şifre gerekli.".into());
+        return Err(RpcError::new(
+            "LOGIN_FIELDS_NEEDED",
+            "Kullanıcı adı ve şifre gerekli.",
+        ));
     }
     if login.customer.len() > 64 || login.user.len() > 128 || login.password.len() > 256 {
-        return Err("Giriş bilgisi çok uzun.".into());
+        return Err(RpcError::new("LOGIN_TOO_LONG", "Giriş bilgisi çok uzun."));
     }
     let status = creds.luca_save(&login)?;
     if let Ok(bridge) = current_bridge(&state) {
@@ -566,7 +570,7 @@ async fn luca_login_save(
 async fn luca_login_delete(
     state: State<'_, SidecarState>,
     creds: State<'_, Arc<Credentials>>,
-) -> Result<LucaLoginStatus, String> {
+) -> Result<LucaLoginStatus, RpcError> {
     creds.luca_delete()?;
     if let Ok(bridge) = current_bridge(&state) {
         push_luca_login(bridge, None).await;
@@ -632,17 +636,22 @@ fn sidecar_restart(app: AppHandle) -> Result<(), String> {
 /// edilirse `None`. Diyalog yalnızca kabuktan açılır; ön yüze dosya sistemi
 /// izni verilmez.
 #[tauri::command]
-async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
+async fn pick_folder(app: AppHandle) -> Result<Option<String>, RpcError> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dialog = app.dialog().file().set_title("İzlenecek klasörü seçin");
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(texts::say("dialog.watch_folder"));
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         dialog = dialog.set_parent(&w);
     }
     dialog.pick_folder(move |p| {
         let _ = tx.send(p);
     });
-    let picked = rx.await.map_err(|_| "Klasör seçici kapandı.".to_string())?;
+    let picked = rx
+        .await
+        .map_err(|_| RpcError::new("DIALOG_CLOSED", "Klasör seçici kapandı."))?;
     Ok(picked
         .and_then(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().into_owned()))
@@ -658,26 +667,25 @@ async fn luca_screens_save(
     app: AppHandle,
     state: State<'_, SidecarState>,
     site: Option<String>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, RpcError> {
     let (title, file_name) = if site.as_deref() == Some("sgk") {
-        ("SGK ekran raporunu kaydet", "sgk-ekranlar.json")
+        (texts::say("dialog.save_sgk"), "sgk-ekranlar.json")
     } else {
-        ("Luca ekran raporunu kaydet", "luca-ekranlar.json")
+        (texts::say("dialog.save_luca"), "luca-ekranlar.json")
     };
     use tauri_plugin_dialog::DialogExt;
-    let bridge = current_bridge(&state).map_err(|e| e.message)?;
+    let bridge = current_bridge(&state)?;
     let res = bridge
         .call(
             "helper.discovery_export",
             Value::Object(Default::default()),
             CALL_TIMEOUT,
         )
-        .await
-        .map_err(|e| e.message)?;
+        .await?;
     let json = res
         .get("json")
         .and_then(Value::as_str)
-        .ok_or_else(|| "Ekran raporu hazırlanamadı.".to_string())?
+        .ok_or_else(|| RpcError::new("DISCOVERY_FAILED", "Ekran raporu hazırlanamadı."))?
         .to_string();
     let (tx, rx) = tokio::sync::oneshot::channel();
     let mut dialog = app
@@ -694,13 +702,13 @@ async fn luca_screens_save(
     });
     let picked = rx
         .await
-        .map_err(|_| "Kaydetme penceresi kapandı.".to_string())?;
+        .map_err(|_| RpcError::new("DIALOG_CLOSED", "Kaydetme penceresi kapandı."))?;
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(None);
     };
     std::fs::write(&path, json.as_bytes()).map_err(|e| {
         log::error!("ekran raporu yazılamadı: {e}");
-        "Ekran raporu dosyaya yazılamadı.".to_string()
+        RpcError::new("FILE_NOT_SAVED", "Ekran raporu dosyaya yazılamadı.")
     })?;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
@@ -711,17 +719,25 @@ struct ShellSettings {
     paused: bool,
 }
 
+/// Arayüzün dili: tepsi menüsü, sistem pencereleri ve kabuğun bildirimleri.
+#[tauri::command]
+fn set_language(app: AppHandle, language: String) {
+    if texts::set_language(&language) {
+        tray::refresh(&app);
+    }
+}
+
 /// Sistem bildirimi (denetim Y2). Ön yüz web `Notification` API'sini
 /// kullanıyordu; bu, bildirim eklentisinin komutlarına gider ve ana pencerenin
 /// yeteneklerinde `notification:*` izni olmadığı için sessizce reddediliyordu.
 /// Bildirim artık kabuktan gösterilir (ofis paneli bildirimiyle aynı yol).
 /// Metinler kısaltılır; yalnızca ana pencere çağırabilir.
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), RpcError> {
     use tauri_plugin_notification::NotificationExt;
     let title = clip_text(&title, 120);
     if title.is_empty() {
-        return Err("Bildirim başlığı boş.".into());
+        return Err(RpcError::new("NOTICE_FAILED", "Bildirim başlığı boş."));
     }
     app.notification()
         .builder()
@@ -730,7 +746,7 @@ fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
         .show()
         .map_err(|e| {
             log::warn!("bildirim gösterilemedi: {e}");
-            "Bildirim gösterilemedi.".to_string()
+            RpcError::new("NOTICE_FAILED", "Bildirim gösterilemedi.")
         })
 }
 
@@ -798,6 +814,7 @@ async fn run_update_check(app: &AppHandle) -> updater::Status {
     set_update_status(app, |s| {
         s.state = "checking";
         s.error = None;
+        s.error_code = None;
     });
     let result = match updater::updater_for(app, &cfg, channel, None) {
         Ok(u) => u.check().await.map_err(|e| e.to_string()),
@@ -824,7 +841,9 @@ async fn run_update_check(app: &AppHandle) -> updater::Status {
             log::warn!("güncelleme denetlenemedi: {e}");
             set_update_status(app, |s| {
                 s.state = "error";
-                s.error = Some(updater::user_error(&e));
+                let e = updater::user_error(&e);
+                s.error = Some(e.message);
+                s.error_code = Some(e.code);
             })
         }
     }
@@ -849,18 +868,22 @@ fn update_status(state: State<'_, UpdaterState>) -> updater::Status {
 
 /// Şimdi denetle.
 #[tauri::command]
-async fn update_check(app: AppHandle) -> Result<updater::Status, String> {
+async fn update_check(app: AppHandle) -> Result<updater::Status, RpcError> {
     Ok(run_update_check(&app).await)
 }
 
 /// Kanalı (stable / beta) değiştirir, kaydeder ve yeniden denetler.
 #[tauri::command]
-async fn update_set_channel(app: AppHandle, channel: String) -> Result<updater::Status, String> {
-    let ch = updater::Channel::parse(&channel).ok_or("Bilinmeyen güncelleme kanalı.")?;
+async fn update_set_channel(app: AppHandle, channel: String) -> Result<updater::Status, RpcError> {
+    let ch = updater::Channel::parse(&channel)
+        .ok_or_else(|| RpcError::new("SETTING_NOT_SAVED", "Bilinmeyen güncelleme kanalı."))?;
     if let Some(dir) = update_settings_dir(&app) {
         if let Err(e) = updater::save_channel(&dir, ch) {
             log::error!("güncelleme kanalı kaydedilemedi: {e}");
-            return Err("Kanal seçimi kaydedilemedi.".into());
+            return Err(RpcError::new(
+                "SETTING_NOT_SAVED",
+                "Kanal seçimi kaydedilemedi.",
+            ));
         }
     }
     set_update_status(&app, |s| {
@@ -873,11 +896,11 @@ async fn update_set_channel(app: AppHandle, channel: String) -> Result<updater::
 
 /// Gece kurulumunu (denetim O11) açar ya da kapatır ve kaydeder.
 #[tauri::command]
-fn update_set_night_install(app: AppHandle, enabled: bool) -> Result<updater::Status, String> {
+fn update_set_night_install(app: AppHandle, enabled: bool) -> Result<updater::Status, RpcError> {
     if let Some(dir) = update_settings_dir(&app) {
         if let Err(e) = updater::save_night_install(&dir, enabled) {
             log::error!("gece kurulumu ayarı kaydedilemedi: {e}");
-            return Err("Ayar kaydedilemedi.".into());
+            return Err(RpcError::new("SETTING_NOT_SAVED", "Ayar kaydedilemedi."));
         }
     }
     Ok(set_update_status(&app, |s| s.night_install = enabled))
@@ -929,13 +952,19 @@ async fn helper_busy(app: &AppHandle) -> bool {
 /// Güncellemeyi indirir (ilerleme `updater://progress`), kurar ve uygulamayı
 /// yeniden başlatır. Güncelleme yoksa hiçbir şey yapmaz.
 #[tauri::command]
-async fn update_install(app: AppHandle) -> Result<(), String> {
+async fn update_install(app: AppHandle) -> Result<(), RpcError> {
     let state = app.state::<UpdaterState>();
     let Ok(cfg) = state.cfg.clone() else {
-        return Err("Bu derlemede otomatik güncelleme kapalı.".into());
+        return Err(RpcError::new(
+            "UPDATE_OFF",
+            "Bu derlemede otomatik güncelleme kapalı.",
+        ));
     };
     if state.installing.swap(true, Ordering::SeqCst) {
-        return Err("Güncelleme zaten indiriliyor.".into());
+        return Err(RpcError::new(
+            "UPDATE_BUSY",
+            "Güncelleme zaten indiriliyor.",
+        ));
     }
     let channel = state.status.lock().unwrap().channel;
     let result = install_update(&app, &cfg, channel).await;
@@ -955,12 +984,13 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
         }
         Err(e) => {
             log::error!("güncelleme kurulamadı: {e}");
-            let msg = updater::user_error(&e);
+            let shown = updater::user_error(&e);
             set_update_status(&app, |s| {
                 s.state = "error";
-                s.error = Some(msg.clone());
+                s.error = Some(shown.message.clone());
+                s.error_code = Some(shown.code.clone());
             });
-            Err(msg)
+            Err(shown)
         }
     }
 }
@@ -989,6 +1019,7 @@ async fn install_update(
         s.state = "downloading";
         s.available = Some(update.version.clone());
         s.error = None;
+        s.error_code = None;
     });
     let mut progress = updater::Progress::default();
     let progress_app = app.clone();
@@ -1200,6 +1231,7 @@ pub fn run() {
             shell_settings,
             set_autostart_enabled,
             set_watch_paused,
+            set_language,
             notify,
             pick_folder,
             luca_screens_save,

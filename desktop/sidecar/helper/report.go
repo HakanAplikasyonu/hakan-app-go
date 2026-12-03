@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/chromedp"
 )
@@ -318,8 +319,8 @@ func (r *Runner) report(ctx context.Context, agent string, t Task, pos, total in
 	if t.Kind == KindPayrollExport {
 		name = "Bordro"
 	}
-	label := fmt.Sprintf("Mükellef %d/%d · %s", pos, total, name)
-	r.progress(ctx, agent, 1, 2, label+": Luca'da rapor hazırlanıyor")
+	label := notes.Say("report_step", "n", pos, "total", total, "name", name)
+	r.progress(ctx, agent, 1, 2, notes.Say("report_preparing", "label", label))
 	path, err := r.Helper.ExportReport(ctx, ReportRequest{Kind: t.Kind, Start: start, End: end})
 	if err != nil {
 		return failure(err, r.Helper), false, false
@@ -327,19 +328,19 @@ func (r *Runner) report(ctx context.Context, agent string, t Task, pos, total in
 	defer func() { _ = os.Remove(path) }()
 	data, err := os.ReadFile(path) //nolint:gosec // yardımcının kendi indirme klasörü
 	if err != nil {
-		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeDownload, ErrorMessage: "Luca'dan inen dosya okunamadı."}, false, false
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeDownload, ErrorMessage: notes.Say("report_unread")}, false, false
 	}
-	r.progress(ctx, agent, 2, 2, label+": HAKAN'a gönderiliyor")
+	r.progress(ctx, agent, 2, 2, notes.Say("report_sending", "label", label))
 	out, err := r.API.ReportFile(ctx, t.UUID, agent, filepath.Base(path), data)
 	switch {
 	case errors.Is(err, ErrNoUploader):
-		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "Bu yardımcı sürümü rapor dosyası gönderemiyor."}, false, false
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("report_unsupported")}, false, false
 	case err != nil && isFinal(err):
 		// Sunucu dosyayı kesin olarak reddetti: görev failed sonucuyla
 		// kapatılır; yoksa her turda Luca'dan yeniden rapor alınırdı. Görev
 		// artık açık değilse /result da reddedilir ve bırakılır.
 		// Sunucunun kodu kullanıcıya gösterilmez (denetim O9).
-		msg := "HAKAN Luca raporunu kabul etmedi; görev kapatıldı. Ofis panelinden yeniden başlatın."
+		msg := notes.Say("report_refused")
 		return TaskResult{Outcome: OutcomeFailed, ErrorCode: "REPORT_REJECTED", ErrorMessage: msg}, false, false
 	case err != nil:
 		return TaskResult{}, false, true

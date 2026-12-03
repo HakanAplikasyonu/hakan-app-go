@@ -145,29 +145,41 @@ pub(crate) async fn sgk_login_save(
     system_password: String,
     workplace_password: String,
     authorized: bool,
-) -> Result<Vec<SgkIndexItem>, String> {
+) -> Result<Vec<SgkIndexItem>, RpcError> {
     let engagement_uuid = engagement_uuid.trim().to_lowercase();
     let sicil_suffix = sicil_suffix.trim().to_string();
     let label = label.trim().to_string();
     let user = user.trim().to_string();
     if !authorized {
-        return Err("“Bu mükellefin SGK işlemleri için yetkiliyim” onayını işaretleyin.".into());
+        return Err(RpcError::new(
+            "SGK_CONSENT_NEEDED",
+            "“Bu mükellefin SGK işlemleri için yetkiliyim” onayını işaretleyin.",
+        ));
     }
     if !valid_uuid(&engagement_uuid) {
-        return Err("Mükellef seçin.".into());
+        return Err(RpcError::new("CLIENT_NEEDED", "Mükellef seçin."));
     }
     if !valid_suffix(&sicil_suffix) {
-        return Err("İşyeri sicil numarasının son 4–8 hanesini yazın.".into());
+        return Err(RpcError::new(
+            "SGK_NUMBER_NEEDED",
+            "İşyeri sicil numarasının son 4–8 hanesini yazın.",
+        ));
     }
     if user.is_empty() || system_password.is_empty() || workplace_password.is_empty() {
-        return Err("Kullanıcı adı, sistem şifresi ve işyeri şifresi gerekli.".into());
+        return Err(RpcError::new(
+            "SGK_FIELDS_NEEDED",
+            "Kullanıcı adı, sistem şifresi ve işyeri şifresi gerekli.",
+        ));
     }
     let too_long = user.len() > 128 || system_password.len() > 256;
     if too_long || workplace_password.len() > 256 || label.chars().count() > 80 {
-        return Err("Giriş bilgisi çok uzun.".into());
+        return Err(RpcError::new("LOGIN_TOO_LONG", "Giriş bilgisi çok uzun."));
     }
     let Ok(bridge) = crate::current_bridge(&state) else {
-        return Err("Yardımcı çalışmıyor; biraz sonra yeniden deneyin.".into());
+        return Err(RpcError::new(
+            "SIDECAR_DOWN",
+            "Yardımcı çalışmıyor; biraz sonra yeniden deneyin.",
+        ));
     };
     // Önce sunucu kaydı (şifresiz): onay olmadan şifre kasasına yazılmaz.
     let params = serde_json::json!({
@@ -180,7 +192,10 @@ pub(crate) async fn sgk_login_save(
         Ok(w) => w,
         Err(e) => {
             log::warn!("SGK işyeri kaydedilemedi: {}", e.code);
-            return Err("İşyeri HAKAN'a kaydedilemedi. Oturumu ve bağlantıyı denetleyin.".into());
+            return Err(RpcError::new(
+                "SGK_NOT_REGISTERED",
+                "İşyeri HAKAN'a kaydedilemedi. Oturumu ve bağlantıyı denetleyin.",
+            ));
         }
     };
     let workplace_uuid = str_field(&w, "uuid").to_string();
@@ -209,11 +224,14 @@ pub(crate) async fn sgk_login_delete(
     creds: State<'_, Arc<Credentials>>,
     engagement_uuid: String,
     sicil_suffix: String,
-) -> Result<Vec<SgkIndexItem>, String> {
+) -> Result<Vec<SgkIndexItem>, RpcError> {
     let engagement_uuid = engagement_uuid.trim().to_lowercase();
     let sicil_suffix = sicil_suffix.trim().to_string();
     if !valid_uuid(&engagement_uuid) || !valid_suffix(&sicil_suffix) {
-        return Err("Silinecek giriş bulunamadı.".into());
+        return Err(RpcError::new(
+            "LOGIN_NOT_FOUND",
+            "Silinecek giriş bulunamadı.",
+        ));
     }
     let removed = creds.sgk_delete(&engagement_uuid, &sicil_suffix)?;
     if let (Some(it), Ok(bridge)) = (removed, crate::current_bridge(&state)) {

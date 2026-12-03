@@ -6,7 +6,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 import {FileUp, Folder, FolderPlus} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
-import {useLanguage, type MessageKey} from '../i18n';
+import {noteText, useLanguage, type MessageKey} from '../i18n';
 import {useNavigation} from '../shell/navigation';
 import {ProblemList} from '../shell/ProblemList';
 import {EmptyCrown} from '../brand/Crown';
@@ -99,7 +99,7 @@ function History() {
       {list.length ? (
         list.slice(0, limit).map((g, i) => {
           const [color, name] = OUTCOMES[g.outcome] ?? (['neutral', 'documents.out_other'] as const);
-          return <Row key={`${g.at}-${g.name}-${i}`} title={<span className="file">{g.name}</span>} description={[g.taxpayer, g.reason].filter(Boolean).join('. ')} end={<><span className="time">{short(g.at)}</span><Badge variant={color} label={t(name)} /></>} />;
+          return <Row key={`${g.at}-${g.name}-${i}`} title={<span className="file">{g.name}</span>} description={[g.taxpayer, noteText(t, g.reasonNote, g.reason)].filter(Boolean).join('. ')} end={<><span className="time">{short(g.at)}</span><Badge variant={color} label={t(name)} /></>} />;
         })
       ) : (
         <Row title={t('documents.no_match')} description={t('documents.no_match_note')} />

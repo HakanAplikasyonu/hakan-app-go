@@ -43,6 +43,8 @@ import (
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // ScreenReportFormat sunucunun beklediği biçim.
@@ -81,19 +83,19 @@ type DiscoveryStep struct {
 // kullanılır (lucaSteps). İpucu her ekranda neyin açık olması gerektiğini
 // söyler.
 var DiscoverySteps = []DiscoveryStep{
-	{"home", "Giriş sonrası ana sayfa", "Luca'ya girdikten sonra açılan ana sayfa görünürken kaydedin."},
-	{"company", "Firma ve dönem seçimi", "Sağ üstteki firma açılır listesi AÇIKKEN kaydedin; firma seçmeyin."},
-	{"accounts", "Hesap planı listesi", "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."},
-	{"import", "Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı", "Excel Veri Aktarımı ekranı açıkken, dosya seçmeden kaydedin. Yükle'ye yalnız deneme firmasında basın; Fiş Kes'e basmayın."},
-	{"plan_import", "Hesap Planı XML Aktar", "Hesap Planı CSV/XML aktarım ekranı açıkken kaydedin; dosya seçmeyin."},
-	{"fatura_aktarim", "Muhasebe > Fiş İşlemleri > Fatura Aktarımı", "Fatura Aktarımı ekranı açıkken kaydedin; dosya seçmeyin, aktarmayın."},
-	{"edefter_uyumsuz", "Fiş Listesi > e-Defter kapsamında uyumsuz", "Fiş Listesi'nde ay seçili ve 'e-Defter kapsamında uyumsuz' süzgeci uygulanmış liste görünürken kaydedin; hiçbir şeyi düzeltmeyin."},
-	{"edefter_toplu", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme", "Toplu Belge Türü ve Ödeme Yöntemi Düzenleme listesi görünürken kaydedin; kaydet ya da düzelt düğmesine basmayın."},
-	{"mizan", "Mizan raporu", "Rapor Türü Excel seçili, Rapor'a bastıktan sonra kaydedin."},
-	{"bordro", "Bordro dökümü", "Bordro Dökümü ekranında Rapor Türü EXCEL seçili, Rapor'a bastıktan sonra kaydedin."},
-	{"fis_export", "Fiş Listesi > Fiş Yedekle-Excel / Fiş Dökümü", "Fiş Listesi'nde ay seçiliyken, altta 'Fiş Yedekle-Excel' ve 'Fiş Dökümü' düğmeleri görünürken kaydedin."},
-	{"fis_export_dialog", "Fiş Yedekle-Excel / Fiş Dökümü seçenek penceresi", "Mümkünse 'Fiş Yedekle-Excel' ya da 'Fiş Dökümü'ne basıp açılan seçenek penceresi açıkken kaydedin; indirmeyi onaylamayın."},
-	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi görünürken kaydedin; çıkışa basmayın."},
+	{"home", notes.Say("teach_luca_home_title"), notes.Say("teach_luca_home_hint")},
+	{"company", notes.Say("teach_luca_company_title"), notes.Say("teach_luca_company_hint")},
+	{"accounts", notes.Say("teach_luca_accounts_title"), notes.Say("teach_luca_accounts_hint")},
+	{"import", notes.Say("teach_luca_import_title"), notes.Say("teach_luca_import_hint")},
+	{"plan_import", notes.Say("teach_luca_plan_import_title"), notes.Say("teach_luca_plan_import_hint")},
+	{"fatura_aktarim", notes.Say("teach_luca_fatura_aktarim_title"), notes.Say("teach_luca_fatura_aktarim_hint")},
+	{"edefter_uyumsuz", notes.Say("teach_luca_edefter_uyumsuz_title"), notes.Say("teach_luca_edefter_uyumsuz_hint")},
+	{"edefter_toplu", notes.Say("teach_luca_edefter_toplu_title"), notes.Say("teach_luca_edefter_toplu_hint")},
+	{"mizan", notes.Say("teach_luca_mizan_title"), notes.Say("teach_luca_mizan_hint")},
+	{"bordro", notes.Say("teach_luca_bordro_title"), notes.Say("teach_luca_bordro_hint")},
+	{"fis_export", notes.Say("teach_luca_fis_export_title"), notes.Say("teach_luca_fis_export_hint")},
+	{"fis_export_dialog", notes.Say("teach_luca_fis_export_dialog_title"), notes.Say("teach_luca_fis_export_dialog_hint")},
+	{"logout", notes.Say("teach_luca_logout_title"), notes.Say("teach_luca_logout_hint")},
 }
 
 // maxDiscSteps kontrol listesindeki en çok ekran (sunucu raporda en çok 20
@@ -150,12 +152,12 @@ const (
 
 // SGKDiscoverySteps kullanıcının gezeceği SGK İşveren Sistemi ekranları.
 var SGKDiscoverySteps = []DiscoveryStep{
-	{"login", "Giriş sayfası (İşveren Sistemi)", "Giriş formu ve güvenlik kodu resmi görünürken, giriş yapmadan önce kaydedin. Resmin kendisi alınmaz."},
-	{"home", "Giriş sonrası ana sayfa", "İşveren Sistemi'ne girdikten sonra açılan ilk sayfa."},
-	{"debt_menu", "e-Borcu Yoktur menüsü", "e-Borcu Yoktur bağlantısının göründüğü menü açıkken kaydedin."},
-	{"debt_form", "e-Borcu Yoktur belge oluşturma ekranı", "Ekranı açın; belge oluştur ya da sorgula düğmesine basmanız gerekmez."},
-	{"debt_result", "Sonuç / PDF ekranı", "Belgeyi kendiniz oluşturduysanız sonuç ya da PDF indirme bağlantısı görünürken kaydedin; indirmeniz gerekmez."},
-	{"logout", "Çıkış düğmesinin göründüğü yer", "Çıkış düğmesi ekranda görünürken kaydedin; çıkışa basmayın."},
+	{"login", notes.Say("teach_sgk_login_title"), notes.Say("teach_sgk_login_hint")},
+	{"home", notes.Say("teach_luca_home_title"), notes.Say("teach_sgk_home_hint")},
+	{"debt_menu", notes.Say("teach_sgk_debt_menu_title"), notes.Say("teach_sgk_debt_menu_hint")},
+	{"debt_form", notes.Say("teach_sgk_debt_form_title"), notes.Say("teach_sgk_debt_form_hint")},
+	{"debt_result", notes.Say("teach_sgk_debt_result_title"), notes.Say("teach_sgk_debt_result_hint")},
+	{"logout", notes.Say("teach_luca_logout_title"), notes.Say("teach_sgk_logout_hint")},
 }
 
 // ErrUnknownSite keşif için bilinmeyen site.

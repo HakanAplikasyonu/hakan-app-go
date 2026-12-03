@@ -94,7 +94,7 @@ func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 		}
 		w, err := rt.AddWatch(p.Path, p.EngagementUUID, p.Label, p.TaxpayerTitle)
 		if err != nil {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+			return nil, inputErr(err)
 		}
 		return w, nil
 	})
@@ -123,7 +123,7 @@ func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 		}
 		t, err := rt.AddTarget(p.Path, p.EngagementUUID, p.Driver, p.TaxpayerTitle)
 		if err != nil {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+			return nil, inputErr(err)
 		}
 		return t, nil
 	})
@@ -152,7 +152,7 @@ func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 		}
 		acc, err := rt.Drop(p)
 		if err != nil {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+			return nil, inputErr(err)
 		}
 		return acc, nil
 	})
@@ -168,11 +168,23 @@ func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 	})
 }
 
+// inputErr girilen bilginin hatası: kendi kodu varsa korunur.
+func inputErr(err error) error {
+	var e *rpc.Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+}
+
 // apiErr API hatasının kodunu protokole taşır (ör. MFA_REQUIRED,
 // INVALID_CREDENTIALS); oturum yoksa SIGNED_OUT.
 func apiErr(err error) error {
 	var ae *agent.APIError
+	var pe *rpc.Error
 	switch {
+	case errors.As(err, &pe):
+		return pe
 	case errors.As(err, &ae):
 		return rpc.Errorf(ae.Code, "%s", ae.Message)
 	case errors.Is(err, agent.ErrSignedOut):

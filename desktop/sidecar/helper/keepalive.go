@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/chromedp"
 )
 
@@ -71,7 +72,7 @@ func (h *Helper) keepAlive(tab context.Context) {
 				h.mu.Lock()
 				h.signedIn = false
 				h.mu.Unlock()
-				h.Notify(Event{Kind: "running", Message: "Luca oturumu süresi doldu."})
+				h.Notify(Event{Kind: "running", Message: notes.Say("session_expired")})
 				return nil
 			}
 			if time.Since(at) < keepAliveMax && focusShown(ctx, lucaRenew, false) {

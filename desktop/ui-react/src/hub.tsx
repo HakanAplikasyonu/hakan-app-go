@@ -3,11 +3,11 @@
 import {createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {readStore, writeStore} from './storage';
 import {errorText} from './errors';
-import {useLanguage, type MessageKey} from './i18n';
-import {wantsCode, collectProblems, type Problem} from './problems';
+import {useLanguage} from './i18n';
+import {collectProblems, waitText, wantsCode, type Problem} from './problems';
 import {shell} from './tauri/shell';
 import {useShellEvent} from './tauri/hooks';
-import type {AgentStatus, UpdateStatus, ServiceProblem, WatchedFolder, LucaLogin, OfficePanel, SgkStatus, SgkLogin, UploadResult, HelperStatus} from './tauri/types';
+import type {AgentStatus, UpdateStatus, ServiceProblem, WatchedFolder, LucaLogin, OfficePanel, SgkStatus, SgkLogin, UploadResult, HelperStatus, Note} from './tauri/types';
 
 const REFRESH_MS = 15000;
 const HISTORY_LIMIT = 200;
@@ -22,6 +22,7 @@ export interface HistoryEntry {
   taxpayer: string;
   outcome: string;
   reason: string;
+  reasonNote?: Note;
 }
 export interface DownloadedFile {
   at: string;
@@ -124,7 +125,7 @@ export function HubProvider({children}: {children: ReactNode}) {
       setTaxpayerError('');
     } catch (e) {
       // Eski liste korunur.
-      setTaxpayerError(errorText(e, t, language));
+      setTaxpayerError(errorText(e, t));
     }
   }, [language, t]);
 
@@ -195,7 +196,7 @@ export function HubProvider({children}: {children: ReactNode}) {
       const y = data as UploadResult;
       const delivered = y.outcome === 'uploaded' || y.outcome === 'duplicate';
       setHistory((previous) => {
-        const next = [{at: new Date().toISOString(), name: y.name, taxpayer: names.get(y.engagement_uuid) ?? '', outcome: y.outcome, reason: delivered ? '' : (y.reason ?? '')}, ...previous].slice(0, HISTORY_LIMIT);
+        const next = [{at: new Date().toISOString(), name: y.name, taxpayer: names.get(y.engagement_uuid) ?? '', outcome: y.outcome, reason: delivered ? '' : (y.reason ?? ''), reasonNote: delivered ? undefined : y.reason_note}, ...previous].slice(0, HISTORY_LIMIT);
         writeStore('hakan.history', next);
         return next;
       });
@@ -273,7 +274,7 @@ function useSystemNotifications({problems, helper, notifications}: {problems: Pr
     };
     for (const s of problems) if (s.notify) announce(s.id, s.place === 'luca' ? notifications.luca : notifications.problem, s.title, s.reason);
     const waiting = helper?.current?.waiting;
-    if (waiting) announce(`luca-waiting-${waiting}`, notifications.luca, t('transfers.waiting_notice'), t(`transfers.wait_${waiting}` as MessageKey));
+    if (waiting) announce(`luca-waiting-${waiting}`, notifications.luca, t('transfers.waiting_notice'), waitText(waiting, t));
     announced.current = currentKeys;
     writeStore('hakan.notified', [...currentKeys]);
   }, [notifications, problems, t, helper]);

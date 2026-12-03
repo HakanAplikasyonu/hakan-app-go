@@ -10,10 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // MaxFileBytes, backend'in UBL yükleme sınırı (invoices/upload
@@ -39,7 +40,8 @@ type UploadEvent struct {
 	Error          string `json:"error,omitempty"`
 	// Reason kullanıcıya gösterilecek Türkçe açıklama (#206); Error ham
 	// ayrıntıdır ve yalnızca günlükte / Gelişmiş bölümünde kullanılır.
-	Reason string `json:"reason,omitempty"`
+	Reason     string      `json:"reason,omitempty"`
+	ReasonNote *notes.Note `json:"reason_note,omitempty"`
 	// Source "drop": dosya pencereye sürüklenip bırakıldı (izlenen klasör
 	// değil).
 	Source string `json:"source,omitempty"`
@@ -120,9 +122,9 @@ func (w *Watcher) clearRetry(path string) {
 // retryText bekleme süresinin Türkçe karşılığı.
 func retryText(d time.Duration) string {
 	if d < time.Minute {
-		return "yarım dakika sonra"
+		return notes.Say("upload_retry_soon")
 	}
-	return strconv.Itoa(int(d/time.Minute)) + " dk sonra"
+	return notes.Say("upload_retry_minutes", "minutes", int(d/time.Minute))
 }
 
 // maxFolderErrors klasör başına tutulan en fazla hata.
@@ -130,10 +132,11 @@ const maxFolderErrors = 20
 
 // FileError bir dosyanın kullanıcıya gösterilecek hatası.
 type FileError struct {
-	Name    string    `json:"name"`
-	Message string    `json:"message"`
-	Retry   bool      `json:"retry"` // geçici hata: sonraki taramada yeniden denenir
-	At      time.Time `json:"at"`
+	Name        string      `json:"name"`
+	Message     string      `json:"message"`
+	MessageNote *notes.Note `json:"message_note,omitempty"`
+	Retry       bool        `json:"retry"` // geçici hata: sonraki taramada yeniden denenir
+	At          time.Time   `json:"at"`
 }
 
 // FolderActivity bir klasörün son yükleme durumu ve hata listesi (#206).
@@ -200,7 +203,7 @@ func (w *Watcher) note(folder string, ev UploadEvent, now time.Time) {
 			errs = append(errs, e)
 		}
 	}
-	fe := FileError{Name: ev.Name, Message: ev.Reason, Retry: ev.Outcome == "failed", At: t}
+	fe := FileError{Name: ev.Name, Message: ev.Reason, MessageNote: notes.Find(ev.Reason), Retry: ev.Outcome == "failed", At: t}
 	a.Errors = append([]FileError{fe}, errs...)
 	if len(a.Errors) > maxFolderErrors {
 		a.Errors = a.Errors[:maxFolderErrors]
@@ -387,14 +390,14 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 	}
 	if cur.size > MaxFileBytes {
 		w.markKnown(path, cur)
-		ev.Reason = "Dosya 200 MB sınırını aşıyor; yüklenmedi."
+		ev.Reason = notes.Say("file_over_200mb")
 		ev = w.finish(ev, "", "rejected", "dosya 200 MB sınırını aşıyor", "")
 		return
 	}
 	isDoc := document(name)
 	if isDoc && cur.size > MaxDocumentBytes {
 		w.markKnown(path, cur)
-		ev.Reason = "Dosya 20 MB sınırını aşıyor; yüklenmedi."
+		ev.Reason = notes.Say("file_over_20mb")
 		ev = w.finish(ev, "", "rejected", "dosya 20 MB sınırını aşıyor", "")
 		return
 	}
@@ -427,7 +430,7 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 		jpg, cerr := conv(ctx, path)
 		if cerr != nil || len(jpg) == 0 {
 			w.markKnown(path, cur)
-			ev.Reason = "HEIC fotoğrafı bu bilgisayarda JPEG'e çevrilemedi; fotoğrafı JPEG olarak kaydedip klasöre yeniden bırakın."
+			ev.Reason = notes.Say("heic_failed_folder")
 			msg := "heic çevrilemedi"
 			if cerr != nil {
 				msg += ": " + cerr.Error()
@@ -473,7 +476,7 @@ func (w *Watcher) consider(ctx context.Context, now time.Time, wt Watch, folder,
 		wait := w.noteRetryLocked(path, now)
 		w.mu.Unlock()
 		ev.Outcome, ev.Error = "failed", err.Error()
-		ev.Reason = "Sunucuya gönderilemedi; " + retryText(wait) + " yeniden denenecek."
+		ev.Reason = retryText(wait)
 		w.emit(ev)
 	}
 }
@@ -517,15 +520,15 @@ func (w *Watcher) finish(ev UploadEvent, sha, outcome, errMsg, job string) Uploa
 func rejectReason(status int) string {
 	switch status {
 	case http.StatusUnsupportedMediaType:
-		return "Dosya e-fatura (UBL-TR) değil; yüklenmedi."
+		return notes.Say("not_einvoice")
 	case http.StatusRequestEntityTooLarge:
-		return "Dosya çok büyük; yüklenmedi."
+		return notes.Say("file_too_large")
 	case http.StatusForbidden:
-		return "Bu mükellefe yükleme yetkiniz yok."
+		return notes.Say("no_upload_right")
 	case http.StatusNotFound:
-		return "Mükellef ilişkisi bulunamadı ya da sona ermiş."
+		return notes.Say("client_gone")
 	default:
-		return "Dosya okunamadı ya da geçerli bir e-fatura değil; yüklenmedi."
+		return notes.Say("einvoice_invalid")
 	}
 }
 
@@ -534,14 +537,14 @@ func documentReason(d AgentDocument) string {
 	switch d.Status {
 	case "imported":
 		if d.Kind == "receipt" {
-			return "Fiş okundu; mükellefin gider / gelir listesine düştü."
+			return notes.Say("receipt_read")
 		}
-		return "İçe aktarıldı."
+		return notes.Say("imported")
 	case "needs_match", "failed":
 		if d.Reason != "" {
-			return "Ofiste eşleştirme bekliyor: " + d.Reason
+			return notes.Say("needs_match_why", "why", d.Reason)
 		}
-		return "Ofiste eşleştirme bekliyor."
+		return notes.Say("needs_match")
 	}
 	return ""
 }
@@ -550,13 +553,13 @@ func documentReason(d AgentDocument) string {
 func documentRejectReason(status int) string {
 	switch status {
 	case http.StatusRequestEntityTooLarge:
-		return "Dosya çok büyük; yüklenmedi."
+		return notes.Say("file_too_large")
 	case http.StatusForbidden:
-		return "Bu ofise belge yükleme yetkiniz yok."
+		return notes.Say("no_office_upload_right")
 	case http.StatusNotFound:
-		return "Ajan kaydı bulunamadı; uygulamayı yeniden bağlayın."
+		return notes.Say("agent_missing")
 	default:
-		return "Dosya okunamadı; yüklenmedi."
+		return notes.Say("file_unreadable")
 	}
 }
 
@@ -564,16 +567,17 @@ func documentRejectReason(status int) string {
 func folderReason(err error) string {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "Klasör bulunamadı. Taşınmış ya da silinmiş olabilir."
+		return notes.Say("folder_missing")
 	case errors.Is(err, os.ErrPermission):
-		return "Klasöre erişim izni yok."
+		return notes.Say("folder_denied")
 	default:
-		return "Klasör okunamadı."
+		return notes.Say("folder_unreadable")
 	}
 }
 
 func (w *Watcher) emit(ev UploadEvent) {
 	if w.Emit != nil {
+		ev.ReasonNote = notes.Find(ev.Reason)
 		w.Emit(ev)
 	}
 }

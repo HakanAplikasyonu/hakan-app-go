@@ -36,9 +36,14 @@ import trConnections from '../locales/tr/connections.json';
 import trHelp from '../locales/tr/help.json';
 import trLayout from '../locales/tr/layout.json';
 import trGuide from '../locales/tr/guide.json';
+// Yardımcının söylediği metinler: kod yardımcıdan gelir, iki dilin metni orada durur.
+import enNotes from '../../../sidecar/notes/en.json';
+import trNotes from '../../../sidecar/notes/tr.json';
+import {shell} from '../tauri/shell';
+import type {Note} from '../tauri/types';
 
-const tr = {settings: trSettings, common: trCommon, errors: trErrors, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout, guide: trGuide};
-const en: typeof tr = {settings: enSettings, common: enCommon, errors: enErrors, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout, guide: enGuide};
+const tr = {settings: trSettings, common: trCommon, errors: trErrors, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout, guide: trGuide, notes: trNotes};
+const en: typeof tr = {settings: enSettings, common: enCommon, errors: enErrors, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout, guide: enGuide, notes: enNotes};
 
 export const LANGUAGES = {tr: {name: 'Türkçe', label: 'tr-TR'}, en: {name: 'English', label: 'en-GB'}} as const;
 export type Language = keyof typeof LANGUAGES;
@@ -53,9 +58,19 @@ export function translator(language: Language): Translate {
   return (key, values) => {
     const i = key.indexOf('.');
     const section = MESSAGES[language][key.slice(0, i) as Section] as Record<string, string>;
-    const text = section[key.slice(i + 1)] ?? key;
+    // Anahtar ekranda görünmez; eksik anahtarı tsc ve check.mjs yakalar.
+    const text = section[key.slice(i + 1)] ?? '';
     return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ''));
   };
+}
+
+/**
+ * Yardımcının metni kullanıcının dilinde. Kodu olmayan metin Luca'nın ya da
+ * SGK'nın kendi iletisidir; çevrilmez, öyle olduğu söylenir.
+ */
+export function noteText(t: Translate, note: Note | null | undefined, text: string | null | undefined): string {
+  if (note && note.code in trNotes) return t(`notes.${note.code}` as MessageKey, note.args);
+  return text ? t('common.foreign', {text}) : '';
 }
 
 const STORAGE = 'hakan.language';
@@ -91,6 +106,8 @@ export function LanguageProvider({children}: {children: ReactNode}) {
   }, []);
   useEffect(() => {
     document.documentElement.lang = language;
+    // Tepsi menüsü ve sistem pencereleri de aynı dilde olsun.
+    void shell.setLanguage(language).catch(() => undefined);
   }, [language]);
   const value = useMemo<LanguageContext>(() => {
     const label = LANGUAGES[language].label;

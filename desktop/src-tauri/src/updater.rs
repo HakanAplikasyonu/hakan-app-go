@@ -18,6 +18,7 @@
 //! doğrulama ve kurulum `tests/updater_e2e.rs`'te geçici anahtar çifti ve
 //! yerel manifestle uçtan uca denenir.
 
+use crate::bridge::RpcError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -259,6 +260,8 @@ pub struct Status {
     pub checked_at: Option<String>,
     /// Son hata (kullanıcıya gösterilecek Türkçe metin).
     pub error: Option<String>,
+    /// Son hatanın kodu (`user_error`).
+    pub error_code: Option<String>,
     /// Gece kurulumu açık mı (denetim O11).
     pub night_install: bool,
 }
@@ -279,6 +282,7 @@ impl Status {
             notes: None,
             checked_at: None,
             error: None,
+            error_code: None,
             night_install: false,
         }
     }
@@ -342,21 +346,30 @@ where
     b.build().map_err(|e| e.to_string())
 }
 
-/// Güncelleyici hatasını kullanıcıya gösterilecek metne çevirir. Ayrıntı
-/// günlüğe yazılır.
-pub fn user_error(e: &str) -> String {
+/// Güncelleyici hatasının kodu ve metni. Arayüz kodu kendi dilinde yazar;
+/// ayrıntı günlüğe yazılır.
+pub fn user_error(e: &str) -> RpcError {
     let lower = e.to_lowercase();
     if lower.contains("signature") {
-        "Güncelleme paketinin imzası doğrulanamadı; kurulmadı.".into()
+        RpcError::new(
+            "UPDATE_SIGNATURE",
+            "Güncelleme paketinin imzası doğrulanamadı; kurulmadı.",
+        )
     } else if lower.contains("timed out")
         || lower.contains("connect")
         || lower.contains("dns")
         || lower.contains("network")
         || lower.contains("request")
     {
-        "Güncelleme sunucusuna ulaşılamadı. İnternet bağlantınızı denetleyin.".into()
+        RpcError::new(
+            "UPDATE_OFFLINE",
+            "Güncelleme sunucusuna ulaşılamadı. İnternet bağlantınızı denetleyin.",
+        )
     } else {
-        "Güncelleme denetlenemedi. Daha sonra yeniden denenecek.".into()
+        RpcError::new(
+            "UPDATE_FAILED",
+            "Güncelleme denetlenemedi. Daha sonra yeniden denenecek.",
+        )
     }
 }
 
@@ -506,10 +519,12 @@ mod tests {
 
     #[test]
     fn user_errors_are_turkish_and_raw_free() {
-        let m = user_error("the signature verification failed: xyz");
+        let m = user_error("the signature verification failed: xyz").message;
         assert!(m.contains("imza"));
         assert!(!m.contains("xyz"));
-        assert!(user_error("error sending request for url").contains("ulaşılamadı"));
-        assert!(user_error("weird").contains("denetlenemedi"));
+        assert!(user_error("error sending request for url")
+            .message
+            .contains("ulaşılamadı"));
+        assert!(user_error("weird").message.contains("denetlenemedi"));
     }
 }

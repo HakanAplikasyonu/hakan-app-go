@@ -233,8 +233,9 @@ async fn wrong_key_is_rejected_and_app_untouched() {
         .download_and_install(|_, _| {}, || {})
         .await
         .expect_err("yanlış anahtar reddedilmeli");
-    assert!(
-        updater::user_error(&err.to_string()).contains("imza"),
+    assert_eq!(
+        updater::user_error(&err.to_string()).code,
+        "UPDATE_SIGNATURE",
         "hata: {err}"
     );
     assert_eq!(

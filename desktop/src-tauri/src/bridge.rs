@@ -29,6 +29,13 @@ impl RpcError {
     }
 }
 
+/// Kodsuz iç hata: arayüz genel metni yazar, ayrıntı desteğe kalır.
+impl From<String> for RpcError {
+    fn from(message: String) -> Self {
+        Self::new("INTERNAL_ERROR", message)
+    }
+}
+
 impl std::fmt::Display for RpcError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: {}", self.code, self.message)

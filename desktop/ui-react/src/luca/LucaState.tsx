@@ -1,6 +1,6 @@
 // Luca oturumunun şu anki hali: giriliyor, girildi, kod bekleniyor …
 import {StatusDot} from '@astryxdesign/core/StatusDot';
-import {useLanguage, type MessageKey} from '../i18n';
+import {useLanguage} from '../i18n';
 import {useHub} from '../hub';
 import type {LucaLogin, HelperStatus} from '../tauri/types';
 
@@ -23,7 +23,7 @@ export function LucaState() {
   const {t} = useLanguage();
   const {helper, lucaLogin} = useHub();
   const state = lucaState(helper, lucaLogin);
-  const text = t(`connections.luca_${state}` as MessageKey);
+  const text = t(`connections.luca_${state}`);
   return (
     <span className="luca-state" role="status">
       <StatusDot variant={COLORS[state]} label={text} isPulsing={state === 'signing_in'} />

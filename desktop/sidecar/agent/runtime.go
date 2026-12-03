@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 )
 
 const (
@@ -44,6 +47,7 @@ type Runtime struct {
 	cancel    context.CancelFunc
 	lastBeat  time.Time
 	beatError string
+	beatCode  string
 	interval  time.Duration
 	// kick heartbeat'i beklemeden gönderir; rescan taramayı hemen başlatır
 	// (#284). İkisi de tek elemanlı: üst üste gelen istekler birleşir.
@@ -171,7 +175,7 @@ func (r *Runtime) Drop(req DropRequest) (DropAccepted, error) {
 	running := r.cancel != nil
 	r.mu.Unlock()
 	if !running || !r.Client.SignedIn() {
-		return DropAccepted{}, errors.New("önce oturum açılmalı ve ofis seçilmeli")
+		return DropAccepted{}, rpc.Errorf("NO_OFFICE", "önce oturum açılmalı ve ofis seçilmeli")
 	}
 	files, err := ExpandDrop(req.Paths)
 	if err != nil {
@@ -198,18 +202,20 @@ type WatchView struct {
 
 // Status kabuk ve arayüz için özet.
 type Status struct {
-	BaseURL      string      `json:"base_url"`
-	SignedIn     bool        `json:"signed_in"`
-	Organization *OrgRef     `json:"organization"`
-	AgentUUID    string      `json:"agent_uuid,omitempty"`
-	AgentName    string      `json:"agent_name,omitempty"`
-	MachineID    string      `json:"machine_id"`
-	Running      bool        `json:"running"`
-	LastBeat     *time.Time  `json:"last_heartbeat,omitempty"`
-	BeatError    string      `json:"heartbeat_error,omitempty"`
-	Watches      []WatchView `json:"watches"`
-	Stats        WatchStats  `json:"stats"`
-	Uploaded     int         `json:"uploaded_total"`
+	BaseURL      string     `json:"base_url"`
+	SignedIn     bool       `json:"signed_in"`
+	Organization *OrgRef    `json:"organization"`
+	AgentUUID    string     `json:"agent_uuid,omitempty"`
+	AgentName    string     `json:"agent_name,omitempty"`
+	MachineID    string     `json:"machine_id"`
+	Running      bool       `json:"running"`
+	LastBeat     *time.Time `json:"last_heartbeat,omitempty"`
+	BeatError    string     `json:"heartbeat_error,omitempty"`
+	// BeatCode sorunun türü (beatCode); arayüz metnini buna göre seçer.
+	BeatCode string      `json:"heartbeat_code,omitempty"`
+	Watches  []WatchView `json:"watches"`
+	Stats    WatchStats  `json:"stats"`
+	Uploaded int         `json:"uploaded_total"`
 	// Luca / Zirve aktarım klasörleri ve son aktarımlar (#391).
 	Targets  []TransferTarget `json:"transfer_targets"`
 	Transfer TransferActivity `json:"transfer"`
@@ -226,7 +232,7 @@ func (r *Runtime) Status() Status {
 	st := Status{
 		BaseURL: base, SignedIn: r.Client.SignedIn(), Organization: snap.Organization,
 		AgentUUID: snap.AgentUUID, AgentName: snap.AgentName, MachineID: snap.MachineID,
-		Running: r.cancel != nil, BeatError: r.beatError, Watches: []WatchView{},
+		Running: r.cancel != nil, BeatError: r.beatError, BeatCode: r.beatCode, Watches: []WatchView{},
 		Stats: r.Watcher.Stats(), Uploaded: r.State.UploadedCount(),
 		Targets: append([]TransferTarget{}, snap.Targets...), Transfer: r.Transfers.Activity(),
 	}
@@ -287,7 +293,7 @@ func (r *Runtime) Resume(ctx context.Context, refreshToken string) error {
 		// gelince kendiliğinden toparlanır (denetim K2). Kesin oturum reddi
 		// (ErrSignedOut) ve diğer 4xx yanıtlar başlatmaz.
 		r.mu.Lock()
-		r.beatError = err.Error()
+		r.beatError, r.beatCode = err.Error(), beatCode(err)
 		r.mu.Unlock()
 		if serr := r.Start(ctx); serr != nil {
 			return err
@@ -332,7 +338,7 @@ func (r *Runtime) UseOrganization(ctx context.Context, slug, agentName string) (
 		}
 	}
 	if org == nil {
-		return Status{}, errors.New("bu ofise üyeliğiniz yok")
+		return Status{}, rpc.Errorf("TENANT_FORBIDDEN", "bu ofise üyeliğiniz yok")
 	}
 	r.Client.SetOrganization(org.Slug)
 	if strings.TrimSpace(agentName) == "" {
@@ -367,6 +373,21 @@ func Platform() string {
 	return "linux"
 }
 
+// beatCode bağlantı sorununun türü: session | timeout | server | offline.
+func beatCode(err error) string {
+	var ae *APIError
+	var ne net.Error
+	switch {
+	case errors.Is(err, ErrSignedOut), errors.As(err, &ae) && ae.Status == http.StatusUnauthorized:
+		return "session"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
+		return "timeout"
+	case ae != nil:
+		return "server"
+	}
+	return "offline"
+}
+
 func (r *Runtime) setInterval(sec int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -380,7 +401,7 @@ func (r *Runtime) setInterval(sec int) {
 func (r *Runtime) Start(_ context.Context) error {
 	snap := r.State.Snapshot()
 	if snap.AgentUUID == "" || snap.Organization == nil {
-		return errors.New("önce ofis seçilmeli")
+		return rpc.Errorf("NO_OFFICE", "önce ofis seçilmeli")
 	}
 	r.mu.Lock()
 	if r.cancel != nil {
@@ -476,9 +497,9 @@ func (r *Runtime) Beat(ctx context.Context) {
 	}
 	r.mu.Lock()
 	if err != nil {
-		r.beatError = err.Error()
+		r.beatError, r.beatCode = err.Error(), beatCode(err)
 	} else {
-		r.beatError = ""
+		r.beatError, r.beatCode = "", ""
 		r.lastBeat = time.Now().UTC()
 	}
 	r.mu.Unlock()
@@ -531,14 +552,14 @@ func (r *Runtime) RunTransfers() { signal(r.transferNow) }
 func (r *Runtime) AddTarget(path, engagementUUID, driver, taxpayerTitle string) (TransferTarget, error) {
 	path = filepath.Clean(strings.TrimSpace(path))
 	if !filepath.IsAbs(path) {
-		return TransferTarget{}, errors.New("klasör yolu mutlak olmalı")
+		return TransferTarget{}, rpc.Errorf("FOLDER_NOT_FOUND", "klasör yolu mutlak olmalı")
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return TransferTarget{}, errors.New("klasör bulunamadı")
+		return TransferTarget{}, rpc.Errorf("FOLDER_NOT_FOUND", "klasör bulunamadı")
 	}
 	if strings.TrimSpace(engagementUUID) == "" {
-		return TransferTarget{}, errors.New("mükellef seçilmeli")
+		return TransferTarget{}, rpc.Errorf("CLIENT_NEEDED", "mükellef seçilmeli")
 	}
 	if _, ok := TransferDrivers[driver]; !ok {
 		return TransferTarget{}, errors.New("program Luca ya da Zirve olmalı")
@@ -576,14 +597,14 @@ func (r *Runtime) RemoveTarget(engagementUUID, driver string) error {
 func (r *Runtime) AddWatch(path, engagementUUID, label, taxpayerTitle string) (Watch, error) {
 	path = filepath.Clean(strings.TrimSpace(path))
 	if !filepath.IsAbs(path) {
-		return Watch{}, errors.New("klasör yolu mutlak olmalı")
+		return Watch{}, rpc.Errorf("FOLDER_NOT_FOUND", "klasör yolu mutlak olmalı")
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return Watch{}, errors.New("klasör bulunamadı")
+		return Watch{}, rpc.Errorf("FOLDER_NOT_FOUND", "klasör bulunamadı")
 	}
 	if strings.TrimSpace(engagementUUID) == "" {
-		return Watch{}, errors.New("mükellef seçilmeli")
+		return Watch{}, rpc.Errorf("CLIENT_NEEDED", "mükellef seçilmeli")
 	}
 	w := Watch{Path: path, EngagementUUID: engagementUUID, Label: strings.TrimSpace(label), TaxpayerTitle: strings.TrimSpace(taxpayerTitle)}
 	err = r.State.Update(func(d *stateData) {

@@ -115,6 +115,40 @@ for (const engine of ENGINES) {
       await finish();
     });
 
+    await t.test("İngilizce arayüz yardımcının kodlarını çevirir, hazır Türkçe metin göstermez", async () => {
+      const { page, visit, finish } = await open(browser, {
+        store: { "hakan.setup.skipped": "true", "hakan.language": "en" },
+        // Yardımcı hem eski hazır metni hem kodu gönderir; arayüz kodu yazar.
+        prepare: () => {
+          const at = new Date().toISOString();
+          const m = window.__mock;
+          Object.assign(m, { heartbeatError: "HAZIR METİN", transfer: { last_error: "HAZIR METİN", last_error_note: { code: "target_missing" }, recent: [] } });
+          m.watches = [{ path: "/x/Zeytin", engagement_uuid: "6f1d2e3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f", taxpayer_title: "Zeytin", activity: { errors: [{ name: "a.xml", message: "HAZIR METİN", message_note: { code: "file_empty" }, retry: false, at }] } }];
+          Object.assign(m.helper, {
+            enabled: true,
+            last_error: "HAZIR METİN",
+            last_error_note: { code: "claim_failed" },
+            current: { task_uuid: "t1", kind: "luca_bulk_export", title: "HAZIR METİN", message: "HAZIR METİN", message_note: { code: "file_step", args: { n: "1", total: "2", file: "3", files: "4" } } },
+            recent: [
+              { task_uuid: "t2", kind: "luca_bulk_export", outcome: "failed", reason: "HAZIR METİN", reason_note: { code: "file_differs" }, at },
+              { task_uuid: "t3", kind: "luca_bulk_export", outcome: "failed", reason: "Luca'nın kendi iletisi", at },
+            ],
+          });
+        },
+      });
+      assert.equal(await page.evaluate(() => window.__mock.language), "en", "kabuk dili öğrenmeli");
+      const notes = JSON.parse(await readFile(path.join(root, "sidecar/notes/en.json"), "utf8"));
+      let all = await page.evaluate(() => document.body.innerText);
+      for (const name of ["Transfers", "Documents", "Connections", "Settings", "Help and support"]) {
+        await visit(name);
+        all += await page.evaluate(() => document.body.innerText);
+      }
+      assert.doesNotMatch(all, /HAZIR METİN/);
+      assert.equal(all.match(rawKey)?.[0], undefined, "ham anahtar");
+      for (const text of [notes.file_empty, notes.file_differs, notes.claim_failed, "Original message: “Luca'nın kendi iletisi”"]) assert.ok(all.includes(text), `görünmeli: ${text}`);
+      await finish();
+    });
+
     await t.test("ilk açılışta kurulum gelir", async () => {
       const { page, finish } = await open(browser, { store: {}, prepare: () => Object.assign(window.__mock, { signedIn: false, running: false }) });
       assert.equal(await page.getByRole("navigation").count(), 0);

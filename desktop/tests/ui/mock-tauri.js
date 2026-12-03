@@ -303,6 +303,9 @@
           return args.enabled;
         case "set_watch_paused":
           return args.paused;
+        case "set_language":
+          this.language = args.language;
+          return null;
         case "notify":
           this.notifications = [...(this.notifications || []), { title: args.title, body: args.body }];
           return null;

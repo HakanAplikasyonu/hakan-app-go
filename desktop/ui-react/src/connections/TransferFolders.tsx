@@ -3,7 +3,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Folder} from 'lucide-react';
 import {useState} from 'react';
-import {useLanguage} from '../i18n';
+import {noteText, useLanguage} from '../i18n';
 import {useHub} from '../hub';
 import {Group, Row, useAction} from '../common';
 import {shell} from '../tauri/shell';
@@ -30,7 +30,7 @@ export function TransferFolders({program}: {program: Program}) {
   };
   return (
     <>
-      {agent?.transfer?.last_error ? <Banner status="warning" title={agent.transfer.last_error} /> : null}
+      {agent?.transfer?.last_error ? <Banner status="warning" title={noteText(t, agent.transfer.last_error_note, agent.transfer.last_error)} /> : null}
       <Group title={t('connections.folders_title')} description={t(`connections.folders_note_${program}`)}>
         {folders.map((k) => (
           <Row

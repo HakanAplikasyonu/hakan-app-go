@@ -206,9 +206,16 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 		sc, err := h.CaptureScreen(ctx, SiteLuca, "accounts")
 		if err == nil && findElement(sc, "0.1", "hesap-kod") != nil {
 			account = sc
-			break
+			// İçteki çerçeve sayfadan sonra yüklenir; boşken okunan ekran
+			// sonuç sayılmaz.
+			if f := frameNamed(sc, "liste"); f != nil && findElement(sc, f.Path, "listele") != nil {
+				break
+			}
 		}
 		if time.Now().After(deadline) {
+			if account.Source != nil {
+				break // hesap planı okundu, çerçevesi okunamadı: aşağıda düşer
+			}
 			var src ScreenSource
 			if sc.Source != nil {
 				src = *sc.Source
@@ -222,12 +229,7 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 	if src == nil || !src.Window || src.FrameDepth < 1 || !strings.HasSuffix(src.URLPath, "/paket") {
 		t.Fatalf("teşhis bilgisi: %+v", src)
 	}
-	var list *ScreenFrame
-	for i := range account.Frames {
-		if account.Frames[i].Name == "liste" {
-			list = &account.Frames[i]
-		}
-	}
+	list := frameNamed(account, "liste")
 	if list == nil {
 		t.Fatalf("başka siteden iframe kaydedilmeli: %+v", account.Frames)
 	}
@@ -235,4 +237,13 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 		t.Fatalf("başka siteden iframe okunmalı (ayrı bağlantı %d, okunamayan %d): %+v", src.Separate, src.Unreadable, account.Frames)
 	}
 	t.Logf("ayrı süreçten okunan çerçeve: %d", src.Separate)
+}
+
+func frameNamed(sc Screen, name string) *ScreenFrame {
+	for i := range sc.Frames {
+		if sc.Frames[i].Name == name {
+			return &sc.Frames[i]
+		}
+	}
+	return nil
 }

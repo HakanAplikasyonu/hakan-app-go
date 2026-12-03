@@ -24,7 +24,7 @@ export function LucaCode() {
 }
 
 function CodeForm({close}: {close: () => void}) {
-  const {t, language} = useLanguage();
+  const {t} = useLanguage();
   const action = useAction();
   const {setHelper} = useHub();
   const [challenge, setChallenge] = useState<CodeChallenge>();
@@ -48,7 +48,7 @@ function CodeForm({close}: {close: () => void}) {
         if (released) return;
         // Kod bu arada Luca penceresinde yazılmış: soracak bir şey kalmadı.
         if (errorCode(e) === 'NO_LOGIN_CODE') close();
-        else setError(errorText(e, t, language));
+        else setError(errorText(e, t));
       },
     );
     return () => {
@@ -63,7 +63,7 @@ function CodeForm({close}: {close: () => void}) {
       show(await shell.renewLucaCode());
     } catch (e) {
       if (errorCode(e) === 'NO_LOGIN_CODE') close();
-      else setError(errorText(e, t, language));
+      else setError(errorText(e, t));
     }
   };
 
@@ -83,10 +83,10 @@ function CodeForm({close}: {close: () => void}) {
       const what = errorCode(x);
       if (what === 'NO_LOGIN_CODE') close();
       else {
-        setError(errorText(x, t, language));
+        setError(errorText(x, t));
         if (what === 'LOGIN_CODE_STALE') {
           const s = await shell.lucaCode().catch(() => undefined);
-          if (s) show(s, errorText(x, t, language));
+          if (s) show(s, errorText(x, t));
         }
       }
     } finally {

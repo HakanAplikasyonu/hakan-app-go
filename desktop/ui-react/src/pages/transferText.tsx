@@ -9,11 +9,11 @@ import {useEffect, useMemo, useState} from 'react';
 import {sgkReason} from '../connections/Sgk';
 import {StepList} from '../live/StepList';
 import {collectSteps, type Step} from '../live/state';
-import {useLanguage, type MessageKey, type Translate} from '../i18n';
+import {noteText, useLanguage, type MessageKey, type Translate} from '../i18n';
 import trText from '../locales/tr/transfers.json';
 import {useHub} from '../hub';
 import {Row, useAction, useShortTime} from '../common';
-import {wantsCode} from '../problems';
+import {waitText, wantsCode} from '../problems';
 import {shell} from '../tauri/shell';
 import {useShellEvent} from '../tauri/hooks';
 import type {StepEvent, Task} from '../tauri/types';
@@ -37,11 +37,11 @@ export function useTransfers(): TransferView[] {
   return useMemo(() => {
     const list: TransferView[] = [];
     for (const g of helper?.recent ?? []) {
-      list.push({id: `l-${g.task_uuid}-${g.at}`, at: g.at, taxpayer: g.taxpayer ?? '', work: existing(`kind_${g.kind}`, t, 'transfers.kind_other'), reason: g.reason ?? '', color: COLORS[g.outcome] ?? 'neutral', result: existing(`out_${g.outcome}`, t, 'transfers.out_other')});
+      list.push({id: `l-${g.task_uuid}-${g.at}`, at: g.at, taxpayer: g.taxpayer ?? '', work: existing(`kind_${g.kind}`, t, 'transfers.kind_other'), reason: noteText(t, g.reason_note, g.reason), color: COLORS[g.outcome] ?? 'neutral', result: existing(`out_${g.outcome}`, t, 'transfers.out_other')});
     }
     (sgk?.recent ?? []).forEach((g, i) => {
       if (!g.at) return;
-      list.push({id: `s-${g.at}-${i}`, at: g.at, taxpayer: g.taxpayer ?? '', work: t('transfers.kind_sgk'), reason: sgkReason(g.reason, t), color: COLORS[g.outcome] ?? 'neutral', result: existing(`sgk_${g.outcome}`, t, 'transfers.out_other')});
+      list.push({id: `s-${g.at}-${i}`, at: g.at, taxpayer: g.taxpayer ?? '', work: t('transfers.kind_sgk'), reason: sgkReason(g, t), color: COLORS[g.outcome] ?? 'neutral', result: existing(`sgk_${g.outcome}`, t, 'transfers.out_other')});
     });
     (agent?.transfer?.recent ?? []).forEach((g, i) => {
       const succeeded = g.outcome === 'delivered';
@@ -50,7 +50,7 @@ export function useTransfers(): TransferView[] {
         at: g.at,
         taxpayer: taxpayerName(g),
         work: [t(`transfers.folder_${g.driver}`), g.period].filter(Boolean).join(', '),
-        reason: succeeded ? t('transfers.folder_done', {folder: g.folder ?? '', files: (g.files ?? []).join(', ')}) : (g.reason ?? ''),
+        reason: succeeded ? t('transfers.folder_done', {folder: g.folder ?? '', files: (g.files ?? []).join(', ')}) : noteText(t, g.reason_note, g.reason),
         color: COLORS[g.outcome] ?? 'neutral',
         result: existing(`out_${g.outcome}`, t, 'transfers.out_other'),
       });
@@ -65,10 +65,11 @@ export function TransferRow({a}: {a: TransferView}) {
 }
 
 export const taskKind = (kind: string, t: Translate) => existing(`kind_${kind}`, t, 'transfers.kind_other');
-export const taskName = (g: Task, t: Translate) => g.title || taskKind(g.kind ?? '', t);
+export const taskName = (g: Task, t: Translate) => taskKind(g.kind ?? '', t);
 
 /** Çalışan görevin Luca'daki adımları; görev değişince baştan başlar. */
 function useDailySteps(task?: string): Step[] {
+  const {t} = useLanguage();
   const [entry, setEntry] = useState<{task?: string; events: StepEvent[]}>({events: []});
   useEffect(() => {
     if (!task) return;
@@ -86,7 +87,7 @@ function useDailySteps(task?: string): Step[] {
     const o = data as StepEvent;
     setEntry((k) => (k.events.some((x) => x.seq === o.seq) ? k : {task, events: [...k.events, o]}));
   });
-  return useMemo(() => (entry.task === task ? collectSteps([], entry.events) : []), [task, entry]);
+  return useMemo(() => (entry.task === task ? collectSteps([], entry.events, t) : []), [task, entry, t]);
 }
 
 /** Şu an çalışan görev; kullanıcıyı bekliyorsa ne yapacağını söyler. */
@@ -98,7 +99,7 @@ export function RunningTask() {
   const steps = useDailySteps(helper?.current?.task_uuid);
   const g = helper?.current;
   if (!g) return null;
-  const waiting = g.waiting ? existing(`wait_${g.waiting}`, t, 'transfers.wait_other') : '';
+  const waiting = g.waiting ? waitText(g.waiting, t) : '';
   return (
     <section className="task" data-waiting={waiting ? '' : undefined} aria-live="polite">
       <div className="task-header">
@@ -108,7 +109,7 @@ export function RunningTask() {
         </div>
         <Badge variant={waiting ? 'warning' : 'info'} label={t(waiting ? 'transfers.waiting' : 'transfers.running')} />
       </div>
-      <p>{waiting || g.message}</p>
+      <p>{waiting || noteText(t, g.message_note, g.message)}</p>
       {g.steps ? <ProgressBar label={t('transfers.progress')} isLabelHidden value={g.step ?? 0} max={g.steps} /> : null}
       {steps.length ? <StepList steps={steps} /> : null}
       <div className="buttons">

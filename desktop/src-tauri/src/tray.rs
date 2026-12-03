@@ -13,6 +13,7 @@
 //! Bu dosyanın üst yarısı saf mantıktır (model → simge durumu, menü tarifi,
 //! piksel çizimi) ve birim testleriyle denenir; alt yarısı Tauri yapıştırıcısı.
 
+use crate::texts::{say, say_with};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -21,12 +22,12 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use time::{Date, OffsetDateTime, UtcOffset};
 
-/// Bir yüklemeden sonra simge bu süre "Gönderiyor" kalır.
+/// Bir yüklemeden sonra simge bu süre say("tray.state_sending") kalır.
 pub const SENDING_WINDOW: Duration = Duration::from_secs(8);
-/// Sidecar bu süreden uzun kapalı kalırsa "Sorun var" (yeniden başlatma
+/// Sidecar bu süreden uzun kapalı kalırsa say("tray.state_problem") (yeniden başlatma
 /// genellikle bundan kısa sürer; kısa kesintide simge yanıp sönmesin).
 pub const DOWN_GRACE: Duration = Duration::from_secs(15);
-/// "Gönderiyor" canlandırmasında bir karenin süresi.
+/// say("tray.state_sending") canlandırmasında bir karenin süresi.
 pub const FRAME: Duration = Duration::from_millis(400);
 /// Durum yoklaması (son tarama metni ve bağlantı hatası güncel kalsın).
 pub const POLL_INTERVAL: Duration = Duration::from_secs(60);
@@ -52,13 +53,13 @@ pub enum IconState {
 
 impl IconState {
     /// Tuvaldeki ad (ipucu metni ve günlük için).
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            IconState::Connected => "Bağlı",
-            IconState::Sending => "Gönderiyor",
-            IconState::Paused => "Duraklatıldı",
-            IconState::Problem => "Sorun var",
-            IconState::UpdateReady => "Güncelleme hazır",
+            IconState::Connected => say("tray.state_connected"),
+            IconState::Sending => say("tray.state_sending"),
+            IconState::Paused => say("tray.state_paused"),
+            IconState::Problem => say("tray.state_problem"),
+            IconState::UpdateReady => say("tray.state_update"),
         }
     }
 }
@@ -228,10 +229,7 @@ impl Model {
             return None;
         }
         if self.down_too_long(now) {
-            return Some((
-                "Arka plan hizmeti çalışmıyor".into(),
-                "Yeniden başlatılıyor. Dosyalar bilgisayarda bekliyor.".into(),
-            ));
+            return Some((say("tray.service_down"), say("tray.service_down_note")));
         }
         let st = self.status.as_ref().filter(|_| self.alive)?;
         if !st
@@ -239,51 +237,41 @@ impl Model {
             .and_then(Value::as_bool)
             .unwrap_or(false)
         {
-            return Some(("Oturum açılmadı".into(), "HAKAN'ı açıp giriş yapın.".into()));
+            return Some((say("tray.signed_out"), say("tray.signed_out_note")));
         }
         if matches!(st.get("organization"), None | Some(Value::Null)) {
-            return Some((
-                "Kurulum tamamlanmadı".into(),
-                "HAKAN'ı açıp ofisi seçin.".into(),
-            ));
+            return Some((say("tray.setup"), say("tray.setup_note")));
         }
         if !str_at(st, "heartbeat_error").is_empty() {
-            return Some((
-                "Sunucuya ulaşılamıyor".into(),
-                "Dosyalar bilgisayarda bekliyor, kaybolmaz.".into(),
-            ));
+            return Some((say("tray.offline"), say("tray.offline_note")));
         }
         let folders = watches(Some(st))
             .filter(|w| !str_at(&w["activity"], "folder_error").is_empty())
             .count();
         if folders > 0 {
             return Some((
-                format!("{folders} klasöre erişilemiyor"),
-                "Klasör taşınmış ya da silinmiş olabilir.".into(),
+                say_with("tray.folders_gone", &[("count", &folders.to_string())]),
+                say("tray.folders_gone_note"),
             ));
         }
         let files = self.problem_files();
         if !files.is_empty() {
             let retry = files.iter().filter(|f| f.2).count();
             let detail = if retry > 0 {
-                format!("{retry} tanesi sonraki taramada yeniden denenecek")
+                say_with("tray.files_retry", &[("count", &retry.to_string())])
             } else {
-                "Bu dosyalar gönderilmeyecek.".to_string()
+                say("tray.files_final")
             };
-            return Some((format!("{} dosya gönderilemedi", files.len()), detail));
+            return Some((
+                say_with("tray.files_failed", &[("count", &files.len().to_string())]),
+                detail,
+            ));
         }
         if self.luca_login_required {
-            return Some((
-                "Luca girişi gerekiyor".into(),
-                "Yardımcı penceresinde Luca'ya giriş yapın; doğrulama kodunu siz yazarsınız."
-                    .into(),
-            ));
+            return Some((say("tray.luca_login"), say("tray.luca_login_note")));
         }
         if self.luca_not_ready {
-            return Some((
-                "Luca otomatik aktarımı henüz açılmadı".into(),
-                "Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz.".into(),
-            ));
+            return Some((say("tray.luca_not_ready"), say("tray.luca_not_ready_note")));
         }
         None
     }
@@ -300,7 +288,7 @@ impl Model {
             .map(|e| {
                 (
                     str_at(&e, "name").to_string(),
-                    str_at(&e, "message").to_string(),
+                    crate::texts::note(&e["message_note"], str_at(&e, "message")),
                     e.get("retry").and_then(Value::as_bool).unwrap_or(false),
                 )
             })
@@ -352,15 +340,15 @@ impl Model {
         let (head, detail) = match (&problem, state) {
             (Some((h, d)), _) => (h.clone(), Some(d.clone())),
             (None, IconState::Paused) => (
-                "İzleme duraklatıldı".to_string(),
+                say("tray.paused"),
                 Some(match self.resume_at {
-                    Some(t) => format!("Kendiliğinden sürer: {}", hhmm(t)),
-                    None => "Dosyalar gönderilmiyor.".to_string(),
+                    Some(t) => say_with("tray.paused_until", &[("time", &hhmm(t))]),
+                    None => say("tray.paused_note"),
                 }),
             ),
-            (None, IconState::Sending) => ("Gönderiliyor…".to_string(), None),
-            (None, _) if !self.alive => ("Başlatılıyor…".to_string(), None),
-            (None, _) => ("Her şey yolunda".to_string(), None),
+            (None, IconState::Sending) => (say("tray.sending"), None),
+            (None, _) if !self.alive => (say("tray.starting"), None),
+            (None, _) => (say("tray.all_good"), None),
         };
         m.push(Entry::info(head));
         if let Some(d) = detail {
@@ -377,9 +365,15 @@ impl Model {
                 Some((d, n)) if d == today => n,
                 _ => 0,
             };
-            m.push(Entry::info(format!("{sent} bugün gönderildi")));
+            m.push(Entry::info(say_with(
+                "tray.sent_today",
+                &[("count", &sent.to_string())],
+            )));
             let folders = watches(self.status.as_ref()).count();
-            m.push(Entry::info(format!("{folders} klasör izleniyor")));
+            m.push(Entry::info(say_with(
+                "tray.watching",
+                &[("count", &folders.to_string())],
+            )));
             let scan = self
                 .status
                 .as_ref()
@@ -388,8 +382,8 @@ impl Model {
                     OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
                 });
             m.push(Entry::info(match scan {
-                Some(t) => format!("Son tarama: {}", ago(wall - t)),
-                None => "Henüz tarama yapılmadı".to_string(),
+                Some(t) => say_with("tray.last_scan", &[("when", &ago(wall - t))]),
+                None => say("tray.no_scan"),
             }));
         }
 
@@ -404,9 +398,9 @@ impl Model {
                 ));
             }
             if files.iter().any(|f| f.2) {
-                m.push(Entry::action("retry", "Şimdi yeniden dene"));
+                m.push(Entry::action("retry", say("tray.retry")));
             }
-            m.push(Entry::action("details", "Ayrıntılar"));
+            m.push(Entry::action("details", say("tray.details")));
         } else if !self.recent.is_empty() {
             m.push(Entry::Separator);
             for (i, r) in self.recent.iter().enumerate() {
@@ -423,26 +417,26 @@ impl Model {
         m.push(Entry::Separator);
         m.push(Entry::Action {
             id: "open".into(),
-            text: "HAKAN'ı aç".into(),
+            text: say("tray.open"),
             enabled: true,
             accel: Some("CmdOrCtrl+O"),
         });
         let can_scan = self.alive && !self.paused && watches(self.status.as_ref()).count() > 0;
         m.push(Entry::Action {
             id: "scan".into(),
-            text: "Şimdi tara".into(),
+            text: say("tray.scan"),
             enabled: can_scan,
             accel: None,
         });
         if self.paused {
-            m.push(Entry::action("resume", "İzlemeyi sürdür"));
+            m.push(Entry::action("resume", say("tray.resume")));
         } else {
             m.push(Entry::Submenu {
-                text: "İzlemeyi duraklat".into(),
+                text: say("tray.pause"),
                 items: vec![
-                    Entry::action("pause.30m", "30 dakika"),
-                    Entry::action("pause.2h", "2 saat"),
-                    Entry::action("pause.manual", "Ben sürdürene kadar"),
+                    Entry::action("pause.30m", say("tray.pause_30m")),
+                    Entry::action("pause.2h", say("tray.pause_2h")),
+                    Entry::action("pause.manual", say("tray.pause_manual")),
                 ],
             });
         }
@@ -452,15 +446,15 @@ impl Model {
             .is_some_and(|st| !str_at(st, "base_url").is_empty());
         m.push(Entry::Action {
             id: "panel".into(),
-            text: "Ofis paneli".into(),
+            text: say("tray.panel"),
             enabled: has_panel,
             accel: None,
         });
-        m.push(Entry::action("settings", "Ayarlar"));
+        m.push(Entry::action("settings", say("tray.settings")));
         m.push(Entry::Separator);
         m.push(Entry::Check {
             id: "autostart".into(),
-            text: "Oturum açılışında başlat".into(),
+            text: say("tray.autostart"),
             checked: self.autostart,
         });
 
@@ -469,14 +463,18 @@ impl Model {
         match &self.update {
             Some(v) => m.push(Entry::action(
                 "update",
-                format!("Güncelle ve yeniden başlat · {v}"),
+                say_with("tray.update", &[("version", v)]),
             )),
-            None if self.up_to_date => {
-                m.push(Entry::info(format!("Sürüm {} · güncel", self.version)))
-            }
-            None => m.push(Entry::info(format!("Sürüm {}", self.version))),
+            None if self.up_to_date => m.push(Entry::info(say_with(
+                "tray.version_current",
+                &[("version", &self.version)],
+            ))),
+            None => m.push(Entry::info(say_with(
+                "tray.version",
+                &[("version", &self.version)],
+            ))),
         }
-        m.push(Entry::action("quit", "Çıkış"));
+        m.push(Entry::action("quit", say("tray.quit")));
         m
     }
 
@@ -542,14 +540,14 @@ fn hhmm(t: OffsetDateTime) -> String {
     format!("{:02}:{:02}", t.hour(), t.minute())
 }
 
-/// "az önce", "12 dk önce", "3 sa önce", "2 gün önce".
+/// say("ago.now"), "12 dk önce", "3 sa önce", "2 gün önce".
 pub fn ago(d: time::Duration) -> String {
     let mins = d.whole_minutes().max(0);
     match mins {
-        0 => "az önce".into(),
-        1..=59 => format!("{mins} dk önce"),
-        60..=1439 => format!("{} sa önce", mins / 60),
-        _ => format!("{} gün önce", mins / 1440),
+        0 => say("ago.now"),
+        1..=59 => say_with("ago.minutes", &[("n", &mins.to_string())]),
+        60..=1439 => say_with("ago.hours", &[("n", &(mins / 60).to_string())]),
+        _ => say_with("ago.days", &[("n", &(mins / 1440).to_string())]),
     }
 }
 
@@ -584,7 +582,7 @@ const GLYPH_DARK: [u8; 3] = [0xE6, 0xEA, 0xFF];
 /// 1,5 px aralık, 10/14/10 px yükseklik, 2 px sivri tepe; 16 px'lik ölçünün
 /// iki katı). Dönen dizi `ICON_SIZE × ICON_SIZE` RGBA'dır.
 ///
-/// `frame` yalnızca "Gönderiyor"da anlamlıdır: o karede yanan kristal.
+/// `frame` yalnızca say("tray.state_sending")da anlamlıdır: o karede yanan kristal.
 pub fn render(state: IconState, frame: usize, style: Style) -> Vec<u8> {
     const SS: usize = 4; // kenar başına alt örnek (kenar yumuşatma)
     let n = ICON_SIZE as usize;
@@ -848,7 +846,7 @@ fn set_icon(h: &Hub, tray: &TrayIcon<Wry>, state: IconState, frame: usize, st: S
     let _ = tray.set_icon_as_template(st.template);
 }
 
-/// "Gönderiyor" sürdükçe kristalleri sırayla yakar; bitince durur ve son
+/// say("tray.state_sending") sürdükçe kristalleri sırayla yakar; bitince durur ve son
 /// durumu çizer.
 fn spawn_animation(app: AppHandle) {
     tauri::async_runtime::spawn(async move {

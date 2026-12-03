@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
@@ -511,7 +512,7 @@ func (h *Helper) launch() error {
 		case <-tab.Done():
 		}
 		if h.closeTab(tab) {
-			h.Notify(Event{Kind: "closed", Message: "Yardımcı tarayıcı kapandı."})
+			h.Notify(Event{Kind: "closed", Message: notes.Say("window_closed")})
 		}
 	}()
 	m := h.CurrentMap()
@@ -1083,7 +1084,7 @@ func mouseClick(ctx context.Context, sel string) error {
 // --- Ekran açma (şema 2) -----------------------------------------------------
 
 // msgSessionLost oturum ekran açarken düştü.
-const msgSessionLost = "Luca oturumu kapanmış. Luca'ya yeniden giriş yapın; HAKAN kaldığı ekrandan devam edecek."
+var msgSessionLost = notes.Say("session_lost")
 
 // openScreen ekranı açar: open yolları varsa sırayla dener (birincil,
 // sonra yedekler), yoksa adrese gider. Ekran gelmezse ve Luca oturumu

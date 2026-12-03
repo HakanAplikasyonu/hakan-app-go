@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
 )
@@ -75,11 +76,11 @@ func PlanParties(items []PartyItem, accounts []Account, rules map[string]CodeRul
 		}
 		seen[key] = true
 		if len(vkn) != 10 && len(vkn) != 11 {
-			failed = append(failed, PartyResult{VKN: it.VKN, Parent: parent, Status: PartyFailed, Reason: "VKN/TCKN geçersiz"})
+			failed = append(failed, PartyResult{VKN: it.VKN, Parent: parent, Status: PartyFailed, Reason: notes.Say("party_tax_invalid")})
 			continue
 		}
 		if parent == "" {
-			failed = append(failed, PartyResult{VKN: vkn, Status: PartyFailed, Reason: "Ana hesap (120 / 320) belirtilmemiş"})
+			failed = append(failed, PartyResult{VKN: vkn, Status: PartyFailed, Reason: notes.Say("party_parent_missing")})
 			continue
 		}
 		if a, ok := findAccount(accounts, parent, vkn); ok {
