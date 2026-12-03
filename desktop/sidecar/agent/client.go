@@ -51,7 +51,7 @@ type Tokens struct {
 }
 
 // Client, HAKAN API istemcisidir. Erişim belirteci yalnızca bellekte durur;
-// yenileme belirteci değişince OnRotate çağrılır (kabuk anahtar zincirine
+// yenileme belirteci değişince OnRotate çağrılır (kabuk oturum dosyasına
 // yazar).
 type Client struct {
 	HTTP     *http.Client
@@ -127,7 +127,7 @@ func (c *Client) SetOrganization(slug string) {
 	c.org = slug
 }
 
-// SetRefreshToken, kabuğun anahtar zincirinden verdiği belirteçle oturumu
+// SetRefreshToken, kabuğun oturum dosyasından verdiği belirteçle oturumu
 // sürdürür; erişim belirteci ilk istekte yenilenir.
 func (c *Client) SetRefreshToken(t string) {
 	c.mu.Lock()

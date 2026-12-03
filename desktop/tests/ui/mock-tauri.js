@@ -318,7 +318,7 @@
           this.office.download_dir = null;
           return { ...this.office };
         case "luca_login_status":
-          return this.lucaLogin ? { saved: true, customer: this.lucaLogin.customer, user: this.lucaLogin.user } : { saved: false };
+          return this.lucaLogin ? { saved: true, customer: this.lucaLogin.customer, user: this.lucaLogin.user, ...(this.lucaProblem ? { problem: this.lucaProblem } : {}) } : { saved: false };
         case "luca_login_save":
           if (!args.user || !args.password) throw "Kullanıcı adı ve şifre gerekli.";
           this.lucaLogin = { customer: args.customer, user: args.user, password: args.password };

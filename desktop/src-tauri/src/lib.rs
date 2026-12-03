@@ -4,9 +4,11 @@
 //! (`desktop/sidecar`).
 
 pub mod bridge;
+mod credentials;
 pub mod logmask;
 mod office;
 mod secrets;
+mod session;
 mod sgk;
 pub mod supervisor;
 mod tray;
@@ -24,6 +26,7 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 use bridge::{Bridge, LineBuffer, RpcError};
+use credentials::{Credentials, LucaLogin, LucaLoginStatus};
 use supervisor::{Backoff, Health, Mode};
 
 /// Sidecar'ın ikili adı (`bundle.externalBin` ile aynı).
@@ -36,8 +39,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "version",
     "ubl.inspect",
     "api.health",
-    // Yerel ajan (#51). `auth.resume` listede yok: yalnızca kabuk, anahtar
-    // zincirindeki belirteçle çağırır.
+    // Yerel ajan (#51). `auth.resume` listede yok: yalnızca kabuk, oturum
+    // dosyasındaki belirteçle çağırır.
     "agent.status",
     "auth.login",
     "auth.logout",
@@ -89,15 +92,6 @@ const ALLOWED_METHODS: &[&str] = &[
     // girişlerini yalnızca kabuk, şifre kasasından okuyup verir.
     "helper.sgk_status",
 ];
-
-/// Oturum yenileme belirtecinin anahtar zincirindeki adı.
-const REFRESH_KEY: &str = "refresh_token";
-
-/// Kayıtlı Luca girişinin (müşteri no, kullanıcı adı, şifre) anahtar
-/// zincirindeki adı. `refresh_token` gibi yalnızca kabukta: ön yüz okuyamaz,
-/// değer ön yüze, sunucuya ya da günlüğe gitmez; yalnızca sidecar belleğine
-/// verilir.
-const LUCA_LOGIN_KEY: &str = secrets::LUCA_LOGIN_KEY;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -235,11 +229,9 @@ fn start_sidecar(app: &AppHandle) -> Result<(), String> {
                             if ev.event == "ready" {
                                 *app.state::<SidecarState>().ready.lock().unwrap() =
                                     Some(ev.data.clone());
-                                resume_session(bridge.clone());
-                                restore_luca_login(bridge.clone());
-                                sgk::restore(bridge.clone());
+                                restore_logins(&app, bridge.clone());
                             }
-                            if !handle_private_event(&ev) {
+                            if !handle_private_event(&app, &ev) {
                                 let _ = app.emit("sidecar://event", ev);
                             }
                         }
@@ -439,118 +431,57 @@ fn apply_default_autostart(app: &AppHandle) {
 }
 
 /// Oturum olayları kabukta kalır: yenileme belirteci ön yüze hiç gitmez.
-/// `true` dönerse olay ön yüze iletilmez.
-fn handle_private_event(ev: &bridge::Event) -> bool {
+/// `true` dönerse olay ön yüze iletilmez. Hiçbir dal şifre kasasına gitmez.
+fn handle_private_event(app: &AppHandle, ev: &bridge::Event) -> bool {
+    let creds = app.state::<Arc<Credentials>>();
     match ev.event.as_str() {
         "auth.rotated" => {
             if let Some(t) = ev.data.get("refresh_token").and_then(Value::as_str) {
-                if let Err(e) = secrets::store(REFRESH_KEY, t) {
-                    log::error!("oturum belirteci anahtar zincirine yazılamadı: {e}");
-                }
+                creds.session_store(t);
             }
             true
         }
-        // SGK şifreyi reddetti: tek deneme işareti şifre kasasındaki dizine.
+        // SGK şifreyi reddetti: tek deneme kuralı.
         "helper.sgk_rejected" => {
-            sgk::on_rejected(&ev.data);
+            sgk::on_rejected(&creds, &ev.data);
             false
         }
-        // Luca kayıtlı bilgiyi reddetti (denetim O7): işaret şifre kasasında
-        // saklanır, uygulama yeniden açılınca da giriş denenmez.
+        // Luca kayıtlı bilgiyi reddetti (denetim O7): uygulama yeniden
+        // açılınca da giriş denenmez.
         "helper.luca_rejected" => {
-            mark_luca_rejected();
+            creds.luca_mark_rejected();
             false
         }
         "auth.signed_out" => {
-            let _ = secrets::remove(REFRESH_KEY);
+            creds.session_clear();
             false
         }
         _ => false,
     }
 }
 
-/// Sidecar hazır olunca anahtar zincirindeki belirteçle oturumu sürdürür.
-fn resume_session(bridge: Arc<Bridge>) {
-    let Ok(Some(token)) = secrets::load(REFRESH_KEY) else {
-        return;
-    };
-    tauri::async_runtime::spawn(async move {
-        let params = serde_json::json!({ "refresh_token": token });
-        if let Err(e) = bridge.call("auth.resume", params, CALL_TIMEOUT).await {
-            log::warn!("oturum sürdürülemedi: {e}");
-            if e.code == "SIGNED_OUT" {
-                let _ = secrets::remove(REFRESH_KEY);
-            }
+/// Sidecar hazır olunca oturumu sürdürür, kayıtlı Luca ve SGK girişlerini
+/// belleğine verir. Kasa okuması sistem izin penceresinde bekleyebilir; bu
+/// yüzden sidecar'ın olay döngüsünden ayrı çalışır.
+fn restore_logins(app: &AppHandle, bridge: Arc<Bridge>) {
+    let creds = app.state::<Arc<Credentials>>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(token) = creds.session_to_resume() {
+            tauri::async_runtime::spawn(resume_session(bridge.clone(), creds.clone(), token));
         }
+        if let Some(login) = creds.luca_login() {
+            tauri::async_runtime::spawn(push_luca_login(bridge.clone(), Some(login)));
+        }
+        tauri::async_runtime::block_on(sgk::restore(bridge, &creds));
     });
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct LucaLogin {
-    #[serde(default)]
-    customer: String,
-    user: String,
-    password: String,
-    /// Luca bu bilgiyi reddetti (denetim O7): yeniden kaydedilene kadar
-    /// yardımcı otomatik giriş denemez (hesap kilitlenmesin).
-    #[serde(default)]
-    rejected: bool,
-}
-
-/// Saklanan girişe ret işareti koyar; işaret zaten varsa ya da kayıt
-/// okunamıyorsa `None` (yazılacak bir şey yok).
-fn with_rejected(raw: &str) -> Option<String> {
-    let mut login: LucaLogin = serde_json::from_str(raw).ok()?;
-    if login.rejected {
-        return None;
-    }
-    login.rejected = true;
-    serde_json::to_string(&login).ok()
-}
-
-/// Luca'nın reddini şifre kasasındaki kayda yazar.
-fn mark_luca_rejected() {
-    let Ok(Some(raw)) = secrets::load(LUCA_LOGIN_KEY) else {
-        return;
-    };
-    let Some(updated) = with_rejected(&raw) else {
-        return;
-    };
-    if let Err(e) = secrets::store(LUCA_LOGIN_KEY, &updated) {
-        log::error!("Luca ret işareti şifre kasasına yazılamadı: {e}");
-    }
-}
-
-/// Ön yüze dönen kayıtlı giriş durumu: şifre yok.
-#[derive(serde::Serialize, Default)]
-struct LucaLoginStatus {
-    saved: bool,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    customer: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    user: String,
-}
-
-impl LucaLoginStatus {
-    fn of(l: Option<&LucaLogin>) -> Self {
-        match l {
-            Some(l) => Self {
-                saved: true,
-                customer: l.customer.clone(),
-                user: l.user.clone(),
-            },
-            None => Self::default(),
-        }
-    }
-}
-
-fn load_luca_login() -> Option<LucaLogin> {
-    match secrets::load(LUCA_LOGIN_KEY) {
-        Ok(Some(raw)) => serde_json::from_str(&raw).ok(),
-        Ok(None) => None,
-        Err(e) => {
-            log::warn!("kayıtlı Luca girişi okunamadı: {e}");
-            None
+async fn resume_session(bridge: Arc<Bridge>, creds: Arc<Credentials>, token: String) {
+    let params = serde_json::json!({ "refresh_token": token });
+    if let Err(e) = bridge.call("auth.resume", params, CALL_TIMEOUT).await {
+        log::warn!("oturum sürdürülemedi: {e}");
+        if e.code == "SIGNED_OUT" {
+            creds.session_clear();
         }
     }
 }
@@ -572,18 +503,10 @@ async fn push_luca_login(bridge: Arc<Bridge>, login: Option<LucaLogin>) {
     }
 }
 
-/// Sidecar hazır olunca kayıtlı Luca girişini belleğine verir.
-fn restore_luca_login(bridge: Arc<Bridge>) {
-    let Some(login) = load_luca_login() else {
-        return;
-    };
-    tauri::async_runtime::spawn(push_luca_login(bridge, Some(login)));
-}
-
-/// Kayıtlı Luca girişi var mı (değer dönmez).
+/// Kayıtlı Luca girişi var mı (şifre dönmez, kasa okunmaz).
 #[tauri::command]
-fn luca_login_status() -> LucaLoginStatus {
-    LucaLoginStatus::of(load_luca_login().as_ref())
+fn luca_login_status(creds: State<'_, Arc<Credentials>>) -> LucaLoginStatus {
+    creds.luca_status()
 }
 
 /// Luca girişini bu bilgisayarın şifre kasasına yazar ve yardımcıya verir.
@@ -591,6 +514,7 @@ fn luca_login_status() -> LucaLoginStatus {
 #[tauri::command]
 async fn luca_login_save(
     state: State<'_, SidecarState>,
+    creds: State<'_, Arc<Credentials>>,
     customer: String,
     user: String,
     password: String,
@@ -607,13 +531,7 @@ async fn luca_login_save(
     if login.customer.len() > 64 || login.user.len() > 128 || login.password.len() > 256 {
         return Err("Giriş bilgisi çok uzun.".into());
     }
-    let raw =
-        serde_json::to_string(&login).map_err(|_| "Giriş bilgisi hazırlanamadı.".to_string())?;
-    secrets::store(LUCA_LOGIN_KEY, &raw).map_err(|e| {
-        log::error!("Luca girişi şifre kasasına yazılamadı: {e}");
-        "Luca girişi bu bilgisayarın şifre kasasına kaydedilemedi.".to_string()
-    })?;
-    let status = LucaLoginStatus::of(Some(&login));
+    let status = creds.luca_save(&login)?;
     if let Ok(bridge) = current_bridge(&state) {
         push_luca_login(bridge, Some(login)).await;
     }
@@ -622,11 +540,11 @@ async fn luca_login_save(
 
 /// "Kayıtlı girişi sil" / "her seferinde kendim gireyim".
 #[tauri::command]
-async fn luca_login_delete(state: State<'_, SidecarState>) -> Result<LucaLoginStatus, String> {
-    secrets::remove(LUCA_LOGIN_KEY).map_err(|e| {
-        log::error!("kayıtlı Luca girişi silinemedi: {e}");
-        "Kayıtlı Luca girişi silinemedi.".to_string()
-    })?;
+async fn luca_login_delete(
+    state: State<'_, SidecarState>,
+    creds: State<'_, Arc<Credentials>>,
+) -> Result<LucaLoginStatus, String> {
+    creds.luca_delete()?;
     if let Ok(bridge) = current_bridge(&state) {
         push_luca_login(bridge, None).await;
     }
@@ -1191,6 +1109,12 @@ pub fn run() {
                 installing: AtomicBool::new(false),
             });
             office::init(app.handle());
+            // Kayıtlı girişler: sidecar'dan önce, şifre kasasına dokunmadan.
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(Arc::new(Credentials::open(
+                &data_dir,
+                Box::new(secrets::OsVault),
+            )));
             if let Err(e) = start_sidecar(app.handle()) {
                 // Denetim O1: ilk başlatma da geri çekilmeli olarak yeniden
                 // denenir; üst üste başarısızlıkta arayüz nedeni gösterir.
@@ -1260,10 +1184,6 @@ pub fn run() {
             update_set_channel,
             update_set_night_install,
             update_install,
-            secrets::secret_set,
-            secrets::secret_get,
-            secrets::secret_exists,
-            secrets::secret_delete,
             luca_login_status,
             luca_login_save,
             luca_login_delete,
@@ -1296,7 +1216,7 @@ struct TrayReady(bool);
 
 #[cfg(test)]
 mod tests {
-    use super::{clip_text, load_autostart_choice, save_autostart_choice, with_rejected};
+    use super::{clip_text, load_autostart_choice, save_autostart_choice};
 
     #[test]
     fn autostart_choice_persists() {
@@ -1314,17 +1234,6 @@ mod tests {
         std::fs::write(dir.join(super::AUTOSTART_FILE), b"{bozuk").unwrap();
         assert_eq!(load_autostart_choice(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn luca_rejection_is_stored_once() {
-        let old = r#"{"customer":"1","user":"ali","password":"x"}"#;
-        let marked = with_rejected(old).expect("eski kayıt işaretlenir");
-        let v: serde_json::Value = serde_json::from_str(&marked).unwrap();
-        assert_eq!(v["rejected"], true);
-        assert_eq!(v["password"], "x");
-        assert_eq!(with_rejected(&marked), None, "işaret zaten var");
-        assert_eq!(with_rejected("bozuk"), None);
     }
 
     #[test]

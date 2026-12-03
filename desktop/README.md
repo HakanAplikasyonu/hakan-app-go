@@ -26,8 +26,17 @@ desktop/
 - Ön yüz sidecar'a doğrudan erişemez: `sidecar_call` yalnızca izin
   listesindeki yöntemleri (`ALLOWED_METHODS`, `src/lib.rs`) iletir. Kabuk
   (shell) ve dosya izinleri ön yüze açılmadı.
-- Sırlar (API anahtarı vb.) OS anahtar zincirinde, servis adı
-  `app.hakan.desktop`. Diske düz yazılmaz.
+- **Şifre kasası (#1033):** Luca ve SGK şifreleri yalnızca OS şifre kasasında
+  (servis adı `app.hakan.desktop`) durur. Kullanıcı bir giriş kaydetmedikçe
+  kasaya hiç gidilmez: okuma, yazma, silme ve "var mı" sorgusu dahil.
+  "Kayıtlı mı / reddedildi mi" bilgisi ve SGK işyeri listesi veri
+  klasöründeki `credentials.json` dosyasındadır; şifre ve tam kullanıcı adı
+  içermez (`src/credentials.rs`). Ön yüze açık kasa komutu yoktur. Kullanıcı
+  izni reddederse o çalışmada yeniden sorulmaz.
+- **Eski sürümden geçiş:** `credentials.json` yoksa ve `agent-state.json`
+  daha önce giriş yapıldığını gösteriyorsa eski kayıtlar bir kez taşınır;
+  oturum belirteci ve SGK dizini kasadan silinir. Yeni kurulumda bu adım
+  çalışmaz. Kasa izin vermezse en çok iki açılışta denenir.
 - Sidecar backend ile aynı Go kodunu kullanır: go-ubltr (UBL okuma) ve
   `backend/pkg/response` (API zarfı). `backend/internal/...` Go kuralı
   gereği başka modülden içe aktarılamaz; paylaşılacak kod `backend/pkg/`
@@ -39,9 +48,14 @@ desktop/
 
 - **Oturum:** Ofis kullanıcısı masaüstünde oturum açar (`/v1/auth/login`, iki
   adımlı doğrulama destekli). Yenileme belirteci sidecar'dan `auth.rotated`
-  olayıyla kabuğa gelir ve anahtar zincirine yazılır (`refresh_token`); ön
-  yüze hiç iletilmez, ön yüzün `secret_*` komutları bu anahtarı okuyamaz.
-  Uygulama açılınca kabuk belirteçle `auth.resume` çağırır.
+  olayıyla kabuğa gelir ve veri klasöründeki `session.dat` dosyasına yazılır
+  (`src/session.rs`): macOS ve Linux'ta `0600` izinli düz metin, Windows'ta
+  DPAPI ile şifreli. **Bu, OS şifre kasasından daha zayıf bir saklamadır:**
+  aynı kullanıcıyla çalışan başka bir program dosyayı okuyabilir. Karşılığında
+  uygulama kasa izni istemeden açılır. Kapsam yalnız HAKAN oturumudur;
+  belirteç her kullanımda yenilenir. Luca ve SGK şifreleri bu dosyaya asla
+  yazılmaz. Belirteç ön yüze ve günlüğe gitmez. Uygulama açılınca kabuk
+  belirteçle `auth.resume` çağırır.
 - **Kayıt ve sağlık:** Ofis seçilince makine `POST /v1/tenant/agents` ile
   kaydolur (kalıcı `machine_id`), 5 dakikada bir heartbeat gönderir. Sunucu
   30 dakika sessiz ajanı `offline` yapar ve kaydeden kullanıcıya
@@ -142,7 +156,7 @@ Oğuz'un kararıyla Luca işleri, kullanıcının kendi açtığı Luca oturumun
 
 - **Tarayıcı:** `sidecar/helper` bilgisayardaki Edge'i (Windows) ya da Chrome'u (macOS / Linux; `HAKAN_HELPER_BROWSER` ile elle) `chromedp` ile, görünür pencerede ve HAKAN'a ait ayrı profille (`<veri dizini>/helper-profile`, izin 0700) açar. Profilde parola kaydetme ve otomatik doldurma kapalıdır. Bağlantı `--remote-debugging-pipe` ile kurulur; ağ portu açılmaz.
 - **Ofis izni (Rahat Aktarım gibi; Luca ile ortaklık yok):** ilk kurulumda yardımcı kartında Türkçe açık onay ekranı çıkar: yardımcı ofis adına Luca'ya girip aktarım yapacak, şifre yalnızca bu bilgisayarda saklanır, istenince silinir. Onay (kim, ne zaman, metin sürümü) `POST /v1/tenant/desktop-helper-settings/luca-consent` ile sunucuya yazılır. İzin yoksa yardımcı görev yoklamaz, üstlenmez; Ayarlar'dan geri alınabilir (`DELETE …/luca-consent`).
-- **Kayıtlı giriş (yalnızca bu bilgisayar):** Ayarlar → "Luca girişi" ekranında müşteri no, kullanıcı adı ve şifre bir kez yazılır. Kabuk (Rust) bunları OS şifre kasasına (Windows Credential Manager / macOS Keychain, `keyring`) `luca_login` adıyla yazar; bu anahtar `refresh_token` gibi ön yüze kapalıdır (`secret_get` okuyamaz, `luca_login_status` yalnızca kayıtlı mı / müşteri no / kullanıcı adını döner). Sidecar her açılışta değeri yalnızca belleğe alır (`helper.set_login`, ön yüzün çağırabileceği yöntemler listesinde yok). Şifre sunucuya, günlüğe, dosyaya ya da hata metnine gitmez; tarayıcıya CDP argümanı olarak verilir. Oturum düşünce yardımcı kayıtlı bilgiyle yeniden girer. Giriş ekranında CAPTCHA / güvenlik kodu varsa formu doldurur, kodu kullanıcı yazar (otomatik çözme yok). Luca bilgiyi reddederse bir daha denemez (hesap kilitlenmesin). "Kayıtlı girişi sil" ya da "Her seferinde kendim gireyim" seçilirse kasadaki kayıt silinir ve kullanıcı her seferinde kendisi girer.
+- **Kayıtlı giriş (yalnızca bu bilgisayar):** Ayarlar → "Luca girişi" ekranında müşteri no, kullanıcı adı ve şifre bir kez yazılır. Kabuk (Rust) bunları OS şifre kasasına (Windows Credential Manager / macOS Keychain, `keyring`) `luca_login` adıyla yazar; bu anahtar ön yüze kapalıdır (`luca_login_status` kasayı okumaz; yalnızca kayıtlı mı bilgisini ve kısaltılmış müşteri no ile kullanıcı adını döner). Sidecar her açılışta değeri yalnızca belleğe alır (`helper.set_login`, ön yüzün çağırabileceği yöntemler listesinde yok). Şifre sunucuya, günlüğe, dosyaya ya da hata metnine gitmez; tarayıcıya CDP argümanı olarak verilir. Oturum düşünce yardımcı kayıtlı bilgiyle yeniden girer. Giriş ekranında CAPTCHA / güvenlik kodu varsa formu doldurur, kodu kullanıcı yazar (otomatik çözme yok). Luca bilgiyi reddederse bir daha denemez (hesap kilitlenmesin). "Kayıtlı girişi sil" ya da "Her seferinde kendim gireyim" seçilirse kasadaki kayıt silinir ve kullanıcı her seferinde kendisi girer.
 - **Aktarıcı bilgisayar:** Ayarlar'daki "Bu bilgisayar aktarıcı olsun" açıksa (`helper-state.json` → `always_on`) uygulama açılınca, pencere gizliyken de görev yoklaması başlar; tarayıcı ilk görevde açılır. Açılınca "Bilgisayar açılınca başlat" da açılır; pencere kapanınca uygulama tepside çalışır. Yoklama `agent_uuid` taşır; sunucu bu bilgisayarın son yoklama zamanından panelde "Aktarıcı bilgisayar: çevrimiçi / çevrimdışı, son görülme" gösterir.
 - **Kod istemeyen aktarım:** haritada `import.code_input` isteğe bağlıdır. Kod alanı yoksa ya da ekranda görünmüyorsa ve ofis izni varsa "Yükle"ye yardımcı basar ("basıldı" kaydı tıklamadan önce düşülür; sonuç okunamazsa `needs_check`, asla ikinci kez yüklenmez). Kod alanı görünürse kodu kullanıcı yazıp "Yükle"ye basar.
 - **Alan listesi:** yardımcı yalnızca ekran haritasındaki alan adlarında iş yapar; başka adrese yönlenirse görev `DOMAIN_BLOCKED` ile durur.
