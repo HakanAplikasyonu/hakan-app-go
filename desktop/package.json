@@ -6,12 +6,14 @@
   "scripts": {
     "sidecar": "node scripts/build-sidecar.mjs",
     "dev": "npm run sidecar && tauri dev",
+    "dev:react": "npm --prefix ui-react run build && npm run sidecar && tauri dev --config src-tauri/tauri.react.conf.json",
     "build": "npm run sidecar && tauri build",
     "icons": "tauri icon ../docs/brand/icons/png/tauri-1024.png",
     "tauri": "tauri",
     "test": "node --test \"scripts/*.test.mjs\" tests/bildirim.test.mjs",
     "updater-manifest": "node scripts/updater-manifest.mjs",
     "test:ui": "node --test \"tests/ui/*.test.mjs\"",
+    "test:ui-react": "npm --prefix ui-react run build && node --test \"tests/ui-react/*.test.mjs\"",
     "test:visual": "node --test tests/ui/gorsel/gorsel.test.mjs"
   },
   "devDependencies": {

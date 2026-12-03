@@ -1,0 +1,8 @@
+{
+  "@astryx.switch.loading": "Yükleniyor",
+  "@astryx.field.labelTooltip": "{label} hakkında",
+  "@astryx.field.errorFallback": "Geçersiz değer",
+  "@astryx.inputClearButton.tooltip": "Temizle",
+  "@astryx.infoTip.label": "Daha fazla bilgi",
+  "@astryx.typeahead.selectionCleared": "{label} temizlendi"
+}
