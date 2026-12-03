@@ -175,6 +175,15 @@ type Helper struct {
 	// Fiş Kes (Yükle'den sonraki pencere) için ayrı işaret.
 	fisArmed   bool
 	fisClicked bool
+
+	// Adım motoru (steps.go). OnStep her adım olayında çağrılır; hızlı döner.
+	OnStep      func(StepEvent)
+	smu         sync.Mutex
+	stepSeq     int
+	stepLog     []StepEvent
+	stepsPaused bool
+	dialogOpen  bool
+	dialogText  string
 }
 
 // New yardımcıyı kurar (tarayıcıyı açmaz).
@@ -519,6 +528,9 @@ func (h *Helper) exposed(_ context.Context, args []any) (chromedp.Void, error) {
 
 // onEvent sekmenin olay döngüsünde çalışır: hızlı döner, komut çalıştırmaz.
 func (h *Helper) onEvent(ev any) {
+	if h.onDialog(ev) {
+		return
+	}
 	e, ok := ev.(*page.EventFrameNavigated)
 	if !ok || e.Frame == nil || e.Frame.ParentID != "" {
 		return

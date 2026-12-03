@@ -1390,6 +1390,8 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 			Message:        label + ": Luca'da doğrulama kodunu yazıp Yükle'ye basın.",
 			ConfirmMessage: label + ": Luca'da Yükle'ye basın.",
 			FisKesMessage:  label + ": Luca'da Fiş Kes'e basın.",
+			ManualMessage:  label + ": Dosya yüklendi. Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
+			Entries:        f.Entries,
 			OnArmed: func() error {
 				return r.State.Arm(ArmedFile{TaskUUID: t.UUID, File: fileUUID, SHA256: sha, At: time.Now().UTC()})
 			},
@@ -1415,8 +1417,11 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		}
 		_ = r.State.Disarm(t.UUID)
 		if res.Status == FileUnknown {
-			return TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
-				ErrorMessage: "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."}, false
+			msg := "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."
+			if res.Message != "" && r.Helper.CurrentMap().Import.AfterUpload != nil {
+				msg = res.Message // hangi adımda durduğu (fiskes.go)
+			}
+			return TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread, ErrorMessage: clip(msg, 900)}, false
 		}
 		if i < len(files)-1 && sleep(ctx, r.FileGap) != nil {
 			return failure(ctx.Err(), r.Helper), false

@@ -40,12 +40,6 @@ type fakeUpload struct {
 	Size    int
 }
 
-// fakeFisKes Fiş Kes penceresinden gelen bir gönderim.
-type fakeFisKes struct {
-	FisTipi   string
-	BelgeTuru string
-}
-
 type fakeLuca struct {
 	srv *httptest.Server
 
@@ -63,13 +57,8 @@ type fakeLuca struct {
 	wantLogin string
 	captcha   bool
 	noCode    bool
-	// fisKes Yükle'den sonra Fiş Kes penceresi açılır (gerçek Luca gibi);
-	// noWindow pencere hiç gelmez; fisKesNoResult Fiş Kes'ten sonra sonuç
-	// alanı yok. fisKesCalls penceredeki Fiş Kes gönderimleri.
-	fisKes         bool
-	noWindow       bool
-	fisKesNoResult bool
-	fisKesCalls    []fakeFisKes
+	// fis gerçek sıradaki Excel Veri Aktarımı ekranı (fakeluca_fis_test.go).
+	fis fakeFis
 	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
 	twoFactor      bool
@@ -118,7 +107,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/hesap-plani", fl.plan)
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
-	mux.HandleFunc("/aktarim/fis-kes", fl.fisKesSubmit)
+	fl.fisRoutes(mux)
 	mux.HandleFunc("/dogrulama", fl.twoFactorForm)
 	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
@@ -365,41 +354,11 @@ func (fl *fakeLuca) importResult(w http.ResponseWriter, r *http.Request) {
 	_ = f.Close()
 	fl.mu.Lock()
 	fl.uploads = append(fl.uploads, fakeUpload{Name: hdr.Filename, FisTipi: r.FormValue("fis_tipi"), Kod: r.FormValue("kod"), Size: len(data)})
-	fisKes, noWindow := fl.fisKes, fl.noWindow
 	fl.mu.Unlock()
 	fl.waitHang(r)
-	if fisKes {
-		// Gerçek Luca: kayıtlar yüklendi ama fiş henüz kesilmedi; Fiş Tipi /
-		// Belge Türü Fiş Kes penceresinde seçilir.
-		page := `<div id="ozet">1 fiş yüklendi. Muhasebeleşmeyen kayıtlarınız 24 saat içinde silinecektir.</div>`
-		if !noWindow {
-			page += `<div id="fis-kes-penceresi"><form method="post" action="/aktarim/fis-kes">
-<select id="fk-fis-tipi" name="fis_tipi"><option value="">Seçiniz</option><option value="mahsup">Mahsup</option><option value="acilis">Açılış Fişi</option></select>
-<select id="fk-belge-turu" name="belge_turu"><option value="">Seçiniz</option><option value="fatura">Fatura</option><option value="diger">Diğer</option></select>
-<button id="fis-kes" type="submit">Fiş Kes</button></form></div>`
-		}
-		htmlPage(w, page)
-		return
-	}
 	if strings.Contains(hdr.Filename, "hata") {
 		htmlPage(w, `<div id="sonuc"><span id="basarili">3</span> fiş aktarıldı, 1 fiş aktarılamadı.<table>
 <tr class="hata"><td class="satir">12</td><td class="evrak">ABC2026000000012</td><td class="mesaj">Hesap kodu bulunamadı: 320.01.E99 (VKN 1234567890, tutar 1.250,00)</td></tr></table></div>`)
-		return
-	}
-	htmlPage(w, `<div id="sonuc"><span id="basarili">50</span> fiş aktarıldı.</div>`)
-}
-
-func (fl *fakeLuca) fisKesSubmit(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	fl.mu.Lock()
-	fl.fisKesCalls = append(fl.fisKesCalls, fakeFisKes{FisTipi: r.PostFormValue("fis_tipi"), BelgeTuru: r.PostFormValue("belge_turu")})
-	noResult := fl.fisKesNoResult
-	fl.mu.Unlock()
-	if noResult {
-		htmlPage(w, `<p>İşleminiz sürüyor…</p>`)
 		return
 	}
 	htmlPage(w, `<div id="sonuc"><span id="basarili">50</span> fiş aktarıldı.</div>`)
@@ -500,7 +459,7 @@ func userJS(t *testing.T, h *Helper, script string) {
 }
 
 const userLogin = `document.querySelector("#giris-yap").click()`
-const userFisKes = `document.querySelector("#fis-kes").click()`
+const userFisKes = `document.querySelector("#pencere-fis-kes").click()`
 const userDogrulama = `(function(){document.querySelector("#authenticator").value="4821";document.querySelector("#dogrulama-gonder").click()})()`
 const userCaptcha = `(function(){document.querySelector("#captcha").value="4821";document.querySelector("#giris-yap").click()})()`
 const userUpload = `(function(){var k=document.querySelector("#kod")||document.querySelector("#plan-kod");k.value="4821";` +
@@ -1090,22 +1049,7 @@ func TestImportWithoutCodeWaitsForUser(t *testing.T) {
 	}
 }
 
-// --- Fiş Kes penceresi (after_upload) ve iki aşamalı doğrulama -----------------
-
-// useFisKes test haritasına gerçek Luca'daki gibi Yükle'den sonraki Fiş Kes
-// penceresini ekler; seçimler aktarım formundan pencereye taşınır.
-func useFisKes(fl *fakeLuca, h *Helper) {
-	fl.fisKes = true
-	h.Map.Import.Selects = nil
-	h.Map.Import.AfterUpload = &AfterUploadMap{
-		Ready: "#fis-kes-penceresi",
-		Selects: []SelectStep{
-			{Selector: "#fk-fis-tipi", Param: "fis_tipi", Optional: true},
-			{Selector: "#fk-belge-turu", Param: "belge_turu", Optional: true},
-		},
-		Button: "#fis-kes",
-	}
-}
+// --- İki aşamalı doğrulama ------------------------------------------------------
 
 // recordEvents olayları hem autoUser'a hem teste verir.
 func recordEvents(h *Helper, events chan Event) chan Event {
@@ -1132,12 +1076,6 @@ func waitedFor(seen chan Event, reason string) (Event, bool) {
 	return Event{}, false
 }
 
-func (fl *fakeLuca) counts() (uploads int, calls []fakeFisKes) {
-	fl.mu.Lock()
-	defer fl.mu.Unlock()
-	return len(fl.uploads), append([]fakeFisKes{}, fl.fisKesCalls...)
-}
-
 func startSession(ctx context.Context, t *testing.T, h *Helper) {
 	t.Helper()
 	if err := h.Open(); err != nil {
@@ -1145,117 +1083,6 @@ func startSession(ctx context.Context, t *testing.T, h *Helper) {
 	}
 	if err := h.EnsureSession(ctx); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Ofis izni varsa: kodu kullanıcı yazıp Yükle'ye basar, Fiş Kes penceresinde
-// seçimleri ve Fiş Kes'i yardımcı yapar; Fiş Kes tek kez gönderilir.
-func TestImportFisKesAutoClick(t *testing.T) {
-	fl := newFakeLuca(t)
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	useFisKes(fl, h)
-	ctx := testCtx(t)
-	seen := recordEvents(h, events)
-	autoUser(ctx, t, h, events, nil)
-	startSession(ctx, t, h)
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
-		Params: map[string]string{"fis_tipi": "mahsup", "belge_turu": "fatura"}})
-	if err != nil || !res.Clicked || res.Status != FileOK || res.SuccessCount != 50 {
-		t.Fatalf("Fiş Kes'ten sonra sonuç okunmalı: %+v %v", res, err)
-	}
-	n, calls := fl.counts()
-	if n != 1 || len(calls) != 1 || calls[0] != (fakeFisKes{FisTipi: "mahsup", BelgeTuru: "fatura"}) {
-		t.Fatalf("tek yükleme ve tek Fiş Kes beklenirdi: %d %+v", n, calls)
-	}
-	if _, ok := waitedFor(seen, "fis_kes_confirm"); ok {
-		t.Fatal("ofis izni varken Fiş Kes için kullanıcı beklenmemeli")
-	}
-}
-
-// Ofis izni yoksa Fiş Kes'e kullanıcı basar; yardımcı basmaz.
-func TestImportFisKesWaitsForUser(t *testing.T) {
-	fl := newFakeLuca(t)
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	useFisKes(fl, h)
-	ctx := testCtx(t)
-	seen := recordEvents(h, events)
-	autoUser(ctx, t, h, events, nil)
-	startSession(ctx, t, h)
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")),
-		Params: map[string]string{"fis_tipi": "mahsup"}, FisKesMessage: "Dosya 1/1: Luca'da Fiş Kes'e basın."})
-	if err != nil || !res.Clicked || res.Status != FileOK {
-		t.Fatalf("kullanıcı Fiş Kes'e basınca sonuç okunmalı: %+v %v", res, err)
-	}
-	ev, ok := waitedFor(seen, "fis_kes_confirm")
-	if !ok || ev.Message != "Dosya 1/1: Luca'da Fiş Kes'e basın." {
-		t.Fatalf("Fiş Kes için kullanıcı beklenmeli: %+v", ev)
-	}
-	if _, calls := fl.counts(); len(calls) != 1 || calls[0].FisTipi != "mahsup" || calls[0].BelgeTuru != "" {
-		t.Fatalf("Fiş Kes = %+v", calls)
-	}
-}
-
-// Yükle'den sonra pencere hiç gelmezse dosya unknown (needs_check) olur;
-// Fiş Kes'e basılmaz, dosya yeniden yüklenmez.
-func TestImportFisKesNoWindowNeedsCheck(t *testing.T) {
-	fl := newFakeLuca(t)
-	fl.noWindow = true
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	h.Opts.UserTimeout = 2 * time.Second
-	useFisKes(fl, h)
-	ctx := testCtx(t)
-	autoUser(ctx, t, h, events, nil)
-	startSession(ctx, t, h)
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true})
-	if err != nil || !res.Clicked || res.Status != FileUnknown || !strings.Contains(res.Message, "Fiş Kes penceresi gelmedi") {
-		t.Fatalf("pencere gelmezse unknown olmalı: %+v %v", res, err)
-	}
-	if n, calls := fl.counts(); n != 1 || len(calls) != 0 {
-		t.Fatalf("tek yükleme, sıfır Fiş Kes beklenirdi: %d %+v", n, calls)
-	}
-}
-
-// Fiş Kes'ten sonra sonuç okunamazsa dosya unknown olur ve Fiş Kes ikinci
-// kez gönderilmez.
-func TestImportFisKesResultUnreadNoSecondClick(t *testing.T) {
-	fl := newFakeLuca(t)
-	fl.fisKesNoResult = true
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	h.Opts.UserTimeout = 2 * time.Second
-	useFisKes(fl, h)
-	ctx := testCtx(t)
-	autoUser(ctx, t, h, events, nil)
-	startSession(ctx, t, h)
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
-		Params: map[string]string{"fis_tipi": "mahsup"}})
-	if err != nil || !res.Clicked || res.Status != FileUnknown || !strings.Contains(res.Message, "Fiş Kes sonucu okunamadı") {
-		t.Fatalf("sonuç okunamazsa unknown olmalı: %+v %v", res, err)
-	}
-	if n, calls := fl.counts(); n != 1 || len(calls) != 1 {
-		t.Fatalf("Fiş Kes tek kez gönderilmeli: %d yükleme %+v", n, calls)
-	}
-}
-
-// Kullanıcı Yükle'ye basmazsa pencere beklenirken dosya yüklenmemiş sayılır.
-func TestImportFisKesWithoutUploadClick(t *testing.T) {
-	fl := newFakeLuca(t)
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	h.Opts.UserTimeout = 2 * time.Second
-	useFisKes(fl, h)
-	ctx := testCtx(t)
-	autoUser(ctx, t, h, events, func() {}) // kullanıcı Yükle'ye basmaz
-	startSession(ctx, t, h)
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true})
-	if !errors.Is(err, ErrNotUploaded) || res.Clicked {
-		t.Fatalf("basılmadıysa yüklenmedi sayılmalı: %+v %v", res, err)
-	}
-	if n, calls := fl.counts(); n != 0 || len(calls) != 0 {
-		t.Fatalf("yükleme ya da Fiş Kes olmamalı: %d %+v", n, calls)
 	}
 }
 

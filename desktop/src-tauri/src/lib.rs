@@ -68,6 +68,11 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.reopen_luca",
     // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
     "helper.cancel_task",
+    // Adım motoru (#1031): adım kaydı, adımların arasında duraklatma, hiçbir
+    // şeye basmayan ekran denetimi.
+    "helper.steps",
+    "helper.steps_pause",
+    "helper.check_screens",
     // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`
     // listede yok: kayıtlı Luca girişini yalnızca kabuk, şifre kasasından
     // okuyup verir.
