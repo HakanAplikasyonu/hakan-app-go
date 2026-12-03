@@ -141,6 +141,8 @@ type Helper struct {
 	allocCancel context.CancelFunc
 	browserPath string
 	waiting     string
+	signedIn    bool // Luca oturumu en son açık görüldü
+	signingIn   bool // kayıtlı hesapla giriliyor
 	lastAction  time.Time
 	uploads     []time.Time
 	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
@@ -219,13 +221,17 @@ type State struct {
 	Open    bool   `json:"open"`
 	Browser string `json:"browser,omitempty"`
 	Waiting string `json:"waiting,omitempty"`
+	// SignedIn bu pencerede Luca oturumu en son açık görüldü.
+	SignedIn bool `json:"signed_in,omitempty"`
+	// SigningIn kayıtlı hesapla giriş sürüyor.
+	SigningIn bool `json:"signing_in,omitempty"`
 }
 
 // State açık mı, hangi tarayıcı, ne bekleniyor.
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Open: h.tab != nil, Waiting: h.waiting}
+	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn}
 	if h.browserPath != "" {
 		s.Browser = BrowserName(h.browserPath)
 	}
@@ -523,7 +529,7 @@ func (h *Helper) closeTab(tab context.Context) bool {
 		return false
 	}
 	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
-	h.tab, h.tabCancel, h.allocCancel, h.waiting = nil, nil, nil, ""
+	h.tab, h.tabCancel, h.allocCancel, h.waiting, h.signedIn = nil, nil, nil, "", false
 	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
 	h.resetPages()
@@ -722,6 +728,9 @@ func (h *Helper) setWaiting(reason, msg string) {
 	h.mu.Lock()
 	changed := h.waiting != reason
 	h.waiting = reason
+	if strings.HasPrefix(reason, "login") {
+		h.signedIn = false
+	}
 	h.mu.Unlock()
 	if changed && reason != "" {
 		h.Notify(Event{Kind: "waiting_user", Reason: reason, Message: msg})
@@ -884,32 +893,24 @@ func (h *Helper) ensureSession(ctx context.Context) error {
 			}
 			ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
 			if err == nil && ok {
-				h.releaseCredentials()
-				h.setWaiting("", "Luca oturumu açık.")
+				h.sessionSeen()
 				h.dismissPopups(ctx)
 				return h.see(ctx, h.CurrentMap().Session.LoggedIn)
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if !tried && h.CurrentMap().Session.Login.auto() {
-				if c, ok := h.credentials(); ok {
-					tried = true
-					switch h.autoLogin(ctx, c) {
-					case loginOK:
-						h.setWaiting("", "Luca'ya kayıtlı bilgilerle girildi.")
-						return h.see(ctx, h.CurrentMap().Session.LoggedIn)
-					case loginCaptcha:
-						reason, msg = "login_code", msgLoginCaptcha
-					case loginRejected:
-						h.rejectCredentials()
-						reason, msg = "login", msgLoginRejected
-					case loginUnconfirmed:
-						h.holdCredentials()
-						reason, msg = "login", msgLoginUnconfirmed
-					case loginOTP:
-						reason, msg = "login_otp", msgLoginOTP
-					}
+			// Form geç gelebilir (yönlendirme): görünene kadar denenmiş sayılmaz.
+			if !tried {
+				var in bool
+				var why, text string
+				if tried, in, why, text = h.trySaved(ctx); in {
+					return h.see(ctx, h.CurrentMap().Session.LoggedIn)
+				}
+				if why != "" {
+					reason, msg = why, text
+				}
+				if tried {
 					continue
 				}
 			}
@@ -1451,6 +1452,9 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 		return err
 	}
 	return h.withOp(ctx, func(ctx context.Context) error {
+		h.mu.Lock()
+		h.signedIn = false
+		h.mu.Unlock()
 		if sel := h.CurrentMap().Logout.Button; sel != "" {
 			if ok, _ := exists(ctx, sel); ok {
 				if err := h.act(ctx, ActPress, sel, func() error {

@@ -11,15 +11,36 @@ import {kabuk} from '../tauri/kabuk';
 import {Grup, Satir, useIslem} from '../ortak';
 import {useMerkez} from '../merkez';
 import {SorunListesi} from '../kabuk/SorunListesi';
+import {LucaHali, lucaHali} from '../luca/LucaHali';
 import {BaglantiBasi} from './BaglantiBasi';
 import {AktarimKlasorleri} from './AktarimKlasorleri';
 
 type Bicim = 'saved' | 'manual';
 
+/** Luca'yı açar ve kayıtlı hesapla girer; girilmişse pencereyi öne getirir. */
+function LucayaGir() {
+  const {t} = useDil();
+  const islem = useIslem();
+  const {yardimci: y, lucaGirisi: g, setYardimci} = useMerkez();
+  const hal = lucaHali(y, g);
+  return (
+    <Button
+      variant="primary"
+      label={t(hal === 'acik' ? 'connections.luca_open' : 'connections.luca_enter')}
+      isLoading={hal === 'giriliyor'}
+      isDisabled={!!y?.current}
+      clickAction={async () => {
+        const yeni = await islem(kabuk.lucaPenceresi);
+        if (yeni) setYardimci(yeni);
+      }}
+    />
+  );
+}
+
 function LucaGirisi() {
   const {t} = useDil();
   const islem = useIslem();
-  const {lucaGirisi: giris, setLucaGirisi: setGiris} = useMerkez();
+  const {lucaGirisi: giris, setLucaGirisi: setGiris, setYardimci} = useMerkez();
   const [bicim, setBicim] = useState<Bicim>('saved');
   const [degistir, setDegistir] = useState(false);
   const [silSorusu, setSilSorusu] = useState(false);
@@ -41,6 +62,9 @@ function LucaGirisi() {
       setMusteri('');
       setKullanici('');
       setDegistir(false);
+      // Kaydedilen hesapla hemen girilir: doğru olup olmadığı burada görülür.
+      const y = await islem(kabuk.lucaPenceresi);
+      if (y) setYardimci(y);
     }
   };
 
@@ -68,10 +92,12 @@ function LucaGirisi() {
               ikon={KeyRound}
               baslik={giris.user}
               aciklama={giris.customer ? t('settings.luca_customer_is', {no: giris.customer}) : t('settings.luca_saved_here')}
+              alt={<LucaHali />}
               uc={
                 <>
                   <Button label={t('settings.luca_delete')} variant="ghost" onClick={() => setSilSorusu(true)} />
-                  {degistir ? null : <Button label={t('settings.luca_change')} onClick={() => setDegistir(true)} />}
+                  {degistir ? null : <Button label={t('settings.luca_change')} variant="ghost" onClick={() => setDegistir(true)} />}
+                  {degistir ? null : <LucayaGir />}
                 </>
               }
             />

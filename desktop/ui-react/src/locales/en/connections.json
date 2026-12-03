@@ -63,5 +63,13 @@
   "col_date": "Date",
   "col_kind": "Type",
   "col_party": "Counterparty",
-  "col_total": "Total"
+  "col_total": "Total",
+  "luca_enter": "Sign in to Luca",
+  "luca_kapali": "Luca is not open",
+  "luca_giriliyor": "Signing in with your saved account",
+  "luca_acik": "Signed in to Luca",
+  "luca_kod": "Luca asks for a code, type it in the window",
+  "luca_reddedildi": "Luca did not accept these details",
+  "luca_elle": "Finish signing in in the Luca window",
+  "luca_pencere": "The Luca window is open, not signed in yet"
 }

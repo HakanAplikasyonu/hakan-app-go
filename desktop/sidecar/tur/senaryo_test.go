@@ -1,15 +1,6 @@
-// Package tur "Neler yapabiliyorum?" senaryolarını çalıştırır (#1036).
-//
-// Kullanıcının izlediği senaryo ile testteki senaryo AYNI tanımdır: Plan
-// beklenen adımları sırayla yazar, calis bu adımları gerçek yardımcı koduyla
-// yapar. Test her senaryoyu çalıştırır ve çıkan adımların Plan ile aynı
-// olduğunu denetler; testi olmayan senaryo listeye giremez (tur_test.go).
-//
-// Üç biçim:
-//
-//	gosterim  örnek Luca (ornek paketi), ayrı tarayıcı profili; her düğmeye basılır
-//	kontrol   gerçek Luca, kullanıcının oturumu; kayıt değiştiren düğme yalnız gösterilir
-//	gercek    sıradaki gerçek aktarım; başlamadan ne yazılacağı gösterilir ve onay alınır
+// Motorun sınaması: yardımcının bütün işleri örnek Luca'da (ornek paketi)
+// uçtan uca çalışır ve çıkan adımlar Plan ile karşılaştırılır. Üründe yoktur.
+
 package tur
 
 import (
@@ -331,4 +322,80 @@ func klasor(ctx context.Context, o *oyun) error {
 		}
 		return o.h.ShowWait(ctx, "#belge-sayi", "1 belge")
 	})
+}
+
+func (z *izle) gosterim(req Istek, m Metin, show *helper.Show, d Durum) error {
+	s, ok := senaryo(req.Scenario, req.Screen)
+	if !ok {
+		return ErrBilinmez
+	}
+	if z.Opts.ExecPath == "" {
+		if _, err := helper.FindBrowser(); err != nil {
+			return err
+		}
+	}
+	dir, err := os.MkdirTemp(z.gecici(), "gosteri-")
+	if err != nil {
+		return err
+	}
+	if z.boz != nil {
+		z.boz(&s.ayar)
+	}
+	l, err := ornek.Baslat(s.ayar)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return err
+	}
+	hm, err := helper.ParseMap(l.Harita())
+	if err != nil {
+		l.Kapat()
+		_ = os.RemoveAll(dir)
+		return err
+	}
+	o := z.Opts
+	o.ProfileDir, o.Window = filepath.Join(dir, "profil"), req.Window
+	if o.ReadyTimeout == 0 {
+		o.ReadyTimeout = 12 * time.Second
+	}
+	if s.Dur {
+		o.ReadyTimeout = min(o.ReadyTimeout, 4*time.Second)
+	}
+	if o.UserTimeout == 0 {
+		o.UserTimeout = 45 * time.Second
+	}
+	o.LoginTimeout = o.UserTimeout
+	o.PollEvery = 200 * time.Millisecond
+	h := helper.New(hm, o, nil)
+	h.OnStep = z.EmitStep
+	show.SetPlan(s.Plan)
+	h.SetShow(show)
+	d.Plan = planBilgi(m, s.Plan)
+	temiz := func() {
+		h.Close()
+		l.Kapat()
+		_ = os.RemoveAll(dir)
+	}
+	z.luca = l
+	ctx, err := z.kur(h, show, d, temiz)
+	if err != nil {
+		temiz()
+		return err
+	}
+	go func() {
+		err := h.Open()
+		if err == nil {
+			err = s.calis(ctx, &oyun{h: h, luca: l, dir: dir})
+		}
+		z.bitir(err, m, h)
+	}()
+	return nil
+}
+
+// gecici gösteri klasörlerinin yeri.
+func (z *izle) gecici() string {
+	p := filepath.Join(z.Dir, "gosteri")
+	if os.MkdirAll(p, 0o700) != nil {
+		return ""
+	}
+	return p
 }

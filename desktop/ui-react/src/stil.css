@@ -102,7 +102,6 @@
 .secenekler { gap: 10px; }
 .secenekler .astryx-field-label { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.015em; }
 .secenekler .astryx-radio-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.secenekler.uc .astryx-radio-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .secenekler .astryx-radio-list-item { position: relative; margin: 0; padding: 10px 10px 12px; border-radius: 14px; border: 1px solid var(--color-border); background: var(--color-background-card); font-weight: 600; }
 .secenekler .astryx-radio-list-item:hover { border-color: var(--color-border-emphasized); }
 .secenekler .astryx-radio-list-item:has(input:checked) { border-color: var(--color-text-accent); box-shadow: 0 0 0 1px var(--color-text-accent); }
@@ -246,15 +245,12 @@
 .astryx-switch { box-shadow: inset 0 0 0 1px var(--color-border-emphasized); }
 
 /* Neler yapabiliyorum? */
-.senaryolar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.senaryolar > .grup-notu, .senaryolar > .astryx-banner { grid-column: 1 / -1; }
 .senaryo { display: flex; flex-direction: column; gap: 6px; padding: 18px; background: var(--color-background-card); border: 1px solid var(--color-border); border-radius: 14px; }
 .senaryo h2 { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.015em; }
 .senaryo p { color: var(--color-text-secondary); font-size: 13px; line-height: 19px; text-wrap: pretty; }
 .senaryo-alt { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; font-size: 12.5px; line-height: 18px; color: var(--color-text-secondary); }
-.senaryo-oldu { display: flex; align-items: center; gap: 5px; color: var(--color-success); }
-.senaryo:has(+ .senaryo-tam):nth-child(odd) { grid-column: 1 / -1; }
 .senaryo-tam { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 24px; }
+.luca-hali { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
 .senaryo-tam > div:first-child { display: grid; gap: 4px; flex: 1; }
 .senaryo-tam .senaryo-alt { margin: 0; padding: 0; align-items: center; flex: none; }
 
@@ -301,7 +297,6 @@
   .canli-ayrinti { grid-area: 2 / 2; padding: 32px; border: 0; }
 }
 @container sayfa (max-width: 600px) {
-  .senaryolar { grid-template-columns: minmax(0, 1fr); }
   .senaryo-tam { flex-direction: column; align-items: stretch; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -309,4 +304,3 @@
 }
 
 /* Hesapsız tanıtım */
-.tanitim { min-height: 100vh; background: var(--color-background-body); }

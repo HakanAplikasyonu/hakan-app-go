@@ -105,7 +105,7 @@ export const kabuk = {
 
   rehberListesi: (lang: string) => yardimci<RehberListesi>('guide.list', {lang}),
   rehberDurumu: () => yardimci<{status: RehberDurumu; steps: AdimOlayi[]}>('guide.status'),
-  rehberBaslat: (p: {scenario: string; screen: string; mode: Bicim; speed: Hiz; lang: string; window: PencereYeri | null}) => yardimci<RehberDurumu>('guide.start', p),
+  rehberBaslat: (p: {screen: string; mode: Bicim; speed: Hiz; lang: string; window: PencereYeri | null}) => yardimci<RehberDurumu>('guide.start', p),
   rehberDuraklat: (on: boolean) => yardimci<RehberDurumu>('guide.pause', {on}),
   rehberSonraki: () => yardimci<RehberDurumu>('guide.next'),
   rehberDurdur: () => yardimci<RehberDurumu>('guide.stop'),

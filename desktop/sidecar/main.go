@@ -137,7 +137,7 @@ func main() {
 	methods.RegisterHelper(srv, runner)
 	// "Neler yapabiliyorum?" (#1036): Gösterim örnek Luca'da ve ayrı geçici
 	// profilde, Kontrol ve Gerçek günlük yardımcıda çalışır.
-	guide := &tur.Tur{Dir: dir, Luca: runner}
+	guide := &tur.Tur{Luca: runner}
 	defer guide.Kapat()
 	methods.RegisterGuide(srv, guide)
 	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca

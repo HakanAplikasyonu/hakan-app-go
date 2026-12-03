@@ -55,7 +55,8 @@ func safePress(field string) bool {
 		return true
 	}
 	switch field {
-	case "import.open_button", "plan_import.open_button",
+	case "session.login.submit", // kullanıcının kayıtlı hesabıyla giriş
+		"import.open_button", "plan_import.open_button",
 		"exports.trial_balance.list_button", "exports.payroll.list_button":
 		return true
 	}
@@ -307,7 +308,8 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 
 // allowed Kontrol biçiminin basış kuralı.
 func (s *Show) allowed(kind, field string) error {
-	if s.Mode != ShowCheck || kind == ActSee || kind == ActOpen || (kind == ActPress && safePress(field)) {
+	if s.Mode != ShowCheck || kind == ActSee || kind == ActOpen || (kind == ActPress && safePress(field)) ||
+		(kind == ActFill && strings.HasPrefix(field, "session.login.")) {
 		return nil
 	}
 	return ErrShowOnly

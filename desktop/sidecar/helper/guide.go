@@ -316,3 +316,19 @@ func TourKeys(m *Map) []string {
 	}
 	return out
 }
+
+// TourScreen Kontrol turunun bir ekranı.
+type TourScreen struct {
+	Name string
+	// Known açma yolu ve "ekran geldi" işareti gerçek Luca'dan biliniyor.
+	Known bool
+}
+
+// TourScreens Kontrol turunun ekranları, sırayla.
+func TourScreens(m *Map) []TourScreen {
+	var out []TourScreen
+	for _, sc := range m.tourScreens() {
+		out = append(out, TourScreen{sc.name, sc.known()})
+	}
+	return out
+}

@@ -4,7 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Kbd} from '@astryxdesign/core/Kbd';
 import {SideNav, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
-import {ArrowLeft, ArrowLeftRight, Compass, FolderOpen, Globe, House, LifeBuoy, Plug, Search, Settings, type LucideIcon} from 'lucide-react';
+import {ArrowLeftRight, Compass, FolderOpen, Globe, House, LifeBuoy, Plug, Search, Settings, type LucideIcon} from 'lucide-react';
 import {useEffect, useState, type ReactNode} from 'react';
 import {Ayarlar} from '../ayarlar/Ayarlar';
 import {Baglantilar} from '../baglantilar/Baglantilar';
@@ -33,7 +33,7 @@ const EKRAN: Record<Sayfa, {ikon: LucideIcon; ekran: () => ReactNode}> = {
   belgeler: {ikon: FolderOpen, ekran: Belgeler},
   web: {ikon: Globe, ekran: Web},
   baglantilar: {ikon: Plug, ekran: Baglantilar},
-  rehber: {ikon: Compass, ekran: () => <Rehber />},
+  rehber: {ikon: Compass, ekran: Rehber},
   ayarlar: {ikon: Settings, ekran: Ayarlar},
   yardim: {ikon: LifeBuoy, ekran: Yardim},
 };
@@ -72,8 +72,6 @@ export function Uygulama() {
   const m = useMerkez();
   const {acik} = useCanli();
   const [palet, setPalet] = useState(false);
-  // Hesap açmadan önce de HAKAN'ın ne yaptığı izlenebilir (örnek Luca).
-  const [tanitim, setTanitim] = useState(false);
   const [kurulumBitti, setKurulumBitti] = useState(false);
   useKabukOlayi('shell://navigate', (ad) => {
     const s = TEPSI[ad];
@@ -85,19 +83,7 @@ export function Uygulama() {
 
   if (acik) return <Canli />;
   const hazir = !!m.ajan?.signed_in && m.ajan.running;
-  if (!hazir && tanitim) {
-    return (
-      <main className="tanitim">
-        <div className="sayfa">
-          <div className="alt-sayfa-basi">
-            <Button variant="ghost" size="sm" label={t('guide.back_login')} icon={<ArrowLeft size={15} aria-hidden />} onClick={() => setTanitim(false)} />
-          </div>
-          <Rehber yalnizGosterim />
-        </div>
-      </main>
-    );
-  }
-  if (!hazir || (!kurulumBitti && !m.ajan?.watches?.length && kurulumGerekli())) return <Kurulum bitti={() => setKurulumBitti(true)} tanit={() => setTanitim(true)} />;
+  if (!hazir || (!kurulumBitti && !m.ajan?.watches?.length && kurulumGerekli())) return <Kurulum bitti={() => setKurulumBitti(true)} />;
   const sayi: Partial<Record<Sayfa, number>> = {
     ozet: sorunSayisi(m.sorunlar, 'hizmet'),
     belgeler: sorunSayisi(m.sorunlar, 'belgeler'),

@@ -18,6 +18,12 @@ type izle struct {
 	mu     sync.Mutex
 	olay   []helper.StepEvent
 	onStep func(helper.StepEvent)
+	// Dir gösterimin geçici klasörleri, Opts tarayıcı ayarları.
+	Dir  string
+	Opts helper.Options
+	// boz örnek Luca'nın davranışını değiştirir; luca son örnek Luca.
+	boz  func(*ornek.Ayar)
+	luca *ornek.Luca
 }
 
 func yeni(t *testing.T) *izle {
@@ -29,8 +35,8 @@ func yeni(t *testing.T) *izle {
 		}
 		t.Skip("Chrome/Edge yok")
 	}
-	z := &izle{}
-	z.Tur = &Tur{Dir: t.TempDir(), Opts: helper.Options{ExecPath: path, Headless: true, NoSandbox: true}}
+	z := &izle{Tur: &Tur{}, Dir: t.TempDir(), Opts: helper.Options{ExecPath: path, Headless: true, NoSandbox: true}}
+	z.deneme = z.gosterim
 	z.EmitStep = func(ev helper.StepEvent) {
 		z.mu.Lock()
 		z.olay = append(z.olay, ev)
@@ -81,7 +87,7 @@ func (z *izle) baslayan() []string {
 }
 
 // Kullanıcının izlediği adımlar plandakilerin aynısıdır; testte çalışmayan
-// senaryo kartlarda da yoktur (liste tek yerden: Senaryolar, Parcalar).
+// iş üründe de yoktur.
 func TestSenaryolarPlanaUyar(t *testing.T) {
 	hizliBas(t)
 	hepsi := []Senaryo{}
@@ -103,9 +109,6 @@ func TestSenaryolarPlanaUyar(t *testing.T) {
 				if it.State == helper.StepSkipped || (it.State == helper.StepStopped && !s.Dur) {
 					t.Errorf("olmadı: %+v", it)
 				}
-			}
-			if k, _ := z.Kartlar("tr"); s.Kimlik == k[0].ID && k[0].LastOK == nil {
-				t.Error("son başarı yazılmadı")
 			}
 		})
 	}
@@ -170,9 +173,6 @@ func TestBozukLucadaDurur(t *testing.T) {
 			}
 			if o := z.luca.Olan(); o.FisKes != c.fisKes || o.Yukleme != 1 {
 				t.Errorf("olan %+v", o)
-			}
-			if k, _ := z.Kartlar("tr"); k[2].LastOK != nil {
-				t.Error("başarısız gösterim son başarı sayıldı")
 			}
 		})
 	}
@@ -239,19 +239,13 @@ func TestDuraklatSonrakiDurdur(t *testing.T) {
 // Çıkan her yazı iki dilde vardır; vergi numarası maskelidir.
 func TestMetinlerTamam(t *testing.T) {
 	tr, en := Metinler("tr"), Metinler("en-US")
-	gerek := map[string]bool{}
-	tam, _ := senaryo(TamTur, "")
-	hepsi := []Senaryo{tam}
-	for _, s := range append(hepsi, Senaryolar...) {
-		gerek["senaryo."+s.Kimlik] = true
-		for _, k := range s.Plan {
+	gerek := map[string]bool{"ekran." + Giris: true}
+	for _, p := range Parcalar {
+		for _, k := range p.plan {
 			gerek[k] = true
 		}
 	}
-	for _, p := range Parcalar {
-		gerek["ekran."+p.kimlik] = true
-	}
-	for _, b := range []string{"bicim.gosterim", "bicim.kontrol", "bicim.gercek", "bitti.ok", "bitti.stopped", "bitti.cancelled", "bitti.closed"} {
+	for _, b := range []string{"bicim.kontrol", "bicim.gercek", "bitti.ok", "bitti.stopped", "bitti.cancelled", "bitti.closed"} {
 		gerek[b] = true
 	}
 	l, err := ornek.Baslat(ornek.Ayar{})
@@ -262,6 +256,9 @@ func TestMetinlerTamam(t *testing.T) {
 	m, err := helper.ParseMap(l.Harita())
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, sc := range helper.TourScreens(m) {
+		gerek["ekran."+sc.Name] = true
 	}
 	for _, k := range helper.TourKeys(m) {
 		gerek[k] = true

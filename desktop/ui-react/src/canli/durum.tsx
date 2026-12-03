@@ -48,7 +48,7 @@ interface CanliBaglami {
   durum?: RehberDurumu;
   adimlar: Adim[];
   acik: boolean;
-  baslat: (mode: Bicim, scenario: string, screen?: string) => Promise<void>;
+  baslat: (mode: Bicim, screen?: string) => Promise<void>;
   /** Duraklat, sonraki, durdur, hız, onay: dönen durum yazılır. */
   yap: (is: () => Promise<RehberDurumu>) => Promise<void>;
   kapat: () => Promise<void>;
@@ -78,21 +78,19 @@ export function CanliSaglayici({children}: {children: ReactNode}) {
   useKabukOlayi('sidecar://event', ({event, data}) => {
     if (event === 'guide') setDurum(data as RehberDurumu);
     if (!acik) return;
-    // Örnek Luca'nın adımları "guide.step", gerçek Luca'nınkiler "helper.step".
-    const gercek = durum?.mode && durum.mode !== 'gosterim';
-    if (event === (gercek ? 'helper.step' : 'guide.step')) {
+    if (event === 'helper.step') {
       const o = data as AdimOlayi;
       setOlaylar((e) => (e.some((x) => x.seq === o.seq) ? e : [...e, o]));
     }
   });
 
   const baslat = useCallback(
-    async (mode: Bicim, scenario: string, screen = '') => {
+    async (mode: Bicim, screen = '') => {
       setOlaylar([]);
-      setDurum({active: true, mode, scenario, speed: 'normal', paused: false, plan: [], window_open: false});
+      setDurum({active: true, mode, screen, speed: 'normal', paused: false, plan: [], window_open: false});
       setAcik(true);
       const window = await kabuk.rehberDuzeni(true).catch(() => null);
-      const d = await islem(() => kabuk.rehberBaslat({scenario, screen, mode, speed: 'normal', lang: dil, window}));
+      const d = await islem(() => kabuk.rehberBaslat({screen, mode, speed: 'normal', lang: dil, window}));
       if (d) {
         setDurum((simdi) => (simdi?.result ? simdi : d));
         return;

@@ -151,7 +151,7 @@
   "last_sync": "last sync {{time}}",
   "up_channel_note": "Beta brings new features before everyone else.",
   "luca_intro": "Approved vouchers are written to Luca for you.",
-  "luca_saved_mode_note": "HAKAN signs in again when the session drops.",
+  "luca_saved_mode_note": "HAKAN signs in when Luca opens and when the session ends.",
   "luca_customer_is": "Customer no. {{no}}",
   "luca_saved_here": "Saved on this computer",
   "transfer_title": "Transfers",

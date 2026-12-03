@@ -1,374 +1,338 @@
 {
- "bicim.gosterim": {
-  "title": "Demo: sample Luca, made-up company",
-  "explain": ""
- },
- "bicim.kontrol": {
-  "title": "Check: real Luca, nothing is saved",
-  "explain": ""
- },
- "bicim.gercek": {
-  "title": "Live: writes to the company you approved",
-  "explain": ""
- },
- "bitti.ok": {
-  "title": "Finished. You can close this window.",
-  "explain": ""
- },
- "bitti.stopped": {
-  "title": "The expected result did not appear, so it stopped here.",
-  "explain": ""
- },
- "bitti.cancelled": {
-  "title": "You stopped it.",
-  "explain": ""
- },
- "bitti.closed": {
-  "title": "The window was closed.",
-  "explain": ""
- },
- "senaryo.baglan": {
-  "title": "Connect to Luca",
-  "explain": "Opens the sign-in screen, signs in with the saved details and checks that the session is open."
- },
- "senaryo.firma": {
-  "title": "Find the right company and period",
-  "explain": "Picks the company and year, then checks that the tax number on screen matches."
- },
- "senaryo.fis": {
-  "title": "Transfer vouchers",
-  "explain": "Uploads the file, checks the rows, completes Fiş Kes and finds the vouchers in the voucher list."
- },
- "senaryo.yanlis_firma": {
-  "title": "Stop on the wrong company",
-  "explain": "If the tax number does not match, it stops without pressing anything."
- },
- "senaryo.rapor": {
-  "title": "Get the trial balance",
-  "explain": "Opens the report screen, fills in the dates, lists the report and downloads the Excel file."
- },
- "senaryo.klasor": {
-  "title": "Send a document from a folder",
-  "explain": "Finds an invoice placed in the folder and sends it. It never sends the same file twice."
- },
- "senaryo.web": {
-  "title": "Pick up a job from the web",
-  "explain": "This computer takes a job started in HAKAN, does it in Luca and reports the result back."
- },
- "senaryo.tam": {
-  "title": "Go through every screen",
-  "explain": "Tries every button and field on the screens in order and ends with a result list for each one."
- },
- "ekran.giris": {
-  "title": "Sign-in",
-  "explain": ""
- },
- "ekran.firma": {
-  "title": "Company and period",
-  "explain": ""
- },
- "ekran.hesap_plani": {
-  "title": "Chart of accounts",
-  "explain": ""
- },
- "ekran.plan_aktarim": {
-  "title": "Account import",
-  "explain": ""
- },
- "ekran.fis_aktarim": {
-  "title": "Voucher import",
-  "explain": ""
- },
- "ekran.mizan": {
-  "title": "Trial balance",
-  "explain": ""
- },
- "ekran.bordro": {
-  "title": "Payroll",
-  "explain": ""
- },
- "ekran.cikis": {
-  "title": "Sign-out",
-  "explain": ""
- },
- "fill:session.login.customer_input": {
-  "title": "Enter the customer number",
-  "explain": "The saved customer number goes into this field."
- },
- "fill:session.login.user_input": {
-  "title": "Enter the user name",
-  "explain": "The saved user name goes into this field."
- },
- "fill:session.login.password_input": {
-  "title": "Enter the password",
-  "explain": "The password stays on this computer and is not sent anywhere."
- },
- "press:session.login.submit": {
-  "title": "Press Sign in",
-  "explain": "The fields are filled, so it signs in."
- },
- "see:session.logged_in": {
-  "title": "The session is open",
-  "explain": "The menu at the top is visible, so the sign-in worked."
- },
- "choose:company.select": {
-  "title": "Pick the company",
-  "explain": "The client's company is picked from the list."
- },
- "see:company.header": {
-  "title": "Compare the tax number",
-  "explain": "The company on screen is compared with the client's tax number."
- },
- "see:company.current_vkn": {
-  "title": "Compare the tax number",
-  "explain": "The company on screen is compared with the client's tax number."
- },
- "see:company.current_title": {
-  "title": "See the company name",
-  "explain": "The name of the open company."
- },
- "choose:company.period_select": {
-  "title": "Pick the period",
-  "explain": "The year of the job is picked."
- },
- "press:luca.open.menu": {
-  "title": "Open the menu",
-  "explain": "Opens the top menu that holds the screen."
- },
- "press:accounts.open.menu": {
-  "title": "Go to the chart of accounts screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:accounts.ready": {
-  "title": "The chart of accounts screen is open",
-  "explain": "The expected screen appeared."
- },
- "press:plan_import.open.menu": {
-  "title": "Go to the account import screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:plan_import.ready": {
-  "title": "The account import screen is open",
-  "explain": "The expected screen appeared."
- },
- "press:import.open.menu": {
-  "title": "Go to the Excel data import screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:import.ready": {
-  "title": "The Excel data import screen is open",
-  "explain": "The expected screen appeared."
- },
- "press:fis_export.open.menu": {
-  "title": "Go to the voucher list screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:fis_export.ready": {
-  "title": "The voucher list is open",
-  "explain": "The vouchers already listed are read, so new ones can be told apart."
- },
- "press:exports.trial_balance.open.menu": {
-  "title": "Go to the trial balance screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:exports.trial_balance.ready": {
-  "title": "The trial balance screen is open",
-  "explain": "The expected screen appeared."
- },
- "press:exports.payroll.open.menu": {
-  "title": "Go to the payroll screen",
-  "explain": "Opens the screen from the menu."
- },
- "see:exports.payroll.ready": {
-  "title": "The payroll screen is open",
-  "explain": "The expected screen appeared."
- },
- "see:accounts.row": {
-  "title": "Account rows",
-  "explain": "Accounts are read from this list."
- },
- "press:import.open_button": {
-  "title": "Open the voucher import",
-  "explain": "This button shows the file field."
- },
- "file:import.file_input": {
-  "title": "Choose the voucher file",
-  "explain": "The file prepared by HAKAN is selected."
- },
- "fill:import.code_input": {
-  "title": "Verification code",
-  "explain": "You always type this code yourself."
- },
- "press:import.upload_button": {
-  "title": "Press Upload",
-  "explain": "The file goes to Luca. This button is pressed only once."
- },
- "see:import.result": {
-  "title": "Read the result",
-  "explain": "Luca's answer is read here."
- },
- "yukle": {
-  "title": "Wait for the rows",
-  "explain": "It does not go on until the uploaded vouchers are listed."
- },
- "satir": {
-  "title": "Pick the row",
-  "explain": "Opens the details of the new row."
- },
- "pencere": {
-  "title": "Press the lower Fiş Kes",
-  "explain": "This button does not create the voucher, it opens the options window."
- },
- "secim_fis_tipi": {
-  "title": "Pick the voucher type",
-  "explain": "Mahsup is picked and the choice is checked."
- },
- "secim_belge_turu": {
-  "title": "Pick the document type",
-  "explain": "Invoice is picked and the choice is checked."
- },
- "fis_kes": {
-  "title": "Press Fiş Kes in the window",
-  "explain": "This is the button that creates the vouchers. It is pressed once, then the result is awaited."
- },
- "dogrula": {
-  "title": "Find the voucher in the list",
-  "explain": "The job is not complete until the vouchers are in the list."
- },
- "elle": {
-  "title": "Complete Fiş Kes yourself",
-  "explain": "This screen is not mapped yet, so the last step is yours."
- },
- "see:import.after_upload.row": {
-  "title": "New rows",
-  "explain": "Uploaded vouchers appear here."
- },
- "see:import.after_upload.ready": {
-  "title": "Fiş Kes window",
-  "explain": "The window with the options."
- },
- "press:import.after_upload.open_button": {
-  "title": "Lower Fiş Kes",
-  "explain": "The button that opens the options window."
- },
- "press:import.after_upload.button": {
-  "title": "Fiş Kes in the window",
-  "explain": "The button that creates the vouchers."
- },
- "press:import.after_upload.row_detail": {
-  "title": "Row details",
-  "explain": "The details of the new row."
- },
- "choose:import.after_upload.selects.fis_tipi": {
-  "title": "Voucher type",
-  "explain": "The select box in the window."
- },
- "choose:import.after_upload.selects.belge_turu": {
-  "title": "Document type",
-  "explain": "The select box in the window."
- },
- "see:import.after_upload.verify": {
-  "title": "Voucher list rows",
-  "explain": "The created voucher is looked up here."
- },
- "file:plan_import.file_input": {
-  "title": "Choose the account file",
-  "explain": "The file with the new accounts is selected."
- },
- "fill:plan_import.code_input": {
-  "title": "Verification code",
-  "explain": "You always type this code yourself."
- },
- "press:plan_import.upload_button": {
-  "title": "Press Upload",
-  "explain": "The new accounts go to Luca."
- },
- "see:plan_import.result": {
-  "title": "Read the result",
-  "explain": "The number of created accounts is read here."
- },
- "see:plan_import.success_count": {
-  "title": "Number of accounts created",
-  "explain": "The number Luca reports."
- },
- "fill:exports.trial_balance.fields": {
-  "title": "Enter the period",
-  "explain": "The trial balance period goes into this field."
- },
- "press:exports.trial_balance.list_button": {
-  "title": "Press List",
-  "explain": "It only lists, nothing changes."
- },
- "see:exports.trial_balance.list_ready": {
-  "title": "The report is listed",
-  "explain": "The list is visible and can be downloaded."
- },
- "press:exports.trial_balance.excel_button": {
-  "title": "Press Export to Excel",
-  "explain": "The file is downloaded to this computer."
- },
- "fill:exports.payroll.fields": {
-  "title": "Enter the period",
-  "explain": "The payroll period goes into this field."
- },
- "press:exports.payroll.list_button": {
-  "title": "Press List",
-  "explain": "It only lists, nothing changes."
- },
- "see:exports.payroll.list_ready": {
-  "title": "The report is listed",
-  "explain": "The list is visible and can be downloaded."
- },
- "press:exports.payroll.excel_button": {
-  "title": "Press Export to Excel",
-  "explain": "The file is downloaded to this computer."
- },
- "press:logout.button": {
-  "title": "Sign out",
-  "explain": "The Luca session is closed."
- },
- "see:hakan.is": {
-  "title": "The job in HAKAN",
-  "explain": "The job as you see it on the web."
- },
- "press:hakan.gonder": {
-  "title": "Press Send to Luca",
-  "explain": "The button that starts the job from the web."
- },
- "see:hakan.belgeler": {
-  "title": "Incoming documents in HAKAN",
-  "explain": "Documents sent from the folder appear here."
- },
- "tur.is_sirada": {
-  "title": "The job is in the queue",
-  "explain": "This computer will take the next job."
- },
- "tur.is_bitti": {
-  "title": "The result is on the web",
-  "explain": "HAKAN shows that the job is done."
- },
- "tur.dosya": {
-  "title": "The file is here",
-  "explain": "The downloaded file is not empty and can be imported into HAKAN."
- },
- "tur.yazma_yok": {
-  "title": "Nothing was written",
-  "explain": "The company did not match, so no save button was pressed."
- },
- "tur.belge_koy": {
-  "title": "An invoice is in the folder",
-  "explain": "A sample e-invoice file was placed in the watched folder."
- },
- "tur.belge_gonder": {
-  "title": "The file was found and sent",
-  "explain": "The folder was scanned and the new file was sent to its client."
- },
- "tur.belge_geldi": {
-  "title": "The document is in HAKAN",
-  "explain": "The invoice is in the list."
- },
- "tur.belge_tekrar": {
-  "title": "The same file was not sent again",
-  "explain": "A copy was added under another name. Its content is the same, so it was not sent."
- }
+	"bicim.kontrol": {
+		"title": "HAKAN is showing you around: nothing is saved in Luca",
+		"explain": ""
+	},
+	"bicim.gercek": {
+		"title": "Live: writes to the company you approved",
+		"explain": ""
+	},
+	"bitti.ok": {
+		"title": "Finished. You can close this window.",
+		"explain": ""
+	},
+	"bitti.stopped": {
+		"title": "The expected result did not appear, so it stopped here.",
+		"explain": ""
+	},
+	"bitti.cancelled": {
+		"title": "You stopped it.",
+		"explain": ""
+	},
+	"bitti.closed": {
+		"title": "The window was closed.",
+		"explain": ""
+	},
+	"fill:session.login.customer_input": {
+		"title": "Enter the customer number",
+		"explain": "The saved customer number goes into this field."
+	},
+	"fill:session.login.user_input": {
+		"title": "Enter the user name",
+		"explain": "The saved user name goes into this field."
+	},
+	"fill:session.login.password_input": {
+		"title": "Enter the password",
+		"explain": "The password stays on this computer and is not sent anywhere."
+	},
+	"press:session.login.submit": {
+		"title": "Press Sign in",
+		"explain": "The fields are filled, so it signs in."
+	},
+	"see:session.logged_in": {
+		"title": "The session is open",
+		"explain": "The menu at the top is visible, so the sign-in worked."
+	},
+	"choose:company.select": {
+		"title": "Pick the company",
+		"explain": "The client's company is picked from the list."
+	},
+	"see:company.header": {
+		"title": "Compare the tax number",
+		"explain": "The company on screen is compared with the client's tax number."
+	},
+	"see:company.current_vkn": {
+		"title": "Compare the tax number",
+		"explain": "The company on screen is compared with the client's tax number."
+	},
+	"see:company.current_title": {
+		"title": "See the company name",
+		"explain": "The name of the open company."
+	},
+	"choose:company.period_select": {
+		"title": "Pick the period",
+		"explain": "The year of the job is picked."
+	},
+	"press:luca.open.menu": {
+		"title": "Open the menu",
+		"explain": "Opens the top menu that holds the screen."
+	},
+	"press:accounts.open.menu": {
+		"title": "Go to the chart of accounts screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:accounts.ready": {
+		"title": "The chart of accounts screen is open",
+		"explain": "The expected screen appeared."
+	},
+	"press:plan_import.open.menu": {
+		"title": "Go to the account import screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:plan_import.ready": {
+		"title": "The account import screen is open",
+		"explain": "The expected screen appeared."
+	},
+	"press:import.open.menu": {
+		"title": "Go to the Excel data import screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:import.ready": {
+		"title": "The Excel data import screen is open",
+		"explain": "The expected screen appeared."
+	},
+	"press:fis_export.open.menu": {
+		"title": "Go to the voucher list screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:fis_export.ready": {
+		"title": "The voucher list is open",
+		"explain": "The vouchers already listed are read, so new ones can be told apart."
+	},
+	"press:exports.trial_balance.open.menu": {
+		"title": "Go to the trial balance screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:exports.trial_balance.ready": {
+		"title": "The trial balance screen is open",
+		"explain": "The expected screen appeared."
+	},
+	"press:exports.payroll.open.menu": {
+		"title": "Go to the payroll screen",
+		"explain": "Opens the screen from the menu."
+	},
+	"see:exports.payroll.ready": {
+		"title": "The payroll screen is open",
+		"explain": "The expected screen appeared."
+	},
+	"see:accounts.row": {
+		"title": "Account rows",
+		"explain": "Accounts are read from this list."
+	},
+	"press:import.open_button": {
+		"title": "Open the voucher import",
+		"explain": "This button shows the file field."
+	},
+	"file:import.file_input": {
+		"title": "Choose the voucher file",
+		"explain": "The file prepared by HAKAN is selected."
+	},
+	"fill:import.code_input": {
+		"title": "Verification code",
+		"explain": "You always type this code yourself."
+	},
+	"press:import.upload_button": {
+		"title": "Press Upload",
+		"explain": "The file goes to Luca. This button is pressed only once."
+	},
+	"see:import.result": {
+		"title": "Read the result",
+		"explain": "Luca's answer is read here."
+	},
+	"yukle": {
+		"title": "Wait for the rows",
+		"explain": "It does not go on until the uploaded vouchers are listed."
+	},
+	"satir": {
+		"title": "Pick the row",
+		"explain": "Opens the details of the new row."
+	},
+	"pencere": {
+		"title": "Press the lower Fiş Kes",
+		"explain": "This button does not create the voucher, it opens the options window."
+	},
+	"secim_fis_tipi": {
+		"title": "Pick the voucher type",
+		"explain": "Mahsup is picked and the choice is checked."
+	},
+	"secim_belge_turu": {
+		"title": "Pick the document type",
+		"explain": "Invoice is picked and the choice is checked."
+	},
+	"fis_kes": {
+		"title": "Press Fiş Kes in the window",
+		"explain": "This is the button that creates the vouchers. It is pressed once, then the result is awaited."
+	},
+	"dogrula": {
+		"title": "Find the voucher in the list",
+		"explain": "The job is not complete until the vouchers are in the list."
+	},
+	"elle": {
+		"title": "Complete Fiş Kes yourself",
+		"explain": "This screen is not mapped yet, so the last step is yours."
+	},
+	"see:import.after_upload.row": {
+		"title": "New rows",
+		"explain": "Uploaded vouchers appear here."
+	},
+	"see:import.after_upload.ready": {
+		"title": "Fiş Kes window",
+		"explain": "The window with the options."
+	},
+	"press:import.after_upload.open_button": {
+		"title": "Lower Fiş Kes",
+		"explain": "The button that opens the options window."
+	},
+	"press:import.after_upload.button": {
+		"title": "Fiş Kes in the window",
+		"explain": "The button that creates the vouchers."
+	},
+	"press:import.after_upload.row_detail": {
+		"title": "Row details",
+		"explain": "The details of the new row."
+	},
+	"choose:import.after_upload.selects.fis_tipi": {
+		"title": "Voucher type",
+		"explain": "The select box in the window."
+	},
+	"choose:import.after_upload.selects.belge_turu": {
+		"title": "Document type",
+		"explain": "The select box in the window."
+	},
+	"see:import.after_upload.verify": {
+		"title": "Voucher list rows",
+		"explain": "The created voucher is looked up here."
+	},
+	"file:plan_import.file_input": {
+		"title": "Choose the account file",
+		"explain": "The file with the new accounts is selected."
+	},
+	"fill:plan_import.code_input": {
+		"title": "Verification code",
+		"explain": "You always type this code yourself."
+	},
+	"press:plan_import.upload_button": {
+		"title": "Press Upload",
+		"explain": "The new accounts go to Luca."
+	},
+	"see:plan_import.result": {
+		"title": "Read the result",
+		"explain": "The number of created accounts is read here."
+	},
+	"see:plan_import.success_count": {
+		"title": "Number of accounts created",
+		"explain": "The number Luca reports."
+	},
+	"fill:exports.trial_balance.fields": {
+		"title": "Enter the period",
+		"explain": "The trial balance period goes into this field."
+	},
+	"press:exports.trial_balance.list_button": {
+		"title": "Press List",
+		"explain": "It only lists, nothing changes."
+	},
+	"see:exports.trial_balance.list_ready": {
+		"title": "The report is listed",
+		"explain": "The list is visible and can be downloaded."
+	},
+	"press:exports.trial_balance.excel_button": {
+		"title": "Press Export to Excel",
+		"explain": "The file is downloaded to this computer."
+	},
+	"fill:exports.payroll.fields": {
+		"title": "Enter the period",
+		"explain": "The payroll period goes into this field."
+	},
+	"press:exports.payroll.list_button": {
+		"title": "Press List",
+		"explain": "It only lists, nothing changes."
+	},
+	"see:exports.payroll.list_ready": {
+		"title": "The report is listed",
+		"explain": "The list is visible and can be downloaded."
+	},
+	"press:exports.payroll.excel_button": {
+		"title": "Press Export to Excel",
+		"explain": "The file is downloaded to this computer."
+	},
+	"press:logout.button": {
+		"title": "Sign out",
+		"explain": "The Luca session is closed."
+	},
+	"see:hakan.is": {
+		"title": "The job in HAKAN",
+		"explain": "The job as you see it on the web."
+	},
+	"press:hakan.gonder": {
+		"title": "Press Send to Luca",
+		"explain": "The button that starts the job from the web."
+	},
+	"see:hakan.belgeler": {
+		"title": "Incoming documents in HAKAN",
+		"explain": "Documents sent from the folder appear here."
+	},
+	"tur.is_sirada": {
+		"title": "The job is in the queue",
+		"explain": "This computer will take the next job."
+	},
+	"tur.is_bitti": {
+		"title": "The result is on the web",
+		"explain": "HAKAN shows that the job is done."
+	},
+	"tur.dosya": {
+		"title": "The file is here",
+		"explain": "The downloaded file is not empty and can be imported into HAKAN."
+	},
+	"tur.yazma_yok": {
+		"title": "Nothing was written",
+		"explain": "The company did not match, so no save button was pressed."
+	},
+	"tur.belge_koy": {
+		"title": "An invoice is in the folder",
+		"explain": "A sample e-invoice file was placed in the watched folder."
+	},
+	"tur.belge_gonder": {
+		"title": "The file was found and sent",
+		"explain": "The folder was scanned and the new file was sent to its client."
+	},
+	"tur.belge_geldi": {
+		"title": "The document is in HAKAN",
+		"explain": "The invoice is in the list."
+	},
+	"tur.belge_tekrar": {
+		"title": "The same file was not sent again",
+		"explain": "A copy was added under another name. Its content is the same, so it was not sent."
+	},
+	"ekran.session": {
+		"title": "Sign in to Luca",
+		"explain": "Opens Luca and signs in with your saved account. If Luca asks for a code, you type it."
+	},
+	"ekran.company": {
+		"title": "Company and period",
+		"explain": "Points at the company, the period and the tax number on the screen."
+	},
+	"ekran.accounts": {
+		"title": "Chart of accounts",
+		"explain": "Opens the chart of accounts and points at where the accounts are read."
+	},
+	"ekran.plan_import": {
+		"title": "Account import",
+		"explain": "Opens the screen where new accounts are uploaded."
+	},
+	"ekran.import": {
+		"title": "Voucher import",
+		"explain": "Opens the Excel data import screen and points at the file field and the upload button."
+	},
+	"ekran.fis_export": {
+		"title": "Voucher list",
+		"explain": "Opens the screen where transferred vouchers appear in Luca."
+	},
+	"ekran.exports.trial_balance": {
+		"title": "Trial balance",
+		"explain": "Opens the trial balance screen and points at the period fields and the Excel button."
+	},
+	"ekran.exports.payroll": {
+		"title": "Payroll",
+		"explain": "Opens the payroll screen and points at the period fields and the Excel button."
+	}
 }

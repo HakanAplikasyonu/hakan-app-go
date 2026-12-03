@@ -192,6 +192,7 @@ export interface Yardimci {
   enabled: boolean;
   always_on?: boolean;
   login?: {saved?: boolean; rejected?: boolean};
+  browser?: {open?: boolean; waiting?: string; signed_in?: boolean; signing_in?: boolean};
   office?: {
     known?: boolean;
     consent?: {given_at?: string; given_by_name?: string} | null;
@@ -290,7 +291,7 @@ export interface Mukellef {
 }
 
 // "Neler yapabiliyorum?" (#1036): desktop/sidecar/tur ve helper/show.go.
-export type Bicim = 'gosterim' | 'kontrol' | 'gercek';
+export type Bicim = 'kontrol' | 'gercek';
 export type Hiz = 'normal' | 'yavas';
 
 export interface RehberAdimi {
@@ -299,19 +300,16 @@ export interface RehberAdimi {
   explain: string;
 }
 
-export interface Senaryo {
+export interface RehberEkrani {
   id: string;
   title: string;
   explain: string;
-  seconds: number;
-  plan: RehberAdimi[];
-  sample: boolean;
-  last_ok?: string;
+  /** Ekran gerçek Luca'dan tanındı. */
+  known: boolean;
 }
 
 export interface RehberListesi {
-  scenarios: Senaryo[];
-  screens: {id: string; title: string}[];
+  screens: RehberEkrani[];
 }
 
 export interface AdimOlayi {
@@ -339,7 +337,6 @@ export interface RehberOgesi {
 export interface RehberDurumu {
   active: boolean;
   mode?: Bicim;
-  scenario?: string;
   title?: string;
   screen?: string;
   speed: Hiz;

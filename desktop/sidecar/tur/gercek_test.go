@@ -15,9 +15,23 @@ import (
 // bellekte.
 func gunluk(t *testing.T) (*izle, *ornekSunucu) {
 	t.Helper()
+	z, s := gunlukKapali(t, ornek.Ayar{GirisAcik: true})
+	h := z.Luca.Helper
+	if err := h.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.EnsureSession(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return z, s
+}
+
+// gunlukKapali tarayıcısı daha açılmamış günlük yardımcı.
+func gunlukKapali(t *testing.T, a ornek.Ayar) (*izle, *ornekSunucu) {
+	t.Helper()
 	hizliBas(t)
 	z := yeni(t)
-	l, err := ornek.Baslat(ornek.Ayar{GirisAcik: true})
+	l, err := ornek.Baslat(a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,20 +54,61 @@ func gunluk(t *testing.T) (*izle, *ornekSunucu) {
 	z.Luca = helper.NewRunner(h, helper.TaskClient{T: s}, st, func() string { return ornekAjan }, z.Dir, nil)
 	t.Cleanup(z.Luca.Disable)
 	z.luca = l
-	if err := h.Open(); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.EnsureSession(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	return z, s
+}
+
+// Luca kapalıyken "Göster": pencere açılır, kayıtlı hesapla girilir, seçilen
+// ekran gezilir; hiçbir şey yazılmaz.
+func TestKontrolKendisiGirer(t *testing.T) {
+	for _, ekran := range []string{Giris, "import"} {
+		t.Run(ekran, func(t *testing.T) {
+			z, _ := gunlukKapali(t, ornek.Ayar{FirmaHazir: true})
+			if err := z.Luca.Helper.SetCredentials(helper.Credentials{Customer: ornek.MusteriNo, User: ornek.Kullanici, Password: ornek.Parola}); err != nil {
+				t.Fatal(err)
+			}
+			if err := z.Baslat(Istek{Screen: ekran, Mode: helper.ShowCheck}); err != nil {
+				t.Fatal(err)
+			}
+			d := z.bekle(t)
+			if d.Result.Outcome != "ok" || !z.Luca.Status().Browser.SignedIn {
+				t.Fatalf("sonuç %+v, tarayıcı %+v", d.Result, z.Luca.Status().Browser)
+			}
+			o := z.luca.Olan()
+			if o.Girisler != 1 || o.Yazma+o.Yukleme+o.FisKes != 0 {
+				t.Errorf("olan %+v", o)
+			}
+			got := strings.Join(z.baslayan(), " ")
+			if !strings.Contains(got, "press:session.login.submit") || strings.Contains(got, "import.open.menu") != (ekran == "import") {
+				t.Errorf("adımlar: %s", got)
+			}
+		})
+	}
+}
+
+// "Luca'yı aç" da kayıtlı hesapla girer; iş beklenmez.
+func TestAcincaGirer(t *testing.T) {
+	z, _ := gunlukKapali(t, ornek.Ayar{})
+	if err := z.Luca.Helper.SetCredentials(helper.Credentials{Customer: ornek.MusteriNo, User: ornek.Kullanici, Password: ornek.Parola}); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Luca.ReopenLuca(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for son := time.Now().Add(20 * time.Second); !z.Luca.Status().Browser.SignedIn; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(son) {
+			t.Fatalf("girilmedi: %+v", z.Luca.Status().Browser)
+		}
+	}
+	if o := z.luca.Olan(); o.Girisler != 1 {
+		t.Errorf("giriş sayısı %d", o.Girisler)
+	}
 }
 
 // Kontrol biçimi bütün ekranları gezer ve hiçbir kayıt düğmesine basmaz.
 func TestKontrolHicbirSeyYazmaz(t *testing.T) {
 	z, s := gunluk(t)
 	s.varMi = true // sırada iş var: denetim sürerken alınmamalı
-	if err := z.Baslat(Istek{Scenario: TamTur, Mode: helper.ShowCheck}); err != nil {
+	if err := z.Baslat(Istek{Mode: helper.ShowCheck}); err != nil {
 		t.Fatal(err)
 	}
 	z.Luca.RunOnce(context.Background())

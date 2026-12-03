@@ -1,3 +1,13 @@
+// Package tur "Neler yapabiliyorum?": HAKAN'ın işini kullanıcının gerçek
+// Luca'sında, kayıtlı hesabıyla gösterir (#1036).
+//
+// İki biçim:
+//
+//	kontrol  Luca'yı açar, girer, ekranları gezer; kayıt değiştiren düğme yalnız gösterilir
+//	gercek   sıradaki gerçek aktarım; başlamadan ne yazılacağı gösterilir ve onay alınır
+//
+// Örnek Luca (ornek paketi) üründe yoktur: aynı motorun sınamasıdır ve yalnız
+// test dosyalarından kullanılır (senaryo_test.go).
 package tur
 
 import (
@@ -7,14 +17,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
-	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/ornek"
 )
 
 //go:embed metin_tr.json metin_en.json
@@ -49,7 +56,7 @@ var (
 	ErrSuruyor   = errors.New("başka bir gösteri sürüyor")
 	ErrBilinmez  = errors.New("bilinmeyen senaryo")
 	ErrBitti     = errors.New("süren gösteri yok")
-	ErrLucaYok   = errors.New("luca penceresi ve oturumu açık değil")
+	ErrLucaYok   = errors.New("luca bu bilgisayarda açılamıyor")
 	ErrHaritaYok = errors.New("gerçek Luca ekranları henüz tanıtılmadı")
 	ErrOnayYok   = errors.New("onay bekleyen iş yok")
 )
@@ -63,23 +70,16 @@ type AdimBilgi struct {
 	helper.ShowText
 }
 
-// Kart senaryo kartı.
-type Kart struct {
+// Ekran gerçek Luca'da gösterilebilen bir ekran.
+type Ekran struct {
 	ID string `json:"id"`
 	helper.ShowText
-	Seconds int         `json:"seconds"`
-	Plan    []AdimBilgi `json:"plan"`
-	// Sample ekranlar örnek Luca'dadır; gerçek Luca kaydıyla doğrulanmadı.
-	Sample bool `json:"sample"`
-	// LastOK son başarılı Gösterim.
-	LastOK *time.Time `json:"last_ok,omitempty"`
+	// Known ekran gerçek Luca'dan tanındı.
+	Known bool `json:"known"`
 }
 
-// Ekran tam turda seçilebilen ekran.
-type Ekran struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
+// Giris yalnız Luca'ya giren tur.
+const Giris = "session"
 
 // Sonuc biten gösteri.
 type Sonuc struct {
@@ -123,15 +123,11 @@ type Istek struct {
 
 // Tur gösterileri yönetir; aynı anda bir gösteri.
 type Tur struct {
-	// Dir son başarı kaydının ve geçici gösteri klasörünün yeri.
-	Dir string
-	// Luca gerçek çalıştırıcı (Kontrol ve Gerçek biçimleri).
+	// Luca günlük işin çalıştırıcısı.
 	Luca *helper.Runner
 	// Emit durum, EmitStep adım olayı.
 	Emit     func(Durum)
 	EmitStep func(helper.StepEvent)
-	// Opts gösterim tarayıcısının ayarları (testte başsız).
-	Opts helper.Options
 
 	mu     sync.Mutex
 	d      Durum
@@ -143,32 +139,21 @@ type Tur struct {
 	temiz  func()
 	done   chan struct{}
 
-	// boz testte örnek Luca'nın davranışını değiştirir; luca son örnek Luca.
-	boz  func(*ornek.Ayar)
-	luca *ornek.Luca
+	// deneme testte örnek Luca'lı gösterim; üründe yoktur.
+	deneme func(req Istek, m Metin, show *helper.Show, d Durum) error
 }
 
-// Kartlar senaryo listesi ve tam turun ekranları.
-func (t *Tur) Kartlar(dil string) ([]Kart, []Ekran) {
-	m, son := Metinler(dil), t.sonlar()
-	kart := func(s Senaryo) Kart {
-		k := Kart{ID: s.Kimlik, ShowText: m["senaryo."+s.Kimlik], Seconds: s.Saniye, Sample: s.Ornekten, Plan: planBilgi(m, s.Plan)}
-		if at, ok := son[s.Kimlik]; ok {
-			k.LastOK = &at
-		}
-		return k
+// Ekranlar Luca'da gösterilebilen ekranlar, gezilme sırasıyla.
+func (t *Tur) Ekranlar(dil string) []Ekran {
+	m := Metinler(dil)
+	out := []Ekran{{Giris, m["ekran."+Giris], true}}
+	if t.Luca == nil {
+		return out
 	}
-	out := make([]Kart, 0, len(Senaryolar)+1)
-	for _, s := range Senaryolar {
-		out = append(out, kart(s))
+	for _, sc := range helper.TourScreens(t.Luca.Helper.CurrentMap()) {
+		out = append(out, Ekran{sc.Name, m["ekran."+sc.Name], sc.Known})
 	}
-	tam, _ := senaryo(TamTur, "")
-	out = append(out, kart(tam))
-	var ek []Ekran
-	for _, p := range Parcalar {
-		ek = append(ek, Ekran{p.kimlik, m["ekran."+p.kimlik].Title})
-	}
-	return out, ek
+	return out
 }
 
 func planBilgi(m Metin, plan []string) []AdimBilgi {
@@ -233,10 +218,13 @@ func (t *Tur) Baslat(req Istek) error {
 	t.PencereyiKapat()
 	show := &helper.Show{Mode: req.Mode, Banner: m["bicim."+req.Mode].Title, Dwell: hizlar[req.Speed], Text: m.bul,
 		Extra: map[string]string{"#gonder": "hakan.gonder", "#is-durum": "hakan.is", "#belgeler": "hakan.belgeler"}}
-	d := Durum{Active: true, Mode: req.Mode, Scenario: req.Scenario, Screen: req.Screen, Speed: req.Speed, Title: m["senaryo."+req.Scenario].Title}
+	d := Durum{Active: true, Mode: req.Mode, Scenario: req.Scenario, Screen: req.Screen, Speed: req.Speed, Title: m["ekran."+req.Screen].Title}
 	switch req.Mode {
 	case helper.ShowDemo:
-		return t.gosterim(req, m, show, d)
+		if t.deneme == nil {
+			return ErrBilinmez
+		}
+		return t.deneme(req, m, show, d)
 	case helper.ShowCheck:
 		return t.kontrol(req, m, show, d)
 	case helper.ShowReal:
@@ -261,76 +249,8 @@ func (t *Tur) kur(h *helper.Helper, show *helper.Show, d Durum, temiz func()) (c
 	return ctx, nil
 }
 
-func (t *Tur) gosterim(req Istek, m Metin, show *helper.Show, d Durum) error {
-	s, ok := senaryo(req.Scenario, req.Screen)
-	if !ok {
-		return ErrBilinmez
-	}
-	if t.Opts.ExecPath == "" {
-		if _, err := helper.FindBrowser(); err != nil {
-			return err
-		}
-	}
-	dir, err := os.MkdirTemp(t.gecici(), "gosteri-")
-	if err != nil {
-		return err
-	}
-	if t.boz != nil {
-		t.boz(&s.ayar)
-	}
-	l, err := ornek.Baslat(s.ayar)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return err
-	}
-	hm, err := helper.ParseMap(l.Harita())
-	if err != nil {
-		l.Kapat()
-		_ = os.RemoveAll(dir)
-		return err
-	}
-	o := t.Opts
-	o.ProfileDir, o.Window = filepath.Join(dir, "profil"), req.Window
-	if o.ReadyTimeout == 0 {
-		o.ReadyTimeout = 12 * time.Second
-	}
-	if s.Dur {
-		o.ReadyTimeout = min(o.ReadyTimeout, 4*time.Second)
-	}
-	if o.UserTimeout == 0 {
-		o.UserTimeout = 45 * time.Second
-	}
-	o.LoginTimeout = o.UserTimeout
-	o.PollEvery = 200 * time.Millisecond
-	h := helper.New(hm, o, nil)
-	h.OnStep = t.EmitStep
-	show.SetPlan(s.Plan)
-	h.SetShow(show)
-	d.Plan = planBilgi(m, s.Plan)
-	temiz := func() {
-		h.Close()
-		l.Kapat()
-		_ = os.RemoveAll(dir)
-	}
-	t.luca = l
-	ctx, err := t.kur(h, show, d, temiz)
-	if err != nil {
-		temiz()
-		return err
-	}
-	go func() {
-		err := h.Open()
-		if err == nil {
-			err = s.calis(ctx, &oyun{h: h, luca: l, dir: dir})
-		}
-		if err == nil {
-			t.basariYaz(s, req.Screen)
-		}
-		t.bitir(err, m, h)
-	}()
-	return nil
-}
-
+// kontrol Luca'yı açar, kayıtlı hesapla girer (kod istenirse kullanıcıyı
+// bekler) ve ekranları gezer.
 func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 	r := t.Luca
 	if r == nil {
@@ -338,10 +258,6 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 	}
 	if r.Helper.CurrentMap().Placeholder {
 		return ErrHaritaYok
-	}
-	ok, err := r.Helper.SessionOpen(context.Background())
-	if err != nil || !ok {
-		return ErrLucaYok
 	}
 	if err := r.HoldForGuide(true); err != nil {
 		return err
@@ -353,8 +269,15 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 	}
 	r.Helper.SetShow(show)
 	go func() {
-		r.Helper.PlaceWindow(req.Window)
-		err := r.Helper.CheckTour(ctx, req.Screen)
+		defer r.Helper.PinMap()()
+		err := r.Helper.Open()
+		if err == nil {
+			r.Helper.PlaceWindow(req.Window)
+			err = r.Helper.EnsureSession(ctx)
+		}
+		if err == nil && req.Screen != Giris {
+			err = r.Helper.CheckTour(ctx, req.Screen)
+		}
 		t.bitir(err, m, r.Helper)
 		r.Helper.SetShow(nil)
 		_ = r.HoldForGuide(false)
@@ -462,7 +385,7 @@ func (t *Tur) bitir(err error, m Metin, h *helper.Helper) {
 	case err == nil:
 	case halted:
 		res.Outcome = "cancelled"
-	case demo && !h.State().Open:
+	case !h.State().Open:
 		res.Outcome = "closed"
 	default:
 		res.Outcome, res.Message = "stopped", helper.MaskText(err.Error(), 400)
@@ -591,35 +514,9 @@ func (t *Tur) Kapat() {
 	t.PencereyiKapat()
 }
 
-// gecici gösteri klasörlerinin yeri; çökmeden kalanlar silinir.
-func (t *Tur) gecici() string {
-	p := filepath.Join(t.Dir, "gosteri")
-	_ = os.RemoveAll(p)
-	if os.MkdirAll(p, 0o700) != nil {
-		return ""
+func nonEmpty(a, b string) string {
+	if a != "" {
+		return a
 	}
-	return p
-}
-
-// --- Son başarı kaydı (guide.json): yalnız senaryo adı ve zaman ----------------
-
-func (t *Tur) sonYolu() string { return filepath.Join(t.Dir, "guide.json") }
-
-func (t *Tur) sonlar() map[string]time.Time {
-	out := map[string]time.Time{}
-	if raw, err := os.ReadFile(t.sonYolu()); err == nil {
-		_ = json.Unmarshal(raw, &out)
-	}
-	return out
-}
-
-func (t *Tur) basariYaz(s Senaryo, ekran string) {
-	if ekran != "" {
-		return
-	}
-	m := t.sonlar()
-	m[s.Kimlik] = time.Now().UTC()
-	if raw, err := json.Marshal(m); err == nil {
-		_ = os.WriteFile(t.sonYolu(), raw, 0o600)
-	}
+	return b
 }

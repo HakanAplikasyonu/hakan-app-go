@@ -11,7 +11,7 @@ import (
 )
 
 // RegisterGuide "Neler yapabiliyorum?" sayfasının yöntemlerini bağlar (#1036):
-// senaryo kartları, gösteriyi başlatma, duraklatma, adım adım ilerletme,
+// Luca ekranları, gösteriyi başlatma, duraklatma, adım adım ilerletme,
 // durdurma ve gerçek işin onayı. Olaylar: "guide" (durum), "guide.step" (adım).
 func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 	t.Emit = func(d tur.Durum) { _ = s.Emit("guide", d) }
@@ -29,8 +29,7 @@ func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		kartlar, ekranlar := t.Kartlar(p.Lang)
-		return map[string]any{"scenarios": kartlar, "screens": ekranlar}, nil
+		return map[string]any{"screens": t.Ekranlar(p.Lang)}, nil
 	})
 	s.Handle("guide.start", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p tur.Istek

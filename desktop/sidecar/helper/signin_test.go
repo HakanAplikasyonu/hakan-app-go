@@ -1,0 +1,60 @@
+package helper
+
+import (
+	"testing"
+	"time"
+)
+
+// Luca kodu isterse pencere kullanıcıya kalır; kod yazılınca uyarı kalkar ve
+// oturum açık görünür. Görev gerekmez.
+func TestAcilistaGirisKoduKullaniciYazar(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.wantLogin, fl.twoFactor = "s1", true
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Map.Session.Login.OTP = "#authenticator"
+	r, _ := newTestRunner(t, h, &fakeAPI{}, events)
+	if err := h.SetCredentials(Credentials{User: "ali", Password: "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := testCtx(t)
+	if err := r.ReopenLuca(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bekle := func(ad string, ok func(State) bool) {
+		t.Helper()
+		for son := time.Now().Add(20 * time.Second); !ok(h.State()); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(son) {
+				t.Fatalf("%s: %+v", ad, h.State())
+			}
+		}
+	}
+	bekle("kod istenmeli", func(s State) bool { return s.Waiting == "login_otp" })
+	userJS(t, h, `document.getElementById("authenticator").value="4821";document.getElementById("dogrulama-gonder").click()`)
+	bekle("oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
+}
+
+// Reddedilen hesapla pencere her açıldığında yeniden denenmez (hesap
+// kilitlenmesin).
+func TestAcilistaReddedilenYinelenmez(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.wantLogin = "s1"
+	h := newTestHelper(t, fl, make(chan Event, 64))
+	if err := h.SetCredentials(Credentials{User: "ali", Password: "s2"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := h.Open(); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.SignIn(testCtx(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fl.mu.Lock()
+	n := len(fl.passwords)
+	fl.mu.Unlock()
+	if n != 1 || !h.LoginInfo().Rejected || h.State().SignedIn {
+		t.Fatalf("%d deneme, %+v, %+v", n, h.LoginInfo(), h.State())
+	}
+}

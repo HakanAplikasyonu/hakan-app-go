@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -399,8 +400,36 @@ func (r *Runner) reopenClosed() bool {
 }
 
 func (r *Runner) openBrowser() {
-	r.setBrowserErr(r.Helper.Open())
+	err := r.Helper.Open()
+	r.setBrowserErr(err)
 	r.emit()
+	if err == nil {
+		r.signIn()
+	}
+}
+
+// signIn açılan pencerede kayıtlı hesapla girer (kayıtlı giriş yoksa hiçbir
+// şey yapmaz). Sonuç yardımcının bekleme durumunda görünür.
+func (r *Runner) signIn() {
+	defer r.Helper.PinMap()()
+	if err := r.Helper.SignIn(context.Background()); err != nil {
+		slog.Info("Luca'ya kayıtlı hesapla girilemedi", "err", ErrorDetail(err))
+	}
+	r.emit()
+	// Kodu ya da parolayı kullanıcı yazıyorsa oturumun açıldığı görülene kadar
+	// yoklanır: uyarı, girişten sonra ekranda kalmaz.
+	for until := time.Now().Add(r.Helper.Opts.LoginTimeout); time.Now().Before(until); {
+		s := r.Helper.State()
+		if !s.Open || !strings.HasPrefix(s.Waiting, "login") {
+			return
+		}
+		time.Sleep(2 * time.Second)
+		if in, err := r.Helper.SessionOpen(context.Background()); err == nil && in {
+			r.Helper.sessionSeen()
+			r.emit()
+			return
+		}
+	}
 }
 
 // setBrowserErr tarayıcı açma sonucunu kalıcı uyarıya çevirir (nil: siler).
@@ -839,6 +868,9 @@ func (r *Runner) ReopenLuca(ctx context.Context) error {
 	err := r.Helper.Reopen(ctx)
 	if !errors.Is(err, ErrBusy) {
 		r.setBrowserErr(err)
+	}
+	if err == nil {
+		go r.signIn()
 	}
 	r.emit()
 	return err

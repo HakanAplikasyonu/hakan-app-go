@@ -9,6 +9,8 @@ import {useToast} from '@astryxdesign/core/Toast';
 import {Copy, Pause, Play, RotateCcw, SkipForward, Square} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {useDil} from '../i18n';
+import {lucaHali} from '../luca/LucaHali';
+import {useMerkez} from '../merkez';
 import {gorevTuru} from '../sayfalar/aktarim';
 import {kabuk} from '../tauri/kabuk';
 import type {Hiz, RehberDurumu, RehberOgesi} from '../tauri/turler';
@@ -18,8 +20,10 @@ import {useCanli, type Adim} from './durum';
 export function Canli() {
   const {t} = useDil();
   const {durum, adimlar, yap} = useCanli();
+  const {yardimci, lucaGirisi} = useMerkez();
   const [durdurSorusu, setDurdurSorusu] = useState(false);
   if (!durum?.mode) return null;
+  const kullanici = lucaHali(yardimci, lucaGirisi);
   const suren = adimlar.findLast((a) => a.hal !== 'bekliyor');
   const bitti = !durum.active;
   const biten = adimlar.filter((a) => a.bitti).length;
@@ -40,6 +44,11 @@ export function Canli() {
             <Spinner size="sm" aria-label={t('guide.wait_task')} />
             <h1>{t('guide.wait_task')}</h1>
             <p>{t('guide.wait_task_note')}</p>
+          </div>
+        ) : kullanici === 'kod' || kullanici === 'elle' || kullanici === 'reddedildi' ? (
+          <div className="canli-bekleme">
+            <h1>{t(`guide.login_${kullanici}`)}</h1>
+            <p>{t(`guide.login_${kullanici}_note`)}</p>
           </div>
         ) : suren ? (
           <AdimAyrintisi a={suren} />
@@ -171,7 +180,7 @@ function Onay({is}: {is: NonNullable<RehberDurumu['review']>}) {
 function Sonuc({sonuc, adim}: {sonuc: NonNullable<RehberDurumu['result']>; adim?: Adim}) {
   const {t} = useDil();
   const {durum} = useCanli();
-  const mode = durum?.mode ?? 'gosterim';
+  const mode = durum?.mode ?? 'kontrol';
   return (
     <div className="canli-adim" data-hal={sonuc.outcome === 'ok' ? 'oldu' : 'olmadi'}>
       <span className="canli-hal">{durum?.title || t(`guide.mode_${mode}`)}</span>
@@ -186,7 +195,7 @@ function Sonuc({sonuc, adim}: {sonuc: NonNullable<RehberDurumu['result']>; adim?
         </dl>
       ) : null}
       {sonuc.written ? (
-        <Banner status="warning" title={t(mode === 'gosterim' ? 'guide.written_sample' : `guide.written_${sonuc.written}`)} description={mode === 'gosterim' ? undefined : t(`guide.written_${sonuc.written}_where`)} />
+        <Banner status="warning" title={t(`guide.written_${sonuc.written}`)} description={t(`guide.written_${sonuc.written}_where`)} />
       ) : null}
     </div>
   );
@@ -231,7 +240,7 @@ function BittiDugmeleri() {
   return (
     <div className="dugmeler">
       <Button variant="primary" label={t('guide.back')} clickAction={kapat} />
-      {mode === 'gosterim' ? <Button label={t('guide.again')} icon={<RotateCcw size={14} aria-hidden />} clickAction={() => baslat(mode, durum.scenario ?? '', durum.screen)} /> : null}
+      {mode === 'kontrol' ? <Button label={t('guide.again')} icon={<RotateCcw size={14} aria-hidden />} clickAction={() => baslat(mode, durum.screen)} /> : null}
       <Button
         variant="ghost"
         label={t('guide.copy')}

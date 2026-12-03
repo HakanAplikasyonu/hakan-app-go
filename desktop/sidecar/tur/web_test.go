@@ -139,10 +139,3 @@ func webdenIs(ctx context.Context, o *oyun) error {
 		return o.h.ShowWait(ctx, "#is-durum", "Aktarıldı")
 	})
 }
-
-func nonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}

@@ -12,14 +12,14 @@ import (
 // düğmeler ve bilinmeyen öğeler yalnız gösterilir.
 func TestKontrolBasisKurali(t *testing.T) {
 	s := &Show{Mode: ShowCheck}
-	for _, f := range []string{"import.open.menu", "luca.open.menu", "import.open_button", "exports.payroll.list_button"} {
+	for _, f := range []string{"import.open.menu", "luca.open.menu", "import.open_button", "exports.payroll.list_button", "session.login.submit"} {
 		if err := s.allowed(ActPress, f); err != nil {
 			t.Errorf("%s basılabilmeli", f)
 		}
 	}
 	for _, f := range []string{"import.upload_button", "plan_import.upload_button", "import.after_upload.open_button",
 		"import.after_upload.button", "import.after_upload.row_detail", "exports.trial_balance.excel_button", "logout.button",
-		"session.login.submit", "popups", "", "#sil", "#bilinmeyen"} {
+		"popups", "", "#sil", "#bilinmeyen"} {
 		if err := s.allowed(ActPress, f); !errors.Is(err, ErrShowOnly) {
 			t.Errorf("%q gerçek Luca'da basılmamalı", f)
 		}

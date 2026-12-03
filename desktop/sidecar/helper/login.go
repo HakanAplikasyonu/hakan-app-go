@@ -144,6 +144,7 @@ func (h *Helper) releaseCredentials() {
 
 // Bekleme metinleri.
 const (
+	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
 	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
 	msgLoginCaptcha  = "Luca giriş ekranında güvenlik kodu çıktı. Yardımcı pencerede kodu yazıp Giriş'e basın; HAKAN kodu çözmez."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
@@ -164,6 +165,93 @@ const (
 	// görüldü (Luca yavaş): ret sayılmaz, yeniden de denenmez.
 	loginUnconfirmed
 )
+
+// trySaved giriş formu görünüyorsa kayıtlı bilgiyle bir kez girmeyi dener.
+// tried: deneme yapıldı (yinelenmez). in: oturum açıldı. reason/msg: girişi
+// kullanıcı tamamlayacaksa neyin beklendiği.
+func (h *Helper) trySaved(ctx context.Context) (tried, in bool, reason, msg string) {
+	if !h.CurrentMap().Session.Login.auto() || !h.loginFormReady(ctx) {
+		return false, false, "", ""
+	}
+	c, ok := h.credentials()
+	if !ok {
+		return false, false, "", ""
+	}
+	h.setSigningIn(true)
+	defer h.setSigningIn(false)
+	h.setWaiting("", msgLoginTrying)
+	switch h.autoLogin(ctx, c) {
+	case loginOK:
+		h.sessionSeen()
+		return true, true, "", ""
+	case loginCaptcha:
+		return true, false, "login_code", msgLoginCaptcha
+	case loginRejected:
+		h.rejectCredentials()
+		return true, false, "login", msgLoginRejected
+	case loginUnconfirmed:
+		h.holdCredentials()
+		return true, false, "login", msgLoginUnconfirmed
+	case loginOTP:
+		return true, false, "login_otp", msgLoginOTP
+	}
+	return true, false, "login", msgLoginManual
+}
+
+func (h *Helper) setSigningIn(on bool) {
+	h.mu.Lock()
+	h.signingIn = on
+	h.mu.Unlock()
+	if on {
+		h.Notify(Event{Kind: "running", Message: msgLoginTrying})
+	}
+}
+
+// sessionSeen Luca oturumu açık görüldü.
+func (h *Helper) sessionSeen() {
+	h.releaseCredentials()
+	h.mu.Lock()
+	h.signedIn = true
+	h.mu.Unlock()
+	h.setWaiting("", "Luca oturumu açık.")
+}
+
+// SignIn "Luca'yı aç": pencere açıldıktan sonra kayıtlı hesapla girer. Kayıtlı
+// giriş yoksa ya da Luca kod isterse pencere kullanıcıya kalır; beklemez ki
+// aynı pencereden iş alınabilsin.
+func (h *Helper) SignIn(ctx context.Context) error {
+	if _, ok := h.credentials(); !ok || !h.CurrentMap().Session.Login.auto() {
+		return nil
+	}
+	h.setSigningIn(true)
+	defer h.setSigningIn(false)
+	return h.withOp(ctx, func(ctx context.Context) error {
+		deadline := time.Now().Add(h.Opts.ReadyTimeout)
+		for {
+			if err := h.guardErr(); err != nil {
+				return err
+			}
+			if ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn); err == nil && ok {
+				h.sessionSeen()
+				return nil
+			}
+			tried, in, reason, msg := h.trySaved(ctx)
+			if tried {
+				if !in {
+					h.setWaiting(reason, msg)
+				}
+				return nil
+			}
+			if time.Now().After(deadline) {
+				h.setWaiting("login", msgLoginManual)
+				return ErrLoginTimeout
+			}
+			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
+				return err
+			}
+		}
+	})
+}
 
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
 // girişe basar. Bir EnsureSession çağrısında en çok bir kez çalışır.
