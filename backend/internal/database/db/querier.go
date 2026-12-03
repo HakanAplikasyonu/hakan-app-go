@@ -777,6 +777,10 @@ type Querier interface {
 	// Çift kayıt koruması (#466): Luca çekim ayarları, fiş satırlarının kaynak
 	// belgeleri ve belge → dosya izi.
 	GetOfficeExportSettings(ctx context.Context, organizationID int64) (OfficeExportSetting, error)
+	// Ofis web sitesi (O1).
+	GetOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
+	// tenant-lint: cross-org the public logo is found by the site's subdomain
+	GetOfficeSiteLogoBySubdomain(ctx context.Context, subdomain string) (pgtype.Text, error)
 	// İletişim merkezi (#780 A): ofis NetGSM ayarı ve giden SMS / e-posta kaydı.
 	GetOfficeSmsSettings(ctx context.Context, organizationID int64) (OfficeSmsSetting, error)
 	// Destek widget'ı ofis ayarı (issue #387).
@@ -816,6 +820,8 @@ type Querier interface {
 	GetPrivacyRequest(ctx context.Context, arg GetPrivacyRequestParams) (PrivacyRequest, error)
 	GetPrivacyUser(ctx context.Context, id int64) (GetPrivacyUserRow, error)
 	GetPrivacyUserByUUID(ctx context.Context, argUuid uuid.UUID) (GetPrivacyUserByUUIDRow, error)
+	// tenant-lint: cross-org the public site is found by its subdomain, before any office context
+	GetPublishedOfficeSite(ctx context.Context, subdomain string) (GetPublishedOfficeSiteRow, error)
 	GetReceiptBulkApproval(ctx context.Context, arg GetReceiptBulkApprovalParams) (ReceiptBulkApproval, error)
 	// Masraf ve Z raporu toplu onayı (#780, aday 9): "temiz olanları toplu
 	// onayla". Otomatik onay yok; müşavir önizlemeyi görüp kendisi onaylar.
@@ -2029,6 +2035,8 @@ type Querier interface {
 	OfficeDashboardCounts(ctx context.Context, arg OfficeDashboardCountsParams) (OfficeDashboardCountsRow, error)
 	// tenant-lint: org-wide ofis panosu son yüklemeler; read_all yoksa engagement_assignments ile süzülür
 	OfficeDashboardRecentUploads(ctx context.Context, arg OfficeDashboardRecentUploadsParams) ([]OfficeDashboardRecentUploadsRow, error)
+	// tenant-lint: cross-org a subdomain is unique across every office
+	OfficeSiteSubdomainTaken(ctx context.Context, arg OfficeSiteSubdomainTakenParams) (bool, error)
 	// Aynı mükellefe aynı başlıkla açık bir talep varsa ikincisi açılmaz (#568).
 	OpenDocumentRequestByTitle(ctx context.Context, arg OpenDocumentRequestByTitleParams) (uuid.UUID, error)
 	OpenWarningCodesForEntity(ctx context.Context, arg OpenWarningCodesForEntityParams) ([]string, error)
@@ -2100,6 +2108,7 @@ type Querier interface {
 	// Aynı dönemin bir önceki çalıştırması (cari kararlarını taşımak için).
 	PreviousReconciliationRun(ctx context.Context, arg PreviousReconciliationRunParams) (ReconciliationRun, error)
 	PublishLegalDocument(ctx context.Context, arg PublishLegalDocumentParams) (LegalDocument, error)
+	PublishOfficeSite(ctx context.Context, arg PublishOfficeSiteParams) (OfficeSite, error)
 	// Webhook (issue #385): zamanlanmış bağlantının sıradaki senkronunu şimdiye
 	// çeker ve son bildirim zamanını yazar.
 	PullSourceConnectionNow(ctx context.Context, arg PullSourceConnectionNowParams) (int64, error)
@@ -2284,6 +2293,7 @@ type Querier interface {
 	// verilmezse ofisin bütün aktif engagement'ları (ofis şablon kuralı).
 	// tenant-lint: org-wide engagement verilmezse ofisin bütün aktif engagement'ları; organization_id ile sınırlı
 	RulePreviewLines(ctx context.Context, arg RulePreviewLinesParams) ([]RulePreviewLinesRow, error)
+	SaveOfficeSiteDraft(ctx context.Context, arg SaveOfficeSiteDraftParams) (OfficeSite, error)
 	// Geç gelen belge ve geçmiş dönem takibi (#780 C).
 	// Kapanmış dönemlere (kilit ya da verilmiş beyan) kapanıştan sonra gelen
 	// belgeleri late_documents'a yazar; aynı belge ikinci kez yazılmaz.
@@ -2375,6 +2385,7 @@ type Querier interface {
 	// değiştirilebilir; elle girilen kur bir daha otomatikle ezilmez. Kaynakta
 	// kuru olan ya da TL faturaya dokunulmaz.
 	SetMissingInvoiceExchangeRate(ctx context.Context, arg SetMissingInvoiceExchangeRateParams) (int64, error)
+	SetOfficeSiteLogo(ctx context.Context, arg SetOfficeSiteLogoParams) (OfficeSite, error)
 	SetOfficeSmsTestResult(ctx context.Context, arg SetOfficeSmsTestResultParams) (OfficeSmsSetting, error)
 	SetOrganizationAccessWindow(ctx context.Context, arg SetOrganizationAccessWindowParams) (Organization, error)
 	SetOrganizationSetup(ctx context.Context, arg SetOrganizationSetupParams) ([]byte, error)
@@ -2537,6 +2548,7 @@ type Querier interface {
 	// Geri alınan karar: öneri incelemeye döner; fişe girmiş hareket fişte kalır.
 	UnapproveBankPosting(ctx context.Context, arg UnapproveBankPostingParams) (int64, error)
 	UnconfirmForeignInvoice(ctx context.Context, arg UnconfirmForeignInvoiceParams) (ForeignServiceInvoice, error)
+	UnpublishOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
 	UpdateAppSettings(ctx context.Context, arg UpdateAppSettingsParams) (AppSetting, error)
 	UpdateAuthSettings(ctx context.Context, arg UpdateAuthSettingsParams) (AuthSetting, error)
 	UpdateAutomationRule(ctx context.Context, arg UpdateAutomationRuleParams) (AutomationRule, error)

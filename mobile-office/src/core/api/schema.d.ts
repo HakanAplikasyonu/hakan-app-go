@@ -16263,6 +16263,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/sites/{subdomain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An office's live web site (O1)
+         * @description No session. The published content of the subdomain's site, hidden
+         *     blocks left out. `404`: no such site, not published, or the office
+         *     is suspended. Cached for a minute.
+         */
+        get: operations["getPublicOfficeSite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sites/{subdomain}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An office site's logo (O1)
+         * @description No session. The raster logo (PNG, JPEG or WEBP), cached for an hour.
+         */
+        get: operations["getPublicOfficeSiteLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/mail/{token}/open": {
         parameters: {
             query?: never;
@@ -18209,6 +18251,105 @@ export interface paths {
         put: operations["linkWhatsAppCaptureTask"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's public web site (O1)
+         * @description Requires `tenant.settings.read`. The draft the office edits, whether
+         *     it is live, whether the draft differs from what is live and the
+         *     site's address. An office that never saved gets the default draft
+         *     (`saved: false`).
+         */
+        get: operations["getOfficeSite"];
+        /**
+         * Save the site's draft (O1)
+         * @description Requires `tenant.settings.write`. Validates the subdomain (lowercase
+         *     letters, digits and hyphens; our own names are reserved) and every
+         *     block: plain text only, links https / tel / mailto / an anchor on the
+         *     page, map links https, WhatsApp digits with the country code. The
+         *     live site does not change until it is published. `409
+         *     SUBDOMAIN_TAKEN`: another office uses the subdomain.
+         */
+        put: operations["saveOfficeSite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site/publish": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the saved draft (O1)
+         * @description Requires `tenant.settings.write`. `409`: the draft was never saved.
+         */
+        post: operations["publishOfficeSite"];
+        /**
+         * Take the site offline (O1)
+         * @description Requires `tenant.settings.write`. The draft stays.
+         */
+        delete: operations["unpublishOfficeSite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site/logo": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload the site's logo (O1)
+         * @description Requires `tenant.settings.write`. Multipart field `logo`: PNG, JPEG
+         *     or WEBP (sniffed, no SVG), at most 2 MiB. `409`: save the draft first.
+         */
+        put: operations["uploadOfficeSiteLogo"];
+        post?: never;
+        /**
+         * Remove the site's logo (O1)
+         * @description Requires `tenant.settings.write`.
+         */
+        delete: operations["deleteOfficeSiteLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -30512,6 +30653,100 @@ export interface components {
             sent: number;
             failed: number;
             rejected: number;
+        };
+        OfficeSiteItem: {
+            /** @description Service, team member's name or announcement */
+            title: string;
+            /** @description Description, team member's role or announcement text */
+            text?: string;
+            /**
+             * @description Announcements only, YYYY-MM-DD
+             * @example 2026-12-03
+             */
+            date?: string;
+        };
+        OfficeSiteContact: {
+            address?: string;
+            /** @example +90 212 555 00 00 */
+            phone?: string;
+            /** Format: email */
+            email?: string;
+            /** @description https only; shown as a link, never embedded */
+            map_url?: string;
+            /**
+             * @description Digits with the country code
+             * @example 905321234567
+             */
+            whatsapp?: string;
+        };
+        /**
+         * @description One section of the page. Fields by kind: banner (subtitle,
+         *     button_label, button_url), about (text), services / team /
+         *     announcements (items), contact (contact). Plain text only.
+         */
+        OfficeSiteBlock: {
+            id: string;
+            /** @enum {string} */
+            kind: "banner" | "about" | "services" | "team" | "announcements" | "contact";
+            hidden: boolean;
+            title: string;
+            subtitle?: string;
+            text?: string;
+            button_label?: string;
+            /** @description https, tel:, mailto: or an anchor such as #iletisim */
+            button_url?: string;
+            items?: components["schemas"]["OfficeSiteItem"][];
+            contact?: components["schemas"]["OfficeSiteContact"];
+        };
+        OfficeSite: {
+            title: string;
+            /** @description Search-engine description */
+            description: string;
+            /** @example #1f6f5c */
+            color: string;
+            /** @description Let search engines list the site */
+            index: boolean;
+            blocks: components["schemas"]["OfficeSiteBlock"][];
+        };
+        OfficeSiteView: {
+            subdomain: string;
+            draft: components["schemas"]["OfficeSite"];
+            /** @description false: the default draft, never saved */
+            saved: boolean;
+            published: boolean;
+            /** Format: date-time */
+            published_at: string | null;
+            /** @description The draft differs from what is live */
+            changed: boolean;
+            /** @description Where the site is (or will be) live */
+            url: string;
+            /** @description Public logo path under /v1 */
+            logo_url: string | null;
+        };
+        OfficeSiteSaveInput: {
+            subdomain: string;
+            draft: components["schemas"]["OfficeSite"];
+        };
+        PublicOfficeSite: {
+            subdomain: string;
+            /** @description The office's name */
+            name: string;
+            site: components["schemas"]["OfficeSite"];
+            /** Format: date-time */
+            published_at: string;
+            logo_url: string | null;
+        };
+        EnvelopeOfficeSiteView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficeSiteView"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopePublicOfficeSite: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["PublicOfficeSite"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeAutomationOverview: {
             /** @enum {boolean} */
@@ -56044,6 +56279,56 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getPublicOfficeSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subdomain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePublicOfficeSite"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublicOfficeSiteLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subdomain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getMailOpenPixel: {
         parameters: {
             query?: never;
@@ -58902,6 +59187,197 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOfficeSite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveOfficeSite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficeSiteSaveInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    publishOfficeSite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unpublishOfficeSite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Offline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    uploadOfficeSiteLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    logo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteOfficeSiteLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
