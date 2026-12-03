@@ -26,6 +26,7 @@ import {
   LogIn,
   Palette,
   ScrollText,
+  Globe,
   Settings2,
   Share2,
   Shield,
@@ -445,6 +446,14 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "tenant.nav_settings",
             href: routes.tenant.settings(slug),
             icon: Settings2,
+            permission: permissions.tenant.settings.read,
+          },
+          {
+            // Ofis web sitesi (O1).
+            id: "site",
+            titleKey: "site.nav",
+            href: routes.tenant.site(slug),
+            icon: Globe,
             permission: permissions.tenant.settings.read,
           },
           {

@@ -9,6 +9,7 @@ import enChart from "@/locales/en/chart.json";
 import enCms from "@/locales/en/cms.json";
 import enCommon from "@/locales/en/common.json";
 import enCommunication from "@/locales/en/communication.json";
+import enSite from "@/locales/en/site.json";
 import enDashboard from "@/locales/en/dashboard.json";
 import enEditor from "@/locales/en/editor.json";
 import enEntity from "@/locales/en/entity.json";
@@ -50,6 +51,7 @@ import trChart from "@/locales/tr/chart.json";
 import trCms from "@/locales/tr/cms.json";
 import trCommon from "@/locales/tr/common.json";
 import trCommunication from "@/locales/tr/communication.json";
+import trSite from "@/locales/tr/site.json";
 import trDashboard from "@/locales/tr/dashboard.json";
 import trEditor from "@/locales/tr/editor.json";
 import trEntity from "@/locales/tr/entity.json";
@@ -126,6 +128,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     legal: trLegal,
     petitions: trPetitions,
     communication: trCommunication,
+    site: trSite,
     reports: trReports,
     setup: trSetup,
   },
@@ -169,6 +172,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     legal: enLegal,
     petitions: enPetitions,
     communication: enCommunication,
+    site: enSite,
     reports: enReports,
     setup: enSetup,
   },
