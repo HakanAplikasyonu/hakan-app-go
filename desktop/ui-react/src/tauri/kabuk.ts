@@ -90,6 +90,8 @@ export const kabuk = {
   lucaKapat: () => yardimci<Yardimci>('helper.stop'),
   lucaPenceresi: () => yardimci<Yardimci>('helper.reopen_luca'),
   lucaGoster: (on: boolean, remember: boolean) => yardimci<Yardimci>('helper.show_luca', {on, remember}),
+  /** Giriş kodunu bu arayüz sorar; Luca gizli çalışabilir. */
+  codeInApp: () => yardimci<Yardimci>('helper.code_in_app'),
   lucaKodu: () => yardimci<KodSorusu>('helper.login_code'),
   lucaKoduYenile: () => yardimci<KodSorusu>('helper.login_code_new'),
   lucaKoduYaz: (id: string, code: string) => yardimci<{result: 'accepted' | 'wrong'; next?: KodSorusu}>('helper.login_code_answer', {id, code}),

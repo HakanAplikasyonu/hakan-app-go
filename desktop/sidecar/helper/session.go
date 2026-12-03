@@ -151,6 +151,7 @@ type Helper struct {
 	// pencere gizliyken onu gösteren işlev, pageBorn son yeni sayfa.
 	hidden, window bool
 	uncover        func(show bool)
+	viewMu         sync.Mutex // gizle/göster sırayla; mu'dan önce alınır
 	pageBorn       time.Time
 	lastAction     time.Time
 	uploads        []time.Time
@@ -773,7 +774,7 @@ func (h *Helper) setWaiting(reason, msg string) {
 		// Müşaviri gerektiren adım: pencere öne gelir. Giriş kodu HAKAN'da yazılır,
 		// gizli pencere gizli kalır.
 		if (reason != "login_code" && reason != "login_otp") || !h.concealed() {
-			go h.showWindow()
+			go h.showFor(reason)
 		}
 	}
 	if changed && reason == "" {

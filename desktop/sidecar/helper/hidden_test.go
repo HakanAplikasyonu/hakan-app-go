@@ -57,10 +57,8 @@ func TestWindowShownOnlyWhenNeeded(t *testing.T) {
 	h.conceal()
 	is := func(name string, hidden bool) {
 		t.Helper()
-		bekle(t, h, name, func(s State) bool { return s.Hidden == hidden })
-		if want := map[bool]int32{true: 1}[hidden]; covered.Load() != want {
-			t.Fatalf("%s: %d", name, covered.Load())
-		}
+		want := map[bool]int32{true: 1}[hidden]
+		bekle(t, h, name, func(s State) bool { return s.Hidden == hidden && covered.Load() == want })
 	}
 	is("gizli", true)
 	tab := h.tab
@@ -86,6 +84,10 @@ func TestWindowShownOnlyWhenNeeded(t *testing.T) {
 	is("gizlendi", true)
 	if h.tab != tab {
 		t.Fatal("tarayıcı yeniden başlamamalı")
+	}
+	h.showFor("upload_confirm")
+	if !h.concealed() {
+		t.Fatal("geç kalan istek gizlenen pencereyi açmamalı")
 	}
 	stray := &target.Info{TargetID: "x", Type: "page", URL: "https://ornek.com/"}
 	if !h.strayPage(stray) {

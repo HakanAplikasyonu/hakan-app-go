@@ -60,6 +60,8 @@ func (h *Helper) wantHidden() bool {
 
 // conceal pencereyi gizler (gizliyse bir şey yapmaz).
 func (h *Helper) conceal() {
+	h.viewMu.Lock()
+	defer h.viewMu.Unlock()
 	h.mu.Lock()
 	tab := h.tab
 	if tab == nil || h.uncover != nil || h.Opts.Headless {
@@ -78,6 +80,13 @@ func (h *Helper) conceal() {
 
 // reveal gizli pencereyi gösterir; gizliydiyse true.
 func (h *Helper) reveal() bool {
+	h.viewMu.Lock()
+	defer h.viewMu.Unlock()
+	return h.revealLocked()
+}
+
+// revealLocked viewMu tutulurken.
+func (h *Helper) revealLocked() bool {
 	h.mu.Lock()
 	uncover := h.uncover
 	h.uncover = nil

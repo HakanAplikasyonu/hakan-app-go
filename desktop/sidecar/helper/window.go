@@ -81,6 +81,23 @@ func (h *Helper) Minimize() {
 	}
 }
 
+// showFor bekleyen adım için pencereyi öne getirir. Adım bu arada bittiyse
+// dokunmaz: geç kalan istek, yeniden gizlenen pencereyi açmasın.
+func (h *Helper) showFor(reason string) {
+	h.viewMu.Lock()
+	defer h.viewMu.Unlock()
+	h.mu.Lock()
+	current := h.waiting == reason
+	h.mu.Unlock()
+	if !current {
+		return
+	}
+	h.revealLocked()
+	if err := setWindowState(h, browser.WindowStateNormal); err != nil {
+		slog.Debug("yardımcı penceresi öne getirilemedi", "err", err)
+	}
+}
+
 // showWindow müşaviri gerektiren adımda pencereyi geri açıp öne getirir.
 func (h *Helper) showWindow() {
 	h.reveal()

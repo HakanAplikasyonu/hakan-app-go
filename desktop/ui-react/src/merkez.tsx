@@ -165,7 +165,7 @@ export function MerkezSaglayici({children}: {children: ReactNode}) {
     void dene(kabuk.sgkGirisleri, setSgkGirisleri);
     void dene(kabuk.sgkYardimcisi, setSgk);
     void (async () => {
-      await dene(kabuk.lucaYardimcisi, setYardimci);
+      await dene(kabuk.codeInApp, setYardimci);
       await dene(kabuk.lucaOfis, setYardimci);
     })();
   }, [calisiyor, mukellefleriYukle]);
@@ -186,6 +186,7 @@ export function MerkezSaglayici({children}: {children: ReactNode}) {
   });
   useKabukOlayi('sidecar://event', ({event, data}) => {
     if (event === 'helper') setYardimci(data as Yardimci);
+    if (event === 'ready') void kabuk.codeInApp().then(setYardimci, () => undefined);
     if (event === 'helper_sgk') setSgk(data as SgkDurumu);
     if (event === 'helper.sgk_rejected') {
       void kabuk.sgkGirisleri().then(setSgkGirisleri, () => undefined);

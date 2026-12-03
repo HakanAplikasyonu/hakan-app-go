@@ -75,6 +75,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.login_code_new",
     "helper.login_code_answer",
     "helper.show_luca",
+    "helper.code_in_app",
     // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
     "helper.cancel_task",
     // Adım motoru (#1031): adım kaydı, adımların arasında duraklatma, hiçbir

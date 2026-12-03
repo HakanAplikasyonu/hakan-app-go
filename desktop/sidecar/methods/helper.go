@@ -269,6 +269,12 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Helper.AnswerLoginCode(ctx, p.ID, p.Code)
 	})
+	// Arayüz Luca'nın giriş kodunu kendisi sorabiliyor: Luca gizli çalışabilir.
+	// Bunu söylemeyen (eski) arayüzde pencere görünür kalır, yoksa kod yazılamaz.
+	s.Handle("helper.code_in_app", func(context.Context, json.RawMessage) (any, error) {
+		r.Helper.SetHidden(!r.State.ShowLuca())
+		return r.Status(), nil
+	})
 	// Luca'yı göster / gizle: açık oturum taşınır. remember: tercih saklanır.
 	s.Handle("helper.show_luca", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {

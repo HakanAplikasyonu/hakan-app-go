@@ -91,8 +91,6 @@ func main() {
 		ProfileDir: filepath.Join(dir, "helper-profile"),
 		ActionGap:  1500 * time.Millisecond,
 	}, nil)
-	// Luca varsayılan olarak pencere açmadan çalışır (helper/hidden.go).
-	lucaHelper.SetHidden(!helperState.ShowLuca())
 	// Web panel yer tutucu Luca haritasını heartbeat'ten görür ve Luca
 	// görevinde elle yolu (dosyayı indir) gösterir.
 	if mi := lucaHelper.MapInfo(); mi.Version != "" {
