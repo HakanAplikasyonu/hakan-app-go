@@ -8,6 +8,7 @@ import {GorunumSaglayici} from './gorunum';
 import {DilSaglayici} from './i18n';
 import {GezinmeSaglayici} from './kabuk/gezinme';
 import {Uygulama} from './kabuk/Uygulama';
+import {LucaKodu} from './luca/LucaKodu';
 import {MerkezSaglayici} from './merkez';
 import './stil.css';
 
@@ -22,6 +23,7 @@ if (kok) {
               <GezinmeSaglayici>
                 <CanliSaglayici>
                   <Uygulama />
+                  <LucaKodu />
                 </CanliSaglayici>
               </GezinmeSaglayici>
             </DuzenSaglayici>

@@ -36,5 +36,9 @@
   "GUIDE_NO_SESSION": "No Luca session is open. Open Luca from the transfers screen, sign in and try again.",
   "GUIDE_NO_MAP": "The real Luca screens have not been mapped yet.",
   "GUIDE_NO_REVIEW": "No job is waiting for approval.",
+  "NO_LOGIN_CODE": "Luca no longer asks for a code.",
+  "LOGIN_CODE_STALE": "Luca changed the picture. Type the code in the new one.",
+  "LOGIN_CODE_INVALID": "The code has only letters and digits.",
+  "LUCA_LOGIN_TIMEOUT": "Luca did not answer. Try again in a moment.",
   "GENERIC": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team."
 }

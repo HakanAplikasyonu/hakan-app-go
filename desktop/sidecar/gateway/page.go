@@ -34,6 +34,9 @@ type Response struct {
 
 // Page giriş yapılmış Luca penceresi (helper.LucaPage).
 type Page interface {
+	// Begin oturumu bu işleme ayırır: sürerken görev ya da başka bir işlem
+	// şirketi değiştiremez. Oturum yoksa açmayı dener.
+	Begin(ctx context.Context) (done func(), err error)
 	// Fetch isteği açık oturumun içinden gönderir. Ekran değişmez.
 	Fetch(ctx context.Context, r Request) (Response, error)
 	// Firms üst çerçevedeki şirket ve dönem listesi.
@@ -58,6 +61,10 @@ const (
 	CodeInvalidParams    = "INVALID_PARAMS"
 	CodeUnknownOperation = "UNKNOWN_OPERATION"
 	CodeIncomplete       = "INCOMPLETE_DATA"
+	// CodeBusy Luca'da başka bir iş sürüyor.
+	CodeBusy = "LUCA_BUSY"
+	// CodeBrowser tarayıcı açılamadı.
+	CodeBrowser = "BROWSER_UNAVAILABLE"
 )
 
 // Error kodlu gateway hatası. Detail Luca'nın kendi iletisidir; veri taşımaz.

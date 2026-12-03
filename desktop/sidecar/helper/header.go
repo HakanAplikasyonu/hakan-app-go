@@ -259,7 +259,14 @@ func (h *Helper) headerSelector() string {
 }
 
 // readHeader o anki sayfada başlığı bir kez arar (ops kilidi tutulurken).
+//
+// Luca uygulamasında ekrandaki yazıya değil sunucuya bakılır: ekranda eski
+// firma kalabilir. Sunucu yanıt vermezse başlık okunmamış sayılır.
 func (h *Helper) readHeader(ctx context.Context) (LucaHeader, bool, error) {
+	if h.onLuca(ctx) {
+		hdr, ok := h.serverHeader(ctx)
+		return hdr, ok, nil
+	}
 	src := strings.Replace(headerJS, "HQ", hqSource, 1)
 	sel := h.headerSelector()
 	t, err := chromedp.Run(ctx, chromedp.Evaluate[*string](src+`(`+js(sel)+`)`))

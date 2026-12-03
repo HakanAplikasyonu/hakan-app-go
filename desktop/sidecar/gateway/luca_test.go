@@ -25,6 +25,8 @@ const (
 
 type page struct {
 	company, period string
+	begun           bool
+	busy            error
 	switches        int
 	calls           []string
 	stuck           bool   // "Tamam" işe yaramıyor
@@ -40,6 +42,17 @@ type page struct {
 
 func newPage() *page {
 	return &page{company: firmA, period: perA26, override: map[string]string{}, forms: map[string]map[string]any{}, vouchers: 3, pageSize: 10000, total: 4}
+}
+
+func (p *page) Begin(context.Context) (func(), error) {
+	if p.begun {
+		panic("iç içe işlem")
+	}
+	if p.busy != nil {
+		return nil, p.busy
+	}
+	p.begun = true
+	return func() { p.begun = false }, nil
 }
 
 func (p *page) Firms(context.Context) ([][]string, error) {
@@ -86,7 +99,7 @@ func (p *page) Fetch(_ context.Context, r Request) (Response, error) {
 	}
 	form, _ := url.ParseQuery(r.Body)
 	switch path {
-	case identityPath:
+	case IdentityPath:
 		return ok(p.identity(), "text/html; charset=UTF-8")
 	case "genel/donem_getir.jq":
 		return ok(fmt.Sprintf(`{"sirket_id":%s,"donem_id":%s,"donem":2026,"kisa_ad":"ÖRNEK"}`, p.company, p.period), typeJSON)

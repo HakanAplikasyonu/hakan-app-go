@@ -4,7 +4,7 @@ import {createContext, use, useCallback, useEffect, useMemo, useRef, useState, t
 import {depoOku, depoYaz} from './depo';
 import {hataMetni} from './hata';
 import {useDil, type Anahtar} from './i18n';
-import {sorunlariTopla, type Sorun} from './sorunlar';
+import {kodIstiyor, sorunlariTopla, type Sorun} from './sorunlar';
 import {kabuk} from './tauri/kabuk';
 import {useKabukOlayi} from './tauri/kancalar';
 import type {AjanDurumu, Guncelleme, HizmetSorunu, Klasor, LucaGirisi, OfisPaneli, SgkDurumu, SgkGirisi, YuklemeSonucu, Yardimci} from './tauri/turler';
@@ -43,6 +43,9 @@ interface Merkez {
   setDuraklatildi: (p: boolean) => void;
   yardimci?: Yardimci;
   setYardimci: (y: Yardimci) => void;
+  /** Luca'nın kodunu soran pencere; Luca kod isteyince kendiliğinden açılır. */
+  kodAcik: boolean;
+  setKodAcik: (a: boolean) => void;
   sgk?: SgkDurumu;
   sgkGirisleri: SgkGirisi[];
   setSgkGirisleri: (g: SgkGirisi[]) => void;
@@ -77,6 +80,13 @@ export function MerkezSaglayici({children}: {children: ReactNode}) {
   const [hizmet, setHizmet] = useState<HizmetSorunu | null>(null);
   const [duraklatildi, setDuraklatildi] = useState(false);
   const [yardimci, setYardimci] = useState<Yardimci>();
+  const [kodAcik, setKodAcik] = useState(false);
+  const [kodHali, setKodHali] = useState(false);
+  const kodBekliyor = kodIstiyor(yardimci);
+  if (kodBekliyor !== kodHali) {
+    setKodHali(kodBekliyor);
+    setKodAcik(kodBekliyor);
+  }
   const [sgk, setSgk] = useState<SgkDurumu>();
   const [sgkGirisleri, setSgkGirisleri] = useState<SgkGirisi[]>([]);
   const [lucaGirisi, setLucaGirisi] = useState<LucaGirisi>();
@@ -219,6 +229,8 @@ export function MerkezSaglayici({children}: {children: ReactNode}) {
     setDuraklatildi,
     yardimci,
     setYardimci,
+    kodAcik,
+    setKodAcik,
     sgk,
     sgkGirisleri,
     setSgkGirisleri,

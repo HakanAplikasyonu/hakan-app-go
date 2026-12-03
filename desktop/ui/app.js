@@ -1538,7 +1538,7 @@ const HELPER_OUTCOME = {
 };
 const HELPER_WAIT = {
   login: "Yardımcı pencerede Luca'ya giriş yapın.",
-  login_code: "Luca güvenlik kodu istiyor; yardımcı pencerede resimdeki kodu yazıp onaylayın.",
+  login_code: "Luca güvenlik kodu istiyor. Luca'yı gösterip resimdeki kodu yazın.",
   upload_code: "Yardımcı pencerede doğrulama kodunu yazıp Yükle'ye basın.",
   upload_confirm: "Yardımcı pencerede Yükle'ye basın.",
   fis_kes_confirm: "Yardımcı pencerede Fiş Kes'e basın.",

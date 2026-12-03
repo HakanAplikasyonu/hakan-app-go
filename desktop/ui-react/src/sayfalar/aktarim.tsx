@@ -13,6 +13,7 @@ import {useDil, type Anahtar, type Cevir} from '../i18n';
 import trMetin from '../locales/tr/transfers.json';
 import {useMerkez} from '../merkez';
 import {Satir, useIslem, useKisaZaman} from '../ortak';
+import {kodIstiyor} from '../sorunlar';
 import {kabuk} from '../tauri/kabuk';
 import {useKabukOlayi} from '../tauri/kancalar';
 import type {AdimOlayi, Gorev} from '../tauri/turler';
@@ -92,7 +93,7 @@ function useGunlukAdimlar(gorev?: string): Adim[] {
 export function CalisanGorev() {
   const {t} = useDil();
   const islem = useIslem();
-  const {yardimci, setYardimci} = useMerkez();
+  const {yardimci, setYardimci, setKodAcik} = useMerkez();
   const [iptal, setIptal] = useState(false);
   const adimlar = useGunlukAdimlar(yardimci?.current?.task_uuid);
   const g = yardimci?.current;
@@ -111,6 +112,9 @@ export function CalisanGorev() {
       {g.steps ? <ProgressBar label={t('transfers.progress')} isLabelHidden value={g.step ?? 0} max={g.steps} /> : null}
       {adimlar.length ? <AdimListesi adimlar={adimlar} /> : null}
       <div className="dugmeler">
+        {kodIstiyor(yardimci) ? (
+          <Button variant="primary" label={t('connections.code_enter')} onClick={() => setKodAcik(true)} />
+        ) : (
         <Button
           variant={bekliyor ? 'primary' : 'secondary'}
           icon={<AppWindow size={15} aria-hidden />}
@@ -121,6 +125,7 @@ export function CalisanGorev() {
           isDisabled={!bekliyor}
           tooltip={bekliyor ? undefined : t('transfers.show_window_busy')}
         />
+        )}
         <Button variant="ghost" label={t('transfers.cancel')} onClick={() => setIptal(true)} />
       </div>
       <AlertDialog

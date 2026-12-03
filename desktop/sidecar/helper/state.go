@@ -43,7 +43,9 @@ type localData struct {
 	AlwaysOn bool `json:"always_on,omitempty"`
 	// HelperOn kullanıcı "Yardımcıyı aç"a bastı (kapat'a basana kadar):
 	// sidecar çöküp yeniden başlayınca yoklama kendiliğinden sürer.
-	HelperOn bool                 `json:"helper_on,omitempty"`
+	HelperOn bool `json:"helper_on,omitempty"`
+	// ShowLuca kullanıcı Luca'yı hep pencerede görmek istiyor (yoksa gizli).
+	ShowLuca bool                 `json:"show_luca,omitempty"`
 	Uploaded map[string]time.Time `json:"uploaded"`
 	Armed    map[string]ArmedFile `json:"armed"`
 	Outbox   []OutboxCall         `json:"outbox,omitempty"`
@@ -307,5 +309,20 @@ func (s *LocalState) SetAlwaysOn(on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.data.AlwaysOn = on
+	return s.saveLocked()
+}
+
+// ShowLuca Luca hep görünür pencerede mi çalışsın.
+func (s *LocalState) ShowLuca() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.ShowLuca
+}
+
+// SetShowLuca ayarı kaydeder.
+func (s *LocalState) SetShowLuca(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.ShowLuca = on
 	return s.saveLocked()
 }

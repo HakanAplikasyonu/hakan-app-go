@@ -70,6 +70,11 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.logout_luca",
     // "Luca penceresini yeniden aç": Luca'ya gider, pencereyi öne getirir.
     "helper.reopen_luca",
+    // Luca'nın giriş kodu HAKAN'da sorulur; Luca'yı göster / gizle.
+    "helper.login_code",
+    "helper.login_code_new",
+    "helper.login_code_answer",
+    "helper.show_luca",
     // Çalışan Luca görevini bu bilgisayardan iptal (onaydan sonra).
     "helper.cancel_task",
     // Adım motoru (#1031): adım kaydı, adımların arasında duraklatma, hiçbir

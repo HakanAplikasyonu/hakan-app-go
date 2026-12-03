@@ -271,7 +271,10 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 	r.Helper.RetryLogin()
 	go func() {
 		defer r.Helper.PinMap()()
-		err := r.Helper.Open()
+		err := r.Helper.NeedWindow(ctx)
+		if err == nil {
+			err = r.Helper.Open()
+		}
 		if err == nil {
 			r.Helper.PlaceWindow(req.Window)
 			err = r.Helper.EnsureSession(ctx)

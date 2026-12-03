@@ -163,6 +163,11 @@ type LoginMap struct {
 	// yardımcı formu doldurur, kodu kullanıcı yazıp girişe basar (otomatik
 	// çözme yok).
 	Captcha string `json:"captcha,omitempty"`
+	// CaptchaImage kodun resmi, CaptchaSubmit onay düğmesi, CaptchaNew yeni
+	// resim düğmesi: kod HAKAN'da sorulur (code.go). Boşsa Luca'nın bilinenleri.
+	CaptchaImage  string `json:"captcha_image,omitempty"`
+	CaptchaSubmit string `json:"captcha_submit,omitempty"`
+	CaptchaNew    string `json:"captcha_new,omitempty"`
 	// OTP iki aşamalı doğrulama (Google / Microsoft Authenticator) kod alanı.
 	// Görünürse kodu kullanıcı yardımcı pencerede yazar; yardımcı alana
 	// yalnızca odaklanır, değeri asla okumaz, yazmaz ve saklamaz.
@@ -196,6 +201,8 @@ type CompanyMap struct {
 	// PeriodSelect dönem seçim kutusu (şema 2): görevin dönem yılını içeren
 	// seçenek seçilir; seçili dönem zaten o yılsa dokunulmaz.
 	PeriodSelect string `json:"period_select,omitempty"`
+	// Confirm seçimden sonra çıkan "Tamam". Boşsa Luca'nın bilinen düğmesi.
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // AccountsMap hesap planı / cari listesi ekranı (Senaryo 1, adım 2).

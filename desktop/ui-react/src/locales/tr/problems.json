@@ -34,5 +34,8 @@
   "fix_luca_login": "Girişi güncelle",
   "fix_sgk": "Şifreyi güncelle",
   "fixed_service": "HAKAN yeniden başlatıldı.",
-  "fixed_consent": "Ofis izni kaydedildi."
+  "fixed_consent": "Ofis izni kaydedildi.",
+  "luca_code_title": "Luca güvenlik kodu istiyor",
+  "luca_code": "Kodu yazın, bekleyen işler kendiliğinden sürer.",
+  "fix_luca_code": "Kodu yaz"
 }

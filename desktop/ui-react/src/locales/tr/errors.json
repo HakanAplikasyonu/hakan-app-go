@@ -36,5 +36,9 @@
   "GUIDE_NO_SESSION": "Luca'da açık oturum yok. Aktarımlar ekranından Luca'yı açıp giriş yapın, sonra yeniden deneyin.",
   "GUIDE_NO_MAP": "Gerçek Luca ekranları henüz tanıtılmadı.",
   "GUIDE_NO_REVIEW": "Onay bekleyen iş kalmadı.",
+  "NO_LOGIN_CODE": "Luca artık kod istemiyor.",
+  "LOGIN_CODE_STALE": "Luca resmi değiştirdi. Yeni resimdeki kodu yazın.",
+  "LOGIN_CODE_INVALID": "Kod yalnız harf ve rakamdan oluşur.",
+  "LUCA_LOGIN_TIMEOUT": "Luca yanıt vermedi. Biraz sonra yeniden deneyin.",
   "GENERIC": "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin."
 }

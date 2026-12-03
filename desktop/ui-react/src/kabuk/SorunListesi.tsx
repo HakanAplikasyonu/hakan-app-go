@@ -16,6 +16,7 @@ const DUGME: Record<Cozum['tur'], Anahtar> = {
   'klasor-cikar': 'problems.fix_folder',
   yoksay: 'problems.fix_ignore',
   'luca-penceresi': 'problems.fix_luca_window',
+  'luca-kodu': 'problems.fix_luca_code',
   'luca-izni': 'problems.fix_luca_consent',
   'luca-ayari': 'problems.fix_luca_login',
   'sgk-ayari': 'problems.fix_sgk',
@@ -41,6 +42,8 @@ export function useCozum() {
         if (y) m.setYardimci(y);
         return;
       }
+      case 'luca-kodu':
+        return m.setKodAcik(true);
       case 'luca-izni': {
         const y = await islem(kabuk.ofisIzniVer, 'problems.fixed_consent');
         if (y) m.setYardimci(y);

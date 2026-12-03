@@ -28,7 +28,7 @@ type Options struct {
 	ProfileDir string
 	// ExecPath boşsa FindBrowser.
 	ExecPath string
-	// Headless ve NoSandbox yalnızca testlerde (CI'da görünür pencere yok).
+	// Headless (tercihten bağımsız hep gizli) ve NoSandbox yalnızca testlerde.
 	Headless  bool
 	NoSandbox bool
 	// Window pencerenin yeri (gösteride uygulamanın yanında); nil: varsayılan.
@@ -134,6 +134,7 @@ type Helper struct {
 
 	life sync.Mutex // Open / Close sırası
 	ops  sync.Mutex // sayfa işleri sırası
+	work sync.Mutex // bir görev ya da ara katman işlemi boyunca (Hold)
 
 	mu          sync.Mutex // aşağıdaki alanlar; komut çalışırken tutulmaz
 	tab         context.Context
@@ -142,9 +143,14 @@ type Helper struct {
 	browserPath string
 	waiting     string
 	signedIn    bool // Luca oturumu en son açık görüldü
+	signedAt    time.Time
 	signingIn   bool // kayıtlı hesapla giriliyor
-	lastAction  time.Time
-	uploads     []time.Time
+	// Gizli çalışma (hidden.go): hidden tercih, window bu kez pencere gerekiyor,
+	// headless açık tarayıcının penceresi yok.
+	hidden, window, headless bool
+	carried                  *carry
+	lastAction               time.Time
+	uploads                  []time.Time
 	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
 	companyNames []string
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
@@ -225,13 +231,15 @@ type State struct {
 	SignedIn bool `json:"signed_in,omitempty"`
 	// SigningIn kayıtlı hesapla giriş sürüyor.
 	SigningIn bool `json:"signing_in,omitempty"`
+	// Hidden Luca pencere açmadan çalışıyor.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // State açık mı, hangi tarayıcı, ne bekleniyor.
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn}
+	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn, Hidden: h.tab != nil && h.headless}
 	if h.browserPath != "" {
 		s.Browser = BrowserName(h.browserPath)
 	}
@@ -341,7 +349,7 @@ func (h *Helper) refreshWindow(parent context.Context, force, front bool) error 
 		// Açık oturum ya da ortak giriş sayfası bırakılıp girişe dönülmez.
 		if force {
 			for _, sel := range []string{m.Session.LoggedIn, m.Session.portal()} {
-				if ok, err := exists(ctx, sel); err == nil && ok {
+				if ok, err := exists(ctx, sel); err == nil && ok && !h.expired(ctx) {
 					force = false
 				}
 			}
@@ -386,8 +394,11 @@ func (h *Helper) needsStart(ctx context.Context, loc, start string) bool {
 	if m.Session.LoggedIn == "" || m.Session.LoginForm == "" || hostOf(loc) == hostOf(start) {
 		return false
 	}
-	if in, err := exists(ctx, m.Session.LoggedIn); err != nil || in {
+	if in, err := h.loggedIn(ctx); err != nil || in {
 		return false
+	}
+	if h.expired(ctx) {
+		return true
 	}
 	form, err := exists(ctx, m.Session.LoginForm)
 	return err == nil && form
@@ -423,8 +434,9 @@ func (h *Helper) launch() error {
 		chromedp.Flag("disable-extensions", true),
 		chromedp.Flag("disable-features", "Translate,PasswordLeakDetection,AutofillServerCommunication"),
 	}
-	if h.Opts.Headless {
-		opts = append(opts, chromedp.Headless)
+	headless := h.wantHeadless()
+	if headless {
+		opts = append(opts, chromedp.Headless, chromedp.WindowSize(1440, 900))
 	} else {
 		if w := h.Opts.Window; w != nil && w.Width > 0 && w.Height > 0 {
 			opts = append(opts, chromedp.WindowSize(w.Width, w.Height), chromedp.Flag("window-position", fmt.Sprintf("%d,%d", w.X, w.Y)))
@@ -473,7 +485,9 @@ func (h *Helper) launch() error {
 	h.mu.Lock()
 	h.tab, h.tabCancel, h.allocCancel, h.browserPath = tab, tabCancel, allocCancel, path
 	h.mainID, h.page, h.pageID, h.pageCancel = mainID, nil, "", nil
+	h.headless = headless
 	h.mu.Unlock()
+	go h.keepAlive(tab)
 	go func() {
 		// Kullanıcı pencereyi kapattı ya da tarayıcı çöktü.
 		select {
@@ -497,7 +511,7 @@ func (h *Helper) launch() error {
 	}
 	ctx, cancel := context.WithTimeout(tab, h.Opts.ReadyTimeout)
 	defer cancel()
-	if err := chromedp.Do(ctx, chromedp.Navigate(start)); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+	if err := chromedp.Do(ctx, chromedp.Navigate(h.startAt(ctx, start))); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
 	}
 	return nil
@@ -538,6 +552,7 @@ func (h *Helper) closeTab(tab context.Context) bool {
 	}
 	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
 	h.tab, h.tabCancel, h.allocCancel, h.waiting, h.signedIn = nil, nil, nil, "", false
+	h.window, h.headless = false, false
 	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
 	h.resetPages()
@@ -862,7 +877,7 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 	var ok bool
 	err := h.tryOp(ctx, func(ctx context.Context) error {
 		var err error
-		ok, err = exists(ctx, h.CurrentMap().Session.LoggedIn)
+		ok, err = h.loggedIn(ctx)
 		return err
 	})
 	return ok, err
@@ -883,6 +898,7 @@ type entry struct {
 	// wait kullanıcının işi (parola, kod) beklenir; değilse pencere ona bırakılır.
 	wait      bool
 	tried     bool
+	windowed  bool // elle giriş için pencere açıldı
 	otpAsked  bool
 	portals   int
 	portalAt  time.Time
@@ -900,6 +916,14 @@ const portalLimit = 3
 func (h *Helper) enterSession(ctx context.Context, e *entry) error {
 	for range 8 {
 		err := h.withOp(ctx, func(ctx context.Context) error { return h.session(ctx, e) })
+		if errors.Is(err, errNeedWindow) && !e.windowed {
+			// Giriş elle yapılacak: pencere açılır, aynı deneme orada sürer.
+			e.windowed, e.tried = true, false
+			if werr := h.NeedWindow(ctx); werr != nil {
+				return werr
+			}
+			continue
+		}
 		if !errors.Is(err, errPageMoved) {
 			return err
 		}
@@ -918,14 +942,9 @@ func (h *Helper) ensureSession(ctx context.Context) error {
 func (h *Helper) session(ctx context.Context, e *entry) error {
 	loc, _ := chromedp.Run(ctx, chromedp.Location())
 	if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		m := h.CurrentMap()
-		start, err := m.Resolve(m.StartURL)
-		if err != nil {
+		if err := h.goStart(ctx); err != nil {
 			return err
 		}
-		nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-		_ = chromedp.Do(nctx, chromedp.Navigate(start))
-		cancel()
 	}
 	if e.startedAt.IsZero() {
 		e.startedAt, e.reason, e.msg = time.Now(), "login", msgLoginManual
@@ -934,7 +953,7 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 		if err := h.guardErr(); err != nil {
 			return err
 		}
-		ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
+		ok, err := h.loggedIn(ctx)
 		if err == nil && ok {
 			h.sessionSeen()
 			h.dismissPopups(ctx)
@@ -945,6 +964,12 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 		}
 		if h.pageMoved() {
 			return errPageMoved
+		}
+		if err == nil && h.expired(ctx) {
+			if err := h.goStart(ctx); err != nil {
+				return err
+			}
+			continue
 		}
 		if h.enterPortal(ctx, e) {
 			continue
@@ -960,7 +985,7 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 				e.reason, e.msg = why, text
 			}
 			if e.tried {
-				if !e.wait && e.reason != "" && why != "" {
+				if !e.wait && e.reason != "" && why != "" && (e.reason != "login" || !h.windowless() || h.Opts.Headless) {
 					h.setWaiting(e.reason, e.msg)
 					return nil
 				}
@@ -978,6 +1003,8 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 			// odaklanılır.
 			e.otpAsked = true
 			h.setWaiting("login_otp", msgLoginOTP)
+		case e.reason == "login" && h.windowless() && !h.Opts.Headless:
+			return errNeedWindow
 		default:
 			h.setWaiting(e.reason, e.msg)
 			if !e.wait {
@@ -1210,6 +1237,9 @@ func (h *Helper) sessionLost(ctx context.Context) bool {
 	if ok, err := exists(ctx, s.LoginForm); err == nil && ok {
 		return true
 	}
+	if h.expired(ctx) {
+		return true
+	}
 	ok, err := exists(ctx, s.LoggedIn)
 	return err == nil && !ok
 }
@@ -1323,6 +1353,9 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			}
 			if res == "missing" {
 				return fmt.Errorf("%w (%s)", ErrScreenChanged, c.Select)
+			}
+			if err := h.confirmFirm(ctx); err != nil {
+				return err
 			}
 		} else {
 			if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
@@ -1466,6 +1499,9 @@ func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
 			return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
 		case "none":
 			return ErrPeriodNotFound
+		}
+		if err := h.confirmFirm(ctx); err != nil {
+			return err
 		}
 		deadline := time.Now().Add(h.Opts.ReadyTimeout)
 		for {

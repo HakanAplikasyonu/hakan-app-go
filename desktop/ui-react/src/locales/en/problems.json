@@ -34,5 +34,8 @@
   "fix_luca_login": "Update login",
   "fix_sgk": "Update password",
   "fixed_service": "HAKAN was restarted.",
-  "fixed_consent": "Office consent saved."
+  "fixed_consent": "Office consent saved.",
+  "luca_code_title": "Luca asks for a security code",
+  "luca_code": "Type the code and waiting work continues by itself.",
+  "fix_luca_code": "Enter code"
 }

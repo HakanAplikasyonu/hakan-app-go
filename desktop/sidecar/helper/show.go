@@ -246,8 +246,11 @@ func (h *Helper) fieldOf(sel string) string {
 		}
 		unsafeWins(h.fields, m)
 	}
-	if sel == m.Session.portal() {
+	switch sel {
+	case m.Session.portal():
 		return "session.portal"
+	case m.Company.confirm():
+		return "company.confirm"
 	}
 	if f, ok := h.fields[sel]; ok {
 		return f

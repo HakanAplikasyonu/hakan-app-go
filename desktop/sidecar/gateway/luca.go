@@ -25,8 +25,8 @@ const (
 	typeForm = "application/x-www-form-urlencoded; charset=UTF-8"
 	// lucaDate Luca'nın tarih biçimi.
 	lucaDate = "02/01/2006"
-	// identityPath seçili şirketi, dönemi ve vergi numarasını yazan sayfa.
-	identityPath = "musteriBilgileri.do"
+	// IdentityPath seçili şirketi, dönemi ve vergi numarasını yazan sayfa.
+	IdentityPath = "musteriBilgileri.do"
 	// voucherPages fiş listesinde en çok sayfa (sonsuz döngü koruması).
 	voucherPages = 2000
 )
@@ -138,6 +138,17 @@ func (c *Client) fetch(ctx context.Context, r Request) (Response, error) {
 	return res, nil
 }
 
+// begin aynı anda tek işlem.
+func (c *Client) begin(ctx context.Context) (func(), error) {
+	c.mu.Lock()
+	done, err := c.Page.Begin(ctx)
+	if err != nil {
+		c.mu.Unlock()
+		return nil, err
+	}
+	return func() { done(); c.mu.Unlock() }, nil
+}
+
 func pathOnly(p string) string {
 	p, _, _ = strings.Cut(p, "?")
 	return p
@@ -234,8 +245,11 @@ func ledgerOf(class string) string {
 
 // Companies hesabın görebildiği bütün şirketler ve dönemleri.
 func (c *Client) Companies(ctx context.Context) ([]Company, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	done, err := c.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return c.companies(ctx)
 }
 
@@ -302,14 +316,29 @@ var (
 
 // Active seçili şirketi Luca'nın sunucusundan okur (ekrandaki kutudan değil).
 func (c *Client) Active(ctx context.Context) (Active, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	done, err := c.begin(ctx)
+	if err != nil {
+		return Active{}, err
+	}
+	defer done()
 	return c.active(ctx)
 }
 
 func (c *Client) active(ctx context.Context) (Active, error) {
-	page, err := c.html(ctx, Request{Method: http.MethodGet, Path: identityPath})
+	res, err := c.fetch(ctx, Request{Method: http.MethodGet, Path: IdentityPath})
 	if err != nil {
+		return Active{}, err
+	}
+	return ParseIdentity(res)
+}
+
+// ParseIdentity IdentityPath yanıtından seçili şirketi ve dönemi okur.
+func ParseIdentity(res Response) (Active, error) {
+	page, err := decodeText(res)
+	if err != nil {
+		return Active{}, err
+	}
+	if err := screenProblem(page); err != nil {
 		return Active{}, err
 	}
 	m := sessionRe.FindStringSubmatch(page)
@@ -382,8 +411,11 @@ func (c *Client) with(ctx context.Context, t Target, fn func(Active) error) erro
 	if err := t.check(); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	done, err := c.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	a, err := c.active(ctx)
 	if err != nil {
 		return err

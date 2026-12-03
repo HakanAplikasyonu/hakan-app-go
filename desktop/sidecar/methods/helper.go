@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
@@ -243,6 +244,45 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Status(), nil
 	})
+	// Luca'nın giriş kodu HAKAN'da sorulur (code.go): resim, insanın yazdığı
+	// yanıt, yeni resim. Kod saklanmaz ve günlüğe yazılmaz.
+	code := func(name string, fn func(context.Context, json.RawMessage) (any, error)) {
+		s.Handle(name, func(ctx context.Context, params json.RawMessage) (any, error) {
+			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			defer cancel()
+			res, err := fn(ctx, params)
+			if err != nil {
+				return nil, helperErr(err)
+			}
+			return res, nil
+		})
+	}
+	code("helper.login_code", func(ctx context.Context, _ json.RawMessage) (any, error) { return r.Helper.LoginCode(ctx) })
+	code("helper.login_code_new", func(ctx context.Context, _ json.RawMessage) (any, error) { return r.Helper.NewLoginCode(ctx) })
+	code("helper.login_code_answer", func(ctx context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			ID   string `json:"id"`
+			Code string `json:"code"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, helper.ErrCodeInvalid
+		}
+		return r.Helper.AnswerLoginCode(ctx, p.ID, p.Code)
+	})
+	// Luca'yı göster / gizle: açık oturum taşınır. remember: tercih saklanır.
+	s.Handle("helper.show_luca", func(ctx context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			On       bool `json:"on"`
+			Remember bool `json:"remember"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := r.ShowLuca(ctx, p.On, p.Remember); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
 	s.Handle("helper.logout_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := r.Helper.LogoutLuca(ctx); err != nil {
 			return nil, helperErr(err)
@@ -303,6 +343,10 @@ func knownHelperErr(err error) error {
 		{helper.ErrUnknownStep, "UNKNOWN_STEP"},
 		{helper.ErrPreviewStale, "PREVIEW_STALE"},
 		{helper.ErrNoTask, "NO_TASK"},
+		{helper.ErrNoCode, "NO_LOGIN_CODE"},
+		{helper.ErrCodeStale, "LOGIN_CODE_STALE"},
+		{helper.ErrCodeInvalid, "LOGIN_CODE_INVALID"},
+		{helper.ErrLoginTimeout, "LUCA_LOGIN_TIMEOUT"},
 	}
 	for _, c := range codes {
 		if errors.Is(err, c.err) {

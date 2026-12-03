@@ -192,7 +192,9 @@ export interface Yardimci {
   enabled: boolean;
   always_on?: boolean;
   login?: {saved?: boolean; rejected?: boolean};
-  browser?: {open?: boolean; waiting?: string; signed_in?: boolean; signing_in?: boolean};
+  browser?: {open?: boolean; waiting?: string; signed_in?: boolean; signing_in?: boolean; hidden?: boolean};
+  /** Tercih: Luca çalışırken penceresi görünsün. */
+  show_luca?: boolean;
   office?: {
     known?: boolean;
     consent?: {given_at?: string; given_by_name?: string} | null;
@@ -206,6 +208,13 @@ export interface Yardimci {
   login_required?: boolean;
   discovery?: {active: boolean; site?: 'luca' | 'sgk'; message?: string; steps?: TanitmaAdimi[]; sent_uuid?: string} | null;
   discovery_notice?: string;
+}
+
+/** Luca'nın giriş kodu sorusu; `id` gösterilen resme bağlıdır. */
+export interface KodSorusu {
+  kind: 'picture' | 'otp';
+  id: string;
+  image?: string;
 }
 
 export interface TanitmaOnizleme {

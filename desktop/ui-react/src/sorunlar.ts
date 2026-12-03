@@ -11,6 +11,7 @@ export type Cozum =
   | {tur: 'klasor-cikar'; klasor: Klasor}
   | {tur: 'yoksay'; anahtar: string}
   | {tur: 'luca-penceresi'}
+  | {tur: 'luca-kodu'}
   | {tur: 'luca-izni'}
   | {tur: 'luca-ayari'}
   | {tur: 'sgk-ayari'};
@@ -37,6 +38,9 @@ interface Girdi {
   mukellefAdi: (k: Klasor) => string;
   t: Cevir;
 }
+
+/** Luca giriş kodunu bekliyor: resimdeki ya da telefondaki kod. */
+export const kodIstiyor = (y?: Yardimci) => ['login_code', 'login_otp'].includes(y?.browser?.waiting ?? '');
 
 const dosyaAnahtari = (k: Klasor, e: DosyaHatasi) => `${k.path}|${e.name}|${e.at}`;
 
@@ -71,6 +75,8 @@ export function sorunlariTopla({ajan, hizmet, yardimci, sgk, sgkGirisleri, lucaG
   if (yardimci?.login?.rejected || lucaGirisi?.problem) {
     const anahtar: Anahtar = lucaGirisi?.problem === 'missing' ? 'problems.luca_login_missing' : lucaGirisi?.problem ? 'problems.luca_login_denied' : 'problems.luca_login_rejected';
     s.push({id: 'luca-giris', yer: 'luca', onem: 'bak', baslik: t('problems.luca_login_title'), neden: t(anahtar), cozum: {tur: 'luca-ayari'}, bildir: true});
+  } else if (kodIstiyor(yardimci)) {
+    s.push({id: 'luca-kodu', yer: 'luca', onem: 'bak', baslik: t('problems.luca_code_title'), neden: t('problems.luca_code'), cozum: {tur: 'luca-kodu'}, bildir: !yardimci?.current?.waiting});
   } else if (yardimci?.enabled && yardimci.login_required) {
     s.push({id: 'luca-oturum', yer: 'luca', onem: 'bak', baslik: t('problems.luca_session_title'), neden: t('problems.luca_session'), cozum: {tur: 'luca-penceresi'}, bildir: !yardimci.current?.waiting});
   }

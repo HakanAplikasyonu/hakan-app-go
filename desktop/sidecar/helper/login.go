@@ -148,7 +148,7 @@ func (h *Helper) followLogin(ctx context.Context, e *entry) (bool, error) {
 	in := false
 	err := h.tryOp(ctx, func(ctx context.Context) error {
 		var err error
-		if in, err = exists(ctx, h.CurrentMap().Session.LoggedIn); err == nil && in {
+		if in, err = h.loggedIn(ctx); err == nil && in {
 			h.sessionSeen()
 		} else if err == nil {
 			h.enterPortal(ctx, e)
@@ -166,9 +166,9 @@ func (h *Helper) RetryLogin() { h.releaseCredentials() }
 const (
 	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
 	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
-	msgLoginCaptcha  = "Luca güvenlik kodu istiyor. Açılan Luca penceresinde resimdeki kodu yazıp onaylayın; gerisini HAKAN yapar."
+	msgLoginCaptcha  = "Luca güvenlik kodu istiyor. Resimdeki kodu HAKAN'da yazın; gerisini HAKAN yapar."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
-	msgLoginOTP      = "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz."
+	msgLoginOTP      = "Luca doğrulama kodunu istiyor. Telefonunuzdaki kodu HAKAN'da yazın; kod saklanmaz."
 	// msgLoginUnconfirmed Luca girişe süre içinde yanıt vermedi (denetim O7).
 	msgLoginUnconfirmed = "Luca girişe zamanında yanıt vermedi. Hesap kilitlenmesin diye kayıtlı bilgilerle yeniden denenmedi; yardımcı pencerede kendiniz giriş yapın."
 )
@@ -230,7 +230,9 @@ func (h *Helper) setSigningIn(on bool) {
 func (h *Helper) sessionSeen() {
 	h.releaseCredentials()
 	h.mu.Lock()
-	h.signedIn = true
+	if !h.signedIn {
+		h.signedIn, h.signedAt = true, time.Now()
+	}
 	h.mu.Unlock()
 	h.setWaiting("", "Luca oturumu açık.")
 }

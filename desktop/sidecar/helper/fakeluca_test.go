@@ -18,6 +18,8 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,6 +67,9 @@ type fakeLuca struct {
 	// codePage paroladan sonra aynı formda resimdeki kod istenir (gerçek Luca,
 	// iki aşamalı doğrulaması kapalı hesap).
 	codePage bool
+	// wantCode doluysa yalnız bu kod kabul edilir; her gösterimde yeni resim.
+	wantCode string
+	pictures int
 	// sso girişten sonra ortak giriş sayfası gelir; Luca oradaki düğmeyle yeni
 	// pencerede açılır (gerçek Luca).
 	sso            bool
@@ -118,6 +123,16 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 		htmlPage(w, `<h1>Ortak Giriş</h1><a href="#" onclick="window.open('/','luca');return false"><b>LUCA MALİ MÜŞAVİR PAKETİ</b></a>`)
 	})
 	mux.HandleFunc("/dogrulama", fl.twoFactorForm)
+	mux.HandleFunc("/resim", func(w http.ResponseWriter, _ *http.Request) {
+		fl.mu.Lock()
+		fl.pictures++
+		n := fl.pictures
+		fl.mu.Unlock()
+		img := image.NewGray(image.Rect(0, 0, 60, 20))
+		img.Pix[n] = 255
+		w.Header().Set("Cache-Control", "no-store")
+		_ = png.Encode(w, img)
+	})
 	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
 	mux.HandleFunc("/plan-aktarim/sonuc", fl.planResult)
@@ -263,7 +278,7 @@ func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
 
 func (fl *fakeLuca) twoFactorForm(w http.ResponseWriter, _ *http.Request) {
 	if fl.codePage {
-		htmlPage(w, `<form action="/dogrulama-gonder"><img id="captcha" alt=""><input type="text" id="captcha-input" name="dogrulama_kodu">`+
+		htmlPage(w, `<form action="/dogrulama-gonder"><img id="captcha" alt="" src="/resim"><i title="Yenile" onclick="document.getElementById('captcha').src='/resim?'+Math.random()">y</i><input type="text" id="captcha-input" name="dogrulama_kodu">`+
 			`<input type="button" value="Tamam" onclick="this.form.submit()"></form>`)
 		return
 	}
@@ -277,7 +292,7 @@ func (fl *fakeLuca) twoFactorSubmit(w http.ResponseWriter, r *http.Request) {
 	fl.mu.Lock()
 	fl.twoFactorCodes = append(fl.twoFactorCodes, code)
 	fl.mu.Unlock()
-	if code == "" {
+	if code == "" || (fl.wantCode != "" && code != fl.wantCode) {
 		http.Redirect(w, r, "/dogrulama", http.StatusFound)
 		return
 	}

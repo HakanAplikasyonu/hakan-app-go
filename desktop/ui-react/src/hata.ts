@@ -16,6 +16,8 @@ function parcala(e: unknown): {kod: string; ileti: string} {
   return {kod: '', ileti: String(e ?? '')};
 }
 
+export const hataKodu = (e: unknown) => parcala(e).kod;
+
 /** Kabuğun ya da yardımcının hatasını kullanıcının dilinde söyler. */
 export function hataMetni(e: unknown, t: Cevir, dil: Dil): string {
   const {kod, ileti} = parcala(e);

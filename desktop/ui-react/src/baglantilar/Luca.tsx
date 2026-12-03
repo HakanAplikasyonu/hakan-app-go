@@ -4,7 +4,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {Switch} from '@astryxdesign/core/Switch';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {AppWindow, FileCheck, KeyRound, MonitorUp, Server} from 'lucide-react';
+import {AppWindow, Eye, FileCheck, KeyRound, MonitorUp, Server} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
 import {useDil} from '../i18n';
 import {kabuk} from '../tauri/kabuk';
@@ -17,16 +17,19 @@ import {AktarimKlasorleri} from './AktarimKlasorleri';
 
 type Bicim = 'saved' | 'manual';
 
-/** Luca'yı açar ve kayıtlı hesapla girer; girilmişse pencereyi öne getirir. */
+/** Luca'ya kayıtlı hesapla girer; Luca kod istiyorsa onu sorar. */
 function LucayaGir() {
   const {t} = useDil();
   const islem = useIslem();
-  const {yardimci: y, lucaGirisi: g, setYardimci} = useMerkez();
+  const {yardimci: y, lucaGirisi: g, setYardimci, setKodAcik} = useMerkez();
   const hal = lucaHali(y, g);
+  if (hal === 'kod') return <Button variant="primary" label={t('connections.code_enter')} onClick={() => setKodAcik(true)} />;
+  // Girilmiş oturumda yapılacak bir şey kalmaz; pencere aşağıdan gösterilir.
+  if (hal === 'acik') return null;
   return (
     <Button
       variant="primary"
-      label={t(hal === 'acik' ? 'connections.luca_open' : 'connections.luca_enter')}
+      label={t('connections.luca_enter')}
       isLoading={hal === 'giriliyor'}
       isDisabled={!!y?.current}
       clickAction={async () => {
@@ -225,11 +228,12 @@ function Pencere() {
   const islem = useIslem();
   const {yardimci: y, setYardimci} = useMerkez();
   if (!y) return null;
+  const gorunur = !!y.browser?.open && !y.browser.hidden;
   return (
-    <Grup>
+    <Grup baslik={t('connections.luca_window')}>
       <Satir
         ikon={AppWindow}
-        baslik={t('connections.luca_window')}
+        baslik={t(gorunur ? 'connections.luca_visible' : 'connections.luca_hidden')}
         aciklama={t(y.current ? 'transfers.show_window_busy' : 'connections.luca_window_note')}
         uc={
           <>
@@ -245,14 +249,31 @@ function Pencere() {
               />
             ) : null}
             <Button
-              label={t('connections.luca_open')}
+              label={t(gorunur ? 'connections.luca_hide' : 'connections.luca_show')}
               isDisabled={!!y.current}
               clickAction={async () => {
-                const yeni = await islem(kabuk.lucaPenceresi);
+                const yeni = await islem(() => kabuk.lucaGoster(!gorunur, false));
                 if (yeni) setYardimci(yeni);
               }}
             />
           </>
+        }
+      />
+      <Satir
+        ikon={Eye}
+        baslik={t('connections.luca_always')}
+        aciklama={t('connections.luca_always_note')}
+        uc={
+          <Switch
+            label={t('connections.luca_always')}
+            isLabelHidden
+            value={!!y.show_luca}
+            isDisabled={!!y.current}
+            changeAction={async (acik) => {
+              const yeni = await islem(() => kabuk.lucaGoster(acik, true));
+              if (yeni) setYardimci(yeni);
+            }}
+          />
         }
       />
     </Grup>

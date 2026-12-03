@@ -34,7 +34,7 @@ var setWindowState = func(h *Helper, state browser.WindowState) error {
 	tab, main := h.tab, h.mainID
 	work := h.page
 	h.mu.Unlock()
-	if tab == nil || h.Opts.Headless {
+	if tab == nil || h.Opts.Headless || h.windowless() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(tab, aliveTimeout)
@@ -90,11 +90,15 @@ func (h *Helper) PlaceWindow(r *Rect) {
 	if r == nil || r.Width <= 0 || r.Height <= 0 {
 		return
 	}
+	if err := h.NeedWindow(context.Background()); err != nil {
+		slog.Warn("Luca penceresi açılamadı", "err", ErrorDetail(err))
+		return
+	}
 	h.mu.Lock()
 	h.Opts.Window = r
 	tab, main := h.tab, h.mainID
 	h.mu.Unlock()
-	if tab == nil || h.Opts.Headless {
+	if tab == nil || h.Opts.Headless || h.windowless() {
 		return
 	}
 	h.showWindow()
