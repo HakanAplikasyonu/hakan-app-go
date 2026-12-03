@@ -18,8 +18,8 @@ import (
 
 // Kontrol turunda geçilen öğenin nedeni (arayüz çevirir).
 const (
-	ReasonTodo  = "haritada_yok"
-	ReasonLater = "sonra_gorunur"
+	ReasonTodo  = "not_mapped"
+	ReasonLater = "appears_later"
 )
 
 // msgGuide canlı kılavuz gerçek Luca'da açıkken görev alınmaz.
@@ -41,7 +41,7 @@ func (m *Map) tourScreens() []tourScreen {
 		{"plan_import", m.PlanImport.URL, m.PlanImport.Open, nonEmptyStr(m.PlanImport.Ready, m.PlanImport.FileInput), m.PlanImport, true},
 		{"import", m.Import.URL, m.Import.Open, nonEmptyStr(m.Import.Ready, m.Import.FileInput), m.Import, true},
 	}
-	if l := m.FisExport; l != nil {
+	if l := m.VoucherExport; l != nil {
 		out = append(out, tourScreen{"fis_export", l.URL, l.Open, l.Ready, l, true})
 	}
 	for _, r := range []struct {

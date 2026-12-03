@@ -74,8 +74,8 @@ func (h *Helper) CheckScreens(ctx context.Context) ([]ScreenCheck, error) {
 		{"import", "Excel Veri Aktarımı", nonEmptyStr(m.Import.Ready, m.Import.FileInput), m.Import},
 		{"plan_import", "Hesap planı aktarımı", nonEmptyStr(m.PlanImport.Ready, m.PlanImport.FileInput), m.PlanImport},
 	}
-	if m.FisExport != nil {
-		specs = append(specs, screenSpec{"fis_export", "Fiş Listesi", m.FisExport.Ready, m.FisExport})
+	if m.VoucherExport != nil {
+		specs = append(specs, screenSpec{"fis_export", "Fiş Listesi", m.VoucherExport.Ready, m.VoucherExport})
 	}
 	if r := m.Exports.TrialBalance; r != nil {
 		specs = append(specs, screenSpec{"exports.trial_balance", "Mizan", r.Ready, r})

@@ -156,12 +156,12 @@ func TestNextCode(t *testing.T) {
 	}
 }
 
-func TestPlanCari(t *testing.T) {
+func TestPlanParties(t *testing.T) {
 	accounts := []Account{
 		{Code: "320.01.E10", Name: "Var Olan Tedarikçi", VKN: "1111111111"},
 		{Code: "120.01.001", Name: "Müşteri", VKN: "2222222222"},
 	}
-	items := []CariItem{
+	items := []PartyItem{
 		{VKN: "1111111111", Parent: "320"},
 		{VKN: "111 111 1111", Parent: "320"},                  // aynı VKN tek satır
 		{VKN: "2222222222", Parent: "320", Name: "Satıcı da"}, // 120'de var, 320'de yok: açılır
@@ -169,7 +169,7 @@ func TestPlanCari(t *testing.T) {
 		{VKN: "12345", Parent: "320"},
 		{VKN: "4444444444", Parent: ""},
 	}
-	found, create, failed := PlanCari(items, accounts, nil)
+	found, create, failed := PlanParties(items, accounts, nil)
 	if len(found) != 1 || found[0].Code != "320.01.E10" || found[0].Parent != "320" {
 		t.Fatalf("found = %+v", found)
 	}
@@ -183,9 +183,9 @@ func TestPlanCari(t *testing.T) {
 
 func TestBuildPlanFileWindows1254(t *testing.T) {
 	m := testMap(t, "http://127.0.0.1/")
-	data, err := BuildPlanFile(m.PlanFile, []PlannedCari{
-		{Code: "320.01.E11", Item: CariItem{VKN: "3333333333", Name: "Şirin Gıda Çay İşletmesi", TaxOffice: "Kadıköy"}},
-		{Code: "120.01.002", Item: CariItem{VKN: "12345678901", Name: "Ayşe Öz"}},
+	data, err := BuildPlanFile(m.PlanFile, []PlannedParty{
+		{Code: "320.01.E11", Item: PartyItem{VKN: "3333333333", Name: "Şirin Gıda Çay İşletmesi", TaxOffice: "Kadıköy"}},
+		{Code: "120.01.002", Item: PartyItem{VKN: "12345678901", Name: "Ayşe Öz"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -247,10 +247,10 @@ func TestEligibleOrder(t *testing.T) {
 	tasks := []Task{
 		{UUID: "b2", RunUUID: &run2, Sequence: 2, Kind: KindBulkExport, Status: StatusQueued, Approved: true},
 		{UUID: "a2", RunUUID: &run1, Sequence: 2, Kind: KindBulkExport, Status: StatusQueued, Approved: true},
-		{UUID: "a1", RunUUID: &run1, Sequence: 1, Kind: KindCariSync, Status: StatusQueued, Approved: true},
-		{UUID: "onaysiz", Kind: KindCariSync, Status: StatusQueued, Approved: false},
-		{UUID: "baskasi", Kind: KindCariSync, Status: StatusClaimed, Approved: true, Agent: &TaskAgent{UUID: "diger"}},
-		{UUID: "benim", RunUUID: &run2, Sequence: 1, Kind: KindCariSync, Status: StatusWaitingUser, Approved: true, Agent: mine},
+		{UUID: "a1", RunUUID: &run1, Sequence: 1, Kind: KindPartySync, Status: StatusQueued, Approved: true},
+		{UUID: "onaysiz", Kind: KindPartySync, Status: StatusQueued, Approved: false},
+		{UUID: "baskasi", Kind: KindPartySync, Status: StatusClaimed, Approved: true, Agent: &TaskAgent{UUID: "diger"}},
+		{UUID: "benim", RunUUID: &run2, Sequence: 1, Kind: KindPartySync, Status: StatusWaitingUser, Approved: true, Agent: mine},
 		{UUID: "sgk", Kind: "sgk_no_debt", Status: StatusQueued, Approved: true},
 	}
 	var got []string
@@ -425,7 +425,7 @@ func TestRunnerPlaceholderMapClaimsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := &fakeAPI{tasks: []Task{{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true}}}
+	api := &fakeAPI{tasks: []Task{{UUID: "t1", Kind: KindPartySync, Status: StatusQueued, Approved: true}}}
 	st, _ := LoadLocalState(t.TempDir())
 	r := NewRunner(New(m, Options{}, nil), TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
 	r.RunOnce(context.Background())
@@ -623,7 +623,7 @@ func TestRunnerOutbox(t *testing.T) {
 
 func TestRunnerWithoutConsentClaimsNothing(t *testing.T) {
 	m := testMap(t, "http://127.0.0.1:1/")
-	api := &fakeAPI{noConsent: true, tasks: []Task{{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true}}}
+	api := &fakeAPI{noConsent: true, tasks: []Task{{UUID: "t1", Kind: KindPartySync, Status: StatusQueued, Approved: true}}}
 	st, _ := LoadLocalState(t.TempDir())
 	h := New(m, Options{ExecPath: "/olmayan"}, nil)
 	r := NewRunner(h, TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
@@ -645,8 +645,8 @@ func TestRunnerWithoutConsentClaimsNothing(t *testing.T) {
 func TestRunnerLoginWaitClaimsNothing(t *testing.T) {
 	m := testMap(t, "http://127.0.0.1:1/")
 	api := &fakeAPI{tasks: []Task{
-		{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true},
-		{UUID: "t2", Kind: KindCariSync, Status: StatusQueued, Approved: true},
+		{UUID: "t1", Kind: KindPartySync, Status: StatusQueued, Approved: true},
+		{UUID: "t2", Kind: KindPartySync, Status: StatusQueued, Approved: true},
 	}}
 	st, _ := LoadLocalState(t.TempDir())
 	h := New(m, Options{ExecPath: "/olmayan"}, nil)
@@ -673,7 +673,7 @@ func TestRunnerLoginWaitClaimsNothing(t *testing.T) {
 
 func TestRunnerHelperDisabledClaimsNothing(t *testing.T) {
 	m := testMap(t, "http://127.0.0.1:1/")
-	api := &fakeAPI{disabled: true, tasks: []Task{{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true}}}
+	api := &fakeAPI{disabled: true, tasks: []Task{{UUID: "t1", Kind: KindPartySync, Status: StatusQueued, Approved: true}}}
 	st, _ := LoadLocalState(t.TempDir())
 	r := NewRunner(New(m, Options{ExecPath: "/olmayan"}, nil), TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
 	r.RunOnce(context.Background())

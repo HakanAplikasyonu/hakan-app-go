@@ -50,7 +50,7 @@ type localData struct {
 	Armed    map[string]ArmedFile `json:"armed"`
 	Outbox   []OutboxCall         `json:"outbox,omitempty"`
 	// Firms mükellefin VKN/TCKN'si → Luca'nın firma numarası. Yalnız
-	// başlıktaki kimlikle doğrulanmış seçimden öğrenilir (firma.go).
+	// başlıktaki kimlikle doğrulanmış seçimden öğrenilir (firmnumber.go).
 	Firms map[string]string `json:"firms,omitempty"`
 }
 

@@ -1,12 +1,12 @@
 import {defineTheme} from '@astryxdesign/core/theme';
-import {ortakRenkler, yaziTipleri} from './renkler';
+import {sharedColors, fontFamilies} from './tokens';
 
 /** Kristal mavi (varsayılan). */
 export const m3Theme = defineTheme({
   name: 'hakan-m3',
   tokens: {
-    ...ortakRenkler,
-    ...yaziTipleri,
+    ...sharedColors,
+    ...fontFamilies,
     '--color-accent': ['#2448FF', '#2448FF'],
     '--color-on-accent': ['#FFFFFF', '#FFFFFF'],
     '--color-accent-muted': ['#EEF1FF', '#151B45'],

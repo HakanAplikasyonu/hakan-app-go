@@ -716,7 +716,7 @@ func (r *Runner) eligible(tasks []Task, agent string) []Task {
 	runOrder := map[string]int{}
 	var out []Task
 	for _, t := range tasks {
-		if t.Kind != KindCariSync && t.Kind != KindBulkExport && !isReport(t.Kind) && t.Kind != KindEdefterCheck {
+		if t.Kind != KindPartySync && t.Kind != KindBulkExport && !isReport(t.Kind) && t.Kind != KindLedgerCheck {
 			continue
 		}
 		mine := t.Agent != nil && t.Agent.UUID == agent &&
@@ -963,7 +963,7 @@ func (r *Runner) userStopResult(res TaskResult) TaskResult {
 // TaskTitle görev türünün anlaşılır Türkçe adı.
 func TaskTitle(kind string) string {
 	switch kind {
-	case KindCariSync:
+	case KindPartySync:
 		return "Cari aktarımı"
 	case KindBulkExport:
 		return "Luca'ya aktarım"
@@ -971,7 +971,7 @@ func TaskTitle(kind string) string {
 		return "Luca'dan mizan çekme"
 	case KindPayrollExport:
 		return "Luca'dan bordro çekme"
-	case KindEdefterCheck:
+	case KindLedgerCheck:
 		return "e-Defter uyumu kontrolü"
 	case KindSGKDebt:
 		return "SGK borcu yoktur yazısı"
@@ -1172,7 +1172,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return false
 	}
 	t = claimed
-	if t.Kind == KindEdefterCheck && !r.Helper.CurrentMap().SupportsEdefter() {
+	if t.Kind == KindLedgerCheck && !r.Helper.CurrentMap().SupportsLedger() {
 		// Haritada ekran yok: Luca'ya gidilmez, görev hemen biter (takılmaz).
 		r.clearRetries(t.UUID)
 		r.finish(ctx, agent, t, mapUnsupportedResult())
@@ -1238,12 +1238,12 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	var res TaskResult
 	var retry bool
 	switch t.Kind {
-	case KindCariSync:
-		res = r.cariSync(ctx, agent, t, pos, total)
+	case KindPartySync:
+		res = r.partySync(ctx, agent, t, pos, total)
 	case KindBulkExport:
 		res, retry = r.uploadFiles(ctx, agent, t, pos, total)
-	case KindEdefterCheck:
-		res = r.edefter(ctx, agent, t, pos, total)
+	case KindLedgerCheck:
+		res = r.ledger(ctx, agent, t, pos, total)
 	case KindTrialBalanceExport, KindPayrollExport:
 		var sent bool
 		res, sent, retry = r.report(ctx, agent, t, pos, total)
@@ -1355,7 +1355,7 @@ func errCode(err error, h *Helper) (string, string) {
 }
 
 // writesLuca görev Luca'da kayıt değiştirir mi (fiş yükleme, cari açma).
-func writesLuca(kind string) bool { return kind == KindBulkExport || kind == KindCariSync }
+func writesLuca(kind string) bool { return kind == KindBulkExport || kind == KindPartySync }
 
 // checkFirmHeader Luca ana sayfa başlığını görevle karşılaştırır (şema 3).
 // Yazan görevde (aktarım, cari) başlık okunmalı, VKN/TCKN tutmalı; aktarımda
@@ -1536,10 +1536,10 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		}
 		fileUUID, sha := f.UUID, f.SHA256
 		res, err := r.Helper.Import(ctx, ImportRequest{
-			Screen: ScreenFis, Path: path, Params: f.Luca, AutoClick: r.consented(),
+			Screen: ScreenVoucher, Path: path, Params: f.Luca, AutoClick: r.consented(),
 			Message:        label + ": Luca'da doğrulama kodunu yazıp Yükle'ye basın.",
 			ConfirmMessage: label + ": Luca'da Yükle'ye basın.",
-			FisKesMessage:  label + ": Luca'da Fiş Kes'e basın.",
+			PostMessage:    label + ": Luca'da Fiş Kes'e basın.",
 			ManualMessage:  label + ": Dosya yüklendi. Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
 			Entries:        f.Entries,
 			OnArmed: func() error {
@@ -1569,7 +1569,7 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		if res.Status == FileUnknown {
 			msg := "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."
 			if res.Message != "" && r.Helper.CurrentMap().Import.AfterUpload != nil {
-				msg = res.Message // hangi adımda durduğu (fiskes.go)
+				msg = res.Message // hangi adımda durduğu (post.go)
 			}
 			return TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread, ErrorMessage: clip(msg, 900)}, false
 		}
@@ -1594,14 +1594,14 @@ func entryResults(rows []RowError) []EntryResult {
 	return out
 }
 
-// cariSync luca_cari_sync: carileri Luca hesap planında arar; yoksa
+// partySync luca_cari_sync: carileri Luca hesap planında arar; yoksa
 // sıradaki kodla tek hesap planı dosyasıyla açar ve yeniden okuyarak
 // doğrular (tasarım §0.1 Senaryo 1, adım 2–5).
-func (r *Runner) cariSync(ctx context.Context, agent string, t Task, pos, total int) TaskResult {
-	var items []CariItem
+func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total int) TaskResult {
+	var items []PartyItem
 	for _, c := range t.Counterparties {
 		if c.Status == "" || c.Status == "pending" {
-			items = append(items, CariItem{VKN: c.TaxID, Name: c.Title, Parent: c.MainCode})
+			items = append(items, PartyItem{VKN: c.TaxID, Name: c.Title, Parent: c.MainCode})
 		}
 	}
 	if len(items) == 0 {
@@ -1613,24 +1613,24 @@ func (r *Runner) cariSync(ctx context.Context, agent string, t Task, pos, total 
 	if err != nil {
 		return failure(err, r.Helper)
 	}
-	found, create, failed := PlanCari(items, accounts, nil)
-	out := cariResults(found, failed)
+	found, create, failed := PlanParties(items, accounts, nil)
+	out := partyResults(found, failed)
 	if len(create) == 0 {
 		return TaskResult{Outcome: OutcomeDone, Counterparties: out}
 	}
 	// Çakışma koruması: yüklemeden hemen önce yeniden okunur.
 	accounts, err = r.Helper.ReadAccounts(ctx)
 	if err != nil {
-		return withCari(failure(err, r.Helper), out)
+		return withParties(failure(err, r.Helper), out)
 	}
-	found2, create, failed2 := PlanCari(plannedItems(create), accounts, nil)
-	out = append(out, cariResults(found2, failed2)...)
+	found2, create, failed2 := PlanParties(plannedItems(create), accounts, nil)
+	out = append(out, partyResults(found2, failed2)...)
 	if len(create) == 0 {
 		return TaskResult{Outcome: OutcomeDone, Counterparties: out}
 	}
 	data, err := BuildPlanFile(r.Helper.Map.PlanFile, create)
 	if err != nil {
-		return withCari(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "Hesap planı dosyası hazırlanamadı."}, out)
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "Hesap planı dosyası hazırlanamadı."}, out)
 	}
 	ext := r.Helper.Map.PlanFile.Extension
 	if ext == "" {
@@ -1638,7 +1638,7 @@ func (r *Runner) cariSync(ctx context.Context, agent string, t Task, pos, total 
 	}
 	path, err := r.tempFile("hakan-yeni-cariler"+ext, data)
 	if err != nil {
-		return withCari(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Geçici dosya yazılamadı."}, out)
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Geçici dosya yazılamadı."}, out)
 	}
 	r.progress(ctx, agent, 2, 3, fmt.Sprintf("%s: %d yeni cari Luca'da açılacak", label, len(create)))
 	res, err := r.Helper.Import(ctx, ImportRequest{
@@ -1652,14 +1652,14 @@ func (r *Runner) cariSync(ctx context.Context, agent string, t Task, pos, total 
 	_ = os.Remove(path)
 	if err != nil {
 		_ = r.State.Disarm(t.UUID)
-		return withCari(failure(err, r.Helper), out)
+		return withParties(failure(err, r.Helper), out)
 	}
 	// Yüklemeden sonra yeniden okunur ve "açıldı" doğrulanır.
 	r.progress(ctx, agent, 3, 3, label+": açılan cariler doğrulanıyor")
 	after, rerr := r.Helper.ReadAccounts(ctx)
 	_ = r.State.Disarm(t.UUID)
 	if rerr != nil {
-		return withCari(TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
+		return withParties(TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
 			ErrorMessage: "Cariler yüklendi ama Luca hesap planı yeniden okunamadı; Luca'ya bakıp görevi kapatın."}, out)
 	}
 	reasons := map[string]string{}
@@ -1668,29 +1668,29 @@ func (r *Runner) cariSync(ctx context.Context, agent string, t Task, pos, total 
 	}
 	for _, c := range create {
 		if a, ok := findAccount(after, c.Item.Parent, c.Item.VKN); ok {
-			out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: CariCreated, AccountCode: a.Code, Title: clip(a.Name, 250)})
+			out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: PartyCreated, AccountCode: a.Code, Title: clip(a.Name, 250)})
 			continue
 		}
 		msg := reasons[c.Code]
 		if msg == "" {
 			msg = "Luca'da açılmadı (" + c.Code + ")."
 		}
-		out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: CariFailed, Message: clip(msg, 300)})
+		out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: PartyFailed, Message: clip(msg, 300)})
 	}
 	return TaskResult{Outcome: OutcomeDone, Counterparties: out}
 }
 
-func plannedItems(p []PlannedCari) []CariItem {
-	out := make([]CariItem, 0, len(p))
+func plannedItems(p []PlannedParty) []PartyItem {
+	out := make([]PartyItem, 0, len(p))
 	for _, c := range p {
 		out = append(out, c.Item)
 	}
 	return out
 }
 
-func cariResults(found, failed []CariResult) []CounterpartyResult {
+func partyResults(found, failed []PartyResult) []CounterpartyResult {
 	var out []CounterpartyResult
-	for _, list := range [][]CariResult{found, failed} {
+	for _, list := range [][]PartyResult{found, failed} {
 		for _, c := range list {
 			out = append(out, CounterpartyResult{TaxID: c.VKN, MainCode: c.Parent, Status: c.Status, AccountCode: c.Code, Title: clip(c.Name, 250), Message: c.Reason})
 		}
@@ -1698,7 +1698,7 @@ func cariResults(found, failed []CariResult) []CounterpartyResult {
 	return out
 }
 
-func withCari(res TaskResult, c []CounterpartyResult) TaskResult {
+func withParties(res TaskResult, c []CounterpartyResult) TaskResult {
 	res.Counterparties = c
 	return res
 }

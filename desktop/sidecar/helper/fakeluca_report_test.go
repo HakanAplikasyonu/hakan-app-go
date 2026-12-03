@@ -101,8 +101,8 @@ func noWrites(t *testing.T, fl *fakeLuca) {
 	t.Helper()
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
-	if len(fl.tiks) != 0 {
-		t.Fatalf("rapor ekranında kayıt değiştiren istek gitmemeli: %v", fl.tiks)
+	if len(fl.clicks) != 0 {
+		t.Fatalf("rapor ekranında kayıt değiştiren istek gitmemeli: %v", fl.clicks)
 	}
 }
 

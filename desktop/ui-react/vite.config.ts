@@ -9,44 +9,44 @@ import {defineConfig, type Plugin} from 'vite';
  * kodundan dosyaya yazılır ve aradığı işaretlerle sayfaya bağlanır: Astryx
  * kuralları yerinde bulur, yenisini eklemez. CSP gevşetilmez (#1032).
  */
-function astryxSabitKurallar(): Plugin {
-  const DOSYA = 'astryx-kurallar.css';
-  const oku = async () => {
-    const modul = (ad: string) =>
-      import(pathToFileURL(path.resolve(import.meta.dirname, 'node_modules/@astryxdesign/core/dist', ad)).href);
-    const eklenen: {textContent: string}[] = [];
-    const belge = {
+function astryxStaticRules(): Plugin {
+  const FILE_NAME = 'astryx-rules.css';
+  const readRules = async () => {
+    const load = (name: string) =>
+      import(pathToFileURL(path.resolve(import.meta.dirname, 'node_modules/@astryxdesign/core/dist', name)).href);
+    const added: {textContent: string}[] = [];
+    const fakeDocument = {
       getElementById: () => null,
       createElement: () => ({textContent: '', setAttribute() {}}),
-      head: {querySelector: () => null, appendChild: (s: {textContent: string}) => eklenen.push(s)},
+      head: {querySelector: () => null, appendChild: (s: {textContent: string}) => added.push(s)},
     };
-    const {ensureSlideRules, SLIDE_RULES_ID} = await modul('Layer/layerSlideRules.js');
-    ensureSlideRules(belge);
-    const {setScrollAnchoringOff} = await modul('privateAttributes/scrollAnchoring.stylex.js');
-    setScrollAnchoringOff({ownerDocument: belge, setAttribute() {}}, true);
-    if (eklenen.length !== 2 || eklenen.some((s) => !s.textContent) || !SLIDE_RULES_ID) {
+    const {ensureSlideRules, SLIDE_RULES_ID} = await load('Layer/layerSlideRules.js');
+    ensureSlideRules(fakeDocument);
+    const {setScrollAnchoringOff} = await load('privateAttributes/scrollAnchoring.stylex.js');
+    setScrollAnchoringOff({ownerDocument: fakeDocument, setAttribute() {}}, true);
+    if (added.length !== 2 || added.some((s) => !s.textContent) || !SLIDE_RULES_ID) {
       throw new Error('Astryx sabit kuralları okunamadı; sürüm değiştiyse bu eklenti güncellenmeli.');
     }
-    return {id: SLIDE_RULES_ID as string, css: eklenen.map((s) => s.textContent).join('\n')};
+    return {id: SLIDE_RULES_ID as string, css: added.map((s) => s.textContent).join('\n')};
   };
   return {
-    name: 'astryx-sabit-kurallar',
+    name: 'astryx-static-rules',
     async generateBundle() {
-      this.emitFile({type: 'asset', fileName: DOSYA, source: (await oku()).css});
+      this.emitFile({type: 'asset', fileName: FILE_NAME, source: (await readRules()).css});
     },
     configureServer(server) {
-      server.middlewares.use(`/${DOSYA}`, async (_istek, yanit) => {
-        yanit.setHeader('content-type', 'text/css');
-        yanit.end((await oku()).css);
+      server.middlewares.use(`/${FILE_NAME}`, async (_request, response) => {
+        response.setHeader('content-type', 'text/css');
+        response.end((await readRules()).css);
       });
     },
     async transformIndexHtml() {
-      const {id} = await oku();
+      const {id} = await readRules();
       return [
         {
           tag: 'link',
           injectTo: 'head',
-          attrs: {rel: 'stylesheet', href: `./${DOSYA}`, id, 'data-astryx-scroll-anchoring': 'rule'},
+          attrs: {rel: 'stylesheet', href: `./${FILE_NAME}`, id, 'data-astryx-scroll-anchoring': 'rule'},
         },
       ];
     },
@@ -54,7 +54,7 @@ function astryxSabitKurallar(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), astryxSabitKurallar()],
+  plugins: [react(), astryxStaticRules()],
   // Uygulama dosyaları paketin içinden açılır.
   base: './',
   server: {port: 1420, strictPort: true, host: '127.0.0.1'},

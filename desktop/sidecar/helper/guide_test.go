@@ -10,7 +10,7 @@ import (
 
 // Kontrol biçiminde basılabilen öğeler sayılıdır; haritadaki bütün diğer
 // düğmeler ve bilinmeyen öğeler yalnız gösterilir.
-func TestKontrolBasisKurali(t *testing.T) {
+func TestCheckPressRule(t *testing.T) {
 	s := &Show{Mode: ShowCheck}
 	for _, f := range []string{"import.open.menu", "luca.open.menu", "import.open_button", "exports.payroll.list_button", "session.login.submit"} {
 		if err := s.allowed(ActPress, f); err != nil {
@@ -41,7 +41,7 @@ func TestKontrolBasisKurali(t *testing.T) {
 	}
 }
 
-func TestKilavuzGorevAlmaz(t *testing.T) {
+func TestGuideTakesNoTask(t *testing.T) {
 	r := &Runner{current: &CurrentTask{}}
 	if err := r.HoldForGuide(true); !errors.Is(err, ErrBusy) {
 		t.Errorf("görev çalışırken denetim açıldı: %v", err)
@@ -52,8 +52,8 @@ func TestKilavuzGorevAlmaz(t *testing.T) {
 	}
 }
 
-// yayindakiHarita sunucunun gönderdiği gerçek Luca tanımı.
-func yayindakiHarita(t *testing.T) *Map {
+// publishedMap sunucunun gönderdiği gerçek Luca tanımı.
+func publishedMap(t *testing.T) *Map {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "backend", "internal", "modules", "agenttasks", "helpermaps", "luca.json"))
 	if err != nil {
@@ -68,14 +68,14 @@ func yayindakiHarita(t *testing.T) *Map {
 
 // Gerçek Luca tanımıyla Kontrol biçimi: ekranları açar, Yükle, Fiş Kes, Rapor,
 // Fiş Yedekle ve Güvenli Çıkış'a hiçbir koşulda basmaz.
-func TestKontrolGercekTanimda(t *testing.T) {
-	m := yayindakiHarita(t)
+func TestCheckUsesPublishedMap(t *testing.T) {
+	m := publishedMap(t)
 	h := &Helper{Map: m}
 	s := &Show{Mode: ShowCheck}
 	if m.Import.AfterUpload.Known() {
 		t.Error("ikinci Fiş Kes penceresi tanınmadan adım otomatik olmamalı")
 	}
-	var acar []string
+	var opens []string
 	for _, sc := range m.tourScreens() {
 		if sc.name != "accounts" && !sc.known() {
 			t.Errorf("%s ekranı tanımlı olmalı", sc.name)
@@ -83,23 +83,23 @@ func TestKontrolGercekTanimda(t *testing.T) {
 		for _, f := range selectorsOf(sc.part) {
 			field := h.fieldOf(f[1])
 			if s.allowed(ActPress, field) == nil {
-				acar = append(acar, field)
+				opens = append(opens, field)
 			}
-			for _, yasak := range []string{"fis-kes", "Fiş Kes", "Yükle", "Rapor", "Yedekle", "Dökümü", "kaydetBtn", "guvenli_cikis", "Sil"} {
-				if strings.Contains(f[1], yasak) && s.allowed(ActPress, field) == nil {
+			for _, forbidden := range []string{"fis-kes", "Fiş Kes", "Yükle", "Rapor", "Yedekle", "Dökümü", "kaydetBtn", "guvenli_cikis", "Sil"} {
+				if strings.Contains(f[1], forbidden) && s.allowed(ActPress, field) == nil {
 					t.Errorf("%s (%s) basılabilir görünüyor", field, f[1])
 				}
 			}
 		}
 	}
-	if len(acar) != 1 || acar[0] != "import.open_button" {
-		t.Errorf("basılabilenler %v, beklenen yalnız import.open_button", acar)
+	if len(opens) != 1 || opens[0] != "import.open_button" {
+		t.Errorf("basılabilenler %v, beklenen yalnız import.open_button", opens)
 	}
 }
 
 // Eski tanım iki Fiş Kes'i tek düğme sanıyordu (revizyon 8): adım elle kalır.
-func TestTekFisKesTanimiElleKalir(t *testing.T) {
-	m := yayindakiHarita(t)
+func TestSinglePostDefinitionStaysManual(t *testing.T) {
+	m := publishedMap(t)
 	m.Import.AfterUpload = &AfterUploadMap{Ready: "#frm3 >> #fis-kes-btn", Button: "#frm3 >> #fis-kes-btn",
 		Selects: []SelectStep{{Selector: "[data-hakan-todo='fis-tipi']", Param: "fis_tipi", Optional: true}}}
 	if m.Import.AfterUpload.Known() {
@@ -108,8 +108,8 @@ func TestTekFisKesTanimiElleKalir(t *testing.T) {
 }
 
 // Aynı düğme hem "aç" hem "yükle" diye yazılmışsa basılmaz.
-func TestCakisanSeciciBasilmaz(t *testing.T) {
-	m := yayindakiHarita(t)
+func TestAmbiguousSelectorNotPressed(t *testing.T) {
+	m := publishedMap(t)
 	m.Import.OpenButton = "#frm3 >> button:text('Yükle')"
 	if f := (&Helper{Map: m}).fieldOf(m.Import.OpenButton); (&Show{Mode: ShowCheck}).allowed(ActPress, f) == nil {
 		t.Errorf("çakışan seçici basılabilir: %s", f)

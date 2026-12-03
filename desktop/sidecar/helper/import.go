@@ -10,7 +10,7 @@ package helper
 // otomatik tekrar denenmez (§2.1).
 //
 // Haritada after_upload varsa (Luca Excel Veri Aktarımı) Yükle'den sonrası
-// adım adım ve kanıtla yürür: fiskes.go.
+// adım adım ve kanıtla yürür: post.go.
 
 import (
 	"context"
@@ -26,8 +26,8 @@ import (
 
 // Ekranlar.
 const (
-	ScreenFis  = "fis"  // Excel Veri Aktarımı
-	ScreenPlan = "plan" // Hesap Planı aktarımı
+	ScreenVoucher = "fis"  // Excel Veri Aktarımı
+	ScreenPlan    = "plan" // Hesap Planı aktarımı
 )
 
 // Dosya sonucu durumları (tasarım §2.4).
@@ -48,9 +48,9 @@ type ImportRequest struct {
 	// ConfirmMessage kod istenmeyen ekranda, AutoClick kapalıyken "Yükle"ye
 	// basılması beklenirken gösterilen metin.
 	ConfirmMessage string
-	// FisKesMessage after_upload penceresinde, AutoClick kapalıyken "Fiş
+	// PostMessage after_upload penceresinde, AutoClick kapalıyken "Fiş
 	// Kes"e basılması beklenirken gösterilen metin.
-	FisKesMessage string
+	PostMessage string
 	// ManualMessage Fiş Kes'in öğeleri haritada yokken müşavire gösterilen
 	// metin.
 	ManualMessage string
@@ -83,7 +83,7 @@ type ImportResult struct {
 
 func (h *Helper) screen(name string) (ImportMap, error) {
 	switch name {
-	case ScreenFis:
+	case ScreenVoucher:
 		return h.CurrentMap().Import, nil
 	case ScreenPlan:
 		return h.CurrentMap().PlanImport, nil
@@ -149,7 +149,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		ready = im.FileInput
 	}
 	h.resetDialog()
-	var base fisKesBase
+	var base postBase
 	if im.AfterUpload.Known() {
 		// Fiş Listesi'ndeki fişler Yükle'den önce okunur: yeni fiş bunlarla
 		// ayırt edilir. Liste açılamazsa doğrulanamayacak fiş hiç yüklenmez.

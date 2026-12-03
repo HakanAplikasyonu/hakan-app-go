@@ -5,22 +5,22 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/guide"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
-	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/tur"
 )
 
 // RegisterGuide "Neler yapabiliyorum?" sayfasının yöntemlerini bağlar (#1036):
 // Luca ekranları, gösteriyi başlatma, duraklatma, adım adım ilerletme,
 // durdurma ve gerçek işin onayı. Olaylar: "guide" (durum), "guide.step" (adım).
-func RegisterGuide(s *rpc.Server, t *tur.Tur) {
-	t.Emit = func(d tur.Durum) { _ = s.Emit("guide", d) }
+func RegisterGuide(s *rpc.Server, t *guide.Guide) {
+	t.Emit = func(d guide.Status) { _ = s.Emit("guide", d) }
 	t.EmitStep = func(ev helper.StepEvent) { _ = s.Emit("guide.step", ev) }
-	durum := func(err error) (any, error) {
+	status := func(err error) (any, error) {
 		if err != nil {
 			return nil, guideErr(err)
 		}
-		return t.Durum(), nil
+		return t.Status(), nil
 	}
 	s.Handle("guide.list", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
@@ -29,17 +29,17 @@ func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return map[string]any{"screens": t.Ekranlar(p.Lang)}, nil
+		return map[string]any{"screens": t.Screens(p.Lang)}, nil
 	})
 	s.Handle("guide.start", func(_ context.Context, params json.RawMessage) (any, error) {
-		var p tur.Istek
+		var p guide.Request
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return durum(t.Baslat(p))
+		return status(t.Start(p))
 	})
 	s.Handle("guide.status", func(_ context.Context, params json.RawMessage) (any, error) {
-		return map[string]any{"status": t.Durum(), "steps": t.Adimlar(0)}, nil
+		return map[string]any{"status": t.Status(), "steps": t.Steps(0)}, nil
 	})
 	s.Handle("guide.pause", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
@@ -48,10 +48,10 @@ func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return durum(t.Duraklat(p.On))
+		return status(t.Pause(p.On))
 	})
-	s.Handle("guide.next", func(context.Context, json.RawMessage) (any, error) { return durum(t.Sonraki()) })
-	s.Handle("guide.stop", func(context.Context, json.RawMessage) (any, error) { return durum(t.Durdur()) })
+	s.Handle("guide.next", func(context.Context, json.RawMessage) (any, error) { return status(t.Next()) })
+	s.Handle("guide.stop", func(context.Context, json.RawMessage) (any, error) { return status(t.Stop()) })
 	s.Handle("guide.speed", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
 			Speed string `json:"speed"`
@@ -59,7 +59,7 @@ func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return durum(t.Hiz(p.Speed))
+		return status(t.SetSpeed(p.Speed))
 	})
 	s.Handle("guide.approve", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
@@ -68,11 +68,11 @@ func RegisterGuide(s *rpc.Server, t *tur.Tur) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return durum(t.Onay(p.Yes))
+		return status(t.Approve(p.Yes))
 	})
 	s.Handle("guide.close", func(context.Context, json.RawMessage) (any, error) {
-		t.PencereyiKapat()
-		return t.Durum(), nil
+		t.CloseWindow()
+		return t.Status(), nil
 	})
 }
 
@@ -81,12 +81,12 @@ func guideErr(err error) error {
 		err  error
 		code string
 	}{
-		{tur.ErrSuruyor, "GUIDE_BUSY"},
-		{tur.ErrBilinmez, "GUIDE_UNKNOWN"},
-		{tur.ErrBitti, "GUIDE_ENDED"},
-		{tur.ErrLucaYok, "GUIDE_NO_SESSION"},
-		{tur.ErrHaritaYok, "GUIDE_NO_MAP"},
-		{tur.ErrOnayYok, "GUIDE_NO_REVIEW"},
+		{guide.ErrBusy, "GUIDE_BUSY"},
+		{guide.ErrUnknown, "GUIDE_UNKNOWN"},
+		{guide.ErrEnded, "GUIDE_ENDED"},
+		{guide.ErrNoLuca, "GUIDE_NO_SESSION"},
+		{guide.ErrNoMap, "GUIDE_NO_MAP"},
+		{guide.ErrNoReview, "GUIDE_NO_REVIEW"},
 	} {
 		if errors.Is(err, c.err) {
 			return rpc.Errorf(c.code, "%v", c.err)

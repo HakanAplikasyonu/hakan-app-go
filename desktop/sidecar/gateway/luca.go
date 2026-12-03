@@ -394,7 +394,7 @@ func (t Target) check() error {
 	return nil
 }
 
-func (a Active) is(t Target) error {
+func (a Active) job(t Target) error {
 	if a.CompanyID != t.CompanyID || a.PeriodID != t.PeriodID {
 		return fail(CodeCompanyMismatch, "")
 	}
@@ -431,7 +431,7 @@ func (c *Client) with(ctx context.Context, t Target, fn func(Active) error) erro
 			return err
 		}
 	}
-	if err := a.is(t); err != nil {
+	if err := a.job(t); err != nil {
 		return err
 	}
 	if err := fn(a); err != nil {
@@ -440,7 +440,7 @@ func (c *Client) with(ctx context.Context, t Target, fn func(Active) error) erro
 	if a, err = c.active(ctx); err != nil {
 		return err
 	}
-	return a.is(t)
+	return a.job(t)
 }
 
 func (c *Client) known(ctx context.Context, t Target) error {

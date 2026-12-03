@@ -12,7 +12,7 @@ import (
 
 // Tanınmayan istemcinin imzalı isteği bile Luca'ya ulaşmadan döner; yanıt
 // imzalıdır. Gizli anahtar hiçbir yanıtta yoktur.
-func TestGatewayYontemleri(t *testing.T) {
+func TestGatewayMethods(t *testing.T) {
 	keys, err := gateway.LoadKeys(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

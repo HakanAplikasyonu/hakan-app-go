@@ -22,10 +22,10 @@ import (
 // discSGK keşif için sahte SGK İşveren Sistemi. tiks sayfada tetiklenen her olay ve
 // her GET dışı istek.
 type discSGK struct {
-	srv  *httptest.Server
-	base string
-	mu   sync.Mutex
-	tiks []string
+	srv    *httptest.Server
+	base   string
+	mu     sync.Mutex
+	clicks []string
 }
 
 // Güvenlik kodu resmi (1x1 GIF). Keşif bu resmi okumaz.
@@ -70,14 +70,14 @@ func newDiscSGK(t *testing.T) *discSGK {
 	})
 	mux.HandleFunc("/tik", func(w http.ResponseWriter, r *http.Request) {
 		fs.mu.Lock()
-		fs.tiks = append(fs.tiks, r.URL.RawQuery)
+		fs.clicks = append(fs.clicks, r.URL.RawQuery)
 		fs.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	fs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			fs.mu.Lock()
-			fs.tiks = append(fs.tiks, r.Method+" "+r.URL.Path)
+			fs.clicks = append(fs.clicks, r.Method+" "+r.URL.Path)
 			fs.mu.Unlock()
 		}
 		mux.ServeHTTP(w, r)
@@ -94,10 +94,10 @@ func discSGKPage(w http.ResponseWriter, body string) {
 	_, _ = w.Write([]byte(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Sahte SGK</title></head><body>` + body + `</body></html>`))
 }
 
-func (fs *discSGK) tikCount() []string {
+func (fs *discSGK) clickCount() []string {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	return append([]string{}, fs.tiks...)
+	return append([]string{}, fs.clicks...)
 }
 
 // sgkDiscHelper SGK yardımcısı: sgk.json biçimindeki sahte harita, alan
@@ -222,13 +222,13 @@ func TestSGKDiscoveryCapture(t *testing.T) {
 			t.Errorf("sicil maskeli etiket yok: %s (%v)", want, labels)
 		}
 	}
-	var sicilID bool
+	var registryID bool
 	for _, e := range home.Elements {
 		if e.ID == "isyeri-<sicil>" && e.Text == "İşyeri" {
-			sicilID = true
+			registryID = true
 		}
 	}
-	if !sicilID {
+	if !registryID {
 		t.Errorf("öznitelikteki sicil maskelenmedi: %+v", home.Elements)
 	}
 	for _, step := range []string{"home", "debt_menu", "logout"} {
@@ -291,11 +291,11 @@ func TestSGKDiscoveryCapture(t *testing.T) {
 
 	// Hiçbir tıklama, yazma, odak ya da form gönderimi olmadı.
 	time.Sleep(500 * time.Millisecond)
-	if tiks := fs.tikCount(); len(tiks) != 0 {
-		t.Fatalf("SGK keşfi sayfada olay tetikledi: %v", tiks)
+	if clicks := fs.clickCount(); len(clicks) != 0 {
+		t.Fatalf("SGK keşfi sayfada olay tetikledi: %v", clicks)
 	}
-	if tiks := fl.tikCount(); len(tiks) != 0 {
-		t.Fatalf("keşif Luca sayfasında olay tetikledi: %v", tiks)
+	if clicks := fl.clickCount(); len(clicks) != 0 {
+		t.Fatalf("keşif Luca sayfasında olay tetikledi: %v", clicks)
 	}
 }
 

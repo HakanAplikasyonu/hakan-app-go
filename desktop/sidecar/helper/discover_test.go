@@ -44,10 +44,10 @@ func (fl *fakeLuca) discoveryFrame(w http.ResponseWriter, _ *http.Request) {
 	htmlPage(w, discoveryWatch+`<h2>Fiş Listesi</h2><input id="fis-no" name="fis_no" value="000123"><button id="listele" type="button">Listele</button>`)
 }
 
-func (fl *fakeLuca) tikCount() []string {
+func (fl *fakeLuca) clickCount() []string {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
-	return append([]string{}, fl.tiks...)
+	return append([]string{}, fl.clicks...)
 }
 
 // userNavigate kullanıcının yardımcı pencerede bir ekrana gitmesi.
@@ -151,16 +151,16 @@ func TestDiscoveryCaptureStructureOnly(t *testing.T) {
 	if e := findElement(sc, "0", "eposta"); e == nil || e.Placeholder != "E-posta adresi" || e.Type != "email" {
 		t.Fatalf("e-posta alanı = %+v", e)
 	}
-	var kaydet []ScreenElement
-	var menu, sil, span bool
+	var save []ScreenElement
+	var menu, remove, span bool
 	for _, e := range sc.Elements {
 		switch {
 		case e.Text == "Kaydet":
-			kaydet = append(kaydet, e)
+			save = append(save, e)
 		case e.Role == "menuitem":
 			menu = e.Text == "Destek: <e-posta>"
 		case e.Class == "satir-sil":
-			sil = e.Text == ""
+			remove = e.Text == ""
 		case e.Class == "ikon":
 			span = e.Tag == "span" && e.Unique
 		}
@@ -168,11 +168,11 @@ func TestDiscoveryCaptureStructureOnly(t *testing.T) {
 			t.Errorf("gizli alan kaydedildi: %+v", e)
 		}
 	}
-	if len(kaydet) != 2 || !kaydet[0].Unique || !kaydet[1].Unique || kaydet[0].Selector == kaydet[1].Selector {
-		t.Fatalf("aynı sınıflı iki düğme ayrı seçici almalı: %+v", kaydet)
+	if len(save) != 2 || !save[0].Unique || !save[1].Unique || save[0].Selector == save[1].Selector {
+		t.Fatalf("aynı sınıflı iki düğme ayrı seçici almalı: %+v", save)
 	}
-	if !menu || !sil || !span {
-		t.Fatalf("menü (maskeli) %v, td bağlantısı metinsiz %v, onclick öğesi %v", menu, sil, span)
+	if !menu || !remove || !span {
+		t.Fatalf("menü (maskeli) %v, td bağlantısı metinsiz %v, onclick öğesi %v", menu, remove, span)
 	}
 	labels := map[string]string{}
 	for _, l := range sc.Labels {
@@ -189,8 +189,8 @@ func TestDiscoveryCaptureStructureOnly(t *testing.T) {
 
 	// Hiçbir tıklama, yazma, odak ya da form gönderimi olmadı.
 	time.Sleep(500 * time.Millisecond)
-	if tiks := fl.tikCount(); len(tiks) != 0 {
-		t.Fatalf("keşif sayfada olay tetikledi: %v", tiks)
+	if clicks := fl.clickCount(); len(clicks) != 0 {
+		t.Fatalf("keşif sayfada olay tetikledi: %v", clicks)
 	}
 }
 
@@ -339,8 +339,8 @@ func TestRunnerDiscoverySendAndExport(t *testing.T) {
 		t.Fatal("keşif kapanmadı")
 	}
 	time.Sleep(500 * time.Millisecond)
-	if tiks := fl.tikCount(); len(tiks) != 0 {
-		t.Fatalf("keşif sayfada olay tetikledi: %v", tiks)
+	if clicks := fl.clickCount(); len(clicks) != 0 {
+		t.Fatalf("keşif sayfada olay tetikledi: %v", clicks)
 	}
 }
 

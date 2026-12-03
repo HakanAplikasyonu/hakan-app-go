@@ -28,8 +28,8 @@ type fakeSSO struct {
 	srv   *httptest.Server
 	other string // başka kökenli iframe sunucusu (sahte Luca)
 
-	mu   sync.Mutex
-	tiks []string
+	mu     sync.Mutex
+	clicks []string
 }
 
 func newFakeSSO(t *testing.T, other string) *fakeSSO {
@@ -57,14 +57,14 @@ func newFakeSSO(t *testing.T, other string) *fakeSSO {
 	})
 	mux.HandleFunc("/tik", func(w http.ResponseWriter, r *http.Request) {
 		fs.mu.Lock()
-		fs.tiks = append(fs.tiks, r.URL.RawQuery)
+		fs.clicks = append(fs.clicks, r.URL.RawQuery)
 		fs.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	fs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			fs.mu.Lock()
-			fs.tiks = append(fs.tiks, r.Method+" "+r.URL.Path)
+			fs.clicks = append(fs.clicks, r.Method+" "+r.URL.Path)
 			fs.mu.Unlock()
 		}
 		mux.ServeHTTP(w, r)
@@ -73,10 +73,10 @@ func newFakeSSO(t *testing.T, other string) *fakeSSO {
 	return fs
 }
 
-func (fs *fakeSSO) tikCount() []string {
+func (fs *fakeSSO) clickCount() []string {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	return append([]string{}, fs.tiks...)
+	return append([]string{}, fs.clicks...)
 }
 
 // userInPage "kullanıcının" adresi prefix ile başlayan sayfada yaptığı iş
@@ -149,19 +149,19 @@ func TestDiscoveryFollowsNewWindowFramesetAndCrossOriginFrame(t *testing.T) {
 
 	// 2. Kullanıcı paketi açar: yeni pencere, frameset.
 	userInPage(t, h, fs.srv.URL+"/sso", `document.querySelector("#paket").click()`)
-	firma := captureUntil(ctx, t, h, "company", "0.1", "firma-sec")
-	if !firma.window {
+	company := captureUntil(ctx, t, h, "company", "0.1", "firma-sec")
+	if !company.window {
 		t.Fatal("ekran yeni pencereden okunmalı")
 	}
-	if len(firma.Frames) != 3 || firma.Frames[1].Name != "menu" || firma.Frames[2].Name != "icerik" || !firma.Frames[2].Accessible {
-		t.Fatalf("frameset çerçeveleri: %+v", firma.Frames)
+	if len(company.Frames) != 3 || company.Frames[1].Name != "menu" || company.Frames[2].Name != "icerik" || !company.Frames[2].Accessible {
+		t.Fatalf("frameset çerçeveleri: %+v", company.Frames)
 	}
 	menu := false
-	for _, el := range firma.Elements {
+	for _, el := range company.Elements {
 		menu = menu || (el.Frame == "0.0" && el.Role == "menuitem" && el.Text == "Hesap Planı")
 	}
 	if !menu {
-		t.Fatalf("menü çerçevesi okunmadı: %+v", firma.Elements)
+		t.Fatalf("menü çerçevesi okunmadı: %+v", company.Elements)
 	}
 
 	// Görevler de yeni pencerede çalışır.
@@ -180,33 +180,33 @@ func TestDiscoveryFollowsNewWindowFramesetAndCrossOriginFrame(t *testing.T) {
 	// 3. Kullanıcı menüden başka ekrana geçer (adres çubuğu değişmez):
 	// içerik çerçevesinde başka kökenli bir iframe var.
 	userInPage(t, h, fs.srv.URL+"/paket", `frames["menu"].document.querySelectorAll("a")[1].click()`)
-	hesap := captureUntil(ctx, t, h, "accounts", "0.1.0", "listele")
-	if e := findElement(hesap, "0.1", "hesap-kod"); e == nil || e.Name != "hesap_kod" {
-		t.Fatalf("hesap planı ekranı: %+v", hesap.Elements)
+	account := captureUntil(ctx, t, h, "accounts", "0.1.0", "listele")
+	if e := findElement(account, "0.1", "hesap-kod"); e == nil || e.Name != "hesap_kod" {
+		t.Fatalf("hesap planı ekranı: %+v", account.Elements)
 	}
-	var liste *ScreenFrame
-	for i := range hesap.Frames {
-		if hesap.Frames[i].Path == "0.1.0" {
-			liste = &hesap.Frames[i]
+	var list *ScreenFrame
+	for i := range account.Frames {
+		if account.Frames[i].Path == "0.1.0" {
+			list = &account.Frames[i]
 		}
 	}
-	if liste == nil || !liste.Accessible || liste.Name != "liste" {
-		t.Fatalf("başka kökenli iframe okunmalı: %+v", hesap.Frames)
+	if list == nil || !list.Accessible || list.Name != "liste" {
+		t.Fatalf("başka kökenli iframe okunmalı: %+v", account.Frames)
 	}
 
 	// Üç farklı ekran üç farklı yapı; aynı ekranı yeniden kaydetmek aynı yapı.
-	fps := map[string]bool{screenFingerprint(portal): true, screenFingerprint(firma): true, screenFingerprint(hesap): true}
+	fps := map[string]bool{screenFingerprint(portal): true, screenFingerprint(company): true, screenFingerprint(account): true}
 	if len(fps) != 3 {
 		t.Fatal("üç farklı ekran üç farklı yapı vermeli")
 	}
 	again := captureUntil(ctx, t, h, "accounts", "0.1.0", "listele")
-	if screenFingerprint(again) != screenFingerprint(hesap) {
+	if screenFingerprint(again) != screenFingerprint(account) {
 		t.Fatal("aynı ekranın iki kaydı aynı yapıyı vermeli")
 	}
 
 	// Alan değeri okunmaz; sayfada yardımcıdan gelen hiçbir olay yok. Tek
 	// olaylar "kullanıcının" iki tıklamasıdır (portalda paket, pakette menü).
-	rawJSON, err := json.Marshal(hesap)
+	rawJSON, err := json.Marshal(account)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,16 +214,16 @@ func TestDiscoveryFollowsNewWindowFramesetAndCrossOriginFrame(t *testing.T) {
 		t.Fatalf("alan değeri okundu: %s", rawJSON)
 	}
 	time.Sleep(500 * time.Millisecond)
-	tiks := fs.tikCount()
-	if len(tiks) > 2 {
-		t.Fatalf("keşif sayfada olay tetikledi: %v", tiks)
+	clicks := fs.clickCount()
+	if len(clicks) > 2 {
+		t.Fatalf("keşif sayfada olay tetikledi: %v", clicks)
 	}
-	for _, tk := range tiks {
+	for _, tk := range clicks {
 		if tk != "click" {
-			t.Fatalf("keşif sayfada olay tetikledi: %v", tiks)
+			t.Fatalf("keşif sayfada olay tetikledi: %v", clicks)
 		}
 	}
-	if tiks := fl.tikCount(); len(tiks) != 0 {
-		t.Fatalf("keşif iframe'de olay tetikledi: %v", tiks)
+	if clicks := fl.clickCount(); len(clicks) != 0 {
+		t.Fatalf("keşif iframe'de olay tetikledi: %v", clicks)
 	}
 }

@@ -27,10 +27,10 @@ const (
 	FieldDate              = "date"
 	FieldDocDate           = "doc_date"
 	FieldType              = "type"        // Logo TRCODE / TYPE
-	FieldEvrakTip          = "evrak_tip"   // Mikro cha_evrak_tip
-	FieldCinsi             = "cinsi"       // Mikro cha_cinsi
+	FieldPaperKind         = "evrak_tip"   // Mikro cha_evrak_tip
+	FieldEntryKind         = "cinsi"       // Mikro cha_cinsi
 	FieldTip               = "tip"         // Mikro cha_tip (borç / alacak)
-	FieldNormalIade        = "normal_iade" // Mikro cha_normal_Iade
+	FieldReturnFlag        = "normal_iade" // Mikro cha_normal_Iade
 	FieldCancelled         = "cancelled"
 	FieldCounterpartyCode  = "counterparty_code"
 	FieldCounterpartyTitle = "counterparty_title"
@@ -48,8 +48,8 @@ const (
 
 var knownFields = map[string]bool{
 	FieldSourceID: true, FieldGUID: true, FieldDocNo: true, FieldInternalNo: true,
-	FieldDate: true, FieldDocDate: true, FieldType: true, FieldEvrakTip: true,
-	FieldCinsi: true, FieldTip: true, FieldNormalIade: true, FieldCancelled: true,
+	FieldDate: true, FieldDocDate: true, FieldType: true, FieldPaperKind: true,
+	FieldEntryKind: true, FieldTip: true, FieldReturnFlag: true, FieldCancelled: true,
 	FieldCounterpartyCode: true, FieldCounterpartyTitle: true, FieldCounterpartyTaxID: true,
 	FieldCurrency: true, FieldETTN: true, FieldGross: true, FieldDiscounts: true,
 	FieldVAT: true, FieldAdditionalTax: true, FieldNet: true, FieldAmount: true,

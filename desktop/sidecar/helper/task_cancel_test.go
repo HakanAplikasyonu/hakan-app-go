@@ -87,7 +87,7 @@ func TestCancelCurrentTask(t *testing.T) {
 
 func TestTaskTitles(t *testing.T) {
 	want := map[string]string{
-		KindCariSync:           "Cari aktarımı",
+		KindPartySync:          "Cari aktarımı",
 		KindBulkExport:         "Luca'ya aktarım",
 		KindTrialBalanceExport: "Luca'dan mizan çekme",
 		KindPayrollExport:      "Luca'dan bordro çekme",

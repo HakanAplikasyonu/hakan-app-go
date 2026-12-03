@@ -113,11 +113,11 @@ var (
 )
 
 // exposeName sayfada "Yükle"ye basıldığını Go'ya bildiren işlevin adı.
-// Argüman exposeFisKes ise basılan düğme "Fiş Kes"tir.
-const exposeName = "hakanYukleme"
+// Argüman exposePost ise basılan düğme "Fiş Kes"tir.
+const exposeName = "hakanUpload"
 
-// exposeFisKes "Fiş Kes" düğmesinin bildirimi (exposeName'e argüman).
-const exposeFisKes = "fis_kes"
+// exposePost "Fiş Kes" düğmesinin bildirimi (exposeName'e argüman).
+const exposePost = "post"
 
 // Helper yardımcı tarayıcıyı yönetir. Aynı anda tek iş, tek sekme (§5.7).
 // Map sunucudan yeni harita gelince değişir (mapupdate.go): görev
@@ -195,15 +195,15 @@ type Helper struct {
 	armed     bool
 	clicked   bool
 	// Fiş Kes (Yükle'den sonraki pencere) için ayrı işaret.
-	fisArmed   bool
-	fisClicked bool
+	postArmed   bool
+	postClicked bool
 
 	// Haritadaki seçici → alan adı (show.go).
 	fieldMu  sync.Mutex
 	fieldMap *Map
 	fields   map[string]string
 
-	// Firms öğrenilen Luca firma numaraları (firma.go); nil olabilir.
+	// Firms öğrenilen Luca firma numaraları (firmnumber.go); nil olabilir.
 	Firms FirmNumbers
 
 	// Adım motoru (steps.go). OnStep her adım olayında çağrılır; hızlı döner.
@@ -585,8 +585,8 @@ func (h *Helper) closeTab(tab context.Context) bool {
 
 // exposed sayfadaki "Yükle" / "Fiş Kes" basışının bildirimi (exposeName).
 func (h *Helper) exposed(_ context.Context, args []any) (chromedp.Void, error) {
-	if len(args) > 0 && args[0] == exposeFisKes {
-		h.markFisKes()
+	if len(args) > 0 && args[0] == exposePost {
+		h.markPost()
 		return chromedp.Void{}, nil
 	}
 	h.markClicked()
@@ -654,24 +654,24 @@ func (h *Helper) wasClicked() bool {
 	return h.clicked
 }
 
-func (h *Helper) markFisKes() {
+func (h *Helper) markPost() {
 	h.gmu.Lock()
-	if h.fisArmed {
-		h.fisClicked = true
+	if h.postArmed {
+		h.postClicked = true
 	}
 	h.gmu.Unlock()
 }
 
-func (h *Helper) armFisKes(on bool) {
+func (h *Helper) armPost(on bool) {
 	h.gmu.Lock()
-	h.fisArmed, h.fisClicked = on, false
+	h.postArmed, h.postClicked = on, false
 	h.gmu.Unlock()
 }
 
-func (h *Helper) wasFisKesClicked() bool {
+func (h *Helper) wasPostClicked() bool {
 	h.gmu.Lock()
 	defer h.gmu.Unlock()
-	return h.fisClicked
+	return h.postClicked
 }
 
 // op bir sayfa işi için bağlam: sekmeye bağlı, çağıranın bağlamı bitince ya
@@ -1308,7 +1308,7 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			return h.see(ctx, h.firmMark())
 		}
 		mismatch := func() error {
-			var err error = ErrCompanyMismatch
+			err := ErrCompanyMismatch
 			if cur.VKN != "" || cur.seen != "" {
 				err = &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
 			}

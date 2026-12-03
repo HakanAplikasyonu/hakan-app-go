@@ -99,7 +99,7 @@ func TestRunnerDiscoveryPausesTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Placeholder = false // yalnızca keşif duraklatmasını denetle
-	api := &fakeAPI{tasks: []Task{{UUID: "t1", Kind: KindCariSync, Status: StatusQueued, Approved: true}}}
+	api := &fakeAPI{tasks: []Task{{UUID: "t1", Kind: KindPartySync, Status: StatusQueued, Approved: true}}}
 	st, _ := LoadLocalState(t.TempDir())
 	r := NewRunner(New(m, Options{ExecPath: "/olmayan/tarayici"}, nil), TaskClient{T: api}, st, func() string { return "ajan" }, t.TempDir(), nil)
 	r.mu.Lock()
@@ -125,7 +125,7 @@ func TestRunnerPlaceholderMapClaimsNoKind(t *testing.T) {
 		t.Skip("varsayılan harita artık yer tutucu değil")
 	}
 	var tasks []Task
-	for _, k := range []string{KindCariSync, KindBulkExport, KindTrialBalanceExport, KindPayrollExport} {
+	for _, k := range []string{KindPartySync, KindBulkExport, KindTrialBalanceExport, KindPayrollExport} {
 		tasks = append(tasks, Task{UUID: k, Kind: k, Status: StatusQueued, Approved: true})
 	}
 	api := &fakeAPI{tasks: tasks}
@@ -193,19 +193,19 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 	// Firma penceresi (yeni, en son açılan; ayrı pencere, paket penceresi
 	// görünür kalır).
 	userInPage(t, h, fs.srv.URL+"/paket", `window.open("/ekran1","firma","popup,width=480,height=360");void 0`)
-	firma := captureUntil(ctx, t, h, "company", "0", "firma-sec")
-	if firma.Source == nil || firma.Source.Pages < 2 {
-		t.Fatalf("teşhis bilgisi: %+v", firma.Source)
+	company := captureUntil(ctx, t, h, "company", "0", "firma-sec")
+	if company.Source == nil || company.Source.Pages < 2 {
+		t.Fatalf("teşhis bilgisi: %+v", company.Source)
 	}
 
 	// Paket penceresinde menüden Hesap planı (adres çubuğu değişmez).
 	userInPage(t, h, fs.srv.URL+"/paket", `frames["menu"].document.querySelectorAll("a")[1].click()`)
 	deadline := time.Now().Add(20 * time.Second)
-	var hesap Screen
+	var account Screen
 	for {
 		sc, err := h.CaptureScreen(ctx, SiteLuca, "accounts")
 		if err == nil && findElement(sc, "0.1", "hesap-kod") != nil {
-			hesap = sc
+			account = sc
 			break
 		}
 		if time.Now().After(deadline) {
@@ -218,21 +218,21 @@ func TestDiscoveryCapturesVisibleScreenAcrossWindowsAndFrames(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	src := hesap.Source
+	src := account.Source
 	if src == nil || !src.Window || src.FrameDepth < 1 || !strings.HasSuffix(src.URLPath, "/paket") {
 		t.Fatalf("teşhis bilgisi: %+v", src)
 	}
-	var liste *ScreenFrame
-	for i := range hesap.Frames {
-		if hesap.Frames[i].Name == "liste" {
-			liste = &hesap.Frames[i]
+	var list *ScreenFrame
+	for i := range account.Frames {
+		if account.Frames[i].Name == "liste" {
+			list = &account.Frames[i]
 		}
 	}
-	if liste == nil {
-		t.Fatalf("başka siteden iframe kaydedilmeli: %+v", hesap.Frames)
+	if list == nil {
+		t.Fatalf("başka siteden iframe kaydedilmeli: %+v", account.Frames)
 	}
-	if !liste.Accessible || findElement(hesap, liste.Path, "listele") == nil {
-		t.Fatalf("başka siteden iframe okunmalı (ayrı bağlantı %d, okunamayan %d): %+v", src.Separate, src.Unreadable, hesap.Frames)
+	if !list.Accessible || findElement(account, list.Path, "listele") == nil {
+		t.Fatalf("başka siteden iframe okunmalı (ayrı bağlantı %d, okunamayan %d): %+v", src.Separate, src.Unreadable, account.Frames)
 	}
 	t.Logf("ayrı süreçten okunan çerçeve: %d", src.Separate)
 }

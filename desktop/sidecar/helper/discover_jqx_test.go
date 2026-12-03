@@ -40,9 +40,9 @@ func newFakeJqx(t *testing.T) *httptest.Server {
 <iframe name="icerik" src="/Luca/icerik.do?n=`+r.URL.Query().Get("n")+`"></iframe>`)
 	})
 	mux.HandleFunc("/Luca/icerik.do", func(w http.ResponseWriter, r *http.Request) {
-		fisID := "fis-" + rid()
+		voucherID := "fis-" + rid()
 		htmlPage(w, discoveryWatch+`<div role="tablist"><div role="tab" id="`+rid()+`" aria-selected="true">Fiş Aktarımı</div><div role="tab" id="`+rid()+`" aria-selected="false">Geçmiş</div></div>
-<label for="`+fisID+`">Fiş Tipi</label><input id="`+fisID+`" name="fisTipi" value="GIZLIFIS">
+<label for="`+voucherID+`">Fiş Tipi</label><input id="`+voucherID+`" name="fisTipi" value="GIZLIFIS">
 <input id="`+rid()+`" aria-label="Belge No" value="GIZLIBELGE">
 <input id="txt1" placeholder="Açıklama" value="GIZLIACIKLAMA">
 <textarea name="not" title="Not">GIZLINOT</textarea>
@@ -141,21 +141,21 @@ func TestDiscoveryJqxBudgetLabelsSelectorsMenu(t *testing.T) {
 			t.Fatalf("jqxWidget kimliği kararlı sayıldı: %+v", e)
 		}
 	}
-	fis := elementBy(sc, func(e ScreenElement) bool { return e.Name == "fisTipi" })
-	if fis == nil || fis.Label != "Fiş Tipi" || fis.StableID || len(fis.SelectorCandidates) == 0 || fis.SelectorCandidates[0] != `input[name="fisTipi"]` || fis.Selector != fis.SelectorCandidates[0] || !fis.Unique {
-		t.Fatalf("fiş tipi = %+v", fis)
+	voucher := elementBy(sc, func(e ScreenElement) bool { return e.Name == "fisTipi" })
+	if voucher == nil || voucher.Label != "Fiş Tipi" || voucher.StableID || len(voucher.SelectorCandidates) == 0 || voucher.SelectorCandidates[0] != `input[name="fisTipi"]` || voucher.Selector != voucher.SelectorCandidates[0] || !voucher.Unique {
+		t.Fatalf("fiş tipi = %+v", voucher)
 	}
-	belge := elementBy(sc, func(e ScreenElement) bool { return e.AriaLabel == "Belge No" })
-	if belge == nil || belge.Label != "Belge No" || belge.SelectorCandidates[0] != `input[aria-label="Belge No"]` {
-		t.Fatalf("belge no = %+v", belge)
+	document := elementBy(sc, func(e ScreenElement) bool { return e.AriaLabel == "Belge No" })
+	if document == nil || document.Label != "Belge No" || document.SelectorCandidates[0] != `input[aria-label="Belge No"]` {
+		t.Fatalf("belge no = %+v", document)
 	}
-	aciklama := elementBy(sc, func(e ScreenElement) bool { return e.ID == "txt1" })
-	if aciklama == nil || aciklama.StableID || aciklama.Label != "Açıklama" {
-		t.Fatalf("rakamlı kimlik kararlı sayılmamalı: %+v", aciklama)
+	note := elementBy(sc, func(e ScreenElement) bool { return e.ID == "txt1" })
+	if note == nil || note.StableID || note.Label != "Açıklama" {
+		t.Fatalf("rakamlı kimlik kararlı sayılmamalı: %+v", note)
 	}
-	listele := elementBy(sc, func(e ScreenElement) bool { return e.Tag == "button" && e.Text == "Listele" })
-	if listele == nil || listele.Label != "Listele" || listele.SelectorCandidates[0] != `//button[normalize-space(.)="Listele"]` {
-		t.Fatalf("listele = %+v", listele)
+	listButton := elementBy(sc, func(e ScreenElement) bool { return e.Tag == "button" && e.Text == "Listele" })
+	if listButton == nil || listButton.Label != "Listele" || listButton.SelectorCandidates[0] != `//button[normalize-space(.)="Listele"]` {
+		t.Fatalf("listele = %+v", listButton)
 	}
 	if e := elementBy(sc, func(e ScreenElement) bool { return e.Role == "columnheader" }); e == nil || e.Label != "Hesap Kodu" {
 		t.Fatalf("sütun başlığı = %+v", e)

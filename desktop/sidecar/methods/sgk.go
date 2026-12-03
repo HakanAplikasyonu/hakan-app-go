@@ -33,7 +33,7 @@ func RegisterSGK(s *rpc.Server, r *helper.SGKRunner) {
 	s.Handle("helper.sgk_register", func(ctx context.Context, params json.RawMessage) (any, error) {
 		var p struct {
 			EngagementUUID string `json:"engagement_uuid"`
-			SicilSuffix    string `json:"sicil_suffix"`
+			RegistrySuffix string `json:"sicil_suffix"`
 			Label          string `json:"label"`
 			Authorized     bool   `json:"authorized"`
 		}
@@ -43,7 +43,7 @@ func RegisterSGK(s *rpc.Server, r *helper.SGKRunner) {
 		if !p.Authorized {
 			return nil, rpc.Errorf(rpc.CodeInvalidParams, "“Bu mükellefin SGK işlemleri için yetkiliyim” onayı gerekli")
 		}
-		w, err := r.RegisterWorkplace(ctx, p.EngagementUUID, p.SicilSuffix, p.Label, p.Authorized)
+		w, err := r.RegisterWorkplace(ctx, p.EngagementUUID, p.RegistrySuffix, p.Label, p.Authorized)
 		if err != nil {
 			return nil, helperErr(err)
 		}

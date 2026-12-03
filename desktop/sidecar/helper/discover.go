@@ -608,18 +608,18 @@ var (
 	jsessionRe   = regexp.MustCompile(`(?i);jsessionid=[^/?#]*`)
 	discDigitsRe = regexp.MustCompile(`\d+`)
 	discLongNum  = regexp.MustCompile(`\d{6,}`)
-	// discSicil SGK işyeri sicil numarası: 23 hane, arada tek boşluk, nokta,
+	// discRegistry SGK işyeri sicil numarası: 23 hane, arada tek boşluk, nokta,
 	// tire ya da eğik çizgi olabilir.
-	discSicil = regexp.MustCompile(`\b\d(?:[ ./-]?\d){22}\b`)
+	discRegistry = regexp.MustCompile(`\b\d(?:[ ./-]?\d){22}\b`)
 )
 
-// maskSicil e-posta ve IBAN'dan sonra 23 haneli işyeri sicil numarasını
+// maskRegistry e-posta ve IBAN'dan sonra 23 haneli işyeri sicil numarasını
 // maskeler (diğer sayı maskeleri sicilin parçalarını ayrı ayrı yemesin).
-func maskSicil(s string) string {
+func maskRegistry(s string) string {
 	s = spaceRe.ReplaceAllString(strings.TrimSpace(s), " ")
 	s = maskEmail.ReplaceAllString(s, "<e-posta>")
 	s = maskIBAN.ReplaceAllString(s, "<iban>")
-	return discSicil.ReplaceAllString(s, "<sicil>")
+	return discRegistry.ReplaceAllString(s, "<sicil>")
 }
 
 // cleanURLPath adresin yalnızca alan adı + yolunu bırakır: sorgu, #parça,
@@ -646,7 +646,7 @@ func cleanURLPath(raw string) string {
 // discLabel görünür etiket metni: maskelenir, kalan sayılar "#" olur,
 // 80 karakterle kesilir.
 func discLabel(s string) string {
-	s = mask(maskSicil(s), 0)
+	s = mask(maskRegistry(s), 0)
 	s = discDigitsRe.ReplaceAllString(s, "#")
 	return clip(s, maxDiscText)
 }
@@ -654,7 +654,7 @@ func discLabel(s string) string {
 // discAttr öznitelik (id, name, class, seçici): e-posta, IBAN, işyeri sicil
 // numarası, VKN ve uzun sayılar maskelenir.
 func discAttr(s string, limit int) string {
-	s = maskSicil(s)
+	s = maskRegistry(s)
 	s = discLongNum.ReplaceAllString(s, "#")
 	return clip(s, limit)
 }

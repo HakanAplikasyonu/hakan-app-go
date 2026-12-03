@@ -55,33 +55,33 @@ func TestWindowShownOnlyWhenNeeded(t *testing.T) {
 	h.SetHidden(true)
 	h.conceal()
 	h.conceal()
-	is := func(name string, hidden bool) {
+	job := func(name string, hidden bool) {
 		t.Helper()
 		want := map[bool]int32{true: 1}[hidden]
-		bekle(t, h, name, func(s State) bool { return s.Hidden == hidden && covered.Load() == want })
+		wait(t, h, name, func(s State) bool { return s.Hidden == hidden && covered.Load() == want })
 	}
-	is("gizli", true)
+	job("gizli", true)
 	tab := h.tab
 	h.setWaiting("login_code", msgLoginCaptcha)
 	if !h.concealed() {
 		t.Fatal("kod HAKAN'da yazılır; pencere açılmamalı")
 	}
 	h.setWaiting("upload_confirm", "")
-	is("onay Luca'da", false)
+	job("onay Luca'da", false)
 	h.setWaiting("", "")
-	is("iş bitti", true)
+	job("iş bitti", true)
 	if err := h.ShowLuca(true); err != nil {
 		t.Fatal(err)
 	}
-	is("kullanıcı istedi", false)
+	job("kullanıcı istedi", false)
 	h.setWaiting("upload_confirm", "")
 	h.setWaiting("", "")
 	h.settleWindow()
-	is("kullanıcı istediyse kalır", false)
+	job("kullanıcı istediyse kalır", false)
 	if err := h.ShowLuca(false); err != nil {
 		t.Fatal(err)
 	}
-	is("gizlendi", true)
+	job("gizlendi", true)
 	if h.tab != tab {
 		t.Fatal("tarayıcı yeniden başlamamalı")
 	}
