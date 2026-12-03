@@ -71,9 +71,11 @@ async function open(browser, { prepare, store = { "hakan.setup.skipped": "true" 
       await page.getByRole("navigation").getByText(name, { exact: true }).first().click();
       await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
     },
-    finish: async () => {
+    // Görüntü en sonda: WebKit görüntü alırken sayfaya kendi stilini ekler.
+    finish: async (shot) => {
       assert.deepEqual(await page.evaluate(() => window.__csp), [], "CSP ihlali");
       assert.deepEqual(problems, [], "konsol hatası");
+      if (shotsDir && shot) await page.screenshot({ path: path.join(shotsDir, `${shot}.png`) });
       await page.close();
     },
   };
@@ -147,6 +149,54 @@ for (const engine of ENGINES) {
       assert.equal(all.match(rawKey)?.[0], undefined, "ham anahtar");
       for (const text of [notes.file_empty, notes.file_differs, notes.claim_failed, "Original message: “Luca'nın kendi iletisi”"]) assert.ok(all.includes(text), `görünmeli: ${text}`);
       await finish();
+    });
+
+    await t.test("izinler: durum sistemden gelir, eksik tek düğmeyle giderilir, pencereye dönünce yenilenir", async () => {
+      const { page, finish } = await open(browser, {
+        prepare: () => {
+          const m = window.__mock;
+          m.permissions = { notifications: "not_asked", autostart: "off", folder_page: true };
+          m.watches = [{ path: "/x/Zeytin", label: "Zeytin", engagement_uuid: "6f1d2e3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f", taxpayer_title: "Zeytin", activity: { folder_error: "x", folder_error_note: { code: "folder_denied" }, errors: [] } }];
+          m.clients = [{ id: "c1", name: "Örnek Program", fingerprint: "ab12 cd34", approved: false, created_at: "2026-12-01T09:00:00Z" }];
+        },
+      });
+      // Yerinde duran ama açılamayan klasör "bulunamadı" denmez; izne götürür.
+      await page.getByText("Zeytin klasörü açılamıyor").waitFor();
+      await page.getByRole("button", { name: "İzinlere bak" }).click();
+      const row = (name) => page.locator(".row").filter({ has: page.getByText(name, { exact: true }) });
+      await row("Bildirimler").getByText("Sorulmadı").waitFor();
+      await row("Bildirimler").getByRole("button").click();
+      await row("Bildirimler").getByText("İzin var").waitFor();
+      await row("Açılışta başlatma").getByRole("button").click();
+      await row("Açılışta başlatma").getByText("İzin var").waitFor();
+      await row("İzlenen klasörler").getByRole("button", { name: "Sistem ayarını aç" }).click();
+      assert.equal(await page.evaluate(() => window.__mock.opened), "folders");
+      // Kullanıcı sistem ayarlarından dönüyor.
+      await page.evaluate(() => {
+        window.__mock.permissions.notifications = "denied";
+        window.__mock.watches[0].activity = { errors: [] };
+        window.__mock.emit("tauri://focus", null);
+      });
+      await row("Bildirimler").getByText("İzin yok").waitFor();
+      await row("İzlenen klasörler").getByText("İzin var").waitFor();
+      // Giriş kaydedilmediyse kasadan söz edilmez.
+      assert.equal(await row("Şifre kasası").count(), 0);
+      await row("Örnek Program").getByRole("button", { name: /İzin ver/ }).click();
+      await row("Örnek Program").getByText("İzin var").waitFor();
+      await row("Örnek Program").getByRole("button", { name: /Çıkar/ }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Çıkar" }).click();
+      await row("Örnek Program").waitFor({ state: "detached" });
+      await finish(`${engine}-izinler`);
+    });
+
+    await t.test("kurulumda iki izin sorulur, sonra amaç seçilir", async () => {
+      const { page, finish } = await open(browser, { store: {}, prepare: () => (window.__mock.permissions = { notifications: "not_asked", autostart: "granted", folder_page: true }) });
+      await page.getByRole("heading", { level: 1, name: "HAKAN'ın iki izne ihtiyacı var" }).waitFor();
+      await page.getByRole("button", { name: /İzin ver/ }).click();
+      await page.getByRole("button", { name: /İzin ver/ }).waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Devam et" }).click();
+      await page.getByRole("heading", { level: 1, name: "Ne yapmak istiyorsunuz?" }).waitFor();
+      await finish(`${engine}-kurulum-amac`);
     });
 
     await t.test("ilk açılışta kurulum gelir", async () => {

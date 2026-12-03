@@ -14,6 +14,7 @@ const BUTTON: Record<Fix['kind'], MessageKey> = {
   service: 'problems.fix_service',
   refresh: 'problems.fix_retry',
   'folder-remove': 'problems.fix_folder',
+  permissions: 'problems.fix_permissions',
   ignore: 'problems.fix_ignore',
   'luca-window': 'problems.fix_luca_window',
   'luca-code': 'problems.fix_luca_code',
@@ -51,6 +52,8 @@ export function useFix() {
       }
       case 'luca-settings':
         return go('connections', 'luca');
+      case 'permissions':
+        return go('settings', 'permissions');
       case 'sgk-settings':
         return go('connections', 'sgk');
       case 'folder-remove':

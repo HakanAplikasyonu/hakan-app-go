@@ -10,6 +10,7 @@ export type Fix =
   | {kind: 'service'}
   | {kind: 'refresh'}
   | {kind: 'folder-remove'; folder: WatchedFolder}
+  | {kind: 'permissions'}
   | {kind: 'ignore'; key: string}
   | {kind: 'luca-window'}
   | {kind: 'luca-code'}
@@ -45,6 +46,13 @@ export const waitText = (waiting: string, t: Translate) => t(`wait_${waiting}` i
 
 /** Luca giriş kodunu bekliyor: resimdeki ya da telefondaki kod. */
 export const wantsCode = (y?: HelperStatus) => ['login_code', 'login_otp'].includes(y?.browser?.waiting ?? '');
+
+/** Klasör yerinde mi değil, yoksa yerinde ama açılamıyor mu? */
+export const folderCause = (k: WatchedFolder) => {
+  if (!k.activity?.folder_error) return undefined;
+  const code = k.activity.folder_error_note?.code;
+  return code === 'folder_denied' || code === 'folder_unreadable' ? 'denied' : 'missing';
+};
 
 const fileKey = (k: WatchedFolder, e: FileError) => `${k.path}|${e.name}|${e.at}`;
 
@@ -98,7 +106,9 @@ export function collectProblems({agent, service, helper, sgk, sgkLogins, lucaLog
   for (const k of agent?.watches ?? []) {
     const name = taxpayerName(k);
     if (k.activity?.folder_error) {
-      s.push({id: `folder-${k.path}`, place: 'documents', severity: 'look', title: t('problems.folder_title', {name: name}), reason: t('problems.folder_missing', {path: k.path}), fix: {kind: 'folder-remove', folder: k}, notify: true});
+      const problem = {id: `folder-${k.path}`, place: 'documents', severity: 'look', notify: true} as const;
+      if (folderCause(k) === 'missing') s.push({...problem, title: t('problems.folder_title', {name}), reason: t('problems.folder_missing', {path: k.path}), fix: {kind: 'folder-remove', folder: k}});
+      else s.push({...problem, title: t('problems.folder_denied_title', {name}), reason: t('problems.folder_denied', {path: k.path}), fix: {kind: 'permissions'}});
     }
     for (const e of k.activity?.errors ?? []) {
       const key = fileKey(k, e);

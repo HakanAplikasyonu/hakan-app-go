@@ -12,6 +12,7 @@ import {ProblemList} from '../shell/ProblemList';
 import {EmptyCrown} from '../brand/Crown';
 import {folderLabel, useHub} from '../hub';
 import {Group, PageHeader, Row, useAction, useShortTime} from '../common';
+import {folderCause} from '../problems';
 import {shell} from '../tauri/shell';
 import type {WatchedFolder} from '../tauri/types';
 import {TaxpayerPicker} from './TaxpayerPicker';
@@ -125,7 +126,8 @@ export function Documents() {
 
   const status = (k: WatchedFolder): [BadgeVariant, string] => {
     const error = k.activity?.errors?.length ?? 0;
-    if (k.activity?.folder_error) return ['error', t('documents.state_missing')];
+    const cause = folderCause(k);
+    if (cause) return ['error', t(`documents.state_${cause}`)];
     if (paused) return ['neutral', t('documents.state_paused')];
     return error ? ['warning', t('documents.state_errors', {count: error})] : ['success', t('documents.state_on')];
   };

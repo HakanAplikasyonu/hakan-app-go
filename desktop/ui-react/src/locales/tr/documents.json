@@ -9,6 +9,7 @@
   "folders": "İzlenen klasörler",
   "state_on": "İzleniyor",
   "state_paused": "Duraklatıldı",
+  "state_denied": "Klasör açılamıyor",
   "state_missing": "Klasör bulunamadı",
   "state_errors": "{{count}} dosyada sorun",
   "last_sent": "Son gönderim {{time}}",

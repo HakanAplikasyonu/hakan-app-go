@@ -2,7 +2,6 @@
 // kristali bu üç adımdır; biten adım yükselir.
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
-import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Heading} from '@astryxdesign/core/Heading';
@@ -18,6 +17,7 @@ import {useNavigation, type SubPage, type Page} from '../shell/navigation';
 import {Crystal, CrownMark, type CrystalPlace} from '../brand/Crown';
 import {useHub} from '../hub';
 import {useAction} from '../common';
+import {AutostartRow, NotificationRow, usePermissions} from '../settings/Permissions';
 import {shell} from '../tauri/shell';
 import type {Office} from '../tauri/types';
 
@@ -191,10 +191,8 @@ const PURPOSES: {icon: LucideIcon; name: MessageKey; note: MessageKey; page: Pag
 function Purpose({onDone}: {onDone: () => void}) {
   const {t} = useLanguage();
   const {go} = useNavigation();
-  const [start, setStart] = useState(true);
   const finish = (page: Page, sub?: SubPage) => {
     writeStore('hakan.setup.skipped', true);
-    void shell.setAutostart(start).catch(() => undefined);
     go(page, sub);
     onDone();
   };
@@ -213,7 +211,23 @@ function Purpose({onDone}: {onDone: () => void}) {
           </ClickableCard>
         ))}
       </div>
-      <CheckboxInput label={t('setup.autostart')} value={start} onChange={setStart} />
+    </Frame>
+  );
+}
+
+/** Yalnız gerçekten kullanılan iki sistem izni; istemeyen geçebilir. */
+function SystemPermissions({onDone}: {onDone: () => void}) {
+  const {t} = useLanguage();
+  const system = usePermissions();
+  return (
+    <Frame step={2} title={t('permissions.setup_title')} description={t('permissions.setup_note')}>
+      <div className="group-surface">
+        <NotificationRow system={system} />
+        <AutostartRow system={system} />
+      </div>
+      <div className="buttons">
+        <Button variant="primary" size="lg" label={t('setup.continue')} onClick={onDone} />
+      </div>
     </Frame>
   );
 }
@@ -223,6 +237,7 @@ export function Setup({onDone}: {onDone: () => void}) {
   const {agent, noAnswer, problems} = useHub();
   const action = useAction();
   const [offices, setOffices] = useState<Office[]>([]);
+  const [permissionsSeen, setPermissionsSeen] = useState(false);
   if (!agent) {
     const service = problems.find((s) => s.id === 'service');
     return (
@@ -240,5 +255,6 @@ export function Setup({onDone}: {onDone: () => void}) {
   }
   if (!agent.signed_in) return <LoginForm offices={setOffices} />;
   if (!agent.running) return <Computer first={offices} />;
+  if (!permissionsSeen) return <SystemPermissions onDone={() => setPermissionsSeen(true)} />;
   return <Purpose onDone={onDone} />;
 }

@@ -89,13 +89,14 @@
 .group-header h2 { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.015em; }
 .group-surface { background: var(--color-background-card); border: 1px solid var(--color-border); border-radius: 14px; }
 .group-note { color: var(--color-text-secondary); font-size: 12.5px; line-height: 18px; max-width: 72ch; }
-.row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-height: 64px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; min-height: 64px; }
 .row + .row, .row + .form { border-top: 1px solid var(--color-border); }
 .row-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; color: var(--color-text-accent); background: var(--color-accent-muted); }
-.row-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+/* Metne yer kalmazsa denetim alt satıra iner. */
+.row-text { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
 .row-title { font-weight: 600; }
 .row-description { color: var(--color-text-secondary); font-size: 12.5px; line-height: 18px; text-wrap: pretty; overflow-wrap: anywhere; max-width: 60ch; }
-.row-end { display: flex; align-items: center; gap: 8px; flex: none; }
+.row-end { display: flex; align-items: center; gap: 8px; flex: none; max-width: 100%; margin-inline-start: auto; }
 .path { font-family: var(--font-family-code); font-size: 12px; }
 
 /* Seçenek kartları (radyo) */
@@ -195,6 +196,7 @@
 .setup-inner { display: grid; gap: 8px; width: 100%; max-width: 430px; margin-inline: auto; }
 .setup-inner h1 { font-size: 30px; line-height: 34px; font-weight: 720; letter-spacing: -0.04em; text-wrap: balance; }
 .setup-note { color: var(--color-text-secondary); text-wrap: pretty; }
+.setup-inner .group-surface { margin-block: 12px; }
 .single-form { display: grid; gap: 16px; margin-top: 18px; }
 .server { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; padding-top: 8px; }
 .purposes { display: grid; gap: 10px; margin-block: 18px 12px; }

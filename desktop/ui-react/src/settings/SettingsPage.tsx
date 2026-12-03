@@ -5,11 +5,13 @@ import {useNavigation, type SettingsSection} from '../shell/navigation';
 import {PageHeader} from '../common';
 import {Layout} from './LayoutSettings';
 import {Appearance} from './AppearanceSettings';
+import {Permissions} from './Permissions';
 import {Updates} from './UpdateSettings';
 import {App} from './AppSettings';
 
 const SECTIONS: Record<SettingsSection, {title: MessageKey; screen: () => ReactNode}> = {
   app: {title: 'settings.nav_app', screen: App},
+  permissions: {title: 'permissions.title', screen: Permissions},
   appearance: {title: 'settings.nav_look', screen: Appearance},
   layout: {title: 'settings.nav_layout', screen: Layout},
   update: {title: 'settings.nav_update', screen: Updates},

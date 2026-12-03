@@ -4,7 +4,7 @@ import {readStore} from '../storage';
 export const PAGES = ['summary', 'transfers', 'documents', 'web', 'connections', 'guide', 'settings', 'help'] as const;
 export type Page = (typeof PAGES)[number];
 export type ConnectionName = 'luca' | 'sgk' | 'zirve' | 'logo' | 'mikro';
-export type SettingsSection = 'app' | 'appearance' | 'layout' | 'update';
+export type SettingsSection = 'app' | 'permissions' | 'appearance' | 'layout' | 'update';
 export type SubPage = ConnectionName | SettingsSection | 'folder-add';
 
 interface Navigation {

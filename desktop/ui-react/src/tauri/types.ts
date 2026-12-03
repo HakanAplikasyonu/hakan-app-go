@@ -39,6 +39,7 @@ export interface WatchedFolder {
     uploaded?: number;
     last_upload_at?: string;
     folder_error?: string;
+    folder_error_note?: Note;
     errors?: FileError[] | null;
   } | null;
 }
@@ -117,6 +118,24 @@ export interface SourcePreview {
 export interface ShellSettings {
   autostart: boolean;
   paused: boolean;
+}
+
+export type Access = 'granted' | 'denied' | 'not_asked' | 'off' | 'unknown';
+
+export interface PermissionStates {
+  notifications: Access;
+  autostart: Access;
+  /** Sistemde klasör erişimi ayarının sayfası var (macOS). */
+  folder_page: boolean;
+}
+
+/** Luca ara katmanına bağlanan program. */
+export interface GatewayClient {
+  id: string;
+  name: string;
+  fingerprint: string;
+  approved: boolean;
+  created_at: string;
 }
 
 export type UpdateState =
@@ -397,5 +416,6 @@ export interface ShellEvents {
   'updater://progress': DownloadProgress;
   'sidecar://health': ServiceProblem | null;
   'sidecar://event': {event: string; data: unknown};
+  'tauri://focus': unknown;
   'tauri://drag-drop': {paths?: string[]};
 }

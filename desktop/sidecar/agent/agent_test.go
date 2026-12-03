@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -376,6 +377,20 @@ func TestWatcherUploadsSettledFilesOnce(t *testing.T) {
 	rt.Watcher.Scan(ctx, time.Now())
 	if a := rt.Watcher.Activity(gone); !strings.Contains(a.FolderError, "bulunamadı") {
 		t.Fatalf("klasör hatası: %+v", a)
+	}
+	// Geri gelen ve izni kapatılan klasör taramayı beklemeden görülür.
+	_ = os.Mkdir(gone, 0o700)
+	rt.CheckFolders()
+	if a := rt.Watcher.Activity(gone); a.FolderError != "" {
+		t.Fatalf("geri gelen klasör: %+v", a)
+	}
+	if runtime.GOOS != "windows" && os.Getuid() != 0 {
+		_ = os.Chmod(gone, 0)
+		rt.CheckFolders()
+		_ = os.Chmod(gone, 0o700)
+		if a := rt.Watcher.Activity(gone); a.FolderErrorNote == nil || a.FolderErrorNote.Code != "folder_denied" {
+			t.Fatalf("izni kapalı klasör: %+v", a)
+		}
 	}
 	_ = rt.RemoveWatch(gone)
 
