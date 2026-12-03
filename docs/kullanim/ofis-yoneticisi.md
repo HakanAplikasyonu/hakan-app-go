@@ -175,6 +175,27 @@ KDV uyarıları** listesi ofis genelindeki son nöbetçi uyarılarını (mükell
 uyarı türü, ödenecek KDV, tarih) gösterir; mükellefin adına tıklayınca KDV
 kartı açılır.
 
+### Ofis web sitesi
+
+Sol menüdeki **Web sitesi** sayfasında ofisinizin sitesini hazır bloklarla
+kurarsınız: **Üst bant**, **Hakkımızda**, **Hizmetler**, **Ekip**,
+**Duyurular** ve **İletişim** (adres, telefon, e-posta, harita bağlantısı,
+WhatsApp). Solda site ayarları (alt alan adı, başlık, renk, logo) ve blok
+listesi durur; bir bloğa tıklayınca sağda formu açılır. Bloklar oklarla
+sıralanır, göz simgesiyle gizlenir, çöp kutusuyla kaldırılır.
+
+Metinler düz yazıdır; paragrafları boş bir satırla ayırın. Düğme bağlantısı
+https:// ile başlayan bir adres, telefon (tel:), e-posta (mailto:) ya da
+sayfadaki bir bölüm (#iletisim) olabilir.
+
+**Önizle** kaydedilmemiş değişiklikler dahil siteyi gösterir. **Taslağı
+kaydet** değişiklikleri saklar ama yayındaki siteye dokunmaz. **Yayınla**
+taslağı kaydedip yayına alır; durum satırında sitenin adresi görünür.
+Yayından sonra yapılan değişiklikler "yayınlanmamış değişiklik var" diye
+işaretlenir ve yeniden **Yayınla**'ya basılana kadar ziyaretçiye görünmez.
+**Yayından kaldır** siteyi kapatır, taslak silinmez. Sayfayı her kullanıcı
+görür; değiştirmek ve yayınlamak için ayar yazma yetkisi gerekir.
+
 ## 3. Kullanıcılar ve roller
 
 **Üyeler** sayfasında ofisteki kişiler ve rolleri listelenir.

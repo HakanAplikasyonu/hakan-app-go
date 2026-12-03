@@ -21194,6 +21194,49 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/public/sites/{subdomain}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicOfficeSite
+      summary: An office's live web site (O1)
+      description: |
+        No session. The published content of the subdomain's site, hidden
+        blocks left out. `404`: no such site, not published, or the office
+        is suspended. Cached for a minute.
+      security: []
+      parameters:
+        - { name: subdomain, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The site
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopePublicOfficeSite" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/sites/{subdomain}/logo:
+    get:
+      tags: [Tenant]
+      operationId: getPublicOfficeSiteLogo
+      summary: An office site's logo (O1)
+      description: No session. The raster logo (PNG, JPEG or WEBP), cached for an hour.
+      security: []
+      parameters:
+        - { name: subdomain, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The logo.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/public/mail/{token}/open:
     get:
       tags: [Tenant]
@@ -23505,6 +23548,146 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/site:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getOfficeSite
+      summary: The office's public web site (O1)
+      description: |
+        Requires `tenant.settings.read`. The draft the office edits, whether
+        it is live, whether the draft differs from what is live and the
+        site's address. An office that never saved gets the default draft
+        (`saved: false`).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The site
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Tenant]
+      operationId: saveOfficeSite
+      summary: Save the site's draft (O1)
+      description: |
+        Requires `tenant.settings.write`. Validates the subdomain (lowercase
+        letters, digits and hyphens; our own names are reserved) and every
+        block: plain text only, links https / tel / mailto / an anchor on the
+        page, map links https, WhatsApp digits with the country code. The
+        live site does not change until it is published. `409
+        SUBDOMAIN_TAKEN`: another office uses the subdomain.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficeSiteSaveInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/site/publish:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Tenant]
+      operationId: publishOfficeSite
+      summary: Publish the saved draft (O1)
+      description: "Requires `tenant.settings.write`. `409`: the draft was never saved."
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Live
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Tenant]
+      operationId: unpublishOfficeSite
+      summary: Take the site offline (O1)
+      description: Requires `tenant.settings.write`. The draft stays.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Offline
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/site/logo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    put:
+      tags: [Tenant]
+      operationId: uploadOfficeSiteLogo
+      summary: Upload the site's logo (O1)
+      description: |
+        Requires `tenant.settings.write`. Multipart field `logo`: PNG, JPEG
+        or WEBP (sniffed, no SVG), at most 2 MiB. `409`: save the draft first.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary }
+      responses:
+        "200":
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Tenant]
+      operationId: deleteOfficeSiteLogo
+      summary: Remove the site's logo (O1)
+      description: Requires `tenant.settings.write`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/automations:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -37655,6 +37838,96 @@ components:
         sent: { type: integer }
         failed: { type: integer }
         rejected: { type: integer }
+    OfficeSiteItem:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 120, description: "Service, team member's name or announcement" }
+        text: { type: string, maxLength: 1000, description: "Description, team member's role or announcement text" }
+        date: { type: string, description: "Announcements only, YYYY-MM-DD", example: "2026-12-03" }
+    OfficeSiteContact:
+      type: object
+      properties:
+        address: { type: string, maxLength: 300 }
+        phone: { type: string, example: "+90 212 555 00 00" }
+        email: { type: string, format: email }
+        map_url: { type: string, description: "https only; shown as a link, never embedded" }
+        whatsapp: { type: string, description: "Digits with the country code", example: "905321234567" }
+    OfficeSiteBlock:
+      type: object
+      required: [id, kind, hidden, title]
+      description: |
+        One section of the page. Fields by kind: banner (subtitle,
+        button_label, button_url), about (text), services / team /
+        announcements (items), contact (contact). Plain text only.
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]{1,40}$" }
+        kind: { type: string, enum: [banner, about, services, team, announcements, contact] }
+        hidden: { type: boolean }
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 240 }
+        text: { type: string, maxLength: 4000 }
+        button_label: { type: string, maxLength: 40 }
+        button_url: { type: string, description: "https, tel:, mailto: or an anchor such as #iletisim" }
+        items:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/OfficeSiteItem" }
+        contact: { $ref: "#/components/schemas/OfficeSiteContact" }
+    OfficeSite:
+      type: object
+      required: [title, description, color, index, blocks]
+      properties:
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 240, description: "Search-engine description" }
+        color: { type: string, pattern: "^#[0-9a-fA-F]{6}$", example: "#1f6f5c" }
+        index: { type: boolean, description: "Let search engines list the site" }
+        blocks:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/OfficeSiteBlock" }
+    OfficeSiteView:
+      type: object
+      required: [subdomain, draft, saved, published, published_at, changed, url, logo_url]
+      properties:
+        subdomain: { type: string }
+        draft: { $ref: "#/components/schemas/OfficeSite" }
+        saved: { type: boolean, description: "false: the default draft, never saved" }
+        published: { type: boolean }
+        published_at: { type: [string, "null"], format: date-time }
+        changed: { type: boolean, description: "The draft differs from what is live" }
+        url: { type: string, description: "Where the site is (or will be) live" }
+        logo_url: { type: [string, "null"], description: "Public logo path under /v1" }
+    OfficeSiteSaveInput:
+      type: object
+      required: [subdomain, draft]
+      additionalProperties: false
+      properties:
+        subdomain: { type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" }
+        draft: { $ref: "#/components/schemas/OfficeSite" }
+    PublicOfficeSite:
+      type: object
+      required: [subdomain, name, site, published_at, logo_url]
+      properties:
+        subdomain: { type: string }
+        name: { type: string, description: "The office's name" }
+        site: { $ref: "#/components/schemas/OfficeSite" }
+        published_at: { type: string, format: date-time }
+        logo_url: { type: [string, "null"] }
+    EnvelopeOfficeSiteView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficeSiteView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopePublicOfficeSite:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/PublicOfficeSite" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeAutomationOverview:
       type: object
       required: [success, data, meta]

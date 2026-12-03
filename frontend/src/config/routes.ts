@@ -151,6 +151,8 @@ export const routes = {
     members: (slug: string) => `/t/${encodeURIComponent(slug)}/members`,
     roles: (slug: string) => `/t/${encodeURIComponent(slug)}/roles`,
     settings: (slug: string) => `/t/${encodeURIComponent(slug)}/settings`,
+    /** Ofis web sitesi (O1): kurucu, önizleme ve yayın. */
+    site: (slug: string) => `/t/${encodeURIComponent(slug)}/site`,
     /** Office setup wizard (issue #273). */
     setup: (slug: string) => `/t/${encodeURIComponent(slug)}/setup`,
     taxpayers: (slug: string) => `/t/${encodeURIComponent(slug)}/taxpayers`,

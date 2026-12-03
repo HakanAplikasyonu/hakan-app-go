@@ -4,6 +4,7 @@ import (
 	automationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
 	communicationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
+	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
 	supportmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/support"
 	"net/http"
 
@@ -123,6 +124,8 @@ type moduleHandlers struct {
 	bankCoverage *bankcoverage.Handler
 	// agentTasks: masaüstü yardımcısının görevleri ("Luca'ya aktar", cari açma).
 	agentTasks *agenttasksmodule.Handler
+	// officesite: ofis web sitesi (O1).
+	officesite *officesitemodule.Handler
 	// engagements resolves {engagementUuid} for engagement-scoped module routes.
 	engagements engagementctx.Resolver
 	// rlsScope is rls.Middleware for modules whose tables are enforced.
@@ -171,5 +174,6 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		lucalistsmodule.Module{H: h.lucaLists, Engagements: h.engagements, Scope: h.rlsScope},
 		bankcoverage.Module{H: h.bankCoverage, Engagements: h.engagements},
 		agenttasksmodule.Module{H: h.agentTasks, Scope: h.rlsScope},
+		officesitemodule.Module{H: h.officesite},
 	}
 }
