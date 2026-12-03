@@ -264,7 +264,7 @@ function ExclusionForm({
               {items.map((c) => (
                 <Label
                   key={c.uuid}
-                  className="border-line has-data-[state=checked]:border-brand cursor-pointer items-start gap-2 rounded-md border p-2 font-normal"
+                  className="border-line has-data-[state=checked]:border-brand flex cursor-pointer items-start gap-2 rounded-md border p-2 font-normal"
                 >
                   <RadioGroupItem value={c.uuid} className="mt-0.5" />
                   <span className="min-w-0 space-y-1">

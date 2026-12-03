@@ -17,6 +17,9 @@ import (
 //     second number (same party, date and amount); the copy carries
 //     POSSIBLE_DUPLICATE with the original as candidate, like the upload
 //     channel raises it;
+//   - beyan dışı bırakılan fatura (#546): one more copy and one invoice the
+//     buyer rejected were already left out of the returns, their warnings
+//     closed by that decision;
 //   - yanlış hesap: a personel booked an expense line of this month's draft
 //     on the parent account (770 instead of 770.01); the journal check shows
 //     it and the line can be corrected;
@@ -37,6 +40,11 @@ func bigRealLife(ctx context.Context, pool *pgxpool.Pool, w *bigWorld, o *bigOff
 			return fmt.Errorf("duplicates: %w", err)
 		}
 		cnt.add("invoices (mükerrer)", n)
+		n, err = excludedInvoices(ctx, tx, problem, last, o.accountant())
+		if err != nil {
+			return fmt.Errorf("excluded invoices: %w", err)
+		}
+		cnt.add("invoices (beyan dışı)", n)
 
 		tag, err := tx.Exec(ctx, `
 			UPDATE journal_draft_lines l SET account_code = split_part(l.account_code, '.', 1)
@@ -78,69 +86,149 @@ func (o *bigOffice) staffWithTitle(title string) []int64 {
 	return out
 }
 
-// duplicateInvoices copies one incoming invoice of period per engagement
-// (lines and VAT summary too) under a second number and raises
-// POSSIBLE_DUPLICATE on the copy.
-func duplicateInvoices(ctx context.Context, tx pgx.Tx, engs []int64, period string) (int, error) {
-	if len(engs) == 0 {
-		return 0, nil
-	}
+// invoicePick is an invoice to copy and the engagement it belongs to.
+type invoicePick struct{ inv, eng, org int64 }
+
+// pickInvoices returns, per engagement, the rank-th largest (from 1) plain
+// sales invoice of period in direction.
+func pickInvoices(ctx context.Context, tx pgx.Tx, engs []int64, period, direction string, rank int) ([]invoicePick, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT ON (i.taxpayer_id) i.id, e.id, e.organization_id
-		FROM invoices i JOIN engagements e ON e.taxpayer_id = i.taxpayer_id
-		WHERE e.id = ANY($1::bigint[]) AND i.source_system = $2 AND i.period = $3
-		  AND i.direction = 'incoming' AND i.type = 'SATIS'
-		ORDER BY i.taxpayer_id, i.payable_amount DESC, i.id`, engs, bigSource, period)
+		SELECT id, eng, org FROM (
+			SELECT i.id, e.id AS eng, e.organization_id AS org,
+			       row_number() OVER (PARTITION BY i.taxpayer_id ORDER BY i.payable_amount DESC, i.id) AS n
+			FROM invoices i JOIN engagements e ON e.taxpayer_id = i.taxpayer_id
+			WHERE e.id = ANY($1::bigint[]) AND i.source_system = $2 AND i.period = $3
+			  AND i.direction = $4 AND i.type = 'SATIS' AND i.source_id NOT LIKE '%:mukerrer'
+		) x WHERE n = $5 ORDER BY eng`, engs, bigSource, period, direction, rank)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	type pick struct{ inv, eng, org int64 }
-	picks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pick, error) {
-		var p pick
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (invoicePick, error) {
+		var p invoicePick
 		return p, r.Scan(&p.inv, &p.eng, &p.org)
 	})
-	if err != nil {
-		return 0, err
-	}
+}
+
+// copyInvoice copies an invoice with its lines and VAT summary under a second
+// number and returns the copy's id.
+func copyInvoice(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 	invCols, err := copyColumns(ctx, tx, "invoices", "id", "uuid", "source_id", "ettn", "invoice_number", "created_at", "updated_at")
 	if err != nil {
 		return 0, err
 	}
-	itemCols, err := copyColumns(ctx, tx, "invoice_items", "id", "invoice_id")
-	if err != nil {
-		return 0, err
+	var copyID int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`
+		INSERT INTO invoices (%[1]s, source_id, ettn, invoice_number, created_at, updated_at)
+		SELECT %[1]s, source_id || ':mukerrer', gen_random_uuid(),
+		       left(invoice_number, 3) || to_char(issue_date, 'YYYY') || lpad((id %% 1000000000)::text, 9, '9'),
+		       created_at + interval '2 days', created_at + interval '2 days'
+		FROM invoices WHERE id = $1 RETURNING id`, invCols), id).Scan(&copyID); err != nil {
+		return 0, fmt.Errorf("invoice %d: %w", id, err)
 	}
-	sumCols, err := copyColumns(ctx, tx, "invoice_tax_summaries", "id", "invoice_id")
+	for _, table := range []string{"invoice_items", "invoice_tax_summaries"} {
+		cols, err := copyColumns(ctx, tx, table, "id", "invoice_id")
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s (invoice_id, %[2]s) SELECT $2, %[2]s FROM %[1]s WHERE invoice_id = $1`,
+			table, cols), id, copyID); err != nil {
+			return 0, fmt.Errorf("%s: %w", table, err)
+		}
+	}
+	return copyID, nil
+}
+
+// duplicateInvoices copies one incoming invoice of period per engagement and
+// raises POSSIBLE_DUPLICATE on the copy.
+func duplicateInvoices(ctx context.Context, tx pgx.Tx, engs []int64, period string) (int, error) {
+	picks, err := pickInvoices(ctx, tx, engs, period, "incoming", 1)
 	if err != nil {
 		return 0, err
 	}
 	for _, p := range picks {
-		var copyID int64
-		if err := tx.QueryRow(ctx, fmt.Sprintf(`
-			INSERT INTO invoices (%[1]s, source_id, ettn, invoice_number, created_at, updated_at)
-			SELECT %[1]s, source_id || ':mukerrer', gen_random_uuid(),
-			       left(invoice_number, 3) || to_char(issue_date, 'YYYY') || lpad((id %% 1000000000)::text, 9, '9'),
-			       created_at + interval '2 days', created_at + interval '2 days'
-			FROM invoices WHERE id = $1 RETURNING id`, invCols), p.inv).Scan(&copyID); err != nil {
-			return 0, fmt.Errorf("invoice %d: %w", p.inv, err)
+		copyID, err := copyInvoice(ctx, tx, p.inv)
+		if err != nil {
+			return 0, err
 		}
-		for _, t := range []struct{ table, cols string }{{"invoice_items", itemCols}, {"invoice_tax_summaries", sumCols}} {
-			if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s (invoice_id, %[2]s) SELECT $2, %[2]s FROM %[1]s WHERE invoice_id = $1`,
-				t.table, t.cols), p.inv, copyID); err != nil {
-				return 0, fmt.Errorf("%s: %w", t.table, err)
-			}
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO data_warnings (organization_id, engagement_id, taxpayer_id, period, entity_type, entity_id, code, severity,
-				params, producer, status, created_at, updated_at)
-			SELECT $3, $4, c.taxpayer_id, c.period, 'invoice', c.id, 'POSSIBLE_DUPLICATE', 'warning',
-			       jsonb_build_object('candidates', jsonb_build_array(o.uuid::text), 'count', 1), 'ubl_parser', 'open',
-			       c.created_at, c.created_at
-			FROM invoices c, invoices o WHERE c.id = $2 AND o.id = $1`, p.inv, copyID, p.org, p.eng); err != nil {
-			return 0, fmt.Errorf("warning: %w", err)
+		if err := duplicateWarning(ctx, tx, p, copyID); err != nil {
+			return 0, err
 		}
 	}
 	return len(picks), nil
+}
+
+// duplicateWarning raises POSSIBLE_DUPLICATE on the copy of p's invoice.
+func duplicateWarning(ctx context.Context, tx pgx.Tx, p invoicePick, copyID int64) error {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO data_warnings (organization_id, engagement_id, taxpayer_id, period, entity_type, entity_id, code, severity,
+			params, producer, status, created_at, updated_at)
+		SELECT $3, $4, c.taxpayer_id, c.period, 'invoice', c.id, 'POSSIBLE_DUPLICATE', 'warning',
+		       jsonb_build_object('candidates', jsonb_build_array(o.uuid::text), 'count', 1), 'ubl_parser', 'open',
+		       c.created_at, c.created_at
+		FROM invoices c, invoices o WHERE c.id = $2 AND o.id = $1`, p.inv, copyID, p.org, p.eng); err != nil {
+		return fmt.Errorf("warning: %w", err)
+	}
+	return nil
+}
+
+// excludedInvoices leaves two copies per engagement out of the returns
+// (#546): a purchase invoice the supplier sent twice and a sales invoice the
+// buyer rejected. Being excluded, they change no total of the demo.
+func excludedInvoices(ctx context.Context, tx pgx.Tx, engs []int64, period string, by int64) (int, error) {
+	duplicates, err := pickInvoices(ctx, tx, engs, period, "incoming", 2)
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range duplicates {
+		copyID, err := copyInvoice(ctx, tx, p.inv)
+		if err != nil {
+			return 0, err
+		}
+		if err := duplicateWarning(ctx, tx, p, copyID); err != nil {
+			return 0, err
+		}
+		if err := excludeInvoice(ctx, tx, copyID, by, "duplicate", "Tedarikçi faturayı iki kez gönderdi.", &p.inv); err != nil {
+			return 0, err
+		}
+	}
+	rejected, err := pickInvoices(ctx, tx, engs, period, "outgoing", 1)
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range rejected {
+		copyID, err := copyInvoice(ctx, tx, p.inv)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO data_warnings (organization_id, engagement_id, taxpayer_id, period, entity_type, entity_id, code, severity,
+				producer, status, created_at, updated_at)
+			SELECT $2, $3, taxpayer_id, period, 'invoice', id, 'REJECTED', 'warning', 'entegrator', 'open', created_at, created_at
+			FROM invoices WHERE id = $1`, copyID, p.org, p.eng); err != nil {
+			return 0, fmt.Errorf("rejected warning: %w", err)
+		}
+		if err := excludeInvoice(ctx, tx, copyID, by, "cancelled_rejected_returned", "Alıcı reddetti; doğrusu yeniden kesildi.", nil); err != nil {
+			return 0, err
+		}
+	}
+	return len(duplicates) + len(rejected), nil
+}
+
+// excludeInvoice marks the invoice and closes its warnings, as the office's
+// "Beyan dışı bırak" does.
+func excludeInvoice(ctx context.Context, tx pgx.Tx, id, by int64, reason, note string, original *int64) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE invoices SET excluded_at = created_at + interval '1 day', excluded_by = $2, exclusion_reason = $3,
+			exclusion_note = $4, duplicate_of_invoice_id = $5 WHERE id = $1`, id, by, reason, note, original); err != nil {
+		return fmt.Errorf("exclude invoice: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE data_warnings w SET status = 'resolved', resolved_by = $2, resolved_at = i.excluded_at,
+			resolution_note = 'Fatura beyan dışı bırakıldı.', updated_at = i.excluded_at
+		FROM invoices i WHERE i.id = $1 AND w.entity_type = 'invoice' AND w.entity_id = i.id AND w.status = 'open'`, id, by); err != nil {
+		return fmt.Errorf("close warnings: %w", err)
+	}
+	return nil
 }
 
 // copyColumns lists table's columns except skip, for INSERT … SELECT copies.

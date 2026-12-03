@@ -2890,7 +2890,7 @@
   "warning_request.title": "Eksik belge {{period}}",
   "warning_request.note": "Mükelleften belge istendi.",
   "warning_request.error": "Belge isteği gönderilemedi",
-  "warning_sheet.invoice_hint": "Fatura kaynağından (e-Fatura / e-Arşiv) geldiği için burada değiştirilmez. Yanlışsa mükelleften düzeltme ya da iptal faturası isteyin; belgeyle karşılaştırıp doğru bulduysanız gerekçesini yazarak kapatın.",
+  "warning_sheet.invoice_hint": "Fatura kaynağından (e-Fatura / e-Arşiv) geldiği için burada değiştirilmez. Yanlışsa mükelleften düzeltme ya da iptal faturası isteyin; beyana girmemesi gerekiyorsa beyan dışı bırakın. Belgeyle karşılaştırıp doğru bulduysanız gerekçesini yazarak kapatın.",
   "warning_sheet.transactions_title": "Bu uyarıdaki hareketler ({{count}})",
   "warning_sheet.transactions_hint": "Her hareketi açıp çözün: faturasıyla eşleştirin ya da ilgili hesaba işleyin. Hepsi çözülünce uyarı kendiliğinden kapanır.",
   "warning_sheet.transactions_more": "{{count}} hareket daha var; kalanı mükellefin Banka ekranında.",
