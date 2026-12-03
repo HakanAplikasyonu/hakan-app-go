@@ -19,6 +19,36 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	// kasasında saklar; uygulama yeniden açılınca da giriş denenmez. Olay
 	// hiçbir giriş değeri taşımaz.
 	r.Helper.OnCredsRejected = func() { _ = s.Emit("helper.luca_rejected", map[string]bool{"rejected": true}) }
+	// Adım motoru (#1031): her adımın olayı (başladı, ne bekliyor, ne gördü,
+	// bitti) anında ön yüze gider; kaçırılan olaylar helper.steps ile alınır.
+	r.Helper.OnStep = func(ev helper.StepEvent) { _ = s.Emit("helper.step", ev) }
+	s.Handle("helper.steps", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			After int `json:"after"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": r.Helper.Steps(p.After), "paused": r.Helper.StepsPaused()}, nil
+	})
+	s.Handle("helper.steps_pause", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			On bool `json:"on"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		r.Helper.PauseSteps(p.On)
+		return map[string]any{"paused": r.Helper.StepsPaused()}, nil
+	})
+	// Kontrol modu: açık Luca ekranındaki öğeleri arar, hiçbir şeye basmaz.
+	s.Handle("helper.check_screens", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		items, err := r.Helper.CheckScreens(ctx)
+		if err != nil {
+			return nil, helperErr(err)
+		}
+		return map[string]any{"screens": items}, nil
+	})
 	s.Handle("helper.status", func(context.Context, json.RawMessage) (any, error) {
 		return r.Status(), nil
 	})

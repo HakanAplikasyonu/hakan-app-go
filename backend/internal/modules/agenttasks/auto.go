@@ -28,10 +28,13 @@ const AutoExportEvery = 5 * time.Minute
 
 // Texts of the auto export state (Turkish, as the panel shows them).
 const (
-	todoPrefix          = "Yapılacak: "
-	msgAutoFirstImport  = "Bu firmanın ilk aktarımını elle başlatın ve Luca'da kontrol edip onaylayın; otomatik aktarım sonra başlar."
-	msgAutoPausedCheck  = "Otomatik aktarım durdu: son aktarım \"Kontrol gerekli\" oldu. Luca'da fişlere bakıp onaylayın, sonra ayarı yeniden açın."
-	msgAutoPausedFirm   = "Otomatik aktarım durdu: Luca'daki firma ya da VKN tutmadı. Firmayı kontrol edin, sonra ayarı yeniden açın."
+	todoPrefix         = "Yapılacak: "
+	msgAutoFirstImport = "Bu firmanın ilk aktarımını elle başlatın ve Luca'da kontrol edip onaylayın; otomatik aktarım sonra başlar."
+	msgAutoPausedCheck = "Otomatik aktarım durdu: son aktarım \"Kontrol gerekli\" oldu. Luca'da fişlere bakıp onaylayın, sonra ayarı yeniden açın."
+	msgAutoPausedFirm  = "Otomatik aktarım durdu: Luca'daki firma ya da VKN tutmadı. Firmayı kontrol edin, sonra ayarı yeniden açın."
+	// The lock: Luca's Fiş Kes step is not known yet, so no voucher can be
+	// made without the accountant (#1031).
+	msgAutoLocked       = "Otomatik aktarım şimdilik kapalı: Luca'daki \"Fiş Kes\" adımı henüz doğrulanmadı. Belgeleri \"Luca'ya aktar\" ile gönderin ve Fiş Kes'i Luca'da kendiniz tamamlayın."
 	msgAutoPausedUnread = "Otomatik aktarım durdu: yükleme sonucu okunamadı. Luca'da kontrol edin, sonra ayarı yeniden açın."
 )
 
@@ -49,6 +52,15 @@ type AutoExport struct {
 	DisplayReason string     `json:"display_reason"`
 	TodoAction    string     `json:"todo_action"`
 	CheckedAt     *time.Time `json:"checked_at"`
+}
+
+// AutoExportLock is why no taxpayer's auto export can run now; empty while
+// it can.
+func (s *Service) AutoExportLock() string {
+	if s.lucaFisKesReady() {
+		return ""
+	}
+	return msgAutoLocked
 }
 
 // AutoExportInput turns the setting on or off.
@@ -91,8 +103,12 @@ func (s *Service) ListAutoExports(ctx context.Context, sc Scope) ([]AutoExport, 
 
 // SetAutoExport turns a taxpayer's auto export on or off (the office
 // administrator only: the route's permission). Turning it on clears a
-// pause; the stop rules look at the tasks opened after it.
+// pause; the stop rules look at the tasks opened after it. While auto
+// export is locked it can only be turned off (ErrAutoExportLocked).
 func (s *Service) SetAutoExport(ctx context.Context, sc Scope, engUUID uuid.UUID, in AutoExportInput) (AutoExport, error) {
+	if in.Enabled && s.AutoExportLock() != "" {
+		return AutoExport{}, ErrAutoExportLocked
+	}
 	engs, err := s.q.ListHelperEngagements(ctx, db.ListHelperEngagementsParams{
 		OrganizationID: sc.OrganizationID, Uuids: []uuid.UUID{engUUID}, AllEngagements: sc.ReadAll, UserID: sc.UserID,
 	})
@@ -138,11 +154,23 @@ func pauseReason(status, code string) string {
 // approved documents and no open export gets an approved bulk export
 // through the pre-check (auto=true; invoices skipped while the account
 // plan cannot be read). A red pre-check row opens nothing and is kept as
-// "Yapılacak: …". It returns how many exports it opened.
+// "Yapılacak: …". While auto export is locked every open setting is paused
+// with the reason and nothing opens. It returns how many exports it opened.
 func (s *Service) SweepAutoExports(ctx context.Context, now time.Time) (int, error) {
 	rows, err := s.q.ListLucaAutoExportEngagements(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if lock := s.AutoExportLock(); lock != "" {
+		for _, a := range rows {
+			if err := s.q.PauseLucaAutoExport(ctx, db.PauseLucaAutoExportParams{
+				PausedReason:   pgtype.Text{String: lock, Valid: true},
+				OrganizationID: a.OrganizationID, EngagementID: a.EngagementID,
+			}); err != nil {
+				return 0, err
+			}
+		}
+		return 0, nil
 	}
 	online := map[int64]bool{}
 	opened := 0

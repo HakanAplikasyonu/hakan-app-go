@@ -1542,6 +1542,8 @@ const HELPER_WAIT = {
   upload_code: "Yardımcı pencerede doğrulama kodunu yazıp Yükle'ye basın.",
   upload_confirm: "Yardımcı pencerede Yükle'ye basın.",
   fis_kes_confirm: "Yardımcı pencerede Fiş Kes'e basın.",
+  fis_kes_manual: "Yardımcı pencerede gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
+  luca_dialog: "Luca bir uyarı gösterdi; yardımcı penceredeki kutuyu siz yanıtlayın.",
   login_otp: "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz.",
 };
 const HELPER_KIND = {

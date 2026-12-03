@@ -22,6 +22,7 @@ export type DesktopHelperSettingsInput =
 export type LucaExportInput = components["schemas"]["LucaExportInput"];
 export type LucaPreflight = components["schemas"]["LucaPreflight"];
 export type LucaAutoExport = components["schemas"]["LucaAutoExport"];
+export type LucaAutoExports = components["schemas"]["LucaAutoExports"];
 export type LucaPreflightCheck = components["schemas"]["LucaPreflightCheck"];
 
 /** Ön kontrolün sorgusu: dönem, seçilen mükellefler ve dosya türleri. */
@@ -181,7 +182,7 @@ export const agentTaskService = {
    * mükellefte kapalı): askı nedeni ve "Yapılacak: …".
    */
   lucaAutoExports(slug: string) {
-    return tenantRequest<{ items: LucaAutoExport[] }>(slug, "GET", "/v1/tenant/luca-auto-exports");
+    return tenantRequest<LucaAutoExports>(slug, "GET", "/v1/tenant/luca-auto-exports");
   },
   /** Otomatik aktarımı açar / kapatır (yalnız yönetici); açmak askıyı kaldırır. */
   setLucaAutoExport(slug: string, engagement: string, enabled: boolean) {

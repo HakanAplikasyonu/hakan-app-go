@@ -52,7 +52,9 @@ type Map struct {
 	Import     ImportMap   `json:"import"`
 	PlanImport ImportMap   `json:"plan_import"`
 	PlanFile   PlanFileMap `json:"plan_file"`
-	Logout     LogoutMap   `json:"logout"`
+	// FisExport Fiş Listesi ekranı: kesilen fişin doğrulandığı yer.
+	FisExport *ListScreenMap `json:"fis_export,omitempty"`
+	Logout    LogoutMap      `json:"logout"`
 	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
 	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
 	Exports ExportsMap `json:"exports"`
@@ -239,14 +241,29 @@ type ImportMap struct {
 // kayıtlar "Fiş Kes" yapılmazsa 24 saat içinde silinir; bu yüzden Fiş Tipi /
 // Belge Türü seçimleri bu pencerede yapılır ve Fiş Kes hemen ardından gelir.
 type AfterUploadMap struct {
-	// Ready pencerenin açıldığını gösteren öğe.
+	// Row Yükle'den sonra listeye gelen satırlar; RowOK satırın kesilmeye
+	// hazır olduğunu gösteren yazı (boşsa "Dengeli"). RowDetail doluysa satıra
+	// basılır ve bu ayrıntının görünmesi beklenir.
+	Row       string `json:"row,omitempty"`
+	RowOK     string `json:"row_ok,omitempty"`
+	RowDetail string `json:"row_detail,omitempty"`
+	// OpenButton listenin altındaki "Fiş Kes": yalnız pencereyi açar.
+	OpenButton string `json:"open_button,omitempty"`
+	// Ready açılan pencere.
 	Ready string `json:"ready"`
 	// Selects penceredeki seçimler (Fiş Tipi, Belge Türü …).
 	Selects []SelectStep `json:"selects,omitempty"`
 	// Button penceredeki "Fiş Kes" düğmesi. En çok bir kez basılır.
 	Button string `json:"button"`
-	// Result Fiş Kes sonucunun okunduğu alan; boşsa import.result.
-	Result string `json:"result,omitempty"`
+	// Verify Fiş Listesi'ndeki fiş satırları (ekran: fis_export).
+	Verify string `json:"verify,omitempty"`
+}
+
+// ListScreenMap yalnız okunan bir liste ekranı.
+type ListScreenMap struct {
+	URL   string     `json:"url"`
+	Open  []OpenStep `json:"open,omitempty"`
+	Ready string     `json:"ready"`
 }
 
 // PlanColumn hesap planı aktarım dosyasının bir sütunu.

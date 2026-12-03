@@ -223,6 +223,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "TASK_RUNNING", "the desktop helper is working on the task")
 	case errors.Is(err, ErrState):
 		response.Conflict(w, r, "TASK_STATE", "the task is not in a state that allows this")
+	case errors.Is(err, ErrAutoExportLocked):
+		response.Conflict(w, r, "LUCA_AUTO_EXPORT_LOCKED", msgAutoLocked)
 	case errors.Is(err, ErrNothingBefore):
 		response.Error(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT_BEFORE", "the period has no approved document to transfer; no task was opened")
 	default:
@@ -288,6 +290,8 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 // AutoExports is the office's auto export settings.
 type AutoExports struct {
 	Items []AutoExport `json:"items"`
+	// LockedReason: why nobody can turn auto export on now; empty when open.
+	LockedReason string `json:"locked_reason"`
 }
 
 // listAutoExports: GET /v1/tenant/luca-auto-exports.
@@ -300,7 +304,7 @@ func (h *Handler) listAutoExports(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	response.JSON(w, r, http.StatusOK, AutoExports{Items: items})
+	response.JSON(w, r, http.StatusOK, AutoExports{Items: items, LockedReason: h.svc.AutoExportLock()})
 }
 
 // setAutoExport: PUT /v1/tenant/luca-auto-exports/{engagementUuid}

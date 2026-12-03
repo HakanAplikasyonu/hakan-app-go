@@ -47,6 +47,9 @@ type localData struct {
 	Uploaded map[string]time.Time `json:"uploaded"`
 	Armed    map[string]ArmedFile `json:"armed"`
 	Outbox   []OutboxCall         `json:"outbox,omitempty"`
+	// Firms mükellefin VKN/TCKN'si → Luca'nın firma numarası. Yalnız
+	// başlıktaki kimlikle doğrulanmış seçimden öğrenilir (firma.go).
+	Firms map[string]string `json:"firms,omitempty"`
 }
 
 // OutboxCall gönderilemeyen bir sonuç isteği.
@@ -114,6 +117,32 @@ func (s *LocalState) saveLocked() error {
 }
 
 func uploadKey(vkn, sha string) string { return digits(vkn) + "|" + sha }
+
+// FirmNumber mükellefin öğrenilmiş Luca firma numarası; yoksa boş.
+func (s *LocalState) FirmNumber(taxID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.Firms[digits(taxID)]
+}
+
+// SetFirmNumber numarayı saklar; boş numara kaydı siler.
+func (s *LocalState) SetFirmNumber(taxID, number string) error {
+	id := digits(taxID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.data.Firms[id] == number {
+		return nil
+	}
+	if s.data.Firms == nil {
+		s.data.Firms = map[string]string{}
+	}
+	if number == "" {
+		delete(s.data.Firms, id)
+	} else {
+		s.data.Firms[id] = number
+	}
+	return s.saveLocked()
+}
 
 // WasUploaded bu dosya bu firmaya daha önce yüklendi mi.
 func (s *LocalState) WasUploaded(vkn, sha string) bool {
