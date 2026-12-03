@@ -338,6 +338,14 @@ func (h *Helper) refreshWindow(parent context.Context, force, front bool) error 
 	defer cancel()
 	return h.runOp(parent, func(ctx context.Context) error {
 		m := h.CurrentMap()
+		// Açık oturum ya da ortak giriş sayfası bırakılıp girişe dönülmez.
+		if force {
+			for _, sel := range []string{m.Session.LoggedIn, m.Session.portal()} {
+				if ok, err := exists(ctx, sel); err == nil && ok {
+					force = false
+				}
+			}
+		}
 		start, err := m.Resolve(m.StartURL)
 		if err != nil {
 			return err
@@ -866,72 +874,175 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 // Kayıtlı giriş yoksa ("her seferinde kendim gireyim") forma dokunmaz,
 // yalnızca "oturum açık" işaretinin gelmesini yoklar.
 func (h *Helper) EnsureSession(ctx context.Context) error {
-	return h.withOp(ctx, h.ensureSession)
+	return h.enterSession(ctx, &entry{wait: true})
+}
+
+// entry bir giriş denemesinin hâli: Luca yeni pencerede açılınca deneme o
+// pencerede sürer, parola ikinci kez yazılmaz.
+type entry struct {
+	// wait kullanıcının işi (parola, kod) beklenir; değilse pencere ona bırakılır.
+	wait      bool
+	tried     bool
+	otpAsked  bool
+	portals   int
+	portalAt  time.Time
+	reason    string
+	msg       string
+	startedAt time.Time
+}
+
+// errPageMoved Luca başka pencerede açıldı: iş o pencerede sürer.
+var errPageMoved = fmt.Errorf("%w: Luca yeni pencerede açıldı", ErrScreenChanged)
+
+// portalLimit ortak giriş sayfasındaki Luca düğmesine en çok basış.
+const portalLimit = 3
+
+func (h *Helper) enterSession(ctx context.Context, e *entry) error {
+	for range 8 {
+		err := h.withOp(ctx, func(ctx context.Context) error { return h.session(ctx, e) })
+		if !errors.Is(err, errPageMoved) {
+			return err
+		}
+	}
+	return errPageMoved
 }
 
 // ensureSession EnsureSession'ın gövdesi; ops kilidi tutulurken çağrılır
 // (ekran açarken oturum düşerse openScreen de bunu kullanır).
 func (h *Helper) ensureSession(ctx context.Context) error {
-	{
-		loc, _ := chromedp.Run(ctx, chromedp.Location())
-		if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			m := h.CurrentMap()
-			start, err := m.Resolve(m.StartURL)
-			if err != nil {
-				return err
-			}
-			nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-			_ = chromedp.Do(nctx, chromedp.Navigate(start))
-			cancel()
+	return h.session(ctx, &entry{wait: true})
+}
+
+// session oturum açılana kadar: kayıtlı girişi bir kez dener, ortak giriş
+// sayfasından Luca'ya geçer, kod ya da elle giriş gerekirse kullanıcıyı bekler.
+func (h *Helper) session(ctx context.Context, e *entry) error {
+	loc, _ := chromedp.Run(ctx, chromedp.Location())
+	if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		m := h.CurrentMap()
+		start, err := m.Resolve(m.StartURL)
+		if err != nil {
+			return err
 		}
-		deadline := time.Now().Add(h.Opts.LoginTimeout)
-		reason, msg := "login", msgLoginManual
-		tried, otpAsked := false, false
-		for {
-			if err := h.guardErr(); err != nil {
-				return err
+		nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
+		_ = chromedp.Do(nctx, chromedp.Navigate(start))
+		cancel()
+	}
+	if e.startedAt.IsZero() {
+		e.startedAt, e.reason, e.msg = time.Now(), "login", msgLoginManual
+	}
+	for {
+		if err := h.guardErr(); err != nil {
+			return err
+		}
+		ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
+		if err == nil && ok {
+			h.sessionSeen()
+			h.dismissPopups(ctx)
+			return h.see(ctx, h.CurrentMap().Session.LoggedIn)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if h.pageMoved() {
+			return errPageMoved
+		}
+		if h.enterPortal(ctx, e) {
+			continue
+		}
+		// Form geç gelebilir (yönlendirme): görünene kadar denenmiş sayılmaz.
+		if !e.tried {
+			var in bool
+			var why, text string
+			if e.tried, in, why, text = h.trySaved(ctx); in {
+				continue
 			}
-			ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
-			if err == nil && ok {
-				h.sessionSeen()
-				h.dismissPopups(ctx)
-				return h.see(ctx, h.CurrentMap().Session.LoggedIn)
+			if why != "" {
+				e.reason, e.msg = why, text
 			}
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			// Form geç gelebilir (yönlendirme): görünene kadar denenmiş sayılmaz.
-			if !tried {
-				var in bool
-				var why, text string
-				if tried, in, why, text = h.trySaved(ctx); in {
-					return h.see(ctx, h.CurrentMap().Session.LoggedIn)
+			if e.tried {
+				if !e.wait && e.reason != "" && why != "" {
+					h.setWaiting(e.reason, e.msg)
+					return nil
 				}
-				if why != "" {
-					reason, msg = why, text
-				}
-				if tried {
-					continue
-				}
+				continue
 			}
-			if h.otpShown(ctx, !otpAsked) {
-				// Kayıtlı giriş olsun olmasın: Authenticator kodunu kullanıcı
-				// yazar; HAKAN kodu okumaz. Alana yalnızca ilk görüldüğünde
-				// odaklanılır.
-				otpAsked = true
-				h.setWaiting("login_otp", msgLoginOTP)
-			} else {
-				h.setWaiting(reason, msg)
-			}
-			if time.Now().After(deadline) {
-				h.setWaiting("", "")
+		}
+		switch {
+		case time.Since(e.portalAt) < h.Opts.ReadyTimeout:
+			// Luca açılıyor: kullanıcıdan bir şey istenmez.
+		case !e.wait && !e.tried && time.Since(e.startedAt) < h.Opts.ReadyTimeout:
+			// Giriş sayfası daha gelmedi.
+		case h.otpShown(ctx, !e.otpAsked):
+			// Kayıtlı giriş olsun olmasın: Authenticator kodunu kullanıcı
+			// yazar; HAKAN kodu okumaz. Alana yalnızca ilk görüldüğünde
+			// odaklanılır.
+			e.otpAsked = true
+			h.setWaiting("login_otp", msgLoginOTP)
+		default:
+			h.setWaiting(e.reason, e.msg)
+			if !e.wait {
 				return ErrLoginTimeout
 			}
-			if err := sleep(ctx, h.Opts.PollEvery*2); err != nil {
-				return err
-			}
+		}
+		if time.Since(e.startedAt) > h.Opts.LoginTimeout {
+			h.setWaiting("", "")
+			return ErrLoginTimeout
+		}
+		if err := sleep(ctx, h.Opts.PollEvery*2); err != nil {
+			return err
 		}
 	}
+}
+
+// pageMoved daha yeni bir Luca penceresi var mı (op sonraki işte ona geçer).
+func (h *Helper) pageMoved() bool {
+	want := pickWorkPage(h.pageList(), h.CurrentMap().AllowedHosts)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cur := h.pageID
+	if cur == "" {
+		cur = h.mainID
+	}
+	return want != "" && cur != "" && want != cur
+}
+
+// enterPortal ortak giriş sayfasındaysa Luca'nın düğmesine basar; Luca aynı
+// ya da yeni pencerede açılır. Basıldıysa true.
+func (h *Helper) enterPortal(ctx context.Context, e *entry) bool {
+	sel := h.CurrentMap().Session.portal()
+	if sel == "" || e.portals >= portalLimit || time.Since(e.portalAt) < h.Opts.ReadyTimeout {
+		return false
+	}
+	if ok, err := exists(ctx, sel); err != nil || !ok {
+		return false
+	}
+	e.portals++
+	e.portalAt = time.Now()
+	h.releaseCredentials()
+	if h.pace(ctx) != nil {
+		return false
+	}
+	// Gerçek fare basışı: sayfa yeni pencere açar, tarayıcı bunu yalnız
+	// kullanıcı basışında engellemez.
+	err := h.act(ctx, ActPress, sel, func() error { return mouseClick(ctx, sel) })
+	if err != nil {
+		slog.Info("ortak giriş sayfasından Luca'ya geçilemedi", "err", ErrorDetail(err))
+	}
+	return err == nil
+}
+
+// mouseClick öğeyi görünür yapar ve ortasına fareyle basar.
+func mouseClick(ctx context.Context, sel string) error {
+	p, err := chromedp.Run(ctx, chromedp.Evaluate[[]float64](`(function(){var e=`+jsEl(sel)+
+		`;if(!e)return [];e.scrollIntoView({block:"center"});var r=e.getBoundingClientRect();`+
+		`return r.width&&r.height?[r.left+r.width/2,r.top+r.height/2]:[]})()`))
+	if err != nil {
+		return err
+	}
+	if len(p) != 2 {
+		return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
+	}
+	return chromedp.Do(ctx, chromedp.MouseClickXY(p[0], p[1]))
 }
 
 // --- Ekran açma (şema 2) -----------------------------------------------------

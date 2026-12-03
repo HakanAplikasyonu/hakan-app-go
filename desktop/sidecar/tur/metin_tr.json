@@ -39,6 +39,10 @@
 		"title": "Giriş'e bas",
 		"explain": "Alanlar dolu, girişe basılıyor."
 	},
+	"press:session.portal": {
+		"title": "Luca'yı seç",
+		"explain": "Ortak giriş sayfasında Luca Mali Müşavir paketine basılıyor."
+	},
 	"see:session.logged_in": {
 		"title": "Oturum açık",
 		"explain": "Üstteki menü göründü, giriş tamam."

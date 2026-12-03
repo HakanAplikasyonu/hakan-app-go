@@ -268,6 +268,7 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 		return err
 	}
 	r.Helper.SetShow(show)
+	r.Helper.RetryLogin()
 	go func() {
 		defer r.Helper.PinMap()()
 		err := r.Helper.Open()

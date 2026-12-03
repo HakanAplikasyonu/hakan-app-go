@@ -55,7 +55,7 @@ func safePress(field string) bool {
 		return true
 	}
 	switch field {
-	case "session.login.submit", // kullanıcının kayıtlı hesabıyla giriş
+	case "session.portal", "session.login.submit", // kullanıcının kayıtlı hesabıyla giriş
 		"import.open_button", "plan_import.open_button",
 		"exports.trial_balance.list_button", "exports.payroll.list_button":
 		return true
@@ -245,6 +245,9 @@ func (h *Helper) fieldOf(sel string) string {
 			h.fields[p] = "popups"
 		}
 		unsafeWins(h.fields, m)
+	}
+	if sel == m.Session.portal() {
+		return "session.portal"
 	}
 	if f, ok := h.fields[sel]; ok {
 		return f

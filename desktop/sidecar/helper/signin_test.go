@@ -58,3 +58,38 @@ func TestAcilistaReddedilenYinelenmez(t *testing.T) {
 		t.Fatalf("%d deneme, %+v, %+v", n, h.LoginInfo(), h.State())
 	}
 }
+
+// Girişten sonra gelen ortak giriş sayfasından Luca'ya geçilir; Luca yeni
+// pencerede açılır ve iş orada sürer. Yeniden "Luca'ya gir" açık oturumu
+// bırakmaz, parolayı yinelemez.
+func TestGirisOrtakSayfadanLucayaGecer(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.wantLogin, fl.sso = "s1", true
+	h := newTestHelper(t, fl, make(chan Event, 64))
+	if err := h.SetCredentials(Credentials{User: "ali", Password: "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := testCtx(t)
+	if err := h.Open(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := h.SignIn(ctx); err != nil || !h.State().SignedIn {
+			t.Fatalf("%v %+v", err, h.State())
+		}
+		if err := h.EnsureSession(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Reopen(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if in, err := h.SessionOpen(ctx); err != nil || !in {
+		t.Fatalf("açık oturum bırakıldı: %v %v", in, err)
+	}
+	fl.mu.Lock()
+	defer fl.mu.Unlock()
+	if len(fl.passwords) != 1 {
+		t.Fatalf("parola %d kez yazıldı", len(fl.passwords))
+	}
+}

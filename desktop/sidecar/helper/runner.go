@@ -418,14 +418,14 @@ func (r *Runner) signIn() {
 	r.emit()
 	// Kodu ya da parolayı kullanıcı yazıyorsa oturumun açıldığı görülene kadar
 	// yoklanır: uyarı, girişten sonra ekranda kalmaz.
+	e := &entry{}
 	for until := time.Now().Add(r.Helper.Opts.LoginTimeout); time.Now().Before(until); {
 		s := r.Helper.State()
 		if !s.Open || !strings.HasPrefix(s.Waiting, "login") {
 			return
 		}
 		time.Sleep(2 * time.Second)
-		if in, err := r.Helper.SessionOpen(context.Background()); err == nil && in {
-			r.Helper.sessionSeen()
+		if in, err := r.Helper.followLogin(context.Background(), e); err == nil && in {
 			r.emit()
 			return
 		}
@@ -865,6 +865,8 @@ func (r *Runner) ReopenLuca(ctx context.Context) error {
 	if busy {
 		return ErrBusy
 	}
+	// Kullanıcı istedi: sonucu okunamamış eski deneme yeni girişi engellemez.
+	r.Helper.releaseCredentials()
 	err := r.Helper.Reopen(ctx)
 	if !errors.Is(err, ErrBusy) {
 		r.setBrowserErr(err)

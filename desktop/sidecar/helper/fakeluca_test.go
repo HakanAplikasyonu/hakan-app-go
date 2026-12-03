@@ -61,7 +61,10 @@ type fakeLuca struct {
 	fis fakeFis
 	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
-	twoFactor      bool
+	twoFactor bool
+	// sso girişten sonra ortak giriş sayfası gelir; Luca oradaki düğmeyle yeni
+	// pencerede açılır (gerçek Luca).
+	sso            bool
 	twoFactorCodes []string
 	// tiks keşif sayfalarında tetiklenen her olay (tıklama, yazma, odak,
 	// değişiklik, form gönderimi) ve her GET dışı istek.
@@ -108,6 +111,9 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
 	fl.fisRoutes(mux)
+	mux.HandleFunc("/ortak", func(w http.ResponseWriter, _ *http.Request) {
+		htmlPage(w, `<h1>Ortak Giriş</h1><a href="#" onclick="window.open('/','luca');return false"><b>LUCA MALİ MÜŞAVİR PAKETİ</b></a>`)
+	})
 	mux.HandleFunc("/dogrulama", fl.twoFactorForm)
 	mux.HandleFunc("/dogrulama-gonder", fl.twoFactorSubmit)
 	mux.HandleFunc("/plan-aktarim", fl.planForm)
@@ -245,6 +251,10 @@ func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "oturum", Value: "1", Path: "/"})
+	if fl.sso {
+		http.Redirect(w, r, "/ortak", http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 

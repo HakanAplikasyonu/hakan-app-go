@@ -39,6 +39,10 @@
 		"title": "Press Sign in",
 		"explain": "The fields are filled, so it signs in."
 	},
+	"press:session.portal": {
+		"title": "Choose Luca",
+		"explain": "Pressing the Luca accountant package on the shared sign-in page."
+	},
 	"see:session.logged_in": {
 		"title": "The session is open",
 		"explain": "The menu at the top is visible, so the sign-in worked."

@@ -142,6 +142,26 @@ func (h *Helper) releaseCredentials() {
 	h.mu.Unlock()
 }
 
+// followLogin kullanıcı girişi pencerede tamamlarken bakar: ortak giriş
+// sayfası geldiyse Luca'ya geçer, oturum açıldıysa true döner.
+func (h *Helper) followLogin(ctx context.Context, e *entry) (bool, error) {
+	in := false
+	err := h.tryOp(ctx, func(ctx context.Context) error {
+		var err error
+		if in, err = exists(ctx, h.CurrentMap().Session.LoggedIn); err == nil && in {
+			h.sessionSeen()
+		} else if err == nil {
+			h.enterPortal(ctx, e)
+		}
+		return err
+	})
+	return in, err
+}
+
+// RetryLogin kullanıcı girişi yeniden istedi: sonucu okunamamış eski deneme
+// engel olmaz. Luca'nın reddettiği bilgi yine denenmez.
+func (h *Helper) RetryLogin() { h.releaseCredentials() }
+
 // Bekleme metinleri.
 const (
 	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
@@ -182,7 +202,6 @@ func (h *Helper) trySaved(ctx context.Context) (tried, in bool, reason, msg stri
 	h.setWaiting("", msgLoginTrying)
 	switch h.autoLogin(ctx, c) {
 	case loginOK:
-		h.sessionSeen()
 		return true, true, "", ""
 	case loginCaptcha:
 		return true, false, "login_code", msgLoginCaptcha
@@ -225,32 +244,7 @@ func (h *Helper) SignIn(ctx context.Context) error {
 	}
 	h.setSigningIn(true)
 	defer h.setSigningIn(false)
-	return h.withOp(ctx, func(ctx context.Context) error {
-		deadline := time.Now().Add(h.Opts.ReadyTimeout)
-		for {
-			if err := h.guardErr(); err != nil {
-				return err
-			}
-			if ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn); err == nil && ok {
-				h.sessionSeen()
-				return nil
-			}
-			tried, in, reason, msg := h.trySaved(ctx)
-			if tried {
-				if !in {
-					h.setWaiting(reason, msg)
-				}
-				return nil
-			}
-			if time.Now().After(deadline) {
-				h.setWaiting("login", msgLoginManual)
-				return ErrLoginTimeout
-			}
-			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
-				return err
-			}
-		}
-	})
+	return h.enterSession(ctx, &entry{})
 }
 
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
@@ -286,7 +280,10 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 		if h.guardErr() != nil || ctx.Err() != nil {
 			return loginNoForm
 		}
-		if ok, _ := exists(ctx, h.CurrentMap().Session.LoggedIn); ok {
+		if ok, _ := exists(ctx, h.CurrentMap().Session.LoggedIn); ok || h.pageMoved() {
+			return loginOK
+		}
+		if ok, _ := exists(ctx, h.CurrentMap().Session.portal()); ok {
 			return loginOK
 		}
 		if ok, _ := exists(ctx, l.Error); ok {

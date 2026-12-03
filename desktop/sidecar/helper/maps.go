@@ -134,9 +134,17 @@ type SessionMap struct {
 	LoginForm string `json:"login_form"`
 	// Throttled Luca'nın "çok istek / hata" sayfasının işareti (§5.7).
 	Throttled string `json:"throttled,omitempty"`
+	// Portal ortak giriş sayfasında Luca'yı açan düğme (giriş ile Luca
+	// arasındaki sayfa). Boşsa Luca'nın bilinen düğmesi.
+	Portal string `json:"portal,omitempty"`
 	// Login kayıtlı giriş için form alanları (login.go). İsteğe bağlı.
 	Login LoginMap `json:"login,omitempty"`
 }
+
+// lucaPortal agiris.luca.com.tr ortak giriş sayfasındaki düğme.
+const lucaPortal = ":text('LUCA MALİ MÜŞAVİR PAKETİ')"
+
+func (s SessionMap) portal() string { return nonEmptyStr(s.Portal, lucaPortal) }
 
 // LoginMap Luca giriş formu. user_input, password_input ve submit yoksa
 // yardımcı giriş formuna dokunmaz; kullanıcı kendisi girer.
