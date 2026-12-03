@@ -8,6 +8,7 @@ mod credentials;
 mod guide;
 pub mod logmask;
 mod office;
+mod permissions;
 mod secrets;
 mod session;
 mod sgk;
@@ -52,6 +53,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "watch.add",
     "watch.remove",
     "watch.clear_errors",
+    "watch.check",
     // Luca / Zirve aktarım klasörleri (#391).
     "transfer.add_target",
     "transfer.remove_target",
@@ -115,6 +117,11 @@ const ALLOWED_METHODS: &[&str] = &[
     // `helper.sgk_register` ve `helper.sgk_unregister` listede yok: SGK
     // girişlerini yalnızca kabuk, şifre kasasından okuyup verir.
     "helper.sgk_status",
+    // Luca ara katmanına bağlanan programlar: görmek, izin vermek, çıkarmak.
+    // Eşleşme ve çağrı (`gateway.pair*`, `gateway.call`) arayüzden yapılmaz.
+    "gateway.status",
+    "gateway.client_approve",
+    "gateway.client_remove",
 ];
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1230,6 +1237,9 @@ pub fn run() {
             sidecar_restart,
             shell_settings,
             set_autostart_enabled,
+            permissions::permission_states,
+            permissions::permission_request_notifications,
+            permissions::permission_open,
             set_watch_paused,
             set_language,
             notify,

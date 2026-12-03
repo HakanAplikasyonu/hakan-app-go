@@ -20,6 +20,7 @@ import enConnections from '../locales/en/connections.json';
 import enHelp from '../locales/en/help.json';
 import enLayout from '../locales/en/layout.json';
 import enGuide from '../locales/en/guide.json';
+import enPermissions from '../locales/en/permissions.json';
 import trSettings from '../locales/tr/settings.json';
 import trAstryx from '../locales/tr/astryx.json';
 import trCommon from '../locales/tr/common.json';
@@ -36,14 +37,15 @@ import trConnections from '../locales/tr/connections.json';
 import trHelp from '../locales/tr/help.json';
 import trLayout from '../locales/tr/layout.json';
 import trGuide from '../locales/tr/guide.json';
+import trPermissions from '../locales/tr/permissions.json';
 // Yardımcının söylediği metinler: kod yardımcıdan gelir, iki dilin metni orada durur.
 import enNotes from '../../../sidecar/notes/en.json';
 import trNotes from '../../../sidecar/notes/tr.json';
 import {shell} from '../tauri/shell';
 import type {Note} from '../tauri/types';
 
-const tr = {settings: trSettings, common: trCommon, errors: trErrors, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout, guide: trGuide, notes: trNotes};
-const en: typeof tr = {settings: enSettings, common: enCommon, errors: enErrors, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout, guide: enGuide, notes: enNotes};
+const tr = {settings: trSettings, common: trCommon, errors: trErrors, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout, guide: trGuide, permissions: trPermissions, notes: trNotes};
+const en: typeof tr = {settings: enSettings, common: enCommon, errors: enErrors, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout, guide: enGuide, permissions: enPermissions, notes: enNotes};
 
 export const LANGUAGES = {tr: {name: 'Türkçe', label: 'tr-TR'}, en: {name: 'English', label: 'en-GB'}} as const;
 export type Language = keyof typeof LANGUAGES;

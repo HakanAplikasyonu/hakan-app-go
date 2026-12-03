@@ -98,5 +98,7 @@
   "PARSE_ERROR": "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.",
   "NOT_IMPLEMENTED": "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.",
   "QUERY_REJECTED": "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin.",
+  "SYSTEM_PAGE_NOT_OPENED": "Sistem ayarları açılamadı. Ayarları kendiniz açıp HAKAN'a izin verin.",
+  "UNKNOWN_CLIENT": "Bu program artık listede yok.",
   "GENERIC": "Beklenmeyen bir sorun oluştu. Sorun sürerse Ayarlar → Gelişmiş bölümündeki bilgileri destek ekibine iletin."
 }

@@ -156,6 +156,10 @@ func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 		}
 		return acc, nil
 	})
+	s.Handle("watch.check", func(context.Context, json.RawMessage) (any, error) {
+		rt.CheckFolders()
+		return rt.Status(), nil
+	})
 	s.Handle("watch.clear_errors", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
 			Path string `json:"path"`

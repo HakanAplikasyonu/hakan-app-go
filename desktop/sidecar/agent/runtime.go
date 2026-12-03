@@ -200,6 +200,9 @@ type WatchView struct {
 	Activity FolderActivity `json:"activity"`
 }
 
+// CheckFolders izlenen klasörlerin erişimini hemen yoklar.
+func (r *Runtime) CheckFolders() { r.Watcher.CheckFolders(r.State.Snapshot().Watches) }
+
 // Status kabuk ve arayüz için özet.
 type Status struct {
 	BaseURL      string     `json:"base_url"`

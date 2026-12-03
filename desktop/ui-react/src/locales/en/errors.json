@@ -98,5 +98,7 @@
   "PARSE_ERROR": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team.",
   "NOT_IMPLEMENTED": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team.",
   "QUERY_REJECTED": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team.",
+  "SYSTEM_PAGE_NOT_OPENED": "The system settings could not be opened. Open them yourself and allow HAKAN.",
+  "UNKNOWN_CLIENT": "This program is no longer in the list.",
   "GENERIC": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team."
 }

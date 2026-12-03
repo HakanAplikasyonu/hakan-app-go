@@ -35,7 +35,6 @@
   "goal_sgk_note": "Save the SGK login and the letter arrives in the client's file.",
   "goal_look": "Let me look around",
   "goal_look_note": "No connection is set up.",
-  "autostart": "Start HAKAN when the computer starts",
   "opening": "Opening HAKAN",
   "starting": "Getting HAKAN ready"
 }

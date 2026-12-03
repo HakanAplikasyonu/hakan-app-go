@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -141,13 +142,14 @@ type FileError struct {
 
 // FolderActivity bir klasörün son yükleme durumu ve hata listesi (#206).
 type FolderActivity struct {
-	LastFile     string      `json:"last_file,omitempty"`
-	LastOutcome  string      `json:"last_outcome,omitempty"` // uploaded | rejected | failed
-	LastAt       *time.Time  `json:"last_at,omitempty"`
-	LastUploadAt *time.Time  `json:"last_upload_at,omitempty"`
-	Uploaded     int         `json:"uploaded"`
-	FolderError  string      `json:"folder_error,omitempty"`
-	Errors       []FileError `json:"errors"`
+	LastFile        string      `json:"last_file,omitempty"`
+	LastOutcome     string      `json:"last_outcome,omitempty"` // uploaded | rejected | failed
+	LastAt          *time.Time  `json:"last_at,omitempty"`
+	LastUploadAt    *time.Time  `json:"last_upload_at,omitempty"`
+	Uploaded        int         `json:"uploaded"`
+	FolderError     string      `json:"folder_error,omitempty"`
+	FolderErrorNote *notes.Note `json:"folder_error_note,omitempty"`
+	Errors          []FileError `json:"errors"`
 }
 
 // Activity klasörün etkinliğinin kopyası (yoksa boş).
@@ -213,7 +215,25 @@ func (w *Watcher) note(folder string, ev UploadEvent, now time.Time) {
 func (w *Watcher) setFolderError(folder, msg string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.folderLocked(folder).FolderError = msg
+	a := w.folderLocked(folder)
+	a.FolderError, a.FolderErrorNote = msg, notes.Find(msg)
+}
+
+// CheckFolders izlenen klasörlere şu an erişilebiliyor mu diye bakar; dosya
+// okumaz, göndermez. İzinler ekranı sistem ayarından dönünce çağırır.
+func (w *Watcher) CheckFolders(watches []Watch) {
+	for _, wt := range watches {
+		msg := ""
+		if f, err := os.Open(wt.Path); err != nil {
+			msg = folderReason(err)
+		} else {
+			if _, err := f.ReadDir(1); err != nil && !errors.Is(err, io.EOF) {
+				msg = folderReason(err)
+			}
+			_ = f.Close()
+		}
+		w.setFolderError(wt.Path, msg)
+	}
 }
 
 // WatchStats heartbeat'e eklenen sayaçlar.

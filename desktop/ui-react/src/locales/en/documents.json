@@ -9,6 +9,7 @@
   "folders": "Watched folders",
   "state_on": "Watching",
   "state_paused": "Paused",
+  "state_denied": "Cannot be opened",
   "state_missing": "Folder missing",
   "state_errors": "{{count}} files with problems",
   "last_sent": "Last sent {{time}}",

@@ -16,6 +16,9 @@
     // true: mükellef listesi yüklenemez (sunucuya ulaşılamadı).
     engagementsFail: false,
     watches: [],
+    // Sistem izinleri ve Luca ara katmanına bağlanan programlar (#1045).
+    permissions: { notifications: "granted", autostart: "off", folder_page: true },
+    clients: [],
     targets: [],
     transfer: { recent: [] },
     picked: "/home/ofis/E-Faturalar/Zeytin",
@@ -113,6 +116,16 @@
         case "watch.remove":
           this.watches = this.watches.filter((w) => w.path !== p.path);
           return this.status();
+        case "watch.check":
+          return this.status();
+        case "gateway.status":
+          return { clients: this.clients };
+        case "gateway.client_approve":
+          for (const c of this.clients) if (c.id === p.id) c.approved = true;
+          return { clients: this.clients };
+        case "gateway.client_remove":
+          this.clients = this.clients.filter((c) => c.id !== p.id);
+          return { clients: this.clients };
         case "watch.clear_errors":
           for (const w of this.watches) if (w.path === p.path) w.activity.errors = [];
           return this.status();
@@ -299,7 +312,15 @@
           return args?.site === "sgk" ? "/home/ofis/Belgeler/sgk-ekranlar.json" : "/home/ofis/Belgeler/luca-ekranlar.json";
         case "shell_settings":
           return { autostart: false, paused: false };
+        case "permission_states":
+          return { ...this.permissions };
+        case "permission_request_notifications":
+          return (this.permissions.notifications = "granted");
+        case "permission_open":
+          this.opened = args.page;
+          return null;
         case "set_autostart_enabled":
+          this.permissions.autostart = args.enabled ? "granted" : "off";
           return args.enabled;
         case "set_watch_paused":
           return args.paused;

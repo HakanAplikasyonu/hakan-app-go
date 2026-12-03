@@ -2,6 +2,9 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import type {
+  Access,
+  GatewayClient,
+  PermissionStates,
   AgentStatus,
   TransferFolder,
   InvoiceSummary,
@@ -39,6 +42,14 @@ export const shell = {
   settings: () => invoke<ShellSettings>('shell_settings'),
   setAutostart: (enabled: boolean) => invoke<boolean>('set_autostart_enabled', {enabled}),
   pauseWatching: (paused: boolean) => invoke<boolean>('set_watch_paused', {paused}),
+
+  permissions: () => invoke<PermissionStates>('permission_states'),
+  requestNotifications: () => invoke<Access>('permission_request_notifications'),
+  openPermission: (page: 'notifications' | 'autostart' | 'folders') => invoke<void>('permission_open', {page}),
+  checkFolders: () => helper<AgentStatus>('watch.check'),
+  gatewayClients: () => helper<{clients: GatewayClient[]}>('gateway.status'),
+  approveClient: (id: string) => helper<{clients: GatewayClient[]}>('gateway.client_approve', {id}),
+  removeClient: (id: string) => helper<{clients: GatewayClient[]}>('gateway.client_remove', {id}),
 
   update: () => invoke<UpdateStatus>('update_status'),
   checkUpdate: () => invoke<UpdateStatus>('update_check'),
