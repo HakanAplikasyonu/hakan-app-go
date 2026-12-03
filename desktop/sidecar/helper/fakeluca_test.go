@@ -69,6 +69,8 @@ type fakeLuca struct {
 	codePage bool
 	// wantCode doluysa yalnız bu kod kabul edilir; her gösterimde yeni resim.
 	wantCode string
+	// failLogins ilk bu kadar giriş isteği 500 sayfası döner.
+	failLogins int
 	pictures int
 	// sso girişten sonra ortak giriş sayfası gelir; Luca oradaki düğmeyle yeni
 	// pencerede açılır (gerçek Luca).
@@ -255,6 +257,17 @@ func (fl *fakeLuca) firmBoxHTML() string {
 }
 
 func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
+	fl.mu.Lock()
+	fail := fl.failLogins > 0
+	if fail {
+		fl.failLogins--
+	}
+	fl.mu.Unlock()
+	if fail {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`<html><head><title>Error 500--Internal Server Error</title></head><body><h2>Error 500--Internal Server Error</h2></body></html>`))
+		return
+	}
 	q := r.URL.Query()
 	fl.mu.Lock()
 	fl.passwords = append(fl.passwords, q.Get("sifre")+q.Get("guvenlik_kodu"))

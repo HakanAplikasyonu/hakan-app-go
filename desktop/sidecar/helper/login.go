@@ -148,12 +148,21 @@ func (h *Helper) followLogin(ctx context.Context, e *entry) (bool, error) {
 	in := false
 	err := h.tryOp(ctx, func(ctx context.Context) error {
 		var err error
-		if in, err = h.loggedIn(ctx); err == nil && in {
+		in, err = h.loggedIn(ctx)
+		switch {
+		case err != nil:
+			return err
+		case in:
 			h.sessionSeen()
-		} else if err == nil {
-			h.enterPortal(ctx, e)
+		case h.enterPortal(ctx, e) || h.entering():
+		case h.captchaShown(ctx):
+			h.setWaiting("login_code", msgLoginCaptcha)
+		case h.otpShown(ctx, false):
+			h.setWaiting("login_otp", msgLoginOTP)
+		case h.State().Waiting == "":
+			h.setWaiting("login", msgLoginManual)
 		}
-		return err
+		return nil
 	})
 	return in, err
 }
@@ -184,6 +193,8 @@ const (
 	// loginUnconfirmed girişe basıldı ama süre içinde ne oturum ne hata
 	// görüldü (Luca yavaş): ret sayılmaz, yeniden de denenmez.
 	loginUnconfirmed
+	// loginServerError Luca giriş yerine sunucu hatası gösterdi.
+	loginServerError
 )
 
 // trySaved giriş formu görünüyorsa kayıtlı bilgiyle bir kez girmeyi dener.
@@ -200,7 +211,17 @@ func (h *Helper) trySaved(ctx context.Context) (tried, in bool, reason, msg stri
 	h.setSigningIn(true)
 	defer h.setSigningIn(false)
 	h.setWaiting("", msgLoginTrying)
-	switch h.autoLogin(ctx, c) {
+	out := h.autoLogin(ctx, c)
+	if out == loginServerError {
+		// Luca girişi değerlendirmedi; temiz sayfada bir kez daha denenir.
+		if h.restartLogin(ctx) == nil && h.waitFor(ctx, h.CurrentMap().Session.Login.PasswordInput) == nil {
+			out = h.autoLogin(ctx, c)
+		}
+		if out == loginServerError {
+			out = loginUnconfirmed
+		}
+	}
+	switch out {
 	case loginOK:
 		return true, true, "", ""
 	case loginCaptcha:
@@ -287,6 +308,9 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 		}
 		if ok, _ := exists(ctx, h.CurrentMap().Session.portal()); ok {
 			return loginOK
+		}
+		if serverFailed(ctx) {
+			return loginServerError
 		}
 		if ok, _ := exists(ctx, l.Error); ok {
 			return loginRejected

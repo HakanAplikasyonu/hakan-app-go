@@ -115,14 +115,22 @@ func (h *Helper) switchWindow(ctx context.Context, window bool) error {
 			return err
 		}
 		hosts := h.CurrentMap().AllowedHosts
+		// Yarım kalmış giriş taşınmaz: Luca onunla ikinci girişte hata verir.
+		in, err := h.loggedIn(ctx)
+		if err != nil {
+			return nil
+		}
+		if !in {
+			if in, _ = exists(ctx, h.CurrentMap().Session.portal()); !in {
+				return nil
+			}
+		}
 		for _, k := range res.Cookies {
 			if k != nil && hostAllowed(hosts, strings.TrimPrefix(k.Domain, ".")) {
 				c.cookies = append(c.cookies, k)
 			}
 		}
-		if in, err := h.loggedIn(ctx); err == nil && in {
-			c.url, _ = chromedp.Run(ctx, chromedp.Location())
-		}
+		c.url, _ = chromedp.Run(ctx, chromedp.Location())
 		return nil
 	})
 	if err != nil && !errors.Is(err, ErrOutsideHost) {

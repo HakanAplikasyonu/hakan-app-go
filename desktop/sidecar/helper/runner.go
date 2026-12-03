@@ -418,7 +418,7 @@ func (r *Runner) ShowLuca(ctx context.Context, on, remember bool) error {
 	r.mu.Lock()
 	busy := r.current != nil
 	r.mu.Unlock()
-	if busy || (!on && (r.discoveryActive() || r.guideHeld())) {
+	if busy || r.Helper.State().SigningIn || (!on && (r.discoveryActive() || r.guideHeld())) {
 		return ErrBusy
 	}
 	if remember {
@@ -485,7 +485,7 @@ func (r *Runner) followUser() {
 	e := &entry{}
 	for until := time.Now().Add(r.Helper.Opts.LoginTimeout); time.Now().Before(until); {
 		s := r.Helper.State()
-		if !s.Open || !strings.HasPrefix(s.Waiting, "login") {
+		if !s.Open || (!s.SigningIn && !strings.HasPrefix(s.Waiting, "login")) {
 			return
 		}
 		time.Sleep(2 * time.Second)

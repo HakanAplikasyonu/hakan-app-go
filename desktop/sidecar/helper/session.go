@@ -145,6 +145,8 @@ type Helper struct {
 	signedIn    bool // Luca oturumu en son açık görüldü
 	signedAt    time.Time
 	signingIn   bool // kayıtlı hesapla giriliyor
+	// enteringUntil kod kabul edildi, Luca açılıyor (entering.go).
+	enteringUntil time.Time
 	// Gizli çalışma (hidden.go): hidden tercih, window bu kez pencere gerekiyor,
 	// headless açık tarayıcının penceresi yok.
 	hidden, window, headless bool
@@ -239,7 +241,7 @@ type State struct {
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn, Hidden: h.tab != nil && h.headless}
+	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn || h.enteringLocked(), Hidden: h.tab != nil && h.headless}
 	if h.browserPath != "" {
 		s.Browser = BrowserName(h.browserPath)
 	}
@@ -552,7 +554,7 @@ func (h *Helper) closeTab(tab context.Context) bool {
 	}
 	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
 	h.tab, h.tabCancel, h.allocCancel, h.waiting, h.signedIn = nil, nil, nil, "", false
-	h.window, h.headless = false, false
+	h.window, h.headless, h.enteringUntil = false, false, time.Time{}
 	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
 	h.resetPages()
@@ -993,7 +995,7 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 			}
 		}
 		switch {
-		case time.Since(e.portalAt) < h.Opts.ReadyTimeout:
+		case time.Since(e.portalAt) < h.Opts.ReadyTimeout, h.entering():
 			// Luca açılıyor: kullanıcıdan bir şey istenmez.
 		case !e.wait && !e.tried && time.Since(e.startedAt) < h.Opts.ReadyTimeout:
 			// Giriş sayfası daha gelmedi.
@@ -1046,6 +1048,7 @@ func (h *Helper) enterPortal(ctx context.Context, e *entry) bool {
 	e.portals++
 	e.portalAt = time.Now()
 	h.releaseCredentials()
+	h.markEntering()
 	if h.pace(ctx) != nil {
 		return false
 	}

@@ -211,6 +211,7 @@ func (h *Helper) AnswerLoginCode(parent context.Context, id, code string) (CodeA
 		}
 		kind, _ := h.codeField(ctx)
 		if kind == "" {
+			h.markEntering()
 			return CodeAnswer{Result: CodeAccepted}, nil
 		}
 		now, err := h.askCode(ctx)
