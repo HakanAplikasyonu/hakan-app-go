@@ -93,7 +93,12 @@ async fn shell_talks_to_go_sidecar() {
     assert_eq!(pong["echo"], "merhaba");
 
     let version = bridge.call("version", json!({}), t).await.unwrap();
-    assert_eq!(version["os"], std::env::consts::OS);
+    // Go, macOS'a "darwin" der.
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    assert_eq!(version["os"], os);
 
     // Backend'in demo UBL'i, sidecar'daki go-ubltr ile.
     let xml = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
