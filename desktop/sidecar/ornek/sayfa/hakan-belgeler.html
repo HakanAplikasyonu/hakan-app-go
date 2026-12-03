@@ -1,0 +1,13 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek HAKAN</title><link rel="stylesheet" href="/stil.css"></head><body><div class="hakan"><h1>Gelen belgeler</h1><div class="kart" id="belgeler"><table><thead><tr><th>Dosya</th><th>Mükellef</th><th>Saat</th></tr></thead><tbody></tbody></table>
+<p class="bos" id="belge-sayi">Henüz belge gelmedi.</p></div></div>
+<script>
+setInterval(function () {
+  fetch("/hakan/api/belgeler").then(function (r) { return r.json(); }).then(function (bs) {
+    var b = document.querySelector("tbody");
+    if (b.children.length === bs.length) return;
+    b.textContent = "";
+    bs.forEach(function (x) { var tr = document.createElement("tr"); [x.Ad, x.Mukellef, x.Saat].forEach(function (t) { var td = document.createElement("td"); td.textContent = t; tr.appendChild(td); }); b.appendChild(tr); });
+    document.querySelector("#belge-sayi").textContent = bs.length + " belge geldi.";
+  });
+}, 250);
+</script></body></html>

@@ -38,6 +38,9 @@ const uploadProofTimeout = 3 * time.Minute
 // müşavir işini bitirmiş sayılır (Yükle'den sonraki yenilenme sayılmaz).
 var leftScreenAfter = 5 * time.Second
 
+// keyUploadSeen Yükle'ye basıldığını gören adım (basan da, gören de olabilir).
+const keyUploadSeen = "yukle_bas"
+
 func realSel(sel string) bool {
 	return strings.TrimSpace(sel) != "" && !strings.Contains(sel, todoMark)
 }
@@ -98,7 +101,7 @@ func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportReques
 	au := im.AfterUpload
 	run := h.newRun()
 	err := run.do(ctx, step{
-		key: "yukle_bas", title: "Yükle'ye basma", target: im.UploadButton, expect: "Yükle'ye basıldı",
+		key: keyUploadSeen, title: "Yükle'ye basma", target: im.UploadButton, expect: "Yükle'ye basıldı",
 		proofID: "click:upload", timeout: h.Opts.UserTimeout,
 		proof: func(ctx context.Context) (string, bool, error) {
 			if h.wasClicked() {

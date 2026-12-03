@@ -183,10 +183,11 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	if err := h.pace(ctx); err != nil {
 		return ImportResult{}, err
 	}
-	fctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-	err = setFiles(fctx, im.FileInput, []string{req.Path})
-	cancel()
-	if err != nil {
+	if err = h.act(ctx, ActFile, im.FileInput, func() error {
+		fctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
+		defer cancel()
+		return setFiles(fctx, im.FileInput, []string{req.Path})
+	}); err != nil {
 		return ImportResult{}, fmt.Errorf("dosya Luca ekranına verilemedi: %w", err)
 	}
 	for _, s := range im.Selects {
@@ -239,9 +240,18 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		if err := h.pace(ctx); err != nil {
 			return ImportResult{}, err
 		}
-		h.markClicked()
-		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
-			`;if(!b)return false;b.click();return true})()`))
+		var pressed bool
+		err := h.act(ctx, ActPress, im.UploadButton, func() (err error) {
+			h.markClicked()
+			pressed, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
+				`;if(!b)return false;b.click();return true})()`))
+			return err
+		})
+		if err != nil && !h.wasClicked() {
+			// Basmadan önce durduruldu: dosya Luca'ya gitmedi.
+			h.arm(false)
+			return ImportResult{}, err
+		}
 		if err == nil && !pressed {
 			h.arm(false)
 			return ImportResult{}, fmt.Errorf("%w (%s)", ErrScreenChanged, im.UploadButton)
@@ -268,6 +278,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		cur, err := textOf(ctx, im.Result)
 		if err == nil && cur != nil && strings.TrimSpace(*cur) != "" && (clicked || before == nil || *cur != *before) {
 			r, perr := h.readResult(ctx, im, *cur)
+			_ = h.see(ctx, im.Result)
 			r.Clicked = true
 			h.noteUpload(time.Now())
 			return r, perr
@@ -310,10 +321,11 @@ func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]str
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(s.Selector)+
-		`;if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
-		`;var o=Array.from(e.options).find(function(o){return o.value===v})||Array.from(e.options).find(function(o){return (o.text||"").trim()===v});`+
-		`if(!o)return "nooption";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
+	var res string
+	err := h.act(ctx, ActChoose, s.Selector, func() (err error) {
+		res, err = chooseValue(ctx, s.Selector, v)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -326,6 +338,14 @@ func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]str
 		}
 	}
 	return fmt.Errorf("%w (%s = %s)", ErrScreenChanged, s.Selector, v)
+}
+
+// chooseValue kutuda değeri ya da yazısı v olan seçeneği seçer.
+func chooseValue(ctx context.Context, sel, v string) (string, error) {
+	return chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(sel)+
+		`;if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
+		`;var o=Array.from(e.options).find(function(o){return o.value===v})||Array.from(e.options).find(function(o){return (o.text||"").trim()===v});`+
+		`if(!o)return "nooption";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
 }
 
 var firstInt = regexp.MustCompile(`\d+`)

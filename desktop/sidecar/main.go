@@ -20,6 +20,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/methods"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/tur"
 )
 
 // Derlemede -ldflags "-X main.version=… -X main.commit=…" ile doldurulur.
@@ -134,6 +135,11 @@ func main() {
 		}
 	}
 	methods.RegisterHelper(srv, runner)
+	// "Neler yapabiliyorum?" (#1036): Gösterim örnek Luca'da ve ayrı geçici
+	// profilde, Kontrol ve Gerçek günlük yardımcıda çalışır.
+	guide := &tur.Tur{Dir: dir, Luca: runner}
+	defer guide.Kapat()
+	methods.RegisterGuide(srv, guide)
 	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca
 	// çalıştırıcısı açıkken SGK görevlerini yoklar. Harita placeholder iken
 	// görev almaz.

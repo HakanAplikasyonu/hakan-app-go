@@ -5,6 +5,7 @@
 
 pub mod bridge;
 mod credentials;
+mod guide;
 pub mod logmask;
 mod office;
 mod secrets;
@@ -76,6 +77,17 @@ const ALLOWED_METHODS: &[&str] = &[
     "helper.steps",
     "helper.steps_pause",
     "helper.check_screens",
+    // "Neler yapabiliyorum?" (#1036): örnek Luca'da gösterim, gerçek Luca'da
+    // hiçbir şey kaydetmeyen denetim, onayla başlayan gerçek işin izlenmesi.
+    "guide.list",
+    "guide.status",
+    "guide.start",
+    "guide.pause",
+    "guide.next",
+    "guide.stop",
+    "guide.speed",
+    "guide.approve",
+    "guide.close",
     // Ofis izni, aktarıcı bilgisayar. `helper.set_login` / `helper.clear_login`
     // listede yok: kayıtlı Luca girişini yalnızca kabuk, şifre kasasından
     // okuyup verir.
@@ -1082,6 +1094,7 @@ pub fn run() {
             Some(vec![BACKGROUND_ARG]),
         ))
         .manage(SidecarState::default())
+        .manage(guide::Layout::default())
         .setup(move |app| {
             // Güncelleyici (#205): anahtar ve adres derleme zamanında gelir.
             let cfg = updater::Config::from_build();
@@ -1200,6 +1213,7 @@ pub fn run() {
             office::office_reload,
             office::office_pick_download_dir,
             office::office_clear_download_dir,
+            guide::guide_layout,
         ]))
         .build(tauri::generate_context!())
         .expect("HAKAN masaüstü başlatılamadı");

@@ -184,8 +184,12 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 	if err := h.pace(ctx); err != nil {
 		return loginNoForm
 	}
-	clicked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(l.Submit)+
-		`;if(!b)return false;b.click();return true})()`))
+	var clicked bool
+	err := h.act(ctx, ActPress, l.Submit, func() (err error) {
+		clicked, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(l.Submit)+
+			`;if(!b)return false;b.click();return true})()`))
+		return err
+	})
 	if err != nil || !clicked {
 		return loginNoForm
 	}
@@ -274,7 +278,7 @@ func (h *Helper) fillLogin(ctx context.Context, c Credentials) error {
 		if f.sel == "" || f.val == "" {
 			continue
 		}
-		if err := fillField(ctx, f.sel, f.val, h.Opts.ReadyTimeout); err != nil {
+		if err := h.act(ctx, ActFill, f.sel, func() error { return fillField(ctx, f.sel, f.val, h.Opts.ReadyTimeout) }); err != nil {
 			return err
 		}
 	}

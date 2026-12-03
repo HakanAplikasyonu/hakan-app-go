@@ -289,6 +289,75 @@ export interface Mukellef {
   taxpayer_title?: string;
 }
 
+// "Neler yapabiliyorum?" (#1036): desktop/sidecar/tur ve helper/show.go.
+export type Bicim = 'gosterim' | 'kontrol' | 'gercek';
+export type Hiz = 'normal' | 'yavas';
+
+export interface RehberAdimi {
+  key: string;
+  title: string;
+  explain: string;
+}
+
+export interface Senaryo {
+  id: string;
+  title: string;
+  explain: string;
+  seconds: number;
+  plan: RehberAdimi[];
+  sample: boolean;
+  last_ok?: string;
+}
+
+export interface RehberListesi {
+  scenarios: Senaryo[];
+  screens: {id: string; title: string}[];
+}
+
+export interface AdimOlayi {
+  seq: number;
+  key: string;
+  title: string;
+  explain?: string;
+  state: 'started' | 'waiting' | 'paused' | 'done' | 'stopped' | 'skipped';
+  expect?: string;
+  saw?: string;
+  target?: string;
+  place?: number;
+  at: string;
+}
+
+export interface RehberOgesi {
+  field: string;
+  kind: string;
+  title: string;
+  state: 'done' | 'stopped' | 'skipped';
+  reason?: string;
+  count: number;
+}
+
+export interface RehberDurumu {
+  active: boolean;
+  mode?: Bicim;
+  scenario?: string;
+  title?: string;
+  screen?: string;
+  speed: Hiz;
+  paused: boolean;
+  plan: RehberAdimi[];
+  waiting?: 'task' | 'approval' | '';
+  review?: {task_uuid: string; kind: string; taxpayer: string; period?: string; files: number; entries: number; documents: number; accounts: number; writes: boolean};
+  result?: {outcome: 'ok' | 'stopped' | 'cancelled' | 'closed'; message?: string; written?: '' | 'uploaded' | 'cut'; items: RehberOgesi[]; at: string};
+  window_open: boolean;
+}
+
+export interface PencereYeri {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Kabuktan gelen olaylar ve taşıdıkları veri. */
 export interface Olaylar {
   'shell://paused': boolean;

@@ -30,5 +30,11 @@
   "UNKNOWN_STEP": "This screen is not on the checklist. Finish and start the introduction again.",
   "PREVIEW_STALE": "The preview is out of date; the screen may have changed. Save again.",
   "NO_TASK": "No transfer is running; it may have just finished.",
+  "GUIDE_BUSY": "A demo is already running. Finish it first.",
+  "GUIDE_UNKNOWN": "This demo was not found. Update HAKAN and try again.",
+  "GUIDE_ENDED": "The demo has already ended.",
+  "GUIDE_NO_SESSION": "No Luca session is open. Open Luca from the transfers screen, sign in and try again.",
+  "GUIDE_NO_MAP": "The real Luca screens have not been mapped yet.",
+  "GUIDE_NO_REVIEW": "No job is waiting for approval.",
   "GENERIC": "Something unexpected went wrong. If it continues, send the details in Settings → Advanced to the support team."
 }

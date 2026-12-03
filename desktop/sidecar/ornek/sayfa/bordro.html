@@ -1,0 +1,8 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek Luca</title><link rel="stylesheet" href="/stil.css"></head><body><div class="ekran"><h1>Bordro</h1><div class="cubuk" id="bordro"><label>Yıl<select id="bordro-yil"><option>2025</option><option>2026</option></select></label><label>Ay<select id="bordro-ay"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option></select></label><button class="ana" id="bordro-listele">Listele</button><button id="bordro-excel">Excel'e aktar</button></div>
+<table id="bordro-tablo" hidden><thead><tr><th>Personel</th><th>Gün</th></tr></thead><tbody><tr><td>Uydurma personel bir</td><td>30</td></tr><tr><td>Uydurma personel iki</td><td>30</td></tr></tbody></table></div>
+<script>
+document.querySelector("#bordro-listele").onclick = function () {
+  fetch("/api/listele", { method: "POST" }).then(function () { setTimeout(function () { document.querySelector("#bordro-tablo").hidden = false; }, 350); });
+};
+document.querySelector("#bordro-excel").onclick = function () { location.href = "/api/excel/bordro"; };
+</script></body></html>

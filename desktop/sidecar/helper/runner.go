@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/chromedp/cdproto/browser"
 )
 
 // Varsayılan aralıklar.
@@ -198,6 +200,12 @@ type Runner struct {
 	// kadar yeni görev üstlenilmez; sıradaki görevler tek tek 15 dakika
 	// bekleyip düşmez.
 	loginWait bool
+	// review gerçek görevin canlı izlenmesi; guideHold Kontrol turu sürüyor
+	// (guide.go).
+	review    *Review
+	guideHold bool
+	// declined canlı izlemede onay verilmeyen görevler: izlenmeden alınmaz.
+	declined map[string]bool
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.
@@ -419,7 +427,7 @@ func (r *Runner) Disable() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	r.enabled, r.cancel, r.browserClosed = false, nil, false
+	r.enabled, r.cancel, r.browserClosed, r.declined = false, nil, false, nil
 	r.mu.Unlock()
 	r.Helper.Close()
 	r.emit()
@@ -460,6 +468,10 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote(msgDiscoveryPaused, "")
 		return
 	}
+	if r.guideHeld() {
+		r.setNote(msgGuide, "")
+		return
+	}
 	agent := r.AgentUUID()
 	if agent == "" {
 		r.setNote("Önce oturum açıp ofis seçin.", "")
@@ -497,7 +509,11 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote("", "Görevler alınamadı: sunucuya ulaşılamadı ya da oturum kapandı.")
 		return
 	}
-	todo := r.eligible(tasks, agent)
+	todo, declined := r.approved(r.eligible(tasks, agent))
+	if len(todo) == 0 && declined > 0 {
+		r.setNote(fmt.Sprintf(msgDeclined, declined), "")
+		return
+	}
 	if len(todo) == 0 {
 		r.setNote("Bekleyen Luca görevi yok.", "")
 		return
@@ -517,6 +533,10 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		// Ekran tanıtma bu turda açıldıysa sıradaki görev alınmaz.
 		if r.discoveryActive() {
 			r.setNote(msgDiscoveryPaused, "")
+			return
+		}
+		if r.guideHeld() {
+			r.setNote(msgGuide, "")
 			return
 		}
 		if stop := r.process(ctx, agent, t, i+1, len(todo)); stop {
@@ -802,12 +822,17 @@ func (r *Runner) CancelCurrent() error {
 }
 
 // ReopenLuca "Luca penceresini yeniden aç": canlı pencerede Luca'ya gider
-// ve öne getirir, tarayıcı ölüyse yeniden başlatır. Görev çalışırken
-// ErrBusy: görev penceresine dokunulmaz.
+// ve öne getirir, tarayıcı ölüyse yeniden başlatır. Görev kullanıcıyı
+// bekliyorsa (giriş, kod, uyarı kutusu) pencere yalnız öne gelir; sayfa
+// değişmez. Görev kendi ilerliyorsa ErrBusy: pencereye dokunulmaz.
 func (r *Runner) ReopenLuca(ctx context.Context) error {
 	r.mu.Lock()
 	busy := r.current != nil
+	waiting := busy && r.current.Waiting != ""
 	r.mu.Unlock()
+	if waiting {
+		return setWindowState(r.Helper, browser.WindowStateNormal)
+	}
 	if busy {
 		return ErrBusy
 	}
@@ -988,6 +1013,27 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		_ = r.State.Disarm(t.UUID)
 		return false
 	}
+	// Canlı izleme: görev üstlenilmeden önce ne yazılacağı gösterilir.
+	if v := r.currentReview(); v != nil {
+		if !v.Ask(ctx, reviewOf(t)) {
+			r.decline(t.UUID, true)
+			return true
+		}
+		r.decline(t.UUID, false)
+		r.Helper.SetShow(v.Show)
+		defer func() {
+			r.Helper.SetShow(nil)
+			r.mu.Lock()
+			var last TaskEvent
+			if len(r.recent) > 0 && r.recent[0].TaskUUID == t.UUID {
+				last = r.recent[0]
+			}
+			r.mu.Unlock()
+			if v.Done(last) {
+				stop = true
+			}
+		}()
+	}
 	// Tarayıcı görev üstlenilmeden açılır: açılamıyorsa görev alınmaz.
 	// Pencere öne getirilmez (arka planda aktarım); müşaviri gerektiren
 	// adımda kendisi öne gelir.
@@ -1032,6 +1078,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		r.finish(ctx, agent, t, mapUnsupportedResult())
 		return false
 	}
+	r.Helper.resetSteps()
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
 	defer r.setCurrent(nil)

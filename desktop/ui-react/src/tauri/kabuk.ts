@@ -7,6 +7,8 @@ import type {
   FaturaOzeti,
   Guncelleme,
   HizmetDurumu,
+  Bicim,
+  Hiz,
   KabukAyarlari,
   KaynakAyari,
   KaynakDenemesi,
@@ -17,6 +19,10 @@ import type {
   Ofis,
   OfisPaneli,
   Olaylar,
+  PencereYeri,
+  RehberDurumu,
+  RehberListesi,
+  AdimOlayi,
   SgkDurumu,
   SgkGirisi,
   SgkKaydi,
@@ -96,6 +102,20 @@ export const kabuk = {
   lucaYardimcisi: () => yardimci<Yardimci>('helper.status'),
   aktariciBilgisayar: (on: boolean) => yardimci<Yardimci>('helper.set_always_on', {on}),
   ofisIzniniGeriAl: () => yardimci<Yardimci>('helper.withdraw_consent'),
+
+  rehberListesi: (lang: string) => yardimci<RehberListesi>('guide.list', {lang}),
+  rehberDurumu: () => yardimci<{status: RehberDurumu; steps: AdimOlayi[]}>('guide.status'),
+  rehberBaslat: (p: {scenario: string; screen: string; mode: Bicim; speed: Hiz; lang: string; window: PencereYeri | null}) => yardimci<RehberDurumu>('guide.start', p),
+  rehberDuraklat: (on: boolean) => yardimci<RehberDurumu>('guide.pause', {on}),
+  rehberSonraki: () => yardimci<RehberDurumu>('guide.next'),
+  rehberDurdur: () => yardimci<RehberDurumu>('guide.stop'),
+  rehberHizi: (speed: Hiz) => yardimci<RehberDurumu>('guide.speed', {speed}),
+  rehberOnayi: (yes: boolean) => yardimci<RehberDurumu>('guide.approve', {yes}),
+  rehberKapat: () => yardimci<RehberDurumu>('guide.close'),
+  /** Uygulamayı ekranın soluna alır; dönen yer tarayıcınındır. */
+  rehberDuzeni: (on: boolean) => invoke<PencereYeri | null>('guide_layout', {on}),
+  adimlar: () => yardimci<{items: AdimOlayi[]; paused: boolean}>('helper.steps'),
+
   sgkYardimcisi: () => yardimci<SgkDurumu>('helper.sgk_status'),
 };
 

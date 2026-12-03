@@ -2,6 +2,7 @@ import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import {CanliSaglayici} from './canli/durum';
 import {DuzenSaglayici} from './duzen';
 import {GorunumSaglayici} from './gorunum';
 import {DilSaglayici} from './i18n';
@@ -19,7 +20,9 @@ if (kok) {
           <MerkezSaglayici>
             <DuzenSaglayici>
               <GezinmeSaglayici>
-                <Uygulama />
+                <CanliSaglayici>
+                  <Uygulama />
+                </CanliSaglayici>
               </GezinmeSaglayici>
             </DuzenSaglayici>
           </MerkezSaglayici>

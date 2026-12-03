@@ -68,7 +68,8 @@ func (h *Helper) Minimize() {
 	h.mu.Lock()
 	waiting := h.waiting
 	h.mu.Unlock()
-	if waiting != "" {
+	// Gösteride pencere izlenir: küçültülmez.
+	if waiting != "" || h.showing() != nil {
 		return
 	}
 	if err := setWindowState(h, browser.WindowStateMinimized); err != nil {
@@ -80,5 +81,34 @@ func (h *Helper) Minimize() {
 func (h *Helper) showWindow() {
 	if err := setWindowState(h, browser.WindowStateNormal); err != nil {
 		slog.Debug("yardımcı penceresi öne getirilemedi", "err", err)
+	}
+}
+
+// PlaceWindow açık yardımcı penceresini verilen yere koyar ve öne getirir
+// (canlı izleme: uygulamanın yanında). Pencere sonra açılırsa yine orada açılır.
+func (h *Helper) PlaceWindow(r *Rect) {
+	if r == nil || r.Width <= 0 || r.Height <= 0 {
+		return
+	}
+	h.mu.Lock()
+	h.Opts.Window = r
+	tab, main := h.tab, h.mainID
+	h.mu.Unlock()
+	if tab == nil || h.Opts.Headless {
+		return
+	}
+	h.showWindow()
+	ctx, cancel := context.WithTimeout(tab, aliveTimeout)
+	defer cancel()
+	w, err := chromedp.CallBrowser(ctx, browser.GetWindowForTarget, browser.GetWindowForTargetParams{TargetID: main})
+	if err == nil {
+		left, top := int64(r.X), int64(r.Y)
+		_, err = chromedp.CallBrowser(ctx, browser.SetWindowBounds, browser.SetWindowBoundsParams{
+			WindowID: w.WindowID,
+			Bounds:   &browser.Bounds{Left: &left, Top: &top, Width: int64(r.Width), Height: int64(r.Height)},
+		})
+	}
+	if err != nil {
+		slog.Debug("yardımcı penceresi yerleştirilemedi", "err", err)
 	}
 }

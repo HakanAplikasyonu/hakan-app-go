@@ -5,14 +5,17 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {AppWindow} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {sgkGerekcesi} from '../baglantilar/Sgk';
+import {AdimListesi} from '../canli/AdimListesi';
+import {adimlariTopla, type Adim} from '../canli/durum';
 import {useDil, type Anahtar, type Cevir} from '../i18n';
 import trMetin from '../locales/tr/transfers.json';
 import {useMerkez} from '../merkez';
 import {Satir, useIslem, useKisaZaman} from '../ortak';
 import {kabuk} from '../tauri/kabuk';
-import type {Gorev} from '../tauri/turler';
+import {useKabukOlayi} from '../tauri/kancalar';
+import type {AdimOlayi, Gorev} from '../tauri/turler';
 
 export interface Aktarim {
   id: string;
@@ -60,7 +63,30 @@ export function AktarimSatiri({a}: {a: Aktarim}) {
   return <Satir baslik={a.mukellef || a.is} aciklama={[a.mukellef ? a.is : '', a.neden].filter(Boolean).join('. ')} uc={<><span className="zaman">{kisa(a.at)}</span><Badge variant={a.renk} label={a.sonuc} /></>} />;
 }
 
-export const gorevAdi = (g: Gorev, t: Cevir) => g.title || varsa(`kind_${g.kind}`, t, 'transfers.kind_other');
+export const gorevTuru = (kind: string, t: Cevir) => varsa(`kind_${kind}`, t, 'transfers.kind_other');
+export const gorevAdi = (g: Gorev, t: Cevir) => g.title || gorevTuru(g.kind ?? '', t);
+
+/** Çalışan görevin Luca'daki adımları; görev değişince baştan başlar. */
+function useGunlukAdimlar(gorev?: string): Adim[] {
+  const [kayit, setKayit] = useState<{gorev?: string; olaylar: AdimOlayi[]}>({olaylar: []});
+  useEffect(() => {
+    if (!gorev) return;
+    let birakildi = false;
+    kabuk.adimlar().then(
+      (a) => !birakildi && setKayit({gorev, olaylar: a.items ?? []}),
+      () => undefined,
+    );
+    return () => {
+      birakildi = true;
+    };
+  }, [gorev]);
+  useKabukOlayi('sidecar://event', ({event, data}) => {
+    if (event !== 'helper.step' || !gorev) return;
+    const o = data as AdimOlayi;
+    setKayit((k) => (k.olaylar.some((x) => x.seq === o.seq) ? k : {gorev, olaylar: [...k.olaylar, o]}));
+  });
+  return useMemo(() => (kayit.gorev === gorev ? adimlariTopla([], kayit.olaylar) : []), [gorev, kayit]);
+}
 
 /** Şu an çalışan görev; kullanıcıyı bekliyorsa ne yapacağını söyler. */
 export function CalisanGorev() {
@@ -68,6 +94,7 @@ export function CalisanGorev() {
   const islem = useIslem();
   const {yardimci, setYardimci} = useMerkez();
   const [iptal, setIptal] = useState(false);
+  const adimlar = useGunlukAdimlar(yardimci?.current?.task_uuid);
   const g = yardimci?.current;
   if (!g) return null;
   const bekliyor = g.waiting ? varsa(`wait_${g.waiting}`, t, 'transfers.wait_other') : '';
@@ -82,6 +109,7 @@ export function CalisanGorev() {
       </div>
       <p>{bekliyor || g.message}</p>
       {g.steps ? <ProgressBar label={t('transfers.progress')} isLabelHidden value={g.step ?? 0} max={g.steps} /> : null}
+      {adimlar.length ? <AdimListesi adimlar={adimlar} /> : null}
       <div className="dugmeler">
         <Button
           variant={bekliyor ? 'primary' : 'secondary'}

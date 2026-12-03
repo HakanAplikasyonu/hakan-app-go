@@ -19,6 +19,7 @@ import enWeb from '../locales/en/web.json';
 import enConnections from '../locales/en/connections.json';
 import enHelp from '../locales/en/help.json';
 import enLayout from '../locales/en/layout.json';
+import enGuide from '../locales/en/guide.json';
 import trAyarlar from '../locales/tr/settings.json';
 import trAstryx from '../locales/tr/astryx.json';
 import trOrtak from '../locales/tr/common.json';
@@ -34,9 +35,10 @@ import trWeb from '../locales/tr/web.json';
 import trConnections from '../locales/tr/connections.json';
 import trHelp from '../locales/tr/help.json';
 import trLayout from '../locales/tr/layout.json';
+import trGuide from '../locales/tr/guide.json';
 
-const tr = {settings: trAyarlar, common: trOrtak, errors: trHatalar, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout};
-const en: typeof tr = {settings: enAyarlar, common: enOrtak, errors: enHatalar, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout};
+const tr = {settings: trAyarlar, common: trOrtak, errors: trHatalar, nav: trNav, palette: trPalette, setup: trSetup, summary: trSummary, problems: trProblems, transfers: trTransfers, documents: trDocuments, web: trWeb, connections: trConnections, help: trHelp, layout: trLayout, guide: trGuide};
+const en: typeof tr = {settings: enAyarlar, common: enOrtak, errors: enHatalar, nav: enNav, palette: enPalette, setup: enSetup, summary: enSummary, problems: enProblems, transfers: enTransfers, documents: enDocuments, web: enWeb, connections: enConnections, help: enHelp, layout: enLayout, guide: enGuide};
 
 export const DILLER = {tr: {ad: 'Türkçe', etiket: 'tr-TR'}, en: {ad: 'English', etiket: 'en-GB'}} as const;
 export type Dil = keyof typeof DILLER;

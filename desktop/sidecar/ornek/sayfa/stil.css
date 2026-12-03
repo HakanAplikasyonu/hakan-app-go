@@ -1,0 +1,46 @@
+/* Örnek Luca: gerçek Luca'nın görünüşü değildir, aynı işin sade bir ekranıdır. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1f24; background: #f2f4f7; }
+button, input, select { font: inherit; color: inherit; }
+button { padding: 8px 14px; border: 1px solid #b9c0ca; border-radius: 6px; background: #fff; font-weight: 600; cursor: pointer; }
+button.ana { border-color: #24476b; background: #24476b; color: #fff; }
+input, select { width: 100%; padding: 8px 10px; border: 1px solid #b9c0ca; border-radius: 6px; background: #fff; }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { padding: 8px 12px; border-bottom: 1px solid #e3e7ec; text-align: left; }
+th { background: #e8ecf1; font-size: 12px; }
+td.sayi, th.sayi { text-align: right; font-variant-numeric: tabular-nums; }
+h1 { margin: 0 0 14px; font-size: 19px; }
+.giris { display: grid; place-items: center; min-height: 100%; padding-top: 30px; }
+.giris form { display: grid; gap: 14px; width: 340px; padding: 28px; border: 1px solid #d5dae1; border-radius: 10px; background: #fff; }
+.giris p { margin: 0; color: #5a6472; }
+#giris-hata { color: #a8261b; font-weight: 600; }
+#serit { display: flex; align-items: center; gap: 4px; padding: 34px 16px 0; background: #1d2f42; color: #fff; }
+#serit > b { margin-right: 18px; font-size: 16px; }
+#serit button.menu { border: 0; border-radius: 6px 6px 0 0; background: transparent; color: #fff; }
+#serit button.menu[aria-expanded="true"] { background: #34506e; }
+#cikis { margin-left: auto; color: #cfd9e4; }
+.alt { display: none; gap: 6px; padding: 8px 16px; background: #34506e; }
+.alt.acik { display: flex; }
+.alt button { border: 0; background: #fff; }
+.ust { display: flex; align-items: end; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #d5dae1; background: #fff; }
+.ust label { width: 250px; }
+.ust label.kisa { width: 120px; }
+#baslik { flex: 1; font-size: 13px; }
+.govde { display: flex; flex-direction: column; height: 100%; }
+#frm3 { flex: 1; width: 100%; border: 0; }
+.ekran { padding: 20px; }
+.cubuk { display: flex; align-items: end; gap: 12px; margin: 0 0 16px; }
+.cubuk label { width: 170px; }
+.sag { margin-top: 14px; text-align: right; }
+.pencere { display: none; position: fixed; inset: 0; place-items: center; background: rgba(20, 30, 42, .45); }
+.pencere.acik { display: grid; overflow-y: auto; }
+.pencere > div { display: grid; margin: 12px 0; gap: 14px; width: 380px; padding: 22px; border-radius: 10px; background: #fff; }
+.bos { color: #5a6472; }
+.rozet { padding: 2px 9px; border-radius: 99px; background: #dff3e2; color: #14651f; font-size: 12px; font-weight: 700; }
+.hakan { max-width: 780px; margin: 0 auto; padding: 60px 24px; }
+.hakan h1 { font-size: 26px; letter-spacing: -.02em; }
+.hakan button.ana { border-color: #58e03a; background: #58e03a; color: #0d0d0d; }
+.hakan .kart { padding: 22px; border: 1px solid #d5dae1; border-radius: 12px; background: #fff; }
+#is-durum { margin: 16px 0 0; font-weight: 600; }

@@ -46,8 +46,14 @@ type StepEvent struct {
 	Expect string `json:"expect,omitempty"`
 	Saw    string `json:"saw,omitempty"`
 	// Target adımın öğesi (haritadaki seçici).
-	Target string    `json:"target,omitempty"`
-	At     time.Time `json:"at"`
+	Target string `json:"target,omitempty"`
+	// Explain gösteride tek cümlelik açıklama; Place adımın gösteri
+	// planındaki yeri (1'den; 0: planda yok).
+	Explain string    `json:"explain,omitempty"`
+	Place   int       `json:"place,omitempty"`
+	At      time.Time `json:"at"`
+	// item sonuç listesindeki anahtar (show.go).
+	item string
 }
 
 // stepLogLimit bellekte tutulan son adım olayı.
@@ -115,10 +121,23 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 		return fmt.Errorf("adım %s: kanıt %q %s adımında kullanıldı", s.key, s.proofID, first)
 	}
 	r.proofs[s.proofID] = s.key
-	if err := h.waitUnpaused(ctx, func() { emit(StepPaused, "") }); err != nil {
-		return err
+	show := h.showing()
+	if show != nil && s.key != keyUploadSeen {
+		if err := h.present(ctx, s.key, s.target, s.expect); err != nil {
+			return err
+		}
+		if s.act != nil {
+			if err := show.allowed(ActPress, h.fieldOf(s.target)); err != nil {
+				emit(StepSkipped, err.Error())
+				return err
+			}
+		}
+	} else if show == nil {
+		if err := h.waitUnpaused(ctx, func() { emit(StepPaused, "") }); err != nil {
+			return err
+		}
+		emit(StepStarted, "")
 	}
-	emit(StepStarted, "")
 	if s.before != nil {
 		saw, ok, err := s.before(ctx)
 		if err != nil {
@@ -196,6 +215,14 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 const proofTimeout = 5 * time.Second
 
 func (h *Helper) emitStep(ev StepEvent) {
+	if s := h.showing(); s != nil {
+		// Yükle'nin kendisi act'te gösterildi; ikinci kaydı izlemede yok.
+		if ev.Key == keyUploadSeen && ev.State != StepStopped {
+			return
+		}
+		ev.item = h.itemKey(ev)
+		s.decorate(&ev, h.titleFor(ev.Key))
+	}
 	h.smu.Lock()
 	h.stepSeq++
 	ev.Seq, ev.At = h.stepSeq, time.Now().UTC()
@@ -208,6 +235,13 @@ func (h *Helper) emitStep(ev StepEvent) {
 	if fn != nil {
 		fn(ev)
 	}
+}
+
+// resetSteps yeni görevin adım kaydı baştan başlar.
+func (h *Helper) resetSteps() {
+	h.smu.Lock()
+	h.stepLog = nil
+	h.smu.Unlock()
 }
 
 // Steps after'dan sonraki adım olayları (en çok son stepLogLimit).
@@ -227,8 +261,17 @@ func (h *Helper) Steps(after int) []StepEvent {
 // aksiyonun kanıtı beklenirken etkisizdir.
 func (h *Helper) PauseSteps(on bool) {
 	h.smu.Lock()
-	h.stepsPaused = on
+	h.stepsPaused, h.stepOnce = on, false
 	h.smu.Unlock()
+}
+
+// takeOnce "Sonraki adım" istendi mi; istek bir kez kullanılır.
+func (h *Helper) takeOnce() bool {
+	h.smu.Lock()
+	defer h.smu.Unlock()
+	once := h.stepOnce
+	h.stepOnce = false
+	return once
 }
 
 // StepsPaused duraklatıldı mı.
@@ -240,7 +283,7 @@ func (h *Helper) StepsPaused() bool {
 
 func (h *Helper) waitUnpaused(ctx context.Context, onPause func()) error {
 	told := false
-	for h.StepsPaused() {
+	for h.StepsPaused() && !h.takeOnce() {
 		if !told {
 			told = true
 			onPause()

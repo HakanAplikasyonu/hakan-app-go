@@ -31,6 +31,8 @@ type Options struct {
 	// Headless ve NoSandbox yalnızca testlerde (CI'da görünür pencere yok).
 	Headless  bool
 	NoSandbox bool
+	// Window pencerenin yeri (gösteride uygulamanın yanında); nil: varsayılan.
+	Window *Rect
 	// ActionGap iki eylem arası en az bekleme (§5.7: 1–2 sn).
 	ActionGap time.Duration
 	// ReadyTimeout bir ekranın yüklenmesi için üst süre.
@@ -43,6 +45,14 @@ type Options struct {
 	MaxUploadsPerHour int
 	// PollEvery ekran yoklama aralığı.
 	PollEvery time.Duration
+}
+
+// Rect ekrandaki bir yer (mantıksal nokta).
+type Rect struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 func (o Options) withDefaults() Options {
@@ -176,6 +186,11 @@ type Helper struct {
 	fisArmed   bool
 	fisClicked bool
 
+	// Haritadaki seçici → alan adı (show.go).
+	fieldMu  sync.Mutex
+	fieldMap *Map
+	fields   map[string]string
+
 	// Firms öğrenilen Luca firma numaraları (firma.go); nil olabilir.
 	Firms FirmNumbers
 
@@ -185,6 +200,8 @@ type Helper struct {
 	stepSeq     int
 	stepLog     []StepEvent
 	stepsPaused bool
+	stepOnce    bool
+	show        *Show
 	dialogOpen  bool
 	dialogText  string
 }
@@ -395,7 +412,11 @@ func (h *Helper) launch() error {
 	if h.Opts.Headless {
 		opts = append(opts, chromedp.Headless)
 	} else {
-		opts = append(opts, chromedp.WindowSize(1280, 900))
+		if w := h.Opts.Window; w != nil && w.Width > 0 && w.Height > 0 {
+			opts = append(opts, chromedp.WindowSize(w.Width, w.Height), chromedp.Flag("window-position", fmt.Sprintf("%d,%d", w.X, w.Y)))
+		} else {
+			opts = append(opts, chromedp.WindowSize(1280, 900))
+		}
 		opts = append(opts, backgroundFlags...)
 	}
 	if h.Opts.NoSandbox {
@@ -810,7 +831,10 @@ func (h *Helper) visit(ctx context.Context, path, ready string) error {
 		if ready == "" {
 			return err
 		}
-		return h.waitFor(ctx, ready)
+		if err := h.waitFor(ctx, ready); err != nil {
+			return err
+		}
+		return h.see(ctx, ready)
 	}
 }
 
@@ -863,7 +887,7 @@ func (h *Helper) ensureSession(ctx context.Context) error {
 				h.releaseCredentials()
 				h.setWaiting("", "Luca oturumu açık.")
 				h.dismissPopups(ctx)
-				return nil
+				return h.see(ctx, h.CurrentMap().Session.LoggedIn)
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -874,7 +898,7 @@ func (h *Helper) ensureSession(ctx context.Context) error {
 					switch h.autoLogin(ctx, c) {
 					case loginOK:
 						h.setWaiting("", "Luca'ya kayıtlı bilgilerle girildi.")
-						return nil
+						return h.see(ctx, h.CurrentMap().Session.LoggedIn)
 					case loginCaptcha:
 						reason, msg = "login_code", msgLoginCaptcha
 					case loginRejected:
@@ -1003,6 +1027,9 @@ func (h *Helper) openStep(ctx context.Context, st OpenStep, ready string) error 
 		if err := h.waitFor(ctx, ready); err != nil {
 			return err
 		}
+		if err := h.see(ctx, ready); err != nil {
+			return err
+		}
 	}
 	h.dismissPopups(ctx)
 	return nil
@@ -1052,6 +1079,10 @@ func (h *Helper) loadFrame(ctx context.Context, frame, path string) error {
 // dismissPopups haritadaki açılır pencere kapatma düğmelerinin görünen
 // hepsine basar ("Bir daha gösterme" gibi). Hata görevi durdurmaz.
 func (h *Helper) dismissPopups(ctx context.Context) {
+	// Kontrol biçimi: "bir daha gösterme" de bir ayar değiştirir.
+	if s := h.showing(); s != nil && s.Mode == ShowCheck {
+		return
+	}
 	for _, sel := range h.CurrentMap().Popups {
 		if strings.TrimSpace(sel) == "" {
 			continue
@@ -1124,13 +1155,14 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 		if err == nil && ok && h.boxAgrees(ctx, number) {
 			h.learnFirm(ctx, vkn, cur)
 			info = cur
-			return nil
+			return h.see(ctx, h.firmMark())
 		}
 		mismatch := func() error {
+			var err error = ErrCompanyMismatch
 			if cur.VKN != "" || cur.seen != "" {
-				return &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
+				err = &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
 			}
-			return ErrCompanyMismatch
+			return h.act(ctx, ActSee, h.firmMark(), func() error { return err })
 		}
 		c := h.CurrentMap().Company
 		var res, learned string
@@ -1171,8 +1203,10 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.pace(ctx); err != nil {
 				return err
 			}
-			res, err = selectOptionAt(ctx, c.Select, idx)
-			if err != nil {
+			if err = h.act(ctx, ActChoose, c.Select, func() (err error) {
+				res, err = selectOptionAt(ctx, c.Select, idx)
+				return err
+			}); err != nil {
 				return err
 			}
 			if res == "missing" {
@@ -1188,11 +1222,13 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.pace(ctx); err != nil {
 				return err
 			}
-			res, err = chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=`+jsAll(c.Row)+
-				`;for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
-				`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
-				`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
-			if err != nil {
+			if err = h.act(ctx, ActChoose, c.Row, func() (err error) {
+				res, err = chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=`+jsAll(c.Row)+
+					`;for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
+					`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
+					`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
+				return err
+			}); err != nil {
 				return err
 			}
 		}
@@ -1216,7 +1252,7 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 				now.Switched = true
 				now.LucaLabel = learned
 				info = now
-				return nil
+				return h.see(ctx, h.firmMark())
 			}
 			if err == nil {
 				cur = now
@@ -1237,6 +1273,11 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 		}
 	})
 	return info, err
+}
+
+// firmMark seçili firmanın yazdığı öğe (gösteride çerçevelenir).
+func (h *Helper) firmMark() string {
+	return nonEmptyStr(h.headerSelector(), h.CurrentMap().Company.CurrentVKN)
 }
 
 // companyIs seçili firma mükellef mi: Luca başlığı okunabiliyorsa onun
@@ -1301,8 +1342,11 @@ func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
 		if err := h.pace(ctx); err != nil {
 			return err
 		}
-		res, err := chooseOption(ctx, sel, match)
-		if err != nil {
+		var res string
+		if err := h.act(ctx, ActChoose, sel, func() (err error) {
+			res, err = chooseOption(ctx, sel, match)
+			return err
+		}); err != nil {
 			return err
 		}
 		switch res {
@@ -1409,7 +1453,12 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 	return h.withOp(ctx, func(ctx context.Context) error {
 		if sel := h.CurrentMap().Logout.Button; sel != "" {
 			if ok, _ := exists(ctx, sel); ok {
-				_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(sel)+`.click()`))
+				if err := h.act(ctx, ActPress, sel, func() error {
+					_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(sel)+`.click()`))
+					return nil
+				}); err != nil {
+					return err
+				}
 				_ = sleep(ctx, 2*time.Second)
 			}
 		}

@@ -1,0 +1,39 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek Luca</title><link rel="stylesheet" href="/stil.css"></head><body>
+<div class="govde">
+<div id="serit"><b>Örnek Luca</b>
+<button class="menu" id="m-muhasebe" aria-expanded="false" data-alt="alt-muhasebe">Muhasebe</button>
+<button class="menu" id="m-personel" aria-expanded="false" data-alt="alt-personel">Personel</button>
+<a id="cikis" href="/cikis">Çıkış</a></div>
+<div class="alt" id="alt-muhasebe">
+<button id="m-hesap-plani" data-ekran="hesap-plani">Hesap planı</button>
+<button id="m-plan-aktarim" data-ekran="plan-aktarim">Hesap planı aktarımı</button>
+<button id="m-excel-aktarim" data-ekran="excel-aktarim">Excel veri aktarımı</button>
+<button id="m-fis-listesi" data-ekran="fis-listesi">Fiş listesi</button>
+<button id="m-mizan" data-ekran="mizan">Mizan</button></div>
+<div class="alt" id="alt-personel"><button id="m-bordro" data-ekran="bordro">Bordro</button></div>
+<div class="ust">
+<label>Firma<select id="firma">{{range .Firmalar}}<option value="{{.No}}"{{if eq .No $.Secili}} selected{{end}}>{{.Ad}}</option>{{end}}</select></label>
+<label class="kisa">Dönem<select id="donem">{{range .Yillar}}<option{{if eq . $.Yil}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<div id="baslik">Şu an <b id="unvan">{{.Baslik.Ad}}</b> şirketinin 01/01/{{.Yil}}-31/12/{{.Yil}} döneminde çalışıyorsunuz! TC Kimlik No:  Vergi No: <span id="vkn">{{.Baslik.VKN}}</span></div>
+</div>
+<iframe id="frm3" src="/ekran/bos" title="Luca ekranı"></iframe></div>
+<script>
+document.querySelectorAll(".menu").forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll(".menu").forEach(function (o) {
+      var acik = o === b;
+      o.setAttribute("aria-expanded", acik);
+      document.getElementById(o.dataset.alt).classList.toggle("acik", acik);
+    });
+  };
+});
+document.querySelectorAll("[data-ekran]").forEach(function (b) {
+  b.onclick = function () { document.getElementById("frm3").src = "/ekran/" + b.dataset.ekran; };
+});
+["firma", "donem"].forEach(function (id) {
+  document.getElementById(id).onchange = function () {
+    location.href = "/luca?" + (id === "firma" ? "firma=" : "yil=") + this.value;
+  };
+});
+</script>
+</body></html>

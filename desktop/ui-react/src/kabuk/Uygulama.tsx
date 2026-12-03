@@ -8,6 +8,8 @@ import {ArrowLeftRight, Compass, FolderOpen, Globe, House, LifeBuoy, Plug, Searc
 import {useEffect, useState, type ReactNode} from 'react';
 import {Ayarlar} from '../ayarlar/Ayarlar';
 import {Baglantilar} from '../baglantilar/Baglantilar';
+import {Canli} from '../canli/Canli';
+import {useCanli} from '../canli/durum';
 import {useDuzen} from '../duzen';
 import {useDil, type Anahtar} from '../i18n';
 import {Kurulum} from '../kurulum/Kurulum';
@@ -68,6 +70,7 @@ export function Uygulama() {
   const {sayfa, git} = useGezinme();
   const {duzen} = useDuzen();
   const m = useMerkez();
+  const {acik} = useCanli();
   const [palet, setPalet] = useState(false);
   const [kurulumBitti, setKurulumBitti] = useState(false);
   useKabukOlayi('shell://navigate', (ad) => {
@@ -80,6 +83,7 @@ export function Uygulama() {
 
   const hazir = !!m.ajan?.signed_in && m.ajan.running;
   if (!hazir || (!kurulumBitti && !m.ajan?.watches?.length && kurulumGerekli())) return <Kurulum bitti={() => setKurulumBitti(true)} />;
+  if (acik) return <Canli />;
 
   const sayi: Partial<Record<Sayfa, number>> = {
     ozet: sorunSayisi(m.sorunlar, 'hizmet'),
