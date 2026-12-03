@@ -22,7 +22,7 @@ FROM invoices i
 LEFT JOIN customers c ON c.taxpayer_id = i.taxpayer_id AND c.id = i.customer_id
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.direction = @direction
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.issue_date BETWEEN @date_from AND @date_to
   AND (i.currency = @currency::text OR (@currency::text = 'TRY' AND i.payable_amount_try IS NOT NULL))
   AND (
@@ -111,7 +111,7 @@ FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.uuid = ANY(@uuids::uuid[])
   AND i.direction = @direction
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND (i.currency = @currency::text OR (@currency::text = 'TRY' AND i.payable_amount_try IS NOT NULL))
 ORDER BY i.issue_date, i.id;
 
@@ -127,7 +127,7 @@ SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.customer_name,
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.direction = @direction
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND (i.currency = @currency::text OR (@currency::text = 'TRY' AND i.payable_amount_try IS NOT NULL))
   AND (sqlc.narg(term)::text IS NULL
        OR i.invoice_number ILIKE '%' || sqlc.narg(term)::text || '%'

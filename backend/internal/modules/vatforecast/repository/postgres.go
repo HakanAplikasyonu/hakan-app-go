@@ -64,7 +64,7 @@ func (p *Postgres) Excluded(ctx context.Context, taxpayerID int64, period string
 		return usecase.Excluded{}, fmt.Errorf("vat forecast excluded: %w", err)
 	}
 	return usecase.Excluded{
-		Included: r.Included, Cancelled: r.Cancelled, Draft: r.Draft, DeletedAtSource: r.DeletedAtSource, MissingExchangeRate: r.MissingExchangeRate,
+		Included: r.Included, Cancelled: r.Cancelled, Draft: r.Draft, ExcludedByOffice: r.Excluded, DeletedAtSource: r.DeletedAtSource, MissingExchangeRate: r.MissingExchangeRate,
 	}, nil
 }
 

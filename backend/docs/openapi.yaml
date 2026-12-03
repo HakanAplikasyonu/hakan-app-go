@@ -10488,6 +10488,7 @@ paths:
       parameters:
         - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
         - { name: direction, in: query, required: false, schema: { type: string, enum: [outgoing, incoming] } }
+        - { name: hide_excluded, in: query, required: false, description: Leave out the invoices the office excluded from the returns (#546), schema: { type: boolean, default: false } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - name: cursor
@@ -10762,6 +10763,117 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/exclusion:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: invoiceUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Invoices]
+      operationId: excludeEngagementInvoice
+      summary: Leave an invoice out of the tax returns (#546)
+      description: |
+        Requires `tenant.invoices.write` and engagement access. The document
+        stays and stays listed; it leaves every return, voucher, Luca
+        transfer, bank match suggestion, reconciliation, forecast and report.
+        Its open warnings close with it. `duplicate` needs `duplicate_of`
+        (another invoice of the same direction that is in the returns);
+        `other` needs a note. When the document month or the KDV deduction
+        month is locked nothing is written and the decision waits as a change
+        request (202). Repeating the request changes nothing. Recorded in the
+        activity log.
+        400 `INVALID_EXCLUSION`; 409 `INVOICE_POSTED` (the invoice has a
+        journal draft); 422 `INVALID_ORIGINAL`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { $ref: "#/components/schemas/InvoiceExclusionReason" }
+                note: { type: string, maxLength: 400 }
+                duplicate_of: { type: [string, "null"], format: uuid, description: The original; with `duplicate` only }
+      responses:
+        "200":
+          description: The invoice after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeInvoiceDetail" }
+        "202":
+          description: The month is locked; nothing was written and the decision waits as a change request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeInvoiceExclusionHeld" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: "`INVALID_ORIGINAL`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Invoices]
+      operationId: includeEngagementInvoice
+      summary: Take an excluded invoice back into the tax returns (#546)
+      description: |
+        Requires `tenant.invoices.write` and engagement access. The warnings
+        the exclusion had closed open again. A locked month turns it into a
+        change request (202). Recorded in the activity log.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The invoice after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeInvoiceDetail" }
+        "202":
+          description: The month is locked; nothing was written and the decision waits as a change request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeInvoiceExclusionHeld" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/duplicate-candidates:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: invoiceUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Invoices]
+      operationId: listEngagementInvoiceDuplicateCandidates
+      summary: Invoices this one may be a copy of (#546)
+      description: |
+        Requires `tenant.invoices.read` and engagement access. Same direction
+        and counterparty with the same ETTN, number, or date and amount; at
+        most 10, the most alike first. Excluded and cancelled invoices are
+        not offered.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Candidates
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeInvoiceDuplicateCandidates" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/journal-draft:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -10804,8 +10916,8 @@ paths:
         One draft per invoice: a second call returns the existing draft
         (`outcome: existing`, 200). Invoices the first version cannot book
         correctly are refused with a reason (`outcome: refused`, 200):
-        `NOT_ACTIVE`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`, `WITHHOLDING`,
-        `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
+        `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
+        `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
         `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
       security:
         - bearerAuth: []
@@ -31518,8 +31630,9 @@ components:
       allOf:
         - $ref: "#/components/schemas/TaxpayerInvoice"
         - type: object
-          required: [open_warnings, vat_deduction_period]
+          required: [open_warnings, vat_deduction_period, excluded]
           properties:
+            excluded: { type: boolean, description: Left out of the tax returns by the office (#546) }
             open_warnings: { type: integer, format: int64, description: Open data warnings on the invoice in this engagement }
             vat_deduction_period:
               type: [string, "null"]
@@ -31555,8 +31668,14 @@ components:
       allOf:
         - $ref: "#/components/schemas/TaxpayerInvoiceDetail"
         - type: object
-          required: [has_ubl, warnings, exchange_rate_entry, counterparty_tax_id_entry, vat_deduction_period, vat_deduction_entry]
+          required: [has_ubl, warnings, exchange_rate_entry, counterparty_tax_id_entry, vat_deduction_period, vat_deduction_entry, exclusion, bank_match_count]
           properties:
+            exclusion:
+              description: Why the office left the invoice out of the returns (#546); null when it is in them.
+              oneOf:
+                - $ref: "#/components/schemas/InvoiceExclusion"
+                - type: "null"
+            bank_match_count: { type: integer, format: int64, description: Bank movements matched to the invoice }
             has_ubl: { type: boolean, description: "A UBL-TR XML is stored (GET .../ubl)" }
             warnings:
               type: array
@@ -31591,6 +31710,67 @@ components:
                   properties:
                     set_by_name: { type: string, description: "Empty when the user was deleted" }
                     set_at: { type: string, format: date-time }
+
+    InvoiceExclusionReason:
+      type: string
+      enum: [duplicate, cancelled_rejected_returned, not_this_taxpayer, delivery_error, other]
+
+    InvoiceExclusion:
+      type: object
+      required: [reason, note, set_by_name, set_at, duplicate_of]
+      properties:
+        reason: { $ref: "#/components/schemas/InvoiceExclusionReason" }
+        note: { type: [string, "null"] }
+        set_by_name: { type: string, description: "Empty when the user was deleted" }
+        set_at: { type: string, format: date-time }
+        duplicate_of:
+          description: The invoice that stays in the returns (`duplicate` only).
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [uuid, invoice_number]
+              properties:
+                uuid: { type: string, format: uuid }
+                invoice_number: { type: string }
+
+    InvoiceDuplicateCandidate:
+      type: object
+      required: [uuid, invoice_number, issue_date, customer_name, payable_amount, currency, source_system]
+      properties:
+        uuid: { type: string, format: uuid }
+        invoice_number: { type: string }
+        issue_date: { type: string, format: date }
+        customer_name: { type: string }
+        payable_amount: { type: string, example: "1200.00" }
+        currency: { type: string, example: TRY }
+        source_system: { type: string }
+
+    EnvelopeInvoiceExclusionHeld:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [change_request_uuid, period]
+          properties:
+            change_request_uuid: { type: string, format: uuid }
+            period: { $ref: "#/components/schemas/Period" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeInvoiceDuplicateCandidates:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/InvoiceDuplicateCandidate" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeOfficeInvoicePage:
       type: object
@@ -31645,7 +31825,7 @@ components:
         reason:
           type: string
           description: Why it was refused.
-          enum: [NOT_ACTIVE, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING]
+          enum: [NOT_ACTIVE, EXCLUDED, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING]
         line_no: { type: integer, description: "ITEM_ACCOUNT_MISSING: the line without an account code." }
         detail: { type: string }
 
@@ -34508,7 +34688,7 @@ components:
         period: { $ref: "#/components/schemas/Period" }
         entity_type: { type: string, enum: [invoice] }
         invoice_uuid: { type: [string, "null"], format: uuid, description: "The invoice; null for a new invoice held back by the lock" }
-        kind: { type: string, enum: [create, update] }
+        kind: { type: string, enum: [create, update, exclude, include], description: "exclude / include: the office decided to leave the invoice out of the returns or take it back (#546)" }
         old_hash: { type: [string, "null"] }
         new_hash: { type: [string, "null"] }
         diff:
@@ -36183,8 +36363,9 @@ components:
 
     VATExcluded:
       type: object
-      required: [cancelled, draft, deleted_at_source, missing_exchange_rate]
+      required: [cancelled, draft, excluded_by_office, deleted_at_source, missing_exchange_rate]
       properties:
+        excluded_by_office: { type: integer, format: int64, description: Left out of the returns by the office (#546) }
         cancelled: { type: integer, format: int64 }
         draft: { type: integer, format: int64 }
         deleted_at_source: { type: integer, format: int64 }

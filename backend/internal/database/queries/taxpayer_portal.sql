@@ -80,7 +80,7 @@ SELECT period::text AS period,
                     CASE WHEN currency = 'TRY' THEN tax_amount
                          ELSE tax_amount * coalesce(exchange_rate, 1) END), 0)::numeric AS vat
 FROM invoices
-WHERE taxpayer_id = @taxpayer_id AND direction = 'outgoing' AND status_normalized = 'active'
+WHERE taxpayer_id = @taxpayer_id AND direction = 'outgoing' AND status_normalized = 'active' AND excluded_at IS NULL
   AND period >= @from_period::text AND period <= @to_period::text
 GROUP BY period
 ORDER BY period;
@@ -94,7 +94,7 @@ SELECT coalesce(max(customer_name), '')::text AS name,
        coalesce(sum(CASE WHEN currency = 'TRY' THEN tax_exclusive_amount
                          ELSE tax_exclusive_amount * coalesce(exchange_rate, 1) END), 0)::numeric AS base
 FROM invoices
-WHERE taxpayer_id = @taxpayer_id AND direction = 'outgoing' AND status_normalized = 'active'
+WHERE taxpayer_id = @taxpayer_id AND direction = 'outgoing' AND status_normalized = 'active' AND excluded_at IS NULL
   AND type <> 'IADE' AND period = @period::text
 GROUP BY coalesce(nullif(customer_tax_number, ''), nullif(customer_identity_number, ''), ''),
          CASE WHEN coalesce(nullif(customer_tax_number, ''), nullif(customer_identity_number, '')) IS NULL

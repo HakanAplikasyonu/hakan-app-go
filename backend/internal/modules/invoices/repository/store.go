@@ -66,6 +66,9 @@ type SaveResult struct {
 	// Written: the invoice content, lines and summary were written by this call
 	// (created or replaced); warnings for the new content belong to it.
 	Written bool
+	// Excluded: the office left the invoice out of the returns (#546); new
+	// content does not raise warnings about it.
+	Excluded bool
 	// ItemIDs maps line_no to invoice_items.id when Written.
 	ItemIDs map[int]int64
 	// PossibleDuplicates: other invoices with the same counterparty, date and
@@ -124,7 +127,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 		return SaveResult{}, err
 	}
 	if match != nil {
-		res := SaveResult{InvoiceID: match.ID, InvoiceUUID: match.Uuid, Outcome: OutcomeMerged, MatchRule: rule}
+		res := SaveResult{InvoiceID: match.ID, InvoiceUUID: match.Uuid, Outcome: OutcomeMerged, MatchRule: rule, Excluded: match.ExcludedAt.Valid}
 		if priority > model.SourcePriority(match.SourceSystem, match.CaptureMethod) {
 			held, err := hold(ctx, tx, guard, PendingChange{TaxpayerID: taxpayerID, Invoice: inv, AttachmentID: ublAttachmentID, Existing: match, MatchRule: rule})
 			if err != nil {

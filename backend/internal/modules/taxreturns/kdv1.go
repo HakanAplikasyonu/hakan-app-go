@@ -60,6 +60,8 @@ type InvoiceLine struct {
 // InvoiceStats counts the period's invoices for the checklist.
 type InvoiceStats struct {
 	Included, Draft, Cancelled, MissingExchangeRate, HeaderEstimate int64
+	// Excluded: left out of the returns by the office (#546).
+	Excluded int64
 	// MovedIn / MovedOut: purchase invoices whose KDV deduction was moved
 	// into / out of this period (KDV indirim dönemi, #640).
 	MovedIn, MovedOut int64
@@ -493,6 +495,16 @@ func ComputeKDV1(in KDV1Input) (KDV1, []CheckItem) {
 	return out, kdv1Checklist(in, out, exportVAT)
 }
 
+// excludedInvoices: the office left these out on purpose (#546); the
+// checklist still says so.
+func excludedInvoices(s InvoiceStats) []CheckItem {
+	if s.Excluded == 0 {
+		return nil
+	}
+	return []CheckItem{item("EXCLUDED_INVOICES", SeverityInfo,
+		fmt.Sprintf("%d fatura ofiste beyan dışı bırakıldı.", s.Excluded), s.Excluded)}
+}
+
 func kdv1Checklist(in KDV1Input, k KDV1, exportVAT decimal.Decimal) []CheckItem {
 	var c []CheckItem
 	s := in.InvoiceStats
@@ -532,6 +544,7 @@ func kdv1Checklist(in KDV1Input, k KDV1, exportVAT decimal.Decimal) []CheckItem 
 		c = append(c, item("DRAFT_INVOICES", SeverityInfo,
 			fmt.Sprintf("%d taslak fatura beyana alınmadı.", s.Draft), s.Draft))
 	}
+	c = append(c, excludedInvoices(s)...)
 	if in.ExpenseStats.ForeignCurrency > 0 {
 		c = append(c, item("FOREIGN_CURRENCY_EXPENSES", SeverityInfo,
 			fmt.Sprintf("%d dövizli masraf beyana alınmadı.", in.ExpenseStats.ForeignCurrency), in.ExpenseStats.ForeignCurrency))

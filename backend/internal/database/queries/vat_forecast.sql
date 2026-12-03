@@ -1,6 +1,7 @@
 -- KDV erken uyarı (issue #33, docs/00 K9 / T10). Kaynak ortak model:
 -- invoices + invoice_tax_summaries. Kural (modules/vatforecast):
---   * yalnızca status_normalized = 'active' ve kaynakta silinmemiş faturalar;
+--   * yalnızca status_normalized = 'active', kaynakta silinmemiş ve beyan dışı
+--     bırakılmamış (#546) faturalar;
 --   * tutarlar TL'ye çevrilir: TRY ise 1, değilse invoices.exchange_rate; kuru
 --     olmayan döviz faturası dışarıda kalır (VATForecastExcluded sayar);
 --   * çevrim özet satırı bazında kuruşa yuvarlanır (ROUND(x * kur, 2));
@@ -23,7 +24,7 @@ JOIN invoice_tax_summaries s ON s.invoice_id = i.id AND s.taxpayer_id = i.taxpay
 WHERE i.taxpayer_id = @taxpayer_id
   AND (i.period = @period OR i.vat_deduction_period = @period)
   AND COALESCE(i.vat_deduction_period, i.period) = @period
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
 GROUP BY i.direction, i.type, s.tax_rate, COALESCE(s.withholding_code, '')
@@ -31,12 +32,13 @@ ORDER BY i.direction, s.tax_rate, i.type, COALESCE(s.withholding_code, '');
 
 -- name: VATForecastExcluded :one
 -- Tahmine giren fatura sayısı ve girmeyenler (ekranda "şunlar sayılmadı").
-SELECT COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+SELECT COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS included,
        COUNT(*) FILTER (WHERE i.status_normalized = 'cancelled')::bigint AS cancelled,
-       COUNT(*) FILTER (WHERE i.status_normalized = 'draft')::bigint AS draft,
-       COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.deleted_at_source IS NOT NULL)::bigint AS deleted_at_source,
-       COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       COUNT(*) FILTER (WHERE i.excluded_at IS NOT NULL AND i.status_normalized <> 'cancelled')::bigint AS excluded,
+       COUNT(*) FILTER (WHERE i.status_normalized = 'draft' AND i.excluded_at IS NULL)::bigint AS draft,
+       COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NOT NULL)::bigint AS deleted_at_source,
+       COUNT(*) FILTER (WHERE i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND i.currency <> 'TRY' AND i.exchange_rate IS NULL)::bigint AS missing_exchange_rate
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id AND (i.period = @period OR i.vat_deduction_period = @period)
@@ -58,7 +60,7 @@ JOIN invoice_tax_summaries s ON s.invoice_id = i.id AND s.taxpayer_id = i.taxpay
 WHERE i.taxpayer_id = @taxpayer_id
   AND COALESCE(i.vat_deduction_period, i.period) >= @from_period::text
   AND COALESCE(i.vat_deduction_period, i.period) < @before_period::text
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
 GROUP BY 1

@@ -43,6 +43,7 @@ type Handler struct {
 	activity    *activity.Recorder
 	notifier    Notifier
 	frontendURL string
+	exclusions  Exclusions
 }
 
 // WithActivity records KDV indirim dönemi changes in the activity log (#640);
@@ -93,6 +94,12 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// KDV indirim dönemi (#640): alış faturasının KDV'si sonraki bir aya alınır.
 	mux.Handle("PUT "+base+"/{invoiceUuid}/vat-deduction-period", write(h.setVATDeductionPeriod))
 	mux.Handle("DELETE "+base+"/{invoiceUuid}/vat-deduction-period", write(h.clearVATDeductionPeriod))
+	// Beyan dışı bırak / beyana geri al (#546).
+	if h.exclusions != nil {
+		mux.Handle("GET "+base+"/{invoiceUuid}/duplicate-candidates", chain(h.duplicateCandidates))
+		mux.Handle("PUT "+base+"/{invoiceUuid}/exclusion", write(h.exclude))
+		mux.Handle("DELETE "+base+"/{invoiceUuid}/exclusion", write(h.include))
+	}
 }
 
 // maxExchangeRate bounds an office-entered rate (TL per unit).
@@ -302,6 +309,8 @@ type Row struct {
 	// VATDeductionPeriod: the month the KDV is deducted in when moved
 	// forward from the document month (#640); null = the document month.
 	VATDeductionPeriod *string `json:"vat_deduction_period"`
+	// Excluded: left out of the returns by the office (#546).
+	Excluded bool `json:"excluded"`
 }
 
 type page struct {
@@ -319,6 +328,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, offset := paging(q.Get("limit"), q.Get("offset"))
 	period := strings.TrimSpace(q.Get("period"))
+	hideExcluded := q.Get("hide_excluded") == "true"
 	direction := strings.TrimSpace(q.Get("direction"))
 	if direction != "" && direction != "outgoing" && direction != "incoming" {
 		response.Error(w, r, http.StatusBadRequest, "INVALID_DIRECTION", "direction must be outgoing or incoming")
@@ -336,7 +346,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		after, err := h.q.ListEngagementInvoicesAfter(r.Context(), db.ListEngagementInvoicesAfterParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
 			CursorDate: pgtype.Date{Time: date, Valid: true}, CursorID: id,
-			Period: repository.Text(period), Direction: repository.Text(direction), Lim: limit,
+			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded, Lim: limit,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -349,7 +359,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		var err error
 		rows, err = h.q.ListEngagementInvoices(r.Context(), db.ListEngagementInvoicesParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
-			Period: repository.Text(period), Direction: repository.Text(direction), Lim: limit, Off: offset,
+			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded, Lim: limit, Off: offset,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -358,6 +368,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	total, err := h.q.CountEngagementInvoices(r.Context(), db.CountEngagementInvoicesParams{
 		TaxpayerID: s.TaxpayerID, EngagementID: s.ID, Period: repository.Text(period), Direction: repository.Text(direction),
+		HideExcluded: hideExcluded,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not count invoices")
@@ -367,7 +378,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		out.Items = append(out.Items, Row{
 			Invoice: view.FromInvoice(row.Invoice), OpenWarnings: row.OpenWarnings,
-			VATDeductionPeriod: textPtr(row.Invoice.VatDeductionPeriod),
+			VATDeductionPeriod: textPtr(row.Invoice.VatDeductionPeriod), Excluded: row.Invoice.ExcludedAt.Valid,
 		})
 	}
 	if n := len(rows); n > 0 && n == int(limit) {
@@ -404,6 +415,12 @@ type Detail struct {
 	VATDeductionPeriod *string `json:"vat_deduction_period"`
 	// VATDeductionEntry: who moved the KDV deduction, and when (#640).
 	VATDeductionEntry *RateEntry `json:"vat_deduction_entry"`
+	// Exclusion: why the office left the invoice out of the returns (#546);
+	// null when it is in them.
+	Exclusion *ExclusionView `json:"exclusion"`
+	// BankMatchCount: bank movements matched to the invoice; the office is
+	// told before it leaves the invoice out.
+	BankMatchCount int64 `json:"bank_match_count"`
 }
 
 func textPtr(t pgtype.Text) *string {
@@ -482,6 +499,10 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		out.VATDeductionEntry = &RateEntry{SetByName: e.SetByName, SetAt: e.VatDeductionSetAt.Time}
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		response.InternalErr(w, r, err, "could not load the KDV deduction entry")
+		return
+	}
+	if out.Exclusion, out.BankMatchCount, err = h.exclusionOf(r.Context(), inv); err != nil {
+		response.InternalErr(w, r, err, "could not load the exclusion")
 		return
 	}
 	for _, x := range ws {

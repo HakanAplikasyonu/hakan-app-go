@@ -7,7 +7,7 @@
 SELECT i.uuid FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND engagement_document_visible(@engagement_id::bigint, i.issue_date)
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.direction = @direction::text
   AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = @period::text
 ORDER BY i.issue_date, i.id;

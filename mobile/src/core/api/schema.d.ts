@@ -8004,6 +8004,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/exclusion": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Leave an invoice out of the tax returns (#546)
+         * @description Requires `tenant.invoices.write` and engagement access. The document
+         *     stays and stays listed; it leaves every return, voucher, Luca
+         *     transfer, bank match suggestion, reconciliation, forecast and report.
+         *     Its open warnings close with it. `duplicate` needs `duplicate_of`
+         *     (another invoice of the same direction that is in the returns);
+         *     `other` needs a note. When the document month or the KDV deduction
+         *     month is locked nothing is written and the decision waits as a change
+         *     request (202). Repeating the request changes nothing. Recorded in the
+         *     activity log.
+         *     400 `INVALID_EXCLUSION`; 409 `INVOICE_POSTED` (the invoice has a
+         *     journal draft); 422 `INVALID_ORIGINAL`.
+         */
+        put: operations["excludeEngagementInvoice"];
+        post?: never;
+        /**
+         * Take an excluded invoice back into the tax returns (#546)
+         * @description Requires `tenant.invoices.write` and engagement access. The warnings
+         *     the exclusion had closed open again. A locked month turns it into a
+         *     change request (202). Recorded in the activity log.
+         */
+        delete: operations["includeEngagementInvoice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/duplicate-candidates": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Invoices this one may be a copy of (#546)
+         * @description Requires `tenant.invoices.read` and engagement access. Same direction
+         *     and counterparty with the same ETTN, number, or date and amount; at
+         *     most 10, the most alike first. Excluded and cancelled invoices are
+         *     not offered.
+         */
+        get: operations["listEngagementInvoiceDuplicateCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/journal-draft": {
         parameters: {
             query?: never;
@@ -8041,8 +8118,8 @@ export interface paths {
          *     One draft per invoice: a second call returns the existing draft
          *     (`outcome: existing`, 200). Invoices the first version cannot book
          *     correctly are refused with a reason (`outcome: refused`, 200):
-         *     `NOT_ACTIVE`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`, `WITHHOLDING`,
-         *     `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
+         *     `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
+         *     `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
          *     `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
          */
         post: operations["postEngagementInvoiceJournalDraft"];
@@ -24966,6 +25043,8 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         OfficeInvoice: components["schemas"]["TaxpayerInvoice"] & {
+            /** @description Left out of the tax returns by the office (#546) */
+            excluded: boolean;
             /**
              * Format: int64
              * @description Open data warnings on the invoice in this engagement
@@ -25002,6 +25081,13 @@ export interface components {
             created_at: string;
         };
         OfficeInvoiceDetail: components["schemas"]["TaxpayerInvoiceDetail"] & {
+            /** @description Why the office left the invoice out of the returns (#546); null when it is in them. */
+            exclusion: components["schemas"]["InvoiceExclusion"] | null;
+            /**
+             * Format: int64
+             * @description Bank movements matched to the invoice
+             */
+            bank_match_count: number;
             /** @description A UBL-TR XML is stored (GET .../ubl) */
             has_ubl: boolean;
             warnings: components["schemas"]["OfficeInvoiceWarning"][];
@@ -25028,6 +25114,53 @@ export interface components {
                 /** Format: date-time */
                 set_at: string;
             };
+        };
+        /** @enum {string} */
+        InvoiceExclusionReason: "duplicate" | "cancelled_rejected_returned" | "not_this_taxpayer" | "delivery_error" | "other";
+        InvoiceExclusion: {
+            reason: components["schemas"]["InvoiceExclusionReason"];
+            note: string | null;
+            /** @description Empty when the user was deleted */
+            set_by_name: string;
+            /** Format: date-time */
+            set_at: string;
+            /** @description The invoice that stays in the returns (`duplicate` only). */
+            duplicate_of: null | {
+                /** Format: uuid */
+                uuid: string;
+                invoice_number: string;
+            };
+        };
+        InvoiceDuplicateCandidate: {
+            /** Format: uuid */
+            uuid: string;
+            invoice_number: string;
+            /** Format: date */
+            issue_date: string;
+            customer_name: string;
+            /** @example 1200.00 */
+            payable_amount: string;
+            /** @example TRY */
+            currency: string;
+            source_system: string;
+        };
+        EnvelopeInvoiceExclusionHeld: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** Format: uuid */
+                change_request_uuid: string;
+                period: components["schemas"]["Period"];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeInvoiceDuplicateCandidates: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["InvoiceDuplicateCandidate"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeOfficeInvoicePage: {
             /** @enum {boolean} */
@@ -25071,7 +25204,7 @@ export interface components {
              * @description Why it was refused.
              * @enum {string}
              */
-            reason?: "NOT_ACTIVE" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING";
+            reason?: "NOT_ACTIVE" | "EXCLUDED" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING";
             /** @description ITEM_ACCOUNT_MISSING: the line without an account code. */
             line_no?: number;
             detail?: string;
@@ -27552,8 +27685,11 @@ export interface components {
              * @description The invoice; null for a new invoice held back by the lock
              */
             invoice_uuid: string | null;
-            /** @enum {string} */
-            kind: "create" | "update";
+            /**
+             * @description exclude / include: the office decided to leave the invoice out of the returns or take it back (#546)
+             * @enum {string}
+             */
+            kind: "create" | "update" | "exclude" | "include";
             old_hash: string | null;
             new_hash: string | null;
             /** @description Fark özeti: kind, source {system, capture_method}, fields {name: {old, new}} */
@@ -29183,6 +29319,11 @@ export interface components {
             deadline_near: boolean;
         };
         VATExcluded: {
+            /**
+             * Format: int64
+             * @description Left out of the returns by the office (#546)
+             */
+            excluded_by_office: number;
             /** Format: int64 */
             cancelled: number;
             /** Format: int64 */
@@ -43284,6 +43425,8 @@ export interface operations {
             query?: {
                 period?: string;
                 direction?: "outgoing" | "incoming";
+                /** @description Leave out the invoices the office excluded from the returns (#546) */
+                hide_excluded?: boolean;
                 limit?: number;
                 offset?: number;
                 /**
@@ -43605,6 +43748,147 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    excludeEngagementInvoice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: components["schemas"]["InvoiceExclusionReason"];
+                    note?: string;
+                    /**
+                     * Format: uuid
+                     * @description The original; with `duplicate` only
+                     */
+                    duplicate_of?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The invoice after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeInvoiceDetail"];
+                };
+            };
+            /** @description The month is locked; nothing was written and the decision waits as a change request */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceExclusionHeld"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `INVALID_ORIGINAL` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    includeEngagementInvoice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeInvoiceDetail"];
+                };
+            };
+            /** @description The month is locked; nothing was written and the decision waits as a change request */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceExclusionHeld"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEngagementInvoiceDuplicateCandidates: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceDuplicateCandidates"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

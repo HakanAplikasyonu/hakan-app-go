@@ -31,7 +31,7 @@ ORDER BY it.line_no;
 SELECT i.id, i.uuid FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND engagement_document_visible(@engagement_id::bigint, i.issue_date)
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = @period::text
   AND NOT EXISTS (SELECT 1 FROM invoice_journal_links l
                   WHERE l.organization_id = @organization_id AND l.engagement_id = @engagement_id AND l.invoice_id = i.id)

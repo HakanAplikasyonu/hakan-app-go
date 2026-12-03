@@ -1004,7 +1004,7 @@ SELECT i.direction,
 FROM invoices i
 WHERE i.taxpayer_id = $1
   AND i.period = $2
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND COALESCE(NULLIF(i.customer_tax_number, ''), NULLIF(i.customer_identity_number, '')) IS NOT NULL
@@ -1284,7 +1284,7 @@ FROM invoices i
 WHERE i.taxpayer_id = $1
   AND i.period = $2
   AND i.direction = 'incoming'
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND i.income_tax_withholding_amount > 0
@@ -1347,7 +1347,7 @@ JOIN invoice_tax_summaries s ON s.invoice_id = i.id AND s.taxpayer_id = i.taxpay
 WHERE i.taxpayer_id = $1
   AND (i.period = $2 OR i.vat_deduction_period = $2)
   AND COALESCE(i.vat_deduction_period, i.period) = $2
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
 GROUP BY i.direction, i.type, s.tax_rate, COALESCE(s.withholding_code, ''),
@@ -1410,18 +1410,20 @@ func (q *Queries) TaxReturnInvoiceLines(ctx context.Context, arg TaxReturnInvoic
 }
 
 const taxReturnInvoiceStats = `-- name: TaxReturnInvoiceStats :one
-SELECT COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+SELECT COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS included,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'draft')::bigint AS draft,
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'draft' AND i.excluded_at IS NULL)::bigint AS draft,
        COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'cancelled')::bigint AS cancelled,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.excluded_at IS NOT NULL
+                          AND i.status_normalized <> 'cancelled')::bigint AS excluded,
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND i.currency <> 'TRY' AND i.exchange_rate IS NULL)::bigint AS missing_exchange_rate,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = $1::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND i.tax_summary_source = 'header_estimate')::bigint AS header_estimate,
-       COUNT(*) FILTER (WHERE i.vat_deduction_period = $1::text AND i.status_normalized = 'active'
+       COUNT(*) FILTER (WHERE i.vat_deduction_period = $1::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL
                           AND i.deleted_at_source IS NULL)::bigint AS moved_in,
        COUNT(*) FILTER (WHERE i.period = $1::text AND i.vat_deduction_period IS NOT NULL
-                          AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL)::bigint AS moved_out
+                          AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL)::bigint AS moved_out
 FROM invoices i
 WHERE i.taxpayer_id = $2 AND (i.period = $1::text OR i.vat_deduction_period = $1::text)
 `
@@ -1435,6 +1437,7 @@ type TaxReturnInvoiceStatsRow struct {
 	Included            int64 `json:"included"`
 	Draft               int64 `json:"draft"`
 	Cancelled           int64 `json:"cancelled"`
+	Excluded            int64 `json:"excluded"`
 	MissingExchangeRate int64 `json:"missing_exchange_rate"`
 	HeaderEstimate      int64 `json:"header_estimate"`
 	MovedIn             int64 `json:"moved_in"`
@@ -1451,6 +1454,7 @@ func (q *Queries) TaxReturnInvoiceStats(ctx context.Context, arg TaxReturnInvoic
 		&i.Included,
 		&i.Draft,
 		&i.Cancelled,
+		&i.Excluded,
 		&i.MissingExchangeRate,
 		&i.HeaderEstimate,
 		&i.MovedIn,
@@ -1466,7 +1470,7 @@ SELECT i.direction,
 FROM invoices i
 WHERE i.taxpayer_id = $1
   AND i.period = $2
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND COALESCE(NULLIF(i.customer_tax_number, ''), NULLIF(i.customer_identity_number, '')) IS NULL
@@ -1736,10 +1740,10 @@ SELECT
         AND COALESCE(i.vat_deduction_period, i.period) = $2::text AND i.deleted_at_source IS NULL)::bigint AS invoice_total,
     (SELECT COUNT(*) FROM invoices i WHERE i.taxpayer_id = $1
         AND COALESCE(i.vat_deduction_period, i.period) = $2::text AND i.deleted_at_source IS NULL
-        AND i.status_normalized = 'active' AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS invoice_processed,
+        AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS invoice_processed,
     (SELECT COUNT(*) FROM invoices i WHERE i.taxpayer_id = $1
         AND COALESCE(i.vat_deduction_period, i.period) = $2::text AND i.deleted_at_source IS NULL
-        AND i.status_normalized = 'cancelled')::bigint AS invoice_ignored,
+        AND (i.status_normalized = 'cancelled' OR i.excluded_at IS NOT NULL))::bigint AS invoice_ignored,
     (SELECT COUNT(*) FROM bank_transactions b WHERE b.taxpayer_id = $1 AND b.period = $2::text
         AND NOT b.is_cancelled)::bigint AS bank_total,
     (SELECT COUNT(*) FROM bank_transactions b WHERE b.taxpayer_id = $1 AND b.period = $2::text
@@ -1779,7 +1783,7 @@ type TaxReturnSectionStatsRow struct {
 // her biri için toplam, işlenen ve yok sayılan sayısı. İşlenen: Z raporu ve
 // fiş onaylı, fatura beyana giren (etkin, TL ya da kurlu), banka hareketi
 // eşleşmiş. Yok sayılan: reddedilen Z raporu / fiş, iptal fatura, yok
-// sayılan banka hareketi.
+// sayılan banka hareketi. Beyan dışı bırakılan fatura (#546) yok sayılandır.
 func (q *Queries) TaxReturnSectionStats(ctx context.Context, arg TaxReturnSectionStatsParams) (TaxReturnSectionStatsRow, error) {
 	row := q.db.QueryRow(ctx, taxReturnSectionStats, arg.TaxpayerID, arg.Period)
 	var i TaxReturnSectionStatsRow

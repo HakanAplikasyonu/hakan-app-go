@@ -1575,6 +1575,11 @@ type Invoice struct {
 	CounterpartyTaxIDSetAt     pgtype.Timestamptz `json:"counterparty_tax_id_set_at"`
 	ExchangeRateSource         pgtype.Text        `json:"exchange_rate_source"`
 	ExchangeRateDate           pgtype.Date        `json:"exchange_rate_date"`
+	ExcludedAt                 pgtype.Timestamptz `json:"excluded_at"`
+	ExcludedBy                 pgtype.Int8        `json:"excluded_by"`
+	ExclusionReason            pgtype.Text        `json:"exclusion_reason"`
+	ExclusionNote              pgtype.Text        `json:"exclusion_note"`
+	DuplicateOfInvoiceID       pgtype.Int8        `json:"duplicate_of_invoice_id"`
 }
 
 type InvoiceItem struct {

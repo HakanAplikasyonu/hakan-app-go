@@ -27,7 +27,7 @@ FROM (
     FROM invoices i
     WHERE i.taxpayer_id = @taxpayer_id
       AND i.period >= @from_period::text AND i.period <= @to_period::text
-      AND i.status_normalized = 'active'
+      AND i.status_normalized = 'active' AND i.excluded_at IS NULL
       AND i.deleted_at_source IS NULL
       AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
     UNION ALL
@@ -77,7 +77,7 @@ SELECT
        AND r.approval_status = 'pending')::bigint AS pending_retail_sales,
     (SELECT COUNT(*) FROM invoices i
      WHERE i.taxpayer_id = @taxpayer_id AND i.period >= @from_period::text AND i.period <= @to_period::text
-       AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
        AND i.currency <> 'TRY' AND i.exchange_rate IS NULL)::bigint AS missing_exchange_rate;
 
 -- name: OperatingAccountRecordExists :one

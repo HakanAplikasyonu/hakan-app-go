@@ -136,7 +136,7 @@ func (b *Batch) Warn(sourceID string, ws ...model.Warning) {
 // taxpayer, in a savepoint: a flag that cannot be written (no active
 // office, a disabled rule) never fails the import.
 func raiseWarnings(ctx context.Context, tx pgx.Tx, taxpayerID int64, sourceSystem string, inv model.Invoice, saved repository.SaveResult, ws []model.Warning) {
-	if len(ws) == 0 || !saved.Written {
+	if len(ws) == 0 || !saved.Written || saved.Excluded {
 		return
 	}
 	sp, err := tx.Begin(ctx)

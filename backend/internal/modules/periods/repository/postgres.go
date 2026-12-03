@@ -285,7 +285,7 @@ func (p *Postgres) Decide(ctx context.Context, s usecase.Subject, id uuid.UUID, 
 				}
 				target = d.TargetPeriod
 			}
-			if err := applyInvoice(ctx, tx, q, cr, target); err != nil {
+			if err := applyInvoice(ctx, tx, q, cr, target, userID); err != nil {
 				return err
 			}
 		}
@@ -329,13 +329,19 @@ func validDecision(d usecase.Decision) error {
 
 // applyInvoice writes the held invoice; a non-empty target moves it to that
 // month (the office chose "apply to the selected month").
-func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeRequest, target string) error {
+func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeRequest, target string, userID int64) error {
 	if cr.EntityType != EntityInvoice {
 		return fmt.Errorf("%w: entity type %s", usecase.ErrNotApplicable, cr.EntityType)
 	}
 	var pl Payload
 	if err := json.Unmarshal(cr.NewPayload, &pl); err != nil {
 		return fmt.Errorf("%w: %v", usecase.ErrInvalidPayload, err)
+	}
+	if pl.Exclusion != nil {
+		if target != "" {
+			return fmt.Errorf("%w: an exclusion has no target period", usecase.ErrInvalid)
+		}
+		return applyExclusion(ctx, q, cr, *pl.Exclusion, userID)
 	}
 	if target != "" {
 		pl.Invoice.Period = target

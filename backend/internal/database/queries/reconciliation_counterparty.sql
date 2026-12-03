@@ -21,7 +21,7 @@ FROM (
            CASE WHEN i.currency = 'TRY' THEN i.tax_exclusive_amount
                 ELSE i.tax_exclusive_amount * COALESCE(i.exchange_rate, 0) END AS net
     FROM invoices i
-    WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.issue_date <= @date_to::date
+    WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.issue_date <= @date_to::date
 ) x
 WHERE x.tax_id IS NOT NULL AND x.tax_id ~ '^[0-9]{10,11}$'
 GROUP BY x.tax_id

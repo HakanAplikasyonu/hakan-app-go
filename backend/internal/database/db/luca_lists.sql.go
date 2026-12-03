@@ -108,7 +108,7 @@ const listLucaListInvoices = `-- name: ListLucaListInvoices :many
 SELECT i.uuid FROM invoices i
 WHERE i.taxpayer_id = $1
   AND engagement_document_visible($2::bigint, i.issue_date)
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.direction = $3::text
   AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = $4::text
 ORDER BY i.issue_date, i.id

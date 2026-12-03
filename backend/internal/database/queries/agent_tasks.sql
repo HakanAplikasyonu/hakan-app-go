@@ -99,7 +99,7 @@ FROM (
            CASE WHEN i.direction = 'incoming' THEN '320' ELSE '120' END AS main_code,
            COALESCE(i.customer_name, '') AS title, i.id
     FROM invoices i
-    WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period
+    WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period AND i.excluded_at IS NULL
 ) x
 WHERE x.tax_id ~ '^[0-9]{10,11}$'
   AND NOT EXISTS (
@@ -115,7 +115,7 @@ LIMIT 500;
 SELECT COALESCE(i.invoice_number, '')::text AS invoice_number, i.issue_date,
        COALESCE(i.customer_name, '')::text AS counterparty
 FROM invoices i
-WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period
+WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period AND i.excluded_at IS NULL
   AND COALESCE(NULLIF(i.customer_tax_number, ''), i.customer_identity_number) ~ '^[0-9]{10,11}$'
   AND NOT EXISTS (
     SELECT 1 FROM counterparty_accounts c
@@ -640,11 +640,11 @@ SELECT (
         WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text AND r.approval_status IN ('approved', 'pending')) ELSE 0 END
   + CASE WHEN 'incoming_invoices' = ANY(@kinds::text[]) THEN (
         SELECT COUNT(*) FROM invoices i
-        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'incoming'
+        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.direction = 'incoming'
           AND COALESCE(i.vat_deduction_period, i.period) = @period::text) ELSE 0 END
   + CASE WHEN 'outgoing_invoices' = ANY(@kinds::text[]) THEN (
         SELECT COUNT(*) FROM invoices i
-        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'outgoing'
+        WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.direction = 'outgoing'
           AND i.period = @period::text) ELSE 0 END
   + CASE WHEN 'expenses' = ANY(@kinds::text[]) THEN (
         SELECT COUNT(*) FROM expenses x
@@ -664,10 +664,10 @@ SELECT
     (SELECT COUNT(*) FROM retail_sales r
      WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text AND r.approval_status IN ('approved', 'pending'))::bigint AS z,
     (SELECT COUNT(*) FROM invoices i
-     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'incoming'
+     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.direction = 'incoming'
        AND COALESCE(i.vat_deduction_period, i.period) = @period::text)::bigint AS incoming_invoices,
     (SELECT COUNT(*) FROM invoices i
-     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.direction = 'outgoing'
+     WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.direction = 'outgoing'
        AND i.period = @period::text)::bigint AS outgoing_invoices,
     (SELECT COUNT(*) FROM expenses x
      WHERE x.taxpayer_id = @taxpayer_id AND x.period = @period::text AND x.approval_status IN ('approved', 'pending'))::bigint AS expenses,

@@ -132,6 +132,10 @@ type Querier interface {
 	// var): aynı başlıklı açık ya da gönderilmiş istek tamamlanır, mükellefe
 	// hatırlatma gitmez.
 	CloseDocumentRequestByTitle(ctx context.Context, arg CloseDocumentRequestByTitleParams) (int64, error)
+	// Fatura beyan dışı bırakılınca kendisinin ve kalemlerinin açık uyarıları
+	// kapanır (#546). Kilitli dönem talebi ayrı karardır, açık kalır. resolved_at
+	// faturanın excluded_at değeridir: geri alınca yalnız bunlar yeniden açılır.
+	CloseInvoiceWarningsForExclusion(ctx context.Context, arg CloseInvoiceWarningsForExclusionParams) (int64, error)
 	// Koşul başka yolla kalktı (ör. müşavir faturayla eşledi): açık görev kapanır.
 	CloseResolvedDocumentTasks(ctx context.Context, arg CloseResolvedDocumentTasksParams) (int64, error)
 	// Kullanıcının kapanışı: programda aktarıldı (imported) ya da program hata
@@ -216,6 +220,7 @@ type Querier interface {
 	CountImportJobsForActor(ctx context.Context, actorID int64) (int64, error)
 	// tenant-lint: org-wide ofisin gelen kutusu sayaçları; read_all yoksa yalnız atanan işler (engagement_assignments)
 	CountInboxItems(ctx context.Context, arg CountInboxItemsParams) (CountInboxItemsRow, error)
+	CountInvoiceBankMatches(ctx context.Context, arg CountInvoiceBankMatchesParams) (int64, error)
 	CountJournalDrafts(ctx context.Context, arg CountJournalDraftsParams) (int64, error)
 	CountLateDocumentsByStatus(ctx context.Context, arg CountLateDocumentsByStatusParams) ([]CountLateDocumentsByStatusRow, error)
 	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
@@ -487,6 +492,8 @@ type Querier interface {
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana oluşturulan belgeler,
 	// bu ayınkiler ve UBL'i (fatura) bekleyenler.
 	EntegratorDocumentProgress(ctx context.Context, arg EntegratorDocumentProgressParams) (EntegratorDocumentProgressRow, error)
+	// Faturayı beyan dışı bırakır (#546). Zaten beyan dışıysa 0 satır.
+	ExcludeInvoice(ctx context.Context, arg ExcludeInvoiceParams) (int64, error)
 	// tenant-lint: cross-org kodu zamanında yazılmayan görevlerin süresi dolar (zamanlanmış süpürme)
 	ExpireSGKTasks(ctx context.Context, arg ExpireSGKTasksParams) ([]ExpireSGKTasksRow, error)
 	// tenant-lint: cross-org sessiz kalan ajanların görevleri bütün ofislerde biter (zamanlanmış süpürme)
@@ -563,7 +570,8 @@ type Querier interface {
 	FindInvoicesByPartyNumberDate(ctx context.Context, arg FindInvoicesByPartyNumberDateParams) ([]Invoice, error)
 	// Aynı içerik ikinci kez gelirse açık talep tekrar kullanılır.
 	FindOpenChangeRequestByHash(ctx context.Context, arg FindOpenChangeRequestByHashParams) (ChangeRequest, error)
-	// 01 §6 kural 3: karşı taraf + tarih + ödenecek tutar (±tolerans).
+	// 01 §6 kural 3: karşı taraf + tarih + ödenecek tutar (±tolerans). Beyan
+	// dışı bırakılan fatura mükerrer sayılmaz (#546).
 	FindPossibleDuplicateInvoices(ctx context.Context, arg FindPossibleDuplicateInvoicesParams) ([]Invoice, error)
 	// Ardışık ekstrelerde önceki kapanış = bu açılış (23 §3.4).
 	FindPreviousDailySummary(ctx context.Context, arg FindPreviousDailySummaryParams) (BankDailySummary, error)
@@ -958,6 +966,8 @@ type Querier interface {
 	// (NOTHING_TO_EXPORT) bitmiş satırlar listeden gizlenir; hiçbir satır
 	// silinmez. Açık, kontrol bekleyen ve aktarılmış görevler kalır.
 	HideOldAgentTasks(ctx context.Context, arg HideOldAgentTasksParams) (int64, error)
+	// Beyan dışı bırakılan faturayı beyana geri alır (#546).
+	IncludeInvoice(ctx context.Context, arg IncludeInvoiceParams) (int64, error)
 	IncrementBankCounterpartyAliasHits(ctx context.Context, arg IncrementBankCounterpartyAliasHitsParams) error
 	IncrementBankRuleHits(ctx context.Context, arg IncrementBankRuleHitsParams) error
 	IncrementOTPAttempts(ctx context.Context, id int64) (OtpCode, error)
@@ -1132,6 +1142,8 @@ type Querier interface {
 	InvoiceCounterpartyTaxIDEntry(ctx context.Context, arg InvoiceCounterpartyTaxIDEntryParams) (InvoiceCounterpartyTaxIDEntryRow, error)
 	// Elle girilen kurun kim tarafından ne zaman girildiği (#571).
 	InvoiceExchangeRateEntry(ctx context.Context, arg InvoiceExchangeRateEntryParams) (InvoiceExchangeRateEntryRow, error)
+	// Beyan dışı bırakanın adı ve mükerrerse asıl fatura (#546).
+	InvoiceExclusionEntry(ctx context.Context, arg InvoiceExclusionEntryParams) (InvoiceExclusionEntryRow, error)
 	// KDV indirim dönemini kimin ne zaman değiştirdiği (#640).
 	InvoiceVATDeductionEntry(ctx context.Context, arg InvoiceVATDeductionEntryParams) (InvoiceVATDeductionEntryRow, error)
 	IsBankTransactionCancelled(ctx context.Context, arg IsBankTransactionCancelledParams) (bool, error)
@@ -1408,6 +1420,9 @@ type Querier interface {
 	// Zamanlanmış kaynak senkronu (issue #385).
 	// tenant-lint: cross-taxpayer worker taraması (rls.System) zamanı gelmiş bağlantıları ofisler arası seçer
 	ListDueSourceConnections(ctx context.Context, arg ListDueSourceConnectionsParams) ([]ListDueSourceConnectionsRow, error)
+	// Mükerrer faturanın aslı olabilecek faturalar (#546): aynı yön ve karşı
+	// taraf; aynı tarih ve tutar, aynı numara ya da aynı ETTN. En benzer önce.
+	ListDuplicateCandidates(ctx context.Context, arg ListDuplicateCandidatesParams) ([]ListDuplicateCandidatesRow, error)
 	// Personel, bordro ve SGK primleri (#382). Bütün tablolar mükellef
 	// kapsamlı (taxpayer_tables.txt).
 	// status: active (çıkışı yok ya da bugünden sonra), exited, NULL = hepsi.
@@ -2162,6 +2177,9 @@ type Querier interface {
 	// Elle bağlanan kaydın bağı kaldırılır; bağ yoksa satır etkilenmez.
 	RemoveJournalDraftManualLink(ctx context.Context, arg RemoveJournalDraftManualLinkParams) (int64, error)
 	RemoveUserRoleBySlug(ctx context.Context, arg RemoveUserRoleBySlugParams) error
+	// Beyana geri almadan hemen önce: beyan dışı bırakmanın kapattığı uyarılar
+	// yeniden açılır. Aynısı bu arada yeniden üretildiyse eskisi kapalı kalır.
+	ReopenInvoiceWarningsAfterExclusion(ctx context.Context, arg ReopenInvoiceWarningsAfterExclusionParams) (int64, error)
 	// Yeniden denenen dosyanın kapanmış fiş aktarımı yeniden açılır; o fiş
 	// dosyasının başka canlı aktarımı varsa açılmaz.
 	ReopenLucaWebTransfer(ctx context.Context, arg ReopenLucaWebTransferParams) (int64, error)
@@ -2521,7 +2539,7 @@ type Querier interface {
 	// her biri için toplam, işlenen ve yok sayılan sayısı. İşlenen: Z raporu ve
 	// fiş onaylı, fatura beyana giren (etkin, TL ya da kurlu), banka hareketi
 	// eşleşmiş. Yok sayılan: reddedilen Z raporu / fiş, iptal fatura, yok
-	// sayılan banka hareketi.
+	// sayılan banka hareketi. Beyan dışı bırakılan fatura (#546) yok sayılandır.
 	TaxReturnSectionStats(ctx context.Context, arg TaxReturnSectionStatsParams) (TaxReturnSectionStatsRow, error)
 	// Hazırlayan / kontrol eden / veren kişinin adı (ofis üyesi).
 	TaxReturnUserName(ctx context.Context, arg TaxReturnUserNameParams) (string, error)
@@ -2729,7 +2747,8 @@ type Querier interface {
 	VATForecastHistory(ctx context.Context, arg VATForecastHistoryParams) ([]VATForecastHistoryRow, error)
 	// KDV erken uyarı (issue #33, docs/00 K9 / T10). Kaynak ortak model:
 	// invoices + invoice_tax_summaries. Kural (modules/vatforecast):
-	//   * yalnızca status_normalized = 'active' ve kaynakta silinmemiş faturalar;
+	//   * yalnızca status_normalized = 'active', kaynakta silinmemiş ve beyan dışı
+	//     bırakılmamış (#546) faturalar;
 	//   * tutarlar TL'ye çevrilir: TRY ise 1, değilse invoices.exchange_rate; kuru
 	//     olmayan döviz faturası dışarıda kalır (VATForecastExcluded sayar);
 	//   * çevrim özet satırı bazında kuruşa yuvarlanır (ROUND(x * kur, 2));
