@@ -482,6 +482,7 @@ func (u *AuthUseCase) continueSession(ctx context.Context, session model.Refresh
 	meta.ImpersonatorUserID = session.ImpersonatorUserID
 	// The rotated token continues the session: same sid in the new access token.
 	meta.SessionUUID = session.SessionUUID
+	meta.ParentSession = session.ParentSession
 	meta.UserAgent = rotatedUserAgent(session.UserAgent, meta.UserAgent)
 	return u.issueTokensForUser(ctx, user, meta)
 }

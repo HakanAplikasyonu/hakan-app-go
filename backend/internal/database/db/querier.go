@@ -325,6 +325,7 @@ type Querier interface {
 	// Dilekçeler (issue #56).
 	CreatePetition(ctx context.Context, arg CreatePetitionParams) (Petition, error)
 	// session_uuid: a new one at sign-in, the session's own on rotation (#323).
+	// parent_session_uuid: the desktop session that opened this web session (#1035).
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateSourceConnection(ctx context.Context, arg CreateSourceConnectionParams) (SourceConnection, error)
@@ -919,6 +920,7 @@ type Querier interface {
 	GetVATOpeningAtOrBefore(ctx context.Context, arg GetVATOpeningAtOrBeforeParams) (GetVATOpeningAtOrBeforeRow, error)
 	// KDV takibi ofis ayarları (#780); satırı yoksa varsayılan (açık, 29).
 	GetVATTrackingSettings(ctx context.Context, organizationID int64) (VatTrackingSetting, error)
+	// A web session opened from the desktop ends with the desktop session (#1035).
 	GetValidRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetWebAuthnCredentialByCredentialID(ctx context.Context, credentialID string) (WebauthnCredential, error)
 	GetWebAuthnCredentialByUUID(ctx context.Context, arg GetWebAuthnCredentialByUUIDParams) (WebauthnCredential, error)

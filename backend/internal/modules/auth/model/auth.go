@@ -204,6 +204,9 @@ type RefreshSession struct {
 	// SessionUUID is the session the token belongs to: stable over
 	// rotations, the access token's sid (#323).
 	SessionUUID uuid.UUID
+	// ParentSession is the desktop session that opened this web session
+	// (zero: none) (#1035).
+	ParentSession uuid.UUID
 	// UserAgent is the device label stored with the token (browser UA or
 	// a label such as "HAKAN WhatsApp Web uzantısı · Ofis").
 	UserAgent string
@@ -228,6 +231,8 @@ type SessionMeta struct {
 	// SessionUUID is the session a rotated refresh token continues; zero at
 	// sign-in (a new session starts) (#323).
 	SessionUUID uuid.UUID
+	// ParentSession: the desktop session this web session ends with (#1035).
+	ParentSession uuid.UUID
 }
 
 // SessionSwitch tells clients which identity the issued tokens represent.
