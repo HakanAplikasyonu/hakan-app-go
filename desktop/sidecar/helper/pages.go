@@ -44,6 +44,9 @@ func (h *Helper) onBrowserEvent(ev any) {
 	switch e := ev.(type) {
 	case *target.EventTargetCreated:
 		info = e.TargetInfo
+		h.mu.Lock()
+		h.pageBorn = time.Now()
+		h.mu.Unlock()
 	case *target.EventTargetInfoChanged:
 		info = e.TargetInfo
 	case *target.EventTargetDestroyed:
@@ -55,6 +58,10 @@ func (h *Helper) onBrowserEvent(ev any) {
 		return
 	}
 	if info == nil || info.Type != "page" {
+		return
+	}
+	if h.strayPage(info) {
+		go h.handOver(info)
 		return
 	}
 	h.notePage(info.TargetID, info.URL, info.Title, info.OpenerID)
@@ -297,6 +304,9 @@ func (h *Helper) workPage() context.Context {
 		return h.fallbackPage(tab, cur)
 	}
 	h.setWorkPage(pctx, want, cancel)
+	if h.concealed() {
+		focusPage(pctx, true)
+	}
 	return pctx
 }
 

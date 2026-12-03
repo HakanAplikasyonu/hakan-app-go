@@ -270,7 +270,7 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		return r.Helper.AnswerLoginCode(ctx, p.ID, p.Code)
 	})
 	// Luca'yı göster / gizle: açık oturum taşınır. remember: tercih saklanır.
-	s.Handle("helper.show_luca", func(ctx context.Context, params json.RawMessage) (any, error) {
+	s.Handle("helper.show_luca", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p struct {
 			On       bool `json:"on"`
 			Remember bool `json:"remember"`
@@ -278,7 +278,7 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		if err := r.ShowLuca(ctx, p.On, p.Remember); err != nil {
+		if err := r.ShowLuca(p.On, p.Remember); err != nil {
 			return nil, helperErr(err)
 		}
 		return r.Status(), nil

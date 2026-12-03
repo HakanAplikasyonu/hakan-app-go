@@ -71,7 +71,7 @@ type fakeLuca struct {
 	wantCode string
 	// failLogins ilk bu kadar giriş isteği 500 sayfası döner.
 	failLogins int
-	pictures int
+	pictures   int
 	// sso girişten sonra ortak giriş sayfası gelir; Luca oradaki düğmeyle yeni
 	// pencerede açılır (gerçek Luca).
 	sso            bool

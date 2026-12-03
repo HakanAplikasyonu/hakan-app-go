@@ -30,13 +30,10 @@ func TestServerErrorOnLoginRetriesOnce(t *testing.T) {
 	}
 }
 
-// Kod kabul edilince Luca yüklenirken kullanıcıdan bir şey istenmez ve pencere
-// değiştirilemez.
-func TestWindowStaysWhileEntering(t *testing.T) {
+// Kod kabul edilince Luca yüklenirken kullanıcıdan bir şey istenmez.
+func TestEnteringAsksNothing(t *testing.T) {
 	fl := newFakeLuca(t)
-	events := make(chan Event, 64)
-	h := newTestHelper(t, fl, events)
-	r, _ := newTestRunner(t, h, &fakeAPI{}, events)
+	h := newTestHelper(t, fl, make(chan Event, 64))
 	if err := h.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -44,9 +41,6 @@ func TestWindowStaysWhileEntering(t *testing.T) {
 	h.markEntering()
 	if s := h.State(); !s.SigningIn || s.Waiting != "" {
 		t.Fatalf("%+v", s)
-	}
-	if err := r.ShowLuca(testCtx(t), false, false); err != ErrBusy {
-		t.Fatalf("giriş sürerken pencere değişmemeli: %v", err)
 	}
 	h.sessionSeen()
 	if s := h.State(); s.SigningIn || !s.SignedIn {

@@ -271,10 +271,8 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 	r.Helper.RetryLogin()
 	go func() {
 		defer r.Helper.PinMap()()
-		err := r.Helper.NeedWindow(ctx)
-		if err == nil {
-			err = r.Helper.Open()
-		}
+		r.Helper.NeedWindow()
+		err := r.Helper.Open()
 		if err == nil {
 			r.Helper.PlaceWindow(req.Window)
 			err = r.Helper.EnsureSession(ctx)
@@ -285,6 +283,7 @@ func (t *Tur) kontrol(req Istek, m Metin, show *helper.Show, d Durum) error {
 		t.bitir(err, m, r.Helper)
 		r.Helper.SetShow(nil)
 		_ = r.HoldForGuide(false)
+		r.Helper.ReleaseWindow()
 		r.Kick()
 	}()
 	return nil

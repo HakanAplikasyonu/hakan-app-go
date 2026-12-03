@@ -1,38 +1,30 @@
 package helper
 
-// Gizli çalışma: Luca, ekranda pencere açılmadan çalışır. Müşavirin gördüğü
-// tek şey HAKAN'dır; Luca kod isterse resim HAKAN'da çıkar (code.go).
+// Gizli çalışma: Luca gerçek tarayıcıda açılır ama penceresi ekrana çıkmaz.
+// Müşavirin gördüğü tek şey HAKAN'dır; Luca kod isterse resim HAKAN'da çıkar
+// (code.go). Penceresiz (headless) tarayıcı kullanılmaz: Luca'nın giriş sunucusu
+// onda 500 veriyor (3 Aralık 2026'da gerçek Luca'da görüldü).
 //
-// Pencere yalnız gerçekten gerektiğinde açılır: kullanıcı "Luca'yı göster"
-// derse, giriş elle yapılacaksa, kılavuz ya da ekran tanıtma çalışıyorsa, ya da
-// Luca'ya dosya yüklenecekse (onay ve kod Luca'nın kendi ekranındadır). Gizli ile
-// görünür arasında geçerken tarayıcı yeniden başlar; açık Luca oturumu taşınır,
-// kod ikinci kez sorulmaz.
+// Pencere yalnız gerçekten gerektiğinde görünür: kullanıcı "Luca'yı göster"
+// derse, kılavuz ya da ekran tanıtma çalışıyorsa, ya da Luca'nın kendi ekranında
+// insanın işi varsa (elle giriş, yükleme onayı). İşi bitince yeniden gizlenir.
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/storage"
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
-// errNeedWindow giriş elle yapılacak ama tarayıcı gizli.
-var errNeedWindow = fmt.Errorf("%w: giriş için Luca penceresi gerekiyor", ErrLoginTimeout)
+// concealWindows pid'in pencerelerini gizli tutar; dönen işlev gösterir (show)
+// ya da yalnız bırakır. raised: pencere kendiliğinden öne çıktı, yeniden gizlendi.
+// Testte değişir.
+var concealWindows = platformConceal
 
-// carry tarayıcı yeniden başlarken taşınan oturum.
-type carry struct {
-	cookies []*network.Cookie
-	url     string
-}
-
-// SetHidden tercihi: Luca gizli mi çalışsın. Açık tarayıcıyı değiştirmez.
+// SetHidden tercihi: Luca gizli mi çalışsın. Açık pencereyi değiştirmez.
 func (h *Helper) SetHidden(on bool) {
 	h.mu.Lock()
 	h.hidden, h.window = on, false
@@ -46,154 +38,155 @@ func (h *Helper) Hidden() bool {
 	return h.hidden
 }
 
-// windowless açık tarayıcının penceresi yok.
-func (h *Helper) windowless() bool {
+// concealed pencere şu an gizli.
+func (h *Helper) concealed() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.tab != nil && h.headless
+	return h.tab != nil && h.uncover != nil
 }
 
-// wantHeadless yeni açılacak tarayıcı gizli mi: yalnız kayıtlı hesapla girilebiliyorsa.
-func (h *Helper) wantHeadless() bool {
+// wantHidden pencere gizlenmeli mi: kullanıcı görmek istemedi ve giriş kayıtlı
+// hesapla yapılabiliyor.
+func (h *Helper) wantHidden() bool {
 	h.mu.Lock()
 	want := h.hidden && !h.window
 	h.mu.Unlock()
-	if h.Opts.Headless || !want {
-		return h.Opts.Headless
+	if !want {
+		return false
 	}
 	li := h.LoginInfo()
 	return li.Saved && li.Supported && !li.Rejected
 }
 
-// NeedWindow bundan sonrası için görünür pencere ister. Tarayıcı gizliyse
-// oturumuyla birlikte görünür olarak yeniden açılır. Sayfada iş sürerken
-// çağrılmaz.
-func (h *Helper) NeedWindow(ctx context.Context) error {
-	if !h.windowless() || h.Opts.Headless {
-		h.mu.Lock()
-		h.window = true
+// conceal pencereyi gizler (gizliyse bir şey yapmaz).
+func (h *Helper) conceal() {
+	h.mu.Lock()
+	tab := h.tab
+	if tab == nil || h.uncover != nil || h.Opts.Headless {
 		h.mu.Unlock()
-		return nil
+		return
 	}
-	return h.switchWindow(ctx, true)
+	c := chromedp.FromContext(tab)
+	if c == nil || c.Browser == nil || c.Browser.Process() == nil {
+		h.mu.Unlock()
+		return
+	}
+	h.uncover = concealWindows(c.Browser.Process().Pid, h.raised)
+	h.mu.Unlock()
+	h.emulateFocus(true)
 }
 
-// ShowLuca "Luca'yı göster" / "Luca'yı gizle". Bir iş sayfayı kullanıyorsa ErrBusy.
-func (h *Helper) ShowLuca(ctx context.Context, show bool) error {
-	release, err := h.Hold(ctx, time.Second)
-	if err != nil {
-		return err
+// reveal gizli pencereyi gösterir; gizliydiyse true.
+func (h *Helper) reveal() bool {
+	h.mu.Lock()
+	uncover := h.uncover
+	h.uncover = nil
+	h.mu.Unlock()
+	if uncover == nil {
+		return false
 	}
-	defer release()
+	h.emulateFocus(false)
+	uncover(true)
+	return true
+}
+
+// emulateFocus gizli sayfanın tıklamaları alması ve çizilmesi için. Pencere
+// görünürken kapalıdır: ekran tanıtma gerçek odağa bakar.
+func (h *Helper) emulateFocus(on bool) {
+	h.mu.Lock()
+	pages := []context.Context{h.tab, h.page}
+	h.mu.Unlock()
+	for _, p := range pages {
+		if p != nil && p.Err() == nil {
+			focusPage(p, on)
+		}
+	}
+}
+
+func focusPage(page context.Context, on bool) {
+	ctx, cancel := context.WithTimeout(page, aliveTimeout)
+	defer cancel()
+	if _, err := chromedp.Call(ctx, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: on}); err != nil {
+		slog.Debug("sayfa odağı ayarlanamadı", "err", err)
+	}
+}
+
+// NeedWindow pencere görünür kalsın (kılavuz, ekran tanıtma, kullanıcının isteği).
+func (h *Helper) NeedWindow() {
+	h.mu.Lock()
+	h.window = true
+	h.mu.Unlock()
+	h.reveal()
+}
+
+// ShowLuca "Luca'yı göster" / "Luca'yı gizle". Çalışan işi ve oturumu etkilemez.
+func (h *Helper) ShowLuca(show bool) error {
 	if show {
-		if err := h.NeedWindow(ctx); err != nil {
+		h.NeedWindow()
+		if _, err := h.ensureOpen(); err != nil {
 			return err
 		}
-		if err := h.Open(); err != nil {
-			return err
-		}
+		h.showWindow()
 		return nil
 	}
 	h.mu.Lock()
-	open, headless := h.tab != nil, h.headless
+	h.window = false
 	h.mu.Unlock()
-	if !open || headless {
-		h.mu.Lock()
-		h.window = false
-		h.mu.Unlock()
-		return nil
-	}
-	return h.switchWindow(ctx, false)
-}
-
-// switchWindow tarayıcıyı öteki biçimde, aynı Luca oturumuyla yeniden açar.
-func (h *Helper) switchWindow(ctx context.Context, window bool) error {
-	var c carry
-	err := h.withOp(ctx, func(ctx context.Context) error {
-		res, err := chromedp.CallBrowser(ctx, storage.GetCookies, storage.GetCookiesParams{})
-		if err != nil {
-			return err
-		}
-		hosts := h.CurrentMap().AllowedHosts
-		// Yarım kalmış giriş taşınmaz: Luca onunla ikinci girişte hata verir.
-		in, err := h.loggedIn(ctx)
-		if err != nil {
-			return nil
-		}
-		if !in {
-			if in, _ = exists(ctx, h.CurrentMap().Session.portal()); !in {
-				return nil
-			}
-		}
-		for _, k := range res.Cookies {
-			if k != nil && hostAllowed(hosts, strings.TrimPrefix(k.Domain, ".")) {
-				c.cookies = append(c.cookies, k)
-			}
-		}
-		c.url, _ = chromedp.Run(ctx, chromedp.Location())
-		return nil
-	})
-	if err != nil && !errors.Is(err, ErrOutsideHost) {
-		return err
-	}
-	h.Close()
-	h.mu.Lock()
-	h.window, h.carried = window, &c
-	h.mu.Unlock()
-	// Eski tarayıcı profili bir an daha tutabilir.
-	for start := time.Now(); ; {
-		_, err = h.ensureOpen()
-		if !errors.Is(err, ErrProfileLocked) || time.Since(start) > 10*time.Second {
-			break
-		}
-		if serr := sleep(ctx, 300*time.Millisecond); serr != nil {
-			return serr
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if in, err := h.inLuca(ctx); err == nil && in {
-		h.sessionSeen()
-	}
+	h.conceal()
 	return nil
 }
 
-// startAt yeni tarayıcının ilk sayfası: taşınan oturum varsa kaldığı yer.
-func (h *Helper) startAt(ctx context.Context, start string) string {
+// ReleaseWindow pencereyi isteyen iş bitti: tercih gizliyse yeniden gizlenir.
+func (h *Helper) ReleaseWindow() {
 	h.mu.Lock()
-	c := h.carried
-	h.carried = nil
+	h.window = false
 	h.mu.Unlock()
-	if c == nil || len(c.cookies) == 0 {
-		return start
+	h.settleWindow()
+}
+
+// settleWindow insanın Luca'daki işi bitti: pencere yeniden gizlenir.
+func (h *Helper) settleWindow() {
+	if h.wantHidden() && h.showing() == nil {
+		h.conceal()
 	}
-	params := make([]*network.CookieParam, 0, len(c.cookies))
-	for _, k := range c.cookies {
-		p := &network.CookieParam{Name: k.Name, Value: k.Value, Path: k.Path, Secure: k.Secure,
-			HTTPOnly: k.HTTPOnly, SameSite: k.SameSite, Priority: k.Priority, SourceScheme: k.SourceScheme, SourcePort: k.SourcePort}
-		// Yalnız kendi alanının çerezi öyle kalır: alan adıyla yazılırsa Luca
-		// aynı adla ikinci bir oturum çerezi görür.
-		if strings.HasPrefix(k.Domain, ".") {
-			p.Domain = k.Domain
-		} else {
-			scheme := "http"
-			if k.Secure || k.SourceScheme == network.CookieSourceSchemeSecure {
-				scheme = "https"
-			}
-			p.URL = scheme + "://" + k.Domain + k.Path
-		}
-		if !k.Session {
-			p.Expires = cdp.TimeSinceEpoch(k.Expires)
-		}
-		params = append(params, p)
+}
+
+// quietAfterPage yeni bir Luca sayfası açılırken pencerenin öne çıkması olağandır.
+const quietAfterPage = 3 * time.Second
+
+// raised gizli pencere kendiliğinden öne çıktı. Luca yeni sayfa açmadıysa
+// kullanıcı kendi tarayıcısını açmak istemiştir (aynı program olduğu için sistem
+// bizimkini öne getirir): onunki açılır.
+func (h *Helper) raised() {
+	time.Sleep(700 * time.Millisecond)
+	h.mu.Lock()
+	path := h.browserPath
+	quiet := h.tab == nil || time.Since(h.pageBorn) < quietAfterPage+time.Second
+	h.mu.Unlock()
+	if !quiet {
+		openUserBrowser(path, "")
 	}
-	if _, err := chromedp.CallBrowser(ctx, storage.SetCookies, storage.SetCookiesParams{Cookies: params}); err != nil {
-		slog.Warn("Luca oturumu yeni pencereye taşınamadı", "err", ErrorDetail(err))
-		return start
+}
+
+// strayPage gizli tarayıcıya dışarıdan gelen sayfa (başka programda tıklanan
+// bağlantı): kullanıcının kendi tarayıcısına aktarılır.
+func (h *Helper) strayPage(info *target.Info) bool {
+	if info.OpenerID != "" || !webPage(info.URL) || urlAllowed(h.CurrentMap().AllowedHosts, info.URL) || !h.concealed() {
+		return false
 	}
-	if c.url != "" && urlAllowed(h.CurrentMap().AllowedHosts, c.url) {
-		return c.url
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.mainID != "" && info.TargetID != h.mainID
+}
+
+func (h *Helper) handOver(info *target.Info) {
+	h.mu.Lock()
+	tab, path := h.tab, h.browserPath
+	h.mu.Unlock()
+	if tab == nil || !openUserBrowser(path, info.URL) {
+		return
 	}
-	return start
+	ctx, cancel := context.WithTimeout(tab, aliveTimeout)
+	defer cancel()
+	_, _ = chromedp.CallBrowser(ctx, target.CloseTarget, target.CloseTargetParams{TargetID: info.TargetID})
 }

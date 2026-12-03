@@ -414,11 +414,9 @@ func (r *Runner) openBrowser() {
 }
 
 // ShowLuca Luca'yı gösterir ya da gizler; remember ise tercih olarak saklar.
-func (r *Runner) ShowLuca(ctx context.Context, on, remember bool) error {
-	r.mu.Lock()
-	busy := r.current != nil
-	r.mu.Unlock()
-	if busy || r.Helper.State().SigningIn || (!on && (r.discoveryActive() || r.guideHeld())) {
+// Çalışan işi ve süren girişi etkilemez.
+func (r *Runner) ShowLuca(on, remember bool) error {
+	if !on && (r.discoveryActive() || r.guideHeld()) {
 		return ErrBusy
 	}
 	if remember {
@@ -427,12 +425,10 @@ func (r *Runner) ShowLuca(ctx context.Context, on, remember bool) error {
 		}
 		r.Helper.SetHidden(!on)
 	}
-	err := r.Helper.ShowLuca(ctx, on)
-	if !errors.Is(err, ErrBusy) {
-		r.setBrowserErr(err)
-	}
+	err := r.Helper.ShowLuca(on)
+	r.setBrowserErr(err)
 	r.emit()
-	if err == nil && on && !r.Helper.State().SignedIn {
+	if s := r.Helper.State(); err == nil && on && !s.SignedIn && !s.SigningIn && s.Waiting == "" {
 		go r.signIn()
 	}
 	return err
@@ -1138,14 +1134,6 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return true
 	}
 	defer release()
-	// Luca'ya dosya yükleyen görevde onay ve kod Luca'nın kendi ekranındadır.
-	if t.Kind == KindCariSync || t.Kind == KindBulkExport {
-		if err := r.Helper.NeedWindow(ctx); err != nil {
-			r.setBrowserErr(err)
-			r.emit()
-			return true
-		}
-	}
 	// Tarayıcı görev üstlenilmeden açılır: açılamıyorsa görev alınmaz.
 	// Pencere öne getirilmez (arka planda aktarım); müşaviri gerektiren
 	// adımda kendisi öne gelir.

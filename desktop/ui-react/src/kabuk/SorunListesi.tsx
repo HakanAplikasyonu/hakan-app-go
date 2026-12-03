@@ -38,7 +38,7 @@ export function useCozum() {
       case 'yoksay':
         return m.yoksay(c.anahtar);
       case 'luca-penceresi': {
-        const y = await islem(kabuk.lucaPenceresi);
+        const y = await islem(() => kabuk.lucaGoster(true, false));
         if (y) m.setYardimci(y);
         return;
       }

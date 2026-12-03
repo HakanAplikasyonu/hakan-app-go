@@ -226,10 +226,8 @@ function Aktarim() {
 function Pencere() {
   const {t} = useDil();
   const islem = useIslem();
-  const {yardimci: y, lucaGirisi: g, setYardimci} = useMerkez();
+  const {yardimci: y, setYardimci} = useMerkez();
   if (!y) return null;
-  // Giriş sürerken pencere değişirse giriş yarım kalır.
-  const busy = !!y.current || lucaHali(y, g) === 'giriliyor';
   const gorunur = !!y.browser?.open && !y.browser.hidden;
   return (
     <Grup baslik={t('connections.luca_window')}>
@@ -243,7 +241,7 @@ function Pencere() {
               <Button
                 label={t('connections.luca_sign_out')}
                 variant="ghost"
-                isDisabled={busy}
+                isDisabled={!!y.current}
                 clickAction={async () => {
                   const yeni = await islem(kabuk.lucaCikis, 'connections.luca_signed_out');
                   if (yeni) setYardimci(yeni);
@@ -252,7 +250,6 @@ function Pencere() {
             ) : null}
             <Button
               label={t(gorunur ? 'connections.luca_hide' : 'connections.luca_show')}
-              isDisabled={busy}
               clickAction={async () => {
                 const yeni = await islem(() => kabuk.lucaGoster(!gorunur, false));
                 if (yeni) setYardimci(yeni);
@@ -270,7 +267,6 @@ function Pencere() {
             label={t('connections.luca_always')}
             isLabelHidden
             value={!!y.show_luca}
-            isDisabled={busy}
             changeAction={async (acik) => {
               const yeni = await islem(() => kabuk.lucaGoster(acik, true));
               if (yeni) setYardimci(yeni);

@@ -147,12 +147,13 @@ type Helper struct {
 	signingIn   bool // kayıtlı hesapla giriliyor
 	// enteringUntil kod kabul edildi, Luca açılıyor (entering.go).
 	enteringUntil time.Time
-	// Gizli çalışma (hidden.go): hidden tercih, window bu kez pencere gerekiyor,
-	// headless açık tarayıcının penceresi yok.
-	hidden, window, headless bool
-	carried                  *carry
-	lastAction               time.Time
-	uploads                  []time.Time
+	// Gizli çalışma (hidden.go): hidden tercih, window bu kez görünsün, uncover
+	// pencere gizliyken onu gösteren işlev, pageBorn son yeni sayfa.
+	hidden, window bool
+	uncover        func(show bool)
+	pageBorn       time.Time
+	lastAction     time.Time
+	uploads        []time.Time
 	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
 	companyNames []string
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
@@ -241,7 +242,7 @@ type State struct {
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn || h.enteringLocked(), Hidden: h.tab != nil && h.headless}
+	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn || h.enteringLocked(), Hidden: h.tab != nil && h.uncover != nil}
 	if h.browserPath != "" {
 		s.Browser = BrowserName(h.browserPath)
 	}
@@ -266,6 +267,7 @@ func (h *Helper) OpenBackground() error {
 }
 
 func (h *Helper) open(front bool) error {
+	front = front && !h.wantHidden()
 	if _, err := h.ensureOpen(); err != nil {
 		return err
 	}
@@ -294,10 +296,13 @@ func (h *Helper) Reopen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.refreshWindow(ctx, !fresh, true); err != nil {
+	front := !h.wantHidden()
+	if err := h.refreshWindow(ctx, !fresh, front); err != nil {
 		return err
 	}
-	h.showWindow()
+	if front {
+		h.showWindow()
+	}
 	return nil
 }
 
@@ -436,8 +441,7 @@ func (h *Helper) launch() error {
 		chromedp.Flag("disable-extensions", true),
 		chromedp.Flag("disable-features", "Translate,PasswordLeakDetection,AutofillServerCommunication"),
 	}
-	headless := h.wantHeadless()
-	if headless {
+	if h.Opts.Headless {
 		opts = append(opts, chromedp.Headless, chromedp.WindowSize(1440, 900))
 	} else {
 		if w := h.Opts.Window; w != nil && w.Width > 0 && w.Height > 0 {
@@ -487,8 +491,11 @@ func (h *Helper) launch() error {
 	h.mu.Lock()
 	h.tab, h.tabCancel, h.allocCancel, h.browserPath = tab, tabCancel, allocCancel, path
 	h.mainID, h.page, h.pageID, h.pageCancel = mainID, nil, "", nil
-	h.headless = headless
+	h.pageBorn = time.Now()
 	h.mu.Unlock()
+	if h.wantHidden() {
+		h.conceal()
+	}
 	go h.keepAlive(tab)
 	go func() {
 		// Kullanıcı pencereyi kapattı ya da tarayıcı çöktü.
@@ -513,7 +520,7 @@ func (h *Helper) launch() error {
 	}
 	ctx, cancel := context.WithTimeout(tab, h.Opts.ReadyTimeout)
 	defer cancel()
-	if err := chromedp.Do(ctx, chromedp.Navigate(h.startAt(ctx, start))); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+	if err := chromedp.Do(ctx, chromedp.Navigate(start)); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
 	}
 	return nil
@@ -554,7 +561,8 @@ func (h *Helper) closeTab(tab context.Context) bool {
 	}
 	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
 	h.tab, h.tabCancel, h.allocCancel, h.waiting, h.signedIn = nil, nil, nil, "", false
-	h.window, h.headless, h.enteringUntil = false, false, time.Time{}
+	uncover := h.uncover
+	h.window, h.uncover, h.enteringUntil = false, nil, time.Time{}
 	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
 	h.resetPages()
@@ -566,6 +574,9 @@ func (h *Helper) closeTab(tab context.Context) bool {
 		h.opCancel()
 	}
 	h.gmu.Unlock()
+	if uncover != nil {
+		uncover(false)
+	}
 	tabCancel()
 	allocCancel()
 	return true
@@ -759,11 +770,15 @@ func (h *Helper) setWaiting(reason, msg string) {
 	h.mu.Unlock()
 	if changed && reason != "" {
 		h.Notify(Event{Kind: "waiting_user", Reason: reason, Message: msg})
-		// Müşaviri gerektiren adım: küçültülmüş pencere geri açılır.
-		go h.showWindow()
+		// Müşaviri gerektiren adım: pencere öne gelir. Giriş kodu HAKAN'da yazılır,
+		// gizli pencere gizli kalır.
+		if (reason != "login_code" && reason != "login_otp") || !h.concealed() {
+			go h.showWindow()
+		}
 	}
 	if changed && reason == "" {
 		h.Notify(Event{Kind: "running", Message: msg})
+		go h.settleWindow()
 	}
 }
 
@@ -900,7 +915,6 @@ type entry struct {
 	// wait kullanıcının işi (parola, kod) beklenir; değilse pencere ona bırakılır.
 	wait      bool
 	tried     bool
-	windowed  bool // elle giriş için pencere açıldı
 	otpAsked  bool
 	portals   int
 	portalAt  time.Time
@@ -918,14 +932,6 @@ const portalLimit = 3
 func (h *Helper) enterSession(ctx context.Context, e *entry) error {
 	for range 8 {
 		err := h.withOp(ctx, func(ctx context.Context) error { return h.session(ctx, e) })
-		if errors.Is(err, errNeedWindow) && !e.windowed {
-			// Giriş elle yapılacak: pencere açılır, aynı deneme orada sürer.
-			e.windowed, e.tried = true, false
-			if werr := h.NeedWindow(ctx); werr != nil {
-				return werr
-			}
-			continue
-		}
 		if !errors.Is(err, errPageMoved) {
 			return err
 		}
@@ -987,7 +993,7 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 				e.reason, e.msg = why, text
 			}
 			if e.tried {
-				if !e.wait && e.reason != "" && why != "" && (e.reason != "login" || !h.windowless() || h.Opts.Headless) {
+				if !e.wait && e.reason != "" && why != "" {
 					h.setWaiting(e.reason, e.msg)
 					return nil
 				}
@@ -1005,8 +1011,6 @@ func (h *Helper) session(ctx context.Context, e *entry) error {
 			// odaklanılır.
 			e.otpAsked = true
 			h.setWaiting("login_otp", msgLoginOTP)
-		case e.reason == "login" && h.windowless() && !h.Opts.Headless:
-			return errNeedWindow
 		default:
 			h.setWaiting(e.reason, e.msg)
 			if !e.wait {

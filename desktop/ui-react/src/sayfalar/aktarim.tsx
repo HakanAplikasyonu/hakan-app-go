@@ -120,7 +120,8 @@ export function CalisanGorev() {
           icon={<AppWindow size={15} aria-hidden />}
           label={t('transfers.show_window')}
           clickAction={async () => {
-            await islem(kabuk.lucaPenceresi);
+            const y = await islem(() => kabuk.lucaGoster(true, false));
+            if (y) setYardimci(y);
           }}
           isDisabled={!bekliyor}
           tooltip={bekliyor ? undefined : t('transfers.show_window_busy')}

@@ -34,7 +34,7 @@ var setWindowState = func(h *Helper, state browser.WindowState) error {
 	tab, main := h.tab, h.mainID
 	work := h.page
 	h.mu.Unlock()
-	if tab == nil || h.Opts.Headless || h.windowless() {
+	if tab == nil || h.Opts.Headless {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(tab, aliveTimeout)
@@ -72,6 +72,10 @@ func (h *Helper) Minimize() {
 	if waiting != "" || h.showing() != nil {
 		return
 	}
+	if h.wantHidden() {
+		h.conceal()
+		return
+	}
 	if err := setWindowState(h, browser.WindowStateMinimized); err != nil {
 		slog.Debug("yardımcı penceresi küçültülemedi", "err", err)
 	}
@@ -79,6 +83,7 @@ func (h *Helper) Minimize() {
 
 // showWindow müşaviri gerektiren adımda pencereyi geri açıp öne getirir.
 func (h *Helper) showWindow() {
+	h.reveal()
 	if err := setWindowState(h, browser.WindowStateNormal); err != nil {
 		slog.Debug("yardımcı penceresi öne getirilemedi", "err", err)
 	}
@@ -90,15 +95,12 @@ func (h *Helper) PlaceWindow(r *Rect) {
 	if r == nil || r.Width <= 0 || r.Height <= 0 {
 		return
 	}
-	if err := h.NeedWindow(context.Background()); err != nil {
-		slog.Warn("Luca penceresi açılamadı", "err", ErrorDetail(err))
-		return
-	}
+	h.NeedWindow()
 	h.mu.Lock()
 	h.Opts.Window = r
 	tab, main := h.tab, h.mainID
 	h.mu.Unlock()
-	if tab == nil || h.Opts.Headless || h.windowless() {
+	if tab == nil || h.Opts.Headless {
 		return
 	}
 	h.showWindow()
