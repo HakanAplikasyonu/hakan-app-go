@@ -118,6 +118,7 @@
       "user_input": "#kullaniciAdi",
       "password_input": "#parola",
       "submit": "form[name='girisForm'] input[type='button'][onclick*='girisbtn']",
+      "captcha": "#captcha-input",
       "otp": "[data-hakan-todo='authenticator-kodu']"
     }
   },

@@ -166,7 +166,7 @@ func (h *Helper) RetryLogin() { h.releaseCredentials() }
 const (
 	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
 	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
-	msgLoginCaptcha  = "Luca giriş ekranında güvenlik kodu çıktı. Yardımcı pencerede kodu yazıp Giriş'e basın; HAKAN kodu çözmez."
+	msgLoginCaptcha  = "Luca güvenlik kodu istiyor. Açılan Luca penceresinde resimdeki kodu yazıp onaylayın; gerisini HAKAN yapar."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
 	msgLoginOTP      = "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz."
 	// msgLoginUnconfirmed Luca girişe süre içinde yanıt vermedi (denetim O7).
@@ -324,7 +324,7 @@ func (h *Helper) loginFormReady(ctx context.Context) bool {
 }
 
 func (h *Helper) captchaShown(ctx context.Context) bool {
-	return focusShown(ctx, h.CurrentMap().Session.Login.Captcha, true)
+	return focusShown(ctx, h.CurrentMap().Session.Login.captcha(), true)
 }
 
 // otpShown iki aşamalı doğrulama kod alanı görünüyor mu. Alanın değeri

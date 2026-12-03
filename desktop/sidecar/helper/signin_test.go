@@ -21,17 +21,38 @@ func TestAcilistaGirisKoduKullaniciYazar(t *testing.T) {
 	if err := r.ReopenLuca(ctx); err != nil {
 		t.Fatal(err)
 	}
-	bekle := func(ad string, ok func(State) bool) {
-		t.Helper()
-		for son := time.Now().Add(20 * time.Second); !ok(h.State()); time.Sleep(50 * time.Millisecond) {
-			if time.Now().After(son) {
-				t.Fatalf("%s: %+v", ad, h.State())
-			}
+	bekle(t, h, "kod istenmeli", func(s State) bool { return s.Waiting == "login_otp" })
+	userJS(t, h, `document.getElementById("authenticator").value="4821";document.getElementById("dogrulama-gonder").click()`)
+	bekle(t, h, "oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
+}
+
+func bekle(t *testing.T, h *Helper, ad string, ok func(State) bool) {
+	t.Helper()
+	for son := time.Now().Add(20 * time.Second); !ok(h.State()); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(son) {
+			t.Fatalf("%s: %+v", ad, h.State())
 		}
 	}
-	bekle("kod istenmeli", func(s State) bool { return s.Waiting == "login_otp" })
-	userJS(t, h, `document.getElementById("authenticator").value="4821";document.getElementById("dogrulama-gonder").click()`)
-	bekle("oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
+}
+
+// Gerçek Luca'nın sırası: parola, resimdeki kod, ortak giriş sayfası, yeni
+// pencerede Luca. Kodu kullanıcı yazar; haritada alan yoksa da tanınır.
+func TestAcilistaResimKoduSonrasiLucayaGecer(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.wantLogin, fl.codePage, fl.sso = "s1", true, true
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.Map.Session.Login.Captcha = ""
+	r, _ := newTestRunner(t, h, &fakeAPI{}, events)
+	if err := h.SetCredentials(Credentials{User: "ali", Password: "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReopenLuca(testCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	bekle(t, h, "kod istenmeli", func(s State) bool { return s.Waiting == "login_code" })
+	userJS(t, h, `document.getElementById("captcha-input").value="4821";document.querySelector("input[type=button]").click()`)
+	bekle(t, h, "oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
 }
 
 // Reddedilen hesapla pencere her açıldığında yeniden denenmez (hesap

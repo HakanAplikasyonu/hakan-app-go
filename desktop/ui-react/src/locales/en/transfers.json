@@ -27,7 +27,7 @@
   "cancelled_ok": "Stopping the transfer.",
   "waiting_notice": "Luca is waiting for you",
   "wait_login": "Sign in on the Luca window.",
-  "wait_login_code": "Luca asked for a security code. Enter it on the Luca window and press Giriş.",
+  "wait_login_code": "Luca asked for a security code. Type the code from the picture in the Luca window and confirm; HAKAN does the rest.",
   "wait_upload_code": "Enter the code on the Luca window and press Yükle.",
   "wait_upload_confirm": "Press Yükle on the Luca window.",
   "wait_fis_kes_confirm": "Press Fiş Kes on the Luca window.",

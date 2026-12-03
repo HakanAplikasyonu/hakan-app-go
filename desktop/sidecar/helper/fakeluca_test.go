@@ -62,6 +62,9 @@ type fakeLuca struct {
 	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
 	twoFactor bool
+	// codePage paroladan sonra aynı formda resimdeki kod istenir (gerçek Luca,
+	// iki aşamalı doğrulaması kapalı hesap).
+	codePage bool
 	// sso girişten sonra ortak giriş sayfası gelir; Luca oradaki düğmeyle yeni
 	// pencerede açılır (gerçek Luca).
 	sso            bool
@@ -240,7 +243,7 @@ func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	fl.mu.Lock()
 	fl.passwords = append(fl.passwords, q.Get("sifre")+q.Get("guvenlik_kodu"))
-	want, captcha, twoFactor := fl.wantLogin, fl.captcha, fl.twoFactor
+	want, captcha, twoFactor := fl.wantLogin, fl.captcha, fl.twoFactor || fl.codePage
 	fl.mu.Unlock()
 	if (want != "" && q.Get("sifre") != want) || (captcha && q.Get("guvenlik_kodu") == "") {
 		http.Redirect(w, r, "/?hata=1", http.StatusFound)
@@ -259,6 +262,11 @@ func (fl *fakeLuca) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (fl *fakeLuca) twoFactorForm(w http.ResponseWriter, _ *http.Request) {
+	if fl.codePage {
+		htmlPage(w, `<form action="/dogrulama-gonder"><img id="captcha" alt=""><input type="text" id="captcha-input" name="dogrulama_kodu">`+
+			`<input type="button" value="Tamam" onclick="this.form.submit()"></form>`)
+		return
+	}
 	htmlPage(w, `<p>İki aşamalı doğrulama</p><form id="dogrulama" action="/dogrulama-gonder" method="get">`+
 		`<input id="authenticator" name="dogrulama_kodu" autocomplete="one-time-code" inputmode="numeric">`+
 		`<button id="dogrulama-gonder" type="submit">Doğrula</button></form>`)
@@ -274,6 +282,10 @@ func (fl *fakeLuca) twoFactorSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "oturum", Value: "1", Path: "/"})
+	if fl.sso {
+		http.Redirect(w, r, "/ortak", http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 

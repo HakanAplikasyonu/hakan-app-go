@@ -27,7 +27,7 @@
   "cancelled_ok": "Aktarım durduruluyor.",
   "waiting_notice": "Luca sizi bekliyor",
   "wait_login": "Luca penceresinde giriş yapın.",
-  "wait_login_code": "Luca güvenlik kodu istedi. Luca penceresinde kodu yazıp Giriş'e basın.",
+  "wait_login_code": "Luca güvenlik kodu istedi. Luca penceresinde resimdeki kodu yazıp onaylayın; gerisini HAKAN yapar.",
   "wait_upload_code": "Luca penceresinde doğrulama kodunu yazıp Yükle'ye basın.",
   "wait_upload_confirm": "Luca penceresinde Yükle'ye basın.",
   "wait_fis_kes_confirm": "Luca penceresinde Fiş Kes'e basın.",

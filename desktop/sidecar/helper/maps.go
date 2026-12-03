@@ -144,6 +144,12 @@ type SessionMap struct {
 // lucaPortal agiris.luca.com.tr ortak giriş sayfasındaki düğme.
 const lucaPortal = ":text('LUCA MALİ MÜŞAVİR PAKETİ')"
 
+// lucaCaptcha Giriş'ten sonra aynı adreste açılan güvenlik kodu sayfasının alanı
+// (iki aşamalı doğrulaması kapalı hesaplarda zorunlu).
+const lucaCaptcha = "#captcha-input"
+
+func (l LoginMap) captcha() string { return nonEmptyStr(l.Captcha, lucaCaptcha) }
+
 func (s SessionMap) portal() string { return nonEmptyStr(s.Portal, lucaPortal) }
 
 // LoginMap Luca giriş formu. user_input, password_input ve submit yoksa
