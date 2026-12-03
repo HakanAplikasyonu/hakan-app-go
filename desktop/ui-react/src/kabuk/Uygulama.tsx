@@ -33,7 +33,7 @@ const EKRAN: Record<Sayfa, {ikon: LucideIcon; ekran: () => ReactNode}> = {
   belgeler: {ikon: FolderOpen, ekran: Belgeler},
   web: {ikon: Globe, ekran: Web},
   baglantilar: {ikon: Plug, ekran: Baglantilar},
-  rehber: {ikon: Compass, ekran: Rehber},
+  rehber: {ikon: Compass, ekran: () => <Rehber />},
   ayarlar: {ikon: Settings, ekran: Ayarlar},
   yardim: {ikon: LifeBuoy, ekran: Yardim},
 };
