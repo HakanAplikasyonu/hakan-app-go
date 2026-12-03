@@ -243,11 +243,38 @@ func (h *Helper) fieldOf(sel string) string {
 		for _, p := range m.Popups {
 			h.fields[p] = "popups"
 		}
+		unsafeWins(h.fields, m)
 	}
 	if f, ok := h.fields[sel]; ok {
 		return f
 	}
 	return sel
+}
+
+// unsafeWins aynı seçiciyi (ya da seçeneklerinden birini) hem ekran açan hem
+// kayıt değiştiren bir alan kullanıyorsa öğeyi kayıt değiştiren sayar: yanlış
+// yazılmış bir tanım Kontrol biçiminde gerçek kayda dokunamaz.
+func unsafeWins(fields map[string]string, m *Map) {
+	unsafe := map[string]string{}
+	for _, sc := range m.tourScreens() {
+		for _, f := range selectorsOf(sc.part) {
+			if field := sc.name + "." + f[0]; actKind(field) == ActPress && !safePress(field) {
+				for _, alt := range strings.Split(f[1], selAlt) {
+					unsafe[strings.Join(strings.Fields(alt), " ")] = field
+				}
+			}
+		}
+	}
+	for sel, field := range fields {
+		if !safePress(field) {
+			continue
+		}
+		for _, alt := range strings.Split(sel, selAlt) {
+			if u := unsafe[strings.Join(strings.Fields(alt), " ")]; u != "" {
+				fields[sel] = u
+			}
+		}
+	}
 }
 
 // act yardımcının sayfada yaptığı her eylemin geçtiği yer. Gösteri kapalıysa
