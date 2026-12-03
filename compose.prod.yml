@@ -116,6 +116,8 @@ x-backend-environment: &backend-environment
   # Public origin for links the API generates (e-mail links, step-up
   # origin). Defaults to AUTH_URL.
   PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-${AUTH_URL:?AUTH_URL is required}}
+  # Ofis web sitelerinin alan adı (<alt alan>.<SITE_BASE_DOMAIN>); boş → <uygulama>/site/<alt alan>.
+  SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
   # Passkey relying-party ID; empty → hostname of PUBLIC_FRONTEND_URL.
   AUTH_WEBAUTHN_RP_ID: ${AUTH_WEBAUTHN_RP_ID:-}
   # AI module (docs/01 G11). Keys only via env; empty key = AI off.

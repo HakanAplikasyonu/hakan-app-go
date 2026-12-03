@@ -106,6 +106,7 @@ import (
 	notifusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/usecase"
 	officedashmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
+	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
 	organizationsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations"
 	orghandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations/handler"
 	orgrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations/repository"
@@ -903,8 +904,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Luca'dan mizan / bordro çekme: dosya ajan belgeleri içe aktarmasıyla okunur.
 		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
 			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
-		rlsScope:  rlsScope,
-		taxpayers: taxpayerResolver,
+		officesite: officeSiteHandler(deps, cfg),
+		rlsScope:   rlsScope,
+		taxpayers:  taxpayerResolver,
 	})...); err != nil {
 		return nil, fmt.Errorf("httpserver: %w", err)
 	}
@@ -1180,4 +1182,16 @@ func bankEnv(e config.BankAPIEndpoints, env string) [2]string {
 		return [2]string{e.TestURL, e.TestTokenURL}
 	}
 	return [2]string{e.ProductionURL, e.ProductionTokenURL}
+}
+
+// officeSiteHandler: the office's public web site (O1).
+func officeSiteHandler(deps Deps, cfg config.Config) *officesitemodule.Handler {
+	if deps.DB == nil {
+		return officesitemodule.NewHandler(nil, nil)
+	}
+	var files officesitemodule.Files
+	if deps.Storage != nil {
+		files = deps.Storage
+	}
+	return officesitemodule.NewHandler(officesitemodule.New(deps.DB, cfg.Sites.BaseDomain, cfg.Auth.FrontendURL), files)
 }

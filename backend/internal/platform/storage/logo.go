@@ -95,3 +95,9 @@ func WidgetLogoObjectKey(accountUUID uuid.UUID, ext string) string {
 		strings.TrimPrefix(ext, "."),
 	)
 }
+
+// SiteLogoObjectKey builds organizations/{uuid}/site-logo.{ext}: the logo of
+// the office's public web site.
+func SiteLogoObjectKey(orgUUID uuid.UUID, ext string) string {
+	return fmt.Sprintf("organizations/%s/site-logo.%s", orgUUID.String(), strings.TrimPrefix(ext, "."))
+}

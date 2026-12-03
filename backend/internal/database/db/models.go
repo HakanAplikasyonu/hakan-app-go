@@ -2000,6 +2000,19 @@ type OfficeExportSetting struct {
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 }
 
+type OfficeSite struct {
+	OrganizationID int64              `json:"organization_id"`
+	Subdomain      string             `json:"subdomain"`
+	Draft          []byte             `json:"draft"`
+	Published      []byte             `json:"published"`
+	PublishedAt    pgtype.Timestamptz `json:"published_at"`
+	PublishedBy    pgtype.Int8        `json:"published_by"`
+	LogoObjectKey  pgtype.Text        `json:"logo_object_key"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type OfficeSmsSetting struct {
 	OrganizationID  int64              `json:"organization_id"`
 	Enabled         bool               `json:"enabled"`

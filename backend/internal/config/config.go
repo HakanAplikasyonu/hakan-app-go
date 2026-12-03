@@ -45,6 +45,7 @@ type Config struct {
 	Bank       BankConfig
 	Privacy    PrivacyConfig
 	RateLimit  RateLimitConfig
+	Sites      SitesConfig
 }
 
 // RateRule is a fixed window: at most Limit requests per Window.
@@ -245,6 +246,13 @@ type SentryConfig struct {
 	// TracesSampleRate is the share of HTTP requests sent as performance
 	// transactions (0 = tracing off).
 	TracesSampleRate float64
+}
+
+// SitesConfig is the offices' public web sites (O1).
+type SitesConfig struct {
+	// BaseDomain: a site lives at https://<subdomain>.<BaseDomain>
+	// (SITE_BASE_DOMAIN). Empty: <PUBLIC_FRONTEND_URL>/site/<subdomain>.
+	BaseDomain string
 }
 
 // AuthConfig holds NextAuth adapter integration settings.
@@ -572,6 +580,7 @@ func Load() (Config, error) {
 			WSURL:     getEnv("CENTRIFUGO_WS_URL", "ws://127.0.0.1:8000/connection/websocket"),
 			TokenTTL:  getDuration("CENTRIFUGO_TOKEN_TTL", time.Hour),
 		},
+		Sites: SitesConfig{BaseDomain: getEnv("SITE_BASE_DOMAIN", "")},
 		Auth: AuthConfig{
 			AdapterSecret: getEnv("AUTH_ADAPTER_SECRET", defaultAdapterSecret),
 			WebAuthnRPID:  getEnv("AUTH_WEBAUTHN_RP_ID", hostOf(frontendURL, "localhost")),
