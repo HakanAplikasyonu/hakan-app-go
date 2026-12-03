@@ -36,10 +36,10 @@ import (
 )
 
 type fakeUpload struct {
-	Name    string
-	FisTipi string
-	Kod     string
-	Size    int
+	Name        string
+	VoucherType string
+	Code        string
+	Size        int
 }
 
 type fakeLuca struct {
@@ -59,8 +59,8 @@ type fakeLuca struct {
 	wantLogin string
 	captcha   bool
 	noCode    bool
-	// fis gerçek sıradaki Excel Veri Aktarımı ekranı (fakeluca_fis_test.go).
-	fis fakeFis
+	// voucher gerçek sıradaki Excel Veri Aktarımı ekranı (fakeluca_fis_test.go).
+	voucher fakeVoucher
 	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
 	twoFactor bool
@@ -76,9 +76,9 @@ type fakeLuca struct {
 	// pencerede açılır (gerçek Luca).
 	sso            bool
 	twoFactorCodes []string
-	// tiks keşif sayfalarında tetiklenen her olay (tıklama, yazma, odak,
+	// clicks keşif sayfalarında tetiklenen her olay (tıklama, yazma, odak,
 	// değişiklik, form gönderimi) ve her GET dışı istek.
-	tiks []string
+	clicks []string
 	// reportQueries rapor ekranlarında Listele ile gelen dönemler;
 	// excelCalls Excel'e aktar istekleri; noExcel Excel'e aktar dosya
 	// indirmez (sayfa döner).
@@ -120,7 +120,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/hesap-plani", fl.plan)
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
-	fl.fisRoutes(mux)
+	fl.voucherRoutes(mux)
 	mux.HandleFunc("/ortak", func(w http.ResponseWriter, _ *http.Request) {
 		htmlPage(w, `<h1>Ortak Giriş</h1><a href="#" onclick="window.open('/','luca');return false"><b>LUCA MALİ MÜŞAVİR PAKETİ</b></a>`)
 	})
@@ -145,7 +145,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/kesif/", fl.discoveryFrame)
 	mux.HandleFunc("/tik", func(w http.ResponseWriter, r *http.Request) {
 		fl.mu.Lock()
-		fl.tiks = append(fl.tiks, r.URL.RawQuery)
+		fl.clicks = append(fl.clicks, r.URL.RawQuery)
 		fl.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -153,7 +153,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	fl.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			fl.mu.Lock()
-			fl.tiks = append(fl.tiks, r.Method+" "+r.URL.Path)
+			fl.clicks = append(fl.clicks, r.Method+" "+r.URL.Path)
 			fl.mu.Unlock()
 		}
 		mux.ServeHTTP(w, r)
@@ -225,12 +225,12 @@ func (fl *fakeLuca) headerHTML() string {
 	if period == "" {
 		period = "01/01/2026-31/12/2026"
 	}
-	tc, vergi := "", id
+	tc, taxOffice := "", id
 	if len(id) == 11 {
-		tc, vergi = id, ""
+		tc, taxOffice = id, ""
 	}
 	return `<div id="baslik"><b>Şu an</b> ` + html.EscapeString(fl.firms[fl.current]) + ` şirketinin ` + period +
-		` döneminde çalışıyorsunuz! <span>TC Kimlik No: ` + tc + `</span>&nbsp;<span>Vergi No: ` + vergi + `</span></div>`
+		` döneminde çalışıyorsunuz! <span>TC Kimlik No: ` + tc + `</span>&nbsp;<span>Vergi No: ` + taxOffice + `</span></div>`
 }
 
 // firmBoxHTML firma seçim kutusu (fl.mu tutulurken): yalnız adlar.
@@ -403,7 +403,7 @@ func (fl *fakeLuca) importResult(w http.ResponseWriter, r *http.Request) {
 	data, _ := io.ReadAll(f)
 	_ = f.Close()
 	fl.mu.Lock()
-	fl.uploads = append(fl.uploads, fakeUpload{Name: hdr.Filename, FisTipi: r.FormValue("fis_tipi"), Kod: r.FormValue("kod"), Size: len(data)})
+	fl.uploads = append(fl.uploads, fakeUpload{Name: hdr.Filename, VoucherType: r.FormValue("fis_tipi"), Code: r.FormValue("kod"), Size: len(data)})
 	fl.mu.Unlock()
 	fl.waitHang(r)
 	if strings.Contains(hdr.Filename, "hata") {
@@ -509,8 +509,8 @@ func userJS(t *testing.T, h *Helper, script string) {
 }
 
 const userLogin = `document.querySelector("#giris-yap").click()`
-const userFisKes = `document.querySelector("#pencere-fis-kes").click()`
-const userDogrulama = `(function(){document.querySelector("#authenticator").value="4821";document.querySelector("#dogrulama-gonder").click()})()`
+const userPost = `document.querySelector("#pencere-fis-kes").click()`
+const userVerify = `(function(){document.querySelector("#authenticator").value="4821";document.querySelector("#dogrulama-gonder").click()})()`
 const userCaptcha = `(function(){document.querySelector("#captcha").value="4821";document.querySelector("#giris-yap").click()})()`
 const userUpload = `(function(){var k=document.querySelector("#kod")||document.querySelector("#plan-kod");k.value="4821";` +
 	`(document.querySelector("#yukle")||document.querySelector("#plan-yukle")).click()})()`
@@ -533,9 +533,9 @@ func autoUser(ctx context.Context, t *testing.T, h *Helper, events chan Event, o
 				case "login_code":
 					userJS(t, h, userCaptcha)
 				case "login_otp":
-					userJS(t, h, userDogrulama)
+					userJS(t, h, userVerify)
 				case "fis_kes_confirm":
-					userJS(t, h, userFisKes)
+					userJS(t, h, userPost)
 				case "upload_code":
 					if onUpload != nil {
 						onUpload()
@@ -609,7 +609,7 @@ func TestHelperLoginCompanyAccountsImport(t *testing.T) {
 		t.Fatalf("hesaplar = %+v", accs)
 	}
 
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "fis_2026-10_hata.xlsx", []byte("xlsx")), Params: map[string]string{"fis_tipi": "mahsup"}})
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenVoucher, Path: writeTemp(t, "fis_2026-10_hata.xlsx", []byte("xlsx")), Params: map[string]string{"fis_tipi": "mahsup"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,7 +626,7 @@ func TestHelperLoginCompanyAccountsImport(t *testing.T) {
 	fl.mu.Lock()
 	up := fl.uploads
 	fl.mu.Unlock()
-	if len(up) != 1 || up[0].Name != "fis_2026-10_hata.xlsx" || up[0].FisTipi != "mahsup" || up[0].Kod != "4821" || up[0].Size != 4 {
+	if len(up) != 1 || up[0].Name != "fis_2026-10_hata.xlsx" || up[0].VoucherType != "mahsup" || up[0].Code != "4821" || up[0].Size != 4 {
 		t.Fatalf("Luca'ya giden = %+v", up)
 	}
 
@@ -729,7 +729,7 @@ func TestImportBrowserClosedAfterClickIsUnknown(t *testing.T) {
 	if err := h.EnsureSession(ctx); err != nil {
 		t.Fatal(err)
 	}
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenVoucher, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -751,7 +751,7 @@ func TestImportWithoutClickIsNotUploaded(t *testing.T) {
 	if err := h.EnsureSession(ctx); err != nil {
 		t.Fatal(err)
 	}
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenVoucher, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
 	if !errors.Is(err, ErrNotUploaded) || res.Clicked {
 		t.Fatalf("basılmadıysa yüklenmedi sayılmalı: %+v %v", res, err)
 	}
@@ -788,13 +788,13 @@ func lastBody(t *testing.T, api *fakeAPI, suffix string, into any) {
 
 // Senaryo 1: cari varsa eşleşir; yoksa sıradaki kodla açılır ve yeniden
 // okununca bulunur; sonuç sunucuya döner.
-func TestRunnerCariSyncEndToEnd(t *testing.T) {
+func TestRunnerPartySyncEndToEnd(t *testing.T) {
 	fl := newFakeLuca(t)
 	events := make(chan Event, 64)
 	h := newTestHelper(t, fl, events)
 	ctx := testCtx(t)
 	api := &fakeAPI{tasks: []Task{{
-		UUID: "task-cari", Kind: KindCariSync, Status: StatusQueued, Approved: true,
+		UUID: "task-cari", Kind: KindPartySync, Status: StatusQueued, Approved: true,
 		Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"},
 		Counterparties: []TaskCounterparty{
 			{TaxID: "1111111111", Title: "Var Olan Tedarikçi", MainCode: "320", Status: "pending"},
@@ -816,9 +816,9 @@ func TestRunnerCariSyncEndToEnd(t *testing.T) {
 		got[c.TaxID] = c
 	}
 	want := map[string][2]string{
-		"1111111111":  {CariFound, "320.01.E10"},
-		"2222222222":  {CariCreated, "320.01.E11"},
-		"33333333333": {CariCreated, "120.01.002"},
+		"1111111111":  {PartyFound, "320.01.E10"},
+		"2222222222":  {PartyCreated, "320.01.E11"},
+		"33333333333": {PartyCreated, "120.01.002"},
 	}
 	for vkn, w := range want {
 		c := got[vkn]
@@ -1059,7 +1059,7 @@ func TestImportWithoutCodeAutoClick(t *testing.T) {
 	if err := h.EnsureSession(ctx); err != nil {
 		t.Fatal(err)
 	}
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenVoucher, Path: writeTemp(t, "banka.xlsx", []byte("x")), AutoClick: true,
 		Params: map[string]string{"fis_tipi": "mahsup"}})
 	if err != nil || !res.Clicked || res.Status != FileOK {
 		t.Fatalf("yardımcı Yükle'ye basmalı: %+v %v", res, err)
@@ -1067,7 +1067,7 @@ func TestImportWithoutCodeAutoClick(t *testing.T) {
 	fl.mu.Lock()
 	up := append([]fakeUpload{}, fl.uploads...)
 	fl.mu.Unlock()
-	if len(up) != 1 || up[0].Kod != "" {
+	if len(up) != 1 || up[0].Code != "" {
 		t.Fatalf("yükleme = %+v", up)
 	}
 }
@@ -1087,7 +1087,7 @@ func TestImportWithoutCodeWaitsForUser(t *testing.T) {
 	if err := h.EnsureSession(ctx); err != nil {
 		t.Fatal(err)
 	}
-	res, err := h.Import(ctx, ImportRequest{Screen: ScreenFis, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenVoucher, Path: writeTemp(t, "banka.xlsx", []byte("x"))})
 	if !errors.Is(err, ErrNotUploaded) || res.Clicked {
 		t.Fatalf("izin yokken yardımcı basmamalı: %+v %v", res, err)
 	}
@@ -1185,9 +1185,9 @@ func TestRunnerLoginTimeoutHoldsQueue(t *testing.T) {
 	h.Opts.LoginTimeout = 2 * time.Second
 	ctx := testCtx(t)
 	api := &fakeAPI{tasks: []Task{
-		{UUID: "task-1", Kind: KindCariSync, Status: StatusQueued, Approved: true,
+		{UUID: "task-1", Kind: KindPartySync, Status: StatusQueued, Approved: true,
 			Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"}},
-		{UUID: "task-2", Kind: KindCariSync, Status: StatusQueued, Approved: true,
+		{UUID: "task-2", Kind: KindPartySync, Status: StatusQueued, Approved: true,
 			Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"}},
 	}}
 	r, _ := newTestRunner(t, h, api, events)

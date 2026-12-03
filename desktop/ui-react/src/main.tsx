@@ -2,34 +2,37 @@ import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {CanliSaglayici} from './canli/durum';
-import {DuzenSaglayici} from './duzen';
-import {GorunumSaglayici} from './gorunum';
-import {DilSaglayici} from './i18n';
-import {GezinmeSaglayici} from './kabuk/gezinme';
-import {Uygulama} from './kabuk/Uygulama';
-import {LucaKodu} from './luca/LucaKodu';
-import {MerkezSaglayici} from './merkez';
-import './stil.css';
+import {LiveGuideProvider} from './live/state';
+import {LayoutProvider} from './layout';
+import {AppearanceProvider} from './appearance';
+import {LanguageProvider} from './i18n';
+import {NavigationProvider} from './shell/navigation';
+import {App} from './shell/App';
+import {LucaCode} from './luca/LucaCode';
+import {HubProvider} from './hub';
+import {adoptLegacyStore} from './storage';
+import './styles.css';
 
-const kok = document.getElementById('kok');
-if (kok) {
-  createRoot(kok).render(
+adoptLegacyStore();
+
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
     <StrictMode>
-      <DilSaglayici>
-        <GorunumSaglayici>
-          <MerkezSaglayici>
-            <DuzenSaglayici>
-              <GezinmeSaglayici>
-                <CanliSaglayici>
-                  <Uygulama />
-                  <LucaKodu />
-                </CanliSaglayici>
-              </GezinmeSaglayici>
-            </DuzenSaglayici>
-          </MerkezSaglayici>
-        </GorunumSaglayici>
-      </DilSaglayici>
+      <LanguageProvider>
+        <AppearanceProvider>
+          <HubProvider>
+            <LayoutProvider>
+              <NavigationProvider>
+                <LiveGuideProvider>
+                  <App />
+                  <LucaCode />
+                </LiveGuideProvider>
+              </NavigationProvider>
+            </LayoutProvider>
+          </HubProvider>
+        </AppearanceProvider>
+      </LanguageProvider>
     </StrictMode>,
   );
 }

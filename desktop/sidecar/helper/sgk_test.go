@@ -274,15 +274,15 @@ func sgkTestTask(id, suffix string, seq int) sgkTask {
 		Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti."}, Status: StatusQueued, Approved: true,
 	}}
 	t.SGK = &struct {
-		WorkplaceUUID string `json:"workplace_uuid"`
-		SicilSuffix   string `json:"sicil_suffix"`
-		Label         string `json:"label"`
-	}{WorkplaceUUID: "bbbbbbbb-0000-4000-8000-00000000000" + fmt.Sprint(seq), SicilSuffix: suffix, Label: "Merkez"}
+		WorkplaceUUID  string `json:"workplace_uuid"`
+		RegistrySuffix string `json:"sicil_suffix"`
+		Label          string `json:"label"`
+	}{WorkplaceUUID: "bbbbbbbb-0000-4000-8000-00000000000" + fmt.Sprint(seq), RegistrySuffix: suffix, Label: "Merkez"}
 	return t
 }
 
 func sgkTestLogin(suffix string, f *fakeSGK) SGKLogin {
-	return SGKLogin{EngagementUUID: sgkTestEng, SicilSuffix: suffix, User: f.user, SystemPassword: f.sysPass, WorkplacePassword: f.wpPass}
+	return SGKLogin{EngagementUUID: sgkTestEng, RegistrySuffix: suffix, User: f.user, SystemPassword: f.sysPass, WorkplacePassword: f.wpPass}
 }
 
 func newSGKTestRunner(t *testing.T, f *fakeSGK, api *fakeSGKAPI) *SGKRunner {
@@ -485,11 +485,11 @@ func TestSGKResultQueuedWhenOffline(t *testing.T) {
 
 func TestSGKLoginsRules(t *testing.T) {
 	s := NewSGKLogins()
-	good := SGKLogin{EngagementUUID: strings.ToUpper(sgkTestEng), SicilSuffix: "4821", User: "isveren1", SystemPassword: "a", WorkplacePassword: "b"}
+	good := SGKLogin{EngagementUUID: strings.ToUpper(sgkTestEng), RegistrySuffix: "4821", User: "isveren1", SystemPassword: "a", WorkplacePassword: "b"}
 	for _, bad := range []SGKLogin{
-		{EngagementUUID: "yok", SicilSuffix: "4821", User: "u", SystemPassword: "a", WorkplacePassword: "b"},
-		{EngagementUUID: sgkTestEng, SicilSuffix: "48", User: "u", SystemPassword: "a", WorkplacePassword: "b"},
-		{EngagementUUID: sgkTestEng, SicilSuffix: "4821", User: "u", SystemPassword: "a"},
+		{EngagementUUID: "yok", RegistrySuffix: "4821", User: "u", SystemPassword: "a", WorkplacePassword: "b"},
+		{EngagementUUID: sgkTestEng, RegistrySuffix: "48", User: "u", SystemPassword: "a", WorkplacePassword: "b"},
+		{EngagementUUID: sgkTestEng, RegistrySuffix: "4821", User: "u", SystemPassword: "a"},
 	} {
 		if err := s.Set([]SGKLogin{bad}); err == nil {
 			t.Fatalf("accepted %v", bad)

@@ -1,8 +1,0 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek Luca</title><link rel="stylesheet" href="/stil.css"></head><body><div class="ekran"><h1>Mizan</h1><div class="cubuk" id="mizan"><label>Başlangıç<input id="mizan-bas"></label><label>Bitiş<input id="mizan-bit"></label><button class="ana" id="mizan-listele">Listele</button><button id="mizan-excel">Excel'e aktar</button></div>
-<table id="mizan-tablo" hidden><thead><tr><th>Hesap</th><th>Ad</th><th class="sayi">Borç</th><th class="sayi">Alacak</th></tr></thead><tbody><tr><td>100</td><td>Kasa</td><td class="sayi">1.000,00</td><td class="sayi">0,00</td></tr><tr><td>320</td><td>Satıcılar</td><td class="sayi">0,00</td><td class="sayi">1.000,00</td></tr></tbody></table></div>
-<script>
-document.querySelector("#mizan-listele").onclick = function () {
-  fetch("/api/listele", { method: "POST" }).then(function () { setTimeout(function () { document.querySelector("#mizan-tablo").hidden = false; }, 350); });
-};
-document.querySelector("#mizan-excel").onclick = function () { location.href = "/api/excel/mizan"; };
-</script></body></html>

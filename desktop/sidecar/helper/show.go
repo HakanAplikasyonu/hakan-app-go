@@ -26,9 +26,9 @@ import (
 
 // Çalışma biçimleri.
 const (
-	ShowDemo  = "gosterim" // örnek Luca: her düğmeye basılır
-	ShowCheck = "kontrol"  // gerçek Luca: veri değiştirmeyenlere basılır
-	ShowReal  = "gercek"   // gerçek görev: onaylanan işin düğmeleri
+	ShowDemo  = "demo"  // örnek Luca: her düğmeye basılır
+	ShowCheck = "check" // gerçek Luca: veri değiştirmeyenlere basılır
+	ShowReal  = "real"  // gerçek görev: onaylanan işin düğmeleri
 )
 
 // StepSkipped basılmadan geçilen adım (Kontrol biçimi, haritada olmayan öğe).
@@ -229,7 +229,7 @@ func (h *Helper) fieldOf(sel string) string {
 			v    any
 		}{
 			{"session", m.Session}, {"company", m.Company}, {"accounts", m.Accounts}, {"import", m.Import},
-			{"plan_import", m.PlanImport}, {"fis_export", m.FisExport}, {"exports.trial_balance", m.Exports.TrialBalance},
+			{"plan_import", m.PlanImport}, {"fis_export", m.VoucherExport}, {"exports.trial_balance", m.Exports.TrialBalance},
 			{"exports.payroll", m.Exports.Payroll}, {"logout", m.Logout},
 		} {
 			for _, sel := range openMenus(part.v, true) {
@@ -441,17 +441,17 @@ func (s *Show) decorate(ev *StepEvent, fallback string) {
 	}
 }
 
-// itemKey sonuç listesindeki anahtar: adım motorunun adımları (yukle,
-// pencere, fis_kes …) haritadaki öğelerine bağlanır.
+// itemKey sonuç listesindeki anahtar: adım motorunun adımları (upload,
+// post_window, post …) haritadaki öğelerine bağlanır.
 func (h *Helper) itemKey(ev StepEvent) string {
 	if strings.Contains(ev.Key, ":") || ev.Target == "" || ev.Key == keyUploadSeen {
 		return ev.Key
 	}
 	kind := ActPress
 	switch {
-	case strings.HasPrefix(ev.Key, "secim_"):
+	case strings.HasPrefix(ev.Key, "select_"):
 		kind = ActChoose
-	case ev.Key == "yukle" || ev.Key == "dogrula":
+	case ev.Key == "upload" || ev.Key == "verify":
 		kind = ActSee
 	}
 	return kind + ":" + h.fieldOf(ev.Target)

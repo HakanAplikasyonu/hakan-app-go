@@ -609,7 +609,7 @@ mod tests {
     }
 
     #[test]
-    fn web_adresi_api_den_turetilir() {
+    fn web_address_derived_from_api() {
         let cases = [
             ("https://api.ornek.com", "https://app.ornek.com/"),
             (" https://API.ornek.com/v1/ ", "https://app.ornek.com/"),
@@ -629,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn web_adresi_sirasi() {
+    fn web_address_order() {
         let api = Some("https://api.ornek.com");
         let build_api = Some("https://api.derleme.com");
         let r = |w: Option<&str>, a: Option<&str>| match resolve_web_url(w, a, build_api) {
@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn gezinme_yalniz_kendi_origininde() {
+    fn navigation_stays_on_own_origin() {
         let base = u("https://app.ornek.com/");
         let cases = [
             ("https://app.ornek.com/ofis/yevmiye?x=1", Nav::Allow),
@@ -674,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn yeni_pencere_hep_sistemde() {
+    fn new_window_opens_in_system_browser() {
         let cases = [
             ("https://app.ornek.com/rapor", Nav::External),
             ("https://www.gib.gov.tr/", Nav::External),
@@ -687,7 +687,7 @@ mod tests {
     }
 
     #[test]
-    fn indirme_yalniz_kendi_origininden() {
+    fn download_only_from_own_origin() {
         let base = u("https://app.ornek.com/");
         let cases = [
             ("https://app.ornek.com/luca/fis.xlsx", true),
@@ -703,7 +703,7 @@ mod tests {
     }
 
     #[test]
-    fn dosya_adi_guvenli_ve_ustune_yazilmaz() {
+    fn file_name_safe_and_never_overwrites() {
         assert_eq!(safe_file_name("luca_2026-10.xlsx"), "luca_2026-10.xlsx");
         assert_eq!(safe_file_name("../../etc/passwd"), "passwd");
         assert_eq!(safe_file_name("C:\\x\\fis?.txt"), "fis_.txt");
@@ -721,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn yeni_belge_bildirimi_toplanir() {
+    fn new_document_notices_are_grouped() {
         let t0 = Instant::now();
         let later = t0 + Duration::from_secs(20);
         let mut n = NewDocs::default();
@@ -741,7 +741,7 @@ mod tests {
     }
 
     #[test]
-    fn komutlar_yalniz_ana_pencereden() {
+    fn commands_only_from_main_window() {
         assert!(ipc_allowed("main"));
         assert!(!ipc_allowed(OFFICE_WINDOW));
         assert!(!ipc_allowed(""));

@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "denetim": "node denetim.mjs"
+    "check": "node check.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

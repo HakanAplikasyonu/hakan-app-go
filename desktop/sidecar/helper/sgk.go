@@ -177,7 +177,7 @@ func (m *SGKMap) Info() MapInfo {
 // SGKLogin bir işyerinin e-Bildirge girişi. Yalnızca bellekte tutulur.
 type SGKLogin struct {
 	EngagementUUID    string `json:"engagement_uuid"`
-	SicilSuffix       string `json:"sicil_suffix"`
+	RegistrySuffix    string `json:"sicil_suffix"`
 	User              string `json:"user"`
 	SystemPassword    string `json:"system_password"`
 	WorkplacePassword string `json:"workplace_password"`
@@ -192,13 +192,13 @@ func (l SGKLogin) sameValues(o SGKLogin) bool {
 
 // String şifreleri asla göstermez.
 func (l SGKLogin) String() string {
-	return "SGKLogin{" + l.EngagementUUID + " …" + l.SicilSuffix + " ***}"
+	return "SGKLogin{" + l.EngagementUUID + " …" + l.RegistrySuffix + " ***}"
 }
 
 // GoString %#v için de aynı.
 func (l SGKLogin) GoString() string { return l.String() }
 
-func (l SGKLogin) key() string { return SGKLoginKey(l.EngagementUUID, l.SicilSuffix) }
+func (l SGKLogin) key() string { return SGKLoginKey(l.EngagementUUID, l.RegistrySuffix) }
 
 // SGKLoginKey mükellef + işyeri sicil numarasının son haneleri.
 func SGKLoginKey(engagementUUID, suffix string) string {
@@ -213,7 +213,7 @@ var (
 // SGKLoginInfo arayüz için kayıtlı girişin durumu (değer içermez).
 type SGKLoginInfo struct {
 	EngagementUUID string `json:"engagement_uuid"`
-	SicilSuffix    string `json:"sicil_suffix"`
+	RegistrySuffix string `json:"sicil_suffix"`
 	// Rejected SGK şifreyi kabul etmedi; bilgiler yeniden kaydedilene kadar
 	// yardımcı bu işyerinde giriş denemez.
 	Rejected bool `json:"rejected"`
@@ -237,12 +237,12 @@ func (s *SGKLogins) Set(list []SGKLogin) error {
 	next := make(map[string]SGKLogin, len(list))
 	for _, l := range list {
 		l.EngagementUUID = strings.ToLower(strings.TrimSpace(l.EngagementUUID))
-		l.SicilSuffix = strings.TrimSpace(l.SicilSuffix)
+		l.RegistrySuffix = strings.TrimSpace(l.RegistrySuffix)
 		l.User = strings.TrimSpace(l.User)
 		switch {
 		case !sgkUUIDRe.MatchString(l.EngagementUUID):
 			return errors.New("mükellef kimliği geçersiz")
-		case !sgkSuffixRe.MatchString(l.SicilSuffix):
+		case !sgkSuffixRe.MatchString(l.RegistrySuffix):
 			return errors.New("işyeri sicil numarasının son 4–8 hanesi gerekli")
 		case l.User == "" || l.SystemPassword == "" || l.WorkplacePassword == "":
 			return errors.New("kullanıcı adı, sistem şifresi ve işyeri şifresi gerekli")
@@ -285,7 +285,7 @@ func (s *SGKLogins) Info() []SGKLoginInfo {
 	defer s.mu.Unlock()
 	out := make([]SGKLoginInfo, 0, len(s.m))
 	for k, l := range s.m {
-		out = append(out, SGKLoginInfo{EngagementUUID: l.EngagementUUID, SicilSuffix: l.SicilSuffix, Rejected: s.rejected[k]})
+		out = append(out, SGKLoginInfo{EngagementUUID: l.EngagementUUID, RegistrySuffix: l.RegistrySuffix, Rejected: s.rejected[k]})
 	}
 	return out
 }

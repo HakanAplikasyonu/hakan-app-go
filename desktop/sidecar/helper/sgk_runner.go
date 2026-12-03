@@ -29,9 +29,9 @@ const sgkWorkplacesPath = "/v1/tenant/sgk-workplaces"
 type sgkTask struct {
 	Task
 	SGK *struct {
-		WorkplaceUUID string `json:"workplace_uuid"`
-		SicilSuffix   string `json:"sicil_suffix"`
-		Label         string `json:"label"`
+		WorkplaceUUID  string `json:"workplace_uuid"`
+		RegistrySuffix string `json:"sicil_suffix"`
+		Label          string `json:"label"`
 	} `json:"sgk"`
 }
 
@@ -52,7 +52,7 @@ type SGKWorkplace struct {
 	UUID           string `json:"uuid"`
 	EngagementUUID string `json:"engagement_uuid"`
 	TaxpayerTitle  string `json:"taxpayer_title"`
-	SicilSuffix    string `json:"sicil_suffix"`
+	RegistrySuffix string `json:"sicil_suffix"`
 	Label          string `json:"label"`
 }
 
@@ -112,7 +112,7 @@ func (r *SGKRunner) Status() SGKStatus {
 	r.mu.Unlock()
 	st.Active = r.Active != nil && r.Active()
 	sort.Slice(st.Logins, func(i, j int) bool {
-		return st.Logins[i].EngagementUUID+st.Logins[i].SicilSuffix < st.Logins[j].EngagementUUID+st.Logins[j].SicilSuffix
+		return st.Logins[i].EngagementUUID+st.Logins[i].RegistrySuffix < st.Logins[j].EngagementUUID+st.Logins[j].RegistrySuffix
 	})
 	return st
 }
@@ -255,7 +255,7 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	if r.State != nil && r.State.HasOutbox(t.UUID) {
 		return false // sonucu kuyrukta: görev yeniden çalıştırılmaz
 	}
-	login, ok, rejected := r.Logins.Get(t.EngagementUUID, t.SGK.SicilSuffix)
+	login, ok, rejected := r.Logins.Get(t.EngagementUUID, t.SGK.RegistrySuffix)
 	if ok && !rejected {
 		if err := r.Helper.Open(); err != nil {
 			r.setNote("", "SGK için tarayıcı açılamadı: "+err.Error())
@@ -294,7 +294,7 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 		r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeSGKWrongPassword})
 		return false
 	}
-	label := fmt.Sprintf("%s · sicil …%s", t.Taxpayer.Title, t.SGK.SicilSuffix)
+	label := fmt.Sprintf("%s · sicil …%s", t.Taxpayer.Title, t.SGK.RegistrySuffix)
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: label + " · SGK'ya giriliyor"})
 	defer r.setCurrent(nil)
@@ -311,9 +311,9 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 			return false
 		case errors.As(err, &se):
 			if se.Code == CodeSGKWrongPassword {
-				r.Logins.Reject(t.EngagementUUID, t.SGK.SicilSuffix)
+				r.Logins.Reject(t.EngagementUUID, t.SGK.RegistrySuffix)
 				if r.OnReject != nil {
-					r.OnReject(t.EngagementUUID, t.SGK.SicilSuffix)
+					r.OnReject(t.EngagementUUID, t.SGK.RegistrySuffix)
 				}
 			}
 			r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: se.Code, ErrorMessage: se.Reason})

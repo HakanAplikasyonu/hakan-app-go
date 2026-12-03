@@ -10,7 +10,7 @@ import (
 
 // Kod penceresiz yazılır: yanlışsa yeni resim gelir, doğruysa giriş sürer ve
 // Luca açılır. Parola bir kez yazılır.
-func TestGirisKoduHakandaYazilir(t *testing.T) {
+func TestCodeTypedInApp(t *testing.T) {
 	fl := newFakeLuca(t)
 	fl.wantLogin, fl.codePage, fl.sso, fl.wantCode = "s1", true, true, "a7k2"
 	events := make(chan Event, 64)
@@ -27,7 +27,7 @@ func TestGirisKoduHakandaYazilir(t *testing.T) {
 	if err := r.ReopenLuca(ctx); err != nil {
 		t.Fatal(err)
 	}
-	bekle(t, h, "kod istenmeli", func(s State) bool { return s.Waiting == "login_code" })
+	wait(t, h, "kod istenmeli", func(s State) bool { return s.Waiting == "login_code" })
 	ask, err := h.LoginCode(ctx)
 	if err != nil || ask.Kind != "picture" || !strings.HasPrefix(ask.Image, "data:image/png;base64,") {
 		t.Fatalf("%.80v %v", ask, err)
@@ -52,7 +52,7 @@ func TestGirisKoduHakandaYazilir(t *testing.T) {
 	if res, err = h.AnswerLoginCode(ctx, res.Next.ID, "a7k2"); err != nil || res.Result != CodeAccepted {
 		t.Fatalf("%v %v", res.Result, err)
 	}
-	bekle(t, h, "oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
+	wait(t, h, "oturum görülmeli", func(s State) bool { return s.SignedIn && s.Waiting == "" })
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	if len(fl.passwords) != 1 || strings.Join(fl.twoFactorCodes, ",") != "yanlis,a7k2" {

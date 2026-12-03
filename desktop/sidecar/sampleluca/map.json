@@ -1,0 +1,116 @@
+{
+  "name": "luca",
+  "version": "ornek-1",
+  "schema": 3,
+  "verified": true,
+  "placeholder": false,
+  "allowed_hosts": ["127.0.0.1"],
+  "start_url": "{{url}}/",
+  "app_url": "/luca",
+  "session": {
+    "logged_in": "#serit",
+    "login_form": "#giris",
+    "login": {
+      "customer_input": "#musteri",
+      "user_input": "#kullanici",
+      "password_input": "#parola",
+      "submit": "#giris-yap",
+      "error": "#giris-hata"
+    }
+  },
+  "company": {
+    "header": "#baslik",
+    "current_vkn": "#vkn",
+    "current_title": "#unvan",
+    "switch_url": "",
+    "row": "",
+    "row_vkn": "",
+    "row_open": "",
+    "select": "#firma",
+    "period_select": "#donem"
+  },
+  "accounts": {
+    "url": "",
+    "open": [{ "frame": "#frm3", "menu": ["#m-muhasebe", "#m-hesap-plani"] }],
+    "ready": "#frm3 >> #hesap-plani",
+    "row": "#frm3 >> #hesap-plani tbody tr",
+    "code": ".kod",
+    "name": ".ad",
+    "vkn": ".vkn"
+  },
+  "import": {
+    "url": "",
+    "open": [{ "frame": "#frm3", "menu": ["#m-muhasebe", "#m-excel-aktarim"] }],
+    "ready": "#frm3 >> #excel-aktarim",
+    "open_button": "#frm3 >> #fis-aktarim",
+    "file_input": "#frm3 >> #dosya",
+    "upload_button": "#frm3 >> #yukle",
+    "result": "#frm3 >> #excel-aktarim",
+    "after_upload": {
+      "row": "#frm3 >> #satirlar tbody tr",
+      "open_button": "#frm3 >> #fis-kes",
+      "ready": "#frm3 >> #fis-kes-pencere",
+      "selects": [
+        { "selector": "#frm3 >> #fis-tipi", "param": "fis_tipi" },
+        { "selector": "#frm3 >> #belge-turu", "param": "belge_turu" }
+      ],
+      "button": "#frm3 >> #pencere-fis-kes",
+      "verify": "#frm3 >> #fis-listesi tbody tr"
+    }
+  },
+  "plan_import": {
+    "url": "",
+    "open": [{ "frame": "#frm3", "menu": ["#m-muhasebe", "#m-plan-aktarim"] }],
+    "ready": "#frm3 >> #plan-aktarim",
+    "file_input": "#frm3 >> #plan-dosya",
+    "upload_button": "#frm3 >> #plan-yukle",
+    "result": "#frm3 >> #plan-sonuc",
+    "success_count": "#frm3 >> #plan-basarili"
+  },
+  "fis_export": {
+    "url": "",
+    "open": [{ "frame": "#frm3", "menu": ["#m-muhasebe", "#m-fis-listesi"] }],
+    "ready": "#frm3 >> #fis-listesi"
+  },
+  "plan_file": {
+    "extension": ".csv",
+    "separator": ";",
+    "encoding": "utf-8",
+    "line_ending": "crlf",
+    "header": true,
+    "columns": [
+      { "title": "Hesap Kodu", "key": "code" },
+      { "title": "Hesap Adı", "key": "name" },
+      { "title": "Vergi No", "key": "tax_no" }
+    ]
+  },
+  "logout": { "button": "#cikis" },
+  "exports": {
+    "trial_balance": {
+      "url": "",
+      "open": [{ "frame": "#frm3", "menu": ["#m-muhasebe", "#m-mizan"] }],
+      "ready": "#frm3 >> #mizan",
+      "fields": [
+        { "selector": "#frm3 >> #mizan-bas", "value": "start", "layout": "02.01.2006" },
+        { "selector": "#frm3 >> #mizan-bit", "value": "end", "layout": "02.01.2006" }
+      ],
+      "list_button": "#frm3 >> #mizan-listele",
+      "list_ready": "#frm3 >> #mizan-tablo",
+      "excel_button": "#frm3 >> #mizan-excel",
+      "download_timeout_seconds": 20
+    },
+    "payroll": {
+      "url": "",
+      "open": [{ "frame": "#frm3", "menu": ["#m-personel", "#m-bordro"] }],
+      "ready": "#frm3 >> #bordro",
+      "fields": [
+        { "selector": "#frm3 >> #bordro-yil", "value": "end", "layout": "2006" },
+        { "selector": "#frm3 >> #bordro-ay", "value": "end", "layout": "1" }
+      ],
+      "list_button": "#frm3 >> #bordro-listele",
+      "list_ready": "#frm3 >> #bordro-tablo",
+      "excel_button": "#frm3 >> #bordro-excel",
+      "download_timeout_seconds": 20
+    }
+  }
+}

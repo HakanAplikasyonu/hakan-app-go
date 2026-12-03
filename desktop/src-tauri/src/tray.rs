@@ -1189,7 +1189,7 @@ mod tests {
     }
 
     #[test]
-    fn bagli_menu_tuvaldeki_gibi() {
+    fn connected_menu_matches_design() {
         let now = Instant::now();
         let m = ready(now);
         assert_eq!(m.icon_state(now), IconState::Connected);
@@ -1220,7 +1220,7 @@ mod tests {
     }
 
     #[test]
-    fn yukleme_gonderiyor_ve_son_dosyalar() {
+    fn upload_shows_sending_and_recent_files() {
         let t0 = Instant::now();
         let mut m = ready(t0);
         for name in ["a.xml", "KLM2026000184213.xml"] {
@@ -1252,7 +1252,7 @@ mod tests {
     }
 
     #[test]
-    fn sorunlu_dosyalar_windows_menusu() {
+    fn problem_files_in_windows_menu() {
         let now = Instant::now();
         let mut m = ready(now);
         m.status = Some(status(json!({ "watches": [
@@ -1276,7 +1276,7 @@ mod tests {
     }
 
     #[test]
-    fn sorun_oncelikleri() {
+    fn problem_priorities() {
         let now = Instant::now();
         let mut m = ready(now);
         m.status = Some(status(json!({ "heartbeat_error": "dial tcp: timeout" })));
@@ -1292,7 +1292,7 @@ mod tests {
     }
 
     #[test]
-    fn sidecar_kapali_kisa_kesinti_sorun_degil() {
+    fn short_sidecar_outage_is_not_a_problem() {
         let t0 = Instant::now();
         let mut m = ready(t0);
         m.on_exit(t0);
@@ -1312,7 +1312,7 @@ mod tests {
     }
 
     #[test]
-    fn luca_hazir_degilse_her_sey_yolunda_denmez() {
+    fn not_all_good_while_luca_not_ready() {
         let now = Instant::now();
         let mut m = ready(now);
         let helper = |enabled: bool, placeholder: bool| {
@@ -1338,7 +1338,7 @@ mod tests {
     }
 
     #[test]
-    fn luca_girisi_gerekiyor_tek_uyari() {
+    fn luca_login_required_warns_once() {
         let now = Instant::now();
         let mut m = ready(now);
         let helper = |enabled: bool, login: bool| {
@@ -1359,7 +1359,7 @@ mod tests {
     }
 
     #[test]
-    fn duraklatma_sorunu_bastirir() {
+    fn pause_hides_problem() {
         let t0 = Instant::now();
         let mut m = ready(t0);
         m.status = Some(status(json!({ "heartbeat_error": "x" })));
@@ -1379,7 +1379,7 @@ mod tests {
     }
 
     #[test]
-    fn guncelleme_hazir() {
+    fn update_ready() {
         let now = Instant::now();
         let mut m = ready(now);
         m.on_update(&json!({ "state": "up_to_date", "current": "1.4.2" }));
@@ -1395,7 +1395,7 @@ mod tests {
     }
 
     #[test]
-    fn once_metinleri() {
+    fn ago_texts() {
         assert_eq!(ago(time::Duration::seconds(20)), "az önce");
         assert_eq!(ago(time::Duration::minutes(12)), "12 dk önce");
         assert_eq!(ago(time::Duration::hours(3)), "3 sa önce");
@@ -1409,7 +1409,7 @@ mod tests {
     }
 
     #[test]
-    fn simge_bes_durum_farkli() {
+    fn icon_differs_in_five_states() {
         let st = Style {
             template: false,
             dark: false,
@@ -1443,7 +1443,7 @@ mod tests {
     }
 
     #[test]
-    fn gonderiyor_kristaller_sirayla() {
+    fn sending_lights_crystals_in_turn() {
         let st = Style {
             template: true,
             dark: false,

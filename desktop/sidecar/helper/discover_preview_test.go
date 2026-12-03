@@ -54,48 +54,48 @@ func TestDiscoveryPreviewHasNoValues(t *testing.T) {
 }
 
 func TestDiscoveryFingerprintMatch(t *testing.T) {
-	mizan := previewScreen("https://web.luca.com.tr/Luca/ana.do", "LUCA")
+	trialBalance := previewScreen("https://web.luca.com.tr/Luca/ana.do", "LUCA")
 	// Aynı ekran: kayıt zamanı ve maskelenen sayılar izi değiştirmez.
 	again := previewScreen("https://web.luca.com.tr/Luca/ana.do?firma=555", "LUCA")
-	again.CapturedAt = mizan.CapturedAt.Add(time.Hour)
+	again.CapturedAt = trialBalance.CapturedAt.Add(time.Hour)
 	again.fp = screenFingerprint(again)
-	if again.fp != mizan.fp {
+	if again.fp != trialBalance.fp {
 		t.Fatal("aynı ekranın iki okuması aynı parmak izini vermeli")
 	}
 	// Aynı adres ve başlık, başka çerçeve yolu: başka ekran.
-	other := mizan
-	other.Frames = append([]ScreenFrame{}, mizan.Frames...)
+	other := trialBalance
+	other.Frames = append([]ScreenFrame{}, trialBalance.Frames...)
 	other.Frames[1].Path, other.Frames[1].URLPath = "0.1", "web.luca.com.tr/Luca/bordro.do"
 	other.fp = screenFingerprint(other)
-	if other.fp == mizan.fp {
+	if other.fp == trialBalance.fp {
 		t.Fatal("farklı çerçeve yolu farklı parmak izi vermeli")
 	}
 	// Aynı adres, başka form alanı kümesi: başka ekran.
-	skel := mizan
-	skel.Elements = append([]ScreenElement{}, mizan.Elements...)
+	skel := trialBalance
+	skel.Elements = append([]ScreenElement{}, trialBalance.Elements...)
 	skel.Elements[0].Name = "unvan"
 	skel.fp = screenFingerprint(skel)
-	if skel.fp == mizan.fp {
+	if skel.fp == trialBalance.fp {
 		t.Fatal("farklı form alanları farklı parmak izi vermeli")
 	}
 	// Başka menü yolu: başka ekran.
-	menu := mizan
+	menu := trialBalance
 	menu.MenuPath = []string{"Muhasebe", "Hesap Planı"}
-	if screenFingerprint(menu) == mizan.fp {
+	if screenFingerprint(menu) == trialBalance.fp {
 		t.Fatal("farklı menü yolu farklı parmak izi vermeli")
 	}
 	// Grid satırları, düğmeler ve öğe sırası izi değiştirmez (aynı grid'i
 	// gösteren yanlış kayıt tekrar uyarısına düşer).
-	grid := mizan
-	grid.Elements = append([]ScreenElement{}, mizan.Elements...)
+	grid := trialBalance
+	grid.Elements = append([]ScreenElement{}, trialBalance.Elements...)
 	grid.Elements[1].ID = "excel"
 	grid.Elements = append(grid.Elements, ScreenElement{Frame: "0.0", Tag: "input", Type: "checkbox", Name: "sec", inGrid: true})
 	grid.Grids = []ScreenGrid{{Frame: "0.0", Rows: 500, SampleRows: 3}}
-	if screenFingerprint(grid) != mizan.fp {
+	if screenFingerprint(grid) != trialBalance.fp {
 		t.Fatal("grid satırı ve düğme farkı izi değiştirmemeli")
 	}
 
-	screens := map[string]Screen{"company": mizan}
+	screens := map[string]Screen{"company": trialBalance}
 	// Aynı ekran başka maddeye: uyarı + hangi madde.
 	p := discoveryPreview(SiteLuca, "mizan", again, screens)
 	if p.DuplicateOf != "company" || p.DuplicateTitle != "Firma ve dönem seçimi" {

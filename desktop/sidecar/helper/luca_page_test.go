@@ -16,8 +16,8 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/gateway"
 )
 
-// cerceveLuca seçimi yalnız "Tamam" ile sunucuya giden Luca.
-type cerceveLuca struct {
+// frameLuca seçimi yalnız "Tamam" ile sunucuya giden Luca.
+type frameLuca struct {
 	srv *httptest.Server
 
 	mu       sync.Mutex
@@ -28,16 +28,16 @@ type cerceveLuca struct {
 	deaf bool
 }
 
-func (c *cerceveLuca) vkn() string {
+func (c *frameLuca) vkn() string {
 	if c.company == "222" {
 		return "2222222222"
 	}
 	return "1111111111"
 }
 
-func newCerceveLuca(t *testing.T) *cerceveLuca {
+func newFrameLuca(t *testing.T) *frameLuca {
 	t.Helper()
-	c := &cerceveLuca{company: "111", period: "1126"}
+	c := &frameLuca{company: "111", period: "1126"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/Luca/luca.do", func(w http.ResponseWriter, _ *http.Request) {
 		htmlPage(w, `<div id="oturum">Luca</div><iframe id="frm1" src="headerFrame.do"></iframe><iframe id="frm4" src="TopFrameAction.do"></iframe>`)
@@ -85,7 +85,7 @@ s.value='`+c.company+`';loadDonem();d.value='`+c.period+`';
 	return c
 }
 
-func cerceveHelper(t *testing.T, c *cerceveLuca) *Helper {
+func frameHelper(t *testing.T, c *frameLuca) *Helper {
 	t.Helper()
 	h := newTestHelper(t, &fakeLuca{srv: c.srv}, make(chan Event, 64))
 	h.Map.StartURL = c.srv.URL + "/Luca/luca.do"
@@ -103,9 +103,9 @@ func cerceveHelper(t *testing.T, c *cerceveLuca) *Helper {
 	return h
 }
 
-func TestLucaPageGatewayIslemleri(t *testing.T) {
-	c := newCerceveLuca(t)
-	h := cerceveHelper(t, c)
+func TestLucaPageGatewayOps(t *testing.T) {
+	c := newFrameLuca(t)
+	h := frameHelper(t, c)
 	ctx := testCtx(t)
 	g := &gateway.Client{Page: LucaPage{H: h}}
 	all, err := g.Companies(ctx)
@@ -141,9 +141,9 @@ func TestLucaPageGatewayIslemleri(t *testing.T) {
 }
 
 // Görev Luca'yı kullanırken ara katman araya giremez; iş bitince çalışır.
-func TestLucaPageGorevSururkenMesgul(t *testing.T) {
-	c := newCerceveLuca(t)
-	h := cerceveHelper(t, c)
+func TestLucaPageBusyDuringTask(t *testing.T) {
+	c := newFrameLuca(t)
+	h := frameHelper(t, c)
 	ctx := testCtx(t)
 	release, err := h.Hold(ctx, 0)
 	if err != nil {
@@ -161,7 +161,7 @@ func TestLucaPageGorevSururkenMesgul(t *testing.T) {
 }
 
 // Oturum yoksa ve açılamıyorsa kod açık: giriş gerekli.
-func TestLucaPageOturumYok(t *testing.T) {
+func TestLucaPageNoSession(t *testing.T) {
 	h := New(&Map{}, Options{}, nil)
 	_, err := LucaPage{H: h}.Begin(testCtx(t))
 	if gateway.CodeOf(err) != gateway.CodeLoginRequired {
@@ -176,9 +176,9 @@ func TestLucaPageOturumYok(t *testing.T) {
 
 // Görev akışı: seçim "Tamam" ile onaylanır; ekranda kalan eski yazıya değil
 // Luca'nın sunucusuna inanılır.
-func TestVerifyFirmTamamaBasar(t *testing.T) {
-	c := newCerceveLuca(t)
-	h := cerceveHelper(t, c)
+func TestVerifyFirmPressesOK(t *testing.T) {
+	c := newFrameLuca(t)
+	h := frameHelper(t, c)
 	ctx := testCtx(t)
 	info, err := h.VerifyFirm(ctx, FirmTarget{TaxID: "2222222222", Label: "ORNEK IKI"})
 	if err != nil || !info.Switched || info.VKN != "2222222222" {
@@ -199,10 +199,10 @@ func TestVerifyFirmTamamaBasar(t *testing.T) {
 }
 
 // Luca şirketi değiştirmediyse kutudaki yazıya bakıp devam edilmez.
-func TestVerifyFirmLucaDegistirmezseDurur(t *testing.T) {
-	c := newCerceveLuca(t)
+func TestVerifyFirmStopsWhenLucaKeepsFirm(t *testing.T) {
+	c := newFrameLuca(t)
 	c.deaf = true
-	h := cerceveHelper(t, c)
+	h := frameHelper(t, c)
 	if _, err := h.VerifyFirm(testCtx(t), FirmTarget{TaxID: "2222222222", Label: "ORNEK IKI"}); !errors.Is(err, ErrCompanyMismatch) {
 		t.Fatal(err)
 	}

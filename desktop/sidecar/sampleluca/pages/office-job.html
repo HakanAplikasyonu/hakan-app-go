@@ -1,0 +1,12 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek HAKAN</title><link rel="stylesheet" href="/style.css"></head><body><div class="hakan"><h1>Luca aktarımı</h1><div class="kart"><p><b>{{.Name}}</b><br>Ekim 2026, 2 fiş hazır.</p>
+<button class="ana" id="gonder">Luca'ya gönder</button><p id="is-durum">Henüz gönderilmedi.</p></div></div>
+<script>
+var labels = { "": "Henüz gönderilmedi.", queued: "Sırada: bilgisayarın alması bekleniyor.", running: "Bilgisayar işi aldı, çalışıyor.", done: "Aktarıldı.", failed: "Aktarılamadı." };
+document.querySelector("#gonder").onclick = function () { fetch("/office/api/job", { method: "POST" }); };
+setInterval(function () {
+  fetch("/office/api/job").then(function (r) { return r.json(); }).then(function (i) {
+    document.querySelector("#is-durum").textContent = labels[i.Status] + (i.Message ? " " + i.Message : "");
+    document.querySelector("#gonder").disabled = i.Pressed;
+  });
+}, 250);
+</script></body></html>

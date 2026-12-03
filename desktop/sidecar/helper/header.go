@@ -73,7 +73,7 @@ type LucaHeader struct {
 var (
 	headerRe = regexp.MustCompile(`(?is)Şu\s*an\s+(.+?)\s+şirketinin\s+(\d{1,2}[./]\d{1,2}[./]\d{4})\s*-\s*(\d{1,2}[./]\d{1,2}[./]\d{4})\s+döneminde\s+çalışıyorsunuz`)
 	tcknRe   = regexp.MustCompile(`(?i)T\.?\s*C\.?\s*Kimlik\s*No\s*:?[ \t]*(\d{11})?(?:\D|$)`)
-	vergiRe  = regexp.MustCompile(`(?i)Vergi\s*No\s*:?[ \t]*(\d{10,11})?(?:\D|$)`)
+	taxRe    = regexp.MustCompile(`(?i)Vergi\s*No\s*:?[ \t]*(\d{10,11})?(?:\D|$)`)
 )
 
 // headerJS sayfa metninde (aynı kökenli çerçeveler dahil) başlık desenini
@@ -107,7 +107,7 @@ func ParseLucaHeader(text string) (LucaHeader, bool) {
 	if t := tcknRe.FindStringSubmatch(rest); t != nil {
 		h.TCKN = t[1]
 	}
-	if v := vergiRe.FindStringSubmatch(rest); v != nil {
+	if v := taxRe.FindStringSubmatch(rest); v != nil {
 		h.VKN = v[1]
 	}
 	return h, true

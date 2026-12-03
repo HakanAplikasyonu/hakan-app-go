@@ -1,12 +1,12 @@
 import {defineTheme} from '@astryxdesign/core/theme';
-import {ortakRenkler, yaziTipleri} from './renkler';
+import {sharedColors, fontFamilies} from './tokens';
 
 /** Yeşil. */
 export const n3Theme = defineTheme({
   name: 'hakan-n3',
   tokens: {
-    ...ortakRenkler,
-    ...yaziTipleri,
+    ...sharedColors,
+    ...fontFamilies,
     '--color-accent': ['#01FF11', '#01FF11'],
     '--color-on-accent': ['#0A0A0A', '#0A0A0A'],
     '--color-accent-muted': ['#E6FFE8', '#0D2410'],

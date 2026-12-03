@@ -203,7 +203,7 @@ func TestErrCodeBrowserClosedBeforeNotUploaded(t *testing.T) {
 
 // --- Sahte Luca ile ---------------------------------------------------------
 
-func mizanTask() []Task {
+func trialBalanceTask() []Task {
 	end := "2026-10"
 	return []Task{{
 		UUID: "task-mizan", Kind: KindTrialBalanceExport, Status: StatusQueued, Approved: true,
@@ -219,7 +219,7 @@ func TestRunnerCancelledTaskDoesNothing(t *testing.T) {
 	events := make(chan Event, 64)
 	h := newTestHelper(t, fl, events)
 	ctx := testCtx(t)
-	api := &fakeAPI{tasks: mizanTask(), progressErr: fakeErr{409, "TASK_STATE"}}
+	api := &fakeAPI{tasks: trialBalanceTask(), progressErr: fakeErr{409, "TASK_STATE"}}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)
@@ -248,7 +248,7 @@ func TestRunnerReportRejectedClosesTask(t *testing.T) {
 	events := make(chan Event, 64)
 	h := newTestHelper(t, fl, events)
 	ctx := testCtx(t)
-	api := &fakeAPI{tasks: mizanTask(), reportErr: fakeErr{422, "VALIDATION_ERROR"}}
+	api := &fakeAPI{tasks: trialBalanceTask(), reportErr: fakeErr{422, "VALIDATION_ERROR"}}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)
@@ -270,7 +270,7 @@ func TestRunnerReportRetryLimit(t *testing.T) {
 	events := make(chan Event, 64)
 	h := newTestHelper(t, fl, events)
 	ctx := testCtx(t)
-	api := &fakeAPI{tasks: mizanTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
+	api := &fakeAPI{tasks: trialBalanceTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
 	r, _ := newTestRunner(t, h, api, events)
 	for i := 1; i < maxTaskRetries; i++ {
 		if n := r.noteRetry("task-mizan"); n != i {
@@ -305,7 +305,7 @@ func TestRunnerReportFirstFailureRetries(t *testing.T) {
 	events := make(chan Event, 64)
 	h := newTestHelper(t, fl, events)
 	ctx := testCtx(t)
-	api := &fakeAPI{tasks: mizanTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
+	api := &fakeAPI{tasks: trialBalanceTask(), reportErr: fakeErr{503, "UNAVAILABLE"}}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)

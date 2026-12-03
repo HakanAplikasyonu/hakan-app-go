@@ -18,7 +18,7 @@ import (
 
 // Görev türleri.
 const (
-	KindCariSync   = "luca_cari_sync"
+	KindPartySync  = "luca_cari_sync"
 	KindBulkExport = "luca_bulk_export"
 	// Luca'dan rapor indirme (sözleşme 1.6): yardımcı raporu Excel olarak
 	// indirip report-file ucuna yükler; HAKAN içe aktarır.
@@ -181,8 +181,8 @@ type TaskResult struct {
 	ErrorCode      string               `json:"error_code,omitempty"`
 	ErrorMessage   string               `json:"error_message,omitempty"`
 	Counterparties []CounterpartyResult `json:"counterparties,omitempty"`
-	// Edefter e-Defter uyumu kontrolünün okuması (yalnızca done sonucunda).
-	Edefter *EdefterResult `json:"edefter,omitempty"`
+	// Ledger e-Defter uyumu kontrolünün okuması (yalnızca done sonucunda).
+	Ledger *LedgerResult `json:"edefter,omitempty"`
 	// LucaLabel yardımcı firmayı ünvan eşleşmesiyle seçti ve başlıktaki
 	// VKN/TCKN tuttu: Luca'daki adı. Sunucu mükellefin luca_label'ı olarak
 	// saklar; sonraki görevde doğrudan kullanılır.

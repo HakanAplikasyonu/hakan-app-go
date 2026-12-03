@@ -251,6 +251,10 @@
         case "helper.discovery_stop":
           this.helper = { ...this.helper, discovery: undefined };
           return this.helper;
+        case "guide.list":
+          return { screens: [] };
+        case "guide.status":
+          return { status: { active: false, speed: "normal", paused: false, plan: [], window_open: false }, steps: [] };
         case "ping":
           return { pong: true };
         case "source.test":
