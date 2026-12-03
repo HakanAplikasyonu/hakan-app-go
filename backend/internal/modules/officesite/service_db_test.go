@@ -57,7 +57,7 @@ func TestOfficeSiteAgainstPostgres(t *testing.T) {
 		t.Fatalf("publish: %+v %v", v, err)
 	}
 	pub, err := svc.Published(ctx, "ornek-ofis")
-	if err != nil || pub.Name != a.Name || pub.LogoURL != nil {
+	if err != nil || pub.Name == "" || pub.Site.Title != a.Name || pub.LogoURL != nil {
 		t.Fatalf("public: %+v %v", pub, err)
 	}
 	// Team and announcements are hidden in the default draft.
