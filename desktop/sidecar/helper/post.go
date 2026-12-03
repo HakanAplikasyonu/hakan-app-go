@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/chromedp"
 )
 
@@ -70,10 +71,10 @@ func (au *AfterUploadMap) Known() bool {
 }
 
 // Fiş Kes adımının belirsiz sonuç metinleri (dosya needs_check olur).
-const (
-	msgPostManual  = "Dosya Luca'ya yüklendi. Excel Veri Aktarımı ekranında gelen satırları kontrol edip Fiş Kes'i siz tamamlayın; kesilmeyen kayıtlar 24 saat içinde silinir. Dosya yeniden yüklenmez."
-	msgPostNotDone = "Dosya Luca'ya yüklendi ama Fiş Kes yapılmadı. Luca'da Excel Veri Aktarımı ekranına bakın ve Fiş Kes'i tamamlayın; kesilmeyen kayıtlar 24 saat içinde silinir."
-	msgPostUnsure  = "Fiş Kes'e basıldı ama fişin oluştuğu görülemedi. Luca'da Fiş Listesi'ne bakın; yardımcı yeniden basmadı, dosyayı yeniden yüklemedi."
+var (
+	msgPostManual  = notes.Say("post_manual")
+	msgPostNotDone = notes.Say("post_not_done")
+	msgPostUnsure  = notes.Say("post_unsure")
 )
 
 // postBase Yükle'den ÖNCE ekranda olanlar: yeni gelen bunlarla ayırt edilir.
@@ -101,13 +102,13 @@ func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportReques
 	au := im.AfterUpload
 	run := h.newRun()
 	err := run.do(ctx, step{
-		key: keyUploadSeen, title: "Yükle'ye basma", target: im.UploadButton, expect: "Yükle'ye basıldı",
+		key: keyUploadSeen, title: notes.Say("step_upload_press"), target: im.UploadButton, expect: notes.Say("proof_upload_pressed"),
 		proofID: "click:upload", timeout: h.Opts.UserTimeout,
 		proof: func(ctx context.Context) (string, bool, error) {
 			if h.wasClicked() {
-				return "basıldı", true, nil
+				return notes.Say("proof_upload_pressed"), true, nil
 			}
-			return "basılmadı", false, nil
+			return notes.Say("proof_upload_waiting"), false, nil
 		},
 	})
 	if err != nil && !h.wasClicked() {
@@ -120,22 +121,27 @@ func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportReques
 	if !au.Known() {
 		return h.manualPost(ctx, im, req)
 	}
-	h.setWaiting("", "Dosya yüklendi; satırların gelmesi bekleniyor.")
+	h.setWaiting("", notes.Say("post_waiting_rows"))
 	n, pressed, err := h.postSteps(ctx, run, *au, req, base)
 	if err == nil {
 		return ImportResult{Clicked: true, Status: FileOK, SuccessCount: n,
-			Message: fmt.Sprintf("%d fiş Luca'nın Fiş Listesi'nde görüldü.", n)}, nil
+			Message: notes.Say("post_seen", "count", n)}, nil
 	}
 	if gerr := h.guardErr(); gerr != nil {
 		return ImportResult{Clicked: true, Status: FileUnknown, Message: msgPostUnsure}, gerr
 	}
-	msg := msgPostNotDone
-	if pressed {
-		msg = msgPostUnsure
-	}
 	var se *StepError
-	if errors.As(err, &se) {
-		msg += " Durduğu adım: " + se.Error() + "."
+	stopped := errors.As(err, &se)
+	var msg string
+	switch {
+	case pressed && stopped:
+		msg = notes.Say("post_unsure_at", "step", se)
+	case pressed:
+		msg = msgPostUnsure
+	case stopped:
+		msg = notes.Say("post_not_done_at", "step", se)
+	default:
+		msg = msgPostNotDone
 	}
 	return ImportResult{Clicked: true, Status: FileUnknown, Message: clip(msg, 900)}, nil
 }
@@ -146,9 +152,9 @@ func (h *Helper) manualPost(ctx context.Context, im ImportMap, req ImportRequest
 	res := ImportResult{Clicked: true, Status: FileUnknown, Message: msgPostManual}
 	msg := req.ManualMessage
 	if msg == "" {
-		msg = "Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın."
+		msg = notes.Say("post_by_hand")
 	}
-	h.emitStep(StepEvent{Key: "elle", Title: "Fiş Kes'i müşavir tamamlıyor", State: StepWaiting, Expect: "Aktarım ekranından çıkıldı"})
+	h.emitStep(StepEvent{Key: "manual", Title: notes.Say("step_manual"), State: StepWaiting, Expect: notes.Say("proof_left_screen")})
 	h.setWaiting("fis_kes_manual", msg)
 	ready := nonEmptyStr(im.Ready, im.FileInput)
 	deadline, gone := time.Now().Add(h.Opts.UserTimeout), time.Time{}
@@ -163,7 +169,7 @@ func (h *Helper) manualPost(ctx context.Context, im ImportMap, req ImportRequest
 			case gone.IsZero():
 				gone = time.Now()
 			case time.Since(gone) >= leftScreenAfter:
-				h.emitStep(StepEvent{Key: "elle", Title: "Fiş Kes'i müşavir tamamlıyor", State: StepDone, Saw: "aktarım ekranından çıkıldı"})
+				h.emitStep(StepEvent{Key: "manual", Title: notes.Say("step_manual"), State: StepDone, Saw: notes.Say("proof_left_screen")})
 				return res, nil
 			}
 		}
@@ -179,9 +185,10 @@ func (h *Helper) manualPost(ctx context.Context, im ImportMap, req ImportRequest
 func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap, req ImportRequest, base postBase) (n int, pressed bool, err error) {
 	okText := nonEmptyStr(au.RowOK, rowOKText)
 	var rows []string
-	want := "en az 1 yeni satır"
+	wantRows, wantVouchers := notes.Say("proof_rows_any", "text", okText), notes.Say("proof_vouchers_any")
 	if req.Entries > 0 {
-		want = fmt.Sprintf("%d yeni satır", req.Entries)
+		wantRows = notes.Say("proof_rows_count", "count", req.Entries, "text", okText)
+		wantVouchers = notes.Say("proof_vouchers_count", "count", req.Entries)
 	}
 	enough := func(got int) bool {
 		if req.Entries > 0 {
@@ -190,7 +197,7 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 		return got > 0
 	}
 	if err = run.do(ctx, step{
-		key: "upload", title: "Dosyanın listeye gelmesi", target: au.Row, expect: want + ", hepsi \"" + okText + "\"",
+		key: "upload", title: notes.Say("step_upload"), target: au.Row, expect: wantRows,
 		proofID: "rows:" + au.Row, timeout: min(h.Opts.UserTimeout, uploadProofTimeout),
 		proof: func(ctx context.Context) (string, bool, error) {
 			now, err := shownTexts(ctx, au.Row)
@@ -204,7 +211,7 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 					ready++
 				}
 			}
-			return fmt.Sprintf("%d yeni satır, %d tanesi \"%s\"", len(rows), ready, okText), enough(len(rows)) && ready == len(rows), nil
+			return notes.Say("proof_rows_seen", "count", len(rows), "ready", ready, "text", okText), enough(len(rows)) && ready == len(rows), nil
 		},
 	}); err != nil {
 		return 0, false, err
@@ -213,7 +220,7 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 	if realSel(au.RowDetail) {
 		first := rows[0]
 		if err = run.do(ctx, step{
-			key: "row", title: "Satırı seçme", target: au.Row, expect: "satırın ayrıntısı görünüyor",
+			key: "row", title: notes.Say("step_row"), target: au.Row, expect: notes.Say("proof_row_detail"),
 			proofID: "shown:" + au.RowDetail, proof: isShown(au.RowDetail, true), fresh: true,
 			act: func(ctx context.Context) error { return pressRow(ctx, au.Row, first) },
 		}); err != nil {
@@ -222,7 +229,7 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 	}
 
 	if err = run.do(ctx, step{
-		key: "post_window", title: "Fiş Kes penceresini açma", target: au.OpenButton, expect: "Fiş Kes penceresi görünüyor",
+		key: "post_window", title: notes.Say("step_post_window"), target: au.OpenButton, expect: notes.Say("proof_post_window"),
 		before: oneButton(au.OpenButton), proofID: "shown:" + au.Ready, proof: isShown(au.Ready, true), fresh: true,
 		act: func(ctx context.Context) error { return pressOnce(ctx, au.OpenButton) },
 	}); err != nil {
@@ -235,10 +242,10 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 			v = pv
 		}
 		if err = run.do(ctx, step{
-			key: "select_" + s.Param, title: "Seçim: " + selectTitle(s.Param), target: s.Selector, expect: "kutuda \"" + v + "\" seçili",
+			key: "select_" + s.Param, title: selectTitle(s.Param), target: s.Selector, expect: notes.Say("proof_select_want", "value", v),
 			before: func(ctx context.Context) (string, bool, error) {
 				if v == "" {
-					return "görevde değer yok", false, nil
+					return notes.Say("proof_select_empty"), false, nil
 				}
 				return isShown(s.Selector, true)(ctx)
 			},
@@ -246,9 +253,9 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 			proof: func(ctx context.Context) (string, bool, error) {
 				got, err := selectedIs(ctx, s.Selector, v)
 				if got {
-					return "seçili", err == nil, err
+					return notes.Say("proof_selected"), err == nil, err
 				}
-				return "seçili değil", false, err
+				return notes.Say("proof_not_selected"), false, err
 			},
 			act: func(ctx context.Context) error { return h.setSelect(ctx, s.Selector, v) },
 		}); err != nil {
@@ -268,13 +275,13 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 		timeout = h.Opts.UserTimeout
 	}
 	err = run.do(ctx, step{
-		key: "post", title: "Penceredeki Fiş Kes", target: au.Button, expect: "pencere kapandı ve satırlar listeden çıktı",
+		key: "post", title: notes.Say("step_post"), target: au.Button, expect: notes.Say("proof_post_done"),
 		before: oneButton(au.Button), proofID: "gone:" + au.Ready, timeout: timeout,
 		act: func(ctx context.Context) error {
 			if !req.AutoClick {
 				msg := req.PostMessage
 				if msg == "" {
-					msg = "Luca'da Fiş Kes'e basın."
+					msg = notes.Say("post_press")
 				}
 				h.setWaiting("fis_kes_confirm", msg)
 				return nil
@@ -292,11 +299,10 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 				return "", false, err
 			}
 			left := len(rows) - len(newRows(now, rows))
-			state := "pencere kapandı"
 			if win.Shown > 0 {
-				state = "pencere açık"
+				return notes.Say("proof_window_open", "count", left), false, nil
 			}
-			return fmt.Sprintf("%s, %d satır listede", state, left), win.Shown == 0 && left == 0, nil
+			return notes.Say("proof_window_closed", "count", left), left == 0, nil
 		},
 	})
 	pressed = h.wasPostClicked()
@@ -304,10 +310,10 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 		return 0, pressed, err
 	}
 	pressed = true
-	h.setWaiting("", "Fiş Listesi kontrol ediliyor.")
+	h.setWaiting("", notes.Say("post_checking"))
 
 	if err = run.do(ctx, step{
-		key: "verify", title: "Fiş Listesi'nde doğrulama", target: au.Verify, expect: "Fiş Listesi'nde " + strings.Replace(want, "satır", "fiş", 1),
+		key: "verify", title: notes.Say("step_verify"), target: au.Verify, expect: wantVouchers,
 		proofID: "list:" + au.Verify,
 		act: func(ctx context.Context) error {
 			_, err := h.openVouchers(ctx, au.Verify)
@@ -320,7 +326,7 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 			}
 			n = len(newRows(base.vouchers, now))
 			// Aynı anda Luca'da elle kesilen fiş de yeni görünür: en az.
-			return fmt.Sprintf("%d yeni fiş", n), n >= max(req.Entries, 1), nil
+			return notes.Say("proof_vouchers_seen", "count", n), n >= max(req.Entries, 1), nil
 		},
 	}); err != nil {
 		return 0, pressed, err
@@ -334,11 +340,11 @@ func (h *Helper) postSteps(ctx context.Context, run *stepRun, au AfterUploadMap,
 func selectTitle(param string) string {
 	switch param {
 	case "fis_tipi":
-		return "Fiş Tipi"
+		return notes.Say("step_select_type")
 	case "belge_turu":
-		return "Belge Türü"
+		return notes.Say("step_select_document")
 	}
-	return param
+	return notes.Say("step_select_other", "field", param)
 }
 
 // pressRow listedeki satıra (yazısıyla) bir kez basar.
@@ -372,9 +378,9 @@ func (h *Helper) setSelect(ctx context.Context, sel, v string) error {
 	case err != nil:
 		return err
 	case res == "nooption":
-		return errors.New("kutuda bu seçenek yok")
+		return errors.New(notes.Say("proof_option_missing"))
 	case res != "ok":
-		return errors.New("seçim kutusu bulunamadı")
+		return errors.New(notes.Say("proof_box_missing"))
 	}
 	return nil
 }
@@ -387,7 +393,7 @@ func hookPost(ctx context.Context, sel string) error {
 		return err
 	}
 	if !ok {
-		return &StepError{Key: "post", Title: "Penceredeki Fiş Kes", Expect: "düğme görünüyor", Saw: "öğe yok"}
+		return &StepError{Key: "post", Title: notes.Say("step_post"), Expect: notes.Say("proof_button_visible"), Saw: notes.Say("proof_missing")}
 	}
 	return nil
 }

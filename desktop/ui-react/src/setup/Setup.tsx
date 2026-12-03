@@ -57,7 +57,7 @@ function Frame({step, title, description, children}: {step: number; title: strin
 }
 
 function LoginForm({offices}: {offices: (o: Office[]) => void}) {
-  const {t, language} = useLanguage();
+  const {t} = useLanguage();
   const {agent, refresh} = useHub();
   const [server, setServer] = useState<string>();
   const [email, setEmail] = useState('');
@@ -84,7 +84,7 @@ function LoginForm({offices}: {offices: (o: Office[]) => void}) {
       await refresh();
     } catch (err) {
       if ((err as {code?: string})?.code === 'MFA_REQUIRED') setCodeNeeded(true);
-      else setError(errorText(err, t, language));
+      else setError(errorText(err, t));
     }
     setWaiting(false);
   };
@@ -109,7 +109,7 @@ function LoginForm({offices}: {offices: (o: Office[]) => void}) {
                   await shell.testServer(address.trim());
                   setTrial(t('setup.server_ok'));
                 } catch (err) {
-                  setTrial(errorText(err, t, language));
+                  setTrial(errorText(err, t));
                 }
               }}
             />
@@ -121,7 +121,7 @@ function LoginForm({offices}: {offices: (o: Office[]) => void}) {
 }
 
 function Computer({first}: {first: Office[]}) {
-  const {t, language} = useLanguage();
+  const {t} = useLanguage();
   const {refresh} = useHub();
   const action = useAction();
   const [offices, setOffices] = useState(first);
@@ -139,9 +139,9 @@ function Computer({first}: {first: Office[]}) {
         setOffices(enabled);
         setSelected(enabled[0]?.slug ?? '');
       })
-      .catch((e: unknown) => setError(errorText(e, t, language)))
+      .catch((e: unknown) => setError(errorText(e, t)))
       .finally(() => setLoaded(true));
-  }, [language, first, t]);
+  }, [first, t]);
 
   const select = async (e: FormEvent) => {
     e.preventDefault();

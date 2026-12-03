@@ -67,7 +67,7 @@ export function useAction() {
         if (success) notify({body: t(success)});
         return result;
       } catch (e) {
-        notify({body: errorText(e, t, language), type: 'error'});
+        notify({body: errorText(e, t), type: 'error'});
         return undefined;
       }
     },

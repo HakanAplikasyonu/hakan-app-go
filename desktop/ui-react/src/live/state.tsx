@@ -1,7 +1,7 @@
 // Canlı izleme (#1036): süren gösterinin durumu ve adım olayları. Ekranı
 // LiveGuide.tsx çizer; gösteri sürerken uygulamanın geri kalanı yerini ona bırakır.
 import {createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
-import {useLanguage} from '../i18n';
+import {noteText, useLanguage, type Translate} from '../i18n';
 import {useAction} from '../common';
 import {shell} from '../tauri/shell';
 import {useShellEvent} from '../tauri/hooks';
@@ -21,19 +21,19 @@ export interface Step extends GuideStep {
 const STATES: Record<StepEvent['state'], StepState> = {started: 'running', waiting: 'running', paused: 'standing', done: 'succeeded', stopped: 'failed', skipped: 'skipped'};
 
 /** Plan ile gelen olayları tek adım listesinde birleştirir. */
-export function collectSteps(plan: GuideStep[], events: StepEvent[]): Step[] {
+export function collectSteps(plan: GuideStep[], events: StepEvent[], t: Translate): Step[] {
   const list: Step[] = plan.map((p, i) => ({...p, id: `p${i + 1}`, state: 'waiting'}));
   const open = new Map<string, Step>();
   for (const o of events) {
     let a = plan.length ? (o.place ? list[o.place - 1] : undefined) : open.get(o.key);
     if (!a) {
       if (plan.length) continue;
-      a = {id: `o${o.seq}`, key: o.key, title: o.title, explain: o.explain ?? '', state: 'waiting'};
+      a = {id: `o${o.seq}`, key: o.key, title: o.title_note ? noteText(t, o.title_note, o.title) : o.title, explain: o.explain ?? '', state: 'waiting'};
       list.push(a);
     }
     a.state = STATES[o.state];
-    if (o.expect) a.expected = o.expect;
-    if (o.saw) a.seen = o.saw;
+    if (o.expect) a.expected = noteText(t, o.expect_note, o.expect);
+    if (o.saw) a.seen = noteText(t, o.saw_note, o.saw);
     const moment = Date.parse(o.at);
     a.startedAt ??= moment;
     if (a.state === 'succeeded' || a.state === 'failed' || a.state === 'skipped') {
@@ -56,7 +56,7 @@ interface LiveGuideContext {
 const Context = createContext<LiveGuideContext | null>(null);
 
 export function LiveGuideProvider({children}: {children: ReactNode}) {
-  const {language} = useLanguage();
+  const {t, language} = useLanguage();
   const action = useAction();
   const [status, setStatus] = useState<GuideStatus>();
   const [events, setEvents] = useState<StepEvent[]>([]);
@@ -113,7 +113,7 @@ export function LiveGuideProvider({children}: {children: ReactNode}) {
     setOpen(false);
   }, [action]);
 
-  const steps = useMemo(() => collectSteps(status?.plan ?? [], events), [status?.plan, events]);
+  const steps = useMemo(() => collectSteps(status?.plan ?? [], events, t), [status?.plan, events, t]);
   const value = useMemo(() => ({status, steps, open, start, perform, close}), [open, steps, start, status, close, perform]);
   return <Context value={value}>{children}</Context>;
 }

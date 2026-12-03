@@ -1,7 +1,8 @@
 // Sorunlar tek yerde toplanır (#1035): her sorun ne olduğunu, belgenin
 // etkilenip etkilenmediğini söyler ve tek bir düzeltme önerir. Özet hepsini,
 // menü sayısını, ilgili ekran da kendininkini gösterir.
-import type {MessageKey, Translate} from './i18n';
+import {noteText, type MessageKey, type Translate} from './i18n';
+import trTransfers from './locales/tr/transfers.json';
 import type {AgentStatus, FileError, ServiceProblem, WatchedFolder, LucaLogin, SgkStatus, SgkLogin, HelperStatus} from './tauri/types';
 
 export type ProblemPlace = 'service' | 'documents' | 'luca' | 'sgk';
@@ -39,19 +40,13 @@ interface ProblemInput {
   t: Translate;
 }
 
+/** Luca'nın kullanıcıdan beklediği iş. */
+export const waitText = (waiting: string, t: Translate) => t(`wait_${waiting}` in trTransfers ? (`transfers.wait_${waiting}` as MessageKey) : 'transfers.wait_other');
+
 /** Luca giriş kodunu bekliyor: resimdeki ya da telefondaki kod. */
 export const wantsCode = (y?: HelperStatus) => ['login_code', 'login_otp'].includes(y?.browser?.waiting ?? '');
 
 const fileKey = (k: WatchedFolder, e: FileError) => `${k.path}|${e.name}|${e.at}`;
-
-/** Bağlantı hatasının ham metni gösterilmez; dört anlaşılır nedenden biri. */
-export function networkReason(raw: string): MessageKey {
-  const s = raw.toLowerCase();
-  if (/\b401\b|oturum|unauthori|signed.?out/.test(s)) return 'problems.net_session';
-  if (/timeout|deadline|zaman aşımı|zamanında/.test(s)) return 'problems.net_timeout';
-  if (/\b5\d\d\b|sunucu hatası/.test(s)) return 'problems.net_server';
-  return 'problems.net_offline';
-}
 
 export function collectProblems({agent, service, helper, sgk, sgkLogins, lucaLogin, ignored, taxpayerName, t}: ProblemInput): Problem[] {
   const s: Problem[] = [];
@@ -68,7 +63,7 @@ export function collectProblems({agent, service, helper, sgk, sgkLogins, lucaLog
     return s;
   }
   if (agent?.heartbeat_error) {
-    s.push({id: 'connection', place: 'service', severity: 'stop', title: t('problems.net_title'), reason: t(networkReason(agent.heartbeat_error)), fix: {kind: 'refresh'}, notify: true});
+    s.push({id: 'connection', place: 'service', severity: 'stop', title: t('problems.net_title'), reason: t(`problems.net_${agent.heartbeat_code ?? 'offline'}`), fix: {kind: 'refresh'}, notify: true});
   }
 
   // Luca: yalnızca kullanılan bağlantının sorunu gösterilir.
@@ -84,7 +79,7 @@ export function collectProblems({agent, service, helper, sgk, sgkLogins, lucaLog
     s.push({id: 'luca-consent', place: 'luca', severity: 'look', title: t('problems.luca_consent_title'), reason: t('problems.luca_consent'), fix: {kind: 'luca-consent'}, notify: false});
   }
   if (helper?.enabled && helper.last_error && !helper.login_required) {
-    s.push({id: 'luca-error', place: 'luca', severity: 'look', title: t('problems.luca_error_title'), reason: helper.last_error, fix: {kind: 'luca-window'}, notify: true});
+    s.push({id: 'luca-error', place: 'luca', severity: 'look', title: t('problems.luca_error_title'), reason: noteText(t, helper.last_error_note, helper.last_error), fix: {kind: 'luca-window'}, notify: true});
   }
   const rejected = sgkLogins.filter((g) => g.rejected || sgk?.logins?.some((l) => l.rejected && l.engagement_uuid === g.engagement_uuid && l.sicil_suffix === g.sicil_suffix));
   if (rejected.length) {
@@ -109,7 +104,7 @@ export function collectProblems({agent, service, helper, sgk, sgkLogins, lucaLog
       const key = fileKey(k, e);
       if (ignored.has(key)) continue;
       if (e.retry) pending.push(e.name);
-      else s.push({id: key, place: 'documents', severity: 'look', title: t('problems.file_title', {file: e.name}), reason: `${name}. ${e.message || t('problems.file_unsent')}`, fix: {kind: 'ignore', key}, notify: true});
+      else s.push({id: key, place: 'documents', severity: 'look', title: t('problems.file_title', {file: e.name}), reason: `${name}. ${noteText(t, e.message_note, e.message) || t('problems.file_unsent')}`, fix: {kind: 'ignore', key}, notify: true});
     }
   }
   if (pending.length) {

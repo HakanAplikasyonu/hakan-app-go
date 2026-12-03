@@ -10,6 +10,7 @@
 //!   giriş izinden anlaşılır.
 //! - Kullanıcı kasa iznini reddederse o çalışmada yeniden sorulmaz.
 
+use crate::bridge::RpcError;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -321,33 +322,33 @@ impl Credentials {
         None
     }
 
-    pub fn luca_save(&self, login: &LucaLogin) -> Result<LucaLoginStatus, String> {
-        let raw =
-            serde_json::to_string(login).map_err(|_| "Giriş bilgisi hazırlanamadı.".to_string())?;
+    pub fn luca_save(&self, login: &LucaLogin) -> Result<LucaLoginStatus, RpcError> {
+        let raw = serde_json::to_string(login)
+            .map_err(|_| RpcError::new("LOGIN_NOT_SAVED", "Giriş bilgisi hazırlanamadı."))?;
         self.vault.set(LUCA_LOGIN_KEY, &raw).map_err(|e| {
             log::error!("Luca girişi şifre kasasına yazılamadı: {e}");
-            "Şifre kasası izin vermedi; giriş kaydedilmedi. İsterseniz “Her seferinde kendim gireyim” seçeneğini kullanın.".to_string()
+            RpcError::new("VAULT_DENIED", "Şifre kasası izin vermedi; giriş kaydedilmedi. İsterseniz “Her seferinde kendim gireyim” seçeneğini kullanın.")
         })?;
         self.update(|i| i.luca = Some(LucaMark::of(login)))
             .map_err(|e| {
                 log::error!("{e}");
-                "Luca girişi kaydedilemedi.".to_string()
+                RpcError::new("LOGIN_NOT_SAVED", "Luca girişi kaydedilemedi.")
             })?;
         *lock(&self.luca_problem) = None;
         Ok(self.luca_status())
     }
 
-    pub fn luca_delete(&self) -> Result<(), String> {
+    pub fn luca_delete(&self) -> Result<(), RpcError> {
         if lock(&self.index).luca.is_none() {
             return Ok(());
         }
         self.vault.delete(LUCA_LOGIN_KEY).map_err(|e| {
             log::error!("kayıtlı Luca girişi silinemedi: {e}");
-            "Kayıtlı Luca girişi silinemedi.".to_string()
+            RpcError::new("LOGIN_NOT_DELETED", "Kayıtlı Luca girişi silinemedi.")
         })?;
         self.update(|i| i.luca = None).map_err(|e| {
             log::error!("{e}");
-            "Kayıtlı Luca girişi silinemedi.".to_string()
+            RpcError::new("LOGIN_NOT_DELETED", "Kayıtlı Luca girişi silinemedi.")
         })?;
         *lock(&self.luca_problem) = None;
         Ok(())
@@ -399,13 +400,16 @@ impl Credentials {
         out
     }
 
-    pub fn sgk_save(&self, item: SgkIndexItem, secret: &SgkSecret) -> Result<(), String> {
+    pub fn sgk_save(&self, item: SgkIndexItem, secret: &SgkSecret) -> Result<(), RpcError> {
         let raw = serde_json::to_string(secret)
-            .map_err(|_| "Giriş bilgisi hazırlanamadı.".to_string())?;
+            .map_err(|_| RpcError::new("LOGIN_NOT_SAVED", "Giriş bilgisi hazırlanamadı."))?;
         let key = login_key(&item.engagement_uuid, &item.sicil_suffix);
         self.vault.set(&key, &raw).map_err(|e| {
             log::error!("SGK girişi şifre kasasına yazılamadı: {e}");
-            "Şifre kasası izin vermedi; SGK girişi kaydedilmedi.".to_string()
+            RpcError::new(
+                "SGK_VAULT_DENIED",
+                "Şifre kasası izin vermedi; SGK girişi kaydedilmedi.",
+            )
         })?;
         self.update(|i| {
             i.sgk.retain(|x| !x.same_as(&item));
@@ -414,7 +418,7 @@ impl Credentials {
         })
         .map_err(|e| {
             log::error!("{e}");
-            "SGK girişi kaydedilemedi.".to_string()
+            RpcError::new("LOGIN_NOT_SAVED", "SGK girişi kaydedilemedi.")
         })?;
         *lock(&self.sgk_denied) = false;
         Ok(())
@@ -425,7 +429,7 @@ impl Credentials {
         &self,
         engagement_uuid: &str,
         suffix: &str,
-    ) -> Result<Option<SgkIndexItem>, String> {
+    ) -> Result<Option<SgkIndexItem>, RpcError> {
         let found = self
             .sgk_list()
             .into_iter()
@@ -435,7 +439,7 @@ impl Credentials {
         };
         let failed = |e: String| {
             log::error!("SGK girişi silinemedi: {e}");
-            "SGK girişi silinemedi.".to_string()
+            RpcError::new("LOGIN_NOT_DELETED", "SGK girişi silinemedi.")
         };
         self.vault
             .delete(&login_key(engagement_uuid, suffix))

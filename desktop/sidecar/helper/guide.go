@@ -14,6 +14,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // Kontrol turunda geçilen öğenin nedeni (arayüz çevirir).
@@ -23,7 +25,7 @@ const (
 )
 
 // msgGuide canlı kılavuz gerçek Luca'da açıkken görev alınmaz.
-const msgGuide = "Luca ekranları denetleniyor; görevler denetim bitince kendiliğinden sürer."
+var msgGuide = notes.Say("guide_paused")
 
 type tourScreen struct {
 	name    string
@@ -155,7 +157,7 @@ func (h *Helper) checkTourItem(ctx context.Context, short, field, sel string, sk
 		skip(field, sel, ReasonLater)
 		return nil
 	case it.State != ItemOK:
-		h.emitShow(actKind(field)+":"+field, StepEvent{State: StepStopped, Target: sel, Saw: it.State})
+		h.emitShow(actKind(field)+":"+field, StepEvent{State: StepStopped, Target: sel, Saw: itemSaw(it.State)})
 		return nil
 	}
 	if safePress(field) {
@@ -231,9 +233,6 @@ func (r *Runner) currentReview() *Review {
 	defer r.mu.Unlock()
 	return r.review
 }
-
-// msgDeclined onay verilmeyen işler sırada.
-const msgDeclined = "Onay vermediğiniz %d iş sırada bekliyor. “Neler yapabiliyorum?” sayfasında Gerçek biçimiyle başlatabilir ya da bu anahtarı kapatıp açarak hepsini sıradan sürdürebilirsiniz."
 
 // decline canlı izlemede onay verilmeyen görevi işaretler: kullanıcı "Şimdi
 // değil" dediği iş az sonra sormadan başlamasın.
@@ -331,4 +330,17 @@ func TourScreens(m *Map) []TourScreen {
 		out = append(out, TourScreen{sc.name, sc.known()})
 	}
 	return out
+}
+
+// itemSaw denetim durumunun kullanıcıya söylenen hali.
+func itemSaw(state string) string {
+	switch state {
+	case ItemMany:
+		return notes.Say("proof_several")
+	case ItemHidden:
+		return notes.Say("proof_hidden")
+	case ItemDisabled:
+		return notes.Say("proof_disabled")
+	}
+	return notes.Say("proof_missing")
 }

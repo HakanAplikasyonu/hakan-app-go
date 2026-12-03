@@ -46,6 +46,7 @@ export const shell = {
   setUpdateChannel: (channel: string) => invoke<UpdateStatus>('update_set_channel', {channel}),
   nightInstall: (enabled: boolean) => invoke<UpdateStatus>('update_set_night_install', {enabled}),
 
+  setLanguage: (language: string) => invoke<void>('set_language', {language}),
   pickFolder: () => invoke<string | null>('pick_folder'),
   notify: (title: string, body: string) => invoke<void>('notify', {title, body}),
 

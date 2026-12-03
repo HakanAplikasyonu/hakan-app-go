@@ -152,11 +152,11 @@ func normalizeBase(raw string) (string, error) {
 	raw = strings.TrimSuffix(raw, "/v1")
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", rpc.Errorf(rpc.CodeInvalidParams, "base_url geçerli bir http(s) adresi olmalı")
+		return "", rpc.Errorf("SERVER_ADDRESS", "base_url geçerli bir http(s) adresi olmalı")
 	}
 	// Düz http yalnızca yerel geliştirmede.
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
-		return "", rpc.Errorf(rpc.CodeInvalidParams, "uzak sunucu için https gerekli")
+		return "", rpc.Errorf("SERVER_ADDRESS", "uzak sunucu için https gerekli")
 	}
 	return u.String(), nil
 }

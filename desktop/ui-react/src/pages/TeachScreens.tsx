@@ -8,7 +8,7 @@ import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {useToast} from '@astryxdesign/core/Toast';
 import {ScanLine} from 'lucide-react';
 import {useState} from 'react';
-import {useLanguage} from '../i18n';
+import {noteText, useLanguage} from '../i18n';
 import {folderName, useHub} from '../hub';
 import {Group, Row, useAction} from '../common';
 import {shell} from '../tauri/shell';
@@ -31,7 +31,7 @@ export function TeachScreens() {
   };
   if (!d?.active) {
     return (
-      <Group title={t('help.teach')} description={helper.discovery_notice}>
+      <Group title={t('help.teach')} description={noteText(t, helper.discovery_notice_note, helper.discovery_notice)}>
         <Row
           icon={ScanLine}
           title={t('help.teach_what')}
@@ -61,12 +61,12 @@ export function TeachScreens() {
         end={<Badge variant={saved === steps.length ? 'success' : 'info'} label={t('help.teach_count', {done: saved, total: steps.length})} />}
         description={t('help.teach_paused')}
       >
-        {d.message ? <Banner status="info" title={d.message} /> : null}
+        {d.message ? <Banner status="info" title={noteText(t, d.message_note, d.message)} /> : null}
         {steps.map((a) => (
           <Row
             key={a.key}
-            title={a.title}
-            description={a.warning || a.hint}
+            title={a.title_note ? noteText(t, a.title_note, a.title) : a.title}
+            description={noteText(t, a.warning_note, a.warning) || (a.hint_note ? noteText(t, a.hint_note, a.hint) : a.hint)}
             end={
               <>
                 {a.captured ? <Badge variant="success" label={t('help.teach_saved')} /> : null}
@@ -99,7 +99,7 @@ export function TeachScreens() {
           if (!a) setPreview(undefined);
         }}
         title={preview?.screen_title || preview?.heading || t('help.teach_untitled')}
-        description={[t('help.teach_step', {step: preview?.step_title ?? ''}), preview?.menu_path?.length ? t('help.teach_menu', {path: preview.menu_path.join(' > ')}) : '', preview?.warning].filter(Boolean).join(' ')}
+        description={[t('help.teach_step', {step: preview?.step_title_note ? noteText(t, preview.step_title_note, preview.step_title) : (preview?.step_title ?? '')}), preview?.menu_path?.length ? t('help.teach_menu', {path: preview.menu_path.join(' > ')}) : '', noteText(t, preview?.warning_note, preview?.warning)].filter(Boolean).join(' ')}
         cancelLabel={t('common.cancel')}
         actionLabel={t(preview?.duplicate_of ? 'help.teach_save_anyway' : 'help.teach_save')}
         onAction={async () => {

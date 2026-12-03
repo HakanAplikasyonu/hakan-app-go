@@ -113,7 +113,7 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 			return nil, rpc.Errorf(rpc.CodeInvalidParams, "giriş bilgisi okunamadı")
 		}
 		if err := r.Helper.SetCredentials(p.Credentials); err != nil {
-			return nil, rpc.Errorf(rpc.CodeInvalidParams, "%v", err)
+			return nil, inputErr(err)
 		}
 		if p.Rejected {
 			r.Helper.MarkCredentialsRejected()
@@ -132,13 +132,13 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	})
 	s.Handle("helper.consent", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if _, err := r.GiveConsent(ctx); err != nil {
-			return nil, rpc.Errorf(rpc.CodeUnavailable, "Ofis izni kaydedilemedi: %v", err)
+			return nil, rpc.Errorf("CONSENT_NOT_SAVED", "Ofis izni kaydedilemedi: %v", err)
 		}
 		return r.Status(), nil
 	})
 	s.Handle("helper.withdraw_consent", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if _, err := r.WithdrawConsent(ctx); err != nil {
-			return nil, rpc.Errorf(rpc.CodeUnavailable, "Ofis izni geri alınamadı: %v", err)
+			return nil, rpc.Errorf("CONSENT_NOT_SAVED", "Ofis izni geri alınamadı: %v", err)
 		}
 		return r.Status(), nil
 	})
@@ -152,7 +152,7 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 			return nil, err
 		}
 		if err := r.SetAlwaysOn(p.On); err != nil {
-			return nil, rpc.Errorf(rpc.CodeInternal, "ayar kaydedilemedi: %v", err)
+			return nil, rpc.Errorf("SETTING_NOT_SAVED", "ayar kaydedilemedi: %v", err)
 		}
 		return r.Status(), nil
 	})

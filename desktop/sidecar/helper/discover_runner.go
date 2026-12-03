@@ -11,25 +11,28 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
 	"time"
 	"unicode/utf8"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // DiscoveryStepStatus kontrol listesindeki bir adımın durumu.
 type DiscoveryStepStatus struct {
 	DiscoveryStep
-	Captured   bool       `json:"captured"`
-	CapturedAt *time.Time `json:"captured_at,omitempty"`
-	URLPath    string     `json:"url_path,omitempty"`
-	Frames     int        `json:"frames,omitempty"`
-	Elements   int        `json:"elements,omitempty"`
-	Labels     int        `json:"labels,omitempty"`
-	Truncated  bool       `json:"truncated,omitempty"`
+	TitleNote  *notes.Note `json:"title_note,omitempty"`
+	HintNote   *notes.Note `json:"hint_note,omitempty"`
+	Captured   bool        `json:"captured"`
+	CapturedAt *time.Time  `json:"captured_at,omitempty"`
+	URLPath    string      `json:"url_path,omitempty"`
+	Frames     int         `json:"frames,omitempty"`
+	Elements   int         `json:"elements,omitempty"`
+	Labels     int         `json:"labels,omitempty"`
+	Truncated  bool        `json:"truncated,omitempty"`
 	// Kullanıcının farkı görmesi için kısa özet (resim yok; metinler
 	// maskeli): sayfa başlığı ve ilk başlık / menü yazısı.
 	ScreenTitle string `json:"screen_title,omitempty"`
@@ -42,16 +45,18 @@ type DiscoveryStepStatus struct {
 	// MenuPath etkin menü yolu (yalnız etiket).
 	MenuPath []string `json:"menu_path,omitempty"`
 	// Warning bu ekranın yapısı daha önce kaydedilen bir adımla aynı.
-	Warning string `json:"warning,omitempty"`
+	Warning     string      `json:"warning,omitempty"`
+	WarningNote *notes.Note `json:"warning_note,omitempty"`
 }
 
 // DiscoveryStatus arayüz için keşif özeti.
 type DiscoveryStatus struct {
 	Active bool `json:"active"`
 	// Site "luca" ya da "sgk".
-	Site    string                `json:"site"`
-	Steps   []DiscoveryStepStatus `json:"steps"`
-	Message string                `json:"message,omitempty"`
+	Site        string                `json:"site"`
+	Steps       []DiscoveryStepStatus `json:"steps"`
+	Message     string                `json:"message,omitempty"`
+	MessageNote *notes.Note           `json:"message_note,omitempty"`
 	// SentUUID son gönderilen raporun sunucudaki kimliği.
 	SentUUID string     `json:"sent_uuid,omitempty"`
 	SentAt   *time.Time `json:"sent_at,omitempty"`
@@ -88,13 +93,6 @@ var (
 	discoveryIdleCheck = 30 * time.Second
 )
 
-// msgDiscoveryIdle tanıtma işlemsiz kaldığı için kapandı (%d: saklanan
-// ekran sayısı; 0 ise ikinci cümle yok).
-const (
-	msgDiscoveryIdle       = "Ekran tanıtma 10 dakika işlem yapılmadığı için kapandı; Luca aktarımları sürüyor."
-	msgDiscoveryIdleParked = " Kaydettiğiniz %d ekran bu bilgisayarda saklandı; \"Luca ekranlarını tanıt\"a basınca kaldığınız yerden sürer (HAKAN kapanırsa silinir)."
-)
-
 // pendingCapture "Bu ekranı kaydet" önizlemesinde okunan ekran; "Kaydet"
 // aynı okumayı saklar (Luca'ya ikinci kez bakılmaz).
 type pendingCapture struct {
@@ -112,8 +110,9 @@ type DiscoveryPreview struct {
 	// Token "Kaydet"te geri gönderilir; önizlenen okuma saklanır.
 	Token string `json:"token"`
 	// Step / StepTitle kaydedileceği kontrol listesi maddesi.
-	Step      string `json:"step"`
-	StepTitle string `json:"step_title"`
+	Step          string      `json:"step"`
+	StepTitle     string      `json:"step_title"`
+	StepTitleNote *notes.Note `json:"step_title_note,omitempty"`
 	// ScreenTitle sayfa başlığı; Heading ilk başlık ya da menü yazısı.
 	ScreenTitle string `json:"screen_title,omitempty"`
 	Heading     string `json:"heading,omitempty"`
@@ -127,9 +126,10 @@ type DiscoveryPreview struct {
 	Recapture bool `json:"recapture,omitempty"`
 	// DuplicateOf aynı ekran başka bir maddeye kaydedilmiş; Warning
 	// kullanıcıya gösterilen uyarı.
-	DuplicateOf    string `json:"duplicate_of,omitempty"`
-	DuplicateTitle string `json:"duplicate_title,omitempty"`
-	Warning        string `json:"warning,omitempty"`
+	DuplicateOf    string      `json:"duplicate_of,omitempty"`
+	DuplicateTitle string      `json:"duplicate_title,omitempty"`
+	Warning        string      `json:"warning,omitempty"`
+	WarningNote    *notes.Note `json:"warning_note,omitempty"`
 }
 
 // previewTTL önizlemeden sonra "Kaydet" için süre; geçerse yeniden
@@ -156,7 +156,7 @@ func (r *Runner) discoveryStatusLocked() *DiscoveryStatus {
 	if d == nil || !d.active {
 		return nil
 	}
-	st := &DiscoveryStatus{Active: true, Site: d.site, Message: d.message, SentUUID: d.sent}
+	st := &DiscoveryStatus{Active: true, Site: d.site, Message: d.message, MessageNote: notes.Find(d.message), SentUUID: d.sent}
 	if d.sentAt != nil {
 		t := *d.sentAt
 		st.SentAt = &t
@@ -169,7 +169,7 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 	steps := siteSteps(site)
 	out := make([]DiscoveryStepStatus, 0, len(steps))
 	for i, s := range steps {
-		row := DiscoveryStepStatus{DiscoveryStep: s}
+		row := DiscoveryStepStatus{DiscoveryStep: s, TitleNote: notes.Find(s.Title), HintNote: notes.Find(s.Hint)}
 		if sc, ok := screens[s.Key]; ok {
 			at := sc.CapturedAt
 			row.Captured, row.CapturedAt, row.URLPath = true, &at, sc.URLPath
@@ -177,6 +177,7 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 			row.ScreenTitle, row.Heading = sc.Title, screenHeading(sc)
 			row.Window, row.OutsideHost, row.MenuPath = sc.window, sc.outside, sc.MenuPath
 			row.Warning = sameScreenWarning(steps, i, screens)
+			row.WarningNote = notes.Find(row.Warning)
 		}
 		out = append(out, row)
 	}
@@ -184,7 +185,7 @@ func discoverySteps(site string, screens map[string]Screen) []DiscoveryStepStatu
 }
 
 // msgSameAsPrevious aynı yapı bir önceki adımda da kaydedilmiş.
-const msgSameAsPrevious = "Ekran değişmedi: bu ekran bir önceki adımla aynı görünüyor. Menüden ilgili ekranı açtığınızdan emin olun; Luca paketi yeni pencerede açıldıysa o pencerede ekranı açıp yeniden kaydedin."
+var msgSameAsPrevious = notes.Say("teach_same_previous")
 
 // sameScreenWarning adımın ekranı, ondan ÖNCE kaydedilmiş başka bir adımın
 // ekranıyla aynı yapıdaysa uyarı metni. İlk kaydedilen temiz kalır.
@@ -212,7 +213,7 @@ func sameScreenWarning(steps []DiscoveryStep, i int, screens map[string]Screen) 
 	case same == i-1:
 		return msgSameAsPrevious
 	}
-	return "Ekran değişmedi: bu ekran \"" + steps[same].Title + "\" adımında kaydedilenle aynı görünüyor. Menüden ilgili ekranı açtığınızdan emin olun."
+	return notes.Say("teach_same_as", "title", steps[same].Title)
 }
 
 // screenHeading ekranın ilk başlığı (h1–h4) ya da ilk menü / sekme yazısı.
@@ -368,9 +369,9 @@ func (r *Runner) StartDiscovery(site string) error {
 	r.disc.lastAct = time.Now()
 	disc := r.disc
 	if site == SiteSGK {
-		r.disc.message = "Yardımcı pencerede SGK İşveren Sistemi'ne kendiniz giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı SGK'da hiçbir şeye tıklamaz ve yazmaz; güvenlik kodu resminin kendisini almaz."
+		r.disc.message = notes.Say("teach_start_sgk")
 	} else {
-		r.disc.message = "Yardımcı pencerede Luca'ya giriş yapın, listedeki ekranları sırayla açıp her birinde \"Bu ekranı kaydet\"e basın. Yardımcı Luca'da hiçbir şeye tıklamaz ve yazmaz."
+		r.disc.message = notes.Say("teach_start_luca")
 	}
 	consent := r.office.Consent != nil
 	r.mu.Unlock()
@@ -454,10 +455,10 @@ func (r *Runner) watchDiscoveryIdle(d *discovery) {
 			continue
 		}
 		r.disc = nil
-		msg := msgDiscoveryIdle
+		msg := notes.Say("teach_idle")
 		if n := len(d.screens); n > 0 && d.sent == "" {
 			r.parkedDisc = d
-			msg += fmt.Sprintf(msgDiscoveryIdleParked, n)
+			msg = notes.Say("teach_idle_kept", "count", n)
 		}
 		r.discNotice = msg
 		r.mu.Unlock()
@@ -535,7 +536,7 @@ func newPreviewToken() string {
 func discoveryPreview(site, step string, sc Screen, screens map[string]Screen) DiscoveryPreview {
 	st, _ := discoveryStep(site, step)
 	p := DiscoveryPreview{
-		Step: step, StepTitle: st.Title, ScreenTitle: sc.Title, Heading: screenHeading(sc),
+		Step: step, StepTitle: st.Title, StepTitleNote: notes.Find(st.Title), ScreenTitle: sc.Title, Heading: screenHeading(sc),
 		URLPath: sc.URLPath, MenuPath: sc.MenuPath, Window: sc.window, OutsideHost: sc.outside,
 	}
 	if p.Heading == p.ScreenTitle {
@@ -545,6 +546,7 @@ func discoveryPreview(site, step string, sc Screen, screens map[string]Screen) D
 	if dup, ok := duplicateStep(site, step, sc.fp, screens); ok {
 		p.DuplicateOf, p.DuplicateTitle = dup.Key, dup.Title
 		p.Warning = duplicateWarning(site, dup.Title)
+		p.WarningNote = notes.Find(p.Warning)
 	}
 	return p
 }
@@ -568,7 +570,7 @@ func duplicateStep(site, step, fp string, screens map[string]Screen) (DiscoveryS
 
 // duplicateWarning aynı ekranı başka maddeye kaydetme uyarısı.
 func duplicateWarning(site, title string) string {
-	return "Bu ekran \"" + title + "\" olarak zaten kaydedildi; " + siteName(site) + "'da doğru ekrana geçtiğinizden emin olun."
+	return notes.Say("teach_duplicate", "title", title, "site", siteName(site))
 }
 
 // siteName arayüzdeki site adı.
@@ -632,7 +634,7 @@ func (r *Runner) storeCaptureLocked(step string, sc Screen) DiscoveryStepStatus 
 	case row.Warning != "":
 		r.disc.message = row.Warning
 	case row.OutsideHost != "":
-		r.disc.message = "Bu ekran izinli adreslerin dışında bir pencerede (" + row.OutsideHost + "); yine de kaydedildi ve raporda adresi görünür."
+		r.disc.message = notes.Say("teach_outside", "host", row.OutsideHost)
 	default:
 		r.disc.message = ""
 	}
@@ -724,9 +726,9 @@ func (r *Runner) SendDiscovery(ctx context.Context) (string, error) {
 	r.mu.Lock()
 	if r.disc != nil {
 		r.disc.sent, r.disc.sentAt = out.UUID, &now
-		r.disc.message = "Ekran raporu HAKAN'a gönderildi. Teşekkürler; geliştirici ekran haritasını bu rapordan dolduracak."
+		r.disc.message = notes.Say("teach_sent_luca")
 		if r.disc.site == SiteSGK {
-			r.disc.message = "SGK ekran raporu HAKAN'a gönderildi. Teşekkürler; geliştirici SGK ekran haritasını bu rapordan dolduracak."
+			r.disc.message = notes.Say("teach_sent_sgk")
 		}
 	}
 	r.mu.Unlock()

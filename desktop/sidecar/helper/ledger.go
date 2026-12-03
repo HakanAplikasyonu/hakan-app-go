@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/chromedp"
 )
 
@@ -293,7 +294,7 @@ func (h *Helper) ReadLedger(ctx context.Context, period string) (LedgerResult, e
 // mapUnsupportedResult haritada ekran yokken görevin sonucu.
 func mapUnsupportedResult() TaskResult {
 	return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeMapUnsupported,
-		ErrorMessage: "Bu yardımcının ekran haritası e-Defter uyumu kontrolünü henüz desteklemiyor (harita desteklemiyor); Luca'ya gidilmedi."}
+		ErrorMessage: notes.Say("ledger_unsupported")}
 }
 
 // ledger luca_edefter_check: Luca'da yalnızca okur ve sonucu döner.
@@ -302,7 +303,7 @@ func (r *Runner) ledger(ctx context.Context, agent string, t Task, pos, total in
 	if t.Period != nil {
 		period = strings.TrimSpace(*t.Period)
 	}
-	r.progress(ctx, agent, 1, 1, fmt.Sprintf("Mükellef %d/%d · e-Defter uyumu: Luca'da okunuyor", pos, total))
+	r.progress(ctx, agent, 1, 1, notes.Say("ledger_reading", "n", pos, "total", total))
 	res, err := r.Helper.ReadLedger(ctx, period)
 	if errors.Is(err, ErrMapUnsupported) {
 		return mapUnsupportedResult()

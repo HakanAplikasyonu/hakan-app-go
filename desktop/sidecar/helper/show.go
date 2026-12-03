@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // Çalışma biçimleri.
@@ -45,7 +47,7 @@ const (
 )
 
 // ErrShowOnly Kontrol biçiminde basılmayan düğme.
-var ErrShowOnly = errors.New("kontrol biçimi: bu düğmeye basılmaz")
+var ErrShowOnly = errors.New(notes.Say("proof_show_only"))
 
 // safePress gerçek Luca'da Kontrol biçiminde basılabilen öğeler: ekran açan
 // menü yolları, dosya penceresini açan düğme ve rapor listeleme. Buraya

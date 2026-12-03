@@ -220,7 +220,7 @@ func TestValidateFirmPeriod(t *testing.T) {
 			t.Errorf("reddedilmeliydi: %q %q", b[0], b[1])
 			continue
 		}
-		if c := errCode(t, err); c != rpc.CodeInvalidParams {
+		if c := errCode(t, err); c != "SOURCE_FIRM_NO" && c != "SOURCE_PERIOD_NO" {
 			t.Errorf("kod %s", c)
 		}
 	}

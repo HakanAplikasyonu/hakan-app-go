@@ -12,6 +12,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 )
 
 // Sürükle-bırak yükleme (tek program): kullanıcı masaüstü penceresine dosya
@@ -58,18 +61,18 @@ type DropRequest struct {
 func (r DropRequest) Validate() error {
 	switch {
 	case len(r.Paths) == 0:
-		return errors.New("yüklenecek dosya yok")
+		return rpc.Errorf("DROP_EMPTY", "yüklenecek dosya yok")
 	case strings.TrimSpace(r.EngagementUUID) == "":
-		return errors.New("mükellef seçilmeli")
+		return rpc.Errorf("CLIENT_NEEDED", "mükellef seçilmeli")
 	case !periodRe.MatchString(r.Period):
-		return errors.New("dönem (ay) seçilmeli")
+		return rpc.Errorf("PERIOD_NEEDED", "dönem (ay) seçilmeli")
 	}
 	for _, t := range DropDocTypes {
 		if r.DocType == t {
 			return nil
 		}
 	}
-	return errors.New("belge türü seçilmeli")
+	return rpc.Errorf("TYPE_NEEDED", "belge türü seçilmeli")
 }
 
 // dropAccepted: bu uzantılar yüklenebilir (e-fatura, PDF, fotoğraf, Luca
@@ -107,7 +110,7 @@ func ExpandDrop(paths []string) ([]string, error) {
 		p := filepath.Clean(raw)
 		info, err := os.Stat(p)
 		if err != nil {
-			return nil, errors.New("bırakılan dosya bulunamadı: " + filepath.Base(p))
+			return nil, rpc.Errorf("DROP_MISSING", "bırakılan dosya bulunamadı: %s", filepath.Base(p))
 		}
 		if info.Mode().IsRegular() {
 			add(p)
@@ -118,7 +121,7 @@ func ExpandDrop(paths []string) ([]string, error) {
 		}
 		entries, err := os.ReadDir(p)
 		if err != nil {
-			return nil, errors.New("klasör okunamadı: " + filepath.Base(p))
+			return nil, rpc.Errorf("FOLDER_UNREADABLE", "klasör okunamadı: %s", filepath.Base(p))
 		}
 		var files []string
 		for _, e := range entries {
@@ -132,10 +135,10 @@ func ExpandDrop(paths []string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, errors.New("bırakılan klasörde dosya yok")
+		return nil, rpc.Errorf("DROP_EMPTY", "bırakılan klasörde dosya yok")
 	}
 	if len(out) > MaxDropFiles {
-		return nil, errors.New("bir seferde en çok 200 dosya yüklenebilir")
+		return nil, rpc.Errorf("DROP_TOO_MANY", "bir seferde en çok %d dosya yüklenebilir", MaxDropFiles)
 	}
 	return out, nil
 }
@@ -198,6 +201,7 @@ func (d *Dropper) Upload(ctx context.Context, agentUUID string, req DropRequest,
 	for _, p := range files {
 		ev := d.one(ctx, agentUUID, req, p)
 		if d.Emit != nil {
+			ev.ReasonNote = notes.Find(ev.Reason)
 			d.Emit(ev)
 		}
 		out = append(out, ev)
@@ -213,21 +217,21 @@ func (d *Dropper) one(ctx context.Context, agentUUID string, req DropRequest, pa
 		return ev
 	}
 	if !dropAccepted(name) {
-		return reject("Bu dosya türü yüklenemez. PDF, fotoğraf, e-fatura (XML / ZIP) ya da Luca dökümü bırakın.", "uzantı desteklenmiyor")
+		return reject(notes.Say("type_refused"), "uzantı desteklenmiyor")
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return reject("Dosya okunamadı; yüklenmedi.", "dosya yok")
+		return reject(notes.Say("file_unreadable"), "dosya yok")
 	}
 	if info.Size() == 0 {
-		return reject("Dosya boş; yüklenmedi.", "boş dosya")
+		return reject(notes.Say("file_empty"), "boş dosya")
 	}
 	if info.Size() > MaxDocumentBytes {
-		return reject("Dosya 20 MB sınırını aşıyor; yüklenmedi.", "dosya 20 MB sınırını aşıyor")
+		return reject(notes.Say("file_over_20mb"), "dosya 20 MB sınırını aşıyor")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return reject("Dosya okunamadı; yüklenmedi.", err.Error())
+		return reject(notes.Say("file_unreadable"), err.Error())
 	}
 	if heic(name) {
 		conv := d.ConvertHEIC
@@ -236,7 +240,7 @@ func (d *Dropper) one(ctx context.Context, agentUUID string, req DropRequest, pa
 		}
 		jpg, cerr := conv(ctx, path)
 		if cerr != nil || len(jpg) == 0 {
-			return reject("HEIC fotoğrafı bu bilgisayarda JPEG'e çevrilemedi; fotoğrafı JPEG olarak kaydedip yeniden bırakın.", "heic çevrilemedi")
+			return reject(notes.Say("heic_failed_drop"), "heic çevrilemedi")
 		}
 		data, name = jpg, strings.TrimSuffix(name, filepath.Ext(name))+".jpg"
 	}
@@ -254,12 +258,12 @@ func (d *Dropper) one(ctx context.Context, agentUUID string, req DropRequest, pa
 			return reject(typedRejectReason(ae), ae.Error())
 		default:
 			ev.Outcome, ev.Error = "failed", err.Error()
-			ev.Reason = "Sunucuya gönderilemedi; dosyayı yeniden bırakın."
+			ev.Reason = notes.Say("upload_failed_drop")
 			return ev
 		}
 	}
 	if agentUUID == "" {
-		return reject("Bu bilgisayar ofise kayıtlı değil; uygulamayı yeniden bağlayın.", "ajan kaydı yok")
+		return reject(notes.Say("agent_unregistered"), "ajan kaydı yok")
 	}
 	doc, err := d.API.UploadDocument(ctx, agentUUID, DropFolder, req.EngagementUUID, name, data)
 	var ae *APIError
@@ -270,7 +274,7 @@ func (d *Dropper) one(ctx context.Context, agentUUID string, req DropRequest, pa
 		return reject(documentRejectReason(ae.Status), ae.Error())
 	default:
 		ev.Outcome, ev.Error = "failed", err.Error()
-		ev.Reason = "Sunucuya gönderilemedi; dosyayı yeniden bırakın."
+		ev.Reason = notes.Say("upload_failed_drop")
 	}
 	return ev
 }
@@ -279,36 +283,36 @@ func (d *Dropper) one(ctx context.Context, agentUUID string, req DropRequest, pa
 func typedReason(u TypedUpload) string {
 	switch {
 	case u.Status == "rejected":
-		return "Ay kilitli olduğu için kayda alınmadı."
+		return notes.Say("month_locked_skipped")
 	case u.CorrectionNeeded:
-		return "Kilitli aya düzeltme olarak alındı."
+		return notes.Say("month_locked_correction")
 	case u.Period != "":
-		return "Yüklendi (" + u.Period + ")."
+		return notes.Say("uploaded_period", "period", u.Period)
 	}
-	return "Yüklendi."
+	return notes.Say("uploaded")
 }
 
 // typedRejectReason türlü yükleme ucunun kalıcı hatası.
 func typedRejectReason(ae *APIError) string {
 	switch ae.Code {
 	case "PERIOD_LOCKED", "TARGET_PERIOD_LOCKED":
-		return "Seçilen ay kilitli. Belgeyi ofis panelinden yükleyip kilitli ay seçeneklerinden birini seçin."
+		return notes.Say("month_locked")
 	case "IMAGE_REQUIRED":
-		return "Z raporu ve masraf fotoğraftan okunur; JPEG ya da PNG bırakın."
+		return notes.Say("photo_needed")
 	case "UNSUPPORTED_FILE":
-		return "Bu türde PDF, JPEG ya da PNG yüklenebilir (e-fatura: XML ya da ZIP)."
+		return notes.Say("type_unsupported")
 	case "DOCUMENT_EXISTS":
-		return "Aynı dosya daha önce yüklenmiş."
+		return notes.Say("document_exists")
 	case "NO_OWN_TAX_ID":
-		return "Mükellefin VKN / TCKN bilgisi kayıtlı değil."
+		return notes.Say("no_tax_id")
 	}
 	switch ae.Status {
 	case http.StatusForbidden:
-		return "Bu mükellefe belge yükleme yetkiniz yok."
+		return notes.Say("no_document_right")
 	case http.StatusNotFound:
-		return "Mükellef ilişkisi bulunamadı ya da sona ermiş."
+		return notes.Say("client_gone")
 	case http.StatusRequestEntityTooLarge:
-		return "Dosya çok büyük; yüklenmedi."
+		return notes.Say("file_too_large")
 	}
-	return "Dosya yüklenemedi; türü ve dönemi denetleyin."
+	return notes.Say("upload_refused")
 }

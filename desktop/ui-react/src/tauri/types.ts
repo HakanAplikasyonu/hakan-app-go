@@ -1,6 +1,12 @@
 // Kabuğun ve Go yardımcısının döndürdüğü biçimler. Adlar Rust ve Go'daki
 // JSON alanlarıyla aynıdır; burada değiştirilmez.
 
+/** Yardımcının metninin kodu ve değerleri (desktop/sidecar/notes). */
+export interface Note {
+  code: string;
+  args?: Record<string, string>;
+}
+
 export interface AgentStatus {
   base_url?: string;
   signed_in: boolean;
@@ -9,14 +15,16 @@ export interface AgentStatus {
   agent_name?: string;
   last_heartbeat?: string;
   heartbeat_error?: string;
+  heartbeat_code?: 'session' | 'timeout' | 'server' | 'offline';
   watches?: WatchedFolder[] | null;
   transfer_targets?: TransferFolder[] | null;
-  transfer?: {recent?: FolderTransfer[] | null; last_error?: string} | null;
+  transfer?: {recent?: FolderTransfer[] | null; last_error?: string; last_error_note?: Note} | null;
 }
 
 export interface FileError {
   name: string;
   message?: string;
+  message_note?: Note;
   /** Kendiliğinden yeniden denenir. */
   retry?: boolean;
   at: string;
@@ -53,6 +61,7 @@ export interface FolderTransfer {
   folder?: string;
   files?: string[];
   reason?: string;
+  reason_note?: Note;
   at: string;
 }
 
@@ -68,6 +77,7 @@ export interface UploadResult {
   engagement_uuid: string;
   outcome: string;
   reason?: string;
+  reason_note?: Note;
 }
 
 export interface SourceConfig {
@@ -121,14 +131,13 @@ export type UpdateState =
 
 export interface UpdateStatus {
   enabled: boolean;
-  disabled_reason: string | null;
   current: string;
   channel: 'stable' | 'beta';
   state: UpdateState;
   available: string | null;
   notes: string | null;
   checked_at: string | null;
-  error: string | null;
+  error_code?: string | null;
   night_install?: boolean;
 }
 
@@ -168,6 +177,7 @@ export interface Task {
   step?: number;
   steps?: number;
   message?: string;
+  message_note?: Note;
   waiting?: string;
 }
 
@@ -177,15 +187,19 @@ export interface FinishedTask {
   taxpayer?: string;
   outcome: string;
   reason?: string;
+  reason_note?: Note;
   at: string;
 }
 
 export interface TeachStep {
   key: string;
   title: string;
+  title_note?: Note;
   hint?: string;
+  hint_note?: Note;
   captured: boolean;
   warning?: string;
+  warning_note?: Note;
 }
 
 export interface HelperStatus {
@@ -205,9 +219,11 @@ export interface HelperStatus {
   recent?: FinishedTask[] | null;
   note?: string;
   last_error?: string;
+  last_error_note?: Note;
   login_required?: boolean;
-  discovery?: {active: boolean; site?: 'luca' | 'sgk'; message?: string; steps?: TeachStep[]; sent_uuid?: string} | null;
+  discovery?: {active: boolean; site?: 'luca' | 'sgk'; message?: string; message_note?: Note; steps?: TeachStep[]; sent_uuid?: string} | null;
   discovery_notice?: string;
+  discovery_notice_note?: Note;
 }
 
 /** Luca'nın giriş kodu sorusu; `id` gösterilen resme bağlıdır. */
@@ -221,6 +237,7 @@ export interface TeachPreview {
   token: string;
   step: string;
   step_title: string;
+  step_title_note?: Note;
   screen_title?: string;
   heading?: string;
   url_path?: string;
@@ -228,6 +245,7 @@ export interface TeachPreview {
   recapture?: boolean;
   duplicate_of?: string;
   warning?: string;
+  warning_note?: Note;
 }
 
 export interface TeachSummary {
@@ -250,8 +268,9 @@ export interface SgkStatus {
   logins?: SgkLogin[];
   note?: string;
   last_error?: string;
-  current?: {taxpayer?: string; message?: string} | null;
-  recent?: {taxpayer?: string; outcome: string; reason?: string; at?: string}[];
+  last_error_note?: Note;
+  current?: {taxpayer?: string; message?: string; message_note?: Note} | null;
+  recent?: {taxpayer?: string; outcome: string; reason?: string; reason_note?: Note; at?: string}[];
 }
 
 export interface SgkEntry {
@@ -325,10 +344,13 @@ export interface StepEvent {
   seq: number;
   key: string;
   title: string;
+  title_note?: Note;
   explain?: string;
   state: 'started' | 'waiting' | 'paused' | 'done' | 'stopped' | 'skipped';
   expect?: string;
+  expect_note?: Note;
   saw?: string;
+  saw_note?: Note;
   target?: string;
   place?: number;
   at: string;

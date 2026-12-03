@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/chromedp"
 )
 
@@ -382,7 +383,7 @@ func (h *Helper) sgkLogin(ctx context.Context, m *SGKMap, login SGKLogin, code C
 		case outcome == "captcha" && attempt < sgkMaxCaptchaAttempts:
 			continue // yeni resim, aynı akış
 		case outcome == "captcha":
-			return &SGKError{Code: CodeSGKCaptchaFailed, Reason: "Güvenlik kodu üst üste kabul edilmedi; yeniden isteyin."}
+			return &SGKError{Code: CodeSGKCaptchaFailed, Reason: notes.Say("sgk_code_rejected_twice")}
 		default:
 			return &SGKError{Code: CodeSGKRefused, Reason: reason}
 		}

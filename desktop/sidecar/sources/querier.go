@@ -71,7 +71,7 @@ func (s *SQLQuerier) Query(ctx context.Context, q NamedQuery, maxRows int) ([]Ro
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadUncommitted})
 	if err != nil {
-		return nil, rpc.Errorf(rpc.CodeUnavailable, "SQL Server'a bağlanılamadı: %v", err)
+		return nil, rpc.Errorf("SOURCE_UNREACHABLE", "SQL Server'a bağlanılamadı: %v", err)
 	}
 	// Salt okuma: işlem hiçbir zaman commit edilmez.
 	defer func() { _ = tx.Rollback() }()

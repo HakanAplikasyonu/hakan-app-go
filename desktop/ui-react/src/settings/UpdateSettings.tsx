@@ -6,6 +6,7 @@ import {Switch} from '@astryxdesign/core/Switch';
 import {GitBranch, Moon, RefreshCw} from 'lucide-react';
 import {useState} from 'react';
 import {useLanguage, type Translate} from '../i18n';
+import {errorCodeText} from '../errors';
 import {useHub} from '../hub';
 import {shell} from '../tauri/shell';
 import {useShellEvent} from '../tauri/hooks';
@@ -24,14 +25,14 @@ const BADGE: Record<UpdateState, BadgeVariant> = {
 };
 
 function description(g: UpdateStatus, t: Translate, time: (iso?: string | null) => string): string {
-  if (!g.enabled) return g.disabled_reason || t('settings.up_disabled');
+  if (!g.enabled) return t('settings.up_disabled');
   const check = time(g.checked_at);
   const checkedText = check ? ` ${t('settings.up_checked_at', {time: check})}` : '';
   switch (g.state) {
     case 'available':
       return [t('settings.up_available', {version: g.current}), g.notes].filter(Boolean).join(' ');
     case 'error':
-      return (g.error || t('settings.up_error')) + checkedText;
+      return (g.error_code ? errorCodeText(g.error_code, t) : t('settings.up_error')) + checkedText;
     case 'up_to_date':
       return t('settings.up_up_to_date', {version: g.current}) + checkedText;
     case 'downloading':

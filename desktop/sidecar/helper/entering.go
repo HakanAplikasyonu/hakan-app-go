@@ -10,12 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/storage"
 	"github.com/chromedp/chromedp"
 )
 
-const msgEntering = "Luca açılıyor."
+var msgEntering = notes.Say("luca_opening")
 
 // markEntering giriş kabul edildi, Luca açılıyor.
 func (h *Helper) markEntering() {

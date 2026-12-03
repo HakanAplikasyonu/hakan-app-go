@@ -83,7 +83,7 @@ func TestAPIHealth(t *testing.T) {
 	}
 
 	for _, u := range []string{"", "ftp://x", "http://api.example.com", "nota url"} {
-		if _, perr := call(t, h, map[string]string{"base_url": u}); perr == nil || perr.Code != rpc.CodeInvalidParams {
+		if _, perr := call(t, h, map[string]string{"base_url": u}); perr == nil || perr.Code != "SERVER_ADDRESS" {
 			t.Errorf("%q kabul edilmemeliydi: %v", u, perr)
 		}
 	}
@@ -102,15 +102,15 @@ func TestSourceParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, id := range []string{`"id":1`, `"id":2`, `"id":3`} {
+	for id, code := range map[string]string{`"id":1`: "INVALID_PARAMS", `"id":2`: "SOURCE_FIRM_NO", `"id":3`: "INVALID_PARAMS"} {
 		line := ""
 		for _, l := range strings.Split(out, "\n") {
 			if strings.Contains(l, id+",") {
 				line = l
 			}
 		}
-		if !strings.Contains(line, `"code":"INVALID_PARAMS"`) {
-			t.Errorf("%s INVALID_PARAMS olmalıydı: %s", id, line)
+		if !strings.Contains(line, `"code":"`+code+`"`) {
+			t.Errorf("%s %s olmalıydı: %s", id, code, line)
 		}
 		if strings.Contains(line, `"p"`) || strings.Contains(line, "password") {
 			t.Errorf("hata parolayı sızdırıyor: %s", line)

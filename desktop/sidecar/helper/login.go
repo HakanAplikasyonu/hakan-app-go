@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 	"github.com/chromedp/chromedp"
 )
 
@@ -66,10 +68,10 @@ func (h *Helper) SetCredentials(c Credentials) error {
 	c.Customer = strings.TrimSpace(c.Customer)
 	c.User = strings.TrimSpace(c.User)
 	if c.User == "" || c.Password == "" {
-		return errors.New("kullanıcı adı ve şifre gerekli")
+		return rpc.Errorf("LOGIN_FIELDS_NEEDED", "kullanıcı adı ve şifre gerekli")
 	}
 	if len(c.Customer) > maxCustomerLen || len(c.User) > maxUserLen || len(c.Password) > maxSecretLen {
-		return errors.New("giriş bilgisi çok uzun")
+		return rpc.Errorf("LOGIN_TOO_LONG", "giriş bilgisi çok uzun")
 	}
 	h.mu.Lock()
 	h.creds = &c
@@ -172,14 +174,14 @@ func (h *Helper) followLogin(ctx context.Context, e *entry) (bool, error) {
 func (h *Helper) RetryLogin() { h.releaseCredentials() }
 
 // Bekleme metinleri.
-const (
-	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
-	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
-	msgLoginCaptcha  = "Luca güvenlik kodu istiyor. Resimdeki kodu HAKAN'da yazın; gerisini HAKAN yapar."
-	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
-	msgLoginOTP      = "Luca doğrulama kodunu istiyor. Telefonunuzdaki kodu HAKAN'da yazın; kod saklanmaz."
+var (
+	msgLoginTrying   = notes.Say("login_trying")
+	msgLoginManual   = notes.Say("login_manual")
+	msgLoginCaptcha  = notes.Say("login_code")
+	msgLoginRejected = notes.Say("login_rejected")
+	msgLoginOTP      = notes.Say("login_otp")
 	// msgLoginUnconfirmed Luca girişe süre içinde yanıt vermedi (denetim O7).
-	msgLoginUnconfirmed = "Luca girişe zamanında yanıt vermedi. Hesap kilitlenmesin diye kayıtlı bilgilerle yeniden denenmedi; yardımcı pencerede kendiniz giriş yapın."
+	msgLoginUnconfirmed = notes.Say("login_unconfirmed")
 )
 
 type loginOutcome int
@@ -255,7 +257,7 @@ func (h *Helper) sessionSeen() {
 		h.signedIn, h.signedAt = true, time.Now()
 	}
 	h.mu.Unlock()
-	h.setWaiting("", "Luca oturumu açık.")
+	h.setWaiting("", notes.Say("login_open"))
 }
 
 // SignIn "Luca'yı aç": pencere açıldıktan sonra kayıtlı hesapla girer. Kayıtlı

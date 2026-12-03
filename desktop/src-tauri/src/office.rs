@@ -15,6 +15,8 @@
 //! - Parola saklanmaz: kullanıcı panelde bir kez oturum açar, çerez webview
 //!   profilinde kalır.
 
+use crate::bridge::RpcError;
+use crate::texts::{say, say_with};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -43,7 +45,7 @@ const BUILD_WEB_URL: Option<&str> = option_env!("HAKAN_WEB_URL");
 /// verilmemişse ve kullanıcının kayıtlı adresi yoksa buradan türetilir.
 const BUILD_API_URL: Option<&str> = option_env!("HAKAN_API_BASE_URL");
 
-const NO_URL: &str = "Ofis paneli adresi bilinmiyor. Önce sunucu adresiyle oturum açın.";
+const NO_URL: &str = "ofis paneli adresi bilinmiyor; önce oturum açılmalı";
 
 /// Yeni belge bildirimi en çok bu aralıkta bir gönderilir.
 pub const NOTIFY_EVERY: Duration = Duration::from_secs(120);
@@ -249,16 +251,16 @@ impl NewDocs {
 /// Bildirim başlığı ve gövdesi.
 pub fn new_docs_text(count: u32, office_open: bool) -> (String, String) {
     let title = if count == 1 {
-        "HAKAN · yeni belge geldi".to_string()
+        say("office.new_one")
     } else {
-        format!("HAKAN · {count} yeni belge geldi")
+        say_with("office.new_many", &[("count", &count.to_string())])
     };
     let body = if office_open {
-        "Ofis panelinde görmek için Hakan penceresinde Paneli yenile'yi seçin."
+        say("office.new_open")
     } else {
-        "Belgeler ofis paneline gönderildi."
+        say("office.new_closed")
     };
-    (title, body.to_string())
+    (title, body)
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -356,7 +358,7 @@ pub fn is_open(app: &AppHandle) -> bool {
 }
 
 /// Ofis panelini açar ya da öne getirir.
-pub async fn open(app: &AppHandle) -> Result<(), String> {
+pub async fn open(app: &AppHandle) -> Result<(), RpcError> {
     if let Some(w) = app.get_webview_window(OFFICE_WINDOW) {
         let _ = w.unminimize();
         let _ = w.show();
@@ -364,7 +366,7 @@ pub async fn open(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let Some(url) = web_url(app).await else {
-        return Err(NO_URL.into());
+        return Err(RpcError::new("WEB_ADDRESS_UNKNOWN", NO_URL));
     };
     log::info!("ofis paneli: {}", url.origin().ascii_serialization());
 
@@ -374,7 +376,7 @@ pub async fn open(app: &AppHandle) -> Result<(), String> {
     let dl_app = app.clone();
     let dl_base = url.clone();
     WebviewWindowBuilder::new(app, OFFICE_WINDOW, WebviewUrl::External(url))
-        .title("Hakan · Ofis paneli")
+        .title(say("office.title"))
         .inner_size(1280.0, 820.0)
         .min_inner_size(900.0, 600.0)
         // Dosya bırakma web sayfasının kendisine kalsın (panelin kendi
@@ -410,7 +412,7 @@ pub async fn open(app: &AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| {
             log::error!("ofis paneli açılamadı: {e}");
-            "Ofis paneli açılamadı.".to_string()
+            RpcError::new("WEB_NOT_OPENED", "Ofis paneli açılamadı.")
         })?;
     Ok(())
 }
@@ -526,14 +528,14 @@ async fn status(app: &AppHandle) -> OfficeStatus {
     }
 }
 
-fn set_download_dir(app: &AppHandle, dir: Option<PathBuf>) -> Result<(), String> {
+fn set_download_dir(app: &AppHandle, dir: Option<PathBuf>) -> Result<(), RpcError> {
     let cfg = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let settings = Settings {
         download_dir: dir.clone(),
     };
     if let Err(e) = save_settings(&cfg, &settings) {
         log::error!("ofis ayarı kaydedilemedi: {e}");
-        return Err("Ayar kaydedilemedi.".into());
+        return Err(RpcError::new("SETTING_NOT_SAVED", "Ayar kaydedilemedi."));
     }
     if let Some(st) = office_state(app) {
         *st.download_dir.lock().unwrap() = dir;
@@ -542,19 +544,19 @@ fn set_download_dir(app: &AppHandle, dir: Option<PathBuf>) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn office_status(app: AppHandle) -> Result<OfficeStatus, String> {
+pub async fn office_status(app: AppHandle) -> Result<OfficeStatus, RpcError> {
     Ok(status(&app).await)
 }
 
 #[tauri::command]
-pub async fn office_open(app: AppHandle) -> Result<OfficeStatus, String> {
+pub async fn office_open(app: AppHandle) -> Result<OfficeStatus, RpcError> {
     open(&app).await?;
     Ok(status(&app).await)
 }
 
 /// Açık paneli yeniler ve öne getirir; kapalıysa açar.
 #[tauri::command]
-pub async fn office_reload(app: AppHandle) -> Result<OfficeStatus, String> {
+pub async fn office_reload(app: AppHandle) -> Result<OfficeStatus, RpcError> {
     if let Some(w) = app.get_webview_window(OFFICE_WINDOW) {
         if let Err(e) = w.eval("window.location.reload()") {
             log::warn!("ofis paneli yenilenemedi: {e}");
@@ -566,20 +568,19 @@ pub async fn office_reload(app: AppHandle) -> Result<OfficeStatus, String> {
 
 /// İndirme klasörünü işletim sisteminin seçicisiyle seçer (iptal: değişmez).
 #[tauri::command]
-pub async fn office_pick_download_dir(app: AppHandle) -> Result<OfficeStatus, String> {
+pub async fn office_pick_download_dir(app: AppHandle) -> Result<OfficeStatus, RpcError> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dialog = app
-        .dialog()
-        .file()
-        .set_title("Luca dosyalarının kaydedileceği klasörü seçin");
+    let mut dialog = app.dialog().file().set_title(say("office.pick_folder"));
     if let Some(w) = app.get_webview_window(crate::MAIN_WINDOW) {
         dialog = dialog.set_parent(&w);
     }
     dialog.pick_folder(move |p| {
         let _ = tx.send(p);
     });
-    let picked = rx.await.map_err(|_| "Klasör seçici kapandı.".to_string())?;
+    let picked = rx
+        .await
+        .map_err(|_| RpcError::new("DIALOG_CLOSED", "Klasör seçici kapandı."))?;
     if let Some(p) = picked.and_then(|p| p.into_path().ok()) {
         set_download_dir(&app, Some(p))?;
     }
@@ -588,7 +589,7 @@ pub async fn office_pick_download_dir(app: AppHandle) -> Result<OfficeStatus, St
 
 /// Seçimi kaldırır: indirmeler sistemin indirme klasörüne gider.
 #[tauri::command]
-pub async fn office_clear_download_dir(app: AppHandle) -> Result<OfficeStatus, String> {
+pub async fn office_clear_download_dir(app: AppHandle) -> Result<OfficeStatus, RpcError> {
     set_download_dir(&app, None)?;
     Ok(status(&app).await)
 }

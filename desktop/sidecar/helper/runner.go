@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 	"github.com/chromedp/cdproto/browser"
 )
 
@@ -35,33 +35,33 @@ const (
 	maxTaskRetries = 3
 )
 
-// Kullanıcıya gösterilen yardımcı notları.
 const (
-	msgProfileLocked = "Yardımcı Edge penceresi açık kalmış; kapatıp yeniden deneyin."
-	msgNoBrowser     = "Bu bilgisayarda Microsoft Edge ya da Google Chrome bulunamadı. Birini kurup Yardımcıyı aç'a yeniden basın."
-	// msgBrowserClosed yardımcı açıkken Edge penceresi kapandı: yoklama
-	// sürer, sırada görev olunca pencere yeniden açılır.
-	msgBrowserClosed = "Edge kapandı. Yardımcı açık; sırada görev olunca Luca penceresi yeniden açılır."
-	msgTaskCancelled = "Görev ofis panelinden iptal edildi; yardımcı durdu, Luca'ya bir şey yüklenmedi."
-	// msgTaskUserCancelled görev bu bilgisayarda "Görevi iptal et"le durdu.
-	msgTaskUserCancelled = "Görev bu bilgisayarda iptal edildi; yardımcı durdu. Yarım kalan adım Luca'da tamamlanmadı."
-	msgAgentBusy         = "Bu bilgisayarda başka bir görev sürüyor; o bitince sıradaki görev alınır."
-	msgConsentRevoked    = "Ofis izni geri alınmış: yardımcı görev almaz. Bu bilgisayarda izin ekranını yeniden onaylayın."
-	msgAgentUnknown      = "Bu bilgisayar ofisten çıkarılmış; yardımcı görev alamıyor. HAKAN'dan çıkış yapıp yeniden oturum açın."
 	// OutcomeCancelled arayüz geçmişinde "Vazgeçildi" (sunucuya gönderilmez).
 	OutcomeCancelled = "cancelled"
 	// OutcomeNothing arayüz geçmişinde "Aktarılacak belge yoktu" (denetim O9;
 	// sunucu görevi NOTHING_TO_EXPORT ile bitirdi, yeşil "Aktarıldı" değil).
 	OutcomeNothing = "nothing"
+)
+
+// Kullanıcıya gösterilen yardımcı notları.
+var (
+	msgProfileLocked = notes.Say("profile_locked")
+	msgNoBrowser     = notes.Say("no_browser")
+	// msgBrowserClosed yardımcı açıkken Edge penceresi kapandı: yoklama
+	// sürer, sırada görev olunca pencere yeniden açılır.
+	msgBrowserClosed = notes.Say("browser_closed")
+	msgTaskCancelled = notes.Say("task_cancelled")
+	// msgTaskUserCancelled görev bu bilgisayarda "Görevi iptal et"le durdu.
+	msgTaskUserCancelled = notes.Say("task_stopped_here")
+	msgAgentBusy         = notes.Say("agent_busy")
+	msgConsentRevoked    = notes.Say("consent_revoked")
+	msgAgentUnknown      = notes.Say("agent_unknown")
 	// msgDiscoveryPaused ekran tanıtma açıkken görev alınmaz.
-	msgDiscoveryPaused = "Ekran tanıtma açık; görevler duraklatıldı. Tanıtmayı bitirince görevler kendiliğinden sürer."
+	msgDiscoveryPaused = notes.Say("teaching_paused")
 	// MsgPlaceholderMap ekran haritası yer tutucu (denetim O10): yardımcı
 	// görev almaz, Luca penceresini açmaz. Müşavire elle yol gösterilir;
 	// "Luca ekranlarını tanıt" ayrı bir iş, bu metinde önerilmez.
-	MsgPlaceholderMap = "Luca otomatik aktarımı henüz açılmadı. Fiş dosyasını HAKAN panelinden indirip Luca'ya elle yükleyebilirsiniz."
-	// msgLoginHeld Luca girişi süresinde yapılmadı; sıradaki görevler
-	// üstlenilmeden bekler (denetim D2-10).
-	msgLoginHeld = "Luca'ya giriş bekleniyor: %d görev sırada, hiçbiri başlatılmadı. Yardımcı penceresinde Luca'ya giriş yapın; giriş görülünce görevler kendiliğinden sürer."
+	MsgPlaceholderMap = notes.Say("placeholder_map")
 )
 
 // findBrowser tarayıcı arama (testte değiştirilir).
@@ -82,7 +82,9 @@ type CurrentTask struct {
 	Step     int    `json:"step,omitempty"`
 	Steps    int    `json:"steps,omitempty"`
 	Message  string `json:"message"`
-	Waiting  string `json:"waiting,omitempty"`
+	// MessageNote iletinin kodu (notes): arayüz kendi dilinde yazar.
+	MessageNote *notes.Note `json:"message_note,omitempty"`
+	Waiting     string      `json:"waiting,omitempty"`
 }
 
 // TaskEvent biten bir görev (arayüz geçmişi).
@@ -93,9 +95,10 @@ type TaskEvent struct {
 	Outcome  string `json:"outcome"`
 	// Reason kullanıcıya gösterilen Türkçe neden; Code teknik kod (yalnızca
 	// destek için, denetim O9).
-	Reason string    `json:"reason,omitempty"`
-	Code   string    `json:"code,omitempty"`
-	At     time.Time `json:"at"`
+	Reason     string      `json:"reason,omitempty"`
+	ReasonNote *notes.Note `json:"reason_note,omitempty"`
+	Code       string      `json:"code,omitempty"`
+	At         time.Time   `json:"at"`
 }
 
 // MapInfo ekran haritasının sürümü ve kaynağı (mapupdate.go).
@@ -122,21 +125,23 @@ type OfficeInfo struct {
 type RunnerStatus struct {
 	Enabled bool `json:"enabled"`
 	// AlwaysOn bu bilgisayar aktarıcı (uygulama açılınca yoklama başlar).
-	AlwaysOn  bool         `json:"always_on"`
-	Login     LoginInfo    `json:"login"`
-	Office    OfficeInfo   `json:"office"`
-	Browser   State        `json:"browser"`
-	Map       MapInfo      `json:"map"`
-	Current   *CurrentTask `json:"current,omitempty"`
-	Recent    []TaskEvent  `json:"recent"`
-	Note      string       `json:"note,omitempty"`
-	LastError string       `json:"last_error,omitempty"`
-	LastRun   *time.Time   `json:"last_run,omitempty"`
+	AlwaysOn      bool         `json:"always_on"`
+	Login         LoginInfo    `json:"login"`
+	Office        OfficeInfo   `json:"office"`
+	Browser       State        `json:"browser"`
+	Map           MapInfo      `json:"map"`
+	Current       *CurrentTask `json:"current,omitempty"`
+	Recent        []TaskEvent  `json:"recent"`
+	Note          string       `json:"note,omitempty"`
+	LastError     string       `json:"last_error,omitempty"`
+	LastErrorNote *notes.Note  `json:"last_error_note,omitempty"`
+	LastRun       *time.Time   `json:"last_run,omitempty"`
 	// Discovery "Luca ekranlarını tanıt" modu açıkken dolu.
 	Discovery *DiscoveryStatus `json:"discovery,omitempty"`
 	// DiscoveryNotice ekran tanıtma işlemsiz kaldığı için kendiliğinden
 	// kapandı (tanıtma yeniden açılınca ya da Bitir'le silinir).
-	DiscoveryNotice string `json:"discovery_notice,omitempty"`
+	DiscoveryNotice     string      `json:"discovery_notice,omitempty"`
+	DiscoveryNoticeNote *notes.Note `json:"discovery_notice_note,omitempty"`
 	// LoginRequired yardımcı açık ve Luca girişi müşaviri bekliyor (kayıtlı
 	// girişle yeniden giriş olmadı ya da kod isteniyor): tepside ve
 	// yardımcıda tek uyarı "Luca girişi gerekiyor".
@@ -242,10 +247,12 @@ func (r *Runner) Status() RunnerStatus {
 	}
 	if r.current != nil {
 		c := *r.current
+		c.MessageNote = notes.Find(c.Message)
 		st.Current = &c
 	}
+	noteReasons(st.Recent)
 	st.Discovery = r.discoveryStatusLocked()
-	st.DiscoveryNotice = r.discNotice
+	st.DiscoveryNotice, st.DiscoveryNoticeNote = r.discNotice, notes.Find(r.discNotice)
 	st.LoginRequired = r.loginRequiredLocked()
 	st.ShowLuca = !r.Helper.Hidden()
 	if r.browserClosed && r.enabled && !st.Browser.Open {
@@ -259,11 +266,19 @@ func (r *Runner) Status() RunnerStatus {
 	if r.browserErr != "" {
 		st.LastError = r.browserErr
 	}
+	st.LastErrorNote = notes.Find(st.LastError)
 	if r.lastRun != nil {
 		t := *r.lastRun
 		st.LastRun = &t
 	}
 	return st
+}
+
+// noteReasons geçmiş satırlarının nedenine kodunu ekler.
+func noteReasons(list []TaskEvent) {
+	for i := range list {
+		list[i].ReasonNote = notes.Find(list[i].Reason)
+	}
 }
 
 func (r *Runner) emit() { r.Emit(r.Status()) }
@@ -301,7 +316,7 @@ func (r *Runner) SetAlwaysOn(on bool) error {
 func (r *Runner) setOffice(s HelperSettings, err error) OfficeInfo {
 	r.mu.Lock()
 	if err != nil {
-		r.office.Error = "Ofis ayarı okunamadı: sunucuya ulaşılamadı ya da oturum kapandı."
+		r.office.Error = notes.Say("office_unread")
 	} else {
 		r.office = OfficeInfo{Known: true, LucaEnabled: s.LucaEnabled, Consent: s.LucaConsent, Runner: s.LucaRunner}
 	}
@@ -502,7 +517,7 @@ func (r *Runner) setBrowserErr(err error) {
 	case errors.Is(err, ErrProfileLocked):
 		msg = msgProfileLocked
 	default:
-		msg = "Yardımcı tarayıcı açılamadı: " + err.Error() + ". Yardımcıyı aç'a yeniden basın."
+		msg = notes.Say("browser_failed", "detail", err)
 	}
 	r.mu.Lock()
 	r.browserErr = msg
@@ -563,7 +578,7 @@ func (r *Runner) RunOnce(ctx context.Context) {
 	}
 	agent := r.AgentUUID()
 	if agent == "" {
-		r.setNote("Önce oturum açıp ofis seçin.", "")
+		r.setNote(notes.Say("sign_in_first"), "")
 		return
 	}
 	if r.Helper.Map.Placeholder {
@@ -575,40 +590,42 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		return
 	}
 	if err := r.flush(ctx); err != nil {
-		r.setNote("", "Sonuçlar sunucuya gönderilemedi; yeniden denenecek.")
+		r.setNote("", notes.Say("results_unsent"))
 		return
 	}
 	// Ofis izni: yoksa görev alınmaz (Luca ile ortaklık yok; ofis adına
 	// giriş ve aktarım için ofisin açık onayı gerekir).
 	office := r.setOffice(r.API.Settings(ctx))
 	if !office.Known || office.Error != "" {
-		r.setNote("", "Ofis ayarı okunamadı; yardımcı görev almadı, yeniden denenecek.")
+		r.setNote("", notes.Say("office_unread_retry"))
 		return
 	}
 	if office.Consent == nil {
-		r.setNote("Ofis izni verilmedi: yardımcı görev almaz. Bu bilgisayarda izin ekranını onaylayın.", "")
+		r.setNote(notes.Say("consent_missing"), "")
 		return
 	}
 	if !office.LucaEnabled {
-		r.setNote("Ofis ayarlarında Luca yardımcısı kapalı. Ofis panelinden açılınca görevler alınır.", "")
+		r.setNote(notes.Say("office_off"), "")
 		return
 	}
 	tasks, err := r.API.Open(ctx, agent)
 	if err != nil {
-		r.setNote("", "Görevler alınamadı: sunucuya ulaşılamadı ya da oturum kapandı.")
+		r.setNote("", notes.Say("tasks_unread"))
 		return
 	}
 	todo, declined := r.approved(r.eligible(tasks, agent))
 	if len(todo) == 0 && declined > 0 {
-		r.setNote(fmt.Sprintf(msgDeclined, declined), "")
+		r.setNote(notes.Say("declined", "count", declined), "")
 		return
 	}
 	if len(todo) == 0 {
-		r.setNote("Bekleyen Luca görevi yok.", "")
+		r.setNote(notes.Say("no_tasks"), "")
 		return
 	}
 	if r.loginHeld(ctx) {
-		r.setNote(fmt.Sprintf(msgLoginHeld, len(todo)), "")
+		// Luca girişi süresinde yapılmadı; sıradaki görevler üstlenilmeden
+		// bekler (denetim D2-10).
+		r.setNote(notes.Say("login_held", "count", len(todo)), "")
 		return
 	}
 	if !r.reopenClosed() {
@@ -901,7 +918,7 @@ func (r *Runner) CancelCurrent() error {
 		return ErrNoTask
 	}
 	r.userStopped = true
-	r.current.Message = "Görev iptal ediliyor…"
+	r.current.Message = notes.Say("task_cancelling")
 	r.current.Waiting = ""
 	stop := r.taskStop
 	r.mu.Unlock()
@@ -1038,40 +1055,40 @@ var codeLike = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 
 // codeReasons hata kodlarının kullanıcıya gösterilen karşılığı (denetim O9).
 var codeReasons = map[string]string{
-	"NOTHING_TO_EXPORT":     "Aktarılacak belge yoktu.",
-	"IMPORT_FAILED":         "HAKAN Luca'dan gelen dosyayı içe aktaramadı.",
-	"TASK_STATE":            "Görev bu arada ofis panelinden kapatıldı.",
-	"TASK_CANCELLED":        "Görev ofis panelinden iptal edildi.",
-	"TASK_FAILED":           "Görev tamamlanamadı.",
-	"AGENT_TIMEOUT":         "Masaüstü uygulaması uzun süre haber vermediği için görev kapatıldı.",
-	"REPORT_REJECTED":       "HAKAN Luca raporunu kabul etmedi.",
-	"REPORT_SEND_FAILED":    "Luca raporu HAKAN'a gönderilemedi.",
-	"DOWNLOAD_FAILED":       "Görev dosyası sunucudan indirilemedi.",
-	CodeMapUnsupported:      "Ekran haritası bu görevi henüz desteklemiyor; Luca'ya gidilmedi.",
-	CodeLoginTimeout:        "Luca'ya süre içinde giriş yapılmadı.",
-	CodeFirmMismatch:        "Luca'da seçili firma mükellefle tutmuyor; hiçbir şey yüklenmedi.",
-	CodeFirmNotFound:        "Luca firma listesinde mükellef bulunamadı.",
-	CodeScreen:              "Ekran değişmiş olabilir; yardımcı tahmin etmeden durdu.",
-	CodeDomain:              "Tarayıcı izinli site dışına gitti; yardımcı durdu.",
-	CodeRate:                "Siteyi yormamak için durduruldu; biraz sonra yeniden denenecek.",
-	CodeBrowser:             "Yardımcı tarayıcı kapandı.",
-	CodeUnread:              "Yükle'ye basıldı ama sonuç okunamadı; Luca'ya bakın.",
-	CodeCancelled:           "Yükle'ye basılmadı; dosya yüklenmedi.",
-	CodeDownload:            "Dosya süre içinde inmedi.",
-	CodeSGKWrongPassword:    "SGK şifreyi kabul etmedi; Ayarlar'dan yeniden kaydedin.",
-	CodeSGKNotActivated:     "SGK İşveren Sistemi bu işyeri için açılmamış.",
-	CodeSGKDebtFound:        "SGK'da borç görünüyor; belge alınamadı.",
-	CodeSGKRefused:          "SGK belgeyi vermedi.",
-	CodeSGKNoLogin:          "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil.",
-	CodeSGKCaptchaExpired:   "SGK güvenlik kodu 5 dakika içinde yazılmadı.",
-	CodeSGKCaptchaFailed:    "SGK güvenlik kodu kabul edilmedi.",
-	"CONSENT_REQUIRED":      "Ofis izni geri alınmış.",
-	"SGK_LOGIN_REMOVED":     "SGK girişi ofis panelinden kaldırılmış.",
-	"HELPER_DISABLED":       "Ofis ayarlarında yardımcı kapalı.",
-	"AGENT_UNKNOWN":         "Bu bilgisayar ofisten çıkarılmış.",
-	"TASK_NOT_READY":        "Görevin sırası henüz gelmedi.",
-	"TASK_NOT_APPROVED":     "Görev henüz onaylanmadı.",
-	"SGK_DOCUMENT_REJECTED": "HAKAN SGK belgesini kabul etmedi.",
+	"NOTHING_TO_EXPORT":     notes.Say("nothing_to_export"),
+	"IMPORT_FAILED":         notes.Say("import_failed"),
+	"TASK_STATE":            notes.Say("task_state"),
+	"TASK_CANCELLED":        notes.Say("task_cancelled_web"),
+	"TASK_FAILED":           notes.Say("task_failed"),
+	"AGENT_TIMEOUT":         notes.Say("agent_timeout"),
+	"REPORT_REJECTED":       notes.Say("report_rejected"),
+	"REPORT_SEND_FAILED":    notes.Say("report_send_failed"),
+	"DOWNLOAD_FAILED":       notes.Say("download_failed"),
+	CodeMapUnsupported:      notes.Say("map_unsupported"),
+	CodeLoginTimeout:        notes.Say("login_timeout"),
+	CodeFirmMismatch:        notes.Say("firm_mismatch"),
+	CodeFirmNotFound:        notes.Say("firm_not_found"),
+	CodeScreen:              notes.Say("screen_changed"),
+	CodeDomain:              notes.Say("outside_site"),
+	CodeRate:                notes.Say("rate_limited"),
+	CodeBrowser:             notes.Say("window_closed"),
+	CodeUnread:              notes.Say("result_unread"),
+	CodeCancelled:           notes.Say("not_uploaded"),
+	CodeDownload:            notes.Say("download_timeout"),
+	CodeSGKWrongPassword:    notes.Say("sgk_wrong_password"),
+	CodeSGKNotActivated:     notes.Say("sgk_not_activated"),
+	CodeSGKDebtFound:        notes.Say("sgk_debt_found"),
+	CodeSGKRefused:          notes.Say("sgk_refused"),
+	CodeSGKNoLogin:          notes.Say("sgk_no_login"),
+	CodeSGKCaptchaExpired:   notes.Say("sgk_code_expired"),
+	CodeSGKCaptchaFailed:    notes.Say("sgk_code_rejected"),
+	"CONSENT_REQUIRED":      notes.Say("office_consent_gone"),
+	"SGK_LOGIN_REMOVED":     notes.Say("sgk_login_removed"),
+	"HELPER_DISABLED":       notes.Say("helper_disabled"),
+	"AGENT_UNKNOWN":         notes.Say("agent_removed"),
+	"TASK_NOT_READY":        notes.Say("task_not_ready"),
+	"TASK_NOT_APPROVED":     notes.Say("task_not_approved"),
+	"SGK_DOCUMENT_REJECTED": notes.Say("sgk_document_rejected"),
 }
 
 // taskEvent geçmiş satırı: teknik kod Türkçe nedene çevrilir, kod ayrıca
@@ -1083,7 +1100,7 @@ func taskEvent(t Task, outcome, reason string) TaskEvent {
 		ev.Code = reason
 		ev.Reason = codeReasons[reason]
 		if ev.Reason == "" {
-			ev.Reason = "Görev tamamlanamadı."
+			ev.Reason = notes.Say("task_failed")
 		}
 	}
 	if ev.Code == "NOTHING_TO_EXPORT" {
@@ -1100,10 +1117,10 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	if a, ok := r.State.Armed(t.UUID); ok {
 		if a.File != "" {
 			r.send(ctx, t.UUID, FileResultPath(t.UUID, a.File), FileResult{AgentUUID: agent, Status: FileUnknown,
-				LucaMessage: "Yükle'ye basılmış olabilir; uygulama kapandığı için sonuç okunamadı.", Entries: []EntryResult{}})
+				LucaMessage: notes.Say("maybe_pressed"), Entries: []EntryResult{}})
 		}
 		r.finish(ctx, agent, t, TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
-			ErrorMessage: "Yükleme sırasında uygulama kapandı; Luca'ya bakıp görevi kapatın."})
+			ErrorMessage: notes.Say("closed_while_uploading")})
 		_ = r.State.Disarm(t.UUID)
 		return false
 	}
@@ -1152,7 +1169,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 		switch {
 		case status == 409 && code == "HELPER_DISABLED":
-			r.setNote("Ofis ayarlarında Luca yardımcısı kapalı. Ofis panelinden açılınca görevler alınır.", "")
+			r.setNote(notes.Say("office_off"), "")
 			return true
 		case status == 409 && (code == "TASK_NOT_READY" || code == "TASK_STATE" || code == "TASK_NOT_APPROVED"):
 			return false
@@ -1161,7 +1178,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		case status == 404:
 			return false // görev kapandı ya da silindi
 		}
-		r.setNote("", "Görev üstlenilemedi; yeniden denenecek.")
+		r.setNote("", notes.Say("claim_failed"))
 		return true
 	}
 	switch claimed.Status {
@@ -1180,11 +1197,11 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	}
 	r.Helper.resetSteps()
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
-		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
+		Message: notes.Say("preparing", "n", pos, "total", total)})
 	defer r.setCurrent(nil)
 	ctx, endTask := r.beginTask(ctx, agent, t.UUID)
 	defer endTask()
-	r.progress(ctx, agent, 0, 0, fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total))
+	r.progress(ctx, agent, 0, 0, notes.Say("preparing", "n", pos, "total", total))
 
 	r.Helper.ResetGuard()
 	if err := r.Helper.EnsureSession(ctx); err != nil {
@@ -1254,12 +1271,12 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 		if retry && !r.taskWasStopped() && !r.userCancelled() {
 			if n := r.noteRetry(t.UUID); n < maxTaskRetries {
-				r.setNote("", fmt.Sprintf("Luca raporu sunucuya gönderilemedi; yeniden denenecek (%d/%d).", n, maxTaskRetries))
+				r.setNote("", notes.Say("report_retry", "n", n, "max", maxTaskRetries))
 				return true
 			}
 			retry = false
 			res = TaskResult{Outcome: OutcomeFailed, ErrorCode: "REPORT_SEND_FAILED",
-				ErrorMessage: fmt.Sprintf("Luca raporu HAKAN'a %d denemede gönderilemedi; görev kapatıldı. Ofis panelinden yeniden başlatın.", maxTaskRetries)}
+				ErrorMessage: notes.Say("report_gave_up", "n", maxTaskRetries)}
 		}
 	}
 	if r.cancelled(t) {
@@ -1276,11 +1293,11 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		// İndirme / ağ sorunu: görev üstlenilmiş kalır, sonraki turda sürer;
 		// sorun sürerse görev kapatılır, yardımcı kilitlenmez.
 		if n := r.noteRetry(t.UUID); n < maxTaskRetries {
-			r.setNote("", fmt.Sprintf("Dosya sunucudan indirilemedi; yeniden denenecek (%d/%d).", n, maxTaskRetries))
+			r.setNote("", notes.Say("download_retry", "n", n, "max", maxTaskRetries))
 			return true
 		}
 		res = TaskResult{Outcome: OutcomeFailed, ErrorCode: "DOWNLOAD_FAILED",
-			ErrorMessage: fmt.Sprintf("Görev dosyası sunucudan %d denemede indirilemedi; görev kapatıldı. Ofis panelinden yeniden başlatın.", maxTaskRetries)}
+			ErrorMessage: notes.Say("download_gave_up", "n", maxTaskRetries)}
 	}
 	r.clearRetries(t.UUID)
 	r.finish(ctx, agent, t, res)
@@ -1296,25 +1313,25 @@ func failure(err error, h *Helper) TaskResult {
 func errCode(err error, h *Helper) (string, string) {
 	switch {
 	case errors.Is(err, ErrLoginTimeout):
-		return CodeLoginTimeout, "Luca'ya süre içinde giriş yapılmadı."
+		return CodeLoginTimeout, notes.Say("login_timeout")
 	case errors.Is(err, ErrFirmNotInLuca):
-		return CodeFirmNotInLuca, "Bu mükellef Luca kayıtlarında görünmüyor. Luca'da firmayı açın ya da \"Luca'daki hangi firma?\" ile elle seçin; Luca'ya hiçbir şey yazılmadı."
+		return CodeFirmNotInLuca, notes.Say("firm_not_in_luca")
 	case errors.Is(err, ErrCompanyChoice):
 		var ce *CompanyChoiceError
 		if errors.As(err, &ce) && ce.Label != "" {
-			return CodeFirmChoice, fmt.Sprintf("Kayıtlı Luca firması \"%s\" Luca'nın firma listesinde bulunamadı; Luca'ya hiçbir şey yazılmadı. Panelde \"Luca'daki hangi firma?\" sorusunu yanıtlayıp yeniden deneyin.", clip(ce.Label, 200))
+			return CodeFirmChoice, notes.Say("saved_firm_missing", "name", clip(ce.Label, 200))
 		}
-		return CodeFirmChoice, "Bu mükellefin Luca'daki firması henüz seçilmedi; Luca'ya hiçbir şey yazılmadı. Panelde \"Luca'daki hangi firma?\" sorusunu yanıtlayıp yeniden deneyin."
+		return CodeFirmChoice, notes.Say("firm_not_chosen")
 	case errors.Is(err, ErrCompanyMismatch):
 		var fe *FirmMismatchError
 		if errors.As(err, &fe) {
-			return CodeFirmMismatch, fmt.Sprintf("Firma doğrulanamadı (Luca'da %s, HAKAN'da %s); Luca'ya hiçbir şey yazılmadı.", fe.Luca, fe.Hakan)
+			return CodeFirmMismatch, notes.Say("firm_differs", "luca", fe.Luca, "hakan", fe.Hakan)
 		}
-		return CodeFirmMismatch, "Luca'da seçili firma mükellefin VKN'siyle tutmuyor; hiçbir şey yüklenmedi."
+		return CodeFirmMismatch, notes.Say("firm_tax_differs")
 	case errors.Is(err, ErrCompanyNotFound):
-		return CodeFirmNotFound, "Luca firma listesinde mükellefin VKN'si bulunamadı."
+		return CodeFirmNotFound, notes.Say("firm_tax_missing")
 	case errors.Is(err, ErrHeaderUnread):
-		return CodeFirmUnverified, "Luca ana sayfasındaki firma ve dönem başlığı okunamadı; firma doğrulanamadığı için Luca'ya hiçbir şey yazılmadı."
+		return CodeFirmUnverified, notes.Say("firm_unverified")
 	case errors.Is(err, ErrPeriodMismatch):
 		var pe *PeriodMismatchError
 		if errors.As(err, &pe) && pe.Date != "" {
@@ -1322,36 +1339,36 @@ func errCode(err error, h *Helper) (string, string) {
 			if pe.DocNo != "" {
 				doc = " (" + clip(pe.DocNo, 40) + ")"
 			}
-			return CodePeriodMismatch, fmt.Sprintf("Dönem uyuşmuyor: %s tarihli fiş%s Luca'da açık olan %s döneminin dışında; Luca'ya hiçbir şey yazılmadı.", pe.Date, doc, pe.Luca)
+			return CodePeriodMismatch, notes.Say("voucher_outside_period", "date", pe.Date, "doc", doc, "period", pe.Luca)
 		}
 		if errors.As(err, &pe) {
-			return CodePeriodMismatch, fmt.Sprintf("Dönem uyuşmuyor: Luca'da %s dönemi açık, görevin dönemi %s; Luca'ya hiçbir şey yazılmadı.", pe.Luca, periodLabel(pe.Task))
+			return CodePeriodMismatch, notes.Say("period_differs", "luca", pe.Luca, "task", periodLabel(pe.Task))
 		}
-		return CodePeriodMismatch, "Dönem uyuşmuyor; Luca'ya hiçbir şey yazılmadı."
+		return CodePeriodMismatch, notes.Say("period_mismatch")
 	case errors.Is(err, ErrPeriodNotFound):
-		return CodeScreen, "Luca'da görevin dönemi (yılı) seçilemedi; hiçbir şey yüklenmedi."
+		return CodeScreen, notes.Say("period_missing")
 	case errors.Is(err, ErrScreenChanged):
-		return CodeScreen, "Luca ekranı değişmiş olabilir; yardımcı tahmin etmeden durdu."
+		return CodeScreen, notes.Say("luca_screen_changed")
 	case errors.Is(err, ErrOutsideHost):
-		return CodeDomain, "Tarayıcı Luca dışındaki bir adrese gitti; yardımcı durdu."
+		return CodeDomain, notes.Say("outside_luca")
 	case errors.Is(err, ErrRateLimit), errors.Is(err, ErrThrottled):
-		return CodeRate, "Luca'yı yormamak için yükleme durduruldu; biraz sonra yeniden deneyin."
+		return CodeRate, notes.Say("luca_rate_limited")
 	case errors.Is(err, ErrDownloadTimeout):
-		return CodeDownload, "Luca'dan Excel dosyası süre içinde inmedi."
+		return CodeDownload, notes.Say("luca_download_timeout")
 	case errors.Is(err, ErrReportTooLarge):
-		return CodeDownload, "Luca'dan inen dosya 20 MB'tan büyük; HAKAN'a gönderilmedi."
+		return CodeDownload, notes.Say("luca_file_too_large")
 	case errors.Is(err, ErrNoReportScreen):
-		return CodeScreen, "Luca'nın bu rapor ekranı henüz tanıtılmadı; yardımcı tahmin etmeden durdu."
+		return CodeScreen, notes.Say("report_screen_unknown")
 	case errors.Is(err, ErrNotUploaded) && !h.State().Open:
 		// Yükle beklenirken pencere kapatıldı: kullanıcı vazgeçmedi.
-		return CodeBrowser, "Yardımcı tarayıcı Yükle beklenirken kapandı; dosya yüklenmedi."
+		return CodeBrowser, notes.Say("closed_before_upload")
 	case errors.Is(err, ErrNotUploaded):
-		return CodeCancelled, "Doğrulama kodu girilip Yükle'ye basılmadı; dosya yüklenmedi."
+		return CodeCancelled, notes.Say("upload_not_confirmed")
 	}
 	if !h.State().Open || errors.Is(err, ErrNotOpen) || errors.Is(err, context.Canceled) {
-		return CodeBrowser, "Yardımcı tarayıcı kapandı."
+		return CodeBrowser, notes.Say("window_closed")
 	}
-	return CodeScreen, "Luca ekranında beklenmeyen bir durum oluştu; yardımcı durdu."
+	return CodeScreen, notes.Say("luca_unexpected")
 }
 
 // writesLuca görev Luca'da kayıt değiştirir mi (fiş yükleme, cari açma).
@@ -1514,17 +1531,17 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		if f.Status != "" && f.Status != "pending" {
 			continue // önceki turda bildirildi
 		}
-		label := fmt.Sprintf("Mükellef %d/%d · Dosya %d/%d", pos, total, i+1, steps)
+		label := notes.Say("file_step", "n", pos, "total", total, "file", i+1, "files", steps)
 		r.progress(ctx, agent, i+1, steps, label)
 		if r.State.WasUploaded(vkn, f.SHA256) {
 			r.send(ctx, t.UUID, FileResultPath(t.UUID, f.UUID), FileResult{AgentUUID: agent, Status: FileOK,
-				LucaMessage: "Bu dosya bu firmaya daha önce yüklendi; ikinci kez yüklenmedi.", Entries: []EntryResult{}})
+				LucaMessage: notes.Say("already_uploaded"), Entries: []EntryResult{}})
 			continue
 		}
 		data, err := r.API.DownloadFile(ctx, t.UUID, f)
 		if errors.Is(err, ErrChecksum) {
 			r.send(ctx, t.UUID, FileResultPath(t.UUID, f.UUID), FileResult{AgentUUID: agent, Status: FileFailed,
-				LucaMessage: "İndirilen dosya görevdeki dosyayla aynı değil; Luca'ya yüklenmedi.", Entries: []EntryResult{}})
+				LucaMessage: notes.Say("file_differs"), Entries: []EntryResult{}})
 			continue
 		}
 		if err != nil {
@@ -1532,15 +1549,15 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		}
 		path, err := r.tempFile(f.Name, data)
 		if err != nil {
-			return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Geçici dosya yazılamadı."}, false
+			return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: notes.Say("temp_file_failed")}, false
 		}
 		fileUUID, sha := f.UUID, f.SHA256
 		res, err := r.Helper.Import(ctx, ImportRequest{
 			Screen: ScreenVoucher, Path: path, Params: f.Luca, AutoClick: r.consented(),
-			Message:        label + ": Luca'da doğrulama kodunu yazıp Yükle'ye basın.",
-			ConfirmMessage: label + ": Luca'da Yükle'ye basın.",
-			PostMessage:    label + ": Luca'da Fiş Kes'e basın.",
-			ManualMessage:  label + ": Dosya yüklendi. Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
+			Message:        notes.Say("file_code", "label", label),
+			ConfirmMessage: notes.Say("file_upload", "label", label),
+			PostMessage:    notes.Say("file_post", "label", label),
+			ManualMessage:  notes.Say("file_manual", "label", label),
 			Entries:        f.Entries,
 			OnArmed: func() error {
 				return r.State.Arm(ArmedFile{TaskUUID: t.UUID, File: fileUUID, SHA256: sha, At: time.Now().UTC()})
@@ -1567,7 +1584,7 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		}
 		_ = r.State.Disarm(t.UUID)
 		if res.Status == FileUnknown {
-			msg := "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."
+			msg := notes.Say("upload_unread")
 			if res.Message != "" && r.Helper.CurrentMap().Import.AfterUpload != nil {
 				msg = res.Message // hangi adımda durduğu (post.go)
 			}
@@ -1607,8 +1624,8 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	if len(items) == 0 {
 		return TaskResult{Outcome: OutcomeDone}
 	}
-	label := fmt.Sprintf("Mükellef %d/%d · Cariler", pos, total)
-	r.progress(ctx, agent, 1, 3, label+": Luca hesap planı okunuyor")
+	label := notes.Say("parties_step", "n", pos, "total", total)
+	r.progress(ctx, agent, 1, 3, notes.Say("accounts_reading", "label", label))
 	accounts, err := r.Helper.ReadAccounts(ctx)
 	if err != nil {
 		return failure(err, r.Helper)
@@ -1630,7 +1647,7 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	}
 	data, err := BuildPlanFile(r.Helper.Map.PlanFile, create)
 	if err != nil {
-		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "Hesap planı dosyası hazırlanamadı."}, out)
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("accounts_file_failed")}, out)
 	}
 	ext := r.Helper.Map.PlanFile.Extension
 	if ext == "" {
@@ -1638,13 +1655,13 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	}
 	path, err := r.tempFile("hakan-yeni-cariler"+ext, data)
 	if err != nil {
-		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Geçici dosya yazılamadı."}, out)
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: notes.Say("temp_file_failed")}, out)
 	}
-	r.progress(ctx, agent, 2, 3, fmt.Sprintf("%s: %d yeni cari Luca'da açılacak", label, len(create)))
+	r.progress(ctx, agent, 2, 3, notes.Say("parties_opening", "label", label, "count", len(create)))
 	res, err := r.Helper.Import(ctx, ImportRequest{
 		Screen: ScreenPlan, Path: path, AutoClick: r.consented(),
-		Message:        fmt.Sprintf("%s: %d yeni cari için Luca'da doğrulama kodunu yazıp Yükle'ye basın.", label, len(create)),
-		ConfirmMessage: fmt.Sprintf("%s: %d yeni cari için Luca'da Yükle'ye basın.", label, len(create)),
+		Message:        notes.Say("parties_code", "label", label, "count", len(create)),
+		ConfirmMessage: notes.Say("parties_upload", "label", label, "count", len(create)),
 		OnArmed: func() error {
 			return r.State.Arm(ArmedFile{TaskUUID: t.UUID, At: time.Now().UTC()})
 		},
@@ -1655,12 +1672,12 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 		return withParties(failure(err, r.Helper), out)
 	}
 	// Yüklemeden sonra yeniden okunur ve "açıldı" doğrulanır.
-	r.progress(ctx, agent, 3, 3, label+": açılan cariler doğrulanıyor")
+	r.progress(ctx, agent, 3, 3, notes.Say("parties_verifying", "label", label))
 	after, rerr := r.Helper.ReadAccounts(ctx)
 	_ = r.State.Disarm(t.UUID)
 	if rerr != nil {
 		return withParties(TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
-			ErrorMessage: "Cariler yüklendi ama Luca hesap planı yeniden okunamadı; Luca'ya bakıp görevi kapatın."}, out)
+			ErrorMessage: notes.Say("parties_unread")}, out)
 	}
 	reasons := map[string]string{}
 	for _, e := range res.Errors {

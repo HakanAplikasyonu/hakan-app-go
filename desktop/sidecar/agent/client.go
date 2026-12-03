@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 )
 
 // APIError, API'nin hata zarfından gelir.
@@ -99,11 +100,11 @@ func NormalizeBase(raw string) (string, error) {
 	raw = strings.TrimSuffix(raw, "/v1")
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", errors.New("API adresi geçerli bir http(s) adresi olmalı")
+		return "", rpc.Errorf("SERVER_ADDRESS", "API adresi geçerli bir http(s) adresi olmalı")
 	}
 	h := u.Hostname()
 	if u.Scheme == "http" && h != "localhost" && h != "127.0.0.1" && h != "::1" {
-		return "", errors.New("uzak sunucu için https gerekli")
+		return "", rpc.Errorf("SERVER_ADDRESS", "uzak sunucu için https gerekli")
 	}
 	return u.String(), nil
 }

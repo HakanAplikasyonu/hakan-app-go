@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/notes"
 )
 
 // SGKAuthTextVersion "Bu mükellefin SGK işlemleri için yetkiliyim" metninin
@@ -37,14 +39,15 @@ type sgkTask struct {
 
 // SGKStatus arayüz için özet (helper.sgk_status).
 type SGKStatus struct {
-	Active    bool           `json:"active"`
-	Map       MapInfo        `json:"map"`
-	Browser   State          `json:"browser"`
-	Logins    []SGKLoginInfo `json:"logins"`
-	Current   *CurrentTask   `json:"current,omitempty"`
-	Recent    []TaskEvent    `json:"recent"`
-	Note      string         `json:"note,omitempty"`
-	LastError string         `json:"last_error,omitempty"`
+	Active        bool           `json:"active"`
+	Map           MapInfo        `json:"map"`
+	Browser       State          `json:"browser"`
+	Logins        []SGKLoginInfo `json:"logins"`
+	Current       *CurrentTask   `json:"current,omitempty"`
+	Recent        []TaskEvent    `json:"recent"`
+	Note          string         `json:"note,omitempty"`
+	LastError     string         `json:"last_error,omitempty"`
+	LastErrorNote *notes.Note    `json:"last_error_note,omitempty"`
 }
 
 // SGKWorkplace sunucudaki işyeri kaydı (şifre yok).
@@ -103,10 +106,12 @@ func (r *SGKRunner) Status() SGKStatus {
 	r.mu.Lock()
 	st := SGKStatus{
 		Map: r.Helper.MapInfo(), Browser: r.Helper.State(), Logins: r.Logins.Info(), Recent: append([]TaskEvent{}, r.recent...),
-		Note: r.note, LastError: r.lastError,
+		Note: r.note, LastError: r.lastError, LastErrorNote: notes.Find(r.lastError),
 	}
+	noteReasons(st.Recent)
 	if r.current != nil {
 		c := *r.current
+		c.MessageNote = notes.Find(c.Message)
 		st.Current = &c
 	}
 	r.mu.Unlock()
@@ -187,23 +192,23 @@ func (r *SGKRunner) RunOnce(ctx context.Context) {
 		return
 	}
 	if r.Map.Placeholder {
-		r.setNote("SGK ekran haritası henüz doldurulmadı; yardımcı SGK görevi almıyor.", "")
+		r.setNote(notes.Say("sgk_map_empty"), "")
 		return
 	}
 	if err := flushOutbox(ctx, r.State, r.API); err != nil {
-		r.setNote("", "SGK sonuçları sunucuya gönderilemedi; yeniden denenecek.")
+		r.setNote("", notes.Say("sgk_results_unsent"))
 		return
 	}
 	var page struct {
 		Items []sgkTask `json:"items"`
 	}
 	if err := r.API.T.DoJSON(ctx, http.MethodGet, openQuery(agent), nil, &page); err != nil {
-		r.setNote("", "SGK görevleri alınamadı: sunucuya ulaşılamadı ya da oturum kapandı.")
+		r.setNote("", notes.Say("sgk_tasks_unread"))
 		return
 	}
 	todo := sgkEligible(page.Items, agent)
 	if len(todo) == 0 {
-		r.setNote("Bekleyen SGK görevi yok.", "")
+		r.setNote(notes.Say("sgk_no_tasks"), "")
 		return
 	}
 	r.setNote("", "")
@@ -258,7 +263,7 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	login, ok, rejected := r.Logins.Get(t.EngagementUUID, t.SGK.RegistrySuffix)
 	if ok && !rejected {
 		if err := r.Helper.Open(); err != nil {
-			r.setNote("", "SGK için tarayıcı açılamadı: "+err.Error())
+			r.setNote("", notes.Say("sgk_browser_failed", "detail", err))
 			return true
 		}
 	}
@@ -272,7 +277,7 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 		if status == 409 || status == 404 {
 			return false // başka görev sürüyor, sıra gelmedi ya da kapandı
 		}
-		r.setNote("", "SGK görevi üstlenilemedi; yeniden denenecek.")
+		r.setNote("", notes.Say("sgk_claim_failed"))
 		return true
 	}
 	switch claimed.Status {
@@ -286,7 +291,7 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	switch {
 	case !ok:
 		r.finish(ctx, agent, t.Task, TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeSGKNoLogin,
-			ErrorMessage: "Bu işyerinin SGK girişi bu bilgisayarda kayıtlı değil."})
+			ErrorMessage: notes.Say("sgk_no_login")})
 		return false
 	case rejected:
 		// Tek deneme: SGK şifreyi bir kez reddetti; yeniden kaydedilene kadar
@@ -296,9 +301,9 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 	}
 	label := fmt.Sprintf("%s · sicil …%s", t.Taxpayer.Title, t.SGK.RegistrySuffix)
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
-		Message: label + " · SGK'ya giriliyor"})
+		Message: notes.Say("sgk_signing_in", "label", label)})
 	defer r.setCurrent(nil)
-	r.progress(ctx, agent, "SGK İşveren Sistemi açılıyor")
+	r.progress(ctx, agent, notes.Say("sgk_opening"))
 
 	r.Helper.ResetGuard()
 	pdf, err := r.Helper.SGKDebtClearance(ctx, r.Map, login, r.captcha(agent, t.UUID))
@@ -323,17 +328,17 @@ func (r *SGKRunner) process(ctx context.Context, agent string, t sgkTask, pos, t
 		r.finish(ctx, agent, t.Task, res)
 		return res.ErrorCode == CodeBrowser
 	}
-	r.progress(ctx, agent, "Belge alındı; arşive gönderiliyor")
+	r.progress(ctx, agent, notes.Say("sgk_archiving"))
 	body := map[string]string{"agent_uuid": agent, "content_base64": base64.StdEncoding.EncodeToString(pdf)}
 	switch err := r.send(ctx, t.UUID, taskPath(t.UUID)+"/sgk-document", body); {
 	case err == nil:
 		r.record(t.Task, OutcomeDone, "")
 	case errors.Is(err, errQueued):
 		// Belge alındı; bağlantı gelince gönderilir, SGK'ya yeniden girilmez.
-		r.record(t.Task, OutcomeDone, "Belge alındı; sunucuya bağlantı gelince gönderilecek.")
+		r.record(t.Task, OutcomeDone, notes.Say("sgk_queued"))
 		return true
 	default:
-		r.record(t.Task, OutcomeFailed, "Belge sunucuya gönderilemedi.")
+		r.record(t.Task, OutcomeFailed, notes.Say("sgk_unsent"))
 	}
 	return false
 }
@@ -379,14 +384,14 @@ func (r *SGKRunner) send(ctx context.Context, taskUUID, path string, body any) e
 func (r *SGKRunner) failure(err error) TaskResult {
 	switch {
 	case errors.Is(err, ErrOutsideHost):
-		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeDomain, ErrorMessage: "Tarayıcı SGK dışındaki bir adrese gitti; yardımcı durdu."}
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeDomain, ErrorMessage: notes.Say("outside_sgk")}
 	case errors.Is(err, ErrScreenChanged), errors.Is(err, errSGKForm):
-		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "SGK ekranı değişmiş olabilir; yardımcı tahmin etmeden durdu."}
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("sgk_screen_changed")}
 	}
 	if !r.Helper.State().Open || errors.Is(err, ErrNotOpen) || errors.Is(err, context.Canceled) {
-		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: "Yardımcı tarayıcı kapandı."}
+		return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: notes.Say("window_closed")}
 	}
-	return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: "SGK ekranında beklenmeyen bir durum oluştu; yardımcı durdu."}
+	return TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("sgk_unexpected")}
 }
 
 func (r *SGKRunner) progress(ctx context.Context, agent, msg string) {
@@ -424,9 +429,9 @@ func (r *SGKRunner) captcha(agent, task string) CaptchaFunc {
 			return "", fmt.Errorf("%w: güvenlik kodu resmi gönderilemedi", ErrScreenChanged)
 		}
 		if attempt > 1 {
-			r.message("Güvenlik kodu kabul edilmedi; yeni kod telefonda bekleniyor")
+			r.message(notes.Say("sgk_code_again"))
 		} else {
-			r.message("Güvenlik kodu telefonda bekleniyor")
+			r.message(notes.Say("sgk_code_waiting"))
 		}
 		take := taskPath(task) + "/captcha/" + url.PathEscape(info.UUID) + "/take"
 		deadline := time.Now().Add(r.CaptchaWait)
@@ -438,7 +443,7 @@ func (r *SGKRunner) captcha(agent, task string) CaptchaFunc {
 			err := r.API.T.DoJSON(ctx, http.MethodPost, take, map[string]string{"agent_uuid": agent}, &out)
 			switch {
 			case err == nil && out.Status == "answered" && strings.TrimSpace(out.Code) != "":
-				r.message("Kod yazıldı; SGK'ya giriliyor")
+				r.message(notes.Say("sgk_code_typed"))
 				return strings.TrimSpace(out.Code), nil
 			case err == nil && out.Status == "expired":
 				return "", ErrCaptchaExpired
