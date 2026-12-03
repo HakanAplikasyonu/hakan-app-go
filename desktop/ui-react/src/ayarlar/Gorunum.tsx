@@ -4,7 +4,7 @@ import {Languages} from 'lucide-react';
 import {useGorunum, type Kip, type Palet} from '../gorunum';
 import {DILLER, useDil, type Dil} from '../i18n';
 import {TacIsareti} from '../marka/Tac';
-import {Grup, SayfaBasi, Satir} from './ortak';
+import {Grup, Satir} from '../ortak';
 
 /** Seçilecek görünümün küçük pencere çizimi. */
 function Onizleme({palet, kip}: {palet: Palet; kip: Kip}) {
@@ -32,7 +32,6 @@ export function Gorunum() {
   const onizlemeKipi = kip === 'dark' ? 'dark' : 'light';
   return (
     <>
-      <SayfaBasi baslik={t('settings.nav_look')} aciklama={t('settings.look_note')} />
       <RadioList containerClassName="secenekler iki" label={t('settings.palette')} orientation="horizontal" value={palet} onChange={(v) => paletSec(v as Palet)}>
         <RadioListItem value="m3" aria-label={t('settings.palette_m3')} label={<><Onizleme palet="m3" kip={onizlemeKipi} /><span className="secenek-adi">{t('settings.palette_m3')}</span></>} />
         <RadioListItem value="n3" aria-label={t('settings.palette_n3')} label={<><Onizleme palet="n3" kip={onizlemeKipi} /><span className="secenek-adi">{t('settings.palette_n3')}</span></>} />

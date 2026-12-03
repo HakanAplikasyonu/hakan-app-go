@@ -8,7 +8,100 @@ export interface AjanDurumu {
   organization?: {uuid: string; slug: string; name: string} | null;
   agent_name?: string;
   last_heartbeat?: string;
-  watches?: unknown[] | null;
+  heartbeat_error?: string;
+  watches?: Klasor[] | null;
+  transfer_targets?: AktarimKlasoru[] | null;
+  transfer?: {recent?: KlasorAktarimi[] | null; last_error?: string} | null;
+}
+
+export interface DosyaHatasi {
+  name: string;
+  message?: string;
+  /** Kendiliğinden yeniden denenir. */
+  retry?: boolean;
+  at: string;
+}
+
+export interface Klasor {
+  path: string;
+  engagement_uuid: string;
+  label?: string;
+  taxpayer_title?: string;
+  activity?: {
+    uploaded?: number;
+    last_upload_at?: string;
+    folder_error?: string;
+    errors?: DosyaHatasi[] | null;
+  } | null;
+}
+
+export type Program = 'luca' | 'zirve';
+
+export interface AktarimKlasoru {
+  path: string;
+  engagement_uuid: string;
+  driver: Program;
+  taxpayer_title?: string;
+}
+
+export interface KlasorAktarimi {
+  engagement_uuid: string;
+  taxpayer_title?: string;
+  driver: Program;
+  period?: string;
+  outcome: string;
+  folder?: string;
+  files?: string[];
+  reason?: string;
+  at: string;
+}
+
+export interface Ofis {
+  uuid: string;
+  slug: string;
+  name: string;
+  status: string;
+}
+
+export interface YuklemeSonucu {
+  name: string;
+  engagement_uuid: string;
+  outcome: string;
+  reason?: string;
+}
+
+export interface KaynakAyari {
+  kind: string;
+  host: string;
+  database: string;
+  user: string;
+  password: string;
+  port?: number;
+  firm_no?: string;
+  period_no?: string;
+}
+
+export interface KaynakDenemesi {
+  ok: boolean;
+  tables?: string[];
+  missing?: string[] | null;
+  invoice_query_error?: string;
+}
+
+export interface KaynakOnizleme {
+  total: number;
+  truncated?: boolean;
+  by_direction?: Record<string, number>;
+  warning_counts?: Record<string, number> | null;
+  sample?: {
+    doc_no?: string;
+    internal_no?: string;
+    date?: string;
+    direction?: string;
+    cancelled?: boolean;
+    counterparty_title?: string;
+    totals?: {net?: string; amount?: string};
+  }[];
 }
 
 export interface KabukAyarlari {
@@ -54,6 +147,7 @@ export interface LucaGirisi {
   saved: boolean;
   customer?: string;
   user?: string;
+  problem?: string;
 }
 
 export interface EkranHaritasi {
@@ -63,14 +157,74 @@ export interface EkranHaritasi {
   note?: string;
 }
 
+/** Luca'da şu an çalışan görev. */
+export interface Gorev {
+  task_uuid: string;
+  kind: string;
+  title?: string;
+  taxpayer?: string;
+  position?: number;
+  total?: number;
+  step?: number;
+  steps?: number;
+  message?: string;
+  waiting?: string;
+}
+
+export interface BitenGorev {
+  task_uuid: string;
+  kind: string;
+  taxpayer?: string;
+  outcome: string;
+  reason?: string;
+  at: string;
+}
+
+export interface TanitmaAdimi {
+  key: string;
+  title: string;
+  hint?: string;
+  captured: boolean;
+  warning?: string;
+}
+
 export interface Yardimci {
   enabled: boolean;
   always_on?: boolean;
+  login?: {saved?: boolean; rejected?: boolean};
   office?: {
     known?: boolean;
     consent?: {given_at?: string; given_by_name?: string} | null;
+    runner?: {name?: string; last_seen_at?: string; online?: boolean} | null;
   };
   map?: EkranHaritasi;
+  current?: Gorev | null;
+  recent?: BitenGorev[] | null;
+  note?: string;
+  last_error?: string;
+  login_required?: boolean;
+  discovery?: {active: boolean; site?: 'luca' | 'sgk'; message?: string; steps?: TanitmaAdimi[]; sent_uuid?: string} | null;
+  discovery_notice?: string;
+}
+
+export interface TanitmaOnizleme {
+  token: string;
+  step: string;
+  step_title: string;
+  screen_title?: string;
+  heading?: string;
+  url_path?: string;
+  menu_path?: string[];
+  recapture?: boolean;
+  duplicate_of?: string;
+  warning?: string;
+}
+
+export interface TanitmaOzeti {
+  screens: number;
+  bytes?: number;
+  preview: string;
+  preview_cut?: boolean;
 }
 
 export interface SgkGirisi {
@@ -138,6 +292,10 @@ export interface Mukellef {
 /** Kabuktan gelen olaylar ve taşıdıkları veri. */
 export interface Olaylar {
   'shell://paused': boolean;
+  'shell://navigate': string;
+  'office://new-documents': {count?: number};
+  'office://download': {name?: string; folder?: string; ok?: boolean};
+  'sidecar://exit': unknown;
   'updater://status': Guncelleme;
   'updater://progress': Indirme;
   'sidecar://health': HizmetSorunu | null;

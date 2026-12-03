@@ -1,21 +1,25 @@
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
+import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {Switch} from '@astryxdesign/core/Switch';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {FileCheck, KeyRound, MonitorUp} from 'lucide-react';
+import {AppWindow, FileCheck, KeyRound, MonitorUp, Server} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
 import {useDil} from '../i18n';
 import {kabuk} from '../tauri/kabuk';
-import {useKabukDegeri} from '../tauri/kancalar';
-import {Grup, SayfaBasi, Satir, useIslem} from './ortak';
+import {Grup, Satir, useIslem} from '../ortak';
+import {useMerkez} from '../merkez';
+import {SorunListesi} from '../kabuk/SorunListesi';
+import {BaglantiBasi} from './BaglantiBasi';
+import {AktarimKlasorleri} from './AktarimKlasorleri';
 
 type Bicim = 'saved' | 'manual';
 
 function LucaGirisi() {
   const {t} = useDil();
   const islem = useIslem();
-  const [giris, setGiris] = useKabukDegeri(kabuk.lucaGirisi);
+  const {lucaGirisi: giris, setLucaGirisi: setGiris} = useMerkez();
   const [bicim, setBicim] = useState<Bicim>('saved');
   const [degistir, setDegistir] = useState(false);
   const [silSorusu, setSilSorusu] = useState(false);
@@ -112,9 +116,10 @@ function LucaGirisi() {
 function Aktarim() {
   const {t, zaman} = useDil();
   const islem = useIslem();
-  const [y, setY] = useKabukDegeri(kabuk.lucaYardimcisi);
+  const {yardimci: y, setYardimci: setY} = useMerkez();
   const [geriAlSorusu, setGeriAlSorusu] = useState(false);
   const izin = y?.office?.consent;
+  const calistiran = y?.office?.runner;
   const harita = y?.map?.version ? [t('settings.map_line', {version: y.map.version}), y.map.note].filter(Boolean).join('. ') : undefined;
   return (
     <>
@@ -147,8 +152,29 @@ function Aktarim() {
               ? t('settings.consent_given', {who: [izin.given_by_name, zaman(izin.given_at)].filter(Boolean).join(', ')})
               : t(y?.office?.known ? 'settings.consent_missing' : 'settings.consent_unknown')
           }
-          uc={izin ? <Button label={t('settings.consent_withdraw')} variant="ghost" onClick={() => setGeriAlSorusu(true)} /> : null}
+          uc={
+            izin ? (
+              <Button label={t('settings.consent_withdraw')} variant="ghost" onClick={() => setGeriAlSorusu(true)} />
+            ) : y?.office?.known ? (
+              <Button
+                label={t('connections.consent_give')}
+                variant="primary"
+                clickAction={async () => {
+                  const yeni = await islem(kabuk.ofisIzniVer, 'problems.fixed_consent');
+                  if (yeni) setY(yeni);
+                }}
+              />
+            ) : null
+          }
         />
+        {calistiran ? (
+          <Satir
+            ikon={Server}
+            baslik={t('connections.runner_is', {name: calistiran.name || t('connections.runner_unnamed')})}
+            aciklama={calistiran.last_seen_at ? t('connections.runner_seen', {time: zaman(calistiran.last_seen_at)}) : undefined}
+            uc={<Badge variant={calistiran.online ? 'success' : 'neutral'} label={t(calistiran.online ? 'connections.online' : 'connections.offline')} />}
+          />
+        ) : null}
       </Grup>
       <AlertDialog
         isOpen={geriAlSorusu}
@@ -167,13 +193,56 @@ function Aktarim() {
   );
 }
 
+/** Luca'nın açıldığı tarayıcı penceresi. */
+function Pencere() {
+  const {t} = useDil();
+  const islem = useIslem();
+  const {yardimci: y, setYardimci} = useMerkez();
+  if (!y) return null;
+  return (
+    <Grup>
+      <Satir
+        ikon={AppWindow}
+        baslik={t('connections.luca_window')}
+        aciklama={t(y.current ? 'transfers.show_window_busy' : 'connections.luca_window_note')}
+        uc={
+          <>
+            {y.enabled ? (
+              <Button
+                label={t('connections.luca_sign_out')}
+                variant="ghost"
+                isDisabled={!!y.current}
+                clickAction={async () => {
+                  const yeni = await islem(kabuk.lucaCikis, 'connections.luca_signed_out');
+                  if (yeni) setYardimci(yeni);
+                }}
+              />
+            ) : null}
+            <Button
+              label={t('connections.luca_open')}
+              isDisabled={!!y.current}
+              clickAction={async () => {
+                const yeni = await islem(kabuk.lucaPenceresi);
+                if (yeni) setYardimci(yeni);
+              }}
+            />
+          </>
+        }
+      />
+    </Grup>
+  );
+}
+
 export function Luca() {
   const {t} = useDil();
   return (
     <>
-      <SayfaBasi baslik={t('settings.nav_luca')} aciklama={t('settings.luca_intro')} />
+      <BaglantiBasi baslik={t('settings.nav_luca')} aciklama={t('settings.luca_intro')} />
+      <SorunListesi yerler={['luca']} />
       <LucaGirisi />
       <Aktarim />
+      <Pencere />
+      <AktarimKlasorleri program="luca" />
     </>
   );
 }

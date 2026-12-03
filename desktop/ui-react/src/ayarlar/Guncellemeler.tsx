@@ -6,10 +6,11 @@ import {Switch} from '@astryxdesign/core/Switch';
 import {GitBranch, Moon, RefreshCw} from 'lucide-react';
 import {useState} from 'react';
 import {useDil, type Cevir} from '../i18n';
+import {useMerkez} from '../merkez';
 import {kabuk} from '../tauri/kabuk';
-import {useKabukDegeri, useKabukOlayi} from '../tauri/kancalar';
+import {useKabukOlayi} from '../tauri/kancalar';
 import type {Guncelleme, GuncellemeHali, Indirme} from '../tauri/turler';
-import {Grup, SayfaBasi, Satir, useIslem} from './ortak';
+import {Grup, Satir, useIslem} from '../ortak';
 
 const ROZET: Record<GuncellemeHali, BadgeVariant> = {
   disabled: 'neutral',
@@ -49,9 +50,8 @@ const boyut = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : 
 export function Guncellemeler() {
   const {t, zaman} = useDil();
   const islem = useIslem();
-  const [g, setG] = useKabukDegeri(kabuk.guncelleme);
+  const {guncelleme: g, setGuncelleme: setG} = useMerkez();
   const [indirme, setIndirme] = useState<Indirme>();
-  useKabukOlayi('updater://status', setG);
   useKabukOlayi('updater://progress', setIndirme);
   if (!g) return null;
 
@@ -64,7 +64,6 @@ export function Guncellemeler() {
   const yeniSurum = g.state === 'available' || kuruluyor;
   return (
     <>
-      <SayfaBasi baslik={t('settings.up_title')} />
       <section className="surum">
         <div className="surum-no">
           <strong>{yeniSurum ? g.available : g.current}</strong>

@@ -1,0 +1,14 @@
+{
+  "intro": "Voucher approval, clients and reports live in the web panel.",
+  "no_address": "Address not found",
+  "is_open": "Open",
+  "is_closed": "The office panel opens inside this app.",
+  "new_docs": "{{count}} new documents arrived; reload to see them.",
+  "open": "Open HAKAN Web",
+  "show": "Go to panel",
+  "reload": "Reload",
+  "downloads": "Downloaded from the panel",
+  "change_folder": "Change folder",
+  "saved": "Saved",
+  "failed": "Failed"
+}

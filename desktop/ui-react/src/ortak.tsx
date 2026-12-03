@@ -2,8 +2,8 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {useToast} from '@astryxdesign/core/Toast';
 import type {LucideIcon} from 'lucide-react';
 import {useCallback, type ReactNode} from 'react';
-import {hataMetni} from '../hata';
-import {useDil, type Anahtar} from '../i18n';
+import {hataMetni} from './hata';
+import {useDil, type Anahtar} from './i18n';
 
 /** Bölüm başlığı: ne olduğu, tek cümle ve varsa asıl eylem. */
 export function SayfaBasi({baslik, aciklama, uc}: {baslik: string; aciklama?: string; uc?: ReactNode}) {
@@ -72,5 +72,22 @@ export function useIslem() {
       }
     },
     [bildir, dil, t],
+  );
+}
+
+/** Bugünse saat, dünse "dün", eskiyse tarih. */
+export function useKisaZaman() {
+  const {t, dil} = useDil();
+  return useCallback(
+    (iso?: string | null) => {
+      const d = iso ? new Date(iso) : null;
+      if (!d || Number.isNaN(d.getTime()) || d.getFullYear() < 2000) return '';
+      const dun = new Date();
+      if (d.toDateString() === dun.toDateString()) return d.toLocaleTimeString(dil, {timeStyle: 'short'});
+      dun.setDate(dun.getDate() - 1);
+      if (d.toDateString() === dun.toDateString()) return t('common.yesterday');
+      return d.toLocaleDateString(dil, {day: 'numeric', month: 'short'});
+    },
+    [dil, t],
   );
 }

@@ -1,0 +1,14 @@
+{
+  "intro": "Fiş onayı, mükellefler ve raporlar web panelinde.",
+  "no_address": "Adres bulunamadı",
+  "is_open": "Açık",
+  "is_closed": "Ofis paneli bu uygulamanın içinde açılır.",
+  "new_docs": "{{count}} yeni belge geldi, görmek için yenileyin.",
+  "open": "HAKAN Web'i aç",
+  "show": "Panele geç",
+  "reload": "Yenile",
+  "downloads": "Panelden indirilenler",
+  "change_folder": "Klasörü değiştir",
+  "saved": "Kaydedildi",
+  "failed": "İndirilemedi"
+}

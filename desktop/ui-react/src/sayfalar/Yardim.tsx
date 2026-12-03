@@ -1,14 +1,16 @@
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
-import {FileDown} from 'lucide-react';
+import {Compass, FileDown} from 'lucide-react';
 import {useState} from 'react';
 import {sonTeknikHata} from '../hata';
 import {DILLER, useDil} from '../i18n';
+import {useGezinme} from '../kabuk/gezinme';
 import {kabuk} from '../tauri/kabuk';
 import {useKabukDegeri, useKabukOlayi} from '../tauri/kancalar';
 import type {FaturaOzeti} from '../tauri/turler';
-import {Grup, SayfaBasi, useIslem} from './ortak';
+import {Grup, SayfaBasi, Satir, useIslem} from '../ortak';
+import {EkranTanitma} from './EkranTanitma';
 
 function Bilgiler({satirlar}: {satirlar: [string, string | number | undefined][]}) {
   return (
@@ -69,17 +71,23 @@ function FaturaDenetimi() {
   );
 }
 
-export function Gelismis() {
+export function Yardim() {
   const {t} = useDil();
   const islem = useIslem();
+  const {git} = useGezinme();
   const [hizmet, setHizmet, yenile] = useKabukDegeri(kabuk.hizmet);
   const [guncelleme] = useKabukDegeri(kabuk.guncelleme);
   useKabukOlayi('sidecar://health', (problem) => setHizmet((h) => (h ? {...h, problem} : h)));
   const b = hizmet?.ready;
   return (
     <>
-      <SayfaBasi baslik={t('settings.nav_advanced')} aciklama={t('settings.adv_note')} />
+      <SayfaBasi baslik={t('nav.yardim')} aciklama={t('help.intro')} />
       <Grup>
+        <Satir ikon={Compass} baslik={t('nav.rehber')} aciklama={t('help.guide_note')} uc={<Button label={t('help.guide_open')} onClick={() => git('rehber')} />} />
+      </Grup>
+      <EkranTanitma />
+      <FaturaDenetimi />
+      <Grup baslik={t('help.support')} aciklama={t('settings.adv_note')}>
         <Bilgiler
           satirlar={[
             [t('settings.adv_app'), guncelleme?.current],
@@ -109,7 +117,6 @@ export function Gelismis() {
           />
         </div>
       </Grup>
-      <FaturaDenetimi />
     </>
   );
 }

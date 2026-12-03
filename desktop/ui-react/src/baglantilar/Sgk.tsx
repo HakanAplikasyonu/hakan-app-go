@@ -12,10 +12,11 @@ import {useState, type FormEvent} from 'react';
 import {useDil, type Anahtar, type Cevir} from '../i18n';
 import trMetin from '../locales/tr/settings.json';
 import {BosTac} from '../marka/Tac';
+import {useMerkez} from '../merkez';
 import {kabuk} from '../tauri/kabuk';
-import {useKabukDegeri, useKabukOlayi} from '../tauri/kancalar';
-import type {SgkDurumu, SgkGirisi} from '../tauri/turler';
-import {Grup, SayfaBasi, Satir, useIslem} from './ortak';
+import type {SgkGirisi} from '../tauri/turler';
+import {Grup, Satir, useIslem} from '../ortak';
+import {BaglantiBasi} from './BaglantiBasi';
 
 const SONUC: Record<string, ['success' | 'error' | 'neutral', Anahtar]> = {
   done: ['success', 'settings.sgk_done'],
@@ -24,7 +25,7 @@ const SONUC: Record<string, ['success' | 'error' | 'neutral', Anahtar]> = {
 };
 
 /** Görev gerekçesi: iç kod çevrilir, bilinmeyen kod gösterilmez. */
-function gerekce(reason: string | undefined, t: Cevir): string {
+export function sgkGerekcesi(reason: string | undefined, t: Cevir): string {
   if (!reason) return '';
   const anahtar = `reason_${reason}`;
   if (anahtar in trMetin) return t(`settings.${anahtar}` as Anahtar);
@@ -34,33 +35,25 @@ function gerekce(reason: string | undefined, t: Cevir): string {
 const BOS = {mukellef: '', sicil: '', isyeri: '', kullanici: '', sistem: '', isyeriSifre: '', yetkili: false};
 
 export function Sgk() {
-  const {t, dil, zaman} = useDil();
+  const {t, zaman} = useDil();
   const islem = useIslem();
-  const [durum, setDurum, yenile] = useKabukDegeri(kabuk.sgkYardimcisi);
-  const [girisler, setGirisler] = useKabukDegeri(kabuk.sgkGirisleri);
-  const [mukellefler] = useKabukDegeri(kabuk.mukellefler);
+  const {sgk: durum, sgkGirisleri: girisler, setSgkGirisleri: setGirisler, mukellefler} = useMerkez();
   const [form, setForm] = useState(BOS);
   const [yaziyor, setYaziyor] = useState(false);
   const [formAcik, setFormAcik] = useState(false);
   const [silinecek, setSilinecek] = useState<SgkGirisi>();
-  useKabukOlayi('sidecar://event', ({event, data}) => {
-    if (event === 'helper_sgk') setDurum(data as SgkDurumu);
-    if (event === 'helper.sgk_rejected') void yenile();
-  });
 
   if (!durum) {
     return (
       <>
-        <SayfaBasi baslik={t('settings.nav_sgk')} aciklama={t('settings.sgk_intro')} />
+        <BaglantiBasi baslik={t('settings.nav_sgk')} aciklama={t('settings.sgk_intro')} />
         <EmptyState className="bos" icon={<BosTac />} title={t('settings.sgk_unavailable')} />
       </>
     );
   }
 
   const adi = (ad?: string) => ad?.trim() || t('settings.sgk_no_title');
-  const secenekler = (mukellefler?.items ?? [])
-    .map((m) => ({value: m.uuid, label: adi(m.taxpayer_title)}))
-    .sort((a, b) => a.label.localeCompare(b.label, dil));
+  const secenekler = mukellefler.map((m) => ({value: m.id, label: m.ad}));
   const reddedilen = new Set((durum.logins ?? []).filter((l) => l.rejected).map((l) => `${l.engagement_uuid}.${l.sicil_suffix}`));
   const sicilGecerli = /^[0-9]{4,8}$/.test(form.sicil);
   const hazir = form.mukellef && sicilGecerli && form.kullanici.trim() && form.sistem && form.isyeriSifre && form.yetkili;
@@ -102,12 +95,12 @@ export function Sgk() {
   const ekle = <Button label={t('settings.sgk_add')} variant="primary" icon={<Plus size={16} aria-hidden />} onClick={() => setFormAcik(true)} />;
   return (
     <>
-      <SayfaBasi baslik={t('settings.nav_sgk')} aciklama={t('settings.sgk_intro')} uc={girisler?.length ? ekle : null} />
+      <BaglantiBasi baslik={t('settings.nav_sgk')} aciklama={t('settings.sgk_intro')} uc={girisler.length ? ekle : null} />
       {durum.last_error ? <Banner status="error" title={durum.last_error} /> : null}
       {durum.map?.placeholder ? <Banner status="warning" title={t('settings.sgk_placeholder')} /> : null}
       {durum.current ? <Banner status="info" title={durum.current.taxpayer ?? ''} description={durum.current.message} /> : null}
 
-      {girisler?.length ? (
+      {girisler.length ? (
         <Grup aciklama={t('settings.sgk_note')}>
           {girisler.map((g) => {
             const anahtar = `${g.engagement_uuid}.${g.sicil_suffix}`;
@@ -136,7 +129,7 @@ export function Sgk() {
           {durum.recent.map((g, i) => {
             const [renk, ad] = SONUC[g.outcome] ?? (['neutral', 'settings.sgk_finished'] as const);
             return (
-              <Satir key={`${g.at}-${i}`} baslik={adi(g.taxpayer)} aciklama={[zaman(g.at), gerekce(g.reason, t)].filter(Boolean).join(', ')} uc={<Badge variant={renk} label={t(ad)} />} />
+              <Satir key={`${g.at}-${i}`} baslik={adi(g.taxpayer)} aciklama={[zaman(g.at), sgkGerekcesi(g.reason, t)].filter(Boolean).join(', ')} uc={<Badge variant={renk} label={t(ad)} />} />
             );
           })}
         </Grup>
