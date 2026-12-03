@@ -13,17 +13,10 @@ use serde_json::Value;
 use tauri::State;
 
 use crate::bridge::{Bridge, RpcError};
-use crate::secrets;
+use crate::credentials::Credentials;
 
-/// Kayıtlı işyerlerinin dizini (şifresiz; yalnızca kabuk).
-pub const SGK_INDEX_KEY: &str = "sgk_logins";
-/// İşyeri girişlerinin anahtar öneki.
-pub const SGK_KEY_PREFIX: &str = "sgk.";
-
-/// Ön yüzün erişemeyeceği SGK anahtarları.
-pub fn reserved(key: &str) -> bool {
-    key == SGK_INDEX_KEY || key.starts_with(SGK_KEY_PREFIX)
-}
+/// İşyeri girişlerinin şifre kasasındaki anahtar öneki.
+const SGK_KEY_PREFIX: &str = "sgk.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SgkIndexItem {
@@ -40,11 +33,25 @@ pub struct SgkIndexItem {
     pub rejected: bool,
 }
 
+impl SgkIndexItem {
+    pub fn is(&self, engagement_uuid: &str, suffix: &str) -> bool {
+        self.engagement_uuid == engagement_uuid && self.sicil_suffix == suffix
+    }
+
+    pub fn same_as(&self, other: &Self) -> bool {
+        self.is(&other.engagement_uuid, &other.sicil_suffix)
+    }
+
+    pub fn order(&self) -> (String, String) {
+        (self.taxpayer_title.clone(), self.sicil_suffix.clone())
+    }
+}
+
 #[derive(Serialize, Deserialize)]
-struct SgkSecret {
-    user: String,
-    system_password: String,
-    workplace_password: String,
+pub struct SgkSecret {
+    pub user: String,
+    pub system_password: String,
+    pub workplace_password: String,
 }
 
 fn valid_uuid(s: &str) -> bool {
@@ -72,14 +79,6 @@ pub fn login_key(engagement_uuid: &str, suffix: &str) -> String {
     format!("{SGK_KEY_PREFIX}{engagement_uuid}.{suffix}")
 }
 
-fn same(it: &SgkIndexItem, engagement_uuid: &str, suffix: &str) -> bool {
-    it.engagement_uuid == engagement_uuid && it.sicil_suffix == suffix
-}
-
-fn order(it: &SgkIndexItem) -> (String, String) {
-    (it.taxpayer_title.clone(), it.sicil_suffix.clone())
-}
-
 fn str_field<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or_default()
 }
@@ -88,47 +87,22 @@ async fn call(bridge: &Bridge, method: &str, params: Value) -> Result<Value, Rpc
     bridge.call(method, params, crate::CALL_TIMEOUT).await
 }
 
-fn load_index() -> Vec<SgkIndexItem> {
-    match secrets::load(SGK_INDEX_KEY) {
-        Ok(Some(raw)) => serde_json::from_str(&raw).unwrap_or_default(),
-        Ok(None) => Vec::new(),
-        Err(e) => {
-            log::warn!("SGK girişleri dizini okunamadı: {e}");
-            Vec::new()
-        }
-    }
-}
-
-fn save_index(items: &[SgkIndexItem]) -> Result<(), String> {
-    if items.is_empty() {
-        return secrets::remove(SGK_INDEX_KEY);
-    }
-    let raw =
-        serde_json::to_string(items).map_err(|_| "SGK girişleri hazırlanamadı.".to_string())?;
-    secrets::store(SGK_INDEX_KEY, &raw)
-}
-
 /// Sidecar belleğine bütün girişleri verir (kayıtlı olmayanlar düşer).
-async fn push_logins(bridge: Arc<Bridge>) {
-    let mut logins = Vec::new();
-    for it in load_index() {
-        let key = login_key(&it.engagement_uuid, &it.sicil_suffix);
-        let raw = match secrets::load(&key) {
-            Ok(Some(raw)) => raw,
-            _ => continue,
-        };
-        let Ok(s) = serde_json::from_str::<SgkSecret>(&raw) else {
-            continue;
-        };
-        logins.push(serde_json::json!({
-            "engagement_uuid": it.engagement_uuid,
-            "sicil_suffix": it.sicil_suffix,
-            "user": s.user,
-            "system_password": s.system_password,
-            "workplace_password": s.workplace_password,
-            "rejected": it.rejected,
-        }));
-    }
+async fn push_logins(bridge: Arc<Bridge>, creds: &Credentials) {
+    let logins: Vec<Value> = creds
+        .sgk_logins()
+        .into_iter()
+        .map(|(it, s)| {
+            serde_json::json!({
+                "engagement_uuid": it.engagement_uuid,
+                "sicil_suffix": it.sicil_suffix,
+                "user": s.user,
+                "system_password": s.system_password,
+                "workplace_password": s.workplace_password,
+                "rejected": it.rejected,
+            })
+        })
+        .collect();
     let params = serde_json::json!({ "logins": logins });
     if let Err(e) = call(&bridge, "helper.sgk_set_logins", params).await {
         log::warn!("SGK girişleri yardımcıya verilemedi: {}", e.code);
@@ -136,37 +110,24 @@ async fn push_logins(bridge: Arc<Bridge>) {
 }
 
 /// Sidecar hazır olunca kayıtlı SGK girişlerini belleğine verir.
-pub fn restore(bridge: Arc<Bridge>) {
-    if load_index().is_empty() {
-        return;
-    }
-    tauri::async_runtime::spawn(push_logins(bridge));
-}
-
-/// Yardımcı "şifre hatalı" dedi: işaret dizine yazılır (tek deneme kuralı
-/// uygulama yeniden açılınca da geçerli). Olay ön yüze de gider.
-pub fn on_rejected(data: &Value) {
-    let eng = str_field(data, "engagement_uuid");
-    let suffix = str_field(data, "sicil_suffix");
-    let mut items = load_index();
-    let mut changed = false;
-    for it in items.iter_mut() {
-        if same(it, eng, suffix) && !it.rejected {
-            it.rejected = true;
-            changed = true;
-        }
-    }
-    if changed {
-        if let Err(e) = save_index(&items) {
-            log::warn!("SGK girişi işareti yazılamadı: {e}");
-        }
+pub async fn restore(bridge: Arc<Bridge>, creds: &Credentials) {
+    if !creds.sgk_list().is_empty() {
+        push_logins(bridge, creds).await;
     }
 }
 
-/// Kayıtlı SGK girişleri (şifresiz).
+/// Yardımcı "şifre hatalı" dedi. Olay ön yüze de gider.
+pub fn on_rejected(creds: &Credentials, data: &Value) {
+    creds.sgk_mark_rejected(
+        str_field(data, "engagement_uuid"),
+        str_field(data, "sicil_suffix"),
+    );
+}
+
+/// Kayıtlı SGK girişleri (şifresiz; kasa okunmaz).
 #[tauri::command]
-pub(crate) fn sgk_logins_list() -> Vec<SgkIndexItem> {
-    load_index()
+pub(crate) fn sgk_logins_list(creds: State<'_, Arc<Credentials>>) -> Vec<SgkIndexItem> {
+    creds.sgk_list()
 }
 
 /// İşyerinin e-Bildirge girişini bu bilgisayarın şifre kasasına yazar,
@@ -175,6 +136,7 @@ pub(crate) fn sgk_logins_list() -> Vec<SgkIndexItem> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn sgk_login_save(
     state: State<'_, crate::SidecarState>,
+    creds: State<'_, Arc<Credentials>>,
     engagement_uuid: String,
     taxpayer_title: String,
     sicil_suffix: String,
@@ -227,36 +189,24 @@ pub(crate) async fn sgk_login_save(
         system_password,
         workplace_password,
     };
-    let raw =
-        serde_json::to_string(&secret).map_err(|_| "Giriş bilgisi hazırlanamadı.".to_string())?;
-    let key = login_key(&engagement_uuid, &sicil_suffix);
-    if let Err(e) = secrets::store(&key, &raw) {
-        log::error!("SGK girişi şifre kasasına yazılamadı: {e}");
-        return Err("SGK girişi bu bilgisayarın şifre kasasına kaydedilemedi.".into());
-    }
-    let mut items = load_index();
-    items.retain(|it| !same(it, &engagement_uuid, &sicil_suffix));
-    items.push(SgkIndexItem {
+    let item = SgkIndexItem {
         engagement_uuid,
         taxpayer_title: taxpayer_title.trim().chars().take(200).collect(),
         sicil_suffix,
         label,
         workplace_uuid,
         rejected: false,
-    });
-    items.sort_by_key(order);
-    if let Err(e) = save_index(&items) {
-        log::error!("SGK girişleri dizini yazılamadı: {e}");
-        return Err("SGK girişi kaydedilemedi.".into());
-    }
-    push_logins(bridge).await;
-    Ok(items)
+    };
+    creds.sgk_save(item, &secret)?;
+    push_logins(bridge, &creds).await;
+    Ok(creds.sgk_list())
 }
 
 /// "SGK girişini sil": şifre kasasından ve sunucudaki listeden çıkar.
 #[tauri::command]
 pub(crate) async fn sgk_login_delete(
     state: State<'_, crate::SidecarState>,
+    creds: State<'_, Arc<Credentials>>,
     engagement_uuid: String,
     sicil_suffix: String,
 ) -> Result<Vec<SgkIndexItem>, String> {
@@ -265,32 +215,17 @@ pub(crate) async fn sgk_login_delete(
     if !valid_uuid(&engagement_uuid) || !valid_suffix(&sicil_suffix) {
         return Err("Silinecek giriş bulunamadı.".into());
     }
-    let mut items = load_index();
-    let workplace = items
-        .iter()
-        .find(|it| same(it, &engagement_uuid, &sicil_suffix))
-        .map(|it| it.workplace_uuid.clone())
-        .unwrap_or_default();
-    let key = login_key(&engagement_uuid, &sicil_suffix);
-    if let Err(e) = secrets::remove(&key) {
-        log::error!("SGK girişi silinemedi: {e}");
-        return Err("SGK girişi silinemedi.".into());
-    }
-    items.retain(|it| !same(it, &engagement_uuid, &sicil_suffix));
-    if let Err(e) = save_index(&items) {
-        log::error!("SGK girişleri dizini yazılamadı: {e}");
-        return Err("SGK girişi silinemedi.".into());
-    }
-    if let Ok(bridge) = crate::current_bridge(&state) {
-        if !workplace.is_empty() {
-            let params = serde_json::json!({ "workplace_uuid": workplace });
+    let removed = creds.sgk_delete(&engagement_uuid, &sicil_suffix)?;
+    if let (Some(it), Ok(bridge)) = (removed, crate::current_bridge(&state)) {
+        if !it.workplace_uuid.is_empty() {
+            let params = serde_json::json!({ "workplace_uuid": it.workplace_uuid });
             if let Err(e) = call(&bridge, "helper.sgk_unregister", params).await {
                 log::warn!("SGK işyeri sunucudan çıkarılamadı: {}", e.code);
             }
         }
-        push_logins(bridge).await;
+        push_logins(bridge, &creds).await;
     }
-    Ok(items)
+    Ok(creds.sgk_list())
 }
 
 #[cfg(test)]
@@ -298,12 +233,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_are_valid_and_reserved() {
+    fn login_keys_are_valid() {
         let k = login_key("6f1d2e3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f", "48210000");
-        assert!(secrets::valid_key(&k));
-        assert!(reserved(&k));
-        assert!(reserved(SGK_INDEX_KEY));
-        assert!(!reserved("api_token"));
+        assert!(crate::secrets::valid_key(&k));
     }
 
     #[test]

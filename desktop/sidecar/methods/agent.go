@@ -13,7 +13,7 @@ import (
 // RegisterAgent yerel ajan yöntemlerini bağlar (issue #51).
 //
 // auth.resume ve auth.login'in döndürdüğü yenileme belirteci ön yüze gitmez:
-// sidecar onu `auth.rotated` olayıyla kabuğa yollar, kabuk anahtar zincirine
+// sidecar onu `auth.rotated` olayıyla kabuğa yollar, kabuk oturum dosyasına
 // yazar ve olayı ön yüze iletmez.
 func RegisterAgent(s *rpc.Server, rt *agent.Runtime) {
 	s.Handle("agent.status", func(context.Context, json.RawMessage) (any, error) {

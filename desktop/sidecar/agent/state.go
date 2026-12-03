@@ -45,7 +45,7 @@ type OrgRef struct {
 }
 
 // stateData diske yazılan biçim. Sır içermez: oturum belirteci kabuğun
-// anahtar zincirindedir.
+// oturum dosyasındadır.
 type stateData struct {
 	BaseURL      string  `json:"base_url"`
 	Organization *OrgRef `json:"organization,omitempty"`

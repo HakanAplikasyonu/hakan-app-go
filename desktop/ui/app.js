@@ -2015,13 +2015,22 @@ function lucaLoginMode() {
   return document.querySelector('input[name="luca-login-mode"]:checked')?.value || "saved";
 }
 
+// Şifre kasası izin vermedi ya da kayıt silinmiş (#1033): yardımcı bu
+// çalışmada yeniden sormaz, girişi kullanıcı yapar.
+const LUCA_LOGIN_PROBLEM = {
+  denied: "Şifre kasası izin vermedi; Luca'ya yardımcı pencerede siz girersiniz. Yeniden denemek için uygulamayı kapatıp açın ya da bilgileri yeniden kaydedin.",
+  missing: "Kayıtlı giriş şifre kasasında bulunamadı. Bilgileri yeniden kaydedin.",
+};
+
 function renderLucaLogin() {
   const l = lucaLogin;
   const manual = lucaLoginMode() === "manual";
   $("luca-login-form").hidden = manual;
   $("luca-login-delete").hidden = !l.saved;
   $("luca-login-save").textContent = l.saved ? "Bilgileri değiştir" : "Bu bilgisayarda kaydet";
-  $("luca-login-state").textContent = l.saved
+  $("luca-login-state").textContent = l.saved && l.problem
+    ? LUCA_LOGIN_PROBLEM[l.problem] || LUCA_LOGIN_PROBLEM.denied
+    : l.saved
     ? `Kayıtlı: ${[l.customer ? `müşteri no ${l.customer}` : "", l.user].filter(Boolean).join(" · ")}`
     : manual
       ? "Her seferinde yardımcı pencerede siz girersiniz."

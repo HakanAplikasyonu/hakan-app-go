@@ -137,7 +137,7 @@ func NewRuntime(dataDir, version string, emit Emitter) (*Runtime, error) {
 		Client: c, State: st, Version: version, emit: emit, interval: DefaultHeartbeat,
 		kick: make(chan struct{}, 1), rescan: make(chan struct{}, 1), transferNow: make(chan struct{}, 1),
 	}
-	// Yenileme belirteci kabuğa gider; kabuk anahtar zincirine yazar. Ön
+	// Yenileme belirteci kabuğa gider; kabuk oturum dosyasına yazar. Ön
 	// yüze iletilmez.
 	c.OnRotate = func(rt string) { emit("auth.rotated", map[string]string{"refresh_token": rt}) }
 	snap := st.Snapshot()
@@ -267,7 +267,7 @@ func (r *Runtime) Login(ctx context.Context, baseURL, email, password, totp stri
 	return r.Client.Organizations(ctx)
 }
 
-// Resume, kabuğun anahtar zincirinden verdiği yenileme belirteciyle oturumu
+// Resume, kabuğun oturum dosyasından verdiği yenileme belirteciyle oturumu
 // sürdürür ve ofis seçiliyse ajanı başlatır.
 func (r *Runtime) Resume(ctx context.Context, refreshToken string) error {
 	if strings.TrimSpace(refreshToken) == "" {

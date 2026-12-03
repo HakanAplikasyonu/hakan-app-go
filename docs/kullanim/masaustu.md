@@ -53,9 +53,11 @@ Dosyaları taşımaz ve silmez; aynı içerik bir kez yüklenir.
    **Bitir ve tepsiye geç**'e basın. İlk gönderim arka planda yapılır.
    **Şimdilik atla** ile bu adımı geçebilirsiniz.
 
-Parolanız bilgisayarda saklanmaz. Oturum belirteci işletim sisteminin
-anahtar zincirinde (Windows Kimlik Bilgisi Yöneticisi, macOS Anahtar
-Zinciri) tutulur.
+HAKAN parolanız bilgisayarda saklanmaz. Oturumunuz, yalnızca sizin
+kullanıcınızın okuyabildiği bir dosyada tutulur. Uygulama, siz Luca ya da SGK
+girişi kaydetmedikçe işletim sisteminin şifre kasasına (Windows Kimlik Bilgisi
+Yöneticisi, macOS Anahtar Zinciri) erişmez. Giriş kaydederseniz sistem bir kez
+izin isteyebilir; şifreleriniz yalnızca o kasada durur.
 
 ## Tek program
 

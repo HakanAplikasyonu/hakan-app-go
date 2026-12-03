@@ -645,6 +645,26 @@ test("Luca yardımcısı: ofis izni, aktarıcı bilgisayar ve kayıtlı giriş; 
   await page.close();
 });
 
+test("şifre kasası izin vermezse Luca girişi nedeni söyler (#1033)", async () => {
+  for (const [problem, text] of [
+    ["denied", "Şifre kasası izin vermedi"],
+    ["missing", "şifre kasasında bulunamadı"],
+  ]) {
+    const { page, errors } = await open();
+    await page.evaluate((p) => {
+      window.__mock.lucaLogin = { customer: "12•••", user: "al•••" };
+      window.__mock.lucaProblem = p;
+    }, problem);
+    await signIn(page);
+    await page.getByRole("tab", { name: "Ayarlar" }).click();
+    const lc = page.locator("#luca-login-card");
+    await lc.locator("#luca-login-state", { hasText: text }).waitFor();
+    assert.match(await lc.textContent(), /şifre kasasına yazılır; sistem izin isteyebilir/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
 test("sekmeler klavyeyle gezilir; dar pencerede ikon rayı", async () => {
   const { page, errors } = await open();
   await signIn(page);
