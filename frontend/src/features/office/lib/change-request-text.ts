@@ -32,6 +32,9 @@ export const CHANGE_FIELDS = [
   "tax_inclusive_amount",
   "payable_amount",
   "item_count",
+  "excluded",
+  "exclusion_reason",
+  "exclusion_note",
   "source",
 ] as const;
 
@@ -92,6 +95,14 @@ export function changeFieldValue(
       return formatCellDate(value, locale);
     case "period":
       return periodText(value, locale);
+    case "excluded":
+      return t(
+        value === "true"
+          ? "office.exclusion.badge"
+          : "office.exclusion.in_returns",
+      );
+    case "exclusion_reason":
+      return t(`office.exclusion.reason_${value}`);
     case "source": {
       const [system, method] = value.split("/");
       return sourceText(system, method, t);
@@ -134,6 +145,12 @@ export function changeSentence(
     .filter(Boolean)
     .join(", ");
   const month = periodText(period, locale);
+  if (kind === "exclude" || kind === "include")
+    return t(`office.change_requests.sentence_${kind}`, {
+      month,
+      invoice,
+      detail,
+    });
   return kind === "create"
     ? t("office.change_requests.sentence_create", { month, invoice, detail })
     : t("office.change_requests.sentence_update", {

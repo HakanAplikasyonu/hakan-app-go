@@ -199,9 +199,11 @@ function RequestCard({
   const cur = d.fields.find((f) => f.field === "currency");
   const currency =
     cur && cur.new !== "—" ? cur.new : cur && cur.old !== "—" ? cur.old : "TRY";
-  const source = sourceText(d.source, d.method, t);
+  // Ofisin kendi kararı (#546): kaynaktan gelen bir değişiklik değil.
+  const decision = req.kind === "exclude" || req.kind === "include";
+  const source = decision ? "" : sourceText(d.source, d.method, t);
   const month = periodText(req.period, locale);
-  const kind = req.kind === "create" ? "create" : "update";
+  const kind = req.kind;
   const router = useRouter();
   const { setPeriod } = useOfficePeriod();
   // Ek seçenekler: düzeltme (uyarıyla) ya da seçilen ay (ay seçiciyle).
@@ -302,7 +304,9 @@ function RequestCard({
             {t(`office.change_requests.reject_effect_${kind}`, { month })}
           </li>
           <li>{t("office.change_requests.correction_effect", { month })}</li>
-          <li>{t("office.change_requests.target_effect")}</li>
+          {decision ? null : (
+            <li>{t("office.change_requests.target_effect")}</li>
+          )}
         </ul>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -350,17 +354,19 @@ function RequestCard({
             >
               {t("office.change_requests.correction")}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              aria-expanded={choice === "target_period"}
-              onClick={() =>
-                setChoice(choice === "target_period" ? null : "target_period")
-              }
-            >
-              {t("office.change_requests.target")}
-            </Button>
+            {decision ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                aria-expanded={choice === "target_period"}
+                onClick={() =>
+                  setChoice(choice === "target_period" ? null : "target_period")
+                }
+              >
+                {t("office.change_requests.target")}
+              </Button>
+            )}
             <Button
               size="sm"
               disabled={pending}

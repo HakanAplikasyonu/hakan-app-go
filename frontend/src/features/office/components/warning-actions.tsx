@@ -15,6 +15,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { useDecideWarning } from "../hooks/use-warnings";
+import { EXCLUSION_WARNINGS } from "../lib/invoice-exclusion";
 import { createDocumentRequest } from "../services/engagement-documents.service";
 import type {
   ApiDataWarning,
@@ -103,18 +104,21 @@ export function DecisionNoteForm({
   onConfirm,
   onCancel,
   presets,
+  initial = "",
 }: {
   label: string;
   confirmLabel: string;
   busy: boolean;
   /** Hazır gerekçeler (#546): tıklanınca metne yazılır, düzenlenebilir. */
   presets?: string[];
+  /** Hazır gelen gerekçe; düzenlenebilir. */
+  initial?: string;
   onConfirm: (note: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useLocale();
   const id = useId();
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initial);
   const ok = note.trim().length >= MIN_NOTE;
   return (
     <form
@@ -225,8 +229,14 @@ export function ApiWarningActions({
   warning,
   onDecided,
   requestText,
+  onExclude,
 }: {
   warning: ApiDataWarning;
+  /**
+   * Yan panel: "beyan dışı bırak" formunu açar (#546). Verilirse mükerrer ve
+   * reddedilmiş fatura uyarısı iki düğmeyle kapanır.
+   */
+  onExclude?: () => void;
   /**
    * Uyarının okunur metni (yan panel): verilirse belgesi eksik uyarıda
    * "Mükelleften belge iste" çıkar (#570).
@@ -263,6 +273,10 @@ export function ApiWarningActions({
     return <WarningDecisionInfo warning={warning} />;
   // Bağlantıya gitmek karar yetkisi istemez.
   if (!can(WARNINGS_WRITE_PERMISSION)) return connection;
+  const choice =
+    onExclude && can(Permission.TenantInvoicesWrite)
+      ? EXCLUSION_WARNINGS[warning.code]
+      : undefined;
   const run = (a: WarningDecisionAction, note: string) =>
     decide.mutate(
       {
@@ -308,12 +322,29 @@ export function ApiWarningActions({
       {action ? (
         <DecisionNoteForm
           label={t(`office.warning_decision.reason_${action}`)}
+          initial={
+            choice ? t(`office.exclusion.keep_${choice.keep}_note`) : undefined
+          }
           confirmLabel={t(`office.warning_decision.confirm_${action}`)}
           busy={decide.isPending}
-          presets={presets}
+          presets={choice ? undefined : presets}
           onConfirm={(note) => run(action, note)}
           onCancel={() => setAction(null)}
         />
+      ) : choice ? (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-11 md:min-h-8"
+            onClick={() => setAction("resolve")}
+          >
+            {t(`office.exclusion.keep_${choice.keep}`)}
+          </Button>
+          <Button size="sm" className="min-h-11 md:min-h-8" onClick={onExclude}>
+            {t(`office.exclusion.warning_${choice.reason}`)}
+          </Button>
+        </div>
       ) : (
         <div className="flex flex-wrap justify-end gap-1">
           {connection}
