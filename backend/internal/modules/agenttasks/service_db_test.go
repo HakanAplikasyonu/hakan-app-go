@@ -67,6 +67,8 @@ func setup(t *testing.T) env {
 	// The tests' Luca map reads the account plan (TestCariWithoutAccountList
 	// covers the guard).
 	svc.accountsKnown = func() bool { return true }
+	// Same for the Fiş Kes step (TestAutoExportLocked covers the lock).
+	svc.fisKesReady = func() bool { return true }
 	return env{
 		d: d, svc: svc, lists: lists, store: store, actor: user, engID: engUUID, taxpID: tp,
 		sc:  Scope{OrganizationID: org, UserID: user, ReadAll: true},

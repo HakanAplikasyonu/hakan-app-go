@@ -1,0 +1,18 @@
+{
+  "ozet": "Özet",
+  "aktarimlar": "Aktarımlar",
+  "belgeler": "Belgeler",
+  "web": "HAKAN Web",
+  "baglantilar": "Bağlantılar",
+  "rehber": "Neler yapabiliyorum?",
+  "ayarlar": "Ayarlar",
+  "yardim": "Yardım ve destek",
+  "work": "Çalışma",
+  "app": "Uygulama",
+  "update": "Yeni sürüm",
+  "state_ok": "Bağlı",
+  "state_paused": "Duraklatıldı",
+  "state_look": "Bakmanız gereken var",
+  "state_offline": "Sunucuya ulaşılamıyor",
+  "state_service": "HAKAN yanıt vermiyor"
+}

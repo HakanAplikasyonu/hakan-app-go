@@ -142,12 +142,42 @@ func (h *Helper) releaseCredentials() {
 	h.mu.Unlock()
 }
 
+// followLogin kullanıcı girişi pencerede tamamlarken bakar: ortak giriş
+// sayfası geldiyse Luca'ya geçer, oturum açıldıysa true döner.
+func (h *Helper) followLogin(ctx context.Context, e *entry) (bool, error) {
+	in := false
+	err := h.tryOp(ctx, func(ctx context.Context) error {
+		var err error
+		in, err = h.loggedIn(ctx)
+		switch {
+		case err != nil:
+			return err
+		case in:
+			h.sessionSeen()
+		case h.enterPortal(ctx, e) || h.entering():
+		case h.captchaShown(ctx):
+			h.setWaiting("login_code", msgLoginCaptcha)
+		case h.otpShown(ctx, false):
+			h.setWaiting("login_otp", msgLoginOTP)
+		case h.State().Waiting == "":
+			h.setWaiting("login", msgLoginManual)
+		}
+		return nil
+	})
+	return in, err
+}
+
+// RetryLogin kullanıcı girişi yeniden istedi: sonucu okunamamış eski deneme
+// engel olmaz. Luca'nın reddettiği bilgi yine denenmez.
+func (h *Helper) RetryLogin() { h.releaseCredentials() }
+
 // Bekleme metinleri.
 const (
+	msgLoginTrying   = "Luca'ya kayıtlı hesabınızla giriliyor."
 	msgLoginManual   = "Luca'ya giriş yapın. Kullanıcı adı, şifre ve güvenlik kodunu siz yazarsınız; HAKAN bunları görmez ve saklamaz."
-	msgLoginCaptcha  = "Luca giriş ekranında güvenlik kodu çıktı. Yardımcı pencerede kodu yazıp Giriş'e basın; HAKAN kodu çözmez."
+	msgLoginCaptcha  = "Luca güvenlik kodu istiyor. Resimdeki kodu HAKAN'da yazın; gerisini HAKAN yapar."
 	msgLoginRejected = "Kayıtlı Luca bilgileri kabul edilmedi. Yardımcı pencerede kendiniz giriş yapın ya da ayarlardan bilgileri yeniden kaydedin."
-	msgLoginOTP      = "Luca doğrulama kodunu (Authenticator) yardımcı pencerede yazın; HAKAN kodu görmez ve saklamaz."
+	msgLoginOTP      = "Luca doğrulama kodunu istiyor. Telefonunuzdaki kodu HAKAN'da yazın; kod saklanmaz."
 	// msgLoginUnconfirmed Luca girişe süre içinde yanıt vermedi (denetim O7).
 	msgLoginUnconfirmed = "Luca girişe zamanında yanıt vermedi. Hesap kilitlenmesin diye kayıtlı bilgilerle yeniden denenmedi; yardımcı pencerede kendiniz giriş yapın."
 )
@@ -163,7 +193,82 @@ const (
 	// loginUnconfirmed girişe basıldı ama süre içinde ne oturum ne hata
 	// görüldü (Luca yavaş): ret sayılmaz, yeniden de denenmez.
 	loginUnconfirmed
+	// loginServerError Luca giriş yerine sunucu hatası gösterdi.
+	loginServerError
 )
+
+// trySaved giriş formu görünüyorsa kayıtlı bilgiyle bir kez girmeyi dener.
+// tried: deneme yapıldı (yinelenmez). in: oturum açıldı. reason/msg: girişi
+// kullanıcı tamamlayacaksa neyin beklendiği.
+func (h *Helper) trySaved(ctx context.Context) (tried, in bool, reason, msg string) {
+	if !h.CurrentMap().Session.Login.auto() || !h.loginFormReady(ctx) {
+		return false, false, "", ""
+	}
+	c, ok := h.credentials()
+	if !ok {
+		return false, false, "", ""
+	}
+	h.setSigningIn(true)
+	defer h.setSigningIn(false)
+	h.setWaiting("", msgLoginTrying)
+	out := h.autoLogin(ctx, c)
+	if out == loginServerError {
+		// Luca girişi değerlendirmedi; temiz sayfada bir kez daha denenir.
+		if h.restartLogin(ctx) == nil && h.waitFor(ctx, h.CurrentMap().Session.Login.PasswordInput) == nil {
+			out = h.autoLogin(ctx, c)
+		}
+		if out == loginServerError {
+			out = loginUnconfirmed
+		}
+	}
+	switch out {
+	case loginOK:
+		return true, true, "", ""
+	case loginCaptcha:
+		return true, false, "login_code", msgLoginCaptcha
+	case loginRejected:
+		h.rejectCredentials()
+		return true, false, "login", msgLoginRejected
+	case loginUnconfirmed:
+		h.holdCredentials()
+		return true, false, "login", msgLoginUnconfirmed
+	case loginOTP:
+		return true, false, "login_otp", msgLoginOTP
+	}
+	return true, false, "login", msgLoginManual
+}
+
+func (h *Helper) setSigningIn(on bool) {
+	h.mu.Lock()
+	h.signingIn = on
+	h.mu.Unlock()
+	if on {
+		h.Notify(Event{Kind: "running", Message: msgLoginTrying})
+	}
+}
+
+// sessionSeen Luca oturumu açık görüldü.
+func (h *Helper) sessionSeen() {
+	h.releaseCredentials()
+	h.mu.Lock()
+	if !h.signedIn {
+		h.signedIn, h.signedAt = true, time.Now()
+	}
+	h.mu.Unlock()
+	h.setWaiting("", "Luca oturumu açık.")
+}
+
+// SignIn "Luca'yı aç": pencere açıldıktan sonra kayıtlı hesapla girer. Kayıtlı
+// giriş yoksa ya da Luca kod isterse pencere kullanıcıya kalır; beklemez ki
+// aynı pencereden iş alınabilsin.
+func (h *Helper) SignIn(ctx context.Context) error {
+	if _, ok := h.credentials(); !ok || !h.CurrentMap().Session.Login.auto() {
+		return nil
+	}
+	h.setSigningIn(true)
+	defer h.setSigningIn(false)
+	return h.enterSession(ctx, &entry{})
+}
 
 // autoLogin kayıtlı bilgiyle giriş formunu doldurur ve (CAPTCHA yoksa)
 // girişe basar. Bir EnsureSession çağrısında en çok bir kez çalışır.
@@ -184,8 +289,12 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 	if err := h.pace(ctx); err != nil {
 		return loginNoForm
 	}
-	clicked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(l.Submit)+
-		`;if(!b)return false;b.click();return true})()`))
+	var clicked bool
+	err := h.act(ctx, ActPress, l.Submit, func() (err error) {
+		clicked, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(l.Submit)+
+			`;if(!b)return false;b.click();return true})()`))
+		return err
+	})
 	if err != nil || !clicked {
 		return loginNoForm
 	}
@@ -194,8 +303,14 @@ func (h *Helper) autoLogin(ctx context.Context, c Credentials) loginOutcome {
 		if h.guardErr() != nil || ctx.Err() != nil {
 			return loginNoForm
 		}
-		if ok, _ := exists(ctx, h.CurrentMap().Session.LoggedIn); ok {
+		if ok, _ := exists(ctx, h.CurrentMap().Session.LoggedIn); ok || h.pageMoved() {
 			return loginOK
+		}
+		if ok, _ := exists(ctx, h.CurrentMap().Session.portal()); ok {
+			return loginOK
+		}
+		if serverFailed(ctx) {
+			return loginServerError
 		}
 		if ok, _ := exists(ctx, l.Error); ok {
 			return loginRejected
@@ -235,7 +350,7 @@ func (h *Helper) loginFormReady(ctx context.Context) bool {
 }
 
 func (h *Helper) captchaShown(ctx context.Context) bool {
-	return focusShown(ctx, h.CurrentMap().Session.Login.Captcha, true)
+	return focusShown(ctx, h.CurrentMap().Session.Login.captcha(), true)
 }
 
 // otpShown iki aşamalı doğrulama kod alanı görünüyor mu. Alanın değeri
@@ -274,7 +389,7 @@ func (h *Helper) fillLogin(ctx context.Context, c Credentials) error {
 		if f.sel == "" || f.val == "" {
 			continue
 		}
-		if err := fillField(ctx, f.sel, f.val, h.Opts.ReadyTimeout); err != nil {
+		if err := h.act(ctx, ActFill, f.sel, func() error { return fillField(ctx, f.sel, f.val, h.Opts.ReadyTimeout) }); err != nil {
 			return err
 		}
 	}

@@ -298,11 +298,24 @@ func (r *Postgres) SaveRefresh(ctx context.Context, userID int64, hash string, e
 		UserAgent: ua, IpAddress: ip,
 		ImpersonatorUserID: impersonator,
 		SessionUuid:        session,
+		ParentSessionUuid:  pgtype.UUID{Bytes: meta.ParentSession, Valid: meta.ParentSession != uuid.Nil},
 	})
 	if err != nil {
 		return uuid.Nil, err
 	}
 	return row.SessionUuid, nil
+}
+
+func refreshSession(row db.RefreshToken) model.RefreshSession {
+	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String}
+	if row.ParentSessionUuid.Valid {
+		out.ParentSession = row.ParentSessionUuid.Bytes
+	}
+	if row.ImpersonatorUserID.Valid {
+		id := row.ImpersonatorUserID.Int64
+		out.ImpersonatorUserID = &id
+	}
+	return out
 }
 
 func (r *Postgres) GetRefreshSession(ctx context.Context, hash string) (model.RefreshSession, error) {
@@ -313,12 +326,7 @@ func (r *Postgres) GetRefreshSession(ctx context.Context, hash string) (model.Re
 		}
 		return model.RefreshSession{}, err
 	}
-	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String}
-	if row.ImpersonatorUserID.Valid {
-		id := row.ImpersonatorUserID.Int64
-		out.ImpersonatorUserID = &id
-	}
-	return out, nil
+	return refreshSession(row), nil
 }
 
 // GetRotatedRefreshSession returns the session of a refresh token that was
@@ -335,12 +343,7 @@ func (r *Postgres) GetRotatedRefreshSession(ctx context.Context, hash string, wi
 		}
 		return model.RefreshSession{}, err
 	}
-	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String}
-	if row.ImpersonatorUserID.Valid {
-		id := row.ImpersonatorUserID.Int64
-		out.ImpersonatorUserID = &id
-	}
-	return out, nil
+	return refreshSession(row), nil
 }
 
 // RevokeRefresh revokes an active refresh token. It returns ErrNotFound when

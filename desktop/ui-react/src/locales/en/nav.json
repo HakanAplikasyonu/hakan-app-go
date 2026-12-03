@@ -1,0 +1,18 @@
+{
+  "ozet": "Summary",
+  "aktarimlar": "Transfers",
+  "belgeler": "Documents",
+  "web": "HAKAN Web",
+  "baglantilar": "Connections",
+  "rehber": "What can I do?",
+  "ayarlar": "Settings",
+  "yardim": "Help and support",
+  "work": "Work",
+  "app": "App",
+  "update": "New version",
+  "state_ok": "Connected",
+  "state_paused": "Paused",
+  "state_look": "Needs a look",
+  "state_offline": "Server unreachable",
+  "state_service": "HAKAN is not responding"
+}

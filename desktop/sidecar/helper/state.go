@@ -43,10 +43,15 @@ type localData struct {
 	AlwaysOn bool `json:"always_on,omitempty"`
 	// HelperOn kullanıcı "Yardımcıyı aç"a bastı (kapat'a basana kadar):
 	// sidecar çöküp yeniden başlayınca yoklama kendiliğinden sürer.
-	HelperOn bool                 `json:"helper_on,omitempty"`
+	HelperOn bool `json:"helper_on,omitempty"`
+	// ShowLuca kullanıcı Luca'yı hep pencerede görmek istiyor (yoksa gizli).
+	ShowLuca bool                 `json:"show_luca,omitempty"`
 	Uploaded map[string]time.Time `json:"uploaded"`
 	Armed    map[string]ArmedFile `json:"armed"`
 	Outbox   []OutboxCall         `json:"outbox,omitempty"`
+	// Firms mükellefin VKN/TCKN'si → Luca'nın firma numarası. Yalnız
+	// başlıktaki kimlikle doğrulanmış seçimden öğrenilir (firma.go).
+	Firms map[string]string `json:"firms,omitempty"`
 }
 
 // OutboxCall gönderilemeyen bir sonuç isteği.
@@ -114,6 +119,32 @@ func (s *LocalState) saveLocked() error {
 }
 
 func uploadKey(vkn, sha string) string { return digits(vkn) + "|" + sha }
+
+// FirmNumber mükellefin öğrenilmiş Luca firma numarası; yoksa boş.
+func (s *LocalState) FirmNumber(taxID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.Firms[digits(taxID)]
+}
+
+// SetFirmNumber numarayı saklar; boş numara kaydı siler.
+func (s *LocalState) SetFirmNumber(taxID, number string) error {
+	id := digits(taxID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.data.Firms[id] == number {
+		return nil
+	}
+	if s.data.Firms == nil {
+		s.data.Firms = map[string]string{}
+	}
+	if number == "" {
+		delete(s.data.Firms, id)
+	} else {
+		s.data.Firms[id] = number
+	}
+	return s.saveLocked()
+}
 
 // WasUploaded bu dosya bu firmaya daha önce yüklendi mi.
 func (s *LocalState) WasUploaded(vkn, sha string) bool {
@@ -278,5 +309,20 @@ func (s *LocalState) SetAlwaysOn(on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.data.AlwaysOn = on
+	return s.saveLocked()
+}
+
+// ShowLuca Luca hep görünür pencerede mi çalışsın.
+func (s *LocalState) ShowLuca() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.ShowLuca
+}
+
+// SetShowLuca ayarı kaydeder.
+func (s *LocalState) SetShowLuca(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.ShowLuca = on
 	return s.saveLocked()
 }

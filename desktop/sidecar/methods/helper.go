@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
@@ -19,6 +20,36 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 	// kasasında saklar; uygulama yeniden açılınca da giriş denenmez. Olay
 	// hiçbir giriş değeri taşımaz.
 	r.Helper.OnCredsRejected = func() { _ = s.Emit("helper.luca_rejected", map[string]bool{"rejected": true}) }
+	// Adım motoru (#1031): her adımın olayı (başladı, ne bekliyor, ne gördü,
+	// bitti) anında ön yüze gider; kaçırılan olaylar helper.steps ile alınır.
+	r.Helper.OnStep = func(ev helper.StepEvent) { _ = s.Emit("helper.step", ev) }
+	s.Handle("helper.steps", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			After int `json:"after"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": r.Helper.Steps(p.After), "paused": r.Helper.StepsPaused()}, nil
+	})
+	s.Handle("helper.steps_pause", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			On bool `json:"on"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		r.Helper.PauseSteps(p.On)
+		return map[string]any{"paused": r.Helper.StepsPaused()}, nil
+	})
+	// Kontrol modu: açık Luca ekranındaki öğeleri arar, hiçbir şeye basmaz.
+	s.Handle("helper.check_screens", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		items, err := r.Helper.CheckScreens(ctx)
+		if err != nil {
+			return nil, helperErr(err)
+		}
+		return map[string]any{"screens": items}, nil
+	})
 	s.Handle("helper.status", func(context.Context, json.RawMessage) (any, error) {
 		return r.Status(), nil
 	})
@@ -213,6 +244,51 @@ func RegisterHelper(s *rpc.Server, r *helper.Runner) {
 		}
 		return r.Status(), nil
 	})
+	// Luca'nın giriş kodu HAKAN'da sorulur (code.go): resim, insanın yazdığı
+	// yanıt, yeni resim. Kod saklanmaz ve günlüğe yazılmaz.
+	code := func(name string, fn func(context.Context, json.RawMessage) (any, error)) {
+		s.Handle(name, func(ctx context.Context, params json.RawMessage) (any, error) {
+			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			defer cancel()
+			res, err := fn(ctx, params)
+			if err != nil {
+				return nil, helperErr(err)
+			}
+			return res, nil
+		})
+	}
+	code("helper.login_code", func(ctx context.Context, _ json.RawMessage) (any, error) { return r.Helper.LoginCode(ctx) })
+	code("helper.login_code_new", func(ctx context.Context, _ json.RawMessage) (any, error) { return r.Helper.NewLoginCode(ctx) })
+	code("helper.login_code_answer", func(ctx context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			ID   string `json:"id"`
+			Code string `json:"code"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, helper.ErrCodeInvalid
+		}
+		return r.Helper.AnswerLoginCode(ctx, p.ID, p.Code)
+	})
+	// Arayüz Luca'nın giriş kodunu kendisi sorabiliyor: Luca gizli çalışabilir.
+	// Bunu söylemeyen (eski) arayüzde pencere görünür kalır, yoksa kod yazılamaz.
+	s.Handle("helper.code_in_app", func(context.Context, json.RawMessage) (any, error) {
+		r.Helper.SetHidden(!r.State.ShowLuca())
+		return r.Status(), nil
+	})
+	// Luca'yı göster / gizle: açık oturum taşınır. remember: tercih saklanır.
+	s.Handle("helper.show_luca", func(_ context.Context, params json.RawMessage) (any, error) {
+		var p struct {
+			On       bool `json:"on"`
+			Remember bool `json:"remember"`
+		}
+		if err := rpc.Decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := r.ShowLuca(p.On, p.Remember); err != nil {
+			return nil, helperErr(err)
+		}
+		return r.Status(), nil
+	})
 	s.Handle("helper.logout_luca", func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := r.Helper.LogoutLuca(ctx); err != nil {
 			return nil, helperErr(err)
@@ -273,6 +349,10 @@ func knownHelperErr(err error) error {
 		{helper.ErrUnknownStep, "UNKNOWN_STEP"},
 		{helper.ErrPreviewStale, "PREVIEW_STALE"},
 		{helper.ErrNoTask, "NO_TASK"},
+		{helper.ErrNoCode, "NO_LOGIN_CODE"},
+		{helper.ErrCodeStale, "LOGIN_CODE_STALE"},
+		{helper.ErrCodeInvalid, "LOGIN_CODE_INVALID"},
+		{helper.ErrLoginTimeout, "LUCA_LOGIN_TIMEOUT"},
 	}
 	for _, c := range codes {
 		if errors.Is(err, c.err) {

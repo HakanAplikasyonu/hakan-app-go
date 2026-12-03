@@ -28,9 +28,11 @@ type Options struct {
 	ProfileDir string
 	// ExecPath boşsa FindBrowser.
 	ExecPath string
-	// Headless ve NoSandbox yalnızca testlerde (CI'da görünür pencere yok).
+	// Headless (tercihten bağımsız hep gizli) ve NoSandbox yalnızca testlerde.
 	Headless  bool
 	NoSandbox bool
+	// Window pencerenin yeri (gösteride uygulamanın yanında); nil: varsayılan.
+	Window *Rect
 	// ActionGap iki eylem arası en az bekleme (§5.7: 1–2 sn).
 	ActionGap time.Duration
 	// ReadyTimeout bir ekranın yüklenmesi için üst süre.
@@ -43,6 +45,14 @@ type Options struct {
 	MaxUploadsPerHour int
 	// PollEvery ekran yoklama aralığı.
 	PollEvery time.Duration
+}
+
+// Rect ekrandaki bir yer (mantıksal nokta).
+type Rect struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 func (o Options) withDefaults() Options {
@@ -124,6 +134,7 @@ type Helper struct {
 
 	life sync.Mutex // Open / Close sırası
 	ops  sync.Mutex // sayfa işleri sırası
+	work sync.Mutex // bir görev ya da ara katman işlemi boyunca (Hold)
 
 	mu          sync.Mutex // aşağıdaki alanlar; komut çalışırken tutulmaz
 	tab         context.Context
@@ -131,8 +142,19 @@ type Helper struct {
 	allocCancel context.CancelFunc
 	browserPath string
 	waiting     string
-	lastAction  time.Time
-	uploads     []time.Time
+	signedIn    bool // Luca oturumu en son açık görüldü
+	signedAt    time.Time
+	signingIn   bool // kayıtlı hesapla giriliyor
+	// enteringUntil kod kabul edildi, Luca açılıyor (entering.go).
+	enteringUntil time.Time
+	// Gizli çalışma (hidden.go): hidden tercih, window bu kez görünsün, uncover
+	// pencere gizliyken onu gösteren işlev, pageBorn son yeni sayfa.
+	hidden, window bool
+	uncover        func(show bool)
+	viewMu         sync.Mutex // gizle/göster sırayla; mu'dan önce alınır
+	pageBorn       time.Time
+	lastAction     time.Time
+	uploads        []time.Time
 	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
 	companyNames []string
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
@@ -175,6 +197,25 @@ type Helper struct {
 	// Fiş Kes (Yükle'den sonraki pencere) için ayrı işaret.
 	fisArmed   bool
 	fisClicked bool
+
+	// Haritadaki seçici → alan adı (show.go).
+	fieldMu  sync.Mutex
+	fieldMap *Map
+	fields   map[string]string
+
+	// Firms öğrenilen Luca firma numaraları (firma.go); nil olabilir.
+	Firms FirmNumbers
+
+	// Adım motoru (steps.go). OnStep her adım olayında çağrılır; hızlı döner.
+	OnStep      func(StepEvent)
+	smu         sync.Mutex
+	stepSeq     int
+	stepLog     []StepEvent
+	stepsPaused bool
+	stepOnce    bool
+	show        *Show
+	dialogOpen  bool
+	dialogText  string
 }
 
 // New yardımcıyı kurar (tarayıcıyı açmaz).
@@ -190,13 +231,19 @@ type State struct {
 	Open    bool   `json:"open"`
 	Browser string `json:"browser,omitempty"`
 	Waiting string `json:"waiting,omitempty"`
+	// SignedIn bu pencerede Luca oturumu en son açık görüldü.
+	SignedIn bool `json:"signed_in,omitempty"`
+	// SigningIn kayıtlı hesapla giriş sürüyor.
+	SigningIn bool `json:"signing_in,omitempty"`
+	// Hidden Luca pencere açmadan çalışıyor.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // State açık mı, hangi tarayıcı, ne bekleniyor.
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Open: h.tab != nil, Waiting: h.waiting}
+	s := State{Open: h.tab != nil, Waiting: h.waiting, SignedIn: h.tab != nil && h.signedIn, SigningIn: h.signingIn || h.enteringLocked(), Hidden: h.tab != nil && h.uncover != nil}
 	if h.browserPath != "" {
 		s.Browser = BrowserName(h.browserPath)
 	}
@@ -221,6 +268,7 @@ func (h *Helper) OpenBackground() error {
 }
 
 func (h *Helper) open(front bool) error {
+	front = front && !h.wantHidden()
 	if _, err := h.ensureOpen(); err != nil {
 		return err
 	}
@@ -249,10 +297,13 @@ func (h *Helper) Reopen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.refreshWindow(ctx, !fresh, true); err != nil {
+	front := !h.wantHidden()
+	if err := h.refreshWindow(ctx, !fresh, front); err != nil {
 		return err
 	}
-	h.showWindow()
+	if front {
+		h.showWindow()
+	}
 	return nil
 }
 
@@ -303,6 +354,14 @@ func (h *Helper) refreshWindow(parent context.Context, force, front bool) error 
 	defer cancel()
 	return h.runOp(parent, func(ctx context.Context) error {
 		m := h.CurrentMap()
+		// Açık oturum ya da ortak giriş sayfası bırakılıp girişe dönülmez.
+		if force {
+			for _, sel := range []string{m.Session.LoggedIn, m.Session.portal()} {
+				if ok, err := exists(ctx, sel); err == nil && ok && !h.expired(ctx) {
+					force = false
+				}
+			}
+		}
 		start, err := m.Resolve(m.StartURL)
 		if err != nil {
 			return err
@@ -343,8 +402,11 @@ func (h *Helper) needsStart(ctx context.Context, loc, start string) bool {
 	if m.Session.LoggedIn == "" || m.Session.LoginForm == "" || hostOf(loc) == hostOf(start) {
 		return false
 	}
-	if in, err := exists(ctx, m.Session.LoggedIn); err != nil || in {
+	if in, err := h.loggedIn(ctx); err != nil || in {
 		return false
+	}
+	if h.expired(ctx) {
+		return true
 	}
 	form, err := exists(ctx, m.Session.LoginForm)
 	return err == nil && form
@@ -381,9 +443,13 @@ func (h *Helper) launch() error {
 		chromedp.Flag("disable-features", "Translate,PasswordLeakDetection,AutofillServerCommunication"),
 	}
 	if h.Opts.Headless {
-		opts = append(opts, chromedp.Headless)
+		opts = append(opts, chromedp.Headless, chromedp.WindowSize(1440, 900))
 	} else {
-		opts = append(opts, chromedp.WindowSize(1280, 900))
+		if w := h.Opts.Window; w != nil && w.Width > 0 && w.Height > 0 {
+			opts = append(opts, chromedp.WindowSize(w.Width, w.Height), chromedp.Flag("window-position", fmt.Sprintf("%d,%d", w.X, w.Y)))
+		} else {
+			opts = append(opts, chromedp.WindowSize(1280, 900))
+		}
 		opts = append(opts, backgroundFlags...)
 	}
 	if h.Opts.NoSandbox {
@@ -426,7 +492,12 @@ func (h *Helper) launch() error {
 	h.mu.Lock()
 	h.tab, h.tabCancel, h.allocCancel, h.browserPath = tab, tabCancel, allocCancel, path
 	h.mainID, h.page, h.pageID, h.pageCancel = mainID, nil, "", nil
+	h.pageBorn = time.Now()
 	h.mu.Unlock()
+	if h.wantHidden() {
+		h.conceal()
+	}
+	go h.keepAlive(tab)
 	go func() {
 		// Kullanıcı pencereyi kapattı ya da tarayıcı çöktü.
 		select {
@@ -490,7 +561,9 @@ func (h *Helper) closeTab(tab context.Context) bool {
 		return false
 	}
 	tabCancel, allocCancel, pageCancel := h.tabCancel, h.allocCancel, h.pageCancel
-	h.tab, h.tabCancel, h.allocCancel, h.waiting = nil, nil, nil, ""
+	h.tab, h.tabCancel, h.allocCancel, h.waiting, h.signedIn = nil, nil, nil, "", false
+	uncover := h.uncover
+	h.window, h.uncover, h.enteringUntil = false, nil, time.Time{}
 	h.page, h.pageID, h.pageCancel, h.mainID = nil, "", nil, ""
 	h.mu.Unlock()
 	h.resetPages()
@@ -502,6 +575,9 @@ func (h *Helper) closeTab(tab context.Context) bool {
 		h.opCancel()
 	}
 	h.gmu.Unlock()
+	if uncover != nil {
+		uncover(false)
+	}
 	tabCancel()
 	allocCancel()
 	return true
@@ -519,6 +595,9 @@ func (h *Helper) exposed(_ context.Context, args []any) (chromedp.Void, error) {
 
 // onEvent sekmenin olay döngüsünde çalışır: hızlı döner, komut çalıştırmaz.
 func (h *Helper) onEvent(ev any) {
+	if h.onDialog(ev) {
+		return
+	}
 	e, ok := ev.(*page.EventFrameNavigated)
 	if !ok || e.Frame == nil || e.Frame.ParentID != "" {
 		return
@@ -686,14 +765,21 @@ func (h *Helper) setWaiting(reason, msg string) {
 	h.mu.Lock()
 	changed := h.waiting != reason
 	h.waiting = reason
+	if strings.HasPrefix(reason, "login") {
+		h.signedIn = false
+	}
 	h.mu.Unlock()
 	if changed && reason != "" {
 		h.Notify(Event{Kind: "waiting_user", Reason: reason, Message: msg})
-		// Müşaviri gerektiren adım: küçültülmüş pencere geri açılır.
-		go h.showWindow()
+		// Müşaviri gerektiren adım: pencere öne gelir. Giriş kodu HAKAN'da yazılır,
+		// gizli pencere gizli kalır.
+		if (reason != "login_code" && reason != "login_otp") || !h.concealed() {
+			go h.showFor(reason)
+		}
 	}
 	if changed && reason == "" {
 		h.Notify(Event{Kind: "running", Message: msg})
+		go h.settleWindow()
 	}
 }
 
@@ -795,7 +881,10 @@ func (h *Helper) visit(ctx context.Context, path, ready string) error {
 		if ready == "" {
 			return err
 		}
-		return h.waitFor(ctx, ready)
+		if err := h.waitFor(ctx, ready); err != nil {
+			return err
+		}
+		return h.see(ctx, ready)
 	}
 }
 
@@ -806,7 +895,7 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 	var ok bool
 	err := h.tryOp(ctx, func(ctx context.Context) error {
 		var err error
-		ok, err = exists(ctx, h.CurrentMap().Session.LoggedIn)
+		ok, err = h.loggedIn(ctx)
 		return err
 	})
 	return ok, err
@@ -818,80 +907,177 @@ func (h *Helper) SessionOpen(ctx context.Context) (bool, error) {
 // Kayıtlı giriş yoksa ("her seferinde kendim gireyim") forma dokunmaz,
 // yalnızca "oturum açık" işaretinin gelmesini yoklar.
 func (h *Helper) EnsureSession(ctx context.Context) error {
-	return h.withOp(ctx, h.ensureSession)
+	return h.enterSession(ctx, &entry{wait: true})
+}
+
+// entry bir giriş denemesinin hâli: Luca yeni pencerede açılınca deneme o
+// pencerede sürer, parola ikinci kez yazılmaz.
+type entry struct {
+	// wait kullanıcının işi (parola, kod) beklenir; değilse pencere ona bırakılır.
+	wait      bool
+	tried     bool
+	otpAsked  bool
+	portals   int
+	portalAt  time.Time
+	reason    string
+	msg       string
+	startedAt time.Time
+}
+
+// errPageMoved Luca başka pencerede açıldı: iş o pencerede sürer.
+var errPageMoved = fmt.Errorf("%w: Luca yeni pencerede açıldı", ErrScreenChanged)
+
+// portalLimit ortak giriş sayfasındaki Luca düğmesine en çok basış.
+const portalLimit = 3
+
+func (h *Helper) enterSession(ctx context.Context, e *entry) error {
+	for range 8 {
+		err := h.withOp(ctx, func(ctx context.Context) error { return h.session(ctx, e) })
+		if !errors.Is(err, errPageMoved) {
+			return err
+		}
+	}
+	return errPageMoved
 }
 
 // ensureSession EnsureSession'ın gövdesi; ops kilidi tutulurken çağrılır
 // (ekran açarken oturum düşerse openScreen de bunu kullanır).
 func (h *Helper) ensureSession(ctx context.Context) error {
-	{
-		loc, _ := chromedp.Run(ctx, chromedp.Location())
-		if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			m := h.CurrentMap()
-			start, err := m.Resolve(m.StartURL)
-			if err != nil {
-				return err
-			}
-			nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-			_ = chromedp.Do(nctx, chromedp.Navigate(start))
-			cancel()
-		}
-		deadline := time.Now().Add(h.Opts.LoginTimeout)
-		reason, msg := "login", msgLoginManual
-		tried, otpAsked := false, false
-		for {
-			if err := h.guardErr(); err != nil {
-				return err
-			}
-			ok, err := exists(ctx, h.CurrentMap().Session.LoggedIn)
-			if err == nil && ok {
-				h.releaseCredentials()
-				h.setWaiting("", "Luca oturumu açık.")
-				h.dismissPopups(ctx)
-				return nil
-			}
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if !tried && h.CurrentMap().Session.Login.auto() {
-				if c, ok := h.credentials(); ok {
-					tried = true
-					switch h.autoLogin(ctx, c) {
-					case loginOK:
-						h.setWaiting("", "Luca'ya kayıtlı bilgilerle girildi.")
-						return nil
-					case loginCaptcha:
-						reason, msg = "login_code", msgLoginCaptcha
-					case loginRejected:
-						h.rejectCredentials()
-						reason, msg = "login", msgLoginRejected
-					case loginUnconfirmed:
-						h.holdCredentials()
-						reason, msg = "login", msgLoginUnconfirmed
-					case loginOTP:
-						reason, msg = "login_otp", msgLoginOTP
-					}
-					continue
-				}
-			}
-			if h.otpShown(ctx, !otpAsked) {
-				// Kayıtlı giriş olsun olmasın: Authenticator kodunu kullanıcı
-				// yazar; HAKAN kodu okumaz. Alana yalnızca ilk görüldüğünde
-				// odaklanılır.
-				otpAsked = true
-				h.setWaiting("login_otp", msgLoginOTP)
-			} else {
-				h.setWaiting(reason, msg)
-			}
-			if time.Now().After(deadline) {
-				h.setWaiting("", "")
-				return ErrLoginTimeout
-			}
-			if err := sleep(ctx, h.Opts.PollEvery*2); err != nil {
-				return err
-			}
+	return h.session(ctx, &entry{wait: true})
+}
+
+// session oturum açılana kadar: kayıtlı girişi bir kez dener, ortak giriş
+// sayfasından Luca'ya geçer, kod ya da elle giriş gerekirse kullanıcıyı bekler.
+func (h *Helper) session(ctx context.Context, e *entry) error {
+	loc, _ := chromedp.Run(ctx, chromedp.Location())
+	if u, err := url.Parse(loc); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		if err := h.goStart(ctx); err != nil {
+			return err
 		}
 	}
+	if e.startedAt.IsZero() {
+		e.startedAt, e.reason, e.msg = time.Now(), "login", msgLoginManual
+	}
+	for {
+		if err := h.guardErr(); err != nil {
+			return err
+		}
+		ok, err := h.loggedIn(ctx)
+		if err == nil && ok {
+			h.sessionSeen()
+			h.dismissPopups(ctx)
+			return h.see(ctx, h.CurrentMap().Session.LoggedIn)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if h.pageMoved() {
+			return errPageMoved
+		}
+		if err == nil && h.expired(ctx) {
+			if err := h.goStart(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		if h.enterPortal(ctx, e) {
+			continue
+		}
+		// Form geç gelebilir (yönlendirme): görünene kadar denenmiş sayılmaz.
+		if !e.tried {
+			var in bool
+			var why, text string
+			if e.tried, in, why, text = h.trySaved(ctx); in {
+				continue
+			}
+			if why != "" {
+				e.reason, e.msg = why, text
+			}
+			if e.tried {
+				if !e.wait && e.reason != "" && why != "" {
+					h.setWaiting(e.reason, e.msg)
+					return nil
+				}
+				continue
+			}
+		}
+		switch {
+		case time.Since(e.portalAt) < h.Opts.ReadyTimeout, h.entering():
+			// Luca açılıyor: kullanıcıdan bir şey istenmez.
+		case !e.wait && !e.tried && time.Since(e.startedAt) < h.Opts.ReadyTimeout:
+			// Giriş sayfası daha gelmedi.
+		case h.otpShown(ctx, !e.otpAsked):
+			// Kayıtlı giriş olsun olmasın: Authenticator kodunu kullanıcı
+			// yazar; HAKAN kodu okumaz. Alana yalnızca ilk görüldüğünde
+			// odaklanılır.
+			e.otpAsked = true
+			h.setWaiting("login_otp", msgLoginOTP)
+		default:
+			h.setWaiting(e.reason, e.msg)
+			if !e.wait {
+				return ErrLoginTimeout
+			}
+		}
+		if time.Since(e.startedAt) > h.Opts.LoginTimeout {
+			h.setWaiting("", "")
+			return ErrLoginTimeout
+		}
+		if err := sleep(ctx, h.Opts.PollEvery*2); err != nil {
+			return err
+		}
+	}
+}
+
+// pageMoved daha yeni bir Luca penceresi var mı (op sonraki işte ona geçer).
+func (h *Helper) pageMoved() bool {
+	want := pickWorkPage(h.pageList(), h.CurrentMap().AllowedHosts)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cur := h.pageID
+	if cur == "" {
+		cur = h.mainID
+	}
+	return want != "" && cur != "" && want != cur
+}
+
+// enterPortal ortak giriş sayfasındaysa Luca'nın düğmesine basar; Luca aynı
+// ya da yeni pencerede açılır. Basıldıysa true.
+func (h *Helper) enterPortal(ctx context.Context, e *entry) bool {
+	sel := h.CurrentMap().Session.portal()
+	if sel == "" || e.portals >= portalLimit || time.Since(e.portalAt) < h.Opts.ReadyTimeout {
+		return false
+	}
+	if ok, err := exists(ctx, sel); err != nil || !ok {
+		return false
+	}
+	e.portals++
+	e.portalAt = time.Now()
+	h.releaseCredentials()
+	h.markEntering()
+	if h.pace(ctx) != nil {
+		return false
+	}
+	// Gerçek fare basışı: sayfa yeni pencere açar, tarayıcı bunu yalnız
+	// kullanıcı basışında engellemez.
+	err := h.act(ctx, ActPress, sel, func() error { return mouseClick(ctx, sel) })
+	if err != nil {
+		slog.Info("ortak giriş sayfasından Luca'ya geçilemedi", "err", ErrorDetail(err))
+	}
+	return err == nil
+}
+
+// mouseClick öğeyi görünür yapar ve ortasına fareyle basar.
+func mouseClick(ctx context.Context, sel string) error {
+	p, err := chromedp.Run(ctx, chromedp.Evaluate[[]float64](`(function(){var e=`+jsEl(sel)+
+		`;if(!e)return [];e.scrollIntoView({block:"center"});var r=e.getBoundingClientRect();`+
+		`return r.width&&r.height?[r.left+r.width/2,r.top+r.height/2]:[]})()`))
+	if err != nil {
+		return err
+	}
+	if len(p) != 2 {
+		return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
+	}
+	return chromedp.Do(ctx, chromedp.MouseClickXY(p[0], p[1]))
 }
 
 // --- Ekran açma (şema 2) -----------------------------------------------------
@@ -988,6 +1174,9 @@ func (h *Helper) openStep(ctx context.Context, st OpenStep, ready string) error 
 		if err := h.waitFor(ctx, ready); err != nil {
 			return err
 		}
+		if err := h.see(ctx, ready); err != nil {
+			return err
+		}
 	}
 	h.dismissPopups(ctx)
 	return nil
@@ -1037,6 +1226,10 @@ func (h *Helper) loadFrame(ctx context.Context, frame, path string) error {
 // dismissPopups haritadaki açılır pencere kapatma düğmelerinin görünen
 // hepsine basar ("Bir daha gösterme" gibi). Hata görevi durdurmaz.
 func (h *Helper) dismissPopups(ctx context.Context) {
+	// Kontrol biçimi: "bir daha gösterme" de bir ayar değiştirir.
+	if s := h.showing(); s != nil && s.Mode == ShowCheck {
+		return
+	}
 	for _, sel := range h.CurrentMap().Popups {
 		if strings.TrimSpace(sel) == "" {
 			continue
@@ -1050,6 +1243,9 @@ func (h *Helper) dismissPopups(ctx context.Context) {
 func (h *Helper) sessionLost(ctx context.Context) bool {
 	s := h.CurrentMap().Session
 	if ok, err := exists(ctx, s.LoginForm); err == nil && ok {
+		return true
+	}
+	if h.expired(ctx) {
 		return true
 	}
 	ok, err := exists(ctx, s.LoggedIn)
@@ -1104,16 +1300,19 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 	}
 	var info CompanyInfo
 	err := h.withOp(ctx, func(ctx context.Context) error {
+		number := h.knownFirm(vkn)
 		ok, cur, err := h.companyIs(ctx, vkn)
-		if err == nil && ok {
+		if err == nil && ok && h.boxAgrees(ctx, number) {
+			h.learnFirm(ctx, vkn, cur)
 			info = cur
-			return nil
+			return h.see(ctx, h.firmMark())
 		}
 		mismatch := func() error {
+			var err error = ErrCompanyMismatch
 			if cur.VKN != "" || cur.seen != "" {
-				return &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
+				err = &FirmMismatchError{Luca: nonEmptyStr(cur.seen, "Vergi No "+cur.VKN), Hakan: vkn}
 			}
-			return ErrCompanyMismatch
+			return h.act(ctx, ActSee, h.firmMark(), func() error { return err })
 		}
 		c := h.CurrentMap().Company
 		var res, learned string
@@ -1127,7 +1326,17 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			}
 			names := cleanCompanyNames(opts)
 			h.setCompanyNames(names)
-			idx := pickCompanyOption(opts, vkn, target.Label)
+			// Önce Luca'nın firma numarası (ad değişse de aynı kalır), sonra
+			// yazıdaki VKN, sonra ofisin onayladığı ad. Hangisiyle seçilirse
+			// seçilsin VKN/TCKN başlıktan yeniden doğrulanır.
+			idx, err := optionIndex(ctx, c.Select, number)
+			if err != nil {
+				return err
+			}
+			if idx < 0 {
+				number = ""
+				idx = pickCompanyOption(opts, vkn, target.Label)
+			}
 			if idx < 0 && target.Label == "" && strings.TrimSpace(target.Title) != "" {
 				// Onaylı ad yok: ünvana uyan TEK aday seçilir; seçimden
 				// sonra başlıktaki VKN/TCKN tutmazsa yine durulur.
@@ -1144,12 +1353,17 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.pace(ctx); err != nil {
 				return err
 			}
-			res, err = selectOptionAt(ctx, c.Select, idx)
-			if err != nil {
+			if err = h.act(ctx, ActChoose, c.Select, func() (err error) {
+				res, err = selectOptionAt(ctx, c.Select, idx)
+				return err
+			}); err != nil {
 				return err
 			}
 			if res == "missing" {
 				return fmt.Errorf("%w (%s)", ErrScreenChanged, c.Select)
+			}
+			if err := h.confirmFirm(ctx); err != nil {
+				return err
 			}
 		} else {
 			if c.SwitchURL == "" || c.Row == "" || c.RowVKN == "" || c.RowOpen == "" {
@@ -1161,11 +1375,13 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.pace(ctx); err != nil {
 				return err
 			}
-			res, err = chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=`+jsAll(c.Row)+
-				`;for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
-				`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
-				`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
-			if err != nil {
+			if err = h.act(ctx, ActChoose, c.Row, func() (err error) {
+				res, err = chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var rows=`+jsAll(c.Row)+
+					`;for(var i=0;i<rows.length;i++){var v=rows[i].querySelector(`+js(c.RowVKN)+
+					`);var t=v?(v.innerText||v.textContent||""):"";if(t.replace(/\D/g,"")===`+js(vkn)+
+					`){var o=rows[i].querySelector(`+js(c.RowOpen)+`);if(!o)return "noopen";o.click();return "ok"}}return "none"})()`))
+				return err
+			}); err != nil {
 				return err
 			}
 		}
@@ -1180,14 +1396,16 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.guardErr(); err != nil {
 				return err
 			}
-			// Sayfa başlığında eski firma bir süre görünebilir: süre dolana
-			// kadar beklenir, sonra durulur.
+			// Sayfa başlığında eski firma bir süre görünebilir, ekranın yarısı
+			// yeni yarısı eski olabilir: firma kutusu ile başlık aynı firmayı
+			// gösterip kısa süre değişmeden kalınca kabul edilir.
 			ok, now, err := h.companyIs(ctx, vkn)
-			if err == nil && ok {
+			if err == nil && ok && h.firmSettled(ctx, vkn) {
+				h.learnFirm(ctx, vkn, now)
 				now.Switched = true
 				now.LucaLabel = learned
 				info = now
-				return nil
+				return h.see(ctx, h.firmMark())
 			}
 			if err == nil {
 				cur = now
@@ -1196,6 +1414,10 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 				return ctx.Err()
 			}
 			if time.Now().After(deadline) {
+				if number != "" {
+					// Öğrenilen numara artık bu mükellefin firmasını açmıyor.
+					h.forgetFirm(vkn)
+				}
 				return mismatch()
 			}
 			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
@@ -1204,6 +1426,11 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 		}
 	})
 	return info, err
+}
+
+// firmMark seçili firmanın yazdığı öğe (gösteride çerçevelenir).
+func (h *Helper) firmMark() string {
+	return nonEmptyStr(h.headerSelector(), h.CurrentMap().Company.CurrentVKN)
 }
 
 // companyIs seçili firma mükellef mi: Luca başlığı okunabiliyorsa onun
@@ -1268,8 +1495,11 @@ func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
 		if err := h.pace(ctx); err != nil {
 			return err
 		}
-		res, err := chooseOption(ctx, sel, match)
-		if err != nil {
+		var res string
+		if err := h.act(ctx, ActChoose, sel, func() (err error) {
+			res, err = chooseOption(ctx, sel, match)
+			return err
+		}); err != nil {
 			return err
 		}
 		switch res {
@@ -1278,16 +1508,29 @@ func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
 		case "none":
 			return ErrPeriodNotFound
 		}
+		if err := h.confirmFirm(ctx); err != nil {
+			return err
+		}
 		deadline := time.Now().Add(h.Opts.ReadyTimeout)
 		for {
 			if err := h.guardErr(); err != nil {
 				return err
 			}
+			// Kutudaki yazıyı biz seçtik; ekranın değiştiğini başlıktaki
+			// dönem gösterir. Başlık okunabiliyorsa o da beklenir.
+			boxOK := false
 			if t, err := textOf(ctx, sel); err == nil && t != nil && strings.Contains(*t, year) {
-				h.dismissPopups(ctx)
-				return nil
+				boxOK = true
+				hdr, found, err := h.readHeader(ctx)
+				if err == nil && (!found || hdr.coversYear(year)) {
+					h.dismissPopups(ctx)
+					return nil
+				}
 			}
 			if time.Now().After(deadline) {
+				if boxOK {
+					return nil // eski başlık: görev CheckHeader ile durur
+				}
 				return ErrPeriodNotFound
 			}
 			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
@@ -1364,9 +1607,17 @@ func (h *Helper) LogoutLuca(ctx context.Context) error {
 		return err
 	}
 	return h.withOp(ctx, func(ctx context.Context) error {
+		h.mu.Lock()
+		h.signedIn = false
+		h.mu.Unlock()
 		if sel := h.CurrentMap().Logout.Button; sel != "" {
 			if ok, _ := exists(ctx, sel); ok {
-				_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(sel)+`.click()`))
+				if err := h.act(ctx, ActPress, sel, func() error {
+					_, _ = chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(sel)+`.click()`))
+					return nil
+				}); err != nil {
+					return err
+				}
 				_ = sleep(ctx, 2*time.Second)
 			}
 		}

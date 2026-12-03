@@ -9183,6 +9183,9 @@ export interface paths {
          *     VKN did not match or the upload result could not be read); turning
          *     the setting on again resumes it. `display_reason`: "Yapılacak: …",
          *     the one step of the server pre-check's red row (no task was opened).
+         *     `locked_reason`: auto export cannot be turned on for anybody now (the
+         *     Luca screen map does not know the whole "Fiş Kes" step yet); settings
+         *     that were on are paused with the same reason.
          */
         get: operations["listLucaAutoExports"];
         put?: never;
@@ -9219,7 +9222,8 @@ export interface paths {
          *     taxpayer and period; invoices are skipped while the account plan
          *     cannot be read. The change is written to the audit log
          *     (`agent_task.luca_auto_export_changed`). Turning it on clears a
-         *     pause.
+         *     pause. While `locked_reason` is set it can only be turned off
+         *     (`409 LUCA_AUTO_EXPORT_LOCKED`).
          */
         put: operations["setLucaAutoExport"];
         post?: never;
@@ -26178,6 +26182,8 @@ export interface components {
         };
         LucaAutoExports: {
             items: components["schemas"]["LucaAutoExport"][];
+            /** @description Turkish; why auto export cannot be turned on now, empty when it can */
+            locked_reason: string;
         };
         EnvelopeLucaAutoExport: {
             /** @enum {boolean} */
@@ -45221,6 +45227,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

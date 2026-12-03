@@ -138,15 +138,16 @@ func TestPickCompanyOption(t *testing.T) {
 	}
 }
 
-// Başlık aynı kökenli çerçevenin içinden okunur; firma seçim kutusunun
+// Luca uygulaması dışındaki sayfada (uygulamada sunucuya sorulur) başlık aynı
+// kökenli çerçevenin içinden okunur; firma seçim kutusunun
 // adları okunur ve sırayla seçilir.
 func TestReadHeaderInFrameAndSelectOption(t *testing.T) {
 	fl := newFakeLuca(t)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/Luca/luca.do", func(w http.ResponseWriter, r *http.Request) {
-		htmlPage(w, `<iframe id="frm1" src="/Luca/ust.do"></iframe>`)
+	mux.HandleFunc("/kopru/ana.do", func(w http.ResponseWriter, r *http.Request) {
+		htmlPage(w, `<iframe id="frm1" src="/kopru/ust.do"></iframe>`)
 	})
-	mux.HandleFunc("/Luca/ust.do", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/kopru/ust.do", func(w http.ResponseWriter, r *http.Request) {
 		htmlPage(w, `<script>window.degisti=0</script><div>Şu an ORNEK FIRMA şirketinin 01/01/2026-31/12/2026 döneminde çalışıyorsunuz! TC Kimlik No: Vergi No: 1111111111</div>`+
 			`<select name="SirketCombo" onchange="window.degisti++"><option value="7">BASKA FIRMA 3333333333</option><option value="8" selected>ORNEK FIRMA</option></select>`)
 	})
@@ -156,7 +157,7 @@ func TestReadHeaderInFrameAndSelectOption(t *testing.T) {
 	if err := h.Open(); err != nil {
 		t.Fatal(err)
 	}
-	userNavigate(t, h, srv.URL+"/Luca/luca.do")
+	userNavigate(t, h, srv.URL+"/kopru/ana.do")
 	ctx := testCtx(t)
 	hdr, err := h.ReadHeader(ctx, true)
 	if err != nil || hdr.VKN != "1111111111" || hdr.Company != "ORNEK FIRMA" {

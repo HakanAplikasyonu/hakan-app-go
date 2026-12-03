@@ -29,7 +29,7 @@ version=$(pin mobile)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "api-types: mobile/package.json openapi-typescript sabit sürüm olmalı (bulunan: '$version')" >&2; exit 1; }
 office=$(pin mobile-office)
 [[ $office == "$version" ]] || { echo "api-types: mobile-office openapi-typescript $office, mobile $version: aynı sürüme sabitleyin" >&2; exit 1; }
-front=$(sed -n '/^  openapi-typescript@[0-9]/{s/^  openapi-typescript@\([0-9.]*\):.*/\1/p;q}' frontend/pnpm-lock.yaml)
+front=$(sed -n '/^  openapi-typescript@[0-9]/{s/^  openapi-typescript@\([0-9.]*\):.*/\1/p;q;}' frontend/pnpm-lock.yaml)
 [[ $front == "$version" ]] || { echo "api-types: frontend kilit dosyasında openapi-typescript $front, mobile $version: aynı sürüme getirin" >&2; exit 1; }
 
 tmp=$(mktemp -d)

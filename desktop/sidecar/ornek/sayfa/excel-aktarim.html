@@ -1,0 +1,47 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek Luca</title><link rel="stylesheet" href="/stil.css"></head><body><div class="ekran" id="excel-aktarim"><h1>Excel veri aktarımı</h1>
+<div class="cubuk"><button id="fis-aktarim" type="button">Fiş aktarım</button></div>
+<form id="form" hidden><div class="cubuk"><label>Dosya<input type="file" id="dosya" name="dosya"></label>
+<button class="ana" id="yukle" type="button">Yükle</button></div></form>
+<table id="satirlar"><thead><tr><th>Fiş no</th><th>Tarih</th><th>Durum</th><th class="sayi">Borç</th><th class="sayi">Alacak</th></tr></thead><tbody></tbody></table>
+<p class="bos" id="bos">Yüklenen fiş yok.</p>
+<div class="sag"><button id="fis-kes" type="button">Fiş Kes</button></div>
+<div class="pencere" id="fis-kes-pencere"><div><h1>Fiş Kes</h1>
+<label>Fiş tipi<select id="fis-tipi"><option value="">Seçiniz</option><option value="mahsup">Mahsup</option><option value="acilis">Açılış</option></select></label>
+<label>Belge türü<select id="belge-turu"><option value="">Seçiniz</option><option value="fatura">Fatura</option><option value="diger">Diğer</option></select></label>
+<button class="ana" id="pencere-fis-kes" type="button">Fiş Kes</button></div></div></div>
+<script>
+var q = function (s) { return document.querySelector(s); };
+function liste() {
+  return fetch("/api/fis/satirlar").then(function (r) { return r.json(); }).then(function (rows) {
+    var b = q("#satirlar tbody");
+    if (b.children.length === rows.length) return;
+    b.textContent = "";
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      [r.no, r.tarih, r.durum, r.borc, r.alacak].forEach(function (t, i) {
+        var td = document.createElement("td"); td.textContent = t; if (i > 2) td.className = "sayi"; tr.appendChild(td);
+      });
+      b.appendChild(tr);
+    });
+    q("#bos").hidden = rows.length > 0;
+  });
+}
+liste(); setInterval(liste, 250);
+q("#fis-aktarim").onclick = function () { q("#form").hidden = false; };
+q("#yukle").onclick = function () {
+  if (!q("#dosya").files.length) return;
+  q("#bos").textContent = "Dosya işleniyor…";
+  fetch("/api/fis/yukle", { method: "POST", body: new FormData(q("#form")) });
+};
+q("#fis-kes").onclick = function () {
+  fetch("/api/fis/pencere", { method: "POST" }).then(function (r) { return r.json(); }).then(function (ok) {
+    if (ok) setTimeout(function () { q("#fis-kes-pencere").classList.add("acik"); }, 250);
+  });
+};
+q("#pencere-fis-kes").onclick = function () {
+  var d = new URLSearchParams({ tip: q("#fis-tipi").value, tur: q("#belge-turu").value });
+  fetch("/api/fis/kes", { method: "POST", body: d }).then(function () {
+    q("#fis-kes-pencere").classList.remove("acik"); q("#bos").textContent = "Fişler kesildi."; liste();
+  });
+};
+</script></body></html>

@@ -52,7 +52,9 @@ type Map struct {
 	Import     ImportMap   `json:"import"`
 	PlanImport ImportMap   `json:"plan_import"`
 	PlanFile   PlanFileMap `json:"plan_file"`
-	Logout     LogoutMap   `json:"logout"`
+	// FisExport Fiş Listesi ekranı: kesilen fişin doğrulandığı yer.
+	FisExport *ListScreenMap `json:"fis_export,omitempty"`
+	Logout    LogoutMap      `json:"logout"`
 	// Exports Luca'dan rapor indirme ekranları (sözleşme 1.6: mizan,
 	// bordro). Yalnızca listele ve Excel'e aktar; kayıt değiştiren düğme yok.
 	Exports ExportsMap `json:"exports"`
@@ -132,9 +134,23 @@ type SessionMap struct {
 	LoginForm string `json:"login_form"`
 	// Throttled Luca'nın "çok istek / hata" sayfasının işareti (§5.7).
 	Throttled string `json:"throttled,omitempty"`
+	// Portal ortak giriş sayfasında Luca'yı açan düğme (giriş ile Luca
+	// arasındaki sayfa). Boşsa Luca'nın bilinen düğmesi.
+	Portal string `json:"portal,omitempty"`
 	// Login kayıtlı giriş için form alanları (login.go). İsteğe bağlı.
 	Login LoginMap `json:"login,omitempty"`
 }
+
+// lucaPortal agiris.luca.com.tr ortak giriş sayfasındaki düğme.
+const lucaPortal = ":text('LUCA MALİ MÜŞAVİR PAKETİ')"
+
+// lucaCaptcha Giriş'ten sonra aynı adreste açılan güvenlik kodu sayfasının alanı
+// (iki aşamalı doğrulaması kapalı hesaplarda zorunlu).
+const lucaCaptcha = "#captcha-input"
+
+func (l LoginMap) captcha() string { return nonEmptyStr(l.Captcha, lucaCaptcha) }
+
+func (s SessionMap) portal() string { return nonEmptyStr(s.Portal, lucaPortal) }
 
 // LoginMap Luca giriş formu. user_input, password_input ve submit yoksa
 // yardımcı giriş formuna dokunmaz; kullanıcı kendisi girer.
@@ -147,6 +163,11 @@ type LoginMap struct {
 	// yardımcı formu doldurur, kodu kullanıcı yazıp girişe basar (otomatik
 	// çözme yok).
 	Captcha string `json:"captcha,omitempty"`
+	// CaptchaImage kodun resmi, CaptchaSubmit onay düğmesi, CaptchaNew yeni
+	// resim düğmesi: kod HAKAN'da sorulur (code.go). Boşsa Luca'nın bilinenleri.
+	CaptchaImage  string `json:"captcha_image,omitempty"`
+	CaptchaSubmit string `json:"captcha_submit,omitempty"`
+	CaptchaNew    string `json:"captcha_new,omitempty"`
 	// OTP iki aşamalı doğrulama (Google / Microsoft Authenticator) kod alanı.
 	// Görünürse kodu kullanıcı yardımcı pencerede yazar; yardımcı alana
 	// yalnızca odaklanır, değeri asla okumaz, yazmaz ve saklamaz.
@@ -180,6 +201,8 @@ type CompanyMap struct {
 	// PeriodSelect dönem seçim kutusu (şema 2): görevin dönem yılını içeren
 	// seçenek seçilir; seçili dönem zaten o yılsa dokunulmaz.
 	PeriodSelect string `json:"period_select,omitempty"`
+	// Confirm seçimden sonra çıkan "Tamam". Boşsa Luca'nın bilinen düğmesi.
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // AccountsMap hesap planı / cari listesi ekranı (Senaryo 1, adım 2).
@@ -239,14 +262,29 @@ type ImportMap struct {
 // kayıtlar "Fiş Kes" yapılmazsa 24 saat içinde silinir; bu yüzden Fiş Tipi /
 // Belge Türü seçimleri bu pencerede yapılır ve Fiş Kes hemen ardından gelir.
 type AfterUploadMap struct {
-	// Ready pencerenin açıldığını gösteren öğe.
+	// Row Yükle'den sonra listeye gelen satırlar; RowOK satırın kesilmeye
+	// hazır olduğunu gösteren yazı (boşsa "Dengeli"). RowDetail doluysa satıra
+	// basılır ve bu ayrıntının görünmesi beklenir.
+	Row       string `json:"row,omitempty"`
+	RowOK     string `json:"row_ok,omitempty"`
+	RowDetail string `json:"row_detail,omitempty"`
+	// OpenButton listenin altındaki "Fiş Kes": yalnız pencereyi açar.
+	OpenButton string `json:"open_button,omitempty"`
+	// Ready açılan pencere.
 	Ready string `json:"ready"`
 	// Selects penceredeki seçimler (Fiş Tipi, Belge Türü …).
 	Selects []SelectStep `json:"selects,omitempty"`
 	// Button penceredeki "Fiş Kes" düğmesi. En çok bir kez basılır.
 	Button string `json:"button"`
-	// Result Fiş Kes sonucunun okunduğu alan; boşsa import.result.
-	Result string `json:"result,omitempty"`
+	// Verify Fiş Listesi'ndeki fiş satırları (ekran: fis_export).
+	Verify string `json:"verify,omitempty"`
+}
+
+// ListScreenMap yalnız okunan bir liste ekranı.
+type ListScreenMap struct {
+	URL   string     `json:"url"`
+	Open  []OpenStep `json:"open,omitempty"`
+	Ready string     `json:"ready"`
 }
 
 // PlanColumn hesap planı aktarım dosyasının bir sütunu.

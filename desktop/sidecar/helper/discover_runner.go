@@ -382,6 +382,7 @@ func (r *Runner) StartDiscovery(site string) error {
 		go r.watchDiscoveryIdle(disc)
 	}
 	go func() {
+		sh.NeedWindow()
 		if err := sh.Open(); err != nil {
 			slog.Warn("ekran tanıtma: yardımcı tarayıcı açılamadı", "err", ErrorDetail(err))
 			r.setDiscoveryMessage(discoveryOpenMessage(err))

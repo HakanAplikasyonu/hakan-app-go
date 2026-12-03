@@ -1,0 +1,22 @@
+{
+  "on": "Her şey yolunda",
+  "on_note": "{{count}} klasör izleniyor, yeni faturalar ofise gönderiliyor.",
+  "fresh": "Hazırız, bir klasör seçin",
+  "fresh_note": "Klasör bağlanınca içine düşen faturalar ofise gönderilir.",
+  "look": "{{count}} konuya bakmanız gerekiyor",
+  "look_note": "Aşağıda nedeni ve çözümü yazıyor. Gönderilen belgelere dokunulmadı.",
+  "paused": "Klasör izleme duraklatıldı",
+  "off": "Bu bilgisayar bağlı değil",
+  "off_note": "Dosyalarınız bu bilgisayarda bekliyor, bağlantı gelince gönderilir.",
+  "not_set": "Kurulmadı",
+  "today": "Bugün",
+  "sent": "belge gönderildi",
+  "moved": "aktarım bitti",
+  "stopped": "aktarım yarım kaldı",
+  "recent": "Son olanlar",
+  "all": "Aktarımları aç",
+  "update": "HAKAN {{version}} hazır",
+  "update_note": "Kurulum sırasında izleme kısa bir süre durur, dosya kaçmaz.",
+  "update_open": "Güncellemeye bak",
+  "luca_note": "Luca bağlı, web'de onayladığınız fişler buradan aktarılır."
+}

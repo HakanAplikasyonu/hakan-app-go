@@ -184,6 +184,9 @@ func (h *Helper) ExportReport(ctx context.Context, req ReportRequest) (string, e
 				if err := h.waitFor(ctx, rm.ListReady); err != nil {
 					return err
 				}
+				if err := h.see(ctx, rm.ListReady); err != nil {
+					return err
+				}
 			}
 		}
 		clearDownloads(dir)
@@ -224,14 +227,16 @@ func (h *Helper) click(ctx context.Context, sel string) error {
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(sel)+`;if(!e)return false;e.click();return true})()`))
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
-	}
-	return nil
+	return h.act(ctx, ActPress, sel, func() error {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var e=`+jsEl(sel)+`;if(!e)return false;e.click();return true})()`))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w (%s)", ErrScreenChanged, sel)
+		}
+		return nil
+	})
 }
 
 // fill dönem alanını doldurur: <select> ise değeri ya da metni tutan
@@ -240,6 +245,10 @@ func (h *Helper) fill(ctx context.Context, f PeriodField, v string) error {
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
+	return h.act(ctx, ActFill, f.Selector, func() error { return fillPeriod(ctx, f, v) })
+}
+
+func fillPeriod(ctx context.Context, f PeriodField, v string) error {
 	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(f.Selector)+
 		`;if(!e)return "missing";var v=`+js(v)+`;`+
 		`if(e.tagName==="SELECT"){var o=Array.from(e.options).find(function(o){return o.value===v||(o.text||"").trim()===v});`+

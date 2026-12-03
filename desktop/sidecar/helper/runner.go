@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/chromedp/cdproto/browser"
 )
 
 // Varsayılan aralıklar.
@@ -138,6 +141,8 @@ type RunnerStatus struct {
 	// girişle yeniden giriş olmadı ya da kod isteniyor): tepside ve
 	// yardımcıda tek uyarı "Luca girişi gerekiyor".
 	LoginRequired bool `json:"login_required"`
+	// ShowLuca tercih: Luca hep pencerede çalışsın (yoksa gizli).
+	ShowLuca bool `json:"show_luca"`
 }
 
 // Runner görev çalıştırıcı.
@@ -153,6 +158,8 @@ type Runner struct {
 	FileGap  time.Duration
 	// Heartbeat çalışan görevin durumunu sunucuya bildirme aralığı.
 	Heartbeat time.Duration
+
+	following sync.Mutex // followUser
 
 	mu        sync.Mutex
 	enabled   bool
@@ -198,6 +205,12 @@ type Runner struct {
 	// kadar yeni görev üstlenilmez; sıradaki görevler tek tek 15 dakika
 	// bekleyip düşmez.
 	loginWait bool
+	// review gerçek görevin canlı izlenmesi; guideHold Kontrol turu sürüyor
+	// (guide.go).
+	review    *Review
+	guideHold bool
+	// declined canlı izlemede onay verilmeyen görevler: izlenmeden alınmaz.
+	declined map[string]bool
 }
 
 // NewRunner çalıştırıcıyı kurar ve yardımcının olaylarını bağlar.
@@ -211,6 +224,9 @@ func NewRunner(h *Helper, api TaskClient, st *LocalState, agentUUID func() strin
 		retries: map[string]int{},
 	}
 	h.Notify = r.onHelperEvent
+	if st != nil {
+		h.Firms = st
+	}
 	return r
 }
 
@@ -231,6 +247,7 @@ func (r *Runner) Status() RunnerStatus {
 	st.Discovery = r.discoveryStatusLocked()
 	st.DiscoveryNotice = r.discNotice
 	st.LoginRequired = r.loginRequiredLocked()
+	st.ShowLuca = !r.Helper.Hidden()
 	if r.browserClosed && r.enabled && !st.Browser.Open {
 		st.Note = msgBrowserClosed
 	}
@@ -388,8 +405,91 @@ func (r *Runner) reopenClosed() bool {
 }
 
 func (r *Runner) openBrowser() {
-	r.setBrowserErr(r.Helper.Open())
+	err := r.Helper.Open()
+	r.setBrowserErr(err)
 	r.emit()
+	if err == nil {
+		r.signIn()
+	}
+}
+
+// ShowLuca Luca'yı gösterir ya da gizler; remember ise tercih olarak saklar.
+// Çalışan işi ve süren girişi etkilemez.
+func (r *Runner) ShowLuca(on, remember bool) error {
+	if !on && (r.discoveryActive() || r.guideHeld()) {
+		return ErrBusy
+	}
+	if remember {
+		if err := r.State.SetShowLuca(on); err != nil {
+			return err
+		}
+		r.Helper.SetHidden(!on)
+	}
+	err := r.Helper.ShowLuca(on)
+	r.setBrowserErr(err)
+	r.emit()
+	if s := r.Helper.State(); err == nil && on && !s.SignedIn && !s.SigningIn && s.Waiting == "" {
+		go r.signIn()
+	}
+	return err
+}
+
+// EnterLuca ara katman için: Luca kapalıysa açar, kayıtlı hesapla girer. Kod ya
+// da elle giriş gerekiyorsa beklemez; girişi kullanıcı tamamlayınca görülür.
+func (r *Runner) EnterLuca(ctx context.Context) error {
+	if r.Helper.CurrentMap().Placeholder || r.discoveryActive() || r.guideHeld() {
+		return ErrBusy
+	}
+	if strings.HasPrefix(r.Helper.State().Waiting, "login") {
+		return nil // kullanıcı zaten giriyor
+	}
+	if err := r.Helper.OpenBackground(); err != nil {
+		r.setBrowserErr(err)
+		r.emit()
+		return err
+	}
+	r.setBrowserErr(nil)
+	err := r.Helper.SignIn(ctx)
+	r.emit()
+	if strings.HasPrefix(r.Helper.State().Waiting, "login") {
+		go r.followUser()
+	}
+	if errors.Is(err, ErrLoginTimeout) {
+		return nil
+	}
+	return err
+}
+
+// signIn açılan pencerede kayıtlı hesapla girer (kayıtlı giriş yoksa hiçbir
+// şey yapmaz). Sonuç yardımcının bekleme durumunda görünür.
+func (r *Runner) signIn() {
+	defer r.Helper.PinMap()()
+	if err := r.Helper.SignIn(context.Background()); err != nil {
+		slog.Info("Luca'ya kayıtlı hesapla girilemedi", "err", ErrorDetail(err))
+	}
+	r.emit()
+	r.followUser()
+}
+
+// followUser kodu ya da parolayı kullanıcı yazıyorsa oturumun açıldığı görülene
+// kadar yoklar: uyarı, girişten sonra ekranda kalmaz. Aynı anda bir kez çalışır.
+func (r *Runner) followUser() {
+	if !r.following.TryLock() {
+		return
+	}
+	defer r.following.Unlock()
+	e := &entry{}
+	for until := time.Now().Add(r.Helper.Opts.LoginTimeout); time.Now().Before(until); {
+		s := r.Helper.State()
+		if !s.Open || (!s.SigningIn && !strings.HasPrefix(s.Waiting, "login")) {
+			return
+		}
+		time.Sleep(2 * time.Second)
+		if in, err := r.Helper.followLogin(context.Background(), e); err == nil && in {
+			r.emit()
+			return
+		}
+	}
 }
 
 // setBrowserErr tarayıcı açma sonucunu kalıcı uyarıya çevirir (nil: siler).
@@ -416,7 +516,7 @@ func (r *Runner) Disable() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	r.enabled, r.cancel, r.browserClosed = false, nil, false
+	r.enabled, r.cancel, r.browserClosed, r.declined = false, nil, false, nil
 	r.mu.Unlock()
 	r.Helper.Close()
 	r.emit()
@@ -457,6 +557,10 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote(msgDiscoveryPaused, "")
 		return
 	}
+	if r.guideHeld() {
+		r.setNote(msgGuide, "")
+		return
+	}
 	agent := r.AgentUUID()
 	if agent == "" {
 		r.setNote("Önce oturum açıp ofis seçin.", "")
@@ -494,7 +598,11 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		r.setNote("", "Görevler alınamadı: sunucuya ulaşılamadı ya da oturum kapandı.")
 		return
 	}
-	todo := r.eligible(tasks, agent)
+	todo, declined := r.approved(r.eligible(tasks, agent))
+	if len(todo) == 0 && declined > 0 {
+		r.setNote(fmt.Sprintf(msgDeclined, declined), "")
+		return
+	}
 	if len(todo) == 0 {
 		r.setNote("Bekleyen Luca görevi yok.", "")
 		return
@@ -514,6 +622,10 @@ func (r *Runner) RunOnce(ctx context.Context) {
 		// Ekran tanıtma bu turda açıldıysa sıradaki görev alınmaz.
 		if r.discoveryActive() {
 			r.setNote(msgDiscoveryPaused, "")
+			return
+		}
+		if r.guideHeld() {
+			r.setNote(msgGuide, "")
 			return
 		}
 		if stop := r.process(ctx, agent, t, i+1, len(todo)); stop {
@@ -799,18 +911,28 @@ func (r *Runner) CancelCurrent() error {
 }
 
 // ReopenLuca "Luca penceresini yeniden aç": canlı pencerede Luca'ya gider
-// ve öne getirir, tarayıcı ölüyse yeniden başlatır. Görev çalışırken
-// ErrBusy: görev penceresine dokunulmaz.
+// ve öne getirir, tarayıcı ölüyse yeniden başlatır. Görev kullanıcıyı
+// bekliyorsa (giriş, kod, uyarı kutusu) pencere yalnız öne gelir; sayfa
+// değişmez. Görev kendi ilerliyorsa ErrBusy: pencereye dokunulmaz.
 func (r *Runner) ReopenLuca(ctx context.Context) error {
 	r.mu.Lock()
 	busy := r.current != nil
+	waiting := busy && r.current.Waiting != ""
 	r.mu.Unlock()
+	if waiting {
+		return setWindowState(r.Helper, browser.WindowStateNormal)
+	}
 	if busy {
 		return ErrBusy
 	}
+	// Kullanıcı istedi: sonucu okunamamış eski deneme yeni girişi engellemez.
+	r.Helper.releaseCredentials()
 	err := r.Helper.Reopen(ctx)
 	if !errors.Is(err, ErrBusy) {
 		r.setBrowserErr(err)
+	}
+	if err == nil {
+		go r.signIn()
 	}
 	r.emit()
 	return err
@@ -985,6 +1107,33 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		_ = r.State.Disarm(t.UUID)
 		return false
 	}
+	// Canlı izleme: görev üstlenilmeden önce ne yazılacağı gösterilir.
+	if v := r.currentReview(); v != nil {
+		if !v.Ask(ctx, reviewOf(t)) {
+			r.decline(t.UUID, true)
+			return true
+		}
+		r.decline(t.UUID, false)
+		r.Helper.SetShow(v.Show)
+		defer func() {
+			r.Helper.SetShow(nil)
+			r.mu.Lock()
+			var last TaskEvent
+			if len(r.recent) > 0 && r.recent[0].TaskUUID == t.UUID {
+				last = r.recent[0]
+			}
+			r.mu.Unlock()
+			if v.Done(last) {
+				stop = true
+			}
+		}()
+	}
+	// Görev sürerken ara katman Luca'da şirket değiştiremez (luca_page.go).
+	release, err := r.Helper.Hold(ctx, 0)
+	if err != nil {
+		return true
+	}
+	defer release()
 	// Tarayıcı görev üstlenilmeden açılır: açılamıyorsa görev alınmaz.
 	// Pencere öne getirilmez (arka planda aktarım); müşaviri gerektiren
 	// adımda kendisi öne gelir.
@@ -1029,6 +1178,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		r.finish(ctx, agent, t, mapUnsupportedResult())
 		return false
 	}
+	r.Helper.resetSteps()
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: fmt.Sprintf("Mükellef %d/%d · hazırlanıyor", pos, total)})
 	defer r.setCurrent(nil)
@@ -1390,6 +1540,8 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 			Message:        label + ": Luca'da doğrulama kodunu yazıp Yükle'ye basın.",
 			ConfirmMessage: label + ": Luca'da Yükle'ye basın.",
 			FisKesMessage:  label + ": Luca'da Fiş Kes'e basın.",
+			ManualMessage:  label + ": Dosya yüklendi. Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
+			Entries:        f.Entries,
 			OnArmed: func() error {
 				return r.State.Arm(ArmedFile{TaskUUID: t.UUID, File: fileUUID, SHA256: sha, At: time.Now().UTC()})
 			},
@@ -1415,8 +1567,11 @@ func (r *Runner) uploadFiles(ctx context.Context, agent string, t Task, pos, tot
 		}
 		_ = r.State.Disarm(t.UUID)
 		if res.Status == FileUnknown {
-			return TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
-				ErrorMessage: "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."}, false
+			msg := "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın."
+			if res.Message != "" && r.Helper.CurrentMap().Import.AfterUpload != nil {
+				msg = res.Message // hangi adımda durduğu (fiskes.go)
+			}
+			return TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread, ErrorMessage: clip(msg, 900)}, false
 		}
 		if i < len(files)-1 && sleep(ctx, r.FileGap) != nil {
 			return failure(ctx.Err(), r.Helper), false

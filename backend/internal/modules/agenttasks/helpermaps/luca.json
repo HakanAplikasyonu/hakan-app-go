@@ -1,7 +1,7 @@
 {
   "name": "luca",
-  "version": "2026-12-02",
-  "revision": 8,
+  "version": "2026-12-03",
+  "revision": 9,
   "schema": 2,
   "verified": true,
   "placeholder": false,
@@ -79,6 +79,7 @@
     "Seçici dili (şema 2): 'A || B' A yoksa B (birincil / yedek); '#frm3 >> css' frm3 çerçevesinin içinde arar; \"button:text('Yükle')\" görünen yazısı tam bu olan en içteki öğe.",
     "Klasik arayüz çerçeve düzenidir: luca.do = frm1 başlık, frm2 menü (menu.do), frm3 asıl ekran, frm4 firma/dönem (TopFrameAction.do: SirketCombo, DonemCombo), frm5 kısayollar ve güvenli çıkış (YMFrameAction.do). Ekranlar 'open' yollarıyla açılır: birincil yol kayıtta görülen çerçeve adresini frm3'e yüklemek (menünün yaptığı), yedek yol sağ panel / menü bağlantısına yazısıyla basmak.",
     "Revision 8 (02.12.2026): CANLI (placeholder=false, verified=true). Ofis kararıyla; deneme firması yok, ilk aktarım müşavirin gözle onayıyla (sunucu ReviewLucaFileResult).",
+    "Revision 9 (03.12.2026, #1031): Fiş Kes adımı yer tutucuya alındı. Revision 8'de 'ekran hazır', 'dosya yüklendi' ve 'basılacak düğme' için aynı öğe (#fis-kes-btn) yazılıydı; öğe baştan ekranda olduğu için yükleme beklenmeden basılıyordu. Yardımcı artık dosyayı yükler, Fiş Kes'e basmaz; Fiş Kes'i müşavir Luca'da tamamlar. Gerçek kayıt gelince beş alan birlikte doldurulur: row (listeye gelen satır), open_button (listenin altındaki Fiş Kes; #fis-kes-btn büyük olasılıkla budur), ready (açılan pencere), selects (Fiş Tipi, Belge Türü), button (penceredeki Fiş Kes), verify (Fiş Listesi'ndeki fiş). Yarısı bilinen adım canlıya alınmaz (LucaLiveMapProblems).",
     "DOĞRULAMA DURUMU — kayıtla doğrulandı: çerçeve adları ve adresleri; hesap planı HESAP_KODU; fiş aktarım fisAktarim, #fis-kes-btn, 'Fiş Aktarım' ve 'Yükle' düğme yazıları; hesap planı aktarımı formFile, AYRAC, #kaydetBtn; mizan TARIH_ILK / TARIH_SON / REPORT_TYPE ve 'Rapor'; bordro P_AY, P_YIL, REPORT_TYPE ve .rapor-btn; SirketCombo, DonemCombo; 'Bir daha gösterme' düğmeleri; #guvenli_cikis_table. Videodan (yapı): giriş üç alan + GİRİŞ, bordro Rapor Türü 'EXCEL', menü ve sağ panel yazıları. Revision 7'de mizan Rapor Türü kayıtla düzeltildi: seçenekler EXCEL / RTF / PDF ('Excel Liste (xlsx)' v2.1 arayüzündendi).",
     "TAHMİN (canlıda denenmeli): çerçeveye doğrudan adres yüklemenin menüyle aynı ekranı açması (kayıttaki adreslerde sorgu parametresi saklanmıyor); 'Yükle' düğmesinin #fis-aktarim-window içinde olması; Fiş Kes'in (#fis-kes-btn) yüklenen fişleri seçim yapmadan kesmesi ya da bir pencere açması; tarih biçimi 02.01.2006; bordro ay seçeneğinin değeri '1'..'12'; çıkış bağlantısının #guvenli_cikis_table içindeki ilk a/td olması; oturum düşünce giriş formunun üst belgede ya da frm3'te görünmesi; dönem seçeneğinin yazısında yılın geçmesi.",
     "BİLİNMİYOR (yer tutucu): accounts row/code/name/vkn; import ve plan_import sonuç alanı, başarı sayısı, hata satırları (Yükle / Fiş Kes sonrası sonuç okunamazsa dosya needs_check olur, asla yeniden yüklenmez); session.throttled; session.login.otp; Fiş Kes penceresindeki Fiş Tipi / Belge Türü.",
@@ -117,6 +118,7 @@
       "user_input": "#kullaniciAdi",
       "password_input": "#parola",
       "submit": "form[name='girisForm'] input[type='button'][onclick*='girisbtn']",
+      "captcha": "#captcha-input",
       "otp": "[data-hakan-todo='authenticator-kodu']"
     }
   },
@@ -176,20 +178,21 @@
     "error_ref": "[data-hakan-todo='hata-evrak-no']",
     "error_message": "[data-hakan-todo='hata-mesaji']",
     "after_upload": {
-      "ready": "#frm3 >> #fis-kes-btn",
+      "row": "[data-hakan-todo='yuklenen-satir']",
+      "open_button": "[data-hakan-todo='fis-kes-alttaki']",
+      "ready": "[data-hakan-todo='fis-kes-penceresi']",
       "selects": [
         {
           "selector": "[data-hakan-todo='fis-tipi']",
-          "param": "fis_tipi",
-          "optional": true
+          "param": "fis_tipi"
         },
         {
           "selector": "[data-hakan-todo='belge-turu']",
-          "param": "belge_turu",
-          "optional": true
+          "param": "belge_turu"
         }
       ],
-      "button": "#frm3 >> #fis-kes-btn"
+      "button": "[data-hakan-todo='fis-kes-penceredeki']",
+      "verify": "[data-hakan-todo='fis-listesi-satiri']"
     }
   },
   "plan_import": {

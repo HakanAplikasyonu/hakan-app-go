@@ -60,3 +60,7 @@ func clip(s string, limit int) string {
 	}
 	return s
 }
+
+// MaskText yazıyı gösterilecek ve paylaşılacak hâle getirir: vergi no, tutar,
+// IBAN, e-posta ve telefon maskeli.
+func MaskText(s string, max int) string { return mask(s, max) }

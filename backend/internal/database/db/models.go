@@ -2539,6 +2539,7 @@ type RefreshToken struct {
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	SessionUuid        uuid.UUID          `json:"session_uuid"`
 	EndedAt            pgtype.Timestamptz `json:"ended_at"`
+	ParentSessionUuid  pgtype.UUID        `json:"parent_session_uuid"`
 }
 
 type ReportDelivery struct {

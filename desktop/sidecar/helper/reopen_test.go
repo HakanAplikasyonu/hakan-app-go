@@ -24,6 +24,12 @@ func TestReopenRefusedWhileBusy(t *testing.T) {
 	if err := r.ReopenLuca(context.Background()); !errors.Is(err, ErrBusy) {
 		t.Fatalf("görev çalışırken ErrBusy beklenir: %v", err)
 	}
+	// Görev kullanıcıyı bekliyorsa pencere yalnız öne gelir, sayfaya dokunulmaz.
+	states := stubWindow(t)
+	r.updateCurrent(func(c *CurrentTask) { c.Waiting = "code" })
+	if err := r.ReopenLuca(context.Background()); err != nil || len(states()) != 1 {
+		t.Fatalf("beklerken pencere öne gelmeli: %v %v", err, states())
+	}
 	h.ops.Lock()
 	defer h.ops.Unlock()
 	if err := h.Reopen(context.Background()); !errors.Is(err, ErrBusy) {

@@ -17,9 +17,11 @@ import (
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/agent"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/gateway"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/methods"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/tur"
 )
 
 // Derlemede -ldflags "-X main.version=… -X main.commit=…" ile doldurulur.
@@ -134,6 +136,23 @@ func main() {
 		}
 	}
 	methods.RegisterHelper(srv, runner)
+	// Luca ara katmanı (gateway): imzalı zarf. Bugün kabuk bu yöntemleri ön yüze
+	// açmaz; tarayıcı uzantısı aynı zarfı kullanacak.
+	keys, err := gateway.LoadKeys(dir)
+	if err != nil {
+		log.Error("Luca ara katmanının anahtarı okunamadı", "err", err)
+		os.Exit(1)
+	}
+	methods.RegisterGateway(srv, &gateway.Server{
+		Client: &gateway.Client{Page: helper.LucaPage{H: lucaHelper, Enter: runner.EnterLuca}},
+		Keys:   keys,
+		Audit:  gateway.AuditFile(dir),
+	})
+	// "Neler yapabiliyorum?" (#1036): Gösterim örnek Luca'da ve ayrı geçici
+	// profilde, Kontrol ve Gerçek günlük yardımcıda çalışır.
+	guide := &tur.Tur{Luca: runner}
+	defer guide.Kapat()
+	methods.RegisterGuide(srv, guide)
 	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca
 	// çalıştırıcısı açıkken SGK görevlerini yoklar. Harita placeholder iken
 	// görev almaz.

@@ -1,0 +1,22 @@
+{
+  "on": "Everything is fine",
+  "on_note": "{{count}} folders watched, new invoices go to the office.",
+  "fresh": "Ready. Choose a folder",
+  "fresh_note": "Once a folder is connected, invoices landing in it go to the office.",
+  "look": "{{count}} things need a look",
+  "look_note": "The reason and the fix are below. Documents already sent are untouched.",
+  "paused": "Folder watching is paused",
+  "off": "This computer is offline",
+  "off_note": "Your files wait on this computer and are sent once the connection is back.",
+  "not_set": "Not set up",
+  "today": "Today",
+  "sent": "documents sent",
+  "moved": "transfers done",
+  "stopped": "transfers unfinished",
+  "recent": "Latest",
+  "all": "Open transfers",
+  "update": "HAKAN {{version}} is ready",
+  "update_note": "Watching stops briefly during the update; no file is missed.",
+  "update_open": "See update",
+  "luca_note": "Luca is connected; vouchers approved on the web are transferred from here."
+}

@@ -9,12 +9,8 @@ package helper
 // okunamazsa sonuç "unknown" olur: görev needs_check'e düşer ve asla
 // otomatik tekrar denenmez (§2.1).
 //
-// Haritada after_upload varsa (Luca Excel Veri Aktarımı) Yükle'den sonra
-// "Fiş Kes" penceresi beklenir: Fiş Tipi / Belge Türü orada seçilir ve Fiş
-// Kes hemen yapılır (Luca muhasebeleşmeyen kayıtları 24 saatte siler). Ofis
-// izni varsa Fiş Kes'e yardımcı basar, yoksa kullanıcı basar. Fiş Kes en
-// fazla bir kez basılır. Pencere gelmez ya da sonuç okunamazsa dosya
-// "unknown" olur (needs_check): ne yeniden yüklenir ne yeniden Fiş Kes yapılır.
+// Haritada after_upload varsa (Luca Excel Veri Aktarımı) Yükle'den sonrası
+// adım adım ve kanıtla yürür: fiskes.go.
 
 import (
 	"context"
@@ -55,8 +51,14 @@ type ImportRequest struct {
 	// FisKesMessage after_upload penceresinde, AutoClick kapalıyken "Fiş
 	// Kes"e basılması beklenirken gösterilen metin.
 	FisKesMessage string
+	// ManualMessage Fiş Kes'in öğeleri haritada yokken müşavire gösterilen
+	// metin.
+	ManualMessage string
+	// Entries dosyadaki fiş sayısı (0: bilinmiyor); listeye gelen satır ve
+	// Fiş Listesi'ndeki yeni fiş buna göre doğrulanır.
+	Entries int
 	// AutoClick ofis izni var: ekranda doğrulama kodu yoksa "Yükle"ye
-	// yardımcı basar; after_upload penceresinde "Fiş Kes"e de yardımcı basar.
+	// yardımcı basar; öğeleri biliniyorsa "Fiş Kes"e de yardımcı basar.
 	AutoClick bool
 	// OnArmed "Yükle" düğmesi izlenmeye başlamadan hemen önce çağrılır;
 	// çalıştırıcı yerel kayda "yükleme başlayabilir" yazar.
@@ -146,6 +148,16 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	if ready == "" {
 		ready = im.FileInput
 	}
+	h.resetDialog()
+	var base fisKesBase
+	if im.AfterUpload.Known() {
+		// Fiş Listesi'ndeki fişler Yükle'den önce okunur: yeni fiş bunlarla
+		// ayırt edilir. Liste açılamazsa doğrulanamayacak fiş hiç yüklenmez.
+		var err error
+		if base.vouchers, err = h.openVouchers(ctx, im.AfterUpload.Verify); err != nil {
+			return ImportResult{}, err
+		}
+	}
 	if err := h.openScreen(ctx, im.URL, im.Open, ready); err != nil {
 		return ImportResult{}, err
 	}
@@ -171,10 +183,11 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	if err := h.pace(ctx); err != nil {
 		return ImportResult{}, err
 	}
-	fctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
-	err = setFiles(fctx, im.FileInput, []string{req.Path})
-	cancel()
-	if err != nil {
+	if err = h.act(ctx, ActFile, im.FileInput, func() error {
+		fctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
+		defer cancel()
+		return setFiles(fctx, im.FileInput, []string{req.Path})
+	}); err != nil {
 		return ImportResult{}, fmt.Errorf("dosya Luca ekranına verilemedi: %w", err)
 	}
 	for _, s := range im.Selects {
@@ -183,9 +196,10 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		}
 	}
 	before, _ := textOf(ctx, im.Result)
-	var readyBefore bool
-	if im.AfterUpload != nil {
-		readyBefore, _ = exists(ctx, im.AfterUpload.Ready)
+	if im.AfterUpload.Known() {
+		if base.rows, err = shownTexts(ctx, im.AfterUpload.Row); err != nil {
+			return ImportResult{}, err
+		}
 	}
 	if req.OnArmed != nil {
 		if err := req.OnArmed(); err != nil {
@@ -226,9 +240,18 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		if err := h.pace(ctx); err != nil {
 			return ImportResult{}, err
 		}
-		h.markClicked()
-		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
-			`;if(!b)return false;b.click();return true})()`))
+		var pressed bool
+		err := h.act(ctx, ActPress, im.UploadButton, func() (err error) {
+			h.markClicked()
+			pressed, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(im.UploadButton)+
+				`;if(!b)return false;b.click();return true})()`))
+			return err
+		})
+		if err != nil && !h.wasClicked() {
+			// Basmadan önce durduruldu: dosya Luca'ya gitmedi.
+			h.arm(false)
+			return ImportResult{}, err
+		}
 		if err == nil && !pressed {
 			h.arm(false)
 			return ImportResult{}, fmt.Errorf("%w (%s)", ErrScreenChanged, im.UploadButton)
@@ -243,7 +266,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	defer h.setWaiting("", "Sonuç okunuyor.")
 
 	if im.AfterUpload != nil {
-		return h.afterUpload(ctx, im, req, readyBefore)
+		return h.afterUpload(ctx, im, req, base)
 	}
 
 	deadline := time.Now().Add(h.Opts.UserTimeout)
@@ -255,6 +278,7 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		cur, err := textOf(ctx, im.Result)
 		if err == nil && cur != nil && strings.TrimSpace(*cur) != "" && (clicked || before == nil || *cur != *before) {
 			r, perr := h.readResult(ctx, im, *cur)
+			_ = h.see(ctx, im.Result)
 			r.Clicked = true
 			h.noteUpload(time.Now())
 			return r, perr
@@ -280,120 +304,6 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	}
 }
 
-// Fiş Kes adımının belirsiz sonuç metinleri (dosya needs_check olur).
-const (
-	msgFisKesNoWindow = "Yükle'ye basıldı ama Fiş Kes penceresi gelmedi. Luca'da Excel Veri Aktarımı ekranına bakın; kayıtlar Fiş Kes yapılmazsa 24 saat içinde silinir."
-	msgFisKesNoResult = "Yükle'ye basıldı ama Fiş Kes sonucu okunamadı. Luca'da fiş listesine bakın; dosya yeniden yüklenmedi."
-	msgFisKesNotDone  = "Dosya Luca'ya yüklendi ama Fiş Kes'e basılmadı. Luca'da Excel Veri Aktarımı ekranından Fiş Kes yapın; kayıtlar 24 saat içinde silinir."
-)
-
-// afterUpload Yükle'den sonraki "Fiş Kes" adımı. Yükle'ye basılmadıysa
-// (kullanıcı basmadı) dosya Luca'ya gitmemiştir: ErrNotUploaded. Basıldıysa
-// bundan sonraki her aksaklık dosyayı "unknown" yapar; hiçbir adım yeniden
-// denenmez.
-func (h *Helper) afterUpload(ctx context.Context, im ImportMap, req ImportRequest, readyBefore bool) (ImportResult, error) {
-	au := *im.AfterUpload
-	unknown := func(msg string) (ImportResult, error) {
-		h.noteUpload(time.Now())
-		return ImportResult{Clicked: true, Status: FileUnknown, Message: msg}, nil
-	}
-
-	// 1. Yükle'ye basılmasını ve Fiş Kes penceresinin açılmasını bekle.
-	deadline := time.Now().Add(h.Opts.UserTimeout)
-	for {
-		clicked := h.wasClicked()
-		if err := h.guardErr(); err != nil {
-			return ImportResult{Clicked: clicked}, err
-		}
-		shown, err := exists(ctx, au.Ready)
-		if err == nil && shown && (clicked || !readyBefore) {
-			break
-		}
-		if ctx.Err() != nil || time.Now().After(deadline) {
-			if clicked {
-				return unknown(msgFisKesNoWindow)
-			}
-			return ImportResult{}, ErrNotUploaded
-		}
-		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
-			if h.wasClicked() {
-				return unknown(msgFisKesNoWindow)
-			}
-			return ImportResult{}, ErrNotUploaded
-		}
-	}
-	// Pencere geldiyse dosya Luca'ya gitmiştir (Yükle'nin dinleyicisi
-	// kaçırmış olsa da).
-	h.setWaiting("", "Dosya yüklendi; Fiş Kes hazırlanıyor.")
-
-	// 2. Penceredeki seçimler (Fiş Tipi, Belge Türü …). Seçim yapılamazsa
-	// Fiş Kes'e basılmaz; kayıtlar Luca'da bekler, dosya needs_check olur.
-	for _, s := range au.Selects {
-		if err := h.choose(ctx, s, req.Params); err != nil {
-			return unknown(msgFisKesNotDone)
-		}
-	}
-	result := au.Result
-	if result == "" {
-		result = im.Result
-	}
-	before, _ := textOf(ctx, result)
-
-	// 3. Fiş Kes: en fazla bir kez. Dinleyici kullanıcının basmasını da
-	// görür; yardımcı basacaksa işaret tıklamadan ÖNCE düşülür.
-	h.armFisKes(true)
-	defer h.armFisKes(false)
-	hooked, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(au.Button)+
-		`;if(!b)return false;var f=function(){try{if(window.`+exposeName+`)window.`+exposeName+`(`+js(exposeFisKes)+`)}catch(e){}};`+
-		`b.addEventListener("click",f,true);var fm=b.form||b.closest("form");if(fm)fm.addEventListener("submit",f,true);return true})()`))
-	if err != nil || !hooked {
-		return unknown(msgFisKesNotDone)
-	}
-	if req.AutoClick {
-		if err := h.pace(ctx); err != nil {
-			return unknown(msgFisKesNotDone)
-		}
-		h.markFisKes()
-		pressed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(function(){var b=`+jsEl(au.Button)+
-			`;if(!b)return false;b.click();return true})()`))
-		if err == nil && !pressed {
-			return unknown(msgFisKesNotDone)
-		}
-	} else {
-		msg := req.FisKesMessage
-		if msg == "" {
-			msg = "Luca'da Fiş Kes'e basın."
-		}
-		h.setWaiting("fis_kes_confirm", msg)
-	}
-
-	// 4. Fiş Kes sonucunu oku. Sonuç alanı yeni gelmeli ya da değişmeli:
-	// Yükle'nin özeti Fiş Kes sonucu sanılmaz.
-	deadline = time.Now().Add(h.Opts.UserTimeout)
-	for {
-		if err := h.guardErr(); err != nil {
-			h.noteUpload(time.Now())
-			return ImportResult{Clicked: true, Status: FileUnknown, Message: msgFisKesNoResult}, err
-		}
-		cur, err := textOf(ctx, result)
-		if err == nil && cur != nil && strings.TrimSpace(*cur) != "" && (before == nil || *cur != *before) {
-			r, perr := h.readResult(ctx, im, *cur)
-			r.Clicked = true
-			h.noteUpload(time.Now())
-			return r, perr
-		}
-		if ctx.Err() != nil || time.Now().After(deadline) {
-			if !h.wasFisKesClicked() {
-				return unknown(msgFisKesNotDone)
-			}
-			return unknown(msgFisKesNoResult)
-		}
-		if err := sleep(ctx, h.Opts.PollEvery); err != nil {
-			return unknown(msgFisKesNoResult)
-		}
-	}
-}
-
 // choose haritadaki bir seçim kutusunu ayarlar. Seçenek yoksa tahmin etmez.
 func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]string) error {
 	v := s.Value
@@ -411,10 +321,11 @@ func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]str
 	if err := h.pace(ctx); err != nil {
 		return err
 	}
-	res, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(s.Selector)+
-		`;if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
-		`;var o=Array.from(e.options).find(function(o){return o.value===v})||Array.from(e.options).find(function(o){return (o.text||"").trim()===v});`+
-		`if(!o)return "nooption";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
+	var res string
+	err := h.act(ctx, ActChoose, s.Selector, func() (err error) {
+		res, err = chooseValue(ctx, s.Selector, v)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -427,6 +338,14 @@ func (h *Helper) choose(ctx context.Context, s SelectStep, params map[string]str
 		}
 	}
 	return fmt.Errorf("%w (%s = %s)", ErrScreenChanged, s.Selector, v)
+}
+
+// chooseValue kutuda değeri ya da yazısı v olan seçeneği seçer.
+func chooseValue(ctx context.Context, sel, v string) (string, error) {
+	return chromedp.Run(ctx, chromedp.Evaluate[string](`(function(){var e=`+jsEl(sel)+
+		`;if(!e||e.tagName!=="SELECT")return "missing";var v=`+js(v)+
+		`;var o=Array.from(e.options).find(function(o){return o.value===v})||Array.from(e.options).find(function(o){return (o.text||"").trim()===v});`+
+		`if(!o)return "nooption";e.value=o.value;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return "ok"})()`))
 }
 
 var firstInt = regexp.MustCompile(`\d+`)

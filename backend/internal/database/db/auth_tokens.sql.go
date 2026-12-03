@@ -14,9 +14,9 @@ import (
 )
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid, parent_session_uuid)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
 `
 
 type CreateRefreshTokenParams struct {
@@ -27,9 +27,11 @@ type CreateRefreshTokenParams struct {
 	IpAddress          *netip.Addr        `json:"ip_address"`
 	ImpersonatorUserID pgtype.Int8        `json:"impersonator_user_id"`
 	SessionUuid        uuid.UUID          `json:"session_uuid"`
+	ParentSessionUuid  pgtype.UUID        `json:"parent_session_uuid"`
 }
 
 // session_uuid: a new one at sign-in, the session's own on rotation (#323).
+// parent_session_uuid: the desktop session that opened this web session (#1035).
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, createRefreshToken,
 		arg.UserID,
@@ -39,6 +41,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		arg.IpAddress,
 		arg.ImpersonatorUserID,
 		arg.SessionUuid,
+		arg.ParentSessionUuid,
 	)
 	var i RefreshToken
 	err := row.Scan(
@@ -54,6 +57,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		&i.CreatedAt,
 		&i.SessionUuid,
 		&i.EndedAt,
+		&i.ParentSessionUuid,
 	)
 	return i, err
 }
@@ -75,13 +79,16 @@ func (q *Queries) EndRefreshSessionByHash(ctx context.Context, tokenHash string)
 }
 
 const getRecentlyRotatedRefreshTokenByHash = `-- name: GetRecentlyRotatedRefreshTokenByHash :one
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
-FROM refresh_tokens
-WHERE token_hash = $1
-  AND revoked_at IS NOT NULL
-  AND revoked_at > $2::timestamptz
-  AND ended_at IS NULL
-  AND expires_at > NOW()
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+FROM refresh_tokens t
+WHERE t.token_hash = $1
+  AND t.revoked_at IS NOT NULL
+  AND t.revoked_at > $2::timestamptz
+  AND t.ended_at IS NULL
+  AND t.expires_at > NOW()
+  AND NOT EXISTS (
+      SELECT 1 FROM refresh_tokens p
+      WHERE p.session_uuid = t.parent_session_uuid AND p.ended_at IS NOT NULL)
 `
 
 type GetRecentlyRotatedRefreshTokenByHashParams struct {
@@ -108,18 +115,23 @@ func (q *Queries) GetRecentlyRotatedRefreshTokenByHash(ctx context.Context, arg 
 		&i.CreatedAt,
 		&i.SessionUuid,
 		&i.EndedAt,
+		&i.ParentSessionUuid,
 	)
 	return i, err
 }
 
 const getValidRefreshTokenByHash = `-- name: GetValidRefreshTokenByHash :one
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
-FROM refresh_tokens
-WHERE token_hash = $1
-  AND revoked_at IS NULL
-  AND expires_at > NOW()
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+FROM refresh_tokens t
+WHERE t.token_hash = $1
+  AND t.revoked_at IS NULL
+  AND t.expires_at > NOW()
+  AND NOT EXISTS (
+      SELECT 1 FROM refresh_tokens p
+      WHERE p.session_uuid = t.parent_session_uuid AND p.ended_at IS NOT NULL)
 `
 
+// A web session opened from the desktop ends with the desktop session (#1035).
 func (q *Queries) GetValidRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, getValidRefreshTokenByHash, tokenHash)
 	var i RefreshToken
@@ -136,17 +148,21 @@ func (q *Queries) GetValidRefreshTokenByHash(ctx context.Context, tokenHash stri
 		&i.CreatedAt,
 		&i.SessionUuid,
 		&i.EndedAt,
+		&i.ParentSessionUuid,
 	)
 	return i, err
 }
 
 const listActiveRefreshTokensByUserID = `-- name: ListActiveRefreshTokensByUserID :many
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at
-FROM refresh_tokens
-WHERE user_id = $1
-  AND revoked_at IS NULL
-  AND expires_at > NOW()
-ORDER BY created_at DESC
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+FROM refresh_tokens t
+WHERE t.user_id = $1
+  AND t.revoked_at IS NULL
+  AND t.expires_at > NOW()
+  AND NOT EXISTS (
+      SELECT 1 FROM refresh_tokens p
+      WHERE p.session_uuid = t.parent_session_uuid AND p.ended_at IS NOT NULL)
+ORDER BY t.created_at DESC
 `
 
 func (q *Queries) ListActiveRefreshTokensByUserID(ctx context.Context, userID int64) ([]RefreshToken, error) {
@@ -171,6 +187,7 @@ func (q *Queries) ListActiveRefreshTokensByUserID(ctx context.Context, userID in
 			&i.CreatedAt,
 			&i.SessionUuid,
 			&i.EndedAt,
+			&i.ParentSessionUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -184,8 +201,11 @@ func (q *Queries) ListActiveRefreshTokensByUserID(ctx context.Context, userID in
 
 const refreshSessionEnded = `-- name: RefreshSessionEnded :one
 SELECT NOT EXISTS (
-    SELECT 1 FROM refresh_tokens
-    WHERE session_uuid = $1 AND user_id = $2 AND ended_at IS NULL
+    SELECT 1 FROM refresh_tokens t
+    WHERE t.session_uuid = $1 AND t.user_id = $2 AND t.ended_at IS NULL
+      AND NOT EXISTS (
+      SELECT 1 FROM refresh_tokens p
+      WHERE p.session_uuid = t.parent_session_uuid AND p.ended_at IS NOT NULL)
 )::boolean AS ended
 `
 

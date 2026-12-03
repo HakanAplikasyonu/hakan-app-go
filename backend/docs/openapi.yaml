@@ -12094,6 +12094,9 @@ paths:
         VKN did not match or the upload result could not be read); turning
         the setting on again resumes it. `display_reason`: "Yapılacak: …",
         the one step of the server pre-check's red row (no task was opened).
+        `locked_reason`: auto export cannot be turned on for anybody now (the
+        Luca screen map does not know the whole "Fiş Kes" step yet); settings
+        that were on are paused with the same reason.
       security:
         - bearerAuth: []
       responses:
@@ -12123,7 +12126,8 @@ paths:
         taxpayer and period; invoices are skipped while the account plan
         cannot be read. The change is written to the audit log
         (`agent_task.luca_auto_export_changed`). Turning it on clears a
-        pause.
+        pause. While `locked_reason` is set it can only be turned off
+        (`409 LUCA_AUTO_EXPORT_LOCKED`).
       security:
         - bearerAuth: []
       requestBody:
@@ -12141,6 +12145,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/luca-screen-reports:
@@ -32930,9 +32935,10 @@ components:
 
     LucaAutoExports:
       type: object
-      required: [items]
+      required: [items, locked_reason]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/LucaAutoExport" } }
+        locked_reason: { type: string, description: "Turkish; why auto export cannot be turned on now, empty when it can" }
 
     EnvelopeLucaAutoExport:
       type: object

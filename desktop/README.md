@@ -26,8 +26,17 @@ desktop/
 - Ön yüz sidecar'a doğrudan erişemez: `sidecar_call` yalnızca izin
   listesindeki yöntemleri (`ALLOWED_METHODS`, `src/lib.rs`) iletir. Kabuk
   (shell) ve dosya izinleri ön yüze açılmadı.
-- Sırlar (API anahtarı vb.) OS anahtar zincirinde, servis adı
-  `app.hakan.desktop`. Diske düz yazılmaz.
+- **Şifre kasası (#1033):** Luca ve SGK şifreleri yalnızca OS şifre kasasında
+  (servis adı `app.hakan.desktop`) durur. Kullanıcı bir giriş kaydetmedikçe
+  kasaya hiç gidilmez: okuma, yazma, silme ve "var mı" sorgusu dahil.
+  "Kayıtlı mı / reddedildi mi" bilgisi ve SGK işyeri listesi veri
+  klasöründeki `credentials.json` dosyasındadır; şifre ve tam kullanıcı adı
+  içermez (`src/credentials.rs`). Ön yüze açık kasa komutu yoktur. Kullanıcı
+  izni reddederse o çalışmada yeniden sorulmaz.
+- **Eski sürümden geçiş:** `credentials.json` yoksa ve `agent-state.json`
+  daha önce giriş yapıldığını gösteriyorsa eski kayıtlar bir kez taşınır;
+  oturum belirteci ve SGK dizini kasadan silinir. Yeni kurulumda bu adım
+  çalışmaz. Kasa izin vermezse en çok iki açılışta denenir.
 - Sidecar backend ile aynı Go kodunu kullanır: go-ubltr (UBL okuma) ve
   `backend/pkg/response` (API zarfı). `backend/internal/...` Go kuralı
   gereği başka modülden içe aktarılamaz; paylaşılacak kod `backend/pkg/`
@@ -39,9 +48,14 @@ desktop/
 
 - **Oturum:** Ofis kullanıcısı masaüstünde oturum açar (`/v1/auth/login`, iki
   adımlı doğrulama destekli). Yenileme belirteci sidecar'dan `auth.rotated`
-  olayıyla kabuğa gelir ve anahtar zincirine yazılır (`refresh_token`); ön
-  yüze hiç iletilmez, ön yüzün `secret_*` komutları bu anahtarı okuyamaz.
-  Uygulama açılınca kabuk belirteçle `auth.resume` çağırır.
+  olayıyla kabuğa gelir ve veri klasöründeki `session.dat` dosyasına yazılır
+  (`src/session.rs`): macOS ve Linux'ta `0600` izinli düz metin, Windows'ta
+  DPAPI ile şifreli. **Bu, OS şifre kasasından daha zayıf bir saklamadır:**
+  aynı kullanıcıyla çalışan başka bir program dosyayı okuyabilir. Karşılığında
+  uygulama kasa izni istemeden açılır. Kapsam yalnız HAKAN oturumudur;
+  belirteç her kullanımda yenilenir. Luca ve SGK şifreleri bu dosyaya asla
+  yazılmaz. Belirteç ön yüze ve günlüğe gitmez. Uygulama açılınca kabuk
+  belirteçle `auth.resume` çağırır.
 - **Kayıt ve sağlık:** Ofis seçilince makine `POST /v1/tenant/agents` ile
   kaydolur (kalıcı `machine_id`), 5 dakikada bir heartbeat gönderir. Sunucu
   30 dakika sessiz ajanı `offline` yapar ve kaydeden kullanıcıya
@@ -142,15 +156,16 @@ Oğuz'un kararıyla Luca işleri, kullanıcının kendi açtığı Luca oturumun
 
 - **Tarayıcı:** `sidecar/helper` bilgisayardaki Edge'i (Windows) ya da Chrome'u (macOS / Linux; `HAKAN_HELPER_BROWSER` ile elle) `chromedp` ile, görünür pencerede ve HAKAN'a ait ayrı profille (`<veri dizini>/helper-profile`, izin 0700) açar. Profilde parola kaydetme ve otomatik doldurma kapalıdır. Bağlantı `--remote-debugging-pipe` ile kurulur; ağ portu açılmaz.
 - **Ofis izni (Rahat Aktarım gibi; Luca ile ortaklık yok):** ilk kurulumda yardımcı kartında Türkçe açık onay ekranı çıkar: yardımcı ofis adına Luca'ya girip aktarım yapacak, şifre yalnızca bu bilgisayarda saklanır, istenince silinir. Onay (kim, ne zaman, metin sürümü) `POST /v1/tenant/desktop-helper-settings/luca-consent` ile sunucuya yazılır. İzin yoksa yardımcı görev yoklamaz, üstlenmez; Ayarlar'dan geri alınabilir (`DELETE …/luca-consent`).
-- **Kayıtlı giriş (yalnızca bu bilgisayar):** Ayarlar → "Luca girişi" ekranında müşteri no, kullanıcı adı ve şifre bir kez yazılır. Kabuk (Rust) bunları OS şifre kasasına (Windows Credential Manager / macOS Keychain, `keyring`) `luca_login` adıyla yazar; bu anahtar `refresh_token` gibi ön yüze kapalıdır (`secret_get` okuyamaz, `luca_login_status` yalnızca kayıtlı mı / müşteri no / kullanıcı adını döner). Sidecar her açılışta değeri yalnızca belleğe alır (`helper.set_login`, ön yüzün çağırabileceği yöntemler listesinde yok). Şifre sunucuya, günlüğe, dosyaya ya da hata metnine gitmez; tarayıcıya CDP argümanı olarak verilir. Oturum düşünce yardımcı kayıtlı bilgiyle yeniden girer. Giriş ekranında CAPTCHA / güvenlik kodu varsa formu doldurur, kodu kullanıcı yazar (otomatik çözme yok). Luca bilgiyi reddederse bir daha denemez (hesap kilitlenmesin). "Kayıtlı girişi sil" ya da "Her seferinde kendim gireyim" seçilirse kasadaki kayıt silinir ve kullanıcı her seferinde kendisi girer.
+- **Kayıtlı giriş (yalnızca bu bilgisayar):** Ayarlar → "Luca girişi" ekranında müşteri no, kullanıcı adı ve şifre bir kez yazılır. Kabuk (Rust) bunları OS şifre kasasına (Windows Credential Manager / macOS Keychain, `keyring`) `luca_login` adıyla yazar; bu anahtar ön yüze kapalıdır (`luca_login_status` kasayı okumaz; yalnızca kayıtlı mı bilgisini ve kısaltılmış müşteri no ile kullanıcı adını döner). Sidecar her açılışta değeri yalnızca belleğe alır (`helper.set_login`, ön yüzün çağırabileceği yöntemler listesinde yok). Şifre sunucuya, günlüğe, dosyaya ya da hata metnine gitmez; tarayıcıya CDP argümanı olarak verilir. Oturum düşünce yardımcı kayıtlı bilgiyle yeniden girer. Giriş ekranında CAPTCHA / güvenlik kodu varsa formu doldurur, kodu kullanıcı yazar (otomatik çözme yok). Luca bilgiyi reddederse bir daha denemez (hesap kilitlenmesin). "Kayıtlı girişi sil" ya da "Her seferinde kendim gireyim" seçilirse kasadaki kayıt silinir ve kullanıcı her seferinde kendisi girer.
 - **Aktarıcı bilgisayar:** Ayarlar'daki "Bu bilgisayar aktarıcı olsun" açıksa (`helper-state.json` → `always_on`) uygulama açılınca, pencere gizliyken de görev yoklaması başlar; tarayıcı ilk görevde açılır. Açılınca "Bilgisayar açılınca başlat" da açılır; pencere kapanınca uygulama tepside çalışır. Yoklama `agent_uuid` taşır; sunucu bu bilgisayarın son yoklama zamanından panelde "Aktarıcı bilgisayar: çevrimiçi / çevrimdışı, son görülme" gösterir.
 - **Kod istemeyen aktarım:** haritada `import.code_input` isteğe bağlıdır. Kod alanı yoksa ya da ekranda görünmüyorsa ve ofis izni varsa "Yükle"ye yardımcı basar ("basıldı" kaydı tıklamadan önce düşülür; sonuç okunamazsa `needs_check`, asla ikinci kez yüklenmez). Kod alanı görünürse kodu kullanıcı yazıp "Yükle"ye basar.
 - **Alan listesi:** yardımcı yalnızca ekran haritasındaki alan adlarında iş yapar; başka adrese yönlenirse görev `DOMAIN_BLOCKED` ile durur.
 - **Firma doğrulama:** her görevde Luca'da seçili firmanın VKN'si mükellefinkiyle karşılaştırılır; tutmazsa firma listesinden seçilir, yine tutmazsa hiçbir şey yüklenmez (`FIRM_MISMATCH` / `FIRM_NOT_FOUND`).
 - **Görevler:** yardımcı açıkken 15 sn'de bir `GET /v1/tenant/agent-tasks?open=true&agent_uuid=…` yoklanır (önce ofis ayarı ve izni okunur); iş sırası `run_uuid` + `sequence`. `luca_cari_sync`: hesap planı okunur, VKN ile eşleşen cari `found`; yoksa ana hesabın sıradaki kodu (`E10 → E11`) üretilir, yeni cariler tek hesap planı dosyasıyla Luca'nın aktarım ekranına yüklenir, yüklemeden önce ve sonra hesap planı yeniden okunur. `luca_bulk_export`: dosyalar sırayla Excel Veri Aktarımı ekranına verilir, her dosyanın sonucu hemen bildirilir, hatalı satırlar `entries` olarak döner. `luca_trial_balance_export` / `luca_payroll_export` (sözleşme 1.6): firma doğrulanır, haritadaki `exports` ekranında dönem alanları doldurulur, Listele ve Excel'e aktar'a basılır; dosya profil klasöründeki `hakan-indirilen` klasörüne iner, `POST …/agent-tasks/{id}/report-file` ile HAKAN'a yüklenir ve silinir. Sunucu içe aktarıp görevi kendisi bitirir. Bu ekranlarda kayıt değiştiren hiçbir düğmeye basılmaz. `luca_edefter_check` (salt okuma): firma doğrulanır, haritadaki `edefter_check` ekranında ay yazılır, Listele'ye basılır ve e-Defter'e uyumsuz fiş sayısı (haritada `duplicate` varsa mükerrer kayıt sayısı) okunup `POST …/result` içinde `edefter` olarak gönderilir; Luca'da hiçbir şey yazılmaz. Haritada `edefter_check` yoksa görev Luca'ya gidilmeden `MAP_UNSUPPORTED` ile biter.
 - **Onay:** doğrulama kodunu kullanıcı yazar, "Yükle"ye kullanıcı basar. "Yükle"den sonra sonuç okunamazsa (tarayıcı kapandı, uygulama çöktü) dosya `unknown`, görev `needs_check` olur ve asla otomatik yeniden yüklenmez. Aynı dosya (sha256) aynı firmaya ikinci kez yüklenmez (`helper-state.json`). Gönderilemeyen sonuçlar aynı dosyada sırayla bekletilir.
+- **Adım motoru (#1031, `sidecar/helper/steps.go`, `fiskes.go`):** Luca'ya yazan her aksiyonun ön koşulu ve kanıtı vardır. Kanıt gelmeden sonraki adıma geçilmez, bir kanıt iki adımda kullanılmaz, öğe görünür olmalıdır, hiçbir aksiyon yinelenmez. Yükle'den sonrası: satırlar listeye gelir (sayı ve "Dengeli") → alttaki Fiş Kes pencereyi açar → Fiş Tipi ve Belge Türü seçilir → penceredeki Fiş Kes → fiş Fiş Listesi'nde görülür. "Aktarıldı" yalnız son kanıttan sonra yazılır. Haritada bu adımın bir öğesi bile yer tutucuysa yardımcı dosyayı yükler, Fiş Kes'e dokunmaz; müşavir tamamlar, görev `needs_check` olur. Luca'nın uyarı kutularını (alert / confirm) kullanıcı yanıtlar. Adım olayları `helper.step` ile yayınlanır, `helper.steps` ile okunur, `helper.steps_pause` adımların arasında duraklatır. `helper.check_screens` açık ekrandaki öğeleri hiçbir şeye basmadan denetler.
 - **Hız sınırı:** tek görev, tek sekme; eylemler arası 1,5 sn, dosyalar arası 5 sn, saatte en çok 60 yükleme; Luca hata sayfasında üstel bekleme, üç kez üst üste olursa durur.
-- **Ekran haritası:** `sidecar/helper/maps/luca.json`. Luca keşfi (adım 3) yapılmadığı için seçiciler **yer tutucudur** (`placeholder: true`); bu durumda yardımcı görev üstlenmez. Keşiften sonra dosya doldurulur, `placeholder: false`, `verified: true` yapılır; kod değişmez.
+- **Ekran haritası:** canlı harita sunucudadır (`backend/internal/modules/agenttasks/helpermaps/luca.json`) ve yardımcıya oradan gelir; `sidecar/helper/maps/luca.json` gömülü yedektir ve yer tutucudur (`placeholder: true`; bununla görev üstlenilmez).
 - **Testler:** `sidecar/helper/*_test.go` yerel sahte Luca sayfaları (httptest) ve headless Chrome ile; gerçek Luca'ya gidilmez. Chrome yoksa ya da `-short` verilirse tarayıcı testleri atlanır.
 
 ## Arka planda çalışma (#204)

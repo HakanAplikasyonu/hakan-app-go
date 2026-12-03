@@ -78,7 +78,7 @@ func TestGetHelperMapHandler(t *testing.T) {
 		t.Fatalf("sgk without schema: %d", rec.Code)
 	}
 
-	// The live Luca map (revision 8) goes to schema 3 helpers only.
+	// The live Luca map (live) goes to schema 3 helpers only.
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca?schema=3", nil))
 	if rec.Code != http.StatusOK {
@@ -139,7 +139,7 @@ func TestDraftLucaMapIsNotServed(t *testing.T) {
 		t.Errorf("draft base revision %d is ahead of the served %d", draft.TemelRevision, served.Revision)
 	}
 	// The draft is not the served map: the served one is the live
-	// revision 8 (classic luca.do), not the v2.1 draft.
+	// one (classic luca.do), not the v2.1 draft.
 	if strings.Contains(served.Content, `"taslak"`) {
 		t.Error("the served luca map is the draft")
 	}
@@ -181,7 +181,7 @@ func TestLucaMapRevision5(t *testing.T) {
 	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
 		t.Fatal(err)
 	}
-	// Revision 8 is live: it must pass the live check (TestServedLucaMapLiveFields).
+	// The served map is live: it must pass the live check (TestServedLucaMapLiveFields).
 	_ = v.Placeholder
 	if strings.Join(v.AllowedHosts, ",") != "luca.com.tr,*.luca.com.tr" {
 		t.Errorf("allowed_hosts changed: %v", v.AllowedHosts)
@@ -251,7 +251,7 @@ func TestHelperMapSchemaGate(t *testing.T) {
 	}
 }
 
-// The served Luca map is live (revision 8): it reaches only schema 3
+// The served Luca map is live (live): it reaches only schema 3
 // helpers (beta.12, which checks the firm in Luca's page header); schema 2
 // helpers get 404 and keep their embedded map.
 func TestServedLucaMapReachesSchema3Only(t *testing.T) {
@@ -270,6 +270,6 @@ func TestServedLucaMapReachesSchema3Only(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Placeholder {
-		t.Error("luca.json revision 8 is live")
+		t.Error("luca.json is live")
 	}
 }

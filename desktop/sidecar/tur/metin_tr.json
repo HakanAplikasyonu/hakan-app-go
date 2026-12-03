@@ -1,0 +1,342 @@
+{
+	"bicim.kontrol": {
+		"title": "HAKAN gösteriyor: Luca'da hiçbir şey kaydedilmez",
+		"explain": ""
+	},
+	"bicim.gercek": {
+		"title": "Gerçek: seçtiğiniz firmaya yazılır",
+		"explain": ""
+	},
+	"bitti.ok": {
+		"title": "Tamamlandı. Pencereyi kapatabilirsiniz.",
+		"explain": ""
+	},
+	"bitti.stopped": {
+		"title": "Beklenen görülmedi, burada durdu.",
+		"explain": ""
+	},
+	"bitti.cancelled": {
+		"title": "Siz durdurdunuz.",
+		"explain": ""
+	},
+	"bitti.closed": {
+		"title": "Pencere kapandı.",
+		"explain": ""
+	},
+	"fill:session.login.customer_input": {
+		"title": "Müşteri numarasını yaz",
+		"explain": "Kayıtlı müşteri numarası bu alana yazılıyor."
+	},
+	"fill:session.login.user_input": {
+		"title": "Kullanıcı adını yaz",
+		"explain": "Kayıtlı kullanıcı adı yazılıyor."
+	},
+	"fill:session.login.password_input": {
+		"title": "Parolayı yaz",
+		"explain": "Parola yalnız bu bilgisayarda saklanır, hiçbir yere gönderilmez."
+	},
+	"press:session.login.submit": {
+		"title": "Giriş'e bas",
+		"explain": "Alanlar dolu, girişe basılıyor."
+	},
+	"press:session.portal": {
+		"title": "Luca'yı seç",
+		"explain": "Ortak giriş sayfasında Luca Mali Müşavir paketine basılıyor."
+	},
+	"see:session.logged_in": {
+		"title": "Oturum açık",
+		"explain": "Üstteki menü göründü, giriş tamam."
+	},
+	"choose:company.select": {
+		"title": "Firmayı seç",
+		"explain": "Listeden mükellefin firması seçiliyor."
+	},
+	"see:company.header": {
+		"title": "Vergi numarasını karşılaştır",
+		"explain": "Ekrandaki firma ile mükellefin vergi numarası karşılaştırılıyor."
+	},
+	"see:company.current_vkn": {
+		"title": "Vergi numarasını karşılaştır",
+		"explain": "Ekrandaki firma ile mükellefin vergi numarası karşılaştırılıyor."
+	},
+	"see:company.current_title": {
+		"title": "Firma adını gör",
+		"explain": "Açık olan firmanın adı."
+	},
+	"choose:company.period_select": {
+		"title": "Dönemi seç",
+		"explain": "İşin yılı seçiliyor."
+	},
+	"press:luca.open.menu": {
+		"title": "Menüyü aç",
+		"explain": "Ekranın bulunduğu üst menü açılıyor."
+	},
+	"press:accounts.open.menu": {
+		"title": "Hesap planı ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:accounts.ready": {
+		"title": "Hesap planı ekranı geldi",
+		"explain": "Beklenen ekran göründü."
+	},
+	"press:plan_import.open.menu": {
+		"title": "Hesap planı aktarımı ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:plan_import.ready": {
+		"title": "Hesap planı aktarımı ekranı geldi",
+		"explain": "Beklenen ekran göründü."
+	},
+	"press:import.open.menu": {
+		"title": "Excel veri aktarımı ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:import.ready": {
+		"title": "Excel veri aktarımı ekranı geldi",
+		"explain": "Beklenen ekran göründü."
+	},
+	"press:fis_export.open.menu": {
+		"title": "Fiş listesi ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:fis_export.ready": {
+		"title": "Fiş listesi ekranı geldi",
+		"explain": "Listede olan fişler okunuyor, yeni fiş bunlardan ayırt edilecek."
+	},
+	"press:exports.trial_balance.open.menu": {
+		"title": "Mizan ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:exports.trial_balance.ready": {
+		"title": "Mizan ekranı geldi",
+		"explain": "Beklenen ekran göründü."
+	},
+	"press:exports.payroll.open.menu": {
+		"title": "Bordro ekranına gir",
+		"explain": "Menüden ekran açılıyor."
+	},
+	"see:exports.payroll.ready": {
+		"title": "Bordro ekranı geldi",
+		"explain": "Beklenen ekran göründü."
+	},
+	"see:accounts.row": {
+		"title": "Hesap satırları",
+		"explain": "Hesaplar bu listeden okunur."
+	},
+	"press:import.open_button": {
+		"title": "Fiş aktarım'ı aç",
+		"explain": "Dosya seçme alanını gösteren düğme."
+	},
+	"file:import.file_input": {
+		"title": "Fiş dosyasını ver",
+		"explain": "HAKAN'ın hazırladığı dosya seçiliyor."
+	},
+	"fill:import.code_input": {
+		"title": "Doğrulama kodu",
+		"explain": "Bu kodu her zaman siz yazarsınız."
+	},
+	"press:import.upload_button": {
+		"title": "Yükle'ye bas",
+		"explain": "Dosya Luca'ya gidiyor. Bu düğmeye yalnız bir kez basılır."
+	},
+	"see:import.result": {
+		"title": "Sonucu oku",
+		"explain": "Luca'nın yanıtı buradan okunur."
+	},
+	"yukle": {
+		"title": "Satırların gelmesini bekle",
+		"explain": "Yüklenen fişler listede görünmeden devam edilmez."
+	},
+	"satir": {
+		"title": "Satırı seç",
+		"explain": "Gelen satırın ayrıntısı açılıyor."
+	},
+	"pencere": {
+		"title": "Alttaki Fiş Kes'e bas",
+		"explain": "Bu düğme fişi kesmez, seçim penceresini açar."
+	},
+	"secim_fis_tipi": {
+		"title": "Fiş tipini seç",
+		"explain": "Mahsup seçiliyor ve seçildiği denetleniyor."
+	},
+	"secim_belge_turu": {
+		"title": "Belge türünü seç",
+		"explain": "Fatura seçiliyor ve seçildiği denetleniyor."
+	},
+	"fis_kes": {
+		"title": "Penceredeki Fiş Kes'e bas",
+		"explain": "Fişi kesen düğme budur. Bir kez basılır, sonucu beklenir."
+	},
+	"dogrula": {
+		"title": "Fişi Fiş Listesi'nde gör",
+		"explain": "Fiş listede görülmeden iş tamam sayılmaz."
+	},
+	"elle": {
+		"title": "Fiş Kes'i siz tamamlayın",
+		"explain": "Bu ekran henüz tanıtılmadı, son adım sizde."
+	},
+	"see:import.after_upload.row": {
+		"title": "Gelen satırlar",
+		"explain": "Yüklenen fişler burada görünür."
+	},
+	"see:import.after_upload.ready": {
+		"title": "Fiş Kes penceresi",
+		"explain": "Seçimlerin yapıldığı pencere."
+	},
+	"press:import.after_upload.open_button": {
+		"title": "Alttaki Fiş Kes",
+		"explain": "Seçim penceresini açan düğme."
+	},
+	"press:import.after_upload.button": {
+		"title": "Penceredeki Fiş Kes",
+		"explain": "Fişi kesen düğme."
+	},
+	"press:import.after_upload.row_detail": {
+		"title": "Satır ayrıntısı",
+		"explain": "Gelen satırın ayrıntısı."
+	},
+	"choose:import.after_upload.selects.fis_tipi": {
+		"title": "Fiş tipi",
+		"explain": "Penceredeki seçim kutusu."
+	},
+	"choose:import.after_upload.selects.belge_turu": {
+		"title": "Belge türü",
+		"explain": "Penceredeki seçim kutusu."
+	},
+	"see:import.after_upload.verify": {
+		"title": "Fiş Listesi satırları",
+		"explain": "Kesilen fiş burada aranır."
+	},
+	"file:plan_import.file_input": {
+		"title": "Hesap dosyasını ver",
+		"explain": "Yeni cari hesapların dosyası seçiliyor."
+	},
+	"fill:plan_import.code_input": {
+		"title": "Doğrulama kodu",
+		"explain": "Bu kodu her zaman siz yazarsınız."
+	},
+	"press:plan_import.upload_button": {
+		"title": "Yükle'ye bas",
+		"explain": "Yeni hesaplar Luca'ya gidiyor."
+	},
+	"see:plan_import.result": {
+		"title": "Sonucu oku",
+		"explain": "Kaç hesabın açıldığı buradan okunur."
+	},
+	"see:plan_import.success_count": {
+		"title": "Açılan hesap sayısı",
+		"explain": "Luca'nın bildirdiği sayı."
+	},
+	"fill:exports.trial_balance.fields": {
+		"title": "Dönemi yaz",
+		"explain": "Mizan dönemi bu alana yazılıyor."
+	},
+	"press:exports.trial_balance.list_button": {
+		"title": "Listele'ye bas",
+		"explain": "Yalnız listeler, hiçbir şeyi değiştirmez."
+	},
+	"see:exports.trial_balance.list_ready": {
+		"title": "Rapor geldi",
+		"explain": "Liste göründü, indirilebilir."
+	},
+	"press:exports.trial_balance.excel_button": {
+		"title": "Excel'e aktar'a bas",
+		"explain": "Dosya bu bilgisayara iniyor."
+	},
+	"fill:exports.payroll.fields": {
+		"title": "Dönemi yaz",
+		"explain": "Bordro dönemi bu alana yazılıyor."
+	},
+	"press:exports.payroll.list_button": {
+		"title": "Listele'ye bas",
+		"explain": "Yalnız listeler, hiçbir şeyi değiştirmez."
+	},
+	"see:exports.payroll.list_ready": {
+		"title": "Rapor geldi",
+		"explain": "Liste göründü, indirilebilir."
+	},
+	"press:exports.payroll.excel_button": {
+		"title": "Excel'e aktar'a bas",
+		"explain": "Dosya bu bilgisayara iniyor."
+	},
+	"press:logout.button": {
+		"title": "Çıkış yap",
+		"explain": "Luca oturumu kapatılıyor."
+	},
+	"see:hakan.is": {
+		"title": "HAKAN'daki iş",
+		"explain": "Müşavirin web'de gördüğü iş."
+	},
+	"press:hakan.gonder": {
+		"title": "Luca'ya gönder'e bas",
+		"explain": "İşi web'den başlatan düğme."
+	},
+	"see:hakan.belgeler": {
+		"title": "HAKAN'daki gelen belgeler",
+		"explain": "Klasörden gönderilen belgeler burada görünür."
+	},
+	"tur.is_sirada": {
+		"title": "İş sıraya girdi",
+		"explain": "Bu bilgisayar sıradaki işi alacak."
+	},
+	"tur.is_bitti": {
+		"title": "Sonuç web'e yazıldı",
+		"explain": "HAKAN işin bittiğini gösteriyor."
+	},
+	"tur.dosya": {
+		"title": "Dosya indi",
+		"explain": "İnen dosya boş değil, HAKAN'a aktarılabilir."
+	},
+	"tur.yazma_yok": {
+		"title": "Hiçbir şey yazılmadı",
+		"explain": "Firma tutmadığı için hiçbir kayıt düğmesine basılmadı."
+	},
+	"tur.belge_koy": {
+		"title": "Klasöre fatura kondu",
+		"explain": "İzlenen klasöre örnek bir e-fatura dosyası bırakıldı."
+	},
+	"tur.belge_gonder": {
+		"title": "Dosya bulundu ve gönderildi",
+		"explain": "Klasör tarandı, yeni dosya mükellefine gönderildi."
+	},
+	"tur.belge_geldi": {
+		"title": "Belge HAKAN'da görünüyor",
+		"explain": "Gönderilen fatura listede."
+	},
+	"tur.belge_tekrar": {
+		"title": "Aynı dosya yeniden gönderilmedi",
+		"explain": "Dosyanın kopyası başka adla kondu, içeriği aynı olduğu için gönderilmedi."
+	},
+	"ekran.session": {
+		"title": "Luca'ya gir",
+		"explain": "Luca'yı açar ve kayıtlı hesabınızla girer. Luca kod isterse siz yazarsınız."
+	},
+	"ekran.company": {
+		"title": "Firma ve dönem",
+		"explain": "Firmanın, dönemin ve vergi numarasının ekrandaki yerini gösterir."
+	},
+	"ekran.accounts": {
+		"title": "Hesap planı",
+		"explain": "Hesap planı ekranını açar, hesapların okunduğu yeri gösterir."
+	},
+	"ekran.plan_import": {
+		"title": "Hesap planı aktarımı",
+		"explain": "Yeni cari hesapların yüklendiği ekranı açar."
+	},
+	"ekran.import": {
+		"title": "Fiş aktarımı",
+		"explain": "Excel Veri Aktarımı ekranını açar, dosya alanını ve Yükle düğmesini gösterir."
+	},
+	"ekran.fis_export": {
+		"title": "Fiş listesi",
+		"explain": "Aktarılan fişlerin Luca'da göründüğü ekranı açar."
+	},
+	"ekran.exports.trial_balance": {
+		"title": "Mizan",
+		"explain": "Mizan ekranını açar, dönem alanlarını ve Excel düğmesini gösterir."
+	},
+	"ekran.exports.payroll": {
+		"title": "Bordro",
+		"explain": "Bordro ekranını açar, dönem alanlarını ve Excel düğmesini gösterir."
+	}
+}
