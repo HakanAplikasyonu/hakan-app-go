@@ -91,7 +91,7 @@ var lucaFieldRules = map[string][]fieldRule{
 		{Field: "import.open_button", Tags: buttonTags, Text: rx(`(?i)^fiş aktarım$`)},
 		{Field: "import.file_input", Tags: []string{"input"}, Type: "file"},
 		{Field: "import.upload_button", Tags: buttonTags, Text: rx(`(?i)^yükle$`)},
-		{Field: "import.after_upload.button", Tags: buttonTags, Attr: rx(`(?i)fis-?kes`), Text: rx(`(?i)^fiş kes$`)},
+		{Field: "import.after_upload.open_button", Tags: buttonTags, Attr: rx(`(?i)fis-?kes`), Text: rx(`(?i)^fiş kes$`)},
 		{Field: "import.result", Header: true, Text: rx(`(?i)sonu[cç]|başarı|aktarıldı|hata`)},
 	},
 	"plan_import": {

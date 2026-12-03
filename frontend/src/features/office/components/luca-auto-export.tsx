@@ -40,13 +40,14 @@ export function AutoPausedLine({
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
-  const { set } = useLucaAutoExports(slug, false);
+  const { query, set } = useLucaAutoExports(slug, false);
+  const locked = !!query.data?.locked_reason;
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="luca-auto-paused">
       <span className="text-status-blocking text-xs font-medium">
         {item.paused_reason || t("office.luca_auto.paused")}
       </span>
-      {canWrite ? (
+      {canWrite && !locked ? (
         <Button
           size="sm"
           variant="outline"
@@ -84,6 +85,8 @@ export function LucaAutoExportSection({ engagement }: { engagement: string }) {
   if (!admin) return null;
   const item = query.data?.items.find((i) => i.engagement_uuid === engagement) ?? null;
   const on = !!item?.enabled;
+  // Sunucu kilidi (#1031): kimsede açılamaz, açık olan kapatılabilir.
+  const locked = query.data?.locked_reason ?? "";
 
   const toggle = async (next: boolean) => {
     if (next) {
@@ -116,13 +119,18 @@ export function LucaAutoExportSection({ engagement }: { engagement: string }) {
         <Label className="flex items-center gap-3 text-sm font-medium">
           <Switch
             checked={on}
-            disabled={query.isLoading || set.isPending}
+            disabled={query.isLoading || set.isPending || (!!locked && !on)}
             onCheckedChange={(v) => void toggle(v)}
             data-testid="luca-auto-switch"
           />
           {t("office.luca_auto.switch")}
         </Label>
         <p className="text-text-3 text-xs">{t("office.luca_auto.hint")}</p>
+        {locked && !item?.paused ? (
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="luca-auto-locked">
+            {locked}
+          </p>
+        ) : null}
         {item?.paused ? <AutoPausedLine item={item} canWrite /> : null}
         {on && !item?.paused && item?.display_reason ? (
           <p className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="luca-auto-todo">

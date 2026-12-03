@@ -44,7 +44,7 @@ func TestSuggestLucaSelectorsFixture(t *testing.T) {
 		{"import", "import.open_button", "#frm3 >> button:text('Fiş Aktarım')", ConfidenceHigh},
 		{"import", "import.file_input", "#frm3 >> input[name='fisAktarim']", ConfidenceHigh},
 		{"import", "import.upload_button", "#frm3 >> button:text('Yükle')", ConfidenceHigh},
-		{"import", "import.after_upload.button", "#frm3 >> button:text('Fiş Kes')", ConfidenceHigh},
+		{"import", "import.after_upload.open_button", "#frm3 >> button:text('Fiş Kes')", ConfidenceHigh},
 		{"import", "import.result", "#frm3 >> body", ConfidenceMedium},
 		{"plan_import", "plan_import.file_input", "#frm3 >> input[name='formFile']", ConfidenceHigh},
 		{"plan_import", "plan_import.upload_button", "#frm3 >> button:text('Yükle')", ConfidenceHigh},
@@ -133,7 +133,8 @@ func TestLucaLiveMapProblems(t *testing.T) {
 "company":{"header":"#frm1 >> body","current_vkn":"#frm4 >> select[name='SirketCombo']","select":"#frm4 >> select[name='SirketCombo']"},
 "import":{"open":[{"frame":"#frm3","url":"https://x.luca.com.tr/Luca/a.do"}],"ready":"#frm3 >> #fis-kes-btn","file_input":"#frm3 >> input[name='fisAktarim']",
  "upload_button":"#frm3 >> button:text('Yükle')","result":"#frm3 >> #sonuc","success_pattern":"(\\d+) fiş","failure_pattern":"hata",
- "after_upload":{"ready":"#frm3 >> #fis-kes-btn","button":"#frm3 >> #fis-kes-btn"}},
+ "after_upload":{"row":"#frm3 >> #liste tr.yeni","open_button":"#frm3 >> #alt-fis-kes","ready":"#frm3 >> #pencere","button":"#frm3 >> #pencere button",
+  "selects":[{"selector":"#frm3 >> #tip","param":"fis_tipi"},{"selector":"#frm3 >> #tur","param":"belge_turu"}],"verify":"#frm3 >> #fis-listesi tr"}},
 "fis_export":{"url":"https://x.luca.com.tr/Luca/b.do","ready":"#frm3 >> #liste","print_button":"#frm3 >> button:text('Fiş Dökümü')"}}`
 	if p, err := LucaLiveMapProblems([]byte(complete)); err != nil || len(p) != 0 {
 		t.Fatalf("complete map: %v %v", p, err)
@@ -185,6 +186,92 @@ func TestLucaLiveMapProblems(t *testing.T) {
 	b, _ = json.Marshal(m)
 	if p, err := LucaLiveMapProblems(b); err != nil || p != nil {
 		t.Errorf("placeholder map: %v %v", p, err)
+	}
+}
+
+// The Fiş Kes step (#1031): one element never proves two steps, a half-known
+// step never goes live, a wholly unknown one leaves Fiş Kes to the
+// accountant and keeps auto export locked.
+func TestLucaFisKesStep(t *testing.T) {
+	const todo = "[data-hakan-todo='x']"
+	step := func() map[string]any {
+		return map[string]any{
+			"row": "#f >> #liste tr.yeni", "open_button": "#f >> #alt-fis-kes", "ready": "#f >> #pencere", "button": "#f >> #pencere button",
+			"verify": "#f >> #fis-listesi tr",
+			"selects": []any{
+				map[string]any{"selector": "#f >> #tip", "param": "fis_tipi"},
+				map[string]any{"selector": "#f >> #tur", "param": "belge_turu"},
+			},
+		}
+	}
+	unknown := func() map[string]any {
+		return map[string]any{
+			"row": todo, "open_button": todo, "ready": todo, "button": todo, "verify": todo,
+			"selects": []any{map[string]any{"selector": todo, "param": "fis_tipi"}},
+		}
+	}
+	for name, c := range map[string]struct {
+		step  any
+		want  string
+		ready bool
+	}{
+		"complete": {step: step(), ready: true},
+		"unknown":  {step: unknown()},
+		"revision 8: one button for every step": {step: map[string]any{
+			"ready": "#f >> #fis-kes-btn", "button": "#f >> #fis-kes-btn",
+		}, want: "import.ready = import.after_upload.ready"},
+		"shared alternative": {step: func() any {
+			s := step()
+			s["button"] = "#f >> #pencere button || #f >> #alt-fis-kes"
+			return s
+		}(), want: "import.after_upload.open_button = import.after_upload.button"},
+		"half known": {step: func() any {
+			s := unknown()
+			s["open_button"] = "#f >> #alt-fis-kes"
+			return s
+		}(), want: "import.after_upload.row"},
+		"choice that can be skipped": {step: func() any {
+			s := step()
+			s["selects"].([]any)[1].(map[string]any)["optional"] = true
+			return s
+		}(), want: "import.after_upload.selects.belge_turu"},
+		"no step": {want: "import.after_upload"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			imp := map[string]any{
+				"url": "https://x.luca.com.tr/a.do", "ready": "#f >> #fis-kes-btn", "file_input": "#f >> input", "upload_button": "#f >> #yukle",
+				"result": "#f >> #sonuc", "success_pattern": "(\\d+) fiş", "failure_pattern": "hata",
+			}
+			if c.step != nil {
+				imp["after_upload"] = c.step
+			}
+			b, _ := json.Marshal(map[string]any{
+				"name": "luca", "verified": true, "checked_at": "2026-12-03",
+				"session":    map[string]any{"logged_in": "#f"},
+				"company":    map[string]any{"header": "#h", "current_vkn": "#v", "select": "#s"},
+				"import":     imp,
+				"fis_export": map[string]any{"url": "https://x.luca.com.tr/b.do", "ready": "#l", "print_button": "#p"},
+			})
+			p, err := LucaLiveMapProblems(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.want == "" && len(p) > 0 || c.want != "" && !slices.Contains(p, c.want) {
+				t.Errorf("problems %v, want %q", p, c.want)
+			}
+			if got := LucaFisKesReady(b); got != c.ready {
+				t.Errorf("ready %v, want %v", got, c.ready)
+			}
+		})
+	}
+	// The served map leaves Fiş Kes to the accountant until a real
+	// recording gives the step's elements.
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if LucaFisKesReady([]byte(m.Content)) {
+		t.Error("the served map claims to know the Fiş Kes step")
 	}
 }
 

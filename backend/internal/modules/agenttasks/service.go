@@ -102,12 +102,14 @@ var (
 	ErrState    = errors.New("agenttasks: the task is not in a state that allows this")
 	// ErrTaskRunning: the desktop helper holds the task (claimed, waiting
 	// for the user or running); the office cannot close it by hand.
-	ErrTaskRunning   = errors.New("agenttasks: the desktop helper is working on the task")
-	ErrNotApproved   = errors.New("agenttasks: the task is not approved")
-	ErrNotReady      = errors.New("agenttasks: an earlier task of the run is not finished")
-	ErrAgentBusy     = errors.New("agenttasks: the agent already works on another task")
-	ErrAgentUnknown  = errors.New("agenttasks: desktop agent not found or revoked")
-	ErrNothingToSend = errors.New("agenttasks: nothing to export")
+	ErrTaskRunning = errors.New("agenttasks: the desktop helper is working on the task")
+	// ErrAutoExportLocked: the Luca map does not know the Fiş Kes step.
+	ErrAutoExportLocked = errors.New("agenttasks: Luca auto export is locked")
+	ErrNotApproved      = errors.New("agenttasks: the task is not approved")
+	ErrNotReady         = errors.New("agenttasks: an earlier task of the run is not finished")
+	ErrAgentBusy        = errors.New("agenttasks: the agent already works on another task")
+	ErrAgentUnknown     = errors.New("agenttasks: desktop agent not found or revoked")
+	ErrNothingToSend    = errors.New("agenttasks: nothing to export")
 	// ErrNothingBefore: "Luca'ya aktar" found no document of the chosen
 	// kinds in the period for any chosen taxpayer; no task is opened.
 	ErrNothingBefore = errors.New("agenttasks: the period has no document to transfer")
@@ -374,6 +376,9 @@ type Service struct {
 	// accountsKnown reports whether the served Luca map can read the
 	// account plan list (tests); nil reads helpermaps/luca.json.
 	accountsKnown func() bool
+	// fisKesReady reports whether the served Luca map knows the whole Fiş
+	// Kes step (tests); nil reads helpermaps/luca.json.
+	fisKesReady func() bool
 }
 
 // msgCariNoAccounts: a cari task ends without touching Luca while the map
@@ -396,6 +401,15 @@ func (s *Service) lucaAccountsKnown() bool {
 		return true
 	}
 	return LucaAccountsReadable([]byte(m.Content))
+}
+
+// lucaFisKesReady: the served Luca map can make the vouchers by itself.
+func (s *Service) lucaFisKesReady() bool {
+	if s.fisKesReady != nil {
+		return s.fisKesReady()
+	}
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	return err == nil && LucaFisKesReady([]byte(m.Content))
 }
 
 func (s *Service) countCandidates(ctx context.Context, q *db.Queries, p db.CountLucaExportCandidatesParams) (int64, error) {

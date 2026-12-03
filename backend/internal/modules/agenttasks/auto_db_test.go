@@ -2,6 +2,7 @@ package agenttasks
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -329,5 +330,36 @@ func TestAutoExportNoDoubleUpload(t *testing.T) {
 	}
 	if second.ServerReport == nil || len(second.ServerReport.AlreadyExported) == 0 || second.ServerReport.AlreadyExported[0].Kind != FileZ {
 		t.Fatalf("server report %+v", second.ServerReport)
+	}
+}
+
+// Fiş Kes adımı bilinmezken (#1031) ayar açılamaz; açık olan mükellef
+// nedeniyle askıya alınır, görev açılmaz. Kapatmak serbesttir.
+func TestAutoExportLocked(t *testing.T) {
+	a := readyAuto(t, setup(t))
+	a.on(t, true)
+	a.svc.fisKesReady = func() bool { return false }
+	if n := a.sweep(t); n != 0 || len(a.autoTasks(t)) != 0 {
+		t.Fatalf("locked sweep opened %d", n)
+	}
+	if st := a.state(t); !st.Paused || st.PausedReason != msgAutoLocked || st.PausedTaskUUID != nil {
+		t.Fatalf("state %+v", st)
+	}
+	if _, err := a.svc.SetAutoExport(context.Background(), a.sc, a.engID, AutoExportInput{Enabled: true}); !errors.Is(err, ErrAutoExportLocked) {
+		t.Fatalf("turned on while locked: %v", err)
+	}
+	a.on(t, false)
+	if n := a.sweep(t); n != 0 || a.svc.AutoExportLock() == "" {
+		t.Fatalf("off and locked: %d", n)
+	}
+	// Adım doğrulanınca kilit kalkar.
+	a.svc.fisKesReady = nil
+	if a.svc.AutoExportLock() == "" {
+		t.Fatal("the served map does not know the Fiş Kes step yet")
+	}
+	a.svc.fisKesReady = func() bool { return true }
+	a.on(t, true)
+	if n := a.sweep(t); n != 1 {
+		t.Fatalf("unlocked sweep opened %d", n)
 	}
 }

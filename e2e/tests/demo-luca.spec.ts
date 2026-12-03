@@ -333,7 +333,7 @@ async function mock(page: Page) {
       state.auto = [...state.auto.filter((i) => i.engagement_uuid !== engagement), item];
       return json(route, item);
     }
-    return json(route, { items: state.auto });
+    return json(route, { items: state.auto, locked_reason: "" });
   });
   await page.route(/\/api\/v1\/tenant\/agent-tasks\/luca-export\/preflight/, (route) => json(route, state.preflight));
   await page.route(/\/api\/v1\/tenant\/agent-tasks\/luca-export$/, (route) => {
