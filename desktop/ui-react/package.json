@@ -8,7 +8,8 @@
     "theme": "astryx theme build src/theme/m3Theme.ts src/theme/n3Theme.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "denetim": "node denetim.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",
