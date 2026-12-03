@@ -176,6 +176,9 @@ type Helper struct {
 	fisArmed   bool
 	fisClicked bool
 
+	// Firms öğrenilen Luca firma numaraları (firma.go); nil olabilir.
+	Firms FirmNumbers
+
 	// Adım motoru (steps.go). OnStep her adım olayında çağrılır; hızlı döner.
 	OnStep      func(StepEvent)
 	smu         sync.Mutex
@@ -1116,8 +1119,10 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 	}
 	var info CompanyInfo
 	err := h.withOp(ctx, func(ctx context.Context) error {
+		number := h.knownFirm(vkn)
 		ok, cur, err := h.companyIs(ctx, vkn)
-		if err == nil && ok {
+		if err == nil && ok && h.boxAgrees(ctx, number) {
+			h.learnFirm(ctx, vkn, cur)
 			info = cur
 			return nil
 		}
@@ -1139,7 +1144,17 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			}
 			names := cleanCompanyNames(opts)
 			h.setCompanyNames(names)
-			idx := pickCompanyOption(opts, vkn, target.Label)
+			// Önce Luca'nın firma numarası (ad değişse de aynı kalır), sonra
+			// yazıdaki VKN, sonra ofisin onayladığı ad. Hangisiyle seçilirse
+			// seçilsin VKN/TCKN başlıktan yeniden doğrulanır.
+			idx, err := optionIndex(ctx, c.Select, number)
+			if err != nil {
+				return err
+			}
+			if idx < 0 {
+				number = ""
+				idx = pickCompanyOption(opts, vkn, target.Label)
+			}
 			if idx < 0 && target.Label == "" && strings.TrimSpace(target.Title) != "" {
 				// Onaylı ad yok: ünvana uyan TEK aday seçilir; seçimden
 				// sonra başlıktaki VKN/TCKN tutmazsa yine durulur.
@@ -1192,10 +1207,12 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			if err := h.guardErr(); err != nil {
 				return err
 			}
-			// Sayfa başlığında eski firma bir süre görünebilir: süre dolana
-			// kadar beklenir, sonra durulur.
+			// Sayfa başlığında eski firma bir süre görünebilir, ekranın yarısı
+			// yeni yarısı eski olabilir: firma kutusu ile başlık aynı firmayı
+			// gösterip kısa süre değişmeden kalınca kabul edilir.
 			ok, now, err := h.companyIs(ctx, vkn)
-			if err == nil && ok {
+			if err == nil && ok && h.firmSettled(ctx, vkn) {
+				h.learnFirm(ctx, vkn, now)
 				now.Switched = true
 				now.LucaLabel = learned
 				info = now
@@ -1208,6 +1225,10 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 				return ctx.Err()
 			}
 			if time.Now().After(deadline) {
+				if number != "" {
+					// Öğrenilen numara artık bu mükellefin firmasını açmıyor.
+					h.forgetFirm(vkn)
+				}
 				return mismatch()
 			}
 			if err := sleep(ctx, h.Opts.PollEvery); err != nil {
@@ -1295,11 +1316,21 @@ func (h *Helper) VerifyPeriod(ctx context.Context, year string) error {
 			if err := h.guardErr(); err != nil {
 				return err
 			}
+			// Kutudaki yazıyı biz seçtik; ekranın değiştiğini başlıktaki
+			// dönem gösterir. Başlık okunabiliyorsa o da beklenir.
+			boxOK := false
 			if t, err := textOf(ctx, sel); err == nil && t != nil && strings.Contains(*t, year) {
-				h.dismissPopups(ctx)
-				return nil
+				boxOK = true
+				hdr, found, err := h.readHeader(ctx)
+				if err == nil && (!found || hdr.coversYear(year)) {
+					h.dismissPopups(ctx)
+					return nil
+				}
 			}
 			if time.Now().After(deadline) {
+				if boxOK {
+					return nil // eski başlık: görev CheckHeader ile durur
+				}
 				return ErrPeriodNotFound
 			}
 			if err := sleep(ctx, h.Opts.PollEvery); err != nil {

@@ -211,6 +211,9 @@ func NewRunner(h *Helper, api TaskClient, st *LocalState, agentUUID func() strin
 		retries: map[string]int{},
 	}
 	h.Notify = r.onHelperEvent
+	if st != nil {
+		h.Firms = st
+	}
 	return r
 }
 
