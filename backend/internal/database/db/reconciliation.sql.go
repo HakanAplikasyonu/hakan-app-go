@@ -856,7 +856,7 @@ SELECT i.id, i.uuid, i.invoice_number::text AS invoice_number, i.issue_date, i.d
 FROM invoices i
 WHERE i.taxpayer_id = $1
   AND i.period >= $2::text AND i.period <= $3::text
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND NOT EXISTS (
       SELECT 1 FROM journal_draft_lines l
       WHERE l.organization_id = $4 AND l.engagement_id = $5

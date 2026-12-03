@@ -48,9 +48,10 @@ WHERE taxpayer_id = @taxpayer_id
 ORDER BY id;
 
 -- name: FindPossibleDuplicateInvoices :many
--- 01 §6 kural 3: karşı taraf + tarih + ödenecek tutar (±tolerans).
+-- 01 §6 kural 3: karşı taraf + tarih + ödenecek tutar (±tolerans). Beyan
+-- dışı bırakılan fatura mükerrer sayılmaz (#546).
 SELECT * FROM invoices
-WHERE taxpayer_id = @taxpayer_id
+WHERE taxpayer_id = @taxpayer_id AND excluded_at IS NULL
   AND issue_date = @issue_date
   AND direction = @direction
   AND (customer_tax_number = sqlc.narg(customer_tax_number) OR customer_identity_number = sqlc.narg(customer_identity_number))
@@ -109,7 +110,7 @@ SELECT i.direction, s.tax_rate, s.withholding_code, s.tax_exemption_code,
        SUM(s.base)::numeric AS base, SUM(s.vat)::numeric AS vat, SUM(s.withholding)::numeric AS withholding
 FROM invoices i
 JOIN invoice_tax_summaries s ON s.invoice_id = i.id AND s.taxpayer_id = i.taxpayer_id
-WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period AND i.status_normalized = 'active'
+WHERE i.taxpayer_id = @taxpayer_id AND i.period = @period AND i.status_normalized = 'active' AND i.excluded_at IS NULL
 GROUP BY i.direction, s.tax_rate, s.withholding_code, s.tax_exemption_code
 ORDER BY i.direction, s.tax_rate;
 

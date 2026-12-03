@@ -15,7 +15,7 @@ const itemNamesHistory = `-- name: ItemNamesHistory :many
 SELECT it.name, count(*)::bigint AS lines FROM invoice_items it
 JOIN invoices i ON i.taxpayer_id = it.taxpayer_id AND i.id = it.invoice_id
 WHERE it.taxpayer_id = $1 AND i.taxpayer_id = $1 AND i.direction = $2
-  AND i.status_normalized <> 'cancelled'
+  AND i.status_normalized <> 'cancelled' AND i.excluded_at IS NULL
   AND i.issue_date >= $3 AND i.issue_date < $4 AND it.name <> ''
 GROUP BY it.name
 ORDER BY lines DESC
@@ -65,7 +65,7 @@ SELECT it.id, it.invoice_id, it.name, it.tax_exclusive_amount, i.direction
 FROM invoice_items it
 JOIN invoices i ON i.taxpayer_id = it.taxpayer_id AND i.id = it.invoice_id
 WHERE it.taxpayer_id = $1 AND i.taxpayer_id = $1 AND i.period = $2
-  AND i.status_normalized <> 'cancelled'
+  AND i.status_normalized <> 'cancelled' AND i.excluded_at IS NULL
 ORDER BY it.invoice_id, it.line_no
 `
 
@@ -114,7 +114,7 @@ SELECT id, direction, issue_date, payable_amount, created_at,
        COALESCE(customer_tax_number, customer_identity_number, lower(btrim(customer_name)), '')::text AS party_key,
        to_char(created_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM')::text AS arrived_period
 FROM invoices
-WHERE taxpayer_id = $1 AND period = $2 AND status_normalized <> 'cancelled'
+WHERE taxpayer_id = $1 AND period = $2 AND status_normalized <> 'cancelled' AND excluded_at IS NULL
 ORDER BY issue_date, id
 `
 
@@ -305,7 +305,7 @@ func (q *Queries) POSVsSalesZCard(ctx context.Context, arg POSVsSalesZCardParams
 
 const partyAmountsBefore = `-- name: PartyAmountsBefore :many
 SELECT payable_amount FROM invoices
-WHERE taxpayer_id = $1 AND direction = $2 AND status_normalized <> 'cancelled'
+WHERE taxpayer_id = $1 AND direction = $2 AND status_normalized <> 'cancelled' AND excluded_at IS NULL
   AND COALESCE(customer_tax_number, customer_identity_number, lower(btrim(customer_name)), '') = $3::text
   AND issue_date >= $4 AND (issue_date < $5 OR (issue_date = $5 AND id < $6))
 ORDER BY issue_date DESC
@@ -352,7 +352,7 @@ func (q *Queries) PartyAmountsBefore(ctx context.Context, arg PartyAmountsBefore
 const partySeenBefore = `-- name: PartySeenBefore :one
 SELECT EXISTS (
     SELECT 1 FROM invoices
-    WHERE taxpayer_id = $1 AND status_normalized <> 'cancelled'
+    WHERE taxpayer_id = $1 AND status_normalized <> 'cancelled' AND excluded_at IS NULL
       AND COALESCE(customer_tax_number, customer_identity_number, lower(btrim(customer_name)), '') = $2::text
       AND (issue_date < $3 OR (issue_date = $3 AND id < $4))
 )::bool
@@ -428,7 +428,7 @@ func (q *Queries) PeriodClosings(ctx context.Context, arg PeriodClosingsParams) 
 
 const taxpayerAmountsBefore = `-- name: TaxpayerAmountsBefore :many
 SELECT payable_amount FROM invoices
-WHERE taxpayer_id = $1 AND direction = $2 AND status_normalized <> 'cancelled'
+WHERE taxpayer_id = $1 AND direction = $2 AND status_normalized <> 'cancelled' AND excluded_at IS NULL
   AND issue_date >= $3 AND (issue_date < $4 OR (issue_date = $4 AND id < $5))
 ORDER BY issue_date DESC
 LIMIT 1000

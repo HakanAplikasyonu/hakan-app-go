@@ -224,7 +224,7 @@ const listUnpostedInvoices = `-- name: ListUnpostedInvoices :many
 SELECT i.id, i.uuid FROM invoices i
 WHERE i.taxpayer_id = $1
   AND engagement_document_visible($2::bigint, i.issue_date)
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = $3::text
   AND NOT EXISTS (SELECT 1 FROM invoice_journal_links l
                   WHERE l.organization_id = $4 AND l.engagement_id = $2 AND l.invoice_id = i.id)

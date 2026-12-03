@@ -103,9 +103,11 @@ type Opening struct {
 type Excluded struct {
 	// Included is not an exclusion: the number of invoices in the forecast
 	// (Totals.InvoiceCount); not serialised here.
-	Included            int64 `json:"-"`
-	Cancelled           int64 `json:"cancelled"`
-	Draft               int64 `json:"draft"`
+	Included  int64 `json:"-"`
+	Cancelled int64 `json:"cancelled"`
+	Draft     int64 `json:"draft"`
+	// ExcludedByOffice: beyan dışı bırakılan (#546).
+	ExcludedByOffice    int64 `json:"excluded_by_office"`
 	DeletedAtSource     int64 `json:"deleted_at_source"`
 	MissingExchangeRate int64 `json:"missing_exchange_rate"`
 }

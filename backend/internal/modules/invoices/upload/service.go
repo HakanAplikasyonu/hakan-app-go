@@ -480,7 +480,7 @@ func (s *Service) store1(ctx context.Context, job db.UblUploadJob, inv model.Inv
 	if _, err := q.SetAttachmentOwner(ctx, db.SetAttachmentOwnerParams{TaxpayerID: job.TaxpayerID, ID: att.ID, OwnerType: repository.Text("invoice"), OwnerID: pgtype.Int8{Int64: saved.InvoiceID, Valid: true}}); err != nil {
 		return repository.SaveResult{}, nil, err
 	}
-	if !saved.Written {
+	if !saved.Written || saved.Excluded {
 		return saved, nil, tx.Commit(ctx)
 	}
 	if len(saved.PossibleDuplicates) > 0 {

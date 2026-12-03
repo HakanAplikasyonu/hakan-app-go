@@ -46,7 +46,7 @@ SELECT i.id, i.uuid, i.invoice_number::text AS invoice_number, i.issue_date, i.d
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.period >= @window_from::text AND i.period <= @window_to::text
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND NOT EXISTS (
       SELECT 1 FROM journal_draft_lines l
       WHERE l.organization_id = @organization_id AND l.engagement_id = @engagement_id

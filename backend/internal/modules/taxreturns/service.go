@@ -619,7 +619,7 @@ func (s *Service) invoiceStats(ctx context.Context, tp int64, period string) (In
 		return InvoiceStats{}, fmt.Errorf("tax return invoice stats: %w", err)
 	}
 	return InvoiceStats{
-		Included: st.Included, Draft: st.Draft, Cancelled: st.Cancelled,
+		Included: st.Included, Draft: st.Draft, Cancelled: st.Cancelled, Excluded: st.Excluded,
 		MissingExchangeRate: st.MissingExchangeRate, HeaderEstimate: st.HeaderEstimate,
 		MovedIn: st.MovedIn, MovedOut: st.MovedOut,
 	}, nil

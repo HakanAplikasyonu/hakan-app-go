@@ -276,7 +276,7 @@ docs AS (
            i.uuid AS document_uuid, s.period, i.created_at AS arrived_at, s.closed_at, s.reason
     FROM scoped s
     JOIN invoices i ON i.taxpayer_id = s.taxpayer_id AND i.period = s.period
-    WHERE i.created_at > s.closed_at AND i.status_normalized <> 'cancelled'
+    WHERE i.created_at > s.closed_at AND i.status_normalized <> 'cancelled' AND i.excluded_at IS NULL
     UNION ALL
     SELECT s.organization_id, s.engagement_id, 'expense'::text, x.id, x.uuid, s.period, x.created_at, s.closed_at, s.reason
     FROM scoped s

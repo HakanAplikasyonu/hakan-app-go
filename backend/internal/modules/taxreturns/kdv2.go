@@ -149,5 +149,6 @@ func ComputeKDV2(in KDV2Input) (KDV2, []CheckItem) {
 	if n := in.InvoiceStats.Draft; n > 0 {
 		c = append(c, item("DRAFT_INVOICES", SeverityInfo, fmt.Sprintf("%d taslak fatura beyana alınmadı.", n), n))
 	}
+	c = append(c, excludedInvoices(in.InvoiceStats)...)
 	return out, c
 }

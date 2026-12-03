@@ -159,6 +159,7 @@ func TestRefusals(t *testing.T) {
 		code   string
 	}{
 		{"cancelled", func(in *Input) { in.Invoice.Status = "cancelled" }, ReasonNotActive},
+		{"excluded", func(in *Input) { in.Invoice.Excluded = true }, ReasonExcluded},
 		{"usd", func(in *Input) { in.Invoice.Currency = "USD" }, ReasonForeignCurrency},
 		{"iade", func(in *Input) { in.Invoice.Type = "IADE" }, ReasonReturn},
 		{"tevkifat type", func(in *Input) { in.Invoice.Type = "TEVKIFAT" }, ReasonWithholding},

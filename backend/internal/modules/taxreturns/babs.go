@@ -150,6 +150,7 @@ func ComputeBABS(in BABSInput) (BABS, []CheckItem) {
 	if n := in.InvoiceStats.Draft; n > 0 {
 		c = append(c, item("DRAFT_INVOICES", SeverityInfo, fmt.Sprintf("%d taslak fatura formlara alınmadı.", n), n))
 	}
+	c = append(c, excludedInvoices(in.InvoiceStats)...)
 	if n := out.BA.BelowThreshold + out.BS.BelowThreshold; n > 0 {
 		c = append(c, item("BELOW_THRESHOLD", SeverityInfo,
 			fmt.Sprintf("%d karşı taraf 5.000 TL sınırının altında kaldı; bildirilmez.", n), n))

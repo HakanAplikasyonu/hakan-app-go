@@ -12,6 +12,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const closeInvoiceWarningsForExclusion = `-- name: CloseInvoiceWarningsForExclusion :execrows
+UPDATE data_warnings w
+SET status = 'resolved', resolved_by = i.excluded_by, resolved_at = i.excluded_at, resolution_note = $1::text
+FROM invoices i
+WHERE i.taxpayer_id = $2 AND i.id = $3 AND i.excluded_at IS NOT NULL
+  AND w.organization_id = $4 AND w.engagement_id = $5 AND w.status = 'open'
+  AND w.code <> 'LOCKED_PERIOD_CHANGE'
+  AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
+    OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)))
+`
+
+type CloseInvoiceWarningsForExclusionParams struct {
+	Note           string `json:"note"`
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	InvoiceID      int64  `json:"invoice_id"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+}
+
+// Fatura beyan dışı bırakılınca kendisinin ve kalemlerinin açık uyarıları
+// kapanır (#546). Kilitli dönem talebi ayrı karardır, açık kalır. resolved_at
+// faturanın excluded_at değeridir: geri alınca yalnız bunlar yeniden açılır.
+func (q *Queries) CloseInvoiceWarningsForExclusion(ctx context.Context, arg CloseInvoiceWarningsForExclusionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closeInvoiceWarningsForExclusion,
+		arg.Note,
+		arg.TaxpayerID,
+		arg.InvoiceID,
+		arg.OrganizationID,
+		arg.EngagementID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const decideDataWarning = `-- name: DecideDataWarning :execrows
 UPDATE data_warnings
 SET status = $1, resolved_by = $2, resolved_at = NOW(), resolution_note = $3
@@ -162,6 +199,45 @@ func (q *Queries) ListEntityDataWarnings(ctx context.Context, arg ListEntityData
 		return nil, err
 	}
 	return items, nil
+}
+
+const reopenInvoiceWarningsAfterExclusion = `-- name: ReopenInvoiceWarningsAfterExclusion :execrows
+UPDATE data_warnings w
+SET status = 'open', resolved_by = NULL, resolved_at = NULL, resolution_note = NULL
+FROM invoices i
+WHERE i.taxpayer_id = $1 AND i.id = $2
+  AND w.organization_id = $3 AND w.engagement_id = $4
+  AND w.status = 'resolved' AND w.resolved_at = i.excluded_at
+  AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
+    OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)))
+  AND NOT EXISTS (
+    SELECT 1 FROM data_warnings o
+    WHERE o.organization_id = w.organization_id AND o.engagement_id = w.engagement_id AND o.status = 'open'
+      AND o.entity_type = w.entity_type AND o.entity_id = w.entity_id AND o.code = w.code
+      AND COALESCE(o.period, '') = COALESCE(w.period, ''))
+`
+
+type ReopenInvoiceWarningsAfterExclusionParams struct {
+	TaxpayerID     int64 `json:"taxpayer_id"`
+	InvoiceID      int64 `json:"invoice_id"`
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+// Beyana geri almadan hemen önce: beyan dışı bırakmanın kapattığı uyarılar
+// yeniden açılır. Aynısı bu arada yeniden üretildiyse eskisi kapalı kalır.
+func (q *Queries) ReopenInvoiceWarningsAfterExclusion(ctx context.Context, arg ReopenInvoiceWarningsAfterExclusionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reopenInvoiceWarningsAfterExclusion,
+		arg.TaxpayerID,
+		arg.InvoiceID,
+		arg.OrganizationID,
+		arg.EngagementID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resolveEntityDataWarnings = `-- name: ResolveEntityDataWarnings :execrows

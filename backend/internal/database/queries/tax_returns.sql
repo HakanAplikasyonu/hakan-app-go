@@ -19,7 +19,7 @@ JOIN invoice_tax_summaries s ON s.invoice_id = i.id AND s.taxpayer_id = i.taxpay
 WHERE i.taxpayer_id = @taxpayer_id
   AND (i.period = @period OR i.vat_deduction_period = @period)
   AND COALESCE(i.vat_deduction_period, i.period) = @period
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
 GROUP BY i.direction, i.type, s.tax_rate, COALESCE(s.withholding_code, ''),
@@ -30,18 +30,20 @@ ORDER BY i.direction, i.type, s.tax_rate, 4, 5;
 -- Kontrol listesi: beyana giren / girmeyen fatura sayıları. Sayımlar KDV
 -- dönemine göre (#640); moved_in başka aydan bu döneme KDV'si alınan,
 -- moved_out bu ayın belgesi olup KDV'si sonraki aya alınan alış faturaları.
-SELECT COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+SELECT COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS included,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'draft')::bigint AS draft,
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'draft' AND i.excluded_at IS NULL)::bigint AS draft,
        COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'cancelled')::bigint AS cancelled,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.excluded_at IS NOT NULL
+                          AND i.status_normalized <> 'cancelled')::bigint AS excluded,
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND i.currency <> 'TRY' AND i.exchange_rate IS NULL)::bigint AS missing_exchange_rate,
-       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       COUNT(*) FILTER (WHERE COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
                           AND i.tax_summary_source = 'header_estimate')::bigint AS header_estimate,
-       COUNT(*) FILTER (WHERE i.vat_deduction_period = @period::text AND i.status_normalized = 'active'
+       COUNT(*) FILTER (WHERE i.vat_deduction_period = @period::text AND i.status_normalized = 'active' AND i.excluded_at IS NULL
                           AND i.deleted_at_source IS NULL)::bigint AS moved_in,
        COUNT(*) FILTER (WHERE i.period = @period::text AND i.vat_deduction_period IS NOT NULL
-                          AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL)::bigint AS moved_out
+                          AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL)::bigint AS moved_out
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id AND (i.period = @period::text OR i.vat_deduction_period = @period::text);
 
@@ -131,7 +133,7 @@ FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.period = @period
   AND i.direction = 'incoming'
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND i.income_tax_withholding_amount > 0
@@ -159,7 +161,7 @@ SELECT i.direction,
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.period = @period
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND COALESCE(NULLIF(i.customer_tax_number, ''), NULLIF(i.customer_identity_number, '')) IS NOT NULL
@@ -206,7 +208,7 @@ SELECT i.direction,
 FROM invoices i
 WHERE i.taxpayer_id = @taxpayer_id
   AND i.period = @period
-  AND i.status_normalized = 'active'
+  AND i.status_normalized = 'active' AND i.excluded_at IS NULL
   AND i.deleted_at_source IS NULL
   AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
   AND COALESCE(NULLIF(i.customer_tax_number, ''), NULLIF(i.customer_identity_number, '')) IS NULL
@@ -305,7 +307,7 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 -- her biri için toplam, işlenen ve yok sayılan sayısı. İşlenen: Z raporu ve
 -- fiş onaylı, fatura beyana giren (etkin, TL ya da kurlu), banka hareketi
 -- eşleşmiş. Yok sayılan: reddedilen Z raporu / fiş, iptal fatura, yok
--- sayılan banka hareketi.
+-- sayılan banka hareketi. Beyan dışı bırakılan fatura (#546) yok sayılandır.
 SELECT
     (SELECT COUNT(*) FROM retail_sales r WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text)::bigint AS retail_total,
     (SELECT COUNT(*) FROM retail_sales r WHERE r.taxpayer_id = @taxpayer_id AND r.period = @period::text
@@ -316,10 +318,10 @@ SELECT
         AND COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.deleted_at_source IS NULL)::bigint AS invoice_total,
     (SELECT COUNT(*) FROM invoices i WHERE i.taxpayer_id = @taxpayer_id
         AND COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.deleted_at_source IS NULL
-        AND i.status_normalized = 'active' AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS invoice_processed,
+        AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL))::bigint AS invoice_processed,
     (SELECT COUNT(*) FROM invoices i WHERE i.taxpayer_id = @taxpayer_id
         AND COALESCE(i.vat_deduction_period, i.period) = @period::text AND i.deleted_at_source IS NULL
-        AND i.status_normalized = 'cancelled')::bigint AS invoice_ignored,
+        AND (i.status_normalized = 'cancelled' OR i.excluded_at IS NOT NULL))::bigint AS invoice_ignored,
     (SELECT COUNT(*) FROM bank_transactions b WHERE b.taxpayer_id = @taxpayer_id AND b.period = @period::text
         AND NOT b.is_cancelled)::bigint AS bank_total,
     (SELECT COUNT(*) FROM bank_transactions b WHERE b.taxpayer_id = @taxpayer_id AND b.period = @period::text

@@ -18,6 +18,7 @@ WITH d AS MATERIALIZED (
     WHERE taxpayer_id = $2
       AND ($3::text IS NULL OR period = $3 OR vat_deduction_period = $3)
       AND ($4::text IS NULL OR direction = $4)
+      AND (NOT $5::bool OR excluded_at IS NULL)
     GROUP BY issue_date
 )
 SELECT COALESCE(SUM(d.n), 0)::bigint FROM d
@@ -29,6 +30,7 @@ type CountEngagementInvoicesParams struct {
 	TaxpayerID   int64       `json:"taxpayer_id"`
 	Period       pgtype.Text `json:"period"`
 	Direction    pgtype.Text `json:"direction"`
+	HideExcluded bool        `json:"hide_excluded"`
 }
 
 // Görünürlük yalnızca tarihe bağlı olduğundan her farklı tarih için bir kez
@@ -40,14 +42,64 @@ func (q *Queries) CountEngagementInvoices(ctx context.Context, arg CountEngageme
 		arg.TaxpayerID,
 		arg.Period,
 		arg.Direction,
+		arg.HideExcluded,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
+const countInvoiceBankMatches = `-- name: CountInvoiceBankMatches :one
+SELECT COUNT(*)::bigint FROM bank_transaction_matches
+WHERE taxpayer_id = $1 AND target_type = 'invoice' AND target_id = $2
+`
+
+type CountInvoiceBankMatchesParams struct {
+	TaxpayerID int64 `json:"taxpayer_id"`
+	InvoiceID  int64 `json:"invoice_id"`
+}
+
+func (q *Queries) CountInvoiceBankMatches(ctx context.Context, arg CountInvoiceBankMatchesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvoiceBankMatches, arg.TaxpayerID, arg.InvoiceID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const excludeInvoice = `-- name: ExcludeInvoice :execrows
+UPDATE invoices SET
+    excluded_at = NOW(), excluded_by = $1, exclusion_reason = $2::text,
+    exclusion_note = $3, duplicate_of_invoice_id = $4
+WHERE taxpayer_id = $5 AND id = $6 AND excluded_at IS NULL
+`
+
+type ExcludeInvoiceParams struct {
+	ExcludedBy  pgtype.Int8 `json:"excluded_by"`
+	Reason      string      `json:"reason"`
+	Note        pgtype.Text `json:"note"`
+	DuplicateOf pgtype.Int8 `json:"duplicate_of"`
+	TaxpayerID  int64       `json:"taxpayer_id"`
+	ID          int64       `json:"id"`
+}
+
+// Faturayı beyan dışı bırakır (#546). Zaten beyan dışıysa 0 satır.
+func (q *Queries) ExcludeInvoice(ctx context.Context, arg ExcludeInvoiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, excludeInvoice,
+		arg.ExcludedBy,
+		arg.Reason,
+		arg.Note,
+		arg.DuplicateOf,
+		arg.TaxpayerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getEngagementInvoice = `-- name: GetEngagementInvoice :one
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id FROM invoices
 WHERE taxpayer_id = $1 AND uuid = $2
   AND engagement_document_visible($3::bigint, issue_date)
 `
@@ -128,6 +180,11 @@ func (q *Queries) GetEngagementInvoice(ctx context.Context, arg GetEngagementInv
 		&i.CounterpartyTaxIDSetAt,
 		&i.ExchangeRateSource,
 		&i.ExchangeRateDate,
+		&i.ExcludedAt,
+		&i.ExcludedBy,
+		&i.ExclusionReason,
+		&i.ExclusionNote,
+		&i.DuplicateOfInvoiceID,
 	)
 	return i, err
 }
@@ -164,6 +221,117 @@ func (q *Queries) GetInvoiceAttachment(ctx context.Context, arg GetInvoiceAttach
 	return i, err
 }
 
+const includeInvoice = `-- name: IncludeInvoice :execrows
+UPDATE invoices SET
+    excluded_at = NULL, excluded_by = NULL, exclusion_reason = NULL, exclusion_note = NULL, duplicate_of_invoice_id = NULL
+WHERE taxpayer_id = $1 AND id = $2 AND excluded_at IS NOT NULL
+`
+
+type IncludeInvoiceParams struct {
+	TaxpayerID int64 `json:"taxpayer_id"`
+	ID         int64 `json:"id"`
+}
+
+// Beyan dışı bırakılan faturayı beyana geri alır (#546).
+func (q *Queries) IncludeInvoice(ctx context.Context, arg IncludeInvoiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, includeInvoice, arg.TaxpayerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const invoiceExclusionEntry = `-- name: InvoiceExclusionEntry :one
+SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.name, u.surname)), ''), u.email::text, '')::text AS set_by_name,
+       o.uuid AS original_uuid, COALESCE(o.invoice_number, '')::text AS original_number
+FROM invoices i
+LEFT JOIN users u ON u.id = i.excluded_by
+LEFT JOIN invoices o ON o.taxpayer_id = i.taxpayer_id AND o.id = i.duplicate_of_invoice_id
+WHERE i.taxpayer_id = $1 AND i.id = $2 AND i.excluded_at IS NOT NULL
+`
+
+type InvoiceExclusionEntryParams struct {
+	TaxpayerID int64 `json:"taxpayer_id"`
+	ID         int64 `json:"id"`
+}
+
+type InvoiceExclusionEntryRow struct {
+	SetByName      string      `json:"set_by_name"`
+	OriginalUuid   pgtype.UUID `json:"original_uuid"`
+	OriginalNumber string      `json:"original_number"`
+}
+
+// Beyan dışı bırakanın adı ve mükerrerse asıl fatura (#546).
+func (q *Queries) InvoiceExclusionEntry(ctx context.Context, arg InvoiceExclusionEntryParams) (InvoiceExclusionEntryRow, error) {
+	row := q.db.QueryRow(ctx, invoiceExclusionEntry, arg.TaxpayerID, arg.ID)
+	var i InvoiceExclusionEntryRow
+	err := row.Scan(&i.SetByName, &i.OriginalUuid, &i.OriginalNumber)
+	return i, err
+}
+
+const listDuplicateCandidates = `-- name: ListDuplicateCandidates :many
+SELECT c.uuid, c.invoice_number::text AS invoice_number, c.issue_date, COALESCE(c.customer_name, '')::text AS customer_name,
+       c.payable_amount, c.currency::text AS currency, c.source_system
+FROM invoices i
+JOIN invoices c ON c.taxpayer_id = i.taxpayer_id AND c.id <> i.id AND c.direction = i.direction
+WHERE i.taxpayer_id = $1 AND i.id = $2 AND c.excluded_at IS NULL AND c.status_normalized <> 'cancelled'
+  AND engagement_document_visible($3::bigint, c.issue_date)
+  AND COALESCE(c.customer_tax_number, c.customer_identity_number, lower(btrim(c.customer_name)), '')
+    = COALESCE(i.customer_tax_number, i.customer_identity_number, lower(btrim(i.customer_name)), '')
+  AND (c.ettn = i.ettn OR c.invoice_number = i.invoice_number
+    OR (c.issue_date BETWEEN i.issue_date - 3 AND i.issue_date + 3 AND c.currency = i.currency
+        AND abs(c.payable_amount - i.payable_amount) <= 0.05))
+ORDER BY (c.ettn IS NOT DISTINCT FROM i.ettn AND c.ettn IS NOT NULL) DESC, (c.invoice_number = i.invoice_number) DESC,
+         abs(c.issue_date - i.issue_date), c.id
+LIMIT 10
+`
+
+type ListDuplicateCandidatesParams struct {
+	TaxpayerID   int64 `json:"taxpayer_id"`
+	ID           int64 `json:"id"`
+	EngagementID int64 `json:"engagement_id"`
+}
+
+type ListDuplicateCandidatesRow struct {
+	Uuid          uuid.UUID      `json:"uuid"`
+	InvoiceNumber string         `json:"invoice_number"`
+	IssueDate     pgtype.Date    `json:"issue_date"`
+	CustomerName  string         `json:"customer_name"`
+	PayableAmount pgtype.Numeric `json:"payable_amount"`
+	Currency      string         `json:"currency"`
+	SourceSystem  string         `json:"source_system"`
+}
+
+// Mükerrer faturanın aslı olabilecek faturalar (#546): aynı yön ve karşı
+// taraf; aynı tarih ve tutar, aynı numara ya da aynı ETTN. En benzer önce.
+func (q *Queries) ListDuplicateCandidates(ctx context.Context, arg ListDuplicateCandidatesParams) ([]ListDuplicateCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listDuplicateCandidates, arg.TaxpayerID, arg.ID, arg.EngagementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDuplicateCandidatesRow{}
+	for rows.Next() {
+		var i ListDuplicateCandidatesRow
+		if err := rows.Scan(
+			&i.Uuid,
+			&i.InvoiceNumber,
+			&i.IssueDate,
+			&i.CustomerName,
+			&i.PayableAmount,
+			&i.Currency,
+			&i.SourceSystem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEngagementInvoices = `-- name: ListEngagementInvoices :many
 
 WITH page AS (
@@ -172,10 +340,11 @@ WITH page AS (
       AND engagement_document_visible($2::bigint, i.issue_date)
       AND ($4::text IS NULL OR i.period = $4 OR i.vat_deduction_period = $4)
       AND ($5::text IS NULL OR i.direction = $5)
+      AND (NOT $6::bool OR i.excluded_at IS NULL)
     ORDER BY i.issue_date DESC, i.id DESC
-    LIMIT $7 OFFSET $6
+    LIMIT $8 OFFSET $7
 )
-SELECT invoices.id, invoices.uuid, invoices.taxpayer_id, invoices.source_system, invoices.source_id, invoices.capture_method, invoices.ettn, invoices.invoice_number, invoices.direction, invoices.type, invoices.invoice_type_code_raw, invoices.profile, invoices.profile_raw, invoices.document_class, invoices.status, invoices.status_normalized, invoices.issue_date, invoices.issue_time, invoices.payment_due_date, invoices.period, invoices.customer_id, invoices.customer_tax_number, invoices.customer_identity_number, invoices.customer_name, invoices.currency, invoices.exchange_rate, invoices.line_extension_amount, invoices.allowance_total_amount, invoices.tax_exclusive_amount, invoices.tax_amount, invoices.tax_inclusive_amount, invoices.withholding_amount, invoices.excise_amount, invoices.communications_tax_amount, invoices.income_tax_withholding_amount, invoices.income_tax_withholding_rate, invoices.payable_amount, invoices.payable_amount_try, invoices.global_tax_exemption_code, invoices.original_invoice_number, invoices.original_invoice_issue_date, invoices.order_reference, invoices.is_internet_sale, invoices.sgk, invoices.despatch_id, invoices.notes, invoices.payment_status, invoices.remaining_amount, invoices.has_items, invoices.tax_summary_source, invoices.ubl_attachment_id, invoices.raw_payload, invoices.content_hash, invoices.source_updated_at, invoices.deleted_at_source, invoices.created_at, invoices.updated_at, invoices.exchange_rate_set_by, invoices.exchange_rate_set_at, invoices.vat_deduction_period, invoices.vat_deduction_set_by, invoices.vat_deduction_set_at, invoices.counterparty_tax_id_set_by, invoices.counterparty_tax_id_set_at, invoices.exchange_rate_source, invoices.exchange_rate_date,
+SELECT invoices.id, invoices.uuid, invoices.taxpayer_id, invoices.source_system, invoices.source_id, invoices.capture_method, invoices.ettn, invoices.invoice_number, invoices.direction, invoices.type, invoices.invoice_type_code_raw, invoices.profile, invoices.profile_raw, invoices.document_class, invoices.status, invoices.status_normalized, invoices.issue_date, invoices.issue_time, invoices.payment_due_date, invoices.period, invoices.customer_id, invoices.customer_tax_number, invoices.customer_identity_number, invoices.customer_name, invoices.currency, invoices.exchange_rate, invoices.line_extension_amount, invoices.allowance_total_amount, invoices.tax_exclusive_amount, invoices.tax_amount, invoices.tax_inclusive_amount, invoices.withholding_amount, invoices.excise_amount, invoices.communications_tax_amount, invoices.income_tax_withholding_amount, invoices.income_tax_withholding_rate, invoices.payable_amount, invoices.payable_amount_try, invoices.global_tax_exemption_code, invoices.original_invoice_number, invoices.original_invoice_issue_date, invoices.order_reference, invoices.is_internet_sale, invoices.sgk, invoices.despatch_id, invoices.notes, invoices.payment_status, invoices.remaining_amount, invoices.has_items, invoices.tax_summary_source, invoices.ubl_attachment_id, invoices.raw_payload, invoices.content_hash, invoices.source_updated_at, invoices.deleted_at_source, invoices.created_at, invoices.updated_at, invoices.exchange_rate_set_by, invoices.exchange_rate_set_at, invoices.vat_deduction_period, invoices.vat_deduction_set_by, invoices.vat_deduction_set_at, invoices.counterparty_tax_id_set_by, invoices.counterparty_tax_id_set_at, invoices.exchange_rate_source, invoices.exchange_rate_date, invoices.excluded_at, invoices.excluded_by, invoices.exclusion_reason, invoices.exclusion_note, invoices.duplicate_of_invoice_id,
        (SELECT COUNT(*) FROM data_warnings w
          WHERE w.organization_id = $1 AND w.engagement_id = $2
            AND w.entity_type = 'invoice' AND w.entity_id = invoices.id AND w.status = 'open')::bigint AS open_warnings
@@ -189,6 +358,7 @@ type ListEngagementInvoicesParams struct {
 	TaxpayerID     int64       `json:"taxpayer_id"`
 	Period         pgtype.Text `json:"period"`
 	Direction      pgtype.Text `json:"direction"`
+	HideExcluded   bool        `json:"hide_excluded"`
 	Off            int32       `json:"off"`
 	Lim            int32       `json:"lim"`
 }
@@ -212,6 +382,7 @@ func (q *Queries) ListEngagementInvoices(ctx context.Context, arg ListEngagement
 		arg.TaxpayerID,
 		arg.Period,
 		arg.Direction,
+		arg.HideExcluded,
 		arg.Off,
 		arg.Lim,
 	)
@@ -289,6 +460,11 @@ func (q *Queries) ListEngagementInvoices(ctx context.Context, arg ListEngagement
 			&i.Invoice.CounterpartyTaxIDSetAt,
 			&i.Invoice.ExchangeRateSource,
 			&i.Invoice.ExchangeRateDate,
+			&i.Invoice.ExcludedAt,
+			&i.Invoice.ExcludedBy,
+			&i.Invoice.ExclusionReason,
+			&i.Invoice.ExclusionNote,
+			&i.Invoice.DuplicateOfInvoiceID,
 			&i.OpenWarnings,
 		); err != nil {
 			return nil, err
@@ -309,10 +485,11 @@ WITH page AS (
       AND engagement_document_visible($2::bigint, i.issue_date)
       AND ($6::text IS NULL OR i.period = $6 OR i.vat_deduction_period = $6)
       AND ($7::text IS NULL OR i.direction = $7)
+      AND (NOT $8::bool OR i.excluded_at IS NULL)
     ORDER BY i.issue_date DESC, i.id DESC
-    LIMIT $8
+    LIMIT $9
 )
-SELECT invoices.id, invoices.uuid, invoices.taxpayer_id, invoices.source_system, invoices.source_id, invoices.capture_method, invoices.ettn, invoices.invoice_number, invoices.direction, invoices.type, invoices.invoice_type_code_raw, invoices.profile, invoices.profile_raw, invoices.document_class, invoices.status, invoices.status_normalized, invoices.issue_date, invoices.issue_time, invoices.payment_due_date, invoices.period, invoices.customer_id, invoices.customer_tax_number, invoices.customer_identity_number, invoices.customer_name, invoices.currency, invoices.exchange_rate, invoices.line_extension_amount, invoices.allowance_total_amount, invoices.tax_exclusive_amount, invoices.tax_amount, invoices.tax_inclusive_amount, invoices.withholding_amount, invoices.excise_amount, invoices.communications_tax_amount, invoices.income_tax_withholding_amount, invoices.income_tax_withholding_rate, invoices.payable_amount, invoices.payable_amount_try, invoices.global_tax_exemption_code, invoices.original_invoice_number, invoices.original_invoice_issue_date, invoices.order_reference, invoices.is_internet_sale, invoices.sgk, invoices.despatch_id, invoices.notes, invoices.payment_status, invoices.remaining_amount, invoices.has_items, invoices.tax_summary_source, invoices.ubl_attachment_id, invoices.raw_payload, invoices.content_hash, invoices.source_updated_at, invoices.deleted_at_source, invoices.created_at, invoices.updated_at, invoices.exchange_rate_set_by, invoices.exchange_rate_set_at, invoices.vat_deduction_period, invoices.vat_deduction_set_by, invoices.vat_deduction_set_at, invoices.counterparty_tax_id_set_by, invoices.counterparty_tax_id_set_at, invoices.exchange_rate_source, invoices.exchange_rate_date,
+SELECT invoices.id, invoices.uuid, invoices.taxpayer_id, invoices.source_system, invoices.source_id, invoices.capture_method, invoices.ettn, invoices.invoice_number, invoices.direction, invoices.type, invoices.invoice_type_code_raw, invoices.profile, invoices.profile_raw, invoices.document_class, invoices.status, invoices.status_normalized, invoices.issue_date, invoices.issue_time, invoices.payment_due_date, invoices.period, invoices.customer_id, invoices.customer_tax_number, invoices.customer_identity_number, invoices.customer_name, invoices.currency, invoices.exchange_rate, invoices.line_extension_amount, invoices.allowance_total_amount, invoices.tax_exclusive_amount, invoices.tax_amount, invoices.tax_inclusive_amount, invoices.withholding_amount, invoices.excise_amount, invoices.communications_tax_amount, invoices.income_tax_withholding_amount, invoices.income_tax_withholding_rate, invoices.payable_amount, invoices.payable_amount_try, invoices.global_tax_exemption_code, invoices.original_invoice_number, invoices.original_invoice_issue_date, invoices.order_reference, invoices.is_internet_sale, invoices.sgk, invoices.despatch_id, invoices.notes, invoices.payment_status, invoices.remaining_amount, invoices.has_items, invoices.tax_summary_source, invoices.ubl_attachment_id, invoices.raw_payload, invoices.content_hash, invoices.source_updated_at, invoices.deleted_at_source, invoices.created_at, invoices.updated_at, invoices.exchange_rate_set_by, invoices.exchange_rate_set_at, invoices.vat_deduction_period, invoices.vat_deduction_set_by, invoices.vat_deduction_set_at, invoices.counterparty_tax_id_set_by, invoices.counterparty_tax_id_set_at, invoices.exchange_rate_source, invoices.exchange_rate_date, invoices.excluded_at, invoices.excluded_by, invoices.exclusion_reason, invoices.exclusion_note, invoices.duplicate_of_invoice_id,
        (SELECT COUNT(*) FROM data_warnings w
          WHERE w.organization_id = $1 AND w.engagement_id = $2
            AND w.entity_type = 'invoice' AND w.entity_id = invoices.id AND w.status = 'open')::bigint AS open_warnings
@@ -328,6 +505,7 @@ type ListEngagementInvoicesAfterParams struct {
 	CursorID       int64       `json:"cursor_id"`
 	Period         pgtype.Text `json:"period"`
 	Direction      pgtype.Text `json:"direction"`
+	HideExcluded   bool        `json:"hide_excluded"`
 	Lim            int32       `json:"lim"`
 }
 
@@ -348,6 +526,7 @@ func (q *Queries) ListEngagementInvoicesAfter(ctx context.Context, arg ListEngag
 		arg.CursorID,
 		arg.Period,
 		arg.Direction,
+		arg.HideExcluded,
 		arg.Lim,
 	)
 	if err != nil {
@@ -424,6 +603,11 @@ func (q *Queries) ListEngagementInvoicesAfter(ctx context.Context, arg ListEngag
 			&i.Invoice.CounterpartyTaxIDSetAt,
 			&i.Invoice.ExchangeRateSource,
 			&i.Invoice.ExchangeRateDate,
+			&i.Invoice.ExcludedAt,
+			&i.Invoice.ExcludedBy,
+			&i.Invoice.ExclusionReason,
+			&i.Invoice.ExclusionNote,
+			&i.Invoice.DuplicateOfInvoiceID,
 			&i.OpenWarnings,
 		); err != nil {
 			return nil, err

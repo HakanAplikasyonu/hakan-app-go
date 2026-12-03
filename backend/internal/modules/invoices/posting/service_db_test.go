@@ -2,6 +2,7 @@ package posting
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
+	periodsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testdb"
@@ -152,6 +155,14 @@ func TestPostPurchaseOnce(t *testing.T) {
 	ref, err := e.svc.Link(ctx, e.scope, inv.ID)
 	if err != nil || ref == nil || ref.UUID != res.Draft.UUID || ref.EntryNo != res.Draft.EntryNo {
 		t.Fatalf("link: %+v %v", ref, err)
+	}
+
+	// A booked invoice is not left out of the returns behind its voucher.
+	_, err = periodsrepo.New(e.d.Pool).SetInvoiceExclusion(ctx, usecase.Subject{
+		OrganizationID: e.scope.OrganizationID, EngagementID: e.scope.ID, TaxpayerID: e.scope.TaxpayerID,
+	}, inv, periodsrepo.Exclusion{Excluded: true, Reason: periodsrepo.ExclusionDeliveryError}, 0)
+	if !errors.Is(err, periodsrepo.ErrInvoicePosted) {
+		t.Fatalf("exclude a booked invoice: %v", err)
 	}
 }
 

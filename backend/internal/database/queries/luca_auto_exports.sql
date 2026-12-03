@@ -95,6 +95,6 @@ SELECT (
           WHERE j.organization_id = @organization_id AND j.engagement_id = @engagement_id
             AND j.status = 'approved' AND j.period = @period::text AND j.updated_at > last.at)
   OR (@include_invoices::bool AND EXISTS (SELECT 1 FROM invoices i, last
-          WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active'
+          WHERE i.taxpayer_id = @taxpayer_id AND i.status_normalized = 'active' AND i.excluded_at IS NULL
             AND (i.period = @period::text OR i.vat_deduction_period = @period::text) AND i.updated_at > last.at))
 )::bool AS fresh;

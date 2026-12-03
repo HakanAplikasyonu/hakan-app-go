@@ -100,7 +100,7 @@ FROM (
     FROM invoices i
     WHERE i.taxpayer_id = $1
       AND i.period >= $2::text AND i.period <= $3::text
-      AND i.status_normalized = 'active'
+      AND i.status_normalized = 'active' AND i.excluded_at IS NULL
       AND i.deleted_at_source IS NULL
       AND (i.currency = 'TRY' OR i.exchange_rate IS NOT NULL)
     UNION ALL
@@ -213,7 +213,7 @@ SELECT
        AND r.approval_status = 'pending')::bigint AS pending_retail_sales,
     (SELECT COUNT(*) FROM invoices i
      WHERE i.taxpayer_id = $1 AND i.period >= $2::text AND i.period <= $3::text
-       AND i.status_normalized = 'active' AND i.deleted_at_source IS NULL
+       AND i.status_normalized = 'active' AND i.excluded_at IS NULL AND i.deleted_at_source IS NULL
        AND i.currency <> 'TRY' AND i.exchange_rate IS NULL)::bigint AS missing_exchange_rate
 `
 

@@ -255,7 +255,7 @@ func header(inv db.Invoice) Invoice {
 	}
 	return Invoice{
 		ID: inv.ID, Number: inv.InvoiceNumber, Direction: inv.Direction, Type: inv.Type, Currency: inv.Currency,
-		Status: inv.StatusNormalized, IssueDate: issue, Counterpart: inv.CustomerName.String,
+		Status: inv.StatusNormalized, Excluded: inv.ExcludedAt.Valid, IssueDate: issue, Counterpart: inv.CustomerName.String,
 		VATDeductionPeriod: inv.VatDeductionPeriod.String,
 		TaxExclusive:       repository.Dec(inv.TaxExclusiveAmount), Tax: repository.Dec(inv.TaxAmount),
 		Payable:     payable(inv),

@@ -32,6 +32,7 @@ const vatTypeCode = "0015"
 // Reasons an invoice is not booked (Refusal.Code); the screen shows them.
 const (
 	ReasonNotActive       = "NOT_ACTIVE"
+	ReasonExcluded        = "EXCLUDED" // beyan dışı bırakıldı (#546)
 	ReasonForeignCurrency = "FOREIGN_CURRENCY"
 	ReasonReturn          = "RETURN_INVOICE"
 	ReasonWithholding     = "WITHHOLDING"
@@ -93,6 +94,7 @@ type Invoice struct {
 	Type        string
 	Currency    string
 	Status      string // status_normalized
+	Excluded    bool   // left out of the returns (#546)
 	IssueDate   time.Time
 	Counterpart string
 	// VATDeductionPeriod: the month a purchase's KDV is deducted in
@@ -255,6 +257,9 @@ func EntryDate(inv Invoice) time.Time {
 // supported refuses what the first version cannot book correctly.
 func supported(in Input) error {
 	inv := in.Invoice
+	if inv.Excluded {
+		return refuse(ReasonExcluded, "")
+	}
 	if inv.Status != "active" {
 		return refuse(ReasonNotActive, inv.Status)
 	}

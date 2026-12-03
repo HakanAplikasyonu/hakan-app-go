@@ -28,7 +28,7 @@ inv AS (
     FROM eng
     JOIN invoices i ON i.taxpayer_id = eng.taxpayer_id
     WHERE @item_type::text IN ('', 'invoice')
-      AND i.status_normalized = 'active'
+      AND i.status_normalized = 'active' AND i.excluded_at IS NULL
       AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = @period::text
       AND engagement_document_visible(eng.id, i.issue_date)
       AND NOT EXISTS (SELECT 1 FROM invoice_journal_links l
@@ -149,7 +149,7 @@ WITH eng AS (
 )
 SELECT
     (SELECT count(*) FROM eng JOIN invoices i ON i.taxpayer_id = eng.taxpayer_id
-     WHERE i.status_normalized = 'active'
+     WHERE i.status_normalized = 'active' AND i.excluded_at IS NULL
        AND CASE WHEN i.direction = 'incoming' THEN COALESCE(i.vat_deduction_period, i.period) ELSE i.period END = @period::text
        AND engagement_document_visible(eng.id, i.issue_date)
        AND NOT EXISTS (SELECT 1 FROM invoice_journal_links l

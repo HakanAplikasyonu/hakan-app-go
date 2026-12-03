@@ -225,7 +225,7 @@ func (j *job) save(ctx context.Context, d db.EntegratorDocument, inv model.Invoi
 	}); err != nil {
 		return err
 	}
-	if saved.Written {
+	if saved.Written && !saved.Excluded {
 		if err := j.warn(ctx, q, d, inv, saved, warnings); err != nil {
 			return err
 		}

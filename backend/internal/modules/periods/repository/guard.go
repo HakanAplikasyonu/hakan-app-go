@@ -104,6 +104,9 @@ type Payload struct {
 	Invoice      model.Invoice `json:"invoice"`
 	AttachmentID int64         `json:"attachment_id,omitempty"`
 	MatchRule    string        `json:"match_rule,omitempty"`
+	// Exclusion: the request is an office decision about the returns (#546),
+	// not new content; Invoice is then empty.
+	Exclusion *Exclusion `json:"exclusion,omitempty"`
 }
 
 func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoicerepo.PendingChange) (uuid.UUID, error) {

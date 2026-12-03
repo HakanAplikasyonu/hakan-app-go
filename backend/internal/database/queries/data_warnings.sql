@@ -33,3 +33,35 @@ SET status = 'resolved', resolved_by = sqlc.narg(resolved_by), resolved_at = NOW
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id
   AND entity_type = @entity_type AND entity_id = @entity_id
   AND code = @code AND status = 'open';
+
+-- name: CloseInvoiceWarningsForExclusion :execrows
+-- Fatura beyan dışı bırakılınca kendisinin ve kalemlerinin açık uyarıları
+-- kapanır (#546). Kilitli dönem talebi ayrı karardır, açık kalır. resolved_at
+-- faturanın excluded_at değeridir: geri alınca yalnız bunlar yeniden açılır.
+UPDATE data_warnings w
+SET status = 'resolved', resolved_by = i.excluded_by, resolved_at = i.excluded_at, resolution_note = @note::text
+FROM invoices i
+WHERE i.taxpayer_id = @taxpayer_id AND i.id = @invoice_id AND i.excluded_at IS NOT NULL
+  AND w.organization_id = @organization_id AND w.engagement_id = @engagement_id AND w.status = 'open'
+  AND w.code <> 'LOCKED_PERIOD_CHANGE'
+  AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
+    OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)));
+
+-- name: ReopenInvoiceWarningsAfterExclusion :execrows
+-- Beyana geri almadan hemen önce: beyan dışı bırakmanın kapattığı uyarılar
+-- yeniden açılır. Aynısı bu arada yeniden üretildiyse eskisi kapalı kalır.
+UPDATE data_warnings w
+SET status = 'open', resolved_by = NULL, resolved_at = NULL, resolution_note = NULL
+FROM invoices i
+WHERE i.taxpayer_id = @taxpayer_id AND i.id = @invoice_id
+  AND w.organization_id = @organization_id AND w.engagement_id = @engagement_id
+  AND w.status = 'resolved' AND w.resolved_at = i.excluded_at
+  AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
+    OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)))
+  AND NOT EXISTS (
+    SELECT 1 FROM data_warnings o
+    WHERE o.organization_id = w.organization_id AND o.engagement_id = w.engagement_id AND o.status = 'open'
+      AND o.entity_type = w.entity_type AND o.entity_id = w.entity_id AND o.code = w.code
+      AND COALESCE(o.period, '') = COALESCE(w.period, ''));

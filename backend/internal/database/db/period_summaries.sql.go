@@ -228,7 +228,7 @@ SELECT direction, count(*)::bigint AS invoices,
        coalesce(sum(withholding_amount), 0)::numeric AS withholding,
        coalesce(sum(payable_amount), 0)::numeric AS payable
 FROM invoices
-WHERE taxpayer_id = $1 AND period = $2 AND status_normalized = 'active'
+WHERE taxpayer_id = $1 AND period = $2 AND status_normalized = 'active' AND excluded_at IS NULL
 GROUP BY direction
 ORDER BY direction
 `

@@ -117,7 +117,7 @@ SELECT period::text AS period, direction, (type = 'IADE')::boolean AS is_return,
                          ELSE tax_amount * coalesce(exchange_rate, 1) END), 0)::numeric AS vat
 FROM invoices
 WHERE taxpayer_id = $1 AND period >= $2::text AND period <= $3::text
-  AND status_normalized = 'active'
+  AND status_normalized = 'active' AND excluded_at IS NULL
 GROUP BY period, direction, (type = 'IADE')
 ORDER BY period, direction
 `
