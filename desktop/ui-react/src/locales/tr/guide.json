@@ -90,5 +90,6 @@
   "again": "Yeniden göster",
   "copy": "Raporu kopyala",
   "copied": "Rapor kopyalandı. İstediğiniz yere yapıştırabilirsiniz.",
-  "copy_failed": "Rapor kopyalanamadı."
+  "copy_failed": "Rapor kopyalanamadı.",
+  "back_login": "Girişe dön"
 }

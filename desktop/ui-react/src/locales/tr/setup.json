@@ -37,5 +37,6 @@
   "goal_look_note": "Hiçbir bağlantı kurulmaz.",
   "autostart": "Bilgisayar açılınca HAKAN da başlasın",
   "opening": "HAKAN açılıyor",
-  "starting": "HAKAN hazırlanıyor"
+  "starting": "HAKAN hazırlanıyor",
+  "watch_first": "Önce neler yaptığını izleyin"
 }

@@ -90,5 +90,6 @@
   "again": "Show again",
   "copy": "Copy the report",
   "copied": "The report is copied. Paste it wherever you like.",
-  "copy_failed": "The report could not be copied."
+  "copy_failed": "The report could not be copied.",
+  "back_login": "Back to sign-in"
 }

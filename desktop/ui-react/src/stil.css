@@ -307,3 +307,6 @@
 @media (prefers-reduced-motion: reduce) {
   [data-hal='suruyor'] > .adim-isareti svg { animation: none; }
 }
+
+/* Hesapsız tanıtım */
+.tanitim { min-height: 100vh; background: var(--color-background-body); }

@@ -17,7 +17,7 @@ import type {Bicim, RehberListesi, Senaryo} from '../tauri/turler';
 const BICIMLER: Bicim[] = ['gosterim', 'kontrol', 'gercek'];
 const HEPSI = 'hepsi';
 
-export function Rehber() {
+export function Rehber({yalnizGosterim}: {yalnizGosterim?: boolean}) {
   const {t, dil} = useDil();
   const islem = useIslem();
   const [bicim, setBicim] = useState<Bicim>('gosterim');
@@ -29,13 +29,13 @@ export function Rehber() {
   return (
     <>
       <SayfaBasi baslik={t('nav.rehber')} aciklama={t('guide.intro')} />
-      <div className="secenekler aciklamali uc">
+      {yalnizGosterim ? null : <div className="secenekler aciklamali uc">
         <RadioList label={t('guide.mode')} isLabelHidden value={bicim} onChange={(b) => setBicim(b as Bicim)}>
           {BICIMLER.map((b) => (
             <RadioListItem key={b} value={b} label={t(`guide.mode_${b}`)} description={t(`guide.mode_${b}_note`)} />
           ))}
         </RadioList>
-      </div>
+      </div>}
       {bicim === 'gosterim' ? (
         <section className="senaryolar">
           {liste?.scenarios.filter((s) => s.id !== 'tam').map((s) => <SenaryoKarti key={s.id} s={s} />)}

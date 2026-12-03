@@ -37,5 +37,6 @@
   "goal_look_note": "No connection is set up.",
   "autostart": "Start HAKAN when the computer starts",
   "opening": "Opening HAKAN",
-  "starting": "Getting HAKAN ready"
+  "starting": "Getting HAKAN ready",
+  "watch_first": "Watch what it does first"
 }

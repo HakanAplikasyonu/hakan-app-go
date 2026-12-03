@@ -9,7 +9,7 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {ArrowLeftRight, Eye, FolderUp, ShieldCheck, type LucideIcon} from 'lucide-react';
+import {ArrowLeftRight, Eye, FolderUp, Play, ShieldCheck, type LucideIcon} from 'lucide-react';
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {depoYaz} from '../depo';
 import {hataMetni} from '../hata';
@@ -56,7 +56,7 @@ function Cerceve({adim, baslik, aciklama, children}: {adim: number; baslik: stri
   );
 }
 
-function Giris({ofisler}: {ofisler: (o: Ofis[]) => void}) {
+function Giris({ofisler, tanit}: {ofisler: (o: Ofis[]) => void; tanit: () => void}) {
   const {t, dil} = useDil();
   const {ajan, yenile} = useMerkez();
   const [sunucu, setSunucu] = useState<string>();
@@ -99,6 +99,7 @@ function Giris({ofisler}: {ofisler: (o: Ofis[]) => void}) {
           <TextInput label={t('setup.code')} description={t('setup.code_note')} value={kod} onChange={setKod} inputMode="numeric" autoComplete="one-time-code" size="lg" hasAutoFocus />
         ) : null}
         <Button type="submit" variant="primary" size="lg" label={t('setup.login')} isLoading={bekliyor} />
+        <Button variant="secondary" size="lg" label={t('setup.watch_first')} icon={<Play size={15} aria-hidden />} onClick={tanit} />
         <Collapsible trigger={t('setup.server')} defaultIsOpen={!ajan?.base_url}>
           <div className="sunucu">
             <TextInput label={t('setup.server_address')} value={adres} onChange={setSunucu} hasSpellCheck={false} description={deneme || undefined} />
@@ -218,7 +219,7 @@ function Amac({bitti}: {bitti: () => void}) {
   );
 }
 
-export function Kurulum({bitti}: {bitti: () => void}) {
+export function Kurulum({bitti, tanit}: {bitti: () => void; tanit: () => void}) {
   const {t} = useDil();
   const {ajan, yanitYok, sorunlar} = useMerkez();
   const islem = useIslem();
@@ -238,7 +239,7 @@ export function Kurulum({bitti}: {bitti: () => void}) {
       </main>
     );
   }
-  if (!ajan.signed_in) return <Giris ofisler={setOfisler} />;
+  if (!ajan.signed_in) return <Giris ofisler={setOfisler} tanit={tanit} />;
   if (!ajan.running) return <Bilgisayar ilk={ofisler} />;
   return <Amac bitti={bitti} />;
 }
