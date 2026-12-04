@@ -13,7 +13,6 @@ import (
 func TestUploadIntoLockedPeriodOpensChangeRequest(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	e.svc.WithPeriodGuard(periodsrepo.NewGuard())
 	periods := periodsusecase.New(periodsrepo.New(e.pool))
 	sub := periodsusecase.Subject{OrganizationID: e.scope.OrganizationID, EngagementID: e.scope.ID, TaxpayerID: e.scope.TaxpayerID}
 	if _, err := periods.Lock(ctx, sub, "2026-03", "beyan verildi", e.actor); err != nil {

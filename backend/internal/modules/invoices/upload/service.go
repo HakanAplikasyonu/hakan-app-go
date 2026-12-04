@@ -29,6 +29,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/ublmap"
+	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
@@ -94,8 +95,8 @@ type Service struct {
 	limits    ublmap.Limits
 	log       *slog.Logger
 	ownTaxID  func(ctx context.Context, taxpayerID int64) (string, error)
-	guard     repository.PeriodGuard // nil: no period locks (tests)
-	after     AfterProcess           // nil: nothing runs after a job
+	guard     repository.PeriodGuard
+	after     AfterProcess // nil: nothing runs after a job
 }
 
 // AfterProcess runs once a job has finished, with the invoices it added
@@ -105,12 +106,13 @@ type AfterProcess func(ctx context.Context, job db.UblUploadJob, added []uuid.UU
 // WithAfterProcess sets what runs after a job (#319).
 func (s *Service) WithAfterProcess(fn AfterProcess) *Service { s.after = fn; return s }
 
-// New builds the service. enq may be nil.
+// New builds the service. enq may be nil. Content for a locked period becomes
+// a change request (issue #32), in the API and in the worker alike.
 func New(pool DB, store ObjectStore, enq Enqueuer, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Service{db: pool, q: database.QueriesFor(pool), store: store, queue: enq, validator: ubltrValidator{}, limits: ublmap.DefaultLimits, log: log}
+	s := &Service{db: pool, q: database.QueriesFor(pool), store: store, queue: enq, validator: ubltrValidator{}, limits: ublmap.DefaultLimits, guard: periodsrepository.NewGuard(), log: log}
 	s.ownTaxID = s.q.GetTaxpayerOwnTaxID
 	return s
 }
@@ -121,10 +123,6 @@ func (s *Service) WithOwnTaxIDResolver(fn func(ctx context.Context, taxpayerID i
 	s.ownTaxID = fn
 	return s
 }
-
-// WithPeriodGuard makes invoice writes respect period locks (issue #32):
-// content for a locked period becomes a change request instead.
-func (s *Service) WithPeriodGuard(g repository.PeriodGuard) *Service { s.guard = g; return s }
 
 // WithValidator swaps the validator (tests).
 func (s *Service) WithValidator(v Validator) *Service { s.validator = v; return s }

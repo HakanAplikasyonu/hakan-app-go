@@ -456,7 +456,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		ublEnq = deps.Queue
 	}
 	// Kilitli döneme gelen fatura değiştirilmez, değişiklik talebi olur (#32).
-	ublSvc := invoiceupload.New(deps.DB, deps.Storage, ublEnq, log).WithPeriodGuard(periodsrepository.NewGuard())
+	ublSvc := invoiceupload.New(deps.DB, deps.Storage, ublEnq, log)
 	invoiceupload.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, invoiceupload.NewHandler(ublSvc))
 	// Ofis paneli fatura listesi ve detayı (#142).
 	var ublDownload invoiceoffice.Downloader
