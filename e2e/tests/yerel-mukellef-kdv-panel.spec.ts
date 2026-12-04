@@ -12,8 +12,7 @@ type Settings = { name: string; settings: Record<string, unknown> };
 const KEY = "taxpayer_vat_sales_panel";
 
 async function setPanel(api: Api, on: boolean) {
-  const cur = await api.json<Settings>(await api.get("/v1/tenant/settings"));
-  const res = await api.patch("/v1/tenant/settings", { settings: { ...cur.settings, [KEY]: on } });
+  const res = await api.patch("/v1/tenant/settings", { settings: { [KEY]: on } });
   expect(res.status(), await res.text()).toBeLessThan(300);
 }
 

@@ -199,7 +199,9 @@ test("taranmış PDF ve HEIC açık hata; ofis ayarı kapalıyken düğme yok, u
     await expect(page.locator('input[name="tax_id"]')).toBeVisible();
     await expect(page.getByTestId("tax-certificate-fill")).toHaveCount(0);
   } finally {
-    await api.patch("/v1/tenant/settings", { settings: original });
+    await api.patch("/v1/tenant/settings", {
+      settings: { tax_certificate_ai: original.tax_certificate_ai ?? null },
+    });
     await api.dispose();
   }
 });

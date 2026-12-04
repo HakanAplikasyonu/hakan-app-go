@@ -167,6 +167,7 @@ func (s *Service) PatchOrganization(ctx context.Context, id uuid.UUID, in orgmod
 	}
 	if in.Settings != nil {
 		params.Settings = in.Settings
+		params.MergeSettings = in.MergeSettings
 	}
 	row, err := s.repo.UpdateOrganization(ctx, params)
 	if err != nil {

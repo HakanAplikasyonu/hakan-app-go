@@ -48,7 +48,7 @@ export function TaxpayerVatPanelSetting({
           disabled={!canWrite || !query.data || patch.isPending}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: { ...settings, [TAXPAYER_VAT_PANEL_SETTING]: v },
+              settings: { [TAXPAYER_VAT_PANEL_SETTING]: v },
             })
           }
         />

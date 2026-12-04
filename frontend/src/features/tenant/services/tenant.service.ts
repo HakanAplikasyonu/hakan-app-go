@@ -113,6 +113,11 @@ export const tenantService = {
   getSettings(slug: string) {
     return tenantRequest<TenantSettings>(slug, "GET", "/v1/tenant/settings");
   },
+  /**
+   * `settings`: yalnız değişen anahtarlar (null anahtarı siler). Gönderilmeyen
+   * ayar olduğu gibi kalır; bütün nesneyi göndermek başkasının değişikliğini
+   * geri alabilir.
+   */
   patchSettings(
     slug: string,
     body: { name?: string; settings?: Record<string, unknown> },

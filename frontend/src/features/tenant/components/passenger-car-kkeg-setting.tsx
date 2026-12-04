@@ -62,7 +62,6 @@ export function PassengerCarKKEGSetting({
           patch.mutate(
             {
               settings: {
-                ...settings,
                 [PASSENGER_CAR_KKEG_RATE_KEY]: Math.round(parsed * 100) / 100,
               },
             },
@@ -113,7 +112,7 @@ export function PassengerCarKKEGSetting({
           disabled={busy}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: { ...settings, [PASSENGER_CAR_KKEG_VAT_KEY]: v },
+              settings: { [PASSENGER_CAR_KKEG_VAT_KEY]: v },
             })
           }
         />

@@ -32,12 +32,11 @@ test("banka hesabı eklenir, geçen ayın ekstresi eksik görünür, İste ile b
   test.setTimeout(240_000);
   const api = await Api.login(DEMO.owner);
   const engagement = await addConsentedTaxpayer(browser, api, taxpayer, "eksikekstre");
-  const orig = await api.json<{ settings: Record<string, unknown> }>(await api.get("/v1/tenant/settings"));
-  const settings = orig.settings ?? {};
+  const { settings } = await api.json<{ settings: Record<string, unknown> }>(await api.get("/v1/tenant/settings"));
   const period = lastMonth();
   const name = `Akbank TL ${run}`;
   try {
-    const res = await api.patch("/v1/tenant/settings", { settings: { ...settings, bank_statement_tracking: true } });
+    const res = await api.patch("/v1/tenant/settings", { settings: { bank_statement_tracking: true } });
     expect(res.status(), await res.text()).toBe(200);
 
     // 1) Hesap eklenir: IBAN isteğe bağlı, banka ve para birimi yeter.
@@ -81,7 +80,9 @@ test("banka hesabı eklenir, geçen ayın ekstresi eksik görünür, İste ile b
     );
     expect(tasks.items.filter((t) => t.title === title)).toHaveLength(1);
   } finally {
-    const back = await api.patch("/v1/tenant/settings", { settings });
+    const back = await api.patch("/v1/tenant/settings", {
+      settings: { bank_statement_tracking: settings.bank_statement_tracking ?? null },
+    });
     expect(back.status(), await back.text()).toBe(200);
     await api.dispose();
   }

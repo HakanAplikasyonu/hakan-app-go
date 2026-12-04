@@ -44,7 +44,7 @@ export function StatementAiSetting({
           disabled={!canWrite || !query.data || patch.isPending}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: { ...settings, [STATEMENT_AI_SETTING]: v },
+              settings: { [STATEMENT_AI_SETTING]: v },
             })
           }
         />

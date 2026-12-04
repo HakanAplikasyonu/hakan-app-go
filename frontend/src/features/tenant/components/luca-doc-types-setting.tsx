@@ -82,7 +82,7 @@ export function LucaDocTypesSetting({
           const codes: Record<string, string> = {};
           for (const k of LUCA_DOC_KINDS) codes[k] = (draft[k] ?? "").trim();
           patch.mutate(
-            { settings: { ...settings, [LUCA_DOC_TYPES_KEY]: codes } },
+            { settings: { [LUCA_DOC_TYPES_KEY]: codes } },
             { onSuccess: () => setDraft(null) },
           );
         }}

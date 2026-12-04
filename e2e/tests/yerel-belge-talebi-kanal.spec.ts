@@ -51,11 +51,10 @@ test("belge isterken kanal, son tarih ve hatırlatma seçilir; her gönderim ile
   const api = await Api.login(DEMO.owner);
   const who = await addConsentedTaxpayerWithUser(browser, api, taxpayer, "belgekanal");
   const base = `/v1/tenant/engagements/${who.engagement}/document-tasks`;
-  const orig = await api.json<{ settings: Record<string, unknown> }>(await api.get("/v1/tenant/settings"));
-  const settings = orig.settings ?? {};
+  const { settings } = await api.json<{ settings: Record<string, unknown> }>(await api.get("/v1/tenant/settings"));
   try {
     // Ayar açık (varsayılan).
-    let res = await api.patch("/v1/tenant/settings", { settings: { ...settings, doc_request_channels: true } });
+    let res = await api.patch("/v1/tenant/settings", { settings: { doc_request_channels: true } });
     expect(res.status(), await res.text()).toBe(200);
 
     // 1) API (ofis mobil uygulamasının kullandığı uç): push + e-posta,
@@ -141,13 +140,15 @@ test("belge isterken kanal, son tarih ve hatırlatma seçilir; her gönderim ile
     await expect(page.locator('[data-testid="communication-item"][data-channel="push"]').first()).toBeVisible();
 
     // 6) Ayar kapalı: şimdi gönder 409, form kanal sormaz.
-    res = await api.patch("/v1/tenant/settings", { settings: { ...settings, doc_request_channels: false } });
+    res = await api.patch("/v1/tenant/settings", { settings: { doc_request_channels: false } });
     expect(res.status(), await res.text()).toBe(200);
     res = await api.post(`${base}/${task.uuid}/send`, { channels: ["push"] });
     expect(res.status(), await res.text()).toBe(409);
     expect(await res.text()).toContain("DOC_REQUEST_CHANNELS_DISABLED");
   } finally {
-    const back = await api.patch("/v1/tenant/settings", { settings });
+    const back = await api.patch("/v1/tenant/settings", {
+      settings: { doc_request_channels: settings.doc_request_channels ?? null },
+    });
     expect(back.status(), await back.text()).toBe(200);
     await api.dispose();
   }

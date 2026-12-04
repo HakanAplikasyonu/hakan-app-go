@@ -33,7 +33,9 @@ export function TaxCertificateAiSetting({
     <EntitySectionCard title={t("tenant.tax_certificate_ai_title")}>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="tax-certificate-ai">{t("tenant.tax_certificate_ai_label")}</Label>
+          <Label htmlFor="tax-certificate-ai">
+            {t("tenant.tax_certificate_ai_label")}
+          </Label>
           <p className="text-text-2 text-sm">
             {t("tenant.tax_certificate_ai_description")}
           </p>
@@ -44,7 +46,7 @@ export function TaxCertificateAiSetting({
           disabled={!canWrite || !query.data || patch.isPending}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: { ...settings, [TAX_CERTIFICATE_AI_SETTING]: v },
+              settings: { [TAX_CERTIFICATE_AI_SETTING]: v },
             })
           }
         />

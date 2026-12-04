@@ -70,6 +70,9 @@ type PatchOrganizationInput struct {
 	Name     *string
 	Slug     *string
 	Settings []byte
+	// MergeSettings writes only the keys in Settings (null removes a key)
+	// instead of replacing the whole object.
+	MergeSettings bool
 }
 
 type ListFilter struct {

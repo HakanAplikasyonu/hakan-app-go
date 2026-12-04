@@ -60,12 +60,24 @@ WHERE deleted_at IS NULL
     OR slug ILIKE '%' || sqlc.narg(q) || '%'
   );
 
+-- merge_settings: the given keys are written over the stored settings and a
+-- null value removes its key; other keys keep their current value, so two
+-- people saving different settings do not undo each other. Without it the
+-- whole object is replaced.
 -- name: UpdateOrganization :one
 UPDATE organizations
 SET name = COALESCE(sqlc.narg(name), name),
     slug = COALESCE(sqlc.narg(slug), slug),
     logo_object_key = COALESCE(sqlc.narg(logo_object_key), logo_object_key),
-    settings = COALESCE(sqlc.narg(settings), settings)
+    settings = CASE
+        WHEN sqlc.narg(settings)::jsonb IS NULL THEN settings
+        WHEN sqlc.arg(merge_settings)::boolean THEN (
+            SELECT COALESCE(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+            FROM jsonb_each(settings || sqlc.narg(settings)::jsonb) e
+            WHERE e.value <> 'null'::jsonb
+        )
+        ELSE sqlc.narg(settings)::jsonb
+    END
 WHERE uuid = sqlc.arg(uuid) AND deleted_at IS NULL
 RETURNING *;
 
