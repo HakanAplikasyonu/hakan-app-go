@@ -26,7 +26,6 @@
   "taxpayers_file": "Taxpayer list file",
   "taxpayers_replace_hint": "Choose another file to replace the list.",
   "taxpayers_uploading": "Uploading file…",
-  "taxpayers_file_type": "Only .xlsx or .csv files can be uploaded.",
   "taxpayers_upload_failed": "The file could not be uploaded. Please try again.",
   "taxpayers_current_file": "Uploaded file: {{name}}",
   "taxpayers_summary": "{{valid}} valid, {{invalid}} invalid rows",

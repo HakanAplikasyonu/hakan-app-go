@@ -59,6 +59,7 @@ export function EditableCell<TData>({
   onCancelEdit,
   onCommit,
 }: EditableCellProps<TData>) {
+  const { t } = useLocale();
   const meta = cell.column.columnDef.meta as DataTableColumnMeta | undefined;
   const variant = resolveEditVariant(meta);
   const editable = enabled && Boolean(variant);
@@ -83,7 +84,7 @@ export function EditableCell<TData>({
             onStartEdit();
           }
         }}
-        title="Double-click to edit"
+        title={t("table.edit_hint")}
       >
         {children}
       </div>

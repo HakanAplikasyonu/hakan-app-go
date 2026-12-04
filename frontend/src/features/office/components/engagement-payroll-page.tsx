@@ -21,7 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { EntityTable } from "@/components/entity";
@@ -33,9 +33,9 @@ import {
   createStatusColumn,
   type StatusVariant,
 } from "@/components/tables";
+import { FileField } from "@/components/ui/file-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Permission } from "@/config/permissions";
@@ -578,7 +578,6 @@ function ImportPanel({
   const periodText = usePeriodText();
   const { slug } = useTenant();
   const { focus } = useOfficePeriod();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [period, setPeriod] = useState("");
   const [preview, setPreview] = useState<PayrollImportResult | null>(null);
@@ -602,7 +601,6 @@ function ImportPanel({
       );
       setPreview(null);
       setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
       onDone();
     },
     onError: (e) => toast.error(errText(e, t("office.payroll.import_failed"))),
@@ -625,13 +623,13 @@ function ImportPanel({
           <Label htmlFor="payroll-import-file" className={FIELD_LABEL}>
             {t("office.payroll.import_file")}
           </Label>
-          <Input
+          <FileField
             id="payroll-import-file"
-            ref={fileRef}
-            type="file"
+            file={file}
             accept=".xlsx,.csv,.txt"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
+            className="sm:w-72"
+            onFiles={([f]) => {
+              setFile(f ?? null);
               setPreview(null);
             }}
           />
@@ -1083,7 +1081,6 @@ function DocumentsView({ engagement }: { engagement: string }) {
   const canWrite = can(Permission.TenantPayrollWrite);
   const qc = useQueryClient();
   const keyBase = payrollKeys.all(slug, engagement);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [docPeriod, setDocPeriod] = useState("");
   const [visible, setVisible] = useState(true);
@@ -1105,7 +1102,6 @@ function DocumentsView({ engagement }: { engagement: string }) {
     onSuccess: () => {
       toast.success(t("office.payroll.document_uploaded"));
       setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
       void qc.invalidateQueries({ queryKey: keyBase });
     },
     onError: (e) => toast.error(errText(e, t("office.payroll.action_failed"))),
@@ -1188,12 +1184,12 @@ function DocumentsView({ engagement }: { engagement: string }) {
             <Label htmlFor="payroll-document-file" className={FIELD_LABEL}>
               {t("office.payroll.document_file")}
             </Label>
-            <Input
+            <FileField
               id="payroll-document-file"
-              ref={fileRef}
-              type="file"
+              file={file}
               accept="application/pdf,.pdf"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="sm:w-72"
+              onFiles={([f]) => setFile(f ?? null)}
             />
           </div>
           <div className="flex flex-col gap-1 text-sm">

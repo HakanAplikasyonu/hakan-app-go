@@ -79,5 +79,6 @@
   "grid_invalid_option": "Listede olmayan değer",
   "grid_fill_handle": "Doldurmak için sürükleyin",
   "grid_empty": "Kayıt yok",
-  "grid_help": "Ok tuşları, Tab ve Enter ile gezinin; yazmaya başlayarak ya da F2 ile düzenleyin. Shift+ok ile aralık seçin. Ctrl+C / Ctrl+V ile Excel'le kopyalayıp yapıştırın, Ctrl+D aşağı, Ctrl+R sağa doldurur, Delete temizler, Ctrl+Z geri alır, Ctrl+S satırı kaydeder."
+  "grid_help": "Ok tuşları, Tab ve Enter ile gezinin; yazmaya başlayarak ya da F2 ile düzenleyin. Shift+ok ile aralık seçin. Ctrl+C / Ctrl+V ile Excel'le kopyalayıp yapıştırın, Ctrl+D aşağı, Ctrl+R sağa doldurur, Delete temizler, Ctrl+Z geri alır, Ctrl+S satırı kaydeder.",
+  "edit_hint": "Düzenlemek için çift tıklayın"
 }

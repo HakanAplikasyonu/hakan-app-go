@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useFormContext } from "react-hook-form";
 
 import { AppInput } from "@/components/forms";
+import { FileField } from "@/components/ui/file-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { OAuthProviderFormValues } from "@/features/integrations/oauth/schemas/oauth-provider-form";
 import type { OAuthProviderSettings } from "@/features/integrations/oauth/services/oauth-provider.service";
@@ -30,7 +30,6 @@ export function AppleSigningKeyFields({
   const { setValue, getValues, watch } =
     useFormContext<OAuthProviderFormValues>();
   const fileInputId = useId();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -42,7 +41,6 @@ export function AppleSigningKeyFields({
   // After a save the settings object is refreshed: drop the uploaded key text
   // and the remove flag so they are not sent again, and show stored ids.
   useEffect(() => {
-    if (fileInputRef.current) fileInputRef.current.value = "";
     setValue("private_key", "");
     setValue("remove_private_key", false);
     setValue("team_id", settings.team_id ?? "");
@@ -51,13 +49,11 @@ export function AppleSigningKeyFields({
 
   const clearFile = () => {
     setFileName(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
     setValue("private_key", "", { shouldDirty: true });
   };
 
-  const onFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const onFile = async (file: File | undefined) => {
     setFileError(null);
-    const file = event.target.files?.[0];
     if (!file) {
       clearFile();
       return;
@@ -134,12 +130,10 @@ export function AppleSigningKeyFields({
           </Label>
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
-        <Input
-          ref={fileInputRef}
+        <FileField
           id={fileInputId}
-          type="file"
           accept=".p8"
-          onChange={onFileChange}
+          onFiles={([file]) => void onFile(file)}
           disabled={disabled}
         />
         <p className="text-muted-foreground text-sm">

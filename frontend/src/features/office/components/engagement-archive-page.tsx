@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { StatusPill, type StatusTone } from "@/components/tables";
+import { FileField } from "@/components/ui/file-field";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -597,9 +598,7 @@ function MarkImportantDialog({
             <NativeSelect
               id="important-mark-kind"
               value={kind}
-              onChange={(e) =>
-                setKind(e.target.value as ArchiveImportantKind)
-              }
+              onChange={(e) => setKind(e.target.value as ArchiveImportantKind)}
             >
               {ARCHIVE_IMPORTANT_KINDS.map((k) => (
                 <NativeSelectOption key={k} value={k}>
@@ -708,11 +707,11 @@ export function UploadDialog({
         >
           <div className="space-y-1">
             <Label htmlFor="archive-file">{t("office.archive.file")}</Label>
-            <Input
+            <FileField
               id="archive-file"
-              type="file"
+              file={file}
               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onFiles={([f]) => setFile(f ?? null)}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
