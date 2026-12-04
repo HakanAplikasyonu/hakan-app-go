@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/config/routes";
 import { OfficeRequestsCard } from "@/features/taxpayer-onboarding/components/office-requests-card";
 import { HistorySharesCard } from "@/features/taxpayer/components/history-shares-card";
+import { OfficialPortalsCard } from "@/features/taxpayer/components/official-portals-card";
 import { TaxpayerRequestRow } from "@/features/taxpayer/components/taxpayer-request-row";
 import { TaxpayerVatSalesCard } from "@/features/taxpayer/components/taxpayer-vat-sales-card";
 import {
@@ -145,6 +146,8 @@ export function TaxpayerHome({
 
         <RecentCard taxpayer={taxpayer} />
       </div>
+
+      <OfficialPortalsCard taxpayer={taxpayer} />
 
       <HistorySharesCard taxpayer={taxpayer} />
     </div>

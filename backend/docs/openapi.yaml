@@ -21098,6 +21098,59 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/taxpayer/official-portals:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    get:
+      tags: [TaxpayerPortal]
+      operationId: listTaxpayerOfficialPortals
+      summary: Official sites my office shows me (#957)
+      description: |
+        Links to official government sites for the "Resmi portallar" card.
+        HAKAN only opens the address: it holds no password and adds nothing
+        to the link. The current office picks the sites; without an active
+        office the defaults are listed. Empty: the card is hidden.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Portals in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeTaxpayerOfficialPortals" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/official-portals:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: listOfficialPortals
+      summary: Official sites the office can show its taxpayers (#957)
+      description: |
+        Requires `tenant.settings.read`. Every known site with `shown` for
+        this office. To change it, PATCH /v1/tenant/settings with
+        `taxpayer_official_portals` in `settings`: the list of keys to show.
+        Missing: the defaults. Empty list: the card is hidden.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Portals in display order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficePortals" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/support-settings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -35839,6 +35892,61 @@ components:
       properties:
         rule_candidate_min_count: { type: integer, minimum: 2, maximum: 10 }
         rule_candidate_decisions: { type: string, enum: [corrections_only, corrections_and_accepts] }
+    OfficialPortal:
+      type: object
+      required: [key, name, url, description]
+      properties:
+        key: { type: string, example: earsiv_portal }
+        name: { type: string }
+        url: { type: string, format: uri, description: "https .gov.tr address without any parameter" }
+        description:
+          type: object
+          required: [tr, en]
+          properties:
+            tr: { type: string }
+            en: { type: string }
+    OfficePortal:
+      type: object
+      required: [key, name, url, description, shown]
+      properties:
+        key: { type: string, example: earsiv_portal }
+        name: { type: string }
+        url: { type: string, format: uri, description: "https .gov.tr address without any parameter" }
+        description:
+          type: object
+          required: [tr, en]
+          properties:
+            tr: { type: string }
+            en: { type: string }
+        shown: { type: boolean, description: The office shows it to its taxpayers }
+    TaxpayerOfficialPortals:
+      type: object
+      required: [portals]
+      properties:
+        portals:
+          type: array
+          items: { $ref: "#/components/schemas/OfficialPortal" }
+    OfficePortals:
+      type: object
+      required: [portals]
+      properties:
+        portals:
+          type: array
+          items: { $ref: "#/components/schemas/OfficePortal" }
+    EnvelopeTaxpayerOfficialPortals:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerOfficialPortals" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeOfficePortals:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficePortals" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     SupportSettings:
       type: object
       required: [clickfix_widget_id]

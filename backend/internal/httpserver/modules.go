@@ -5,6 +5,7 @@ import (
 	communicationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
 	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialportals"
 	supportmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/support"
 	"net/http"
 
@@ -98,6 +99,8 @@ type moduleHandlers struct {
 	setup        *officesetup.Handler
 	// support: ClickFix destek widget'ı ayarı (issue #387).
 	support *supportmodule.Handler
+	// officialPortals: mükellef panelinde resmi portal bağlantıları (#957).
+	officialPortals *officialportals.Handler
 	// communication: İletişim merkezi, Ayarlar > SMS (#780 A).
 	communication *communicationmodule.Handler
 	// automation: İletişim merkezi, Ayarlar > Otomasyonlar (#780 C).
@@ -160,6 +163,7 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		vatforecastmodule.Module{H: h.vat, Engagements: h.engagements, Scope: h.rlsScope, Taxpayers: h.taxpayers},
 		officesetup.Module{H: h.setup},
 		supportmodule.Module{H: h.support, Taxpayers: h.taxpayers},
+		officialportals.Module{H: h.officialPortals, Taxpayers: h.taxpayers},
 		communicationmodule.Module{H: h.communication, Engagements: h.engagements, Taxpayers: h.taxpayers},
 		automationmodule.Module{H: h.automation},
 		officedashmodule.Module{H: h.officedash, Clients: h.officeClients, Review: h.officeReview, Engagements: h.engagements},

@@ -16166,6 +16166,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/taxpayer/official-portals": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Official sites my office shows me (#957)
+         * @description Links to official government sites for the "Resmi portallar" card.
+         *     HAKAN only opens the address: it holds no password and adds nothing
+         *     to the link. The current office picks the sites; without an active
+         *     office the defaults are listed. Empty: the card is hidden.
+         */
+        get: operations["listTaxpayerOfficialPortals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/official-portals": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Official sites the office can show its taxpayers (#957)
+         * @description Requires `tenant.settings.read`. Every known site with `shown` for
+         *     this office. To change it, PATCH /v1/tenant/settings with
+         *     `taxpayer_official_portals` in `settings`: the list of keys to show.
+         *     Missing: the defaults. Empty list: the card is hidden.
+         */
+        get: operations["listOfficialPortals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/support-settings": {
         parameters: {
             query?: never;
@@ -28830,6 +28888,54 @@ export interface components {
             rule_candidate_min_count: number;
             /** @enum {string} */
             rule_candidate_decisions: "corrections_only" | "corrections_and_accepts";
+        };
+        OfficialPortal: {
+            /** @example earsiv_portal */
+            key: string;
+            name: string;
+            /**
+             * Format: uri
+             * @description https .gov.tr address without any parameter
+             */
+            url: string;
+            description: {
+                tr: string;
+                en: string;
+            };
+        };
+        OfficePortal: {
+            /** @example earsiv_portal */
+            key: string;
+            name: string;
+            /**
+             * Format: uri
+             * @description https .gov.tr address without any parameter
+             */
+            url: string;
+            description: {
+                tr: string;
+                en: string;
+            };
+            /** @description The office shows it to its taxpayers */
+            shown: boolean;
+        };
+        TaxpayerOfficialPortals: {
+            portals: components["schemas"]["OfficialPortal"][];
+        };
+        OfficePortals: {
+            portals: components["schemas"]["OfficePortal"][];
+        };
+        EnvelopeTaxpayerOfficialPortals: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerOfficialPortals"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeOfficePortals: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficePortals"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         SupportSettings: {
             /** @description Office's ClickFix widget id; empty = platform default */
@@ -56311,6 +56417,72 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxpayerOfficialPortals: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Portals in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerOfficialPortals"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOfficialPortals: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Portals in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficePortals"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

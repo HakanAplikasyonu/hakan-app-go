@@ -138,6 +138,15 @@ Ayarlar dört bölümdür (geniş ekranda soldaki menüden, telefonda üstten):
 - **Görünüm:** tema (kristal mavi ya da yeşil; açık, koyu ya da sistemi izle).
   Yalnızca sizin hesabınız için geçerlidir.
 
+### Resmi portallar
+
+**Ayarlar → Mükellef paneli → Resmi portallar** bölümünde mükelleflerinizin
+panelinde ve telefon uygulamasında hangi resmi sitelerin bağlantısının
+duracağını seçersiniz. Dijital Vergi Dairesi ve e-Arşiv Portal açık gelir;
+e-Devlet, SGK İşveren Sistemi ve MERSİS'i siz açarsınız. Hepsini kapatırsanız
+bölüm mükellefte görünmez. Bağlantılar yalnız siteyi açar, HAKAN bu sitelerin
+şifresini tutmaz ve doldurmaz.
+
 ### KDV takibi
 
 **Ayarlar → KDV takibi** bölümünde **ay sonu KDV raporu** (Raporlar

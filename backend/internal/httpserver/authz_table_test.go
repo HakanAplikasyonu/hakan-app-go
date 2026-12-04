@@ -105,6 +105,8 @@ var authzTable = map[string]authzClass{
 	"PUT /v1/tenant/receipt-bulk-approve-settings":                       azTenantWrite,
 	"GET /v1/tenant/document-upload-settings":                            azTenantRead,
 	"PUT /v1/tenant/document-upload-settings":                            azTenantWrite,
+	"GET /v1/tenant/official-portals":                                    azTenantRead,
+	"GET /v1/taxpayer/official-portals":                                  azTaxpayerRead,
 	"GET /v1/tenant/support-settings":                                    azTenantRead,
 	"PUT /v1/tenant/support-settings":                                    azTenantWrite,
 	"GET /v1/tenant/sms-settings":                                        azTenantRead,
