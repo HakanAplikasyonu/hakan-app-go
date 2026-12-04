@@ -323,7 +323,7 @@ function UploadInner() {
               ref={input}
               type="file"
               multiple
-              accept=".xml,.zip,application/xml,text/xml,application/zip"
+              accept=".xml,.zip,.pdf,application/xml,text/xml,application/zip,application/pdf"
               className="sr-only"
               onChange={(e) => accept(e.target.files)}
               data-testid="ubl-input"

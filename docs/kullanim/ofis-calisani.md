@@ -481,9 +481,15 @@ her oranı ayrı girersiniz. Luca dosyasında her oran kendi 191 satırına yaz�
 Mükellef uygulamada **Fatura** türünü seçip kâğıt faturanın fotoğrafını ya
 da PDF faturayı gönderebilir. Fatura fiş gibi okunur ve **Masraflar**
 ekranına düşer; satıcının altında **Alış faturası** yazar. Hesap önerisi,
-onay ve Luca dosyası masraf fişiyle aynıdır. PDF'in yazısı okunur, sayfa
-görseli yapay zekâya gitmez. Yazısı olmayan (taranmış) PDF okunamayan
-fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
+onay ve Luca dosyası masraf fişiyle aynıdır.
+
+Bilgiler şu sırayla alınır: PDF'in içinde faturanın XML'i varsa yalnız ondan
+(yapay zekâya hiçbir şey gitmez); yoksa faturanın GİB karekodundan (numara,
+tarih, VKN, toplam ve KDV oranları; satıcının adını yapay zekâ okur); o da
+yoksa PDF'in yazısından ya da fotoğraftan. Yapay zekânın okuduğu değer
+karekoddakinden farklıysa karekoddaki yazılır. Dövizli faturada tutarlar boş
+gelir, TL karşılığını siz girersiniz. PDF'in sayfa görseli yapay zekâya
+gitmez. Ne karekodu ne yazısı olan (taranmış) PDF okunamayan fişlere düşer: **PDF** simgesine tıklayıp dosyayı açın ve masrafı elle
 girin. İnceleme kuyruğunda PDF fişin yanında **PDF'i aç** bağlantısı
 çıkar.
 

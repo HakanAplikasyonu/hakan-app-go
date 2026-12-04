@@ -63,6 +63,8 @@ Müşaviriniz bir fişte düzeltme isterse fişin durumunda yazar.
 ### Belge yükle
 
 e-Fatura XML ya da ZIP dosyalarını müşavirinize buradan gönderirsiniz.
+İçinde faturanın XML'i bulunan PDF'ler de olur; yalnız görüntüden oluşan bir
+PDF burada kabul edilmez, onu mobil uygulamadan **Fatura** olarak gönderin.
 Dosyayı seçin ve yükleyin; **Yüklemelerim** listesinde sonucunu görürsünüz.
 Aynı fatura ikinci kez eklenmez.
 
@@ -129,9 +131,11 @@ Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.
    faturanın fotoğrafını çekin ya da e-postayla gelen PDF faturayı sağ
    alttaki **PDF** düğmesiyle seçin (en çok 10 MB). Gider ve akaryakıt
    fişinde de PDF seçebilirsiniz. PDF hemen gönderilir; satıcı, fatura no,
-   tarih, toplam ve KDV PDF'in yazısından okunur ve müşavirinize "Alış
-   faturası" olarak gider. Taranmış (yazısı olmayan) bir PDF okunamaz ama
-   kaybolmaz: müşaviriniz bilgileri dosyadan girer. e-Fatura ve e-Arşiv
+   tarih, toplam ve KDV önce faturanın içindeki XML'den ya da karekodundan,
+   yoksa PDF'in yazısından okunur ve müşavirinize "Alış faturası" olarak
+   gider. Fotoğraf çekerken karekodun net çıkmasına dikkat edin. Ne karekodu
+   ne yazısı olan taranmış bir PDF okunamaz ama kaybolmaz: müşaviriniz
+   bilgileri dosyadan girer. e-Fatura ve e-Arşiv
    faturalarınız zaten müşavirinize kendiliğinden gelir; bunları göndermeniz
    gerekmez.
 

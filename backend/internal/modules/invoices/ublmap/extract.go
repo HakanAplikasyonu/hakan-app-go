@@ -88,8 +88,9 @@ var (
 )
 
 // Extract turns an uploaded or downloaded payload into UBL documents
-// (`31` §1): raw XML, base64 text, ZIP with one or many XML files, or a GİB
-// envelope (StandardBusinessDocument) whose documents are unpacked. PDFs and
+// (`31` §1): raw XML, base64 text, ZIP with one or many XML files, a GİB
+// envelope (StandardBusinessDocument) whose documents are unpacked, or a PDF
+// with the UBL attached to it. A PDF without one (ErrPDFWithoutUBL) and
 // unknown bytes return an error; callers keep the raw bytes as an attachment.
 func Extract(name string, data []byte, lim Limits) ([]Item, error) {
 	if lim.MaxFileBytes <= 0 {
@@ -115,7 +116,7 @@ func extract(name string, data []byte, lim Limits, total *int64, depth int) ([]I
 		}
 		return extract(name, raw, lim, total, depth+1)
 	case PayloadPDF:
-		return nil, fmt.Errorf("%w: pdf", ErrNotUBL)
+		return pdfItems(name, data, lim, total, depth)
 	}
 	return nil, ErrUnknownPayload
 }
@@ -165,7 +166,7 @@ func zipItems(data []byte, lim Limits, total *int64, depth int) ([]Item, error) 
 	if len(zr.File) > lim.MaxEntries {
 		return nil, ErrTooLarge
 	}
-	var out []Item
+	var out, fromPDF []Item
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
@@ -175,6 +176,16 @@ func zipItems(data []byte, lim Limits, total *int64, depth int) ([]Item, error) 
 			continue
 		}
 		ext := strings.ToLower(path.Ext(base))
+		if ext == ".pdf" {
+			// Portals put the printed image next to the XML; a PDF counts
+			// only when it carries a UBL of its own.
+			if b, err := readEntry(f, lim.MaxFileBytes); err == nil {
+				if items, err := extract(f.Name, b, lim, total, depth+1); err == nil {
+					fromPDF = append(fromPDF, items...)
+				}
+			}
+			continue
+		}
 		if ext != ".xml" && ext != ".zip" {
 			continue
 		}
@@ -193,7 +204,25 @@ func zipItems(data []byte, lim Limits, total *int64, depth int) ([]Item, error) 
 		}
 		out = append(out, items...)
 	}
-	return out, nil
+	return appendNew(out, fromPDF), nil
+}
+
+// appendNew adds the documents that are not in out yet (the XML next to its
+// own PDF in the same ZIP).
+func appendNew(out, more []Item) []Item {
+	for _, it := range more {
+		known := false
+		for _, o := range out {
+			if bytes.Equal(o.XML, it.XML) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func readEntry(f *zip.File, max int64) ([]byte, error) {
