@@ -25,8 +25,11 @@ import (
 // Varsayılan aralıklar.
 const (
 	DefaultPollInterval = 15 * time.Second
-	DefaultFileGap      = 5 * time.Second
-	maxRecentTasks      = 20
+	// LivePollInterval anlık bağlantı kuruluyken (#1034). Ofis paneli 60
+	// saniye sormayan yardımcıyı çalışmıyor sayar, aralık ondan kısadır.
+	LivePollInterval = 45 * time.Second
+	DefaultFileGap   = 5 * time.Second
+	maxRecentTasks   = 20
 	// DefaultHeartbeat çalışan görevin durumunu sunucuya bildirme aralığı;
 	// ofis görevi iptal ettiyse bu bildirime verilen yanıttan anlaşılır.
 	DefaultHeartbeat = 20 * time.Second
@@ -160,16 +163,20 @@ type Runner struct {
 	// WorkDir geçici yükleme dosyaları için (uygulama veri dizini).
 	WorkDir  string
 	Interval time.Duration
-	FileGap  time.Duration
+	// Live anlık bağlantı kurulu mu (#1034); kuruluysa yoklama seyrekleşir.
+	Live    func() bool
+	FileGap time.Duration
 	// Heartbeat çalışan görevin durumunu sunucuya bildirme aralığı.
 	Heartbeat time.Duration
 
 	following sync.Mutex // followUser
 
-	mu        sync.Mutex
-	enabled   bool
-	cancel    context.CancelFunc
-	kick      chan struct{}
+	mu      sync.Mutex
+	enabled bool
+	cancel  context.CancelFunc
+	kick    chan struct{}
+	// recheck çalışan görevin durumunu beklemeden bildirir (Nudge).
+	recheck   chan struct{}
 	current   *CurrentTask
 	recent    []TaskEvent
 	note      string
@@ -225,7 +232,8 @@ func NewRunner(h *Helper, api TaskClient, st *LocalState, agentUUID func() strin
 	}
 	r := &Runner{
 		Helper: h, API: api, State: st, AgentUUID: agentUUID, Emit: emit, WorkDir: workDir,
-		Interval: DefaultPollInterval, FileGap: DefaultFileGap, Heartbeat: DefaultHeartbeat, kick: make(chan struct{}, 1),
+		Interval: DefaultPollInterval, FileGap: DefaultFileGap, Heartbeat: DefaultHeartbeat,
+		kick: make(chan struct{}, 1), recheck: make(chan struct{}, 1),
 		retries: map[string]int{},
 	}
 	h.Notify = r.onHelperEvent
@@ -545,13 +553,31 @@ func (r *Runner) Kick() {
 	}
 }
 
+// pollWait sonraki yoklamaya kadar bekleme.
+func pollWait(interval time.Duration, live func() bool) time.Duration {
+	if live != nil && live() {
+		return max(interval, LivePollInterval)
+	}
+	return interval
+}
+
+// Nudge sunucuda görevler değişti (#1034): yoklama turu hemen başlar; çalışan
+// görev varsa durumu hemen bildirilir, iptal edildiyse beklemeden durur.
+func (r *Runner) Nudge() {
+	r.Kick()
+	select {
+	case r.recheck <- struct{}{}:
+	default:
+	}
+}
+
 func (r *Runner) loop(ctx context.Context) {
 	for {
 		r.RunOnce(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(r.Interval):
+		case <-time.After(pollWait(r.Interval, r.Live)):
 		case <-r.kick:
 		}
 	}
@@ -876,6 +902,7 @@ func (r *Runner) beginTask(ctx context.Context, agent, taskUUID string) (context
 			case <-tctx.Done():
 				return
 			case <-tick.C:
+			case <-r.recheck:
 			}
 			r.mu.Lock()
 			var c CurrentTask

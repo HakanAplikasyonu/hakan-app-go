@@ -45,6 +45,20 @@ func (q *Queries) GetDesktopAgent(ctx context.Context, arg GetDesktopAgentParams
 	return i, err
 }
 
+const getDesktopAgentOrganization = `-- name: GetDesktopAgentOrganization :one
+SELECT o.uuid FROM desktop_agents a
+JOIN organizations o ON o.id = a.organization_id
+WHERE a.uuid = $1 AND a.revoked_at IS NULL
+`
+
+// tenant-lint: cross-org kanal yetkisi: önce ofis bulunur, üyelik ayrıca denetlenir
+func (q *Queries) GetDesktopAgentOrganization(ctx context.Context, argUuid uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getDesktopAgentOrganization, argUuid)
+	var uuid_2 uuid.UUID
+	err := row.Scan(&uuid_2)
+	return uuid_2, err
+}
+
 const heartbeatDesktopAgent = `-- name: HeartbeatDesktopAgent :one
 WITH prev AS (
     SELECT p.id, p.status AS previous_status FROM desktop_agents p
@@ -150,6 +164,44 @@ func (q *Queries) ListDesktopAgents(ctx context.Context, organizationID int64) (
 			&i.UpdatedAt,
 			&i.HelperSeenAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDesktopChannels = `-- name: ListDesktopChannels :many
+SELECT o.id AS organization_id, o.uuid AS organization_uuid, a.uuid AS agent_uuid
+FROM organizations o
+LEFT JOIN desktop_agents a ON a.organization_id = o.id
+    AND (a.revoked_at IS NULL OR a.revoked_at > NOW() - INTERVAL '10 minutes')
+WHERE o.id = ANY($1::bigint[])
+ORDER BY o.id, a.id
+`
+
+type ListDesktopChannelsRow struct {
+	OrganizationID   int64       `json:"organization_id"`
+	OrganizationUuid uuid.UUID   `json:"organization_uuid"`
+	AgentUuid        pgtype.UUID `json:"agent_uuid"`
+}
+
+// tenant-lint: cross-org değişiklik haberi bütün ofisler için tek yerden yayınlanır
+// Verilen ofislerin kanal adresleri: ofisin kendisi ve bilgisayarları. Az
+// önce bağlantısı kaldırılan bilgisayar da haber alır (oturumunu kapatsın).
+func (q *Queries) ListDesktopChannels(ctx context.Context, organizationIds []int64) ([]ListDesktopChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listDesktopChannels, organizationIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDesktopChannelsRow{}
+	for rows.Next() {
+		var i ListDesktopChannelsRow
+		if err := rows.Scan(&i.OrganizationID, &i.OrganizationUuid, &i.AgentUuid); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

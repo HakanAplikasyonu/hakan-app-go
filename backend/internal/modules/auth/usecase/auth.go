@@ -121,6 +121,7 @@ type AuthUseCase struct {
 	realtime      RealtimeHints
 	searchIndexer SearchIndexer
 	orgs          OrganizationsLister
+	agents        AgentDirectory
 	taxpayers     TaxpayersLister
 	// Optional registration / method policy (nil = allow password login, deny register).
 	authSettings AuthSettingsGate

@@ -32,6 +32,7 @@ import (
 	activityusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/activity/usecase"
 	agentdocs "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/documents"
 	agentshandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/handler"
+	agentslive "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/live"
 	agentsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/usecase"
 	agenttasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
@@ -406,6 +407,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// /me lists memberships only when the /t shell exists: the frontend
 		// routes members into it, which would dead-end with tenancy off.
 		uc.SetOrganizationsLister(orgSvc)
+		// agent:{uuid} channels of the desktop app (#1034).
+		uc.SetAgentDirectory(agentslive.Directory{Pool: deps.DB})
 		// Mükellef users (issue #4): office invitations from an engagement,
 		// /me taxpayers[] and the X-Taxpayer shell. An invitation sign-up
 		// accepts both office and mükellef invitation tokens.

@@ -51,3 +51,20 @@ WHERE id IN (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING id, uuid, organization_id, name, created_by, last_seen_at;
+
+-- tenant-lint: cross-org değişiklik haberi bütün ofisler için tek yerden yayınlanır
+-- name: ListDesktopChannels :many
+-- Verilen ofislerin kanal adresleri: ofisin kendisi ve bilgisayarları. Az
+-- önce bağlantısı kaldırılan bilgisayar da haber alır (oturumunu kapatsın).
+SELECT o.id AS organization_id, o.uuid AS organization_uuid, a.uuid AS agent_uuid
+FROM organizations o
+LEFT JOIN desktop_agents a ON a.organization_id = o.id
+    AND (a.revoked_at IS NULL OR a.revoked_at > NOW() - INTERVAL '10 minutes')
+WHERE o.id = ANY(@organization_ids::bigint[])
+ORDER BY o.id, a.id;
+
+-- tenant-lint: cross-org kanal yetkisi: önce ofis bulunur, üyelik ayrıca denetlenir
+-- name: GetDesktopAgentOrganization :one
+SELECT o.uuid FROM desktop_agents a
+JOIN organizations o ON o.id = a.organization_id
+WHERE a.uuid = @uuid AND a.revoked_at IS NULL;

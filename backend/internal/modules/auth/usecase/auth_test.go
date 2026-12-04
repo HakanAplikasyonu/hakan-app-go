@@ -10,8 +10,10 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/auth/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/jwt"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/password"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/realtime"
 	"github.com/google/uuid"
 )
 
@@ -623,6 +625,66 @@ func TestCanSubscribeChannelScopes(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Fatalf("%s (sa=%v): got %v,%v want %v", c.ch, c.sa, got, err, c.want)
 		}
+	}
+}
+
+// memberOf resolves one office only, like the organizations service.
+type memberOf struct {
+	OrganizationsLister
+	org   uuid.UUID
+	perms []string
+}
+
+func (m memberOf) Resolve(_ context.Context, ref string, _ int64) (orgctx.Scope, error) {
+	if ref != m.org.String() {
+		return orgctx.Scope{}, orgctx.ErrNotMember
+	}
+	return orgctx.Scope{UUID: m.org, Permissions: m.perms}, nil
+}
+
+type agentOffices map[uuid.UUID]uuid.UUID
+
+func (a agentOffices) AgentOrganization(_ context.Context, id uuid.UUID) (uuid.UUID, bool, error) {
+	org, ok := a[id]
+	return org, ok, nil
+}
+
+// Başka ofisin bilgisayarının kanalına abone olunamaz (#1034).
+func TestCanSubscribeAgentChannel(t *testing.T) {
+	ctx := context.Background()
+	repo := newMemRepo()
+	uc := New(repo, nil)
+	me, err := repo.CreateUser(ctx, model.User{Email: "agent@example.com", Name: "A"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	office, other := uuid.New(), uuid.New()
+	mine, theirs := uuid.New(), uuid.New()
+	can := func(agent uuid.UUID, superAdmin bool) bool {
+		t.Helper()
+		ok, err := uc.CanSubscribeChannel(ctx, me.UUID, superAdmin, realtime.AgentChannel(agent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if can(mine, false) {
+		t.Fatal("no registry: must be refused")
+	}
+	uc.SetAgentDirectory(agentOffices{mine: office, theirs: other})
+	uc.SetOrganizationsLister(memberOf{org: office, perms: []string{rbac.PermTenantAgentsRead}})
+	if !can(mine, false) {
+		t.Error("own office's computer refused")
+	}
+	if can(theirs, false) || can(theirs, true) {
+		t.Error("another office's computer allowed")
+	}
+	if can(uuid.New(), false) {
+		t.Error("unknown computer allowed")
+	}
+	uc.SetOrganizationsLister(memberOf{org: office})
+	if can(mine, false) {
+		t.Error("allowed without the permission")
 	}
 }
 

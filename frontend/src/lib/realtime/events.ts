@@ -86,6 +86,12 @@ export const RealtimeEvents = {
   ExportCancelled: "exports.cancelled",
   ReportExportCompleted: "reports.export_completed",
   ReportExportFailed: "reports.export_failed",
+
+  // Masaüstü (backend/internal/modules/agents/live, #1034): yalnız "değişti".
+  DesktopTasksChanged: "desktop.tasks_changed",
+  DesktopTransfersChanged: "desktop.transfers_changed",
+  DesktopSettingsChanged: "desktop.settings_changed",
+  DesktopAgentsChanged: "desktop.agents_changed",
 } as const;
 
 export type RealtimeEventType =

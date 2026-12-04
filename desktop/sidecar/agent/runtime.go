@@ -26,6 +26,11 @@ const (
 	// durumunu (Edge kapandı, giriş bekleniyor) en geç bu kadar gecikmeyle
 	// görür.
 	HelperBeat = 15 * time.Second
+	// liveHelperBeat anlık bağlantı varken; durum değişikliği yine beklemeden
+	// gider (ana programdaki runner.Emit).
+	liveHelperBeat = 45 * time.Second
+	// liveTransferInterval anlık bağlantı varken aktarım yoklaması.
+	liveTransferInterval = 5 * time.Minute
 )
 
 // Emitter kabuğa olay yollar (rpc.Server.Emit).
@@ -55,6 +60,9 @@ type Runtime struct {
 	rescan chan struct{}
 	// transferNow aktarım turunu beklemeden başlatır.
 	transferNow chan struct{}
+	// Live anlık bağlantı kurulu mu (#1034): kuruluysa aktarım yoklaması ve
+	// yardımcı heartbeat'i seyrekleşir. Start'tan önce verilir.
+	Live func() bool
 	// DefaultBaseURL derleme zamanında gömülen sunucu adresi. Kayıtlı adres
 	// yoksa Status'ta önerilir; kullanıcı değiştirebilir.
 	DefaultBaseURL string
@@ -450,8 +458,12 @@ func (r *Runtime) beatLoop(ctx context.Context) {
 		}
 		fn := r.helperFn
 		r.mu.Unlock()
-		if fn != nil && d > HelperBeat && fn().Enabled {
-			d = HelperBeat
+		every := HelperBeat
+		if r.live() {
+			every = liveHelperBeat
+		}
+		if fn != nil && d > every && fn().Enabled {
+			d = every
 		}
 		select {
 		case <-ctx.Done():
@@ -533,15 +545,19 @@ func (r *Runtime) scanLoop(ctx context.Context) {
 	}
 }
 
+func (r *Runtime) live() bool { return r.Live != nil && r.Live() }
+
 func (r *Runtime) transferLoop(ctx context.Context) {
-	t := time.NewTicker(TransferInterval)
-	defer t.Stop()
 	for {
 		r.Transfers.Run(ctx)
+		wait := TransferInterval
+		if r.live() {
+			wait = liveTransferInterval
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(wait):
 		case <-r.transferNow:
 		}
 	}

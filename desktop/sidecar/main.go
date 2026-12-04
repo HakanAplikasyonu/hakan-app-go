@@ -20,6 +20,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/gateway"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/guide"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/live"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/methods"
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/rpc"
 )
@@ -71,6 +72,15 @@ func main() {
 	}
 	defer rt.Stop()
 	rt.DefaultBaseURL = defaultBaseURL
+	// Anlık bağlantı (#1034): sunucudaki değişiklik beklenmeden öğrenilir.
+	// Kurulamazsa her şey bugünkü gibi yoklamayla yürür.
+	follower := &live.Follower{API: rt.Client, Log: log, AgentUUID: func() string {
+		if !rt.Client.SignedIn() {
+			return ""
+		}
+		return rt.State.Snapshot().AgentUUID
+	}}
+	rt.Live = follower.Connected
 	methods.RegisterAgent(srv, rt)
 	methods.RegisterSources(srv)
 
@@ -190,6 +200,7 @@ func main() {
 	}
 	// SGK sonuçları da Luca'nın yerel kuyruğuna yazılır (denetim O6).
 	sgkRunner.State = helperState
+	runner.Live, sgkRunner.Live = follower.Connected, follower.Connected
 	go sgkRunner.Loop(ctx)
 	// Ekran haritaları sunucudan sürümlü iner (helper/mapupdate.go); gömülü
 	// harita yedektir, görev sürerken harita değişmez.
@@ -209,6 +220,31 @@ func main() {
 	}
 	go maps.Loop(ctx)
 	methods.RegisterSGK(srv, sgkRunner)
+	// Görevin kendi adım bildirimi de olay doğurur; peş peşe olaylar birleşir.
+	tasks := live.Nudge{Gap: 2 * time.Second, Fn: func() { runner.Nudge(); sgkRunner.Kick() }}
+	beat := live.Nudge{Gap: 5 * time.Second, Fn: func() { rt.Beat(ctx) }}
+	office := live.Nudge{Gap: 2 * time.Second, Fn: func() { runner.RefreshOffice(ctx); tasks.Call() }}
+	follower.OnEvent = func(event string) {
+		switch event {
+		case live.TasksChanged:
+			tasks.Call()
+		case live.TransfersChanged:
+			rt.RunTransfers()
+		case live.SettingsChanged:
+			office.Call()
+		case live.AgentsChanged:
+			// Bilgisayarın kaydı kaldırıldıysa oturum hemen kapanır.
+			beat.Call()
+		case live.Resync:
+			office.Call()
+			beat.Call()
+			rt.RunTransfers()
+		}
+	}
+	follower.OnState = func(connected bool) {
+		_ = srv.Emit("live", map[string]bool{"connected": connected})
+	}
+	go follower.Loop(ctx)
 	// Aktarıcı bilgisayar: ayar açıksa yoklama hemen (pencere gizliyken de)
 	// başlar; tarayıcı ilk görevde açılır. Ofis izni yoksa görev alınmaz.
 	// Kullanıcı "Yardımcıyı aç"a basmış ve kapatmamışsa (sidecar çöküp

@@ -369,6 +369,9 @@ services:
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?CENTRIFUGO_API_KEY is required}
       CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_HMAC_SECRET:?CENTRIFUGO_TOKEN_HMAC_SECRET is required}
       CENTRIFUGO_ALLOWED_ORIGINS: ${CENTRIFUGO_ALLOWED_ORIGINS:?CENTRIFUGO_ALLOWED_ORIGINS is required}
+      # Compose does not recreate a container when a mounted file changes.
+      # Raise this number with every change of config.prod.json.
+      APP_CONFIG_REVISION: "2"
     volumes:
       - ./deploy/centrifugo/config.prod.json:/centrifugo/config.json:ro
     expose:
