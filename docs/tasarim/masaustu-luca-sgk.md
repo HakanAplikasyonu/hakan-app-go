@@ -141,6 +141,7 @@ Yeni tablo `agent_tasks` (engagement kapsamlı, RLS FORCE + `rls_engagement`). A
 | `POST .../agent-tasks/{t}/cancel` | export | Vazgeç. |
 
 - Yoklama: bugünkü 1 dakikalık aralık etkileşimli iş için yavaş. Yardımcı penceresi açıkken 10–15 saniyede bir yoklanır.
+- Anlık haber (#1034): görev, aktarım, yardımcı ayarı ya da bilgisayar kaydı değişince veritabanı tetikleyicisi haber verir, arka plan çalışanı Centrifugo'da ofis (`org:`) ve bilgisayar (`agent:`) kanallarına yalnız "değişti" olayı yayınlar. Yardımcı bağlıyken 45 saniyede bir, değilken eskisi gibi 15 saniyede bir yoklar. 45 saniyenin nedeni: panel 60 saniye sormayan yardımcıyı çalışmıyor sayar.
 - Kullanılmayan bir kuyruk teknolojisi eklenmez.
 
 ### 2.3 Adım adım

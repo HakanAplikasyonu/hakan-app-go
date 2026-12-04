@@ -102,6 +102,12 @@ docker compose -f deploy/compose.prod.yml up -d
   Sertifikalar `<NAME_PREFIX>-prod-caddy-data` volume'unda kalır.
 - `CENTRIFUGO_WS_URL`, `PROXY_REALTIME_SITE` ile aynı alan adını göstermeli
   (`wss://realtime.<alan>/connection/websocket`).
+- Centrifugo kanalları `deploy/centrifugo/config.prod.json` dosyasında
+  tanımlıdır: `user`, `org`, `tenant`, `qrlogin` ve masaüstü bilgisayarları
+  için `agent` (#1034). Dosya değişince `compose.prod.yml` içindeki
+  `APP_CONFIG_REVISION` sayısı artırılır; yoksa Compose çalışan Centrifugo'yu
+  yenilemez. Centrifugo kapalıyken masaüstü görevleri düzenli sorarak almaya
+  devam eder, yalnız gecikme uzar.
 - Bir sunucuda birden fazla kurulum varsa her biri için `-p <ad>` ya da
   `COMPOSE_PROJECT_NAME` ver (varsayılan proje adı `hakan-prod`).
 - Güncelleme: `.env.server`'daki `BACKEND_IMAGE` / `FRONTEND_IMAGE`

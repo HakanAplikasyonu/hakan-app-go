@@ -60,6 +60,12 @@ desktop/
   kaydolur (kalıcı `machine_id`), 5 dakikada bir heartbeat gönderir. Sunucu
   30 dakika sessiz ajanı `offline` yapar ve kaydeden kullanıcıya
   `AGENT_OFFLINE` bildirimi gönderir (02 §6, 05 §4).
+- **Anlık haber (#1034):** Sidecar, kayıtlı bilgisayarın `agent:{uuid}`
+  kanalını dinler (`sidecar/live`, resmî Centrifugo Go istemcisi). Olay
+  yalnız "değişti" der, veri API'den okunur. Bağlıyken yardımcı 45 saniyede,
+  aktarım klasörü 5 dakikada bir yoklanır; bağlantı koparsa 15 saniyeye ve
+  1 dakikaya dönülür. Uykudan uyanınca ve yeniden bağlanınca her şey bir kez
+  okunur. Kurum ağı WebSocket'i engellerse hata gösterilmez, yoklama sürer.
 - **Klasör izleme:** Klasör + mükellef (engagement) eşlemesi. 15 saniyede bir
   yoklama; iki taramada boyutu ve zamanı değişmeyen `.xml` / `.zip`
   dosyaları mevcut UBL yükleme ucuna (`/ubl-uploads`) gider. Dosyalar

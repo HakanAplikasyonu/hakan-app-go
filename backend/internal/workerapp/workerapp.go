@@ -21,6 +21,7 @@ import (
 	accountrulesmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules"
 	accountrulesrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/repository"
 	accountrulesusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/usecase"
+	agentslive "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/live"
 	agentsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agents/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
@@ -90,6 +91,12 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		publisher = realtime.NewCentrifugoClient(cfg.Centrifugo)
 	} else {
 		publisher = realtime.NoopPublisher{}
+	}
+
+	// Masaüstü ile anlık haberleşme (#1034): değişiklikler Centrifugo'ya
+	// yayınlanır. Sabit IP'li çalışan yalnız kendi işini yapar.
+	if cfg.Centrifugo.Enabled && cfg.Queue.WorkerPool != queue.PoolFixedEgress {
+		go agentslive.New(pool, publisher, log).Run(ctx)
 	}
 
 	queries := database.NewQueries(pool)

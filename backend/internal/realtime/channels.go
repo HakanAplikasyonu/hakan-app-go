@@ -48,6 +48,29 @@ func ParseOrganizationChannel(channel string) (uuid.UUID, bool) {
 	return id, true
 }
 
+// AgentChannelPrefix is the namespace of the office computers running the
+// desktop app (#1034). Only the backend publishes; a subscription needs access
+// to the office that owns the computer.
+const AgentChannelPrefix = "agent:"
+
+// AgentChannel returns "agent:{uuid}".
+func AgentChannel(agentUUID uuid.UUID) string {
+	return AgentChannelPrefix + agentUUID.String()
+}
+
+// ParseAgentChannel returns the desktop agent UUID from "agent:{uuid}".
+func ParseAgentChannel(channel string) (uuid.UUID, bool) {
+	raw, ok := stripPrefix(channel, AgentChannelPrefix)
+	if !ok {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
 // ParseConversationChannel returns the conversation UUID from "conversation:{uuid}".
 func ParseConversationChannel(channel string) (uuid.UUID, bool) {
 	raw, ok := stripPrefix(channel, "conversation:")

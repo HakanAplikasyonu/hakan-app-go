@@ -676,6 +676,8 @@ type Querier interface {
 	GetCurrentLegalDocument(ctx context.Context, arg GetCurrentLegalDocumentParams) (LegalDocument, error)
 	GetCustomerForSubaccount(ctx context.Context, arg GetCustomerForSubaccountParams) (GetCustomerForSubaccountRow, error)
 	GetDesktopAgent(ctx context.Context, arg GetDesktopAgentParams) (DesktopAgent, error)
+	// tenant-lint: cross-org kanal yetkisi: önce ofis bulunur, üyelik ayrıca denetlenir
+	GetDesktopAgentOrganization(ctx context.Context, argUuid uuid.UUID) (uuid.UUID, error)
 	// Masaüstü yardımcısı görevleri (docs/tasarim/masaustu-luca-sgk.md §2).
 	GetDesktopHelperSettings(ctx context.Context, organizationID int64) (DesktopHelperSetting, error)
 	GetDocumentTask(ctx context.Context, arg GetDocumentTaskParams) (GetDocumentTaskRow, error)
@@ -1383,6 +1385,10 @@ type Querier interface {
 	ListCustomersForBankClassification(ctx context.Context, taxpayerID int64) ([]ListCustomersForBankClassificationRow, error)
 	ListDataWarnings(ctx context.Context, arg ListDataWarningsParams) ([]DataWarning, error)
 	ListDesktopAgents(ctx context.Context, organizationID int64) ([]DesktopAgent, error)
+	// tenant-lint: cross-org değişiklik haberi bütün ofisler için tek yerden yayınlanır
+	// Verilen ofislerin kanal adresleri: ofisin kendisi ve bilgisayarları. Az
+	// önce bağlantısı kaldırılan bilgisayar da haber alır (oturumunu kapatsın).
+	ListDesktopChannels(ctx context.Context, organizationIds []int64) ([]ListDesktopChannelsRow, error)
 	// Yüklemeyi duyacak ofis üyeleri: görevi açan ve engagement'a atananlar
 	// (hâlâ ofis üyesi olanlar).
 	ListDocumentTaskOfficeRecipients(ctx context.Context, arg ListDocumentTaskOfficeRecipientsParams) ([]int64, error)

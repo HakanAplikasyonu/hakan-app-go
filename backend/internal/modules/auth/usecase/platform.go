@@ -466,6 +466,9 @@ func (u *AuthUseCase) CanSubscribeChannel(
 	if orgUUID, ok := realtime.ParseOrganizationChannel(channel); ok {
 		return u.isActiveMember(ctx, userUUID, orgUUID)
 	}
+	if agentUUID, ok := realtime.ParseAgentChannel(channel); ok {
+		return u.canFollowAgent(ctx, userUUID, agentUUID)
+	}
 	// conversation:{uuid} used to be granted to any signed-in user without an
 	// ownership check (eavesdropping on other users once anything publishes
 	// there). Nothing publishes to it today, so fail closed; a future
@@ -484,18 +487,48 @@ type organizationResolver interface {
 // checked at subscribe time only: removing a member does not drop a live
 // subscription (Centrifugo tokens are short-lived).
 func (u *AuthUseCase) isActiveMember(ctx context.Context, userUUID, orgUUID uuid.UUID) (bool, error) {
+	_, ok := u.memberScope(ctx, userUUID, orgUUID)
+	return ok, nil
+}
+
+func (u *AuthUseCase) memberScope(ctx context.Context, userUUID, orgUUID uuid.UUID) (orgctx.Scope, bool) {
 	resolver, ok := u.orgs.(organizationResolver)
 	if !ok {
-		return false, nil
+		return orgctx.Scope{}, false
 	}
 	user, err := u.repo.FindUserByUUID(ctx, userUUID)
 	if err != nil {
+		return orgctx.Scope{}, false
+	}
+	scope, err := resolver.Resolve(ctx, orgUUID.String(), user.ID)
+	if err != nil {
+		return orgctx.Scope{}, false
+	}
+	return scope, true
+}
+
+// AgentDirectory finds the office of a desktop agent that is still connected
+// to it. Unknown and revoked agents return false.
+type AgentDirectory interface {
+	AgentOrganization(ctx context.Context, agentUUID uuid.UUID) (uuid.UUID, bool, error)
+}
+
+// SetAgentDirectory attaches the desktop agent registry (optional; without it
+// agent channels are refused).
+func (u *AuthUseCase) SetAgentDirectory(d AgentDirectory) { u.agents = d }
+
+// canFollowAgent: the caller works in the office that owns the computer and
+// may see its desktop agents. The desktop app signs in as such a user.
+func (u *AuthUseCase) canFollowAgent(ctx context.Context, userUUID, agentUUID uuid.UUID) (bool, error) {
+	if u.agents == nil {
 		return false, nil
 	}
-	if _, err := resolver.Resolve(ctx, orgUUID.String(), user.ID); err != nil {
-		return false, nil
+	orgUUID, ok, err := u.agents.AgentOrganization(ctx, agentUUID)
+	if err != nil || !ok {
+		return false, err
 	}
-	return true, nil
+	scope, ok := u.memberScope(ctx, userUUID, orgUUID)
+	return ok && scope.Has(rbac.PermTenantAgentsRead), nil
 }
 
 func passwordHash(raw string) (string, error) {

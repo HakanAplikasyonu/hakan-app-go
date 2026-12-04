@@ -67,9 +67,11 @@ type SGKRunner struct {
 	Logins    *SGKLogins
 	AgentUUID func() string
 	// Active Luca çalıştırıcısı açık mı (yoklama ancak o zaman yapılır).
-	Active      func() bool
-	Emit        func(SGKStatus)
-	Interval    time.Duration
+	Active   func() bool
+	Emit     func(SGKStatus)
+	Interval time.Duration
+	// Live anlık bağlantı kurulu mu (#1034); kuruluysa yoklama seyrekleşir.
+	Live        func() bool
 	CaptchaPoll time.Duration
 	// CaptchaWait sunucudaki 5 dakikalık sürenin biraz üstü.
 	CaptchaWait time.Duration
@@ -141,7 +143,7 @@ func (r *SGKRunner) Loop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(r.Interval):
+		case <-time.After(pollWait(r.Interval, r.Live)):
 		case <-r.kick:
 		}
 	}

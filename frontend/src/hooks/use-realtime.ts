@@ -58,13 +58,18 @@ export function useChannel(
       handlerRef.current(message, meta);
     };
 
-    void realtimeManager.subscribe(channel, stableHandler).then((unsub) => {
-      if (cancelled) {
-        unsub();
-        return;
-      }
-      unsubscribe = unsub;
-    });
+    void realtimeManager
+      .subscribe(channel, stableHandler)
+      .then((unsub) => {
+        if (cancelled) {
+          unsub();
+          return;
+        }
+        unsubscribe = unsub;
+      })
+      // Canlı bağlantı kapalı ya da kanala izin yok: ekran yoklamayla çalışır
+      // (ayrıntı hata ayıklama panelinde).
+      .catch(() => undefined);
 
     return () => {
       cancelled = true;

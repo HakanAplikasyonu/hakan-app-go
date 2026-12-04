@@ -2273,8 +2273,15 @@ paths:
       summary: Issue Centrifugo subscription JWT
       description: |
         Body `{ channel }`. Allowlist: `user:{own_uuid}`, `org:{uuid}` for active
-        members of that organization (tenancy enabled), and `system.notifications`
-        for super admins. Anything else is refused.
+        members of that organization (tenancy enabled), `agent:{uuid}` for
+        members with `tenant.agents.read` of the office the desktop agent is
+        registered to (not revoked), and `system.notifications` for super
+        admins. Anything else is refused.
+
+        Desktop events on `org:{uuid}` and `agent:{uuid}` are
+        `{ "type": … }` only, with the type `desktop.tasks_changed`,
+        `desktop.transfers_changed`, `desktop.settings_changed` or
+        `desktop.agents_changed`. Read the data from the API.
       security:
         - bearerAuth: []
       requestBody:

@@ -14,6 +14,7 @@ import {
 import { useIsXl } from "@/hooks/use-mobile";
 import { useWebPushSync } from "@/hooks/use-web-push-sync";
 
+import { DesktopLiveBridge } from "../components/desktop-live-bridge";
 import { OfficeMenu } from "./office-menu";
 import { OfficeTabbar } from "./office-tabbar";
 import { OfficeTopbar } from "./office-topbar";
@@ -70,6 +71,7 @@ export function OfficeShell({
           </SidebarInset>
           <OfficeTabbar counts={counts} />
           <NotificationLiveBridge />
+          <DesktopLiveBridge />
           <OfficeCommandPalette catalogs={nav.paletteCatalogs} />
         </SidebarProvider>
       </CopilotProvider>

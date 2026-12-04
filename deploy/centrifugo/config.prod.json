@@ -29,6 +29,13 @@
       "allow_publish_for_client": false
     },
     {
+      "name": "agent",
+      "allow_subscribe_for_client": false,
+      "allow_publish_for_client": false,
+      "allow_history_for_client": false,
+      "allow_presence_for_client": false
+    },
+    {
       "name": "qrlogin",
       "allow_subscribe_for_client": false,
       "allow_publish_for_client": false,
