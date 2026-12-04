@@ -5,9 +5,7 @@ import {
   createContext,
   useContext,
   useMemo,
-  useRef,
   useState,
-  type ChangeEvent,
   type ReactNode,
 } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -18,6 +16,7 @@ import {
   DataTable,
   type DataTableFeatures,
 } from "@/components/tables";
+import { FileField } from "@/components/ui/file-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +40,6 @@ import { StepActions, StepError } from "./step-actions";
 import type { SetupStepProps } from "./step-props";
 
 const ACCEPT = ".xlsx,.csv";
-const ACCEPTED_EXTENSIONS = [".xlsx", ".csv"];
 
 // Sihirbaz adımındaki gömülü tablolar: araç çubuğu, seçim ve sayfalama yok
 // (liste tek seferde gelir, hepsi gösterilir); sıralama açık.
@@ -292,7 +290,6 @@ export function TaxpayersStep(props: SetupStepProps) {
   const { slug } = useTenant();
   const save = useSaveOfficeSetup(slug);
   const store = useStoreTaxpayerImport(slug);
-  const inputRef = useRef<HTMLInputElement>(null);
   // The last upload, shown even if saving its uuid to the state failed.
   const [uploaded, setUploaded] = useState<string | undefined>();
   const [uploading, setUploading] = useState(false);
@@ -318,21 +315,7 @@ export function TaxpayersStep(props: SetupStepProps) {
       setError(errorText(err, t("setup.taxpayers_upload_failed")));
     } finally {
       setUploading(false);
-      // Allows choosing the same file again after fixing it.
-      if (inputRef.current) inputRef.current.value = "";
     }
-  };
-
-  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const name = file.name.toLowerCase();
-    if (!ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))) {
-      setError(t("setup.taxpayers_file_type"));
-      e.target.value = "";
-      return;
-    }
-    await upload(file);
   };
 
   return (
@@ -342,16 +325,14 @@ export function TaxpayersStep(props: SetupStepProps) {
       </p>
       <div className="grid max-w-md gap-2">
         <Label htmlFor="setup-taxpayer-file">{t("setup.taxpayers_file")}</Label>
-        <Input
-          ref={inputRef}
+        <FileField
           id="setup-taxpayer-file"
-          name="file"
-          type="file"
           accept={ACCEPT}
           disabled={uploading}
           aria-describedby="setup-taxpayer-file-hint"
-          onChange={(e) => void onFile(e)}
-          className="h-auto py-1.5"
+          onFiles={([file]) => {
+            if (file) void upload(file);
+          }}
         />
         <p
           id="setup-taxpayer-file-hint"

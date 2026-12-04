@@ -19,6 +19,7 @@ import {
   createFormSections,
 } from "@/components/forms";
 import { FormFieldShell } from "@/components/forms/form-field";
+import { FileField } from "@/components/ui/file-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { brand } from "@/config/brand";
@@ -161,16 +162,13 @@ function SettingsFormFields({
 
         <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
           <FormFieldShell name="logo" label={t("settings.upload_logo")}>
-            <Input
+            <FileField
               id="logo"
-              type="file"
               accept="image/png,image/jpeg,image/webp,image/svg+xml"
               className="max-w-md"
               disabled={!canWrite || isLogoUploading}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
+              onFiles={([file]) => {
                 if (file) onUploadLogo(file);
-                event.target.value = "";
               }}
             />
           </FormFieldShell>

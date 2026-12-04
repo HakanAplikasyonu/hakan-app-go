@@ -5,8 +5,8 @@ import { ArrowDown, ArrowUp, Layers, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import { FileField } from "@/components/ui/file-field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
@@ -103,20 +103,15 @@ export function ZReportPartsUpload({
         </p>
       </div>
       <div className="space-y-1">
-        <Label htmlFor={`${id}-files`}>
-          {t("office.zreports.parts_pick")}
-        </Label>
-        <Input
+        <Label htmlFor={`${id}-files`}>{t("office.zreports.parts_pick")}</Label>
+        <FileField
           id={`${id}-files`}
-          type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple
           data-testid="zreport-parts-input"
-          onChange={(e) => {
-            const picked = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            setFiles((list) => [...list, ...picked].slice(0, MAX_Z_PARTS));
-          }}
+          onFiles={(picked) =>
+            setFiles((list) => [...list, ...picked].slice(0, MAX_Z_PARTS))
+          }
         />
       </div>
       {files.length ? (

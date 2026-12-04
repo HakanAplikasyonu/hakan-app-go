@@ -2,11 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Eye, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { StatusPill } from "@/components/tables";
+import { FileField } from "@/components/ui/file-field";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,7 +26,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import {
@@ -86,7 +86,6 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
   const { can } = usePermission();
   const qc = useQueryClient();
   const canWrite = can(permissions.tenant.documents.write);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [period, setPeriod] = useState("");
   const [kind, setKind] = useState<LedgerKind | "">("");
@@ -113,7 +112,6 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
     onSuccess: (out) => {
       invalidate();
       setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
       toast.success(
         out.replayed
           ? t("office.ledgers.replayed")
@@ -227,13 +225,12 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="ledger-file">{t("office.ledgers.file")}</Label>
-                <Input
+                <FileField
                   id="ledger-file"
-                  ref={fileRef}
-                  type="file"
-                  className="w-72"
+                  file={file}
+                  className="sm:w-72"
                   accept=".xlsx,.xls,.csv,.xml,.zip"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  onFiles={([f]) => setFile(f ?? null)}
                 />
               </div>
               <Button

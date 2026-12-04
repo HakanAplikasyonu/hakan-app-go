@@ -3,7 +3,6 @@ export { usePermission } from "@/providers/permission-provider";
 export { usePagination } from "./use-pagination";
 export { useFilters } from "./use-filters";
 export { useSorting } from "./use-sorting";
-export { useUpload } from "./use-upload";
 export { useDownload } from "./use-download";
 export {
   useRealtime,
