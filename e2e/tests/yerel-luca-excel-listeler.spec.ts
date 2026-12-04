@@ -10,6 +10,7 @@ import {
   Api,
   DEMO,
   deriveUbl,
+  lucaDownload,
   officePath,
   uiLogin,
   uniqueVkn,
@@ -144,16 +145,16 @@ function incomingUbl(vkn: string) {
 
 /**
  * Pencerede dosyayı indirir ve başlık satırını denetler; ikinci deneme
- * daha önce aktarılanı almaz ("yeni belge yok").
+ * daha önce aktarılanı almaz (ne zaman aktarıldığını söyler).
  */
 async function exportTwice(page: Page, list?: string) {
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   if (list) await dialog.getByTestId("luca-list-kind").selectOption(list);
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    dialog.getByTestId("luca-list-download").click(),
-  ]);
+  const download = await lucaDownload(
+    page,
+    dialog.getByTestId("luca-list-download"),
+  );
   expect(download.suggestedFilename()).toMatch(/_luca_fis_2026-10\.xlsx$/);
   const saved = await download.path();
   const buf = readFileSync(saved as string);
@@ -163,7 +164,8 @@ async function exportTwice(page: Page, list?: string) {
 
   // İkinci çıktı: daha önce aktarılan belge girmez, dosya inmez.
   await dialog.getByTestId("luca-list-download").click();
-  await expect(dialog.getByTestId("luca-list-empty")).toBeVisible();
+  await expect(dialog.getByTestId("luca-already-exported")).toBeVisible();
+  await expect(dialog.getByTestId("luca-download-again")).toBeVisible();
 }
 
 test.describe("Excel indir (elle yükleme) listeleri", () => {
@@ -266,6 +268,7 @@ test.describe("Excel indir (elle yükleme) listeleri", () => {
     const re = await api.post(`${base()}/luca-lists/z-reports`, {
       period: PERIOD,
       include_exported: true,
+      allow_missing_doc_type: true,
     });
     expect(re.status(), await re.text()).toBe(200);
     expect(re.headers()["x-luca-exported"]).toBe("1");

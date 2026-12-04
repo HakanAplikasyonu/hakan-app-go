@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   addConsentedTaxpayerWithUser,
   Api,
   DEMO,
+  lucaDownload,
   officePath,
   settledPopover,
+  taxpayerCapture,
   uiLogin,
   uniqueVkn,
 } from "./lib";
@@ -228,10 +230,9 @@ async function pickMonth(page: Page, triggerId: string, period: string) {
   await pop.getByRole("button", { name: MONTHS[m - 1], exact: true }).click();
 }
 
-async function download(page: Page, click: () => Promise<void>): Promise<Buffer> {
-  const [d] = await Promise.all([page.waitForEvent("download"), click()]);
-  return readFileSync((await d.path()) as string);
-}
+/** "Excel indir" düğmesinin indirdiği dosyanın içeriği. */
+const lucaFile = async (page: Page, button: Locator) =>
+  readFileSync((await (await lucaDownload(page, button)).path()) as string);
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000);
@@ -250,11 +251,8 @@ test("telefondan ve WhatsApp'tan gelen fiş ve Z raporu ofise ulaşır", async (
   test.setTimeout(120_000);
   const tp = await Api.login(tpLogin.email, tpLogin.password);
   const headers = { "X-Taxpayer": taxpayerUuid };
-  const phone = async (form: Record<string, string | ReturnType<typeof png>>, key: string) => {
-    const res = await tp.postForm("/v1/taxpayer/receipts", form, { ...headers, "Idempotency-Key": `lucauc-${key}-${run}` });
-    expect(res.status(), await res.text()).toBe(201);
-    return (await res.json()).data as Capture;
-  };
+  const phone = (form: Record<string, string | ReturnType<typeof png>>, key: string) =>
+    taxpayerCapture<Capture>(tp, form, { ...headers, "Idempotency-Key": `lucauc-${key}-${run}` });
   const phoneExpense = await phone({ image: png("fis.png"), kind: "expense_receipt" }, "fis");
   // Uzun Z raporu iki parça fotoğraf.
   const phoneZ = await phone({ image: png("z-1.png"), image_2: png("z-2.png"), kind: "z_report" }, "z");
@@ -385,7 +383,7 @@ test("Masraflar: Excel indir (elle yükleme) KDV oranlarını ayrı satırda yaz
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await pickMonth(page, "expense-luca-period", period);
-    const lines = lucaLines(await download(page, () => dialog.getByTestId("expense-luca-download").click()));
+    const lines = lucaLines(await lucaFile(page, dialog.getByTestId("expense-luca-download")));
     for (const doc of expenses.filter((e) => e.period === period)) {
       const own = expectVoucher(lines, doc, "191");
       // Okunan / girilen oran: "kırılım yok" işareti yok.
@@ -395,7 +393,7 @@ test("Masraflar: Excel indir (elle yükleme) KDV oranlarını ayrı satırda yaz
     await page.getByTestId("expense-luca-open").click();
     await pickMonth(page, "expense-luca-period", period);
     await page.getByRole("dialog").getByTestId("expense-luca-download").click();
-    await expect(page.getByText("Bu dönemde Luca'ya aktarılacak yeni masraf yok.", { exact: false })).toBeVisible();
+    await expect(page.getByText(/Bu dönemin belgeleri daha önce Luca'ya aktarıldı/)).toBeVisible();
     await page.keyboard.press("Escape");
   }
 });
@@ -408,7 +406,7 @@ test("Z raporları: Excel indir (elle yükleme) yazarkasa başına fiş, oran ba
     await page.getByTestId("luca-list-open").click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    const lines = lucaLines(await download(page, () => dialog.getByTestId("luca-list-download").click()));
+    const lines = lucaLines(await lucaFile(page, dialog.getByTestId("luca-list-download")));
     for (const doc of zReports.filter((z) => z.period === period)) {
       const own = expectVoucher(lines, doc, "391");
       // Satış (600) da oran başına bir satır.
@@ -416,7 +414,7 @@ test("Z raporları: Excel indir (elle yükleme) yazarkasa başına fiş, oran ba
     }
     await expect(dialog.getByTestId("luca-list-result")).toBeVisible();
     await dialog.getByTestId("luca-list-download").click();
-    await expect(dialog.getByTestId("luca-list-empty")).toBeVisible();
+    await expect(dialog.getByTestId("luca-already-exported")).toBeVisible();
   }
 });
 

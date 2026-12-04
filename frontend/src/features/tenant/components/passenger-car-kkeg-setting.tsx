@@ -81,13 +81,15 @@ export function PassengerCarKKEGSetting({
             onChange={(e) => setDraft(e.target.value)}
           />
         </Label>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || !valid || draft === null}
-        >
-          {t("tenant.passenger_car_kkeg_save")}
-        </Button>
+        {canWrite ? (
+          <Button
+            type="submit"
+            size="sm"
+            disabled={busy || !valid || draft === null}
+          >
+            {t("tenant.passenger_car_kkeg_save")}
+          </Button>
+        ) : null}
       </form>
       <p className="text-text-2 mt-1 text-sm">
         {rate === 0

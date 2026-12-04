@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Download, type Page } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, officePath, uiLogin, uniqueEmail } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin, uniqueEmail } from "./lib";
 
 /**
  * Masraf ve Z raporu (#384), Easytrade (#385), mükellef raporu ve toplu
@@ -119,7 +119,7 @@ test.describe("masraf ve Z raporu", () => {
 test.describe("Easytrade", () => {
   test("bağlantı, ödeme türü özeti ve finansal işlemler", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
-    await page.goto(officePath(`/engagements/${atlas}/easytrade`));
+    await page.goto(officePath(`/engagements/${atlas}/easytrade?period=${DEMO_PERIOD}`));
     const connection = page.getByRole("region", { name: "Bağlantı" });
     await expect(connection).toContainText("Etkin");
     await expect(connection.getByRole("combobox", { name: "Senkron aralığı" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, taxpayerCapture, uiLogin, uniqueVkn } from "./lib";
 
 /**
  * Fiş ret gerekçesi (#780): mükellef fişi telefondan gönderir; ofis panelde
@@ -45,8 +45,8 @@ test("ofis gerekçeyle reddeder, mükellef gerekçeyi Gönderdiklerim'de görür
   const tp = await Api.login(tpLogin.email, tpLogin.password);
   const headers = { "X-Taxpayer": taxpayerUuid };
 
-  const res = await tp.postForm(
-    "/v1/taxpayer/receipts",
+  const capture = await taxpayerCapture<Capture>(
+    tp,
     {
       image: {
         name: "fis.png",
@@ -57,8 +57,6 @@ test("ofis gerekçeyle reddeder, mükellef gerekçeyi Gönderdiklerim'de görür
     },
     { ...headers, "Idempotency-Key": `fisret-${Date.now()}` },
   );
-  expect(res.status(), await res.text()).toBe(201);
-  const capture = (await res.json()).data as Capture;
 
   // API: "diger" açıklamasız ve bilinmeyen kod 400; fiş reddedilmez.
   const path = `/v1/tenant/engagements/${engagement}/receipts/${capture.uuid}/reject`;

@@ -106,9 +106,11 @@ export function LucaDocTypesSetting({
             </Label>
           ))}
         </div>
-        <Button type="submit" size="sm" disabled={busy || draft === null}>
-          {t("tenant.luca_doc_types_save")}
-        </Button>
+        {canWrite ? (
+          <Button type="submit" size="sm" disabled={busy || draft === null}>
+            {t("tenant.luca_doc_types_save")}
+          </Button>
+        ) : null}
       </form>
     </EntitySectionCard>
   );
