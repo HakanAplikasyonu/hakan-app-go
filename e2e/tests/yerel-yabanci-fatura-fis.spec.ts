@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
 
 /**
  * Yabancı faturadan fiş taslağı (#780 KDV2 B): onaylı lisans faturası
@@ -63,8 +63,12 @@ async function addConfirmed(body: Record<string, unknown>): Promise<string> {
   return uuid;
 }
 
+// "Yabancı faturalar" anahtarı ofis geneli: onu değiştiren dosya, okuyanı bozmasın.
+let unlock = () => {};
+
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
+  unlock = await lockOfficeSetting("foreign-invoices");
   office = await Api.login(DEMO.owner);
   engagement = await addConsentedTaxpayer(browser, office, taxpayer, "yabancifis");
   base = `/v1/tenant/engagements/${engagement}/foreign-invoices`;
@@ -100,6 +104,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await office?.dispose();
+  unlock();
 });
 
 test("onaylı faturadan fiş: satırlar, tutarlar ve kuruş farkı", async ({ page }) => {

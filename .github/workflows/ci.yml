@@ -493,7 +493,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          "$GITHUB_WORKSPACE/scripts/e2e-chromium.sh"
       - name: Typecheck e2e
         if: matrix.bacak == 'temel'
         working-directory: e2e
@@ -1131,7 +1131,7 @@ jobs:
       - name: Install (uzantı, e2e Playwright ve Chromium)
         run: |
           (cd extensions/whatsapp && npm ci)
-          (cd e2e && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
+          (cd e2e && npm ci --no-audit --no-fund) && scripts/e2e-chromium.sh
       - name: Görüntüler
         working-directory: extensions/whatsapp
         env:

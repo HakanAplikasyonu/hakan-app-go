@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
@@ -58,6 +59,29 @@ export function declarationPeriod(now = new Date()) {
     .split("-")
     .map(Number);
   return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+}
+
+const LOCK_STALE_MS = 10 * 60_000;
+
+/**
+ * Ofis geneli bir ayara bağlı dosyalar birbirini beklesin: worker'lar ayrı
+ * süreçtir, kilit geçici klasörde bir dizindir. Dönen işlev kilidi bırakır;
+ * `afterAll` ya da `finally` içinde çağırın. Yarım kalmış bir koşunun
+ * kilidi 10 dakika sonra yok sayılır.
+ */
+export async function lockOfficeSetting(name: string): Promise<() => void> {
+  const dir = path.join(tmpdir(), `hakan-e2e-${name}.lock`);
+  for (;;) {
+    try {
+      mkdirSync(dir);
+      return () => rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const since = statSync(dir, { throwIfNoEntry: false })?.mtimeMs;
+      if (since && Date.now() - since > LOCK_STALE_MS) rmSync(dir, { recursive: true, force: true });
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
 }
 
 /** Arayüzden e-posta + şifre ile giriş. */

@@ -39,7 +39,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          "$GITHUB_WORKSPACE/scripts/e2e-chromium.sh"
       - name: Typecheck e2e
         working-directory: e2e
         run: npm run typecheck

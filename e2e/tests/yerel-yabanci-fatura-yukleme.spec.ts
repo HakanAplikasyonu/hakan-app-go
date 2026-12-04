@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
 
 /**
  * Mükelleften yabancı hizmet faturası (#780 KDV2 A2): mükellef panelindeki
@@ -46,8 +46,12 @@ const taxpayerList = async () =>
     await tpApi.get(`/v1/taxpayer/foreign-invoices?period=${period}`, { "X-Taxpayer": user.taxpayerUuid }),
   );
 
+// "Yabancı faturalar" anahtarı ofis geneli: onu değiştiren dosya, okuyanı bozmasın.
+let unlock = () => {};
+
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
+  unlock = await lockOfficeSetting("foreign-invoices");
   office = await Api.login(DEMO.owner);
   user = await addConsentedTaxpayerWithUser(browser, office, taxpayer, "yabanciyukle");
   tpApi = await Api.login(user.email, user.password);
@@ -60,6 +64,7 @@ test.afterAll(async () => {
   if (office) await setEnabled(originalEnabled).catch(() => undefined);
   await tpApi?.dispose();
   await office?.dispose();
+  unlock();
 });
 
 test("mükellef panelden yabancı fatura gönderir; alındı sayısı artar", async ({ page }) => {
