@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { DEMO, officePath, uiLogin } from "./lib";
+import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
 
 /**
  * Görsel regresyon (#332): ana ekranlar dört temada (m3/n3 × açık/koyu) ve
@@ -150,5 +150,42 @@ test.describe("@visual görsel regresyon", () => {
     await uiLogin(page, DEMO.taxpayerUser);
     await page.waitForURL(/\/m\/[0-9a-f-]{36}/);
     await snap(page, new URL(page.url()).pathname, "mukellef-ana-sayfa");
+  });
+
+  // #928: 375 px genişlikte yalnız üst çubuk ve altındaki şerit.
+  test("telefon: üst çubuk", async ({ browser }) => {
+    const api = await Api.login(DEMO.owner);
+    const atlas = await engagementOf(api, DEMO.atlas.title);
+    await api.dispose();
+    const bar = async (page: Page, path: string, name: string, ready: Locator) => {
+      await page.goto(path);
+      await expect(ready).toBeVisible({ timeout: 30_000 });
+      await settle(page);
+      await expect.soft(page).toHaveScreenshot(`ust-cubuk-${name}.png`, {
+        clip: { x: 0, y: 0, width: 375, height: 110 },
+        animations: "disabled",
+        caret: "hide",
+        mask: [
+          page.locator("[data-visual-mask]"),
+          page.locator("[data-sonner-toast]"),
+          ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
+        ],
+        maxDiffPixelRatio: 0.01,
+      });
+    };
+    const phone = { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" as const };
+    const office = await (await browser.newContext(phone)).newPage();
+    await uiLogin(office, DEMO.owner);
+    const strip = office.getByTestId("period-strip");
+    await bar(office, officePath(), "ofis-ana-sayfa", strip);
+    await bar(office, officePath(`/engagements/${atlas}`), "mukellef-detayi", office.getByRole("combobox", { name: /Atlas/ }).first());
+    await bar(office, officePath("/warnings"), "uyarilar", strip);
+    await office.context().close();
+
+    const company = await (await browser.newContext(phone)).newPage();
+    await uiLogin(company, DEMO.taxpayerUser);
+    await company.waitForURL(/\/m\/[0-9a-f-]{36}/);
+    await bar(company, new URL(company.url()).pathname, "mukellef-portali", company.getByRole("navigation").first());
+    await company.context().close();
   });
 });

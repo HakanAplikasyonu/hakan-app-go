@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Inter_Tight, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 
@@ -29,6 +29,12 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["500", "600"],
   display: "swap",
 });
+
+/**
+ * `cover`: çentikli telefonda `env(safe-area-inset-*)` gerçek payı verir
+ * (üst çubuk, alt sekme çubuğu, gövde kenarları; globals.css).
+ */
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export const metadata: Metadata = {
   title: {
