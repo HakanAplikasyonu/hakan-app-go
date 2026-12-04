@@ -1,4 +1,48 @@
-# Native bileşen denetimi (#519)
+# Native bileşen denetimi (#519, #928)
+
+## İkinci tur (#928, 4 Aralık 2026): bugünkü durum
+
+Web paneli ve mükellef paneli (`/m`) yeniden tarandı. Bu bölüm geçerli olandır; aşağısı 19 Kasım'daki ilk taramanın kaydıdır.
+
+| Öğe | Durum | Yerine gelen |
+|---|---|---|
+| `NativeSelect` (form, diyalog, süzgeç, ayar) | Değiştirildi | `SelectField` (`ui/select-field.tsx`) |
+| `NativeSelect` (tablo satırı) | İstisna, 5 dosya; aşağıda tek tek | — |
+| `type="month"` / `type="date"` | Değiştirildi | `MonthPicker`, `DatePicker` |
+| `type="number"` | Değiştirildi | `NumberInput`, `MoneyInput` (`ui/number-input.tsx`), formda `AppInput numeric` |
+| Görünen dosya kutusu | Değiştirildi | `FileField` (`ui/file-field.tsx`) |
+| Gizli `<input type="file">` | İstisna: bir düğme ya da bırakma alanı açar | — |
+| Koda gömülü `title` ipucu | Değiştirildi ya da istisna (`components/editor/**`, hata ayıklama paneli) | `t(...)` |
+
+### `NativeSelect` kalan yerler
+
+Her satırda ayrı liste çizilir; açılır menü bileşeni satır sayısıyla birlikte ağırlaşır. Her kullanımda gerekçeli `eslint-disable` yorumu vardır.
+
+| Dosya | Yer |
+|---|---|
+| `office/components/engagement-operating-account-page.tsx` | Hareket satırında gider/gelir türü |
+| `office/components/engagement-expenses-page.tsx` | Masraf satırında kategori |
+| `office/components/payroll-sgk-service-view.tsx` | Personel satırında eksik gün nedeni ve belge türü |
+| `office/components/luca-company-match.tsx` | Mükellef satırında Luca şirketi (gruplu liste) |
+| `tenant/components/foreign-invoices-setting.tsx` | İşlem türü satırında vergi |
+
+### Öteki istisnalar
+
+- `type="color"` (`office-site/components/site-builder-page.tsx`, `io/components/settings-form.tsx`): renk seçici tarayıcının kendi penceresidir.
+- `<datalist>` (hesap kodu ve Luca şirketi önerileri): yazarken öneri verir, seçmek zorunlu değildir.
+- `components/editor/**`: hiçbir ekran kullanmıyor; dışarıdan alınmış kod.
+- `components/realtime/realtime-debug-panel.tsx`: yalnızca hata ayıklama açıkken görünür.
+- `invoice-preview.tsx`, `legal-markdown.tsx`: içerik gösterimi (aşağıda "Bilinçli istisnalar" 2 ve 3).
+
+### Lint
+
+`frontend/eslint.config.mjs` şunlarda hata verir: istisna yorumu olmayan `NativeSelect`; `Input`, `InputGroupInput` ve `AppInput` üzerinde `type` date, month, number ya da file; HTML öğesinde koda gömülü `title`.
+
+### Yapılmayan
+
+Mobil (`mobile/`, `mobile-office/`) ve masaüstü (`desktop/`) uygulamaları bu turda taranmadı (#928 f bölümü).
+
+## İlk tur (#519)
 
 Tarih: 19 Kasım 2026. Kapsam: `frontend/src` altında, `src/components/ui` dışında kalan `.tsx` dosyaları.
 `type="month"` satırlarında `Input type="month"` de sayıldı (`engagement-payroll-page`, `journals-page`, `taxpayer-invoices-page`).

@@ -151,6 +151,7 @@ function PostingCell({
   return (
     <div className="flex min-w-44 flex-col gap-1">
       {editable ? (
+        // eslint-disable-next-line no-restricted-syntax -- her masraf satırında bir liste çizilir (#928)
         <NativeSelect
           size="sm"
           aria-label={t("office.expenses.col_category")}

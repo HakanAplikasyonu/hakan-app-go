@@ -11,6 +11,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Table,
   TableBody,
@@ -136,18 +137,13 @@ export function PayrollSgkServiceView({ engagement }: { engagement: string }) {
           <Label htmlFor="sgk-service-period" className="font-normal">
             {t("office.payroll.service_period")}
           </Label>
-          <NativeSelect
+          <SelectField
             id="sgk-service-period"
             value={period ?? ""}
-            onChange={(e) => setPicked(e.target.value)}
-            wrapperClassName="w-40"
-          >
-            {periods.map((p) => (
-              <NativeSelectOption key={p} value={p}>
-                {p}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onValueChange={setPicked}
+            className="w-40"
+            options={periods.map((p) => ({ value: p, label: p }))}
+          />
         </div>
         {canExport ? (
           <div className="flex flex-wrap gap-2">
@@ -273,6 +269,7 @@ export function PayrollSgkServiceView({ engagement }: { engagement: string }) {
                 </TableCell>
                 <TableCell className="p-2">
                   {l.missing_days > 0 || l.missing_day_reason ? (
+                    // eslint-disable-next-line no-restricted-syntax -- her personel satırında iki liste çizilir (#928)
                     <NativeSelect
                       size="sm"
                       aria-label={t("office.payroll.service_col_reason")}
@@ -302,6 +299,7 @@ export function PayrollSgkServiceView({ engagement }: { engagement: string }) {
                   )}
                 </TableCell>
                 <TableCell className="p-2">
+                  {/* eslint-disable-next-line no-restricted-syntax -- her personel satırında iki liste çizilir (#928) */}
                   <NativeSelect
                     size="sm"
                     aria-label={t("office.payroll.service_col_document")}

@@ -134,6 +134,7 @@ export function ForeignInvoicesSetting({ canWrite }: { canWrite: boolean }) {
                       <TableRow key={r.service_kind}>
                         <TableCell className="font-medium">{r.label}</TableCell>
                         <TableCell>
+                          {/* eslint-disable-next-line no-restricted-syntax -- her işlem türü satırında bir liste çizilir (#928) */}
                           <NativeSelect
                             aria-label={t("tenant.foreign_treatment_for", {
                               kind: r.label,
