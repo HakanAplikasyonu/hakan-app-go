@@ -39,7 +39,6 @@ export function OfficialPortalsCard({ taxpayer }: { taxpayer: string }) {
               href={p.url}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={t("taxpayer.portals_open", { name: p.name })}
               className="group flex min-h-11 items-center justify-between gap-4 py-3"
             >
               <span className="min-w-0">
@@ -49,6 +48,7 @@ export function OfficialPortalsCard({ taxpayer }: { taxpayer: string }) {
                 <span className="text-text-2 block text-sm">
                   {locale === "tr" ? p.description.tr : p.description.en}
                 </span>
+                <span className="sr-only">{t("taxpayer.portals_new_tab")}</span>
               </span>
               <ExternalLink
                 aria-hidden

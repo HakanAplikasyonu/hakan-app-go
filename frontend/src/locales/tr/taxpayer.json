@@ -246,7 +246,7 @@
   "important_kind_other": "Diğer önemli belge",
   "portals_title": "Resmi portallar",
   "portals_hint": "Bağlantı resmi siteyi yeni sekmede açar. HAKAN bu sitelerin şifresini bilmez; şifreni tarayıcının şifre yöneticisinde saklayabilirsin.",
-  "portals_open": "{{name}} sitesini aç (yeni sekme)",
+  "portals_new_tab": "Yeni sekmede açılır",
   "vat_title": "Bu ayın KDV durumu",
   "vat_title_period": "{{period}} KDV durumu",
   "vat_hint": "Kesilen ve gelen faturalardan anlık tahmin. Kesin tutarı müşavirin beyanla belirler.",
