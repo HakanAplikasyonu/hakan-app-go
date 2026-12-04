@@ -103,13 +103,14 @@ test("SGK bölümü: işyeri, istek, güvenlik kodu ve şifre hatası", async ({
   await expect(card.getByTestId("sgk-status")).toHaveText("Güvenlik kodu bekleniyor");
   await expect(card.getByTestId("sgk-captcha-image")).toBeVisible();
 
-  // Geçersiz kod sunucuya gitmez.
+  // Geçersiz kod sunucuya gitmez. Enter ile gönderilir: gece koşusunda öbür
+  // testlerin canlı bildirimleri dar ekranda düğmenin üstünde durabilir.
   await card.getByTestId("sgk-captcha-code").fill("a");
-  await card.getByTestId("sgk-captcha-send").click();
+  await card.getByTestId("sgk-captcha-code").press("Enter");
   await expect(card.getByTestId("sgk-captcha")).toContainText("3–12 harf ya da rakam");
 
   await card.getByTestId("sgk-captcha-code").fill("ab 12");
-  await card.getByTestId("sgk-captcha-send").click();
+  await card.getByTestId("sgk-captcha-code").press("Enter");
   await expect(card.getByTestId("sgk-status")).toHaveText("Ofis bilgisayarında çalışıyor");
   const took = await api.json<{ status: string; code?: string }>(
     await api.post(`${base}/captcha/${first.uuid}/take`, { agent_uuid: agent }),

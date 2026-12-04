@@ -30,6 +30,9 @@ test.describe("@a11y ofis paneli", () => {
   });
 
   test("ana ekranlar", async ({ page }) => {
+    // 45'ten çok ekran tek tek taranır; gece koşusunda öbür dosyalarla aynı
+    // anda çalışırken 120 saniyeye sığmaz.
+    test.setTimeout(360_000);
     await uiLogin(page, DEMO.owner);
     const screens = [
       "",
