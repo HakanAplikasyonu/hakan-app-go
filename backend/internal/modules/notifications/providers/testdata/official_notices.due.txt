@@ -1,0 +1,17 @@
+Merhaba,
+
+Örnek Gıda A.Ş. için kayıtlı tebligatın son günü yaklaşıyor.
+
+Kurum: Örnek Vergi Dairesi
+Konu: Ödeme emri
+Cevap ya da dava için son gün: 21.12.2026.
+
+https://app.example.com/invite/0f3c2a1b
+
+Bu ileti hatırlatma amaçlıdır; tebligatı takip etmek mükellefin
+sorumluluğundadır.
+
+--
+Bu e-postayı hesabınızda e-posta bildirimleri açık olduğu için aldınız.
+Bildirim tercihleri: https://app.example.com/profile
+Bu e-posta HAKAN üzerinden gönderildi.

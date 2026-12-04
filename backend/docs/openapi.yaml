@@ -122,6 +122,8 @@ tags:
     description: Dönem yönetimi (hazırlık durumu, dönem kilidi, kilitli döneme gelen değişiklik talepleri, mükellef × dönem matrisi)
   - name: DocumentTasks
     description: Eksik belge görevleri (bankada var, belgesi yok → mükellefe görev → yükleme → eşleşme)
+  - name: OfficialNotices
+    description: e-Tebligat kaydı, tebliğ tarihi ve son gün hatırlatması (elle girilir, GİB'e istek yok)
   - name: AccountRules
     description: Account code rules (versioned office template and engagement rules, suggestions, rule candidates)
   - name: VAT
@@ -21106,6 +21108,438 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/taxpayer/official-notices:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+    get:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: listTaxpayerOfficialNotices
+      summary: My official notices (#955)
+      description: |
+        The e-Tebligat records of the mükellef, entered by hand by either side.
+        Open notices first, the nearest last day first; notices without a last
+        day follow.
+        `enabled` is false when the office turned the feature off.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, closed, all], default: open } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200":
+          description: Notices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeTaxpayerOfficialNoticePage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: createTaxpayerOfficialNotice
+      summary: Record an official notice (#955)
+      description: |
+        Any mükellef member. `institution`, `subject` and `delivered_on` are required. The day the
+        notice counts as served is `delivered_on` + 5 days (VUK 107/A). The last
+        day (`due_on`) is what the person enters; the product suggests none.
+        The office is told.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficialNoticeInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/taxpayer/official-notices/{officialNoticeUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+      - $ref: "#/components/parameters/OfficialNoticeUuid"
+    get:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: getTaxpayerOfficialNotice
+      summary: One official notice (#955)
+      description: |
+        Any mükellef member.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notice
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: updateTaxpayerOfficialNotice
+      summary: Correct, close or reopen an official notice (#955)
+      description: |
+        Any mükellef member.
+        A missing field stays as it is; an empty `due_on` removes the last day.
+        `served_on` is computed again. `closed` marks the notice as done (no more
+        reminders) or opens it again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficialNoticeInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/taxpayer/official-notices/{officialNoticeUuid}/document:
+    parameters:
+      - $ref: "#/components/parameters/XTaxpayer"
+      - $ref: "#/components/parameters/OfficialNoticeUuid"
+    get:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: downloadTaxpayerOfficialNoticeDocument
+      summary: Download the document of an official notice (#955)
+      description: |
+        Any mükellef member.
+        Always served as an attachment.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: File
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [OfficialNotices, TaxpayerPortal]
+      operationId: setTaxpayerOfficialNoticeDocument
+      summary: Keep a document with an official notice (#955)
+      description: |
+        Any mükellef member.
+        JPEG, PNG, WebP, HEIC or PDF, checked by content, max 20 MB. A second
+        upload replaces the first.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Kept
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "`NO_TAXPAYER_MEMBERSHIP`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "408":
+          description: "`UPLOAD_TIMEOUT`: the file stopped arriving"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: "`UPLOAD_TOO_LARGE` (max 20 MB)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415":
+          description: "`UNSUPPORTED_FILE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/official-notices:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [OfficialNotices]
+      operationId: listOfficialNotices
+      summary: Official notices of every active taxpayer (#955)
+      description: |
+        Requires `tenant.doc_tasks.read`. Open notices first, the nearest last day first; notices without a last
+        day follow.
+        Only the taxpayers the caller may see. `enabled` is false (and the list
+        empty) when the office turned the feature off: `official_notices` in
+        `settings` of PATCH /v1/tenant/settings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, closed, all], default: open } }
+        - { name: engagement, in: query, schema: { type: string, format: uuid }, description: Only this engagement }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200":
+          description: Notices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeOfficialNoticePage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/official-notices:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [OfficialNotices]
+      operationId: createOfficialNotice
+      summary: Record an official notice of a taxpayer (#955)
+      description: |
+        Requires `tenant.doc_tasks.write`. `institution`, `subject` and `delivered_on` are required. The day the
+        notice counts as served is `delivered_on` + 5 days (VUK 107/A). The last
+        day (`due_on`) is what the person enters; the product suggests none.
+        The mükellef's members are told.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficialNoticeInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/official-notices/{officialNoticeUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - $ref: "#/components/parameters/OfficialNoticeUuid"
+    get:
+      tags: [OfficialNotices]
+      operationId: getOfficialNotice
+      summary: One official notice (#955)
+      description: |
+        Requires `tenant.doc_tasks.read`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notice
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [OfficialNotices]
+      operationId: updateOfficialNotice
+      summary: Correct, close or reopen an official notice (#955)
+      description: |
+        Requires `tenant.doc_tasks.write`.
+        A missing field stays as it is; an empty `due_on` removes the last day.
+        `served_on` is computed again. `closed` marks the notice as done (no more
+        reminders) or opens it again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficialNoticeInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/official-notices/{officialNoticeUuid}/document:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - $ref: "#/components/parameters/OfficialNoticeUuid"
+    get:
+      tags: [OfficialNotices]
+      operationId: downloadOfficialNoticeDocument
+      summary: Download the document of an official notice (#955)
+      description: |
+        Requires `tenant.doc_tasks.read`.
+        Always served as an attachment.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: File
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [OfficialNotices]
+      operationId: setOfficialNoticeDocument
+      summary: Keep a document with an official notice (#955)
+      description: |
+        Requires `tenant.doc_tasks.write`.
+        JPEG, PNG, WebP, HEIC or PDF, checked by content, max 20 MB. A second
+        upload replaces the first.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Kept
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficialNotice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "408":
+          description: "`UPLOAD_TIMEOUT`: the file stopped arriving"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`OFFICIAL_NOTICES_OFF`: the office turned the feature off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: "`UPLOAD_TOO_LARGE` (max 20 MB)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415":
+          description: "`UNSUPPORTED_FILE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/taxpayer/official-portals:
     parameters:
       - $ref: "#/components/parameters/XTaxpayer"
@@ -24609,6 +25043,12 @@ components:
 
     DocumentTaskUuid:
       name: taskUuid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    OfficialNoticeUuid:
+      name: officialNoticeUuid
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -35784,6 +36224,110 @@ components:
         disabled: { type: integer }
         auto_resolved: { type: integer }
         tasks_closed: { type: integer }
+
+    OfficialNotice:
+      type: object
+      description: An e-Tebligat record (#955). Entered by hand; nothing is asked from GİB.
+      required: [uuid, institution, subject, delivered_on, served_on, due_on, days_left, note, document, entered_by, closed_at, created_at]
+      properties:
+        uuid: { type: string, format: uuid }
+        institution: { type: string, description: The institution that sent the notice }
+        subject: { type: string }
+        delivered_on: { type: string, format: date, description: The day the notice reached the electronic mailbox }
+        served_on: { type: string, format: date, description: "The day it counts as served: `delivered_on` + 5 days (VUK 107/A)" }
+        due_on: { type: [string, "null"], format: date, description: Last day to answer or sue as entered; null when there is none }
+        days_left: { type: [integer, "null"], description: "Days until `due_on` (negative when it passed); null without a last day or when closed" }
+        note: { type: string }
+        document:
+          oneOf:
+            - { $ref: "#/components/schemas/OfficialNoticeDocument" }
+            - { type: "null" }
+        entered_by: { type: string, enum: [office, taxpayer] }
+        closed_at: { type: [string, "null"], format: date-time, description: When the notice was marked as done }
+        created_at: { type: string, format: date-time }
+    OfficeOfficialNotice:
+      type: object
+      description: An e-Tebligat record in the office's list.
+      required: [uuid, institution, subject, delivered_on, served_on, due_on, days_left, note, document, entered_by, closed_at, created_at, engagement_uuid, taxpayer_uuid, taxpayer_title]
+      properties:
+        uuid: { type: string, format: uuid }
+        institution: { type: string, description: The institution that sent the notice }
+        subject: { type: string }
+        delivered_on: { type: string, format: date, description: The day the notice reached the electronic mailbox }
+        served_on: { type: string, format: date, description: "The day it counts as served: `delivered_on` + 5 days (VUK 107/A)" }
+        due_on: { type: [string, "null"], format: date, description: Last day to answer or sue as entered; null when there is none }
+        days_left: { type: [integer, "null"], description: "Days until `due_on` (negative when it passed); null without a last day or when closed" }
+        note: { type: string }
+        document:
+          oneOf:
+            - { $ref: "#/components/schemas/OfficialNoticeDocument" }
+            - { type: "null" }
+        entered_by: { type: string, enum: [office, taxpayer] }
+        closed_at: { type: [string, "null"], format: date-time, description: When the notice was marked as done }
+        created_at: { type: string, format: date-time }
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+    OfficialNoticeDocument:
+      type: object
+      required: [file_name, content_type, size_bytes]
+      properties:
+        file_name: { type: string }
+        content_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+    OfficialNoticeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        institution: { type: string, maxLength: 200 }
+        subject: { type: string, maxLength: 300 }
+        delivered_on: { type: string, format: date, description: Not in the future }
+        due_on: { type: string, description: "YYYY-MM-DD, not before `delivered_on`; empty: no last day" }
+        note: { type: string, maxLength: 2000 }
+        closed: { type: boolean, description: Patch only }
+    OfficeOfficialNoticePage:
+      type: object
+      required: [items, total, limit, offset, enabled]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OfficeOfficialNotice" }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+        enabled: { type: boolean, description: false when the office turned the feature off }
+    TaxpayerOfficialNoticePage:
+      type: object
+      required: [items, total, limit, offset, enabled]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OfficialNotice" }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+        enabled: { type: boolean, description: false when the office turned the feature off }
+    EnvelopeOfficialNotice:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficialNotice" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeOfficeOfficialNoticePage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficeOfficialNoticePage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeTaxpayerOfficialNoticePage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerOfficialNoticePage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeDocumentTask:
       type: object

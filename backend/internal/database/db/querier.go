@@ -796,6 +796,7 @@ type Querier interface {
 	GetOfficeSmsSettings(ctx context.Context, organizationID int64) (OfficeSmsSetting, error)
 	// Destek widget'ı ofis ayarı (issue #387).
 	GetOfficeSupportSettings(ctx context.Context, organizationID int64) (OfficeSupportSetting, error)
+	GetOfficialNotice(ctx context.Context, arg GetOfficialNoticeParams) (GetOfficialNoticeRow, error)
 	// The consent link carries only the token: the mükellef is not an office
 	// member, so the lookup cannot be organization-scoped.
 	// tenant-lint: cross-org onay bağlantısı, yalnızca token özetiyle tek satır
@@ -1080,6 +1081,8 @@ type Querier interface {
 	InsertNotificationHistory(ctx context.Context, arg InsertNotificationHistoryParams) (NotificationHistory, error)
 	// Evrak yüklerken tür ve dönem seçimi (Oğuz'un demo geri bildirimi).
 	InsertOfficeDocumentUpload(ctx context.Context, arg InsertOfficeDocumentUploadParams) (OfficeDocumentUpload, error)
+	InsertOfficialNotice(ctx context.Context, arg InsertOfficialNoticeParams) (uuid.UUID, error)
+	InsertOfficialNoticeReminder(ctx context.Context, arg InsertOfficialNoticeReminderParams) (int64, error)
 	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) (OutboxEvent, error)
 	InsertPayrollDocument(ctx context.Context, arg InsertPayrollDocumentParams) (PayrollDocument, error)
 	InsertPayrollLine(ctx context.Context, arg InsertPayrollLineParams) error
@@ -1422,6 +1425,11 @@ type Querier interface {
 	// zamanlanmamış (next_sync_at NULL: zamanlayıcıdan önce kurulmuş) bağlantı
 	// da hemen seçilir; ilk çalışması zamanlamayı yazar.
 	ListDueEntegratorConnections(ctx context.Context, arg ListDueEntegratorConnectionsParams) ([]ListDueEntegratorConnectionsRow, error)
+	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin son günü yaklaşan tebligatlarını tarar
+	// Son günü @today ile @until arasında olan, o son gün için bulunduğu eşiğin
+	// (7, 3, 1 gün) hatırlatması gitmemiş açık tebligatlar. Özelliği kapatan ofis
+	// dışarıda kalır.
+	ListDueOfficialNotices(ctx context.Context, arg ListDueOfficialNoticesParams) ([]ListDueOfficialNoticesRow, error)
 	ListDuePushTickets(ctx context.Context, arg ListDuePushTicketsParams) ([]ListDuePushTicketsRow, error)
 	// Zamanlanmış kaynak senkronu (issue #385).
 	// tenant-lint: cross-taxpayer worker taraması (rls.System) zamanı gelmiş bağlantıları ofisler arası seçer
@@ -1641,6 +1649,9 @@ type Querier interface {
 	// tenant-lint: org-wide ofis mükellef listesi; read_all yoksa engagement_assignments ile süzülür
 	ListOfficeClients(ctx context.Context, arg ListOfficeClientsParams) ([]ListOfficeClientsRow, error)
 	ListOfficeDocumentUploads(ctx context.Context, arg ListOfficeDocumentUploadsParams) ([]ListOfficeDocumentUploadsRow, error)
+	// Ofisin etkin mükelleflerinin tebligatları; aynı sıra. engagements satır
+	// güvenliği, çağıranın göremediği mükellefi dışarıda bırakır.
+	ListOfficeOfficialNotices(ctx context.Context, arg ListOfficeOfficialNoticesParams) ([]ListOfficeOfficialNoticesRow, error)
 	// tenant-lint: org-wide ofis bekleyen aktarımlar; read_all yoksa engagement_assignments ile süzülür
 	// Ofis genelinde programa henüz aktarılmamış onaylı fişler (#574), mükellef
 	// ve dönem bazında: approved = onaylı, çıktısı alınmamış; in_transfer =
@@ -1655,6 +1666,8 @@ type Querier interface {
 	// yeniden eskiye. all_engagements yoksa yalnız kullanıcıya atanmış
 	// mükellefler.
 	ListOfficeVATWatchEvents(ctx context.Context, arg ListOfficeVATWatchEventsParams) ([]ListOfficeVATWatchEventsRow, error)
+	// Mükellefe atanan ofis üyeleri; atanan yoksa ofis sahipleri.
+	ListOfficialNoticeOfficeRecipients(ctx context.Context, arg ListOfficialNoticeOfficeRecipientsParams) ([]int64, error)
 	ListOnboardingRequestsByOrg(ctx context.Context, arg ListOnboardingRequestsByOrgParams) ([]ListOnboardingRequestsByOrgRow, error)
 	ListOpenChangeRequests(ctx context.Context, arg ListOpenChangeRequestsParams) ([]ChangeRequest, error)
 	// Açık bağlantı hatası uyarıları ve parametreleri (#688): bağlantı düzelince
@@ -1859,6 +1872,11 @@ type Querier interface {
 	// kullanıcı, sağlayıcı iş numarası, hata kodu, kaynak kural) seçilmez.
 	// Durum kodu: failed, delivered (SMS iletim raporu geldi), sent, pending.
 	ListTaxpayerMessages(ctx context.Context, arg ListTaxpayerMessagesParams) ([]ListTaxpayerMessagesRow, error)
+	// Tebligat kayıtları (#955). official_notices mükellef kapsamlıdır
+	// (taxpayer_tables.txt).
+	// status: open, closed, NULL = hepsi. Açıklar önce, son günü en yakın önce;
+	// son günü olmayan açıklar sonda.
+	ListTaxpayerOfficialNotices(ctx context.Context, arg ListTaxpayerOfficialNoticesParams) ([]ListTaxpayerOfficialNoticesRow, error)
 	// tenant-lint: cross-taxpayer sahip var mı (onay yetkisi)
 	ListTaxpayerOwnerUserIDs(ctx context.Context, taxpayerID int64) ([]int64, error)
 	// tenant-lint: cross-org mükellef panelinde kendi fişleri; taxpayer_id ile sınırlı, ofis bağlamı yok
@@ -2413,6 +2431,7 @@ type Querier interface {
 	SetMissingInvoiceExchangeRate(ctx context.Context, arg SetMissingInvoiceExchangeRateParams) (int64, error)
 	SetOfficeSiteLogo(ctx context.Context, arg SetOfficeSiteLogoParams) (OfficeSite, error)
 	SetOfficeSmsTestResult(ctx context.Context, arg SetOfficeSmsTestResultParams) (OfficeSmsSetting, error)
+	SetOfficialNoticeAttachment(ctx context.Context, arg SetOfficialNoticeAttachmentParams) (int64, error)
 	SetOrganizationAccessWindow(ctx context.Context, arg SetOrganizationAccessWindowParams) (Organization, error)
 	SetOrganizationSetup(ctx context.Context, arg SetOrganizationSetupParams) ([]byte, error)
 	SetOrganizationStatus(ctx context.Context, arg SetOrganizationStatusParams) (Organization, error)
@@ -2607,6 +2626,7 @@ type Querier interface {
 	UpdateLogPurgeRule(ctx context.Context, arg UpdateLogPurgeRuleParams) (LogPurgeRule, error)
 	UpdateOAuthAccountRefreshToken(ctx context.Context, arg UpdateOAuthAccountRefreshTokenParams) error
 	UpdateOAuthProviderSettings(ctx context.Context, arg UpdateOAuthProviderSettingsParams) (OauthProviderSetting, error)
+	UpdateOfficialNotice(ctx context.Context, arg UpdateOfficialNoticeParams) error
 	// merge_settings: the given keys are written over the stored settings and a
 	// null value removes its key; other keys keep their current value, so two
 	// people saving different settings do not undo each other. Without it the

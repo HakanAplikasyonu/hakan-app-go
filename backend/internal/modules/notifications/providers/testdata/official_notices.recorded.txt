@@ -1,0 +1,15 @@
+Merhaba,
+
+Örnek Gıda A.Ş. için tebligat kaydedildi.
+
+Kurum: Örnek Vergi Dairesi
+Konu: Ödeme emri
+Tebliğ edilmiş sayıldığı gün: 06.12.2026
+Cevap ya da dava için son gün: 21.12.2026.
+
+https://app.example.com/invite/0f3c2a1b
+
+--
+Bu e-postayı hesabınızda e-posta bildirimleri açık olduğu için aldınız.
+Bildirim tercihleri: https://app.example.com/profile
+Bu e-posta HAKAN üzerinden gönderildi.
