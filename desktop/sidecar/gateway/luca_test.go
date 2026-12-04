@@ -348,6 +348,63 @@ func TestLucaRefusals(t *testing.T) {
 	wantCode(t, err, CodeReportFailed)
 }
 
+// Gerçek Luca'nın oturum bitince verdiği iki yanıt. Servis yanıtı geçerli bir
+// JSON nesnesidir: tanınmazsa "hesap planı boş" gibi yanlış veri çıkar.
+const (
+	endedService = `{"online": "ok", "session": "err", "kullanici_id": null, "musteri_id": null}`
+	endedScreen  = "<HTML><HEAD>\n<script type=\"text/javascript\">\ntop.location = \"giris.do\";\n</script></HEAD><BODY></BODY></HTML>"
+)
+
+func TestEndedSessionIsNotEmptyData(t *testing.T) {
+	calls := map[string]func(c *Client) error{
+		"accounts": func(c *Client) error { _, err := c.Accounts(t.Context(), tgtA); return err },
+		"balance":  func(c *Client) error { _, err := c.TrialBalance(t.Context(), tgtA, Range{}); return err },
+		"list":     func(c *Client) error { _, err := c.Vouchers(t.Context(), tgtA, VoucherQuery{}); return err },
+		"voucher":  func(c *Client) error { _, err := c.Voucher(t.Context(), tgtA, "7"); return err },
+		"active":   func(c *Client) error { _, err := c.Active(t.Context()); return err },
+	}
+	paths := []string{IdentityPath, "genel/donem_getir.jq", "muhasebe/hesap_plani_listesi.jq", "jasper.jq", "genel/rapor_takip.jq",
+		"genel/rapor_indir.jq", "listFisParametreAction.do", "muhasebe/fis_getir.jq", "muhasebe/fis_detay_listesi.jq"}
+	for name, call := range calls {
+		// Hiçbir şey açık değilken.
+		p := newPage()
+		for _, path := range paths {
+			body := endedService
+			if strings.HasSuffix(path, ".do") {
+				body = endedScreen
+			}
+			p.override[path] = body
+		}
+		if err := call(client(p)); CodeOf(err) != CodeLoginRequired {
+			t.Errorf("%s: %v", name, err)
+		}
+		// Oturum işin ortasında bitince: hangi adımda olursa olsun aynı kod.
+		for _, path := range paths {
+			p := newPage()
+			p.override[path] = endedService
+			if err := call(client(p)); err != nil && CodeOf(err) != CodeLoginRequired {
+				t.Errorf("%s, %s: %v", name, path, err)
+			}
+		}
+	}
+}
+
+func TestSessionEnded(t *testing.T) {
+	for body, want := range map[string]bool{
+		endedService: true,
+		endedScreen:  true,
+		`{"online":"ok","session":"ok","kullanici_id":1}`: false,
+		`{"value":[{"ad":"session","session":"err"}]}`:    false,
+		`[]`: false,
+		`<script>location = "musteriBilgileri.do"</script>`: false,
+		endedScreen + strings.Repeat("x", 5000):             false,
+	} {
+		if got := SessionEnded(Response{Status: 200, Body: []byte(body)}); got != want {
+			t.Errorf("%.60s: %v", body, got)
+		}
+	}
+}
+
 func TestRangeStaysInPeriod(t *testing.T) {
 	for _, r := range []Range{{From: "2025-12-31"}, {To: "2027-01-01"}, {From: "2026-05-01", To: "2026-04-01"}, {From: "01/01/2026"}} {
 		_, err := client(newPage()).TrialBalance(t.Context(), tgtA, r)

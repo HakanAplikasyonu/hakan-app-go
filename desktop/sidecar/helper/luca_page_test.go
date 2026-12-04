@@ -26,6 +26,10 @@ type frameLuca struct {
 	switches int
 	// deaf Luca "Tamam"a uymaz (eski şirkette kalır).
 	deaf bool
+	// renewed "Yenile"ye basıldı.
+	renewed chan struct{}
+	// ended bitti.jq'nun yanıtı.
+	ended func(w http.ResponseWriter)
 }
 
 func (c *frameLuca) vkn() string {
@@ -75,6 +79,8 @@ s.value='`+c.company+`';loadDonem();d.value='`+c.period+`';
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = fmt.Fprintf(w, `<script>var __SESSION = {"DONEM_BAS":"01/01/%[1]s","DONEM_BIT":"31/12/%[1]s","DONEM_ID":"%[2]s","SIRKET_ID":"%[3]s","SINIF":"1"}</script>Şu an <b>ORNEK</b> şirketinin <b>01/01/%[1]s-31/12/%[1]s</b> döneminde çalışıyorsunuz! Vergi No: <b>%[4]s</b>`, year, c.period, c.company, c.vkn())
 	})
+	mux.HandleFunc("/Luca/yenile.do", func(http.ResponseWriter, *http.Request) { c.renewed <- struct{}{} })
+	mux.HandleFunc("/Luca/bitti.jq", func(w http.ResponseWriter, _ *http.Request) { c.ended(w) })
 	mux.HandleFunc("/Luca/yanki.jq", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write([]byte{0, 255, 128, 10})

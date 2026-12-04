@@ -144,6 +144,7 @@ type Helper struct {
 	browserPath string
 	waiting     string
 	signedIn    bool // Luca oturumu en son açık görüldü
+	serverOut   bool // Luca'nın sunucusu oturumu tanımadı (keepalive.go)
 	signedAt    time.Time
 	signingIn   bool // kayıtlı hesapla giriliyor
 	// enteringUntil kod kabul edildi, Luca açılıyor (entering.go).
@@ -372,6 +373,9 @@ func (h *Helper) refreshWindow(parent context.Context, force, front bool) error 
 			nctx, cancel := context.WithTimeout(ctx, h.Opts.ReadyTimeout)
 			err := chromedp.Do(nctx, chromedp.Navigate(start))
 			cancel()
+			h.mu.Lock()
+			h.serverOut = false
+			h.mu.Unlock()
 			if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 				return fmt.Errorf("luca giriş sayfası açılamadı: %w", err)
 			}

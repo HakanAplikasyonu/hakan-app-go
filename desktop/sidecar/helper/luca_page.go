@@ -127,7 +127,10 @@ func (p LucaPage) Fetch(ctx context.Context, r gateway.Request) (gateway.Respons
 			return &gateway.Error{Code: gateway.CodeLoginRequired}
 		}
 		var err error
-		out, err = lucaFetch(ctx, r)
+		if out, err = lucaFetch(ctx, r); err == nil && gateway.SessionEnded(out) {
+			p.H.sessionEnded(true)
+			return &gateway.Error{Code: gateway.CodeLoginRequired}
+		}
 		return err
 	})
 	return out, pageErr(err)
@@ -279,6 +282,10 @@ func pageErr(err error) error {
 func (h *Helper) serverHeader(ctx context.Context) (LucaHeader, bool) {
 	r, err := lucaFetch(ctx, gateway.Request{Method: "GET", Path: gateway.IdentityPath})
 	if err != nil {
+		return LucaHeader{}, false
+	}
+	if gateway.SessionEnded(r) {
+		h.sessionEnded(true)
 		return LucaHeader{}, false
 	}
 	a, err := gateway.ParseIdentity(r)
