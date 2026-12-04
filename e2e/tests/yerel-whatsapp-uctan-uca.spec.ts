@@ -32,7 +32,9 @@ test("uzantı: indir, yükle, algıla, eşleştir, WhatsApp'tan kaydet", async (
     const pop = await pairInPopup(ctx, code);
     await expect(panel.getByTestId("whatsapp-extension-status")).toContainText("Bağlandı ✓", { timeout: 20_000 });
 
-    await fakeWhatsApp(ctx);
+    // Koşuya özgü numara: demo verisinde 905321234567 sohbeti zaten bir
+    // mükellefe bağlı, o numarada mükellef sorulmaz.
+    await fakeWhatsApp(ctx, `90534${String(Date.now()).slice(-7)}`);
     const wa = await ctx.newPage();
     await wa.goto("https://web.whatsapp.com/");
 
@@ -50,7 +52,7 @@ test("uzantı: indir, yükle, algıla, eşleştir, WhatsApp'tan kaydet", async (
     await picker.getByRole("checkbox", { name: "Bu sohbet için hatırla" }).uncheck();
     await picker.getByRole("checkbox", { name: /Bu numarayı mükellefin telefonu/ }).uncheck();
     await picker.getByRole("searchbox", { name: "Mükellef ara" }).fill("Selin");
-    await picker.getByRole("button", { name: new RegExp(DEMO.selin.title) }).first().click();
+    await picker.getByRole("option", { name: new RegExp(DEMO.selin.title) }).first().click();
     const noTask = wa.getByRole("button", { name: "Talepsiz kaydet" });
     if (await noTask.isVisible({ timeout: 3_000 }).catch(() => false)) await noTask.click();
     await expect(wa.locator(".hakan-wa-toast")).toContainText(`${DEMO.selin.title}: belge`);

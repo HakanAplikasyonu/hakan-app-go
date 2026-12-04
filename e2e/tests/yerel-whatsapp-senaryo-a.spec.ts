@@ -146,7 +146,7 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
     // Sohbet eşlemesi kapalı: ikinci kaydı yalnızca telefon bulmalı.
     await picker.getByRole("checkbox", { name: "Bu sohbet için hatırla" }).uncheck();
     await picker.getByRole("searchbox", { name: "Mükellef ara" }).fill("Selin");
-    await picker.getByRole("button", { name: new RegExp(DEMO.selin.title) }).first().click();
+    await picker.getByRole("option", { name: new RegExp(DEMO.selin.title) }).first().click();
     await expect(toast).toContainText("Numara mükellefin telefonu olarak kaydedildi.", { timeout: 30_000 });
     const phone = (await office.json<Contact>(await office.get(contacts(selin)))).phone ?? "";
     expect(phone.replace(/\D/g, "").slice(-10)).toBe(PHONE_B.slice(-10));

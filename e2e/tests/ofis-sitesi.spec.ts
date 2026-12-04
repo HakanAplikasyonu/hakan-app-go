@@ -25,7 +25,8 @@ test.describe.serial("ofis web sitesi", () => {
       "Yayında değil",
     );
 
-    // Üst bant başlığı ve iletişim telefonu.
+    // Site başlığı (tarayıcı sekmesi), üst bant başlığı ve iletişim telefonu.
+    await page.getByLabel("Site başlığı").fill(title);
     await page.getByTestId("site-block-banner").click();
     await page.getByLabel("Başlık", { exact: true }).fill(title);
     await page.getByTestId("site-block-contact").click();
