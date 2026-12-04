@@ -110,6 +110,19 @@ func pageText(html string) string {
 	return strings.TrimSpace(blankRe.ReplaceAllString(r.Replace(tagRe.ReplaceAllString(html, " ")), " "))
 }
 
+// Oturum bitince Luca yine 200 döner: servislerde {"session": "err", …},
+// ekranlarda bütün sayfayı giriş adresine yollayan birkaç satırlık HTML.
+// Veri yerine geçip "boş liste" sanılmaması için her yanıtta bakılır.
+var (
+	endedJSON = regexp.MustCompile(`^\s*\{[^{}]*"session"\s*:\s*"err"[^{}]*\}\s*$`)
+	endedPage = regexp.MustCompile(`\btop\.location(?:\.href)?\s*=\s*["'][^"']*giris\.(?:do|erp)`)
+)
+
+// SessionEnded yanıt "oturum bitti" mi diyor.
+func SessionEnded(r Response) bool {
+	return len(r.Body) < 4096 && (endedJSON.Match(r.Body) || endedPage.Match(r.Body))
+}
+
 // screenProblem Luca'nın "olmaz" sayfalarını tanır: yetki, yönetici, giriş.
 // HTTP kodu hep 200 olduğundan metne bakılır.
 func screenProblem(html string) error {

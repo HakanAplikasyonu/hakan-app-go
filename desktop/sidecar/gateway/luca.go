@@ -135,6 +135,9 @@ func (c *Client) fetch(ctx context.Context, r Request) (Response, error) {
 	if res.Status != http.StatusOK {
 		return res, fail(CodeUnexpected, "%s: HTTP %d", pathOnly(r.Path), res.Status)
 	}
+	if SessionEnded(res) {
+		return res, fail(CodeLoginRequired, "")
+	}
 	return res, nil
 }
 
