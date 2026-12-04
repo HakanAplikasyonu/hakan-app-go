@@ -146,6 +146,10 @@ const (
 	DocTasksRequested     = "doc_tasks.requested"
 	DocTasksSubmitted     = "doc_tasks.submitted"
 	WarningsBlocker       = "warnings.blocker"
+	// OfficialNoticesRecorded / OfficialNoticesDue: e-Tebligat record and the
+	// reminder before its last day (#955).
+	OfficialNoticesRecorded = "official_notices.recorded"
+	OfficialNoticesDue      = "official_notices.due"
 	// InvoicesLatePurchase: a purchase invoice's KDV was taken to a later
 	// month (geç gelen alış faturası, #669 A.1); the müşavir is told.
 	InvoicesLatePurchase = "invoices.late_purchase"
@@ -337,6 +341,8 @@ func catalogConstants() []string {
 		DocTasksReminder,
 		DocTasksRequested,
 		DocTasksSubmitted,
+		OfficialNoticesRecorded,
+		OfficialNoticesDue,
 		WarningsBlocker,
 		InvoicesLatePurchase,
 		VATNoticeSent,

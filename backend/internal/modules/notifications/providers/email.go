@@ -116,6 +116,8 @@ var buttonLabels = map[string][2]string{ // code -> {tr, en}
 	"doc_tasks.reminder":          {"Belgeleri yükle", "Upload documents"},
 	"doc_tasks.requested":         {"Belgeyi yükle", "Upload document"},
 	"doc_tasks.submitted":         {"Belgeyi incele", "Review document"},
+	"official_notices.recorded":   {"Tebligatı aç", "Open notice"},
+	"official_notices.due":        {"Tebligatı aç", "Open notice"},
 	"taxpayer.invitation":         {"Daveti kabul et", "Accept invitation"},
 	"tenant.invitation":           {"Daveti kabul et", "Accept invitation"},
 	"taxpayer.onboarding_consent": {"Talebi görüntüle", "View request"},

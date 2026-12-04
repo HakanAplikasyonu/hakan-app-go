@@ -41,3 +41,5 @@ sgk_service_entries
 taxpayer_documents
 retail_sale_vat_lines
 expense_vat_lines
+official_notices
+official_notice_reminders

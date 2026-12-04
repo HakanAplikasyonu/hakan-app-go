@@ -77,6 +77,13 @@ Luca, Zirve masaüstü ve diğer "mükellef takip" ürünleri bu araştırmada o
 - **Ofis görünümü:** bütün mükelleflerin açık tebligatları, son güne göre sıralı ("komuta merkezi" #34 içinde bir sütun).
 - **Sorumluluk metni:** "Tebligatı takip etmek mükellefin sorumluluğundadır; bu ekran hatırlatma amaçlıdır."
 
+**Durum (2026-12-04, #955): Faz 0 yapıldı.** Tablolar `official_notices` ve `official_notice_reminders`, modül `backend/internal/modules/officialnotices`, ekranlar `/t/{slug}/official-notices` (ofis) ve `/m/{uuid}/official-notices` (mükellef). Öneriden farkları:
+
+- Tebligat türü ayrı alan değil, konu metni yeter; türe göre süre tablosu hukuki kontrol bekliyor (§6).
+- Hatırlatma uyarı motoruna değil, doğrudan bildirime düşer (uygulama içi, push, e-posta; 7, 3 ve 1 gün kala, 09.00-20.00 arası).
+- Mobil uygulamalarda ekran yok; hatırlatma telefona bildirim olarak gelir.
+- Ofis özelliği kapatabilir (`official_notices` ayarı, varsayılan açık).
+
 ### Faz 1: resmi kanal
 
 - GİB / Hazine ve Maliye Bakanlığından meslek mensubu yetkilendirmesiyle okuma ya da API olup olmadığı sorulur (§6). Varsa entegrasyon Faz 0 kayıtlarını otomatik doldurur; kayıt modeli aynı kalır.

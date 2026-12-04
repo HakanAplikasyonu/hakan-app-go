@@ -21,6 +21,7 @@ import enLogs from "@/locales/en/logs.json";
 import enLayout from "@/locales/en/layout.json";
 import enHelp from "@/locales/en/help.json";
 import enLegal from "@/locales/en/legal.json";
+import enNotices from "@/locales/en/notices.json";
 import enNotifications from "@/locales/en/notifications.json";
 import enOffice from "@/locales/en/office.json";
 import enSources from "@/locales/en/sources.json";
@@ -63,6 +64,7 @@ import trLogs from "@/locales/tr/logs.json";
 import trLayout from "@/locales/tr/layout.json";
 import trHelp from "@/locales/tr/help.json";
 import trLegal from "@/locales/tr/legal.json";
+import trNotices from "@/locales/tr/notices.json";
 import trNotifications from "@/locales/tr/notifications.json";
 import trOffice from "@/locales/tr/office.json";
 import trSources from "@/locales/tr/sources.json";
@@ -106,6 +108,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     search: trSearch,
     errors: trErrors,
     users: trUsers,
+    notices: trNotices,
     notifications: trNotifications,
     dashboard: trDashboard,
     activity: trActivity,
@@ -150,6 +153,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     search: enSearch,
     errors: enErrors,
     users: enUsers,
+    notices: enNotices,
     notifications: enNotifications,
     dashboard: enDashboard,
     activity: enActivity,

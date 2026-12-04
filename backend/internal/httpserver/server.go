@@ -108,6 +108,7 @@ import (
 	officedashmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
 	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialnotices"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialportals"
 	organizationsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations"
 	orghandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations/handler"
@@ -844,6 +845,8 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		support:       supportmodule.NewHandler(deps.Queries, supportmodule.IdentitySecretFromEnv()),
 		// Resmi portallar kartı (#957): yalnız adres, şifre yok.
 		officialPortals: officialportals.NewHandler(deps.Queries),
+		// e-Tebligat kaydı, süre hesabı ve hatırlatma (#955): GİB'e istek yok.
+		officialNotices: officialnotices.NewHandler(officialnotices.New(deps.DB, deps.Storage, notifSvc, cfg.Auth.FrontendURL, log)),
 		communication:   communicationHandler(commSvc, limiter).WithPortal(deps.Queries),
 		// Otomasyon kuralları (#780 C): taslak onayı istekte gönderir.
 		automation: automationmodule.NewHandler(automationmodule.New(deps.DB, commSvc, notifSvc, cfg.Auth.FrontendURL, log).

@@ -42,6 +42,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/providers"
 	notifusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialnotices"
 	receiptsextract "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	receiptsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	reconciliationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/reconciliation"
@@ -221,6 +222,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		WithDocTaskReminders(systemCount(pool, "doctasks: reminders across offices", doctasksmodule.New(pool, store, notifSvc,
 			doctasksmodule.Config{FrontendURL: cfg.Auth.FrontendURL}, log).
 			WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc}).SendRemindersCount)).
+		// e-Tebligat hatırlatmaları (#955): son günden 7, 3 ve 1 gün önce.
+		WithOfficialNoticeReminders(systemCount(pool, "officialnotices: reminders across offices",
+			officialnotices.New(pool, store, notifSvc, cfg.Auth.FrontendURL, log).SendReminders)).
 		// Ay başı otomatik ekstre talebi (#780): ayarı açık ofislerde
 		// geçen ayın eksik ekstreleri 1–5'inde kendiliğinden istenir.
 		WithStatementAutoRequests(systemCount(pool, "bank coverage: monthly statement requests across offices", func(ctx context.Context) (int, error) {
@@ -382,6 +386,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		}
 		if err := queue.RegisterConnectionWarningsSchedule(scheduler); err != nil {
 			return fmt.Errorf("connection_warnings_scheduler_failed: %w", err)
+		}
+		if err := queue.RegisterOfficialNoticeRemindersSchedule(scheduler); err != nil {
+			return fmt.Errorf("official_notice_reminders_scheduler_failed: %w", err)
 		}
 		if err := queue.RegisterSgkNoticeWarningsSchedule(scheduler); err != nil {
 			return fmt.Errorf("sgk_notice_warnings_scheduler_failed: %w", err)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { routes } from "@/config/routes";
+import { taxpayerNoticesApi } from "@/features/official-notices/services/official-notices.service";
 import {
   taxpayerTaskKeys,
   taxpayerTaskService,
@@ -32,6 +33,17 @@ export function TaxpayerNav({
     meta: { silent: true },
   });
   const openCount = open.data?.total ?? 0;
+  // Ofis e-Tebligat takibini kapattıysa sekme görünmez (#955).
+  const notices = useQuery({
+    queryKey: [...taxpayerNoticesApi(taxpayer).key, "nav"],
+    queryFn: () =>
+      taxpayerNoticesApi(taxpayer).list({
+        status: "open",
+        limit: 1,
+        offset: 0,
+      }),
+    meta: { silent: true },
+  });
   const items = [
     {
       href: routes.taxpayer.home(taxpayer),
@@ -42,7 +54,18 @@ export function TaxpayerNav({
       href: routes.taxpayer.requests(taxpayer),
       label: t("taxpayer.nav_requests"),
       count: openCount,
+      countLabel: "taxpayer.nav_requests_open",
     },
+    ...(notices.data?.enabled
+      ? [
+          {
+            href: routes.taxpayer.officialNotices(taxpayer),
+            label: t("notices.title"),
+            count: notices.data.total,
+            countLabel: "notices.nav_open",
+          },
+        ]
+      : []),
     {
       href: routes.taxpayer.invoices(taxpayer),
       label: t("taxpayer.nav_invoices"),
@@ -103,9 +126,7 @@ export function TaxpayerNav({
             {item.count ? (
               <span
                 className="bg-danger text-background flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums"
-                aria-label={t("taxpayer.nav_requests_open", {
-                  count: item.count,
-                })}
+                aria-label={t(item.countLabel ?? "", { count: item.count })}
               >
                 {item.count}
               </span>
