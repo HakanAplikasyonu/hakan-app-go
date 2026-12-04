@@ -107,6 +107,7 @@ import (
 	officedashmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
 	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialportals"
 	organizationsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations"
 	orghandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations/handler"
 	orgrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/organizations/repository"
@@ -838,7 +839,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		officeReview:  &officedashmodule.ReviewHandler{Q: deps.Queries},
 		setup:         officesetup.NewHandler(officesetup.New(deps.DB)),
 		support:       supportmodule.NewHandler(deps.Queries, supportmodule.IdentitySecretFromEnv()),
-		communication: communicationHandler(commSvc, limiter).WithPortal(deps.Queries),
+		// Resmi portallar kartı (#957): yalnız adres, şifre yok.
+		officialPortals: officialportals.NewHandler(deps.Queries),
+		communication:   communicationHandler(commSvc, limiter).WithPortal(deps.Queries),
 		// Otomasyon kuralları (#780 C): taslak onayı istekte gönderir.
 		automation: automationmodule.NewHandler(automationmodule.New(deps.DB, commSvc, notifSvc, cfg.Auth.FrontendURL, log).
 			WithGate(automationmodule.TemplateForeignInvoices, foreignIntake.Enabled)),

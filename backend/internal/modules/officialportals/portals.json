@@ -1,0 +1,52 @@
+[
+  {
+    "key": "dijital_vergi_dairesi",
+    "name": "Dijital Vergi Dairesi",
+    "url": "https://dijital.gib.gov.tr/",
+    "default": true,
+    "description": {
+      "tr": "Vergi borcunuzu ve beyannamelerinizi görür, borcunuzu ödersiniz.",
+      "en": "See your tax debts and returns, and pay what you owe."
+    }
+  },
+  {
+    "key": "earsiv_portal",
+    "name": "e-Arşiv Portal",
+    "url": "https://earsivportal.efatura.gov.tr/",
+    "default": true,
+    "description": {
+      "tr": "Gelir İdaresi'nin ücretsiz ekranından e-Arşiv fatura kesersiniz.",
+      "en": "Issue e-Arşiv invoices on the Revenue Administration's free portal."
+    }
+  },
+  {
+    "key": "edevlet",
+    "name": "e-Devlet Kapısı",
+    "url": "https://www.turkiye.gov.tr/",
+    "default": false,
+    "description": {
+      "tr": "Borcu yoktur yazısı gibi resmi belgeleri alırsınız.",
+      "en": "Get official documents such as a no-debt certificate."
+    }
+  },
+  {
+    "key": "sgk_isveren",
+    "name": "SGK İşveren Sistemi",
+    "url": "https://uyg.sgk.gov.tr/IsverenSistemi",
+    "default": false,
+    "description": {
+      "tr": "İş yerinizin SGK borcunu ve çalışan kayıtlarını görürsünüz.",
+      "en": "See your workplace's social security debts and employee records."
+    }
+  },
+  {
+    "key": "mersis",
+    "name": "MERSİS",
+    "url": "https://mersis.ticaret.gov.tr/",
+    "default": false,
+    "description": {
+      "tr": "Şirketinizin ticaret sicili bilgilerini görürsünüz.",
+      "en": "See your company's trade registry details."
+    }
+  }
+]
