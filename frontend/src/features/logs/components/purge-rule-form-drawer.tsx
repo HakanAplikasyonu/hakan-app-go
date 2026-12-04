@@ -149,7 +149,7 @@ export function PurgeRuleFormDrawer({
             <AppInput
               name="older_than_hours"
               label={t("logs.rules.fields.older_than_hours")}
-              type="number"
+              numeric
             />
             <AppSelect
               name="interval_minutes"

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAmount, parseAmountInput } from "@/lib/decimal";
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState } from "react";
@@ -8,7 +10,6 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
@@ -321,17 +322,19 @@ function InventoryPanel({
   const qc = useQueryClient();
   const id = useId();
   const canWrite = can(permissions.tenant.invoices.write);
-  const [open, setOpen] = useState(opening);
-  const [close, setClose] = useState(closing ?? "");
-  const valid = (v: string) => /^\d+([.,]\d{1,2})?$/.test(v.trim());
-  const norm = (v: string) => v.trim().replace(",", ".");
-  const ok = valid(open) && (close.trim() === "" || valid(close));
+  const [open, setOpen] = useState(() => formatAmount(opening));
+  const [close, setClose] = useState(() =>
+    closing ? formatAmount(closing) : "",
+  );
+  const opened = parseAmountInput(open);
+  const closed = parseAmountInput(close);
+  const ok = !!opened && closed !== null;
   const save = useMutation({
     mutationFn: () =>
       bookkeepingService.setInventory(slug, engagement, {
         year,
-        opening: norm(open),
-        closing: close.trim() === "" ? null : norm(close),
+        opening: opened ?? "",
+        closing: closed || null,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({
@@ -360,27 +363,24 @@ function InventoryPanel({
           <Label htmlFor={`${id}-open`}>
             {t("office.bookkeeping.inventory_opening")}
           </Label>
-          <Input
+          <MoneyInput
             id={`${id}-open`}
-            inputMode="decimal"
             value={open}
             disabled={!canWrite}
-            onChange={(e) => setOpen(e.target.value)}
-            aria-invalid={!valid(open)}
+            onValueChange={setOpen}
+            aria-invalid={!opened}
           />
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${id}-close`}>
             {t("office.bookkeeping.inventory_closing")}
           </Label>
-          <Input
+          <MoneyInput
             id={`${id}-close`}
-            inputMode="decimal"
             value={close}
             placeholder={t("office.bookkeeping.inventory_closing_empty")}
             disabled={!canWrite}
-            onChange={(e) => setClose(e.target.value)}
-            aria-invalid={close.trim() !== "" && !valid(close)}
+            onValueChange={setClose}
           />
         </div>
         {canWrite ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { quantity } from "@/lib/utils/format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -140,9 +141,9 @@ function MissingExchangeRate({
           if (rate.trim()) save.mutate();
         }}
       >
-        <Input
+        <NumberInput
           className="h-9 w-36"
-          inputMode="decimal"
+          decimal
           placeholder="38,4521"
           aria-label={t("office.drawer.fx_label", { currency })}
           value={rate}

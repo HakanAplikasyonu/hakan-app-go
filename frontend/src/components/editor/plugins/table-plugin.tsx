@@ -1,12 +1,12 @@
 import type { JSX } from "react";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { INSERT_TABLE_COMMAND } from "@lexical/table";
 import { type LexicalEditor } from "lexical";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -47,24 +47,22 @@ export function InsertTableDialog({
     <>
       <div className="grid gap-2">
         <Label htmlFor="table-modal-rows">{t("editor.table.rows")}</Label>
-        <Input
+        <NumberInput
           id="table-modal-rows"
           placeholder={t("editor.table.rows_placeholder")}
           onChange={(e) => setRows(e.target.value)}
           value={rows}
           data-test-id="table-modal-rows"
-          type="number"
         />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="table-modal-columns">{t("editor.table.columns")}</Label>
-        <Input
+        <NumberInput
           id="table-modal-columns"
           placeholder={t("editor.table.cols_placeholder")}
           onChange={(e) => setColumns(e.target.value)}
           value={columns}
           data-test-id="table-modal-columns"
-          type="number"
         />
       </div>
       <DialogFooter data-test-id="table-model-confirm-insert">

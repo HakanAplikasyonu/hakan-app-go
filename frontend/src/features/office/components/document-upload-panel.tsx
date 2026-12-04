@@ -1,5 +1,6 @@
 "use client";
 
+import { MonthPicker } from "@/components/ui/month-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Loader2, Lock, Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -7,7 +8,6 @@ import { useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
@@ -181,13 +181,9 @@ export function DocumentUploadPanel({
             <span className="font-medium">
               {t("office.doc_upload.period_label")}
             </span>
-            <Input
-              type="month"
+            <MonthPicker
               value={period}
-              onChange={(e) => {
-                if (/^\d{4}-\d{2}$/.test(e.target.value))
-                  setManualPeriod(e.target.value);
-              }}
+              onChange={setManualPeriod}
               data-testid="doc-upload-period"
             />
             <span
@@ -271,10 +267,9 @@ export function DocumentUploadPanel({
                   <span className="font-medium">
                     {t("office.change_requests.target_label")}
                   </span>
-                  <Input
-                    type="month"
+                  <MonthPicker
                     value={target}
-                    onChange={(e) => setTarget(e.target.value)}
+                    onChange={setTarget}
                     data-testid="doc-upload-target"
                   />
                 </Label>

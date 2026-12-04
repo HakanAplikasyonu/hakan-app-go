@@ -175,23 +175,14 @@ function CellEditor({
   return (
     <Input
       ref={inputRef}
-      type={variant === "number" ? "number" : "text"}
+      inputMode={variant === "number" ? "decimal" : undefined}
       className={cn("h-8")}
       value={value == null ? "" : String(value)}
-      onChange={(e) => {
-        if (variant === "number") {
-          const n = e.target.value === "" ? "" : Number(e.target.value);
-          setValue(n);
-        } else {
-          setValue(e.target.value);
-        }
-      }}
+      onChange={(e) => setValue(e.target.value)}
       onBlur={() => {
         const next =
           variant === "number"
-            ? value === "" || value == null
-              ? 0
-              : Number(value)
+            ? Number(String(value ?? "").replace(",", ".")) || 0
             : value;
         onCommit(next);
       }}

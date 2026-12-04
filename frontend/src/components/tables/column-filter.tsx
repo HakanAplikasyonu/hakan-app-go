@@ -1,10 +1,10 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import type { Column } from "@tanstack/react-table";
 import { X } from "lucide-react";
 
 import type { DataTableColumnMeta } from "@/components/tables/types";
-import { Input } from "@/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -100,8 +100,7 @@ export function ColumnFilter<TData>({ column }: ColumnFilterProps<TData>) {
     ];
     return (
       <div className="grid min-w-0 grid-cols-2 gap-1">
-        <Input
-          type="number"
+        <NumberInput
           className="h-8 min-w-0 px-2"
           placeholder={t("table.min")}
           value={range[0] ?? ""}
@@ -113,8 +112,7 @@ export function ColumnFilter<TData>({ column }: ColumnFilterProps<TData>) {
             ]);
           }}
         />
-        <Input
-          type="number"
+        <NumberInput
           className="h-8 min-w-0 px-2"
           placeholder={t("table.max")}
           value={range[1] ?? ""}

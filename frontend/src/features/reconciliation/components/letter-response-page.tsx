@@ -1,5 +1,7 @@
 "use client";
 
+import { parseAmountInput } from "@/lib/decimal";
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useState } from "react";
@@ -68,9 +70,7 @@ export function LetterResponsePage({ token }: { token: string }) {
     mutationFn: () =>
       publicLetterService.respond(token, {
         response: mode!,
-        balance: balance.trim()
-          ? balance.replace(/\./g, "").replace(",", ".")
-          : null,
+        balance: parseAmountInput(balance) || null,
         note: note.trim() || null,
         responder_name: name.trim() || null,
       }),
@@ -173,11 +173,7 @@ export function LetterResponsePage({ token }: { token: string }) {
                 <span className="font-medium">
                   {t("reconciliation.your_balance")}
                 </span>
-                <Input
-                  inputMode="decimal"
-                  value={balance}
-                  onChange={(e) => setBalance(e.target.value)}
-                />
+                <MoneyInput value={balance} onValueChange={setBalance} />
                 <span className="text-text-3 text-xs">
                   {t("reconciliation.your_balance_hint")}
                 </span>

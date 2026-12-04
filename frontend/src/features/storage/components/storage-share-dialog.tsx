@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { Copy, Link2, QrCode, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -198,9 +199,8 @@ function PublicShareForm({
       </div>
       <div className="space-y-1">
         <Label htmlFor="share-exp">{t("storage.expiration")}</Label>
-        <Input
+        <NumberInput
           id="share-exp"
-          type="number"
           placeholder={t("storage.exp_custom")}
           value={expiresIn ?? ""}
           onChange={(event) =>

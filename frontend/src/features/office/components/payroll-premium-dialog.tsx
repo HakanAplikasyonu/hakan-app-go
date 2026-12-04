@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
@@ -118,14 +118,13 @@ export function PayrollPremiumDialog({
             >
               {t("office.payroll.sgk_edit_accrual")}
             </Label>
-            <Input
+            <MoneyInput
               id={`${id}-accrual`}
-              inputMode="decimal"
               required
               className="font-mono"
               value={accrual}
-              onChange={(e) => {
-                setAccrual(e.target.value);
+              onValueChange={(v) => {
+                setAccrual(v);
                 setError(null);
               }}
             />
@@ -137,13 +136,12 @@ export function PayrollPremiumDialog({
             >
               {t("office.payroll.sgk_edit_incentive")}
             </Label>
-            <Input
+            <MoneyInput
               id={`${id}-incentive`}
-              inputMode="decimal"
               className="font-mono"
               value={incentive}
-              onChange={(e) => {
-                setIncentive(e.target.value);
+              onValueChange={(v) => {
+                setIncentive(v);
                 setError(null);
               }}
             />

@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useFormContext } from "react-hook-form";
@@ -11,7 +13,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type AppInputProps = {
@@ -25,6 +26,8 @@ type AppInputProps = {
   endIcon?: LucideIcon;
   /** Custom trailing control (e.g. clear / reveal password) */
   endAction?: ReactNode;
+  /** Tam sayı alanı: yalnız rakam, telefonda sayı klavyesi. */
+  numeric?: boolean;
   className?: string;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "name">;
 
@@ -36,6 +39,7 @@ export function AppInput({
   startIcon: StartIcon,
   endIcon: EndIcon,
   endAction,
+  numeric = false,
   className,
   ...props
 }: AppInputProps) {
@@ -44,6 +48,7 @@ export function AppInput({
     formState: { errors },
   } = useFormContext();
   const error = errors[name]?.message as string | undefined;
+  const Field = numeric ? NumberInput : Input;
   const hasAddon = Boolean(StartIcon || EndIcon || endAction);
 
   return (
@@ -84,7 +89,7 @@ export function AppInput({
           ) : null}
         </InputGroup>
       ) : (
-        <Input
+        <Field
           id={name}
           className={cn(error && "border-destructive")}
           aria-invalid={Boolean(error)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/ui/number-input";
 import {
   BookOpenCheck,
   Check,
@@ -47,7 +48,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Hint } from "@/components/ui/hint";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -478,17 +478,14 @@ function DraftAmountsDialog({
                         {l.source_kind ? (
                           formatMoney(l[side])
                         ) : (
-                          <Input
-                            inputMode="decimal"
-                            className="h-8 w-32 text-right tabular-nums"
+                          <MoneyInput
+                            className="h-8 w-32 text-right"
                             aria-label={t(
                               `office.journals.check.amounts_${side}_label`,
                               { line: l.line_no },
                             )}
                             value={base[side]}
-                            onChange={(e) =>
-                              set(l.line_no, side, e.target.value, base)
-                            }
+                            onValueChange={(v) => set(l.line_no, side, v, base)}
                           />
                         )}
                       </TableCell>

@@ -484,6 +484,21 @@ export async function addConsentedTaxpayerWithUser(
   return { engagement, taxpayerUuid: row.uuid, email, password };
 }
 
+/** Ay seçicide (MonthPicker) `yyyy-MM` ayını seçer. */
+export async function pickMonth(page: Page, trigger: Locator, value: string) {
+  const [year, month] = value.split("-").map(Number);
+  await trigger.click();
+  const grid = page.locator("[data-slot=popover-content]").last();
+  const shown = grid.locator("[aria-live=polite]");
+  await expect(shown).toBeVisible();
+  for (let y = Number(await shown.innerText()); y !== year; y += y < year ? 1 : -1) {
+    await grid.getByRole("button", { name: y < year ? "Sonraki yıl" : "Önceki yıl" }).click();
+  }
+  await expect(shown).toHaveText(String(year));
+  await grid.locator("button[aria-pressed]").nth(month - 1).click();
+  await expect(trigger).toHaveAttribute("data-value", value);
+}
+
 /**
  * Açık açılır pencerenin (Radix Popover) giriş animasyonu bitene ve yeri
  * iki karede sabit kalana kadar bekler; içindeki düğmeye tıklarken

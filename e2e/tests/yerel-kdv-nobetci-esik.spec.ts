@@ -195,7 +195,7 @@ test("KDV nöbetçisi eşiği ayarlanır, kanal seçilir, son KDV uyarıları m�
     await expect(box).toContainText("KDV nöbetçisi");
     await expect(box.getByRole("switch", { name: "KDV nöbetçisi" })).toBeChecked();
     const limit = box.getByLabel("Ödenecek KDV şu tutarı geçerse uyar");
-    await expect(limit).toHaveValue("12345,67");
+    await expect(limit).toHaveValue("12.345,67");
     await expect(box.locator("#vat-watch-channel")).toContainText(
       "Sorumluya e-posta da gönder",
     );
@@ -212,7 +212,13 @@ test("KDV nöbetçisi eşiği ayarlanır, kanal seçilir, son KDV uyarıları m�
     await expectNoRawText(box);
 
     // Eşik ekrandan değiştirilir ve kaydedilir.
+    // Tutar alanı (#928): odak çıkınca okunan tutar gösterilir.
+    await limit.fill("12.5");
+    await limit.blur();
+    await expect(limit).toHaveValue("12,50");
     await limit.fill("15.000");
+    await limit.blur();
+    await expect(limit).toHaveValue("15.000,00");
     await box.getByRole("button", { name: "Eşiği kaydet" }).click();
     await expect(page.getByText("KDV eşiği kaydedildi.")).toBeVisible();
     await expect

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/ui/number-input";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
@@ -546,11 +547,10 @@ function RuleForm({
               <Label htmlFor="automation-payment-amount">
                 {t("tenant.automation_payment_amount")}
               </Label>
-              <Input
+              <MoneyInput
                 id="automation-payment-amount"
-                inputMode="decimal"
                 value={trig.payment_amount}
-                onChange={(e) => setTrig({ payment_amount: e.target.value })}
+                onValueChange={(v) => setTrig({ payment_amount: v })}
               />
             </div>
             <div className="space-y-1">

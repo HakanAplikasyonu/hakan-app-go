@@ -1,5 +1,7 @@
 "use client";
 
+import { parseAmountInput } from "@/lib/decimal";
+import { MoneyInput, NumberInput } from "@/components/ui/number-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
@@ -619,7 +621,7 @@ export function BabsView({
         counterparty_tax_id: draft.tax.trim(),
         counterparty_name: draft.name.trim(),
         document_count: Number(draft.count) || 0,
-        amount: draft.amount.replace(/\./g, "").replace(",", "."),
+        amount: parseAmountInput(draft.amount) || draft.amount,
       }),
     onSuccess: () => {
       refresh();
@@ -801,18 +803,16 @@ export function BabsView({
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
-          <Input
+          <NumberInput
             aria-label={t("office.reconciliation.col_documents")}
-            inputMode="numeric"
             value={draft.count}
             onChange={(e) => setDraft({ ...draft, count: e.target.value })}
           />
-          <Input
+          <MoneyInput
             aria-label={t("office.reconciliation.col_amount")}
-            placeholder="12.500"
-            inputMode="decimal"
+            placeholder="12.500,00"
             value={draft.amount}
-            onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+            onValueChange={(amount) => setDraft({ ...draft, amount })}
           />
           <Button type="submit" disabled={save.isPending}>
             {t("office.reconciliation.save")}
@@ -1066,9 +1066,7 @@ function ResponseDialog({
     mutationFn: () =>
       reconciliationService.recordResponse(slug, engagement, letter!.uuid, {
         response,
-        balance: balance.trim()
-          ? balance.replace(/\./g, "").replace(",", ".")
-          : null,
+        balance: parseAmountInput(balance) || null,
         note: note.trim() || null,
         responder_name: name.trim() || null,
       }),
@@ -1110,11 +1108,7 @@ function ResponseDialog({
             <span className="font-medium">
               {t("office.reconciliation.their_balance")}
             </span>
-            <Input
-              inputMode="decimal"
-              value={balance}
-              onChange={(e) => setBalance(e.target.value)}
-            />
+            <MoneyInput value={balance} onValueChange={setBalance} />
           </Label>
         ) : null}
         <Label className="flex flex-col gap-1.5 text-sm leading-normal font-normal">

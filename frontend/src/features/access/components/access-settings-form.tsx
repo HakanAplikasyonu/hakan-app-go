@@ -77,9 +77,7 @@ export function AccessSettingsForm({
               name="ttl_hours"
               label={t("access.form.ttl_hours")}
               description={t("access.form.ttl_hours_hint")}
-              type="number"
-              min={1}
-              max={168}
+              numeric
               disabled={!canWrite || isSaving}
             />
 

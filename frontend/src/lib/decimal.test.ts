@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatMoney, parseAmountInput } from "./decimal";
+import {
+  formatAmount,
+  formatMoney,
+  parseAmountInput,
+  parseSignedAmountInput,
+} from "./decimal";
 
 describe("parseAmountInput", () => {
   it.each([
@@ -42,4 +47,20 @@ describe("formatAmount", () => {
       expect(() => formatMoney(v, "TRY")).not.toThrow();
     },
   );
+});
+
+describe("parseSignedAmountInput", () => {
+  it.each([
+    ["", ""],
+    ["1.250", "1250.00"],
+    ["-1.250,50", "-1250.50"],
+    ["-12.5", "-12.50"],
+    ["-0", "0.00"],
+  ])("%s → %s", (input, want) => {
+    expect(parseSignedAmountInput(input)).toBe(want);
+  });
+
+  it.each(["-", "--5", "5-", "-abc"])("%s geçersiz", (input) => {
+    expect(parseSignedAmountInput(input)).toBeNull();
+  });
 });
