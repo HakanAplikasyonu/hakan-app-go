@@ -87,7 +87,17 @@ test.describe("belge arşivi (#669 I)", () => {
     const file = pdf(`faaliyet-${run}.pdf`, `faaliyet ${run}`);
     await page.getByRole("button", { name: "Belge yükle" }).click();
     const dialog = page.getByRole("dialog", { name: "Arşive belge yükle" });
-    await dialog.getByLabel("Dosya").setInputFiles(file);
+    // Ortak dosya alanı (#928): ad görünür, kaldırılır, yanlış tür uyarır.
+    const picker = dialog.locator("#archive-file");
+    const picked = dialog.getByTestId("file-field-name");
+    await picker.setInputFiles(file);
+    await expect(picked).toBeVisible();
+    await dialog.getByRole("button", { name: /dosyasını kaldır$/ }).click();
+    await expect(picked).toHaveCount(0);
+    await picker.setInputFiles({ name: "not.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(dialog.getByText("Bu dosya türü kabul edilmiyor.")).toBeVisible();
+    await picker.setInputFiles(file);
+    await expect(picked).toBeVisible();
     await dialog.getByLabel("Kategori").selectOption("trade_registry");
     await dialog.getByLabel("Başlık").fill("Faaliyet belgesi");
     await dialog.getByRole("checkbox", { name: "Mükellef de görsün" }).click();

@@ -60,6 +60,7 @@ test("tebligat: mükellef girer, ofis açar, indirir, kapatır; ayar kapatır", 
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"),
     });
+    await expect(dialog.getByTestId("file-field-name")).toHaveText("tebligat örneği.pdf");
     await dialog.getByRole("button", { name: "Kaydet" }).click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     const mine = page.getByTestId("notice-row").filter({ hasText: subject });

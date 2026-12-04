@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 
+import { FileField } from "@/components/ui/file-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -348,11 +349,11 @@ export function ImportWizard({
             </div>
             <div className="space-y-2">
               <Label htmlFor="import-file">{t("imports.file")}</Label>
-              <Input
+              <FileField
                 id="import-file"
-                type="file"
+                file={file}
                 accept=".csv,.tsv,.xlsx,.json"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onFiles={([f]) => setFile(f ?? null)}
               />
               <p className="text-muted-foreground text-xs">
                 {t("imports.file_hint")}

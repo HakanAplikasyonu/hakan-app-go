@@ -8,10 +8,10 @@ import {
   Undo2,
   Wand2,
 } from "lucide-react";
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { Input } from "@/components/ui/input";
+import { FileField } from "@/components/ui/file-field";
 import { EmptyState } from "@/components/common/empty-state";
 import { StatusChip } from "@/components/common/status-chip";
 import { PageHeader } from "@/components/layout/page-header";
@@ -102,7 +102,6 @@ function PlanPanel({ engagement }: { engagement: string }) {
   const { can } = usePermission();
   const imports = useAccountPlanImports(slug, engagement);
   const { importPlan } = useAccountMemoryActions(slug, engagement);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<AccountPlanImportResult | null>(null);
   const latest = imports.data?.items?.[0];
@@ -114,7 +113,6 @@ function PlanPanel({ engagement }: { engagement: string }) {
       onSuccess: (r) => {
         setResult(r);
         setFile(null);
-        if (fileRef.current) fileRef.current.value = "";
       },
     });
   };
@@ -142,13 +140,13 @@ function PlanPanel({ engagement }: { engagement: string }) {
         )}
         {canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              ref={fileRef}
-              type="file"
+            <FileField
+              id="memory-plan-file"
+              file={file}
               accept=".xlsx,.csv"
               aria-label={t("office.memory.plan_file")}
-              className="file:bg-secondary file:text-secondary-foreground h-auto w-auto max-w-full min-w-0 border-0 p-0 text-xs shadow-none file:me-2 file:h-auto file:rounded-md file:border-0 file:px-3 file:py-1.5 max-md:min-h-11"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="sm:w-72"
+              onFiles={([f]) => setFile(f ?? null)}
             />
             <Button
               size="sm"

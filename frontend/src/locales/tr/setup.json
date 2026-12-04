@@ -26,7 +26,6 @@
   "taxpayers_file": "Mükellef listesi dosyası",
   "taxpayers_replace_hint": "Başka bir dosya seçerek listeyi değiştirebilirsiniz.",
   "taxpayers_uploading": "Dosya yükleniyor…",
-  "taxpayers_file_type": "Yalnızca .xlsx ya da .csv dosyası yükleyebilirsiniz.",
   "taxpayers_upload_failed": "Dosya yüklenemedi. Lütfen tekrar deneyin.",
   "taxpayers_current_file": "Yüklenen dosya: {{name}}",
   "taxpayers_summary": "{{valid}} geçerli, {{invalid}} hatalı satır",
