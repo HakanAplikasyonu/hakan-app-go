@@ -68,7 +68,7 @@ export function TaxpayerUploadsPage({ taxpayer }: { taxpayer: string }) {
           <input
             ref={input}
             type="file"
-            accept=".xml,.zip,application/xml,text/xml,application/zip"
+            accept=".xml,.zip,.pdf,application/xml,text/xml,application/zip,application/pdf"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];

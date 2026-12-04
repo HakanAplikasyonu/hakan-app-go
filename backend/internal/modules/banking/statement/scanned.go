@@ -2,14 +2,10 @@ package statement
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"sort"
-	"strconv"
 	"time"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/pdfraster"
 )
 
 // Scanned PDF statements (#780 madde 5): a PDF without a text layer is
@@ -28,63 +24,16 @@ const (
 	scanMaxPageBytes = 5 << 20
 )
 
-// errNoRasterizer: pdftoppm is not installed (local development without
-// poppler); the scanned PDF stays unread (ErrScannedPDF).
-var errNoRasterizer = errors.New("statement: pdftoppm not found")
-
 // pdftoppm is the binary name; tests point it elsewhere.
-var pdftoppm = "pdftoppm"
+var pdftoppm = pdfraster.DefaultBin
 
 // rasterizePDF renders the first scanMaxPages pages of a PDF as PNG images,
-// in page order.
+// in page order. Without poppler (local development) the scanned PDF stays
+// unread (ErrScannedPDF).
 func rasterizePDF(ctx context.Context, data []byte) ([][]byte, error) {
-	bin, err := exec.LookPath(pdftoppm)
-	if err != nil {
-		return nil, errNoRasterizer
-	}
-	dir, err := os.MkdirTemp("", "hakan-scan-*")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	in := filepath.Join(dir, "in.pdf")
-	if err := os.WriteFile(in, data, 0o600); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-png", "-r", strconv.Itoa(scanDPI),
-		"-f", "1", "-l", strconv.Itoa(scanMaxPages), in, filepath.Join(dir, "p"))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("pdftoppm: timed out after %s", scanTimeout)
-		}
-		return nil, fmt.Errorf("pdftoppm: %v: %s", err, head(out, 200))
-	}
-	pages, err := filepath.Glob(filepath.Join(dir, "p-*.png"))
-	if err != nil {
-		return nil, err
-	}
-	// p-1.png … p-5.png (pdftoppm pads the number to the page count's width).
-	sort.Strings(pages)
-	if len(pages) > scanMaxPages {
-		pages = pages[:scanMaxPages]
-	}
-	out := make([][]byte, 0, len(pages))
-	for _, p := range pages {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		if len(b) > scanMaxPageBytes {
-			return nil, fmt.Errorf("page image %s is %d bytes", filepath.Base(p), len(b))
-		}
-		out = append(out, b)
-	}
-	if len(out) == 0 {
-		return nil, errors.New("pdftoppm: no page image")
-	}
-	return out, nil
+	return pdfraster.Pages(ctx, data, pdfraster.Options{
+		Bin: pdftoppm, MaxPages: scanMaxPages, DPI: scanDPI, Timeout: scanTimeout, MaxPageBytes: scanMaxPageBytes,
+	})
 }
 
 // readScanned reads a scanned statement PDF page by page with the photo

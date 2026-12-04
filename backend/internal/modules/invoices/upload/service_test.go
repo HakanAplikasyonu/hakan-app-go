@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jung-kurt/gofpdf/v2"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
@@ -222,8 +224,36 @@ func TestUploadMixedFailuresAndWarnings(t *testing.T) {
 		t.Errorf("report: %+v", *job.Report)
 	}
 
-	if _, err := e.svc.Upload(ctx, e.scope, e.actor, "x.pdf", []byte("%PDF-1.7")); err != ErrUnsupported {
+	if _, err := e.svc.Upload(ctx, e.scope, e.actor, "x.pdf", []byte("%PDF-1.7")); !errors.Is(err, ErrPDFWithoutUBL) || !errors.Is(err, ErrUnsupported) {
 		t.Errorf("pdf upload: %v", err)
+	}
+}
+
+// #963: a PDF with its UBL attached is stored like the XML itself; the XML
+// uploaded later is the same invoice.
+func TestUploadPDFWithEmbeddedUBL(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	xml, _ := makeInvoice(t, "temelfatura-satis.xml", 1)
+	p := gofpdf.New("P", "mm", "A4", "")
+	p.SetAttachments([]gofpdf.Attachment{{Content: xml, Filename: "fatura.xml"}})
+	p.AddPage()
+	var b bytes.Buffer
+	if err := p.Output(&b); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range []struct {
+		name string
+		data []byte
+		want string
+	}{{"fatura.pdf", b.Bytes(), ItemAdded}, {"fatura.xml", xml, ItemDuplicate}} {
+		job, err := e.svc.Upload(ctx, e.scope, e.actor, f.name, f.data)
+		if err != nil || job.Report == nil || len(job.Report.Items) != 1 || job.Report.Items[0].Status != f.want {
+			t.Fatalf("%d: %v %+v", i, err, job.Report)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM invoices WHERE taxpayer_id = $1`); n != 1 {
+		t.Fatalf("invoices = %d", n)
 	}
 }
 

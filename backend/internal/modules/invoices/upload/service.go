@@ -48,10 +48,13 @@ const Producer = "ubl_parser"
 
 var (
 	ErrUnsupported = errors.New("upload: file is not XML, ZIP or base64")
-	ErrTooLarge    = errors.New("upload: file too large")
-	ErrEmpty       = errors.New("upload: empty file")
-	ErrNotFound    = errors.New("upload: job not found")
-	ErrNoOwnTaxID  = errors.New("upload: taxpayer has no VKN/TCKN on record")
+	// ErrPDFWithoutUBL: a PDF that is only the printed image; its fields are
+	// read from the receipts channel (alış faturası), not here.
+	ErrPDFWithoutUBL = fmt.Errorf("%w: PDF without an embedded UBL", ErrUnsupported)
+	ErrTooLarge      = errors.New("upload: file too large")
+	ErrEmpty         = errors.New("upload: empty file")
+	ErrNotFound      = errors.New("upload: job not found")
+	ErrNoOwnTaxID    = errors.New("upload: taxpayer has no VKN/TCKN on record")
 )
 
 // DB is what the service needs from Postgres.
@@ -197,6 +200,11 @@ func (s *Service) Upload(ctx context.Context, scope engagementctx.Scope, actorID
 	}
 	switch ublmap.Sniff(data) {
 	case ublmap.PayloadXML, ublmap.PayloadZIP, ublmap.PayloadBase64:
+	case ublmap.PayloadPDF:
+		// Only a PDF that carries its UBL; said at once, not in the report.
+		if _, err := ublmap.Extract(fileName, data, s.limits); errors.Is(err, ublmap.ErrPDFWithoutUBL) {
+			return Job{}, ErrPDFWithoutUBL
+		}
 	default:
 		return Job{}, ErrUnsupported
 	}

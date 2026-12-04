@@ -180,7 +180,7 @@
   "upload_title": "Upload e-invoices",
   "upload_description": "Upload e-invoice / e-archive UBL XML files, or a ZIP of them, on behalf of a taxpayer.",
   "upload_drop": "Drag files here or click to choose",
-  "upload_hint": ".xml and .zip · the same ETTN is never added twice",
+  "upload_hint": ".xml, .zip and .pdf with the XML inside · the same ETTN is never added twice",
   "upload_submit": "Upload {{count}} files",
   "upload_report_title": "Upload report",
   "upload_report_summary": "{{imported}} added · {{duplicate}} already present · {{skipped}} skipped · {{warnings}} warnings",

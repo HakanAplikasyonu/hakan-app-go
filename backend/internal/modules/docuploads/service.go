@@ -197,18 +197,22 @@ func (s *Service) Upload(ctx context.Context, sc engagementctx.Scope, userID int
 		rec.DocumentDate = pgtype.Date{Time: *docDate, Valid: true}
 	}
 
-	// e-Fatura XML / ZIP: the invoice's own date sets its period; a locked
-	// month is held by the invoice write path as a change request.
-	if in.DocType == TypeInvoice && (kind == "xml" || kind == "zip") {
+	// e-Fatura XML / ZIP, or a PDF with its UBL attached: the invoice's own
+	// date sets its period; a locked month is held by the invoice write path
+	// as a change request. A PDF that is only an image is archived below.
+	if in.DocType == TypeInvoice && (kind == "xml" || kind == "zip" || (kind == "pdf" && s.invoices != nil)) {
 		if s.invoices == nil {
 			return Upload{}, errors.New("docuploads: invoice upload is not configured")
 		}
 		job, err := s.invoices.Upload(ctx, sc, userID, rec.FileName, in.Data)
-		if err != nil {
+		switch {
+		case errors.Is(err, upload.ErrPDFWithoutUBL):
+		case err != nil:
 			return Upload{}, err
+		default:
+			rec.Status, rec.UploadJobUuid = StatusProcessed, optUUID(job.UUID)
+			return s.insert(ctx, rec)
 		}
-		rec.Status, rec.UploadJobUuid = StatusProcessed, optUUID(job.UUID)
-		return s.insert(ctx, rec)
 	}
 
 	isLocked, err := s.locked(ctx, sc.TaxpayerID, requested)

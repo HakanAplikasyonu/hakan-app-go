@@ -378,7 +378,7 @@ func (h *Handler) createUpload(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, upload.ErrTooLarge):
 		response.Error(w, r, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "file is too large")
 	case errors.Is(err, upload.ErrUnsupported):
-		response.Error(w, r, http.StatusUnsupportedMediaType, "UNSUPPORTED_FILE", "upload an XML, ZIP or base64 file")
+		response.Error(w, r, http.StatusUnsupportedMediaType, "UNSUPPORTED_FILE", "upload an XML, ZIP or base64 file, or a PDF with its UBL attached")
 	case err != nil:
 		response.InternalErr(w, r, err, "upload failed")
 	default:
