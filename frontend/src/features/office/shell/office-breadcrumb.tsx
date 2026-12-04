@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
@@ -97,7 +97,7 @@ export function OfficeBreadcrumb({
           <EngagementCrumbs engagement={engagement} />
         ) : (
           <BreadcrumbItem>
-            <BreadcrumbPage className="font-medium">
+            <BreadcrumbPage className="font-medium max-md:text-base max-md:font-semibold">
               {onProfile
                 ? t("auth.profile")
                 : page
@@ -117,6 +117,8 @@ export function OfficeBreadcrumb({
  * aynı); kayıt ayrıntısında (ör. fatura) sayfa adı listeye geri götürür.
  */
 function EngagementCrumbs({ engagement }: { engagement: string }) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
   const pathname = usePathname();
   const periodText = usePeriodText();
   const { focus } = useOfficePeriod();
@@ -126,6 +128,12 @@ function EngagementCrumbs({ engagement }: { engagement: string }) {
   const subPath = !!tab && pathname.replace(/\/+$/, "") !== tabPath;
   return (
     <>
+      <BreadcrumbItem className="shrink-0 sm:hidden">
+        <BackButton
+          href={subPath ? (tabPath ?? "") : routes.tenant.taxpayers(slug)}
+          page={subPath ? (tab?.label ?? "") : t("office.nav_taxpayers")}
+        />
+      </BreadcrumbItem>
       <BreadcrumbItem>
         <TaxpayerSwitcher engagement={engagement} />
       </BreadcrumbItem>
@@ -187,6 +195,21 @@ function FocusAwareTabCrumb({
       <TabCrumb tab={tab} detail={subPath || focused} back={back} />
       {focused ? <FocusRecordCrumb /> : null}
     </>
+  );
+}
+
+/** Telefonda ekmek kırıntısı tek halkadır; bir üst ekrana ok götürür (#928). */
+function BackButton({ href, page }: { href: string; page: string }) {
+  const { t } = useLocale();
+  return (
+    <Button asChild variant="ghost" size="icon" className="-ms-3 -me-1 size-11">
+      <Link
+        href={href}
+        aria-label={t("office.shell.breadcrumb_back", { page })}
+      >
+        <ArrowLeft className="size-5" aria-hidden />
+      </Link>
+    </Button>
   );
 }
 
@@ -260,7 +283,7 @@ function TaxpayerSwitcher({ engagement }: { engagement: string }) {
           role="combobox"
           aria-expanded={open}
           aria-label={t("office.shell.taxpayer_switch", { name: title })}
-          className="text-foreground -mx-2 max-w-[42vw] min-w-24 shrink gap-1 px-2 font-medium sm:max-w-64"
+          className="text-foreground -mx-2 max-w-full min-w-24 shrink gap-1 px-2 font-medium max-md:h-11 max-sm:text-base max-sm:font-semibold sm:max-w-64"
         >
           <span className="truncate">{title}</span>
           <ChevronsUpDown

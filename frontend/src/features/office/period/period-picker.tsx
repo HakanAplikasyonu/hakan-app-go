@@ -19,14 +19,7 @@ import { useOfficePeriod } from "./use-office-period";
  * Üst çubuktaki global dönem seçici (#326). Değer bütün listelere `period`
  * olarak gider; "Tüm dönemler" süzmez.
  */
-export function PeriodPicker({
-  className,
-  compact = false,
-}: {
-  className?: string;
-  /** Telefon: yalnızca değer (etiket ekran okuyucuda). */
-  compact?: boolean;
-}) {
+export function PeriodPicker({ className }: { className?: string }) {
   const { t, locale } = useLocale();
   const { choice, setPeriod } = useOfficePeriod();
   const options = useMemo(() => {
@@ -41,18 +34,15 @@ export function PeriodPicker({
       <SelectTrigger
         aria-label={t("office.period.label")}
         className={cn(
-          "bg-card w-auto gap-2 max-md:h-11 pointer-coarse:h-11",
-          compact ? "px-2.5" : "px-3",
+          "bg-card w-auto gap-2 px-3 max-md:h-11 pointer-coarse:h-11",
           className,
         )}
       >
         <CalendarRange className="text-muted-foreground size-4" aria-hidden />
-        {compact ? null : (
-          <span className="text-muted-foreground text-xs">
-            {t("office.period.label")}
-          </span>
-        )}
-        <span className="font-mono text-[13px] font-semibold tabular-nums">
+        <span className="text-muted-foreground text-xs">
+          {t("office.period.label")}
+        </span>
+        <span className="me-auto font-mono text-[13px] font-semibold tabular-nums">
           {choice === ALL_PERIODS ? t("office.period.all_short") : choice}
         </span>
       </SelectTrigger>
