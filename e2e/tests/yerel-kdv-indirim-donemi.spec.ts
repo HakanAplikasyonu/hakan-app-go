@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, pickMonth, uiLogin, uniqueVkn, waitForUploads } from "./lib";
 
 /**
  * KDV indirim dönemi (#640): alış faturasının KDV'si, belge tarihi
@@ -56,9 +56,13 @@ test.describe("KDV indirim dönemi (#640)", () => {
     await expect(box).toContainText("belge ayı Ekim 2026 beyanında");
     await box.getByRole("button", { name: "İndirim dönemini değiştir" }).click();
     const month = box.getByLabel("KDV indirim ayı");
-    await expect(month).toHaveAttribute("min", "2026-11");
-    await expect(month).toHaveAttribute("max", "2027-12");
-    await month.fill("2026-12");
+    // Belge ayından önceki aylar seçilemez.
+    await month.click();
+    const grid = page.locator("[data-slot=popover-content]").last();
+    await expect(grid.getByRole("button", { name: "Eki", exact: true })).toBeDisabled();
+    await expect(grid.getByRole("button", { name: "Kas", exact: true })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await pickMonth(page, month, "2026-12");
     await box.getByRole("button", { name: "Kaydet" }).click();
 
     await expect(box.getByTestId("vat-deduction-note")).toContainText("KDV'si Aralık 2026 beyanına alındı");

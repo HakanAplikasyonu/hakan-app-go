@@ -5,6 +5,7 @@ import {
   Api,
   DEMO,
   officePath,
+  pickMonth,
   uiLogin,
   uniqueVkn,
 } from "./lib";
@@ -76,8 +77,7 @@ test("evrak yüklemede tür ve dönem seçilir; kilitli ayda üç seçenek kayde
     await expect(panel).toBeVisible();
     await panel.getByTestId("doc-upload-type").selectOption("other");
     await expect(panel.getByTestId("doc-upload-date")).toBeVisible();
-    await panel.getByTestId("doc-upload-period").fill(LOCKED);
-    await expect(panel.getByTestId("doc-upload-period")).toHaveValue(LOCKED);
+    await pickMonth(page, panel.getByTestId("doc-upload-period"), LOCKED);
     await expect(panel.getByTestId("doc-upload-period-source")).toHaveText(
       "Elle seçtiniz.",
     );
