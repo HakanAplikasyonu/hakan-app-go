@@ -52,6 +52,8 @@ const (
 	limitAcceptPerIP     = 20
 	limitInvitesPerOrg   = 50 // emails one organization may trigger per window
 	maxSettingsJSONBytes = 16 << 10
+	// Patches are merged, so the stored object has its own limit.
+	maxStoredSettingsBytes = 64 << 10
 )
 
 // limitPreviewPerIP caps team invitation previews per IP.
@@ -352,7 +354,19 @@ func (h *Handler) patchSettings(w http.ResponseWriter, r *http.Request) {
 			response.BadRequest(w, r, response.CodeValidationError, "settings must be a JSON object up to 16 KiB")
 			return
 		}
+		// Only the sent keys change: a page opened before someone else saved
+		// must not put back the settings it did not touch.
+		cur, err := h.svc.GetOrganization(r.Context(), s.UUID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if len(cur.Settings)+len(trimmed) > maxStoredSettingsBytes {
+			response.BadRequest(w, r, response.CodeValidationError, "the office has too many settings")
+			return
+		}
 		patch.Settings = trimmed
+		patch.MergeSettings = true
 	}
 	if patch.Name == nil && patch.Settings == nil {
 		response.BadRequest(w, r, response.CodeValidationError, "nothing to update")

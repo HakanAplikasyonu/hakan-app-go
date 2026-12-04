@@ -3275,8 +3275,11 @@ export interface paths {
         head?: never;
         /**
          * Update name and app-defined settings
-         * @description Requires `tenant.settings.write`. `settings` replaces the stored object
-         *     (JSON object, at most 16 KiB). The slug is platform-managed.
+         * @description Requires `tenant.settings.write`. `settings` (JSON object, at most
+         *     16 KiB) is merged into the stored one: send only the keys that change,
+         *     a null value removes its key and keys that are not sent stay as they
+         *     are. All settings together are at most 64 KiB. The slug is
+         *     platform-managed.
          */
         patch: operations["patchTenantSettings"];
         trace?: never;

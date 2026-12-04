@@ -49,7 +49,7 @@ export function DocRequestChannelsSetting({
           disabled={!canWrite || !query.data || patch.isPending}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: { ...settings, [DOC_REQUEST_CHANNELS_SETTING_KEY]: v },
+              settings: { [DOC_REQUEST_CHANNELS_SETTING_KEY]: v },
             })
           }
         />

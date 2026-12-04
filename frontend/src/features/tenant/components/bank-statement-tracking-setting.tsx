@@ -55,10 +55,7 @@ export function BankStatementTrackingSetting({
           disabled={!canWrite || !query.data || patch.isPending}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: {
-                ...settings,
-                [BANK_STATEMENT_TRACKING_SETTING_KEY]: v,
-              },
+              settings: { [BANK_STATEMENT_TRACKING_SETTING_KEY]: v },
             })
           }
         />
@@ -82,10 +79,7 @@ export function BankStatementTrackingSetting({
           disabled={!canWrite || !query.data || patch.isPending || !on}
           onCheckedChange={(v) =>
             patch.mutate({
-              settings: {
-                ...settings,
-                [BANK_STATEMENT_AUTO_REQUEST_SETTING_KEY]: v,
-              },
+              settings: { [BANK_STATEMENT_AUTO_REQUEST_SETTING_KEY]: v },
             })
           }
         />

@@ -1246,8 +1246,16 @@ UPDATE organizations
 SET name = COALESCE($1, name),
     slug = COALESCE($2, slug),
     logo_object_key = COALESCE($3, logo_object_key),
-    settings = COALESCE($4, settings)
-WHERE uuid = $5 AND deleted_at IS NULL
+    settings = CASE
+        WHEN $4::jsonb IS NULL THEN settings
+        WHEN $5::boolean THEN (
+            SELECT COALESCE(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+            FROM jsonb_each(settings || $4::jsonb) e
+            WHERE e.value <> 'null'::jsonb
+        )
+        ELSE $4::jsonb
+    END
+WHERE uuid = $6 AND deleted_at IS NULL
 RETURNING id, uuid, slug, name, logo_object_key, status, access_starts_at, access_ends_at, settings, created_at, updated_at, deleted_at, setup_state
 `
 
@@ -1256,15 +1264,21 @@ type UpdateOrganizationParams struct {
 	Slug          pgtype.Text `json:"slug"`
 	LogoObjectKey pgtype.Text `json:"logo_object_key"`
 	Settings      []byte      `json:"settings"`
+	MergeSettings bool        `json:"merge_settings"`
 	Uuid          uuid.UUID   `json:"uuid"`
 }
 
+// merge_settings: the given keys are written over the stored settings and a
+// null value removes its key; other keys keep their current value, so two
+// people saving different settings do not undo each other. Without it the
+// whole object is replaced.
 func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
 	row := q.db.QueryRow(ctx, updateOrganization,
 		arg.Name,
 		arg.Slug,
 		arg.LogoObjectKey,
 		arg.Settings,
+		arg.MergeSettings,
 		arg.Uuid,
 	)
 	var i Organization
