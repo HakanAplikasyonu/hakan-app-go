@@ -5,7 +5,7 @@
     "url": "https://dijital.gib.gov.tr/",
     "default": true,
     "description": {
-      "tr": "Vergi borcunuzu ve beyannamelerinizi görür, borcunuzu ödersiniz.",
+      "tr": "Vergi borcu ve beyannameler görülür, ödeme yapılır.",
       "en": "See your tax debts and returns, and pay what you owe."
     }
   },
@@ -15,7 +15,7 @@
     "url": "https://earsivportal.efatura.gov.tr/",
     "default": true,
     "description": {
-      "tr": "Gelir İdaresi'nin ücretsiz ekranından e-Arşiv fatura kesersiniz.",
+      "tr": "Gelir İdaresi'nin ücretsiz ekranından e-Arşiv fatura kesilir.",
       "en": "Issue e-Arşiv invoices on the Revenue Administration's free portal."
     }
   },
@@ -25,7 +25,7 @@
     "url": "https://www.turkiye.gov.tr/",
     "default": false,
     "description": {
-      "tr": "Borcu yoktur yazısı gibi resmi belgeleri alırsınız.",
+      "tr": "Borcu yoktur yazısı gibi resmi belgeler alınır.",
       "en": "Get official documents such as a no-debt certificate."
     }
   },
@@ -35,7 +35,7 @@
     "url": "https://uyg.sgk.gov.tr/IsverenSistemi",
     "default": false,
     "description": {
-      "tr": "İş yerinizin SGK borcunu ve çalışan kayıtlarını görürsünüz.",
+      "tr": "İş yerinin SGK borcu ve çalışan kayıtları görülür.",
       "en": "See your workplace's social security debts and employee records."
     }
   },
@@ -45,7 +45,7 @@
     "url": "https://mersis.ticaret.gov.tr/",
     "default": false,
     "description": {
-      "tr": "Şirketinizin ticaret sicili bilgilerini görürsünüz.",
+      "tr": "Şirketin ticaret sicili bilgileri görülür.",
       "en": "See your company's trade registry details."
     }
   }

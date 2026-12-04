@@ -38,6 +38,7 @@ import { BankStatementTrackingSetting } from "@/features/tenant/components/bank-
 import { LucaDocTypesSetting } from "@/features/tenant/components/luca-doc-types-setting";
 import { PassengerCarKKEGSetting } from "@/features/tenant/components/passenger-car-kkeg-setting";
 import { DocRequestChannelsSetting } from "@/features/tenant/components/doc-request-channels-setting";
+import { OfficialPortalsSetting } from "@/features/tenant/components/official-portals-setting";
 import { TaxpayerVatPanelSetting } from "@/features/tenant/components/taxpayer-vat-panel-setting";
 import { SupportSettingsCard } from "@/features/tenant/components/support-settings-card";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
@@ -332,6 +333,7 @@ export function TenantSettingsPage() {
             )}
           >
             <TaxpayerVatPanelSetting slug={tenant.slug} canWrite={canWrite} />
+            <OfficialPortalsSetting slug={tenant.slug} canWrite={canWrite} />
             <DocRequestChannelsSetting slug={tenant.slug} canWrite={canWrite} />
           </Section>
           {/* Destek (#387): ofisin ClickFix widget kimliği. */}

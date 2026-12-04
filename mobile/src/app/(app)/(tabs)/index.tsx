@@ -16,6 +16,7 @@ import { enablePush, getPushPermission, type PushPermission } from '@/core/push/
 import { dueLine, lateBadge, waitingLine } from '@/features/home/crown';
 import { KdvDurumuKarti, YabanciFaturaKarti } from '@/features/kdv/kartlar';
 import { useInbox } from '@/features/notifications/api';
+import { OfficialPortalsCard } from '@/features/official-portals/card';
 import { useReceipts } from '@/features/receipts/provider';
 import { EkstreKarti } from '@/features/statements/kart';
 import { bekleyenIstekMetni, bekleyenIstekSayisi } from '@/features/tasks/tasks';
@@ -191,6 +192,7 @@ export default function HomeScreen() {
         <KdvDurumuKarti />
         <EkstreKarti />
         <YabanciFaturaKarti />
+        <OfficialPortalsCard />
 
         {waiting > 0 || !online ? (
           <Kart testID="queue-card" style={styles.queue}>

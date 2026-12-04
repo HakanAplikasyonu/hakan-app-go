@@ -39,6 +39,13 @@ satışını gösterir; sağ üstten önceki bir ayı seçebilirsiniz. Rakamlar
 tahmindir, kesin tutarı müşaviriniz beyanla belirler. Müşaviriniz bu
 bölümü kapattıysa görünmez.
 
+**Resmi portallar** bölümünde Dijital Vergi Dairesi ve e-Arşiv Portal gibi
+resmi sitelerin bağlantısı durur; müşaviriniz başka siteler de ekleyebilir.
+Bağlantı siteyi yeni sekmede açar ve oraya hiçbir bilginizi göndermez. HAKAN
+bu sitelerin şifresini bilmez, sizin yerinize giriş yapmaz; şifrenizi
+tarayıcınızın şifre yöneticisinde saklayabilirsiniz. Aynı bölüm telefon
+uygulamasının ana sayfasında da vardır.
+
 ### Faturalar
 
 Satış ve alış faturalarınız KDV özetleriyle listelenir. Faturaya tıklayınca
