@@ -23,6 +23,10 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 
 **Süre.** Oturum, işlem yapılmazsa yaklaşık 30 dakikada biter. Son iki dakikada `#yenile_window` ("Zaman Aşımı", "Yenile" düğmesi) çıkar. Süre bitince `#parola_yenile_window` parolayı ister (`#timeoutParola`).
 
+- İki pencere de üst sayfada değil, iş çerçevesinin (`frm3`) içinde açılır. Yalnız üst sayfaya bakan kod pencereyi görmez.
+- Ölçülen süre 1.790.000 ms, uyarı bitişten 120.000 ms önce gelir.
+- Süre bittikten sonra servisler yine 200 döner, gövdede `"session":"err"` bulunur. Ekran adresleri ise `giris.do` adresine yönlendiren kısa bir sayfa verir. Yani HTTP durumu oturumun açık olduğunu göstermez.
+
 ## 2. Çerçeveler
 
 | Çerçeve | Adres | Görevi |
