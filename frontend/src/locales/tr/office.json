@@ -180,7 +180,7 @@
   "upload_title": "e-Fatura yükle",
   "upload_description": "e-Fatura / e-Arşiv UBL XML dosyalarını ya da bunları içeren ZIP'i mükellef adına yükleyin.",
   "upload_drop": "Dosyaları sürükleyin ya da seçmek için tıklayın",
-  "upload_hint": ".xml ve .zip · aynı ETTN ikinci kez eklenmez",
+  "upload_hint": ".xml, .zip ve içinde XML bulunan .pdf · aynı ETTN ikinci kez eklenmez",
   "upload_submit": "{{count}} dosyayı yükle",
   "upload_report_title": "Yükleme raporu",
   "upload_report_summary": "{{imported}} eklendi · {{duplicate}} zaten vardı · {{skipped}} atlandı · {{warnings}} uyarı",

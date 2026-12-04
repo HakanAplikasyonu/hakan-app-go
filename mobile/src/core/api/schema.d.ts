@@ -7722,8 +7722,9 @@ export interface paths {
         /**
          * Upload UBL-TR XML / ZIP invoices
          * @description Requires `tenant.invoices.write` and an active engagement. Accepts a
-         *     single UBL-TR XML, a ZIP of XML files, base64 text or a GİB envelope
-         *     (max 200 MB). The file is processed in the background: XSD, GİB
+         *     single UBL-TR XML, a ZIP of XML files, base64 text, a GİB envelope or
+         *     a PDF with the UBL attached to it (max 200 MB; a PDF without one is
+         *     `415 UNSUPPORTED_FILE`). The file is processed in the background: XSD, GİB
          *     Schematron (failure → `UBL_SCHEMATRON_FAIL` warning, invoice kept),
          *     mapping to the common model and duplicate check by ETTN. Poll the job
          *     for its report.
@@ -18951,7 +18952,7 @@ export interface paths {
          *     - `z_report`, `expense`: a photo (JPEG, PNG, WebP) read by receipt
          *       capture into a draft written to the decided month
          *       (`415 IMAGE_REQUIRED` for a PDF).
-         *     - `invoice` as e-invoice XML / ZIP: the UBL upload job; the invoice's
+         *     - `invoice` as e-invoice XML / ZIP or a PDF with its UBL attached: the UBL upload job; the invoice's
          *       own date sets its month and a locked month becomes a change request.
          *     - `invoice` (PDF / photo), `bank_statement`, `other`: the taxpayer's
          *       document archive.
@@ -43483,7 +43484,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not XML, ZIP or base64 (`UNSUPPORTED_FILE`) */
+            /** @description Not XML, ZIP, base64 or a PDF with its UBL attached (`UNSUPPORTED_FILE`) */
             415: {
                 headers: {
                     [name: string]: unknown;

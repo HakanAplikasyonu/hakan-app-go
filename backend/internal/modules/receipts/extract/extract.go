@@ -363,14 +363,34 @@ const MaxOCRText = 20_000
 
 const transcribePrompt = `Türkiye'deki bir fiş, yakıt fişi veya Z raporu fotoğrafındaki bütün yazıyı satır satır, görseldeki sırayla aynen yaz. Hiçbir şeyi düzeltme, özetleme, hesaplama ya da yorumlama; tutarları, tarihleri ve numaraları göründüğü gibi yaz. Okuyamadığın karakterin yerine "?" yaz. Siyahla kapatılmış alanlar için sana verilen belirteçleri aynen yaz. Yalnızca dökümü döndür, başka açıklama ekleme.`
 
-// Read reads a receipt in two stages (Oğuz: "önce metne çevir, sonra
+// Read reads a receipt or an invoice. What the document itself carries in
+// machine-readable form comes first (machine.go); the model reads the rest.
+// When the model cannot be asked, the document's own values are the read.
+func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
+	m := readMachine(ctx, req)
+	if m != nil && m.complete {
+		return m.result(req.KindHint), nil
+	}
+	r, err := e.readAI(ctx, req)
+	switch {
+	case m == nil:
+		return r, err
+	case err != nil && ctx.Err() != nil:
+		return Result{}, err
+	case err != nil:
+		return m.result(req.KindHint), nil
+	}
+	return m.over(r), nil
+}
+
+// readAI reads a receipt in two stages (Oğuz: "önce metne çevir, sonra
 // veriyi oku"): (a) the model writes out every line of the photo
 // (Result.OCRText), (b) it reads the fields from the photo and that
 // transcript. A failed transcript does not stop the read: (b) then works
 // from the photo alone. Both stages share one masker, so a VKN or a name
 // has the same token in the transcript and on the blacked-out photo. An
 // invalid answer of (b) is retried once.
-func (e *Extractor) Read(ctx context.Context, req Request) (Result, error) {
+func (e *Extractor) readAI(ctx context.Context, req Request) (Result, error) {
 	if e == nil || e.ai == nil || !e.ai.Enabled() {
 		return Result{}, ErrAIUnavailable
 	}
