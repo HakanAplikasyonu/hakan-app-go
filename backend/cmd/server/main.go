@@ -16,19 +16,15 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/httpserver"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/logging"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/metrics"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
 	logsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/logs/usecase"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/providers"
-	notifusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/observability"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/crypto"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/events"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/fieldcrypt"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/mail"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/queue"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/realtime"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/tracing"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/workerapp"
 )
 
 func main() {
@@ -120,45 +116,9 @@ func main() {
 	log = slog.New(logging.Redact(persist.Logger().Handler()))
 	defer persist.Close()
 
-	eventBus := events.NewBus(log)
-	mailer := mail.NewSMTPSender(cfg.SMTP)
-	provs := []providers.Provider{
-		providers.InappProvider{},
-		providers.NewEmailProvider(mailer, cfg.Auth.FrontendURL, cfg.Encryption.Key),
-		providers.RealtimeProvider{Pub: publisher},
-		communication.SMSProvider{Svc: communication.NewFromConfig(db, cfg.Encryption.SecretsKeyring, cfg.Encryption.SecretsActiveKeyID, cfg.Encryption.Key, mailer, log)},
-		providers.NoopProvider{Name: "push", Log: log},
-	}
-
 	var queueClient *queue.Client
-	var worker *queue.Worker
 	if cfg.Queue.Enabled {
 		queueClient = queue.NewClient(cfg.Redis)
-		secretBox, err := crypto.NewSecretBox(cfg.Encryption.Key)
-		if err != nil {
-			log.Error("encryption_init_failed", "error", err)
-			exit(1)
-		}
-		notifSvc := notifusecase.New(queries, queueClient, provs, log).WithSecretBox(secretBox)
-		if cfg.Queue.WorkerInProcess {
-			// The in-process worker never takes fixed-egress tasks (issue
-			// #45): they must leave from the egress worker's IP.
-			wcfg := cfg
-			wcfg.Queue.WorkerPool = queue.PoolGeneral
-			worker = queue.NewWorker(wcfg, log, notifSvc.Deliver).
-				WithLogPurge(logsSvc.ApplyDueRules)
-			if n, err := notifSvc.ReclaimStuck(ctx, notifusecase.DefaultStuckProcessingMinutes); err != nil {
-				log.Error("notification_reclaim_failed", "error", err)
-			} else if n > 0 {
-				log.Info("notification_reclaim_completed", "count", n)
-			}
-			// Queued rows no task ever claimed, incl. those lost before #309.
-			if n, err := notifSvc.ReclaimQueued(ctx, queueClient, notifusecase.DefaultOrphanedQueuedMinutes); err != nil {
-				log.Error("notification_requeue_failed", "error", err)
-			} else if n > 0 {
-				log.Info("notification_requeue_completed", "count", n)
-			}
-		}
 	}
 
 	srv, err := httpserver.New(cfg, log, httpserver.Deps{
@@ -168,8 +128,7 @@ func main() {
 		Queue:    queueClient,
 		Storage:  store,
 		Realtime: publisher,
-		Worker:   worker,
-		Events:   eventBus,
+		Events:   events.NewBus(log),
 	})
 	if err != nil {
 		log.Error("httpserver_init_failed", "error", err)
@@ -179,6 +138,23 @@ func main() {
 	// Prometheus metrics on their own port (#179).
 	if err := metrics.Default.Serve(ctx, cfg.Metrics.Addr, cfg.Metrics.Token, log); err != nil {
 		log.Warn("metrics_listen_failed", "addr", cfg.Metrics.Addr, "error", err)
+	}
+
+	// Local and e2e: the whole background worker runs inside the API. It
+	// never takes fixed-egress tasks (issue #45): they must leave from the
+	// egress worker's IP.
+	workerDone := make(chan struct{})
+	if cfg.Queue.Enabled && cfg.Queue.WorkerInProcess {
+		wcfg := cfg
+		wcfg.Queue.WorkerPool = queue.PoolGeneral
+		go func() {
+			defer close(workerDone)
+			if err := workerapp.Run(ctx, wcfg, log, db); err != nil {
+				log.Error("worker_failed", "error", err)
+			}
+		}()
+	} else {
+		close(workerDone)
 	}
 
 	errCh := make(chan error, 1)
@@ -201,6 +177,11 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("shutdown_failed", "error", err)
 		exit(1)
+	}
+	select {
+	case <-workerDone:
+	case <-shutdownCtx.Done():
+		log.Warn("worker_shutdown_timeout")
 	}
 	log.Info("server_stopped")
 }
