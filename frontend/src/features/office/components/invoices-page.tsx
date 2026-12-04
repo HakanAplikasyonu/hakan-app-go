@@ -122,6 +122,14 @@ function useInvoiceColumns(engagement: string, period: string | null) {
                   <Figure>{inv.open_warnings}</Figure>
                 </span>
               ) : null}
+              {inv.excluded ? (
+                <span
+                  className="bg-surface-3 text-text-2 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                  data-testid="invoice-excluded-badge"
+                >
+                  {t("office.exclusion.badge")}
+                </span>
+              ) : null}
               <VatMovedNote
                 invoice={inv}
                 period={period}
@@ -255,6 +263,7 @@ function InvoicesInner() {
   // URL'de (#329): geri tuşu ve paylaşılan bağlantı çalışır.
   const listState = useUrlListState({ initialPageSize: PAGE });
   const direction = (listState.getParam("direction") ?? "all") as Dir;
+  const hideExcluded = listState.getParam("beyan") === "girenler";
   const open = listState.getParam("invoice");
   const openInvoice = (uuid: string | null) =>
     listState.setParams({ invoice: uuid }, { resetPage: false });
@@ -262,6 +271,7 @@ function InvoicesInner() {
   const list = useEngagementInvoices(slug, engagement, {
     direction: direction === "all" ? undefined : direction,
     period,
+    hide_excluded: hideExcluded ? "true" : undefined,
     limit: listState.params.limit,
     offset: listState.params.offset,
   });
@@ -346,6 +356,17 @@ function InvoicesInner() {
             { value: "all", label: t("office.filter_all") },
             { value: "outgoing", label: t("office.direction_sales") },
             { value: "incoming", label: t("office.direction_purchase") },
+          ]}
+        />
+        <FilterSelect<"all" | "included">
+          label={t("office.exclusion.filter")}
+          value={hideExcluded ? "included" : "all"}
+          onChange={(v) =>
+            listState.setParams({ beyan: v === "included" ? "girenler" : null })
+          }
+          options={[
+            { value: "all", label: t("office.filter_all") },
+            { value: "included", label: t("office.exclusion.filter_hide") },
           ]}
         />
         {/* Excel indir (elle yükleme): süzgeçteki yönün faturaları; "tümü"

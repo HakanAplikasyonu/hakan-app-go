@@ -45,6 +45,7 @@ import { InvoiceStateBadge } from "./invoices-page";
 import { InvoicePdfButton } from "./invoice-quick-view";
 import { Figure, useWarningText } from "./office-ui";
 import { RelatedRecordsTable } from "./related-records";
+import { InvoiceExclusion } from "./invoice-exclusion";
 import { VatDeductionPeriod } from "./vat-deduction-period";
 
 const DOC_TASKS_WRITE = "tenant.doc_tasks.write";
@@ -547,6 +548,8 @@ export function InvoiceDrawer({
                   })}
                 </p>
               ) : null}
+
+              <InvoiceExclusion engagement={engagement} invoice={d} />
 
               <VatDeductionPeriod engagement={engagement} invoice={d} />
 

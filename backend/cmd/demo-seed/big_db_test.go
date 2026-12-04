@@ -220,6 +220,10 @@ func checkBigRealLife(t *testing.T, d *testdb.DB) {
 				AND t.period = '2026-09')`, 1},
 		{"own account transfers", `SELECT count(*) FROM bank_transactions WHERE source_system = 'bank_demo_big' AND kind_detail = 'own_account_transfer'`, 2},
 		{"duplicate invoices", `SELECT count(*) FROM data_warnings WHERE engagement_id IN (` + big + `) AND code = 'POSSIBLE_DUPLICATE'`, 1},
+		{"excluded duplicates with their original", `SELECT count(*) FROM invoices i JOIN invoices o ON o.id = i.duplicate_of_invoice_id
+			WHERE i.source_system = 'demo_big' AND i.exclusion_reason = 'duplicate' AND o.excluded_at IS NULL`, 1},
+		{"excluded rejected invoices", `SELECT count(*) FROM data_warnings w JOIN invoices i ON i.id = w.entity_id
+			WHERE i.source_system = 'demo_big' AND i.exclusion_reason = 'cancelled_rejected_returned' AND w.code = 'REJECTED' AND w.status = 'resolved'`, 1},
 		{"drafts on a parent account", `SELECT count(*) FROM journal_draft_lines WHERE engagement_id IN (` + big + `) AND account_code ~ '^7[0-9]{2}$'`, 1},
 		{"trainee drafts", `SELECT count(*) FROM journal_drafts j JOIN organization_members m ON m.user_id = j.created_by
 			AND m.organization_id = j.organization_id JOIN users u ON u.id = m.user_id

@@ -40,6 +40,7 @@ import { useLedgerType } from "./ledger-type";
 import { InvoicePreview } from "./invoice-preview";
 import { InvoicePdfButton } from "./invoice-quick-view";
 import { RelatedRecordsPanel } from "./related-records";
+import { InvoiceExclusion } from "./invoice-exclusion";
 import { VatDeductionPeriod } from "./vat-deduction-period";
 import { ApiWarningActions } from "./warning-actions";
 import { InvoiceStateBadge } from "./invoices-page";
@@ -282,6 +283,8 @@ function InvoiceDetailInner({ id }: { id: string }) {
               </ul>
             ) : null}
           </Panel>
+
+          <InvoiceExclusion engagement={engagement} invoice={d} />
 
           <VatDeductionPeriod engagement={engagement} invoice={d} />
 

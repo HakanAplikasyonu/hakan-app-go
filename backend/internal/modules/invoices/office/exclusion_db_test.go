@@ -183,6 +183,9 @@ func TestExclusionInLockedPeriodWaits(t *testing.T) {
 	}
 
 	s := usecase.Subject{OrganizationID: e.scope.OrganizationID, EngagementID: e.scope.ID, TaxpayerID: e.scope.TaxpayerID}
+	if cr, err := e.periods.GetChangeRequest(ctx, s, first.ChangeRequestUUID); err != nil || cr.Kind != "exclude" {
+		t.Fatalf("request kind %q (%v), want exclude", cr.Kind, err)
+	}
 	if _, err := usecase.New(e.periods).Apply(ctx, s, first.ChangeRequestUUID, e.uid); err != nil {
 		t.Fatal(err)
 	}

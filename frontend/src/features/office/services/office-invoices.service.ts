@@ -3,6 +3,8 @@ import type { components } from "@/generated/api";
 import { unwrap } from "@/lib/api";
 import { ORGANIZATION_HEADER, tenantRequest } from "@/lib/api/tenant-request";
 
+import type { ExclusionDraft } from "../lib/invoice-exclusion";
+
 export type OfficeInvoice = components["schemas"]["OfficeInvoice"];
 export type OfficeInvoicePage = components["schemas"]["OfficeInvoicePage"];
 export type OfficeInvoiceDetail = components["schemas"]["OfficeInvoiceDetail"];
@@ -16,9 +18,21 @@ export type InvoicePostingResult =
   components["schemas"]["InvoicePostingResult"];
 export type InvoicePostingBatch = components["schemas"]["InvoicePostingBatch"];
 
+/** Kilitli dönemde beyan dışı bırakma kararı talep olarak bekler (#546). */
+export type InvoiceExclusionHeld =
+  components["schemas"]["EnvelopeInvoiceExclusionHeld"]["data"];
+export type InvoiceDuplicateCandidate =
+  components["schemas"]["InvoiceDuplicateCandidate"];
+
+export const isExclusionHeld = (
+  r: OfficeInvoiceDetail | InvoiceExclusionHeld,
+): r is InvoiceExclusionHeld => "change_request_uuid" in r;
+
 export type InvoiceFilter = {
   direction?: "outgoing" | "incoming";
   period?: string;
+  /** Beyan dışı bırakılanlar listede olmasın (#546). */
+  hide_excluded?: "true";
   limit: number;
   offset: number;
 };
@@ -189,6 +203,32 @@ export const officeInvoiceService = {
       : tenantRequest<OfficeInvoiceDetail>(slug, "DELETE", path, {
           silent: true,
         });
+  },
+  /**
+   * Faturayı beyan dışı bırakır; `null` beyana geri alır (#546). Dönem
+   * kilitliyse kayıt değişmez, açılan değişiklik talebi döner.
+   */
+  setExclusion(
+    slug: string,
+    engagement: string,
+    invoice: string,
+    draft: ExclusionDraft | null,
+  ) {
+    return tenantRequest<OfficeInvoiceDetail | InvoiceExclusionHeld>(
+      slug,
+      draft ? "PUT" : "DELETE",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/exclusion`,
+      draft ? { body: draft, silent: true } : { silent: true },
+    );
+  },
+  /** Mükerrerin aslı olabilecek faturalar (#546). */
+  duplicateCandidates(slug: string, engagement: string, invoice: string) {
+    return tenantRequest<{ items: InvoiceDuplicateCandidate[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/duplicate-candidates`,
+      { silent: true },
+    );
   },
   /**
    * Faturadan fiş (#669): dönemin fişi olmayan alış / satış faturaları

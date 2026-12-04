@@ -107,7 +107,8 @@ export function VatDeductionPeriod({
       toast.error(err.message || t("office.vat_deduction.error")),
   });
 
-  if (d.direction !== "incoming") return null;
+  // Beyan dışı bırakılan faturanın KDV'si hiçbir ayda indirilmez (#546).
+  if (d.direction !== "incoming" || d.exclusion) return null;
   const writable = can(INVOICES_WRITE);
   if (!current && !writable) return null;
 

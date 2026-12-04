@@ -17,6 +17,7 @@ import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
+import { EXCLUSION_WARNINGS } from "../lib/invoice-exclusion";
 import { warningRecordKind } from "../lib/related-href";
 import { sheetPosition } from "../lib/warning-sheet-position";
 import { warningTransactions } from "../lib/warning-transactions";
@@ -30,6 +31,7 @@ import { RecordDetail } from "./record-detail";
 import type { OpenRelated } from "./related-records";
 import { ApiWarningActions } from "./warning-actions";
 import { WarningCodeFix } from "./warning-code-fix";
+import { WarningInvoiceExclusion } from "./invoice-exclusion";
 import { WarningVatDeduction } from "./vat-deduction-period";
 import { WarningTransactions } from "./warning-transactions";
 import { useApiWarningText, useEntityLabel } from "./warnings-page";
@@ -140,6 +142,8 @@ export function WarningSheet({
   // açıkken kapanan uyarıda ("gone" ancak listeden açılmış uyarıda olur);
   // "Burada kal" geçişi durdurur.
   const [stay, setStay] = useState<string | null>(null);
+  // "Beyan dışı bırak" düğmesine basılan uyarı (#546): form açık gelir.
+  const [excluding, setExcluding] = useState<string | null>(null);
   // Kapanan uyarı listenin sonundaysa bir öncekine geçilir.
   const after = gone ? (next ?? prev) : undefined;
   const autoNext = !!after && !!current && stay !== current.uuid && depth === 0;
@@ -313,6 +317,7 @@ export function WarningSheet({
                   warning={current}
                   requestText={text(current)}
                   onDecided={afterDecided}
+                  onExclude={() => setExcluding(current.uuid)}
                 />
               )}
               {gone && after ? (
@@ -350,6 +355,25 @@ export function WarningSheet({
                 key={current.uuid}
                 warning={current}
                 onDone={afterDecided}
+              />
+            ) : null}
+            {/* Fatura uyarısı (#546): beyan dışı bırakmak uyarıyı da kapatır. */}
+            {(current.entity_type === "invoice" ||
+              current.entity_type === "invoice_item") &&
+            current.entity_uuid &&
+            current.engagement_uuid ? (
+              <WarningInvoiceExclusion
+                key={`exclusion-${current.uuid}-${excluding === current.uuid}`}
+                engagement={current.engagement_uuid}
+                invoice={current.entity_uuid}
+                start={
+                  excluding === current.uuid
+                    ? {
+                        reason: EXCLUSION_WARNINGS[current.code]?.reason,
+                        duplicate_of: duplicates[0] ?? null,
+                      }
+                    : undefined
+                }
               />
             ) : null}
             {/* Alış faturası uyarısı (#640): KDV indirim dönemi buradan da değişir. */}

@@ -18,7 +18,10 @@ import {
 import { dashboardKeys } from "@/features/office/services/dashboard.service";
 
 /** Uyarı listesi, pano sayaçları ve dönem matrisi birlikte yenilenir. */
-function invalidateWarningCounts(queryClient: QueryClient, slug: string) {
+export function invalidateWarningCounts(
+  queryClient: QueryClient,
+  slug: string,
+) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: warningKeys.all(slug) }),
     queryClient.invalidateQueries({ queryKey: dashboardKeys.office(slug) }),
