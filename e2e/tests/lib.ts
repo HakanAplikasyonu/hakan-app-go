@@ -195,11 +195,11 @@ export async function engagementOf(api: Api, title: string): Promise<string> {
  * belirteci (ör. "/consent/", "/invite/", "/invite/m/"). Belirteçler URL-güvenli
  * base64; quoted-printable satır kırılmaları önce birleştirilir.
  */
-export async function mailToken(to: string, route: string): Promise<string> {
+export async function mailToken(to: string, route: string, seconds = 45): Promise<string> {
   const ctx = await pwRequest.newContext({ baseURL: MAIL_URL });
   const re = new RegExp(`${escapeRe(route)}([A-Za-z0-9_-]{20,})`);
   try {
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < seconds; i++) {
       const res = await ctx.get("/api/v2/search", { params: { kind: "to", query: to, limit: "10" } });
       if (res.ok()) {
         const body = await res.json();

@@ -203,7 +203,6 @@ type Deps struct {
 	Queue    *queue.Client
 	Storage  storage.Driver
 	Realtime realtime.Publisher
-	Worker   *queue.Worker
 	Events   events.Bus
 	// BankEndpoints overrides a bank web service's endpoint by bank id
 	// (tests: internal/testfakes, #318). Empty in production: the adapter's
@@ -224,7 +223,6 @@ type Server struct {
 	queueClient   *queue.Client
 	storage       storage.Driver
 	realtime      realtime.Publisher
-	worker        *queue.Worker
 	events        events.Bus
 	outboxPub     *outbox.Publisher
 	outboxStop    func()
@@ -259,7 +257,6 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		queueClient: deps.Queue,
 		storage:     deps.Storage,
 		realtime:    deps.Realtime,
-		worker:      deps.Worker,
 		events:      eventBus,
 	}
 
@@ -459,7 +456,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		ublEnq = deps.Queue
 	}
 	// Kilitli döneme gelen fatura değiştirilmez, değişiklik talebi olur (#32).
-	ublSvc := invoiceupload.New(deps.DB, deps.Storage, ublEnq, log).WithPeriodGuard(periodsrepository.NewGuard())
+	ublSvc := invoiceupload.New(deps.DB, deps.Storage, ublEnq, log)
 	invoiceupload.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, invoiceupload.NewHandler(ublSvc))
 	// Ofis paneli fatura listesi ve detayı (#142).
 	var ublDownload invoiceoffice.Downloader
@@ -497,9 +494,6 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		privacymodule.NewHandler(privacymodule.New(deps.DB, privacymodule.Config{
 			AccountingRetentionYears: cfg.Privacy.AccountingRetentionYears, ExportTTL: cfg.Privacy.ExportTTL,
 		}), activityRec))
-	if s.worker != nil {
-		s.worker.WithUBLUpload(ublSvc.Process)
-	}
 	// Banka ekstresi yükleme (issue #19): MT940 / Excel / CSV / metin PDF.
 	bankSvc := bankingmodule.NewService(deps.DB, nil)
 	bankImporter := bankstatement.NewImporter(deps.DB, bankSvc)
@@ -617,9 +611,6 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Belge talebi kanalları: push, SMS, e-posta; her gönderim iletişim
 		// geçmişine yazılır.
 		WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc})
-	if s.worker != nil {
-		s.worker.WithDocTaskReminders(docTasksSvc.SendRemindersCount)
-	}
 	// Mobilden "Ekstre gönder" (#780): panelin ekstre aktarımı; okunamayan
 	// dosya ofisin görev listesine düşer.
 	portalH.WithStatements(bankImporter, bankArrivals, bankFollowUp, docTasksSvc)
@@ -671,20 +662,6 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	)
 	bulkSvc := bulkusecase.New(deps.Queries, bulkReg, deps.Queue, notifSvc, activityRec, cfg.Bulk, log)
 	logsSvc := logsusecase.New(deps.Queries)
-	if s.worker != nil {
-		s.worker.WithExport(exportSvc.ProcessExport).
-			WithImport(importSvc.ProcessImport).
-			WithBulk(bulkSvc.ProcessBulk).
-			WithLogPurge(logsSvc.ApplyDueRules).
-			WithMobilePush(notifSvc.SendMobilePush, notifSvc.ProcessPushReceipts)
-		if searchIndexer != nil {
-			s.worker.WithSearch(
-				searchIndexer.ProcessUpsert,
-				searchIndexer.ProcessDelete,
-				searchIndexer.ProcessReindex,
-			)
-		}
-	}
 	exportmodule.RegisterRoutes(mux, exporthandler.New(exportSvc), tokens, loader, stepUpSvc)
 	importmodule.RegisterRoutes(mux, importhandler.New(importSvc), tokens, loader)
 	bulkmodule.RegisterRoutes(mux, bulkhandler.New(bulkSvc), tokens, loader)
@@ -721,9 +698,6 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	accountRulesSvc := accountrulesusecase.New(accountrulesrepository.New(deps.DB, deps.Queries), reviewSvc)
 	autoSuggest := accountrulesmodule.RunAutoSuggest(deps.DB, accountRulesSvc, log)
 	ublSvc.WithAfterProcess(accountrulesmodule.AfterUpload(ublEnq, autoSuggest, log))
-	if s.worker != nil {
-		s.worker.WithAccountSuggest(autoSuggest)
-	}
 	// Banka hareketi → mizan hesabı (#383): takma ad hafızası, hesap önerisi,
 	// inceleme ve onaylananlardan yevmiye taslağı (Luca / Zirve çıktısına girer).
 	bankFlow := bankposting.NewWorkflow(deps.DB, reviewSvc, journalsmodule.New(deps.DB, deps.Storage))
@@ -931,17 +905,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	return s, nil
 }
 
-// Start listens until the server stops. Optionally starts an in-process queue worker.
+// Start listens until the server stops.
 func (s *Server) Start() error {
 	if s.outboxPub != nil {
 		s.outboxStop = s.outboxPub.StartRun(context.Background())
-	}
-	if s.worker != nil {
-		go func() {
-			if err := s.worker.Start(); err != nil {
-				s.log.Error("queue_worker_failed", "error", err)
-			}
-		}()
 	}
 	if s.searchIndexer != nil {
 		go s.searchIndexer.Bootstrap(context.Background())
@@ -953,13 +920,10 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Shutdown gracefully stops the HTTP server, queue worker, and queue client.
+// Shutdown gracefully stops the HTTP server and the queue client.
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.outboxStop != nil {
 		s.outboxStop()
-	}
-	if s.worker != nil {
-		s.worker.Shutdown()
 	}
 	if s.queueClient != nil {
 		_ = s.queueClient.Close()

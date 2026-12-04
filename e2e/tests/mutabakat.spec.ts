@@ -4,7 +4,7 @@ import {
   Api,
   DEMO,
   engagementOf,
-  letterToken,
+  mailToken,
   officePath,
   setOfficePeriod,
   uiLogin,
@@ -145,17 +145,8 @@ test.describe("mutabakat", () => {
     await expect(letter).toContainText(/Kuyrukta|Gönderildi/);
 
     // Karşı firma mektuptaki bağlantıyla, oturum açmadan yanıtlar.
-    // E-posta beklenmez: mektup gönderim taraması yalnızca ayrı worker
-    // sürecinde (cmd/worker) çalışır; e2e ortamı API içi worker kullanır ve
-    // mektup "Kuyrukta" kalır (#461). Belirteç lib.ts'teki letterToken ile.
-    const api = await Api.login(DEMO.owner);
-    const letters = await api.json<{ items: { uuid: string; recipient_email: string | null }[] }>(
-      await api.get(`/v1/tenant/engagements/${engagement}/reconciliation/letters`),
-    );
-    await api.dispose();
-    const created = letters.items.find((l) => l.recipient_email === to);
-    expect(created, `letter to ${to}`).toBeTruthy();
-    const token = letterToken(created!.uuid);
+    // Mektubu worker'ın dakikalık gönderim taraması yollar (#461).
+    const token = await mailToken(to, "/mutabakat/", 90);
     const guest = await browser.newContext({ locale: "tr-TR", timezoneId: "Europe/Istanbul" });
     const response = await guest.newPage();
     await response.goto(`/mutabakat/${token}`);
