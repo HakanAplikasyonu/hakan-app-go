@@ -1,10 +1,10 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
 
 import { EntitySectionCard } from "@/components/entity";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -71,8 +71,8 @@ export function PassengerCarKKEGSetting({
       >
         <Label className="flex flex-col gap-1 text-sm leading-normal font-normal">
           <span>{t("tenant.passenger_car_kkeg_rate")}</span>
-          <Input
-            inputMode="decimal"
+          <NumberInput
+            decimal
             className="w-28"
             value={value}
             disabled={busy}

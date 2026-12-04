@@ -127,3 +127,12 @@ export function parseAmountInput(input: string): string | null {
   if (!/^\d*(\.\d{0,2})?$/.test(norm) || norm === ".") return null;
   return fromMinor(toMinor(norm.startsWith(".") ? `0${norm}` : norm));
 }
+
+/** `parseAmountInput`, başında eksi işareti de olabilir ("-1.250,50"). */
+export function parseSignedAmountInput(input: string): string | null {
+  const s = input.trim();
+  if (!s.startsWith("-")) return parseAmountInput(s);
+  const abs = parseAmountInput(s.slice(1));
+  if (!abs) return null;
+  return toMinor(abs) === BigInt(0) ? abs : `-${abs}`;
+}

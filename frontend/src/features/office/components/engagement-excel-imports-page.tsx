@@ -1,5 +1,6 @@
 "use client";
 
+import { MonthPicker } from "@/components/ui/month-picker";
 import {
   keepPreviousData,
   useMutation,
@@ -359,7 +360,7 @@ function UploadForm({
         file,
         dataType:
           dataType === AUTO ? undefined : (dataType as ExcelDataTypeKey),
-        period: /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? period : undefined,
+        period: period || undefined,
         sheet: sheet.trim() || undefined,
       }),
     onSuccess: (x) => {
@@ -403,13 +404,11 @@ function UploadForm({
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${id}-period`}>{t("office.excel.period")}</Label>
-          <Input
+          <MonthPicker
             id={`${id}-period`}
-            inputMode="numeric"
-            placeholder="2026-10"
-            pattern="\d{4}-(0[1-9]|1[0-2])"
+            clearable
             value={period}
-            onChange={(e) => setPeriod(e.target.value)}
+            onChange={setPeriod}
           />
         </div>
         <div className="space-y-1">

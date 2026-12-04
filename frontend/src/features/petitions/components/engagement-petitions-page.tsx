@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { AlertTriangle, Eye, FileDown, FileText, Save } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -182,12 +183,16 @@ function PetitionFieldInput({
           rows={5}
           onChange={(e) => onChange(e.target.value)}
         />
-      ) : (
-        <Input
-          {...common}
-          type={field.type === "date" ? "date" : "text"}
-          onChange={(e) => onChange(e.target.value)}
+      ) : field.type === "date" ? (
+        <DatePicker
+          id={id}
+          value={value}
+          disabled={disabled}
+          aria-invalid={common["aria-invalid"]}
+          onChange={onChange}
         />
+      ) : (
+        <Input {...common} onChange={(e) => onChange(e.target.value)} />
       )}
       <div className="flex items-start justify-between gap-3 text-xs">
         <div className="space-y-0.5">

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAmount, parseAmountInput } from "@/lib/decimal";
+import { MoneyInput, NumberInput } from "@/components/ui/number-input";
 import { Download, FileText, Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState } from "react";
@@ -409,8 +411,7 @@ function InvoiceRow({
   const [opening, setOpening] = useState(false);
   // Mükellef dosyasından gelen taslakta satıcı / ülke / tutar boş olabilir:
   // ofis "Düzenle" ile tamamlar, sonra onaylar (#780 A2).
-  const incomplete =
-    !item.vendor || !item.country || Number(item.amount) <= 0;
+  const incomplete = !item.vendor || !item.country || Number(item.amount) <= 0;
   const openDoc = async () => {
     setOpening(true);
     try {
@@ -550,11 +551,11 @@ function InvoiceRow({
                 );
               }}
             >
-              <Input
+              <NumberInput
                 aria-label={t("office.foreign.rate_for", {
                   vendor: item.vendor,
                 })}
-                inputMode="decimal"
+                decimal
                 placeholder={t("office.foreign.rate_placeholder")}
                 className="h-8 w-24"
                 value={rate}
@@ -781,16 +782,14 @@ function AddDialog({
   const [invoiceNo, setInvoiceNo] = useState(item?.invoice_no ?? "");
   const [invoiceDate, setInvoiceDate] = useState(item?.invoice_date ?? "");
   const [amount, setAmount] = useState(
-    item && Number(item.amount) > 0 ? item.amount : "",
+    item && Number(item.amount) > 0 ? formatAmount(item.amount) : "",
   );
   const [currency, setCurrency] = useState<string>(item?.currency ?? "USD");
   // Otomatik (TCMB) kur kutuya yazılmaz: boş kalırsa kaydetmede yine TCMB
   // kuru kullanılır; bir değer yazılırsa elle girilen kur olur.
   const autoRate =
     item?.exchange_rate_source === "tcmb" ? item.exchange_rate : null;
-  const [rate, setRate] = useState(
-    autoRate ? "" : (item?.exchange_rate ?? ""),
-  );
+  const [rate, setRate] = useState(autoRate ? "" : (item?.exchange_rate ?? ""));
   const [kind, setKind] = useState<ForeignServiceKind>(
     item?.service_kind ?? first.service_kind,
   );
@@ -821,7 +820,7 @@ function AddDialog({
     country: country.trim().toUpperCase(),
     invoice_no: invoiceNo,
     invoice_date: invoiceDate,
-    amount: amount.trim(),
+    amount: parseAmountInput(amount) || amount,
     currency,
     exchange_rate: currency === "TRY" || !rate.trim() ? null : rate.trim(),
     service_kind: kind,
@@ -854,14 +853,13 @@ function AddDialog({
   };
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && !pending && onClose()}
-    >
+    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {item ? t("office.foreign.edit_title") : t("office.foreign.add_title")}
+            {item
+              ? t("office.foreign.edit_title")
+              : t("office.foreign.add_title")}
           </DialogTitle>
           <DialogDescription>
             {item?.prefilled
@@ -927,12 +925,11 @@ function AddDialog({
               <Label htmlFor="fi-amount">
                 {t("office.foreign.field_amount")}
               </Label>
-              <Input
+              <MoneyInput
                 id="fi-amount"
                 required
-                inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onValueChange={setAmount}
               />
             </div>
             <div className="space-y-1">
@@ -953,9 +950,9 @@ function AddDialog({
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="fi-rate">{t("office.foreign.field_rate")}</Label>
-              <Input
+              <NumberInput
                 id="fi-rate"
-                inputMode="decimal"
+                decimal
                 disabled={currency === "TRY"}
                 placeholder={
                   currency === "TRY"
@@ -1011,9 +1008,9 @@ function AddDialog({
               <Label htmlFor="fi-vat">
                 {t("office.foreign.field_vat_rate")}
               </Label>
-              <Input
+              <NumberInput
                 id="fi-vat"
-                inputMode="decimal"
+                decimal
                 value={vatRate}
                 onChange={(e) => setVatRate(e.target.value)}
               />
@@ -1024,9 +1021,9 @@ function AddDialog({
                   <Label htmlFor="fi-stopaj">
                     {t("office.foreign.field_stopaj_rate")}
                   </Label>
-                  <Input
+                  <NumberInput
                     id="fi-stopaj"
-                    inputMode="decimal"
+                    decimal
                     value={stopajRate}
                     onChange={(e) => setStopajRate(e.target.value)}
                   />

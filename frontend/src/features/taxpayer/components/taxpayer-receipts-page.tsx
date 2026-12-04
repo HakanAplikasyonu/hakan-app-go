@@ -1,5 +1,7 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -199,20 +201,28 @@ function CorrectionDialog({
                 <Label htmlFor={`fix-${f}`}>
                   {t(`taxpayer.receipt_field_${f}`)}
                 </Label>
-                <Input
-                  id={`fix-${f}`}
-                  type={f === "date" ? "date" : "text"}
-                  inputMode={
-                    f === "total_amount" || f === "tax_amount"
-                      ? "decimal"
-                      : undefined
-                  }
-                  maxLength={200}
-                  value={values[f] ?? ""}
-                  onChange={(e) =>
-                    setValues({ ...values, [f]: e.target.value })
-                  }
-                />
+                {f === "date" ? (
+                  <DatePicker
+                    id={`fix-${f}`}
+                    value={values[f] ?? ""}
+                    onChange={(v) => setValues({ ...values, [f]: v })}
+                  />
+                ) : f === "total_amount" || f === "tax_amount" ? (
+                  <MoneyInput
+                    id={`fix-${f}`}
+                    value={values[f] ?? ""}
+                    onValueChange={(v) => setValues({ ...values, [f]: v })}
+                  />
+                ) : (
+                  <Input
+                    id={`fix-${f}`}
+                    maxLength={200}
+                    value={values[f] ?? ""}
+                    onChange={(e) =>
+                      setValues({ ...values, [f]: e.target.value })
+                    }
+                  />
+                )}
               </div>
             ))}
           </div>

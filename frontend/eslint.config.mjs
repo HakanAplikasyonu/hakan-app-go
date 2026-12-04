@@ -59,6 +59,13 @@ const eslintConfig = defineConfig([
             "Native öğe yerine @/components/ui karşılığını kullanın (Button, NativeSelect/Select, Textarea, Table, Label, Collapsible, Dialog, FieldSet, Progress). Bkz. docs/arastirma/native-bilesen-denetimi.md.",
         },
         {
+          // Sayı, ay ve tarih tarayıcı kutusuyla girilmez (#928).
+          selector:
+            "JSXOpeningElement[name.name=/^(Input|InputGroupInput|AppInput)$/] > JSXAttribute[name.name='type'] Literal[value=/^(date|month|number)$/]",
+          message:
+            "type=date/month/number yerine DatePicker, MonthPicker, NumberInput ya da MoneyInput kullanın (formda AppInput numeric).",
+        },
+        {
           // Gizli dosya girişleri istisna: <input type="file" className="sr-only|hidden">.
           selector:
             "JSXOpeningElement[name.name='input']:not(:has(JSXAttribute[name.name='type'][value.value='file']))",

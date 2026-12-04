@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -241,11 +242,7 @@ export function ExpenseCreateDialog({
           {noBreakdown ? (
             <Label className={field}>
               {t("office.expenses.create_amount")}
-              <Input
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+              <MoneyInput value={amount} onValueChange={setAmount} />
             </Label>
           ) : (
             <div className="space-y-2" data-testid="expense-create-lines">
@@ -269,19 +266,17 @@ export function ExpenseCreateDialog({
                   </Label>
                   <Label className={field}>
                     {t("office.expenses.vat_base")}
-                    <Input
-                      inputMode="decimal"
+                    <MoneyInput
                       value={l.base}
-                      onChange={(e) => setLine(i, { base: e.target.value })}
+                      onValueChange={(base) => setLine(i, { base })}
                     />
                   </Label>
                   <Label className={field}>
                     {t("office.expenses.col_tax")}
-                    <Input
-                      inputMode="decimal"
+                    <MoneyInput
                       value={l.tax}
-                      onChange={(e) =>
-                        setLine(i, { tax: e.target.value, taxTyped: true })
+                      onValueChange={(tax) =>
+                        setLine(i, { tax, taxTyped: true })
                       }
                     />
                   </Label>

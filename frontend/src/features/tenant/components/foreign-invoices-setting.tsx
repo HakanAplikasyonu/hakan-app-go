@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -156,11 +157,11 @@ export function ForeignInvoicesSetting({ canWrite }: { canWrite: boolean }) {
                           </NativeSelect>
                         </TableCell>
                         <TableCell>
-                          <Input
+                          <NumberInput
                             aria-label={t("tenant.foreign_stopaj_for", {
                               kind: r.label,
                             })}
-                            inputMode="decimal"
+                            decimal
                             className="h-8 w-20"
                             disabled={!canWrite || !stopaj}
                             value={stopaj ? r.stopaj_rate : "0"}
@@ -184,11 +185,11 @@ export function ForeignInvoicesSetting({ canWrite }: { canWrite: boolean }) {
                           />
                         </TableCell>
                         <TableCell>
-                          <Input
+                          <NumberInput
                             aria-label={t("tenant.foreign_vat_for", {
                               kind: r.label,
                             })}
-                            inputMode="decimal"
+                            decimal
                             className="h-8 w-20"
                             disabled={!canWrite}
                             value={r.vat_rate}

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAmount, parseAmountInput } from "@/lib/decimal";
+import { MoneyInput, NumberInput } from "@/components/ui/number-input";
 import Link from "next/link";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1098,7 +1100,7 @@ function AdjustmentsForm({
   const formId = useId();
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      fields.map((f) => [f, (value[f] ?? "").replace(".", ",")]),
+      fields.map((f) => [f, value[f] ? formatAmount(value[f]) : ""]),
     ),
   );
   const [error, setError] = useState("");
@@ -1109,12 +1111,9 @@ function AdjustmentsForm({
         e.preventDefault();
         const out: TaxReturnAdjustments = {};
         for (const f of fields) {
-          const raw = (draft[f] ?? "")
-            .trim()
-            .replace(/\./g, "")
-            .replace(",", ".");
+          const raw = parseAmountInput(draft[f] ?? "");
           if (raw === "") continue;
-          if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+          if (raw === null) {
             setError(t("office.tax_returns.adjust_invalid"));
             return;
           }
@@ -1132,13 +1131,12 @@ function AdjustmentsForm({
           <Label htmlFor={`${formId}-${f}`} className={FIELD_LABEL}>
             {t(`office.tax_returns.adj_${f}`)}
           </Label>
-          <Input
+          <MoneyInput
             id={`${formId}-${f}`}
-            inputMode="decimal"
             placeholder="0,00"
-            className="text-right tabular-nums"
+            className="text-right"
             value={draft[f] ?? ""}
-            onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))}
+            onValueChange={(v) => setDraft((d) => ({ ...d, [f]: v }))}
           />
         </div>
       ))}
@@ -1244,9 +1242,8 @@ function ForeignInvoicesNote({ text }: { text: string }) {
 
 /** "1.250,50" → "1250.50"; boş → undefined; geçersiz → null. */
 function parseTL(v: string): string | undefined | null {
-  const raw = v.trim().replace(/\./g, "").replace(",", ".");
-  if (raw === "") return undefined;
-  return /^\d+(\.\d{1,2})?$/.test(raw) ? raw : null;
+  const raw = parseAmountInput(v);
+  return raw === "" ? undefined : raw;
 }
 
 type StampDraftRow = {
@@ -1342,9 +1339,9 @@ function StampForm({
       id: i,
       document: l.document,
       count: String(l.count),
-      base: tr(l.base),
+      base: l.base ? formatAmount(l.base) : "",
       rate: tr(l.rate_permille),
-      tax: tr(l.tax),
+      tax: l.tax ? formatAmount(l.tax) : "",
     })),
   );
   const [nextId, setNextId] = useState(lines.length);
@@ -1396,17 +1393,39 @@ function StampForm({
           aria-label={t("office.tax_returns.stamp_line", { n: i + 1 })}
           className="grid gap-2 sm:grid-cols-[2fr_5rem_1fr_6rem_1fr_auto]"
         >
-          {STAMP_FIELDS.map((f) => (
-            <Input
-              key={f}
-              aria-label={t(`office.tax_returns.stamp_field_${f}`)}
-              placeholder={t(`office.tax_returns.stamp_placeholder_${f}`)}
-              inputMode={f === "document" ? undefined : "decimal"}
-              className={f === "document" ? "" : "text-right tabular-nums"}
-              value={r[f]}
-              onChange={(e) => set(r.id, f, e.target.value)}
-            />
-          ))}
+          {STAMP_FIELDS.map((f) => {
+            const common = {
+              "aria-label": t(`office.tax_returns.stamp_field_${f}`),
+              placeholder: t(`office.tax_returns.stamp_placeholder_${f}`),
+              value: r[f],
+            };
+            if (f === "document")
+              return (
+                <Input
+                  key={f}
+                  {...common}
+                  onChange={(e) => set(r.id, f, e.target.value)}
+                />
+              );
+            if (f === "base" || f === "tax")
+              return (
+                <MoneyInput
+                  key={f}
+                  {...common}
+                  className="text-right"
+                  onValueChange={(v) => set(r.id, f, v)}
+                />
+              );
+            return (
+              <NumberInput
+                key={f}
+                {...common}
+                decimal={f === "rate"}
+                className="text-right"
+                onChange={(e) => set(r.id, f, e.target.value)}
+              />
+            );
+          })}
           <Button
             type="button"
             size="sm"

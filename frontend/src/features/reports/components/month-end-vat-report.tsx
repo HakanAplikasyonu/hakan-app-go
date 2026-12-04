@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/ui/number-input";
 import { Landmark } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
@@ -300,13 +301,12 @@ function OpeningDialog({
             <Label htmlFor={`${id}-amount`}>
               {t("reports.vat.opening_amount")}
             </Label>
-            <Input
+            <MoneyInput
               id={`${id}-amount`}
-              inputMode="decimal"
               placeholder="0,00"
-              className="text-right tabular-nums"
+              className="text-right"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={setAmount}
             />
           </div>
           <div className="space-y-1.5">

@@ -24,9 +24,12 @@ export type MonthPickerProps = {
   max?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Seçimi kaldırma düğmesi (boş değer geçerliyse). */
+  clearable?: boolean;
   className?: string;
   align?: React.ComponentProps<typeof PopoverContent>["align"];
   "aria-label"?: string;
+  "data-testid"?: string;
   "aria-invalid"?: boolean;
 };
 
@@ -58,9 +61,11 @@ export function MonthPicker({
   max,
   placeholder,
   disabled,
+  clearable = false,
   className,
   align = "start",
   "aria-label": ariaLabel,
+  "data-testid": testId,
   "aria-invalid": ariaInvalid,
 }: MonthPickerProps) {
   const { locale, t } = useLocale();
@@ -92,6 +97,8 @@ export function MonthPicker({
           variant="outline"
           disabled={disabled}
           aria-label={ariaLabel}
+          data-testid={testId}
+          data-value={value || undefined}
           aria-invalid={ariaInvalid}
           data-empty={!selected}
           className={cn(
@@ -151,6 +158,19 @@ export function MonthPicker({
             );
           })}
         </div>
+        {clearable && selected ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 w-full"
+            onClick={() => {
+              onChange?.("");
+              setOpen(false);
+            }}
+          >
+            {t("form.clear_month")}
+          </Button>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -216,9 +217,9 @@ export function RuleEditor({ engagement }: { engagement: string }) {
                 </NativeSelect>
               </Field>
               <Field id="rule-tax" label={t("office.rules.cond_tax_rate")}>
-                <Input
+                <NumberInput
                   id="rule-tax"
-                  inputMode="decimal"
+                  decimal
                   className="font-mono"
                   value={draft.taxRate}
                   onChange={set("taxRate")}

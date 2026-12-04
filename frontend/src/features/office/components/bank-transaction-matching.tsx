@@ -1,5 +1,8 @@
 "use client";
 
+import { parseAmountInput } from "@/lib/decimal";
+import { DatePicker } from "@/components/ui/date-picker";
+import { MoneyInput, NumberInput } from "@/components/ui/number-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpenCheck,
@@ -26,7 +29,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
@@ -111,8 +113,8 @@ export function BankTransactionMatchingPanel({
     q: deferred.length >= 2 ? deferred : "",
     from: deferredRange.from,
     to: deferredRange.to,
-    min: deferredRange.min.trim().replace(",", "."),
-    max: deferredRange.max.trim().replace(",", "."),
+    min: parseAmountInput(deferredRange.min) ?? "",
+    max: parseAmountInput(deferredRange.max) ?? "",
   };
   const searching = Object.values(filter).some((v) => v !== "");
 
@@ -631,33 +633,34 @@ export function BankTransactionMatchingPanel({
                 className="grid max-w-md grid-cols-2 gap-2"
                 data-testid="bank-invoice-search-range"
               >
-                {(
-                  [
-                    ["from", "date"],
-                    ["to", "date"],
-                    ["min", "text"],
-                    ["max", "text"],
-                  ] as const
-                ).map(([key, type]) => (
-                  <div key={key} className="space-y-1">
-                    <Label
-                      htmlFor={`bank-search-${transaction}-${key}`}
-                      className="text-text-2 text-xs"
-                    >
-                      {t(`office.bank.matching.search_${key}`)}
-                    </Label>
-                    <Input
-                      id={`bank-search-${transaction}-${key}`}
-                      type={type}
-                      inputMode={type === "text" ? "decimal" : undefined}
-                      value={range[key]}
-                      onChange={(e) =>
-                        setRange((r) => ({ ...r, [key]: e.target.value }))
-                      }
-                      className="h-8"
-                    />
-                  </div>
-                ))}
+                {(["from", "to", "min", "max"] as const).map((key) => {
+                  const id = `bank-search-${transaction}-${key}`;
+                  const set = (value: string) =>
+                    setRange((r) => ({ ...r, [key]: value }));
+                  return (
+                    <div key={key} className="space-y-1">
+                      <Label htmlFor={id} className="text-text-2 text-xs">
+                        {t(`office.bank.matching.search_${key}`)}
+                      </Label>
+                      {key === "from" || key === "to" ? (
+                        <DatePicker
+                          id={id}
+                          value={range[key]}
+                          onChange={set}
+                          displayFormat="dd.MM.yyyy"
+                          className="h-8"
+                        />
+                      ) : (
+                        <MoneyInput
+                          id={id}
+                          value={range[key]}
+                          onValueChange={set}
+                          className="h-8"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {searching ? (
                 search.isLoading ? (
@@ -1254,9 +1257,9 @@ function FxSection({
               <Label htmlFor={`fx-${transaction}`}>
                 {t("office.bank.matching.fx_rate_label", { currency })}
               </Label>
-              <Input
+              <NumberInput
                 id={`fx-${transaction}`}
-                inputMode="decimal"
+                decimal
                 className="w-36"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
@@ -1327,8 +1330,8 @@ function CommissionSection({
     onError: (e) =>
       toast.error(errText(e, t("office.bank.matching.commission_failed"))),
   });
-  const typed = value.trim().replace(/\./g, "").replace(",", ".");
-  const valid = /^\d+(\.\d{1,2})?$/.test(typed) && Number(typed) > 0;
+  const typed = parseAmountInput(value) ?? "";
+  const valid = Number(typed) > 0;
   if (!posting.commission_amount && (drafted || !canWrite)) return null;
   return (
     <section className="space-y-2" data-testid="bank-transaction-commission">
@@ -1371,12 +1374,11 @@ function CommissionSection({
               <Label htmlFor={`commission-${transaction}`}>
                 {t("office.bank.matching.commission_amount_label")}
               </Label>
-              <Input
+              <MoneyInput
                 id={`commission-${transaction}`}
-                inputMode="decimal"
                 className="w-36"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onValueChange={setValue}
                 placeholder="0,00"
               />
             </div>

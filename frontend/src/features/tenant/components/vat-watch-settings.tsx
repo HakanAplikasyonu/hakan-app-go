@@ -1,11 +1,12 @@
 "use client";
 
+import { formatAmount, parseAmountInput } from "@/lib/decimal";
+import { MoneyInput } from "@/components/ui/number-input";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -24,26 +25,17 @@ import {
 import { formatMoney } from "@/lib/decimal";
 import { useLocale } from "@/providers/locale-provider";
 
-/** "10000.00" → "10000"; "2500.50" → "2500,50" (giriş kutusu için). */
-function toInput(v: string | null | undefined): string {
-  if (!v) return "";
-  const [int, frac] = v.split(".");
-  return !frac || /^0+$/.test(frac) ? int : `${int},${frac}`;
-}
-
 /**
- * Girilen tutarı API biçimine çevirir: "10.000" / "10000" / "10.000,50" →
- * "10000.00". Boş: null (eşik yok). Geçersiz ya da sıfır: undefined.
+ * Girilen tutar API biçiminde ("10000.00"). Boş: null (eşik yok). Geçersiz ya
+ * da sıfır: undefined.
  */
 function parseLimitInput(raw: string): string | null | undefined {
-  const s = raw.trim().replace(/\s|₺|TL/gi, "");
+  const s = parseAmountInput(raw);
   if (s === "") return null;
-  const normalized = s.replace(/\./g, "").replace(",", ".");
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return undefined;
-  const [int, frac = ""] = normalized.split(".");
-  const out = `${int.replace(/^0+(?=\d)/, "")}.${frac.padEnd(2, "0")}`;
-  return Number(out) > 0 ? out : undefined;
+  return s && Number(s) > 0 ? s : undefined;
 }
+
+const toInput = (v: string | null) => (v ? formatAmount(v) : "");
 
 /**
  * Ayarlar → KDV takibi → KDV nöbetçisi (#780 B): aç/kapa, "ödenecek KDV şu
@@ -116,13 +108,12 @@ export function VATWatchSettings({
             {t("tenant.vat_watch_limit_label")}
           </Label>
           <div className="flex items-center gap-2">
-            <Input
+            <MoneyInput
               id="vat-watch-limit"
-              inputMode="decimal"
               placeholder={t("tenant.vat_watch_limit_placeholder")}
               value={draft}
               disabled={busy || !on}
-              onChange={(e) => setDraft(e.target.value)}
+              onValueChange={setDraft}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && dirty) saveLimit();
               }}

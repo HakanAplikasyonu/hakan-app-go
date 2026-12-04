@@ -1,5 +1,7 @@
 "use client";
 
+import { parseSignedAmountInput } from "@/lib/decimal";
+import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -526,7 +528,7 @@ function ResolveDialog({
             ...(corrected
               ? {
                   counter_account: current.counter.trim(),
-                  amount: current.amount.trim().replace(",", "."),
+                  amount: parseSignedAmountInput(current.amount) ?? "",
                 }
               : {}),
           },
@@ -550,7 +552,7 @@ function ResolveDialog({
     },
     onError: (e) => toast.error(errText(e, t("office.ledger_diff.failed"))),
   });
-  const amount = Number(current.amount.replace(",", "."));
+  const amount = Number(parseSignedAmountInput(current.amount) || NaN);
   const valid =
     current.text.trim() !== "" &&
     (!corrected ||
@@ -594,7 +596,6 @@ function ResolveDialog({
                   <Input
                     id="diff-counter"
                     value={current.counter}
-                    inputMode="decimal"
                     onChange={(e) =>
                       setForm({ ...current, counter: e.target.value })
                     }
@@ -604,13 +605,11 @@ function ResolveDialog({
                   <Label htmlFor="diff-amount">
                     {t("office.ledger_diff.amount")}
                   </Label>
-                  <Input
+                  <MoneyInput
                     id="diff-amount"
+                    negative
                     value={current.amount}
-                    inputMode="decimal"
-                    onChange={(e) =>
-                      setForm({ ...current, amount: e.target.value })
-                    }
+                    onValueChange={(amount) => setForm({ ...current, amount })}
                   />
                 </div>
               </div>

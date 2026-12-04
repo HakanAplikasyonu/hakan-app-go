@@ -1,9 +1,10 @@
 "use client";
 
+import { MonthPicker } from "@/components/ui/month-picker";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 
 import { EntityTable, useUrlListState } from "@/components/entity";
 import {
@@ -13,7 +14,6 @@ import {
 } from "@/components/tables";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -128,12 +128,10 @@ function TaxpayerInvoicesInner({ taxpayer }: { taxpayer: string }) {
   const listState = useUrlListState({ initialPageSize: PAGE });
   const urlPeriod = listState.getParam("period") ?? "";
   const direction = listState.getParam("direction") ?? "all";
-  // Ay alanı yazılırken yarım değer taşıyabilir; URL'ye yalnızca geçerli
-  // (ya da boş) dönem yazılır.
-  const [period, setPeriod] = useState(urlPeriod);
+  const period = PERIOD_RE.test(urlPeriod) ? urlPeriod : "";
 
   const filters = {
-    period: PERIOD_RE.test(urlPeriod) ? urlPeriod : "",
+    period,
     direction: direction === "all" ? "" : direction,
     offset: listState.params.offset,
   };
@@ -150,17 +148,11 @@ function TaxpayerInvoicesInner({ taxpayer }: { taxpayer: string }) {
       <CardHeader className="gap-4 sm:flex-row sm:items-end sm:justify-between">
         <CardTitle>{t("taxpayer.invoices_title")}</CardTitle>
         <div className="flex flex-wrap gap-2">
-          <Input
-            type="month"
+          <MonthPicker
+            clearable
             aria-label={t("taxpayer.invoices_period")}
             value={period}
-            onChange={(e) => {
-              const v = e.target.value;
-              setPeriod(v);
-              if (v === "" || PERIOD_RE.test(v)) {
-                listState.setParams({ period: v || null });
-              }
-            }}
+            onChange={(v) => listState.setParams({ period: v || null })}
             className="w-44"
           />
           <Select

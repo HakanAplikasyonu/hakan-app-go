@@ -1,11 +1,11 @@
 "use client";
 
+import { MonthPicker } from "@/components/ui/month-picker";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
@@ -157,14 +157,13 @@ export function VatDeductionPeriod({
               if (value) save.mutate({ period: value });
             }}
           >
-            <Input
-              type="month"
-              className="h-9 w-44"
+            <MonthPicker
+              className="w-44"
               min={range.min}
               max={range.max}
               aria-label={t("office.vat_deduction.label")}
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={setValue}
             />
             <Button
               type="submit"

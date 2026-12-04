@@ -521,7 +521,6 @@ function AccountDialog({
             <Input
               id="bank-account-code"
               value={current.code}
-              inputMode="decimal"
               placeholder="120.01.015"
               onChange={(e) => setForm({ ...current, code: e.target.value })}
             />
@@ -546,8 +545,9 @@ function AccountDialog({
             <Button
               type="submit"
               disabled={
-                !/^\d{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(current.code.trim()) ||
-                save.isPending
+                !/^\d{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/.test(
+                  current.code.trim(),
+                ) || save.isPending
               }
             >
               {t("common.save")}

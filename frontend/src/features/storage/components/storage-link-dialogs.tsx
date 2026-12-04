@@ -1,5 +1,6 @@
 "use client";
 
+import { NumberInput } from "@/components/ui/number-input";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
@@ -75,9 +76,8 @@ function StoragePublicLinkForm({
         </div>
         <div className="space-y-1">
           <Label htmlFor="exp">{t("storage.expiration")}</Label>
-          <Input
+          <NumberInput
             id="exp"
-            type="number"
             placeholder={t("storage.exp_custom")}
             value={expiresIn ?? ""}
             onChange={(event) =>
