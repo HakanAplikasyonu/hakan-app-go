@@ -135,7 +135,9 @@ var sampleVars = map[string]string{
 	"provider": "Google", "org_name": "Örnek Müşavirlik", "taxpayer_name": "Örnek Gıda A.Ş.",
 	"inviter_name": "Mehmet Kaya", "role_name": "çalışan", "title": "Ekim 2026 kira faturası",
 	"tax_id": "1234567890", "count": "3", "agent_name": "Muhasebe-PC", "minutes": "45",
-	"link": front + "/invite/0f3c2a1b",
+	"link":        front + "/invite/0f3c2a1b",
+	"institution": "Örnek Vergi Dairesi", "subject": "Ödeme emri", "served_on": "06.12.2026", "due_on": "21.12.2026",
+	"due_text_tr": "Cevap ya da dava için son gün: 21.12.2026.", "due_text_en": "Last day to answer or sue: 21.12.2026.",
 }
 
 // TestStoredEmailTemplates renders every email template the migrations

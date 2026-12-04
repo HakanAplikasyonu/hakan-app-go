@@ -16174,6 +16174,245 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/taxpayer/official-notices": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My official notices (#955)
+         * @description The e-Tebligat records of the mükellef, entered by hand by either side.
+         *     Open notices first, the nearest last day first; notices without a last
+         *     day follow.
+         *     `enabled` is false when the office turned the feature off.
+         */
+        get: operations["listTaxpayerOfficialNotices"];
+        put?: never;
+        /**
+         * Record an official notice (#955)
+         * @description Any mükellef member. `institution`, `subject` and `delivered_on` are required. The day the
+         *     notice counts as served is `delivered_on` + 5 days (VUK 107/A). The last
+         *     day (`due_on`) is what the person enters; the product suggests none.
+         *     The office is told.
+         */
+        post: operations["createTaxpayerOfficialNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/taxpayer/official-notices/{officialNoticeUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One official notice (#955)
+         * @description Any mükellef member.
+         */
+        get: operations["getTaxpayerOfficialNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct, close or reopen an official notice (#955)
+         * @description Any mükellef member.
+         *     A missing field stays as it is; an empty `due_on` removes the last day.
+         *     `served_on` is computed again. `closed` marks the notice as done (no more
+         *     reminders) or opens it again.
+         */
+        patch: operations["updateTaxpayerOfficialNotice"];
+        trace?: never;
+    };
+    "/v1/taxpayer/official-notices/{officialNoticeUuid}/document": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the document of an official notice (#955)
+         * @description Any mükellef member.
+         *     Always served as an attachment.
+         */
+        get: operations["downloadTaxpayerOfficialNoticeDocument"];
+        /**
+         * Keep a document with an official notice (#955)
+         * @description Any mükellef member.
+         *     JPEG, PNG, WebP, HEIC or PDF, checked by content, max 20 MB. A second
+         *     upload replaces the first.
+         */
+        put: operations["setTaxpayerOfficialNoticeDocument"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/official-notices": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Official notices of every active taxpayer (#955)
+         * @description Requires `tenant.doc_tasks.read`. Open notices first, the nearest last day first; notices without a last
+         *     day follow.
+         *     Only the taxpayers the caller may see. `enabled` is false (and the list
+         *     empty) when the office turned the feature off: `official_notices` in
+         *     `settings` of PATCH /v1/tenant/settings.
+         */
+        get: operations["listOfficialNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/official-notices": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record an official notice of a taxpayer (#955)
+         * @description Requires `tenant.doc_tasks.write`. `institution`, `subject` and `delivered_on` are required. The day the
+         *     notice counts as served is `delivered_on` + 5 days (VUK 107/A). The last
+         *     day (`due_on`) is what the person enters; the product suggests none.
+         *     The mükellef's members are told.
+         */
+        post: operations["createOfficialNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/official-notices/{officialNoticeUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One official notice (#955)
+         * @description Requires `tenant.doc_tasks.read`.
+         */
+        get: operations["getOfficialNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct, close or reopen an official notice (#955)
+         * @description Requires `tenant.doc_tasks.write`.
+         *     A missing field stays as it is; an empty `due_on` removes the last day.
+         *     `served_on` is computed again. `closed` marks the notice as done (no more
+         *     reminders) or opens it again.
+         */
+        patch: operations["updateOfficialNotice"];
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/official-notices/{officialNoticeUuid}/document": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the document of an official notice (#955)
+         * @description Requires `tenant.doc_tasks.read`.
+         *     Always served as an attachment.
+         */
+        get: operations["downloadOfficialNoticeDocument"];
+        /**
+         * Keep a document with an official notice (#955)
+         * @description Requires `tenant.doc_tasks.write`.
+         *     JPEG, PNG, WebP, HEIC or PDF, checked by content, max 20 MB. A second
+         *     upload replaces the first.
+         */
+        put: operations["setOfficialNoticeDocument"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/taxpayer/official-portals": {
         parameters: {
             query?: never;
@@ -28796,6 +29035,139 @@ export interface components {
             auto_resolved: number;
             tasks_closed: number;
         };
+        /** @description An e-Tebligat record (#955). Entered by hand; nothing is asked from GİB. */
+        OfficialNotice: {
+            /** Format: uuid */
+            uuid: string;
+            /** @description The institution that sent the notice */
+            institution: string;
+            subject: string;
+            /**
+             * Format: date
+             * @description The day the notice reached the electronic mailbox
+             */
+            delivered_on: string;
+            /**
+             * Format: date
+             * @description The day it counts as served: `delivered_on` + 5 days (VUK 107/A)
+             */
+            served_on: string;
+            /**
+             * Format: date
+             * @description Last day to answer or sue as entered; null when there is none
+             */
+            due_on: string | null;
+            /** @description Days until `due_on` (negative when it passed); null without a last day or when closed */
+            days_left: number | null;
+            note: string;
+            document: components["schemas"]["OfficialNoticeDocument"] | null;
+            /** @enum {string} */
+            entered_by: "office" | "taxpayer";
+            /**
+             * Format: date-time
+             * @description When the notice was marked as done
+             */
+            closed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description An e-Tebligat record in the office's list. */
+        OfficeOfficialNotice: {
+            /** Format: uuid */
+            uuid: string;
+            /** @description The institution that sent the notice */
+            institution: string;
+            subject: string;
+            /**
+             * Format: date
+             * @description The day the notice reached the electronic mailbox
+             */
+            delivered_on: string;
+            /**
+             * Format: date
+             * @description The day it counts as served: `delivered_on` + 5 days (VUK 107/A)
+             */
+            served_on: string;
+            /**
+             * Format: date
+             * @description Last day to answer or sue as entered; null when there is none
+             */
+            due_on: string | null;
+            /** @description Days until `due_on` (negative when it passed); null without a last day or when closed */
+            days_left: number | null;
+            note: string;
+            document: components["schemas"]["OfficialNoticeDocument"] | null;
+            /** @enum {string} */
+            entered_by: "office" | "taxpayer";
+            /**
+             * Format: date-time
+             * @description When the notice was marked as done
+             */
+            closed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** Format: uuid */
+            taxpayer_uuid: string;
+            taxpayer_title: string;
+        };
+        OfficialNoticeDocument: {
+            file_name: string;
+            content_type: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        OfficialNoticeInput: {
+            institution?: string;
+            subject?: string;
+            /**
+             * Format: date
+             * @description Not in the future
+             */
+            delivered_on?: string;
+            /** @description YYYY-MM-DD, not before `delivered_on`; empty: no last day */
+            due_on?: string;
+            note?: string;
+            /** @description Patch only */
+            closed?: boolean;
+        };
+        OfficeOfficialNoticePage: {
+            items: components["schemas"]["OfficeOfficialNotice"][];
+            /** Format: int64 */
+            total: number;
+            limit: number;
+            offset: number;
+            /** @description false when the office turned the feature off */
+            enabled: boolean;
+        };
+        TaxpayerOfficialNoticePage: {
+            items: components["schemas"]["OfficialNotice"][];
+            /** Format: int64 */
+            total: number;
+            limit: number;
+            offset: number;
+            /** @description false when the office turned the feature off */
+            enabled: boolean;
+        };
+        EnvelopeOfficialNotice: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficialNotice"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeOfficeOfficialNoticePage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficeOfficialNoticePage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeTaxpayerOfficialNoticePage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerOfficialNoticePage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         EnvelopeDocumentTask: {
             /** @enum {boolean} */
             success: true;
@@ -31399,6 +31771,7 @@ export interface components {
         ForeignInvoiceUuid: string;
         LedgerUuid: string;
         DocumentTaskUuid: string;
+        OfficialNoticeUuid: string;
         DocumentTaskUploadUuid: string;
     };
     requestBodies: never;
@@ -56418,6 +56791,625 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description `NO_TAXPAYER_MEMBERSHIP` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxpayerOfficialNotices: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerOfficialNoticePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createTaxpayerOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getTaxpayerOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateTaxpayerOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    downloadTaxpayerOfficialNoticeDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setTaxpayerOfficialNoticeDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Mükellef (taxpayer uuid) of a `/v1/taxpayer/*` request. The BFF
+                 *     forwards it on `/api/v1/taxpayer/*` only.
+                 */
+                "X-Taxpayer": components["parameters"]["XTaxpayer"];
+            };
+            path: {
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `NO_TAXPAYER_MEMBERSHIP` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `UPLOAD_TIMEOUT`: the file stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UPLOAD_TOO_LARGE` (max 20 MB) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_FILE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOfficialNotices: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed" | "all";
+                /** @description Only this engagement */
+                engagement?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeOfficialNoticePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateOfficialNotice: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialNoticeInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    downloadOfficialNoticeDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setOfficialNoticeDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                officialNoticeUuid: components["parameters"]["OfficialNoticeUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficialNotice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `UPLOAD_TIMEOUT`: the file stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `OFFICIAL_NOTICES_OFF`: the office turned the feature off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UPLOAD_TOO_LARGE` (max 20 MB) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_FILE` */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

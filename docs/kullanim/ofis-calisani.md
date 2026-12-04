@@ -616,6 +616,30 @@ da geçmiş belge renkli satırda görünür; yenisini zamanında isteyin.
 **Mükellef görebilir** açık olan belgeyi mükellef kendi panelinde görür ve
 indirir; belge bazında kapatabilirsiniz.
 
+## e-Tebligat takibi
+
+Soldaki menüde **e-Tebligat takibi**, bütün mükelleflerinize gelen resmi
+tebligatları son güne göre sıralar; son günü en yakın olan en üsttedir.
+Üstteki mükellef seçimiyle tek mükellefe, **Açık / Kapanan / Tümü** ile
+duruma göre süzersiniz.
+
+**Tebligat ekle** ile mükellefi, gönderen kurumu, konuyu ve tebligatın kutuya
+ulaştığı günü girin; belgeyi (PDF ya da fotoğraf) ekleyebilirsiniz. Tebliğ
+edilmiş sayılan günü ekran hesaplar: kutuya ulaştığı günden sonraki beşinci
+gün. Cevap ya da dava için son günü siz yazarsınız; HAKAN süre önermez.
+Yazıdaki gün sayısını girip **Son günü hesapla** derseniz tebliğ gününe
+eklenir. Resmi tatiller ve adli tatil hesaba katılmaz, çıkan günü kontrol
+edin.
+
+Son güne 7, 3 ve 1 gün kala mükellefe ve mükellefe atanan çalışana (atanan
+yoksa ofis sahibine) bildirim ve e-posta gider; gece gitmez. Son günü
+girilmeyen tebligat için hatırlatma gitmez. İşi biten tebligatı
+**Kapat: cevaplandı** ile kapatın.
+
+Kayıtları mükellef de kendi panelinden girebilir. HAKAN tebligat kutusuna
+kendisi bakmaz: girilmeyen tebligatı bilemez. Tebligatı takip etmek
+mükellefin sorumluluğundadır; ekran hatırlatma amaçlıdır.
+
 ## Parçalı Z raporu
 
 Uzun bir Z raporu tek karede çıkmıyorsa birkaç fotoğrafla gönderilebilir.

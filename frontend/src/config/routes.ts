@@ -172,6 +172,9 @@ export const routes = {
       const s = q.toString();
       return `/t/${encodeURIComponent(slug)}/document-collection${s ? `?${s}` : ""}`;
     },
+    /** e-Tebligat takibi (#955). */
+    officialNotices: (slug: string) =>
+      `/t/${encodeURIComponent(slug)}/official-notices`,
     /** Ofisin beyan dönemi: mükellef bazında KDV1 / MUHSGK durumu (#575). */
     taxReturns: (slug: string) => `/t/${encodeURIComponent(slug)}/tax-returns`,
     /** "Mükellef ekle": consent requests the office sent (issue #7). */
@@ -328,6 +331,9 @@ export const routes = {
     report: (uuid: string) => `/m/${encodeURIComponent(uuid)}/report`,
     /** Bordro PDF'leri, salt okuma (#382). */
     payroll: (uuid: string) => `/m/${encodeURIComponent(uuid)}/payroll`,
+    /** e-Tebligat takibi (#955). */
+    officialNotices: (uuid: string) =>
+      `/m/${encodeURIComponent(uuid)}/official-notices`,
     /** Müşavirin paylaştığı arşiv belgeleri, salt okuma (#682). */
     archive: (uuid: string) => `/m/${encodeURIComponent(uuid)}/archive`,
   },

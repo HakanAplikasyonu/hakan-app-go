@@ -147,6 +147,13 @@ e-Devlet, SGK İşveren Sistemi ve MERSİS'i siz açarsınız. Hepsini kapatırs
 bölüm mükellefte görünmez. Bağlantılar yalnız siteyi açar, HAKAN bu sitelerin
 şifresini tutmaz ve doldurmaz.
 
+### e-Tebligat takibi
+
+**Ayarlar → Mükellef paneli → e-Tebligat takibi** açık gelir: ofis ve mükellef
+gelen resmi tebligatları kaydeder, son güne yaklaşınca iki tarafa da
+hatırlatma gider. Kapatırsanız ekran ve mükellefteki sekme görünmez,
+hatırlatma gitmez; girilmiş kayıtlar silinmez, açınca geri gelir.
+
 ### KDV takibi
 
 **Ayarlar → KDV takibi** bölümünde **ay sonu KDV raporu** (Raporlar

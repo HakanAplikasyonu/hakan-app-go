@@ -23,6 +23,7 @@ import {
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  MailWarning,
   LogIn,
   Palette,
   ScrollText,
@@ -311,6 +312,14 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "office.collection.nav",
             href: routes.tenant.documentCollection(slug),
             icon: FolderInput,
+            permission: permissions.tenant.docTasks.read,
+          },
+          {
+            // e-Tebligat takibi (#955).
+            id: "official-notices",
+            titleKey: "notices.title",
+            href: routes.tenant.officialNotices(slug),
+            icon: MailWarning,
             permission: permissions.tenant.docTasks.read,
           },
           {

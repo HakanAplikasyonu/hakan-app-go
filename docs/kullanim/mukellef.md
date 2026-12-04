@@ -100,6 +100,29 @@ bölümünde vergi levhası, imza sirküleri, ticaret sicil gazetesi gibi
 belgeler durur; **İndir** ile alırsınız. Süresi 30 gün içinde bitecek belge
 renkli görünür: yenisini müşavirinize iletin.
 
+### e-Tebligat takibi
+
+Şirketinize gelen resmi tebligatı (vergi dairesi, SGK, belediye) **Tebligat
+ekle** ile kaydedin: gönderen kurum, konu, tebligatın kutunuza ulaştığı gün
+ve varsa cevap ya da dava için son gün. Belgenin PDF'ini ya da fotoğrafını
+da ekleyebilirsiniz. Müşaviriniz de sizin adınıza tebligat girebilir; kim
+girerse girsin diğer tarafa bildirim gider.
+
+Tebligat, kutunuza ulaştığı günden sonraki beşinci günün sonunda tebliğ
+edilmiş sayılır; okumamış olmanız bunu değiştirmez. Ekran bu günü kendisi
+hesaplar. Son günü siz girersiniz: süre tebligatın türüne göre değişir,
+HAKAN süre önermez. Yazıda gün sayısı varsa **Son günü hesapla** düğmesini
+kullanabilirsiniz; resmi tatiller ve adli tatil hesaba katılmaz, çıkan günü
+müşavirinizle kontrol edin.
+
+Son güne 7, 3 ve 1 gün kala size ve müşavirinize hatırlatma gider. İşi biten
+tebligatı **Kapat: cevaplandı** ile kapatın; hatırlatma durur, kayıt kalır.
+
+HAKAN tebligat kutunuza kendisi bakmaz, yalnız burada girilen tebligatları
+bilir. Tebligatı takip etmek mükellefin sorumluluğundadır; bu ekran
+hatırlatma amaçlıdır. Telefon uygulamasında bu ekran henüz yok; bildirimler
+telefona da gelir. Müşaviriniz takibi kapattıysa sekme görünmez.
+
 ## Mobil uygulama
 
 Mobil uygulama fiş ve belge göndermenin en hızlı yoludur.

@@ -110,7 +110,7 @@ export function TaxpayerShell({
         {t("taxpayer.skip_to_content")}
       </a>
       {/* Mükellef web portalı başlığı (arayüz 8/9, #331; tuval MukellefWeb). */}
-      <header className="bg-surface border-line border-b">
+      <header className="bg-surface border-line border-b pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-[60px] max-w-[1200px] items-center gap-6 px-4 md:px-8">
           <Link
             href={routes.taxpayer.home(context.data.taxpayer.uuid)}

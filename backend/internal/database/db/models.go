@@ -2042,6 +2042,33 @@ type OfficeSupportSetting struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type OfficialNotice struct {
+	ID           int64              `json:"id"`
+	Uuid         uuid.UUID          `json:"uuid"`
+	TaxpayerID   int64              `json:"taxpayer_id"`
+	Institution  string             `json:"institution"`
+	Subject      string             `json:"subject"`
+	DeliveredOn  pgtype.Date        `json:"delivered_on"`
+	ServedOn     pgtype.Date        `json:"served_on"`
+	DueOn        pgtype.Date        `json:"due_on"`
+	Note         string             `json:"note"`
+	AttachmentID pgtype.Int8        `json:"attachment_id"`
+	EnteredBy    string             `json:"entered_by"`
+	CreatedBy    pgtype.Int8        `json:"created_by"`
+	ClosedAt     pgtype.Timestamptz `json:"closed_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OfficialNoticeReminder struct {
+	ID         int64              `json:"id"`
+	TaxpayerID int64              `json:"taxpayer_id"`
+	NoticeID   int64              `json:"notice_id"`
+	DueOn      pgtype.Date        `json:"due_on"`
+	DaysBefore int16              `json:"days_before"`
+	SentAt     pgtype.Timestamptz `json:"sent_at"`
+}
+
 type OperatingAccountCategory struct {
 	ID             int64              `json:"id"`
 	OrganizationID int64              `json:"organization_id"`
