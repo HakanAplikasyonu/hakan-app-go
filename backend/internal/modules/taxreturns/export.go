@@ -262,9 +262,17 @@ func (b *book) muhsgk(p Preview, m MUHSGK) {
 	b.line(0, "Bordrodan prim toplamı", pm.Expected)
 	b.line(0, "Bordrodan teşvik", pm.ExpectedIncentive)
 	if pm.Accrual != nil {
-		b.line(0, "Tahakkuk (girilen)", *pm.Accrual)
-		b.line(0, "Teşvik (girilen)", *pm.Incentive)
-		b.line(0, "Fark (tahakkuk − bordro)", *pm.Difference)
+		// Bordrodan hesaplanan tahakkukta fark yoktur: kendisiyle
+		// karşılaştırmak bir şey göstermez (Difference nil).
+		source := "girilen"
+		if pm.Difference == nil {
+			source = "bordrodan hesaplanan"
+		}
+		b.line(0, "Tahakkuk ("+source+")", *pm.Accrual)
+		b.line(0, "Teşvik ("+source+")", *pm.Incentive)
+		if pm.Difference != nil {
+			b.line(0, "Fark (tahakkuk − bordro)", *pm.Difference)
+		}
 	}
 	b.line(b.head, "Ödenecek prim", m.Totals.PremiumPayable)
 

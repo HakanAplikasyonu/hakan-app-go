@@ -117,3 +117,28 @@ func TestWorkbookMUHSGKAndBABS(t *testing.T) {
 		t.Errorf("Form Bs: %s", bs)
 	}
 }
+
+// Bordrodan hesaplanan SGK tahakkukunda fark yok; Excel yine de iner
+// (#1000'den sonra nil fark yüzünden sunucu hatası veriyordu).
+func TestWorkbookMUHSGKPremiumFromPayroll(t *testing.T) {
+	for _, fromPayroll := range []bool{true, false} {
+		m, items := ComputeMUHSGK(MUHSGKInput{
+			Run:     &PayrollRun{EmployeeCount: 1},
+			Lines:   []PayrollLine{{LineNo: 1, Name: "Ayşe Kaya", Gross: d("30000"), SGKEmployee: d("4200"), SGKEmployer: d("6150")}},
+			Premium: &Premium{Accrual: d("10350"), Incentive: d("0"), Payable: d("10350"), FromPayroll: fromPayroll},
+		})
+		p := Preview{Kind: KindMUHSGK, Period: "2026-10", Status: StatusPrepared}
+		p.MUHSGK, p.Checklist = &m, items
+		data, err := Workbook(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		txt := sheetText(t, readBook(t, data), "MUHSGK")
+		if got := strings.Contains(txt, "Tahakkuk (bordrodan hesaplanan)"); got != fromPayroll {
+			t.Errorf("from payroll %v: computed label = %v", fromPayroll, got)
+		}
+		if got := strings.Contains(txt, "Fark (tahakkuk"); got == fromPayroll {
+			t.Errorf("from payroll %v: difference line = %v", fromPayroll, got)
+		}
+	}
+}
