@@ -113,6 +113,7 @@ test.describe("belge arşivi (#669 I)", () => {
     await expect(faaliyet).toBeVisible();
     await expect(levha).toHaveCount(0);
     await chips.getByRole("button", { name: /^Tümü/ }).click();
+    await expect(page).not.toHaveURL(/kategori=/);
     await page.getByRole("checkbox", { name: /Süresi geçen ya da/ }).click();
     await expect(levha).toBeVisible();
     await expect(faaliyet).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin } from "./lib";
 
 /**
  * Mutabakat önerisi tek tıkla işe götürür (#669 UX geçişi): öneri "fiş
@@ -17,7 +17,7 @@ test("mutabakat: taslak önerisi Fişler sekmesine götürür", async ({ page })
   await api.dispose();
 
   await uiLogin(page, DEMO.owner);
-  await page.goto(officePath(`/engagements/${engagement}/reconciliation`));
+  await page.goto(officePath(`/engagements/${engagement}/reconciliation?period=${DEMO_PERIOD}`));
   const row = page.getByRole("row").filter({ hasText: "aktarılmamış fiş taslaklarının" }).first();
   await expect(row).toBeVisible();
   const link = row.getByRole("link", { name: /^Taslak fişlere git: / });

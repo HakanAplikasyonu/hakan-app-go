@@ -59,7 +59,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
-import { useOfficePeriod, usePeriodText } from "../period";
+import { usePeriodText, useUrlOfficePeriod } from "../period";
 import {
   type DecisionStatus,
   type ReconciliationItem,
@@ -116,7 +116,7 @@ function ReconciliationInner({ engagement }: { engagement: string }) {
   const { can } = usePermission();
   const canWrite = can(permissions.tenant.reconciliation.write);
   const qc = useQueryClient();
-  const { focus: period } = useOfficePeriod();
+  const { focus: period } = useUrlOfficePeriod();
   const listState = useUrlListState({ initialPageSize: 100 });
   const rawView = listState.getParam("view") as View | null;
   const view: View = rawView && VIEWS.includes(rawView) ? rawView : "accounts";

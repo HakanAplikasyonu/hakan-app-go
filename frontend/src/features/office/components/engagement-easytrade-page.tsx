@@ -43,7 +43,7 @@ import {
   type EasytradeSyncRun,
   type EasytradeZReport,
 } from "../hooks/use-easytrade";
-import { useOfficePeriod, usePeriodText } from "../period";
+import { usePeriodText, useUrlOfficePeriod } from "../period";
 import { Money } from "./office-ui";
 import { useRelatedColumn } from "./related-column";
 
@@ -94,7 +94,7 @@ export function EngagementEasytradePage({
   engagement: string;
 }) {
   const { t } = useLocale();
-  const { focus } = useOfficePeriod();
+  const { focus } = useUrlOfficePeriod();
   const et = useEasytrade(engagement, focus);
 
   return (

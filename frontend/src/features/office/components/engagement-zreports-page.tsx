@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
-import { useOfficePeriod } from "../period";
+import { useUrlOfficePeriod } from "../period";
 import {
   type RetailSale,
   receiptKeys,
@@ -106,7 +106,7 @@ function ZReportsInner({ engagement }: { engagement: string }) {
   const canWrite = can(permissions.tenant.receipts.write);
   const canApprove = can(permissions.tenant.receipts.approve);
   const qc = useQueryClient();
-  const { period, focus } = useOfficePeriod();
+  const { period, focus } = useUrlOfficePeriod();
   const listState = useUrlListState({ initialPageSize: PAGE });
   const rawStatus = listState.getParam("status") as StatusFilter | null;
   const status: StatusFilter =

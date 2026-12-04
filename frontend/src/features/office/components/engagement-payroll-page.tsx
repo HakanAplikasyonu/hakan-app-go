@@ -46,7 +46,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { FOCUS_PARAM } from "../lib/related-href";
-import { useOfficePeriod, usePeriodText } from "../period";
+import { useOfficePeriod, usePeriodText, useUrlOfficePeriod } from "../period";
 import {
   payrollKeys,
   payrollService,
@@ -116,6 +116,8 @@ function usePeriodLabel() {
 export function EngagementPayrollPage({ engagement }: { engagement: string }) {
   const { t } = useLocale();
   const [view, setView] = useState<View>("runs");
+  // Adresteki `?period=` ofis dönemine işlenir; alt görünümler oradan okur.
+  useUrlOfficePeriod();
   const icons = {
     runs: FileSpreadsheet,
     employees: Users,

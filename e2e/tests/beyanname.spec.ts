@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Download, type Page } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin } from "./lib";
 
 /**
  * Beyannameler ekranı (#390, #452): KDV1, MUHSGK ve Ba/Bs önizlemesi, kontrol
  * listesi, düzeltme, hazırlama, Excel çıktısı ve verildi kaydı.
  *
- * Veri: demo ofisi, Atlas Gıda; içinde bulunulan beyan dönemi (demo verisi
- * bugüne göre üretilir). Dosya beyan dönemindeki KDV1 ve MUHSGK kayıtlarını
+ * Veri: demo ofisi, Atlas Gıda; demonun sabit ayı (DEMO_PERIOD).
+ * Dosya bu aydaki KDV1 ve MUHSGK kayıtlarını
  * değiştirir; başka akış dosyası bu kayıtları okumaz.
  */
 test.describe.configure({ mode: "serial" });
@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 
 async function openTaxReturns(page: Page, kind?: "KDV1" | "MUHSGK" | "Ba / Bs") {
   await uiLogin(page, DEMO.owner);
-  await page.goto(officePath(`/engagements/${engagement}/tax-returns`));
+  await page.goto(officePath(`/engagements/${engagement}/tax-returns?period=${DEMO_PERIOD}`));
   const kinds = page.getByRole("group", { name: "Beyan türü" });
   await expect(kinds).toBeVisible();
   if (kind) {

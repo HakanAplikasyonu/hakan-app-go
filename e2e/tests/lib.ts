@@ -6,6 +6,7 @@ import {
   expect,
   request as pwRequest,
   type APIRequestContext,
+  type Download,
   type Browser,
   type Locator,
   type Page,
@@ -45,6 +46,18 @@ export async function setOfficePeriod(page: Page, period: string = DEMO_PERIOD) 
       localStorage.setItem("hakan.office-period", JSON.stringify({ state: { byOffice: { [org]: p } }, version: 1 })),
     [DEMO.org, period] as const,
   );
+}
+
+/**
+ * Beyan dönemi: bugüne göre geçen ay (YYYY-MM, Türkiye saati). Seçim
+ * yapılmadan açılan listeler (Mükellefler, Komuta Merkezi) bu ayı gösterir.
+ */
+export function declarationPeriod(now = new Date()) {
+  const [y, m] = now
+    .toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" })
+    .split("-")
+    .map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
 }
 
 /** Arayüzden e-posta + şifre ile giriş. */
@@ -257,6 +270,49 @@ export function uniqueVkn(): string {
 /** Benzersiz e-posta (Mailhog'da aramak ve kayıt çakışmasını önlemek için). */
 export const uniqueEmail = (tag: string) =>
   `e2e-${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@deneme.local`;
+
+/**
+ * Mükellefin telefondan gönderdiği fiş: sunucu 202 "processing" döner, okuma
+ * arka planda biter (#780). Okuma bitince kaydı döndürür.
+ */
+export async function taxpayerCapture<T extends { uuid: string; status: string }>(
+  tp: Api,
+  form: Parameters<Api["postForm"]>[1],
+  headers: Record<string, string>,
+): Promise<T> {
+  const res = await tp.postForm("/v1/taxpayer/receipts", form, headers);
+  expect(res.status(), await res.text()).toBe(202);
+  let capture = (await res.json()).data as T;
+  await expect
+    .poll(
+      async () => {
+        capture = await tp.json<T>(await tp.get(`/v1/taxpayer/receipts/${capture.uuid}`, headers));
+        return capture.status;
+      },
+      { timeout: 60_000 },
+    )
+    .not.toBe("processing");
+  return capture;
+}
+
+/**
+ * Penceredeki "Excel indir (elle yükleme)" düğmesine basar ve inen dosyayı
+ * döndürür. Ofiste bir belge türünün Luca kodu yoksa dosyadan önce uyarı
+ * çıkar; "yine de indir" denir.
+ */
+export async function lucaDownload(page: Page, button: Locator): Promise<Download> {
+  let file: Download | undefined;
+  page.once("download", (d) => (file = d));
+  const anyway = page.getByTestId("luca-doc-type-continue");
+  await button.click();
+  await expect
+    .poll(async () => {
+      if (!file && (await anyway.isVisible()) && (await anyway.isEnabled())) await anyway.click();
+      return !!file;
+    })
+    .toBe(true);
+  return file!;
+}
 
 /**
  * Demo Atlas UBL'lerinden yeni bir mükellef için fatura üretir: VKN, unvan

@@ -89,8 +89,10 @@ func dropDemoTx(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	// Ofise bağlı ama ON DELETE SET NULL olan kayıtlar (bildirim, denetim
-	// kaydı) sahipsiz kalmasın.
-	for _, table := range []string{"notifications", "activity_events"} {
+	// kaydı) sahipsiz kalmasın. Aktarılmış fiş bağları da önce gider: demo
+	// ofisine sonradan eklenen (demo dışı) mükellefin verisi korunur, ama
+	// aktarılmış fişi ofisin silinmesini RESTRICT ile engelliyordu.
+	for _, table := range []string{"notifications", "activity_events", "export_batch_documents", "export_batch_items"} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE organization_id = ANY($1::bigint[])`, orgIDs); err != nil {
 			return fmt.Errorf("delete demo %s: %w", table, err)
 		}

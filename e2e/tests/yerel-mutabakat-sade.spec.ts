@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin } from "./lib";
 
 /**
  * Mutabakat ekranının sade anlatımı (#710): "Bu ekran ne yapar?" kutusu
@@ -16,7 +16,7 @@ test("mutabakat: sade anlatım ve her farkın cümlesi", async ({ page }) => {
   await api.dispose();
 
   await uiLogin(page, DEMO.owner);
-  await page.goto(officePath(`/engagements/${engagement}/reconciliation`));
+  await page.goto(officePath(`/engagements/${engagement}/reconciliation?period=${DEMO_PERIOD}`));
   const box = page.getByRole("region", { name: "Bu ekran ne yapar?" });
   await expect(box).toBeVisible();
   await expect(box).toContainText("hesap hesap karşılaştırır");

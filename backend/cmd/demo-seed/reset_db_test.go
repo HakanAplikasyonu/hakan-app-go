@@ -326,6 +326,32 @@ func TestResetAfterUpload(t *testing.T) {
 	}
 }
 
+// TestResetWithExportedJournalsOfKeptTaxpayer: Atlas is kept (another office
+// served it), but its exported journals belong to the demo office and must
+// not stop the reset (RESTRICT from the export rows).
+func TestResetWithExportedJournalsOfKeptTaxpayer(t *testing.T) {
+	d := testdb.Open(t)
+	ctx := context.Background()
+	if err := seed(ctx, d.Pool, "Demo-Test-1!", ""); err != nil {
+		t.Fatal(err)
+	}
+	atlas := demoScope(t, d, "atlas")
+	if _, err := d.Pool.Exec(ctx, `
+		INSERT INTO engagements (organization_id, taxpayer_id, status, ended_at)
+		VALUES ($1, $2, 'ended', NOW())`, d.Organization(t), atlas.TaxpayerID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM export_batch_items WHERE organization_id = $1`, atlas.OrganizationID); n == 0 {
+		t.Fatal("setup: no exported journals")
+	}
+	if err := dropDemo(ctx, d.Pool); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM taxpayers WHERE id = $1`, atlas.TaxpayerID); n != 1 {
+		t.Error("shared demo taxpayer was deleted")
+	}
+}
+
 // TestSeedClickFixWidget (#387): with a widget id the demo office's support
 // setting is written, so its taxpayers see the support button in the portal.
 func TestSeedClickFixWidget(t *testing.T) {

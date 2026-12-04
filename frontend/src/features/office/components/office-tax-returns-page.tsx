@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { usePeriodMatrixAt } from "../hooks/use-office-data";
-import { useOfficePeriod, usePeriodText } from "../period";
+import { usePeriodText, useUrlOfficePeriod } from "../period";
 import type {
   PeriodMatrix,
   PeriodMatrixCell,
@@ -319,7 +319,7 @@ export function OfficeTaxReturnsPage() {
   const { slug } = useTenant();
   const router = useRouter();
   const periodText = usePeriodText();
-  const { focus: period } = useOfficePeriod();
+  const { focus: period } = useUrlOfficePeriod();
   const matrix = usePeriodMatrixAt(period);
   const [filter, setFilter] = useState<Filter>("all");
 
