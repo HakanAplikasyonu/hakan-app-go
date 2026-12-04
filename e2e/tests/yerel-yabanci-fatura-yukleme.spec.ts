@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
+import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting, pickOption } from "./lib";
 
 /**
  * Mükelleften yabancı hizmet faturası (#780 KDV2 A2): mükellef panelindeki
@@ -119,7 +119,7 @@ test("ofis listesinde taslak görünür, belge açılır; ofis düzenleyip onayl
   await dialog.getByLabel("Satıcı").fill(VENDOR);
   await dialog.getByLabel("Ülke (2 harf)").fill("IE");
   await dialog.getByLabel("Tutar").fill("450");
-  await dialog.getByLabel("İşlem türü").selectOption("reklam");
+  await pickOption(dialog.getByLabel("İşlem türü"), "reklam");
   await dialog.getByLabel("Kur (1 birim", { exact: false }).fill("34,50");
   await dialog.getByRole("button", { name: "Kaydet" }).click();
   await expect(dialog).toBeHidden();

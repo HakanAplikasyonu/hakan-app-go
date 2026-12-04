@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayerWithUser, Api, DEMO, officePath, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * Önemli belgeler (#780 B): ofis mükellef sayfasındaki "Önemli belgeler"
@@ -79,7 +79,7 @@ test("ofis önemli belge yükler, işaretler ve mükellefe görünürlüğü kap
   await section.getByRole("button", { name: "Önemli belge ekle" }).click();
   const dialog = page.getByRole("dialog", { name: "Arşive belge yükle" });
   await dialog.getByLabel("Dosya").setInputFiles(pdf(`levha-${run}.pdf`, "levha"));
-  await expect(dialog.getByLabel("Önemli belge")).toHaveValue("tax_certificate");
+  await expect(dialog.getByLabel("Önemli belge")).toHaveAttribute("data-value", "tax_certificate");
   await expect(dialog.getByRole("checkbox", { name: "Mükellef de görsün" })).toBeChecked();
   await dialog.getByLabel("Başlık").fill(LEVHA);
   await dialog.getByRole("button", { name: "Yükle", exact: true }).click();
@@ -90,7 +90,7 @@ test("ofis önemli belge yükler, işaretler ve mükellefe görünürlüğü kap
   await page.goto(officePath(`/engagements/${engagement}/archive`));
   await page.getByRole("button", { name: `${IMZA} belgesini önemli olarak işaretle` }).click();
   const mark = page.getByRole("dialog", { name: "Önemli belge olarak işaretle" });
-  await mark.getByLabel("Belge türü").selectOption("signature_circular");
+  await pickOption(mark.getByLabel("Belge türü"), "signature_circular");
   await mark.getByRole("checkbox", { name: "Mükellef de görsün" }).click();
   await mark.getByRole("button", { name: "İşaretle", exact: true }).click();
   await expect(mark).toBeHidden();

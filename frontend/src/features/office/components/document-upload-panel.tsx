@@ -9,10 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
@@ -146,20 +143,18 @@ export function DocumentUploadPanel({
             <span className="font-medium">
               {t("office.doc_upload.type_label")}
             </span>
-            <NativeSelect
+            <SelectField
               value={docType}
-              onChange={(e) => {
-                setDocType(e.target.value as DocumentUploadType);
+              onValueChange={(v) => {
+                setDocType(v as DocumentUploadType);
                 setLockedFor(null);
               }}
               data-testid="doc-upload-type"
-            >
-              {DOCUMENT_UPLOAD_TYPES.map((k) => (
-                <NativeSelectOption key={k} value={k}>
-                  {t(`office.doc_upload.type_${k}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              options={DOCUMENT_UPLOAD_TYPES.map((k) => ({
+                value: k,
+                label: t(`office.doc_upload.type_${k}`),
+              }))}
+            />
           </Label>
           <div
             className="flex flex-col gap-1.5 text-sm"

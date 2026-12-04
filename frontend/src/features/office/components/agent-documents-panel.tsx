@@ -23,10 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -334,17 +331,12 @@ function MatchDialog({
               <Label htmlFor="ad-kind">
                 {t("office.agents.docs_col_kind")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="ad-kind"
                 value={kind}
-                onChange={(e) => setKind(e.target.value as AgentDocumentKind)}
-              >
-                {KINDS.map((k) => (
-                  <NativeSelectOption key={k} value={k}>
-                    {t(kindKey[k])}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => setKind(v as AgentDocumentKind)}
+                options={KINDS.map((k) => ({ value: k, label: t(kindKey[k]) }))}
+              />
             </div>
             {needsPeriod ? (
               <div className="space-y-1">

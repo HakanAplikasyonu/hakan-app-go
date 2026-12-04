@@ -8,10 +8,7 @@ import { toast } from "sonner";
 import { formatCellDate } from "@/components/tables/cell-format";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Permission } from "@/config/permissions";
@@ -223,23 +220,19 @@ function ExclusionForm({
     >
       <div className="space-y-1">
         <Label htmlFor={`${id}-reason`}>{t("office.exclusion.reason")}</Label>
-        <NativeSelect
+        <SelectField
           id={`${id}-reason`}
-          wrapperClassName="w-full"
+          className="w-full"
           autoFocus
           required
           value={reason}
-          onChange={(e) => setReason(e.target.value as ExclusionReason)}
-        >
-          <NativeSelectOption value="" disabled>
-            {t("office.exclusion.reason_pick")}
-          </NativeSelectOption>
-          {EXCLUSION_REASONS.map((r) => (
-            <NativeSelectOption key={r} value={r}>
-              {t(`office.exclusion.reason_${r}`)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onValueChange={(v) => setReason(v as ExclusionReason)}
+          placeholder={t("office.exclusion.reason_pick")}
+          options={EXCLUSION_REASONS.map((r) => ({
+            value: r,
+            label: t(`office.exclusion.reason_${r}`),
+          }))}
+        />
       </div>
       {reason === "duplicate" ? (
         <div className="space-y-1">

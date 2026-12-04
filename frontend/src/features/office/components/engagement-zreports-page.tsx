@@ -34,10 +34,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
@@ -574,27 +571,19 @@ function ZReportsInner({ engagement }: { engagement: string }) {
           >
             {t("office.zreports.col_device")}
           </Label>
-          <NativeSelect
+          <SelectField
             id="zreports-device"
             className="pl-2 font-mono shadow-none"
             value={okc}
-            onChange={(e) =>
-              listState.setParams({ okc: e.target.value || null })
-            }
-          >
-            <NativeSelectOption value="">
-              {t("office.receipts.filter_all")}
-            </NativeSelectOption>
-            {(data?.devices ?? []).map((d) => (
-              <NativeSelectOption
-                key={d.okc_serial_number || "-"}
-                value={d.okc_serial_number || "-"}
-              >
-                {d.okc_serial_number || t("office.zreports.no_device")} (
-                {d.reports})
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onValueChange={(v) => listState.setParams({ okc: v || null })}
+            options={[
+              { value: "", label: t("office.receipts.filter_all") },
+              ...(data?.devices ?? []).map((d) => ({
+                value: d.okc_serial_number || "-",
+                label: `${d.okc_serial_number || t("office.zreports.no_device")} (${d.reports})`,
+              })),
+            ]}
+          />
         </div>
       </div>
 

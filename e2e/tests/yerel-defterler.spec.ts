@@ -7,6 +7,7 @@ import {
   officePath,
   uiLogin,
   uniqueVkn,
+  pickOption,
 } from "./lib";
 
 /**
@@ -233,9 +234,9 @@ test.describe("mükellef defterleri (#780)", () => {
     ).toBeVisible();
 
     // Defter dönemi: 3 aylık seçilir, kaydedilir.
-    await page.getByLabel("Defter dönemi").selectOption("quarterly");
+    await pickOption(page.getByLabel("Defter dönemi"), "quarterly");
     await expect.poll(async () => (await list()).period_kind).toBe("quarterly");
-    await page.getByLabel("Defter dönemi").selectOption("monthly");
+    await pickOption(page.getByLabel("Defter dönemi"), "monthly");
     await expect.poll(async () => (await list()).period_kind).toBe("monthly");
 
     // Sil: onay sorulur, kayıt gider.

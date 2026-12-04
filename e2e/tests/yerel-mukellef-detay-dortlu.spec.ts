@@ -167,5 +167,5 @@ test("Önemli belgeler: tek düğme, tek kısa açıklama", async ({ page }) => 
   await section.getByRole("button", { name: "Önemli belge ekle" }).click();
   const dialog = page.getByRole("dialog", { name: "Arşive belge yükle" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Önemli belge")).toHaveValue("tax_certificate");
+  await expect(dialog.getByLabel("Önemli belge")).toHaveAttribute("data-value", "tax_certificate");
 });

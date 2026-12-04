@@ -16,6 +16,7 @@ import {
   uniqueEmail,
   uniqueVkn,
   waitForUploads,
+  pickOption,
 } from "./lib";
 
 /**
@@ -116,7 +117,7 @@ const lineRow = (item: string, code: string) =>
 async function openQueue() {
   await office.goto(officePath("/review"));
   await expect(office.getByRole("heading", { name: "İnceleme kuyruğu" })).toBeVisible();
-  await office.getByRole("combobox", { name: "Mükellef" }).selectOption({ label: taxpayer.title });
+  await pickOption(office.getByRole("combobox", { name: "Mükellef" }), { label: taxpayer.title });
 }
 
 test.beforeAll(async ({ browser }) => {

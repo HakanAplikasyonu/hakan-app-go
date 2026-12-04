@@ -4,10 +4,7 @@ import { toast } from "sonner";
 
 import { EntitySectionCard } from "@/components/entity";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import {
   useExchangeRateSettings,
@@ -71,26 +68,24 @@ export function ExchangeRateSetting({
         </div>
         <div className="max-w-xs space-y-1.5">
           <Label htmlFor="fx-rate-kind">{t("tenant.fx_kind_label")}</Label>
-          <NativeSelect
+          <SelectField
             id="fx-rate-kind"
             value={kind}
             disabled={busy || !on}
-            onChange={(e) =>
+            onValueChange={(v) =>
               save.mutate(
                 {
-                  rate_kind: e.target.value as ExchangeRateKind,
+                  rate_kind: v as ExchangeRateKind,
                   auto_fill: on,
                 },
                 { onSuccess: done, onError: fail },
               )
             }
-          >
-            {KINDS.map((k) => (
-              <NativeSelectOption key={k} value={k}>
-                {t(`tenant.fx_kind_${k}`)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            options={KINDS.map((k) => ({
+              value: k,
+              label: t(`tenant.fx_kind_${k}`),
+            }))}
+          />
           <p className="text-text-3 text-xs">{t("tenant.fx_kind_hint")}</p>
         </div>
       </div>

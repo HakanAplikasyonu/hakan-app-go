@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * Canlı mizan (#669 E): Mizan sekmesinde "Kendi fişlerimiz" kaynağı.
@@ -76,7 +76,7 @@ test.describe("canlı mizan (#669 E)", () => {
   test("kendi fişlerimizden: birikimli, taslaklar, Luca ile fark, Excel ve PDF", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}/trial-balance`));
-    await page.getByLabel("Kaynak").selectOption("canli");
+    await pickOption(page.getByLabel("Kaynak"), "canli");
     await expect(page).toHaveURL(/kaynak=canli/);
 
     // Ekim: Ocak – Ekim birikimli, yalnız onaylı fişler (100 + 1.500).

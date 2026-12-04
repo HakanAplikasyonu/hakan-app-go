@@ -11,10 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -241,20 +238,18 @@ export function TaxpayerInvitationsSection({
             <Label htmlFor="app-invite-role">
               {t("office.app_invite.role")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="app-invite-role"
               value={role}
-              onChange={(e) =>
-                setRole(e.target.value as TaxpayerInvitationRole)
-              }
-            >
-              <NativeSelectOption value="owner">
-                {t("office.app_invite.role_owner")}
-              </NativeSelectOption>
-              <NativeSelectOption value="employee">
-                {t("office.app_invite.role_employee")}
-              </NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(v) => setRole(v as TaxpayerInvitationRole)}
+              options={[
+                { value: "owner", label: t("office.app_invite.role_owner") },
+                {
+                  value: "employee",
+                  label: t("office.app_invite.role_employee"),
+                },
+              ]}
+            />
           </div>
           <Button type="submit" disabled={create.isPending}>
             <Send className="size-4" aria-hidden />

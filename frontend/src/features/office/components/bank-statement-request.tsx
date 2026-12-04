@@ -17,10 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
@@ -217,23 +214,22 @@ export function StatementRequestDialog({
                 <Label htmlFor="statement-request-remind">
                   {t("office.doc_request.remind_label")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="statement-request-remind"
                   value={remind}
                   disabled={channels.length === 0}
-                  onChange={(e) => setRemind(e.target.value)}
-                >
-                  <NativeSelectOption value="">
-                    {t("office.doc_request.remind_none")}
-                  </NativeSelectOption>
-                  {REMIND_DAYS.map((d) => (
-                    <NativeSelectOption key={d} value={String(d)}>
-                      {d === 0
-                        ? t("office.doc_request.remind_due_day")
-                        : t("office.doc_request.remind_days", { count: d })}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  onValueChange={setRemind}
+                  options={[
+                    { value: "", label: t("office.doc_request.remind_none") },
+                    ...REMIND_DAYS.map((d) => ({
+                      value: String(d),
+                      label:
+                        d === 0
+                          ? t("office.doc_request.remind_due_day")
+                          : t("office.doc_request.remind_days", { count: d }),
+                    })),
+                  ]}
+                />
               </div>
             </>
           ) : (

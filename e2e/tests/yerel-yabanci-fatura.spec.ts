@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting, pickOption } from "./lib";
 
 /**
  * Yabancı faturalar / KDV2 (#780 A1): ofis mükellef sayfasındaki sekmeden
@@ -113,11 +113,11 @@ test("ofis lisans faturası ekler; brüt, stopaj, KDV2 ve TL karşılığı hesa
   await page.getByRole("button", { name: "Fatura ekle" }).click();
   const dialog = page.getByRole("dialog", { name: "Yabancı hizmet faturası ekle" });
   // İşlem türü seçilince ofis varsayılanları dolar.
-  await dialog.getByLabel("İşlem türü").selectOption("reklam");
-  await expect(dialog.getByLabel("Vergi")).toHaveValue("kdv2");
+  await pickOption(dialog.getByLabel("İşlem türü"), "reklam");
+  await expect(dialog.getByLabel("Vergi")).toHaveAttribute("data-value", "kdv2");
   await expect(dialog.getByLabel("Stopaj oranı (%)")).toHaveCount(0);
-  await dialog.getByLabel("İşlem türü").selectOption("yazilim_lisans");
-  await expect(dialog.getByLabel("Vergi")).toHaveValue("kdv2_stopaj");
+  await pickOption(dialog.getByLabel("İşlem türü"), "yazilim_lisans");
+  await expect(dialog.getByLabel("Vergi")).toHaveAttribute("data-value", "kdv2_stopaj");
   await expect(dialog.getByLabel("Stopaj oranı (%)")).toHaveValue("15");
   await expect(dialog.getByRole("checkbox", { name: /Brütleştirme/ })).toBeChecked();
 
@@ -126,7 +126,7 @@ test("ofis lisans faturası ekler; brüt, stopaj, KDV2 ve TL karşılığı hesa
   await dialog.getByLabel("Fatura no").fill(`LIC-${run}`);
   // "Brütleştirme (satıcı net tutarı …)" kutusu da "tutar" içerir.
   await dialog.getByLabel("Tutar", { exact: true }).fill("100");
-  await dialog.getByLabel("Döviz").selectOption("USD");
+  await pickOption(dialog.getByLabel("Döviz"), "USD");
   await dialog.getByLabel("Kur (1 birim = ? TL)").fill("34,50");
   await dialog.getByRole("button", { name: "Ekle", exact: true }).click();
   await expect(dialog).toBeHidden();

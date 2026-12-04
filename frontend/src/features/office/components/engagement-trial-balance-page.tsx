@@ -13,10 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -111,26 +108,16 @@ function TrialBalanceInner({ engagement }: { engagement: string }) {
           <Label htmlFor="trial-balance-source">
             {t("office.trial_balance.source")}
           </Label>
-          <NativeSelect
+          <SelectField
             id="trial-balance-source"
             value={live ? "canli" : cari ? "cari" : "luca"}
-            onChange={(e) =>
-              setParam(
-                "kaynak",
-                e.target.value === "luca" ? null : e.target.value,
-              )
-            }
-          >
-            <NativeSelectOption value="luca">
-              {t("office.trial_balance.source_luca")}
-            </NativeSelectOption>
-            <NativeSelectOption value="canli">
-              {t("office.trial_balance.source_live")}
-            </NativeSelectOption>
-            <NativeSelectOption value="cari">
-              {t("office.trial_balance.source_cari")}
-            </NativeSelectOption>
-          </NativeSelect>
+            onValueChange={(v) => setParam("kaynak", v === "luca" ? null : v)}
+            options={[
+              { value: "luca", label: t("office.trial_balance.source_luca") },
+              { value: "canli", label: t("office.trial_balance.source_live") },
+              { value: "cari", label: t("office.trial_balance.source_cari") },
+            ]}
+          />
         </div>
       </div>
       {live ? (
@@ -307,36 +294,29 @@ function UploadedTrialBalance({ engagement }: { engagement: string }) {
             <Label htmlFor="trial-balance-period">
               {t("office.trial_balance.period")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="trial-balance-period"
               value={which === "latest" ? selected : which}
-              onChange={(e) => setParam("mizan", e.target.value)}
-            >
-              {items.map((tb) => (
-                <NativeSelectOption key={tb.uuid} value={tb.uuid}>
-                  {trialBalanceLabel(tb, locale)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={(v) => setParam("mizan", v)}
+              options={items.map((tb) => ({
+                value: tb.uuid,
+                label: trialBalanceLabel(tb, locale),
+              }))}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="trial-balance-level">
               {t("office.trial_balance.level")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="trial-balance-level"
               value={String(level)}
-              onChange={(e) =>
-                setParam("level", e.target.value === "1" ? "1" : null)
-              }
-            >
-              <NativeSelectOption value="0">
-                {t("office.trial_balance.level_all")}
-              </NativeSelectOption>
-              <NativeSelectOption value="1">
-                {t("office.trial_balance.level_main")}
-              </NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(v) => setParam("level", v === "1" ? "1" : null)}
+              options={[
+                { value: "0", label: t("office.trial_balance.level_all") },
+                { value: "1", label: t("office.trial_balance.level_main") },
+              ]}
+            />
           </div>
           <Label className="flex h-9 w-fit items-center gap-2 text-sm leading-normal font-normal">
             <Checkbox
@@ -467,20 +447,15 @@ function LiveTrialBalance({ engagement }: { engagement: string }) {
             <Label htmlFor="trial-balance-level">
               {t("office.trial_balance.level")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="trial-balance-level"
               value={String(query.level)}
-              onChange={(e) =>
-                setParam("level", e.target.value === "1" ? "1" : null)
-              }
-            >
-              <NativeSelectOption value="0">
-                {t("office.trial_balance.level_all")}
-              </NativeSelectOption>
-              <NativeSelectOption value="1">
-                {t("office.trial_balance.level_main")}
-              </NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(v) => setParam("level", v === "1" ? "1" : null)}
+              options={[
+                { value: "0", label: t("office.trial_balance.level_all") },
+                { value: "1", label: t("office.trial_balance.level_main") },
+              ]}
+            />
           </div>
           <Label className="flex h-9 w-fit items-center gap-2 text-sm leading-normal font-normal">
             <Checkbox

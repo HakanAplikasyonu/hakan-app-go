@@ -20,10 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Permission } from "@/config/permissions";
@@ -463,39 +460,34 @@ function NoticeDialog({
           {field(
             "employee",
             t("office.sgk_notices.employee"),
-            <NativeSelect
+            <SelectField
               id={`${id}-employee`}
               value={form.employee_uuid}
-              onChange={(e) => set("employee_uuid", e.target.value)}
+              onValueChange={(v) => set("employee_uuid", v)}
               disabled={employees.isLoading}
-            >
-              <NativeSelectOption value="">
-                {t("office.sgk_notices.employee_pick")}
-              </NativeSelectOption>
-              {(employees.data?.items ?? []).map((emp) => (
-                <NativeSelectOption key={emp.uuid} value={emp.uuid}>
-                  {emp.national_id_masked
+              options={[
+                { value: "", label: t("office.sgk_notices.employee_pick") },
+                ...(employees.data?.items ?? []).map((emp) => ({
+                  value: emp.uuid,
+                  label: emp.national_id_masked
                     ? `${emp.full_name} (${emp.national_id_masked})`
-                    : emp.full_name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>,
+                    : emp.full_name,
+                })),
+              ]}
+            />,
           )}
           {field(
             "kind",
             t("office.sgk_notices.kind"),
-            <NativeSelect
+            <SelectField
               id={`${id}-kind`}
               value={form.kind}
-              onChange={(e) => set("kind", e.target.value as SgkNoticeKind)}
-            >
-              <NativeSelectOption value="hire">
-                {t("office.sgk_notices.kind_hire")}
-              </NativeSelectOption>
-              <NativeSelectOption value="exit">
-                {t("office.sgk_notices.kind_exit")}
-              </NativeSelectOption>
-            </NativeSelect>,
+              onValueChange={(v) => set("kind", v as SgkNoticeKind)}
+              options={[
+                { value: "hire", label: t("office.sgk_notices.kind_hire") },
+                { value: "exit", label: t("office.sgk_notices.kind_exit") },
+              ]}
+            />,
           )}
           {field(
             "date",
@@ -515,38 +507,35 @@ function NoticeDialog({
             ? field(
                 "rule",
                 t("office.sgk_notices.rule"),
-                <NativeSelect
+                <SelectField
                   id={`${id}-rule`}
                   value={form.hire_rule}
-                  onChange={(e) =>
-                    set("hire_rule", e.target.value as SgkHireRule)
-                  }
-                >
-                  {SGK_HIRE_RULES.map((r) => (
-                    <NativeSelectOption key={r} value={r}>
-                      {t(`office.sgk_notices.rule_${r}`)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>,
+                  onValueChange={(v) => set("hire_rule", v as SgkHireRule)}
+                  options={SGK_HIRE_RULES.map((r) => ({
+                    value: r,
+                    label: t(`office.sgk_notices.rule_${r}`),
+                  }))}
+                />,
               )
             : field(
                 "code",
                 t("office.sgk_notices.exit_code"),
-                <NativeSelect
+                <SelectField
                   id={`${id}-code`}
                   value={form.exit_code}
-                  onChange={(e) => set("exit_code", e.target.value)}
-                  wrapperClassName="w-full"
-                >
-                  <NativeSelectOption value="">
-                    {t("office.sgk_notices.exit_code_pick")}
-                  </NativeSelectOption>
-                  {(codes.data ?? []).map((c) => (
-                    <NativeSelectOption key={c.code} value={c.code}>
-                      {exitCodeLabel(c.code, c.name)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>,
+                  onValueChange={(v) => set("exit_code", v)}
+                  className="w-full"
+                  options={[
+                    {
+                      value: "",
+                      label: t("office.sgk_notices.exit_code_pick"),
+                    },
+                    ...(codes.data ?? []).map((c) => ({
+                      value: c.code,
+                      label: exitCodeLabel(c.code, c.name),
+                    })),
+                  ]}
+                />,
               )}
           <div className="flex items-center gap-2 text-sm">
             <Checkbox

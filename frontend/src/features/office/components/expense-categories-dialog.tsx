@@ -16,10 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -276,21 +273,19 @@ export function ExpenseCategoriesDialog({
               >
                 {t("office.expenses.category_scope")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="expense-category-scope"
                 className="pl-2 shadow-none"
                 value={form.scope}
-                onChange={(e) =>
-                  setForm({ ...form, scope: e.target.value as Scope })
-                }
-              >
-                <NativeSelectOption value="taxpayer">
-                  {t("office.expenses.scope_taxpayer")}
-                </NativeSelectOption>
-                <NativeSelectOption value="office">
-                  {t("office.expenses.scope_office")}
-                </NativeSelectOption>
-              </NativeSelect>
+                onValueChange={(v) => setForm({ ...form, scope: v as Scope })}
+                options={[
+                  {
+                    value: "taxpayer",
+                    label: t("office.expenses.scope_taxpayer"),
+                  },
+                  { value: "office", label: t("office.expenses.scope_office") },
+                ]}
+              />
             </div>
             <div className="flex justify-end gap-2 sm:col-span-2">
               <Button

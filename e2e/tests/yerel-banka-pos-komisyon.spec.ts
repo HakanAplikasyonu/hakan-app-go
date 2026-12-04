@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * POS tahsilatında komisyonun netlenmesi (#565): banka gün sonunda brüt
@@ -78,7 +78,7 @@ test("POS tahsilatında komisyon netlenir: banka net, komisyon 653, karşı hesa
   const section = panel.getByTestId("bank-transaction-commission");
   await expect(section).toContainText("POS komisyonu");
   await section.getByLabel("Komisyon:").fill("250,00");
-  await section.getByLabel("Gider hesabı").selectOption("653");
+  await pickOption(section.getByLabel("Gider hesabı"), "653");
   await section.getByRole("button", { name: "Komisyonu kaydet" }).click();
   await expect(section).toContainText("Brüt:");
   await expect(section).toContainText("10.000,00");

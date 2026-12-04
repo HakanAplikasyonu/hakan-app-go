@@ -30,10 +30,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -1386,17 +1383,15 @@ function CommissionSection({
               <Label htmlFor={`commission-account-${transaction}`}>
                 {t("office.bank.matching.commission_account_label")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id={`commission-account-${transaction}`}
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-              >
-                {COMMISSION_ACCOUNTS.map((c) => (
-                  <NativeSelectOption key={c} value={c}>
-                    {t(`office.bank.matching.commission_account_${c}`)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={setCode}
+                options={COMMISSION_ACCOUNTS.map((c) => ({
+                  value: c,
+                  label: t(`office.bank.matching.commission_account_${c}`),
+                }))}
+              />
             </div>
             <Button
               size="sm"

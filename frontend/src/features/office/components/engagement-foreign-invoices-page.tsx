@@ -22,10 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Table,
   TableBody,
@@ -936,17 +933,12 @@ function AddDialog({
               <Label htmlFor="fi-currency">
                 {t("office.foreign.field_currency")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="fi-currency"
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-              >
-                {CURRENCIES.map((c) => (
-                  <NativeSelectOption key={c} value={c}>
-                    {c}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={setCurrency}
+                options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+              />
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="fi-rate">{t("office.foreign.field_rate")}</Label>
@@ -970,39 +962,34 @@ function AddDialog({
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="fi-kind">{t("office.foreign.field_kind")}</Label>
-              <NativeSelect
+              <SelectField
                 id="fi-kind"
                 value={kind}
-                onChange={(e) => pickKind(e.target.value as ForeignServiceKind)}
-              >
-                {usable.map((k) => (
-                  <NativeSelectOption
-                    key={k.service_kind}
-                    value={k.service_kind}
-                  >
-                    {k.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => pickKind(v as ForeignServiceKind)}
+                options={usable.map((k) => ({
+                  value: k.service_kind,
+                  label: k.label,
+                }))}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="fi-treatment">
                 {t("office.foreign.field_treatment")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="fi-treatment"
                 value={treatment}
-                onChange={(e) =>
-                  setTreatment(e.target.value as ForeignInvoiceTreatment)
+                onValueChange={(v) =>
+                  setTreatment(v as ForeignInvoiceTreatment)
                 }
-              >
-                <NativeSelectOption value="kdv2">
-                  {t("office.foreign.treatment_kdv2")}
-                </NativeSelectOption>
-                <NativeSelectOption value="kdv2_stopaj">
-                  {t("office.foreign.treatment_kdv2_stopaj")}
-                </NativeSelectOption>
-              </NativeSelect>
+                options={[
+                  { value: "kdv2", label: t("office.foreign.treatment_kdv2") },
+                  {
+                    value: "kdv2_stopaj",
+                    label: t("office.foreign.treatment_kdv2_stopaj"),
+                  },
+                ]}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="fi-vat">

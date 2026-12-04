@@ -7,10 +7,7 @@ import { EntitySectionCard } from "@/components/entity";
 import { DateCell } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -112,24 +109,25 @@ export function BulkSendTab({ preset }: { preset: BulkSendTarget | null }) {
                 <Label htmlFor="target-group">
                   {t("communication.pick_group")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="target-group"
-                  wrapperClassName="w-full sm:w-96"
+                  className="w-full sm:w-96"
                   value={groupUuid}
-                  onChange={(e) => setGroupUuid(e.target.value)}
-                >
-                  <NativeSelectOption value="">
-                    {t("communication.pick_group_placeholder")}
-                  </NativeSelectOption>
-                  {(groups.data?.items ?? []).map((g) => (
-                    <NativeSelectOption key={g.uuid} value={g.uuid}>
-                      {t("communication.group_option", {
+                  onValueChange={setGroupUuid}
+                  options={[
+                    {
+                      value: "",
+                      label: t("communication.pick_group_placeholder"),
+                    },
+                    ...(groups.data?.items ?? []).map((g) => ({
+                      value: g.uuid,
+                      label: t("communication.group_option", {
                         name: g.name,
                         count: g.member_count,
-                      })}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                      }),
+                    })),
+                  ]}
+                />
               </div>
             )
           ) : null}
@@ -140,49 +138,43 @@ export function BulkSendTab({ preset }: { preset: BulkSendTarget | null }) {
                 <Label htmlFor="target-tax-kind">
                   {t("communication.filter_tax_kind")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="target-tax-kind"
-                  wrapperClassName="w-full sm:w-80"
+                  className="w-full sm:w-80"
                   value={taxKind}
-                  onChange={(e) =>
-                    setTaxKind(e.target.value as "" | "kdv1" | "muhsgk")
-                  }
-                >
-                  <NativeSelectOption value="">
-                    {t("communication.filter_any")}
-                  </NativeSelectOption>
-                  {(filters.data?.tax_kinds ?? []).map((k) => (
-                    <NativeSelectOption key={k.code} value={k.code}>
-                      {t("communication.option_count", {
+                  onValueChange={(v) => setTaxKind(v as "" | "kdv1" | "muhsgk")}
+                  options={[
+                    { value: "", label: t("communication.filter_any") },
+                    ...(filters.data?.tax_kinds ?? []).map((k) => ({
+                      value: k.code,
+                      label: t("communication.option_count", {
                         label: k.label,
                         count: k.count,
-                      })}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                      }),
+                    })),
+                  ]}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="target-assignee">
                   {t("communication.filter_assignee")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="target-assignee"
-                  wrapperClassName="w-full sm:w-64"
+                  className="w-full sm:w-64"
                   value={assignee}
-                  onChange={(e) => setAssignee(e.target.value)}
-                >
-                  <NativeSelectOption value="">
-                    {t("communication.filter_any")}
-                  </NativeSelectOption>
-                  {(filters.data?.assignees ?? []).map((a) => (
-                    <NativeSelectOption key={a.uuid} value={a.uuid}>
-                      {t("communication.option_count", {
+                  onValueChange={setAssignee}
+                  options={[
+                    { value: "", label: t("communication.filter_any") },
+                    ...(filters.data?.assignees ?? []).map((a) => ({
+                      value: a.uuid,
+                      label: t("communication.option_count", {
                         label: a.name,
                         count: a.count,
-                      })}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                      }),
+                    })),
+                  ]}
+                />
               </div>
             </div>
           ) : null}
@@ -202,27 +194,28 @@ export function BulkSendTab({ preset }: { preset: BulkSendTarget | null }) {
                 <Label htmlFor="target-recent">
                   {t("communication.pick_recent")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="target-recent"
-                  wrapperClassName="w-full sm:w-96"
+                  className="w-full sm:w-96"
                   value={recentUuid}
-                  onChange={(e) => setRecentUuid(e.target.value)}
-                >
-                  <NativeSelectOption value="">
-                    {t("communication.pick_recent_placeholder")}
-                  </NativeSelectOption>
-                  {(recent.data?.items ?? []).map((b) => (
-                    <NativeSelectOption key={b.uuid} value={b.uuid}>
-                      {t("communication.recent_option", {
+                  onValueChange={setRecentUuid}
+                  options={[
+                    {
+                      value: "",
+                      label: t("communication.pick_recent_placeholder"),
+                    },
+                    ...(recent.data?.items ?? []).map((b) => ({
+                      value: b.uuid,
+                      label: t("communication.recent_option", {
                         label: b.target_label,
                         count: b.total,
                         date: new Date(b.created_at).toLocaleDateString(
                           "tr-TR",
                         ),
-                      })}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                      }),
+                    })),
+                  ]}
+                />
               </div>
             )
           ) : null}

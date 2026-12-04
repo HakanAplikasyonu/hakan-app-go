@@ -18,10 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
@@ -214,25 +211,23 @@ export function LucaListExport({
               >
                 {t("office.luca_lists.list")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id={`${id}-list`}
                 className="w-56"
                 value={list}
-                onChange={(e) => {
-                  setPicked(e.target.value as LucaList);
+                onValueChange={(v) => {
+                  setPicked(v as LucaList);
                   setReport(null);
                   setEmpty(false);
                   setMissing(null);
                   setAlready(null);
                 }}
                 data-testid="luca-list-kind"
-              >
-                {lists.map((l) => (
-                  <NativeSelectOption key={l} value={l}>
-                    {t(`office.luca_lists.list_${l}`)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                options={lists.map((l) => ({
+                  value: l,
+                  label: t(`office.luca_lists.list_${l}`),
+                }))}
+              />
             </div>
           ) : null}
           <div className="flex flex-col gap-1">

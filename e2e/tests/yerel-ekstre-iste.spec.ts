@@ -9,6 +9,7 @@ import {
   officePath,
   uiLogin,
   uniqueVkn,
+  pickOption,
 } from "./lib";
 
 /**
@@ -57,7 +58,7 @@ test("eksik ekstre: istek tarihi ve durumu görünür, ikinci kez istenmez (#710
 
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath(`/tax-returns?period=${PERIOD}`));
-  await page.getByLabel("Göster").selectOption("documents");
+  await pickOption(page.getByLabel("Göster"), "documents");
   const row = page.getByRole("row", { name: new RegExp(taxpayer.title) });
   await expect(row).toContainText("Banka ekstresi eksik: Ziraat TL");
 
@@ -77,7 +78,7 @@ test("eksik ekstre: istek tarihi ve durumu görünür, ikinci kez istenmez (#710
 
   // Sayfa yenilense de durum kalır; istek bir tanedir.
   await page.reload();
-  await page.getByLabel("Göster").selectOption("documents");
+  await pickOption(page.getByLabel("Göster"), "documents");
   await expect(state).toContainText(`${today} tarihinde istendi`);
   await expect(
     row.getByRole("button", { name: "Mükelleften iste" }),

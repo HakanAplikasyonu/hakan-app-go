@@ -28,10 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -167,22 +164,20 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
             <Label htmlFor="ledger-period-kind" className="text-sm">
               {t("office.ledgers.period_kind")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="ledger-period-kind"
               size="sm"
               value={periodKind}
               disabled={!canWrite || settings.isPending || !data}
-              onChange={(e) =>
-                settings.mutate(e.target.value as LedgerPeriodKind)
-              }
-            >
-              <NativeSelectOption value="monthly">
-                {t("office.ledgers.period_monthly")}
-              </NativeSelectOption>
-              <NativeSelectOption value="quarterly">
-                {t("office.ledgers.period_quarterly")}
-              </NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(v) => settings.mutate(v as LedgerPeriodKind)}
+              options={[
+                { value: "monthly", label: t("office.ledgers.period_monthly") },
+                {
+                  value: "quarterly",
+                  label: t("office.ledgers.period_quarterly"),
+                },
+              ]}
+            />
           </div>
         }
       >
@@ -208,20 +203,18 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="ledger-kind">{t("office.ledgers.kind")}</Label>
-                <NativeSelect
+                <SelectField
                   id="ledger-kind"
                   value={kind}
-                  onChange={(e) => setKind(e.target.value as LedgerKind | "")}
-                >
-                  <NativeSelectOption value="">
-                    {t("office.ledgers.kind_auto")}
-                  </NativeSelectOption>
-                  {LEDGER_KINDS.map((k) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {t(`office.ledgers.kind_${k}`)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  onValueChange={(v) => setKind(v as LedgerKind | "")}
+                  options={[
+                    { value: "", label: t("office.ledgers.kind_auto") },
+                    ...LEDGER_KINDS.map((k) => ({
+                      value: k,
+                      label: t(`office.ledgers.kind_${k}`),
+                    })),
+                  ]}
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="ledger-file">{t("office.ledgers.file")}</Label>

@@ -3,10 +3,7 @@
 import { type ReactNode, useId } from "react";
 
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -202,18 +199,13 @@ export function FilterSelect<T extends string>({
       >
         {label}
       </Label>
-      <NativeSelect
+      <SelectField
         id={id}
         size="sm"
         value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
-        {options.map((o) => (
-          <NativeSelectOption key={o.value} value={o.value}>
-            {o.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onValueChange={(v) => onChange(v as T)}
+        options={options}
+      />
     </div>
   );
 }

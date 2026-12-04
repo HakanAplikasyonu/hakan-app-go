@@ -11,10 +11,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Textarea } from "@/components/ui/textarea";
 import { permissions } from "@/config/permissions";
 import { useTenantSettings } from "@/features/tenant/hooks/use-tenant-admin";
@@ -251,23 +248,22 @@ export function DocRequestForm({
             <Label htmlFor="doc-request-remind">
               {t("office.doc_request.remind_label")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="doc-request-remind"
               value={remind}
               disabled={channels.length === 0}
-              onChange={(e) => setRemind(e.target.value)}
-            >
-              <NativeSelectOption value="">
-                {t("office.doc_request.remind_none")}
-              </NativeSelectOption>
-              {REMIND_DAYS.map((d) => (
-                <NativeSelectOption key={d} value={String(d)}>
-                  {d === 0
-                    ? t("office.doc_request.remind_due_day")
-                    : t("office.doc_request.remind_days", { count: d })}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={setRemind}
+              options={[
+                { value: "", label: t("office.doc_request.remind_none") },
+                ...REMIND_DAYS.map((d) => ({
+                  value: String(d),
+                  label:
+                    d === 0
+                      ? t("office.doc_request.remind_due_day")
+                      : t("office.doc_request.remind_days", { count: d }),
+                })),
+              ]}
+            />
           </div>
         </>
       ) : (
