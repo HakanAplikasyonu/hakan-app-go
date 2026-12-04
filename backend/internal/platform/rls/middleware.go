@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -118,6 +119,18 @@ func (b *bufferedWriter) Write(p []byte) (int, error) {
 		b.WriteHeader(http.StatusOK)
 	}
 	return b.body.Write(p)
+}
+
+// SetReadDeadline and SetWriteDeadline reach the connection behind the
+// buffer, so an upload route can allow a slow phone more time
+// (uploadbody.Extend, #780). There is no Unwrap on purpose: it would let a
+// handler flush or hijack past the buffer before the commit.
+func (b *bufferedWriter) SetReadDeadline(t time.Time) error {
+	return http.NewResponseController(b.out).SetReadDeadline(t)
+}
+
+func (b *bufferedWriter) SetWriteDeadline(t time.Time) error {
+	return http.NewResponseController(b.out).SetWriteDeadline(t)
 }
 
 func (b *bufferedWriter) flush(w http.ResponseWriter) {
