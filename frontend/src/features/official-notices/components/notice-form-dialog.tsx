@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FileField } from "@/components/ui/file-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -238,11 +239,11 @@ export function NoticeFormDialog({
             "file",
             t(notice?.document ? "notices.file_replace" : "notices.file"),
             <>
-              <Input
+              <FileField
                 id={`${id}-file`}
-                type="file"
+                file={file}
                 accept={FILE_ACCEPT}
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onFiles={(files) => setFile(files[0] ?? null)}
               />
               <p className="text-text-2 text-xs">{t("notices.file_hint")}</p>
             </>,
