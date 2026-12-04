@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, deriveUbl, expectNoRawText, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
 
 /**
  * Beyan dışı bırakma (#546): tedarikçi aynı faturayı ikinci bir numarayla
  * gönderir, "olası mükerrer" uyarısı çıkar. Uyarıdan kopya beyan dışı
  * bırakılır: uyarı kapanır, KDV beyanı tek faturaya iner, fatura listede
  * "Beyan dışı" rozetiyle kalır. "Beyana geri al" her şeyi eski hâline döndürür.
+ * Kilitli dönemde aynı karar değişiklik talebi olarak bekler.
  *
  * Veri: demo ofisine her koşuda yeni bir mükellef; Atlas'ın gelen faturası
  * (atlas-05, Ekim 2026) iki farklı numarayla bu mükellefe türetilir. Başka
@@ -93,5 +94,21 @@ test("mükerrer fatura uyarıdan beyan dışı bırakılır, KDV düşer, geri a
   await expect(detail.getByRole("button", { name: "Beyan dışı bırak", exact: true })).toBeVisible();
   await expect.poll(inputVat).toBe("1800.00");
   await expect.poll(async () => (await warning()).length).toBe(1);
+
+  // Kilitli dönemde karar talep olarak bekler; uygulanınca geçerli olur.
+  const locked = await api.post(`${base}/periods/${period}/lock`);
+  expect(locked.status(), await locked.text()).toBe(200);
+  await page.reload();
+  await detail.getByRole("button", { name: "Beyan dışı bırak", exact: true }).click();
+  await detail.getByLabel("Neden", { exact: true }).selectOption("not_this_taxpayer");
+  await detail.getByRole("button", { name: "Beyan dışı bırak", exact: true }).click();
+  await expect(page.getByText(/kilitli olduğu için fatura değişmedi/)).toBeVisible();
+  expect(await inputVat()).toBe("1800.00");
+  await page.goto(officePath(`/engagements/${engagement}?talepler=ac`));
+  const requests = page.locator("#change-requests-list");
+  await expect(requests).toContainText("beyan dışı bırakılmak isteniyor");
+  await expectNoRawText(requests);
+  await requests.getByRole("button", { name: /Uygula/ }).first().click();
+  await expect.poll(inputVat).toBe("900.00");
   await api.dispose();
 });

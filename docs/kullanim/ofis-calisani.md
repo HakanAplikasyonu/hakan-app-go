@@ -120,6 +120,20 @@ sayılmaz.
   ile işaretleyin. Düzelen kayıtlarda uyarı bir sonraki kontrolde
   kendiliğinden kapanır (**Kendiliğinden kapandı**).
 
+### Beyana girmemesi gereken fatura
+
+Mükerrer, reddedilmiş ya da bu mükellefe ait olmayan fatura silinmez;
+**beyan dışı** bırakılır. Faturanın ayrıntısındaki **Beyan durumu** kutusundan
+ya da uyarı panelinden **Beyan dışı bırak** deyip nedenini seçin; mükerrerse
+beyanda kalacak asıl faturayı gösterin. Fatura listede **Beyan dışı** rozetiyle
+kalır; KDV, Ba/Bs, fiş, mutabakat ve raporlara girmez, uyarısı kendiliğinden
+kapanır. Listedeki **Beyan** süzgeci bu faturaları gizler. **Beyana geri al**
+kararı geri çevirir.
+
+Dönem kilitliyse fatura hemen değişmez: karar, kilitli dönem talebi olarak
+bekler ve talep uygulanınca geçerli olur. Faturadan fiş kesildiyse önce fişi
+kaldırın.
+
 ## Yevmiye
 
 Yevmiye fişi hazırlama, onay ve Luca / Zirve / Excel çıktısı

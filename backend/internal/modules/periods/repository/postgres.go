@@ -224,6 +224,11 @@ func changeRequestView(r db.GetChangeRequestRow) usecase.ChangeRequest {
 	if !r.EntityID.Valid {
 		cr.Kind = KindCreate
 	}
+	// The office's own decision about the returns (#546) is named as such.
+	var d Diff
+	if json.Unmarshal(r.Diff, &d) == nil && (d.Kind == KindExclude || d.Kind == KindInclude) {
+		cr.Kind = d.Kind
+	}
 	if r.OldHash.Valid {
 		v := r.OldHash.String
 		cr.OldHash = &v
