@@ -18,10 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
@@ -374,44 +371,41 @@ function RuleForm({
                 <Label htmlFor="automation-tax">
                   {t("tenant.automation_tax")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="automation-tax"
                   value={trig.tax}
-                  onChange={(e) =>
-                    setTrig({ tax: e.target.value as AutomationTrigger["tax"] })
+                  onValueChange={(v) =>
+                    setTrig({ tax: v as AutomationTrigger["tax"] })
                   }
-                  wrapperClassName="w-full"
-                >
-                  <NativeSelectOption value="">
-                    {t("tenant.automation_tax_none")}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="kdv">
-                    {t("tenant.automation_tax_kdv")}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="muhtasar">
-                    {t("tenant.automation_tax_muhtasar")}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="gecici">
-                    {t("tenant.automation_tax_gecici")}
-                  </NativeSelectOption>
-                </NativeSelect>
+                  className="w-full"
+                  options={[
+                    { value: "", label: t("tenant.automation_tax_none") },
+                    { value: "kdv", label: t("tenant.automation_tax_kdv") },
+                    {
+                      value: "muhtasar",
+                      label: t("tenant.automation_tax_muhtasar"),
+                    },
+                    {
+                      value: "gecici",
+                      label: t("tenant.automation_tax_gecici"),
+                    },
+                  ]}
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="automation-hour">
                   {t("tenant.automation_hour")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="automation-hour"
                   value={String(trig.hour)}
-                  onChange={(e) => setTrig({ hour: Number(e.target.value) })}
-                  wrapperClassName="w-full"
-                >
-                  {HOURS.map((h) => (
-                    <NativeSelectOption key={h} value={String(h)}>
-                      {String(h).padStart(2, "0")}:00
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  onValueChange={(v) => setTrig({ hour: Number(v) })}
+                  className="w-full"
+                  options={HOURS.map((h) => ({
+                    value: String(h),
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                />
               </div>
               <div className="flex items-end gap-2 pb-1">
                 <Switch
@@ -433,26 +427,20 @@ function RuleForm({
               <Label htmlFor="automation-event">
                 {t("tenant.automation_event")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="automation-event"
                 value={trig.event}
-                onChange={(e) => setTrig({ event: e.target.value })}
-                wrapperClassName="w-full"
-              >
-                <NativeSelectOption value="">
-                  {t("tenant.automation_event_pick")}
-                </NativeSelectOption>
-                {events.map((ev) => (
-                  <NativeSelectOption
-                    key={ev.code}
-                    value={ev.code}
-                    disabled={!ev.available}
-                  >
-                    {t(`tenant.automation_event_${ev.code.replace(".", "_")}`)}
-                    {ev.available ? "" : ` (${t("tenant.automation_soon")})`}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => setTrig({ event: v })}
+                className="w-full"
+                options={[
+                  { value: "", label: t("tenant.automation_event_pick") },
+                  ...events.map((ev) => ({
+                    value: ev.code,
+                    label: `${t(`tenant.automation_event_${ev.code.replace(".", "_")}`)}${ev.available ? "" : ` (${t("tenant.automation_soon")})`}`,
+                    disabled: !ev.available,
+                  })),
+                ]}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1">
@@ -511,27 +499,28 @@ function RuleForm({
               <Label htmlFor="automation-payment-taxpayer">
                 {t("tenant.automation_payment_taxpayer")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="automation-payment-taxpayer"
                 value={selected[0] ?? ""}
-                onChange={(e) =>
+                onValueChange={(v) =>
                   setForm((f) => ({
                     ...f,
                     target_kind: "selected",
-                    target_engagements: e.target.value ? [e.target.value] : [],
+                    target_engagements: v ? [v] : [],
                   }))
                 }
-                wrapperClassName="w-full"
-              >
-                <NativeSelectOption value="">
-                  {t("tenant.automation_payment_taxpayer_pick")}
-                </NativeSelectOption>
-                {(engagements.data?.items ?? []).map((e) => (
-                  <NativeSelectOption key={e.uuid} value={e.uuid}>
-                    {e.taxpayer_title}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                className="w-full"
+                options={[
+                  {
+                    value: "",
+                    label: t("tenant.automation_payment_taxpayer_pick"),
+                  },
+                  ...(engagements.data?.items ?? []).map((e) => ({
+                    value: e.uuid,
+                    label: e.taxpayer_title,
+                  })),
+                ]}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="automation-payment-date">
@@ -572,18 +561,16 @@ function RuleForm({
               <Label htmlFor="automation-payment-hour">
                 {t("tenant.automation_hour")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="automation-payment-hour"
                 value={String(trig.hour)}
-                onChange={(e) => setTrig({ hour: Number(e.target.value) })}
-                wrapperClassName="w-full"
-              >
-                {HOURS.map((h) => (
-                  <NativeSelectOption key={h} value={String(h)}>
-                    {String(h).padStart(2, "0")}:00
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => setTrig({ hour: Number(v) })}
+                className="w-full"
+                options={HOURS.map((h) => ({
+                  value: String(h),
+                  label: `${String(h).padStart(2, "0")}:00`,
+                }))}
+              />
             </div>
           </div>
         ) : null}

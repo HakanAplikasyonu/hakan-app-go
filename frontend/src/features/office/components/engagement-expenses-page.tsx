@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SelectField } from "@/components/ui/select-field";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -150,6 +151,7 @@ function PostingCell({
   return (
     <div className="flex min-w-44 flex-col gap-1">
       {editable ? (
+        // eslint-disable-next-line no-restricted-syntax -- her masraf satırında bir liste çizilir (#928)
         <NativeSelect
           size="sm"
           aria-label={t("office.expenses.col_category")}
@@ -663,26 +665,17 @@ function ExpensesInner({ engagement }: { engagement: string }) {
           >
             {t("office.expenses.col_category")}
           </Label>
-          <NativeSelect
+          <SelectField
             id="expenses-category"
             className="pl-2 shadow-none"
             value={category}
-            onChange={(e) =>
-              listState.setParams({ category: e.target.value || null })
-            }
-          >
-            <NativeSelectOption value="">
-              {t("office.receipts.filter_all")}
-            </NativeSelectOption>
-            <NativeSelectOption value="-">
-              {t("office.expenses.no_category")}
-            </NativeSelectOption>
-            {categories.map((c) => (
-              <NativeSelectOption key={c.code} value={c.code}>
-                {c.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onValueChange={(v) => listState.setParams({ category: v || null })}
+            options={[
+              { value: "", label: t("office.receipts.filter_all") },
+              { value: "-", label: t("office.expenses.no_category") },
+              ...categories.map((c) => ({ value: c.code, label: c.name })),
+            ]}
+          />
         </div>
       </div>
 

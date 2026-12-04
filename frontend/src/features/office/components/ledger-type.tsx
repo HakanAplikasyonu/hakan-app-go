@@ -6,10 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
@@ -114,18 +111,16 @@ export function LedgerTypeCard({ engagement }: { engagement: string }) {
           <Label htmlFor={`${id}-ledger`}>
             {t("office.bookkeeping.ledger_label")}
           </Label>
-          <NativeSelect
+          <SelectField
             id={`${id}-ledger`}
             value={value}
             disabled={!canWrite || save.isPending}
-            onChange={(e) => setDraft(e.target.value as LedgerType)}
-          >
-            {LEDGER_TYPES.map((x) => (
-              <NativeSelectOption key={x} value={x}>
-                {t(`office.bookkeeping.ledger_${x}`)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onValueChange={(v) => setDraft(v as LedgerType)}
+            options={LEDGER_TYPES.map((x) => ({
+              value: x,
+              label: t(`office.bookkeeping.ledger_${x}`),
+            }))}
+          />
         </div>
         {canWrite ? (
           <Button

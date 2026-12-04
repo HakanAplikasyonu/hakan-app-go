@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, deriveUbl, expectNoRawText, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, deriveUbl, expectNoRawText, officePath, uiLogin, uniqueVkn, waitForUploads, pickOption } from "./lib";
 
 /**
  * Beyan dışı bırakma (#546): tedarikçi aynı faturayı ikinci bir numarayla
@@ -59,7 +59,7 @@ test("mükerrer fatura uyarıdan beyan dışı bırakılır, KDV düşer, geri a
   await expect(sheet.getByRole("button", { name: "Mükerrer değil", exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Mükerrer, bunu beyan dışı bırak" }).click();
   const box = sheet.getByTestId("invoice-exclusion");
-  await expect(box.getByLabel("Neden", { exact: true })).toHaveValue("duplicate");
+  await expect(box.getByLabel("Neden", { exact: true })).toHaveAttribute("data-value", "duplicate");
   await expect(box.getByRole("radio", { name: new RegExp(number!) })).toBeChecked();
   await box.getByLabel("Açıklama (isteğe bağlı)").fill("Tedarikçi iki kez gönderdi.");
   await box.getByRole("button", { name: "Beyan dışı bırak", exact: true }).click();
@@ -100,7 +100,7 @@ test("mükerrer fatura uyarıdan beyan dışı bırakılır, KDV düşer, geri a
   expect(locked.status(), await locked.text()).toBe(200);
   await page.reload();
   await detail.getByRole("button", { name: "Beyan dışı bırak", exact: true }).click();
-  await detail.getByLabel("Neden", { exact: true }).selectOption("not_this_taxpayer");
+  await pickOption(detail.getByLabel("Neden", { exact: true }), "not_this_taxpayer");
   await detail.getByRole("button", { name: "Beyan dışı bırak", exact: true }).click();
   await expect(page.getByText(/kilitli olduğu için fatura değişmedi/)).toBeVisible();
   expect(await inputVat()).toBe("1800.00");

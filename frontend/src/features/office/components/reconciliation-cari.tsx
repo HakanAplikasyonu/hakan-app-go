@@ -43,10 +43,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -720,18 +717,15 @@ export function BabsView({
             >
               {t("office.reconciliation.col_form")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="babs-import-form"
               value={form}
-              onChange={(e) => setForm(e.target.value as "ba" | "bs")}
-            >
-              <NativeSelectOption value="ba">
-                {t("office.reconciliation.form_ba")}
-              </NativeSelectOption>
-              <NativeSelectOption value="bs">
-                {t("office.reconciliation.form_bs")}
-              </NativeSelectOption>
-            </NativeSelect>
+              onValueChange={(v) => setForm(v as "ba" | "bs")}
+              options={[
+                { value: "ba", label: t("office.reconciliation.form_ba") },
+                { value: "bs", label: t("office.reconciliation.form_bs") },
+              ]}
+            />
           </div>
           <Button
             size="sm"

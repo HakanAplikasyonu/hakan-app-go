@@ -474,6 +474,7 @@ function RowsTable({
             <TableCell>{t(`office.bookkeeping.side_${r.side}`)}</TableCell>
             <TableCell>
               {canWrite ? (
+                // eslint-disable-next-line no-restricted-syntax -- her hareket satırında bir liste çizilir (#928)
                 <NativeSelect
                   aria-label={t("office.bookkeeping.category_for", {
                     document: r.document_no || t(SOURCE_KEY[r.source]),

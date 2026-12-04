@@ -10,10 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -115,10 +112,8 @@ export function RuleEditor({ engagement }: { engagement: string }) {
   const debounced = JSON.parse(key) as AccountRuleInput | null;
   const preview = useRulePreview(slug, engagement, debounced);
   const { createRule } = useAccountMemoryActions(slug, engagement);
-  const set =
-    (k: keyof Draft) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setDraft((d) => ({ ...d, [k]: e.target.value }));
   const p = preview.data;
   const codeInvalid = draft.code.trim() !== "" && !input;
 
@@ -198,23 +193,27 @@ export function RuleEditor({ engagement }: { engagement: string }) {
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field id="rule-dir" label={t("office.rules.cond_direction")}>
-                <NativeSelect
+                <SelectField
                   id="rule-dir"
-                  wrapperClassName="w-full"
-                  className="h-10"
                   value={draft.direction}
-                  onChange={set("direction")}
-                >
-                  <NativeSelectOption value="">
-                    {t("office.filter_all")}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="incoming">
-                    {t("office.review_api.direction_incoming")}
-                  </NativeSelectOption>
-                  <NativeSelectOption value="outgoing">
-                    {t("office.review_api.direction_outgoing")}
-                  </NativeSelectOption>
-                </NativeSelect>
+                  onValueChange={(direction) =>
+                    setDraft((d) => ({
+                      ...d,
+                      direction: direction as Draft["direction"],
+                    }))
+                  }
+                  options={[
+                    { value: "", label: t("office.filter_all") },
+                    {
+                      value: "incoming",
+                      label: t("office.review_api.direction_incoming"),
+                    },
+                    {
+                      value: "outgoing",
+                      label: t("office.review_api.direction_outgoing"),
+                    },
+                  ]}
+                />
               </Field>
               <Field id="rule-tax" label={t("office.rules.cond_tax_rate")}>
                 <NumberInput

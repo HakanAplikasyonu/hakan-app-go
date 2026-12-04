@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { Api, DEMO, deriveUbl, engagementOf, officePath, uiLogin, waitForUploads } from "./lib";
+import { Api, DEMO, deriveUbl, engagementOf, officePath, uiLogin, waitForUploads, pickOption } from "./lib";
 
 /**
  * Co-pilot "Sıradaki iş" ve ⌘K komut çubuğu (#392), düzenlenebilir ızgara
@@ -100,7 +100,7 @@ test.describe("düzenlenebilir ızgara", () => {
 
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath("/review?view=grid"));
-    await page.getByRole("combobox", { name: "Mükellef" }).first().selectOption({ label: DEMO.selin.title });
+    await pickOption(page.getByRole("combobox", { name: "Mükellef" }).first(), { label: DEMO.selin.title });
     const grid = page.getByRole("grid", { name: "Hesap kodu önerileri" });
     const cell = (row: number, col: number) =>
       grid.locator(`[role=row][aria-rowindex="${row}"] [role=gridcell][aria-colindex="${col}"]`);

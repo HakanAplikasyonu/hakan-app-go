@@ -34,10 +34,7 @@ import { FilterChip } from "@/components/ui/filter-chip";
 import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -595,17 +592,15 @@ function MarkImportantDialog({
             <Label htmlFor="important-mark-kind">
               {t("office.important.kind")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="important-mark-kind"
               value={kind}
-              onChange={(e) => setKind(e.target.value as ArchiveImportantKind)}
-            >
-              {ARCHIVE_IMPORTANT_KINDS.map((k) => (
-                <NativeSelectOption key={k} value={k}>
-                  {t(`office.important.kind_${k}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={(v) => setKind(v as ArchiveImportantKind)}
+              options={ARCHIVE_IMPORTANT_KINDS.map((k) => ({
+                value: k,
+                label: t(`office.important.kind_${k}`),
+              }))}
+            />
           </div>
           <Label className="flex w-fit items-center gap-2 text-sm leading-normal font-normal">
             <Checkbox
@@ -719,34 +714,30 @@ export function UploadDialog({
               <Label htmlFor="archive-category">
                 {t("office.archive.col_category")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="archive-category"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as ArchiveCategory)}
-              >
-                {ARCHIVE_CATEGORIES.map((c) => (
-                  <NativeSelectOption key={c} value={c}>
-                    {t(`office.archive.category_${c}`)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => setCategory(v as ArchiveCategory)}
+                options={ARCHIVE_CATEGORIES.map((c) => ({
+                  value: c,
+                  label: t(`office.archive.category_${c}`),
+                }))}
+              />
             </div>
             {category === "isg" ? (
               <div className="space-y-1">
                 <Label htmlFor="archive-isg-kind">
                   {t("office.archive.isg_kind")}
                 </Label>
-                <NativeSelect
+                <SelectField
                   id="archive-isg-kind"
                   value={isgKind}
-                  onChange={(e) => setIsgKind(e.target.value as ArchiveIsgKind)}
-                >
-                  {ARCHIVE_ISG_KINDS.map((k) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {t(`office.archive.isg_${k}`)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  onValueChange={(v) => setIsgKind(v as ArchiveIsgKind)}
+                  options={ARCHIVE_ISG_KINDS.map((k) => ({
+                    value: k,
+                    label: t(`office.archive.isg_${k}`),
+                  }))}
+                />
               </div>
             ) : null}
           </div>
@@ -754,22 +745,20 @@ export function UploadDialog({
             <Label htmlFor="archive-important">
               {t("office.important.kind_field")}
             </Label>
-            <NativeSelect
+            <SelectField
               id="archive-important"
               value={important}
-              onChange={(e) =>
-                setImportant(e.target.value as ArchiveImportantKind | "")
+              onValueChange={(v) =>
+                setImportant(v as ArchiveImportantKind | "")
               }
-            >
-              <NativeSelectOption value="">
-                {t("office.important.kind_none")}
-              </NativeSelectOption>
-              {ARCHIVE_IMPORTANT_KINDS.map((k) => (
-                <NativeSelectOption key={k} value={k}>
-                  {t(`office.important.kind_${k}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              options={[
+                { value: "", label: t("office.important.kind_none") },
+                ...ARCHIVE_IMPORTANT_KINDS.map((k) => ({
+                  value: k,
+                  label: t(`office.important.kind_${k}`),
+                })),
+              ]}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="archive-title">

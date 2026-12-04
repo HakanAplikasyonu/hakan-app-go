@@ -56,14 +56,27 @@ const eslintConfig = defineConfig([
           selector:
             "JSXOpeningElement[name.name=/^(button|select|textarea|table|label|details|summary|dialog|fieldset|progress|meter)$/]",
           message:
-            "Native öğe yerine @/components/ui karşılığını kullanın (Button, NativeSelect/Select, Textarea, Table, Label, Collapsible, Dialog, FieldSet, Progress). Bkz. docs/arastirma/native-bilesen-denetimi.md.",
+            "Native öğe yerine @/components/ui karşılığını kullanın (Button, SelectField/Select, Textarea, Table, Label, Collapsible, Dialog, FieldSet, Progress). Bkz. docs/arastirma/native-bilesen-denetimi.md.",
         },
         {
           // Sayı, ay ve tarih tarayıcı kutusuyla girilmez (#928).
           selector:
-            "JSXOpeningElement[name.name=/^(Input|InputGroupInput|AppInput)$/] > JSXAttribute[name.name='type'] Literal[value=/^(date|month|number)$/]",
+            "JSXOpeningElement[name.name=/^(Input|InputGroupInput|AppInput)$/] > JSXAttribute[name.name='type'] Literal[value=/^(date|month|number|file)$/]",
           message:
-            "type=date/month/number yerine DatePicker, MonthPicker, NumberInput ya da MoneyInput kullanın (formda AppInput numeric).",
+            "type=date/month/number/file yerine DatePicker, MonthPicker, NumberInput, MoneyInput ya da FileField kullanın (formda AppInput numeric).",
+        },
+        {
+          // Tarayıcının seçim listesi yalnızca çok satırlı tablolarda kalır;
+          // orada gerekçeli eslint-disable yazılır (#928).
+          selector: "JSXOpeningElement[name.name='NativeSelect']",
+          message:
+            "NativeSelect yerine SelectField (@/components/ui/select-field) kullanın; uzun listede aranabilir seçici. Tablo satırında kalacaksa gerekçeli eslint-disable yazın.",
+        },
+        {
+          // İpucu metni çeviriden gelir; koda gömülü yazı olmaz (#928).
+          selector:
+            "JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name='title'] > Literal",
+          message: "title metni t(...) ile çeviriden gelmeli.",
         },
         {
           // Gizli dosya girişleri istisna: <input type="file" className="sr-only|hidden">.

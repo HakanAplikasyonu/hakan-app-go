@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, uniqueVkn, waitForUploads, pickOption } from "./lib";
 
 /**
  * TCMB günlük döviz kurları (#780): kuru gelmeyen dövizli fatura ve yabancı
@@ -152,7 +152,7 @@ test("kur türü döviz satışa geçince yabancı faturanın otomatik kuru değ
     await page.goto(officePath("/settings"));
     const kind = page.getByLabel("Hangi kur kullanılsın?");
     await expect(kind).toBeEnabled();
-    await kind.selectOption("forex_selling");
+    await pickOption(kind, "forex_selling");
     await expect(page.getByText("Kur ayarı kaydedildi.")).toBeVisible();
 
     const list = await api.json<{ items: Foreign[] }>(await api.get(`${base}?period=${period}`));

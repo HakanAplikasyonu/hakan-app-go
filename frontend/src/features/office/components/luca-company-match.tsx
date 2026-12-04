@@ -164,6 +164,7 @@ function MatchRow({
         </span>
       </Label>
       {companies.length ? (
+        // eslint-disable-next-line no-restricted-syntax -- her mükellef satırında bütün Luca şirketleri gruplu listelenir (#928)
         <NativeSelect
           id={id}
           size="sm"

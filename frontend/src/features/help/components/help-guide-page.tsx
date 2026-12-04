@@ -6,10 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { routes } from "@/config/routes";
 import { openClickFix } from "@/lib/support/clickfix";
 import { cn } from "@/lib/utils";
@@ -82,19 +79,17 @@ export function HelpGuidePage({ guide }: { guide: HelpGuide }) {
               <Label htmlFor="help-toc-select" lang={locale}>
                 {t("help.toc")}
               </Label>
-              <NativeSelect
+              <SelectField
                 id="help-toc-select"
-                wrapperClassName="w-full"
+                className="w-full"
                 value={active ?? ""}
-                onChange={(e) => jump(e.target.value)}
+                onValueChange={jump}
                 lang="tr"
-              >
-                {outline.sections.map((s) => (
-                  <NativeSelectOption key={s.id} value={s.id}>
-                    {s.title}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                options={outline.sections.map((s) => ({
+                  value: s.id,
+                  label: s.title,
+                }))}
+              />
             </div>
             <aside className="hidden lg:block">
               <nav

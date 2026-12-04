@@ -4,10 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EntitySectionCard } from "@/components/entity";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import {
   BULK_THRESHOLDS,
@@ -72,33 +69,27 @@ export function ReceiptBulkApproveSetting({
           <Label htmlFor="bulk-approve-threshold">
             {t("tenant.bulk_approve_threshold")}
           </Label>
-          <NativeSelect
+          <SelectField
             id="bulk-approve-threshold"
             data-testid="bulk-approve-threshold"
             value={threshold}
             disabled={busy || !on}
-            onChange={(e) =>
-              save.mutate({ confidence_threshold: e.target.value })
-            }
-          >
-            {(BULK_THRESHOLDS as readonly string[]).includes(
-              threshold,
-            ) ? null : (
-              <NativeSelectOption value={threshold}>
-                {thresholdPercent(threshold)}
-              </NativeSelectOption>
-            )}
-            {BULK_THRESHOLDS.map((v) => (
-              <NativeSelectOption key={v} value={v}>
-                {t(
+            onValueChange={(v) => save.mutate({ confidence_threshold: v })}
+            options={[
+              ...((BULK_THRESHOLDS as readonly string[]).includes(threshold)
+                ? []
+                : [{ value: threshold, label: thresholdPercent(threshold) }]),
+              ...BULK_THRESHOLDS.map((v) => ({
+                value: v,
+                label: t(
                   v === "0.80"
                     ? "tenant.bulk_approve_threshold_default"
                     : "tenant.bulk_approve_threshold_option",
                   { percent: thresholdPercent(v) },
-                )}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+                ),
+              })),
+            ]}
+          />
           <p className="text-text-3 text-xs">
             {t("tenant.bulk_approve_threshold_hint")}
           </p>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * Mükellef mizanı (#669 E): mükellef ekranının "Mizan" sekmesi. Luca'dan
@@ -74,7 +74,7 @@ test.describe("mükellef mizanı (#669 E)", () => {
     await expect(table.getByRole("row", { name: /320\.01 TEDARİKÇİ/ })).toContainText("1.500,00");
 
     // Ana hesaplar: alt hesaplar gizlenir.
-    await page.getByLabel("Düzey").selectOption("1");
+    await pickOption(page.getByLabel("Düzey"), "1");
     await expect(table.getByRole("row", { name: /100\.01/ })).toHaveCount(0);
     await expect(table.getByRole("row", { name: /^100 KASA/ })).toBeVisible();
 
@@ -84,7 +84,7 @@ test.describe("mükellef mizanı (#669 E)", () => {
     );
     const sep = list.items.find((x) => x.period === "2026-09");
     expect(sep).toBeTruthy();
-    await page.getByLabel("Dönem (yüklenen mizan)").selectOption(sep!.uuid);
+    await pickOption(page.getByLabel("Dönem (yüklenen mizan)"), sep!.uuid);
     // Ekim satırı da önceki dönem sütununda 600,00 gösterir; seçimin gerçekten
     // uygulandığı URL'den ve Ekim tutarının kaybolmasından anlaşılır. Yoksa
     // Excel, seçim uygulanmadan (en yeni mizanla) iner.

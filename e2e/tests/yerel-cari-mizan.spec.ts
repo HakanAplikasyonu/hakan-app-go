@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, expectNoRawText, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, expectNoRawText, officePath, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * Cari mizanı (#780 C): Mizan sekmesinde "Cari mizanı" kaynağı. Her carinin
@@ -112,7 +112,7 @@ test.describe("cari mizanı (#780 C)", () => {
   test("cari bazında bakiye, pay, ters bakiye, arama ve taslaklar", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}/trial-balance`));
-    await page.getByLabel("Kaynak").selectOption("cari");
+    await pickOption(page.getByLabel("Kaynak"), "cari");
     await expect(page).toHaveURL(/kaynak=cari/);
 
     await page.goto(officePath(`/engagements/${engagement}/trial-balance?kaynak=cari&donem=2026-10`));

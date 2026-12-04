@@ -8,6 +8,7 @@ import {
   officePath,
   uiLogin,
   uniqueVkn,
+  pickOption,
 } from "./lib";
 
 /**
@@ -122,7 +123,7 @@ test("belge isterken kanal, son tarih ve hatırlatma seçilir; her gönderim ile
     await form.getByLabel("Ne istiyorsunuz?").fill(`Kasa defteri ${run}`);
     await expect(form.getByTestId("doc-request-channel-push")).toBeChecked();
     await form.getByTestId("doc-request-channel-email").click();
-    await form.getByLabel("Hatırlatma").selectOption("2");
+    await pickOption(form.getByLabel("Hatırlatma"), "2");
     await form.getByTestId("doc-request-submit").click();
     await expect(form).toBeHidden();
     const row = page.getByTestId("doc-task-row").filter({ hasText: `Kasa defteri ${run}` });

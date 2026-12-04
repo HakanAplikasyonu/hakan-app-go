@@ -7,6 +7,7 @@ import {
   officePath,
   uiLogin,
   uniqueVkn,
+  pickOption,
 } from "./lib";
 
 /**
@@ -98,7 +99,7 @@ test.describe("belge arşivi (#669 I)", () => {
     await expect(dialog.getByText("Bu dosya türü kabul edilmiyor.")).toBeVisible();
     await picker.setInputFiles(file);
     await expect(picked).toBeVisible();
-    await dialog.getByLabel("Kategori").selectOption("trade_registry");
+    await pickOption(dialog.getByLabel("Kategori"), "trade_registry");
     await dialog.getByLabel("Başlık").fill("Faaliyet belgesi");
     await dialog.getByRole("checkbox", { name: "Mükellef de görsün" }).click();
     await dialog.getByRole("button", { name: "Yükle", exact: true }).click();

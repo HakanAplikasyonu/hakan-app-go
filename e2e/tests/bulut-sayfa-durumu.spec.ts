@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, pickTaxpayer, settledPopover, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, pickTaxpayer, settledPopover, uiLogin, uniqueVkn, pickOption } from "./lib";
 
 /**
  * Sayfa durumu adreste (#669 D, #564 madde 15): İnceleme kuyruğu ve Fişler
@@ -67,7 +67,7 @@ test.describe("Sayfa durumu adreste (#669 D)", () => {
   test("inceleme kuyruğu: mükellef, tür ve güven süzgeci geri tuşunda korunur", async ({ page, browser }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath("/review"));
-    const taxpayerSelect = page.locator(`select:has(option[value="${engagement}"])`).first();
+    const taxpayerSelect = page.getByRole("combobox", { name: "Mükellef", exact: true });
     const kindSelect = page.getByLabel("Öneri türü");
     const lowTier = page.getByRole("button", { name: /^Düşük güven/ });
     await expect(taxpayerSelect).toBeVisible();
@@ -76,29 +76,29 @@ test.describe("Sayfa durumu adreste (#669 D)", () => {
     const initial = new URL(page.url()).searchParams;
     for (const key of ["taxpayer", "kind", "tier"]) expect(initial.has(key), key).toBe(false);
 
-    await taxpayerSelect.selectOption(engagement);
+    await pickOption(taxpayerSelect, engagement);
     await page.waitForURL((u) => u.searchParams.get("taxpayer") === engagement);
-    await kindSelect.selectOption("account_code");
+    await pickOption(kindSelect, "account_code");
     await page.waitForURL((u) => u.searchParams.get("kind") === "account_code");
     await lowTier.click();
     await page.waitForURL((u) => u.searchParams.get("tier") === "low");
     const url = page.url();
 
     await awayAndBack(page, url);
-    await expect(taxpayerSelect).toHaveValue(engagement);
-    await expect(kindSelect).toHaveValue("account_code");
+    await expect(taxpayerSelect).toHaveAttribute("data-value", engagement);
+    await expect(kindSelect).toHaveAttribute("data-value", "account_code");
     await expect(lowTier).toHaveAttribute("aria-pressed", "true");
 
     // "Tümü"ne dönünce anahtar adresten düşer.
-    await kindSelect.selectOption("all");
+    await pickOption(kindSelect, "all");
     await page.waitForURL((u) => !u.searchParams.has("kind"));
     expect(new URL(page.url()).searchParams.get("taxpayer")).toBe(engagement);
 
     // Bağlantı yeni oturumda aynı süzgeçleri açar.
     const other = await freshPage(browser, url);
     try {
-      await expect(other.locator(`select:has(option[value="${engagement}"])`).first()).toHaveValue(engagement);
-      await expect(other.getByLabel("Öneri türü")).toHaveValue("account_code");
+      await expect(other.getByRole("combobox", { name: "Mükellef", exact: true })).toHaveAttribute("data-value", engagement);
+      await expect(other.getByLabel("Öneri türü")).toHaveAttribute("data-value", "account_code");
       await expect(other.getByRole("button", { name: /^Düşük güven/ })).toHaveAttribute("aria-pressed", "true");
     } finally {
       await other.context().close();

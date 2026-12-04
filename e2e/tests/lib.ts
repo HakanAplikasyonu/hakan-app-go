@@ -354,11 +354,11 @@ export function deriveUbl(file: string, vkn: string, title: string): { name: str
   return { name: file.replace("atlas-", "e2e-"), mimeType: "application/xml", buffer: Buffer.from(xml, "utf8") };
 }
 
-/** Ofis ekranlarındaki mükellef seçimi (yerel <select>). */
+/** Ofis ekranlarındaki aranabilir mükellef seçici (#573): düğme "Mükellef: …". */
 export async function pickTaxpayer(page: Page, title: string) {
   // Aranabilir seçici (#573): düğme "Mükellef: …", içinde arama ve liste.
   const picker = page.getByRole("combobox", { name: /^Mükellef:/ }).first();
-  const select = page.locator(`select:has(option:text-matches("^${escapeRe(title)}"))`).first();
+  const select = page.getByRole("combobox", { name: "Mükellef", exact: true });
   await expect(picker.or(select)).toBeVisible();
   if (await picker.isVisible()) {
     const name = new RegExp(`^Mükellef: ${escapeRe(title)}`);
@@ -374,9 +374,8 @@ export async function pickTaxpayer(page: Page, title: string) {
     });
     return;
   }
-  const option = select.locator("option", { hasText: title }).first();
-  const value = await option.getAttribute("value");
-  await select.selectOption(value!);
+  await pickOption(select, { label: title });
+  const value = await select.getAttribute("data-value");
   await page.waitForURL((u) => u.searchParams.get("taxpayer") === value);
 }
 
@@ -482,6 +481,19 @@ export async function addConsentedTaxpayerWithUser(
   const engagement = await engagementOf(api, taxpayer.title);
   const row = await api.json<{ uuid: string }>(await api.get(`/v1/tenant/engagements/${engagement}/taxpayer`));
   return { engagement, taxpayerUuid: row.uuid, email, password };
+}
+
+/** Seçim alanında (SelectField) seçenek seçer: değerle ya da `{ label }` ile. */
+export async function pickOption(trigger: Locator, choice: string | { label: string }) {
+  const page = trigger.page();
+  await trigger.click();
+  const option =
+    typeof choice === "string"
+      ? page.locator(`[role=option][data-option="${choice}"]`)
+      : page.getByRole("option", { name: choice.label, exact: true });
+  await option.click();
+  if (typeof choice === "string") await expect(trigger).toHaveAttribute("data-value", choice);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 
 /** Ay seçicide (MonthPicker) `yyyy-MM` ayını seçer. */

@@ -25,10 +25,7 @@ import {
 import { Hint } from "@/components/ui/hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
@@ -429,18 +426,16 @@ function Builder({
               ))}
             </ul>
             <div className="mt-3 flex items-center gap-2">
-              <NativeSelect
+              <SelectField
                 aria-label={t("site.add_kind")}
                 value={adding}
                 disabled={busy}
-                onChange={(e) => setAdding(e.target.value as BlockKind)}
-              >
-                {BLOCK_KINDS.map((k) => (
-                  <NativeSelectOption key={k} value={k}>
-                    {t(`site.kind.${k}`)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onValueChange={(v) => setAdding(v as BlockKind)}
+                options={BLOCK_KINDS.map((k) => ({
+                  value: k,
+                  label: t(`site.kind.${k}`),
+                }))}
+              />
               <Button
                 variant="outline"
                 disabled={busy || draft.blocks.length >= 30}

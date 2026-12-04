@@ -207,7 +207,7 @@ test.describe("işletme defteri (#780)", () => {
     // Kartın kendisi de "Defter türü" başlığıyla etiketli; seçim kutusu alınır.
     await expect(
       page.getByTestId("ledger-type-card").getByRole("combobox", { name: "Defter türü" }),
-    ).toHaveValue("isletme");
+    ).toHaveAttribute("data-value", "isletme");
     const tabs = page.getByTestId("engagement-tabs");
     await expect(
       tabs.getByRole("link", { name: "İşletme hesabı" }),

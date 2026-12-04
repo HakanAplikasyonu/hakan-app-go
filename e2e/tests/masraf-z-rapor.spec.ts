@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Download, type Page } from "@playwright/test";
 
-import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin, uniqueEmail } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin, uniqueEmail, pickOption } from "./lib";
 
 /**
  * Masraf ve Z raporu (#384), Easytrade (#385), mükellef raporu ve toplu
@@ -69,7 +69,7 @@ test.describe("masraf ve Z raporu", () => {
     const filtered = page.waitForResponse(
       (r) => /\/expenses\?/.test(r.url()) && new URL(r.url()).searchParams.has("category") && r.request().method() === "GET",
     );
-    await page.getByRole("combobox", { name: "Kategori" }).first().selectOption({ label: "Akaryakıt" });
+    await pickOption(page.getByRole("combobox", { name: "Kategori" }).first(), { label: "Akaryakıt" });
     await expect(page).toHaveURL(/[?&]category=/);
     expect((await filtered).status()).toBe(200);
     // Onaylı satırda kategori metindir, bekleyende seçim kutusu.
@@ -86,7 +86,7 @@ test.describe("masraf ve Z raporu", () => {
         return texts.length > 0 && texts.every((t) => t.includes("Akaryakıt"));
       })
       .toBe(true);
-    await page.getByRole("combobox", { name: "Kategori" }).first().selectOption({ label: "Tümü" });
+    await pickOption(page.getByRole("combobox", { name: "Kategori" }).first(), { label: "Tümü" });
 
     // Kategoriler penceresi.
     await page.getByRole("button", { name: "Kategoriler" }).click();

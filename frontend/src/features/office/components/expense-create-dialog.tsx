@@ -19,10 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { SelectField } from "@/components/ui/select-field";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
@@ -212,17 +209,17 @@ export function ExpenseCreateDialog({
           </Label>
           <Label className={field}>
             {t("office.expenses.create_payment")}
-            <NativeSelect
+            <SelectField
               value={payment}
-              onChange={(e) => setPayment(e.target.value)}
-            >
-              <NativeSelectOption value="">—</NativeSelectOption>
-              {PAYMENTS.map((p) => (
-                <NativeSelectOption key={p} value={p}>
-                  {t(`sources.payment.${p}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onValueChange={setPayment}
+              options={[
+                { value: "", label: "—" },
+                ...PAYMENTS.map((p) => ({
+                  value: p,
+                  label: t(`sources.payment.${p}`),
+                })),
+              ]}
+            />
           </Label>
         </div>
 
@@ -253,16 +250,11 @@ export function ExpenseCreateDialog({
                 >
                   <Label className={field}>
                     {t("office.expenses.vat_rate")}
-                    <NativeSelect
+                    <SelectField
                       value={l.rate}
-                      onChange={(e) => setLine(i, { rate: e.target.value })}
-                    >
-                      {RATES.map((r) => (
-                        <NativeSelectOption key={r} value={r}>
-                          %{r}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      onValueChange={(v) => setLine(i, { rate: v })}
+                      options={RATES.map((r) => ({ value: r, label: `%${r}` }))}
+                    />
                   </Label>
                   <Label className={field}>
                     {t("office.expenses.vat_base")}

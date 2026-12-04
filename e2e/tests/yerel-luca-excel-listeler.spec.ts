@@ -15,6 +15,7 @@ import {
   uiLogin,
   uniqueVkn,
   waitForUploads,
+  pickOption,
 } from "./lib";
 
 /**
@@ -150,7 +151,7 @@ function incomingUbl(vkn: string) {
 async function exportTwice(page: Page, list?: string) {
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  if (list) await dialog.getByTestId("luca-list-kind").selectOption(list);
+  if (list) await pickOption(dialog.getByTestId("luca-list-kind"), list);
   const download = await lucaDownload(
     page,
     dialog.getByTestId("luca-list-download"),
