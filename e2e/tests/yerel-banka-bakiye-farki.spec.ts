@@ -138,7 +138,7 @@ test("banka ile 102 farkı nedenlere ayrılır; açıklanır ve düzeltme fişi 
   // Düzeltme fişi: karşı hesap 689, tutar açık kısım (−40).
   await manual.getByRole("button", { name: "Düzeltme fişi kes" }).click();
   await expect(dialog.getByLabel("Karşı hesap")).toHaveValue("689");
-  await expect(dialog.getByLabel("Tutar (TL)")).toHaveValue("-40.00");
+  await expect(dialog.getByLabel("Tutar (TL)")).toHaveValue("-40,00");
   await dialog.getByLabel("Açıklama").fill("Yanlış banka girişi");
   await dialog.getByRole("button", { name: "Fiş taslağını oluştur" }).click();
   await expect(manual.getByTestId("difference-resolution")).toContainText("Düzeltme fişi");

@@ -1,6 +1,6 @@
 "use client";
 
-import { parseSignedAmountInput } from "@/lib/decimal";
+import { formatAmount, parseSignedAmountInput } from "@/lib/decimal";
 import { MoneyInput } from "@/components/ui/number-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -508,7 +508,7 @@ function ResolveDialog({
       : {
           key,
           counter: state ? (COUNTER_HINT[state.reason.reason] ?? "689") : "",
-          amount: state?.reason.open ?? "",
+          amount: state?.reason.open ? formatAmount(state.reason.open) : "",
           text: "",
         };
   const corrected = state?.action === "corrected";

@@ -88,6 +88,12 @@ export function MonthPicker({
   const minYear = parseMonthValue(min)?.year;
   const maxYear = parseMonthValue(max)?.year;
 
+  const text = selected
+    ? format(new Date(selected.year, selected.month, 1), "LLLL yyyy", {
+        locale: dfLocale,
+      })
+    : (placeholder ?? t("form.pick_month"));
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
@@ -96,7 +102,8 @@ export function MonthPicker({
           type="button"
           variant="outline"
           disabled={disabled}
-          aria-label={ariaLabel}
+          // Görünen yazı erişilebilir adın içinde kalır (WCAG 2.5.3).
+          aria-label={ariaLabel ? `${ariaLabel}: ${text}` : undefined}
           data-testid={testId}
           data-value={value || undefined}
           aria-invalid={ariaInvalid}
@@ -107,11 +114,7 @@ export function MonthPicker({
           )}
         >
           <CalendarIcon className="text-muted-foreground size-4" />
-          {selected
-            ? format(new Date(selected.year, selected.month, 1), "LLLL yyyy", {
-                locale: dfLocale,
-              })
-            : (placeholder ?? t("form.pick_month"))}
+          {text}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-3" align={align}>
