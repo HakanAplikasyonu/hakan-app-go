@@ -173,6 +173,10 @@ Paylar (#780): iş dört paralel bacaktır; her bacak kendi ortamını sıfırda
 - `e2e (akis-1..3)`: akış testlerinin üçte biri (`--shard=N/3`). Pay dosya düzeyindedir (`fullyParallel: false`): bir dosyanın serial adımları hep aynı bacakta koşar. Bu yüzden birbirine bağlı adımlar aynı dosyada kalmalıdır.
 - Raporlar bacak adıyla yüklenir: `e2e-report-temel`, `e2e-report-akis-1` vb.
 
+## Ofis geneli ayar değiştiren testler
+
+Dosyalar aynı demo ofisinde paralel koşar. Bir dosya ofis geneli bir anahtarı (ör. "Yabancı faturalar" bölümü) kapatıyorsa, aynı anahtara bağlı bütün dosyalar `lockOfficeSetting(ad)` (`tests/lib.ts`) ile sıraya girer: kilit `beforeAll` içinde alınır, `afterAll` içinde bırakılır.
+
 ## Görsel regresyon (#332)
 
 `tests/gorsel.spec.ts`, ana ekranları dört temada ve üç kırılımda çeker:

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
 
 /**
  * Yabancı faturalar / KDV2 (#780 A1): ofis mükellef sayfasındaki sekmeden
@@ -64,8 +64,12 @@ const kindInput = (k: Kind) => ({
   enabled: k.enabled,
 });
 
+// "Yabancı faturalar" anahtarı ofis geneli: onu değiştiren dosya, okuyanı bozmasın.
+let unlock = () => {};
+
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
+  unlock = await lockOfficeSetting("foreign-invoices");
   office = await Api.login(DEMO.owner);
   engagement = await addConsentedTaxpayer(browser, office, taxpayer, "yabanci");
   base = `/v1/tenant/engagements/${engagement}/foreign-invoices`;
@@ -96,6 +100,7 @@ test.afterAll(async () => {
     });
   }
   await office?.dispose();
+  unlock();
 });
 
 test("ofis lisans faturası ekler; brüt, stopaj, KDV2 ve TL karşılığı hesaplanır", async ({ page }) => {

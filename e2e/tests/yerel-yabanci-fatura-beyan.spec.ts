@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, lockOfficeSetting } from "./lib";
 
 /**
  * KDV2 ve muhtasar beyanına yabancı hizmet faturaları (#780 C): API ile
@@ -33,10 +33,12 @@ type Kinds = { enabled: boolean };
 const period = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date()).slice(0, 7);
 
 test("onaylı yabancı fatura KDV2 ve muhtasar önizlemesine girer (#780)", async ({ browser, page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   const office = await Api.login(DEMO.owner);
   const engagement = await addConsentedTaxpayer(browser, office, taxpayer, "yabancibeyan");
   const base = `/v1/tenant/engagements/${engagement}/foreign-invoices`;
+  // Ofis geneli "Yabancı faturalar" anahtarını başka dosya kapatmasın.
+  const unlock = await lockOfficeSetting("foreign-invoices");
   const kinds = await office.json<Kinds>(await office.get("/v1/tenant/foreign-service-kinds"));
   const created: string[] = [];
   try {
@@ -118,5 +120,6 @@ test("onaylı yabancı fatura KDV2 ve muhtasar önizlemesine girer (#780)", asyn
       await office.put("/v1/tenant/foreign-service-kinds", { enabled: false, items: [] });
     }
     await office.dispose();
+    unlock();
   }
 });
