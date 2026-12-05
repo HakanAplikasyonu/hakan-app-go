@@ -49,17 +49,17 @@ Klasik arayüz çerçeve (frame) düzenidir: asıl ekran `frm3`, firma/dönem `f
 | Adım | Haritada | Durum |
 |---|---|---|
 | giriş | üye no, kullanıcı adı, parola, GİRİŞ | 28.11'de doğrulandı |
-| firma / dönem | `SirketCombo`, `DonemCombo` (frm4) | kutular kayıtla doğrulandı; VKN'nin seçenek yazısında geçtiği tahmin |
+| firma / dönem | `SirketCombo`, `DonemCombo` (frm4) | 05.12'de doğrulandı: seçenek yazısında **VKN yok**, yalnız şirket adı var; değer Luca'nın iç şirket numarası. VKN eşleştirmesi seçenek yazısıyla yapılamaz |
 | "Bir daha gösterme" | frm3'teki düğmeler | kayıtla doğrulandı |
-| hesap planı | `listHesapPlaniFrame.do`, `HESAP_KODU` | satır, kod, ad, VKN hücreleri bilinmiyor |
-| fiş aktarım | `listFisAktarimAction.do`, "Fiş Aktarım", `fisAktarim`, "Yükle", `#fis-kes-btn` | sonuç alanı bilinmiyor; Fiş Kes davranışı tahmin |
-| hesap planı aktarımı | `hesapPlaniAktarimAction.do`, `formFile`, `#kaydetBtn` | `AYRAC` değerleri ve sonuç alanı bilinmiyor |
-| mizan | `raporMizanHazirla.do`, `TARIH_ILK`/`TARIH_SON`, Rapor Türü "Excel Liste (xlsx)", "Rapor" | tarih biçimi tahmin |
-| bordro dökümü | `raporPersonelSonucAction.do`, `P_YIL`, `P_AY`, Rapor Türü "EXCEL", "Rapor" | ay seçeneğinin değeri tahmin |
-| çıkış | `#guvenli_cikis_table` (frm5) | tıklanacak öğe tahmin |
-| Fatura Aktarımı, e-Defter denetimi | yok | kayıtta ekran yok |
+| hesap planı | `listHesapPlaniFrame.do`, `HESAP_KODU` | 05.12'de doğrulandı: satır `#TBL tr[id^=tr]`, kod `td[id^=hkTd]`, ad `td[id^=td]`. Listede VKN sütunu yok; VKN "Cari Hesap Tanımları" ekranında (aşağıda). 120/320 alt hesap satırı görülmedi (denenen şirkette alt hesap yok) |
+| fiş aktarım | `listFisAktarimAction.do`, "Fiş Aktarım", `fisAktarim`, "Yükle", `#fis-kes-btn` | 05.12'de ekran yapısı doğrulandı (yönetici uyarısı çıkmadı). Bu ekranda `#fis-kes-btn` **yok**: "Fiş Kes" kimliksiz, `onclick=fisKes()`. Sonuç alanı kaynaktan okundu (aşağıda). Yükleme ve Fiş Kes denenmedi |
+| hesap planı aktarımı | `hesapPlaniAktarimAction.do`, `formFile`, `#kaydetBtn` | 05.12: `#kaydetBtn` = "Yükle" doğrulandı. `AYRAC` tek seçenek: `;` ("; (Türkçe)"). Yükle, formu `uploadHesapPlaniAktarimAction.do` adresine gönderip sayfayı yeniler; sonucun yeri denenmedi |
+| mizan | `raporMizanHazirla.do`, `TARIH_ILK`/`TARIH_SON`, Rapor Türü "Excel Liste (xlsx)", "Rapor" | 05.12: tarih biçimi `gg/aa/yyyy` doğrulandı. **`TARIH_ILK` eski ve gizli formdadır**; görünen yeni formda alanlar `tarih_ilk`/`tarih_son`, rapor türü `report_type=LIST`. Ekranda Listele/tablo yok: Rapor düğmesi Excel üretir (README §4 "Excel raporları") |
+| bordro dökümü | `raporPersonelSonucAction.do`, `P_YIL`, `P_AY`, Rapor Türü "EXCEL", "Rapor" | 05.12: `P_AY` değerleri `1`…`12` (OCAK=1, başta sıfır yok). Yeni formda `ay` aynı değerler, yıl `yil` (metin). Bordro listesi/icmal görülmedi: denenen şirkette işyeri yok |
+| çıkış | `#guvenli_cikis_table` (frm5) | 05.12 doğrulandı: tıklanacak öğe `#guvenli_cikis_table tr[onclick]` ("GÜVENLİ ÇIKIŞ"); `logout.do?guvenliCikis=true` adresine gider. Basılmadı |
+| Fatura Aktarımı, e-Defter denetimi | yok | 05.12: e-Defter uyumsuz fiş listesi ve fatura listesi yapısı aşağıda |
 
-Harita `placeholder=true` kalır: hesap planı satırları ve firma VKN'si canlı denemede doğrulanınca kaldırılır.
+Harita `placeholder=true` kalır: hesap planı satırları ve firma VKN'si canlı denemede doğrulanınca kaldırılır. 05.12 durumu için aşağıdaki "Üçüncü kayıt" bölümüne bakın.
 
 ## e-Defter uyumu kontrolü (`edefter_check`, salt okuma)
 
@@ -82,3 +82,108 @@ ve satır hücreleri (`document_no`, `document_date`, `reason`). Şema 2'de `ope
 (birincil + yedek yol) ve sabit `selects` de kullanılabilir; `row` ve `total`
 çerçeve içi seçici (`#frm3 >> …`) olabilir. Klasik arayüzde ekran `frm3`'e
 yüklenir.
+
+## Üçüncü kayıt (05.12.2026, #1070): gerçek müşavir hesabı, sanal deneme mükellefi, salt okuma
+
+Pilot ofisin gerçek Luca hesabıyla önce ofisin sanal deneme mükellefinde (tek dönem, fişsiz, alt hesapsız yeni hesap planı) bakıldı. Orada görülemeyenler (alt hesaplar, dolu cari ve bordro ekranı) kullanıcının izniyle verisi dolu bir mükellefte **yalnız bakılarak** tamamlandı: rapor üretilmedi, form gönderilmedi, hiçbir yazan düğmeye basılmadı. Değerler maskelendi; burada yalnız yapı var.
+
+| # | Madde | Sonuç |
+|---|---|---|
+| 1 | Hesap planı | Doğrulandı (aşağıda). Alt hesap satırları dolu mükellefte görüldü |
+| 2 | Firma ve dönem | Doğrulandı: `SirketCombo` seçenek yazısında VKN yok |
+| 3 | Satırlı fiş raporları | Deneme mükellefinde Excel üretildi ama fiş olmadığı için sütun başlıkları görülmedi. Dolu mükellefte rapor üretilmedi; aynı bilgiyi veren ekrandaki hesap hareketi listesinin sütunları aşağıda. Excel başlıkları hâlâ açık |
+| 4 | Mizan | Doğrulandı: Excel düzeni aşağıda |
+| 5 | Bordro | `P_AY` doğrulandı. Bordro İşlemleri ekranı dolu mükellefte görüldü (aşağıda). İcmal raporu üretilmedi |
+| 6 | e-Defter | Oluşturma ekranı ve uyumsuz fiş listesi doğrulandı |
+| 7 | Fatura listesi | İstek ve yanıt alanları Luca'nın sayfa betiğinden okundu; canlı yanıt boş (`[]`) |
+| 8 | Fiş ve hesap planı aktarımı | Ekran yapısı ve sonuç alanı doğrulandı; yükleme denenmedi. Yönetici uyarısı çıkmadı |
+| 9 | Çıkış | Doğrulandı, basılmadı |
+| 10 | Oturum 30 dk | Bu kayıtta yeniden ölçülmedi (aşağıda) |
+| 11 | Geçmiş yıllar | `sirketDonem` üzerinden doğrulandı (aşağıda); geçmiş yılda ekran açılmadı |
+
+### Hesap planı listesi (`listHesapPlaniFrame.do`)
+
+- Başlık tablosu `#HTBL.table-header`: Hesap Kodu, Hesap Adı, Tipi, Borç, Alacak, Borç Bakiyesi, Alacak Bakiyesi, B/A, Birim.
+- Veri tablosu `#TBL.data-table`; satır `tr#tr<n>` (`onclick="sec(this, …)"`, çift tık `gonder('<kod>', 'detay')`). Hücreler: kod `td#hkTd<n>`, ad `td#td<n>`, tip `td.hidden-k2`, tutarlar `td.tl.right` (`0,00` biçimi).
+- Sınıf seçimi `#hkTekSecili` (1–9) + `gonder(null,'liste')`; arama formu `form[name=hesapPlaniSearchForm]` → `POST hesapPlaniSearchAction.do`. Arama alanları: `hesapKodu`, `hesapAdi`, **`tcNo`, `vergiNo`**, `vergiDairesi`, `hesapKodu1`, `hesapKodu2`, `yil`, `ay`, `tarih1`, `tarih2`, `calismayanHesap`. Sayfa başına `sayfaBasinaKayitSayisi=150`.
+- "Detay" (`open_yan_div`) yan pencerede `listHesapPlaniFisAction.do?hkod=…` açar (hesabın fişleri).
+- Yazan düğmeler (basılmaz): Yeni Hesap, Hesap Düzenle, Sil, Kaydet.
+
+### Cari Hesap Tanımları (`listHesapPlaniBaBs.do`): VKN'nin yeri
+
+- Başlık (`.table-header`): Hesap Kodu, Hesap Adı, KDV H.K., KDV Or., Cari H.K., Vergi No, TC Kimlik No, Ülke.
+- Veri tablosu `table.zebra.bordered.hover.data-table`; satır `tr[hesapid][tip]`: `tip=K` ana hesap, `tip=B` alt hesap. Detay yalnız `tip=B` satırında açılır (`selectHesapPlaniBaBsAction.do?hesap_id=…`).
+- Hücreler: `td.kdv-hesap-kodu`, `td.kdv-oran`, `td.cari-hesap-kodu`, **`td.vergi-no`**, **`td.tck-no`**, `td.ulke-ad`.
+- Aynı bilgi Excel olarak `cari_hesap_plani_listesi` raporuyla da alınır (README §4).
+- Dolu mükellefte görülen: `tip` üç değer alır: `K` ana hesap, `A` ara hesap, `B` alt hesap. Alt hesap kodları iki biçimde geliyor: `120.X001` ve `120.001.X01` (harf ve hane sayısı ofise göre değişir; program biçimi varsaymamalı, kodu hücreden okumalı).
+- `td.vergi-no` 10 haneli, `td.tck-no` 11 haneli sayı taşır; bir satırda genelde yalnız biri doludur. `td.cari-hesap-kodu` dolu mükellefte de boştu.
+- Hesap planı listesinde (`listHesapPlaniFrame.do`) kod hücresinin kimliği kodun kendisini taşır (`td#hkTd<kod>`); 320 alt hesapları da aynı biçimde (`320.X001`). Dövizli mükellefte döviz sütunları ek olarak gelir.
+
+### Hesap hareketleri (`listHesapPlaniFisAction.do?basTarihi=…&bitTarihi=…&hkod=<kod>`)
+
+Hesap planındaki "Detay" yan penceresi. Satırlı fiş raporlarının (madde 3) ekrandaki karşılığı.
+
+- Başlık `table.table-header.p-td-2`: Tarih, Tip, Fiş No, Evrak No, Evrak Tarihi, Fiş Açıklama, Borç (TL), Alacak (TL), Bakiye (TL); miktarlı hesapta `.miktar-sutun` (Giren, Çıkan, Kalan), dövizli hesapta `.doviz-sutun` (Borç, Alacak, Bakiye, para birimiyle).
+- Veri `table.p-td-2`; satır çift tıkta `gonder('detay', …)` ile fişi açar. Bazı satırlar `hatali` sınıfı alır.
+- Bakiye hücresi yön harfiyle biter: `9,99B` / `9,99A`.
+- Pencerede **Hesap Kodunu Değiştir** ve **Fişlerde Hesap Kodu Değiştir** düğmeleri var; basılmaz.
+
+### Mizan Excel'i (`rapor_tur=mizan`, `report_type=LIST`)
+
+- 1. satır "MİZAN", 2. satır şirket adı, 3. satır dönem, 4. satır `Tarih Aralığı : gg/aa/yyyy-gg/aa/yyyy`.
+- 6. satır başlık; sütunlar A HESAP KODU, B HESAP ADI, D BORÇ, E ALACAK, F BORÇ BAKİYESİ, G ALACAK BAKİYESİ (C boş). Bölme `A7`'de donuk.
+- Veri 7. satırdan başlar, son satır `GENEL TOPLAM :`.
+- Yevmiye ve muavin Excel'lerinde de ilk 4 satır aynı düzende; fiş yokken yevmiyede yalnız `TOPLAM :` satırı gelir.
+
+### Bordro
+
+- `raporPersonelSonucAction.do`: `P_AY`/`ay` değerleri `1`…`12`. İşyeri yoksa `P_ISYERI_ID` boş gelir.
+- `listBolumBordro.do` işyeri yokken form yerine yalnız şu uyarıyı gösterir: "Bu müsteriye ait bir İŞYERİ bulunmadığı için BORDRO işlemlerine giremezsiniz…". Program bunu "işyeri yok" diye tanımalı.
+- `raporPersonelIcmalAction.do?type=bolumsuz` (Aylık Bordro İcmal): `P_ISYERI_ID`, `P_BOLUM_ID`, `P_AY`, `P_BORDRO_ID`, `P_SIGORTA_GRUP_ID`; yeni formda `isyeri_id`, `bolum_id`, `ay`, `yil`, `report_type` (Excel (xlsx) dahil).
+- İşyeri olan mükellefte `listBolumBordro.do`: üstte `yil`, `isyeriId` (işyeri sayısı kadar seçenek), `bolumId`. Ay tablosu `table.form_table.table-header` başlıkları: Bordro Ayı, Personel, Bordro, Puantaj G., İ. Gün, Yemek, F.M.Gün, F.M.Saat, N. Gün, H.Tatil, G.Tatil, Ü.İzin, Rapor, E. Gün, E. Gün Nedeni. Satırlar OCAK…ARALIK (12 satır); sayılar `0` / `0,00` biçiminde.
+- Ay satırındaki puantaj alanları: `isGunu`, `yemek`, `fazlaMesaiGun`, `fazlaMesaiSaat`, `normalGun`, `haftaTatili`, `genelTatil`, `ucretliIzin`, `raporGun`, `eksikGun`, `eksikGunNeden` (29 seçenek). Gizli alanlar: `ISTIRAHAT_CALISMA`, `ISYERI_PUANTAJI`, `seciliAy`, `puantajAy`.
+- Bu ekranda **Bordro Hesapla, Aydan Hesapla, Bordroları Sil, Puantaj Kaydet, Puantajları Sil, Takvimleri Sil, E-Bildirge, Vergi Mahsup** düğmeleri var. Hepsi yazar ya da gönderir; program bu ekranı yalnız okumak için açabilir.
+- Bordro Dökümü ekranında **"E-Postaları Gönder"**, "E-Posta Adreslerini Kaydet", "Rapor Düzen Kaydet" düğmeleri var; program bunlara dokunmamalı.
+
+### e-Defter
+
+- **E-Defter Oluşturma ve İmzalama** (`eDefterNetteArsivIsteDefterimAction.do`): `ay`, `yil` (22 yıl), `eDefterGonderilmeDurumu`, `eDefterPaketYuklemeTercihi`, `defterGonderimTercihi`, `seciliSirketlerParam`. Düğmeler: Yenile, Filtre, Listele (`filtreKaydet(); sirketListesiGetir();`: filtreyi kaydeder ve **bütün şirketleri** listeler), E-Defter Durum Kontrol, **E-Defter İndir, E-Defter Gönder, GİB e-Defter Paket Sil**. Program yalnız görüntüler; Listele dahil hiçbirine basmaz.
+- **E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME** (`parameterBelgeTuruDuzenlemeAction.do`): form `POST listBelgeTuruDuzenlemeAction.do`; alanlar `FIS_TARIHI_BAS`, `FIS_TARIHI_BIT` (zorunlu, `gg/aa/yyyy`), `EDEFTER_UYUMSUZ` (onay kutusu), `EDEFTER_UYUMSUZ_FISLER` (7 hata türü), `HESAP_KODU`, `SAYFA_NO`, `SAYFADAKI_KAYIT_SAYISI`. "Listele" = `gonder()` = formu gönderir.
+- Sonuç ekranı: başlık tablosu `#btDuzenleme.table-header` (Sıra, Fiş No, Değişmeyen Fiş No, Fiş Tarihi, Hesap Kodu, Borç, Alacak, Açıklama, Evrak No, Evrak Tarihi, BT, Ödeme Türü, Durum). Kayıt yoksa `.alert-container .alert.alert-warning` içinde "Kayıt bulunamadı.". Sonuç ekranında **Kaydet, Toplu Değer Ata, Aktar** düğmeleri var; basılmaz.
+
+### Fatura listesi (`gib530.do?tur=ortak_fatura_alis`)
+
+- Liste `POST gib530/fatura_list.jq`, gövde düz JSON: arama penceresinden (`#arama-window-div`) `baslangic`, `bitis`, `vkn` (sayı), `belgeNo`, `unvan`, `entegrasyonTur`, `muhasebelesmis`, `belgeTuru`, `sayfaNo`; ayrıca `tur` (menü türü), `gelirGider`, `sinif`, `sirket_id`.
+- Yanıt dizi; satır alanları (betikten): `belge_turu`, `belge_numarasi`, `alici_vkn_tckn` (sayı; 10 haneye sıfırla doldurulur), `alici_unvan_ad_soyad`, `belge_tarihi`, `onay_durumu`, `entegrasyon_tur`, `fis_id`, `fis_no`, `mukerrer_sayisi`, `iptal_itiraz`, `iptal_itiraz_durumu`, `turmob_iptal_itiraz`, `turmob_iptal_itiraz_durum`. Boş sonuç `[]`.
+- Liste tablosu `.tab-1 .data-table` (`table.faturaList`); satır hücreleri: seçim, belge türü, (ortak ekranda entegrasyon), belge no, `td.vknTckn`, `td.unvan`, tarih, onay durumu. Mükerrer ya da olumsuz satır `red-bg muhasebelestirme-kapali` alır.
+- Ekranda **Belge Sil, Muhasebeleştir, Seçilenleri İndir** ve GİB/entegratör şifre alanları var; program yalnız listeyi okur.
+- Açılışta ayrıca `isletme/defter_beyan_json.jq` (belge türü, kayıt türü, KDV oranı sözlükleri), `genel/sozluk.jq`, `gib530/son_belge_tarihi.jq` çağrılır.
+
+### Fiş aktarımı (`listFisAktarimAction.do`)
+
+- Dosya alanı `input[name=fisAktarim]`; "Yükle" = `fisAktarimExcelYukle()` (kimliksiz). Excel sütunları sırasıyla: Fiş No, Fiş Tarihi, Fiş Açıklama, Hesap Kodu, Evrak No, Evrak Tarihi, Detay Açıklama, Borç, Alacak, Miktar, Belge Türü, Para Birimi, Kur, Döviz Tutar, TC/Vergi No.
+- Dosya tarayıcıda ayrıştırılır, her fiş bir `.fis-aktarim` bloğu olur (seçim `.secim`, satırlar `.detaylar tr`, toplamlar `.toplam_borc`/`.toplam_alacak`).
+- "Fiş Kes" = `fisKes()`: seçili her blok için `POST muhasebe/fis_kes.jq` `{donem_id, params:{fisNo, fisTarihi, fisAciklama, fisTipi, borc, alacak, taslakId, detaylar:[…]}}`. Yanıt `success` / `error` / `warning` metni taşır; metin o bloğun **`.message-div`** alanına `span.success|.error|.warning` olarak yazılır, başarılı blok ekrandan kaldırılır, sonda toplam mesaj (`hataliBasariliMesajBas`) çıkar.
+- Diğer yazan düğmeler: Taslak Kaydet, Taslak Sil, Fişi Kaldır.
+
+### Geçmiş yıllar
+
+- `frm4.sirketDonem` her şirket için bütün dönemleri tutar (README §3); birden çok dönemi olan şirketlerde dönemler yeniden eskiye sıralı.
+- Geçmiş yıla geçiş şirket geçişiyle aynı: `DonemCombo` seçilir, `formSubmit(null,0)` → `TopFrameAction.do?SIRKET_ID=…&DONEM_ID=…`. Sonra `__SESSION.DONEM_ID`/`DONEM_BAS` kontrol edilir.
+- Geçmiş yılda ekran açılıp bakılmadı.
+
+### Oturum (#1058)
+
+Bu kayıtta yeniden ölçülmedi: oturumu 30 dakika boş bırakma denemesi, kullanıcı mükellef değiştirdiği için yarıda kaldı. README §1'deki önceki ölçüm (1.790.000 ms, `frm3` içinde `#yenile_window`) geçerli.
+
+### Haritada `placeholder` kaldırılabilecek ekranlar (ayrı PR)
+
+| Ekran | Durum |
+|---|---|
+| çıkış | hazır: `#guvenli_cikis_table tr[onclick]` |
+| bordro dökümü | hazır: `P_AY` 1–12. Bordro İşlemleri ekranı yalnız okunur |
+| hesap planı aktarımı | ekran hazır (`formFile`, `AYRAC=;`, `#kaydetBtn`); yükleme sonucu denenmedi |
+| mizan | haritadaki `TARIH_ILK`/`TARIH_SON` gizli eski formda; yeni formun `tarih_ilk`/`tarih_son` + `report_type=LIST` alanlarına geçilmeli. Excel düzeni doğrulandı |
+| firma / dönem | seçici hazır; ama VKN seçenek yazısında olmadığı için firma doğrulaması seçenek yazısına dayanamaz |
+| hesap planı | liste seçicileri hazır; cari VKN'si `listHesapPlaniBaBs.do` `td.vergi-no` hücresinden okunmalı. Alt hesap satırları dolu mükellefte görüldü; kod biçimi ofise göre değişir |
+| fiş aktarım | seçiciler ve sonuç alanı hazır (`.message-div`); `#fis-kes-btn` bu ekranda yok, `fisKes()` düğmesi kullanılmalı. Yazma denenmedi |

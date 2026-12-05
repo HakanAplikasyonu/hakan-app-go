@@ -45,6 +45,7 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 - Seçim kutusunu değiştirmek **yetmez**. Geçiş `#SirName` içindeki yeşil "Tamam" düğmesiyle olur ve `TopFrameAction.do` yeniden yüklenir. Geçişten sonra `__SESSION` kontrol edilir.
 - Bir oturumda tek etkin şirket vardır. Diğer sekmelerde "Şirket Değişikliği" penceresi (`oturum_sirket_window`) çıkar.
 - Tarih biçimi her yerde `gg/aa/yyyy`.
+- `SirketCombo` seçeneklerinin yazısı yalnız şirket adıdır, **VKN içermez**; değer Luca'nın iç şirket numarasıdır (05.12 doğrulandı). Şirketi VKN ile eşleştirmek için başka kaynak gerekir (ör. HAKAN'da öğrenilen Luca adı).
 
 ## 4. Ekran açmadan okuma (denendi)
 
@@ -58,7 +59,7 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 | `muhasebe/fis_getir.jq` (GET) | `sirket_id,donem_id,fis_id` | fiş başlığı. `unique_id` içerir |
 | `muhasebe/fis_detay_listesi.jq` (form) | `sirket_id,donem_id,fis_id` | fiş satırları |
 | `muh/get_hesap_plani_window.jq` | `{donem_id,params:{hesapKodu,basTarih,bitTarih}}` | `{data:{hesapPlani,fisList}}` |
-| `gib530/fatura_list.jq` | `{sirket_id,donem_id,params}` | belge listesi |
+| `gib530/fatura_list.jq` | düz JSON: `baslangic,bitis,vkn,belgeNo,unvan,entegrasyonTur,muhasebelesmis,belgeTuru,sayfaNo,tur,gelirGider,sinif,sirket_id` | dizi: `belge_turu, belge_numarasi, alici_vkn_tckn, alici_unvan_ad_soyad, belge_tarihi, onay_durumu, entegrasyon_tur, fis_id, fis_no, mukerrer_sayisi, iptal_itiraz…` (betikten; ayrıntı `eksik-ekranlar.md`) |
 | `listFisParametreAction.do` (form) | `ilkFisTarihi,sonFisTarihi,fisKategori,sayfaNo,…` | HTML. Satırlar `input.fis-sec-check[name=C_FIS_ID]` özelliklerinde: `fis_id, fis_no, fis_tarihi, fis_tipi, fis_durum, dengeli, fis_kategori, fis_kodu, fis_aciklama` |
 
 Tanımsız servis 200 ve `{"error":"jq_… query tanımlı değil."}` döner. HTTP kodu başarı göstergesi değildir.
@@ -86,7 +87,7 @@ Tanımsız servis 200 ve `{"error":"jq_… query tanımlı değil."}` döner. HT
 | İş | Yol |
 | --- | --- |
 | Hesap planı yükleme | `hesapPlaniAktarimAction.do`: dosya `formFile`, ayraç `AYRAC`. Zorunlu sütunlar Hesap Kodu ve Hesap Adı |
-| Excel Veri Aktarımı | `listFisAktarimAction.do`: yalnız yönetici (Admin) hesabına açık |
+| Excel Veri Aktarımı | `listFisAktarimAction.do`: yönetici olmayan hesapta kapalıydı; 05.12'de ofis hesabında uyarısız açıldı. Sonuç `.fis-aktarim .message-div` içinde (`eksik-ekranlar.md`) |
 | Belgeden fiş | `gib530.do?tur=…`: belge listesi, `#muhasebelestir-btn`, taslakta `#fis-kes-btn` |
 | Elle fiş | `addFis.do` |
 
