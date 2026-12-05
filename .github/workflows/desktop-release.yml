@@ -136,6 +136,12 @@ jobs:
           echo "- sürüm: $v · kanal: $ch · güncelleme adresi: $ep · sunucu: $HAKAN_API_BASE_URL · ofis paneli: ${HAKAN_WEB_URL:-API adresinden}" >> "$GITHUB_STEP_SUMMARY"
       - name: Build sidecar
         run: npm run sidecar -- ${{ matrix.target }}
+      # #1032: yayın paketi yeni React arayüzüyle çıkar (ui-react/dist).
+      - name: Build React UI
+        working-directory: desktop/ui-react
+        run: |
+          npm ci
+          npm run build
 
       - name: Signing config
         id: sign
@@ -251,7 +257,7 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ] && [ "$MAC_SIGN" != "true" ]; then
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
           fi
-          args=(build --target "${{ matrix.target }}" --config "$OVERLAY")
+          args=(build --target "${{ matrix.target }}" --config "$OVERLAY" --config src-tauri/tauri.react.conf.json)
           if [ "$RELEASE" = "true" ]; then
             args+=(--config src-tauri/tauri.release.conf.json)
           fi
