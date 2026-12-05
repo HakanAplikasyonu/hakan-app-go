@@ -11,6 +11,13 @@ import type {
 import { parseRealtimeMessage } from "@/lib/realtime/utils";
 import { realtimeService } from "@/services/realtime.service";
 
+/**
+ * Son dinleyici gidince kanal bu kadar bekletilir. Ekran yeniden çizilip
+ * (sayfa geçişi, oturum bilgisinin yenilenmesi) aynı kanala dönerse abonelik
+ * sürer ve yeni abonelik jetonu istenmez (#1071).
+ */
+export const CHANNEL_RELEASE_DELAY_MS = 5_000;
+
 type ChannelEntry = {
   subscription: Subscription;
   listeners: Set<RealtimePublicationHandler>;
@@ -24,6 +31,14 @@ type ChannelEntry = {
 export class ChannelManager {
   private channels = new Map<string, ChannelEntry>();
   private pending = new Map<string, Promise<ChannelEntry>>();
+  private releases = new Map<string, ReturnType<typeof setTimeout>>();
+
+  private cancelRelease(channel: string) {
+    const timer = this.releases.get(channel);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.releases.delete(channel);
+  }
 
   getActiveChannels(): string[] {
     return [...this.channels.keys()];
@@ -43,6 +58,7 @@ export class ChannelManager {
       throw new Error("Realtime client unavailable");
     }
 
+    this.cancelRelease(channel);
     let entry = this.channels.get(channel);
     if (!entry) {
       let create = this.pending.get(channel);
@@ -143,13 +159,21 @@ export class ChannelManager {
     entry.listeners.delete(onPublication);
     if (entry.listeners.size > 0) return;
 
-    entry.subscription.unsubscribe();
-    connectionManager.getClient()?.removeSubscription(entry.subscription);
-    this.channels.delete(channel);
-    realtimeDebug.patch({ channels: this.getActiveChannels() });
+    this.cancelRelease(channel);
+    this.releases.set(
+      channel,
+      setTimeout(() => {
+        this.releases.delete(channel);
+        if (this.channels.get(channel) !== entry || entry.listeners.size > 0) {
+          return;
+        }
+        this.unsubscribe(channel);
+      }, CHANNEL_RELEASE_DELAY_MS),
+    );
   }
 
   unsubscribe(channel: string) {
+    this.cancelRelease(channel);
     const entry = this.channels.get(channel);
     if (!entry) return;
     entry.subscription.unsubscribe();

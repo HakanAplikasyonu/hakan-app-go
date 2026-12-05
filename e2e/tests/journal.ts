@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { openNewEntry } from "./lib";
+import { openNewEntry, pickExportProgram } from "./lib";
 
 /**
  * Yevmiye ekranında 3 satırlı dengeli bir fiş kaydeder ve onaylar.
@@ -45,7 +45,7 @@ export async function newApprovedEntry(page: Page, description: string, receivab
  * yalnız kendi fişini aktarır.
  */
 export async function exportAndDownload(page: Page, driver: "luca" | "zirve", only?: string) {
-  await page.locator('select:has(option[value="luca"])').selectOption(driver);
+  await pickExportProgram(page, driver);
   if (only) {
     await page.locator("tr", { hasText: only }).first().getByRole("checkbox").check();
     await expect(page.getByText("Yalnız tabloda seçilen 1 onaylı fiş aktarılır.")).toBeVisible();

@@ -8,6 +8,7 @@ import {
   officePath,
   uiLogin,
   uniqueVkn,
+  pickMonth,
   waitForUploads,
 } from "./lib";
 
@@ -88,7 +89,7 @@ test("geç gelen alış faturası sonraki aya alınınca müşavire bildirim gid
   );
   const box = page.getByRole("region", { name: "KDV indirim dönemi" });
   await box.getByRole("button", { name: "İndirim dönemini değiştir" }).click();
-  await box.getByLabel("KDV indirim ayı").fill("2026-11");
+  await pickMonth(page, box.getByLabel("KDV indirim ayı"), "2026-11");
   await box.getByRole("button", { name: "Kaydet" }).click();
   await expect(box.getByTestId("vat-deduction-note")).toContainText(
     "Kasım 2026",

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { Api, DEMO, engagementOf, officePath, pickTaxpayer, uiLogin, openNewEntry } from "./lib";
+import { Api, DEMO, engagementOf, officePath, pickTaxpayer, uiLogin, openNewEntry, pickExportProgram } from "./lib";
 
 /**
  * Fiş onayı → aktarım → mizan (#566, #574): personel taslak hazırlar ama
@@ -66,7 +66,7 @@ test("müşavir onaylar ve seçerek aktarır (#566, #574)", async ({ page }) => 
   // Yalnız bu fiş seçilir; dönemin öbür onaylı fişleri aktarılmaz.
   await row.getByRole("checkbox").check();
   await expect(page.getByText("Yalnız tabloda seçilen 1 onaylı fiş aktarılır.")).toBeVisible();
-  await page.locator('select:has(option[value="luca"])').selectOption("luca");
+  await pickExportProgram(page, "luca");
   // Seçim varken düğme "Seçili 1 fişin çıktısını al" yazar.
   await page.getByRole("button", { name: /^(Seçili 1 fişin çıktısını al|Çıktı al)$/ }).last().click();
   await expect(page.getByText("1 fiş aktarıldı.")).toBeVisible();
