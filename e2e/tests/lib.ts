@@ -496,6 +496,16 @@ export async function pickOption(trigger: Locator, choice: string | { label: str
   await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 
+/** Yevmiye "Çıktı al" panelindeki program seçimi (#aktarim; ortak seçim alanı, #928). */
+export function exportProgram(page: Page): Locator {
+  return page.locator("#aktarim").getByRole("combobox", { name: "Program", exact: true });
+}
+
+/** Aktarım panelinde programı (`luca`, `zirve`, `excel_formula`) seçer. */
+export async function pickExportProgram(page: Page, driver: string) {
+  await pickOption(exportProgram(page), driver);
+}
+
 /** Ay seçicide (MonthPicker) `yyyy-MM` ayını seçer. */
 export async function pickMonth(page: Page, trigger: Locator, value: string) {
   const [year, month] = value.split("-").map(Number);

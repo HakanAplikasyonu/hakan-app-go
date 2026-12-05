@@ -8,6 +8,7 @@ import {
   consentTokenFor,
   DEMO,
   engagementOf,
+  exportProgram,
   officePath,
   pickTaxpayer,
   registerWithToken,
@@ -227,11 +228,10 @@ test("dönem kilidi: kilit API ile, dönem matrisinde kilitli ve komuta merkezi 
 test("yevmiye: taslak, onay, Luca ve Zirve dosyası indirme", async () => {
   await office.goto(officePath("/journals"));
   await pickTaxpayer(office, DEMO.atlas.title);
-  await expect(office.locator('select:has(option[value="luca"]) option')).toHaveText([
-    "Excel (formüllü)",
-    "Luca",
-    "Zirve",
-  ]);
+  await exportProgram(office).click();
+  await expect(office.getByRole("option")).toHaveText(["Excel (formüllü)", "Luca", "Zirve"]);
+  await office.keyboard.press("Escape");
+  await expect(office.getByRole("listbox")).toHaveCount(0);
 
   await newApprovedEntry(office, "E2E Luca fişi", "120.01.001");
   await exportAndDownload(office, "luca", "E2E Luca fişi");

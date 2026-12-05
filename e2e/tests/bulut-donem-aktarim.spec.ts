@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickExportProgram } from "./lib";
 
 /**
  * Dönem aktarımı → programa aktarım → mizan durumu (#566, #574).
@@ -207,7 +207,7 @@ test("seçim yapmadan dönemin tüm onaylı fişleri Luca'ya aktarılır", async
   await expect(
     office.getByText("Dönemin tüm onaylı fişleri aktarılır. Yalnız bazılarını aktarmak için tablodan seçin."),
   ).toBeVisible();
-  await office.locator('select:has(option[value="luca"])').selectOption("luca");
+  await pickExportProgram(office, "luca");
   await office.getByRole("button", { name: "Çıktı al", exact: true }).last().click();
   await expect(office.getByText("2 fiş aktarıldı.")).toBeVisible();
   for (const d of [SALE, EXPENSE]) {
