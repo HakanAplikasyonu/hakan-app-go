@@ -140,6 +140,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
   }, [online, t]);
 
+  // Kanallar kullanıcı nesnesinden değil adlarından izlenir: oturum bilgisi
+  // yeniden çekilince aynı kanallar bırakılıp yeniden açılmaz (#1071).
+  const platformUser = Boolean(user && isPlatformUser(user.roles));
+  const userChannel =
+    user?.realtimeUserChannel ||
+    (user?.uuid ? RealtimeChannels.user(user.uuid) : null);
+
   const clearDefaultChannels = useCallback(() => {
     defaultUnsubs.current.forEach((unsub) => unsub());
     defaultUnsubs.current = [];
@@ -178,13 +185,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         const noop: RealtimePublicationHandler = () => undefined;
         const channels: string[] = [];
 
-        if (user && isPlatformUser(user.roles)) {
+        if (platformUser) {
           channels.push(RealtimeChannels.systemNotifications());
         }
 
-        const userChannel =
-          user?.realtimeUserChannel ||
-          (user?.uuid ? RealtimeChannels.user(user.uuid) : null);
         if (userChannel) {
           channels.push(userChannel);
         }
@@ -218,7 +222,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearDefaultChannels();
     };
-  }, [bootstrapped, isAuthenticated, user, clearDefaultChannels]);
+  }, [
+    bootstrapped,
+    isAuthenticated,
+    platformUser,
+    userChannel,
+    clearDefaultChannels,
+  ]);
 
   const value = useMemo<RealtimeContextValue>(
     () => ({

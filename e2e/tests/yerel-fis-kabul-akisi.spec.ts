@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickExportProgram } from "./lib";
 
 /**
  * #566 kabul senaryosu uçtan uca: Sıradaki İşler → "Taslak fişleri kontrol
@@ -89,7 +89,7 @@ test("Sıradaki İşler → kontrol → dönemi aç → onayla → aktarım → 
   // 5) Aktarım: yalnız bu fiş seçilir ve Luca'ya aktarılır.
   await approved.getByRole("checkbox").check();
   await expect(page.getByText("Yalnız tabloda seçilen 1 onaylı fiş aktarılır.")).toBeVisible();
-  await page.locator('select:has(option[value="luca"])').selectOption("luca");
+  await pickExportProgram(page, "luca");
   await page.getByRole("button", { name: /^(Seçili 1 fişin çıktısını al|Çıktı al)$/ }).last().click();
   await expect(page.getByText("1 fiş aktarıldı.")).toBeVisible();
   await expect(approved).toContainText("Aktarıldı");

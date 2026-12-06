@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn, pickExportProgram } from "./lib";
 
 /**
  * Hata veren Luca aktarımı → "Yeniden dene" → programa aktarıldı (#574).
@@ -131,7 +131,7 @@ test.afterAll(async () => {
 
 test("ajan klasörü bulamaz: satırda neden ve üstte uyarı görünür", async () => {
   await openJournals();
-  await office.locator('select:has(option[value="luca"])').selectOption("luca");
+  await pickExportProgram(office, "luca");
   await office.getByRole("button", { name: "Çıktı al", exact: true }).last().click();
   await expect(office.getByText("1 fiş aktarıldı.")).toBeVisible();
 
