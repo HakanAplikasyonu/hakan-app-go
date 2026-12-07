@@ -733,7 +733,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	// #780 Senaryo B: mükellefin gönderdiği fiş ofise, ofisin kararı mükellefe bildirilir.
 	receiptsSvc.WithNotifier(notifSvc, cfg.Auth.FrontendURL)
 	// Masrafların Luca dosyası yevmiye çıktısıyla aynı hesap planı denetiminden geçer (#780).
-	receiptsSvc.WithLucaPlanGate(exportPlanGate(deps))
+	receiptsSvc.WithLucaPlanGate(exportPlanGate(deps)).WithLucaPlanKnown(exportPlanKnown(deps))
 	// Mükellef paneli ve mobil fiş yüklemesi aynı servisi kullanır (#199).
 	portalH.WithReceipts(receiptsSvc)
 	// Belge talebine gelen fotoğraf WhatsApp fotoğrafı gibi okunur (aday 6).
@@ -1116,7 +1116,8 @@ func agentTasksHandler(p *pgxpool.Pool, st storage.Driver, receipts *receiptsuse
 	var b *agenttasksmodule.Builder
 	var files agenttasksmodule.Downloader
 	if st != nil {
-		b = &agenttasksmodule.Builder{Lists: lucalistsmodule.New(p).WithPlanGate(exportPlanGate(Deps{DB: p, Queries: database.QueriesFor(p)})), Store: st}
+		d := Deps{DB: p, Queries: database.QueriesFor(p)}
+		b = &agenttasksmodule.Builder{Lists: lucalistsmodule.New(p).WithPlanGate(exportPlanGate(d)).WithPlanKnown(exportPlanKnown(d)), Store: st}
 		if receipts != nil {
 			b.Expenses = receipts
 		}
@@ -1135,7 +1136,7 @@ func lucaListsHandler(deps Deps) *lucalistsmodule.Handler {
 	if deps.DB == nil {
 		return lucalistsmodule.NewHandler(nil)
 	}
-	return lucalistsmodule.NewHandler(lucalistsmodule.New(deps.DB).WithPlanGate(exportPlanGate(deps)))
+	return lucalistsmodule.NewHandler(lucalistsmodule.New(deps.DB).WithPlanGate(exportPlanGate(deps)).WithPlanKnown(exportPlanKnown(deps)))
 }
 
 // exportPlanGate is the pre-export account check (#319): it normalizes
@@ -1147,6 +1148,17 @@ func exportPlanGate(deps Deps) func(ctx context.Context, scope engagementctx.Sco
 	planCfg := warningsrepository.NewConfig(deps.Queries)
 	return accountplanusecase.NewGate(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)),
 		warningsengine.New(warningsrepository.NewWarnings(deps.Queries), planCfg), planCfg).ExportGate()
+}
+
+// exportPlanKnown tells whether the engagement has an account plan loaded
+// for the program: without one exportPlanGate checks nothing, and the Luca
+// files' reports say so ("plan bilinmiyor") instead of looking checked.
+func exportPlanKnown(deps Deps) accountingexport.PlanKnown {
+	svc := accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries))
+	return func(ctx context.Context, scope engagementctx.Scope, driver string) (bool, error) {
+		res, err := svc.Check(ctx, accountplanusecase.Subject{OrganizationID: scope.OrganizationID, EngagementID: scope.ID}, driver, nil)
+		return res.PlanLoaded, err
+	}
 }
 
 // bankEnv picks a bank's service and token URL for a connection environment.

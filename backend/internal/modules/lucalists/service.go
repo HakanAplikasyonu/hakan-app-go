@@ -39,6 +39,10 @@ type Input struct {
 	// AllowMissingDocType writes the file although some vouchers have no
 	// Luca belge türü code (the accountant saw the warning).
 	AllowMissingDocType bool `json:"allow_missing_doc_type,omitempty"`
+	// DryRun runs the export up to the file: Result.Report says what would
+	// go and what would not, nothing is written or recorded (the transfer
+	// pre-check counts with it, so its numbers are the file's).
+	DryRun bool `json:"-"`
 }
 
 // Result is the file and what went into it.
@@ -54,6 +58,15 @@ type Service struct {
 	pool database.Pool
 	q    *db.Queries
 	gate PlanGate
+	// planKnown tells whether the taxpayer has an account plan loaded.
+	planKnown ae.PlanKnown
+}
+
+// WithPlanKnown lets the report say when the accounts could not be checked
+// because no account plan is loaded (Report.PlanUnknown).
+func (s *Service) WithPlanKnown(k ae.PlanKnown) *Service {
+	s.planKnown = k
+	return s
 }
 
 // PlanGate is the journal export's pre-export account check (#319,
@@ -118,6 +131,7 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	}
 	docs, confirmed, left := Guard(docs, prior, in.ConfirmDocuments, in.IncludeExported)
 	entries, kept, check, bad := Entries(docs)
+	planUnknown := false
 	if s.gate != nil && len(entries) > 0 {
 		issues, err := s.gate(ctx, sc, luca.Name, entries, true)
 		if err != nil {
@@ -126,6 +140,13 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		var dropped, warned []Row
 		entries, kept, dropped, warned = applyPlan(entries, kept, issues)
 		bad, check = append(bad, dropped...), append(check, warned...)
+		if s.planKnown != nil {
+			known, err := s.planKnown(ctx, sc, luca.Name)
+			if err != nil {
+				return Result{}, err
+			}
+			planUnknown = !known
+		}
 	}
 	// e-Defter (#780): the office's Luca belge türü codes; a voucher with a
 	// missing document field is written and listed for checking.
@@ -134,13 +155,17 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		return Result{}, err
 	}
 	codes := ae.LucaDocTypes(org.Settings)
-	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType); err != nil {
+	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType || in.DryRun); err != nil {
 		return Result{}, err
 	}
 	check = append(check, edefterRows(entries, kept, codes)...)
-	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}}
+	rep := Report{Check: nonNil(check), Skipped: nonNil(append(skipped, bad...)), AlreadyExported: []Row{}, PlanUnknown: planUnknown}
 	for _, d := range left {
-		rep.AlreadyExported = append(rep.AlreadyExported, rowOf(d, ae.IssueDocumentAlreadyExported, ""))
+		r := rowOf(d, ae.IssueDocumentAlreadyExported, "")
+		if t := priorAt[d.Key]; !t.IsZero() {
+			r.ExportedAt = t.UTC().Format(time.RFC3339)
+		}
+		rep.AlreadyExported = append(rep.AlreadyExported, r)
 	}
 	if len(entries) == 0 {
 		// Every document already went to Luca (a second download of the
@@ -152,6 +177,10 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 			}
 		}
 		return Result{Report: rep}, ae.NothingToExport(ErrNothingToExport, len(left), at)
+	}
+	if in.DryRun {
+		rep.Exported = len(entries)
+		return Result{Report: rep}, nil
 	}
 	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {

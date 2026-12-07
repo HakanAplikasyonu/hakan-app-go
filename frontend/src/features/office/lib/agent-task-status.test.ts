@@ -6,6 +6,14 @@ describe("displayStatus", () => {
   it("belgesiz biten aktarım 'empty'", () => {
     expect(displayStatus({ status: "done", error_code: "NOTHING_TO_EXPORT" })).toBe("empty");
   });
+  it("belgesi olup hiçbiri dosyaya girmeyen aktarım kontrol ister", () => {
+    expect(
+      displayStatus({ status: "done", error_code: "NOTHING_TO_EXPORT", display_status: "needs_check" }),
+    ).toBe("needs_check");
+    expect(
+      displayStatus({ status: "done", error_code: "NOTHING_TO_EXPORT", display_status: "done" }),
+    ).toBe("empty");
+  });
   it("yardımcının almadığı görev 'not_taken'", () => {
     expect(displayStatus({ status: "failed", error_code: "HELPER_DID_NOT_TAKE" })).toBe("not_taken");
   });
