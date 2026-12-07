@@ -123,6 +123,14 @@
 		"title": "Account rows",
 		"explain": "Accounts are read from this list."
 	},
+	"see:accounts.class_select": {
+		"title": "Account class filter",
+		"explain": "The cari list shows one account class at a time; the helper chooses the class and reads the list. It is only a filter."
+	},
+	"see:accounts.tckn": {
+		"title": "National id number",
+		"explain": "The id number of a person counterparty is read from this cell."
+	},
 	"press:import.open_button": {
 		"title": "Open the voucher import",
 		"explain": "This button shows the file field."

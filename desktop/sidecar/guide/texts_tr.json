@@ -123,6 +123,14 @@
 		"title": "Hesap satırları",
 		"explain": "Hesaplar bu listeden okunur."
 	},
+	"see:accounts.class_select": {
+		"title": "Hesap sınıfı seçimi",
+		"explain": "Cari listesi bir seferde tek hesap sınıfını gösterir; yardımcı sınıfı seçip listeyi okur. Yalnız süzgeçtir."
+	},
+	"see:accounts.tckn": {
+		"title": "TC kimlik numarası",
+		"explain": "Şahıs carilerinin kimlik numarası bu hücreden okunur."
+	},
 	"press:import.open_button": {
 		"title": "Fiş aktarım'ı aç",
 		"explain": "Dosya seçme alanını gösteren düğme."
