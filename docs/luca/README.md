@@ -26,6 +26,7 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 
 - İki pencere de üst sayfada değil, iş çerçevesinin (`frm3`) içinde açılır. Yalnız üst sayfaya bakan kod pencereyi görmez.
 - Ölçülen süre 1.790.000 ms, uyarı bitişten 120.000 ms önce gelir.
+- Aynı oturumda `luca.do` ikinci kez açılamaz ("Lütfen sayfayı yenilemeyin."); çerçeve içi adresler tek başına açılabilir, ama zaman aşımı pencereleri yalnız ana çerçeve varken çıkar (07.12).
 - Süre bittikten sonra servisler yine 200 döner, gövdede `"session":"err"` bulunur. Ekran adresleri ise `giris.do` adresine yönlendiren kısa bir sayfa verir. Yani HTTP durumu oturumun açık olduğunu göstermez.
 
 ## 2. Çerçeveler
@@ -56,10 +57,11 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 | --- | --- | --- |
 | `genel/sirket_listesi.jq` | `{params:{sinif,menuId}}` | `[{value,label}]` |
 | `genel/donem_getir.jq` | `{donem_id,sirket_id}` | dönem başı ve sonu, sınıf, e-defter, kesinleşme tarihi, şirket adları |
-| `muhasebe/hesap_plani_listesi.jq` | `{donem_id,hesap_kodu,hesap_tipi,detaysiz}` | `{totalRecords,value:[…]}`: kod, ad, tip, borç, alacak, bakiye. **En çok 100 satır** döner, sayfa parametresi bulunamadı. `hesap_kodu` baş harflere göre daraltır |
+| `muhasebe/hesap_plani_listesi.jq` | `{donem_id,hesap_kodu,hesap_tipi,detaysiz}` | `{totalRecords,value:[…]}`: kod, ad, tip (07.12'de yanıtta borç/alacak alanı görülmedi). `donem_id` geçmiş bir dönem olabilir (`gecmis-veri.md`). **En çok 100 satır** döner, sayfa parametresi bulunamadı. `hesap_kodu` baş harflere göre daraltır |
 | `muhasebe/fis_getir.jq` (GET) | `sirket_id,donem_id,fis_id` | fiş başlığı. `unique_id` içerir |
 | `muhasebe/fis_detay_listesi.jq` (form) | `sirket_id,donem_id,fis_id` | fiş satırları |
 | `muh/get_hesap_plani_window.jq` | `{donem_id,params:{hesapKodu,basTarih,bitTarih}}` | `{data:{hesapPlani,fisList}}` |
+| `musteri/turmob_get_kontor.jq` (form) | `sirket_id` | `{kontor}`: TÜRMOB e-Belge kalan kontör (07.12) |
 | `gib530/fatura_list.jq` | düz JSON: `baslangic,bitis,vkn,belgeNo,unvan,entegrasyonTur,muhasebelesmis,belgeTuru,sayfaNo,tur,gelirGider,sinif,sirket_id` | dizi: `belge_turu, belge_numarasi, alici_vkn_tckn, alici_unvan_ad_soyad, belge_tarihi, onay_durumu, entegrasyon_tur, fis_id, fis_no, mukerrer_sayisi, iptal_itiraz…` (betikten; ayrıntı `eksik-ekranlar.md`) |
 | `listFisParametreAction.do` (form) | `ilkFisTarihi,sonFisTarihi,fisKategori,sayfaNo,…` | HTML. Satırlar `input.fis-sec-check[name=C_FIS_ID]` özelliklerinde: `fis_id, fis_no, fis_tarihi, fis_tipi, fis_durum, dengeli, fis_kategori, fis_kodu, fis_aciklama` |
 
@@ -88,7 +90,8 @@ Tanımsız servis 200 ve `{"error":"jq_… query tanımlı değil."}` döner. HT
 | İş | Yol |
 | --- | --- |
 | Hesap planı yükleme | `hesapPlaniAktarimAction.do`: dosya `formFile`, ayraç `AYRAC`. Zorunlu sütunlar Hesap Kodu ve Hesap Adı |
-| Excel Veri Aktarımı | `listFisAktarimAction.do`: yönetici olmayan hesapta kapalıydı; 05.12'de ofis hesabında uyarısız açıldı. Sonuç `.fis-aktarim .message-div` içinde (`eksik-ekranlar.md`) |
+| Excel Veri Aktarımı | `listFisAktarimAction.do`: yönetici olmayan hesapta kapalıydı; 05.12'de ofis hesabında uyarısız açıldı. İki adım: Yükle (`genel/excel_parser.jq?parseType=3`, yalnız önizleme) ve Fiş Kes (`muhasebe/fis_kes.jq`, fiş başına). Sonuç `.fis-aktarim .message-div` içinde (`eksik-ekranlar.md`, dördüncü kayıt) |
+| QR ile fatura | `qrFaturaAction.do` penceresi: `#qr-reader`, `#gonderBtn` → `qr/fatura_kaydet.jq` |
 | Belgeden fiş | `gib530.do?tur=…`: belge listesi, `#muhasebelestir-btn`, taslakta `#fis-kes-btn` |
 | Elle fiş | `addFis.do` |
 
