@@ -235,3 +235,31 @@ Aynı kimlikler (`#fisNo` vb.) her blokta yinelenir; seçici her zaman blok içi
 **Öteki yazan uçlar (basılmaz):** `muhasebe/fis_aktarim_taslak_kaydet.jq`, `muhasebe/fis_aktarim_taslak_sil.jq`.
 
 **Ara kontrolcü için sonuç:** yükleme ile fiş kesme iki ayrı adımdır. Yüklemeden sonra blok sayısı, blok başına satır sayısı, toplamlar ve `.message-div` hataları okunup HAKAN'daki beklenen değerlerle karşılaştırılabilir; uyuşmazsa "Fiş Kes" hiç çalıştırılmaz. Kesmeden sonra kalan blok sayısı = hatalı fiş sayısı. Yükleme ve kesme denenmedi.
+
+### Mükellef kartı (#952)
+
+- **Bütün şirketleri VKN'siyle veren tek ekran ya da servis bulunamadı.** `genel/sirket_list.jq` ve `genel/sirket_listesi.jq` yalnız `[{value, label}]` döner (iç şirket no, kısa ad); `sirket_listesi.jq` en çok 200 satır verir, `sirket_list.jq` hepsini. `frm4.sirketDonem` satırında da VKN yok (0: şirket no, 1: kısa ad, 2: tek haneli kod, 3–4: boş, sonra dönem dörtlüleri).
+- Kart bilgisi **seçili şirket için** `menuSelectSirketAction.do` ("MÜŞTERİ BİLGİLERİ") ekranından okunur. Yani her mükellef için önce şirket seçilir (README §3), sonra bu ekran açılır.
+- Değerler giriş alanında değil, düz hücrede durur: `table.form_table` içinde etiket hücresi, hemen sağında değer hücresi. Etiketler: Kısa Ad*, Vergi No (10 hane), Uzun Ad*, Vergi Dairesi, TC Kimlik No, Açıklama, Hukuki Statü (`select[name=HUKUKI_STATU]`, kapalı), Faaliyet Kodu, Sosyal Güvenlik Kurumu (`select[name=SOSYAL_GUVENLIK_KURUMU]`, kapalı), Sicil Numarası, Mesleki Teşekkül, Mesleki Teşekkül Üye No. Altta "GEÇMİŞ YIL ZARARLARI" tablosu (Yıl, Diğer Zarar, İstisna Zarar; 5 satır). Hücrelerin sınıfı ve kimliği yok; **etiket metniyle** eşleştirilmeli.
+- Gizli alanlar: `ID` (şirket no), `AKTIF`, `VERGI_DAIRESI`, `FAALIYET_ID`.
+- Üst sekmeler: Dönem (`menuListDonemAction.do`), Ortaklar (`menuListSirketOrtakAction.do`), Adres (`menuAddSirketAdres.do`), İletişim (`menuAddSirketIletisim.do`), Kontak (`menuListSirketKontakAction.do`).
+- İletişim ekranı düzenleme formudur; değerler giriş alanlarının `value` özelliğinden okunur: `TEL1`, `CEP`, `FAX`, `EMAIL`, `WEB`, `ACIKLAMA`. Adres: `ADRES`, `CADDE`, `SOKAK`, `SEMT`, `POSTA_KODU`, `IL_KODU`, `ILCE_KODU`, `ADRES_NO`. İki ekranda da **Kaydet** düğmesi var; basılmaz.
+- Kuruluş ve kapanış tarihi bu ekranlarda yok; dönem başlangıç/bitişleri `sirketDonem` ya da Dönem sekmesinden alınabilir (Dönem sekmesi açılmadı).
+
+### TÜRMOB e-Belge kontör bakiyesi (#949)
+
+- Servis: `POST musteri/turmob_get_kontor.jq`, form gövdesi `sirket_id=<şirket no>`. Yanıt `{"kontor": <sayı>}`. Sanal mükellefte denendi, 200 döndü. Sayı eksiye düşebilir (betik `-20` altını ayrıca ele alıyor).
+- Ekranda: `gib530.do?tur=turmob_satis` / `turmob_alis` ekranında fatura getirme (`gonder(...)`) sırasında `kontor_kontrol_et()` çağrılır ve genel uyarı kutusuna (`.alert-container .alert.alert-info`) "Kalan kontör sayısı: N" yazar. Kontör `-20` altındaysa "Kontör kalmayan firmalar için sorgulama yapılamaz" hatası çıkar.
+- En kolay yol servisi doğrudan çağırmak: ekran açmaya ve düğmeye basmaya gerek yok, yalnız `sirket_id` gerekir (şirket değiştirmeden başka şirket için denenmedi).
+- Aynı betikte GİB kullanıcı bilgisini döndüren bir uç var (`genel/gib_sifre_getir.jq`). **Program bunu hiçbir zaman çağırmamalı.**
+
+### QR Fatura (#958)
+
+- Yol: `gib530.do?tur=qr_satis` / `qr_alis` → `#qr-tarama-btn` ("QR İle Fatura Yükle", `gonder('qr-tarama')`) → açılır pencere `qrFaturaAction.do?type=desktop` (pencere adı `qrWindow`). Betik `javascript/qrFatura.js`.
+- Pencerede tek giriş alanı: `textarea#qr-reader`. Karekod okuyucu metni buraya "yazar"; yazma bitince (500 ms) metin JSON olarak ayrıştırılır. Enter, Tab, Shift, Alt ve Caps Lock tuşları sayfada engelli.
+- Beklenen JSON anahtarları (küçük harfe çevrilir): `vkntckn` (satıcı), `avkntckn` (alıcı), `senaryo`, `tip`, `tarih`, `no`, `ettn`, `parabirimi`, `malhizmettoplam`, `kdvmatrah(0|1|8|10|18|20)`, `hesaplanankdv(1|8|10|18|20)`, `vergidahil`, `odenecek`; serbest meslek için `brutucret`, `tahsilkdv`, `kdvtevkifat`, `gvstopaj`, `kdvtutari`, `netucret`, `tahsilat`.
+- Veri tipi: `netucret`/`brutucret`/`kdvtevkifat` varsa 2 (serbest meslek), `yakit` varsa 3 (akaryakıt fişi), yoksa 1 (fatura).
+- Zorunlu alanlar: `ettn`, `vkntckn`, `avkntckn`, `tarih`, `no` (tip 3'te ayrıca `senaryo`, `tip`). Eksikse "Hatalı fatura verisi! … boş olamaz!!" uyarısı. Aynı `ettn` ikinci kez eklenmez.
+- Her okunan belge `#faturaBilgi` içine bir `.faturaDiv` olur: `data` özelliği gönderilecek JSON'dur, satırlar `.row.<anahtar> .value`, sonuç alanı `.resultDiv`.
+- Düğmeler: Temizle (`temizle()`), Yenile (`yenile()`), **Faturaları Gönder** (`#gonderBtn`, `gonder()`). Gönder her `.faturaDiv` için sırayla `POST qr/fatura_kaydet.jq` (`application/json`; belge JSON'u + `sirket_id`, `dataTip`) atar; `res.success` → blok `basarili` sınıfı alır, `res.error` → `basarisiz`; metin `.resultDiv`'e yazılır. Bitince `#gonderBtn` kapanır.
+- Program yalnız `#qr-reader` alanını doldurup önizlemeyi okuyabilir; **Gönder'e kullanıcı basar**. Doldurma ve gönderme denenmedi.
