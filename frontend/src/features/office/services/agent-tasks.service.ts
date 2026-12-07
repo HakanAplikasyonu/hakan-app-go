@@ -53,6 +53,15 @@ export const AGENT_FILE_KINDS: AgentTaskFileKind[] = [
   "journals",
 ];
 
+/**
+ * "Luca'ya aktar" penceresinde işaretli gelen türler: onaylı fişler
+ * (journals) seçilmeden gitmez, müşavir işaretlerse gider (sunucunun
+ * varsayılanıyla aynı).
+ */
+export const DEFAULT_AGENT_FILE_KINDS: AgentTaskFileKind[] = AGENT_FILE_KINDS.filter(
+  (k) => k !== "journals",
+);
+
 /** Masaüstü yardımcısının henüz bitirmediği durumlar. */
 export const OPEN_TASK_STATUSES = new Set<AgentTaskStatus>([
   "queued",

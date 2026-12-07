@@ -55,6 +55,7 @@ import { runnerReason, type RunnerReason } from "../lib/runner-reason";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
+  DEFAULT_AGENT_FILE_KINDS,
   OPEN_TASK_STATUSES,
   type AgentTask,
   type AgentTaskFileKind,
@@ -528,7 +529,7 @@ function LucaExportDialog({
     () => new Set(initial ? [initial.engagement] : []),
   );
   const [kinds, setKinds] = useState<Set<AgentTaskFileKind>>(
-    new Set(AGENT_FILE_KINDS),
+    new Set(DEFAULT_AGENT_FILE_KINDS),
   );
   const [filter, setFilter] = useState("");
   // Hesap planı okunamazken aktarım cari görevi açmaz; not ve yeni cari
@@ -591,7 +592,7 @@ function LucaExportDialog({
         if (o) {
           setPeriod(officePeriod ?? declarationPeriod());
           setChosen(new Set());
-          setKinds(new Set(AGENT_FILE_KINDS));
+          setKinds(new Set(DEFAULT_AGENT_FILE_KINDS));
           setFilter("");
           setNotice(null);
           setChecking(false);
@@ -814,7 +815,8 @@ function ReportRows({
   title: string;
   rows: AgentTaskReportRow[];
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const lang = locale.startsWith("en") ? "en" : "tr";
   if (!rows.length) return null;
   return (
     <section className="space-y-1">
@@ -830,10 +832,17 @@ function ReportRows({
               {r.kind ? ` · ${t(`office.luca_helper.file_${r.kind}`)}` : ""}
             </span>
             <span className="text-muted-foreground">
-              {r.reason === "NOT_EXPORTABLE"
-                ? t("office.luca_helper.reason_not_exportable")
-                : r.reason}
-              {r.account ? ` (${r.account})` : ""}
+              {/* Sunucunun sade nedeni ve yapılacak adım; yoksa kod. */}
+              {r.hint ? (
+                r.hint[lang]
+              ) : (
+                <>
+                  {r.reason === "NOT_EXPORTABLE"
+                    ? t("office.luca_helper.reason_not_exportable")
+                    : r.reason}
+                  {r.account ? ` (${r.account})` : ""}
+                </>
+              )}
             </span>
           </li>
         ))}

@@ -30,6 +30,15 @@ const (
 	CheckDocTypes  = "doc_types"
 	CheckAccounts  = "accounts"
 	CheckDocCount  = "doc_count"
+	// CheckOpenTask: the taxpayer's period already has an open transfer
+	// (shown before "Başlat", not as a 409 after it).
+	CheckOpenTask = "open_task"
+	// CheckPlan: the taxpayer has no account plan loaded; the files' account
+	// codes cannot be checked.
+	CheckPlan = "plan"
+	// CheckNewCari: invoices of the period whose counterparty needs a new
+	// cari account in Luca.
+	CheckNewCari = "new_cari"
 
 	CheckOK    = "ok"
 	CheckWarn  = "warn"
@@ -53,19 +62,23 @@ type LocalText struct {
 }
 
 // PreflightCheck is one row of the pre-check window. EngagementUUID and
-// TaxpayerTitle are set on the taxpayer's rows (firm, doc_types,
-// doc_count); office rows (helper, discovery, accounts) have none.
+// TaxpayerTitle are set on the taxpayer's rows (firm, open_task, doc_types,
+// doc_count, plan, new_cari); office rows (helper, discovery, accounts)
+// have none. Counts is set on doc_count: per kind, the documents of the
+// period and how many go into a file.
 type PreflightCheck struct {
-	Key            string     `json:"key"`
-	Status         string     `json:"status"`
-	Message        LocalText  `json:"message"`
-	Action         string     `json:"action"`
-	EngagementUUID *uuid.UUID `json:"engagement_uuid"`
-	TaxpayerTitle  string     `json:"taxpayer_title"`
+	Key            string      `json:"key"`
+	Status         string      `json:"status"`
+	Message        LocalText   `json:"message"`
+	Action         string      `json:"action"`
+	EngagementUUID *uuid.UUID  `json:"engagement_uuid"`
+	TaxpayerTitle  string      `json:"taxpayer_title"`
+	Counts         []KindCount `json:"counts,omitempty"`
 }
 
 // Preflight is the pre-check of a "Luca'ya aktar" run. CanStart: no error
-// row except an empty taxpayer (doc_count; that taxpayer gets no task).
+// row except a taxpayer that is skipped (doc_count: nothing goes into a
+// file; open_task: its period has an open transfer; it gets no task).
 // SkipInvoices: the account plan cannot be read, invoices are left out.
 type Preflight struct {
 	Period       string           `json:"period"`
@@ -75,7 +88,7 @@ type Preflight struct {
 }
 
 // PreflightInput: the period, the taxpayers (none: office rows only) and
-// the file kinds (empty: all).
+// the file kinds (empty: DefaultKinds).
 type PreflightInput struct {
 	Period          string
 	EngagementUUIDs []uuid.UUID
@@ -153,12 +166,8 @@ func (s *Service) Preflight(ctx context.Context, sc Scope, in PreflightInput) (P
 			return Preflight{}, err
 		}
 		codes := accountingexport.LucaDocTypes(org.Settings)
-		effective := kinds
-		if out.SkipInvoices {
-			effective = withoutInvoices(kinds)
-		}
 		for _, e := range engs {
-			rows, err := s.taxpayerChecks(ctx, sc, e, period, effective, list.Names, codes)
+			rows, err := s.taxpayerChecks(ctx, sc, e, period, kinds, out.SkipInvoices, list.Names, codes)
 			if err != nil {
 				return Preflight{}, err
 			}
@@ -170,7 +179,7 @@ func (s *Service) Preflight(ctx context.Context, sc Scope, in PreflightInput) (P
 }
 
 func (s *Service) taxpayerChecks(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string,
-	kinds []string, names []string, codes map[string]string) ([]PreflightCheck, error) {
+	kinds []string, skipInvoices bool, names []string, codes map[string]string) ([]PreflightCheck, error) {
 	eng := e.Uuid
 	row := func(key, status, action string, m LocalText) PreflightCheck {
 		return PreflightCheck{Key: key, Status: status, Action: action, Message: m, EngagementUUID: &eng, TaxpayerTitle: e.TaxpayerTitle}
@@ -190,19 +199,11 @@ func (s *Service) taxpayerChecks(ctx context.Context, sc Scope, e db.ListHelperE
 	}
 	out = append(out, firmCheck(row, e.TaxpayerTitle, label, names, verified))
 
-	// Belge sayısı ve belge türü kodları.
-	c, err := s.q.LucaExportCandidateCounts(ctx, db.LucaExportCandidateCountsParams{
-		TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
-	})
+	rows, err := s.countChecks(ctx, sc, e, period, kinds, skipInvoices, codes, row)
 	if err != nil {
 		return nil, err
 	}
-	counts := map[string]int64{
-		FileBank: c.Bank, FileZ: c.Z, FileIncoming: c.IncomingInvoices, FileOutgoing: c.OutgoingInvoices,
-		FileExpenses: c.Expenses, FileJournals: c.Journals,
-	}
-	out = append(out, docTypesCheck(row, kinds, counts, codes), docCountCheck(row, kinds, counts))
-	return out, nil
+	return append(out, rows...), nil
 }
 
 func helperCheck(r *db.GetHelperRunnerStateRow, now time.Time) PreflightCheck {
@@ -356,52 +357,6 @@ var kindLabels = map[string][2]string{
 	FileExpenses: {"masraf", "expenses"}, FileJournals: {"onaylı fiş", "approved entries"},
 }
 
-func docCountCheck(row func(key, status, action string, m LocalText) PreflightCheck, kinds []string, counts map[string]int64) PreflightCheck {
-	var tr, en []string
-	var total int64
-	for _, k := range kinds {
-		if n := counts[k]; n > 0 {
-			total += n
-			tr = append(tr, fmt.Sprintf("%d %s", n, kindLabels[k][0]))
-			en = append(en, fmt.Sprintf("%d %s", n, kindLabels[k][1]))
-		}
-	}
-	if total == 0 {
-		return row(CheckDocCount, CheckError, "", LocalText{
-			TR: "Bu dönemde aktarılacak onaylı belge yok.",
-			EN: "The period has no approved document to transfer.",
-		})
-	}
-	return row(CheckDocCount, CheckOK, "", LocalText{
-		TR: "Dönemdeki belgeler: " + strings.Join(tr, ", ") + ".",
-		EN: "Documents of the period: " + strings.Join(en, ", ") + ".",
-	})
-}
-
-// blocking: an error row other than an empty taxpayer (doc_count: that
-// taxpayer is skipped, the others still go).
-func blocking(cs []PreflightCheck) bool {
-	for _, c := range cs {
-		if c.Status == CheckError && c.Key != CheckDocCount {
-			return true
-		}
-	}
-	return false
-}
-
-// allEmpty: taxpayers were chosen and none has a document.
-func allEmpty(cs []PreflightCheck, chosen bool) bool {
-	if !chosen {
-		return false
-	}
-	for _, c := range cs {
-		if c.Key == CheckDocCount && c.Status != CheckError {
-			return false
-		}
-	}
-	return true
-}
-
 // PrecheckError: the pre-check has rows that stop the run (409
 // PRECHECK_FAILED with one detail per row).
 type PrecheckError struct{ Checks []PreflightCheck }
@@ -448,7 +403,7 @@ func (s *Service) checkedExport(ctx context.Context, sc Scope, in ExportInput) (
 func failedChecks(cs []PreflightCheck) []PreflightCheck {
 	var out []PreflightCheck
 	for _, c := range cs {
-		if c.Status == CheckError && c.Key != CheckDocCount {
+		if c.Status == CheckError && !skippable(c.Key) {
 			out = append(out, c)
 		}
 	}

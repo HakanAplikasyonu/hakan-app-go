@@ -24,13 +24,21 @@ import (
 // fakeLists answers the bank list with one file; the others have nothing.
 type fakeLists struct{ calls int }
 
-func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, _ lucalists.Input) (lucalists.Result, error) {
-	f.calls++
+func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, in lucalists.Input) (lucalists.Result, error) {
+	if !in.DryRun {
+		f.calls++
+	}
 	if list != lucalists.BankTransactions {
 		return lucalists.Result{Report: lucalists.Report{AlreadyExported: []lucalists.Row{{DocumentNo: "Z-1", Reason: "DOCUMENT_ALREADY_EXPORTED"}}}}, lucalists.ErrNothingToExport
 	}
+	rep := lucalists.Report{Exported: 1}
+	if in.DryRun {
+		// The pre-check's count: the same answer, no file.
+		return lucalists.Result{Report: rep}, nil
+	}
 	return lucalists.Result{
 		File:   lucalists.File{Name: "banka_2026-10.xlsx", ContentType: xlsxType, Data: []byte("sahte banka dosyası")},
+		Report: rep,
 		Export: uuid.New(),
 	}, nil
 }
