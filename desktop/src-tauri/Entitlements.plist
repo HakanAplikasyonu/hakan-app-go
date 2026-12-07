@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened runtime altında başka uygulamaya komut (Apple Events)
+	     göndermek için gerekir: yardımcı süreç Luca tarayıcısını gizlemek
+	     için System Events'e komut yollar (sidecar/helper/conceal_darwin.go). -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>
