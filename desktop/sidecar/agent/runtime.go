@@ -496,6 +496,12 @@ func (r *Runtime) Beat(ctx context.Context) {
 	if snap.AgentUUID == "" {
 		return
 	}
+	// Oturum henüz yüklenmediyse (açılışta kabuk belirteci vermeden önce
+	// yardımcının durumu değişebilir) istek atılmaz. Yoksa "oturum kapandı"
+	// olayı doğar ve kabuk sağlam oturum dosyasını siler (#1079).
+	if !r.Client.SignedIn() {
+		return
+	}
 	stats := beatStats{WatchStats: r.Watcher.Stats()}
 	r.mu.Lock()
 	stats.SGKMap = r.sgkMap

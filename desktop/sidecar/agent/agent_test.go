@@ -565,3 +565,40 @@ func TestBeatKeepsAgentOnProxyNotFound(t *testing.T) {
 		t.Fatalf("API bulunamadı deyince kayıt silinmeli, ad kalmalı: %+v, olay %d", st, revoked())
 	}
 }
+
+// Açılışta oturum yüklenmeden gelen heartbeat isteği "oturum kapandı" olayı
+// doğurmaz; kabuk oturum dosyasını silmez.
+func TestBeatBeforeResumeDoesNotSignOut(t *testing.T) {
+	rt, api, srv, events := setup(t)
+	ctx := context.Background()
+	if _, err := rt.Login(ctx, srv.URL, "a@b.c", "dogru", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.UseOrganization(ctx, "atlas-ymm", "Ofis PC"); err != nil {
+		t.Fatal(err)
+	}
+	rt.Stop()
+	// Yeni açılış: kayıt duruyor, belirteç henüz bellekte değil.
+	rt.Client.SignOut()
+	api.mu.Lock()
+	before := api.heartbeats
+	api.mu.Unlock()
+	seen := len(*events)
+
+	rt.Beat(ctx)
+
+	api.mu.Lock()
+	after := api.heartbeats
+	api.mu.Unlock()
+	if after != before {
+		t.Fatalf("oturum yokken istek atılmamalı: %d → %d", before, after)
+	}
+	for _, e := range (*events)[seen:] {
+		if strings.HasPrefix(e, "auth.signed_out") {
+			t.Fatalf("oturum kapandı olayı doğmamalı: %v", (*events)[seen:])
+		}
+	}
+	if rt.Status().AgentUUID != "a-1" {
+		t.Fatalf("kayıt korunmalı: %+v", rt.Status())
+	}
+}
