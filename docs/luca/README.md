@@ -9,6 +9,7 @@ Amaç: HAKAN ile Luca arasındaki ara katmanı (gateway) tahminle değil, biline
 | `ekranlar.json` | 224 ekran: formlar, alanlar, seçenekler, düğmeler, pencereler, tablo sütunları |
 | `servisler.json` | Luca ekranlarının kullandığı 288 arka plan servisi: yol, yöntem, gönderilen alan adları |
 | `eksik-ekranlar.md` | Daha önceki eksik listesi |
+| `gecmis-veri.md` | Geçmiş yılların verisi nasıl alınır: dönem geçişi, `donem_id` ile okuma, veri türüne göre yol |
 
 **Burada olmayanlar.** Luca'nın sayfaları ve betikleri, şirket, kişi, vergi numarası, hesap hareketi, kayıt numarası. Depo herkese açık olduğu için bu dosyalara ham sayfa veya gerçek veri eklenmez.
 
