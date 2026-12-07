@@ -263,3 +263,27 @@ Aynı kimlikler (`#fisNo` vb.) her blokta yinelenir; seçici her zaman blok içi
 - Her okunan belge `#faturaBilgi` içine bir `.faturaDiv` olur: `data` özelliği gönderilecek JSON'dur, satırlar `.row.<anahtar> .value`, sonuç alanı `.resultDiv`.
 - Düğmeler: Temizle (`temizle()`), Yenile (`yenile()`), **Faturaları Gönder** (`#gonderBtn`, `gonder()`). Gönder her `.faturaDiv` için sırayla `POST qr/fatura_kaydet.jq` (`application/json`; belge JSON'u + `sirket_id`, `dataTip`) atar; `res.success` → blok `basarili` sınıfı alır, `res.error` → `basarisiz`; metin `.resultDiv`'e yazılır. Bitince `#gonderBtn` kapanır.
 - Program yalnız `#qr-reader` alanını doldurup önizlemeyi okuyabilir; **Gönder'e kullanıcı basar**. Doldurma ve gönderme denenmedi.
+
+### e-Defter uyum kontrolü: `edefter_check.uncompliant` seçicileri
+
+Giriş ekranı sanal mükellefte yeniden okundu. "Listele" bu kayıtta **basılmadı** (kullanıcı onayı yok); sonuç tablosunun başlıkları üçüncü kayıttan (boş sonuç) biliniyor, satır hücreleri hâlâ görülmedi.
+
+| Harita alanı | Değer | Durum |
+|---|---|---|
+| `url` | `parameterBelgeTuruDuzenlemeAction.do` (ekran başlığı "BELGE TÜRÜ DÜZENLEME") | doğrulandı |
+| `menu` | "E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME" | menüden |
+| `ready` | `form#belgeTuruDuzenlemeForm` (`name` aynı) | doğrulandı |
+| `fields` | `#FIS_TARIHI_BAS`, `#FIS_TARIHI_BIT` (`gg/aa/yyyy`, açılışta boş), `#EDEFTER_UYUMSUZ` (onay kutusu, `onclick=edefterUyumsuz()`), `select[name=EDEFTER_UYUMSUZ_FISLER]`, `#HESAP_KODU`, `select[name=SAYFA_NO]` (1–100), `select[name=SAYFADAKI_KAYIT_SAYISI]` (10…250, 1000) | doğrulandı |
+| `list_button` | sınıfsız, kimliksiz `button` ("Listele", `onclick="gonder(); return false;"`); metinle bulunmalı | doğrulandı |
+| gönderim | `gonder()` = `document.forms[0].submit()` → `POST listBelgeTuruDuzenlemeAction.do`, `target=_self` (aynı çerçeve yeniden yüklenir) | betikten |
+| `list_ready` | `#btDuzenleme.table-header` ya da `.alert-container .alert.alert-warning` ("Kayıt bulunamadı.") | üçüncü kayıttan |
+| `row`, `document_no`, `document_date`, `reason` | sütun sırası başlıktan biliniyor (Sıra, Fiş No, Değişmeyen Fiş No, Fiş Tarihi, Hesap Kodu, Borç, Alacak, Açıklama, Evrak No, Evrak Tarihi, BT, Ödeme Türü, Durum); satır ve hücre seçicileri **görülmedi** | açık |
+| `total` | sayfa seçimi var, toplam kayıt alanı görülmedi | açık |
+
+Dikkat edilecekler:
+
+- `#EDEFTER_UYUMSUZ` işaretlenince `.ss` sınıflı süzgeçler (`EVRAK_NO_DOLU`, `EVRAK_TARIHI_DOLU`, `EVRAK_TARIHI_BOS`, `BELGE_TURU_BOS`, `ODEME_TURU_BOS`, `ENTEGRASYON_FISLERI`, `HESAP_KODU`) kapanır ve `tr#EDEFTER_UYUMSUZ_FISLER_TR` görünür.
+- `EDEFTER_UYUMSUZ_FISLER` seçiminin `id` özelliği yok, yalnız `name` var; seçici `name` ile yazılmalı. Seçenek değerleri hata kodlarıdır: `20041` belge türü tanımı yok, `20042` evrak no ve tarihi girilmeli, `20044` birden fazla belge, `20045` birden fazla belge türü, `20046` 100'den fazla fatura, `20047` birden fazla ödeme yöntemi, `20048` belge türü fatura olan birden fazla belge. İşaret kaldırılınca değer `0` olur.
+- **Liste her seferinde tek hata kodu için gelir.** Bütün uyumsuzluklar için 7 kod sırayla listelenmeli.
+- Ayrı bir "mükerrer" (`duplicate`) ekranı yok. Ona en yakın olanlar bu seçimin `20044` ve `20048` kodlarıdır; `edefter_check.duplicate` aynı ekranın bu kodlarla çağrılması olarak tanımlanabilir.
+- Sonuç ekranındaki Kaydet, Toplu Değer Ata, Aktar düğmelerine basılmaz.
