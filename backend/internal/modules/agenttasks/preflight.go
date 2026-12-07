@@ -224,6 +224,16 @@ func helperCheck(r *db.GetHelperRunnerStateRow, now time.Time) PreflightCheck {
 		}
 		return ck
 	}
+	if r.Busy > 0 {
+		// Yardımcı görev sürerken yeni görev yoklamaz: "kapalı" değil, meşgul.
+		// En sık neden Luca'da Fiş Kes'i müşavirin tamamlamasını beklemesi.
+		ck.Status = CheckError
+		ck.Message = LocalText{
+			TR: "Yardımcı başka bir aktarımı sürdürüyor. Luca'da Fiş Kes bekleyen dosya varsa tamamlayıp Luca'da başka bir ekrana geçin; o görev kapanınca “Yeniden kontrol et”e basın.",
+			EN: "The helper is busy with another transfer. If a file is waiting for Fiş Kes in Luca, finish it and move to another Luca screen; press “Check again” once that task closes.",
+		}
+		return ck
+	}
 	hb := helperBeatOf(r.LastHeartbeat)
 	whyTR, whyEN := "", ""
 	if hb.BrowserOpen != nil && !*hb.BrowserOpen {
