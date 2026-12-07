@@ -79,9 +79,9 @@ Tanımsız servis 200 ve `{"error":"jq_… query tanımlı değil."}` döner. HT
 | `cari_hesap_plani_listesi` | yok. `HKTEKSECILI` 1–9 zorunlu | Hesap Kodu, Hesap Adı, KDV Hesap Kodu, KDV Oranı, Cari Hesap Kodu, Vergi No, Vergi Dairesi, T.C. Kimlik Numarası, iletişim |
 | `hesap_plani_listesi` | yok | kod, ad, döviz, tip, borç, alacak. `dil` verilmezse başlıklar İngilizce gelir |
 | `ozet_fis_listesi` | ekrandaki alanlar | Tarih, Tipi, Fiş No, Madde No, Açıklama, Dengeli, Aktif, Borç, Alacak |
-| `detay_fis_listesi` | `fis_tarihi_ilk`, `fis_tarihi_son` | denendi, hesapta satırlı fiş olmadığı için sütunlar görülmedi |
-| `yevmiye_defteri` | `tarih_bas`, `tarih_bit` | aynı |
-| `muavin` | `tarih_ilk`, `tarih_son` | aynı |
+| `detay_fis_listesi` | `fis_tarihi_ilk`, `fis_tarihi_son` | fiş başına blok: Hesap Kodu, Hesap Adı, Açıklama, Borç, Alacak (`eksik-ekranlar.md`, beşinci kayıt) |
+| `yevmiye_defteri` | `tarih_bas`, `tarih_bit` | fiş başına blok: Hesap Kodu, Hesap Adı, Açıklama, Detay, Borç, Alacak |
+| `muavin` | `tarih_ilk`, `tarih_son` | hesap başına blok: Tarih, Tip, Fiş No, Açıklama, Borç, Alacak, Bakiye, B/A |
 
 Çoğu rapor ekranında iki form vardır: gizli eski (`.eski-rapor-paremetreleri`) ve görünen yeni (`.yeni-rapor-paremetreleri`, yazım Luca'nın). Eski formu doldurmak bir işe yaramaz.
 
@@ -93,7 +93,7 @@ Tanımsız servis 200 ve `{"error":"jq_… query tanımlı değil."}` döner. HT
 | Excel Veri Aktarımı | `listFisAktarimAction.do`: yönetici olmayan hesapta kapalıydı; 05.12'de ofis hesabında uyarısız açıldı. İki adım: Yükle (`genel/excel_parser.jq?parseType=3`, yalnız önizleme) ve Fiş Kes (`muhasebe/fis_kes.jq`, fiş başına). Sonuç `.fis-aktarim .message-div` içinde (`eksik-ekranlar.md`, dördüncü kayıt) |
 | QR ile fatura | `qrFaturaAction.do` penceresi: `#qr-reader`, `#gonderBtn` → `qr/fatura_kaydet.jq` |
 | Belgeden fiş | `gib530.do?tur=…`: belge listesi, `#muhasebelestir-btn`, taslakta `#fis-kes-btn` |
-| Elle fiş | `addFis.do` |
+| Elle fiş | `addFis.do` → `addFisAction.do` (başlık kaydedilir) → `islemFisDetayAction.do` (satırlar). Satırda alt hesap zorunlu. 07.12'de deneme şirketinde doğrulandı (`eksik-ekranlar.md`, beşinci kayıt) |
 
 Yazma yolları gerçek mükellefte denenmez. Önce boş bir deneme şirketinde, kullanıcının onayıyla doğrulanır.
 

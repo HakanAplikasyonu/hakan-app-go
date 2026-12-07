@@ -297,3 +297,56 @@ Sanal mükellefte bir ekran açılıp 32 dakika hiç dokunulmadan bırakıldı, 
 - Düşmüş oturumda ekran adresi: HTTP 200, 385 baytlık sayfa; tek işi `top.location = "giris.do"` (başlık `_/\_/\_/\_`). Yönlendirme HTTP düzeyinde değil, betikle.
 - Sayaç: `StartSessionTimerToDisplay()` iki zamanlayıcı kurar: `timeout - alertBeforeSeconds` anında `displayOverlay(); displayTextActive();` (uyarı, "Yenile"), `timeout` anında `displayOverlay(); displayTextTimedOut();` (parola penceresi). `TOPLU_BEYAN` ya da `top.MOBILE` açıkken kurulmaz.
 - Ekran ana çerçevenin (`luca.do`) dışında tek başına açıldığında pencereler (`#yenile_window`, `#parola_yenile_window`) **çıkmadı**; yalnız perde göründü. Pencereler `frm3` içinde, ana çerçeve varken oluşuyor (README §1). Program oturumun bittiğini pencereye değil, yukarıdaki servis yanıtına bakarak anlamalı.
+
+## Beşinci kayıt (07.12.2026 öğleden sonra, #1073 kalan iki madde)
+
+Boş deneme şirketinde, kullanıcının açık onayıyla 2 alt hesap ve 2 mahsup fişi (ikişer satır) açıldı; aşağıdakiler bu deneme verisiyle okundu. Gerçek mükellefte hiçbir düğmeye basılmadı.
+
+### Elle fiş girişi (yan bulgu, deneme şirketinde doğrulandı)
+
+- **Alt hesap zorunlu.** Fiş satırına ana (kebir) hesap yazılamaz: "Seçmiş olduğunuz hesap alt hesap değildir!". `muhasebe/hesap_plani_listesi.jq` yanıtındaki `tipi` ana hesapta `K`, alt hesapta `B`. Yeni açılan şirkette hiç `B` hesap olmayabilir.
+- **Alt hesap açma:** `listHesapPlaniFrame.do` → "Yeni Hesap" (`#hesapDiv`: `UST_HESAP_KODU`, `islem=yeni`, `HESAP_KODU`, `HESAP_ADI`, `BIRIM`, `BAKIYE_SEKLI`, `AKTIF`) → Kaydet = `POST addHesapPlaniAction.do` (form; `json=1`, kodda nokta varsa `N=B`, yoksa `N=K`). Yanıt `{success|error, result}`.
+- **Fiş başlığı:** `addFis.do` → Kaydet = `POST addFisAction.do` (`FIS_TARIHI`, `TIP_ID`, `AKTIF`, `ACIKLAMA`, `GIRIS_SEKLI`, `FIS_KODU`). **Başlık bu adımda kaydedilir** (fiş numarası verilir, satırsız fiş listede görünür); yanıt satır ekranıdır.
+- **Fiş satırları:** form `fisDetayFormArray` → `POST islemFisDetayAction.do`. Satırlar `table#TBL` içinde, `tr#tr<N>`; alanlar `HESAP_KODU` (`#hk<N>`), `HESAP_ADI` (`#ha<N>`, salt okunur), `EVRAK_NO`, `EVRAK_TARIHI`, `BELGE_TUR_KOD`, `VERGI_NO`, `ACIKLAMA` (`#ac<N>`), `BORC` (`#Borc<N>`), `ALACAK` (`#Alacak<N>`), `MIKTAR`, gizli `ID`, `HESAP_ID`. Yeni satır `addRow(byId('TBL'))`. Kaydet = `gonder('kaydet')`; fiş dengesizse `confirm` sorar (`FIS_DENGELI=0`).
+- Hesap adı, kod alanının `blur` olayında `frm6` çerçevesindeki listeden (`listAltHesapTempAction.do`, `hp2.getTextHesapAd`) doldurulur. Yeni açılan alt hesap bu çerçeve yenilenmeden tanınmaz.
+- Fiş ekranları `parent.frames['frm4'].dOBJ` (dönem denetimi) ve `frm6` olmadan çalışmaz; ana çerçevenin dışında açılırsa Kaydet hata verir.
+
+### Excel raporları (`report_type=LIST`), sütun başlıkları
+
+İstek gövdesindeki `form`, ekrandaki `.yeni-rapor-paremetreleri` alanlarının tamamıdır (`form2json`), üstüne `donem_id`, `sirket_id`, `tur` eklenir. "Tümü" seçili çoklu seçimler `null`, `doviz` `["tl"]` gönderilir. Üçünde de `Content-Type: application/xlsx`, bölme dondurma yok, tarih hücreleri Excel seri numarasıdır (metin değil).
+
+| `rapor_tur` | Ekran | Tarih alanları | Düzen |
+| --- | --- | --- | --- |
+| `detay_fis_listesi` | `raporFisDokumu.do` | `fis_tarihi_ilk`, `fis_tarihi_son` | Üst bilgi satırları **yok**. Her fiş bir blok: 1. satır A `Fiş Tipi /Fiş No :   <tip> / <no> …` (tek hücre), D para birimi. 2. satır başlık: A HESAP KODU, B HESAP ADI, C AÇIKLAMA, D BORÇ, E ALACAK (F başlıksız, satırlarda para birimi). Sonra satırlar, sonra `GENEL TOPLAM :`, sonra boş satır |
+| `yevmiye_defteri` | `raporYevmiye.do` | `tarih_bas`, `tarih_bit` | İlk 4 satır mizandaki gibi (ad, şirket, `Dönem :`, `Tarih Aralığı :`). Her fiş bir blok: A `<no>-----<no>-----<TİP>-----<tarih>…` (tek hücre), D para birimi. Başlık: A HESAP KODU, B HESAP ADI, C AÇIKLAMA, D DETAY, E BORÇ, F ALACAK. Ana hesap satırında tutar E/F'de; alt hesap satırı girintili (`   100.01`) ve tutarı D (DETAY) sütununda. Blok sonu: `FİŞ AÇIKLAMA :` (B'de açıklama), `TOPLAM :`, boş satır |
+| `muavin` | `raporMizanDetayHazirla.do` | `tarih_ilk`, `tarih_son` | İlk 4 satır aynı. Her hesap bir blok: A `<kod> <ad>` (tek hücre), E para birimi. Başlık: A TARİH, B TİP, C FİŞ NO, D AÇIKLAMA, E BORÇ, F ALACAK, G BAKİYE, H B/A. Blok sonu: `Nakli Yekün Hariç :`, `Genel Toplam :`, boş satır |
+
+- Dövizli/miktarlı seçeneklerde rapor türü değişir: `yevmiye_dovizli`, `muavin_dovizli`, `muavin_dovizli_miktarli`.
+- Yevmiye ekranında `report_type` seçenekleri: PDF, DOCX, ODT, LIST, RTF (XLSX yok). Detay fiş ve muavinde XLSX de var.
+- LIST çıktısında toplam satırlarının sayısal hücreleri `0` geldi (detay fiş `GENEL TOPLAM`, muavin `Genel Toplam`/`Nakli Yekün`, muavin BAKİYE ve B/A sütunları). Toplam ve bakiye bu dosyadan okunmamalı; satırlardan hesaplanmalı.
+
+### e-Defter uyumsuz fiş listesi (#964), satır seçicileri
+
+- Parametre ekranı `parameterBelgeTuruDuzenlemeAction.do` ana çerçeve dışında açılınca `top.location = "giris.do"` döndürüyor (oturum açıkken bile). Liste doğrudan istenebilir.
+- `POST listBelgeTuruDuzenlemeAction.do` (form): `FIS_TARIHI_BAS`, `FIS_TARIHI_BIT`, `HESAP_KODU`, `SAYFA_NO`, `SAYFADAKI_KAYIT_SAYISI`, `EDEFTER_UYUMSUZ=1`, `EDEFTER_UYUMSUZ_FISLER=1`. **`EDEFTER_UYUMSUZ` gönderilmezse başlık gelir ama satır gelmez.** Diğer süzgeçler: `EVRAK_NO_DOLU`, `EVRAK_TARIHI_DOLU`, `BELGE_TURU_BOS`, `ENTEGRASYON_FISLERI`, `ODEME_TURU_BOS`.
+- Sayfada `id="btDuzenleme"` **iki kez** var: başlık tablosu (`table#btDuzenleme.table-header`) ve veri tablosu (`div#scroll > table#btDuzenleme.data-table`). Veri için `#scroll table` kullanılmalı.
+- Satır: `tr[kod]` (`kod` 1'den başlayan sıra; sınıf `pasif hand`). Bir fiş satırı (bacak) = bir `tr`.
+
+| Hücre | İçerik | Seçici |
+| --- | --- | --- |
+| 0 | seçim kutusu | `input.ss[name=item]#check_<i>` |
+| 1 | Sıra | gizli `input[name=FIS_ID]`, `input[name=FIS_DETAY_ID]` aynı hücrede |
+| 2 | Fiş No | metin |
+| 3 | Değişmeyen Fiş No | metin (fişin `uniqueFisId` değeri, `#` olmadan) |
+| 4 | Fiş Tarihi | `gg/aa/yyyy` |
+| 5 | Hesap Kodu | `<kod> <ad>` tek hücrede |
+| 6, 7 | Borç, Alacak | `9,99` biçimi |
+| 8 | Açıklama | metin |
+| 9 | Evrak No | `input.i2[name=EVRAK_NO]#EVRAK_NO_<i>` |
+| 10 | Evrak Tarihi | `input.i2[name=EVRAK_TARIHI]#EVRAK_TARIHI_<i>` |
+| 11 | BT | `input.i2[name=BELGE_TURU]#BELGE_TURU_<i>` (`maxlength=2`, tıklanınca `belgeTurAc(this)`) |
+| 12 | Ödeme Türü | `input.i2[name=ODEME_YONTEMI]#ODEME_YONTEMI_<i>` |
+| 13 | Durum | `td#durum_<i>`; örnek metin "Belge Türü , Evrak No, Evrak Tarihi boş olamaz." |
+
+- `<i>` 0'dan, `kod` 1'den başlar. Sayfalama: "Sayfa No: N", `oncekiSayfa()`, `sonrakiSayfa()`. Toplam satırı ya da kayıt sayısı yazısı yok.
+- Kaydet = `gonder('Kaydet')` → `updateFisDetay()` → satır başına `BelgeTurDWR.kaydet(FIS_ID, FIS_DETAY_ID, EVRAK_NO, EVRAK_TARIHI, BELGE_TURU, ODEME_YONTEMI)`. Hata metni aynı satırın `#durum_<i>` hücresine kırmızı yazılır; `ORA-20999:` ile başlayan yanıt "E-Defter Verileri Değiştirilemez." olarak gösterilir. Bitince "Kaydetme işlemi tamamlandı." (basılmadı).
