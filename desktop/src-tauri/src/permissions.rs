@@ -321,10 +321,19 @@ mod ask_tests {
     #[test]
     fn answered_ask_returns_the_state() {
         assert_eq!(asked_outcome(Ok(()), Access::Granted), Ok(Access::Granted));
-        assert_eq!(asked_outcome(Ok(()), Access::NotAsked), Ok(Access::NotAsked));
+        assert_eq!(
+            asked_outcome(Ok(()), Access::NotAsked),
+            Ok(Access::NotAsked)
+        );
         // Kullanıcının verdiği yanıt hata değildir.
-        assert_eq!(asked_outcome(Err("x".into()), Access::Denied), Ok(Access::Denied));
-        assert_eq!(asked_outcome(Err("x".into()), Access::Granted), Ok(Access::Granted));
+        assert_eq!(
+            asked_outcome(Err("x".into()), Access::Denied),
+            Ok(Access::Denied)
+        );
+        assert_eq!(
+            asked_outcome(Err("x".into()), Access::Granted),
+            Ok(Access::Granted)
+        );
     }
 }
 
