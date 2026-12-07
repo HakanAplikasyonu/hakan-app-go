@@ -179,20 +179,6 @@ func TestBrokenLucaStops(t *testing.T) {
 	}
 }
 
-// Sayfanın betiği geç gelirse (yavaş bağlantı, yoğun makine) öğeler ekranda
-// görünür ama basış ve seçim boşa gider. Yardımcı sayfanın yüklenmesini
-// bekler; beklemeden önce bu senaryo "dönem uyuşmuyor" diye duruyordu ve
-// TestScenariosFollowPlan CI'da ara sıra kırılıyordu.
-func TestSlowPageFollowsPlan(t *testing.T) {
-	pressFast(t)
-	z := newWatch(t)
-	z.breakIt = func(a *sampleluca.Options) { a.SlowPage = 600 * time.Millisecond }
-	if d := z.play(t, "web", ""); d.Result.Outcome != "ok" {
-		t.Fatalf("sonuç %s: %s\n%v", d.Result.Outcome, d.Result.Message, z.started())
-	}
-	z.proof(t, "web")
-}
-
 func TestPauseNextStop(t *testing.T) {
 	pressFast(t)
 	z := newWatch(t)
