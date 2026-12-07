@@ -213,14 +213,16 @@ func LucaFisKesReady(content []byte) bool {
 }
 
 // LucaAccountsReadable reports whether a Luca map can read the account
-// plan list: accounts.row and accounts.code are real selectors (not
-// placeholders). Without them a cari task would see an empty plan.
+// plan list: accounts.row, accounts.code and accounts.vkn are real selectors
+// (not placeholders). Without rows a cari task would see an empty plan;
+// without the tax id every counterparty would look new and be opened again
+// (#1079: Luca's account plan list has rows but no tax id column).
 func LucaAccountsReadable(content []byte) bool {
 	var m map[string]any
 	if err := json.Unmarshal(content, &m); err != nil {
 		return false
 	}
-	for _, p := range []string{"accounts.row", "accounts.code"} {
+	for _, p := range []string{"accounts.row", "accounts.code", "accounts.vkn"} {
 		v, ok := lookupPath(m, p)
 		s, _ := v.(string)
 		if !ok || strings.TrimSpace(s) == "" || strings.Contains(s, lucaTodoMark) {

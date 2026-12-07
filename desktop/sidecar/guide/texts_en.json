@@ -259,6 +259,30 @@
 		"title": "Press Export to Excel",
 		"explain": "The file is downloaded to this computer."
 	},
+	"see:company.row": {
+		"title": "Company rows",
+		"explain": "Where the companies are listed."
+	},
+	"choose:exports.trial_balance.selects": {
+		"title": "Choose the report type",
+		"explain": "The Excel list is selected."
+	},
+	"choose:exports.payroll.selects": {
+		"title": "Choose the report type",
+		"explain": "The Excel list is selected."
+	},
+	"see:import.success_count": {
+		"title": "Imported voucher count",
+		"explain": "The number Luca reports."
+	},
+	"see:import.error_row": {
+		"title": "Error rows",
+		"explain": "Rows Luca did not accept appear here."
+	},
+	"see:plan_import.error_row": {
+		"title": "Error rows",
+		"explain": "Accounts Luca did not accept appear here."
+	},
 	"press:logout.button": {
 		"title": "Sign out",
 		"explain": "The Luca session is closed."

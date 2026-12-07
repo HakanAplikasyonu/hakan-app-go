@@ -259,6 +259,30 @@
 		"title": "Excel'e aktar'a bas",
 		"explain": "Dosya bu bilgisayara iniyor."
 	},
+	"see:company.row": {
+		"title": "Firma satırları",
+		"explain": "Firmaların listelendiği yer."
+	},
+	"choose:exports.trial_balance.selects": {
+		"title": "Rapor türünü seç",
+		"explain": "Excel listesi seçiliyor."
+	},
+	"choose:exports.payroll.selects": {
+		"title": "Rapor türünü seç",
+		"explain": "Excel listesi seçiliyor."
+	},
+	"see:import.success_count": {
+		"title": "Aktarılan fiş sayısı",
+		"explain": "Luca'nın bildirdiği sayı."
+	},
+	"see:import.error_row": {
+		"title": "Hata satırları",
+		"explain": "Luca'nın kabul etmediği satırlar burada görünür."
+	},
+	"see:plan_import.error_row": {
+		"title": "Hata satırları",
+		"explain": "Luca'nın kabul etmediği hesaplar burada görünür."
+	},
 	"press:logout.button": {
 		"title": "Çıkış yap",
 		"explain": "Luca oturumu kapatılıyor."
