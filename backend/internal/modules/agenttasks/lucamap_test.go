@@ -3,6 +3,7 @@ package agenttasks
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -445,5 +446,60 @@ func TestLucaMapRevision11(t *testing.T) {
 		if s, _ := x.(string); s == "" || strings.Contains(s, lucaTodoMark) {
 			t.Errorf("%s is not known: %v", p, x)
 		}
+	}
+}
+
+// Revision 12 (#1080): Fiş Kes without a window. The vouchers come to the
+// same screen after the upload; "Tümünü Seç" marks them, #fis-kes-btn posts
+// the marked ones and the result is written to the İşlem Takip notice. The
+// new fields are additive and the old window fields stay placeholders, so a
+// schema 4 helper of the window flow still leaves Fiş Kes to the accountant:
+// the schema is not raised, and the background auto export stays locked.
+func TestLucaMapRevision12(t *testing.T) {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Revision < 12 {
+		t.Fatalf("revision %d, want >= 12", m.Revision)
+	}
+	if m.RequiredSchema() != 4 {
+		t.Fatalf("required schema %d, want 4: the new fields must not need a new helper", m.RequiredSchema())
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
+		t.Fatal(err)
+	}
+	text := func(p string) string {
+		x, _ := lookupPath(v, p)
+		s, _ := x.(string)
+		return s
+	}
+	for _, p := range []string{"list", "voucher_mark", "select_all_button", "next_page", "cut_button"} {
+		if s := text("import.after_upload." + p); strings.TrimSpace(s) == "" || strings.Contains(s, lucaTodoMark) {
+			t.Errorf("import.after_upload.%s is not known: %q", p, s)
+		}
+	}
+	if text("import.after_upload.select_all_button") == text("import.after_upload.cut_button") {
+		t.Error("Tümünü Seç and Fiş Kes are the same element")
+	}
+	for p, sample := range map[string]string{"done_pattern": "2 adet fiş kesildi.", "error_pattern": "1 adet fiş kesilirken hata alındı."} {
+		re, err := regexp.Compile(text("import.after_upload." + p))
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if g := re.FindStringSubmatch(sample); len(g) != 2 {
+			t.Errorf("%s does not read the count from %q: %v", p, sample, g)
+		}
+	}
+	// The old window fields are still placeholders: an older helper keeps
+	// Fiş Kes manual and the live check sees a wholly unknown window step.
+	for _, p := range lucaFisKesFields {
+		if s := text(p); !strings.Contains(s, lucaTodoMark) {
+			t.Errorf("%s must stay a placeholder: %q", p, s)
+		}
+	}
+	if LucaFisKesReady([]byte(m.Content)) {
+		t.Error("the background auto export must stay locked until the new flow is verified live")
 	}
 }

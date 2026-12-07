@@ -3,10 +3,12 @@
 // sunucuda çalışır. Firma, fiş ve tutarların hepsi uydurmadır; sunucu yalnız
 // bu bilgisayarı dinler (127.0.0.1) ve gösteri bitince kapanır.
 //
-// Ekranların sırası Luca'nın herkese açık kılavuzundaki sıradır: satırlar
-// Yükle'den SONRA ve gecikmeyle gelir, alttaki Fiş Kes yalnız pencere açar,
-// fişi penceredeki ikinci Fiş Kes keser, fiş Fiş Listesi'nde görünür. Öğe
-// adları gerçek Luca'dan alınmadı: gerçek ekran kaydı gelince güncellenir.
+// Excel veri aktarımı ekranı pilot bilgisayarda görülen sıradadır (#1080):
+// fişler Yükle'den SONRA ve gecikmeyle, her biri kendi bloğunda ve başında
+// işaret kutusuyla gelir; "Tümünü Seç" hepsini işaretler, alttaki "Fiş Kes"
+// işaretli fişleri doğrudan keser ve sonuç "İşlem Takip" bildirimine satır
+// satır yazılır. Ayrı bir Fiş Kes penceresi yoktur. Öğe adları gerçek
+// Luca'dan alınmadı. Kesilen fişin listeden çıkması tahmindir.
 package sampleluca
 
 import (
@@ -60,23 +62,29 @@ type Options struct {
 	SignedIn, WrongCompany bool
 	// CompanyReady gösterinin mükellefi ve dönemi seçili başlar.
 	CompanyReady bool
-	// RowDelay Yükle'den sonra satırların gelmesi (varsayılan 1,2 sn).
+	// RowDelay Yükle'den sonra fişlerin gelmesi (varsayılan 1,2 sn).
 	RowDelay time.Duration
-	// NoWindow alttaki Fiş Kes pencereyi açmaz; NoVoucher fiş kesilir gibi
-	// görünür ama Fiş Listesi'ne düşmez; Dengesiz satırlar dengesiz gelir.
-	NoWindow, NoVoucher, Unbalanced bool
+	// Pending listede başka bir aktarımdan kalmış bir fiş bekler; NoMark
+	// "Tümünü Seç" hiçbir kutuyu işaretlemez; NoOutcome fişler kesilir ama
+	// İşlem Takip'e sonuç yazılmaz.
+	Pending, NoMark, NoOutcome bool
+	// CutErrors kesilirken hata veren fiş sayısı (ilk fişlerden başlar).
+	CutErrors int
+	// SlowPage ana sayfanın betiği bu kadar geç gelir: öğeler görünür ama
+	// henüz çalışmaz.
+	SlowPage time.Duration
 }
 
 // Seen sunucuda olanlar: gösterinin ve testlerin kanıtı.
 type Seen struct {
 	SignIns       int
 	FailedSignIns int
-	// Uploads Yükle ile gelen dosya; WindowOpens alttaki Fiş Kes; Posts
-	// penceredeki Fiş Kes; EarlyPresses satır gelmeden basılan Fiş Kes.
-	Uploads, WindowOpens, Posts, EarlyPresses int
-	VoucherType, DocumentType                 string
-	Listings, Excel                           int
-	Accounts                                  int
+	// Uploads Yükle ile gelen dosya; SelectAlls "Tümünü Seç"; Posts işaretli
+	// fişle basılan Fiş Kes; Cut kesilen fiş; EmptyPresses işaretli fiş
+	// yokken basılan Fiş Kes.
+	Uploads, SelectAlls, Posts, Cut, EmptyPresses int
+	Listings, Excel                               int
+	Accounts                                      int
 	// Writes kayıt değiştiren istek sayısı (yükleme, fiş kesme, hesap açma).
 	Writes int
 }
@@ -92,6 +100,7 @@ type Job struct {
 }
 
 type row struct {
+	ID     int    `json:"id"`
 	No     string `json:"no"`
 	Date   string `json:"date"`
 	Status string `json:"status"`
@@ -107,16 +116,19 @@ type Luca struct {
 	url string
 	t   *template.Template
 
-	mu        sync.Mutex
-	signedIn  bool
-	company   Company
-	year      string
-	seen      Seen
+	mu       sync.Mutex
+	signedIn bool
+	company  Company
+	year     string
+	seen     Seen
+	// pending listedeki fişler; incoming yüklenen ama henüz listeye gelmeyen.
 	pending   []row
+	incoming  []row
 	readyAt   time.Time
 	vouchers  []row
 	documents []Document
 	job       Job
+	nextID    int
 	// OnSend örnek HAKAN'da "Luca'ya gönder"e basılınca çağrılır.
 	OnSend func()
 }
@@ -130,7 +142,11 @@ func Start(a Options) (*Luca, error) {
 	if a.CompanyReady {
 		l.company, l.year = Taxpayer, Year
 	}
-	l.vouchers = []row{{"000001", "01.01.2026", "Açılış", "48.500,00", "48.500,00"}}
+	l.vouchers = []row{{0, "000001", "01.01.2026", "Açılış", "48.500,00", "48.500,00"}}
+	if a.Pending {
+		l.nextID = 1
+		l.pending = []row{{1, "", "28.09.2026", "Dengeli", "750,00", "750,00"}}
+	}
 	t, err := template.ParseFS(pages, "pages/*.html")
 	if err != nil {
 		return nil, err
@@ -274,7 +290,11 @@ func (l *Luca) importRoutes(mux *http.ServeMux) {
 		l.mu.Lock()
 		l.seen.Uploads++
 		l.seen.Writes++
-		l.pending, l.readyAt = rows, time.Now().Add(l.Options.RowDelay)
+		for i := range rows {
+			l.nextID++
+			rows[i].ID = l.nextID
+		}
+		l.incoming, l.readyAt = rows, time.Now().Add(l.Options.RowDelay)
 		l.mu.Unlock()
 		writeJSON(w, true)
 	}))
@@ -283,30 +303,61 @@ func (l *Luca) importRoutes(mux *http.ServeMux) {
 		defer l.mu.Unlock()
 		writeJSON(w, l.rows())
 	}))
-	mux.HandleFunc("POST /api/vouchers/window", l.requireSignIn(func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /api/vouchers/mark", l.requireSignIn(func(w http.ResponseWriter, _ *http.Request) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.seen.WindowOpens++
-		n := len(l.rows())
-		if n == 0 {
-			l.seen.EarlyPresses++
-		}
-		writeJSON(w, n > 0 && !l.Options.NoWindow)
+		l.seen.SelectAlls++
+		writeJSON(w, !l.Options.NoMark)
 	}))
 	mux.HandleFunc("POST /api/vouchers/post", l.requireSignIn(func(w http.ResponseWriter, r *http.Request) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.seen.Posts++
-		l.seen.Writes++
-		l.seen.VoucherType, l.seen.DocumentType = r.FormValue("type"), r.FormValue("document")
-		if !l.Options.NoVoucher {
-			for _, s := range l.rows() {
-				s.No, s.Status = fmt.Sprintf("%06d", len(l.vouchers)+1), "Mahsup"
-				l.vouchers = append(l.vouchers, s)
+		marked := map[string]bool{}
+		for _, id := range strings.Split(r.FormValue("ids"), ",") {
+			marked[id] = true
+		}
+		var cut, kept []row
+		for _, s := range l.rows() {
+			if marked[strconv.Itoa(s.ID)] {
+				cut = append(cut, s)
+			} else {
+				kept = append(kept, s)
 			}
 		}
-		l.pending = nil
-		writeJSON(w, true)
+		if len(cut) == 0 {
+			l.seen.EmptyPresses++
+			writeJSON(w, []string{})
+			return
+		}
+		l.seen.Posts++
+		l.seen.Writes++
+		lines := []string{}
+		ok, bad := 0, 0
+		for i, s := range cut {
+			if i < l.Options.CutErrors {
+				bad++
+				kept = append(kept, s)
+				lines = append(lines, fmt.Sprintf("[%d/%d] 770.05.001 alt hesap değildir.", i+1, len(cut)))
+				continue
+			}
+			ok++
+			s.No, s.Status = fmt.Sprintf("%05d", len(l.vouchers)+1), "Mahsup"
+			l.vouchers = append(l.vouchers, s)
+			lines = append(lines, fmt.Sprintf("[%d/%d] %s numaralı fiş başarıyla kesildi.", i+1, len(cut), s.No))
+		}
+		if ok > 0 {
+			lines = append(lines, fmt.Sprintf("%d adet fiş kesildi.", ok))
+		}
+		if bad > 0 {
+			lines = append(lines, fmt.Sprintf("%d adet fiş kesilirken hata alındı.", bad))
+		}
+		lines = append(lines, "Başarılı olan fişlerin seçimleri kaldırıldı hatalı fişleri düzeltip tekrar fiş kesebilirsiniz.")
+		l.seen.Cut += ok
+		l.pending, l.incoming = kept, nil
+		if l.Options.NoOutcome {
+			lines = []string{}
+		}
+		writeJSON(w, lines)
 	}))
 	mux.HandleFunc("POST /screen/plan-import", l.requireSignIn(func(w http.ResponseWriter, r *http.Request) {
 		rows, err := readTable(r)
@@ -323,12 +374,13 @@ func (l *Luca) importRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// rows (l.mu tutulurken) listeye gelmiş satırlar.
+// rows (l.mu tutulurken) listedeki fişler: bekleyenler ve, süresi geldiyse,
+// son yüklenenler.
 func (l *Luca) rows() []row {
-	if l.pending == nil || time.Now().Before(l.readyAt) {
-		return []row{}
+	if l.incoming != nil && !time.Now().Before(l.readyAt) {
+		l.pending, l.incoming = append(l.pending, l.incoming...), nil
 	}
-	return l.pending
+	return append([]row{}, l.pending...)
 }
 
 func (l *Luca) readVouchers(r *http.Request) ([]row, error) {
@@ -351,7 +403,7 @@ func (l *Luca) readVouchers(r *http.Request) ([]row, error) {
 	for i := range out {
 		t := sums[out[i].No]
 		out[i].Debit, out[i].Credit, out[i].Status = formatMinor(t[0]), formatMinor(t[1]), "Dengeli"
-		if t[0] != t[1] || l.Options.Unbalanced {
+		if t[0] != t[1] {
 			out[i].Status = "Dengesiz"
 		}
 	}
@@ -453,6 +505,20 @@ func (l *Luca) requireSignIn(fn http.HandlerFunc) http.HandlerFunc {
 func (l *Luca) render(w http.ResponseWriter, name string, d any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if name == "luca.html" && l.Options.SlowPage > 0 {
+		// Sayfanın gövdesi hemen, betiği gecikmeyle gelir: öğeler görünür
+		// ama henüz çalışmaz (yavaş bağlantıdaki gerçek sayfa gibi).
+		var buf strings.Builder
+		_ = l.t.ExecuteTemplate(&buf, name, d)
+		head, tail, _ := strings.Cut(buf.String(), "<script>")
+		_, _ = io.WriteString(w, head)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		time.Sleep(l.Options.SlowPage)
+		_, _ = io.WriteString(w, "<script>"+tail)
+		return
+	}
 	_ = l.t.ExecuteTemplate(w, name, d)
 }
 

@@ -20,7 +20,7 @@ func TestCheckPressRule(t *testing.T) {
 		}
 	}
 	for _, f := range []string{"import.upload_button", "plan_import.upload_button", "import.after_upload.open_button",
-		"import.after_upload.button", "import.after_upload.row_detail", "exports.trial_balance.excel_button", "logout.button",
+		"import.after_upload.button", "import.after_upload.row_detail", "import.after_upload.select_all_button", "import.after_upload.cut_button", "exports.trial_balance.excel_button", "logout.button",
 		"popups", "", "#sil", "#bilinmeyen"} {
 		if err := s.allowed(ActPress, f); !errors.Is(err, ErrShowOnly) {
 			t.Errorf("%q gerçek Luca'da basılmamalı", f)
@@ -74,8 +74,11 @@ func TestCheckUsesPublishedMap(t *testing.T) {
 	m := publishedMap(t)
 	h := &Helper{Map: m}
 	s := &Show{Mode: ShowCheck}
-	if m.Import.AfterUpload.Known() {
-		t.Error("ikinci Fiş Kes penceresi tanınmadan adım otomatik olmamalı")
+	// Revision 12: penceresiz Fiş Kes adımı tanımlı; işaret kutusu ve İşlem
+	// Takip öğesi bilinmiyor (yer tutucu), adım onlarsız da çalışır.
+	au := m.Import.AfterUpload
+	if !au.Known() || realSel(au.Checkbox) || realSel(au.Outcome) {
+		t.Errorf("after_upload = %+v", au)
 	}
 	var opens []string
 	for _, sc := range m.tourScreens() {
@@ -99,13 +102,13 @@ func TestCheckUsesPublishedMap(t *testing.T) {
 	}
 }
 
-// Eski tanım iki Fiş Kes'i tek düğme sanıyordu (revizyon 8): adım elle kalır.
+// Tümünü Seç ile Fiş Kes aynı düğme diye yazılmışsa adım elle kalır.
 func TestSinglePostDefinitionStaysManual(t *testing.T) {
 	m := publishedMap(t)
-	m.Import.AfterUpload = &AfterUploadMap{Ready: "#frm3 >> #fis-kes-btn", Button: "#frm3 >> #fis-kes-btn",
-		Selects: []SelectStep{{Selector: "[data-hakan-todo='fis-tipi']", Param: "fis_tipi", Optional: true}}}
-	if m.Import.AfterUpload.Known() {
-		t.Error("tek Fiş Kes düğmesi otomatik basılacak sayıldı")
+	au := *m.Import.AfterUpload
+	au.SelectAllButton = au.CutButton
+	if au.Known() {
+		t.Error("tek düğme otomatik basılacak sayıldı")
 	}
 }
 

@@ -53,16 +53,17 @@ var checkSkip = map[string]bool{
 	"param": true, "value": true, "layout": true, "optional": true,
 	"row_vkn": true, "row_open": true, "code": true, "name": true, "vkn": true,
 	"error_line": true, "error_ref": true, "error_message": true,
+	"voucher_mark": true, "done_pattern": true, "error_pattern": true, "line_pattern": true, "line_ok": true, "none_text": true,
 }
 
 // Ekran açıkken görünmesi beklenmeyen, sonradan gelen öğeler.
-var checkLater = []string{"after_upload.row", "after_upload.ready", "after_upload.selects", "after_upload.button", "after_upload.verify",
+var checkLater = []string{"after_upload.voucher", "after_upload.checkbox", "after_upload.next_page", "after_upload.outcome", "after_upload.row", "after_upload.ready", "after_upload.selects", "after_upload.button", "after_upload.verify",
 	"error_row", "success_count", "result", "file_input", "upload_button"}
 
 // many birden çok olması doğal öğeler (liste satırları).
 func manyExpected(field string) bool {
 	last := field[strings.LastIndex(field, ".")+1:]
-	return strings.HasSuffix(last, "row") || last == "verify"
+	return strings.HasSuffix(last, "row") || last == "verify" || last == "voucher" || last == "checkbox"
 }
 
 // CheckScreens açık ekranı denetler.

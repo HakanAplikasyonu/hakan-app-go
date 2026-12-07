@@ -311,6 +311,7 @@ func unsafeWins(fields map[string]string, m *Map) {
 func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) error {
 	s := h.showing()
 	if s == nil {
+		h.settle(ctx, sel)
 		return fn()
 	}
 	field := h.fieldOf(sel)
@@ -322,6 +323,7 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 		h.emitShow(key, StepEvent{State: StepSkipped, Target: sel, Saw: err.Error()})
 		return err
 	}
+	h.settle(ctx, sel)
 	err := fn()
 	switch {
 	case err == nil:
@@ -331,6 +333,38 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 		h.emitShow(key, StepEvent{State: StepStopped, Target: sel, Saw: mask(err.Error(), 200)})
 	}
 	return err
+}
+
+// settleMax settle'ın en uzun beklemesi.
+const settleMax = 5 * time.Second
+
+// settle eylemden önce sayfanın (ve seçicinin çerçevesinin) yüklenmesinin
+// bitmesini bekler. Öğe ekranda görünür görünmez basılırsa sayfanın betiği
+// henüz çalışmamış olabilir: basış ya da seçim sessizce boşa gider (firma /
+// dönem seçiminden sonra sayfa yenilenirken görüldü). En iyi çabadır: süre
+// dolarsa ya da sayfa yanıt vermezse (uyarı kutusu) eylem yine yapılır.
+func (h *Helper) settle(ctx context.Context, sel string) {
+	frame := "null"
+	if first, _, _ := strings.Cut(sel, selAlt); strings.Contains(first, selFrame) {
+		frame = "document.querySelector(" + js(frameOf(first)) + ")"
+	}
+	loaded := `(function(){if(document.readyState!=="complete")return false;var f=null,d=null;try{f=` + frame +
+		`;d=f&&f.contentDocument}catch(x){}return !d||d.readyState==="complete"})()`
+	deadline := time.Now().Add(min(h.Opts.ReadyTimeout, settleMax))
+	for ctx.Err() == nil {
+		if _, open := h.dialog(); open {
+			return
+		}
+		pctx, cancel := context.WithTimeout(ctx, time.Second)
+		ok, err := chromedp.Run(pctx, chromedp.Evaluate[bool](loaded))
+		cancel()
+		if (err == nil && ok) || time.Now().After(deadline) {
+			return
+		}
+		if sleep(ctx, 50*time.Millisecond) != nil {
+			return
+		}
+	}
 }
 
 // allowed Kontrol biçiminin basış kuralı.
@@ -472,7 +506,7 @@ func (h *Helper) itemKey(ev StepEvent) string {
 	switch {
 	case strings.HasPrefix(ev.Key, "select_"):
 		kind = ActChoose
-	case ev.Key == "upload" || ev.Key == "verify":
+	case ev.Key == "upload" || ev.Key == "cut_check":
 		kind = ActSee
 	}
 	return kind + ":" + h.fieldOf(ev.Target)

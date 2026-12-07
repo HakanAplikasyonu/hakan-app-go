@@ -152,32 +152,16 @@
 		"explain": "Luca's answer is read here."
 	},
 	"upload": {
-		"title": "Wait for the rows",
-		"explain": "It does not go on until the uploaded vouchers are listed."
+		"title": "Wait for the vouchers",
+		"explain": "Nothing continues until every voucher in the file shows in the list."
 	},
 	"row": {
 		"title": "Pick the row",
 		"explain": "Opens the details of the new row."
 	},
-	"post_window": {
-		"title": "Press the lower Fiş Kes",
-		"explain": "This button does not create the voucher, it opens the options window."
-	},
-	"select_fis_tipi": {
-		"title": "Pick the voucher type",
-		"explain": "Mahsup is picked and the choice is checked."
-	},
-	"select_belge_turu": {
-		"title": "Pick the document type",
-		"explain": "Invoice is picked and the choice is checked."
-	},
 	"post": {
-		"title": "Press Fiş Kes in the window",
-		"explain": "This is the button that creates the vouchers. It is pressed once, then the result is awaited."
-	},
-	"verify": {
-		"title": "Find the voucher in the list",
-		"explain": "The job is not complete until the vouchers are in the list."
+		"title": "Press Fiş Kes",
+		"explain": "It posts the ticked vouchers. It is pressed once and the result is read from İşlem Takip."
 	},
 	"elle": {
 		"title": "Complete Fiş Kes yourself",
@@ -370,5 +354,41 @@
 	"screen.exports.payroll": {
 		"title": "Payroll",
 		"explain": "Opens the payroll screen and points at the period fields and the Excel button."
+	},
+	"cut_check": {
+		"title": "Check the list",
+		"explain": "If vouchers were already waiting in the list, Fiş Kes is left to you."
+	},
+	"select_all": {
+		"title": "Press Tümünü Seç",
+		"explain": "All incoming vouchers are being ticked."
+	},
+	"see:import.after_upload.list": {
+		"title": "Voucher list",
+		"explain": "Uploaded vouchers show here."
+	},
+	"see:import.after_upload.voucher": {
+		"title": "Voucher",
+		"explain": "Each voucher in the list has its own block."
+	},
+	"see:import.after_upload.checkbox": {
+		"title": "Tick box",
+		"explain": "Vouchers to post are ticked with this."
+	},
+	"see:import.after_upload.next_page": {
+		"title": "Next page",
+		"explain": "If the list runs over one page, Fiş Kes is left to you."
+	},
+	"see:import.after_upload.outcome": {
+		"title": "İşlem Takip",
+		"explain": "The result of posting is written here."
+	},
+	"press:import.after_upload.select_all_button": {
+		"title": "Tümünü Seç",
+		"explain": "Ticks every voucher in the list."
+	},
+	"press:import.after_upload.cut_button": {
+		"title": "Fiş Kes",
+		"explain": "The button that posts the ticked vouchers."
 	}
 }

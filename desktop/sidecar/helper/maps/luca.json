@@ -15,7 +15,7 @@
     "company: seçili firmanın VKN'sinin göründüğü öğe, firma değiştirme ekranı ve satır seçicileri.",
     "accounts: hesap planı / cari listesi ekranı (120 ve 320 altı), kod, ad ve VKN sütunları.",
     "import: Excel Veri Aktarımı ekranı; dosya alanı, doğrulama kodu alanı, Yükle düğmesi, sonuç alanı, başarı sayısı ve hata satırlarının biçimi.",
-    "import.after_upload: Yükle'den SONRA açılan Fiş Kes penceresi. ready (pencere işareti), selects (Fiş Tipi: Mahsup / Açılış / Kapanış; Belge Türü), button (penceredeki Fiş Kes düğmesi), result (isteğe bağlı; yoksa import.result). Fiş Kes en fazla bir kez basılır; pencere gelmezse dosya needs_check olur.",
+    "import.after_upload: Yükle'den SONRA aynı ekranda gelen fişlerin kesilmesi (pencere yok, #1080). list (fişlerin geldiği alan), voucher_mark (her fişte bir kez geçen yazı) ya da voucher (fiş bloğu), select_all_button (Tümünü Seç), cut_button (Fiş Kes), next_page, isteğe bağlı checkbox ve outcome (İşlem Takip), done_pattern / error_pattern (sonuç sayıları). Liste yüklemeden önce boş değilse ya da gelen fiş sayısı dosyayla tutmuyorsa Fiş Kes müşavire kalır; Fiş Kes en fazla bir kez basılır; sonuç okunamazsa dosya needs_check olur.",
     "Araştırma özeti (28.11.2026, herkese açık yardım makaleleri; canlı girişle doğrulanmalı):",
     "- Menü yolları: fiş aktarımı Muhasebe > Fiş İşlemleri > Excel Veri Aktarımı (ekran başlığı FİŞ AKTARIMI); hesap planı Muhasebe > Hesap Planı > Hesap Planı XML Aktar (ekranda CSV düğmesi var); hesap planı listesi Muhasebe > Raporlar.",
     "- Fiş Kes sırası: dosya seç, doğrulama kodu (CAPTCHA, kullanıcı yazar), Yükle; üstte fiş özeti (Fiş No, Tarih, Durum, Borç, Alacak); en altta Fiş Kes düğmesi bir pencere açar (Fiş Açıklaması, Fiş Tipi, Fiş Kodu, Belge Türü); penceredeki Fiş Kes ile fiş oluşur.",
@@ -74,12 +74,12 @@
     "error_ref": "[data-hakan-todo='hata-evrak-no']",
     "error_message": "[data-hakan-todo='hata-mesaji']",
     "after_upload": {
-      "ready": "[data-hakan-todo='fis-kes-penceresi']",
-      "selects": [
-        { "selector": "[data-hakan-todo='fis-tipi']", "param": "fis_tipi", "optional": true },
-        { "selector": "[data-hakan-todo='belge-turu']", "param": "belge_turu", "optional": true }
-      ],
-      "button": "[data-hakan-todo='fis-kes']"
+      "list": "[data-hakan-todo='fis-listesi']",
+      "voucher": "[data-hakan-todo='fis-blogu']",
+      "select_all_button": "[data-hakan-todo='tumunu-sec']",
+      "cut_button": "[data-hakan-todo='fis-kes']",
+      "done_pattern": "(\\d+) adet fiş kesildi",
+      "error_pattern": "(\\d+) adet fiş kesilirken hata alındı"
     }
   },
   "plan_import": {

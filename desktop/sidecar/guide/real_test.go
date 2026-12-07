@@ -117,7 +117,7 @@ func TestCheckWritesNothing(t *testing.T) {
 		t.Fatalf("sonuç %+v", d.Result)
 	}
 	o := z.luca.Seen()
-	if o.Writes+o.Uploads+o.WindowOpens+o.Posts+o.Excel != 0 {
+	if o.Writes+o.Uploads+o.SelectAlls+o.Posts+o.EmptyPresses+o.Excel != 0 {
 		t.Errorf("gerçek Luca'ya dokunuldu: %+v", o)
 	}
 	if s.status != helper.StatusQueued {
@@ -134,7 +134,7 @@ func TestCheckWritesNothing(t *testing.T) {
 		"press:import.upload_button":              helper.StepSkipped,
 		"file:import.file_input":                  helper.StepSkipped,
 		"press:exports.payroll.excel_button":      helper.StepSkipped,
-		"press:import.after_upload.button":        helper.StepSkipped,
+		"press:import.after_upload.cut_button":    helper.StepSkipped,
 	} {
 		if !strings.HasPrefix(status[k], want) {
 			t.Errorf("%s: %q, beklenen %s", k, status[k], want)
