@@ -287,3 +287,13 @@ Dikkat edilecekler:
 - **Liste her seferinde tek hata kodu için gelir.** Bütün uyumsuzluklar için 7 kod sırayla listelenmeli.
 - Ayrı bir "mükerrer" (`duplicate`) ekranı yok. Ona en yakın olanlar bu seçimin `20044` ve `20048` kodlarıdır; `edefter_check.duplicate` aynı ekranın bu kodlarla çağrılması olarak tanımlanabilir.
 - Sonuç ekranındaki Kaydet, Toplu Değer Ata, Aktar düğmelerine basılmaz.
+
+### Oturum süresi (yeniden ölçüm)
+
+Sanal mükellefte bir ekran açılıp 32 dakika hiç dokunulmadan bırakıldı, sonra tek bir yoklama yapıldı.
+
+- 32. dakikada oturum **düşmüştü**. Sayfadaki sayaç değeri yine `timeout = 1790000` ms (29 dk 50 sn). Yani sunucu süresi 30 dakika dolayında; tam dakika tek yoklamayla ölçülemez (her yoklama süreyi sıfırlar).
+- Düşmüş oturumda servis: HTTP 200, gövde `{"online": "ok", "session": "err", "kullanici_id": null, "musteri_id": null}`.
+- Düşmüş oturumda ekran adresi: HTTP 200, 385 baytlık sayfa; tek işi `top.location = "giris.do"` (başlık `_/\_/\_/\_`). Yönlendirme HTTP düzeyinde değil, betikle.
+- Sayaç: `StartSessionTimerToDisplay()` iki zamanlayıcı kurar: `timeout - alertBeforeSeconds` anında `displayOverlay(); displayTextActive();` (uyarı, "Yenile"), `timeout` anında `displayOverlay(); displayTextTimedOut();` (parola penceresi). `TOPLU_BEYAN` ya da `top.MOBILE` açıkken kurulmaz.
+- Ekran ana çerçevenin (`luca.do`) dışında tek başına açıldığında pencereler (`#yenile_window`, `#parola_yenile_window`) **çıkmadı**; yalnız perde göründü. Pencereler `frm3` içinde, ana çerçeve varken oluşuyor (README §1). Program oturumun bittiğini pencereye değil, yukarıdaki servis yanıtına bakarak anlamalı.
