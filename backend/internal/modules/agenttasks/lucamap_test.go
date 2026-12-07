@@ -395,9 +395,6 @@ func TestLucaMapRevision10(t *testing.T) {
 			t.Errorf("%s is not known: %s", p, got)
 		}
 	}
-	if LucaAccountsReadable([]byte(m.Content)) {
-		t.Error("the account list has no tax id column; the cari task must stay closed")
-	}
 	for _, p := range []string{"company.row", "company.row_vkn", "company.row_open", "company.switch_url"} {
 		if _, ok := lookupPath(v, p); ok {
 			t.Errorf("%s: the unused company list path is still in the map", p)
@@ -405,5 +402,48 @@ func TestLucaMapRevision10(t *testing.T) {
 	}
 	if _, ok := lookupPath(v, "company.select"); !ok {
 		t.Error("company.select is gone")
+	}
+}
+
+// Revision 11: the cari list (Hesap Planı Cari Tanımlama) carries the tax
+// id, so the cari task opens. The list shows one account class at a time,
+// which only a schema 4 helper reads class by class; an older helper would
+// read a part of it and open existing counterparties again, so it must not
+// get this map.
+func TestLucaMapRevision11(t *testing.T) {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Revision < 11 {
+		t.Fatalf("revision %d, want >= 11", m.Revision)
+	}
+	if !LucaAccountsReadable([]byte(m.Content)) {
+		t.Fatal("accounts.row / code / vkn must be real selectors")
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
+		t.Fatal(err)
+	}
+	sel, _ := lookupPath(v, "accounts.class_select")
+	classes, _ := lookupPath(v, "accounts.classes")
+	list, _ := classes.([]any)
+	if s, _ := sel.(string); strings.TrimSpace(s) == "" || len(list) == 0 {
+		t.Fatalf("accounts.class_select / classes missing: %v %v", sel, classes)
+	}
+	if m.RequiredSchema() < 4 {
+		t.Fatalf("required schema %d: a helper that cannot choose the class must not get this map", m.RequiredSchema())
+	}
+	if _, err := helperMapFor(helperMapFiles, ScreenSiteLuca, 3); err == nil {
+		t.Fatal("a schema 3 helper got the class-filtered cari map")
+	}
+	if _, err := helperMapFor(helperMapFiles, ScreenSiteLuca, 4); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"accounts.vkn", "accounts.tckn"} {
+		x, _ := lookupPath(v, p)
+		if s, _ := x.(string); s == "" || strings.Contains(s, lucaTodoMark) {
+			t.Errorf("%s is not known: %v", p, x)
+		}
 	}
 }

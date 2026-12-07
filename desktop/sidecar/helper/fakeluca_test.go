@@ -118,6 +118,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/firmalar", fl.firmList)
 	mux.HandleFunc("/firma-sec", fl.firmSelect)
 	mux.HandleFunc("/hesap-plani", fl.plan)
+	mux.HandleFunc("/cari-plani", fl.cariPlan)
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
 	fl.voucherRoutes(mux)
