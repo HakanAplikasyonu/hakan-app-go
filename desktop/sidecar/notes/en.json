@@ -120,7 +120,7 @@
   "post_unsure_at": "Fiş Kes was pressed but the new voucher was not seen. Check Fiş Listesi in Luca. It was not pressed again and the file was not uploaded again.",
   "post_waiting_rows": "The file was uploaded. Waiting for the rows.",
   "post_seen": "Vouchers seen in Luca: {{count}}",
-  "post_by_hand": "Check the rows in Luca and finish Fiş Kes yourself.",
+  "post_by_hand": "Check the rows in Luca and finish Fiş Kes yourself. Then move to another Luca screen; the next transfer starts after that.",
   "post_press": "Press Fiş Kes in Luca.",
   "post_checking": "Checking the voucher list.",
   "login_trying": "Signing in to Luca with your saved account.",

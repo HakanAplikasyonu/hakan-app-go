@@ -120,7 +120,7 @@
   "post_unsure_at": "Fiş Kes'e basıldı ama fişin oluştuğu görülemedi. Luca'da Fiş Listesi'ne bakın; yardımcı yeniden basmadı, dosyayı yeniden yüklemedi. Durduğu adım: {{step}}.",
   "post_waiting_rows": "Dosya yüklendi; satırların gelmesi bekleniyor.",
   "post_seen": "{{count}} fiş Luca'nın Fiş Listesi'nde görüldü.",
-  "post_by_hand": "Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın.",
+  "post_by_hand": "Luca'da gelen satırları kontrol edip Fiş Kes'i siz tamamlayın. Bitince Luca'da başka bir ekrana geçin; sıradaki aktarım o zaman başlar.",
   "post_press": "Luca'da Fiş Kes'e basın.",
   "post_checking": "Fiş Listesi kontrol ediliyor.",
   "login_trying": "Luca'ya kayıtlı hesabınızla giriliyor.",
