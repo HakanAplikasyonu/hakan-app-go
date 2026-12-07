@@ -65,6 +65,7 @@
   "DIALOG_CLOSED": "Seçim penceresi kapandı. Yeniden deneyin.",
   "FILE_NOT_SAVED": "Dosya kaydedilemedi. Başka bir klasör seçip yeniden deneyin.",
   "NOTICE_FAILED": "Bildirim gösterilemedi.",
+  "NOTIFICATIONS_NOT_ASKED": "Sistem izin sorusunu gösteremedi. Sistem Ayarları'nda Bildirimler bölümünü açıp HAKAN'a izin verin.",
   "WEB_ADDRESS_UNKNOWN": "HAKAN Web'in adresi bulunamadı. Sunucu adresini denetleyin.",
   "WEB_NOT_OPENED": "HAKAN Web açılamadı. Yeniden deneyin.",
   "UPDATE_OFF": "Bu derlemede otomatik güncelleme kapalı.",

@@ -204,6 +204,8 @@ type Helper struct {
 	fieldMu  sync.Mutex
 	fieldMap *Map
 	fields   map[string]string
+	// sameSel aynı seçiciyi kullanan bütün alanlar (adım adı için).
+	sameSel map[string][]string
 
 	// Firms öğrenilen Luca firma numaraları (firmnumber.go); nil olabilir.
 	Firms FirmNumbers

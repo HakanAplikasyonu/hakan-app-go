@@ -5,6 +5,7 @@
   "office": "On behalf of your office",
   "notifications": "Notifications",
   "notifications_why": "Tells you when a document could not be sent or Luca is waiting for you. You give this permission.",
+  "notifications_blocked": "The system could not show the permission prompt. You can allow HAKAN under Notifications in System Settings. If HAKAN is not listed there, notifications cannot be turned on in this installation; you still see the results in this window.",
   "autostart": "Start at login",
   "autostart_why": "Starts watching your folders when the computer starts. You can turn it off at any time.",
   "folders": "Watched folders",

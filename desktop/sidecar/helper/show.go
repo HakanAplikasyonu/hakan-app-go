@@ -225,7 +225,7 @@ func (h *Helper) fieldOf(sel string) string {
 	defer h.fieldMu.Unlock()
 	m := h.CurrentMap()
 	if h.fieldMap != m {
-		h.fieldMap, h.fields = m, map[string]string{}
+		h.fieldMap, h.fields, h.sameSel = m, map[string]string{}, map[string][]string{}
 		for _, part := range []struct {
 			name string
 			v    any
@@ -238,6 +238,7 @@ func (h *Helper) fieldOf(sel string) string {
 				h.fields[sel] = "luca.open.menu"
 			}
 			for _, f := range mapFields(part.v) {
+				h.sameSel[f[1]] = append(h.sameSel[f[1]], part.name+"."+f[0])
 				if _, ok := h.fields[f[1]]; !ok {
 					h.fields[f[1]] = part.name + "." + f[0]
 				}
@@ -258,6 +259,24 @@ func (h *Helper) fieldOf(sel string) string {
 		return f
 	}
 	return sel
+}
+
+// nameOf adımın gösterilen alanı. Aynı öğeyi birden çok alan kullanıyorsa
+// (ekranın hazır işareti ile ilk dönem alanı, firma adı ile firma seçimi)
+// yapılan işe uyan alanın adı yazılır. Basış izni buna değil fieldOf'a bakar.
+func (h *Helper) nameOf(kind, sel string) string {
+	field := h.fieldOf(sel)
+	if !strings.Contains(field, ".") || actKind(field) == kind {
+		return field
+	}
+	h.fieldMu.Lock()
+	defer h.fieldMu.Unlock()
+	for _, f := range h.sameSel[sel] {
+		if actKind(f) == kind {
+			return f
+		}
+	}
+	return field
 }
 
 // unsafeWins aynı seçiciyi (ya da seçeneklerinden birini) hem ekran açan hem
@@ -295,7 +314,7 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 		return fn()
 	}
 	field := h.fieldOf(sel)
-	key := kind + ":" + field
+	key := kind + ":" + h.nameOf(kind, sel)
 	if err := h.present(ctx, key, sel, ""); err != nil {
 		return err
 	}
