@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// cariPlan Luca'nın "Cari Hesap Planı Listesi" ekranının sahtesi: liste bir
+// partyList Luca'nın "Cari Hesap Planı Listesi" ekranının sahtesi: liste bir
 // seferde tek hesap sınıfını gösterir, sınıf seçilince form yeniden yüklenir.
 // VKN ve TCKN ayrı hücrelerdedir; kod ve ad hücrelerinin sınıfı yoktur.
-func (fl *fakeLuca) cariPlan(w http.ResponseWriter, r *http.Request) {
+func (fl *fakeLuca) partyList(w http.ResponseWriter, r *http.Request) {
 	if !loggedIn(r) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
