@@ -40,6 +40,7 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "hardenedRuntime": true,
+      "entitlements": "Entitlements.plist",
       "signingIdentity": null
     },
     "windows": {
