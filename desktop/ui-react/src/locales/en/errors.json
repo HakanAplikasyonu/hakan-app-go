@@ -65,6 +65,7 @@
   "DIALOG_CLOSED": "The dialog closed. Try again.",
   "FILE_NOT_SAVED": "The file was not saved. Choose another folder and try again.",
   "NOTICE_FAILED": "The notification could not be shown.",
+  "NOTIFICATIONS_NOT_ASKED": "The system could not show the permission prompt. Open Notifications in System Settings and allow HAKAN.",
   "WEB_ADDRESS_UNKNOWN": "The address of HAKAN Web is not known. Check the server address.",
   "WEB_NOT_OPENED": "HAKAN Web could not be opened. Try again.",
   "UPDATE_OFF": "Automatic updates are off in this build.",

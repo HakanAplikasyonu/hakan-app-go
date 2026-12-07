@@ -52,21 +52,24 @@ export function NotificationRow({system: {states, refresh}}: {system: System}) {
   const {t} = useLanguage();
   const action = useAction();
   const state = states?.notifications ?? 'unknown';
+  // Sistem soruyu gösteremedi (#1079): kullanıcı Sistem Ayarları'na yönlendirilir.
+  const [blocked, setBlocked] = useState(false);
+  const open = <Button label={t('permissions.open')} aria-label={`${t('permissions.open')}: ${t('permissions.notifications')}`} clickAction={async () => void (await action(() => shell.openPermission('notifications')))} />;
   const fix =
-    state === 'not_asked' ? (
+    state === 'not_asked' && !blocked ? (
       <Button
         label={t('permissions.ask')}
         aria-label={`${t('permissions.ask')}: ${t('permissions.notifications')}`}
         variant="primary"
         clickAction={async () => {
-          await action(shell.requestNotifications);
+          if ((await action(shell.requestNotifications)) === undefined) setBlocked(true);
           await refresh();
         }}
       />
-    ) : state === 'denied' ? (
-      <Button label={t('permissions.open')} aria-label={`${t('permissions.open')}: ${t('permissions.notifications')}`} clickAction={async () => void (await action(() => shell.openPermission('notifications')))} />
+    ) : state === 'denied' || state === 'not_asked' ? (
+      open
     ) : null;
-  return <Permission icon={BellRing} title={t('permissions.notifications')} why={t('permissions.notifications_why')} state={state} action={fix} />;
+  return <Permission icon={BellRing} title={t('permissions.notifications')} why={t(blocked && state === 'not_asked' ? 'permissions.notifications_blocked' : 'permissions.notifications_why')} state={state} action={fix} />;
 }
 
 export function AutostartRow({system: {states, refresh}}: {system: System}) {

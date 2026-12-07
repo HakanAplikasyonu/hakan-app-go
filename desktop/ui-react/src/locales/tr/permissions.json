@@ -5,6 +5,7 @@
   "office": "Ofisiniz adına",
   "notifications": "Bildirimler",
   "notifications_why": "Belge gönderilemediğinde ya da Luca sizi beklediğinde haber verir. İzni siz verirsiniz.",
+  "notifications_blocked": "Sistem izin sorusunu gösteremedi. Sistem Ayarları'nda Bildirimler bölümünden HAKAN'a izin verebilirsiniz. HAKAN orada görünmüyorsa bu kurulumda bildirim açılamıyor; sonuçları yine bu pencerede görürsünüz.",
   "autostart": "Açılışta başlatma",
   "autostart_why": "Bilgisayar açılınca klasörleri izlemeye kendiliğinden başlar. İstediğinizde kapatırsınız.",
   "folders": "İzlenen klasörler",

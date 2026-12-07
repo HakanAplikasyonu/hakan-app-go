@@ -189,6 +189,35 @@ for (const engine of ENGINES) {
       await finish(`${engine}-izinler`);
     });
 
+    await t.test("bildirim izni istenemezse neden söylenir ve Sistem Ayarları'na götürülür (#1079)", async () => {
+      const { page, finish } = await open(browser, {
+        prepare: () => {
+          const m = window.__mock;
+          m.permissions = { notifications: "not_asked", autostart: "granted", folder_page: true };
+          m.askFails = true;
+          m.watches = [{ path: "/x/Zeytin", label: "Zeytin", engagement_uuid: "6f1d2e3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f", taxpayer_title: "Zeytin", activity: { folder_error: "x", folder_error_note: { code: "folder_denied" }, errors: [] } }];
+        },
+      });
+      await page.getByRole("button", { name: "İzinlere bak" }).click();
+      const row = page.locator(".row").filter({ has: page.getByText("Bildirimler", { exact: true }) });
+      await row.getByText("Sorulmadı").waitFor();
+      await row.getByRole("button", { name: /İzin ver/ }).click();
+      // Rozet "Sorulmadı" kalır ama kullanıcı ne olduğunu ve ne yapacağını görür.
+      await row.getByText(/Sistem izin sorusunu gösteremedi/).waitFor();
+      await row.getByText("Sorulmadı").waitFor();
+      assert.equal(await row.getByRole("button", { name: /İzin ver/ }).count(), 0);
+      await row.getByRole("button", { name: /Sistem ayarını aç/ }).click();
+      assert.equal(await page.evaluate(() => window.__mock.opened), "notifications");
+      // Kullanıcı Sistem Ayarları'ndan izin verip dönüyor.
+      await page.evaluate(() => {
+        window.__mock.permissions.notifications = "granted";
+        window.__mock.emit("tauri://focus", null);
+      });
+      await row.getByText("İzin var").waitFor();
+      assert.equal(await row.getByRole("button").count(), 0);
+      await finish(`${engine}-bildirim-izni`);
+    });
+
     await t.test("kurulumda iki izin sorulur, sonra amaç seçilir", async () => {
       const { page, finish } = await open(browser, { store: {}, prepare: () => (window.__mock.permissions = { notifications: "not_asked", autostart: "granted", folder_page: true }) });
       await page.getByRole("heading", { level: 1, name: "HAKAN'ın iki izne ihtiyacı var" }).waitFor();
