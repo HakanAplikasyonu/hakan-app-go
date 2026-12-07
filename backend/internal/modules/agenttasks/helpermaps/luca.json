@@ -1,8 +1,8 @@
 {
   "name": "luca",
   "version": "2026-12-07",
-  "revision": 10,
-  "schema": 2,
+  "revision": 11,
+  "schema": 4,
   "verified": true,
   "placeholder": false,
   "checked_at": "2026-12-07",
@@ -19,8 +19,8 @@
     },
     {
       "key": "accounts",
-      "title": "Hesap planı listesi",
-      "hint": "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."
+      "title": "Hesap Planı Cari Tanımlama",
+      "hint": "Cari Hesap Planı Listesi DOLU görünürken (120 ve 320 altı hesaplar, Vergi No sütunuyla) kaydedin."
     },
     {
       "key": "import",
@@ -84,6 +84,7 @@
     "TAHMİN (canlıda denenmeli): çerçeveye doğrudan adres yüklemenin menüyle aynı ekranı açması (kayıttaki adreslerde sorgu parametresi saklanmıyor); 'Yükle' düğmesinin #fis-aktarim-window içinde olması; Fiş Kes'in (#fis-kes-btn) yüklenen fişleri seçim yapmadan kesmesi ya da bir pencere açması; tarih biçimi 02.01.2006; bordro ay seçeneğinin değeri '1'..'12'; çıkış bağlantısının #guvenli_cikis_table içindeki ilk a/td olması; oturum düşünce giriş formunun üst belgede ya da frm3'te görünmesi; dönem seçeneğinin yazısında yılın geçmesi.",
     "BİLİNMİYOR (yer tutucu): accounts row/code/name/vkn; import ve plan_import sonuç alanı, başarı sayısı, hata satırları (Yükle / Fiş Kes sonrası sonuç okunamazsa dosya needs_check olur, asla yeniden yüklenmez); session.throttled; session.login.otp; Fiş Kes penceresindeki Fiş Tipi / Belge Türü.",
     "Yardımcı bu ekranlarda kayıt değiştiren düğmelerden yalnız 'Yükle' ve 'Fiş Kes'e (ofis izni ve kurallarla) basar. 'Taslak Kaydet', 'Taslak Sil', 'Fişi Kaldır', 'Sil', 'Rapor Düzen Kaydet' asla basılmaz. Açılır pencerelerde yalnız 'Bir daha gösterme'ye basılır.",
+    "Revision 11 (07.12.2026), şema 4: accounts artık Cari Hesap Planı Listesi (listHesapPlaniBaBs.do). Hesap planı listesinde vergi numarası sütunu yok; cari listesinde Vergi No (td.vergi-no) ve TC Kimlik No (td.tck-no) ayrı hücrelerde. Liste bir seferde tek hesap sınıfını gösterir (HKTEKSECILI, sayfalama yok); yardımcı classes içindeki sınıfları sırayla seçip okur (seçim yalnız süzgeçtir, kayıt değiştirmez). Şema 4 şart: sınıf seçmeyi bilmeyen eski yardımcı listeyi yarım okur ve var olan cariyi yeniden açardı; sunucu bu haritayı ona vermez. TAHMİN (canlıda salt okuyarak denenmeli): kod ve ad hücrelerinin 1. ve 2. sütun olması (bu iki hücrenin sınıfı kayıtta yok), menü yazısının frm2 içinde olması.",
     "Fatura Aktarımı (Muhasebe > Fiş İşlemleri) bu haritada yok: kayıtta ekran yok.",
     "e-Defter: ofis e-Defter'i Nilvera ile gönderiyor; Luca e-Defter masaüstü uygulaması ve imza hedeflenmez, otomatikleştirilmez. Salt okuma 'edefter_check' (uyumsuz fiş sayısı) bu revizyonda YOK: sunucuda bu görev türü yok (yeni tür, göç, OpenAPI ve panel gerekir) ve ekranlar kayıtta yok. Birincil yol: E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME (parameterBelgeTuruDuzenlemeAction → Listele → listBelgeTuruDuzenlemeAction); yedek yol: Fiş Listesi'ndeki 'e-Defter kapsamında uyumlu/uyumsuz' süzgeci. İki yolun seçicileri de DOĞRULANMADI.",
     "Oturum: Luca'da 'Oturum N sn sonra kapatılacak' sayacı var. Ekran açılırken oturum düşmüşse (giriş formu görünür ya da oturum işareti kaybolur) yardımcı kullanıcıdan yeniden giriş ister (kayıtlı giriş varsa onu kullanır), sonra aynı ekranı bir kez daha açar. Yükle ve Fiş Kes adımları yinelenmez.",
@@ -131,23 +132,29 @@
     "header": "#frm3 >> table.ana_cerceve || #frm3 >> body"
   },
   "accounts": {
-    "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do",
+    "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniBaBs.do",
     "open": [
       {
         "frame": "#frm3",
-        "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do"
+        "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniBaBs.do"
       },
       {
         "menu": [
-          "#frm3 >> :text('Hesap Planı(ALT+F12)')"
+          "#frm2 >> :text('Hesap Planı Cari Tanımlama')"
         ]
       }
     ],
-    "ready": "#frm3 >> input[name='HESAP_KODU']",
-    "row": "#frm3 >> #TBL tr[id^='tr']",
-    "code": "td[id^='hkTd']",
-    "name": "td[id^='td']",
-    "vkn": "[data-hakan-todo='hesap-vkn']"
+    "ready": "#frm3 >> #HKTEKSECILI",
+    "row": "#frm3 >> table.data-table tr[hesapid]",
+    "code": "td:nth-child(1)",
+    "name": "td:nth-child(2)",
+    "vkn": "td.vergi-no",
+    "tckn": "td.tck-no",
+    "class_select": "#frm3 >> #HKTEKSECILI",
+    "classes": [
+      "1",
+      "3"
+    ]
   },
   "import": {
     "url": "https://auygs.luca.com.tr/Luca/listFisAktarimAction.do",

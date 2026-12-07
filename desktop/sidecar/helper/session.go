@@ -1573,11 +1573,51 @@ type Account struct {
 	VKN  string `json:"vkn"`
 }
 
+// accountRow ekrandan okunan ham satır.
+type accountRow struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	VKN  string `json:"vkn"`
+	TCKN string `json:"tckn"`
+}
+
+// waitClass sınıf seçilince listenin yeniden yüklenmesini bekler: seçim
+// kutusu istenen değerde, ekran hazır ve ilk satırın hesap kodu o sınıfın
+// rakamıyla başlıyor olmalı. Son koşul, eski sınıfın satırlarının yeni
+// sınıfınmış gibi okunmasını önler; liste gelmezse okuma durur, tahmin
+// edilmez.
+func (h *Helper) waitClass(ctx context.Context, a AccountsMap, class, ready string) error {
+	deadline := time.Now().Add(classWait)
+	_ = sleep(ctx, classSettle)
+	probe := `(function(){var e=` + jsEl(a.ClassSelect) + `;if(!e||String(e.value)!==` + js(class) + `)return "";` +
+		`var r=` + jsAll(a.Row) + `[0];if(!r)return "";var c=r.querySelector(` + js(a.Code) + `);` +
+		`return c?(c.innerText||c.textContent||"").trim():""})()`
+	for {
+		first, err := chromedp.Run(ctx, chromedp.Evaluate[string](probe))
+		if err == nil && strings.HasPrefix(first, class) {
+			if ok, _ := exists(ctx, ready); ok {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%w (%s: %s)", ErrScreenChanged, a.ClassSelect, class)
+		}
+		if err := sleep(ctx, 200*time.Millisecond); err != nil {
+			return err
+		}
+	}
+}
+
+// Sınıf seçiminden sonra listenin yenilenmesi için beklenen süreler.
+var (
+	classSettle = 400 * time.Millisecond
+	classWait   = 20 * time.Second
+)
+
 // ReadAccounts hesap planı / cari listesi ekranını okur.
 //
-// TODO(keşif): Luca listesi sayfalıysa ya da yalnızca Excel çıktısıyla
-// okunabiliyorsa (tasarım §3 "Cari sorgulama") burası o yola göre
-// genişletilir.
+// Haritada sınıf seçimi (class_select + classes) varsa liste sınıf sınıf
+// okunur: Luca'nın cari listesi bir seferde tek hesap sınıfını gösterir.
 func (h *Helper) ReadAccounts(ctx context.Context) ([]Account, error) {
 	var out []Account
 	err := h.withOp(ctx, func(ctx context.Context) error {
@@ -1589,16 +1629,47 @@ func (h *Helper) ReadAccounts(ctx context.Context) ([]Account, error) {
 		if err := h.openScreen(ctx, a.URL, a.Open, ready); err != nil {
 			return err
 		}
-		rows, err := chromedp.Run(ctx, chromedp.Evaluate[[]Account](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
-			`return Array.from(`+jsAll(a.Row)+`).map(function(r){return {code:t(r,`+js(a.Code)+`),name:t(r,`+js(a.Name)+`),vkn:t(r,`+js(a.VKN)+`)}})})()`))
-		if err != nil {
-			return err
+		read := func() error {
+			rows, err := chromedp.Run(ctx, chromedp.Evaluate[[]accountRow](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
+				`return Array.from(`+jsAll(a.Row)+`).map(function(r){return {code:t(r,`+js(a.Code)+`),name:t(r,`+js(a.Name)+`),vkn:t(r,`+js(a.VKN)+`),tckn:t(r,`+js(a.TCKN)+`)}})})()`))
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				acc := Account{Code: strings.TrimSpace(r.Code), Name: r.Name, VKN: firstTaxID(r.VKN)}
+				if acc.VKN == "" {
+					acc.VKN = firstTaxID(r.TCKN)
+				}
+				if acc.Code != "" {
+					out = append(out, acc)
+				}
+			}
+			return nil
 		}
-		for _, r := range rows {
-			r.Code = strings.TrimSpace(r.Code)
-			r.VKN = firstTaxID(r.VKN)
-			if r.Code != "" {
-				out = append(out, r)
+		if a.ClassSelect == "" || len(a.Classes) == 0 {
+			return read()
+		}
+		// Liste sınıf sınıf gelir: her sınıf seçilir (yalnız süzgeç), liste
+		// yenilenince okunur. Seçenek yoksa tahmin edilmez.
+		for _, class := range a.Classes {
+			if err := h.pace(ctx); err != nil {
+				return err
+			}
+			var res string
+			if err := h.act(ctx, ActChoose, a.ClassSelect, func() (err error) {
+				res, err = chooseValue(ctx, a.ClassSelect, class)
+				return err
+			}); err != nil {
+				return err
+			}
+			if res != "ok" {
+				return fmt.Errorf("%w (%s: %s)", ErrScreenChanged, a.ClassSelect, class)
+			}
+			if err := h.waitClass(ctx, a, class, ready); err != nil {
+				return err
+			}
+			if err := read(); err != nil {
+				return err
 			}
 		}
 		return nil
