@@ -41,7 +41,7 @@ function StatusBanner() {
     {
       place: 'right',
       name: 'Luca',
-      status: t(!m.lucaLogin?.saved && !m.helper?.enabled ? 'summary.not_set' : consent ? 'settings.state_ready' : 'settings.state_luca_consent'),
+      status: t(!m.lucaLogin?.saved && !m.helper?.enabled ? 'summary.not_set' : !consent ? 'settings.state_luca_consent' : m.helper?.browser?.signed_in ? 'summary.luca_open' : 'summary.luca_set'),
       ready: lucaReady,
       go: ['connections', 'luca'],
     },

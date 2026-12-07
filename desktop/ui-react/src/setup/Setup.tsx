@@ -122,11 +122,12 @@ function LoginForm({offices}: {offices: (o: Office[]) => void}) {
 
 function Computer({first}: {first: Office[]}) {
   const {t} = useLanguage();
-  const {refresh} = useHub();
+  const {agent, refresh} = useHub();
   const action = useAction();
   const [offices, setOffices] = useState(first);
   const [selected, setSelected] = useState(first[0]?.slug ?? '');
-  const [name, setName] = useState('');
+  // Kayıt düşmüşse eski ad hazır gelir; kullanıcı yeniden yazmaz.
+  const [name, setName] = useState(agent?.agent_name ?? '');
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(!!first.length);
   const [waiting, setWaiting] = useState(false);
