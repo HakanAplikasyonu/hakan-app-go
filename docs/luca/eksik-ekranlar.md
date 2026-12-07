@@ -187,3 +187,51 @@ Bu kayıtta yeniden ölçülmedi: oturumu 30 dakika boş bırakma denemesi, kull
 | firma / dönem | seçici hazır; ama VKN seçenek yazısında olmadığı için firma doğrulaması seçenek yazısına dayanamaz |
 | hesap planı | liste seçicileri hazır; cari VKN'si `listHesapPlaniBaBs.do` `td.vergi-no` hücresinden okunmalı. Alt hesap satırları dolu mükellefte görüldü; kod biçimi ofise göre değişir |
 | fiş aktarım | seçiciler ve sonuç alanı hazır (`.message-div`); `#fis-kes-btn` bu ekranda yok, `fisKes()` düğmesi kullanılmalı. Yazma denenmedi |
+
+## Dördüncü kayıt (07.12.2026, #1073): devam listesi, salt okuma
+
+Pilot ofisin Luca hesabıyla, sanal deneme mükellefinde bakıldı. Ekranlar kendi adresleriyle açılıp okundu; hiçbir düğmeye basılmadı, form gönderilmedi, dosya seçilmedi. Not: `luca.do` ana çerçevesi aynı oturumda ikinci kez açılınca "LUCA HATA: Lütfen sayfayı yenilemeyin." verir; çerçeve içi adresler (`TopFrameAction.do`, `menu.do`, ekran adresleri) tek başına açılabilir.
+
+### Fiş Kes ve Yükle akışı (`listFisAktarimAction.do`, betik `javascript/fisAktarim2.js`), #1031
+
+Düzeltme: üçüncü kayıtta "dosya tarayıcıda ayrıştırılır" yazılmıştı; doğrusu **sunucuda** ayrıştırılır.
+
+**Yükle (`fisAktarimExcelYukle()`):**
+
+1. Dosya `input[name=fisAktarim]` alanından alınır; yoksa uyarı: "Lütfen yüklenecek excel dosyasını seçiniz."
+2. `POST genel/excel_parser.jq?parseType=3`, gövde `multipart/form-data`: `excelFile`, `columns` (15 sütun başlığı), `jsonProperties` (`fisNo, fisTarihi, fisAciklama, hesapKodu, evrakNo, evrakTarihi, detayAciklama, borc, alacak, miktar, belgeTuru, doviz, kur, dovizTutar, tcVergiNo`).
+3. Yanıt `res.data.json` satır dizisidir. Bu adım Luca'ya **fiş yazmaz**; yalnız önizleme üretir. Hata: "Dosya okunurken hata oluştu." (genel uyarı kutusu).
+4. Satırlar fiş no ve tarihe göre fişlere toplanır, `#scroll` içine her fiş bir `.fis-aktarim` bloğu olarak çizilir. Bir dosyadan en çok **50 fiş** alınır (fazlası atılır, uyarı çıkar).
+5. İlerleme ve özet metinleri `.luca_board_div` kutusuna yazılır (kapatma `button.kapat-btn`): "Excelde N adet satır bulundu." vb.
+
+**Önizleme bloğu (ara kontrol noktası):**
+
+| Bilgi | Seçici (`.fis-aktarim` içinde) |
+|---|---|
+| seçim kutusu | `input.secim` |
+| fiş no / tarih / tip / açıklama | `#fisNo` (metin), `#fisTarihi`, `#fisTipi` (3 Mahsup, 1 Tahsil, 2 Tediye, 0 Açılış, 4 Kapanış), `#fisAciklama` |
+| satırlar | `tbody.detaylar tr` (kimlik `detaylar_<sıra>`) |
+| satır alanları | `.hesapKodu`, `.evrakNo`, `.evrakTarihi`, `.belgeturkod`, `.tcVergiNo`, `.aciklama`, `.borcTutar`, `.alacakTutar`, `.miktarTutar`, `.paraBirimi`, `.kur`, `.dovizTutar` |
+| toplamlar | `.toplam_borc`, `.toplam_alacak` |
+| fiş başına sonuç ve hata | `.message-div` içinde `span.success` / `span.error` / `span.warning` |
+| taslaktan gelen fiş | bloğun `taslakid` özelliği |
+
+Aynı kimlikler (`#fisNo` vb.) her blokta yinelenir; seçici her zaman blok içinde aranmalı.
+
+**Yükleme sonrası kendiliğinden doğrulama (`validateFis()`):** her blok için `.message-div` temizlenir, hata varsa bloğun seçimi kaldırılır ve şu metinlerden biri yazılır:
+
+- "Lütfen N. detay satırında belge türünü giriniz." (evrak no ya da tarihi var, belge türü yok)
+- "Lütfen N. detay satırında evrak tarihi yada evrak numarasını giriniz." (belge türü var, ikisi de yok)
+- TC/Vergi No dolu ama şirket ayarı kapalıysa (`genel/sirket_prop_getir.jq`, `prop=muh.fis.ozellik`): "TC/Vergi No bilgilerinin aktarılabilmesi için … 'TC/Vergi No' sütununu göster seçeneği aktif olmalıdır."
+
+**Fiş Kes (`fisKes()`):**
+
+1. Önce `validateFis()`; seçili blok yoksa "Lütfen muhasebeleşecek fişleri seçiniz."
+2. Seçili bloklar **sırayla, tek tek** gönderilir: `POST muhasebe/fis_kes.jq`, `application/json`, gövde `{donem_id, params:{fisNo, fisTarihi, fisAciklama, fisTipi, borc, alacak, taslakId, detaylar:[{hesapKodu, evrakNo, evrakTarihi, borc, alacak, miktar, belgeTuru, doviz, kur, dovizTutar, detayAciklama, tcVergiNo}]}}`.
+3. İstek atılmadan durduran denetimler (metin `.message-div`'e yazılır): satırsız fiş ("Fişe ait detay bulunmadığı için fiş kesilemez."), Mahsup/Tahsil/Tediye fişinde 400'den fazla satır ("Fişe ait 400 den fazla detay bulunduğu için fiş kesilemez."), geçersiz belge türü.
+4. Yanıt: `res.success` → blok ekrandan **kaldırılır**; `res.error` / `res.warning` → blok kalır, metin `.message-div`'e yazılır. Yani işlem sonunda ekranda kalan bloklar kesilemeyenlerdir.
+5. Sonda toplam: "N adet fiş kesildi." / "N adet fiş kesilirken hata alındı." (genel uyarı ve `.luca_board_div`).
+
+**Öteki yazan uçlar (basılmaz):** `muhasebe/fis_aktarim_taslak_kaydet.jq`, `muhasebe/fis_aktarim_taslak_sil.jq`.
+
+**Ara kontrolcü için sonuç:** yükleme ile fiş kesme iki ayrı adımdır. Yüklemeden sonra blok sayısı, blok başına satır sayısı, toplamlar ve `.message-div` hataları okunup HAKAN'daki beklenen değerlerle karşılaştırılabilir; uyuşmazsa "Fiş Kes" hiç çalıştırılmaz. Kesmeden sonra kalan blok sayısı = hatalı fiş sayısı. Yükleme ve kesme denenmedi.
