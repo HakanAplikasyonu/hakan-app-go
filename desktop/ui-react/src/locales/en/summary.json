@@ -18,5 +18,7 @@
   "update": "HAKAN {{version}} is ready",
   "update_note": "Watching stops briefly during the update; no file is missed.",
   "update_open": "See update",
-  "luca_note": "Luca is connected; vouchers approved on the web are transferred from here."
+  "luca_note": "Luca is set up; vouchers approved on the web are transferred from here.",
+  "luca_open": "Luca open",
+  "luca_set": "Set up"
 }
