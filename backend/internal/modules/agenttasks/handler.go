@@ -713,6 +713,11 @@ func (h *Handler) cariStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.CariStep(r.Context(), scopeOf(r), id, in)
+	if errors.Is(err, ErrState) {
+		// 422, not 409: the body carries tax ids (D1b), as in result.
+		response.Error(w, r, http.StatusUnprocessableEntity, "TASK_STATE", "the task is not in a state that takes a cari step")
+		return
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return

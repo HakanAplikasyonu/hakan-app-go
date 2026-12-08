@@ -37,7 +37,7 @@ func TestBulkExportRunsPartyStepFirst(t *testing.T) {
 	sum := sha256.Sum256(invoices)
 	api := &fakeAPI{
 		tasks: []Task{bulkPartyTask(bank)},
-		cariFiles: []TaskFile{
+		partyFiles: []TaskFile{
 			{UUID: "f2", Sequence: 2, Name: "gelen_fatura_2026-10_1.xlsx", SHA256: hex.EncodeToString(sum[:]), Luca: map[string]string{"fis_tipi": "mahsup"}, Status: "pending"},
 		},
 		files: map[string][]byte{
@@ -50,7 +50,7 @@ func TestBulkExportRunsPartyStepFirst(t *testing.T) {
 	r.RunOnce(ctx)
 
 	api.mu.Lock()
-	claims, steps := api.claims, api.cariSteps
+	claims, steps := api.claims, api.partySteps
 	api.mu.Unlock()
 	if len(claims) == 0 || claims[0]["cari_step"] != true {
 		t.Fatalf("görev alınırken cari_step bildirilmeli: %+v", claims)
@@ -94,9 +94,9 @@ func TestBulkExportPartyStepWithoutEndpoint(t *testing.T) {
 	ctx := testCtx(t)
 	bank := []byte("banka-dosyasi")
 	api := &fakeAPI{
-		tasks:      []Task{bulkPartyTask(bank)},
-		noCariStep: true,
-		files:      map[string][]byte{"/v1/tenant/agent-tasks/task-bulk/files/f1/content": bank},
+		tasks:       []Task{bulkPartyTask(bank)},
+		noPartyStep: true,
+		files:       map[string][]byte{"/v1/tenant/agent-tasks/task-bulk/files/f1/content": bank},
 	}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
@@ -125,7 +125,7 @@ func TestBulkExportPartyStepEndsTask(t *testing.T) {
 	ctx := testCtx(t)
 	task := bulkPartyTask(nil)
 	task.Files = nil
-	api := &fakeAPI{tasks: []Task{task}, cariDone: true}
+	api := &fakeAPI{tasks: []Task{task}, partyDone: true}
 	r, _ := newTestRunner(t, h, api, events)
 	autoUser(ctx, t, h, events, nil)
 	r.RunOnce(ctx)
@@ -140,7 +140,7 @@ func TestBulkExportPartyStepEndsTask(t *testing.T) {
 		t.Fatalf("sunucunun bitirdiği göreve sonuç gönderilmemeli: %+v", p)
 	}
 	api.mu.Lock()
-	n := len(api.cariSteps)
+	n := len(api.partySteps)
 	api.mu.Unlock()
 	if n != 1 {
 		t.Fatalf("cari adımı %d kez bildirildi", n)

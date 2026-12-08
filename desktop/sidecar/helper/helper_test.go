@@ -288,14 +288,14 @@ type fakeAPI struct {
 	// progressErr doluysa ilerleme bildirimi bu hatayla döner (ör. ofis
 	// görevi iptal etti: 409 TASK_STATE).
 	progressErr error
-	// cariFiles: cari adımı (…/cari-step) bildirilince göreve eklenen
-	// dosyalar (sunucunun o an kurduğu fatura dosyaları). noCariStep: uç yok
-	// (eski sunucu). cariDone: sunucu görevi adımda bitirir (belge kalmadı).
-	cariFiles  []TaskFile
-	cariSteps  []CariStepReport
-	noCariStep bool
-	cariDone   bool
-	claims     []map[string]any
+	// partyFiles: cari adımı (…/cari-step) bildirilince göreve eklenen
+	// dosyalar (sunucunun o an kurduğu fatura dosyaları). noPartyStep: uç yok
+	// (eski sunucu). partyDone: sunucu görevi adımda bitirir (belge kalmadı).
+	partyFiles  []TaskFile
+	partySteps  []PartyStepReport
+	noPartyStep bool
+	partyDone   bool
+	claims      []map[string]any
 }
 
 // reportUpload yardımcının gönderdiği rapor dosyası.
@@ -368,12 +368,12 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 		}
 		return fakeErr{404, "NOT_FOUND"}
 	case strings.HasSuffix(path, "/cari-step"):
-		if f.noCariStep {
+		if f.noPartyStep {
 			return fakeErr{404, "NOT_FOUND"}
 		}
-		var rep CariStepReport
+		var rep PartyStepReport
 		_ = roundTrip(in, &rep)
-		f.cariSteps = append(f.cariSteps, rep)
+		f.partySteps = append(f.partySteps, rep)
 		for i := range f.tasks {
 			if !strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/cari-step") {
 				continue
@@ -385,8 +385,8 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 					}
 				}
 			}
-			f.tasks[i].Files = append(f.tasks[i].Files, f.cariFiles...)
-			if f.cariDone {
+			f.tasks[i].Files = append(f.tasks[i].Files, f.partyFiles...)
+			if f.partyDone {
 				f.tasks[i].Status, f.tasks[i].ErrorCode = OutcomeDone, "NOTHING_TO_EXPORT"
 			}
 			return roundTrip(f.tasks[i], out)

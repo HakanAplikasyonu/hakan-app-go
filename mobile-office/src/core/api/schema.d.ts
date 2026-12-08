@@ -8901,7 +8901,7 @@ export interface paths {
          *     the invoices keep waiting. A task that then has no file ends as
          *     `done` with `NOTHING_TO_EXPORT`. Reporting again builds nothing
          *     twice. Only the agent that claimed the open task may report
-         *     (`409 TASK_STATE`).
+         *     (`422 TASK_STATE`).
          */
         post: operations["reportAgentTaskCariStep"];
         delete?: never;
@@ -45518,8 +45518,8 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
-            /** @description `HELPER_DISABLED` or `TASK_STATE` */
-            409: {
+            /** @description `TASK_STATE`: the task is not claimed by this agent or already finished (no 409: the body carries tax ids, D1b) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

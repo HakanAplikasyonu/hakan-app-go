@@ -1769,7 +1769,7 @@ func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, t
 		return t, nil, step, true
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
-	next, err := r.API.CariStep(sctx, t.UUID, CariStepReport{AgentUUID: agent, Counterparties: step.Counterparties})
+	next, err := r.API.PartyStep(sctx, t.UUID, PartyStepReport{AgentUUID: agent, Counterparties: step.Counterparties})
 	cancel()
 	if err != nil {
 		// Eski sunucu (uç yok) ya da ağ: eldeki dosyalarla sürer.

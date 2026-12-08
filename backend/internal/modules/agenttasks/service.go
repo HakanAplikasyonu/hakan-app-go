@@ -1099,7 +1099,7 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 	}); err != nil {
 		return err
 	}
-	if built.Files == 0 && !(cariStep && len(held) > 0) {
+	if built.Files == 0 && (!cariStep || len(held) == 0) {
 		_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
 			Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
 			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
@@ -1133,9 +1133,6 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 			return Task{}, err
 		}
 	}
-	if s.builder == nil {
-		return Task{}, fmt.Errorf("agenttasks: no file builder")
-	}
 	agentID, err := s.agentID(ctx, sc, in.AgentUUID)
 	if err != nil {
 		return Task{}, err
@@ -1149,6 +1146,9 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 	}
 	if !r.AgentID.Valid || r.AgentID.Int64 != agentID || Terminal(r.Status) {
 		return Task{}, ErrState
+	}
+	if s.builder == nil {
+		return Task{}, fmt.Errorf("agenttasks: no file builder")
 	}
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
