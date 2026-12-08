@@ -1387,6 +1387,13 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 		} else if err != nil {
 			return err
 		}
+		if codes := RefusedGroupAccounts(in.LucaMessage, entries); len(codes) > 0 {
+			if _, err := q.MarkAccountPlanGroup(ctx, db.MarkAccountPlanGroupParams{
+				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, Target: lucaPlanTarget, Codes: codes,
+			}); err != nil {
+				return err
+			}
+		}
 		if !f.TransferID.Valid {
 			return nil
 		}
@@ -1396,6 +1403,37 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 		return Task{}, err
 	}
 	return s.Get(ctx, sc, id)
+}
+
+// lucaPlanTarget is the account plan target of the Luca exports.
+const lucaPlanTarget = "luca"
+
+// groupRefusal is Luca's answer for a voucher line on an account that has
+// sub-accounts in its own plan: "<kod> alt hesap değildir".
+var groupRefusal = regexp.MustCompile(`(?i)(\d{3}(?:\.[0-9A-Za-z]+)*)\s+alt\s+hesap\s+de[gğ]ildir`)
+
+// RefusedGroupAccounts are the account codes Luca refused as group accounts
+// in a file's result text and error rows, each once. HAKAN's copy of the
+// plan is an imported file and can be older than Luca's plan; the refusal
+// is taken as the truth, so the plan gate leaves such a document out of the
+// next export before anything is sent.
+func RefusedGroupAccounts(message string, entries []EntryResult) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(text string) {
+		for _, m := range groupRefusal.FindAllStringSubmatch(text, -1) {
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				out = append(out, m[1])
+			}
+		}
+	}
+	add(message)
+	for _, e := range entries {
+		add(e.Reason)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Review messages of a Luca upload the server does not take as settled.
