@@ -235,12 +235,20 @@ func lucaEntriesOf(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry,
 		}
 		entry := ae.Entry{ID: x.ID, No: strconv.Itoa(len(out) + 1), Date: x.Date, Type: ae.EntryMahsup,
 			Description: e.Description, DocumentType: e.DocumentType}
+		// Luca takes TC/Vergi No only on a fiş with a KDV account (191).
+		taxID := ""
+		for _, l := range e.Lines {
+			if strings.HasPrefix(l.Account, "191") || strings.HasPrefix(l.Account, "391") {
+				taxID = x.VendorTaxID
+				break
+			}
+		}
 		for _, l := range e.Lines {
 			if groupAccount(l.Account, plan) && !strings.Contains(l.Description, NoBreakdownNote) {
 				l.Description = strings.TrimSpace(l.Description + " " + GroupAccountNote)
 			}
 			entry.Lines = append(entry.Lines, ae.Line{Account: l.Account, Description: l.Description, Debit: l.Debit,
-				Credit: l.Credit, DocNo: docNo, DocDate: &d, TaxID: x.VendorTaxID,
+				Credit: l.Credit, DocNo: docNo, DocDate: &d, TaxID: taxID,
 				Source: ae.SourceRef{Kind: posting.SourceKind, ID: l.SourceID}})
 		}
 		out = append(out, entry)

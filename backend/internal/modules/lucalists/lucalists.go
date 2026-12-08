@@ -305,6 +305,14 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 		e := ae.Entry{ID: d.Key, No: strconv.Itoa(len(entries) + 1), Date: d.Date, Type: ae.EntryMahsup,
 			Description: d.Description, DocumentType: d.DocumentType}
 		seen := map[string]bool{}
+		// Luca takes TC/Vergi No only on a fiş with a KDV account; on any
+		// other fiş (a bank movement) it answers "TC/Vergi No bilgilerinin
+		// aktarılabilmesi için … 'TC/Vergi No' sütununu göster seçeneği
+		// aktif olmalıdır". The cari account already names the party.
+		taxID := ""
+		if hasVATLine(lines) {
+			taxID = d.TaxID
+		}
 		for _, l := range lines {
 			desc := l.Description
 			if l.Check != "" {
@@ -316,7 +324,7 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 			}
 			dd := docDate
 			e.Lines = append(e.Lines, ae.Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit,
-				DocNo: docNo, DocDate: &dd, TaxID: d.TaxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
+				DocNo: docNo, DocDate: &dd, TaxID: taxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
 		}
 		entries = append(entries, e)
 		kept = append(kept, d)
@@ -417,4 +425,15 @@ func WriteFile(list List, period string, entries []ae.Entry, codes map[string]st
 		name += "_" + period
 	}
 	return File{Name: name + ".zip", ContentType: "application/zip", Data: buf.Bytes(), EntryFiles: files}, nil
+}
+
+// hasVATLine: the fiş posts to a KDV account (191 indirilecek, 391
+// hesaplanan), the only kind of fiş Luca takes a TC/Vergi No on.
+func hasVATLine(lines []Line) bool {
+	for _, l := range lines {
+		if strings.HasPrefix(l.Account, "191") || strings.HasPrefix(l.Account, "391") {
+			return true
+		}
+	}
+	return false
 }

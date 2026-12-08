@@ -545,3 +545,29 @@ func TestFilesMatchLucaAcceptedLayout(t *testing.T) {
 		}
 	}
 }
+
+// TC/Vergi No yalnız KDV hesabı olan fişe yazılır: Luca KDV'siz fişte (banka
+// hareketi) sütunu kabul etmez ve fişin altına uyarı düşer.
+func TestTaxIDOnlyOnVATVouchers(t *testing.T) {
+	d0 := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	amt := decimal.RequireFromString("100.00")
+	bank := Doc{Key: "b", UUID: uuid.New(), No: "BNK-1", Date: d0, DocDate: d0, TaxID: "1111111111",
+		Lines: []Line{{Account: "102.01", Credit: amt}, {Account: "320.01", Debit: amt}}}
+	inv := Doc{Key: "i", UUID: uuid.New(), No: "F-1", Date: d0, DocDate: d0, TaxID: "1111111111",
+		Lines: []Line{{Account: "120.01", Debit: amt}, {Account: "600.01", Credit: decimal.RequireFromString("80.00")},
+			{Account: "391.01", Credit: decimal.RequireFromString("20.00")}}}
+	es, _, _, skipped := Entries([]Doc{bank, inv})
+	if len(es) != 2 || len(skipped) != 0 {
+		t.Fatalf("entries %d skipped %v", len(es), skipped)
+	}
+	for _, l := range es[0].Lines {
+		if l.TaxID != "" {
+			t.Fatalf("banka fişinde vergi no: %+v", l)
+		}
+	}
+	for _, l := range es[1].Lines {
+		if l.TaxID != "1111111111" {
+			t.Fatalf("faturada vergi no yok: %+v", l)
+		}
+	}
+}
