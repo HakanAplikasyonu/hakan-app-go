@@ -44,6 +44,7 @@ import {
   missingRequired,
 } from "../lib/excel-import";
 import {
+  EXCEL_LOCKED_PERIOD_CODE,
   excelImportKeys,
   excelImportsService,
   type ExcelDataTypeKey,
@@ -486,14 +487,37 @@ function ImportDetail({
     onError: (e) => toast.error(errText(e, t("office.excel.action_failed"))),
   });
   const commit = useMutation({
-    mutationFn: () => excelImportsService.commit(slug, engagement, uuid),
+    mutationFn: (confirmLockedPeriod: boolean) =>
+      excelImportsService.commit(slug, engagement, uuid, confirmLockedPeriod),
     onSuccess: (x) => {
       settle(x);
+      const added = x.summary?.added ?? 0;
+      const held = x.summary?.held ?? 0;
       toast.success(
-        t("office.excel.committed", { count: x.summary?.added ?? 0 }),
+        held > 0
+          ? t("office.excel.committed_held", { count: added, held })
+          : t("office.excel.committed", { count: added }),
       );
     },
-    onError: (e) => toast.error(errText(e, t("office.excel.action_failed"))),
+    onError: (e) => {
+      // Kilitli döneme ait satır var (#1053): hiçbir şey yazılmadı; uyarı
+      // gösterilir, onay verilirse o satırlar değişiklik talebine düşer.
+      if (isApiError(e) && e.code === EXCEL_LOCKED_PERIOD_CODE) {
+        const periods = e.details
+          .filter((d) => d.field === "period" && d.message)
+          .map((d) => d.message)
+          .join(", ");
+        void confirm({
+          title: t("office.excel.locked_title"),
+          description: t("office.excel.locked_body", { periods }),
+          confirmLabel: t("office.excel.locked_confirm"),
+        }).then((ok) => {
+          if (ok) commit.mutate(true);
+        });
+        return;
+      }
+      toast.error(errText(e, t("office.excel.action_failed")));
+    },
   });
   const rollback = useMutation({
     mutationFn: () => excelImportsService.rollback(slug, engagement, uuid),
@@ -535,7 +559,7 @@ function ImportDetail({
       }),
       confirmLabel: t("office.excel.commit"),
     });
-    if (ok) commit.mutate();
+    if (ok) commit.mutate(false);
   };
   const onRollback = async () => {
     const ok = await confirm({

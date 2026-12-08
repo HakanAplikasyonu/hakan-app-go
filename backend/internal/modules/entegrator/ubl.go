@@ -53,6 +53,9 @@ func (f *ublFailure) Error() string { return f.code + ": " + f.err.Error() }
 // (`31`) and stores the invoice with the XML as attachment. Invoice content
 // always comes from the UBL, never from the listing header (30 §6).
 func (j *job) ublQueue(ctx context.Context) error {
+	if err := j.linkHeld(ctx); err != nil {
+		return err
+	}
 	var after int64
 	for {
 		rows, err := j.s.q.ListEntegratorUBLQueue(ctx, db.ListEntegratorUBLQueueParams{
@@ -72,6 +75,14 @@ func (j *job) ublQueue(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// linkHeld ties documents whose invoice waited in a change request (locked
+// period, #1053) to the invoice once the office applied the request, and
+// gives the invoice the integrator status the document has now.
+func (j *job) linkHeld(ctx context.Context) error {
+	_, err := j.s.q.LinkEntegratorHeldDocuments(ctx, db.LinkEntegratorHeldDocumentsParams{TaxpayerID: j.conn.TaxpayerID, ConnectionID: j.conn.ID})
+	return err
 }
 
 // fetchUBL handles one queued document. Only errors that end the run are
@@ -123,20 +134,25 @@ func (j *job) fetchUBL(ctx context.Context, d db.EntegratorDocument) error {
 		j.cnt.UBLFailed++
 		return mark("failed", &ublFailure{CodeFetch, err})
 	}
-	if f := j.storeUBL(ctx, d, res.Data); f != nil {
+	held, f := j.storeUBL(ctx, d, res.Data)
+	if f != nil {
 		j.cnt.UBLFailed++
 		return mark("failed", f)
 	}
 	j.cnt.UBLFetched++
+	if held {
+		j.cnt.UBLHeld++
+	}
 	return nil
 }
 
 // storeUBL maps and stores the downloaded payload; the row is marked ok in
-// the same transaction as the invoice.
-func (j *job) storeUBL(ctx context.Context, d db.EntegratorDocument, payload []byte) *ublFailure {
+// the same transaction as the invoice. held: the invoice's period is locked,
+// so the content waits in a change request and no invoice was written.
+func (j *job) storeUBL(ctx context.Context, d db.EntegratorDocument, payload []byte) (held bool, _ *ublFailure) {
 	items, err := ublmap.Extract(d.Ettn+".xml", payload, ublmap.DefaultLimits)
 	if err != nil {
-		return &ublFailure{CodePayloadUnknown, err}
+		return false, &ublFailure{CodePayloadUnknown, err}
 	}
 	var xml []byte
 	for _, it := range items {
@@ -146,7 +162,7 @@ func (j *job) storeUBL(ctx context.Context, d db.EntegratorDocument, payload []b
 		}
 	}
 	if xml == nil {
-		return &ublFailure{CodePayloadUnknown, errors.New("no invoice in the downloaded payload")}
+		return false, &ublFailure{CodePayloadUnknown, errors.New("no invoice in the downloaded payload")}
 	}
 	dir := model.DirectionIncoming
 	if d.Direction == "outgoing" {
@@ -155,49 +171,55 @@ func (j *job) storeUBL(ctx context.Context, d db.EntegratorDocument, payload []b
 	mapped, err := ublmap.MapXML(xml, ublmap.Options{OwnTaxID: j.ownTaxID, Direction: dir, SourceSystem: j.conn.SourceSystem, CaptureMethod: model.CaptureAPI})
 	var pm *ublmap.PartyMismatchError
 	if errors.As(err, &pm) {
-		return &ublFailure{CodePartyMismatch, errors.New("own VKN/TCKN is not on the invoice")}
+		return false, &ublFailure{CodePartyMismatch, errors.New("own VKN/TCKN is not on the invoice")}
 	}
 	if err != nil {
-		return &ublFailure{CodeMapping, err}
+		return false, &ublFailure{CodeMapping, err}
 	}
 	inv := mapped.Invoice
 	if !strings.EqualFold(strings.TrimSpace(inv.UUID), d.Ettn) {
-		return &ublFailure{CodeUUIDMismatch, fmt.Errorf("UBL UUID %s differs from the listed ETTN", inv.UUID)}
+		return false, &ublFailure{CodeUUIDMismatch, fmt.Errorf("UBL UUID %s differs from the listed ETTN", inv.UUID)}
 	}
-	if err := j.save(ctx, d, inv, xml, mapped.Warnings); err != nil {
-		return &ublFailure{CodeStore, err}
+	held, err = j.save(ctx, d, inv, xml, mapped.Warnings)
+	if err != nil {
+		return false, &ublFailure{CodeStore, err}
 	}
-	return nil
+	return held, nil
 }
 
-func (j *job) save(ctx context.Context, d db.EntegratorDocument, inv model.Invoice, xml []byte, warnings []model.Warning) error {
+// save writes the invoice. A locked period is left unchanged (02 §3.4,
+// #1053): the content goes to a change request, whose LOCKED_PERIOD_CHANGE
+// warning tells the office, and held is true. The document is then ok (its
+// UBL is here, kept as attachment) without an invoice; linkHeld ties it to
+// the invoice after the request is applied.
+func (j *job) save(ctx context.Context, d db.EntegratorDocument, inv model.Invoice, xml []byte, warnings []model.Warning) (held bool, _ error) {
 	sum := sha256.Sum256(xml)
 	sha := hex.EncodeToString(sum[:])
 	key := fmt.Sprintf("taxpayers/%d/ubl/%s.xml", d.TaxpayerID, sha)
 	exists, err := j.s.store.Exists(ctx, key)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !exists {
 		if err := j.s.store.Upload(ctx, storage.File{Body: bytes.NewReader(xml), Size: int64(len(xml)), Filename: d.Ettn + ".xml", ContentType: "application/xml"}, key); err != nil {
-			return err
+			return false, err
 		}
 	}
 	scope, err := j.scope(ctx, d.TaxpayerID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	inScope := rls.InScope(ctx)
 	tx, err := database.Begin(ctx, j.s.pool)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if !inScope {
 		// The document's writes run under the taxpayer and the office that
 		// serves it now (issue #166).
 		if err := rls.Apply(ctx, tx, scope); err != nil {
-			return err
+			return false, err
 		}
 	}
 	q := db.New(tx)
@@ -206,31 +228,39 @@ func (j *job) save(ctx context.Context, d db.EntegratorDocument, inv model.Invoi
 		ContentType: repository.Text("application/xml"), FileName: repository.Text(d.Ettn + ".xml"),
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
-	saved, err := repository.SaveInvoice(ctx, tx, d.TaxpayerID, inv, att.ID)
+	saved, err := repository.SaveInvoiceGuarded(ctx, tx, d.TaxpayerID, inv, att.ID, j.s.guard)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if saved.Outcome == repository.OutcomeHeld {
+		if _, err := q.SetEntegratorDocumentUBL(ctx, db.SetEntegratorDocumentUBLParams{
+			TaxpayerID: d.TaxpayerID, ID: d.ID, UblStatus: "ok", UblAttachmentID: pgtype.Int8{Int64: att.ID, Valid: true},
+		}); err != nil {
+			return false, err
+		}
+		return true, tx.Commit(ctx)
 	}
 	if _, err := q.SetAttachmentOwner(ctx, db.SetAttachmentOwnerParams{TaxpayerID: d.TaxpayerID, ID: att.ID, OwnerType: repository.Text("invoice"), OwnerID: pgtype.Int8{Int64: saved.InvoiceID, Valid: true}}); err != nil {
-		return err
+		return false, err
 	}
 	// The integrator status decides whether the invoice counts (30 §8).
 	if _, err := q.SetInvoiceStatusNormalized(ctx, db.SetInvoiceStatusNormalizedParams{TaxpayerID: d.TaxpayerID, ID: saved.InvoiceID, StatusNormalized: d.StatusNormalized}); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := q.SetEntegratorDocumentUBL(ctx, db.SetEntegratorDocumentUBLParams{
 		TaxpayerID: d.TaxpayerID, ID: d.ID, UblStatus: "ok",
 		UblAttachmentID: pgtype.Int8{Int64: att.ID, Valid: true}, InvoiceID: pgtype.Int8{Int64: saved.InvoiceID, Valid: true},
 	}); err != nil {
-		return err
+		return false, err
 	}
 	if saved.Written && !saved.Excluded {
 		if err := j.warn(ctx, q, d, inv, saved, warnings); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit(ctx)
+	return false, tx.Commit(ctx)
 }
 
 // warn records the mapping warnings for the office that serves the

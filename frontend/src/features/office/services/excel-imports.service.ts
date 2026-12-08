@@ -40,6 +40,12 @@ export const excelImportKeys = {
     ["tenant", slug.toLowerCase(), "excel-import-templates"] as const,
 };
 
+/**
+ * Kayda işleme, kilitli döneme ait fatura satırı varken onaysız çağrıldı
+ * (#1053): hiçbir şey yazılmadı; onayla yeniden çağrılır.
+ */
+export const EXCEL_LOCKED_PERIOD_CODE = "LOCKED_PERIOD_CONFIRMATION_REQUIRED";
+
 export type ExcelUploadInput = {
   file: File;
   dataType?: ExcelDataTypeKey;
@@ -152,11 +158,19 @@ export const excelImportsService = {
   },
   /**
    * Aktarımı ortak modele yazar. Anahtar aktarımın kendi kimliğidir: çift
-   * tıklama ya da yeniden deneme ikinci kez yazmaz.
+   * tıklama ya da yeniden deneme ikinci kez yazmaz. Kilitli döneme ait fatura
+   * satırı varsa onaysız çağrı EXCEL_LOCKED_PERIOD_CODE ile döner;
+   * confirmLockedPeriod ile o satırlar değişiklik talebine düşer (#1053).
    */
-  async commit(slug: string, engagement: string, uuid: string) {
+  async commit(
+    slug: string,
+    engagement: string,
+    uuid: string,
+    confirmLockedPeriod = false,
+  ) {
+    const query = confirmLockedPeriod ? "?confirm_locked_period=true" : "";
     const response = await fetch(
-      `${apiConfig.baseUrl.replace(/\/$/, "")}${one(engagement, uuid)}/commit`,
+      `${apiConfig.baseUrl.replace(/\/$/, "")}${one(engagement, uuid)}/commit${query}`,
       {
         method: "POST",
         credentials: "include",

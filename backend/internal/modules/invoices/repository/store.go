@@ -77,6 +77,8 @@ type SaveResult struct {
 	PossibleDuplicates []uuid.UUID
 	// ChangeRequestUUID is the change request opened when Outcome is held.
 	ChangeRequestUUID uuid.UUID
+	// HeldPeriod is the locked period when Outcome is held.
+	HeldPeriod string
 }
 
 // Duplicate reports whether the invoice already existed.
@@ -134,7 +136,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 				return SaveResult{}, err
 			}
 			if held.Held {
-				res.Outcome, res.ChangeRequestUUID = OutcomeHeld, held.ChangeRequestUUID
+				res.Outcome, res.ChangeRequestUUID, res.HeldPeriod = OutcomeHeld, held.ChangeRequestUUID, held.Period
 				return res, nil
 			}
 			ids, err := replaceContent(ctx, tx, taxpayerID, match.ID, inv, ublAttachmentID)
@@ -154,7 +156,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 		return SaveResult{}, err
 	}
 	if held.Held {
-		return SaveResult{Outcome: OutcomeHeld, MatchRule: model.MatchNew, ChangeRequestUUID: held.ChangeRequestUUID}, nil
+		return SaveResult{Outcome: OutcomeHeld, MatchRule: model.MatchNew, ChangeRequestUUID: held.ChangeRequestUUID, HeldPeriod: held.Period}, nil
 	}
 	customerID, err := findOrCreateCustomer(ctx, tx, taxpayerID, inv)
 	if err != nil {
