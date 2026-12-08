@@ -830,7 +830,7 @@ func TestRunnerPartySyncEndToEnd(t *testing.T) {
 	fl.mu.Lock()
 	planCSV := fl.planCSV
 	fl.mu.Unlock()
-	if !strings.HasPrefix(planCSV, "Hesap Kodu;Hesap Adı;") || !strings.Contains(planCSV, "320.01.E11;Yeni Tedarikçi Çay Ltd. Şti.;2222222222") {
+	if !strings.HasPrefix(planCSV, "Hesap Kodu*;Hesap Adı*;") || !strings.Contains(planCSV, "320.01.E11;Yeni Tedarikçi Çay Ltd. Şti.;2222222222") {
 		t.Fatalf("hesap planı dosyası: %q", planCSV)
 	}
 	if strings.Contains(planCSV, "1111111111") {

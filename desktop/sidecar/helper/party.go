@@ -183,6 +183,38 @@ func NextCode(parent string, taken map[string]bool, rule CodeRule) (string, erro
 	return "", errors.New("sıradaki cari kodu üretilemedi")
 }
 
+// groupNames ara hesap açılırken yazılan ad (ana hesaba göre).
+var groupNames = map[string]string{"120": "ALICILAR", "320": "SATICILAR"}
+
+// WithGroups açılacak carilerin önüne Luca'da henüz olmayan ara hesapları
+// koyar (120.01.001 için 120.01): Luca'da alt hesap, üstü açık değilse
+// açılmaz. Ana hesap (120) Luca'nın standart planında hep vardır.
+func WithGroups(create []PlannedParty, accounts []Account) []PlannedParty {
+	have := map[string]bool{}
+	for _, a := range accounts {
+		have[a.Code] = true
+	}
+	var out []PlannedParty
+	for _, c := range create {
+		parts := strings.Split(c.Code, ".")
+		for i := 2; i < len(parts); i++ {
+			group := strings.Join(parts[:i], ".")
+			if have[group] {
+				continue
+			}
+			have[group] = true
+			name := groupNames[parts[0]]
+			if name == "" {
+				name = group
+			}
+			out = append(out, PlannedParty{Code: group, Item: PartyItem{Name: name, Parent: parts[0]}})
+		}
+		have[c.Code] = true
+		out = append(out, c)
+	}
+	return out
+}
+
 // BuildPlanFile yeni carileri Luca hesap planı aktarım dosyası olarak yazar
 // (biçim haritada; backend hesap_plani şablonuyla aynı varsayılanlar).
 func BuildPlanFile(pf PlanFileMap, rows []PlannedParty) ([]byte, error) {

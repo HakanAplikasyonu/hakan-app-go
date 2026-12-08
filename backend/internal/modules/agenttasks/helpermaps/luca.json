@@ -1,7 +1,7 @@
 {
   "name": "luca",
-  "version": "2026-12-07",
-  "revision": 12,
+  "version": "2026-12-08",
+  "revision": 13,
   "schema": 4,
   "verified": true,
   "placeholder": false,
@@ -240,11 +240,11 @@
     "header": true,
     "columns": [
       {
-        "title": "Hesap Kodu",
+        "title": "Hesap Kodu*",
         "key": "code"
       },
       {
-        "title": "Hesap Adı",
+        "title": "Hesap Adı*",
         "key": "name"
       },
       {
@@ -262,6 +262,22 @@
       {
         "title": "Adres",
         "key": "address"
+      },
+      {
+        "title": "Döviz",
+        "key": "currency"
+      },
+      {
+        "title": "E-Posta",
+        "key": "email"
+      },
+      {
+        "title": "Kdv Oran",
+        "key": "vat_rate"
+      },
+      {
+        "title": "Kdv Hesap Kodu",
+        "key": "vat_account"
       }
     ]
   },

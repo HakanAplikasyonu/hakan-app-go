@@ -82,3 +82,19 @@ ve satır hücreleri (`document_no`, `document_date`, `reason`). Şema 2'de `ope
 (birincil + yedek yol) ve sabit `selects` de kullanılabilir; `row` ve `total`
 çerçeve içi seçici (`#frm3 >> …`) olabilir. Klasik arayüzde ekran `frm3`'e
 yüklenir.
+
+## Canlıda okunan yapı (2026-12-08, deneme şirketi, yalnız okuma)
+
+**Hesap Planı Listesi** (`listHesapPlaniFrame.do`, `#frm3` içinde; süzünce adres `hesapPlaniSearchAction.do`):
+
+- Form `hesapPlaniSearchForm`. Sınıf seçimi `#hkTekSecili` (1–9; değişince liste kendiliğinden yenilenir). Ek süzgeçler: `#kebirDeger`, `#hesapKodu`, `#hesapAdi`, `#tcNo`, `#vergiNo`, `#hesapKodu1`, `#hesapKodu2`, `#calismayanHesap`.
+- Tablo `#TBL`, satır `tr[id^='tr']`. Hücreler: 1 hesap kodu, 2 hesap adı, 3 tür (`Ana` / `Alt`), sonrakiler borç, alacak, bakiyeler.
+- Sayfa başına 150 kayıt (`#sayfaBasinaKayitSayisi`, gizli). Tek sayfada `div.alert.alert-info` içinde "N. sayfada M adet kayıt listeleniyor." yazar. 150'den uzun listede sonraki sayfa denetimi görülmedi (bilinmiyor).
+- Liste son seçilen sınıfı hatırlar.
+- Luca fişi yalnız türü `Alt` olan hesaba keser. Planda olmayan ya da `Ana` kalan koda "<kod> alt hesap değildir" der; bu yanıt "altında hesap var" anlamına gelmez.
+
+**Hesap Planı CSV Dosya Girişi** (`hesapPlaniAktarimAction.do`):
+
+- Form `hesapPlaniAktarimForm`, `multipart/form-data`, yükleme `uploadHesapPlaniAktarimAction.do`. Alanlar: `#AYRAC` (tek seçenek `;`), `input[name='formFile']`, `#kaydetBtn` (Yükle), "Şablon İndir" (`hesapPlaniDosyaIndirAction.do`), "XML" (`hesapplaniXMLTransfer.do`).
+- Şablonun başlık satırı: `Hesap Kodu*;Hesap Adı*;Vergi No;Vergi Dairesi;T.C. Kimlik No;Adres;Döviz;E-Posta;Kdv Oran;Kdv Hesap Kodu`. Zorunlu: Hesap Kodu, Hesap Adı.
+- Yükleme sonrası sonuç alanı hâlâ okunmadı; yardımcı sonucu hesapları yeniden okuyarak doğrular.

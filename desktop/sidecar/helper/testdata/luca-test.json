@@ -72,12 +72,16 @@
     "line_ending": "crlf",
     "header": true,
     "columns": [
-      { "title": "Hesap Kodu", "key": "code" },
-      { "title": "Hesap Adı", "key": "name" },
-      { "title": "Vergi No", "key": "tax_no" },
-      { "title": "Vergi Dairesi", "key": "tax_office" },
-      { "title": "T.C. Kimlik No", "key": "tckn" },
-      { "title": "Adres", "key": "address" }
+      {"title": "Hesap Kodu*", "key": "code"},
+      {"title": "Hesap Adı*", "key": "name"},
+      {"title": "Vergi No", "key": "tax_no"},
+      {"title": "Vergi Dairesi", "key": "tax_office"},
+      {"title": "T.C. Kimlik No", "key": "tckn"},
+      {"title": "Adres", "key": "address"},
+      {"title": "Döviz", "key": "currency"},
+      {"title": "E-Posta", "key": "email"},
+      {"title": "Kdv Oran", "key": "vat_rate"},
+      {"title": "Kdv Hesap Kodu", "key": "vat_account"}
     ]
   },
   "logout": { "button": "#cikis" },
