@@ -22,15 +22,43 @@ import (
 )
 
 // fakeLists answers the bank list with one file; the others have nothing.
-type fakeLists struct{ calls int }
+type fakeLists struct {
+	calls int
+	// resent: file builds that asked for the already exported documents.
+	resent int
+	// invoices: the incoming invoice list answers with a file too.
+	invoices bool
+}
 
-func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, _ lucalists.Input) (lucalists.Result, error) {
-	f.calls++
+func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, in lucalists.Input) (lucalists.Result, error) {
+	if !in.DryRun {
+		f.calls++
+		if in.IncludeExported {
+			f.resent++
+		}
+	}
+	if list == lucalists.IncomingInvoices && f.invoices {
+		rep := lucalists.Report{Exported: 1}
+		if in.DryRun {
+			return lucalists.Result{Report: rep}, nil
+		}
+		return lucalists.Result{
+			File:   lucalists.File{Name: "gelen_fatura_2026-10.xlsx", ContentType: xlsxType, Data: []byte("sahte fatura dosyası")},
+			Report: rep,
+			Export: uuid.New(),
+		}, nil
+	}
 	if list != lucalists.BankTransactions {
 		return lucalists.Result{Report: lucalists.Report{AlreadyExported: []lucalists.Row{{DocumentNo: "Z-1", Reason: "DOCUMENT_ALREADY_EXPORTED"}}}}, lucalists.ErrNothingToExport
 	}
+	rep := lucalists.Report{Exported: 1}
+	if in.DryRun {
+		// The pre-check's count: the same answer, no file.
+		return lucalists.Result{Report: rep}, nil
+	}
 	return lucalists.Result{
 		File:   lucalists.File{Name: "banka_2026-10.xlsx", ContentType: xlsxType, Data: []byte("sahte banka dosyası")},
+		Report: rep,
 		Export: uuid.New(),
 	}, nil
 }

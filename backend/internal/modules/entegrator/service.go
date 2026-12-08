@@ -18,6 +18,7 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 )
@@ -135,6 +136,8 @@ type Service struct {
 	vault secrets.Vault
 	store ObjectStore
 	open  Opener
+	// guard keeps locked periods unchanged (#1053); see WithPeriodGuard.
+	guard repository.PeriodGuard
 	cfg   Config
 	now   func() time.Time
 	log   *slog.Logger
@@ -152,6 +155,13 @@ func New(pool *pgxpool.Pool, vault secrets.Vault, store ObjectStore, cfg Config,
 
 // WithOpener replaces how clients are opened (tests, fakes).
 func (s *Service) WithOpener(o Opener) *Service { s.open = o; return s }
+
+// WithPeriodGuard sets the guard of the invoice write path: a fetched
+// document of a locked period becomes a change request instead of an invoice
+// (02 §3.4, #1053). The implementation is periods/repository.Guard; it is
+// injected because that package imports this one (through journals). Without
+// a guard the service writes unconditionally, so the worker always sets it.
+func (s *Service) WithPeriodGuard(g repository.PeriodGuard) *Service { s.guard = g; return s }
 
 // WithClock replaces time.Now (tests).
 func (s *Service) WithClock(now func() time.Time) *Service { s.now = now; return s }
@@ -226,6 +236,7 @@ type Counters struct {
 	UBLFetched    int `json:"ubl_fetched"`
 	UBLFailed     int `json:"ubl_failed"`
 	UBLMissing    int `json:"ubl_not_available"`
+	UBLHeld       int `json:"ubl_held,omitempty"` // locked period: waits in a change request (#1053)
 	Missing       int `json:"missing"`
 }
 

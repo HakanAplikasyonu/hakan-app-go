@@ -66,6 +66,18 @@ type BuildInput struct {
 	Kinds               []string
 	UserID              int64
 	AgentID             int64
+	// DryRun counts without building: the writers run up to the file, so
+	// Built.Report (rows and Counts) is what a real build would report, and
+	// nothing is stored, recorded or marked as sent. The pre-check reads
+	// its document numbers from it (TaskID / TaskUUID unused).
+	DryRun bool
+	// IncludeExported sends the period's already exported bank, Z, invoice
+	// and expense documents again ("yine de aktar": the accountant removed
+	// them in Luca). Approved entries (journals) are not re-sent.
+	IncludeExported bool
+	// SequenceFrom: the task already has files up to this sequence (the
+	// invoice files built after the cari step); new files follow it.
+	SequenceFrom int32
 }
 
 // Built is what Build made.
@@ -90,7 +102,15 @@ type part struct {
 
 // Build writes the task's files in upload order.
 func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Built, error) {
-	out := Built{Report: ServerReport{Check: []ReportRow{}, Skipped: []ReportRow{}, AlreadyExported: []ReportRow{}}}
+	out := Built{Report: ServerReport{Check: []ReportRow{}, Skipped: []ReportRow{}, AlreadyExported: []ReportRow{}, Counts: []KindCount{}}}
+	// count records a kind's documents: going went into a file, the rest
+	// are the rows added to Skipped and AlreadyExported since before.
+	count := func(kind string, going, before int) {
+		left := len(out.Report.Skipped) + len(out.Report.AlreadyExported) - before
+		if going+left > 0 {
+			out.Report.Counts = append(out.Report.Counts, KindCount{Kind: kind, Total: going + left, Going: going})
+		}
+	}
 	sc := engagementctx.Scope{
 		ID: in.EngagementID, UUID: in.EngagementUUID, OrganizationID: in.OrganizationID,
 		TaxpayerID: in.TaxpayerID, TaxpayerUUID: in.TaxpayerUUID, Status: in.EngagementStatus, StartedAt: in.EngagementStartedAt,
@@ -99,7 +119,7 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 	for _, k := range in.Kinds {
 		want[k] = true
 	}
-	seq := int32(0)
+	seq := in.SequenceFrom
 	next := func() int32 {
 		seq++
 		return seq
@@ -139,48 +159,67 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 		if !want[kind] {
 			continue
 		}
+		before := len(out.Report.Skipped) + len(out.Report.AlreadyExported)
 		switch kind {
 		case FileExpenses:
 			if b.Expenses == nil {
 				continue
 			}
-			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period})
+			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
+			addExpenseRows(&out.Report, f.Report)
 			if errors.Is(err, receiptsusecase.ErrNothingToExport) {
+				count(kind, 0, before)
 				continue
 			}
 			if errors.Is(err, receiptsusecase.ErrInvalid) {
-				out.Report.Skipped = append(out.Report.Skipped, ReportRow{Kind: kind, Reason: "NOT_EXPORTABLE"})
+				out.Report.Skipped = append(out.Report.Skipped, ReportRow{Kind: kind, Reason: ReasonNotExportable})
 				continue
 			}
 			if err != nil {
 				return Built{}, err
+			}
+			if f.Report.PlanUnknown {
+				out.Report.Check = append(out.Report.Check, ReportRow{Kind: kind, Reason: ReasonPlanUnknown})
+			}
+			count(kind, f.Exported, before)
+			if in.DryRun {
+				continue
 			}
 			if err := storeExport(ctx, q, in, kind, f.Name, f.ContentType, f.Data, f.Export, store); err != nil {
 				return Built{}, err
 			}
 		case FileJournals:
-			n, err := b.journals(ctx, q, in, next)
+			files, entries, err := b.journals(ctx, q, in, next)
 			if err != nil {
 				return Built{}, err
 			}
-			out.Files += n
+			out.Files += files
+			count(kind, entries, before)
 		default:
 			if b.Lists == nil {
 				continue
 			}
-			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period})
+			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
 			addRows(&out.Report.Check, kind, res.Report.Check)
 			addRows(&out.Report.Skipped, kind, res.Report.Skipped)
 			addRows(&out.Report.AlreadyExported, kind, res.Report.AlreadyExported)
 			if errors.Is(err, lucalists.ErrNothingToExport) {
+				count(kind, 0, before)
 				continue
 			}
 			if errors.Is(err, lucalists.ErrInvalid) {
-				out.Report.Skipped = append(out.Report.Skipped, ReportRow{Kind: kind, Reason: "NOT_EXPORTABLE"})
+				out.Report.Skipped = append(out.Report.Skipped, ReportRow{Kind: kind, Reason: ReasonNotExportable})
 				continue
 			}
 			if err != nil {
 				return Built{}, err
+			}
+			if res.Report.PlanUnknown {
+				out.Report.Check = append(out.Report.Check, ReportRow{Kind: kind, Reason: ReasonPlanUnknown})
+			}
+			count(kind, res.Report.Exported, before)
+			if in.DryRun {
+				continue
 			}
 			if err := storeExport(ctx, q, in, kind, res.Name, res.ContentType, res.Data, res.Export, store); err != nil {
 				return Built{}, err
@@ -241,18 +280,27 @@ type journalFile struct {
 
 // journals adds the period's Luca journal exports not yet sent: each gets a
 // luca_web transfer (one open or imported transfer per export) and its
-// stored files are referenced under their key, not copied.
-func (b *Builder) journals(ctx context.Context, q *db.Queries, in BuildInput, next func() int32) (int, error) {
+// stored files are referenced under their key, not copied. It returns the
+// files added and their vouchers; a dry run counts the same exports and
+// opens no transfer.
+func (b *Builder) journals(ctx context.Context, q *db.Queries, in BuildInput, next func() int32) (int, int, error) {
 	batches, err := q.ListLucaBatchesWithoutTransfer(ctx, db.ListLucaBatchesWithoutTransferParams{
 		OrganizationID: in.OrganizationID, EngagementID: in.EngagementID, Period: pgtype.Text{String: in.Period, Valid: true},
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	n := 0
+	n, entries := 0, 0
 	for _, bt := range batches {
 		var files []journalFile
 		if err := json.Unmarshal(bt.Files, &files); err != nil || len(files) == 0 {
+			continue
+		}
+		if in.DryRun {
+			for _, f := range files {
+				n++
+				entries += f.Entries
+			}
 			continue
 		}
 		tr, err := q.InsertLucaWebTransfer(ctx, db.InsertLucaWebTransferParams{
@@ -263,7 +311,7 @@ func (b *Builder) journals(ctx context.Context, q *db.Queries, in BuildInput, ne
 			continue
 		}
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		for _, f := range files {
 			if _, err := q.InsertAgentTaskFile(ctx, db.InsertAgentTaskFileParams{
@@ -272,18 +320,36 @@ func (b *Builder) journals(ctx context.Context, q *db.Queries, in BuildInput, ne
 				Size: f.Size, Sha256: f.SHA256, StorageKey: f.StorageKey, Entries: clamp32(int(f.Entries)), Documents: []byte("[]"),
 				TransferID: pgtype.Int8{Int64: tr.ID, Valid: true},
 			}); err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			n++
+			entries += f.Entries
 		}
 	}
-	return n, nil
+	if in.DryRun {
+		return 0, entries, nil
+	}
+	return n, entries, nil
 }
 
 func addRows(dst *[]ReportRow, kind string, rows []lucalists.Row) {
 	for _, r := range rows {
-		*dst = append(*dst, ReportRow{Kind: kind, DocumentNo: r.DocumentNo, Date: r.Date, Reason: r.Reason, Account: r.Account})
+		*dst = append(*dst, ReportRow{Kind: kind, DocumentNo: r.DocumentNo, Date: r.Date, Reason: r.Reason, Account: r.Account, ExportedAt: r.ExportedAt})
 	}
+}
+
+// addExpenseRows adds the expense file's report: before this the expenses
+// left out (no account code, already exported, an account the plan refuses)
+// went unreported and the task closed as "no document" without a reason.
+func addExpenseRows(rep *ServerReport, r receiptsusecase.LucaReport) {
+	add := func(dst *[]ReportRow, rows []receiptsusecase.LucaRow) {
+		for _, x := range rows {
+			*dst = append(*dst, ReportRow{Kind: FileExpenses, DocumentNo: x.DocumentNo, Date: x.Date, Reason: x.Reason, Account: x.Account, ExportedAt: x.ExportedAt})
+		}
+	}
+	add(&rep.Check, r.Check)
+	add(&rep.Skipped, r.Skipped)
+	add(&rep.AlreadyExported, r.AlreadyExported)
 }
 
 // maxSplitFiles bounds the files of one zip.

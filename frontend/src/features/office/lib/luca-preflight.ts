@@ -20,6 +20,7 @@ export type PreflightLike = {
   checks: PreflightCheckLike[];
   can_start: boolean;
   skip_invoices: boolean;
+  already_exported?: number;
 };
 
 export type PreflightGroup = {
@@ -48,6 +49,27 @@ export function preflightGroups(pf: PreflightLike): PreflightGroup[] {
   return [office, ...byEngagement.values()].filter((g) => g.checks.length > 0);
 }
 
+/**
+ * Mükellefini koşudan çıkaran kırmızı satır: dosyaya girecek belgesi yok
+ * (doc_count) ya da dönemin açık bir aktarımı var (open_task). Sunucu o
+ * mükellefi atlar, diğerleri aktarılır.
+ */
+export function skipsTaxpayer(c: PreflightCheckLike): boolean {
+  return c.status === "error" && (c.key === "doc_count" || c.key === "open_task");
+}
+
+/** Seçilen mükelleflerin hepsi atlanıyor: aktarım başlamaz. */
+export function allSkipped(pf: PreflightLike): boolean {
+  const seen = new Set<string>();
+  const skipped = new Set<string>();
+  for (const c of pf.checks) {
+    if (!c.engagement_uuid) continue;
+    seen.add(c.engagement_uuid);
+    if (skipsTaxpayer(c)) skipped.add(c.engagement_uuid);
+  }
+  return seen.size > 0 && skipped.size === seen.size;
+}
+
 /** Seçilen mükelleflerin hiçbirinde aktarılacak onaylı belge yok. */
 export function nothingToExport(pf: PreflightLike): boolean {
   const counts = pf.checks.filter((c) => c.key === "doc_count");
@@ -60,11 +82,11 @@ export function needsInvoiceSkip(pf: PreflightLike): boolean {
 }
 
 /**
- * Ekranda gösterilen renk. Belgesi olmayan tek mükellef aktarımı
- * durdurmaz (sunucu onu atlar): başka mükellefte belge varsa sarıdır.
+ * Ekranda gösterilen renk. Atlanan tek mükellef (belgesi yok ya da açık
+ * aktarımı var) aktarımı durdurmaz: başka mükellef gidebiliyorsa sarıdır.
  */
 export function shownStatus(c: PreflightCheckLike, pf: PreflightLike): PreflightStatus {
-  if (c.key === "doc_count" && c.status === "error" && !nothingToExport(pf)) return "warn";
+  if (skipsTaxpayer(c) && !allSkipped(pf)) return "warn";
   return c.status;
 }
 
@@ -73,4 +95,13 @@ export function canStartExport(pf: PreflightLike, skipAccepted: boolean): boolea
   if (!pf.can_start) return false;
   if (pf.checks.some((c) => shownStatus(c, pf) === "error")) return false;
   return !needsInvoiceSkip(pf) || skipAccepted;
+}
+
+/**
+ * "Daha önce aktarılanları yeniden aktar" kutusu gösterilir mi: dönemde
+ * daha önce aktarıldığı için dışarıda kalan belge var ya da kutu zaten
+ * seçili (seçiliyken sunucu o belgeleri gidecek sayar, sayı sıfıra iner).
+ */
+export function offersResend(pf: PreflightLike | null, resend: boolean): boolean {
+  return resend || (pf?.already_exported ?? 0) > 0;
 }

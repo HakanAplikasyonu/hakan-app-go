@@ -81,7 +81,8 @@ func TestMatchEntries(t *testing.T) {
 
 func TestNormalizeKinds(t *testing.T) {
 	all, err := NormalizeKinds(nil)
-	if err != nil || len(all) != len(FileKinds) {
+	// Tür verilmezse onaylı fişler (journals) gitmez; seçilirse gider.
+	if err != nil || len(all) != len(FileKinds)-1 || hasKind(all, FileJournals) {
 		t.Fatalf("all = %v %v", all, err)
 	}
 	// Sıra her zaman yükleme sırası: banka, Z, fatura, masraf, fiş.

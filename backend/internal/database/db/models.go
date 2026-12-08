@@ -200,6 +200,7 @@ type AgentTask struct {
 	HiddenAt          pgtype.Timestamptz `json:"hidden_at"`
 	HiddenBy          pgtype.Int8        `json:"hidden_by"`
 	Auto              bool               `json:"auto"`
+	IncludeExported   bool               `json:"include_exported"`
 }
 
 type AgentTaskCounterparty struct {

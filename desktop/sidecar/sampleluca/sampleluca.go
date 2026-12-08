@@ -70,6 +70,9 @@ type Options struct {
 	Pending, NoMark, NoOutcome bool
 	// CutErrors kesilirken hata veren fiş sayısı (ilk fişlerden başlar).
 	CutErrors int
+	// SlowPage ana sayfanın betiği bu kadar geç gelir: öğeler görünür ama
+	// henüz çalışmaz.
+	SlowPage time.Duration
 }
 
 // Seen sunucuda olanlar: gösterinin ve testlerin kanıtı.
@@ -502,6 +505,20 @@ func (l *Luca) requireSignIn(fn http.HandlerFunc) http.HandlerFunc {
 func (l *Luca) render(w http.ResponseWriter, name string, d any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if name == "luca.html" && l.Options.SlowPage > 0 {
+		// Sayfanın gövdesi hemen, betiği gecikmeyle gelir: öğeler görünür
+		// ama henüz çalışmaz (yavaş bağlantıdaki gerçek sayfa gibi).
+		var buf strings.Builder
+		_ = l.t.ExecuteTemplate(&buf, name, d)
+		head, tail, _ := strings.Cut(buf.String(), "<script>")
+		_, _ = io.WriteString(w, head)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		time.Sleep(l.Options.SlowPage)
+		_, _ = io.WriteString(w, "<script>"+tail)
+		return
+	}
 	_ = l.t.ExecuteTemplate(w, name, d)
 }
 

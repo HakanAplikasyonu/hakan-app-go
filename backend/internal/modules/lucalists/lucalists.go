@@ -115,6 +115,29 @@ const (
 // blocks, else reported in Check; the journal export applies the same rule.
 const SkipNotInPlan = "ACCOUNT_NOT_IN_TARGET_PLAN"
 
+// SkipGroupAccount: an account of the document is a group account (it has
+// sub-accounts in the plan). Luca answers "<kod> alt hesap değildir" and
+// does not cut the fiş, so the document is always left out.
+const SkipGroupAccount = ae.IssueAccountIsGroup
+
+// without returns xs without the values of drop.
+func without(xs, drop []string) []string {
+	var out []string
+	for _, x := range xs {
+		keep := true
+		for _, d := range drop {
+			if d == x {
+				keep = false
+				break
+			}
+		}
+		if keep {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 // applyPlan applies the plan gate's issues to the vouchers: documents with a
 // blocker leave the file (and the double export record), warned ones stay.
 func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, []Doc, []Row, []Row) {
@@ -123,7 +146,15 @@ func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, [
 	out := kept[:0:0]
 	for _, d := range kept {
 		if accs, ok := pc.Dropped[d.Key]; ok {
-			dropped = append(dropped, rowOf(d, SkipNotInPlan, strings.Join(accs, ", ")))
+			// A group account and an account missing from the plan need
+			// different steps: one row per reason.
+			group := pc.Group[d.Key]
+			if len(group) > 0 {
+				dropped = append(dropped, rowOf(d, SkipGroupAccount, strings.Join(group, ", ")))
+			}
+			if rest := without(accs, group); len(rest) > 0 || len(group) == 0 {
+				dropped = append(dropped, rowOf(d, SkipNotInPlan, strings.Join(rest, ", ")))
+			}
 			continue
 		}
 		if accs, ok := pc.Warned[d.Key]; ok {
@@ -190,6 +221,9 @@ type Row struct {
 	Date       string `json:"date,omitempty"`
 	Reason     string `json:"reason"`
 	Account    string `json:"account,omitempty"`
+	// ExportedAt (RFC 3339) is set on AlreadyExported rows: when the
+	// document last went to Luca.
+	ExportedAt string `json:"exported_at,omitempty"`
 }
 
 // Report says what went into the file and what did not.
@@ -202,6 +236,9 @@ type Report struct {
 	// AlreadyExported: documents that already went to Luca and were not
 	// re-included.
 	AlreadyExported []Row `json:"already_exported"`
+	// PlanUnknown: the taxpayer has no account plan loaded, so the accounts
+	// of the file were not checked against it (group accounts included).
+	PlanUnknown bool `json:"plan_unknown,omitempty"`
 }
 
 func rowOf(d Doc, reason, account string) Row {

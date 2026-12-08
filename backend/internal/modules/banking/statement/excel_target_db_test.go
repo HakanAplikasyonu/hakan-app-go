@@ -58,7 +58,7 @@ func TestCommonExcelImportOfBankMovementsAgainstPostgres(t *testing.T) {
 	if v.Status != excelusecase.StatusPreview || v.Summary.OK != 3 {
 		t.Fatalf("upload: %s %+v %+v", v.Status, v.Summary, v.Mapping)
 	}
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k1")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCommonExcelImportOfBankMovementsAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestCommonExcelImportOfBankMovementsAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := imp.Commit(ctx, sc, v.UUID, user, "k3"); !errors.Is(err, excelusecase.ErrInvalid) {
+	if _, err := imp.Commit(ctx, sc, v.UUID, user, "k3", false); !errors.Is(err, excelusecase.ErrInvalid) {
 		t.Fatalf("no account: %v", err)
 	}
 }

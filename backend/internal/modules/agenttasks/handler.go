@@ -41,6 +41,8 @@ const (
 	ActionRetried         = "agent_task.retried"
 	ActionManualCompleted = "agent_task.manual_completed"
 	ActionFinished        = "agent_task.finished"
+	// The helper ended a bulk export's cari step (CariStep).
+	ActionCariStep = "agent_task.cari_step"
 	// Luca'dan mizan / bordro çekme (reports.go).
 	ActionReportStarted  = "agent_task.luca_report_started"
 	ActionReportReceived = "agent_task.luca_report_received"
@@ -136,6 +138,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+task+"/manual-files", export, h.prepareManual, mw...)
 	r.Tenant("GET "+task+"/files/{agentFileUuid}/download", export, h.officeFile, mw...)
 	r.Tenant("POST "+task+"/claim", agent, h.claim, mw...)
+	r.Tenant("POST "+task+"/cari-step", agent, h.cariStep, mw...)
 	r.Tenant("POST "+task+"/progress", agent, h.progress, mw...)
 	r.Tenant("POST "+task+"/result", agent, h.result, mw...)
 	r.Tenant("GET "+task+"/files/{agentFileUuid}/content", agent, h.fileContent, mw...)
@@ -473,13 +476,17 @@ func (h *Handler) startExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, t := range run.Items {
-		h.record(r, ActionExportStarted, t, nil)
+		var payload map[string]any
+		if in.IncludeExported {
+			payload = map[string]any{"include_exported": true}
+		}
+		h.record(r, ActionExportStarted, t, payload)
 	}
 	response.JSON(w, r, http.StatusCreated, run)
 }
 
 // preflight: GET /v1/tenant/agent-tasks/luca-export/preflight?period=YYYY-MM
-// [&engagement_uuid=…]…[&kinds=bank,z]. Without a taxpayer only the
+// [&engagement_uuid=…]…[&kinds=bank,z][&include_exported=true]. Without a taxpayer only the
 // office rows (helper, discovery, accounts) come back.
 func (h *Handler) preflight(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
@@ -503,6 +510,7 @@ func (h *Handler) preflight(w http.ResponseWriter, r *http.Request) {
 	if k := strings.TrimSpace(q.Get("kinds")); k != "" {
 		in.Kinds = strings.Split(k, ",")
 	}
+	in.IncludeExported = q.Get("include_exported") == "true"
 	pf, err := h.svc.Preflight(r.Context(), scopeOf(r), in)
 	if err != nil {
 		h.fail(w, r, err)
@@ -667,6 +675,7 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		AgentUUID string `json:"agent_uuid"`
+		CariStep  bool   `json:"cari_step"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -676,11 +685,44 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "AGENT_REQUIRED", "agent_uuid is required")
 		return
 	}
-	t, err := h.svc.Claim(r.Context(), scopeOf(r), id, agent)
+	t, err := h.svc.ClaimWith(r.Context(), scopeOf(r), id, agent, ClaimOptions{CariStep: in.CariStep})
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	response.JSON(w, r, http.StatusOK, t)
+}
+
+// cariStep: POST /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step. The
+// helper reports the counterparties it found or opened in Luca; the held
+// invoice files are built and come back in the task.
+func (h *Handler) cariStep(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := pathUUID(w, r, "agentTaskUuid")
+	if !ok {
+		return
+	}
+	var in CariStepInput
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.AgentUUID == uuid.Nil {
+		response.BadRequest(w, r, "AGENT_REQUIRED", "agent_uuid is required")
+		return
+	}
+	t, err := h.svc.CariStep(r.Context(), scopeOf(r), id, in)
+	if errors.Is(err, ErrState) {
+		// 422, not 409: the body carries tax ids (D1b), as in result.
+		response.Error(w, r, http.StatusUnprocessableEntity, "TASK_STATE", "the task is not in a state that takes a cari step")
+		return
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.record(r, ActionCariStep, t, map[string]any{"counterparties": len(t.Counterparties), "files": len(t.Files)})
 	response.JSON(w, r, http.StatusOK, t)
 }
 

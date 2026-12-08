@@ -288,6 +288,14 @@ type fakeAPI struct {
 	// progressErr doluysa ilerleme bildirimi bu hatayla döner (ör. ofis
 	// görevi iptal etti: 409 TASK_STATE).
 	progressErr error
+	// partyFiles: cari adımı (…/cari-step) bildirilince göreve eklenen
+	// dosyalar (sunucunun o an kurduğu fatura dosyaları). noPartyStep: uç yok
+	// (eski sunucu). partyDone: sunucu görevi adımda bitirir (belge kalmadı).
+	partyFiles  []TaskFile
+	partySteps  []PartyStepReport
+	noPartyStep bool
+	partyDone   bool
+	claims      []map[string]any
 }
 
 // reportUpload yardımcının gönderdiği rapor dosyası.
@@ -347,14 +355,41 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 		f.openPaths = append(f.openPaths, path)
 		return roundTrip(map[string]any{"items": f.tasks}, out)
 	case strings.HasSuffix(path, "/claim"):
-		var body map[string]string
+		var body map[string]any
 		_ = roundTrip(in, &body)
+		f.claims = append(f.claims, body)
+		agent, _ := body["agent_uuid"].(string)
 		for i := range f.tasks {
 			if strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/claim") {
 				f.tasks[i].Status = StatusClaimed
-				f.tasks[i].Agent = &TaskAgent{UUID: body["agent_uuid"]}
+				f.tasks[i].Agent = &TaskAgent{UUID: agent}
 				return roundTrip(f.tasks[i], out)
 			}
+		}
+		return fakeErr{404, "NOT_FOUND"}
+	case strings.HasSuffix(path, "/cari-step"):
+		if f.noPartyStep {
+			return fakeErr{404, "NOT_FOUND"}
+		}
+		var rep PartyStepReport
+		_ = roundTrip(in, &rep)
+		f.partySteps = append(f.partySteps, rep)
+		for i := range f.tasks {
+			if !strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/cari-step") {
+				continue
+			}
+			for j := range f.tasks[i].Counterparties {
+				for _, c := range rep.Counterparties {
+					if c.TaxID == f.tasks[i].Counterparties[j].TaxID && c.MainCode == f.tasks[i].Counterparties[j].MainCode {
+						f.tasks[i].Counterparties[j].Status, f.tasks[i].Counterparties[j].AccountCode = c.Status, c.AccountCode
+					}
+				}
+			}
+			f.tasks[i].Files = append(f.tasks[i].Files, f.partyFiles...)
+			if f.partyDone {
+				f.tasks[i].Status, f.tasks[i].ErrorCode = OutcomeDone, "NOTHING_TO_EXPORT"
+			}
+			return roundTrip(f.tasks[i], out)
 		}
 		return fakeErr{404, "NOT_FOUND"}
 	case strings.HasSuffix(path, "/progress"):

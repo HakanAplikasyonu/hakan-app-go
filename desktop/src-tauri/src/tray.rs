@@ -748,6 +748,9 @@ fn style(app: &AppHandle) -> Style {
 }
 
 /// Tepsi simgesini kurar. Menü ve simge ilk durumdan üretilir.
+// Tauri 2.13 bu çağrıyı eskimiş sayıyor; yenisi simgeyi de alıyor. Davranış aynı
+// kalsın diye geçiş ayrı işte yapılacak.
+#[allow(deprecated)]
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let version = app.package_info().version.to_string();
     app.manage(Hub::new(version));
@@ -824,6 +827,9 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
+// Tauri 2.13 bu çağrıyı eskimiş sayıyor; yenisi simgeyi de alıyor. Davranış aynı
+// kalsın diye geçiş ayrı işte yapılacak.
+#[allow(deprecated)]
 fn set_icon(h: &Hub, tray: &TrayIcon<Wry>, state: IconState, frame: usize, st: Style) {
     let key = (
         state,

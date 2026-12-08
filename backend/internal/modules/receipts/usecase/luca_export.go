@@ -60,8 +60,69 @@ type LucaFile struct {
 	EDefterIncomplete int
 	// Export names this export in expense_export_documents.
 	Export uuid.UUID
+	// Report names the expenses behind the counts: which stayed out and
+	// why. It is also set when the export ends with ErrNothingToExport.
+	Report LucaReport
 	// entryFiles: expense uuid → file it went into.
 	entryFiles map[string]string
+}
+
+// Why an expense is left out of the Luca file (LucaRow.Reason). The plan
+// reasons are accountingexport's (ACCOUNT_NOT_IN_TARGET_PLAN,
+// ACCOUNT_IS_GROUP), the double export guard's DOCUMENT_ALREADY_EXPORTED.
+const (
+	LucaSkipNoDate     = "NO_DATE"
+	LucaSkipNoAmount   = "NO_AMOUNT"
+	LucaSkipNoAccount  = "NO_ACCOUNT"
+	LucaSkipUnbalanced = "UNBALANCED"
+)
+
+// LucaRow is one expense of the report.
+type LucaRow struct {
+	// DocumentNo is the receipt number, else the vendor's name.
+	DocumentNo string
+	Date       string // YYYY-MM-DD, "" when unknown
+	Reason     string
+	Account    string
+	// ExportedAt (RFC 3339): when an already exported expense last went.
+	ExportedAt string
+}
+
+// LucaReport says which expenses did not go into the file and why.
+type LucaReport struct {
+	// Skipped: no date, amount or account, lines that do not balance, an
+	// account the plan refuses.
+	Skipped []LucaRow
+	// AlreadyExported: left out by the double export guard.
+	AlreadyExported []LucaRow
+	// Check: written, but an account is not in the plan (the office
+	// setting only warns).
+	Check []LucaRow
+	// PlanUnknown: no account plan is loaded for the taxpayer, the
+	// accounts were not checked against it.
+	PlanUnknown bool
+}
+
+// WithLucaPlanKnown lets the report say when the accounts could not be
+// checked because no account plan is loaded (LucaReport.PlanUnknown).
+func (s *Service) WithLucaPlanKnown(k ae.PlanKnown) *Service { s.lucaPlanKnown = k; return s }
+
+func lucaRow(no, vendor string, date time.Time, reason, account string) LucaRow {
+	if no = strings.TrimSpace(no); no == "" {
+		no = strings.TrimSpace(vendor)
+		if r := []rune(no); len(r) > 60 {
+			no = string(r[:60])
+		}
+	}
+	row := LucaRow{DocumentNo: no, Reason: reason, Account: account}
+	if !date.IsZero() {
+		row.Date = date.Format(time.DateOnly)
+	}
+	return row
+}
+
+func (x lucaExpense) row(reason, account string) LucaRow {
+	return lucaRow(x.ReceiptNumber, x.VendorName, x.Date, reason, account)
 }
 
 // LucaPlanGate is the journal export's pre-export account check (#319,
@@ -86,6 +147,10 @@ type LucaExportInput struct {
 	// AllowMissingDocType writes the file although some vouchers have no
 	// Luca belge türü code (the accountant saw the warning).
 	AllowMissingDocType bool `json:"allow_missing_doc_type,omitempty"`
+	// DryRun runs the export up to the file: the counts and LucaFile.Report
+	// say what would go and what would not, nothing is written or recorded
+	// (the transfer pre-check counts with it, so its numbers are the file's).
+	DryRun bool `json:"-"`
 }
 
 // lucaExpense is one expense ready for the Luca fiş: accounts resolved.
@@ -128,6 +193,12 @@ type lucaExpense struct {
 // An expense whose lines cannot be built (VAT over the total, unbalanced)
 // is left out and counted in skipped.
 func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, noBreakdown, skipped int) {
+	out, noBreakdown, bad := lucaEntriesOf(xs, plan)
+	return out, noBreakdown, len(bad)
+}
+
+// lucaEntriesOf is lucaEntries with the left-out expenses themselves.
+func lucaEntriesOf(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, noBreakdown int, bad []lucaExpense) {
 	sort.SliceStable(xs, func(i, j int) bool {
 		if !xs[i].Date.Equal(xs[j].Date) {
 			return xs[i].Date.Before(xs[j].Date)
@@ -149,7 +220,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 		}
 		e, err := posting.ExpenseEntry(in)
 		if err != nil || !e.Balanced() {
-			skipped++
+			bad = append(bad, x)
 			continue
 		}
 		if noRate {
@@ -174,7 +245,7 @@ func lucaEntries(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry, n
 		}
 		out = append(out, entry)
 	}
-	return out, noBreakdown, skipped
+	return out, noBreakdown, bad
 }
 
 // lucaFile writes the vouchers with the Luca driver's default (verified)
@@ -254,6 +325,7 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	}
 	var xs []lucaExpense
 	skipped := 0
+	var rep LucaReport
 	// Binek otomobil KKEG oranı ve KDV tercihi ofis ayarından (#780).
 	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
 	if err != nil {
@@ -270,6 +342,14 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		}
 		if !e.ExpenseDate.Valid || !dec(e.Amount).IsPositive() || v.AccountCode == nil || *v.AccountCode == "" {
 			skipped++
+			reason := LucaSkipNoAccount
+			switch {
+			case !e.ExpenseDate.Valid:
+				reason = LucaSkipNoDate
+			case !dec(e.Amount).IsPositive():
+				reason = LucaSkipNoAmount
+			}
+			rep.Skipped = append(rep.Skipped, lucaRow(e.ReceiptNumber.String, e.VendorName.String, e.ExpenseDate.Time, reason, ""))
 			continue
 		}
 		cat, _ := posting.Find(sg.cats, deref(v.CategoryCode))
@@ -304,16 +384,47 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	if err != nil {
 		return LucaFile{}, err
 	}
-	xs, confirmed, already := guardExpenses(xs, prior, in.ConfirmDocuments, in.IncludeExported)
-	entries, noBreakdown, bad := lucaEntries(xs, sg.plan)
+	xs, confirmed, leftOut := guardExpensesLeft(xs, prior, in.ConfirmDocuments, in.IncludeExported)
+	already := len(leftOut)
+	for _, x := range leftOut {
+		r := x.row(ae.IssueDocumentAlreadyExported, "")
+		if m, ok := prior[x.key()]; ok && !m.At.IsZero() {
+			r.ExportedAt = m.At.UTC().Format(time.RFC3339)
+		}
+		rep.AlreadyExported = append(rep.AlreadyExported, r)
+	}
+	entries, noBreakdown, badXs := lucaEntriesOf(xs, sg.plan)
+	bad := len(badXs)
+	for _, x := range badXs {
+		rep.Skipped = append(rep.Skipped, x.row(LucaSkipUnbalanced, ""))
+	}
+	byID := map[string]lucaExpense{}
+	for _, x := range xs {
+		byID[x.ID] = x
+	}
 	var plan ae.PlanCheck
 	if s.lucaGate != nil && len(entries) > 0 {
 		issues, err := s.lucaGate(ctx, sc, luca.Name, entries, true)
 		if err != nil {
 			return LucaFile{}, err
 		}
+		all := entries
 		plan = ae.ApplyPlanIssues(entries, issues)
 		entries = plan.Kept
+		rep.Skipped, rep.Check = planRows(rep.Skipped, rep.Check, all, plan, byID)
+		if s.lucaPlanKnown != nil {
+			known, err := s.lucaPlanKnown(ctx, sc, luca.Name)
+			if err != nil {
+				return LucaFile{}, err
+			}
+			rep.PlanUnknown = !known
+		}
+	}
+	counts := func(f LucaFile) LucaFile {
+		f.Exported, f.NoBreakdown, f.Skipped, f.AlreadyExported = len(entries), noBreakdown, skipped+bad, already
+		f.NotInPlan, f.PlanAccounts = len(plan.Dropped), planAccounts(plan.Dropped)
+		f.Report = rep
+		return f
 	}
 	if len(entries) == 0 {
 		// Every expense already went to Luca (a second download of the
@@ -324,24 +435,22 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 				at = m.At
 			}
 		}
-		return LucaFile{}, ae.NothingToExport(ErrNothingToExport, already, at)
+		return counts(LucaFile{}), ae.NothingToExport(ErrNothingToExport, already, at)
 	}
 	codes := ae.LucaDocTypes(org.Settings)
-	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType); err != nil {
+	if err := ae.CheckLucaDocTypes(entries, codes, in.AllowMissingDocType || in.DryRun); err != nil {
 		return LucaFile{}, err
+	}
+	if in.DryRun {
+		return counts(LucaFile{}), nil
 	}
 	f, err := lucaFile(period, entries, codes)
 	if err != nil {
 		return LucaFile{}, err
 	}
 	f.EDefterIncomplete = len(ae.EDefterIssues(entries, codes))
-	f.Exported, f.NoBreakdown, f.Skipped, f.AlreadyExported = len(entries), noBreakdown, skipped+bad, already
-	f.NotInPlan, f.PlanAccounts = len(plan.Dropped), planAccounts(plan.Dropped)
+	f = counts(f)
 	f.Export = uuid.New()
-	byID := map[string]lucaExpense{}
-	for _, x := range xs {
-		byID[x.ID] = x
-	}
 	tx, err := database.Begin(ctx, s.pool)
 	if err != nil {
 		return LucaFile{}, err
@@ -406,18 +515,24 @@ func (x lucaExpense) key() string { return journals.ExpenseDocumentKey(x.uuid) }
 // returns the expenses that go, the re-included keys and how many stayed
 // out.
 func guardExpenses(xs []lucaExpense, prior map[string]ExportMark, confirm []string, all bool) ([]lucaExpense, map[string]bool, int) {
+	out, confirmed, left := guardExpensesLeft(xs, prior, confirm, all)
+	return out, confirmed, len(left)
+}
+
+// guardExpensesLeft is guardExpenses with the left-out expenses themselves.
+func guardExpensesLeft(xs []lucaExpense, prior map[string]ExportMark, confirm []string, all bool) ([]lucaExpense, map[string]bool, []lucaExpense) {
 	ok := map[string]bool{}
 	for _, c := range confirm {
 		ok[strings.ToLower(strings.TrimSpace(c))] = true
 	}
 	out := xs[:0:0]
 	confirmed := map[string]bool{}
-	left := 0
+	var left []lucaExpense
 	for _, x := range xs {
 		k := x.key()
 		if _, done := prior[k]; done {
 			if !all && !ok[k] {
-				left++
+				left = append(left, x)
 				continue
 			}
 			confirmed[k] = true
@@ -458,6 +573,42 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+// planRows adds the plan check's rows: an expense left out for a group
+// account or an account missing from the plan (one row per reason), and a
+// kept one whose account the plan does not have (the setting only warns).
+func planRows(skipped, check []LucaRow, entries []ae.Entry, plan ae.PlanCheck, byID map[string]lucaExpense) ([]LucaRow, []LucaRow) {
+	for _, e := range entries {
+		x := byID[e.ID]
+		if accs, ok := plan.Dropped[e.ID]; ok {
+			group := plan.Group[e.ID]
+			in := map[string]bool{}
+			for _, g := range group {
+				in[g] = true
+			}
+			var rest []string
+			for _, a := range accs {
+				if !in[a] {
+					rest = append(rest, a)
+				}
+			}
+			if len(group) > 0 {
+				skipped = append(skipped, x.row(ae.IssueAccountIsGroup, strings.Join(group, ", ")))
+			}
+			if len(rest) > 0 || len(group) == 0 {
+				skipped = append(skipped, x.row(planNotInPlan, strings.Join(rest, ", ")))
+			}
+			continue
+		}
+		if accs, ok := plan.Warned[e.ID]; ok {
+			check = append(check, x.row(planNotInPlan, strings.Join(accs, ", ")))
+		}
+	}
+	return skipped, check
+}
+
+// planNotInPlan is the plan gate's issue code (accountplan.CodeNotInPlan).
+const planNotInPlan = "ACCOUNT_NOT_IN_TARGET_PLAN"
 
 // planAccounts lists the refused accounts once each, sorted.
 func planAccounts(dropped map[string][]string) []string {

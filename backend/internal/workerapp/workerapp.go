@@ -43,6 +43,7 @@ import (
 	notifusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialnotices"
+	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
 	receiptsextract "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	receiptsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	reconciliationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/reconciliation"
@@ -190,7 +191,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 	if cfg.Queue.WorkerPool != queue.PoolGeneral && len(egressCfg.Normalize().ExpectedIPs) == 0 {
 		log.Warn("egress_expected_ips_empty", "detail", "EGRESS_EXPECTED_IPS is empty: the IP check records the IP but cannot alarm")
 	}
-	entegratorSvc := entegrator.New(pool, vault, store, entegrator.Config{HTTP: egressHTTP}, log)
+	entegratorSvc := entegrator.New(pool, vault, store, entegrator.Config{HTTP: egressHTTP}, log).
+		// Kilitli döneme çekilen belge yazılmaz, değişiklik talebine düşer (#1053).
+		WithPeriodGuard(periodsrepository.NewRecurringGuard())
 	ratesSvc := exchangerates.New(database.QueriesFor(pool), exchangerates.Client{HTTP: egressHTTP})
 	// Zamanlanmış Easytrade senkronu (#385): kasa yoksa tarama boş döner.
 	easytradeSvc := easytrade.NewService(pool, vault, cfg.Easytrade.BaseURL, nil).

@@ -245,7 +245,27 @@ func (c TaskClient) Open(ctx context.Context, agentUUID string) ([]Task, error) 
 // Claim görevi üstlenir (aynı ajan için idempotent).
 func (c TaskClient) Claim(ctx context.Context, taskUUID, agentUUID string) (Task, error) {
 	var t Task
-	err := c.T.DoJSON(ctx, http.MethodPost, taskPath(taskUUID)+"/claim", map[string]string{"agent_uuid": agentUUID}, &t)
+	// cari_step: bu sürüm toplu aktarımın cari adımını kendisi çalıştırır;
+	// sunucu fatura dosyalarını adımın sonucuna (PartyStep) bırakır.
+	err := c.T.DoJSON(ctx, http.MethodPost, taskPath(taskUUID)+"/claim", map[string]any{"agent_uuid": agentUUID, "cari_step": true}, &t)
+	return t, err
+}
+
+// PartyStepReport POST …/cari-step gövdesi: toplu aktarımın cari adımında
+// Luca'da bulunan ya da açılan cariler.
+type PartyStepReport struct {
+	AgentUUID      string               `json:"agent_uuid"`
+	Counterparties []CounterpartyResult `json:"counterparties"`
+}
+
+// PartyStep toplu aktarımın cari adımını bitirir: sunucu cari kodlarını
+// yazar, bekleyen fatura dosyalarını kurar ve görevi dosyalarıyla döner.
+func (c TaskClient) PartyStep(ctx context.Context, taskUUID string, rep PartyStepReport) (Task, error) {
+	var t Task
+	if rep.Counterparties == nil {
+		rep.Counterparties = []CounterpartyResult{}
+	}
+	err := c.T.DoJSON(ctx, http.MethodPost, taskPath(taskUUID)+"/cari-step", rep, &t)
 	return t, err
 }
 

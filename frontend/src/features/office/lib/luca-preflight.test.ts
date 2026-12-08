@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  allSkipped,
   canStartExport,
   needsInvoiceSkip,
   nothingToExport,
+  offersResend,
   preflightGroups,
   shownStatus,
+  skipsTaxpayer,
   type PreflightCheckLike,
   type PreflightLike,
 } from "./luca-preflight";
@@ -75,5 +78,40 @@ describe("luca ön kontrol", () => {
     expect(nothingToExport(none)).toBe(true);
     expect(shownStatus(none.checks[0], none)).toBe("error");
     expect(canStartExport(none, true)).toBe(false);
+  });
+  it("açık aktarımı olan mükellef atlanır: tek başına sarı, hepsi atlanıyorsa kırmızı", () => {
+    const some = pf([
+      row("open_task", "error", E1),
+      row("doc_count", "ok", E1),
+      row("doc_count", "ok", E2),
+    ]);
+    expect(skipsTaxpayer(some.checks[0])).toBe(true);
+    expect(allSkipped(some)).toBe(false);
+    expect(shownStatus(some.checks[0], some)).toBe("warn");
+    expect(canStartExport(some, false)).toBe(true);
+
+    const all = pf([row("open_task", "error", E1), row("doc_count", "ok", E1)], false);
+    expect(allSkipped(all)).toBe(true);
+    expect(shownStatus(all.checks[0], all)).toBe("error");
+    expect(canStartExport(all, false)).toBe(false);
+  });
+
+  it("bazı belgeleri girmeyen mükellef sarıdır ama atlanmaz", () => {
+    const p = pf([row("doc_count", "warn", E1), row("plan", "warn", E1), row("new_cari", "warn", E1)]);
+    expect(skipsTaxpayer(p.checks[0])).toBe(false);
+    expect(shownStatus(p.checks[0], p)).toBe("warn");
+    expect(canStartExport(p, false)).toBe(true);
+  });
+
+  it("yeniden aktar kutusu: daha önce aktarılan belge varsa ya da kutu seçiliyse görünür", () => {
+    const none = pf([row("doc_count", "ok", E1)]);
+    expect(offersResend(none, false)).toBe(false);
+    expect(offersResend({ ...none, already_exported: 0 }, false)).toBe(false);
+    expect(offersResend({ ...none, already_exported: 3 }, false)).toBe(true);
+    // Seçiliyken sunucu sayıyı sıfırlar; kutu kaybolmaz, geri alınabilir.
+    expect(offersResend({ ...none, already_exported: 0 }, true)).toBe(true);
+    // Yeni sorgu yüklenirken (veri yok) seçili kutu yerinde kalır.
+    expect(offersResend(null, true)).toBe(true);
+    expect(offersResend(null, false)).toBe(false);
   });
 });

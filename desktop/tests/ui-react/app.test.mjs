@@ -105,6 +105,23 @@ for (const engine of ENGINES) {
       });
     }
 
+    await t.test("ad ekranı: ofis listesi okunamazsa yeniden dener, takılı kalmaz", async () => {
+      const page = await browser.newPage({ viewport: { width: 960, height: 680 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(12000);
+      t.after(() => page.close());
+      await page.addInitScript({ path: path.join(here, "../ui/mock-tauri.js") });
+      await page.addInitScript({ path: path.join(here, "tauri-adapter.js") });
+      await page.addInitScript(() => Object.assign(window.__mock, { signedIn: true, running: false, officesFail: 1 }));
+      await page.goto(base);
+      const next = page.getByRole("button", { name: "Devam et" });
+      await next.waitFor();
+      await page.waitForFunction(() => window.__mock.calls.some((c) => c.args?.method === "agent.organizations"));
+      assert.ok(await next.isDisabled(), "liste yokken devam edilemez");
+      await page.getByText("ofisine bağlanacak").waitFor();
+      assert.ok(await next.isEnabled(), "liste gelince devam edilir");
+      assert.equal(await page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "agent.organizations").length), 2);
+    });
+
     await t.test("eski sürümün tercihleri bir kez taşınır, yeni tercih ezilmez", async () => {
       const { page, finish } = await open(browser, {
         store: { "hakan.palet": "n3", "hakan.kip": "dark", "hakan.mode": "light", "hakan.kurulum.atlandi": "true", "hakan.yoksay": '["a"]', "hakan.dil": "en" },

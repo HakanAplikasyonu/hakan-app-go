@@ -5587,7 +5587,10 @@ export interface paths {
     };
     "/v1/tenant/engagements/{engagementUuid}/excel-imports/{importUuid}/commit": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` accepts that invoice rows of a locked period go to change requests (#1053). */
+                confirm_locked_period?: boolean;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
@@ -5607,6 +5610,7 @@ export interface paths {
         /**
          * Write the import to the common model
          * @description Requires `tenant.excel_imports.commit` (accountant). Only from preview. Rows already in the database (same source key or ETTN) are not duplicated. The same Idempotency-Key returns the committed import; another key gets 409.
+         *     Locked periods (#1053): an invoice row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
          *     Non-invoice data types (#395) are written by their module: payroll as the run of the period (a re-import replaces it), expenses and Z reports with the sheet row key (an exported list re-imports without duplicates), bank movements per account IBAN through the statement importer (no account column: the taxpayer's only bank account). Rows the module refuses are counted in `summary.rejected` with `summary.row_errors`; a refusal of the whole file (no period, unknown account) is 400.
          */
         post: operations["commitExcelImport"];
@@ -8390,7 +8394,8 @@ export interface paths {
          *     (`409 HELPER_DISABLED`). One confirmation for the whole list: the
          *     caller approves every task (who and when are recorded). Per taxpayer,
          *     in title order: one `luca_bulk_export` (bank, Z reports, invoices,
-         *     expenses, journal exports; `kinds` empty = all) — one row per
+         *     expenses, journal exports; `kinds` empty = every kind but
+         *     `journals`, which go only when chosen) — one row per
          *     transfer. With invoices and a readable account plan its
          *     `counterparties` are the cari step (the period's invoice
          *     counterparties missing from the counterparty memory); no separate
@@ -8432,8 +8437,15 @@ export interface paths {
          *     Per chosen taxpayer: `firm` (confirmed or learned Luca name, else the
          *     single close name of Luca's company list), `doc_types` (the office's
          *     Luca belge türü codes of the chosen kinds), `doc_count` (documents of
-         *     the period). Every row has `status` ok / warn / error, a TR / EN
-         *     `message` and the one `action` to take.
+         *     the period: per kind how many there are, how many go into a file and
+         *     why the rest do not; counted by a dry run of the file builder, so
+         *     the numbers are the files' numbers; error when none would go). When
+         *     they apply: `open_task` (the period already has an open transfer;
+         *     error, that taxpayer is skipped), `plan` (no account plan loaded:
+         *     the account codes cannot be checked) and `new_cari` (invoices whose
+         *     counterparty needs a new cari account in Luca). Every row has
+         *     `status` ok / warn / error, a TR / EN `message` and the one `action`
+         *     to take.
          */
         get: operations["getLucaExportPreflight"];
         put?: never;
@@ -8848,9 +8860,50 @@ export interface paths {
          *     approved tasks (`409 TASK_NOT_APPROVED`). A bulk export's files are
          *     built now, inside the double export guard and split by Luca's limits;
          *     when nothing can go the task ends as `done` with `NOTHING_TO_EXPORT`.
-         *     The same agent claiming again gets the same task.
+         *     The same agent claiming again gets the same task. With pending
+         *     counterparties (the cari step) the invoice files wait: a helper that
+         *     sends `cari_step: true` runs the step and reports it to
+         *     `.../cari-step`, and a task with nothing else to send stays open for
+         *     that report.
          */
         post: operations["claimAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/cari-step": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent ends a bulk export's cari step
+         * @description Requires `tenant.agents.write`. The helper looked the task's new
+         *     counterparties up in Luca's account plan and opened the missing
+         *     ones. Their codes go to the counterparty memory (only the
+         *     counterparties the task asked for) and the invoice files held at
+         *     claim are built now, after the files the task already has; the
+         *     answer is the task with its files. When no counterparty was resolved
+         *     the invoices keep waiting. A task that then has no file ends as
+         *     `done` with `NOTHING_TO_EXPORT`. Reporting again builds nothing
+         *     twice. Only the agent that claimed the open task may report
+         *     (`422 TASK_STATE`).
+         */
+        post: operations["reportAgentTaskCariStep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19489,7 +19542,7 @@ export interface components {
                 started_at: string;
                 /** Format: date-time */
                 finished_at?: string;
-                /** @description listed, new, status_changed, ubl_fetched … per run */
+                /** @description listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053) … per run */
                 counters: {
                     [key: string]: number;
                 };
@@ -19933,6 +19986,8 @@ export interface components {
         ParasutReport: {
             invoices_created: number;
             invoices_existing: number;
+            /** @description Invoices of a locked period: not written, each waits in a change request (#1053). */
+            invoices_held?: number;
             expenses_created: number;
             expenses_updated: number;
             expenses_unchanged: number;
@@ -19945,7 +20000,7 @@ export interface components {
             z_reports_created?: number;
             z_reports_updated?: number;
             z_reports_unchanged?: number;
-            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date */
+            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date, locked_period_rejected (locked period and the office already rejected the same content, #1053) */
             excluded: {
                 [key: string]: number;
             };
@@ -20516,6 +20571,10 @@ export interface components {
                 added?: number;
                 duplicates?: number;
                 rolled_back?: number;
+                /** @description Invoice rows of a locked period: not written, each waits in a change request (#1053) */
+                held?: number;
+                /** @description The locked periods (YYYY-MM) of the held rows */
+                held_periods?: string[];
                 /** @description Rows the owning module refused (#395) */
                 rejected?: number;
                 row_errors?: {
@@ -20877,10 +20936,15 @@ export interface components {
             document_no: string;
             /** Format: date */
             date?: string;
-            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan or is a group account; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
+            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_IS_GROUP (an account is a group account: always left out, Luca does not post on it), ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
             reason: string;
             /** @description The account written (check rows) */
             account?: string;
+            /**
+             * Format: date-time
+             * @description Already exported rows: when the document last went
+             */
+            exported_at?: string;
         };
         /** @description What went into a Luca list file (X-Luca-Report header, base64url JSON) */
         LucaListReport: {
@@ -20888,6 +20952,8 @@ export interface components {
             check: components["schemas"]["LucaListReportRow"][];
             skipped: components["schemas"]["LucaListReportRow"][];
             already_exported: components["schemas"]["LucaListReportRow"][];
+            /** @description The taxpayer has no account plan loaded: the accounts were not checked */
+            plan_unknown?: boolean;
         };
         ManualExpenseInput: {
             /** Format: date */
@@ -26231,13 +26297,30 @@ export interface components {
             kind: string;
             document_no: string;
             date?: string;
+            /** @description The writer's code: NO_DATE, NO_AMOUNT, NO_ACCOUNT, UNBALANCED, ACCOUNT_IS_GROUP (a group account; Luca answers "alt hesap değildir"), ACCOUNT_NOT_IN_TARGET_PLAN, DOCUMENT_ALREADY_EXPORTED, NOT_EXPORTABLE, CARI_STEP_PENDING, PLAN_UNKNOWN (check row of a kind: no account plan loaded, the codes were not checked) … */
             reason: string;
             account?: string;
+            /**
+             * Format: date-time
+             * @description Already exported rows: when the document last went
+             */
+            exported_at?: string;
+            /** @description The reason in plain words and the step to take; missing for a code the server does not describe */
+            hint?: components["schemas"]["LucaLocalText"];
+        };
+        AgentTaskKindCount: {
+            kind: components["schemas"]["AgentTaskFileKind"];
+            /** @description Documents of the period */
+            total: number;
+            /** @description Documents that went (pre-check: would go) into a file */
+            going: number;
         };
         AgentTaskServerReport: {
             check: components["schemas"]["AgentTaskReportRow"][];
             skipped: components["schemas"]["AgentTaskReportRow"][];
             already_exported: components["schemas"]["AgentTaskReportRow"][];
+            /** @description Per kind with documents; empty on tasks built before the field existed */
+            counts: components["schemas"]["AgentTaskKindCount"][];
         };
         AgentTask: {
             /** Format: uuid */
@@ -26290,8 +26373,10 @@ export interface components {
              * @enum {string}
              */
             display_status?: "preparing" | "waiting_helper" | "uploading" | "done" | "needs_check" | "failed";
-            /** @description Short Turkish reason of `display_status` ("Yardımcının görevi alması bekleniyor.", "Luca'ya yükleniyor (adım 2/4: Z raporları)", "8 fiş aktarıldı.", "Aktarılacak belge yoktu."); empty when none. */
+            /** @description Short Turkish reason of `display_status` ("Yardımcının görevi alması bekleniyor.", "Luca'ya yükleniyor (adım 2/4: Z raporları)", "8 fiş aktarıldı.", "Aktarılacak belge yoktu."); empty when none. A transfer that ended without a file although the period had documents says why ("Dosyaya giren belge olmadı: hesap kodu yok (2), daha önce aktarıldı (1, son 07.12.2026). …") and has `display_status` needs_check when a document was left out for a reason the office can fix. */
             display_reason?: string;
+            /** @description The reason in English, where the server writes one (a transfer that ended without a file) */
+            display_reason_en?: string;
             error_code?: string;
             error_message?: string;
             /** @enum {string|null} */
@@ -26667,10 +26752,12 @@ export interface components {
         LucaExportInput: {
             engagement_uuids: string[];
             period: string;
-            /** @description Empty = all */
+            /** @description Empty = every kind but journals (approved entries go only when chosen) */
             kinds?: components["schemas"]["AgentTaskFileKind"][];
             /** @description Leave the invoice files out. The server sets it itself when the pre-check's account plan row is a warning. */
             skip_invoices?: boolean;
+            /** @description Send the period's bank, Z, invoice and expense documents that already went to Luca again (the accountant removed them there). Approved entries (journals) are not re-sent. */
+            include_exported?: boolean;
         };
         LucaLocalText: {
             tr: string;
@@ -26678,7 +26765,7 @@ export interface components {
         };
         LucaPreflightCheck: {
             /** @enum {string} */
-            key: "helper" | "discovery" | "firm" | "doc_types" | "accounts" | "doc_count";
+            key: "helper" | "discovery" | "firm" | "doc_types" | "accounts" | "doc_count" | "open_task" | "plan" | "new_cari";
             /** @enum {string} */
             status: "ok" | "warn" | "error";
             message: components["schemas"]["LucaLocalText"];
@@ -26689,15 +26776,21 @@ export interface components {
             action: "" | "open_helper" | "finish_discovery" | "choose_firm" | "set_doc_types" | "skip_invoices" | "introduce_account_plan";
             /**
              * Format: uuid
-             * @description Set on the taxpayer rows (firm, doc_types, doc_count)
+             * @description Set on the taxpayer rows (firm, open_task, doc_types, doc_count, plan, new_cari)
              */
             engagement_uuid: string | null;
             taxpayer_title: string;
+            /** @description On doc_count: per kind, the documents of the period and how many go into a file */
+            counts?: components["schemas"]["AgentTaskKindCount"][];
         };
         LucaPreflight: {
             period: string;
             checks: components["schemas"]["LucaPreflightCheck"][];
-            /** @description No error row (an empty taxpayer only is skipped) and at least one chosen taxpayer has documents */
+            /** @description Documents of the chosen taxpayers left out because they went to Luca before; above zero the window offers to send them again */
+            already_exported: number;
+            /** @description Echo of the request; the already exported documents are counted as going */
+            include_exported: boolean;
+            /** @description No error row (a taxpayer with nothing to send or with an open transfer only is skipped) and at least one chosen taxpayer can go */
             can_start: boolean;
             /** @description The account plan cannot be read; the run leaves the invoices out */
             skip_invoices: boolean;
@@ -26714,6 +26807,21 @@ export interface components {
         AgentTaskClaimInput: {
             /** Format: uuid */
             agent_uuid: string;
+            /** @description The helper runs a bulk export's cari step itself and reports it to `.../cari-step` */
+            cari_step?: boolean;
+        };
+        AgentTaskCariStepInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            counterparties: {
+                tax_id: string;
+                main_code: string;
+                /** @enum {string} */
+                status: "found" | "created" | "failed";
+                account_code?: string;
+                title?: string;
+                message?: string;
+            }[];
         };
         AgentTaskProgressInput: {
             /** Format: uuid */
@@ -40452,7 +40560,10 @@ export interface operations {
     };
     commitExcelImport: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` accepts that invoice rows of a locked period go to change requests (#1053). */
+                confirm_locked_period?: boolean;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
@@ -44856,8 +44967,10 @@ export interface operations {
                 period: string;
                 /** @description Chosen taxpayers (repeat or comma-separated); none returns the office rows only */
                 engagement_uuid?: string[];
-                /** @description Comma-separated file kinds; empty = all */
+                /** @description Comma-separated file kinds; empty = every kind but journals */
                 kinds?: string;
+                /** @description true: count the documents that already went to Luca as going again */
+                include_exported?: boolean;
             };
             header: {
                 /**
@@ -45361,6 +45474,52 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `AGENT_BUSY`, `TASK_NOT_READY`, `TASK_NOT_APPROVED` or `TASK_STATE` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reportAgentTaskCariStep: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskCariStepInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `TASK_STATE`: the task is not claimed by this agent or already finished (no 409: the body carries tax ids, D1b) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

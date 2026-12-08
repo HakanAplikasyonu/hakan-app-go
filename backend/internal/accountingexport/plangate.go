@@ -1,8 +1,11 @@
 package accountingexport
 
 import (
+	"context"
 	"fmt"
 	"strconv"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
 
 // PlanCheck is what the pre-export account check (#319) left of a file's
@@ -16,13 +19,19 @@ type PlanCheck struct {
 	// Dropped maps a left-out voucher's ID to its accounts the plan refuses
 	// (blocker issues: not in the plan, or a group account).
 	Dropped map[string][]string
+	// Group maps a left-out voucher's ID to its group accounts (accounts
+	// with sub-accounts; a subset of Dropped). Luca never takes a posting
+	// on a group account ("alt hesap değildir"), so such a voucher is left
+	// out even when the office setting only warns about unknown accounts.
+	Group map[string][]string
 	// Warned maps a kept voucher's ID to its accounts the plan does not
 	// have when the office setting only warns.
 	Warned map[string][]string
 }
 
 // ApplyPlanIssues splits entries by the plan gate's issues: an entry with a
-// blocker issue is left out of the file, warnings stay in. Issues refer to
+// blocker issue or a group account is left out of the file, other warnings
+// stay in. Issues refer to
 // entries by No (as numbered before the call). The kept entries are
 // renumbered so the file's Fiş No stays 1…n.
 func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
@@ -30,7 +39,7 @@ func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
 	for i, e := range entries {
 		byNo[e.No] = i
 	}
-	res := PlanCheck{Dropped: map[string][]string{}, Warned: map[string][]string{}}
+	res := PlanCheck{Dropped: map[string][]string{}, Warned: map[string][]string{}, Group: map[string][]string{}}
 	blocked := map[int]bool{}
 	for _, is := range issues {
 		i, ok := byNo[is.EntryNo]
@@ -42,7 +51,11 @@ func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
 			account = fmt.Sprint(v)
 		}
 		id := entries[i].ID
-		if is.Severity == SeverityBlocker {
+		group := fmt.Sprint(is.Params["reason"]) == PlanReasonGroupAccount
+		if group {
+			res.Group[id] = appendOnce(res.Group[id], account)
+		}
+		if is.Severity == SeverityBlocker || group {
 			blocked[i] = true
 			res.Dropped[id] = appendOnce(res.Dropped[id], account)
 		} else {
@@ -59,6 +72,22 @@ func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
 	}
 	return res
 }
+
+// PlanReasonGroupAccount is Issue.Params["reason"] of a plan issue on a group
+// account (the plan gate, accountplan.ExportGate).
+const PlanReasonGroupAccount = "group_account"
+
+// IssueAccountIsGroup is the report reason of a document left out because
+// it posts on a group account; IssuePlanUnknown the report note of a file
+// written without the check (no account plan loaded for the taxpayer).
+const (
+	IssueAccountIsGroup = "ACCOUNT_IS_GROUP"
+	IssuePlanUnknown    = "PLAN_UNKNOWN"
+)
+
+// PlanKnown reports whether the engagement has an account plan loaded for
+// driver; without one the plan gate checks nothing.
+type PlanKnown func(ctx context.Context, scope engagementctx.Scope, driver string) (bool, error)
 
 func appendOnce(xs []string, v string) []string {
 	if v == "" {

@@ -66,6 +66,7 @@
   "actions.agent_task.retried": "Luca transfer retried",
   "actions.agent_task.manual_completed": "Luca transfer completed by hand",
   "actions.agent_task.finished": "Desktop task finished",
+  "actions.agent_task.cari_step": "Desktop ended the transfer's counterparty step",
   "actions.agent_task.luca_consent_given": "Office consent given for the Luca helper",
   "actions.agent_task.luca_consent_withdrawn": "Office consent for the Luca helper withdrawn",
   "actions.agent_task.luca_company_matched": "Taxpayers matched to their Luca firm",

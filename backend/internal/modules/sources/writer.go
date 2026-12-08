@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +19,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
+	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -189,8 +191,11 @@ func raiseWarnings(ctx context.Context, tx pgx.Tx, taxpayerID int64, sourceSyste
 
 // Report counts one import (02 §11: counts and totals equal the source).
 type Report struct {
-	InvoicesCreated    int `json:"invoices_created"`
-	InvoicesExisting   int `json:"invoices_existing"`
+	InvoicesCreated  int `json:"invoices_created"`
+	InvoicesExisting int `json:"invoices_existing"`
+	// InvoicesHeld: invoices of a locked period. Nothing was written; each
+	// waits in a change request the office decides (02 §3.4, #1053).
+	InvoicesHeld       int `json:"invoices_held,omitempty"`
 	ExpensesCreated    int `json:"expenses_created"`
 	ExpensesUpdated    int `json:"expenses_updated"`
 	ExpensesUnchanged  int `json:"expenses_unchanged"`
@@ -210,6 +215,7 @@ type Report struct {
 func (rep *Report) Add(r Report) {
 	rep.InvoicesCreated += r.InvoicesCreated
 	rep.InvoicesExisting += r.InvoicesExisting
+	rep.InvoicesHeld += r.InvoicesHeld
 	rep.ExpensesCreated += r.ExpensesCreated
 	rep.ExpensesUpdated += r.ExpensesUpdated
 	rep.ExpensesUnchanged += r.ExpensesUnchanged
@@ -249,22 +255,38 @@ func date(t *time.Time) pgtype.Date {
 	return pgtype.Date{Time: *t, Valid: true}
 }
 
+// ExcludedLockedRejected counts invoices of a locked period whose change
+// request the office already rejected: a sync reading them again writes
+// nothing and opens no new request (#1053).
+const ExcludedLockedRejected = "locked_period_rejected"
+
 // Write stores a batch in one transaction: invoices through the common
-// duplicate rules (01 §6), expenses by their source key.
+// duplicate rules (01 §6), expenses by their source key. An invoice of a
+// locked period is not written: it becomes a change request (02 §3.4, #1053)
+// and is counted in Report.InvoicesHeld.
 func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSystem string, b Batch) (Report, error) {
 	rep := Report{Excluded: b.Excluded}
 	if rep.Excluded == nil {
 		rep.Excluded = Excluded{}
 	}
+	// Syncs read the same window again and again: rejected content stays rejected.
+	guard := periodsrepository.NewRecurringGuard()
 	err := database.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, inv := range b.Invoices {
-			res, err := repository.SaveInvoice(ctx, tx, taxpayerID, inv, 0)
+			res, err := repository.SaveInvoiceGuarded(ctx, tx, taxpayerID, inv, 0, guard)
 			if err != nil {
 				return err
 			}
-			if res.Duplicate() {
+			switch {
+			case res.Outcome == repository.OutcomeHeld && res.ChangeRequestUUID == uuid.Nil:
+				rep.Excluded[ExcludedLockedRejected]++
+				continue
+			case res.Outcome == repository.OutcomeHeld:
+				rep.InvoicesHeld++
+				continue
+			case res.Duplicate():
 				rep.InvoicesExisting++
-			} else {
+			default:
 				rep.InvoicesCreated++
 			}
 			raiseWarnings(ctx, tx, taxpayerID, sourceSystem, inv, res, b.InvoiceWarnings[inv.SourceID])

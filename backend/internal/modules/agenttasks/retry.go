@@ -180,7 +180,7 @@ func (s *Service) PrepareManual(ctx context.Context, sc Scope, id uuid.UUID) (Ta
 		if err != nil || !built {
 			return err
 		}
-		return s.buildFiles(ctx, q, sc, r, 0)
+		return s.buildFiles(ctx, q, sc, r, 0, false)
 	})
 	if err != nil {
 		return Task{}, err

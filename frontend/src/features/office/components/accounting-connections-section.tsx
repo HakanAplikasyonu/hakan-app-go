@@ -169,6 +169,10 @@ function syncToast(t: ReturnType<typeof useLocale>["t"]) {
     onSuccess: (r: SyncReport) => {
       const totals = reportTotals(r);
       if (totals) toast.success(t("sources.accounting.synced", totals));
+      // Kilitli döneme ait fatura yazılmaz, değişiklik talebine düşer (#1053).
+      const held = r.invoices_held ?? 0;
+      if (held > 0)
+        toast.warning(t("sources.accounting.synced_held", { held }));
     },
     onError: (err: unknown) =>
       toast.error(

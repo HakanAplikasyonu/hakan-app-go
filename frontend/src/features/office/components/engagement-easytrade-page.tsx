@@ -1118,6 +1118,13 @@ function RunsSection({
                   z: n("z_reports_created") + n("z_reports_updated"),
                 })}
               </div>
+              {n("invoices_held") > 0 ? (
+                <div className="text-warn text-xs">
+                  {t("sources.easytrade.invoices_held", {
+                    n: n("invoices_held"),
+                  })}
+                </div>
+              ) : null}
               {row.original.error ? (
                 <div className="text-danger truncate text-xs">
                   {row.original.error}

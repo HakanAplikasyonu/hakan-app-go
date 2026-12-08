@@ -5,8 +5,8 @@ go 1.26.11
 require (
 	github.com/HakanAplikasyonu/hakan-app-go/backend v0.0.0
 	github.com/centrifugal/centrifuge-go v0.13.0
-	github.com/chromedp/cdproto v0.160.12
-	github.com/chromedp/chromedp v0.24.0
+	github.com/chromedp/cdproto v0.161.0
+	github.com/chromedp/chromedp v0.24.3
 	github.com/furkanmeclis/go-ubltr v0.1.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0

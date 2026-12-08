@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/target"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
+	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 )
@@ -65,6 +67,21 @@ var (
 	ErrNoRollback = errors.New("excelimport: bu veri türünün içe aktarması geri alınamaz; kayıtları kendi ekranından düzeltin")
 )
 
+// LockedPeriodError: a commit has invoice rows of a locked period and was
+// not confirmed (#1053). Nothing was written. Committing again with the
+// confirmation sends those rows to change requests and writes the rest.
+type LockedPeriodError struct {
+	// Rows is how many rows wait for the confirmation.
+	Rows int
+	// Periods are the locked periods (YYYY-MM), sorted.
+	Periods []string
+}
+
+func (e *LockedPeriodError) Error() string {
+	return fmt.Sprintf("excelimport: %d rows belong to a locked period (%s); confirm to send them to change requests",
+		e.Rows, strings.Join(e.Periods, ", "))
+}
+
 // DB is the Postgres pool subset.
 type DB interface {
 	db.DBTX
@@ -86,6 +103,8 @@ type Service struct {
 	log   *slog.Logger
 	// targets write the non-invoice data types (#395).
 	targets map[string]target.Target
+	// guard keeps locked periods unchanged (02 §3.4, #1053).
+	guard repository.PeriodGuard
 }
 
 // New builds the service; ai may be nil (mapping is then manual).
@@ -97,7 +116,7 @@ func New(pool DB, store ObjectStore, ai mapping.Completer, log *slog.Logger) *Se
 	if ai != nil {
 		m = mapping.NewAIMapper(ai)
 	}
-	return &Service{pool: pool, q: database.QueriesFor(pool), store: store, ai: m, log: log, targets: map[string]target.Target{}}
+	return &Service{pool: pool, q: database.QueriesFor(pool), store: store, ai: m, log: log, targets: map[string]target.Target{}, guard: periodsrepository.NewGuard()}
 }
 
 // WithTarget registers the module that writes dataType (payroll, expenses,
@@ -520,7 +539,12 @@ func (s *Service) validate(ctx context.Context, row db.ExcelImport, sheet parse.
 // Commit writes the importable rows to the common model (accountant only;
 // the route enforces tenant.excel_imports.commit). The same Idempotency-Key
 // returns the committed import again.
-func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, key string) (View, error) {
+//
+// An invoice row of a locked period is never written (02 §3.4, #1053).
+// Without confirmLocked such rows stop the commit with a *LockedPeriodError
+// and nothing is written; with it each of them becomes a change request
+// (summary.held) and the other rows are written as usual.
+func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, key string, confirmLocked bool) (View, error) {
 	key = strings.TrimSpace(key)
 	if key == "" || len(key) > 128 {
 		return View{}, fmt.Errorf("%w: Idempotency-Key header is required (max 128)", ErrInvalid)
@@ -553,7 +577,8 @@ func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UU
 	}
 	var summary Summary
 	_ = json.Unmarshal(row.Summary, &summary)
-	summary.Added, summary.Duplicates = 0, 0
+	summary.Added, summary.Duplicates, summary.Held, summary.HeldPeriods = 0, 0, 0, nil
+	heldPeriods := map[string]bool{}
 	if dt := row.DataType.String; !mapping.IsInvoice(dt) {
 		if err := s.commitRecords(ctx, sc, userID, row, rows, &summary); err != nil {
 			return View{}, err
@@ -568,21 +593,34 @@ func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UU
 		if err := json.Unmarshal(r.Record, &inv); err != nil {
 			return View{}, fmt.Errorf("excelimport: row %d: %w", r.RowNo, err)
 		}
-		res, err := repository.SaveInvoice(ctx, tx, row.TaxpayerID, inv, 0)
+		res, err := repository.SaveInvoiceGuarded(ctx, tx, row.TaxpayerID, inv, 0, s.guard)
 		if err != nil {
 			return View{}, fmt.Errorf("excelimport: row %d: %w", r.RowNo, err)
 		}
-		if res.Duplicate() {
+		switch {
+		case res.Outcome == repository.OutcomeHeld:
+			// Locked period: no invoice; the row's content waits in a change request.
+			summary.Held++
+			heldPeriods[res.HeldPeriod] = true
+		case res.Duplicate():
 			summary.Duplicates++
-		} else {
+		default:
 			summary.Added++
 		}
 		if err := q.SetExcelImportRowOutcome(ctx, db.SetExcelImportRowOutcomeParams{
-			InvoiceID: pgtype.Int8{Int64: res.InvoiceID, Valid: true}, Duplicate: res.Duplicate(),
+			InvoiceID: pgtype.Int8{Int64: res.InvoiceID, Valid: res.Outcome != repository.OutcomeHeld}, Duplicate: res.Duplicate(),
 			OrganizationID: row.OrganizationID, EngagementID: row.EngagementID, ImportID: row.ID, RowNo: r.RowNo,
 		}); err != nil {
 			return View{}, err
 		}
+	}
+	for p := range heldPeriods {
+		summary.HeldPeriods = append(summary.HeldPeriods, p)
+	}
+	sort.Strings(summary.HeldPeriods)
+	if summary.Held > 0 && !confirmLocked {
+		// The deferred rollback takes back every write of this call.
+		return View{}, &LockedPeriodError{Rows: summary.Held, Periods: summary.HeldPeriods}
 	}
 	sumJSON, _ := json.Marshal(summary)
 	row, err = q.MarkExcelImportCommitted(ctx, db.MarkExcelImportCommittedParams{

@@ -48,13 +48,14 @@ import { displayStatus } from "../lib/agent-task-status";
 import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { runnerOnline, seenAgo } from "../lib/last-seen";
 import { needsFirmChoice } from "../lib/luca-match";
-import { canStartExport, needsInvoiceSkip } from "../lib/luca-preflight";
+import { canStartExport, needsInvoiceSkip, offersResend } from "../lib/luca-preflight";
 import { queueReason, type QueueReason } from "../lib/luca-queue";
 import { canCompleteManually, canRetry, discoveryPaused } from "../lib/luca-recovery";
 import { runnerReason, type RunnerReason } from "../lib/runner-reason";
 import { declarationPeriod, useOfficePeriod, usePeriodText } from "../period";
 import {
   AGENT_FILE_KINDS,
+  DEFAULT_AGENT_FILE_KINDS,
   OPEN_TASK_STATUSES,
   type AgentTask,
   type AgentTaskFileKind,
@@ -528,7 +529,7 @@ function LucaExportDialog({
     () => new Set(initial ? [initial.engagement] : []),
   );
   const [kinds, setKinds] = useState<Set<AgentTaskFileKind>>(
-    new Set(AGENT_FILE_KINDS),
+    new Set(DEFAULT_AGENT_FILE_KINDS),
   );
   const [filter, setFilter] = useState("");
   // Hesap planı okunamazken aktarım cari görevi açmaz; not ve yeni cari
@@ -537,10 +538,14 @@ function LucaExportDialog({
   // Ön kontrol adımı: "Devam" görev oluşturmaz, önce kontrol satırları gelir.
   const [checking, setChecking] = useState(!!initial);
   const [skipAccepted, setSkipAccepted] = useState(false);
+  // "Yine de aktar": daha önce aktarılan belgeler yeniden gönderilir.
+  const [resend, setResend] = useState(false);
   const chosenKinds = AGENT_FILE_KINDS.filter((k) => kinds.has(k));
   const preflight = useLucaPreflight(
     slug,
-    open && checking ? { period, engagements: [...chosen], kinds: chosenKinds } : null,
+    open && checking
+      ? { period, engagements: [...chosen], kinds: chosenKinds, includeExported: resend }
+      : null,
   );
   const pf = preflight.data ?? null;
   const startable = !!pf && canStartExport(pf, skipAccepted);
@@ -569,6 +574,7 @@ function LucaExportDialog({
         period,
         kinds: chosenKinds,
         ...(pf && needsInvoiceSkip(pf) ? { skip_invoices: true } : {}),
+        ...(resend ? { include_exported: true } : {}),
       },
       {
         onSuccess: (run) => {
@@ -591,11 +597,12 @@ function LucaExportDialog({
         if (o) {
           setPeriod(officePeriod ?? declarationPeriod());
           setChosen(new Set());
-          setKinds(new Set(AGENT_FILE_KINDS));
+          setKinds(new Set(DEFAULT_AGENT_FILE_KINDS));
           setFilter("");
           setNotice(null);
           setChecking(false);
           setSkipAccepted(false);
+          setResend(false);
         }
         onOpenChange(o);
       }}
@@ -633,8 +640,31 @@ function LucaExportDialog({
             ) : (
               <p className="text-muted-foreground text-xs">{t("common.loading")}</p>
             )}
+            {offersResend(pf, resend) ? (
+              <div className="flex flex-col gap-1 rounded-lg border p-2">
+                <Label className="flex items-center gap-2 text-sm font-normal">
+                  <Checkbox
+                    checked={resend}
+                    onCheckedChange={(v) => setResend(v === true)}
+                    data-testid="luca-preflight-resend"
+                  />
+                  {!resend && pf?.already_exported
+                    ? t("office.luca_preflight.resend", { count: pf.already_exported })
+                    : t("office.luca_preflight.resend_on")}
+                </Label>
+                <p className="text-status-warning text-xs">
+                  {t("office.luca_preflight.resend_warning")}
+                </p>
+              </div>
+            ) : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setChecking(false)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setChecking(false);
+                  setResend(false);
+                }}
+              >
                 {t("office.luca_preflight.back")}
               </Button>
               <Button
@@ -814,7 +844,8 @@ function ReportRows({
   title: string;
   rows: AgentTaskReportRow[];
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const lang = locale.startsWith("en") ? "en" : "tr";
   if (!rows.length) return null;
   return (
     <section className="space-y-1">
@@ -830,10 +861,17 @@ function ReportRows({
               {r.kind ? ` · ${t(`office.luca_helper.file_${r.kind}`)}` : ""}
             </span>
             <span className="text-muted-foreground">
-              {r.reason === "NOT_EXPORTABLE"
-                ? t("office.luca_helper.reason_not_exportable")
-                : r.reason}
-              {r.account ? ` (${r.account})` : ""}
+              {/* Sunucunun sade nedeni ve yapılacak adım; yoksa kod. */}
+              {r.hint ? (
+                r.hint[lang]
+              ) : (
+                <>
+                  {r.reason === "NOT_EXPORTABLE"
+                    ? t("office.luca_helper.reason_not_exportable")
+                    : r.reason}
+                  {r.account ? ` (${r.account})` : ""}
+                </>
+              )}
             </span>
           </li>
         ))}
