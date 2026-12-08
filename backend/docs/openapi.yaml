@@ -11331,6 +11331,7 @@ paths:
           style: form
           explode: true
         - { name: kinds, in: query, description: "Comma-separated file kinds; empty = every kind but journals", schema: { type: string } }
+        - { name: include_exported, in: query, description: "true: count the documents that already went to Luca as going again", schema: { type: boolean } }
       responses:
         "200":
           description: Pre-check rows
@@ -33736,6 +33737,12 @@ components:
           description: >-
             Leave the invoice files out. The server sets it itself when the
             pre-check's account plan row is a warning.
+        include_exported:
+          type: boolean
+          description: >-
+            Send the period's bank, Z, invoice and expense documents that
+            already went to Luca again (the accountant removed them there).
+            Approved entries (journals) are not re-sent.
 
     LucaLocalText:
       type: object
@@ -33764,10 +33771,17 @@ components:
 
     LucaPreflight:
       type: object
-      required: [period, checks, can_start, skip_invoices]
+      required: [period, checks, can_start, skip_invoices, already_exported, include_exported]
       properties:
         period: { type: string }
         checks: { type: array, items: { $ref: "#/components/schemas/LucaPreflightCheck" } }
+        already_exported:
+          type: integer
+          minimum: 0
+          description: Documents of the chosen taxpayers left out because they went to Luca before; above zero the window offers to send them again
+        include_exported:
+          type: boolean
+          description: Echo of the request; the already exported documents are counted as going
         can_start:
           type: boolean
           description: No error row (a taxpayer with nothing to send or with an open transfer only is skipped) and at least one chosen taxpayer can go

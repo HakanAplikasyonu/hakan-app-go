@@ -85,6 +85,11 @@ type Preflight struct {
 	Checks       []PreflightCheck `json:"checks"`
 	CanStart     bool             `json:"can_start"`
 	SkipInvoices bool             `json:"skip_invoices"`
+	// AlreadyExported: documents of the chosen taxpayers left out because
+	// they went to Luca before; above zero the window offers "yine de
+	// aktar". IncludeExported echoes the request: they are counted as going.
+	AlreadyExported int  `json:"already_exported"`
+	IncludeExported bool `json:"include_exported"`
 }
 
 // PreflightInput: the period, the taxpayers (none: office rows only) and
@@ -93,6 +98,8 @@ type PreflightInput struct {
 	Period          string
 	EngagementUUIDs []uuid.UUID
 	Kinds           []string
+	// IncludeExported counts the already exported documents as going.
+	IncludeExported bool
 }
 
 // strongFirmScore: a Luca company name this close to the taxpayer's title
@@ -121,7 +128,7 @@ func (s *Service) Preflight(ctx context.Context, sc Scope, in PreflightInput) (P
 	if err != nil {
 		return Preflight{}, err
 	}
-	out := Preflight{Period: period, Checks: []PreflightCheck{}}
+	out := Preflight{Period: period, Checks: []PreflightCheck{}, IncludeExported: in.IncludeExported}
 	now := s.clock()
 
 	// Yardımcı ve ekran tanıtma.
@@ -167,11 +174,12 @@ func (s *Service) Preflight(ctx context.Context, sc Scope, in PreflightInput) (P
 		}
 		codes := accountingexport.LucaDocTypes(org.Settings)
 		for _, e := range engs {
-			rows, err := s.taxpayerChecks(ctx, sc, e, period, kinds, out.SkipInvoices, list.Names, codes)
+			rows, already, err := s.taxpayerChecks(ctx, sc, e, period, kinds, out.SkipInvoices, in.IncludeExported, list.Names, codes)
 			if err != nil {
 				return Preflight{}, err
 			}
 			out.Checks = append(out.Checks, rows...)
+			out.AlreadyExported += already
 		}
 	}
 	out.CanStart = !blocking(out.Checks) && !allEmpty(out.Checks, len(in.EngagementUUIDs) > 0)
@@ -179,7 +187,7 @@ func (s *Service) Preflight(ctx context.Context, sc Scope, in PreflightInput) (P
 }
 
 func (s *Service) taxpayerChecks(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string,
-	kinds []string, skipInvoices bool, names []string, codes map[string]string) ([]PreflightCheck, error) {
+	kinds []string, skipInvoices, includeExported bool, names []string, codes map[string]string) ([]PreflightCheck, int, error) {
 	eng := e.Uuid
 	row := func(key, status, action string, m LocalText) PreflightCheck {
 		return PreflightCheck{Key: key, Status: status, Action: action, Message: m, EngagementUUID: &eng, TaxpayerTitle: e.TaxpayerTitle}
@@ -191,19 +199,19 @@ func (s *Service) taxpayerChecks(ctx context.Context, sc Scope, e db.ListHelperE
 	if m, err := s.q.GetLucaCompanyLabel(ctx, db.GetLucaCompanyLabelParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID}); err == nil {
 		label = m.LucaCompanyLabel
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
+		return nil, 0, err
 	}
 	verified, err := s.q.HasLucaImportBefore(ctx, db.HasLucaImportBeforeParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID, TaskID: 0})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	out = append(out, firmCheck(row, e.TaxpayerTitle, label, names, verified))
 
-	rows, err := s.countChecks(ctx, sc, e, period, kinds, skipInvoices, codes, row)
+	rows, already, err := s.countChecks(ctx, sc, e, period, kinds, skipInvoices, includeExported, codes, row)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return append(out, rows...), nil
+	return append(out, rows...), already, nil
 }
 
 func helperCheck(r *db.GetHelperRunnerStateRow, now time.Time) PreflightCheck {
@@ -385,7 +393,9 @@ func (s *Service) checkedExport(ctx context.Context, sc Scope, in ExportInput) (
 		return Run{}, err
 	}
 	if len(in.EngagementUUIDs) > 0 && len(in.EngagementUUIDs) <= maxRunEngagements {
-		pf, err := s.Preflight(ctx, sc, PreflightInput{Period: in.Period, EngagementUUIDs: in.EngagementUUIDs, Kinds: in.Kinds})
+		pf, err := s.Preflight(ctx, sc, PreflightInput{
+			Period: in.Period, EngagementUUIDs: in.EngagementUUIDs, Kinds: in.Kinds, IncludeExported: in.IncludeExported && !in.auto,
+		})
 		if err != nil {
 			return Run{}, err
 		}

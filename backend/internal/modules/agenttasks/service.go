@@ -514,6 +514,9 @@ type ExportInput struct {
 	// SkipInvoices leaves the invoice files out (the pre-check's account
 	// plan row is a warning: the plan cannot be read).
 	SkipInvoices bool `json:"skip_invoices"`
+	// IncludeExported sends the documents that already went to Luca again
+	// (the pre-check's "yine de aktar"); never set by the auto export.
+	IncludeExported bool `json:"include_exported"`
 	// auto: opened by the background auto export (auto.go), not a click.
 	auto bool
 }
@@ -641,7 +644,7 @@ func (s *Service) startExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 			bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
 				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq,
 				Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
-				Auto: in.auto,
+				Auto: in.auto, IncludeExported: in.IncludeExported && !in.auto,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The period already has an open export: skip the taxpayer.
@@ -1070,7 +1073,7 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 		TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
 		EngagementStartedAt: r.EngagementStartedAt.Time,
 		TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: kinds,
-		UserID: sc.UserID, AgentID: agentID,
+		UserID: sc.UserID, AgentID: agentID, IncludeExported: r.IncludeExported,
 	})
 	if err != nil {
 		return err

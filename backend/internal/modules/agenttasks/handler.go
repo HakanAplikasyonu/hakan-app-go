@@ -473,13 +473,17 @@ func (h *Handler) startExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, t := range run.Items {
-		h.record(r, ActionExportStarted, t, nil)
+		var payload map[string]any
+		if in.IncludeExported {
+			payload = map[string]any{"include_exported": true}
+		}
+		h.record(r, ActionExportStarted, t, payload)
 	}
 	response.JSON(w, r, http.StatusCreated, run)
 }
 
 // preflight: GET /v1/tenant/agent-tasks/luca-export/preflight?period=YYYY-MM
-// [&engagement_uuid=…]…[&kinds=bank,z]. Without a taxpayer only the
+// [&engagement_uuid=…]…[&kinds=bank,z][&include_exported=true]. Without a taxpayer only the
 // office rows (helper, discovery, accounts) come back.
 func (h *Handler) preflight(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
@@ -503,6 +507,7 @@ func (h *Handler) preflight(w http.ResponseWriter, r *http.Request) {
 	if k := strings.TrimSpace(q.Get("kinds")); k != "" {
 		in.Kinds = strings.Split(k, ",")
 	}
+	in.IncludeExported = q.Get("include_exported") == "true"
 	pf, err := h.svc.Preflight(r.Context(), scopeOf(r), in)
 	if err != nil {
 		h.fail(w, r, err)
