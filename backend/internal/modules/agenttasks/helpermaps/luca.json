@@ -1,7 +1,7 @@
 {
   "name": "luca",
   "version": "2026-12-08",
-  "revision": 14,
+  "revision": 15,
   "schema": 4,
   "verified": true,
   "placeholder": false,
@@ -186,7 +186,8 @@
       "6",
       "7"
     ],
-    "page_size": 150
+    "page_size": 150,
+    "next": "#frm3 >> [onclick*='sonraki()']"
   },
   "import": {
     "url": "https://auygs.luca.com.tr/Luca/listFisAktarimAction.do",

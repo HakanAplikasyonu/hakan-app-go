@@ -1886,7 +1886,7 @@ func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, t
 			r.setNote("", notes.Say("plan_read_failed"))
 		} else {
 			if classes := p.Incomplete(); classes != "" {
-				// Sayfa dolu geldi: sonraki sayfa bilinmiyor, tahmin edilmez.
+				// Sayfalar sonuna kadar gezilemedi: tahmin edilmez.
 				r.setNote("", notes.Say("plan_incomplete", "classes", classes))
 				r.progress(ctx, agent, 1, 3, notes.Say("plan_incomplete", "classes", classes))
 			}
