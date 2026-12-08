@@ -184,11 +184,7 @@ async fn old_version_updates_to_new_version() {
     std::fs::write(&exe, &old_app).unwrap();
     // Kurulu AppImage gibi çalıştırılabilir; kurulum izinleri korur.
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(
-        run(&exe).code(),
-        Some(0),
-        "eski sürüm (true) çalışıyor"
-    );
+    assert_eq!(run(&exe).code(), Some(0), "eski sürüm (true) çalışıyor");
 
     let u = updater::updater_for(app.handle(), &cfg, Channel::Stable, Some(&exe)).unwrap();
     let update = u.check().await.unwrap().expect("0.1.0 → 0.2.0 görülmeli");
