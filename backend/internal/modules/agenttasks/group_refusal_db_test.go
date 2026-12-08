@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// Luca bir hesabı "alt hesap değildir" diye geri çevirince etkin planda o
-// kod grup hesabı olur: sonraki aktarımın plan denetimi belgeyi dosyaya
-// girmeden eler. Başka kodlara dokunulmaz.
-func TestReportFileLearnsGroupAccount(t *testing.T) {
+// Luca'nın "<kod> alt hesap değildir" yanıtı yalnız kodun Luca'da var olan
+// bir alt hesap olmadığını söyler (hesap hiç yok da olabilir); altında
+// hesap olduğunu kanıtlamaz. Bu yanıttan plana "grup hesabı" işlenmez:
+// Luca'da ne olduğu hesap planı okunarak öğrenilir (lucaplan.go).
+func TestReportFileDoesNotLearnGroupAccount(t *testing.T) {
 	e := setup(t)
 	e.enable(t)
 	e.importedBefore(t)
@@ -43,7 +44,7 @@ func TestReportFileLearnsGroupAccount(t *testing.T) {
 		}
 		leaf[c] = l
 	}
-	if leaf["780.01"] || !leaf["102.01"] {
+	if !leaf["780.01"] || !leaf["102.01"] {
 		t.Fatalf("plan = %v", leaf)
 	}
 }

@@ -44,13 +44,6 @@ SELECT code, is_leaf FROM account_plan_accounts
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND target = @target
   AND code = ANY(@codes::text[]);
 
--- name: MarkAccountPlanGroup :execrows
--- Luca bir kodu "alt hesap değildir" diye geri çevirdi: etkin planda o kod
--- artık grup hesabıdır, sonraki aktarımda belge dosyaya girmeden elenir.
-UPDATE account_plan_accounts SET is_leaf = FALSE
-WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND target = @target
-  AND code = ANY(@codes::text[]) AND is_leaf;
-
 -- name: ListAccountPlanCodeSet :many
 -- Çıktı (journals, #26) için etkin planın bütün kodları.
 SELECT code FROM account_plan_accounts

@@ -410,6 +410,9 @@ type Querier interface {
 	DeleteInvoiceChildren(ctx context.Context, arg DeleteInvoiceChildrenParams) error
 	DeleteLedgerFile(ctx context.Context, arg DeleteLedgerFileParams) (string, error)
 	DeleteLogPurgeRule(ctx context.Context, argUuid uuid.UUID) (int64, error)
+	// Luca'nın kendi hesap planı (000280): yardımcının okuduğu liste.
+	// Sınıf yeniden okundu: o sınıfın eski satırları gider, yenileri yazılır.
+	DeleteLucaChartClass(ctx context.Context, arg DeleteLucaChartClassParams) (int64, error)
 	DeleteOAuthAccountByProviderAccount(ctx context.Context, arg DeleteOAuthAccountByProviderAccountParams) error
 	DeleteOAuthAccountByUserProvider(ctx context.Context, arg DeleteOAuthAccountByUserProviderParams) error
 	DeleteOfficeReviewSetting(ctx context.Context, arg DeleteOfficeReviewSettingParams) (int64, error)
@@ -1214,6 +1217,8 @@ type Querier interface {
 	ListAccountPlanCodesUnder(ctx context.Context, arg ListAccountPlanCodesUnderParams) ([]ListAccountPlanCodesUnderRow, error)
 	ListAccountPlanExports(ctx context.Context, arg ListAccountPlanExportsParams) ([]ListAccountPlanExportsRow, error)
 	ListAccountPlanImports(ctx context.Context, arg ListAccountPlanImportsParams) ([]AccountPlanImport, error)
+	// Açılacak hesaba ad: HAKAN'daki planın o kod için bildiği ad.
+	ListAccountPlanNamesOfTarget(ctx context.Context, arg ListAccountPlanNamesOfTargetParams) ([]ListAccountPlanNamesOfTargetRow, error)
 	ListAccountRuleVersions(ctx context.Context, arg ListAccountRuleVersionsParams) ([]AccountRule, error)
 	// Bir seviyenin (ofis şablonu: engagement_id NULL) kuralları.
 	ListAccountRules(ctx context.Context, arg ListAccountRulesParams) ([]AccountRule, error)
@@ -1608,6 +1613,8 @@ type Querier interface {
 	ListLucaAutoExports(ctx context.Context, arg ListLucaAutoExportsParams) ([]ListLucaAutoExportsRow, error)
 	// Dönemin aktarılmamış Luca yevmiye çıktıları (yalnız geri alınmamış fişi olan).
 	ListLucaBatchesWithoutTransfer(ctx context.Context, arg ListLucaBatchesWithoutTransferParams) ([]ExportBatch, error)
+	ListLucaChartAccounts(ctx context.Context, arg ListLucaChartAccountsParams) ([]ListLucaChartAccountsRow, error)
+	ListLucaChartClasses(ctx context.Context, arg ListLucaChartClassesParams) ([]ListLucaChartClassesRow, error)
 	// Dönemin banka hareketleri: karşı hesap (onaylı ya da önerilen) ve banka
 	// hesabının 102 kodu (bank_ledger_accounts); yoksa boş. POS tahsilatında
 	// bankanın kestiği komisyon (#565, bank_transaction_postings) da gelir.
@@ -1993,9 +2000,6 @@ type Querier interface {
 	// Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
 	// aktarımı varsa dokunulmaz.
 	ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFinishLucaWebTransferParams) (int64, error)
-	// Luca bir kodu "alt hesap değildir" diye geri çevirdi: etkin planda o kod
-	// artık grup hesabıdır, sonraki aktarımda belge dosyaya girmeden elenir.
-	MarkAccountPlanGroup(ctx context.Context, arg MarkAccountPlanGroupParams) (int64, error)
 	// Toplu aktarımın dosyaları ilk kez kurulacak: bekleyen, hiç kurulmamış
 	// görev kilitlenir ve kuruldu işaretlenir (claimed_at). Satır dönmezse
 	// dosyaları başkası (yardımcının Claim'i ya da ofisin "Dosyayı hazırla"sı)
@@ -2366,6 +2370,7 @@ type Querier interface {
 	SearchJournalLinesForBankMatch(ctx context.Context, arg SearchJournalLinesForBankMatchParams) ([]SearchJournalLinesForBankMatchRow, error)
 	SetAgentDocumentOutcome(ctx context.Context, arg SetAgentDocumentOutcomeParams) (AgentDocument, error)
 	SetAgentTaskCounterpartyResult(ctx context.Context, arg SetAgentTaskCounterpartyResultParams) (int64, error)
+	SetAgentTaskLucaAccounts(ctx context.Context, arg SetAgentTaskLucaAccountsParams) error
 	SetAgentTaskProgress(ctx context.Context, arg SetAgentTaskProgressParams) (AgentTask, error)
 	SetAgentTaskServerReport(ctx context.Context, arg SetAgentTaskServerReportParams) error
 	SetAppSettingsLogo(ctx context.Context, logoObjectKey pgtype.Text) (AppSetting, error)
@@ -2512,6 +2517,11 @@ type Querier interface {
 	// Aynı hedef alanın bekleyen önerisi yenisiyle değişir.
 	SupersedePendingSuggestions(ctx context.Context, arg SupersedePendingSuggestionsParams) ([]SupersedePendingSuggestionsRow, error)
 	SupersedePeriodSummaryDrafts(ctx context.Context, arg SupersedePeriodSummaryDraftsParams) error
+	// HAKAN'daki plan kopyasında bir kodun "alt hesap mı" bilgisi Luca'nın
+	// söylediğiyle düzeltilir (yalnız iki tarafta da olan kodlar; satır
+	// eklenmez, silinmez). Eskiden "alt hesap değildir" yanıtından yanlış
+	// öğrenilen grup işaretleri de böyle düzelir.
+	SyncAccountPlanLeavesFromLucaChart(ctx context.Context, arg SyncAccountPlanLeavesFromLucaChartParams) (int64, error)
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana her takvim ayının
 	// (İstanbul) pencere sayısı ve bitenleri. Hatalı pencere de bitmiş sayılır
 	// (sonraki çalıştırmalar yeniden dener).
@@ -2724,6 +2734,9 @@ type Querier interface {
 	UpsertImportantDocumentSettings(ctx context.Context, arg UpsertImportantDocumentSettingsParams) (ImportantDocumentSetting, error)
 	UpsertInvoiceSource(ctx context.Context, arg UpsertInvoiceSourceParams) (InvoiceSource, error)
 	UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (string, error)
+	// rows: [{"code","name","is_leaf"}, ...]
+	UpsertLucaChartAccounts(ctx context.Context, arg UpsertLucaChartAccountsParams) (int64, error)
+	UpsertLucaChartClass(ctx context.Context, arg UpsertLucaChartClassParams) error
 	// Müşavirin seçtiği Luca firması (birincil anahtar yine VKN/TCKN: yardımcı
 	// her seferinde Luca başlığından doğrular).
 	UpsertLucaCompanyMatch(ctx context.Context, arg UpsertLucaCompanyMatchParams) error

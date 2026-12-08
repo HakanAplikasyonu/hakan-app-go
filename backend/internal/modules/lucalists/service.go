@@ -43,6 +43,12 @@ type Input struct {
 	// go and what would not, nothing is written or recorded (the transfer
 	// pre-check counts with it, so its numbers are the file's).
 	DryRun bool `json:"-"`
+	// Chart is Luca's own chart of accounts, read by the helper in this
+	// transfer (nil: not read, the accounts go as they are). Lines move to
+	// the account the chart names; a document on an account Luca does not
+	// have is left out (ACCOUNT_NOT_OPEN_IN_LUCA) unless this is a DryRun,
+	// which counts the accounts in Result.Needs as opened.
+	Chart *ae.Chart `json:"-"`
 }
 
 // Result is the file and what went into it.
@@ -51,6 +57,9 @@ type Result struct {
 	Report Report
 	// Export names this export in expense_export_documents.
 	Export uuid.UUID
+	// Needs: the accounts the documents post on that Luca's chart does not
+	// have (Input.Chart), parents first.
+	Needs []ae.ChartNeed
 }
 
 // Service builds the list files.
@@ -132,6 +141,17 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 	docs, confirmed, left := Guard(docs, prior, in.ConfirmDocuments, in.IncludeExported)
 	entries, kept, check, bad := Entries(docs)
 	planUnknown := false
+	var needs []ae.ChartNeed
+	if in.Chart != nil && len(entries) > 0 {
+		// Luca's own chart first: lines move to the accounts it names and
+		// the plan gate is not asked about what the chart decided.
+		cr := in.Chart.Apply(entries, in.DryRun)
+		needs, check = cr.Needs, moveChecks(check, cr.Moved)
+		ctx = ae.WithJudgedAccounts(ctx, cr.Judged)
+		var dropped []Row
+		entries, kept, dropped, _ = applyPlan(entries, kept, cr.Issues)
+		bad = append(bad, dropped...)
+	}
 	if s.gate != nil && len(entries) > 0 {
 		issues, err := s.gate(ctx, sc, luca.Name, entries, true)
 		if err != nil {
@@ -176,11 +196,11 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 				at = t
 			}
 		}
-		return Result{Report: rep}, ae.NothingToExport(ErrNothingToExport, len(left), at)
+		return Result{Report: rep, Needs: needs}, ae.NothingToExport(ErrNothingToExport, len(left), at)
 	}
 	if in.DryRun {
 		rep.Exported = len(entries)
-		return Result{Report: rep}, nil
+		return Result{Report: rep, Needs: needs}, nil
 	}
 	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {

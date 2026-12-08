@@ -120,23 +120,9 @@ const SkipNotInPlan = "ACCOUNT_NOT_IN_TARGET_PLAN"
 // does not cut the fiş, so the document is always left out.
 const SkipGroupAccount = ae.IssueAccountIsGroup
 
-// without returns xs without the values of drop.
-func without(xs, drop []string) []string {
-	var out []string
-	for _, x := range xs {
-		keep := true
-		for _, d := range drop {
-			if d == x {
-				keep = false
-				break
-			}
-		}
-		if keep {
-			out = append(out, x)
-		}
-	}
-	return out
-}
+// SkipNotOpen: an account of the document is not open in Luca's own chart
+// of accounts (read by the helper) and could not be opened.
+const SkipNotOpen = ae.IssueAccountNotOpen
 
 // applyPlan applies the plan gate's issues to the vouchers: documents with a
 // blocker leave the file (and the double export record), warned ones stay.
@@ -145,14 +131,17 @@ func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, [
 	var dropped, warned []Row
 	out := kept[:0:0]
 	for _, d := range kept {
-		if accs, ok := pc.Dropped[d.Key]; ok {
-			// A group account and an account missing from the plan need
-			// different steps: one row per reason.
-			group := pc.Group[d.Key]
+		if _, ok := pc.Dropped[d.Key]; ok {
+			// A group account, an account Luca does not have and an account
+			// missing from the plan need different steps: one row per reason.
+			group, notOpen, rest := pc.DroppedBy(d.Key)
 			if len(group) > 0 {
 				dropped = append(dropped, rowOf(d, SkipGroupAccount, strings.Join(group, ", ")))
 			}
-			if rest := without(accs, group); len(rest) > 0 || len(group) == 0 {
+			if len(notOpen) > 0 {
+				dropped = append(dropped, rowOf(d, SkipNotOpen, strings.Join(notOpen, ", ")))
+			}
+			if len(rest) > 0 || len(group)+len(notOpen) == 0 {
 				dropped = append(dropped, rowOf(d, SkipNotInPlan, strings.Join(rest, ", ")))
 			}
 			continue
@@ -163,6 +152,17 @@ func applyPlan(entries []ae.Entry, kept []Doc, issues []ae.Issue) ([]ae.Entry, [
 		out = append(out, d)
 	}
 	return pc.Kept, out, dropped, warned
+}
+
+// moveChecks renames the accounts of the check rows the chart moved (a
+// line on the bare 191 that went to 191.01).
+func moveChecks(rows []Row, moved map[string]string) []Row {
+	for i := range rows {
+		if to, ok := moved[rows[i].Account]; ok {
+			rows[i].Account = to
+		}
+	}
+	return rows
 }
 
 // edefterRows lists the vouchers that lack an e-Defter field (#780: Evrak

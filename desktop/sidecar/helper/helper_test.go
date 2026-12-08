@@ -307,8 +307,11 @@ type fakeAPI struct {
 	// partyFiles: cari adımı (…/cari-step) bildirilince göreve eklenen
 	// dosyalar (sunucunun o an kurduğu fatura dosyaları). noPartyStep: uç yok
 	// (eski sunucu). partyDone: sunucu görevi adımda bitirir (belge kalmadı).
-	partyFiles  []TaskFile
-	partySteps  []PartyStepReport
+	partyFiles []TaskFile
+	partySteps []PartyStepReport
+	// askAccounts: hesap planı gönderilince (plan_only) sunucunun açılmasını
+	// istediği hesaplar.
+	askAccounts []TaskAccount
 	noPartyStep bool
 	partyDone   bool
 	claims      []map[string]any
@@ -396,6 +399,18 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 		for i := range f.tasks {
 			if !strings.HasSuffix(path, "/"+f.tasks[i].UUID+"/cari-step") {
 				continue
+			}
+			if rep.PlanOnly {
+				f.tasks[i].Accounts = append([]TaskAccount{}, f.askAccounts...)
+				return roundTrip(f.tasks[i], out)
+			}
+			f.tasks[i].AccountStepPending = false
+			for j := range f.tasks[i].Accounts {
+				for _, a := range rep.Accounts {
+					if a.Code == f.tasks[i].Accounts[j].Code {
+						f.tasks[i].Accounts[j].Status = a.Status
+					}
+				}
 			}
 			for j := range f.tasks[i].Counterparties {
 				for _, c := range rep.Counterparties {

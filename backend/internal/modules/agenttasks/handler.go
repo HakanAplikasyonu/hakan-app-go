@@ -676,6 +676,7 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		AgentUUID string `json:"agent_uuid"`
 		CariStep  bool   `json:"cari_step"`
+		PlanStep  bool   `json:"plan_step"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -685,7 +686,7 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "AGENT_REQUIRED", "agent_uuid is required")
 		return
 	}
-	t, err := h.svc.ClaimWith(r.Context(), scopeOf(r), id, agent, ClaimOptions{CariStep: in.CariStep})
+	t, err := h.svc.ClaimWith(r.Context(), scopeOf(r), id, agent, ClaimOptions{CariStep: in.CariStep, PlanStep: in.PlanStep})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -695,7 +696,9 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 
 // cariStep: POST /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step. The
 // helper reports the counterparties it found or opened in Luca; the held
-// invoice files are built and come back in the task.
+// invoice files are built and come back in the task. With plan_only it
+// sends Luca's chart of accounts first and reads the accounts to open from
+// the task (lucaplan.go).
 func (h *Handler) cariStep(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
@@ -722,7 +725,8 @@ func (h *Handler) cariStep(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.record(r, ActionCariStep, t, map[string]any{"counterparties": len(t.Counterparties), "files": len(t.Files)})
+	h.record(r, ActionCariStep, t, map[string]any{"counterparties": len(t.Counterparties), "files": len(t.Files),
+		"plan_only": in.PlanOnly, "accounts": len(t.Accounts)})
 	response.JSON(w, r, http.StatusOK, t)
 }
 

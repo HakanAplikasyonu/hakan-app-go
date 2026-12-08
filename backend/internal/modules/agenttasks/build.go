@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
 	receiptsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
@@ -78,12 +79,18 @@ type BuildInput struct {
 	// SequenceFrom: the task already has files up to this sequence (the
 	// invoice files built after the cari step); new files follow it.
 	SequenceFrom int32
+	// Chart is Luca's own chart of accounts read by the helper in this
+	// transfer (lucaplan.go); nil: the accounts go as written. With DryRun
+	// the accounts to open come back in Built.Needs.
+	Chart *ae.Chart
 }
 
 // Built is what Build made.
 type Built struct {
 	Files  int
 	Report ServerReport
+	// Needs: accounts the documents post on that Luca's chart lacks.
+	Needs []ae.ChartNeed
 }
 
 // listOf maps a file kind to its Luca list.
@@ -165,8 +172,9 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 			if b.Expenses == nil {
 				continue
 			}
-			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
+			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported, Chart: in.Chart})
 			addExpenseRows(&out.Report, f.Report)
+			out.Needs = mergeNeeds(out.Needs, f.Needs)
 			if errors.Is(err, receiptsusecase.ErrNothingToExport) {
 				count(kind, 0, before)
 				continue
@@ -199,7 +207,8 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 			if b.Lists == nil {
 				continue
 			}
-			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
+			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported, Chart: in.Chart})
+			out.Needs = mergeNeeds(out.Needs, res.Needs)
 			addRows(&out.Report.Check, kind, res.Report.Check)
 			addRows(&out.Report.Skipped, kind, res.Report.Skipped)
 			addRows(&out.Report.AlreadyExported, kind, res.Report.AlreadyExported)

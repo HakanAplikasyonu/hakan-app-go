@@ -95,6 +95,12 @@ type fakeLuca struct {
 	// firmBox firma seçimi ana sayfadaki seçim kutusundan (klasik Luca gibi):
 	// seçeneklerde yalnız firma adı var, VKN yok.
 	firmBox bool
+	// chart Hesap Planı Listesi ekranındaki hesaplar (plan_test.go);
+	// chartRefuse yüklenen dosyadan açılmayan kodlar, chartReads ekranın
+	// sınıf başına kaç kez listelendiği.
+	chart       []PlanAccount
+	chartRefuse map[string]bool
+	chartReads  map[string]int
 }
 
 func newFakeLuca(t *testing.T) *fakeLuca {
@@ -119,6 +125,7 @@ func newFakeLuca(t *testing.T) *fakeLuca {
 	mux.HandleFunc("/firma-sec", fl.firmSelect)
 	mux.HandleFunc("/hesap-plani", fl.plan)
 	mux.HandleFunc("/cari-plani", fl.partyList)
+	mux.HandleFunc("/hesap-plani-listesi", fl.chartList)
 	mux.HandleFunc("/aktarim", fl.importForm)
 	mux.HandleFunc("/aktarim/sonuc", fl.importResult)
 	fl.voucherRoutes(mux)
@@ -455,7 +462,11 @@ func (fl *fakeLuca) planResult(w http.ResponseWriter, r *http.Request) {
 		if vkn == "" {
 			vkn = row[4]
 		}
+		if fl.chartRefuse[row[0]] {
+			continue
+		}
 		fl.accounts = append(fl.accounts, Account{Code: row[0], Name: row[1], VKN: vkn})
+		fl.openInChart(row[0], row[1])
 	}
 	fl.mu.Unlock()
 	htmlPage(w, fmt.Sprintf(`<div id="plan-sonuc"><span id="plan-basarili">%d</span> hesap aktarıldı.</div>`, len(rows)-1))

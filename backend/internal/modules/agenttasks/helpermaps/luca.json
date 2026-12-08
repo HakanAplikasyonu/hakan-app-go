@@ -1,7 +1,7 @@
 {
   "name": "luca",
   "version": "2026-12-08",
-  "revision": 13,
+  "revision": 14,
   "schema": 4,
   "verified": true,
   "placeholder": false,
@@ -104,7 +104,8 @@
     "Revision 8 (02.12.2026): dördüncü kayıt (luca-ekranlar-4a home+company, 4b company) yapı olarak tarandı, değer alınmadı. home artık luca.do ana sayfası; frm3 = musteriBilgileri.do, 'SEÇİLİ MÜŞTERİ ve DÖNEM BİLGİLERİ' başlık th'si frm3'teki table.ana_cerceve içinde. Banner yazısı kaydediciye girmiyor (düz metni almıyor); yardımcı (beta.12 header.go) company.header seçicisinde başlık desenini bulamazsa bütün çerçevelerin yazısında 'Şu an … döneminde çalışıyorsunuz … Vergi No' arar ve VKN / TCKN / dönemi ParseLucaHeader ile çıkarır. company.header ve company.current_vkn = '#frm3 >> table.ana_cerceve || #frm3 >> body' (VKN banner'dan; firma doğrulaması önce başlıkla yapılır, current_vkn yalnız yedek). SirketCombo / DonemCombo (#frm4) ve session.logged_in (#frm3) 4a/4b'de doğrulandı; SirketCombo seçeneklerinde yine VKN yok.",
     "Revision 8 KALAN EKSİKLER: hesap planı satır/kod/ad/VKN seçicileri (accounts.row/code/name/vkn) hâlâ yer tutucu. Sunucu bu durumda cari görevini Luca'ya dokunmadan MAP_UNSUPPORTED ile kapatır (boş liste okunup tüm cariler yeniden açılmasın); yeni cariler elle açılmalı. Hesap Planı listesi alt hesaplar açıkken yeniden kaydedilince doldurulmalı. Ayrıca fis_export.dialog ve session.throttled / login.otp yer tutucu (canlı denetimde zorunlu değil).",
     "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez.",
-    "Revision 10 (07.12.2026, #1079): pilot bilgisayardaki denemede bulunamayan öğeler luca/dom-bilgisi dalındaki kayıtlara (docs/luca, üçüncü, dördüncü ve beşinci kayıt) göre düzeltildi; kayıtlardan yalnız yapı alındı, firma, kişi, VKN ve tutar alınmadı. (1) Mizan ve bordro: rapor ekranlarında iki form var, gizli eski (.eski-rapor-paremetreleri: TARIH_ILK, P_AY, REPORT_TYPE) ve görünen yeni (.yeni-rapor-paremetreleri). Seçiciler yeni forma geçti: mizan tarih_ilk / tarih_son (biçim gg/aa/yyyy, 05.12'de doğrulandı), bordro yil / ay (1..12), ikisinde report_type = LIST ('Excel Liste (xlsx)'). Mizanın LIST çıktısının düzeni 05.12'de doğrulandı; bordronun yeni formdan çıkan Excel'i GÖRÜLMEDİ (denenen şirkette işyeri yok), sunucu dosyayı tanımazsa görev hatayla biter. (2) Fiş Listesi: 'Fiş Yedekle-Excel' düğmesi her hesapta yok (yönetici olmayan hesabın kaydında görülmedi); ekranın geldiği artık formdan (listFisParametreForm) ya da 'Fiş Dökümü' düğmesinden anlaşılır. (3) Hesap planı listesi: satır #TBL tr[id^='tr'], kod td[id^='hkTd'], ad td[id^='td'] (05.12'de doğrulandı). Bu listede VKN sütunu YOK (VKN 'Cari Hesap Tanımları' ekranında, listHesapPlaniBaBs.do, td.vergi-no); accounts.vkn yer tutucu kalır ve sunucu VKN'siz listeyle cari görevini yine Luca'ya dokunmadan kapatır (LucaAccountsReadable artık accounts.vkn de ister). (4) Firma: seçim SirketCombo ile yapılıyor; kullanılmayan eski yol (switch_url, row, row_vkn, row_open) haritadan çıkarıldı."
+    "Revision 10 (07.12.2026, #1079): pilot bilgisayardaki denemede bulunamayan öğeler luca/dom-bilgisi dalındaki kayıtlara (docs/luca, üçüncü, dördüncü ve beşinci kayıt) göre düzeltildi; kayıtlardan yalnız yapı alındı, firma, kişi, VKN ve tutar alınmadı. (1) Mizan ve bordro: rapor ekranlarında iki form var, gizli eski (.eski-rapor-paremetreleri: TARIH_ILK, P_AY, REPORT_TYPE) ve görünen yeni (.yeni-rapor-paremetreleri). Seçiciler yeni forma geçti: mizan tarih_ilk / tarih_son (biçim gg/aa/yyyy, 05.12'de doğrulandı), bordro yil / ay (1..12), ikisinde report_type = LIST ('Excel Liste (xlsx)'). Mizanın LIST çıktısının düzeni 05.12'de doğrulandı; bordronun yeni formdan çıkan Excel'i GÖRÜLMEDİ (denenen şirkette işyeri yok), sunucu dosyayı tanımazsa görev hatayla biter. (2) Fiş Listesi: 'Fiş Yedekle-Excel' düğmesi her hesapta yok (yönetici olmayan hesabın kaydında görülmedi); ekranın geldiği artık formdan (listFisParametreForm) ya da 'Fiş Dökümü' düğmesinden anlaşılır. (3) Hesap planı listesi: satır #TBL tr[id^='tr'], kod td[id^='hkTd'], ad td[id^='td'] (05.12'de doğrulandı). Bu listede VKN sütunu YOK (VKN 'Cari Hesap Tanımları' ekranında, listHesapPlaniBaBs.do, td.vergi-no); accounts.vkn yer tutucu kalır ve sunucu VKN'siz listeyle cari görevini yine Luca'ya dokunmadan kapatır (LucaAccountsReadable artık accounts.vkn de ister). (4) Firma: seçim SirketCombo ile yapılıyor; kullanılmayan eski yol (switch_url, row, row_vkn, row_open) haritadan çıkarıldı.",
+    "Revision 14 (08.12.2026, #1080), şema 4 (değişmedi): yeni 'plan' bölümü = Hesap Planı Listesi (listHesapPlaniFrame.do, frm3; süzünce adres hesapPlaniSearchAction.do). Luca fişi yalnız türü 'Alt' olan hesaba keser; yardımcı toplu aktarımın başında bu listeyi 1–7. sınıflar için okur (sınıf seçimi #hkTekSecili yalnız süzgeçtir, liste kendiliğinden yenilenir; başka hiçbir şeye basılmaz), sunucuya gönderir ve sunucunun istediği eksik hesapları yeni carilerle aynı Hesap Planı CSV dosyasında açar, sonra listeyi yeniden okuyarak doğrular. Satır #TBL tr[id^='tr']; hücreler 1 kod, 2 ad, 3 tür ('Ana' / 'Alt'). Sayfa başına 150 kayıt; sonraki sayfanın denetimi GÖRÜLMEDİ: bir sınıf tam 150 satır dönerse yardımcı o sınıfı yarım sayar, o sınıfta hesap açılmaz ve kod değiştirilmez (tahmin yok). Bölümü tanımayan eski yardımcı planı okumaz, görev alırken plan_step bildirmez; onun için akış değişmez. Bu yüzden şema yükseltilmedi. TAHMİN (canlıda salt okuyarak denenmeli): çerçeveye doğrudan adres yüklemenin listeyi açması; tür hücresinin yazısının tam 'Ana' / 'Alt' olması (başka yazı gelirse sınıf yarım sayılır). BİLİNMİYOR: Hesap Planı CSV yüklemesinin sonuç alanı (açılan hesap listeyi yeniden okuyarak doğrulanır)."
   ],
   "allowed_hosts": [
     "luca.com.tr",
@@ -159,6 +160,33 @@
       "1",
       "3"
     ]
+  },
+  "plan": {
+    "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do",
+    "open": [
+      {
+        "frame": "#frm3",
+        "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do"
+      }
+    ],
+    "ready": "#frm3 >> #hkTekSecili",
+    "row": "#frm3 >> #TBL tr[id^='tr']",
+    "code": "td:nth-child(1)",
+    "name": "td:nth-child(2)",
+    "type": "td:nth-child(3)",
+    "leaf_text": "Alt",
+    "group_text": "Ana",
+    "class_select": "#frm3 >> #hkTekSecili",
+    "classes": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+    ],
+    "page_size": 150
   },
   "import": {
     "url": "https://auygs.luca.com.tr/Luca/listFisAktarimAction.do",

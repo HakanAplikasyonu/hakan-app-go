@@ -735,31 +735,3 @@ func (q *Queries) LiveTrialBalanceTotals(ctx context.Context, arg LiveTrialBalan
 	}
 	return items, nil
 }
-
-const markAccountPlanGroup = `-- name: MarkAccountPlanGroup :execrows
-UPDATE account_plan_accounts SET is_leaf = FALSE
-WHERE organization_id = $1 AND engagement_id = $2 AND target = $3
-  AND code = ANY($4::text[]) AND is_leaf
-`
-
-type MarkAccountPlanGroupParams struct {
-	OrganizationID int64    `json:"organization_id"`
-	EngagementID   int64    `json:"engagement_id"`
-	Target         string   `json:"target"`
-	Codes          []string `json:"codes"`
-}
-
-// Luca bir kodu "alt hesap değildir" diye geri çevirdi: etkin planda o kod
-// artık grup hesabıdır, sonraki aktarımda belge dosyaya girmeden elenir.
-func (q *Queries) MarkAccountPlanGroup(ctx context.Context, arg MarkAccountPlanGroupParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markAccountPlanGroup,
-		arg.OrganizationID,
-		arg.EngagementID,
-		arg.Target,
-		arg.Codes,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}

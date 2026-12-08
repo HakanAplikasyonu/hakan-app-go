@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks/caritrigger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
@@ -28,6 +29,25 @@ type fakeLists struct {
 	resent int
 	// invoices: the incoming invoice list answers with a file too.
 	invoices bool
+	// needs: accounts the bank documents post on; while Luca's chart (when
+	// the build has one) does not have them as sub accounts they are asked.
+	needs []ae.ChartNeed
+	// charts: builds that came with Luca's chart.
+	charts int
+}
+
+func (f *fakeLists) missing(in lucalists.Input) []ae.ChartNeed {
+	if in.Chart == nil {
+		return nil
+	}
+	f.charts++
+	var out []ae.ChartNeed
+	for _, n := range f.needs {
+		if in.Chart.Resolve(n.Code).State != ae.ChartPostable {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, in lucalists.Input) (lucalists.Result, error) {
@@ -52,14 +72,16 @@ func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, li
 		return lucalists.Result{Report: lucalists.Report{AlreadyExported: []lucalists.Row{{DocumentNo: "Z-1", Reason: "DOCUMENT_ALREADY_EXPORTED"}}}}, lucalists.ErrNothingToExport
 	}
 	rep := lucalists.Report{Exported: 1}
+	needs := f.missing(in)
 	if in.DryRun {
 		// The pre-check's count: the same answer, no file.
-		return lucalists.Result{Report: rep}, nil
+		return lucalists.Result{Report: rep, Needs: needs}, nil
 	}
 	return lucalists.Result{
 		File:   lucalists.File{Name: "banka_2026-10.xlsx", ContentType: xlsxType, Data: []byte("sahte banka dosyası")},
 		Report: rep,
 		Export: uuid.New(),
+		Needs:  needs,
 	}, nil
 }
 

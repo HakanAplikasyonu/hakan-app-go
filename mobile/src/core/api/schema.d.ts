@@ -8864,7 +8864,11 @@ export interface paths {
          *     counterparties (the cari step) the invoice files wait: a helper that
          *     sends `cari_step: true` runs the step and reports it to
          *     `.../cari-step`, and a task with nothing else to send stays open for
-         *     that report.
+         *     that report. A helper that also sends `plan_step: true` reads Luca's
+         *     chart of accounts first: every file then waits
+         *     (`server_report.skipped` reason `ACCOUNT_STEP_PENDING`,
+         *     `account_step_pending: true`) until that step is reported to
+         *     `.../cari-step`.
          */
         post: operations["claimAgentTask"];
         delete?: never;
@@ -8902,6 +8906,17 @@ export interface paths {
          *     `done` with `NOTHING_TO_EXPORT`. Reporting again builds nothing
          *     twice. Only the agent that claimed the open task may report
          *     (`422 TASK_STATE`).
+         *
+         *     The account step runs through the same call. With `plan_only: true`
+         *     the helper sends Luca's chart of accounts (`plan`): it is stored for
+         *     the engagement, no file is built and the answer's `accounts` lists
+         *     the accounts the documents post on and Luca lacks (status
+         *     `pending`). The helper opens them with the new counterparties and
+         *     reports again with `accounts` (what became of each) and, when it
+         *     read the chart again, `plan`; that reading decides what was opened.
+         *     The waiting files are then built on the accounts Luca has; a
+         *     document whose account could not be opened is left out
+         *     (`server_report.skipped` reason `ACCOUNT_NOT_OPEN_IN_LUCA`).
          */
         post: operations["reportAgentTaskCariStep"];
         delete?: never;
@@ -26385,6 +26400,10 @@ export interface components {
             files: components["schemas"]["AgentTaskFile"][];
             /** @description Cari task (older runs) or the cari step of a bulk export: the period's invoice counterparties missing from the counterparty memory. While the step is pending the export's invoice files wait (`server_report.skipped` reason `CARI_STEP_PENDING`). */
             counterparties: components["schemas"]["AgentTaskCounterparty"][];
+            /** @description Accounts this export asked the helper to open in Luca because the documents post on them and Luca's chart of accounts lacked them. */
+            accounts?: components["schemas"]["AgentTaskAccount"][];
+            /** @description Files wait until the helper has sent Luca's chart of accounts */
+            account_step_pending?: boolean;
             server_report: components["schemas"]["AgentTaskServerReport"] | null;
             /**
              * @description The row's plain status, derived from `status`, `resolution`, `error_code` and the files (Luca transfer flow design §3).
@@ -26829,6 +26848,8 @@ export interface components {
             agent_uuid: string;
             /** @description The helper runs a bulk export's cari step itself and reports it to `.../cari-step` */
             cari_step?: boolean;
+            /** @description With `cari_step`: the helper reads Luca's chart of accounts and opens the accounts the documents need before any file is built */
+            plan_step?: boolean;
         };
         AgentTaskCariStepInput: {
             /** Format: uuid */
@@ -26842,6 +26863,46 @@ export interface components {
                 title?: string;
                 message?: string;
             }[];
+            plan?: components["schemas"]["AgentTaskLucaPlan"];
+            /** @description Only the chart is sent (`plan` required); the answer names the accounts to open and no file is built */
+            plan_only?: boolean;
+            /** @description What became of the accounts the task asked the helper to open */
+            accounts?: {
+                code: string;
+                /** @enum {string} */
+                status: "pending" | "opened" | "failed";
+                message?: string;
+            }[];
+        };
+        /** @description Luca's chart of accounts as the helper read it from the Hesap Planı Listesi screen */
+        AgentTaskLucaPlan: {
+            classes: {
+                class: string;
+                rows: number;
+                /** @description False when the list was cut (a full page) or came empty; such a class is not judged */
+                complete: boolean;
+            }[];
+            accounts: {
+                /** @example 191.01 */
+                code: string;
+                name: string;
+                /** @description Luca's type is `Alt`: vouchers can post on it */
+                leaf: boolean;
+            }[];
+        };
+        /** @description An account a bulk export asked the helper to open in Luca */
+        AgentTaskAccount: {
+            /** @example 191.01 */
+            code: string;
+            name: string;
+            /**
+             * @description The account the documents were written on
+             * @example 191
+             */
+            for?: string;
+            /** @enum {string} */
+            status: "pending" | "opened" | "failed";
+            message?: string;
         };
         AgentTaskProgressInput: {
             /** Format: uuid */

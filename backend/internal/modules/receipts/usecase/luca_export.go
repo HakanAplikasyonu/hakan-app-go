@@ -63,6 +63,9 @@ type LucaFile struct {
 	// Report names the expenses behind the counts: which stayed out and
 	// why. It is also set when the export ends with ErrNothingToExport.
 	Report LucaReport
+	// Needs: the accounts the expenses post on that Luca's chart does not
+	// have (LucaExportInput.Chart), parents first.
+	Needs []ae.ChartNeed
 	// entryFiles: expense uuid → file it went into.
 	entryFiles map[string]string
 }
@@ -151,6 +154,9 @@ type LucaExportInput struct {
 	// say what would go and what would not, nothing is written or recorded
 	// (the transfer pre-check counts with it, so its numbers are the file's).
 	DryRun bool `json:"-"`
+	// Chart is Luca's own chart of accounts, read by the helper in this
+	// transfer (nil: not read); see lucalists.Input.Chart.
+	Chart *ae.Chart `json:"-"`
 }
 
 // lucaExpense is one expense ready for the Luca fiş: accounts resolved.
@@ -410,7 +416,20 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	for _, x := range xs {
 		byID[x.ID] = x
 	}
+	notOpen := 0
 	var plan ae.PlanCheck
+	var needs []ae.ChartNeed
+	if in.Chart != nil && len(entries) > 0 {
+		// Luca's own chart first (lucalists.Service.Export does the same).
+		cr := in.Chart.Apply(entries, in.DryRun)
+		needs = cr.Needs
+		ctx = ae.WithJudgedAccounts(ctx, cr.Judged)
+		all := entries
+		chartPlan := ae.ApplyPlanIssues(entries, cr.Issues)
+		entries = chartPlan.Kept
+		rep.Skipped, rep.Check = planRows(rep.Skipped, rep.Check, all, chartPlan, byID)
+		notOpen += len(chartPlan.Dropped)
+	}
 	if s.lucaGate != nil && len(entries) > 0 {
 		issues, err := s.lucaGate(ctx, sc, luca.Name, entries, true)
 		if err != nil {
@@ -430,8 +449,8 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	}
 	counts := func(f LucaFile) LucaFile {
 		f.Exported, f.NoBreakdown, f.Skipped, f.AlreadyExported = len(entries), noBreakdown, skipped+bad, already
-		f.NotInPlan, f.PlanAccounts = len(plan.Dropped), planAccounts(plan.Dropped)
-		f.Report = rep
+		f.NotInPlan, f.PlanAccounts = len(plan.Dropped)+notOpen, planAccounts(plan.Dropped)
+		f.Report, f.Needs = rep, needs
 		return f
 	}
 	if len(entries) == 0 {
@@ -588,22 +607,15 @@ func deref(s *string) string {
 func planRows(skipped, check []LucaRow, entries []ae.Entry, plan ae.PlanCheck, byID map[string]lucaExpense) ([]LucaRow, []LucaRow) {
 	for _, e := range entries {
 		x := byID[e.ID]
-		if accs, ok := plan.Dropped[e.ID]; ok {
-			group := plan.Group[e.ID]
-			in := map[string]bool{}
-			for _, g := range group {
-				in[g] = true
-			}
-			var rest []string
-			for _, a := range accs {
-				if !in[a] {
-					rest = append(rest, a)
-				}
-			}
+		if _, ok := plan.Dropped[e.ID]; ok {
+			group, notOpen, rest := plan.DroppedBy(e.ID)
 			if len(group) > 0 {
 				skipped = append(skipped, x.row(ae.IssueAccountIsGroup, strings.Join(group, ", ")))
 			}
-			if len(rest) > 0 || len(group) == 0 {
+			if len(notOpen) > 0 {
+				skipped = append(skipped, x.row(ae.IssueAccountNotOpen, strings.Join(notOpen, ", ")))
+			}
+			if len(rest) > 0 || len(group)+len(notOpen) == 0 {
 				skipped = append(skipped, x.row(planNotInPlan, strings.Join(rest, ", ")))
 			}
 			continue

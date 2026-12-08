@@ -53,6 +53,10 @@ type Map struct {
 	Import     ImportMap   `json:"import"`
 	PlanImport ImportMap   `json:"plan_import"`
 	PlanFile   PlanFileMap `json:"plan_file"`
+	// Plan "Hesap Planı Listesi" ekranı (plan.go): Luca'nın kendi hesap
+	// planı, hesabın türüyle (Ana / Alt). Yoksa yardımcı planı okumaz,
+	// eksik hesap açmaz; aktarım eskisi gibi sürer.
+	Plan *PlanMap `json:"plan,omitempty"`
 	// VoucherExport Fiş Listesi ekranı: kesilen fişin doğrulandığı yer.
 	VoucherExport *ListScreenMap `json:"fis_export,omitempty"`
 	Logout        LogoutMap      `json:"logout"`
@@ -354,6 +358,9 @@ const (
 // ErrScreenChanged beklenen öğe bulunamadı: yardımcı tahmin etmez.
 var ErrScreenChanged = errors.New("ekran değişmiş olabilir: Luca'da beklenen öğe bulunamadı")
 
+// ErrNoPlanScreen ekran haritasında "Hesap Planı Listesi" ekranı yok.
+var ErrNoPlanScreen = errors.New("ekran haritasında hesap planı listesi yok")
+
 // DefaultLucaMap gömülü Luca haritası.
 func DefaultLucaMap() (*Map, error) { return ParseMap(lucaMapJSON) }
 
@@ -401,6 +408,19 @@ func (m *Map) Validate() error {
 					return fmt.Errorf("ekran haritası: %s.after_upload.%s geçersiz: %w", name, field, err)
 				}
 			}
+		}
+	}
+	if pm := m.Plan; pm != nil {
+		if len(pm.Open) == 0 {
+			need("plan.url", pm.URL)
+		}
+		need("plan.row", pm.Row)
+		need("plan.code", pm.Code)
+		need("plan.type", pm.Type)
+		need("plan.leaf_text", pm.LeafText)
+		need("plan.class_select", pm.ClassSelect)
+		if len(pm.Classes) == 0 {
+			missing = append(missing, "plan.classes")
 		}
 	}
 	for name, rm := range map[string]*ReportMap{"exports.trial_balance": m.Exports.TrialBalance, "exports.payroll": m.Exports.Payroll} {
@@ -461,6 +481,9 @@ func (m *Map) Validate() error {
 func (m *Map) validateOpen() error {
 	steps := map[string][]OpenStep{
 		"accounts": m.Accounts.Open, "import": m.Import.Open, "plan_import": m.PlanImport.Open,
+	}
+	if m.Plan != nil {
+		steps["plan"] = m.Plan.Open
 	}
 	if m.Exports.TrialBalance != nil {
 		steps["exports.trial_balance"] = m.Exports.TrialBalance.Open

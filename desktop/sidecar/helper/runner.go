@@ -1192,7 +1192,7 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		return true
 	}
 	r.setBrowserErr(nil)
-	claimed, err := r.API.Claim(ctx, t.UUID, agent)
+	claimed, err := r.API.ClaimWith(ctx, t.UUID, agent, t.Kind == KindBulkExport && r.Helper.CurrentMap().Plan != nil)
 	if err != nil {
 		status, code := apiStatus(err)
 		if note, lastErr, ok := claimProblem(status, code); ok {
@@ -1292,7 +1292,12 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	case KindBulkExport:
 		var parties []CounterpartyResult
 		var stop bool
-		t, parties, res, stop = r.bulkPartyStep(ctx, agent, t, pos, total)
+		t, parties, res, stop, retry = r.bulkPartyStep(ctx, agent, t, pos, total)
+		if retry {
+			// Dosyalar sunucuda adımın sonucunu bekliyor, sonuç ulaşmadı:
+			// görev üstlenilmiş kalır, adım sonraki turda yeniden bildirilir.
+			break
+		}
 		if stop && res.Outcome == "" {
 			// Sunucu görevi kendisi bitirdi: gönderilecek sonuç yok.
 			r.clearRetries(t.UUID)
@@ -1681,39 +1686,67 @@ func entryResults(rows []RowError) []EntryResult {
 // sıradaki kodla tek hesap planı dosyasıyla açar ve yeniden okuyarak
 // doğrular (tasarım §0.1 Senaryo 1, adım 2–5).
 func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total int) TaskResult {
+	res, _, _ := r.openInLuca(ctx, agent, t, pos, total, nil, PlanRead{})
+	return res
+}
+
+// openInLuca cari adımının Luca'ya yazan kısmı: görevin yeni carileri ve
+// sunucunun istediği hesaplar (open; plan o an okunan hesap planı) tek
+// hesap planı dosyasıyla açılır, sonra listeler yeniden okunarak
+// doğrulanır. Dönen hesap sonuçları yalnız open içindir; yeniden okunan
+// hesap planı (varsa) sunucuya kanıt olarak gider.
+func (r *Runner) openInLuca(ctx context.Context, agent string, t Task, pos, total int, open []OpenAccount, plan PlanRead) (TaskResult, []AccountResult, *PlanRead) {
 	var items []PartyItem
 	for _, c := range t.Counterparties {
 		if c.Status == "" || c.Status == "pending" {
 			items = append(items, PartyItem{VKN: c.TaxID, Name: c.Title, Parent: c.MainCode})
 		}
 	}
-	if len(items) == 0 {
-		return TaskResult{Outcome: OutcomeDone}
+	if len(items) == 0 && len(open) == 0 {
+		return TaskResult{Outcome: OutcomeDone}, nil, nil
+	}
+	// untried: hesaplar denenmeden adım durdu.
+	untried := func(why string) []AccountResult {
+		out := make([]AccountResult, 0, len(open))
+		for _, o := range open {
+			out = append(out, AccountResult{Code: o.Code, Status: AccountFailed, Message: clip(why, 300)})
+		}
+		return out
 	}
 	label := notes.Say("parties_step", "n", pos, "total", total)
-	r.progress(ctx, agent, 1, 3, notes.Say("accounts_reading", "label", label))
-	accounts, err := r.Helper.ReadAccounts(ctx)
+	var accounts []Account
+	var out []CounterpartyResult
+	var create []PlannedParty
+	if len(items) > 0 {
+		r.progress(ctx, agent, 1, 3, notes.Say("accounts_reading", "label", label))
+		var err error
+		accounts, err = r.Helper.ReadAccounts(ctx)
+		if err != nil {
+			res := failure(err, r.Helper)
+			return res, untried(res.ErrorMessage), nil
+		}
+		found, planned, failed := PlanParties(items, accounts, nil)
+		out = partyResults(found, failed)
+		if len(planned) > 0 {
+			// Çakışma koruması: yüklemeden hemen önce yeniden okunur.
+			accounts, err = r.Helper.ReadAccounts(ctx)
+			if err != nil {
+				res := failure(err, r.Helper)
+				return withParties(res, out), untried(res.ErrorMessage), nil
+			}
+			found2, planned2, failed2 := PlanParties(plannedItems(planned), accounts, nil)
+			out = append(out, partyResults(found2, failed2)...)
+			create = planned2
+		}
+	}
+	rows := PlanRows(create, accounts, open, plan)
+	if len(rows) == 0 {
+		return TaskResult{Outcome: OutcomeDone, Counterparties: out}, verifyAccounts(open, plan, nil), nil
+	}
+	data, err := BuildPlanFile(r.Helper.Map.PlanFile, rows)
 	if err != nil {
-		return failure(err, r.Helper)
-	}
-	found, create, failed := PlanParties(items, accounts, nil)
-	out := partyResults(found, failed)
-	if len(create) == 0 {
-		return TaskResult{Outcome: OutcomeDone, Counterparties: out}
-	}
-	// Çakışma koruması: yüklemeden hemen önce yeniden okunur.
-	accounts, err = r.Helper.ReadAccounts(ctx)
-	if err != nil {
-		return withParties(failure(err, r.Helper), out)
-	}
-	found2, create, failed2 := PlanParties(plannedItems(create), accounts, nil)
-	out = append(out, partyResults(found2, failed2)...)
-	if len(create) == 0 {
-		return TaskResult{Outcome: OutcomeDone, Counterparties: out}
-	}
-	data, err := BuildPlanFile(r.Helper.Map.PlanFile, WithGroups(create, accounts))
-	if err != nil {
-		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("accounts_file_failed")}, out)
+		msg := notes.Say("accounts_file_failed")
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: msg}, out), untried(msg), nil
 	}
 	ext := r.Helper.Map.PlanFile.Extension
 	if ext == "" {
@@ -1721,13 +1754,22 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	}
 	path, err := r.tempFile("hakan-yeni-cariler"+ext, data)
 	if err != nil {
-		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: notes.Say("temp_file_failed")}, out)
+		msg := notes.Say("temp_file_failed")
+		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeBrowser, ErrorMessage: msg}, out), untried(msg), nil
 	}
-	r.progress(ctx, agent, 2, 3, notes.Say("parties_opening", "label", label, "count", len(create)))
+	// Dosyada cari dışında hesap da varsa metinler "hesap" der.
+	n := len(rows)
+	opening, code := notes.Say("parties_opening", "label", label, "count", n), notes.Say("parties_code", "label", label, "count", n)
+	upload, verifying := notes.Say("parties_upload", "label", label, "count", n), notes.Say("parties_verifying", "label", label)
+	if len(open) > 0 {
+		opening, code = notes.Say("plan_opening", "label", label, "count", n), notes.Say("plan_code", "label", label, "count", n)
+		upload, verifying = notes.Say("plan_upload", "label", label, "count", n), notes.Say("plan_verifying", "label", label)
+	}
+	r.progress(ctx, agent, 2, 3, opening)
 	res, err := r.Helper.Import(ctx, ImportRequest{
 		Screen: ScreenPlan, Path: path, AutoClick: r.consented(),
-		Message:        notes.Say("parties_code", "label", label, "count", len(create)),
-		ConfirmMessage: notes.Say("parties_upload", "label", label, "count", len(create)),
+		Message:        code,
+		ConfirmMessage: upload,
 		OnArmed: func() error {
 			return r.State.Arm(ArmedFile{TaskUUID: t.UUID, At: time.Now().UTC()})
 		},
@@ -1735,15 +1777,27 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	_ = os.Remove(path)
 	if err != nil {
 		_ = r.State.Disarm(t.UUID)
-		return withParties(failure(err, r.Helper), out)
+		fail := failure(err, r.Helper)
+		return withParties(fail, out), untried(fail.ErrorMessage), nil
 	}
 	// Yüklemeden sonra yeniden okunur ve "açıldı" doğrulanır.
-	r.progress(ctx, agent, 3, 3, notes.Say("parties_verifying", "label", label))
-	after, rerr := r.Helper.ReadAccounts(ctx)
+	r.progress(ctx, agent, 3, 3, verifying)
+	var after []Account
+	var rerr error
+	if len(create) > 0 {
+		after, rerr = r.Helper.ReadAccounts(ctx)
+	}
+	var reread *PlanRead
+	if rerr == nil && len(open) > 0 {
+		var p PlanRead
+		if p, rerr = r.Helper.ReadPlan(ctx); rerr == nil {
+			reread = &p
+		}
+	}
 	_ = r.State.Disarm(t.UUID)
 	if rerr != nil {
 		return withParties(TaskResult{Outcome: OutcomeNeedsCheck, ErrorCode: CodeUnread,
-			ErrorMessage: notes.Say("parties_unread")}, out)
+			ErrorMessage: notes.Say("parties_unread")}, out), nil, nil
 	}
 	reasons := map[string]string{}
 	for _, e := range res.Errors {
@@ -1760,7 +1814,30 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 		}
 		out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: PartyFailed, Message: clip(msg, 300)})
 	}
-	return TaskResult{Outcome: OutcomeDone, Counterparties: out}
+	var opened []AccountResult
+	if reread != nil {
+		opened = verifyAccounts(open, *reread, reasons)
+	}
+	return TaskResult{Outcome: OutcomeDone, Counterparties: out}, opened, reread
+}
+
+// verifyAccounts açılması istenen hesapları okunan hesap planında arar:
+// listede olan açılmıştır; olmayan Luca'nın yazdığı nedenle (varsa)
+// "açılmadı" döner.
+func verifyAccounts(open []OpenAccount, plan PlanRead, reasons map[string]string) []AccountResult {
+	out := make([]AccountResult, 0, len(open))
+	for _, o := range open {
+		if plan.has(o.Code) {
+			out = append(out, AccountResult{Code: o.Code, Status: AccountOpened})
+			continue
+		}
+		msg := reasons[o.Code]
+		if msg == "" {
+			msg = notes.Say("account_not_opened", "code", o.Code)
+		}
+		out = append(out, AccountResult{Code: o.Code, Status: AccountFailed, Message: clip(msg, 300)})
+	}
+	return out
 }
 
 // pendingParties görevin Luca'da henüz aranmamış / açılmamış carisi var mı.
@@ -1774,9 +1851,14 @@ func pendingParties(t Task) bool {
 }
 
 // bulkPartyStep toplu aktarımın ilk adımı: görevin yeni carilerini Luca
-// hesap planında arar, olmayanları açar (partySync) ve sonucu sunucuya
-// bildirir; sunucu bekleyen fatura dosyalarını o an kurar, dönen görev
-// dosyalarıyla yüklemeye geçer.
+// hesap planında arar, olmayanları açar (openInLuca) ve sonucu sunucuya
+// bildirir; sunucu bekleyen dosyaları o an kurar, dönen görev dosyalarıyla
+// yüklemeye geçer.
+//
+// Hesap adımı (görev AccountStepPending ise, plan.go): önce Luca'nın hesap
+// planı okunup sunucuya gönderilir; sunucunun istediği hesaplar carilerle
+// aynı dosyada açılır, plan yeniden okunup sonuçlarla birlikte bildirilir.
+// Plan okunamazsa adım eskisi gibi yalnız carilerle sürer.
 //
 //   - stop: görev burada biter (res son sonuç; boş Outcome sunucunun görevi
 //     kendisi bitirdiğini söyler). Hesap planına yazılıp doğrulanamadıysa
@@ -1784,29 +1866,63 @@ func pendingParties(t Task) bool {
 //   - Adım başarısızsa (ör. ekran okunamadı) aktarım durmaz: faturalar
 //     bekler, diğer dosyalar gider.
 //   - parties: sunucuya bildirilemeyen sonuç; görev sonucuna eklenir.
-func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, total int) (Task, []CounterpartyResult, TaskResult, bool) {
-	if !pendingParties(t) {
-		return t, nil, TaskResult{}, false
+//   - retry: dosyalar sunucuda adımı bekliyor ama bildirim ulaşmadı; görev
+//     sonraki turda yeniden denenir.
+func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, total int) (Task, []CounterpartyResult, TaskResult, bool, bool) {
+	accountStep := t.AccountStepPending
+	if !pendingParties(t) && !accountStep {
+		return t, nil, TaskResult{}, false, false
 	}
-	step := r.partySync(ctx, agent, t, pos, total)
+	post := func(rep PartyStepReport) (Task, error) {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+		defer cancel()
+		return r.API.PartyStep(sctx, t.UUID, rep)
+	}
+	var plan PlanRead
+	var open []OpenAccount
+	if accountStep {
+		r.progress(ctx, agent, 1, 3, notes.Say("plan_reading", "label", notes.Say("parties_step", "n", pos, "total", total)))
+		if p, err := r.Helper.ReadPlan(ctx); err != nil {
+			r.setNote("", notes.Say("plan_read_failed"))
+		} else {
+			if classes := p.Incomplete(); classes != "" {
+				// Sayfa dolu geldi: sonraki sayfa bilinmiyor, tahmin edilmez.
+				r.setNote("", notes.Say("plan_incomplete", "classes", classes))
+				r.progress(ctx, agent, 1, 3, notes.Say("plan_incomplete", "classes", classes))
+			}
+			if asked, err := post(PartyStepReport{AgentUUID: agent, Plan: &p, PlanOnly: true}); err == nil {
+				plan = p
+				for _, a := range asked.Accounts {
+					if a.Status == AccountPending {
+						open = append(open, OpenAccount{Code: a.Code, Name: a.Name})
+					}
+				}
+			}
+		}
+		if r.cancelled(t) || r.userCancelled() {
+			return t, nil, TaskResult{}, true, false
+		}
+	}
+	step, accounts, reread := r.openInLuca(ctx, agent, t, pos, total, open, plan)
 	if step.Outcome == OutcomeNeedsCheck || r.cancelled(t) || r.userCancelled() {
-		return t, nil, step, true
+		return t, nil, step, true, false
 	}
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
-	next, err := r.API.PartyStep(sctx, t.UUID, PartyStepReport{AgentUUID: agent, Counterparties: step.Counterparties})
-	cancel()
+	next, err := post(PartyStepReport{AgentUUID: agent, Counterparties: step.Counterparties, Accounts: accounts, Plan: reread})
 	if err != nil {
+		if accountStep {
+			return t, nil, TaskResult{}, false, true
+		}
 		// Eski sunucu (uç yok) ya da ağ: eldeki dosyalarla sürer.
-		return t, step.Counterparties, TaskResult{}, false
+		return t, step.Counterparties, TaskResult{}, false, false
 	}
 	switch next.Status {
 	case StatusClaimed, StatusWaitingUser, StatusRunning:
 	default:
 		// Sunucu görevi bitirdi (gidecek belge kalmadı).
 		r.record(next, next.Status, next.ErrorCode)
-		return next, nil, TaskResult{}, true
+		return next, nil, TaskResult{}, true, false
 	}
-	return next, nil, TaskResult{}, false
+	return next, nil, TaskResult{}, false, false
 }
 
 func plannedItems(p []PlannedParty) []PartyItem {

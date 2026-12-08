@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
@@ -323,6 +324,13 @@ type Task struct {
 	// Summary: per document kind, what was found, sent, cut and refused
 	// (summary.go); empty for tasks without files or counts.
 	Summary []KindSummary `json:"summary"`
+	// Accounts: the accounts this export asked the helper to open in Luca
+	// because the documents post on them and Luca's chart lacked them
+	// (lucaplan.go), with what became of each.
+	Accounts []AccountView `json:"accounts"`
+	// AccountStepPending: files wait until the helper has sent Luca's chart
+	// of accounts and reported the cari step.
+	AccountStepPending bool `json:"account_step_pending"`
 }
 
 // TaskPage is a page of tasks.
@@ -964,6 +972,11 @@ type ClaimOptions struct {
 	// invoices wait for that report; a task with nothing else to send stays
 	// open for it instead of ending as NOTHING_TO_EXPORT.
 	CariStep bool
+	// PlanStep: the helper reads Luca's chart of accounts and opens the
+	// accounts the documents need (lucaplan.go). Every file waits for the
+	// cari step's report, so the accounts exist before a file is built.
+	// Only a helper that also runs the cari step can say so.
+	PlanStep bool
 }
 
 // ClaimWith is Claim for a helper that names what it can do.
@@ -1040,7 +1053,7 @@ func (s *Service) ClaimWith(ctx context.Context, sc Scope, id, agent uuid.UUID, 
 		if !first {
 			return nil
 		}
-		return s.buildFiles(ctx, q, sc, r, agentID, opts.CariStep)
+		return s.buildFiles(ctx, q, sc, r, agentID, opts.CariStep, opts.CariStep && opts.PlanStep)
 	})
 	if err != nil {
 		return Task{}, err
@@ -1063,28 +1076,20 @@ func (s *Service) markFilesBuilt(ctx context.Context, q *db.Queries, sc Scope, r
 
 // buildFiles builds a bulk export's files inside the double export guard;
 // when nothing can go, the task ends as done with NOTHING_TO_EXPORT.
-func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow, agentID int64, cariStep bool) error {
+func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow, agentID int64, cariStep, planStep bool) error {
 	if s.builder == nil {
 		return fmt.Errorf("agenttasks: no file builder")
 	}
 	// Cari step not done (no helper runs it inside the export yet): the
-	// invoices wait, their new counterparties are not in Luca.
-	kinds := r.Kinds
+	// invoices wait, their new counterparties are not in Luca. With the
+	// account step every kind waits for the helper's reading of Luca's chart.
 	pending, err := q.CountPendingAgentTaskCounterparties(ctx, db.CountPendingAgentTaskCounterpartiesParams{
 		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID,
 	})
 	if err != nil {
 		return err
 	}
-	var held []ReportRow
-	if pending > 0 {
-		for _, k := range []string{FileIncoming, FileOutgoing} {
-			if hasKind(kinds, k) {
-				held = append(held, ReportRow{Kind: k, Reason: ReasonCariStepPending})
-			}
-		}
-		kinds = withoutInvoices(kinds)
-	}
+	kinds, held := holdForSteps(r.Kinds, pending > 0, planStep)
 	built, err := s.builder.Build(ctx, q, BuildInput{
 		OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
 		TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
@@ -1102,7 +1107,7 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 	}); err != nil {
 		return err
 	}
-	if built.Files == 0 && (!cariStep || len(held) == 0) {
+	if built.Files == 0 && (!cariStep || len(held) == 0) && !planStep {
 		_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
 			Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
 			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
@@ -1117,6 +1122,14 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 type CariStepInput struct {
 	AgentUUID      uuid.UUID            `json:"agent_uuid"`
 	Counterparties []CounterpartyResult `json:"counterparties"`
+	// Plan is Luca's chart of accounts as the helper read it (lucaplan.go):
+	// before the step with PlanOnly, after the upload to prove what opened.
+	Plan *PlanReport `json:"plan"`
+	// PlanOnly: the helper only sends the chart and asks which accounts to
+	// open; nothing is built and the task's Accounts answer.
+	PlanOnly bool `json:"plan_only"`
+	// Accounts: what became of the accounts the task asked to open.
+	Accounts []AccountResult `json:"accounts"`
 }
 
 // CariStep ends a bulk export's cari step. The helper looked the task's
@@ -1127,9 +1140,26 @@ type CariStepInput struct {
 // When no counterparty was resolved the invoices keep waiting. A task that
 // then has no file at all ends as done with NOTHING_TO_EXPORT. Calling it
 // again is harmless: the invoices are built once.
+//
+// The account step (lucaplan.go) runs through the same call. With PlanOnly
+// the helper sends Luca's chart of accounts: it is stored, the documents
+// are counted against it and the accounts to open come back in the task
+// (nothing is built). The closing call names what was opened and, when the
+// helper read the chart again, carries that reading; the waiting files are
+// built on the accounts Luca has, and a document whose account could not be
+// opened is left out (ACCOUNT_NOT_OPEN_IN_LUCA).
 func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariStepInput) (Task, error) {
 	if len(in.Counterparties) > 1000 {
 		return Task{}, fmt.Errorf("%w: at most 1000 counterparties", ErrInvalid)
+	}
+	if len(in.Accounts) > maxOpenAccounts {
+		return Task{}, fmt.Errorf("%w: at most %d accounts", ErrInvalid, maxOpenAccounts)
+	}
+	if in.PlanOnly && in.Plan == nil {
+		return Task{}, fmt.Errorf("%w: plan_only needs a plan", ErrInvalid)
+	}
+	if err := checkPlan(in.Plan); err != nil {
+		return Task{}, err
 	}
 	for _, c := range in.Counterparties {
 		if err := checkCounterparty(c); err != nil {
@@ -1153,8 +1183,69 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 	if s.builder == nil {
 		return Task{}, fmt.Errorf("agenttasks: no file builder")
 	}
+	build := func(q *db.Queries, kinds []string, last int32, chart *ae.Chart, dry bool) (Built, error) {
+		return s.builder.Build(ctx, q, BuildInput{
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
+			TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
+			EngagementStartedAt: r.EngagementStartedAt.Time,
+			TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: kinds,
+			UserID: sc.UserID, AgentID: agentID, IncludeExported: r.IncludeExported, SequenceFrom: last,
+			Chart: chart, DryRun: dry,
+		})
+	}
+	setAccounts := func(q *db.Queries, list []AccountView) error {
+		raw, _ := json.Marshal(list)
+		return q.SetAgentTaskLucaAccounts(ctx, db.SetAgentTaskLucaAccountsParams{
+			LucaAccounts: raw, OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+		})
+	}
+	before, stepRan := accountsOf(r.LucaAccounts)
+	if in.PlanOnly {
+		err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			q := s.q.WithTx(tx)
+			if err := storeChart(ctx, q, r, *in.Plan); err != nil {
+				return err
+			}
+			chart, err := loadChart(ctx, q, r)
+			if err != nil {
+				return err
+			}
+			var kinds []string
+			for _, k := range r.Kinds {
+				if chartKinds[k] {
+					kinds = append(kinds, k)
+				}
+			}
+			built, err := build(q, kinds, 0, chart, true)
+			if err != nil {
+				return err
+			}
+			return setAccounts(q, accountsToOpen(built.Needs, before))
+		})
+		if err != nil {
+			return Task{}, err
+		}
+		return s.Get(ctx, sc, id)
+	}
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		// The account step ran in this task: the files follow Luca's chart
+		// (read again after the upload when the helper sent it).
+		var chart *ae.Chart
+		if in.Plan != nil {
+			if err := storeChart(ctx, q, r, *in.Plan); err != nil {
+				return err
+			}
+		}
+		if stepRan || in.Plan != nil {
+			var err error
+			if chart, err = loadChart(ctx, q, r); err != nil {
+				return err
+			}
+			if err := setAccounts(q, settleAccounts(before, in.Accounts, chart, in.Plan != nil)); err != nil {
+				return err
+			}
+		}
 		asked, err := q.ListTaskCounterpartiesOfTask(ctx, db.ListTaskCounterpartiesOfTaskParams{OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID})
 		if err != nil {
 			return err
@@ -1183,17 +1274,10 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 				return err
 			}
 		}
-		var kinds []string
-		rest := make([]ReportRow, 0, len(rep.Skipped))
-		for _, row := range rep.Skipped {
-			if row.Reason == ReasonCariStepPending {
-				kinds = append(kinds, row.Kind)
-				continue
-			}
-			rest = append(rest, row)
-		}
-		// Nothing held (built before), or no counterparty resolved: as is.
-		if len(kinds) == 0 || (len(asked) > 0 && int(pending) >= len(asked)) {
+		// Nothing held (built before), or no counterparty resolved (the
+		// invoices keep waiting; the kinds held for the account step go).
+		kinds, rest := heldKinds(rep.Skipped, len(asked) > 0 && int(pending) >= len(asked))
+		if len(kinds) == 0 {
 			return nil
 		}
 		files, err := q.ListTaskFilesOfTask(ctx, db.ListTaskFilesOfTaskParams{OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID})
@@ -1204,13 +1288,7 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 		for _, f := range files {
 			last = max(last, f.Sequence)
 		}
-		built, err := s.builder.Build(ctx, q, BuildInput{
-			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
-			TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
-			EngagementStartedAt: r.EngagementStartedAt.Time,
-			TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: kinds,
-			UserID: sc.UserID, AgentID: agentID, IncludeExported: r.IncludeExported, SequenceFrom: last,
-		})
+		built, err := build(q, kinds, last, chart, false)
 		if err != nil {
 			return err
 		}
@@ -1224,7 +1302,7 @@ func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariS
 		}); err != nil {
 			return err
 		}
-		if len(files)+built.Files == 0 {
+		if len(files)+built.Files == 0 && !accountStepPending(&rep) {
 			_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
 				Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
 				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
@@ -1390,13 +1468,10 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 		} else if err != nil {
 			return err
 		}
-		if codes := RefusedGroupAccounts(in.LucaMessage, entries); len(codes) > 0 {
-			if _, err := q.MarkAccountPlanGroup(ctx, db.MarkAccountPlanGroupParams{
-				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, Target: lucaPlanTarget, Codes: codes,
-			}); err != nil {
-				return err
-			}
-		}
+		// Luca's "<kod> alt hesap değildir" is not learned from: it only
+		// says the code is not an existing sub account (missing, or a main
+		// account), not that it has sub accounts. What Luca has is read
+		// from its chart of accounts (lucaplan.go).
 		if !f.TransferID.Valid {
 			return nil
 		}
@@ -1410,34 +1485,6 @@ func (s *Service) ReportFile(ctx context.Context, sc Scope, id, file uuid.UUID, 
 
 // lucaPlanTarget is the account plan target of the Luca exports.
 const lucaPlanTarget = "luca"
-
-// groupRefusal is Luca's answer for a voucher line on an account that has
-// sub-accounts in its own plan: "<kod> alt hesap değildir".
-var groupRefusal = regexp.MustCompile(`(?i)(\d{3}(?:\.[0-9A-Za-z]+)*)\s+alt\s+hesap\s+de[gğ]ildir`)
-
-// RefusedGroupAccounts are the account codes Luca refused as group accounts
-// in a file's result text and error rows, each once. HAKAN's copy of the
-// plan is an imported file and can be older than Luca's plan; the refusal
-// is taken as the truth, so the plan gate leaves such a document out of the
-// next export before anything is sent.
-func RefusedGroupAccounts(message string, entries []EntryResult) []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(text string) {
-		for _, m := range groupRefusal.FindAllStringSubmatch(text, -1) {
-			if !seen[m[1]] {
-				seen[m[1]] = true
-				out = append(out, m[1])
-			}
-		}
-	}
-	add(message)
-	for _, e := range entries {
-		add(e.Reason)
-	}
-	sort.Strings(out)
-	return out
-}
 
 // Review messages of a Luca upload the server does not take as settled.
 const (
@@ -1946,6 +1993,8 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 			AccountCode: c.AccountCode.String, HakanAccountCode: c.HakanAccountCode.String, Message: c.Message.String,
 		})
 	}
+	t.Accounts, _ = accountsOf(r.LucaAccounts)
+	t.AccountStepPending = accountStepPending(t.ServerReport) && !Terminal(t.Status)
 	t.Summary = SummarizeKinds(t.Files, t.ServerReport)
 	t.DisplayStatus, t.DisplayReason = displayOf(t)
 	if t.Status == StatusDone && t.ErrorCode == "NOTHING_TO_EXPORT" && t.Resolution == nil {
