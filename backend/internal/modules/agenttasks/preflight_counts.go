@@ -23,13 +23,14 @@ type rowFn func(key, status, action string, m LocalText) PreflightCheck
 // countChecks are the taxpayer's rows after the firm row: an open transfer
 // of the period, the document type codes, the document count and, when they
 // apply, the missing account plan and the invoices that need a new cari.
+// The number is the taxpayer's documents left out as already exported.
 func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string,
-	kinds []string, skipInvoices bool, codes map[string]string, row rowFn) ([]PreflightCheck, error) {
+	kinds []string, skipInvoices, includeExported bool, codes map[string]string, row rowFn) ([]PreflightCheck, int, error) {
 	var out []PreflightCheck
 	// Açık aktarım: aynı mükellef + dönem için ikinci görev açılmaz.
 	open, err := s.q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID, Period: period})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if open {
 		out = append(out, row(CheckOpenTask, CheckError, "", LocalText{
@@ -38,9 +39,9 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 		}))
 	}
 
-	rep, err := s.previewFiles(ctx, sc, e, period, kinds)
+	rep, err := s.previewFiles(ctx, sc, e, period, kinds, includeExported)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if skipInvoices {
 		rep = holdInvoices(rep)
@@ -63,13 +64,13 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 			TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID, Lim: maxNewCariCount + 1,
 		})
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if len(docs) > 0 {
 			out = append(out, newCariCheck(row, len(docs), skipInvoices))
 		}
 	}
-	return out, nil
+	return out, len(rep.AlreadyExported), nil
 }
 
 func newCariCheck(row rowFn, n int, skipInvoices bool) PreflightCheck {
@@ -93,7 +94,7 @@ func newCariCheck(row rowFn, n int, skipInvoices bool) PreflightCheck {
 // opened now would write, so the pre-check's numbers are the files'
 // numbers. Without a builder (no storage) it falls back to the loose
 // candidate count.
-func (s *Service) previewFiles(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string, kinds []string) (ServerReport, error) {
+func (s *Service) previewFiles(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string, kinds []string, includeExported bool) (ServerReport, error) {
 	if s.builder == nil {
 		c, err := s.q.LucaExportCandidateCounts(ctx, db.LucaExportCandidateCountsParams{
 			TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID,
@@ -116,7 +117,7 @@ func (s *Service) previewFiles(ctx context.Context, sc Scope, e db.ListHelperEng
 	built, err := s.builder.Build(ctx, s.q, BuildInput{
 		OrganizationID: sc.OrganizationID, EngagementID: e.ID, EngagementUUID: e.Uuid, EngagementStatus: e.Status,
 		EngagementStartedAt: e.StartedAt.Time, TaxpayerID: e.TaxpayerID, TaxpayerUUID: e.TaxpayerUuid,
-		Period: period, Kinds: kinds, UserID: sc.UserID, DryRun: true,
+		Period: period, Kinds: kinds, UserID: sc.UserID, DryRun: true, IncludeExported: includeExported,
 	})
 	if err != nil {
 		return ServerReport{}, err

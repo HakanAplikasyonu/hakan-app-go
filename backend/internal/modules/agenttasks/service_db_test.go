@@ -22,11 +22,18 @@ import (
 )
 
 // fakeLists answers the bank list with one file; the others have nothing.
-type fakeLists struct{ calls int }
+type fakeLists struct {
+	calls int
+	// resent: file builds that asked for the already exported documents.
+	resent int
+}
 
 func (f *fakeLists) Export(_ context.Context, _ engagementctx.Scope, _ int64, list lucalists.List, in lucalists.Input) (lucalists.Result, error) {
 	if !in.DryRun {
 		f.calls++
+		if in.IncludeExported {
+			f.resent++
+		}
 	}
 	if list != lucalists.BankTransactions {
 		return lucalists.Result{Report: lucalists.Report{AlreadyExported: []lucalists.Row{{DocumentNo: "Z-1", Reason: "DOCUMENT_ALREADY_EXPORTED"}}}}, lucalists.ErrNothingToExport

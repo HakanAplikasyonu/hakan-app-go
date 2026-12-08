@@ -26715,6 +26715,8 @@ export interface components {
             kinds?: components["schemas"]["AgentTaskFileKind"][];
             /** @description Leave the invoice files out. The server sets it itself when the pre-check's account plan row is a warning. */
             skip_invoices?: boolean;
+            /** @description Send the period's bank, Z, invoice and expense documents that already went to Luca again (the accountant removed them there). Approved entries (journals) are not re-sent. */
+            include_exported?: boolean;
         };
         LucaLocalText: {
             tr: string;
@@ -26743,6 +26745,10 @@ export interface components {
         LucaPreflight: {
             period: string;
             checks: components["schemas"]["LucaPreflightCheck"][];
+            /** @description Documents of the chosen taxpayers left out because they went to Luca before; above zero the window offers to send them again */
+            already_exported: number;
+            /** @description Echo of the request; the already exported documents are counted as going */
+            include_exported: boolean;
             /** @description No error row (a taxpayer with nothing to send or with an open transfer only is skipped) and at least one chosen taxpayer can go */
             can_start: boolean;
             /** @description The account plan cannot be read; the run leaves the invoices out */
@@ -44907,6 +44913,8 @@ export interface operations {
                 engagement_uuid?: string[];
                 /** @description Comma-separated file kinds; empty = every kind but journals */
                 kinds?: string;
+                /** @description true: count the documents that already went to Luca as going again */
+                include_exported?: boolean;
             };
             header: {
                 /**

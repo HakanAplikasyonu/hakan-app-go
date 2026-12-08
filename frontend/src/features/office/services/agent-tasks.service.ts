@@ -30,6 +30,8 @@ export type LucaPreflightQuery = {
   period: string;
   engagements: string[];
   kinds: AgentTaskFileKind[];
+  /** "Yine de aktar": daha önce aktarılanlar da gidecek sayılır. */
+  includeExported?: boolean;
 };
 export type LucaEdefterCheckInput =
   components["schemas"]["LucaEdefterCheckInput"];
@@ -94,6 +96,7 @@ export const agentTaskKeys = {
       q.period,
       [...q.engagements].sort().join(","),
       q.kinds.join(","),
+      q.includeExported ? "resend" : "",
     ] as const,
   autoExports: (slug: string) =>
     ["tenant", slug.toLowerCase(), "luca-auto-exports"] as const,
@@ -155,6 +158,7 @@ export const agentTaskService = {
         period: q.period,
         engagement_uuid: q.engagements.join(","),
         kinds: q.kinds.join(","),
+        include_exported: q.includeExported ? "true" : undefined,
       },
       silent: true,
     });

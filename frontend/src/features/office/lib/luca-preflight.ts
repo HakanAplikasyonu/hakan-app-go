@@ -20,6 +20,7 @@ export type PreflightLike = {
   checks: PreflightCheckLike[];
   can_start: boolean;
   skip_invoices: boolean;
+  already_exported?: number;
 };
 
 export type PreflightGroup = {
@@ -94,4 +95,13 @@ export function canStartExport(pf: PreflightLike, skipAccepted: boolean): boolea
   if (!pf.can_start) return false;
   if (pf.checks.some((c) => shownStatus(c, pf) === "error")) return false;
   return !needsInvoiceSkip(pf) || skipAccepted;
+}
+
+/**
+ * "Daha önce aktarılanları yeniden aktar" kutusu gösterilir mi: dönemde
+ * daha önce aktarıldığı için dışarıda kalan belge var ya da kutu zaten
+ * seçili (seçiliyken sunucu o belgeleri gidecek sayar, sayı sıfıra iner).
+ */
+export function offersResend(pf: PreflightLike | null, resend: boolean): boolean {
+  return resend || (pf?.already_exported ?? 0) > 0;
 }

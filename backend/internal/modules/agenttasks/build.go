@@ -71,6 +71,10 @@ type BuildInput struct {
 	// nothing is stored, recorded or marked as sent. The pre-check reads
 	// its document numbers from it (TaskID / TaskUUID unused).
 	DryRun bool
+	// IncludeExported sends the period's already exported bank, Z, invoice
+	// and expense documents again ("yine de aktar": the accountant removed
+	// them in Luca). Approved entries (journals) are not re-sent.
+	IncludeExported bool
 }
 
 // Built is what Build made.
@@ -158,7 +162,7 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 			if b.Expenses == nil {
 				continue
 			}
-			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period, DryRun: in.DryRun})
+			f, err := b.Expenses.ExportExpensesLuca(ctx, sc, in.UserID, receiptsusecase.LucaExportInput{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
 			addExpenseRows(&out.Report, f.Report)
 			if errors.Is(err, receiptsusecase.ErrNothingToExport) {
 				count(kind, 0, before)
@@ -192,7 +196,7 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 			if b.Lists == nil {
 				continue
 			}
-			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period, DryRun: in.DryRun})
+			res, err := b.Lists.Export(ctx, sc, in.UserID, listOf[kind], lucalists.Input{Period: in.Period, DryRun: in.DryRun, IncludeExported: in.IncludeExported})
 			addRows(&out.Report.Check, kind, res.Report.Check)
 			addRows(&out.Report.Skipped, kind, res.Report.Skipped)
 			addRows(&out.Report.AlreadyExported, kind, res.Report.AlreadyExported)

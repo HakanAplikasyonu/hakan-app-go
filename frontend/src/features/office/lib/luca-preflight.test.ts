@@ -5,6 +5,7 @@ import {
   canStartExport,
   needsInvoiceSkip,
   nothingToExport,
+  offersResend,
   preflightGroups,
   shownStatus,
   skipsTaxpayer,
@@ -100,5 +101,17 @@ describe("luca ön kontrol", () => {
     expect(skipsTaxpayer(p.checks[0])).toBe(false);
     expect(shownStatus(p.checks[0], p)).toBe("warn");
     expect(canStartExport(p, false)).toBe(true);
+  });
+
+  it("yeniden aktar kutusu: daha önce aktarılan belge varsa ya da kutu seçiliyse görünür", () => {
+    const none = pf([row("doc_count", "ok", E1)]);
+    expect(offersResend(none, false)).toBe(false);
+    expect(offersResend({ ...none, already_exported: 0 }, false)).toBe(false);
+    expect(offersResend({ ...none, already_exported: 3 }, false)).toBe(true);
+    // Seçiliyken sunucu sayıyı sıfırlar; kutu kaybolmaz, geri alınabilir.
+    expect(offersResend({ ...none, already_exported: 0 }, true)).toBe(true);
+    // Yeni sorgu yüklenirken (veri yok) seçili kutu yerinde kalır.
+    expect(offersResend(null, true)).toBe(true);
+    expect(offersResend(null, false)).toBe(false);
   });
 });
