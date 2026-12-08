@@ -1285,7 +1285,22 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 	case KindPartySync:
 		res = r.partySync(ctx, agent, t, pos, total)
 	case KindBulkExport:
+		var parties []CounterpartyResult
+		var stop bool
+		t, parties, res, stop = r.bulkPartyStep(ctx, agent, t, pos, total)
+		if stop && res.Outcome == "" {
+			// Sunucu görevi kendisi bitirdi: gönderilecek sonuç yok.
+			r.clearRetries(t.UUID)
+			return false
+		}
+		if stop {
+			break
+		}
 		res, retry = r.uploadFiles(ctx, agent, t, pos, total)
+		if len(parties) > 0 && !retry {
+			// Adımın sonucu sunucuya ulaşmadıysa görev sonucuyla gider.
+			res = withParties(res, parties)
+		}
 	case KindLedgerCheck:
 		res = r.ledger(ctx, agent, t, pos, total)
 	case KindTrialBalanceExport, KindPayrollExport:
@@ -1722,6 +1737,52 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 		out = append(out, CounterpartyResult{TaxID: c.Item.VKN, MainCode: c.Item.Parent, Status: PartyFailed, Message: clip(msg, 300)})
 	}
 	return TaskResult{Outcome: OutcomeDone, Counterparties: out}
+}
+
+// pendingParties görevin Luca'da henüz aranmamış / açılmamış carisi var mı.
+func pendingParties(t Task) bool {
+	for _, c := range t.Counterparties {
+		if c.Status == "" || c.Status == "pending" {
+			return true
+		}
+	}
+	return false
+}
+
+// bulkPartyStep toplu aktarımın ilk adımı: görevin yeni carilerini Luca
+// hesap planında arar, olmayanları açar (partySync) ve sonucu sunucuya
+// bildirir; sunucu bekleyen fatura dosyalarını o an kurar, dönen görev
+// dosyalarıyla yüklemeye geçer.
+//
+//   - stop: görev burada biter (res son sonuç; boş Outcome sunucunun görevi
+//     kendisi bitirdiğini söyler). Hesap planına yazılıp doğrulanamadıysa
+//     (needs_check) ya da kullanıcı durdurduysa yükleme yapılmaz.
+//   - Adım başarısızsa (ör. ekran okunamadı) aktarım durmaz: faturalar
+//     bekler, diğer dosyalar gider.
+//   - parties: sunucuya bildirilemeyen sonuç; görev sonucuna eklenir.
+func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, total int) (Task, []CounterpartyResult, TaskResult, bool) {
+	if !pendingParties(t) {
+		return t, nil, TaskResult{}, false
+	}
+	step := r.partySync(ctx, agent, t, pos, total)
+	if step.Outcome == OutcomeNeedsCheck || r.cancelled(t) || r.userCancelled() {
+		return t, nil, step, true
+	}
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	next, err := r.API.CariStep(sctx, t.UUID, CariStepReport{AgentUUID: agent, Counterparties: step.Counterparties})
+	cancel()
+	if err != nil {
+		// Eski sunucu (uç yok) ya da ağ: eldeki dosyalarla sürer.
+		return t, step.Counterparties, TaskResult{}, false
+	}
+	switch next.Status {
+	case StatusClaimed, StatusWaitingUser, StatusRunning:
+	default:
+		// Sunucu görevi bitirdi (gidecek belge kalmadı).
+		r.record(next, next.Status, next.ErrorCode)
+		return next, nil, TaskResult{}, true
+	}
+	return next, nil, TaskResult{}, false
 }
 
 func plannedItems(p []PlannedParty) []PartyItem {

@@ -11730,7 +11730,11 @@ paths:
         approved tasks (`409 TASK_NOT_APPROVED`). A bulk export's files are
         built now, inside the double export guard and split by Luca's limits;
         when nothing can go the task ends as `done` with `NOTHING_TO_EXPORT`.
-        The same agent claiming again gets the same task.
+        The same agent claiming again gets the same task. With pending
+        counterparties (the cari step) the invoice files wait: a helper that
+        sends `cari_step: true` runs the step and reports it to
+        `.../cari-step`, and a task with nothing else to send stays open for
+        that report.
       security:
         - bearerAuth: []
       requestBody:
@@ -11750,6 +11754,49 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: "`HELPER_DISABLED`, `CONSENT_REQUIRED`, `AGENT_BUSY`, `TASK_NOT_READY`, `TASK_NOT_APPROVED` or `TASK_STATE`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentTaskUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: reportAgentTaskCariStep
+      summary: Desktop agent ends a bulk export's cari step
+      description: |
+        Requires `tenant.agents.write`. The helper looked the task's new
+        counterparties up in Luca's account plan and opened the missing
+        ones. Their codes go to the counterparty memory (only the
+        counterparties the task asked for) and the invoice files held at
+        claim are built now, after the files the task already has; the
+        answer is the task with its files. When no counterparty was resolved
+        the invoices keep waiting. A task that then has no file ends as
+        `done` with `NOTHING_TO_EXPORT`. Reporting again builds nothing
+        twice. Only the agent that claimed the open task may report
+        (`409 TASK_STATE`).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentTaskCariStepInput" }
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAgentTask" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`HELPER_DISABLED` or `TASK_STATE`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -33808,6 +33855,28 @@ components:
       required: [agent_uuid]
       properties:
         agent_uuid: { type: string, format: uuid }
+        cari_step:
+          type: boolean
+          description: The helper runs a bulk export's cari step itself and reports it to `.../cari-step`
+
+    AgentTaskCariStepInput:
+      type: object
+      required: [agent_uuid, counterparties]
+      properties:
+        agent_uuid: { type: string, format: uuid }
+        counterparties:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [tax_id, main_code, status]
+            properties:
+              tax_id: { type: string, pattern: "^[0-9]{10,11}$" }
+              main_code: { type: string, pattern: "^[0-9]{3}$" }
+              status: { type: string, enum: [found, created, failed] }
+              account_code: { type: string }
+              title: { type: string }
+              message: { type: string }
 
     AgentTaskProgressInput:
       type: object

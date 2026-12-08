@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
 )
 
 // maxNewCariCount bounds the new_cari row's count ("500+").
@@ -43,8 +44,27 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 	if err != nil {
 		return nil, 0, err
 	}
+	// Yeni cari gerektiren faturalar: aktarımın ilk adımı carileri Luca'da
+	// açar, fatura dosyaları ondan sonra kurulur (CariStep). Kuru çalıştırma
+	// bu faturaları 120 / 320 ana hesabında görüp eler; cari açılınca
+	// gidecekleri için gidecek sayılır.
+	var needCari []db.ListInvoicesNeedingCariRow
+	if hasKind(kinds, FileIncoming) || hasKind(kinds, FileOutgoing) {
+		needCari, err = s.q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
+			TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID, Lim: maxNewCariCount + 1,
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+	}
 	if skipInvoices {
 		rep = holdInvoices(rep)
+	} else if s.lucaAccountsKnown() {
+		numbers := make(map[string]bool, len(needCari))
+		for _, d := range needCari {
+			numbers[d.InvoiceNumber] = true
+		}
+		rep = countCariWaiting(rep, numbers)
 	}
 	// Belge türü kodları dosyaya girecek belgelere bakar.
 	going := map[string]int64{}
@@ -57,18 +77,8 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 	if planUnknown(rep) {
 		out = append(out, row(CheckPlan, CheckWarn, "", *rowHint(ReportRow{Reason: ReasonPlanUnknown})))
 	}
-
-	// Yeni cari gerektiren faturalar ayrı satır.
-	if hasKind(kinds, FileIncoming) || hasKind(kinds, FileOutgoing) {
-		docs, err := s.q.ListInvoicesNeedingCari(ctx, db.ListInvoicesNeedingCariParams{
-			TaxpayerID: e.TaxpayerID, Period: period, OrganizationID: sc.OrganizationID, EngagementID: e.ID, Lim: maxNewCariCount + 1,
-		})
-		if err != nil {
-			return nil, 0, err
-		}
-		if len(docs) > 0 {
-			out = append(out, newCariCheck(row, len(docs), skipInvoices))
-		}
+	if len(needCari) > 0 {
+		out = append(out, newCariCheck(row, len(needCari), skipInvoices))
 	}
 	return out, len(rep.AlreadyExported), nil
 }
@@ -123,6 +133,54 @@ func (s *Service) previewFiles(ctx context.Context, sc Scope, e db.ListHelperEng
 		return ServerReport{}, err
 	}
 	return built.Report, nil
+}
+
+// cariMain is the main account an invoice without a cari account falls
+// back to: the seller of an incoming invoice (320), the buyer of an outgoing
+// one (120).
+var cariMain = map[string]string{FileIncoming: "320", FileOutgoing: "120"}
+
+// countCariWaiting counts the invoices that the dry run left out only
+// because their counterparty has no cari account yet. Such an invoice has a
+// single reason, "group account" on its kind's cari main account, and is
+// among the invoices that need a new cari (needCari: invoice numbers). The
+// export's cari step opens those accounts before the invoice files are
+// built, so the invoice goes; without this a period of such invoices could
+// never start the step that unblocks it.
+func countCariWaiting(rep ServerReport, needCari map[string]bool) ServerReport {
+	if len(needCari) == 0 {
+		return rep
+	}
+	type doc struct{ kind, no string }
+	reasons := map[doc]int{}
+	for _, r := range rep.Skipped {
+		reasons[doc{r.Kind, r.DocumentNo}]++
+	}
+	waits := func(r ReportRow) bool {
+		main, ok := cariMain[r.Kind]
+		return ok && r.DocumentNo != "" && r.Reason == lucalists.SkipGroupAccount && r.Account == main &&
+			needCari[r.DocumentNo] && reasons[doc{r.Kind, r.DocumentNo}] == 1
+	}
+	moved := map[string]int{}
+	kept := make([]ReportRow, 0, len(rep.Skipped))
+	for _, r := range rep.Skipped {
+		if waits(r) {
+			moved[r.Kind]++
+			continue
+		}
+		kept = append(kept, r)
+	}
+	if len(moved) == 0 {
+		return rep
+	}
+	rep.Skipped = kept
+	counts := make([]KindCount, len(rep.Counts))
+	copy(counts, rep.Counts)
+	for i, c := range counts {
+		counts[i].Going = c.Going + moved[c.Kind]
+	}
+	rep.Counts = counts
+	return rep
 }
 
 // holdInvoices marks the invoices as left out of the run (skip_invoices):

@@ -951,6 +951,20 @@ func (s *Service) agentID(ctx context.Context, sc Scope, agent uuid.UUID) (int64
 // double export guard; when nothing can go, the task ends as done with
 // NOTHING_TO_EXPORT. The same agent claiming again gets the same task.
 func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Task, error) {
+	return s.ClaimWith(ctx, sc, id, agent, ClaimOptions{})
+}
+
+// ClaimOptions is what the claiming helper can do.
+type ClaimOptions struct {
+	// CariStep: the helper runs a bulk export's cari step itself (opens the
+	// new counterparties in Luca, then reports them with CariStep). The
+	// invoices wait for that report; a task with nothing else to send stays
+	// open for it instead of ending as NOTHING_TO_EXPORT.
+	CariStep bool
+}
+
+// ClaimWith is Claim for a helper that names what it can do.
+func (s *Service) ClaimWith(ctx context.Context, sc Scope, id, agent uuid.UUID, opts ClaimOptions) (Task, error) {
 	if r, err := s.row(ctx, sc, id); err == nil && r.Kind == KindSGKDebt {
 		return s.claimSGK(ctx, sc, r, agent)
 	}
@@ -1023,7 +1037,7 @@ func (s *Service) Claim(ctx context.Context, sc Scope, id, agent uuid.UUID) (Tas
 		if !first {
 			return nil
 		}
-		return s.buildFiles(ctx, q, sc, r, agentID)
+		return s.buildFiles(ctx, q, sc, r, agentID, opts.CariStep)
 	})
 	if err != nil {
 		return Task{}, err
@@ -1046,7 +1060,7 @@ func (s *Service) markFilesBuilt(ctx context.Context, q *db.Queries, sc Scope, r
 
 // buildFiles builds a bulk export's files inside the double export guard;
 // when nothing can go, the task ends as done with NOTHING_TO_EXPORT.
-func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow, agentID int64) error {
+func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.GetAgentTaskRow, agentID int64, cariStep bool) error {
 	if s.builder == nil {
 		return fmt.Errorf("agenttasks: no file builder")
 	}
@@ -1085,7 +1099,7 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 	}); err != nil {
 		return err
 	}
-	if built.Files == 0 {
+	if built.Files == 0 && !(cariStep && len(held) > 0) {
 		_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
 			Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
 			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
@@ -1093,6 +1107,133 @@ func (s *Service) buildFiles(ctx context.Context, q *db.Queries, sc Scope, r db.
 		return err
 	}
 	return nil
+}
+
+// CariStepInput is the helper's report of a bulk export's cari step: what
+// became of the counterparties the task asked for.
+type CariStepInput struct {
+	AgentUUID      uuid.UUID            `json:"agent_uuid"`
+	Counterparties []CounterpartyResult `json:"counterparties"`
+}
+
+// CariStep ends a bulk export's cari step. The helper looked the task's
+// new counterparties up in Luca's account plan and opened the missing
+// ones; their codes go to the counterparty memory (only the ones the task
+// asked for, as in Finish) and the invoice files held at claim
+// (CARI_STEP_PENDING) are built now, after the files the task already has.
+// When no counterparty was resolved the invoices keep waiting. A task that
+// then has no file at all ends as done with NOTHING_TO_EXPORT. Calling it
+// again is harmless: the invoices are built once.
+func (s *Service) CariStep(ctx context.Context, sc Scope, id uuid.UUID, in CariStepInput) (Task, error) {
+	if len(in.Counterparties) > 1000 {
+		return Task{}, fmt.Errorf("%w: at most 1000 counterparties", ErrInvalid)
+	}
+	for _, c := range in.Counterparties {
+		if err := checkCounterparty(c); err != nil {
+			return Task{}, err
+		}
+	}
+	if s.builder == nil {
+		return Task{}, fmt.Errorf("agenttasks: no file builder")
+	}
+	agentID, err := s.agentID(ctx, sc, in.AgentUUID)
+	if err != nil {
+		return Task{}, err
+	}
+	r, err := s.row(ctx, sc, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if r.Kind != KindBulkExport {
+		return Task{}, fmt.Errorf("%w: the cari step belongs to a bulk export", ErrInvalid)
+	}
+	if !r.AgentID.Valid || r.AgentID.Int64 != agentID || Terminal(r.Status) {
+		return Task{}, ErrState
+	}
+	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		asked, err := q.ListTaskCounterpartiesOfTask(ctx, db.ListTaskCounterpartiesOfTaskParams{OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID})
+		if err != nil {
+			return err
+		}
+		want := make(map[string]bool, len(asked))
+		for _, a := range asked {
+			want[a.TaxID+"/"+a.MainCode] = true
+		}
+		for _, c := range in.Counterparties {
+			if !want[c.TaxID+"/"+c.MainCode] {
+				continue
+			}
+			if err := s.writeCounterparty(ctx, q, r, c); err != nil {
+				return err
+			}
+		}
+		pending, err := q.CountPendingAgentTaskCounterparties(ctx, db.CountPendingAgentTaskCounterpartiesParams{
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID,
+		})
+		if err != nil {
+			return err
+		}
+		var rep ServerReport
+		if len(r.ServerReport) > 0 {
+			if err := json.Unmarshal(r.ServerReport, &rep); err != nil {
+				return err
+			}
+		}
+		var kinds []string
+		rest := make([]ReportRow, 0, len(rep.Skipped))
+		for _, row := range rep.Skipped {
+			if row.Reason == ReasonCariStepPending {
+				kinds = append(kinds, row.Kind)
+				continue
+			}
+			rest = append(rest, row)
+		}
+		// Nothing held (built before), or no counterparty resolved: as is.
+		if len(kinds) == 0 || (len(asked) > 0 && int(pending) >= len(asked)) {
+			return nil
+		}
+		files, err := q.ListTaskFilesOfTask(ctx, db.ListTaskFilesOfTaskParams{OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, TaskID: r.ID})
+		if err != nil {
+			return err
+		}
+		last := int32(0)
+		for _, f := range files {
+			last = max(last, f.Sequence)
+		}
+		built, err := s.builder.Build(ctx, q, BuildInput{
+			OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, EngagementUUID: r.EngagementUuid,
+			TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, EngagementStatus: r.EngagementStatus,
+			EngagementStartedAt: r.EngagementStartedAt.Time,
+			TaskID:              r.ID, TaskUUID: r.Uuid, Period: r.Period.String, Kinds: kinds,
+			UserID: sc.UserID, AgentID: agentID, IncludeExported: r.IncludeExported, SequenceFrom: last,
+		})
+		if err != nil {
+			return err
+		}
+		rep.Skipped = append(rest, built.Report.Skipped...)
+		rep.Check = append(rep.Check, built.Report.Check...)
+		rep.AlreadyExported = append(rep.AlreadyExported, built.Report.AlreadyExported...)
+		rep.Counts = append(rep.Counts, built.Report.Counts...)
+		raw, _ := json.Marshal(rep)
+		if err := q.SetAgentTaskServerReport(ctx, db.SetAgentTaskServerReportParams{
+			ServerReport: raw, OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+		}); err != nil {
+			return err
+		}
+		if len(files)+built.Files == 0 {
+			_, err := q.FinishAgentTaskBySystem(ctx, db.FinishAgentTaskBySystemParams{
+				Status: StatusDone, ErrorCode: optCode("NOTHING_TO_EXPORT"),
+				OrganizationID: sc.OrganizationID, EngagementID: r.EngagementID, ID: r.ID,
+			})
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return Task{}, err
+	}
+	return s.Get(ctx, sc, id)
 }
 
 // ReasonCariStepPending: the invoices of an export wait for its cari step

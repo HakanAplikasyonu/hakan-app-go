@@ -8860,9 +8860,50 @@ export interface paths {
          *     approved tasks (`409 TASK_NOT_APPROVED`). A bulk export's files are
          *     built now, inside the double export guard and split by Luca's limits;
          *     when nothing can go the task ends as `done` with `NOTHING_TO_EXPORT`.
-         *     The same agent claiming again gets the same task.
+         *     The same agent claiming again gets the same task. With pending
+         *     counterparties (the cari step) the invoice files wait: a helper that
+         *     sends `cari_step: true` runs the step and reports it to
+         *     `.../cari-step`, and a task with nothing else to send stays open for
+         *     that report.
          */
         post: operations["claimAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agent-tasks/{agentTaskUuid}/cari-step": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent ends a bulk export's cari step
+         * @description Requires `tenant.agents.write`. The helper looked the task's new
+         *     counterparties up in Luca's account plan and opened the missing
+         *     ones. Their codes go to the counterparty memory (only the
+         *     counterparties the task asked for) and the invoice files held at
+         *     claim are built now, after the files the task already has; the
+         *     answer is the task with its files. When no counterparty was resolved
+         *     the invoices keep waiting. A task that then has no file ends as
+         *     `done` with `NOTHING_TO_EXPORT`. Reporting again builds nothing
+         *     twice. Only the agent that claimed the open task may report
+         *     (`409 TASK_STATE`).
+         */
+        post: operations["reportAgentTaskCariStep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26766,6 +26807,21 @@ export interface components {
         AgentTaskClaimInput: {
             /** Format: uuid */
             agent_uuid: string;
+            /** @description The helper runs a bulk export's cari step itself and reports it to `.../cari-step` */
+            cari_step?: boolean;
+        };
+        AgentTaskCariStepInput: {
+            /** Format: uuid */
+            agent_uuid: string;
+            counterparties: {
+                tax_id: string;
+                main_code: string;
+                /** @enum {string} */
+                status: "found" | "created" | "failed";
+                account_code?: string;
+                title?: string;
+                message?: string;
+            }[];
         };
         AgentTaskProgressInput: {
             /** Format: uuid */
@@ -45417,6 +45473,52 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             /** @description `HELPER_DISABLED`, `CONSENT_REQUIRED`, `AGENT_BUSY`, `TASK_NOT_READY`, `TASK_NOT_APPROVED` or `TASK_STATE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reportAgentTaskCariStep: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentTaskUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskCariStepInput"];
+            };
+        };
+        responses: {
+            /** @description Task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `HELPER_DISABLED` or `TASK_STATE` */
             409: {
                 headers: {
                     [name: string]: unknown;
