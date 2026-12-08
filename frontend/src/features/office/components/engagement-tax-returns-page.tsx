@@ -3,6 +3,7 @@
 import { formatAmount, parseAmountInput } from "@/lib/decimal";
 import { MoneyInput, NumberInput } from "@/components/ui/number-input";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -86,6 +87,7 @@ import {
 import { TaxReturnRentPayments } from "./tax-return-rent";
 import { TaxReturnAmendmentCard } from "./tax-return-amendment";
 import { TaxReturnPaymentCard } from "./tax-return-payment";
+import { TaxReturnQueueNav, useTaxReturnQueue } from "./tax-return-queue-nav";
 import { TaxReturnSections } from "./tax-return-sections";
 import { TaxReturnWarnings } from "./tax-return-warnings";
 import { Money } from "./office-ui";
@@ -182,6 +184,10 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
   const kind: TaxReturnKind =
     rawKind && TAX_RETURN_KINDS.includes(rawKind) ? rawKind : "kdv1";
 
+  // Ofis beyan sırasından gelindiyse önceki / sonraki mükellef.
+  const queue = useTaxReturnQueue(engagement, kind, period);
+  const router = useRouter();
+
   const key = taxReturnKeys.one(slug, engagement, kind, period);
   const preview = useQuery({
     queryKey: key,
@@ -267,7 +273,19 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
       }),
     onSuccess: (x) => {
       onSaved(x);
-      toast.success(t("office.tax_returns.filed"));
+      // Sıradan gelindiyse tek tıkla sonraki mükellef (ver → sonraki).
+      const next = queue?.nextHref;
+      toast.success(
+        t("office.tax_returns.filed"),
+        next
+          ? {
+              action: {
+                label: t("office.tax_returns.queue.next"),
+                onClick: () => router.push(next),
+              },
+            }
+          : undefined,
+      );
     },
     onError: (e) =>
       toast.error(errText(e, t("office.tax_returns.file_failed"))),
@@ -280,6 +298,9 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
 
   return (
     <div className="space-y-5">
+      {queue ? (
+        <TaxReturnQueueNav queue={queue} filed={p?.status === "filed"} />
+      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display truncate text-xl font-bold">

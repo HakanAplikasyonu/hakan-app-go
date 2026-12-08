@@ -117,11 +117,12 @@ export function useOfficeDashboard(enabled = true) {
 }
 
 /** Tek dönemin matrisi (genel bakışın dönem tacı, #326). */
-export function usePeriodMatrixAt(period: string) {
+export function usePeriodMatrixAt(period: string, enabled = true) {
   const { slug } = useTenant();
   return useQuery({
     queryKey: periodKeys.matrixAll(slug, { until: period, periods: 1 }),
     queryFn: () => periodService.matrixAll(slug, { until: period, periods: 1 }),
+    enabled,
     staleTime: 60_000,
   });
 }

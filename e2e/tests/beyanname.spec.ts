@@ -156,4 +156,35 @@ test.describe("beyanname", () => {
     const saved = page.getByRole("table").last();
     await expect(saved.getByRole("row").filter({ hasText: "MUHSGK" }).filter({ hasText: "Verildi" }).first()).toBeVisible();
   });
+
+  test("ofis beyan sırası: hücre o beyanı açar, sıra çubuğu sıraya döndürür", async ({ page }) => {
+    await uiLogin(page, DEMO.owner);
+    await page.goto(officePath(`/tax-returns?period=${DEMO_PERIOD}`));
+    // Aşama çipleri: seçim adreste durur.
+    const stages = page.getByRole("group", { name: "Aşama" });
+    await expect(stages).toBeVisible();
+    await stages.getByRole("button", { name: /^Verildi/ }).click();
+    await expect(page).toHaveURL(/[?&]stage=filed/);
+    await stages.getByRole("button", { name: /^Verildi/ }).click();
+    await expect(page).not.toHaveURL(/[?&]stage=/);
+
+    // MUHSGK hücresi mükellefin MUHSGK beyanını açar (satır KDV1'i açardı).
+    const row = page.getByRole("row", { name: new RegExp(DEMO.atlas.title) });
+    await row.getByTestId("tax-returns-cell-muhsgk").click();
+    await page.waitForURL(
+      (u) =>
+        u.pathname.endsWith(`/engagements/${engagement}/tax-returns`) &&
+        u.searchParams.get("kind") === "muhsgk" &&
+        u.searchParams.get("queue") === "all",
+    );
+    const kinds = page.getByRole("group", { name: "Beyan türü" });
+    await expect(kinds.getByRole("button", { name: "MUHSGK", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+    // Sıradan gelindi: sıra çubuğu görünür ve tabloya geri götürür.
+    const nav = page.getByRole("navigation", { name: "Beyan sırası" });
+    await expect(nav).toBeVisible();
+    await nav.getByRole("link", { name: "Sıraya dön" }).click();
+    await page.waitForURL((u) => u.pathname.endsWith("/tax-returns") && !u.pathname.includes("/engagements/"));
+    await expect(stages).toBeVisible();
+  });
 });
