@@ -108,3 +108,54 @@ func TestOpenTaskRowSkipsItsTaxpayerOnly(t *testing.T) {
 		t.Fatal("a firm error still blocks")
 	}
 }
+
+// Yeni cari gerektiren fatura kuru çalıştırmada 120 / 320 ana hesabına
+// düşüp elenir; aktarımın cari adımı cariyi açacağı için gidecek sayılır ve
+// "Başlat" kapanmaz. Başka nedeni de olan ya da carisi belli fatura sayılmaz.
+func TestCountCariWaiting(t *testing.T) {
+	rep := ServerReport{
+		Counts: []KindCount{{Kind: FileIncoming, Total: 3, Going: 0}, {Kind: FileOutgoing, Total: 2, Going: 0}, {Kind: FileBank, Total: 1, Going: 0}},
+		Skipped: []ReportRow{
+			{Kind: FileIncoming, DocumentNo: "ORN-1", Reason: lucalists.SkipGroupAccount, Account: "320"},
+			// Gider hesabı da ana hesap: cari açılsa da gitmez.
+			{Kind: FileIncoming, DocumentNo: "ORN-2", Reason: lucalists.SkipGroupAccount, Account: "320, 770"},
+			// İki nedenli: plan dışı hesap da var.
+			{Kind: FileIncoming, DocumentNo: "ORN-3", Reason: lucalists.SkipGroupAccount, Account: "320"},
+			{Kind: FileIncoming, DocumentNo: "ORN-3", Reason: lucalists.SkipNotInPlan, Account: "153"},
+			{Kind: FileOutgoing, DocumentNo: "ORN-4", Reason: lucalists.SkipGroupAccount, Account: "120"},
+			// Yeni cari listesinde değil: 120 kendisi sorun.
+			{Kind: FileOutgoing, DocumentNo: "ORN-5", Reason: lucalists.SkipGroupAccount, Account: "120"},
+			// Fatura değil.
+			{Kind: FileBank, DocumentNo: "ORN-1", Reason: lucalists.SkipGroupAccount, Account: "320"},
+		},
+	}
+	need := map[string]bool{"ORN-1": true, "ORN-2": true, "ORN-3": true, "ORN-4": true}
+	got := countCariWaiting(rep, need)
+	want := []KindCount{{Kind: FileIncoming, Total: 3, Going: 1}, {Kind: FileOutgoing, Total: 2, Going: 1}, {Kind: FileBank, Total: 1, Going: 0}}
+	for i, c := range got.Counts {
+		if c != want[i] {
+			t.Fatalf("counts[%d] = %+v, want %+v", i, c, want[i])
+		}
+	}
+	if len(got.Skipped) != 5 {
+		t.Fatalf("skipped = %+v", got.Skipped)
+	}
+	if rep.Counts[0].Going != 0 || len(rep.Skipped) != 7 {
+		t.Fatal("the input report was changed")
+	}
+	row := func(key, status, action string, m LocalText) PreflightCheck {
+		return PreflightCheck{Key: key, Status: status, Message: m}
+	}
+	kinds := []string{FileIncoming, FileOutgoing}
+	if ck := docCountCheck(row, kinds, rep); ck.Status != CheckError {
+		t.Fatalf("before: doc_count = %+v", ck)
+	}
+	ck := docCountCheck(row, kinds, got)
+	if ck.Status != CheckWarn || !strings.Contains(ck.Message.TR, "3 gelen fatura (1 aktarılacak, 2 girmeyecek") {
+		t.Fatalf("after: doc_count = %+v", ck)
+	}
+	// Yeni cari yoksa rapor aynen kalır.
+	if same := countCariWaiting(rep, nil); len(same.Skipped) != 7 || same.Counts[0].Going != 0 {
+		t.Fatalf("no new cari: %+v", same)
+	}
+}

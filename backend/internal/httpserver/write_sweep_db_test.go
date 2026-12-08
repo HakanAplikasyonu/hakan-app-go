@@ -229,6 +229,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/agent-tasks/hide-old":                                                                 {late: true},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/approve":                                                  {},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/claim":                                                    {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000"}`},
+	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step":                                                {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","counterparties":[]}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/progress":                                                 {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","status":"running"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/files/{agentFileUuid}/result":                             {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","status":"ok"}`},
 	"POST /v1/tenant/agent-tasks/{agentTaskUuid}/result":                                                   {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","outcome":"done"}`},

@@ -75,6 +75,9 @@ type BuildInput struct {
 	// and expense documents again ("yine de aktar": the accountant removed
 	// them in Luca). Approved entries (journals) are not re-sent.
 	IncludeExported bool
+	// SequenceFrom: the task already has files up to this sequence (the
+	// invoice files built after the cari step); new files follow it.
+	SequenceFrom int32
 }
 
 // Built is what Build made.
@@ -116,7 +119,7 @@ func (b *Builder) Build(ctx context.Context, q *db.Queries, in BuildInput) (Buil
 	for _, k := range in.Kinds {
 		want[k] = true
 	}
-	seq := int32(0)
+	seq := in.SequenceFrom
 	next := func() int32 {
 		seq++
 		return seq
