@@ -64,14 +64,14 @@ func TestCommonExcelImportOfPayrollAgainstPostgres(t *testing.T) {
 		t.Fatalf("upload: %s %+v %+v", v.Status, v.Summary, v.Mapping)
 	}
 	// Dönem ne dosyada ne yüklemede: yazma reddedilir, önizlemede kalır.
-	if _, err := imp.Commit(ctx, sc, v.UUID, user, "k1"); !errors.Is(err, excelusecase.ErrInvalid) {
+	if _, err := imp.Commit(ctx, sc, v.UUID, user, "k1", false); !errors.Is(err, excelusecase.ErrInvalid) {
 		t.Fatalf("no period: %v", err)
 	}
 	v, err = imp.Upload(ctx, sc, user, "bordro.csv", []byte(file), excelusecase.UploadOptions{DataType: mapping.Payroll, Period: "2026-10"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,7 @@ func TestCommonExcelImportOfExpensesAndZAgainstPostgres(t *testing.T) {
 	if v.Status != excelusecase.StatusPreview || v.AIUsed || v.Summary.OK != 3 || v.Summary.Total != "1750.00" {
 		t.Fatalf("upload: %s %+v %+v", v.Status, v.Summary, v.Mapping)
 	}
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k1")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k1", false)
 	must(err)
 	// Sıfır toplamlı satırı masraf modülü reddeder; satır numarası dosyadaki.
 	if v.Status != excelusecase.StatusCommitted || v.Summary.Added != 2 || v.Summary.Rejected != 1 || v.Summary.RowErrors[0].RowNo != 5 {
@@ -96,7 +96,7 @@ func TestCommonExcelImportOfExpensesAndZAgainstPostgres(t *testing.T) {
 	must(err)
 	v, err = imp.Upload(ctx, sc, user, "masraf.xlsx", xlsx, excelusecase.UploadOptions{DataType: mapping.Expenses})
 	must(err)
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k2", false)
 	must(err)
 	if v.Summary.Added != 0 || v.Summary.Duplicates != 2 {
 		t.Fatalf("re-import %+v", v.Summary)
@@ -122,7 +122,7 @@ func TestCommonExcelImportOfExpensesAndZAgainstPostgres(t *testing.T) {
 	if v.Status != excelusecase.StatusPreview {
 		t.Fatalf("z mapping: %s %+v", v.Status, v.Summary)
 	}
-	v, err = imp.Commit(ctx, sc, v.UUID, user, "k3")
+	v, err = imp.Commit(ctx, sc, v.UUID, user, "k3", false)
 	must(err)
 	if v.Summary.Added != 1 {
 		t.Fatalf("z commit %+v", v.Summary)
