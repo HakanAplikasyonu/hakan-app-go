@@ -253,7 +253,7 @@ func (s *Service) autoExportEngagement(ctx context.Context, a db.ListLucaAutoExp
 		if !fresh {
 			continue
 		}
-		_, err = s.checkedExport(ctx, sc, ExportInput{EngagementUUIDs: []uuid.UUID{a.EngagementUuid}, Period: period, auto: true})
+		_, err = s.checkedExport(ctx, sc, ExportInput{EngagementUUIDs: []uuid.UUID{a.EngagementUuid}, Period: period, Kinds: FileKinds, auto: true})
 		var pre *PrecheckError
 		switch {
 		case errors.As(err, &pre):

@@ -656,6 +656,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Env schema sync
         run: scripts/check-env-sync.sh
+      - name: Brandless documents
+        run: scripts/check-brandless-docs.sh
       - name: Backend env reaches compose.prod.yml
         run: |
           scripts/check-compose-env.sh

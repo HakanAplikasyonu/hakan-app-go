@@ -41,7 +41,8 @@ func displayOf(t Task) (string, string) {
 		return DisplayUploading, nonEmpty(progressText(t.Progress), "Luca'ya yükleniyor.")
 	case StatusDone:
 		if t.ErrorCode == "NOTHING_TO_EXPORT" {
-			return DisplayDone, "Aktarılacak belge yoktu."
+			st, why := emptyReason(t.ServerReport)
+			return st, why.TR
 		}
 		if n := entriesSent(t.Files); n > 0 {
 			return DisplayDone, fmt.Sprintf("%d fiş aktarıldı.", n)
@@ -84,4 +85,29 @@ func entriesSent(files []FileView) int {
 		}
 	}
 	return n
+}
+
+// emptyReason is the status and reason of a transfer that ended without a
+// file. The period had no document: done, "Aktarılacak belge yoktu.". Every
+// document already went: done, with how many and when. Documents were left
+// out for a reason the office can fix (no account code, an account that is
+// not a sub-account, …): needs_check with the reasons, so the row does not
+// read as finished while documents wait.
+func emptyReason(rep *ServerReport) (string, LocalText) {
+	none := LocalText{TR: "Aktarılacak belge yoktu.", EN: "There was no document to transfer."}
+	if rep == nil || len(rep.Skipped)+len(rep.AlreadyExported) == 0 {
+		return DisplayDone, none
+	}
+	if len(rep.Skipped) == 0 {
+		why := summarize(rep.AlreadyExported)
+		return DisplayDone, LocalText{
+			TR: "Aktarılacak yeni belge yoktu: " + why.TR + ".",
+			EN: "There was no new document to transfer: " + why.EN + ".",
+		}
+	}
+	why := summarize(append(append([]ReportRow{}, rep.Skipped...), rep.AlreadyExported...))
+	return DisplayNeedsCheck, LocalText{
+		TR: "Dosyaya giren belge olmadı: " + why.TR + ". Ayrıntı için satıra tıklayın.",
+		EN: "No document went into a file: " + why.EN + ". Open the row for details.",
+	}
 }

@@ -27,8 +27,10 @@ import (
 // MapSchema bu yardımcının anladığı en yüksek harita şeması. 3 (beta.12):
 // Luca'ya yazmadan önce ana sayfa başlığından firma VKN/TCKN'si ve dönem
 // doğrulanır (header.go); sunucu canlı (placeholder=false) Luca haritasını
-// yalnız şema 3 yardımcıya verir.
-const MapSchema = 3
+// yalnız şema 3 yardımcıya verir. 4: cari listesi hesap sınıfı seçilerek
+// okunur (accounts.class_select / classes / tckn); bunu bilmeyen yardımcı
+// listeyi yarım okuyup var olan cariyi yeniden açardı.
+const MapSchema = 4
 
 // Seçici ekleri.
 const (

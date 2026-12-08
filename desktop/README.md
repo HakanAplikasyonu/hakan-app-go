@@ -257,9 +257,16 @@ Duman testi: `hakan-desktop --self-test` uygulamayı açar, sidecar'a
 
 `.github/workflows/desktop-release.yml` (elle ya da `desktop-v*` etiketiyle):
 
-- macOS universal: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
-  `APPLE_SIGNING_IDENTITY` ile imza; `APPLE_ID`, `APPLE_PASSWORD`,
-  `APPLE_TEAM_ID` ile notarization. Tauri sidecar ikilisini de imzalar.
+- macOS universal: `APPLE_CERTIFICATE` (Developer ID Application, p12,
+  base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` ile imza.
+  Tauri sidecar ikilisini de imzalar (hardened runtime,
+  `src-tauri/Entitlements.plist`).
+- macOS notarization iki yoldan biriyle yapılır; ikisi de varsa API anahtarı
+  kullanılır: `APPLE_API_KEY` (anahtar kimliği), `APPLE_API_ISSUER`,
+  `APPLE_API_KEY_P8` (.p8 dosyasının içeriği) ya da `APPLE_ID`,
+  `APPLE_PASSWORD` (uygulamaya özel), `APPLE_TEAM_ID`. `.app`'i Tauri, `.dmg`'yi
+  iş akışı notarize eder ve damgalar (`notarytool`, `stapler`); Gatekeeper
+  denetimi (`spctl`) geçmezse iş düşer.
 - Windows x64: `WINDOWS_CERTIFICATE` (pfx, base64) ve
   `WINDOWS_CERTIFICATE_PASSWORD`; parmak izi derlemede yapılandırmaya verilir.
 - Güncelleyici: `TAURI_SIGNING_PRIVATE_KEY` (+ parola) sırrı ve

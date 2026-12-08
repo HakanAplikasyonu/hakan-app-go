@@ -194,6 +194,20 @@ type ReportRow struct {
 	Date       string `json:"date,omitempty"`
 	Reason     string `json:"reason"`
 	Account    string `json:"account,omitempty"`
+	// ExportedAt (RFC 3339): when an already exported document last went.
+	ExportedAt string `json:"exported_at,omitempty"`
+	// Hint says the reason in plain words and what to do (reasons.go);
+	// filled when the task is read, not stored.
+	Hint *LocalText `json:"hint,omitempty"`
+}
+
+// KindCount is a file kind's documents of the period: Total were found,
+// Going went (or, in the pre-check, would go) into a file. The rest are
+// the kind's Skipped and AlreadyExported rows.
+type KindCount struct {
+	Kind  string `json:"kind"`
+	Total int    `json:"total"`
+	Going int    `json:"going"`
 }
 
 // ServerReport is what the file builder left out.
@@ -201,6 +215,9 @@ type ServerReport struct {
 	Check           []ReportRow `json:"check"`
 	Skipped         []ReportRow `json:"skipped"`
 	AlreadyExported []ReportRow `json:"already_exported"`
+	// Counts: per chosen kind with documents, how many there were and how
+	// many went into a file (tasks built before this field have none).
+	Counts []KindCount `json:"counts"`
 }
 
 // FileDocument is a document in a file.
@@ -300,6 +317,9 @@ type Task struct {
 	// and its short reason.
 	DisplayStatus string `json:"display_status"`
 	DisplayReason string `json:"display_reason"`
+	// DisplayReasonEN: the reason in English, where the server writes one
+	// (a transfer that ended without a file).
+	DisplayReasonEN string `json:"display_reason_en,omitempty"`
 }
 
 // TaskPage is a page of tasks.
@@ -501,10 +521,17 @@ type ExportInput struct {
 // maxRunEngagements bounds one click.
 const maxRunEngagements = 200
 
-// NormalizeKinds keeps the known kinds in upload order; empty means all.
+// DefaultKinds are the kinds of a transfer that names none: every kind but
+// the approved entries (journals). Those are the office's own journal
+// exports; they go only when chosen, so a "Luca'ya aktar" click does not
+// send them along unasked.
+var DefaultKinds = []string{FileBank, FileZ, FileIncoming, FileOutgoing, FileExpenses}
+
+// NormalizeKinds keeps the known kinds in upload order; empty means
+// DefaultKinds.
 func NormalizeKinds(in []string) ([]string, error) {
 	if len(in) == 0 {
-		return append([]string(nil), FileKinds...), nil
+		return append([]string(nil), DefaultKinds...), nil
 	}
 	want := map[string]bool{}
 	for _, k := range in {
@@ -1701,7 +1728,10 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 	if len(r.ServerReport) > 0 {
 		var rep ServerReport
 		if json.Unmarshal(r.ServerReport, &rep) == nil {
-			rep.Check, rep.Skipped, rep.AlreadyExported = nonNilRows(rep.Check), nonNilRows(rep.Skipped), nonNilRows(rep.AlreadyExported)
+			rep.Check, rep.Skipped, rep.AlreadyExported = withHints(nonNilRows(rep.Check)), withHints(nonNilRows(rep.Skipped)), withHints(nonNilRows(rep.AlreadyExported))
+			if rep.Counts == nil {
+				rep.Counts = []KindCount{}
+			}
 			t.ServerReport = &rep
 		}
 	}
@@ -1732,6 +1762,10 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 		})
 	}
 	t.DisplayStatus, t.DisplayReason = displayOf(t)
+	if t.Status == StatusDone && t.ErrorCode == "NOTHING_TO_EXPORT" && t.Resolution == nil {
+		_, why := emptyReason(t.ServerReport)
+		t.DisplayReasonEN = why.EN
+	}
 	return t
 }
 

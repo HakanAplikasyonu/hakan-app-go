@@ -1,11 +1,11 @@
 {
   "name": "luca",
-  "version": "2026-12-03",
-  "revision": 9,
-  "schema": 2,
+  "version": "2026-12-07",
+  "revision": 11,
+  "schema": 4,
   "verified": true,
   "placeholder": false,
-  "checked_at": "2026-12-02",
+  "checked_at": "2026-12-07",
   "discovery_steps": [
     {
       "key": "home",
@@ -19,8 +19,8 @@
     },
     {
       "key": "accounts",
-      "title": "Hesap planı listesi",
-      "hint": "Hesap Planı listesi DOLU görünürken (120 ve 320 altı hesaplar) kaydedin."
+      "title": "Hesap Planı Cari Tanımlama",
+      "hint": "Cari Hesap Planı Listesi DOLU görünürken (120 ve 320 altı hesaplar, Vergi No sütunuyla) kaydedin."
     },
     {
       "key": "import",
@@ -84,6 +84,7 @@
     "TAHMİN (canlıda denenmeli): çerçeveye doğrudan adres yüklemenin menüyle aynı ekranı açması (kayıttaki adreslerde sorgu parametresi saklanmıyor); 'Yükle' düğmesinin #fis-aktarim-window içinde olması; Fiş Kes'in (#fis-kes-btn) yüklenen fişleri seçim yapmadan kesmesi ya da bir pencere açması; tarih biçimi 02.01.2006; bordro ay seçeneğinin değeri '1'..'12'; çıkış bağlantısının #guvenli_cikis_table içindeki ilk a/td olması; oturum düşünce giriş formunun üst belgede ya da frm3'te görünmesi; dönem seçeneğinin yazısında yılın geçmesi.",
     "BİLİNMİYOR (yer tutucu): accounts row/code/name/vkn; import ve plan_import sonuç alanı, başarı sayısı, hata satırları (Yükle / Fiş Kes sonrası sonuç okunamazsa dosya needs_check olur, asla yeniden yüklenmez); session.throttled; session.login.otp; Fiş Kes penceresindeki Fiş Tipi / Belge Türü.",
     "Yardımcı bu ekranlarda kayıt değiştiren düğmelerden yalnız 'Yükle' ve 'Fiş Kes'e (ofis izni ve kurallarla) basar. 'Taslak Kaydet', 'Taslak Sil', 'Fişi Kaldır', 'Sil', 'Rapor Düzen Kaydet' asla basılmaz. Açılır pencerelerde yalnız 'Bir daha gösterme'ye basılır.",
+    "Revision 11 (07.12.2026), şema 4: accounts artık Cari Hesap Planı Listesi (listHesapPlaniBaBs.do). Hesap planı listesinde vergi numarası sütunu yok; cari listesinde Vergi No (td.vergi-no) ve TC Kimlik No (td.tck-no) ayrı hücrelerde. Liste bir seferde tek hesap sınıfını gösterir (HKTEKSECILI, sayfalama yok); yardımcı classes içindeki sınıfları sırayla seçip okur (seçim yalnız süzgeçtir, kayıt değiştirmez). Şema 4 şart: sınıf seçmeyi bilmeyen eski yardımcı listeyi yarım okur ve var olan cariyi yeniden açardı; sunucu bu haritayı ona vermez. TAHMİN (canlıda salt okuyarak denenmeli): kod ve ad hücrelerinin 1. ve 2. sütun olması (bu iki hücrenin sınıfı kayıtta yok), menü yazısının frm2 içinde olması.",
     "Fatura Aktarımı (Muhasebe > Fiş İşlemleri) bu haritada yok: kayıtta ekran yok.",
     "e-Defter: ofis e-Defter'i Nilvera ile gönderiyor; Luca e-Defter masaüstü uygulaması ve imza hedeflenmez, otomatikleştirilmez. Salt okuma 'edefter_check' (uyumsuz fiş sayısı) bu revizyonda YOK: sunucuda bu görev türü yok (yeni tür, göç, OpenAPI ve panel gerekir) ve ekranlar kayıtta yok. Birincil yol: E-DEFTER UYUMSUZ FİŞLERİ DÜZENLEME (parameterBelgeTuruDuzenlemeAction → Listele → listBelgeTuruDuzenlemeAction); yedek yol: Fiş Listesi'ndeki 'e-Defter kapsamında uyumlu/uyumsuz' süzgeci. İki yolun seçicileri de DOĞRULANMADI.",
     "Oturum: Luca'da 'Oturum N sn sonra kapatılacak' sayacı var. Ekran açılırken oturum düşmüşse (giriş formu görünür ya da oturum işareti kaybolur) yardımcı kullanıcıdan yeniden giriş ister (kayıtlı giriş varsa onu kullanır), sonra aynı ekranı bir kez daha açar. Yükle ve Fiş Kes adımları yinelenmez.",
@@ -98,7 +99,8 @@
     "Aktarım sonucu (revision 7, ofis kararı): sonuç ekranı kaydedilmeyecek. Yardımcı (beta.12) sonucu import.result'un yazısından okur; bu yüzden result = frm3'ün tüm sayfa yazısı ('#frm3 >> body'), başarı success_pattern '(\\d+)\\s+fiş', hata failure_pattern 'hata' ile aranır (Fiş Kes'ten sonra sayfa yazısı değişince). Sunucu güvencesi (ReviewLucaFileResult, masaüstü değişikliği gerekmez): yazısı boş 'ok' ve hata satırı olmadan yalnız 'hata' kelimesinden çıkan 'failed' anlaşılmamış sayılır (dosya unknown, görev needs_check, belgeler aktarıldı işaretlenmez, Tekrar dene yeniden göndermez); firmadaki ilk yardımcı aktarımı her durumda müşavirin onayını bekler. TAHMİN: Fiş Kes sonrası sayfa yazısında sonuç dışında 'N fiş' geçiyorsa yanlış 'ok' okunabilir; ilk aktarımın gözle kontrolü bunu ortaya çıkarmalı.",
     "Revision 8 (02.12.2026): dördüncü kayıt (luca-ekranlar-4a home+company, 4b company) yapı olarak tarandı, değer alınmadı. home artık luca.do ana sayfası; frm3 = musteriBilgileri.do, 'SEÇİLİ MÜŞTERİ ve DÖNEM BİLGİLERİ' başlık th'si frm3'teki table.ana_cerceve içinde. Banner yazısı kaydediciye girmiyor (düz metni almıyor); yardımcı (beta.12 header.go) company.header seçicisinde başlık desenini bulamazsa bütün çerçevelerin yazısında 'Şu an … döneminde çalışıyorsunuz … Vergi No' arar ve VKN / TCKN / dönemi ParseLucaHeader ile çıkarır. company.header ve company.current_vkn = '#frm3 >> table.ana_cerceve || #frm3 >> body' (VKN banner'dan; firma doğrulaması önce başlıkla yapılır, current_vkn yalnız yedek). SirketCombo / DonemCombo (#frm4) ve session.logged_in (#frm3) 4a/4b'de doğrulandı; SirketCombo seçeneklerinde yine VKN yok.",
     "Revision 8 KALAN EKSİKLER: hesap planı satır/kod/ad/VKN seçicileri (accounts.row/code/name/vkn) hâlâ yer tutucu. Sunucu bu durumda cari görevini Luca'ya dokunmadan MAP_UNSUPPORTED ile kapatır (boş liste okunup tüm cariler yeniden açılmasın); yeni cariler elle açılmalı. Hesap Planı listesi alt hesaplar açıkken yeniden kaydedilince doldurulmalı. Ayrıca fis_export.dialog ve session.throttled / login.otp yer tutucu (canlı denetimde zorunlu değil).",
-    "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez."
+    "discovery_steps: 'Luca ekranlarını tanıt' kontrol listesi ve her ekranda neyin açık olması gerektiği. beta.11 ve sonrası listeyi bu haritadan alır (yoksa gömülü listeyi kullanır); beta.10 listeyi her zaman kendi içinden alır ve şema kapısı yüzünden bu haritayı almaz, yeni adımları göremez.",
+    "Revision 10 (07.12.2026, #1079): pilot bilgisayardaki denemede bulunamayan öğeler luca/dom-bilgisi dalındaki kayıtlara (docs/luca, üçüncü, dördüncü ve beşinci kayıt) göre düzeltildi; kayıtlardan yalnız yapı alındı, firma, kişi, VKN ve tutar alınmadı. (1) Mizan ve bordro: rapor ekranlarında iki form var, gizli eski (.eski-rapor-paremetreleri: TARIH_ILK, P_AY, REPORT_TYPE) ve görünen yeni (.yeni-rapor-paremetreleri). Seçiciler yeni forma geçti: mizan tarih_ilk / tarih_son (biçim gg/aa/yyyy, 05.12'de doğrulandı), bordro yil / ay (1..12), ikisinde report_type = LIST ('Excel Liste (xlsx)'). Mizanın LIST çıktısının düzeni 05.12'de doğrulandı; bordronun yeni formdan çıkan Excel'i GÖRÜLMEDİ (denenen şirkette işyeri yok), sunucu dosyayı tanımazsa görev hatayla biter. (2) Fiş Listesi: 'Fiş Yedekle-Excel' düğmesi her hesapta yok (yönetici olmayan hesabın kaydında görülmedi); ekranın geldiği artık formdan (listFisParametreForm) ya da 'Fiş Dökümü' düğmesinden anlaşılır. (3) Hesap planı listesi: satır #TBL tr[id^='tr'], kod td[id^='hkTd'], ad td[id^='td'] (05.12'de doğrulandı). Bu listede VKN sütunu YOK (VKN 'Cari Hesap Tanımları' ekranında, listHesapPlaniBaBs.do, td.vergi-no); accounts.vkn yer tutucu kalır ve sunucu VKN'siz listeyle cari görevini yine Luca'ya dokunmadan kapatır (LucaAccountsReadable artık accounts.vkn de ister). (4) Firma: seçim SirketCombo ile yapılıyor; kullanılmayan eski yol (switch_url, row, row_vkn, row_open) haritadan çıkarıldı."
   ],
   "allowed_hosts": [
     "luca.com.tr",
@@ -127,30 +129,32 @@
     "current_title": "#frm4 >> select[name='SirketCombo']",
     "select": "#frm4 >> select[name='SirketCombo']",
     "period_select": "#frm4 >> select[name='DonemCombo']",
-    "header": "#frm3 >> table.ana_cerceve || #frm3 >> body",
-    "switch_url": "/hakan-todo/firma-sec",
-    "row": "[data-hakan-todo='firma-satiri']",
-    "row_vkn": "[data-hakan-todo='firma-satiri-vkn']",
-    "row_open": "[data-hakan-todo='firma-satiri-sec']"
+    "header": "#frm3 >> table.ana_cerceve || #frm3 >> body"
   },
   "accounts": {
-    "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do",
+    "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniBaBs.do",
     "open": [
       {
         "frame": "#frm3",
-        "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniFrame.do"
+        "url": "https://auygs.luca.com.tr/Luca/listHesapPlaniBaBs.do"
       },
       {
         "menu": [
-          "#frm3 >> :text('Hesap Planı(ALT+F12)')"
+          "#frm2 >> :text('Hesap Planı Cari Tanımlama')"
         ]
       }
     ],
-    "ready": "#frm3 >> input[name='HESAP_KODU']",
-    "row": "[data-hakan-todo='hesap-satiri']",
-    "code": "[data-hakan-todo='hesap-kodu']",
-    "name": "[data-hakan-todo='hesap-adi']",
-    "vkn": "[data-hakan-todo='hesap-vkn']"
+    "ready": "#frm3 >> #HKTEKSECILI",
+    "row": "#frm3 >> table.data-table tr[hesapid]",
+    "code": "td:nth-child(1)",
+    "name": "td:nth-child(2)",
+    "vkn": "td.vergi-no",
+    "tckn": "td.tck-no",
+    "class_select": "#frm3 >> #HKTEKSECILI",
+    "classes": [
+      "1",
+      "3"
+    ]
   },
   "import": {
     "url": "https://auygs.luca.com.tr/Luca/listFisAktarimAction.do",
@@ -256,7 +260,7 @@
         "url": "https://auygs.luca.com.tr/Luca/listFisParametreAction.do"
       }
     ],
-    "ready": "#frm3 >> button:text('Fiş Yedekle-Excel')",
+    "ready": "#frm3 >> form[name='listFisParametreForm'] || #frm3 >> button:text('Fiş Dökümü')",
     "backup_button": "#frm3 >> button:text('Fiş Yedekle-Excel')",
     "print_button": "#frm3 >> button:text('Fiş Dökümü')",
     "dialog": {
@@ -282,23 +286,23 @@
           ]
         }
       ],
-      "ready": "#frm3 >> input[name='TARIH_ILK']",
+      "ready": "#frm3 >> .yeni-rapor-paremetreleri input[name='tarih_ilk'] || #frm3 >> input[name='tarih_ilk']",
       "fields": [
         {
-          "selector": "#frm3 >> input[name='TARIH_ILK']",
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri input[name='tarih_ilk'] || #frm3 >> input[name='tarih_ilk']",
           "value": "start",
-          "layout": "02.01.2006"
+          "layout": "02/01/2006"
         },
         {
-          "selector": "#frm3 >> input[name='TARIH_SON']",
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri input[name='tarih_son'] || #frm3 >> input[name='tarih_son']",
           "value": "end",
-          "layout": "02.01.2006"
+          "layout": "02/01/2006"
         }
       ],
       "selects": [
         {
-          "selector": "#frm3 >> select[name='REPORT_TYPE']",
-          "value": "EXCEL"
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri select[name='report_type'] || #frm3 >> select[name='report_type']",
+          "value": "LIST"
         }
       ],
       "excel_button": "#frm3 >> button:text('Rapor')",
@@ -312,23 +316,23 @@
           "url": "https://auygs.luca.com.tr/Luca/raporPersonelSonucAction.do"
         }
       ],
-      "ready": "#frm3 >> select[name='P_AY']",
+      "ready": "#frm3 >> .yeni-rapor-paremetreleri select[name='ay'] || #frm3 >> select[name='ay']",
       "fields": [
         {
-          "selector": "#frm3 >> input[name='P_YIL']",
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri input[name='yil'] || #frm3 >> input[name='yil']",
           "value": "end",
           "layout": "2006"
         },
         {
-          "selector": "#frm3 >> select[name='P_AY']",
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri select[name='ay'] || #frm3 >> select[name='ay']",
           "value": "end",
           "layout": "1"
         }
       ],
       "selects": [
         {
-          "selector": "#frm3 >> select[name='REPORT_TYPE']",
-          "value": "EXCEL"
+          "selector": "#frm3 >> .yeni-rapor-paremetreleri select[name='report_type'] || #frm3 >> select[name='report_type']",
+          "value": "LIST"
         }
       ],
       "excel_button": "#frm3 >> button.rapor-btn || #frm3 >> button:text('Rapor')",

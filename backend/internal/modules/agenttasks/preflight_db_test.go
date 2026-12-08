@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 )
 
@@ -29,6 +30,8 @@ func checkOf(t *testing.T, pf Preflight, key string) PreflightCheck {
 func TestPreflightAndCheckedStart(t *testing.T) {
 	e := setup(t)
 	e.svc.candidates = nil
+	// The real list writer: the pre-check counts with its dry run.
+	e.svc.builder = &Builder{Lists: lucalists.New(e.d.Pool), Store: e.store}
 	e.svc.accountsKnown = func() bool { return false }
 	e.enable(t)
 	ctx := context.Background()

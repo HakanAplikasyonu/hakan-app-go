@@ -30,6 +30,10 @@ type fakeAPI struct {
 	heartbeats int
 	lastStats  map[string]any
 	orgHeader  string
+	// beatBare: heartbeat'e vekil sunucu gibi zarfsız 404 döner.
+	beatBare bool
+	// beatGone: heartbeat'e API'nin kendi "bulunamadı" yanıtı döner.
+	beatGone bool
 }
 
 func ok(w http.ResponseWriter, status int, data any) {
@@ -104,8 +108,13 @@ func (f *fakeAPI) handler() http.Handler {
 		f.mu.Lock()
 		f.heartbeats++
 		f.lastStats = in.Stats
+		bare, gone := f.beatBare, f.beatGone
 		f.mu.Unlock()
-		if r.PathValue("id") != "a-1" {
+		if bare {
+			http.NotFound(w, r)
+			return
+		}
+		if gone || r.PathValue("id") != "a-1" {
 			fail(w, 404, "NOT_FOUND")
 			return
 		}
@@ -514,5 +523,82 @@ func TestStatusDefaultBaseURL(t *testing.T) {
 	}
 	if got := rt.Status().BaseURL; got != "https://hakan.ornek.com" {
 		t.Fatalf("kayıtlı adres önce gelmeli: %q", got)
+	}
+}
+
+// Sunucu yeniden başlarken vekil sunucunun zarfsız 404'ü bilgisayar kaydını
+// silmez; yalnız API'nin kendi "bulunamadı" yanıtı kayıt geri alındı demektir.
+func TestBeatKeepsAgentOnProxyNotFound(t *testing.T) {
+	rt, api, srv, events := setup(t)
+	ctx := context.Background()
+	if _, err := rt.Login(ctx, srv.URL, "a@b.c", "dogru", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.UseOrganization(ctx, "atlas-ymm", "Ofis PC"); err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+	revoked := func() int {
+		n := 0
+		for _, e := range *events {
+			if strings.HasPrefix(e, "agent.revoked") {
+				n++
+			}
+		}
+		return n
+	}
+
+	api.mu.Lock()
+	api.beatBare = true
+	api.mu.Unlock()
+	rt.Beat(ctx)
+	st := rt.Status()
+	if st.AgentUUID != "a-1" || st.BeatCode != "server" || revoked() != 0 {
+		t.Fatalf("zarfsız 404 kaydı silmemeli: %+v, olay %d", st, revoked())
+	}
+
+	api.mu.Lock()
+	api.beatBare, api.beatGone = false, true
+	api.mu.Unlock()
+	rt.Beat(ctx)
+	if st := rt.Status(); st.AgentUUID != "" || st.AgentName != "PC" || revoked() == 0 {
+		t.Fatalf("API bulunamadı deyince kayıt silinmeli, ad kalmalı: %+v, olay %d", st, revoked())
+	}
+}
+
+// Açılışta oturum yüklenmeden gelen heartbeat isteği "oturum kapandı" olayı
+// doğurmaz; kabuk oturum dosyasını silmez.
+func TestBeatBeforeResumeDoesNotSignOut(t *testing.T) {
+	rt, api, srv, events := setup(t)
+	ctx := context.Background()
+	if _, err := rt.Login(ctx, srv.URL, "a@b.c", "dogru", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.UseOrganization(ctx, "atlas-ymm", "Ofis PC"); err != nil {
+		t.Fatal(err)
+	}
+	rt.Stop()
+	// Yeni açılış: kayıt duruyor, belirteç henüz bellekte değil.
+	rt.Client.SignOut()
+	api.mu.Lock()
+	before := api.heartbeats
+	api.mu.Unlock()
+	seen := len(*events)
+
+	rt.Beat(ctx)
+
+	api.mu.Lock()
+	after := api.heartbeats
+	api.mu.Unlock()
+	if after != before {
+		t.Fatalf("oturum yokken istek atılmamalı: %d → %d", before, after)
+	}
+	for _, e := range (*events)[seen:] {
+		if strings.HasPrefix(e, "auth.signed_out") {
+			t.Fatalf("oturum kapandı olayı doğmamalı: %v", (*events)[seen:])
+		}
+	}
+	if rt.Status().AgentUUID != "a-1" {
+		t.Fatalf("kayıt korunmalı: %+v", rt.Status())
 	}
 }

@@ -78,9 +78,10 @@ func TestGetHelperMapHandler(t *testing.T) {
 		t.Fatalf("sgk without schema: %d", rec.Code)
 	}
 
-	// The live Luca map (live) goes to schema 3 helpers only.
+	// The live Luca map goes only to helpers that read the cari list class
+	// by class (schema 4).
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca?schema=3", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca?schema=4", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("luca: %d %s", rec.Code, rec.Body.String())
 	}
@@ -157,8 +158,8 @@ func TestLucaMapRevision5(t *testing.T) {
 	if m.Revision < 5 {
 		t.Fatalf("revision %d, want >= 5", m.Revision)
 	}
-	if m.Schema != 2 {
-		t.Errorf("schema %d, want 2 (extended selectors need helper beta.11)", m.Schema)
+	if m.Schema < 2 {
+		t.Errorf("schema %d, want >= 2 (extended selectors need helper beta.11)", m.Schema)
 	}
 	var v struct {
 		Placeholder  bool     `json:"placeholder"`
@@ -251,14 +252,14 @@ func TestHelperMapSchemaGate(t *testing.T) {
 	}
 }
 
-// The served Luca map is live (live): it reaches only schema 3
-// helpers (beta.12, which checks the firm in Luca's page header); schema 2
-// helpers get 404 and keep their embedded map.
-func TestServedLucaMapReachesSchema3Only(t *testing.T) {
+// The served Luca map is live and reads the cari list class by class
+// (revision 11): it reaches only schema 4 helpers; older helpers get 404
+// and keep their embedded map.
+func TestServedLucaMapReachesSchema4Only(t *testing.T) {
 	mux := http.NewServeMux()
 	h := &Handler{}
 	mux.HandleFunc("GET /v1/tenant/desktop-helper-maps/{site}", h.getHelperMap)
-	for q, want := range map[string]int{"?schema=2": http.StatusNotFound, "?schema=3": http.StatusOK} {
+	for q, want := range map[string]int{"?schema=2": http.StatusNotFound, "?schema=3": http.StatusNotFound, "?schema=4": http.StatusOK} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/tenant/desktop-helper-maps/luca"+q, nil))
 		if rec.Code != want {

@@ -3,6 +3,7 @@ package guide
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -178,6 +179,20 @@ func TestBrokenLucaStops(t *testing.T) {
 	}
 }
 
+// Sayfanın betiği geç gelirse (yavaş bağlantı, yoğun makine) öğeler ekranda
+// görünür ama basış ve seçim boşa gider. Yardımcı sayfanın yüklenmesini
+// bekler; beklemeden önce bu senaryo "dönem uyuşmuyor" diye duruyordu ve
+// TestScenariosFollowPlan CI'da ara sıra kırılıyordu.
+func TestSlowPageFollowsPlan(t *testing.T) {
+	pressFast(t)
+	z := newWatch(t)
+	z.breakIt = func(a *sampleluca.Options) { a.SlowPage = 600 * time.Millisecond }
+	if d := z.play(t, "web", ""); d.Result.Outcome != "ok" {
+		t.Fatalf("sonuç %s: %s\n%v", d.Result.Outcome, d.Result.Message, z.started())
+	}
+	z.proof(t, "web")
+}
+
 func TestPauseNextStop(t *testing.T) {
 	pressFast(t)
 	z := newWatch(t)
@@ -257,11 +272,23 @@ func TestTextsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sc := range helper.TourScreens(m) {
-		needed["screen."+sc.Name] = true
+	// Sunucunun gönderdiği gerçek Luca tanımı (#1079: panelde ham anahtar
+	// görünmesin).
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "backend", "internal", "modules", "agenttasks", "helpermaps", "luca.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, k := range helper.TourKeys(m) {
-		needed[k] = true
+	published, err := helper.ParseMap(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []*helper.Map{m, published} {
+		for _, sc := range helper.TourScreens(m) {
+			needed["screen."+sc.Name] = true
+		}
+		for _, k := range helper.TourKeys(m) {
+			needed[k] = true
+		}
 	}
 	for k := range needed {
 		if tr[k].Title == "" || en[k].Title == "" {

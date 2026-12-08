@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -229,6 +230,7 @@ func (h *Helper) emitStep(ev StepEvent) {
 		s.decorate(&ev, h.titleFor(ev.Key))
 	}
 	ev.TitleNote, ev.ExpectNote, ev.SawNote = notes.Find(ev.Title), notes.Find(ev.Expect), notes.Find(ev.Saw)
+	logStopped(ev)
 	h.smu.Lock()
 	h.stepSeq++
 	ev.Seq, ev.At = h.stepSeq, time.Now().UTC()
@@ -459,3 +461,17 @@ func newRows(before, now []string) []string {
 	}
 	return out
 }
+
+// logStopped olmayan adımı günlüğe yazar (#1079): panel kapandıktan sonra da
+// neyin, hangi öğede olmadığı bilinsin. Öğe haritanın seçicisidir; beklenen ve
+// görülen yazı maskelenir (vergi no, tutar, IBAN, e-posta, telefon).
+func logStopped(ev StepEvent) {
+	if ev.State != StepStopped {
+		return
+	}
+	stepLogger().Warn("adım olmadı", "adim", ev.Key, "ad", mask(ev.Title, 120), "oge", clip(ev.Target, 200),
+		"beklenen", mask(ev.Expect, 200), "gorulen", mask(ev.Saw, 200))
+}
+
+// stepLogger testte değişir.
+var stepLogger = slog.Default

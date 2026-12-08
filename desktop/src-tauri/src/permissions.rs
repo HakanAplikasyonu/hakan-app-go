@@ -56,11 +56,24 @@ pub async fn permission_states(app: AppHandle) -> Permissions {
     }
 }
 
-/// Bildirim iznini sistemden ister; yeni durumu döner.
+/// Bildirim iznini sistemden ister; yeni durumu döner. Sistem soruyu
+/// gösteremediyse (ör. imzasız pakette `UNErrorDomain error 1`, #1079) bunu
+/// söyler: arayüz nedenini yazar ve Sistem Ayarları'na yönlendirir.
 #[tauri::command]
-pub async fn permission_request_notifications(app: AppHandle) -> Access {
-    system::request_notifications().await;
-    system::notifications(&app).await
+pub async fn permission_request_notifications(app: AppHandle) -> Result<Access, RpcError> {
+    let asked = system::request_notifications().await;
+    asked_outcome(asked, system::notifications(&app).await)
+}
+
+/// İsteğin sonucu. Sistem hata verdiyse ve izin hâlâ verilmemiş ya da
+/// reddedilmemişse soru kullanıcıya hiç çıkmamıştır.
+fn asked_outcome(asked: Result<(), String>, now: Access) -> Result<Access, RpcError> {
+    match asked {
+        Err(detail) if matches!(now, Access::NotAsked | Access::Unknown) => {
+            Err(RpcError::new("NOTIFICATIONS_NOT_ASKED", detail))
+        }
+        _ => Ok(now),
+    }
 }
 
 /// İznin sistem ayarlarındaki sayfasını açar. Adresler sabittir; ön yüz adres
@@ -131,16 +144,21 @@ mod system {
         }
     }
 
-    fn ask() -> oneshot::Receiver<()> {
+    fn ask() -> oneshot::Receiver<Result<(), String>> {
         let (tx, rx) = oneshot::channel();
         let tx = Mutex::new(Some(tx));
         let done = RcBlock::new(move |_: Bool, e: *mut NSError| {
             // SAFETY: hata varsa geçerli bir nesnedir, yoksa null.
-            if let Some(e) = unsafe { e.as_ref() } {
-                log::warn!("bildirim izni istenemedi: {}", e.localizedDescription());
-            }
+            let result = match unsafe { e.as_ref() } {
+                Some(e) => {
+                    let detail = e.localizedDescription().to_string();
+                    log::warn!("bildirim izni istenemedi: {detail}");
+                    Err(detail)
+                }
+                None => Ok(()),
+            };
             if let Some(tx) = tx.lock().unwrap().take() {
-                let _ = tx.send(());
+                let _ = tx.send(result);
             }
         });
         UNUserNotificationCenter::currentNotificationCenter()
@@ -151,9 +169,14 @@ mod system {
         rx
     }
 
-    pub async fn request_notifications() {
-        if bundled() {
-            let _ = tokio::time::timeout(ASK_TIMEOUT, ask()).await;
+    /// Sistem soruyu gösteremediyse hatasının metni.
+    pub async fn request_notifications() -> Result<(), String> {
+        if !bundled() {
+            return Ok(());
+        }
+        match tokio::time::timeout(ASK_TIMEOUT, ask()).await {
+            Ok(Ok(result)) => result,
+            _ => Ok(()),
         }
     }
 
@@ -237,7 +260,9 @@ mod system {
         }
     }
 
-    pub async fn request_notifications() {}
+    pub async fn request_notifications() -> Result<(), String> {
+        Ok(())
+    }
 
     /// Görev Yöneticisi'nden kapatma eklentinin okuduğu durumda zaten var.
     pub fn autostart_blocked(_app: &AppHandle) -> bool {
@@ -268,7 +293,9 @@ mod system {
         Access::Unknown
     }
 
-    pub async fn request_notifications() {}
+    pub async fn request_notifications() -> Result<(), String> {
+        Ok(())
+    }
 
     pub fn autostart_blocked(_app: &AppHandle) -> bool {
         false
@@ -276,6 +303,37 @@ mod system {
 
     pub fn open(_page: Page, _identifier: &str) -> Result<(), String> {
         Err("bu sistemde sayfası yok".into())
+    }
+}
+
+#[cfg(test)]
+mod ask_tests {
+    use super::{asked_outcome, Access};
+
+    #[test]
+    fn failed_ask_is_reported() {
+        let e = asked_outcome(Err("UNErrorDomain error 1".into()), Access::NotAsked).unwrap_err();
+        assert_eq!(e.code, "NOTIFICATIONS_NOT_ASKED");
+        assert_eq!(e.message, "UNErrorDomain error 1");
+        assert!(asked_outcome(Err("x".into()), Access::Unknown).is_err());
+    }
+
+    #[test]
+    fn answered_ask_returns_the_state() {
+        assert_eq!(asked_outcome(Ok(()), Access::Granted), Ok(Access::Granted));
+        assert_eq!(
+            asked_outcome(Ok(()), Access::NotAsked),
+            Ok(Access::NotAsked)
+        );
+        // Kullanıcının verdiği yanıt hata değildir.
+        assert_eq!(
+            asked_outcome(Err("x".into()), Access::Denied),
+            Ok(Access::Denied)
+        );
+        assert_eq!(
+            asked_outcome(Err("x".into()), Access::Granted),
+            Ok(Access::Granted)
+        );
     }
 }
 

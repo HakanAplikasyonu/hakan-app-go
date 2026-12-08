@@ -89,6 +89,10 @@
           this.signedIn = true;
           return { organizations: [ORG, { ...ORG, slug: "eski", name: "Kapanmış Ofis", status: "suspended" }] };
         case "agent.organizations":
+          if (this.officesFail > 0) {
+            this.officesFail -= 1;
+            throw { code: "UNAVAILABLE", message: "dial tcp: connection refused" };
+          }
           return { organizations: [ORG] };
         case "agent.use_organization":
           this.running = true;
@@ -315,6 +319,8 @@
         case "permission_states":
           return { ...this.permissions };
         case "permission_request_notifications":
+          // Sistem soruyu gösteremedi (imzasız paket, #1079).
+          if (this.askFails) throw { code: "NOTIFICATIONS_NOT_ASKED", message: "The operation couldn’t be completed. (UNErrorDomain error 1.)" };
           return (this.permissions.notifications = "granted");
         case "permission_open":
           this.opened = args.page;

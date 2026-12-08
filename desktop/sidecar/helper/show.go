@@ -225,7 +225,7 @@ func (h *Helper) fieldOf(sel string) string {
 	defer h.fieldMu.Unlock()
 	m := h.CurrentMap()
 	if h.fieldMap != m {
-		h.fieldMap, h.fields = m, map[string]string{}
+		h.fieldMap, h.fields, h.sameSel = m, map[string]string{}, map[string][]string{}
 		for _, part := range []struct {
 			name string
 			v    any
@@ -238,6 +238,7 @@ func (h *Helper) fieldOf(sel string) string {
 				h.fields[sel] = "luca.open.menu"
 			}
 			for _, f := range mapFields(part.v) {
+				h.sameSel[f[1]] = append(h.sameSel[f[1]], part.name+"."+f[0])
 				if _, ok := h.fields[f[1]]; !ok {
 					h.fields[f[1]] = part.name + "." + f[0]
 				}
@@ -258,6 +259,24 @@ func (h *Helper) fieldOf(sel string) string {
 		return f
 	}
 	return sel
+}
+
+// nameOf adımın gösterilen alanı. Aynı öğeyi birden çok alan kullanıyorsa
+// (ekranın hazır işareti ile ilk dönem alanı, firma adı ile firma seçimi)
+// yapılan işe uyan alanın adı yazılır. Basış izni buna değil fieldOf'a bakar.
+func (h *Helper) nameOf(kind, sel string) string {
+	field := h.fieldOf(sel)
+	if !strings.Contains(field, ".") || actKind(field) == kind {
+		return field
+	}
+	h.fieldMu.Lock()
+	defer h.fieldMu.Unlock()
+	for _, f := range h.sameSel[sel] {
+		if actKind(f) == kind {
+			return f
+		}
+	}
+	return field
 }
 
 // unsafeWins aynı seçiciyi (ya da seçeneklerinden birini) hem ekran açan hem
@@ -292,10 +311,11 @@ func unsafeWins(fields map[string]string, m *Map) {
 func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) error {
 	s := h.showing()
 	if s == nil {
+		h.settle(ctx, sel)
 		return fn()
 	}
 	field := h.fieldOf(sel)
-	key := kind + ":" + field
+	key := kind + ":" + h.nameOf(kind, sel)
 	if err := h.present(ctx, key, sel, ""); err != nil {
 		return err
 	}
@@ -303,6 +323,7 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 		h.emitShow(key, StepEvent{State: StepSkipped, Target: sel, Saw: err.Error()})
 		return err
 	}
+	h.settle(ctx, sel)
 	err := fn()
 	switch {
 	case err == nil:
@@ -312,6 +333,38 @@ func (h *Helper) act(ctx context.Context, kind, sel string, fn func() error) err
 		h.emitShow(key, StepEvent{State: StepStopped, Target: sel, Saw: mask(err.Error(), 200)})
 	}
 	return err
+}
+
+// settleMax settle'ın en uzun beklemesi.
+const settleMax = 5 * time.Second
+
+// settle eylemden önce sayfanın (ve seçicinin çerçevesinin) yüklenmesinin
+// bitmesini bekler. Öğe ekranda görünür görünmez basılırsa sayfanın betiği
+// henüz çalışmamış olabilir: basış ya da seçim sessizce boşa gider (firma /
+// dönem seçiminden sonra sayfa yenilenirken görüldü). En iyi çabadır: süre
+// dolarsa ya da sayfa yanıt vermezse (uyarı kutusu) eylem yine yapılır.
+func (h *Helper) settle(ctx context.Context, sel string) {
+	frame := "null"
+	if first, _, _ := strings.Cut(sel, selAlt); strings.Contains(first, selFrame) {
+		frame = "document.querySelector(" + js(frameOf(first)) + ")"
+	}
+	loaded := `(function(){if(document.readyState!=="complete")return false;var f=null,d=null;try{f=` + frame +
+		`;d=f&&f.contentDocument}catch(x){}return !d||d.readyState==="complete"})()`
+	deadline := time.Now().Add(min(h.Opts.ReadyTimeout, settleMax))
+	for ctx.Err() == nil {
+		if _, open := h.dialog(); open {
+			return
+		}
+		pctx, cancel := context.WithTimeout(ctx, time.Second)
+		ok, err := chromedp.Run(pctx, chromedp.Evaluate[bool](loaded))
+		cancel()
+		if (err == nil && ok) || time.Now().After(deadline) {
+			return
+		}
+		if sleep(ctx, 50*time.Millisecond) != nil {
+			return
+		}
+	}
 }
 
 // allowed Kontrol biçiminin basış kuralı.

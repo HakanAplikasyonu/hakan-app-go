@@ -14,6 +14,7 @@ import {
   nothingToExport,
   preflightGroups,
   shownStatus,
+  skipsTaxpayer,
   type PreflightCheckLike,
   type PreflightStatus,
 } from "../lib/luca-preflight";
@@ -123,7 +124,7 @@ export function LucaPreflightView({
                       <p className="font-medium">{t(`office.luca_preflight.row_${c.key}`)}</p>
                       <p className="text-muted-foreground text-xs">
                         {c.message[lang]}
-                        {c.key === "doc_count" && status === "warn"
+                        {skipsTaxpayer(c) && status === "warn"
                           ? ` ${t("office.luca_preflight.taxpayer_skipped")}`
                           : ""}
                       </p>

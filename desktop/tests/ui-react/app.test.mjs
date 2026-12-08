@@ -105,6 +105,23 @@ for (const engine of ENGINES) {
       });
     }
 
+    await t.test("ad ekranı: ofis listesi okunamazsa yeniden dener, takılı kalmaz", async () => {
+      const page = await browser.newPage({ viewport: { width: 960, height: 680 }, reducedMotion: "reduce" });
+      page.setDefaultTimeout(12000);
+      t.after(() => page.close());
+      await page.addInitScript({ path: path.join(here, "../ui/mock-tauri.js") });
+      await page.addInitScript({ path: path.join(here, "tauri-adapter.js") });
+      await page.addInitScript(() => Object.assign(window.__mock, { signedIn: true, running: false, officesFail: 1 }));
+      await page.goto(base);
+      const next = page.getByRole("button", { name: "Devam et" });
+      await next.waitFor();
+      await page.waitForFunction(() => window.__mock.calls.some((c) => c.args?.method === "agent.organizations"));
+      assert.ok(await next.isDisabled(), "liste yokken devam edilemez");
+      await page.getByText("ofisine bağlanacak").waitFor();
+      assert.ok(await next.isEnabled(), "liste gelince devam edilir");
+      assert.equal(await page.evaluate(() => window.__mock.calls.filter((c) => c.args?.method === "agent.organizations").length), 2);
+    });
+
     await t.test("eski sürümün tercihleri bir kez taşınır, yeni tercih ezilmez", async () => {
       const { page, finish } = await open(browser, {
         store: { "hakan.palet": "n3", "hakan.kip": "dark", "hakan.mode": "light", "hakan.kurulum.atlandi": "true", "hakan.yoksay": '["a"]', "hakan.dil": "en" },
@@ -187,6 +204,35 @@ for (const engine of ENGINES) {
       await page.getByRole("alertdialog").getByRole("button", { name: "Çıkar" }).click();
       await row("Örnek Program").waitFor({ state: "detached" });
       await finish(`${engine}-izinler`);
+    });
+
+    await t.test("bildirim izni istenemezse neden söylenir ve Sistem Ayarları'na götürülür (#1079)", async () => {
+      const { page, finish } = await open(browser, {
+        prepare: () => {
+          const m = window.__mock;
+          m.permissions = { notifications: "not_asked", autostart: "granted", folder_page: true };
+          m.askFails = true;
+          m.watches = [{ path: "/x/Zeytin", label: "Zeytin", engagement_uuid: "6f1d2e3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f", taxpayer_title: "Zeytin", activity: { folder_error: "x", folder_error_note: { code: "folder_denied" }, errors: [] } }];
+        },
+      });
+      await page.getByRole("button", { name: "İzinlere bak" }).click();
+      const row = page.locator(".row").filter({ has: page.getByText("Bildirimler", { exact: true }) });
+      await row.getByText("Sorulmadı").waitFor();
+      await row.getByRole("button", { name: /İzin ver/ }).click();
+      // Rozet "Sorulmadı" kalır ama kullanıcı ne olduğunu ve ne yapacağını görür.
+      await row.getByText(/Sistem izin sorusunu gösteremedi/).waitFor();
+      await row.getByText("Sorulmadı").waitFor();
+      assert.equal(await row.getByRole("button", { name: /İzin ver/ }).count(), 0);
+      await row.getByRole("button", { name: /Sistem ayarını aç/ }).click();
+      assert.equal(await page.evaluate(() => window.__mock.opened), "notifications");
+      // Kullanıcı Sistem Ayarları'ndan izin verip dönüyor.
+      await page.evaluate(() => {
+        window.__mock.permissions.notifications = "granted";
+        window.__mock.emit("tauri://focus", null);
+      });
+      await row.getByText("İzin var").waitFor();
+      assert.equal(await row.getByRole("button").count(), 0);
+      await finish(`${engine}-bildirim-izni`);
     });
 
     await t.test("kurulumda iki izin sorulur, sonra amaç seçilir", async () => {

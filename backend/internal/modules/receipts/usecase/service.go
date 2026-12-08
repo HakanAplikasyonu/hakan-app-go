@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
@@ -132,6 +133,8 @@ type Service struct {
 	bg background
 	// lucaGate: the journal export's plan check on the expenses' Luca file.
 	lucaGate LucaPlanGate
+	// lucaPlanKnown tells whether the taxpayer has an account plan loaded.
+	lucaPlanKnown ae.PlanKnown
 }
 
 // New builds the service; reviewer and warnings may be nil.

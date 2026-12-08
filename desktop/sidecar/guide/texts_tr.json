@@ -123,6 +123,14 @@
 		"title": "Hesap satırları",
 		"explain": "Hesaplar bu listeden okunur."
 	},
+	"see:accounts.class_select": {
+		"title": "Hesap sınıfı seçimi",
+		"explain": "Cari listesi bir seferde tek hesap sınıfını gösterir; yardımcı sınıfı seçip listeyi okur. Yalnız süzgeçtir."
+	},
+	"see:accounts.tckn": {
+		"title": "TC kimlik numarası",
+		"explain": "Şahıs carilerinin kimlik numarası bu hücreden okunur."
+	},
 	"press:import.open_button": {
 		"title": "Fiş aktarım'ı aç",
 		"explain": "Dosya seçme alanını gösteren düğme."
@@ -258,6 +266,30 @@
 	"press:exports.payroll.excel_button": {
 		"title": "Excel'e aktar'a bas",
 		"explain": "Dosya bu bilgisayara iniyor."
+	},
+	"see:company.row": {
+		"title": "Firma satırları",
+		"explain": "Firmaların listelendiği yer."
+	},
+	"choose:exports.trial_balance.selects": {
+		"title": "Rapor türünü seç",
+		"explain": "Excel listesi seçiliyor."
+	},
+	"choose:exports.payroll.selects": {
+		"title": "Rapor türünü seç",
+		"explain": "Excel listesi seçiliyor."
+	},
+	"see:import.success_count": {
+		"title": "Aktarılan fiş sayısı",
+		"explain": "Luca'nın bildirdiği sayı."
+	},
+	"see:import.error_row": {
+		"title": "Hata satırları",
+		"explain": "Luca'nın kabul etmediği satırlar burada görünür."
+	},
+	"see:plan_import.error_row": {
+		"title": "Hata satırları",
+		"explain": "Luca'nın kabul etmediği hesaplar burada görünür."
 	},
 	"press:logout.button": {
 		"title": "Çıkış yap",

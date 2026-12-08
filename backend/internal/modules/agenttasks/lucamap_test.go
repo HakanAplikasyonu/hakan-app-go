@@ -325,14 +325,125 @@ func TestLucaMapAvoidsBeta(t *testing.T) {
 
 func TestLucaAccountsReadable(t *testing.T) {
 	for raw, want := range map[string]bool{
-		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"td:nth-child(1)"}}`:                true,
-		`{"accounts":{"row":"[data-hakan-todo='hesap-satiri']","code":"td:nth-child(1)"}}`: false,
-		`{"accounts":{"row":"#frm3 >> tr.hesap","code":""}}`:                               false,
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"td:nth-child(1)","vkn":"td.vergi-no"}}`:                true,
+		`{"accounts":{"row":"[data-hakan-todo='hesap-satiri']","code":"td:nth-child(1)","vkn":"td.vergi-no"}}`: false,
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"","vkn":"td.vergi-no"}}`:                               false,
+		// Rows without the tax id: every counterparty would look new.
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"td:nth-child(1)"}}`:                                 false,
+		`{"accounts":{"row":"#frm3 >> tr.hesap","code":"td:nth-child(1)","vkn":"[data-hakan-todo='vkn']"}}`: false,
 		`{"accounts":{}}`: false,
 		`not json`:        false,
 	} {
 		if got := LucaAccountsReadable([]byte(raw)); got != want {
 			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// Revision 10 (#1079): the selectors the pilot run could not find. The report
+// screens use Luca's visible form, the voucher list no longer waits for a
+// button some accounts do not have, the account rows are known, and the cari
+// task stays closed because the list has no tax id.
+func TestLucaMapRevision10(t *testing.T) {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Revision < 10 {
+		t.Fatalf("revision %d, want >= 10", m.Revision)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
+		t.Fatal(err)
+	}
+	text := func(path string) string {
+		x, _ := lookupPath(v, path)
+		b, _ := json.Marshal(x)
+		return string(b)
+	}
+	for _, screen := range []string{"exports.trial_balance", "exports.payroll"} {
+		for _, part := range []string{"ready", "fields", "selects"} {
+			got := text(screen + "." + part)
+			if !strings.Contains(got, ".yeni-rapor-paremetreleri") {
+				t.Errorf("%s.%s does not use the visible report form: %s", screen, part, got)
+			}
+			for _, old := range []string{"TARIH_ILK", "TARIH_SON", "P_AY", "P_YIL", "REPORT_TYPE"} {
+				if strings.Contains(got, old) {
+					t.Errorf("%s.%s still uses the hidden form field %s", screen, part, old)
+				}
+			}
+		}
+		if got := text(screen + ".selects"); !strings.Contains(got, "report_type") || !strings.Contains(got, `"LIST"`) {
+			t.Errorf("%s.selects: %s", screen, got)
+		}
+	}
+	for _, want := range []string{"tarih_ilk", "tarih_son", "02/01/2006"} {
+		if got := text("exports.trial_balance.fields"); !strings.Contains(got, want) {
+			t.Errorf("trial balance fields miss %s: %s", want, got)
+		}
+	}
+	for _, want := range []string{"name='ay'", "name='yil'"} {
+		if got := text("exports.payroll.fields"); !strings.Contains(got, want) {
+			t.Errorf("payroll fields miss %s: %s", want, got)
+		}
+	}
+	if got := text("fis_export.ready"); strings.Contains(got, "Yedekle") || !strings.Contains(got, "listFisParametreForm") {
+		t.Errorf("fis_export.ready: %s", got)
+	}
+	for _, p := range []string{"accounts.row", "accounts.code", "accounts.name"} {
+		if got := text(p); strings.Contains(got, lucaTodoMark) || got == "null" {
+			t.Errorf("%s is not known: %s", p, got)
+		}
+	}
+	for _, p := range []string{"company.row", "company.row_vkn", "company.row_open", "company.switch_url"} {
+		if _, ok := lookupPath(v, p); ok {
+			t.Errorf("%s: the unused company list path is still in the map", p)
+		}
+	}
+	if _, ok := lookupPath(v, "company.select"); !ok {
+		t.Error("company.select is gone")
+	}
+}
+
+// Revision 11: the cari list (Hesap Planı Cari Tanımlama) carries the tax
+// id, so the cari task opens. The list shows one account class at a time,
+// which only a schema 4 helper reads class by class; an older helper would
+// read a part of it and open existing counterparties again, so it must not
+// get this map.
+func TestLucaMapRevision11(t *testing.T) {
+	m, err := LoadHelperMap(ScreenSiteLuca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Revision < 11 {
+		t.Fatalf("revision %d, want >= 11", m.Revision)
+	}
+	if !LucaAccountsReadable([]byte(m.Content)) {
+		t.Fatal("accounts.row / code / vkn must be real selectors")
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(m.Content), &v); err != nil {
+		t.Fatal(err)
+	}
+	sel, _ := lookupPath(v, "accounts.class_select")
+	classes, _ := lookupPath(v, "accounts.classes")
+	list, _ := classes.([]any)
+	if s, _ := sel.(string); strings.TrimSpace(s) == "" || len(list) == 0 {
+		t.Fatalf("accounts.class_select / classes missing: %v %v", sel, classes)
+	}
+	if m.RequiredSchema() < 4 {
+		t.Fatalf("required schema %d: a helper that cannot choose the class must not get this map", m.RequiredSchema())
+	}
+	if _, err := helperMapFor(helperMapFiles, ScreenSiteLuca, 3); err == nil {
+		t.Fatal("a schema 3 helper got the class-filtered cari map")
+	}
+	if _, err := helperMapFor(helperMapFiles, ScreenSiteLuca, 4); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"accounts.vkn", "accounts.tckn"} {
+		x, _ := lookupPath(v, p)
+		if s, _ := x.(string); s == "" || strings.Contains(s, lucaTodoMark) {
+			t.Errorf("%s is not known: %v", p, x)
 		}
 	}
 }

@@ -8390,7 +8390,8 @@ export interface paths {
          *     (`409 HELPER_DISABLED`). One confirmation for the whole list: the
          *     caller approves every task (who and when are recorded). Per taxpayer,
          *     in title order: one `luca_bulk_export` (bank, Z reports, invoices,
-         *     expenses, journal exports; `kinds` empty = all) — one row per
+         *     expenses, journal exports; `kinds` empty = every kind but
+         *     `journals`, which go only when chosen) — one row per
          *     transfer. With invoices and a readable account plan its
          *     `counterparties` are the cari step (the period's invoice
          *     counterparties missing from the counterparty memory); no separate
@@ -8432,8 +8433,15 @@ export interface paths {
          *     Per chosen taxpayer: `firm` (confirmed or learned Luca name, else the
          *     single close name of Luca's company list), `doc_types` (the office's
          *     Luca belge türü codes of the chosen kinds), `doc_count` (documents of
-         *     the period). Every row has `status` ok / warn / error, a TR / EN
-         *     `message` and the one `action` to take.
+         *     the period: per kind how many there are, how many go into a file and
+         *     why the rest do not; counted by a dry run of the file builder, so
+         *     the numbers are the files' numbers; error when none would go). When
+         *     they apply: `open_task` (the period already has an open transfer;
+         *     error, that taxpayer is skipped), `plan` (no account plan loaded:
+         *     the account codes cannot be checked) and `new_cari` (invoices whose
+         *     counterparty needs a new cari account in Luca). Every row has
+         *     `status` ok / warn / error, a TR / EN `message` and the one `action`
+         *     to take.
          */
         get: operations["getLucaExportPreflight"];
         put?: never;
@@ -20877,10 +20885,15 @@ export interface components {
             document_no: string;
             /** Format: date */
             date?: string;
-            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan or is a group account; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
+            /** @description Check: ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT, BANK_ACCOUNT, COUNTER_ACCOUNT, MAIN_ACCOUNT or ACCOUNT_NOT_IN_TARGET_PLAN (the office setting only warns). Skipped: UNBALANCED, NO_DATE, NO_AMOUNT, FOREIGN_CURRENCY, SAME_ACCOUNT, Z_BREAKDOWN, ACCOUNT_IS_GROUP (an account is a group account: always left out, Luca does not post on it), ACCOUNT_NOT_IN_TARGET_PLAN (an account is not in the active plan; same rule as the journal export) or an invoice posting refusal code. Already exported: DOCUMENT_ALREADY_EXPORTED */
             reason: string;
             /** @description The account written (check rows) */
             account?: string;
+            /**
+             * Format: date-time
+             * @description Already exported rows: when the document last went
+             */
+            exported_at?: string;
         };
         /** @description What went into a Luca list file (X-Luca-Report header, base64url JSON) */
         LucaListReport: {
@@ -20888,6 +20901,8 @@ export interface components {
             check: components["schemas"]["LucaListReportRow"][];
             skipped: components["schemas"]["LucaListReportRow"][];
             already_exported: components["schemas"]["LucaListReportRow"][];
+            /** @description The taxpayer has no account plan loaded: the accounts were not checked */
+            plan_unknown?: boolean;
         };
         ManualExpenseInput: {
             /** Format: date */
@@ -26231,13 +26246,30 @@ export interface components {
             kind: string;
             document_no: string;
             date?: string;
+            /** @description The writer's code: NO_DATE, NO_AMOUNT, NO_ACCOUNT, UNBALANCED, ACCOUNT_IS_GROUP (a group account; Luca answers "alt hesap değildir"), ACCOUNT_NOT_IN_TARGET_PLAN, DOCUMENT_ALREADY_EXPORTED, NOT_EXPORTABLE, CARI_STEP_PENDING, PLAN_UNKNOWN (check row of a kind: no account plan loaded, the codes were not checked) … */
             reason: string;
             account?: string;
+            /**
+             * Format: date-time
+             * @description Already exported rows: when the document last went
+             */
+            exported_at?: string;
+            /** @description The reason in plain words and the step to take; missing for a code the server does not describe */
+            hint?: components["schemas"]["LucaLocalText"];
+        };
+        AgentTaskKindCount: {
+            kind: components["schemas"]["AgentTaskFileKind"];
+            /** @description Documents of the period */
+            total: number;
+            /** @description Documents that went (pre-check: would go) into a file */
+            going: number;
         };
         AgentTaskServerReport: {
             check: components["schemas"]["AgentTaskReportRow"][];
             skipped: components["schemas"]["AgentTaskReportRow"][];
             already_exported: components["schemas"]["AgentTaskReportRow"][];
+            /** @description Per kind with documents; empty on tasks built before the field existed */
+            counts: components["schemas"]["AgentTaskKindCount"][];
         };
         AgentTask: {
             /** Format: uuid */
@@ -26290,8 +26322,10 @@ export interface components {
              * @enum {string}
              */
             display_status?: "preparing" | "waiting_helper" | "uploading" | "done" | "needs_check" | "failed";
-            /** @description Short Turkish reason of `display_status` ("Yardımcının görevi alması bekleniyor.", "Luca'ya yükleniyor (adım 2/4: Z raporları)", "8 fiş aktarıldı.", "Aktarılacak belge yoktu."); empty when none. */
+            /** @description Short Turkish reason of `display_status` ("Yardımcının görevi alması bekleniyor.", "Luca'ya yükleniyor (adım 2/4: Z raporları)", "8 fiş aktarıldı.", "Aktarılacak belge yoktu."); empty when none. A transfer that ended without a file although the period had documents says why ("Dosyaya giren belge olmadı: hesap kodu yok (2), daha önce aktarıldı (1, son 07.12.2026). …") and has `display_status` needs_check when a document was left out for a reason the office can fix. */
             display_reason?: string;
+            /** @description The reason in English, where the server writes one (a transfer that ended without a file) */
+            display_reason_en?: string;
             error_code?: string;
             error_message?: string;
             /** @enum {string|null} */
@@ -26667,7 +26701,7 @@ export interface components {
         LucaExportInput: {
             engagement_uuids: string[];
             period: string;
-            /** @description Empty = all */
+            /** @description Empty = every kind but journals (approved entries go only when chosen) */
             kinds?: components["schemas"]["AgentTaskFileKind"][];
             /** @description Leave the invoice files out. The server sets it itself when the pre-check's account plan row is a warning. */
             skip_invoices?: boolean;
@@ -26678,7 +26712,7 @@ export interface components {
         };
         LucaPreflightCheck: {
             /** @enum {string} */
-            key: "helper" | "discovery" | "firm" | "doc_types" | "accounts" | "doc_count";
+            key: "helper" | "discovery" | "firm" | "doc_types" | "accounts" | "doc_count" | "open_task" | "plan" | "new_cari";
             /** @enum {string} */
             status: "ok" | "warn" | "error";
             message: components["schemas"]["LucaLocalText"];
@@ -26689,15 +26723,17 @@ export interface components {
             action: "" | "open_helper" | "finish_discovery" | "choose_firm" | "set_doc_types" | "skip_invoices" | "introduce_account_plan";
             /**
              * Format: uuid
-             * @description Set on the taxpayer rows (firm, doc_types, doc_count)
+             * @description Set on the taxpayer rows (firm, open_task, doc_types, doc_count, plan, new_cari)
              */
             engagement_uuid: string | null;
             taxpayer_title: string;
+            /** @description On doc_count: per kind, the documents of the period and how many go into a file */
+            counts?: components["schemas"]["AgentTaskKindCount"][];
         };
         LucaPreflight: {
             period: string;
             checks: components["schemas"]["LucaPreflightCheck"][];
-            /** @description No error row (an empty taxpayer only is skipped) and at least one chosen taxpayer has documents */
+            /** @description No error row (a taxpayer with nothing to send or with an open transfer only is skipped) and at least one chosen taxpayer can go */
             can_start: boolean;
             /** @description The account plan cannot be read; the run leaves the invoices out */
             skip_invoices: boolean;
@@ -44856,7 +44892,7 @@ export interface operations {
                 period: string;
                 /** @description Chosen taxpayers (repeat or comma-separated); none returns the office rows only */
                 engagement_uuid?: string[];
-                /** @description Comma-separated file kinds; empty = all */
+                /** @description Comma-separated file kinds; empty = every kind but journals */
                 kinds?: string;
             };
             header: {
