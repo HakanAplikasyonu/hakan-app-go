@@ -106,11 +106,112 @@ var catalog = map[string]pair{
 		tr: Text{"Toplu işlem başarısız", "Bir toplu işlem tamamlanamadı."},
 		en: Text{"Bulk action failed", "A bulk action could not be completed."},
 	},
+	// Variable-less forms: used when the "resource" / "succeeded" value is
+	// missing, so these kinds never drop to the generic text (#1074).
+	"exports.ready" + withoutVars: {
+		tr: Text{"Dışa aktarım hazır", "Dışa aktarımınız indirilmeye hazır."},
+		en: Text{"Export ready", "Your export is ready to download."},
+	},
+	"imports.applied" + withoutVars: {
+		tr: Text{"İçe aktarım tamamlandı", "İçe aktarımınız tamamlandı."},
+		en: Text{"Import finished", "Your import has finished."},
+	},
+	"bulk.completed" + withoutVars: {
+		tr: Text{"Toplu işlem tamamlandı", "Başlattığınız toplu işlem tamamlandı."},
+		en: Text{"Bulk action finished", "The bulk action you started has finished."},
+	},
+	// KDV (#1074). The office hears about a finding or a finished report
+	// run; these rows carry no kind, so they are found by their source
+	// event. No taxpayer name or amount on the lock screen.
+	"vat.threshold_exceeded": {
+		tr: Text{"KDV eşiği aşıldı", "Bir mükellefinizde tahmini KDV ofis eşiğini aştı."},
+		en: Text{"VAT threshold exceeded", "The estimated VAT of one of your clients passed the office threshold."},
+	},
+	"vat.status_changed": {
+		tr: Text{"KDV durumu değişti", "Bir mükellefinizin KDV durumu, mükellefe bildirilenden farklı çıktı."},
+		en: Text{"VAT status changed", "The VAT outcome of one of your clients differs from what the client was told."},
+	},
+	"vat.report_ready": {
+		tr: Text{"KDV raporu hazır", "Mükelleflerinizin KDV durumu hazırlandı; ayrıntı uygulamada."},
+		en: Text{"VAT report ready", "The VAT status of your clients is ready; see the app."},
+	},
+	// To the mükellef: the office's VAT information.
+	"vat_notice": {
+		tr: Text{"KDV bilgilendirmesi", "Mali müşaviriniz KDV durumunuzu bildirdi."},
+		en: Text{"VAT update", "Your accountant sent your VAT status."},
+	},
+	"late_purchase_invoice": {
+		tr: Text{"Geç gelen alış faturası işlendi", "Bir mükellefin geç gelen alış faturası başka bir ayın KDV beyanına alındı."},
+		en: Text{"Late purchase invoice processed", "A client's late purchase invoice was moved to another month's VAT return."},
+	},
+	// e-Tebligat (#955) goes to the office and to the mükellef, so the text
+	// names neither side. The rows share the kind "official_notice"; the
+	// text is found by the template code.
+	"official_notices.recorded": {
+		tr: Text{"Yeni tebligat", "Yeni bir tebligat kaydedildi; ayrıntı uygulamada."},
+		en: Text{"New official notice", "A new official notice was recorded; see the app."},
+	},
+	"official_notices.due": {
+		tr: Text{"Tebligatın son günü yaklaşıyor", "Bir tebligatın cevap ya da dava süresi dolmak üzere."},
+		en: Text{"Official notice deadline near", "The time to answer or sue for an official notice is about to end."},
+	},
+	// Desktop agent: found by the template code (the kind is "agents").
+	"agents.offline": {
+		tr: Text{"Masaüstü ajanı bağlantısı koptu", "Ofis bilgisayarındaki ajandan bir süredir haber alınamıyor."},
+		en: Text{"Desktop agent went offline", "The agent on the office computer has been silent for a while."},
+	},
+	// Automation rule message to the mükellef; the rule's own words stay in
+	// the app.
+	"automation": {
+		tr: Text{"Mali müşavirinizden mesaj", "Mali müşaviriniz size bir hatırlatma gönderdi."},
+		en: Text{"Message from your accountant", "Your accountant sent you a reminder."},
+	},
+	"auth.welcome": {
+		tr: Text{"Hoş geldiniz", "Hesabınız kullanıma hazır."},
+		en: Text{"Welcome", "Your account is ready to use."},
+	},
+	"auth.profile_updated": {
+		tr: Text{"Profiliniz güncellendi", "Hesap bilgileriniz değiştirildi."},
+		en: Text{"Profile updated", "Your account details were changed."},
+	},
+	"customers.assigned": {
+		tr: Text{"Müşteri atandı", "Size bir müşteri atandı."},
+		en: Text{"Customer assigned", "A customer was assigned to you."},
+	},
+	"customers.status_blocked": {
+		tr: Text{"Müşteri engellendi", "Size atanmış bir müşteri engellendi."},
+		en: Text{"Customer blocked", "A customer assigned to you was blocked."},
+	},
+	"conversations.assigned": {
+		tr: Text{"Konuşma atandı", "Bir konuşma size atandı."},
+		en: Text{"Conversation assigned", "A conversation was assigned to you."},
+	},
+	"ai.pipeline.escalated": {
+		tr: Text{"Konuşma ekibe iletildi", "Bir konuşma ekibinize iletildi."},
+		en: Text{"Conversation handed over", "A conversation was handed over to your team."},
+	},
+	"ai.draft.pending": {
+		tr: Text{"Yanıt taslağı bekliyor", "İncelemeniz için yeni bir yanıt taslağı var."},
+		en: Text{"Draft awaiting review", "A new reply draft is waiting for your review."},
+	},
+	"notifications.test": {
+		tr: Text{"Test bildirimi", "Bu bir test bildirimidir."},
+		en: Text{"Test notification", "This is a test notification."},
+	},
+	// A message an administrator writes by hand; found by the source event.
+	"notifications.send": {
+		tr: Text{"Yönetici mesajı", "Yöneticinizden yeni bir mesaj var."},
+		en: Text{"Message from your administrator", "You have a new message from your administrator."},
+	},
 }
 
 // withReason suffixes the catalog entry of a kind used when the "reason"
 // variable is set.
 const withReason = "+reason"
+
+// withoutVars suffixes the catalog entry of a kind used when a variable of
+// its main text is missing.
+const withoutVars = "+plain"
 
 var fallback = pair{
 	tr: Text{"Bildirim", "Yeni bir bildiriminiz var."},
@@ -122,7 +223,8 @@ var placeholderRE = regexp.MustCompile(`\{\{\s*\.?([a-zA-Z0-9_]+)\s*\}\}`)
 // For renders the push for a notification kind (e.g. "exports.ready") in
 // locale ("tr" | "en"; anything else → "tr"). Unknown kinds get a generic
 // text. Only SafeVars are substituted; a text whose variables are missing
-// falls back to the kind-less generic body so no "{{…}}" or empty gap leaks.
+// falls back to the kind's variable-less text (the generic one when it has
+// none), so no "{{…}}" or empty gap leaks.
 func For(kind, locale string, vars map[string]string) Text {
 	// A kind with a reason variant uses it when a reason is given (#780).
 	if strings.TrimSpace(vars["reason"]) != "" {
@@ -148,6 +250,19 @@ func For(kind, locale string, vars map[string]string) Text {
 	}
 	title := render(t.Title, safe)
 	body := render(t.Body, safe)
+	if plain, ok := catalog[kind+withoutVars]; ok && (title == "" || body == "") {
+		// A variable is missing: the kind's own variable-less text.
+		pt := plain.tr
+		if strings.EqualFold(strings.TrimSpace(locale), "en") {
+			pt = plain.en
+		}
+		if title == "" {
+			title = pt.Title
+		}
+		if body == "" {
+			body = pt.Body
+		}
+	}
 	if title == "" {
 		title = fb.Title
 	}
@@ -177,4 +292,25 @@ func render(tpl string, vars map[string]string) string {
 func Known(kind string) bool {
 	_, ok := catalog[kind]
 	return ok
+}
+
+// Resolve picks the catalog key of a notification from its identifiers, in
+// order: payload kind, template code, source event. The first one with a
+// dedicated text wins; with none, the first non-empty one is returned (it
+// gets the generic text).
+func Resolve(candidates ...string) string {
+	first := ""
+	for _, c := range candidates {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if Known(c) {
+			return c
+		}
+		if first == "" {
+			first = c
+		}
+	}
+	return first
 }

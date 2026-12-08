@@ -18,10 +18,14 @@ func TestForRendersSafeVarsOnly(t *testing.T) {
 
 func TestForFallsBackWhenVarMissing(t *testing.T) {
 	got := For("exports.ready", "tr", nil)
-	if strings.Contains(got.Title+got.Body, "{{") || got.Body != "Yeni bir bildiriminiz var." {
+	// The kind's own variable-less text, not the generic one (#1074).
+	if got.Title != "Dışa aktarım hazır" || got.Body != "Dışa aktarımınız indirilmeye hazır." {
 		t.Fatalf("missing var leaked: %+v", got)
 	}
-	unknown := For("auth.welcome", "en", nil)
+	if en := For("bulk.completed", "en", map[string]string{"resource": "Users"}); en.Body != "The bulk action you started has finished." {
+		t.Fatalf("en without var %+v", en)
+	}
+	unknown := For("sample.unknown", "en", nil)
 	if unknown.Title != "Notification" || unknown.Body != "You have a new notification." {
 		t.Fatalf("unknown kind %+v", unknown)
 	}

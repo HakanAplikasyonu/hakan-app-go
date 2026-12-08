@@ -284,3 +284,30 @@ func TestPushPath(t *testing.T) {
 		t.Fatalf("data=%v", msg.Data)
 	}
 }
+
+// Rows without a kind of their own get their text from the template code or
+// the source event, never the generic one (#1074); data.kind is unchanged.
+func TestBuildPushMessageResolvesTemplateAndSourceEvent(t *testing.T) {
+	text := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+	for _, c := range []struct {
+		name, payload, template, source, wantTitle, wantKind string
+	}{
+		{"source event only", `{"period":"2026-01"}`, "", "vat.report_ready", "KDV raporu hazır", ""},
+		{"shared kind, template decides", `{"kind":"official_notice"}`, "official_notices.due", "official_notices.due", "Tebligatın son günü yaklaşıyor", "official_notice"},
+		{"kind wins over template", `{"kind":"doc_task"}`, "doc_tasks.requested", "doc_tasks.requested", "Yeni belge talebi", "doc_task"},
+		{"hand-written message", `{}`, "sample.unknown", "notifications.send", "Yönetici mesajı", "sample.unknown"},
+	} {
+		row := db.Notification{
+			Uuid: uuid.New(), Channel: "inapp", Title: "Sample Client Ltd", Body: "Sample body 123",
+			Payload: []byte(c.payload), TemplateCode: text(c.template), SourceEvent: text(c.source),
+		}
+		msg := BuildPushMessage(row, "tr", db.PushDevice{})
+		if msg.Title != c.wantTitle || msg.Body == "Yeni bir bildiriminiz var." || strings.Contains(msg.Title+msg.Body, "Sample") {
+			t.Errorf("%s: push = %q / %q", c.name, msg.Title, msg.Body)
+		}
+		kind, _ := msg.Data["kind"].(string)
+		if kind != c.wantKind {
+			t.Errorf("%s: data.kind = %q, want %q", c.name, kind, c.wantKind)
+		}
+	}
+}
