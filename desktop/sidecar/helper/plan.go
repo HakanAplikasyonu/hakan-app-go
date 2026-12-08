@@ -280,6 +280,28 @@ func (h *Helper) planMore(ctx context.Context, p PlanMap, rows *[]planRow) (bool
 	return false, nil
 }
 
+// withPlanCodes cari listesine hesap planı listesinde görülen kodları da
+// ekler (VKN'siz): yeni cariye, cari listesinde görünmese bile Luca'da
+// zaten olan bir kod verilmez. Cari listesi eksik okunduysa (uzun liste)
+// var olan hesabın üstüne yazmayı önler.
+func withPlanCodes(accounts []Account, plan PlanRead) []Account {
+	if len(plan.Accounts) == 0 {
+		return accounts
+	}
+	have := map[string]bool{}
+	for _, a := range accounts {
+		have[a.Code] = true
+	}
+	out := append([]Account{}, accounts...)
+	for _, a := range plan.Accounts {
+		if !have[a.Code] {
+			have[a.Code] = true
+			out = append(out, Account{Code: a.Code, Name: a.Name})
+		}
+	}
+	return out
+}
+
 // OpenAccount sunucunun Luca'da açılmasını istediği hesap (cari olmayan).
 type OpenAccount struct {
 	Code string
