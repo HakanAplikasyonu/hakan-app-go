@@ -353,3 +353,25 @@ func TestBulkExportOpensMissingAccounts(t *testing.T) {
 		t.Fatalf("görev sonucu = %+v", res)
 	}
 }
+
+// Cari listesinde görünmeyen ama hesap planında olan kod yeni cariye
+// verilmez; VKN eşleşmesi yalnız cari listesinden gelir.
+func TestWithPlanCodesKeepsNewPartyOffExistingCode(t *testing.T) {
+	accounts := []Account{{Code: "120.01.001", Name: "Ornek Alici", VKN: "1111111111"}}
+	plan := PlanRead{Accounts: []PlanAccount{{Code: "120"}, {Code: "120.01"}, {Code: "120.01.001", Leaf: true}, {Code: "120.01.002", Leaf: true}}}
+	items := []PartyItem{{VKN: "2222222222", Name: "Ornek Yeni", Parent: "120"}, {VKN: "1111111111", Name: "Ornek Alici", Parent: "120"}}
+	_, create, _ := PlanParties(items, accounts, nil)
+	if len(create) != 1 || create[0].Code != "120.01.002" {
+		t.Fatalf("plansız beklenen 120.01.002: %+v", create)
+	}
+	found, create, failed := PlanParties(items, withPlanCodes(accounts, plan), nil)
+	if len(failed) != 0 || len(found) != 1 || found[0].Code != "120.01.001" {
+		t.Fatalf("bulunan = %+v, hata = %+v", found, failed)
+	}
+	if len(create) != 1 || create[0].Code != "120.01.003" {
+		t.Fatalf("var olan koda yazılmamalı: %+v", create)
+	}
+	if got := withPlanCodes(accounts, PlanRead{}); len(got) != 1 {
+		t.Fatalf("plan yoksa liste değişmez: %+v", got)
+	}
+}
