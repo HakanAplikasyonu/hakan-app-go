@@ -24,14 +24,26 @@ import type {
   PeriodMatrixCell,
   PeriodMatrixRow,
 } from "../services/periods.service";
+import {
+  TAX_RETURN_KINDS,
+  type TaxReturnKind,
+} from "../services/tax-returns.service";
+import { taxReturnHref } from "../lib/related-href";
 import { FilterSelect, Figure, Money } from "./office-ui";
 import { StatementRequest } from "./statement-request";
 import { LateDocumentsOfficeBanner } from "./late-documents";
 import { DocumentCollectionBanner } from "./document-collection";
 
-/** Ofis görünümünde izlenen aylık beyanlar: KDV1, MUHSGK ve Ba/Bs. */
-const KINDS = ["kdv1", "muhsgk", "babs"] as const;
-type Kind = (typeof KINDS)[number];
+/**
+ * Ofis görünümünde izlenen aylık beyanlar: KDV1, MUHSGK ve Ba/Bs. Beyan
+ * türlerinin tek listesi `TAX_RETURN_KINDS`; bu tablo onun bir alt kümesini,
+ * aynı sırayla gösterir.
+ */
+type Kind = Extract<TaxReturnKind, "kdv1" | "muhsgk" | "babs">;
+const OFFICE_KINDS: readonly TaxReturnKind[] = ["kdv1", "muhsgk", "babs"];
+const KINDS = TAX_RETURN_KINDS.filter((k): k is Kind =>
+  OFFICE_KINDS.includes(k),
+);
 
 type Filter = "all" | "open" | "documents" | "blocked";
 
@@ -401,12 +413,28 @@ export function OfficeTaxReturnsPage() {
           id: kind,
           labelKey: `office.tax_returns.kind_${kind}`,
           enableSorting: false,
+          // Hücre o beyanın ekranını açar (satır tıklaması KDV1'i açar).
           cell: ({ row }) => (
-            <ReturnCell
-              cell={row.original.cell}
-              kind={kind}
-              late={lateKey.split(",").includes(kind)}
-            />
+            <Link
+              href={taxReturnHref(
+                slug,
+                row.original.engagement_uuid,
+                kind,
+                period,
+              )}
+              data-testid={`tax-returns-cell-${kind}`}
+              className="focus-visible:ring-ring block rounded-md transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              {/* Ad görünen metni içerir (axe label-content-name-mismatch). */}
+              <span className="sr-only">
+                {`${row.original.taxpayer_title} · ${t(`office.tax_returns.kind_${kind}`)}: `}
+              </span>
+              <ReturnCell
+                cell={row.original.cell}
+                kind={kind}
+                late={lateKey.split(",").includes(kind)}
+              />
+            </Link>
           ),
         }),
       ),
@@ -493,7 +521,7 @@ export function OfficeTaxReturnsPage() {
         },
       }),
     ],
-    [t, lateKey],
+    [t, lateKey, slug, period],
   );
 
   return (
@@ -577,9 +605,7 @@ export function OfficeTaxReturnsPage() {
         data={rows}
         getRowId={(r) => r.engagement_uuid}
         onRowClick={(r) =>
-          router.push(
-            `${routes.tenant.engagementTaxReturns(slug, r.engagement_uuid)}?kind=kdv1`,
-          )
+          router.push(taxReturnHref(slug, r.engagement_uuid, "kdv1", period))
         }
         isLoading={matrix.isLoading}
         isError={matrix.isError}

@@ -12,11 +12,13 @@ import type { TacDurumu } from "@/components/hakan";
 import { DataTable, createColumn } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Permission } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { trPossessive } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
 
 import {
   useOfficeDashboard,
@@ -257,6 +259,12 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
   const cells = rows.map((r) => cellAt(r, focus));
   const ready = cells.filter((c) => c && (c.ready || c.locked)).length;
   const blocked = cells.filter((c) => c && c.open_blockers > 0).length;
+  // Beyan durumu ana sayfadan da görünsün: dönemin verilen KDV1 sayısı.
+  const { can } = usePermission();
+  const canReturns = can(Permission.TenantTaxReturnsRead);
+  const kdv1Filed = cells.filter((c) =>
+    c?.returns.some((r) => r.kind === "kdv1" && r.status === "filed"),
+  ).length;
   const behind = useMemo(
     () => sortByProgress(rows, focus).slice(0, LIST_LIMIT),
     [rows, focus],
@@ -323,10 +331,27 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
               : t("office.home.declaration_passed", { month })}
           </h1>
         </div>
-        <p className="text-text-2 text-sm" data-visual-mask>
-          {t("office.home.vat_due")}{" "}
-          <b className="text-foreground">{dueLabel}</b>
-        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-text-2 text-sm" data-visual-mask>
+            {t("office.home.vat_due")}{" "}
+            <b className="text-foreground">{dueLabel}</b>
+          </p>
+          {canReturns ? (
+            <Link
+              href={`${routes.tenant.taxReturns(slug)}?period=${focus}`}
+              data-testid="home-tax-returns-link"
+              data-visual-mask
+              className="text-brand-text flex min-h-11 items-center text-sm hover:underline md:min-h-0"
+            >
+              {rows.length > 0
+                ? t("office.home.returns_link", {
+                    filed: kdv1Filed,
+                    total: rows.length,
+                  })
+                : t("office.nav_tax_returns")}
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {matrix.isLoading ? (

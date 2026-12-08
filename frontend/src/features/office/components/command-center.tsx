@@ -18,10 +18,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StepMarker, type StepState } from "@/components/ui/step-marker";
+import { Permission } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
 
 import { usePeriodMatrix } from "../hooks/use-office-data";
 import { useOfficePeriod } from "../period";
@@ -42,6 +44,7 @@ import type {
   PeriodMatrixCell,
   PeriodMatrixRow,
 } from "../services/periods.service";
+import { taxReturnHref } from "../lib/related-href";
 import { InboxLink } from "./inbox-workspace";
 import { Figure, FilterSelect, Panel } from "./office-ui";
 
@@ -125,6 +128,18 @@ export function CellBadge({
   );
 }
 
+/** Dönemin KDV1 beyan durumu, beyan tablosundaki adlarla. */
+function kdv1Label(
+  row: PeriodMatrixRow,
+  period: string,
+  t: (key: string) => string,
+): string {
+  const r = cellAt(row, period)?.returns.find((x) => x.kind === "kdv1");
+  return r
+    ? t(`office.tax_returns.status_${r.status}`)
+    : t("office.tax_returns.office.not_started");
+}
+
 /**
  * Matris kolonları (#381): mükellef sabit (sol), her dönem bir kolon. Odak
  * dönem başlıkta ve hücrede vurgulanır; sıra ilerlemeye göre olduğundan
@@ -140,6 +155,8 @@ function useMatrixColumns(
   const { slug } = useTenant();
   const { setPeriod } = useOfficePeriod();
   const { t } = useLocale();
+  const { can } = usePermission();
+  const canReturns = can(Permission.TenantTaxReturnsRead);
   const goes = useMemo(
     () => ({
       blockers: t("office.command.goes_blockers"),
@@ -170,9 +187,30 @@ function useMatrixColumns(
             >
               {row.original.taxpayer_title}
             </Link>
-            <Figure className="text-muted-foreground text-xs">
-              {row.original.taxpayer_tax_id}
-            </Figure>
+            <span className="flex flex-wrap items-center gap-x-2">
+              <Figure className="text-muted-foreground text-xs">
+                {row.original.taxpayer_tax_id}
+              </Figure>
+              {/* Odak dönemin KDV1 durumu; mükellefin beyan ekranını açar. */}
+              {canReturns && focus ? (
+                <Link
+                  href={taxReturnHref(
+                    slug,
+                    row.original.engagement_uuid,
+                    "kdv1",
+                    focus,
+                  )}
+                  onClick={() => setPeriod(focus)}
+                  data-testid="command-tax-return-link"
+                  className="text-brand-text text-xs hover:underline"
+                >
+                  {`${t("office.tax_returns.kind_kdv1")}: ${kdv1Label(row.original, focus, t)}`}
+                  <span className="sr-only">
+                    {` · ${row.original.taxpayer_title}`}
+                  </span>
+                </Link>
+              ) : null}
+            </span>
           </>
         ),
       }),
@@ -236,7 +274,7 @@ function useMatrixColumns(
         }),
       ),
     ],
-    [periods, focus, locale, onPick, slug, setPeriod, goes],
+    [periods, focus, locale, onPick, slug, setPeriod, goes, canReturns, t],
   );
 }
 

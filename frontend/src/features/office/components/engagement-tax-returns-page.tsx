@@ -64,6 +64,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { useUrlOfficePeriod } from "../period";
+import { periodKeys } from "../services/periods.service";
 import {
   TAX_RETURN_KINDS,
   type TaxReturnAdjustments,
@@ -191,10 +192,18 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
     queryFn: () => taxReturnsService.list(slug, engagement),
   });
   const onSaved = (p: TaxReturnPreview) => {
+    const before = qc.getQueryData<TaxReturnPreview>(key);
     qc.setQueryData(key, p);
     void qc.invalidateQueries({
       queryKey: taxReturnKeys.all(slug, engagement),
     });
+    // Dönem matrisi beyan durumunu taşır: ofis beyan tablosu ve ana sayfa
+    // yeni durumu hemen görsün. Kayıtlı taslağın yeniden kaydı durumu
+    // değiştirmez; o zaman matris yeniden istenmez.
+    const draftResave =
+      !!before?.record && before.status === "draft" && p.status === "draft";
+    if (!draftResave)
+      void qc.invalidateQueries({ queryKey: periodKeys.matrixRoot(slug) });
   };
 
   // Bir sorun düzelince beyan yeniden hesaplanır (#528).
@@ -408,6 +417,7 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
             />
           ) : null}
           <Checklist
+            kind={kind}
             items={p.checklist}
             editable={editable}
             busy={save.isPending}
@@ -893,11 +903,14 @@ function AccrualDocument({
 const CHECKLIST_ID = "tr-checklist";
 
 function Checklist({
+  kind,
   items,
   editable,
   busy,
   onToggle,
 }: {
+  /** Açık beyan türü: "ilgili kayıtlar" bağlantısı buraya geri döndürür. */
+  kind: TaxReturnKind;
   items: TaxReturnCheckItem[];
   editable: boolean;
   busy: boolean;
@@ -958,7 +971,7 @@ function Checklist({
                 {(() => {
                   // Maddenin ilgili kayıtları: kodun sekmesi (#469).
                   const href = engagement
-                    ? checklistHref(slug, engagement, c.code)
+                    ? checklistHref(slug, engagement, c.code, kind)
                     : null;
                   return href ? (
                     <Link
