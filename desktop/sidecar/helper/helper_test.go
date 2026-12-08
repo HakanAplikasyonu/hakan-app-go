@@ -194,11 +194,27 @@ func TestBuildPlanFileWindows1254(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Hesap Kodu;Hesap Adı;Vergi No;Vergi Dairesi;T.C. Kimlik No;Adres\r\n" +
-		"320.01.E11;Şirin Gıda Çay İşletmesi;3333333333;Kadıköy;;\r\n" +
-		"120.01.002;Ayşe Öz;;;12345678901;\r\n"
+	want := "Hesap Kodu*;Hesap Adı*;Vergi No;Vergi Dairesi;T.C. Kimlik No;Adres;Döviz;E-Posta;Kdv Oran;Kdv Hesap Kodu\r\n" +
+		"320.01.E11;Şirin Gıda Çay İşletmesi;3333333333;Kadıköy;;;;;;\r\n" +
+		"120.01.002;Ayşe Öz;;;12345678901;;;;;\r\n"
 	if string(text) != want {
 		t.Fatalf("dosya:\n%q\nbeklenen:\n%q", text, want)
+	}
+}
+
+// Luca alt hesabı, üstü açık değilse açmaz: eksik ara hesap dosyada önce gelir.
+func TestWithGroups(t *testing.T) {
+	got := WithGroups([]PlannedParty{
+		{Code: "120.01.001", Item: PartyItem{VKN: "1111111111", Name: "Ornek A"}},
+		{Code: "120.01.002", Item: PartyItem{VKN: "2222222222", Name: "Ornek B"}},
+		{Code: "320.01.004", Item: PartyItem{VKN: "3333333333", Name: "Ornek C"}},
+	}, []Account{{Code: "320.01"}, {Code: "320.01.003"}})
+	var codes []string
+	for _, c := range got {
+		codes = append(codes, c.Code)
+	}
+	if strings.Join(codes, " ") != "120.01 120.01.001 120.01.002 320.01.004" || got[0].Item.Name != "ALICILAR" {
+		t.Fatalf("sıra = %v, ilk ad = %q", codes, got[0].Item.Name)
 	}
 }
 

@@ -1711,7 +1711,7 @@ func (r *Runner) partySync(ctx context.Context, agent string, t Task, pos, total
 	if len(create) == 0 {
 		return TaskResult{Outcome: OutcomeDone, Counterparties: out}
 	}
-	data, err := BuildPlanFile(r.Helper.Map.PlanFile, create)
+	data, err := BuildPlanFile(r.Helper.Map.PlanFile, WithGroups(create, accounts))
 	if err != nil {
 		return withParties(TaskResult{Outcome: OutcomeFailed, ErrorCode: CodeScreen, ErrorMessage: notes.Say("accounts_file_failed")}, out)
 	}
