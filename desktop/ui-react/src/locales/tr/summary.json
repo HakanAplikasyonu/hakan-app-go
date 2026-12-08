@@ -18,5 +18,7 @@
   "update": "HAKAN {{version}} hazır",
   "update_note": "Kurulum sırasında izleme kısa bir süre durur, dosya kaçmaz.",
   "update_open": "Güncellemeye bak",
-  "luca_note": "Luca bağlı, web'de onayladığınız fişler buradan aktarılır."
+  "luca_note": "Luca kurulu; web'de onayladığınız fişler buradan aktarılır.",
+  "luca_open": "Luca açık",
+  "luca_set": "Kurulu"
 }

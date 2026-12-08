@@ -107,6 +107,33 @@ func (h *Helper) CheckTour(ctx context.Context, only string) error {
 	return nil
 }
 
+// tourItem ekranda bakılan bir öğe.
+type tourItem struct{ short, field, sel string }
+
+// items ekranın sırayla bakılan öğeleri. Önce basılabilenler: açtıkları
+// alanlar sonra aranır. Ekranın hazır işareti ekran açılırken görülmüştür.
+// Aynı öğeye aynı işle bakan iki alan (başlık ve vergi numarası) tek adımdır.
+func (sc tourScreen) items() []tourItem {
+	var out []tourItem
+	fields := selectorsOf(sc.part)
+	shown := map[string]bool{}
+	for _, pass := range []bool{true, false} {
+		for _, f := range fields {
+			field := sc.name + "." + f[0]
+			if safePress(field) != pass || f[1] == sc.ready {
+				continue
+			}
+			id := actKind(field) + "|" + f[1]
+			if shown[id] {
+				continue
+			}
+			shown[id] = true
+			out = append(out, tourItem{f[0], field, f[1]})
+		}
+	}
+	return out
+}
+
 func (h *Helper) checkTourScreen(ctx context.Context, sc tourScreen) error {
 	skip := func(field, sel, reason string) {
 		h.emitShow(actKind(field)+":"+field, StepEvent{State: StepSkipped, Target: sel, Saw: reason})
@@ -128,16 +155,9 @@ func (h *Helper) checkTourScreen(ctx context.Context, sc tourScreen) error {
 				return nil
 			}
 		}
-		// Önce basılabilenler: açtıkları alanlar sonra aranır.
-		for _, pass := range []bool{true, false} {
-			for _, f := range fields {
-				field := sc.name + "." + f[0]
-				if safePress(field) != pass || f[1] == sc.ready {
-					continue
-				}
-				if err := h.checkTourItem(ctx, f[0], field, f[1], skip); err != nil {
-					return err
-				}
+		for _, it := range sc.items() {
+			if err := h.checkTourItem(ctx, it.short, it.field, it.sel, skip); err != nil {
+				return err
 			}
 		}
 		return nil

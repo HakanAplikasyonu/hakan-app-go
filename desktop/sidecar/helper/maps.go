@@ -215,6 +215,13 @@ type AccountsMap struct {
 	Code  string     `json:"code"`
 	Name  string     `json:"name"`
 	VKN   string     `json:"vkn"`
+	// TCKN şahıs carilerinin kimlik numarası hücresi (VKN hücresi boşsa).
+	TCKN string `json:"tckn,omitempty"`
+	// ClassSelect / Classes: liste hesap sınıfına göre süzülüyorsa (Luca
+	// "Cari Hesap Planı Listesi": tek seferde bir sınıf) okunacak sınıflar.
+	// Seçim yalnız listeyi süzer; kayıt değiştirmez.
+	ClassSelect string   `json:"class_select,omitempty"`
+	Classes     []string `json:"classes,omitempty"`
 }
 
 // SelectStep içe aktarma ekranındaki bir seçim (Fiş Tipi, Belge Türü …).

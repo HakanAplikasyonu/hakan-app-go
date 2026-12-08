@@ -484,6 +484,7 @@ fn handle_private_event(app: &AppHandle, ev: &bridge::Event) -> bool {
             false
         }
         "auth.signed_out" => {
+            log::info!("oturum kapandı; oturum dosyası siliniyor");
             creds.session_clear();
             false
         }

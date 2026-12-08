@@ -482,10 +482,24 @@ func signal(ch chan struct{}) {
 	}
 }
 
+// agentRevoked yalnız kendi API'mizin "bulunamadı" yanıtını kayıt geri alındı
+// sayar. Sunucu yeniden başlarken aradaki vekil sunucunun döndürdüğü, zarf
+// taşımayan 404 geçici bir sorundur; kaydı silmez (#1079).
+func agentRevoked(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == "NOT_FOUND"
+}
+
 // Beat tek bir heartbeat gönderir.
 func (r *Runtime) Beat(ctx context.Context) {
 	snap := r.State.Snapshot()
 	if snap.AgentUUID == "" {
+		return
+	}
+	// Oturum henüz yüklenmediyse (açılışta kabuk belirteci vermeden önce
+	// yardımcının durumu değişebilir) istek atılmaz. Yoksa "oturum kapandı"
+	// olayı doğar ve kabuk sağlam oturum dosyasını siler (#1079).
+	if !r.Client.SignedIn() {
 		return
 	}
 	stats := beatStats{WatchStats: r.Watcher.Stats()}
@@ -499,8 +513,7 @@ func (r *Runtime) Beat(ctx context.Context) {
 		stats.Helper = &hs
 	}
 	info, err := r.Client.Heartbeat(ctx, snap.AgentUUID, r.Version, stats)
-	var ae *APIError
-	if errors.As(err, &ae) && ae.Status == 404 {
+	if agentRevoked(err) {
 		// Ajan ofisten geri alındı: yeniden kayıt kullanıcı girişini bekler.
 		_ = r.State.Update(func(d *stateData) { d.AgentUUID = "" })
 		r.emit("agent.revoked", nil)

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca/lucatest"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
@@ -185,5 +186,34 @@ func TestLucaExpenseFileMatchesAcceptedLayout(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Plan denetiminin satırları: grup hesabı ve planda olmayan hesap ayrı
+// nedenle, uyarılı (dosyada kalan) masraf kontrol listesinde.
+func TestPlanRows(t *testing.T) {
+	day := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	byID := map[string]lucaExpense{
+		"a": {ID: "a", ReceiptNumber: "ORN-A", Date: day},
+		"b": {ID: "b", VendorName: "Örnek Satıcı", Date: day},
+		"c": {ID: "c", ReceiptNumber: "ORN-C", Date: day},
+	}
+	entries := []ae.Entry{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	plan := ae.PlanCheck{
+		Dropped: map[string][]string{"a": {"770", "191.99"}},
+		Group:   map[string][]string{"a": {"770"}},
+		Warned:  map[string][]string{"c": {"760.05"}},
+	}
+	skipped, check := planRows(nil, nil, entries, plan, byID)
+	if len(skipped) != 2 || skipped[0] != (LucaRow{DocumentNo: "ORN-A", Date: "2026-10-12", Reason: ae.IssueAccountIsGroup, Account: "770"}) ||
+		skipped[1] != (LucaRow{DocumentNo: "ORN-A", Date: "2026-10-12", Reason: planNotInPlan, Account: "191.99"}) {
+		t.Fatalf("skipped = %+v", skipped)
+	}
+	if len(check) != 1 || check[0].DocumentNo != "ORN-C" || check[0].Account != "760.05" {
+		t.Fatalf("check = %+v", check)
+	}
+	// Fiş numarası okunmamış masraf satıcı adıyla görünür.
+	if r := byID["b"].row(LucaSkipUnbalanced, ""); r.DocumentNo != "Örnek Satıcı" {
+		t.Fatalf("row without a number = %+v", r)
 	}
 }
