@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,8 +33,27 @@ func (fl *fakeLuca) chartList(w http.ResponseWriter, r *http.Request) {
 		fl.chartReads = map[string]int{}
 	}
 	fl.chartReads[class]++
+	size := fl.chartPage
+	if size <= 0 {
+		size = 150
+	}
+	var in []PlanAccount
+	for _, a := range fl.chart {
+		if strings.HasPrefix(a.Code, class) {
+			in = append(in, a)
+		}
+	}
+	// Gerçek ekran gibi: son sayfadan ileri gidilmez, aynı sayfa döner.
+	pageNo, _ := strconv.Atoi(r.URL.Query().Get("sayfaNo"))
+	if pageNo < 1 {
+		pageNo = 1
+	}
+	if pages := (len(in) + size - 1) / size; pageNo > pages && pages > 0 {
+		pageNo = pages
+	}
 	var b strings.Builder
-	b.WriteString(`<form name="hesapPlaniSearchForm" method="get" action="/hesap-plani-listesi"><select id="hkTekSecili" name="hkTekSecili" onchange="this.form.submit()">`)
+	b.WriteString(`<script>function sonraki(){var f=document.forms['hesapPlaniSearchForm'];f.sayfaNo.value=Number(f.sayfaNo.value)+1;f.submit()}</script>`)
+	fmt.Fprintf(&b, `<form name="hesapPlaniSearchForm" method="get" action="/hesap-plani-listesi"><input type="hidden" id="sayfaNo" name="sayfaNo" value="%d"><select id="hkTekSecili" name="hkTekSecili" onchange="this.form.sayfaNo.value=1;this.form.submit()">`, pageNo)
 	for c := 1; c <= 9; c++ {
 		sel := ""
 		if fmt.Sprint(c) == class {
@@ -42,9 +62,10 @@ func (fl *fakeLuca) chartList(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<option value="%d"%s>%d</option>`, c, sel, c)
 	}
 	b.WriteString(`</select><input type="hidden" id="sayfaBasinaKayitSayisi" value="150"></form><table id="TBL"><tr><th>Hesap Kodu</th><th>Hesap Adı</th><th>Tür</th><th>Borç</th></tr>`)
+	b.WriteString(`<button type="button" onclick="sonraki()">Sonraki Sayfa</button>`)
 	n := 0
-	for _, a := range fl.chart {
-		if !strings.HasPrefix(a.Code, class) {
+	for i, a := range in {
+		if i < (pageNo-1)*size || i >= pageNo*size {
 			continue
 		}
 		n++
@@ -54,7 +75,7 @@ func (fl *fakeLuca) chartList(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, `<tr id="tr%d"><td>%s</td><td>%s</td><td>%s</td><td>0,00</td></tr>`, n, a.Code, html.EscapeString(a.Name), kind)
 	}
-	fmt.Fprintf(&b, `</table><div class="alert alert-info">1. sayfada %d adet kayıt listeleniyor.</div>`, n)
+	fmt.Fprintf(&b, `</table><div class="alert alert-info">%d. sayfada %d adet kayıt listeleniyor.</div>`, pageNo, n)
 	htmlPage(w, b.String())
 }
 
@@ -96,23 +117,23 @@ func sampleChart() []PlanAccount {
 func TestPlanClassReadsTypeAndCompleteness(t *testing.T) {
 	p := *testPlanMap("1")
 	p.PageSize = 3
-	accounts, pc := planClass("1", []planRow{{Code: "100", Name: "KASA", Type: "Ana"}, {Code: " 100.01 ", Name: "ORNEK KASA", Type: "alt"}}, p)
+	accounts, pc := planClass("1", []planRow{{Code: "100", Name: "KASA", Type: "Ana"}, {Code: " 100.01 ", Name: "ORNEK KASA", Type: "alt"}}, p, false)
 	if !pc.Complete || pc.Rows != 2 || len(accounts) != 2 || accounts[0].Leaf || !accounts[1].Leaf || accounts[1].Code != "100.01" {
 		t.Fatalf("iki satır: %+v %+v", accounts, pc)
 	}
 	// Sayfa tam doldu: sonraki sayfa bilinmiyor, okuma yarım sayılır.
-	_, pc = planClass("1", []planRow{{Code: "100", Type: "Ana"}, {Code: "101", Type: "Ana"}, {Code: "102", Type: "Ana"}}, p)
+	_, pc = planClass("1", []planRow{{Code: "100", Type: "Ana"}, {Code: "101", Type: "Ana"}, {Code: "102", Type: "Ana"}}, p, false)
 	if pc.Complete || pc.Rows != 3 {
 		t.Fatalf("dolu sayfa tam sayılmamalı: %+v", pc)
 	}
 	// Boş liste, türü okunamayan satır ve başka sınıfın satırı da yarımdır.
-	if _, pc = planClass("1", nil, p); pc.Complete {
+	if _, pc = planClass("1", nil, p, false); pc.Complete {
 		t.Fatal("boş liste tam sayılmamalı")
 	}
-	if _, pc = planClass("1", []planRow{{Code: "100", Type: "0,00"}}, p); pc.Complete {
+	if _, pc = planClass("1", []planRow{{Code: "100", Type: "0,00"}}, p, false); pc.Complete {
 		t.Fatal("türü okunamayan satırla sınıf tam sayılmamalı")
 	}
-	accounts, pc = planClass("1", []planRow{{Code: "100", Type: "Ana"}, {Code: "300", Type: "Ana"}}, p)
+	accounts, pc = planClass("1", []planRow{{Code: "100", Type: "Ana"}, {Code: "300", Type: "Ana"}}, p, false)
 	if pc.Complete || len(accounts) != 1 {
 		t.Fatalf("başka sınıfın satırı: %+v %+v", accounts, pc)
 	}
@@ -189,6 +210,43 @@ func TestReadPlanReadsEveryClass(t *testing.T) {
 	}
 	if got := plan.Incomplete(); got != "" {
 		t.Fatalf("150 satırlık sayfada hepsi tam olmalı: %q", got)
+	}
+	fl.mu.Lock()
+	defer fl.mu.Unlock()
+	if fl.planCSV != "" || len(fl.uploads) != 0 {
+		t.Fatal("okuma Luca'ya bir şey yazmamalı")
+	}
+}
+
+// Dolu sayfa gelen sınıfta "Sonraki Sayfa" ile hepsi okunur: eksik sayfa
+// gelince (3. sınıf) ya da liste artık değişmeyince (6. sınıf, son sayfa
+// tam dolu) sınıf tamdır.
+func TestReadPlanFollowsPages(t *testing.T) {
+	old := planPageWait
+	planPageWait = 1500 * time.Millisecond
+	t.Cleanup(func() { planPageWait = old })
+	fl := newFakeLuca(t)
+	fl.current = "1234567890"
+	fl.chart = sampleChart()
+	fl.chartPage = 2
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	pm := testPlanMap("1", "3", "6")
+	pm.PageSize = 2
+	pm.Next = "[onclick*='sonraki()']"
+	h.CurrentMap().Plan = pm
+	ctx := testCtx(t)
+	autoUser(ctx, t, h, events, nil)
+	startSession(ctx, t, h)
+	plan, err := h.ReadPlan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.Incomplete(); got != "" {
+		t.Fatalf("sayfalar gezilince hepsi tam olmalı: %q (%+v)", got, plan.Classes)
+	}
+	if len(plan.Accounts) != 9 || !plan.leaf("320.01.E10") || !plan.has("340") || !plan.leaf("600.01") {
+		t.Fatalf("hesaplar = %+v", plan.Accounts)
 	}
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
@@ -293,5 +351,27 @@ func TestBulkExportOpensMissingAccounts(t *testing.T) {
 	lastBody(t, api, "/task-bulk/result", &res)
 	if res.Outcome != OutcomeDone {
 		t.Fatalf("görev sonucu = %+v", res)
+	}
+}
+
+// Cari listesinde görünmeyen ama hesap planında olan kod yeni cariye
+// verilmez; VKN eşleşmesi yalnız cari listesinden gelir.
+func TestWithPlanCodesKeepsNewPartyOffExistingCode(t *testing.T) {
+	accounts := []Account{{Code: "120.01.001", Name: "Ornek Alici", VKN: "1111111111"}}
+	plan := PlanRead{Accounts: []PlanAccount{{Code: "120"}, {Code: "120.01"}, {Code: "120.01.001", Leaf: true}, {Code: "120.01.002", Leaf: true}}}
+	items := []PartyItem{{VKN: "2222222222", Name: "Ornek Yeni", Parent: "120"}, {VKN: "1111111111", Name: "Ornek Alici", Parent: "120"}}
+	_, create, _ := PlanParties(items, accounts, nil)
+	if len(create) != 1 || create[0].Code != "120.01.002" {
+		t.Fatalf("plansız beklenen 120.01.002: %+v", create)
+	}
+	found, create, failed := PlanParties(items, withPlanCodes(accounts, plan), nil)
+	if len(failed) != 0 || len(found) != 1 || found[0].Code != "120.01.001" {
+		t.Fatalf("bulunan = %+v, hata = %+v", found, failed)
+	}
+	if len(create) != 1 || create[0].Code != "120.01.003" {
+		t.Fatalf("var olan koda yazılmamalı: %+v", create)
+	}
+	if got := withPlanCodes(accounts, PlanRead{}); len(got) != 1 {
+		t.Fatalf("plan yoksa liste değişmez: %+v", got)
 	}
 }

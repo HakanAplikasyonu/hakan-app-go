@@ -89,7 +89,7 @@ yüklenir.
 
 - Form `hesapPlaniSearchForm`. Sınıf seçimi `#hkTekSecili` (1–9; değişince liste kendiliğinden yenilenir). Ek süzgeçler: `#kebirDeger`, `#hesapKodu`, `#hesapAdi`, `#tcNo`, `#vergiNo`, `#hesapKodu1`, `#hesapKodu2`, `#calismayanHesap`.
 - Tablo `#TBL`, satır `tr[id^='tr']`. Hücreler: 1 hesap kodu, 2 hesap adı, 3 tür (`Ana` / `Alt`), sonrakiler borç, alacak, bakiyeler.
-- Sayfa başına 150 kayıt (`#sayfaBasinaKayitSayisi`, gizli). Tek sayfada `div.alert.alert-info` içinde "N. sayfada M adet kayıt listeleniyor." yazar. 150'den uzun listede sonraki sayfa denetimi görülmedi (bilinmiyor).
+- Sayfa başına 150 kayıt (`#sayfaBasinaKayitSayisi`, gizli). Tek sayfada `div.alert.alert-info` içinde "N. sayfada M adet kayıt listeleniyor." yazar. Sayfa gezme: `onceki()` ve `sonraki()` çağıran "Önceki Sayfa" / "Sonraki Sayfa" denetimleri, gizli `sayfaNo` alanı. Yardımcı dolu sayfada `[onclick*='sonraki()']` ile ilerler; liste değişmezse son sayfa sayar. 150'den uzun gerçek listede henüz denenmedi; sınıf değişince `sayfaNo` sıfırlanıyor mu bilinmiyor.
 - Liste son seçilen sınıfı hatırlar.
 - Luca fişi yalnız türü `Alt` olan hesaba keser. Planda olmayan ya da `Ana` kalan koda "<kod> alt hesap değildir" der; bu yanıt "altında hesap var" anlamına gelmez.
 

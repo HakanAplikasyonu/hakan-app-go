@@ -1725,7 +1725,7 @@ func (r *Runner) openInLuca(ctx context.Context, agent string, t Task, pos, tota
 			res := failure(err, r.Helper)
 			return res, untried(res.ErrorMessage), nil
 		}
-		found, planned, failed := PlanParties(items, accounts, nil)
+		found, planned, failed := PlanParties(items, withPlanCodes(accounts, plan), nil)
 		out = partyResults(found, failed)
 		if len(planned) > 0 {
 			// Çakışma koruması: yüklemeden hemen önce yeniden okunur.
@@ -1734,7 +1734,7 @@ func (r *Runner) openInLuca(ctx context.Context, agent string, t Task, pos, tota
 				res := failure(err, r.Helper)
 				return withParties(res, out), untried(res.ErrorMessage), nil
 			}
-			found2, planned2, failed2 := PlanParties(plannedItems(planned), accounts, nil)
+			found2, planned2, failed2 := PlanParties(plannedItems(planned), withPlanCodes(accounts, plan), nil)
 			out = append(out, partyResults(found2, failed2)...)
 			create = planned2
 		}
@@ -1886,7 +1886,7 @@ func (r *Runner) bulkPartyStep(ctx context.Context, agent string, t Task, pos, t
 			r.setNote("", notes.Say("plan_read_failed"))
 		} else {
 			if classes := p.Incomplete(); classes != "" {
-				// Sayfa dolu geldi: sonraki sayfa bilinmiyor, tahmin edilmez.
+				// Sayfalar sonuna kadar gezilemedi: tahmin edilmez.
 				r.setNote("", notes.Say("plan_incomplete", "classes", classes))
 				r.progress(ctx, agent, 1, 3, notes.Say("plan_incomplete", "classes", classes))
 			}
