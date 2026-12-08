@@ -176,6 +176,11 @@ func setup(t *testing.T) (*Runtime, *fakeAPI, *httptest.Server, *[]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Döngüler geçici klasöre yazar: klasör silinmeden önce bitsinler.
+	t.Cleanup(func() {
+		rt.Stop()
+		rt.Wait()
+	})
 	return rt, api, srv, &events
 }
 
