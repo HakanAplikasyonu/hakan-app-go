@@ -89,6 +89,10 @@
           this.signedIn = true;
           return { organizations: [ORG, { ...ORG, slug: "eski", name: "Kapanmış Ofis", status: "suspended" }] };
         case "agent.organizations":
+          if (this.officesFail > 0) {
+            this.officesFail -= 1;
+            throw { code: "UNAVAILABLE", message: "dial tcp: connection refused" };
+          }
           return { organizations: [ORG] };
         case "agent.use_organization":
           this.running = true;

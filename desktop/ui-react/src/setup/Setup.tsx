@@ -120,6 +120,8 @@ function LoginForm({offices}: {offices: (o: Office[]) => void}) {
   );
 }
 
+const OFFICE_RETRY_MS = 5000;
+
 function Computer({first}: {first: Office[]}) {
   const {t} = useLanguage();
   const {agent, refresh} = useHub();
@@ -131,18 +133,32 @@ function Computer({first}: {first: Office[]}) {
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(!!first.length);
   const [waiting, setWaiting] = useState(false);
+  // Liste okunamazsa ekran takılı kalmaz: sunucu dönene kadar yeniden denenir.
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (first.length) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
     shell
       .offices()
       .then((r) => {
+        if (!live) return;
         const enabled = (r.organizations ?? []).filter((o) => o.status === 'active');
         setOffices(enabled);
         setSelected(enabled[0]?.slug ?? '');
+        setError('');
+        setLoaded(true);
       })
-      .catch((e: unknown) => setError(errorText(e, t)))
-      .finally(() => setLoaded(true));
-  }, [first, t]);
+      .catch((e: unknown) => {
+        if (!live) return;
+        setError(errorText(e, t));
+        timer = setTimeout(() => setAttempt((n) => n + 1), OFFICE_RETRY_MS);
+      });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [first, t, attempt]);
 
   const select = async (e: FormEvent) => {
     e.preventDefault();
