@@ -95,6 +95,8 @@ type fakeLuca struct {
 	// firmBox firma seçimi ana sayfadaki seçim kutusundan (klasik Luca gibi):
 	// seçeneklerde yalnız firma adı var, VKN yok.
 	firmBox bool
+	// chartPage listenin sayfa boyu (0: 150).
+	chartPage int
 	// chart Hesap Planı Listesi ekranındaki hesaplar (plan_test.go);
 	// chartRefuse yüklenen dosyadan açılmayan kodlar, chartReads ekranın
 	// sınıf başına kaç kez listelendiği.

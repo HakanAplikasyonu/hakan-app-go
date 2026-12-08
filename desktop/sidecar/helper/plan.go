@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/chromedp/chromedp"
 )
@@ -33,10 +34,20 @@ type PlanMap struct {
 	ClassSelect string   `json:"class_select"`
 	Classes     []string `json:"classes"`
 	// PageSize ekranın bir sayfada gösterdiği satır sayısı (Luca: 150).
-	// Sonraki sayfanın denetimi bilinmiyor: bir sınıf tam bu kadar satır
-	// döndürürse okuma yarım sayılır, tahmin edilmez.
 	PageSize int `json:"page_size,omitempty"`
+	// Next "Sonraki Sayfa" denetimi: sayfa dolu geldiyse basılır, liste
+	// değişmeyene ya da eksik sayfa gelene kadar okunur. Yalnız gezinmedir.
+	// Boşsa dolu sayfa döndüren sınıf yarım sayılır, tahmin edilmez.
+	Next string `json:"next,omitempty"`
 }
+
+// maxPlanPages bir sınıfta okunacak en çok sayfa (150 satırla 6000 hesap);
+// aşılırsa sınıf yarım sayılır.
+const maxPlanPages = 40
+
+// Sonraki sayfanın gelmesi için beklenen süre; liste değişmezse son
+// sayfadayız demektir.
+var planPageWait = 8 * time.Second
 
 // defaultPlanPage Luca'nın hesap planı listesindeki sayfa boyu.
 const defaultPlanPage = 150
@@ -102,8 +113,9 @@ type planRow struct {
 }
 
 // planClass ham satırlardan bir sınıfın hesaplarını ve okumanın tam olup
-// olmadığını çıkarır.
-func planClass(class string, rows []planRow, p PlanMap) ([]PlanAccount, PlanClass) {
+// olmadığını çıkarır. paged: sayfalar sonuna kadar gezildi; o zaman dolu
+// sayfa yarım sayılmaz.
+func planClass(class string, rows []planRow, p PlanMap, paged bool) ([]PlanAccount, PlanClass) {
 	page := p.PageSize
 	if page <= 0 {
 		page = defaultPlanPage
@@ -132,7 +144,7 @@ func planClass(class string, rows []planRow, p PlanMap) ([]PlanAccount, PlanClas
 		seen[code] = true
 		out = append(out, PlanAccount{Code: code, Name: clip(strings.TrimSpace(r.Name), 250), Leaf: leaf})
 	}
-	if pc.Rows == 0 || pc.Rows >= page {
+	if pc.Rows == 0 || (!paged && pc.Rows >= page) {
 		pc.Complete = false
 	}
 	return out, pc
@@ -175,12 +187,15 @@ func (h *Helper) ReadPlan(ctx context.Context) (PlanRead, error) {
 			if err := h.waitClass(ctx, filter, class, ready); err != nil {
 				return err
 			}
-			rows, err := chromedp.Run(ctx, chromedp.Evaluate[[]planRow](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
-				`return Array.from(`+jsAll(p.Row)+`).map(function(r){return {code:t(r,`+js(p.Code)+`),name:t(r,`+js(p.Name)+`),type:t(r,`+js(p.Type)+`)}})})()`))
+			rows, err := h.planPage(ctx, p)
 			if err != nil {
 				return err
 			}
-			accounts, pc := planClass(class, rows, p)
+			paged, err := h.planMore(ctx, p, &rows)
+			if err != nil {
+				return err
+			}
+			accounts, pc := planClass(class, rows, p, paged)
 			out.Accounts = append(out.Accounts, accounts...)
 			out.Classes = append(out.Classes, pc)
 		}
@@ -190,6 +205,79 @@ func (h *Helper) ReadPlan(ctx context.Context) (PlanRead, error) {
 		return PlanRead{}, err
 	}
 	return out, nil
+}
+
+// planPage ekrandaki sayfanın satırlarını okur.
+func (h *Helper) planPage(ctx context.Context, p PlanMap) ([]planRow, error) {
+	return chromedp.Run(ctx, chromedp.Evaluate[[]planRow](`(function(){function t(r,s){if(!s)return "";var e=r.querySelector(s);return e?(e.innerText||e.textContent||"").trim():""}`+
+		`return Array.from(`+jsAll(p.Row)+`).map(function(r){return {code:t(r,`+js(p.Code)+`),name:t(r,`+js(p.Name)+`),type:t(r,`+js(p.Type)+`)}})})()`))
+}
+
+// pageMark sayfayı ayırt eden iz: ilk ve son kod ile satır sayısı.
+func pageMark(rows []planRow) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s|%s|%d", strings.TrimSpace(rows[0].Code), strings.TrimSpace(rows[len(rows)-1].Code), len(rows))
+}
+
+// planMore ilk sayfa dolu geldiyse "Sonraki Sayfa" ile kalan sayfaları
+// okuyup rows'a ekler. true: sınıf sonuna kadar gezildi (eksik sayfa geldi
+// ya da liste artık değişmiyor). Denetim haritada ya da ekranda yoksa ve
+// sayfa sınırı aşılırsa false döner; sınıf yarım sayılır.
+func (h *Helper) planMore(ctx context.Context, p PlanMap, rows *[]planRow) (bool, error) {
+	page := p.PageSize
+	if page <= 0 {
+		page = defaultPlanPage
+	}
+	if len(*rows) < page {
+		return true, nil
+	}
+	if p.Next == "" {
+		return false, nil
+	}
+	last := *rows
+	for n := 1; n < maxPlanPages; n++ {
+		if ok, _ := exists(ctx, p.Next); !ok {
+			return false, nil
+		}
+		if err := h.pace(ctx); err != nil {
+			return false, err
+		}
+		if err := h.act(ctx, ActPress, p.Next, func() error {
+			_, err := chromedp.Run(ctx, chromedp.Evaluate[chromedp.Void](jsEl(p.Next)+`.click()`))
+			return err
+		}); err != nil {
+			return false, err
+		}
+		mark := pageMark(last)
+		deadline := time.Now().Add(planPageWait)
+		var next []planRow
+		changed := false
+		for {
+			if err := sleep(ctx, 300*time.Millisecond); err != nil {
+				return false, err
+			}
+			got, err := h.planPage(ctx, p)
+			if err == nil && len(got) > 0 && pageMark(got) != mark {
+				next, changed = got, true
+				break
+			}
+			if time.Now().After(deadline) {
+				break
+			}
+		}
+		if !changed {
+			// Liste değişmedi: son sayfa tam doluydu.
+			return true, nil
+		}
+		*rows = append(*rows, next...)
+		if len(next) < page {
+			return true, nil
+		}
+		last = next
+	}
+	return false, nil
 }
 
 // OpenAccount sunucunun Luca'da açılmasını istediği hesap (cari olmayan).
