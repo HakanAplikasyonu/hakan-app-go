@@ -374,19 +374,15 @@ func (h *Helper) cutSteps(ctx context.Context, run *stepRun, au *AfterUploadMap,
 		return res, false, err
 	}
 
-	// 2. Tümünü Seç. Liste tek sayfa olmalı: sonraki sayfadaki fişler
-	// sayılamaz.
+	// 2. Tümünü Seç. "Sonraki Sayfa" düğmesine bakılmaz: Luca onu tek
+	// sayfada da etkin bırakır (pilotta 27 fişlik tek sayfalık liste bu
+	// yüzden müşavire kalmıştı). Güvence sayılardadır: liste yüklemeden önce
+	// boştu ve şimdi tam dosyadaki kadar fiş var; sonuçta kesilen + hatalı
+	// fiş dosyadaki sayıyı vermezse dosya "kontrol gerekli" olur.
 	marked := notes.Say("proof_marked_want", "count", req.Entries)
 	if err = run.do(ctx, step{
 		key: "select_all", title: notes.Say("step_select_all"), target: au.SelectAllButton, expect: marked,
 		before: func(ctx context.Context) (string, bool, error) {
-			if realSel(au.NextPage) {
-				if l, err := lookAt(ctx, au.NextPage); err != nil {
-					return "", false, err
-				} else if l.Shown > 0 && l.Enabled {
-					return notes.Say("proof_more_pages"), false, nil
-				}
-			}
 			return oneButton(au.SelectAllButton)(ctx)
 		},
 		proofID: "marked:" + au.SelectAllButton,

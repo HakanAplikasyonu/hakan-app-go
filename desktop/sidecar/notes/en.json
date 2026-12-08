@@ -272,7 +272,6 @@
   "proof_pending_before": "Vouchers already waiting in the list: {{count}}",
   "proof_listed_want": "Vouchers in the list: {{count}}",
   "proof_listed": "Vouchers seen in the list: {{count}}",
-  "proof_more_pages": "The list has more than one page",
   "proof_marked_want": "Selected vouchers: {{count}}",
   "proof_marked": "Vouchers selected now: {{count}}",
   "proof_marked_unknown": "Tümünü Seç was pressed. The check boxes are not mapped, so they could not be counted",
