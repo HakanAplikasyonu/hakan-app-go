@@ -7724,12 +7724,18 @@ paths:
       - $ref: "#/components/parameters/EngagementUuid"
       - { name: importUuid, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 128 } }
+      - name: confirm_locked_period
+        in: query
+        required: false
+        description: "`true` accepts that invoice rows of a locked period go to change requests (#1053)."
+        schema: { type: boolean, default: false }
     post:
       tags: [ExcelImports]
       operationId: commitExcelImport
       summary: Write the import to the common model
       description: |
         Requires `tenant.excel_imports.commit` (accountant). Only from preview. Rows already in the database (same source key or ETTN) are not duplicated. The same Idempotency-Key returns the committed import; another key gets 409.
+        Locked periods (#1053): an invoice row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
         Non-invoice data types (#395) are written by their module: payroll as the run of the period (a re-import replaces it), expenses and Z reports with the sheet row key (an exported list re-imports without duplicates), bank movements per account IBAN through the statement importer (no account column: the taxpayer's only bank account). Rows the module refuses are counted in `summary.rejected` with `summary.row_errors`; a refusal of the whole file (no period, unknown account) is 400.
       security:
         - bearerAuth: []
@@ -25444,7 +25450,7 @@ components:
             finished_at: { type: string, format: date-time }
             counters:
               type: object
-              description: "listed, new, status_changed, ubl_fetched … per run"
+              description: "listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053) … per run"
               additionalProperties: { type: integer }
         progress:
           type: object
@@ -25920,6 +25926,7 @@ components:
       properties:
         invoices_created: { type: integer }
         invoices_existing: { type: integer }
+        invoices_held: { type: integer, description: "Invoices of a locked period: not written, each waits in a change request (#1053)." }
         expenses_created: { type: integer }
         expenses_updated: { type: integer }
         expenses_unchanged: { type: integer }
@@ -25932,7 +25939,7 @@ components:
         z_reports_unchanged: { type: integer }
         excluded:
           type: object
-          description: "Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date"
+          description: "Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date, locked_period_rejected (locked period and the office already rejected the same content, #1053)"
           additionalProperties: { type: integer }
     ParasutConnection:
       type: object
@@ -26601,6 +26608,11 @@ components:
             added: { type: integer }
             duplicates: { type: integer }
             rolled_back: { type: integer }
+            held: { type: integer, description: "Invoice rows of a locked period: not written, each waits in a change request (#1053)" }
+            held_periods:
+              type: array
+              description: "The locked periods (YYYY-MM) of the held rows"
+              items: { type: string }
             rejected: { type: integer, description: "Rows the owning module refused (#395)" }
             row_errors:
               type: array

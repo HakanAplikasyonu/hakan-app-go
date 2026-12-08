@@ -53,6 +53,24 @@ SET ubl_status = @ubl_status,
     invoice_id = COALESCE(sqlc.narg(invoice_id), invoice_id)
 WHERE taxpayer_id = @taxpayer_id AND id = @id;
 
+-- name: LinkEntegratorHeldDocuments :execrows
+-- Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
+-- indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
+-- faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
+WITH linked AS (
+    UPDATE entegrator_documents d
+    SET invoice_id = i.id
+    FROM invoices i
+    WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+      AND d.ubl_status = 'ok' AND d.invoice_id IS NULL
+      AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
+    RETURNING i.id AS invoice_id, d.status_normalized
+)
+UPDATE invoices inv
+SET status_normalized = l.status_normalized
+FROM linked l
+WHERE inv.taxpayer_id = @taxpayer_id AND inv.id = l.invoice_id;
+
 -- name: MarkEntegratorDocumentsMissing :execrows
 -- Tam taramada görülmeyen belgeler (37 §5.5). Silinmez; ilk görülmediği an kalır.
 UPDATE entegrator_documents

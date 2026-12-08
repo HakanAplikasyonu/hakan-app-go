@@ -234,6 +234,17 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id
 ORDER BY id
 LIMIT 1;
 
+-- name: FindRejectedChangeRequestByHash :one
+-- Kendiliğinden yinelenen kaynak (#1053): ofisin reddettiği içerik aynı
+-- hâliyle yeniden gelirse talep bir daha açılmaz.
+SELECT * FROM change_requests
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id
+  AND entity_type = @entity_type
+  AND entity_id IS NOT DISTINCT FROM sqlc.narg(entity_id)::bigint
+  AND period = @period AND new_hash = @new_hash AND status = 'rejected'
+ORDER BY id DESC
+LIMIT 1;
+
 -- name: CountOpenChangeRequestsForEntity :one
 SELECT count(*)::bigint
 FROM change_requests

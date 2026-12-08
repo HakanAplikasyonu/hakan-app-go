@@ -183,6 +183,38 @@ func (q *Queries) LastSyncRunStartedAt(ctx context.Context, arg LastSyncRunStart
 	return started_at, err
 }
 
+const linkEntegratorHeldDocuments = `-- name: LinkEntegratorHeldDocuments :execrows
+WITH linked AS (
+    UPDATE entegrator_documents d
+    SET invoice_id = i.id
+    FROM invoices i
+    WHERE d.taxpayer_id = $1 AND d.connection_id = $2
+      AND d.ubl_status = 'ok' AND d.invoice_id IS NULL
+      AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
+    RETURNING i.id AS invoice_id, d.status_normalized
+)
+UPDATE invoices inv
+SET status_normalized = l.status_normalized
+FROM linked l
+WHERE inv.taxpayer_id = $1 AND inv.id = l.invoice_id
+`
+
+type LinkEntegratorHeldDocumentsParams struct {
+	TaxpayerID   int64 `json:"taxpayer_id"`
+	ConnectionID int64 `json:"connection_id"`
+}
+
+// Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
+// indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
+// faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
+func (q *Queries) LinkEntegratorHeldDocuments(ctx context.Context, arg LinkEntegratorHeldDocumentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkEntegratorHeldDocuments, arg.TaxpayerID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listEntegratorDocumentGaps = `-- name: ListEntegratorDocumentGaps :many
 
 SELECT d.id, d.ettn, d.doc_kind, d.direction, d.invoice_number, d.ubl_status, d.ubl_error, d.missing_since,

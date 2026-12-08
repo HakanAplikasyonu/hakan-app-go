@@ -42,10 +42,20 @@ type ActiveLock struct {
 
 // Guard keeps locked periods unchanged on the invoice write path (02 §3.4).
 // It implements invoices/repository.PeriodGuard.
-type Guard struct{}
+type Guard struct {
+	// recurring: see NewRecurringGuard.
+	recurring bool
+}
 
 // NewGuard builds the guard.
 func NewGuard() *Guard { return &Guard{} }
+
+// NewRecurringGuard builds the guard of a source that delivers the same
+// content again by itself (a scheduled sync re-reading its window, #1053).
+// Content the office already rejected is still held (the locked period stays
+// unchanged) but opens no new request: Hold answers Held with a zero
+// ChangeRequestUUID. Changed content (another hash) opens a request again.
+func NewRecurringGuard() *Guard { return &Guard{recurring: true} }
 
 var _ invoicerepo.PeriodGuard = (*Guard)(nil)
 
@@ -89,7 +99,7 @@ func (g Guard) Hold(ctx context.Context, tx pgx.Tx, c invoicerepo.PendingChange)
 		if lock == nil {
 			continue
 		}
-		id, err := openChangeRequest(ctx, tx, *lock, c)
+		id, err := openChangeRequest(ctx, tx, *lock, c, g.recurring)
 		if err != nil {
 			return invoicerepo.Hold{}, err
 		}
@@ -109,7 +119,10 @@ type Payload struct {
 	Exclusion *Exclusion `json:"exclusion,omitempty"`
 }
 
-func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoicerepo.PendingChange) (uuid.UUID, error) {
+// openChangeRequest returns the open request of the content, opening one
+// when there is none. With skipRejected, content whose last request the
+// office rejected opens nothing and uuid.Nil is returned.
+func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoicerepo.PendingChange, skipRejected bool) (uuid.UUID, error) {
 	q := db.New(tx)
 	payload, err := json.Marshal(Payload{Invoice: c.Invoice, AttachmentID: c.AttachmentID, MatchRule: c.MatchRule})
 	if err != nil {
@@ -134,6 +147,16 @@ func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoic
 		return found.Uuid, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, fmt.Errorf("periods: find change request: %w", err)
+	}
+	if skipRejected {
+		if _, err := q.FindRejectedChangeRequestByHash(ctx, db.FindRejectedChangeRequestByHashParams{
+			OrganizationID: lock.OrganizationID, EngagementID: lock.EngagementID, EntityType: EntityInvoice,
+			EntityID: optInt8(entityID), Period: lock.Period, NewHash: pgtype.Text{String: newHash, Valid: true},
+		}); err == nil {
+			return uuid.Nil, nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, fmt.Errorf("periods: find rejected change request: %w", err)
+		}
 	}
 	diff, err := json.Marshal(invoiceDiff(c.Existing, c.Invoice))
 	if err != nil {

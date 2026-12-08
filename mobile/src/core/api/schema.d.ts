@@ -5587,7 +5587,10 @@ export interface paths {
     };
     "/v1/tenant/engagements/{engagementUuid}/excel-imports/{importUuid}/commit": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` accepts that invoice rows of a locked period go to change requests (#1053). */
+                confirm_locked_period?: boolean;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
@@ -5607,6 +5610,7 @@ export interface paths {
         /**
          * Write the import to the common model
          * @description Requires `tenant.excel_imports.commit` (accountant). Only from preview. Rows already in the database (same source key or ETTN) are not duplicated. The same Idempotency-Key returns the committed import; another key gets 409.
+         *     Locked periods (#1053): an invoice row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
          *     Non-invoice data types (#395) are written by their module: payroll as the run of the period (a re-import replaces it), expenses and Z reports with the sheet row key (an exported list re-imports without duplicates), bank movements per account IBAN through the statement importer (no account column: the taxpayer's only bank account). Rows the module refuses are counted in `summary.rejected` with `summary.row_errors`; a refusal of the whole file (no period, unknown account) is 400.
          */
         post: operations["commitExcelImport"];
@@ -19497,7 +19501,7 @@ export interface components {
                 started_at: string;
                 /** Format: date-time */
                 finished_at?: string;
-                /** @description listed, new, status_changed, ubl_fetched … per run */
+                /** @description listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053) … per run */
                 counters: {
                     [key: string]: number;
                 };
@@ -19941,6 +19945,8 @@ export interface components {
         ParasutReport: {
             invoices_created: number;
             invoices_existing: number;
+            /** @description Invoices of a locked period: not written, each waits in a change request (#1053). */
+            invoices_held?: number;
             expenses_created: number;
             expenses_updated: number;
             expenses_unchanged: number;
@@ -19953,7 +19959,7 @@ export interface components {
             z_reports_created?: number;
             z_reports_updated?: number;
             z_reports_unchanged?: number;
-            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date */
+            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date, locked_period_rejected (locked period and the office already rejected the same content, #1053) */
             excluded: {
                 [key: string]: number;
             };
@@ -20524,6 +20530,10 @@ export interface components {
                 added?: number;
                 duplicates?: number;
                 rolled_back?: number;
+                /** @description Invoice rows of a locked period: not written, each waits in a change request (#1053) */
+                held?: number;
+                /** @description The locked periods (YYYY-MM) of the held rows */
+                held_periods?: string[];
                 /** @description Rows the owning module refused (#395) */
                 rejected?: number;
                 row_errors?: {
@@ -40488,7 +40498,10 @@ export interface operations {
     };
     commitExcelImport: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` accepts that invoice rows of a locked period go to change requests (#1053). */
+                confirm_locked_period?: boolean;
+            };
             header: {
                 /**
                  * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable

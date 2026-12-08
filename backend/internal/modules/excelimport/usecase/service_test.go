@@ -111,7 +111,7 @@ func TestExcelImportFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("first upload: %s ai=%v calls=%d layout=%+v", v.Status, v.AIUsed, ai.calls, v.Layout)
 	}
 	// Commit is refused before preview.
-	if _, err := svc.Commit(ctx, sc, v.UUID, user, "k1"); !errors.Is(err, ErrState) {
+	if _, err := svc.Commit(ctx, sc, v.UUID, user, "k1", false); !errors.Is(err, ErrState) {
 		t.Fatalf("early commit: %v", err)
 	}
 	in := MappingInput{SaveTemplate: ScopeTenant}
@@ -129,15 +129,15 @@ func TestExcelImportFlowAgainstPostgres(t *testing.T) {
 	if invoices() != 0 {
 		t.Fatal("rows written before commit")
 	}
-	v, err = svc.Commit(ctx, sc, v.UUID, user, "k1")
+	v, err = svc.Commit(ctx, sc, v.UUID, user, "k1", false)
 	must(err)
 	if v.Status != StatusCommitted || v.Summary.Added != 2 || invoices() != 2 {
 		t.Fatalf("commit: %s %+v invoices=%d", v.Status, v.Summary, invoices())
 	}
-	if again, err := svc.Commit(ctx, sc, v.UUID, user, "k1"); err != nil || again.Summary.Added != 2 {
+	if again, err := svc.Commit(ctx, sc, v.UUID, user, "k1", false); err != nil || again.Summary.Added != 2 {
 		t.Fatalf("idempotent commit: %v", err)
 	}
-	if _, err := svc.Commit(ctx, sc, v.UUID, user, "other"); !errors.Is(err, ErrIdempotency) {
+	if _, err := svc.Commit(ctx, sc, v.UUID, user, "other", false); !errors.Is(err, ErrIdempotency) {
 		t.Fatalf("other key: %v", err)
 	}
 	first := v.UUID
@@ -148,7 +148,7 @@ func TestExcelImportFlowAgainstPostgres(t *testing.T) {
 	if ai.calls != 1 || v2.AIUsed || !v2.FromTemplate || v2.Status != StatusPreview || v2.Summary.Existing != 2 {
 		t.Fatalf("second upload: calls=%d %s %+v", ai.calls, v2.Status, v2.Summary)
 	}
-	v2, err = svc.Commit(ctx, sc, v2.UUID, user, "k2")
+	v2, err = svc.Commit(ctx, sc, v2.UUID, user, "k2", false)
 	must(err)
 	if v2.Summary.Added != 0 || invoices() != 2 {
 		t.Fatalf("re-import duplicated: %+v invoices=%d", v2.Summary, invoices())
@@ -175,7 +175,7 @@ func TestExcelImportFlowAgainstPostgres(t *testing.T) {
 	if v3.Status != StatusHasErrors || v3.Summary.Errors != 1 {
 		t.Fatalf("bad upload %s %+v", v3.Status, v3.Summary)
 	}
-	if _, err := svc.Commit(ctx, sc, v3.UUID, user, "k3"); !errors.Is(err, ErrState) {
+	if _, err := svc.Commit(ctx, sc, v3.UUID, user, "k3", false); !errors.Is(err, ErrState) {
 		t.Fatal("commit with errors allowed")
 	}
 	v3, err = svc.SkipRow(ctx, sc, v3.UUID, 4, true)

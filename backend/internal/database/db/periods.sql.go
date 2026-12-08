@@ -261,6 +261,61 @@ func (q *Queries) FindOpenChangeRequestByHash(ctx context.Context, arg FindOpenC
 	return i, err
 }
 
+const findRejectedChangeRequestByHash = `-- name: FindRejectedChangeRequestByHash :one
+SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entity_type, entity_id, old_hash, new_hash, diff, new_payload, status, decided_by, decided_at, created_at, updated_at, decision, target_period FROM change_requests
+WHERE organization_id = $1 AND engagement_id = $2
+  AND entity_type = $3
+  AND entity_id IS NOT DISTINCT FROM $4::bigint
+  AND period = $5 AND new_hash = $6 AND status = 'rejected'
+ORDER BY id DESC
+LIMIT 1
+`
+
+type FindRejectedChangeRequestByHashParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	EntityType     string      `json:"entity_type"`
+	EntityID       pgtype.Int8 `json:"entity_id"`
+	Period         string      `json:"period"`
+	NewHash        pgtype.Text `json:"new_hash"`
+}
+
+// Kendiliğinden yinelenen kaynak (#1053): ofisin reddettiği içerik aynı
+// hâliyle yeniden gelirse talep bir daha açılmaz.
+func (q *Queries) FindRejectedChangeRequestByHash(ctx context.Context, arg FindRejectedChangeRequestByHashParams) (ChangeRequest, error) {
+	row := q.db.QueryRow(ctx, findRejectedChangeRequestByHash,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.EntityType,
+		arg.EntityID,
+		arg.Period,
+		arg.NewHash,
+	)
+	var i ChangeRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.TaxpayerID,
+		&i.Period,
+		&i.EntityType,
+		&i.EntityID,
+		&i.OldHash,
+		&i.NewHash,
+		&i.Diff,
+		&i.NewPayload,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Decision,
+		&i.TargetPeriod,
+	)
+	return i, err
+}
+
 const getActivePeriodLockForTaxpayer = `-- name: GetActivePeriodLockForTaxpayer :one
 SELECT pl.organization_id, pl.engagement_id, pl.taxpayer_id, pl.period, pl.locked_at
 FROM period_locks pl

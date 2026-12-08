@@ -21,6 +21,10 @@ type Summary struct {
 	Added      int `json:"added"`
 	Duplicates int `json:"duplicates"`
 	RolledBack int `json:"rolled_back"`
+	// Held rows belong to a locked period (#1053): no invoice was written,
+	// each waits in a change request. HeldPeriods are those periods.
+	Held        int      `json:"held,omitempty"`
+	HeldPeriods []string `json:"held_periods,omitempty"`
 	// Rejected rows were refused by the owning module (#395); RowErrors says
 	// why and Note sums up what it wrote.
 	Rejected  int               `json:"rejected,omitempty"`

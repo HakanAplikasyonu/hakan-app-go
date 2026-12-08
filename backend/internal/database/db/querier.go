@@ -577,6 +577,9 @@ type Querier interface {
 	FindPreviousDailySummary(ctx context.Context, arg FindPreviousDailySummaryParams) (BankDailySummary, error)
 	// Aynı fotoğraf okunurken yeniden gelirse ikinci okuma yapılmaz (#780).
 	FindProcessingCaptureByAttachment(ctx context.Context, arg FindProcessingCaptureByAttachmentParams) (uuid.UUID, error)
+	// Kendiliğinden yinelenen kaynak (#1053): ofisin reddettiği içerik aynı
+	// hâliyle yeniden gelirse talep bir daha açılmaz.
+	FindRejectedChangeRequestByHash(ctx context.Context, arg FindRejectedChangeRequestByHashParams) (ChangeRequest, error)
 	FindRetailSaleByAttachment(ctx context.Context, arg FindRetailSaleByAttachmentParams) (FindRetailSaleByAttachmentRow, error)
 	// Ajanın son sonucu.
 	FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams) (AgentTask, error)
@@ -1194,6 +1197,10 @@ type Querier interface {
 	// varsa değişmez.
 	LearnLucaCompanyMatch(ctx context.Context, arg LearnLucaCompanyMatchParams) error
 	LinkCashBoxToBankConnection(ctx context.Context, arg LinkCashBoxToBankConnectionParams) (CashBox, error)
+	// Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
+	// indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
+	// faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
+	LinkEntegratorHeldDocuments(ctx context.Context, arg LinkEntegratorHeldDocumentsParams) (int64, error)
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
 	LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppCaptureTaskParams) (int64, error)

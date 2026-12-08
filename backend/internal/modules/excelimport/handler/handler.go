@@ -4,6 +4,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -140,13 +141,20 @@ func (h *Handler) PatchRow(w http.ResponseWriter, r *http.Request) {
 	h.reply(w, r, v, err)
 }
 
-// Commit: POST .../excel-imports/{importUuid}/commit (Idempotency-Key required).
+// CodeLockedPeriodConfirmation: the commit has invoice rows of a locked
+// period; nothing was written. Repeat it with confirm_locked_period=true.
+const CodeLockedPeriodConfirmation = "LOCKED_PERIOD_CONFIRMATION_REQUIRED"
+
+// Commit: POST .../excel-imports/{importUuid}/commit (Idempotency-Key
+// required; confirm_locked_period=true accepts that rows of a locked period
+// go to change requests, #1053).
 func (h *Handler) Commit(w http.ResponseWriter, r *http.Request) {
 	id, ok := importID(w, r)
 	if !ok {
 		return
 	}
-	v, err := h.svc.Commit(r.Context(), engagementctx.Must(r.Context()), id, userID(r), r.Header.Get("Idempotency-Key"))
+	confirm := r.URL.Query().Get("confirm_locked_period") == "true"
+	v, err := h.svc.Commit(r.Context(), engagementctx.Must(r.Context()), id, userID(r), r.Header.Get("Idempotency-Key"), confirm)
 	h.reply(w, r, v, err)
 }
 
@@ -200,7 +208,16 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request, v usecase.View, 
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	response.RecordFailure(w, err)
+	var locked *usecase.LockedPeriodError
 	switch {
+	case errors.As(err, &locked):
+		details := make([]response.Detail, 0, len(locked.Periods))
+		for _, p := range locked.Periods {
+			details = append(details, response.Detail{Field: "period", Message: p, Code: "PERIOD_LOCKED"})
+		}
+		response.ErrorWithDetails(w, r, http.StatusConflict, CodeLockedPeriodConfirmation,
+			fmt.Sprintf("%d rows belong to a locked period. Nothing was written. Confirm to send them to change requests; they are written when a request is applied.", locked.Rows),
+			details)
 	case errors.Is(err, usecase.ErrNotFound):
 		response.NotFound(w, r, "Import or template not found")
 	case errors.Is(err, usecase.ErrInvalid):

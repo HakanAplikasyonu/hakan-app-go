@@ -61,7 +61,7 @@ func seedExcelImport(ctx context.Context, pool *pgxpool.Pool, scope engagementct
 		if v, err = svc.SetMapping(ctx, scope, v.UUID, actor, excelimport.MappingInput{SaveTemplate: excelimport.ScopeTenant}); err != nil {
 			return fmt.Errorf("template: %w", err)
 		}
-		if _, err := svc.Commit(ctx, scope, v.UUID, actor, "demo-seed-395"); err != nil {
+		if _, err := svc.Commit(ctx, scope, v.UUID, actor, "demo-seed-395", false); err != nil {
 			return fmt.Errorf("commit: %w", err)
 		}
 		return nil
