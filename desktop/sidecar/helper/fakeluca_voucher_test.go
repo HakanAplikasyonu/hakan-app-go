@@ -271,6 +271,8 @@ func TestCutFullOrder(t *testing.T) {
 		"bildirim çerçevede":    nil,
 		"bildirim üst belgede":  func(f *fakeVoucher) { f.topNotice = true },
 		"eski bildirim duruyor": func(f *fakeVoucher) { f.stale = true },
+		// Luca "Sonraki Sayfa"yı tek sayfada da etkin bırakır: kesime engel değil.
+		"sonraki sayfa etkin": func(f *fakeVoucher) { f.pages = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := voucherSetup(t, set)
@@ -324,7 +326,7 @@ func TestCutErrors(t *testing.T) {
 }
 
 // Yardımcı yanlış fişi kesmez: liste yüklemeden önce boş değilse, gelen fiş
-// sayısı dosyayla tutmuyorsa, liste birden çok sayfaysa ya da fiş sayısı
+// sayısı dosyayla tutmuyorsa ya da fiş sayısı
 // bilinmiyorsa dosyayı yükler, Fiş Kes'i müşavire bırakır.
 func TestCutLeftToAccountant(t *testing.T) {
 	quickManual(t)
@@ -337,7 +339,6 @@ func TestCutLeftToAccountant(t *testing.T) {
 		"önceden bekleyen fiş":      {func(f *fakeVoucher) { f.pending = 1 }, 2, 0, 0},
 		"eksik fiş geldi":           {func(f *fakeVoucher) { f.rows = 1 }, 2, 0, 0},
 		"fazla fiş geldi":           {func(f *fakeVoucher) { f.rows = 3 }, 2, 0, 0},
-		"liste birden çok sayfa":    {func(f *fakeVoucher) { f.pages = true }, 2, 0, 0},
 		"fiş sayısı bilinmiyor":     {nil, 0, 0, 0},
 		"işaretlenmedi, uyarı kutu": {func(f *fakeVoucher) { f.noMark = true }, 2, 1, 1},
 		"işaretlenmedi, uyarı yazı": {func(f *fakeVoucher) { f.noMark, f.inPage = true, true }, 2, 1, 1},
