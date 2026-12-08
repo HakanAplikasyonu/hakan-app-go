@@ -1496,9 +1496,15 @@ func (r *Runner) finish(ctx context.Context, agent string, t Task, res TaskResul
 	}
 	r.mu.Unlock()
 	res.ErrorMessage = clip(res.ErrorMessage, 500)
-	r.send(ctx, t.UUID, ResultPath(t.UUID), res)
+	reply, answered := r.sendTask(ctx, t.UUID, ResultPath(t.UUID), res)
 	outcome := res.Outcome
 	reason := res.ErrorMessage
+	if answered && outcome == OutcomeDone && reply.Status == OutcomeNeedsCheck {
+		// Sunucu görevi "kontrol edin" diye kapattı (ör. firmaya ilk
+		// aktarım): geçmiş satırı panelle aynı şeyi söyler.
+		outcome = OutcomeNeedsCheck
+		reason = nonEmptyStr(reply.DisplayReason, notes.Say("server_needs_check"))
+	}
 	if res.ErrorCode == CodeCancelled && r.userCancelled() {
 		// Geçmişte "Vazgeçildi"; sunucuya başarısız gitti.
 		outcome = OutcomeCancelled
@@ -1510,19 +1516,29 @@ func (r *Runner) finish(ctx context.Context, agent string, t Task, res TaskResul
 // kuyruğa yazar. Aynı görevin önceki sonucu kuyruktaysa sıra bozulmasın diye
 // doğrudan kuyruğa eklenir.
 func (r *Runner) send(ctx context.Context, taskUUID, path string, body any) {
+	r.sendTask(ctx, taskUUID, path, body)
+}
+
+// sendTask send gibi gönderir; sunucu hemen yanıtladıysa döndüğü görevi de
+// verir (answered). Kuyruğa düşen ya da reddedilen çağrıda answered=false.
+func (r *Runner) sendTask(ctx context.Context, taskUUID, path string, body any) (reply Task, answered bool) {
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return
+		return Task{}, false
 	}
 	if !r.State.HasOutbox(taskUUID) {
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-		err := r.API.Post(sctx, path, json.RawMessage(raw))
+		reply, err := r.API.PostTask(sctx, path, json.RawMessage(raw))
 		cancel()
-		if err == nil || isFinal(err) {
-			return
+		if err == nil {
+			return reply, true
+		}
+		if isFinal(err) {
+			return Task{}, false
 		}
 	}
 	_ = r.State.Enqueue(OutboxCall{TaskUUID: taskUUID, Path: path, Body: raw})
+	return Task{}, false
 }
 
 // isFinal sunucu isteği kesin olarak reddetti (yeniden gönderilmez).

@@ -296,6 +296,9 @@ type fakeAPI struct {
 	noPartyStep bool
 	partyDone   bool
 	claims      []map[string]any
+	// resultReply: görev sonucu (…/result) gönderilince sunucunun döndüğü
+	// görev; boşsa yanıt gövdesi okunmaz.
+	resultReply *Task
 }
 
 // reportUpload yardımcının gönderdiği rapor dosyası.
@@ -406,6 +409,9 @@ func (f *fakeAPI) DoJSON(_ context.Context, method, path string, in, out any) er
 		return err
 	}
 	f.posts = append(f.posts, post{Path: path, Body: raw})
+	if f.resultReply != nil && out != nil && strings.HasSuffix(path, "/result") && !strings.Contains(path, "/files/") {
+		return roundTrip(*f.resultReply, out)
+	}
 	return nil
 }
 
