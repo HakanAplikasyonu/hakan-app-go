@@ -260,7 +260,9 @@ func BuildPushMessage(row db.Notification, userLocale string, dev db.PushDevice)
 	if locale == "" {
 		locale = "tr"
 	}
-	txt := pushtext.For(kind, locale, vars)
+	// The text is looked up by kind, then template code, then source event:
+	// some rows carry no kind, or a kind shared by several templates.
+	txt := pushtext.For(pushtext.Resolve(kind, row.TemplateCode.String, row.SourceEvent.String), locale, vars)
 	data := map[string]any{"notification_uuid": row.Uuid.String()}
 	if kind != "" {
 		data["kind"] = kind
