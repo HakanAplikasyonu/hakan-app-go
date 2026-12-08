@@ -38,6 +38,8 @@ type Emitter func(name string, data any)
 
 // Runtime ajanın çalışan hâlidir: oturum, kayıt, heartbeat ve klasör izleme.
 type Runtime struct {
+	// loops çalışan döngüler (Wait).
+	loops   sync.WaitGroup
 	Client  *Client
 	State   *State
 	Watcher *Watcher
@@ -423,11 +425,16 @@ func (r *Runtime) Start(_ context.Context) error {
 	r.cancel = cancel
 	r.mu.Unlock()
 
-	go r.beatLoop(ctx)
-	go r.scanLoop(ctx)
-	go r.transferLoop(ctx)
+	r.loops.Add(3)
+	go func() { defer r.loops.Done(); r.beatLoop(ctx) }()
+	go func() { defer r.loops.Done(); r.scanLoop(ctx) }()
+	go func() { defer r.loops.Done(); r.transferLoop(ctx) }()
 	return nil
 }
+
+// Wait Stop'tan sonra döngülerin gerçekten bitmesini bekler. Uygulama
+// kapanırken gerekmez; testler geçici klasörü silmeden önce çağırır.
+func (r *Runtime) Wait() { r.loops.Wait() }
 
 // Stop döngüleri durdurur.
 func (r *Runtime) Stop() {

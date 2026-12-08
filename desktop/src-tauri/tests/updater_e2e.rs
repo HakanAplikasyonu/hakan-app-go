@@ -120,6 +120,22 @@ fn elf_bytes(name: &str) -> Vec<u8> {
     panic!("{name} bulunamadı");
 }
 
+/// Yeni yazılan dosyayı çalıştırır. Paralel testlerden biri o anda `fork`
+/// etmişse çekirdek kısa süre "Text file busy" (ETXTBSY, 26) der; dosya
+/// kapanınca çalışır, bu yüzden kısa aralıklarla yeniden denenir.
+fn run(exe: &Path) -> std::process::ExitStatus {
+    for _ in 0..200 {
+        match std::process::Command::new(exe).status() {
+            Ok(status) => return status,
+            Err(e) if e.raw_os_error() == Some(26) => {
+                thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(e) => panic!("{} çalıştırılamadı: {e}", exe.display()),
+        }
+    }
+    panic!("{} meşgul kaldı", exe.display());
+}
+
 fn install_dir() -> PathBuf {
     let d = std::env::temp_dir().join(format!(
         "hakan-updater-e2e-{}-{}",
@@ -168,11 +184,7 @@ async fn old_version_updates_to_new_version() {
     std::fs::write(&exe, &old_app).unwrap();
     // Kurulu AppImage gibi çalıştırılabilir; kurulum izinleri korur.
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(
-        std::process::Command::new(&exe).status().unwrap().code(),
-        Some(0),
-        "eski sürüm (true) çalışıyor"
-    );
+    assert_eq!(run(&exe).code(), Some(0), "eski sürüm (true) çalışıyor");
 
     let u = updater::updater_for(app.handle(), &cfg, Channel::Stable, Some(&exe)).unwrap();
     let update = u.check().await.unwrap().expect("0.1.0 → 0.2.0 görülmeli");
@@ -196,7 +208,7 @@ async fn old_version_updates_to_new_version() {
     );
 
     // Kurulan "yeni sürüm" çalışır durumda (false → çıkış kodu 1).
-    let status = std::process::Command::new(&exe).status().unwrap();
+    let status = run(&exe);
     assert_eq!(status.code(), Some(1));
 
     // Aynı sürümde güncelleme görünmez.
