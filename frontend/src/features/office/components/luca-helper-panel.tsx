@@ -120,6 +120,13 @@ const CARI_TONE = {
   conflict: "warn",
 } as const;
 
+/** Aktarımın Luca hesap planında açtırdığı hesapların durumu. */
+const ACCOUNT_TONE = {
+  pending: "neutral",
+  opened: "ok",
+  failed: "danger",
+} as const;
+
 /** Sunucu hata kodu → Türkçe ileti; bilinmeyen kodda sunucu metni. */
 function apiErrorText(t: Translate, err: unknown, fallback: string) {
   if (!isApiError(err)) return fallback;
@@ -995,6 +1002,48 @@ function AgentTaskDialog({
                 </li>
               ))}
             </ul>
+          </section>
+        ) : null}
+
+        {task.accounts?.length ? (
+          <section className="space-y-1" data-testid="luca-helper-accounts">
+            <h3 className="text-xs font-semibold">
+              {t("office.luca_helper.accounts")} ({task.accounts.length})
+            </h3>
+            <p className="text-muted-foreground text-xs">
+              {t("office.luca_helper.accounts_hint")}
+            </p>
+            <Table className="text-xs" containerClassName="rounded-lg border">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("office.luca_helper.accounts_code")}</TableHead>
+                  <TableHead>{t("office.luca_helper.accounts_name")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("office.luca_helper.accounts_status")}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {task.accounts.map((a) => (
+                  <TableRow key={a.code}>
+                    <TableCell className="font-mono">{a.code}</TableCell>
+                    <TableCell>
+                      {a.name}
+                      {a.message ? (
+                        <span className="text-muted-foreground block">
+                          {a.message}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <StatusPill tone={ACCOUNT_TONE[a.status]}>
+                        {t(`office.luca_helper.account_${a.status}`)}
+                      </StatusPill>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </section>
         ) : null}
 

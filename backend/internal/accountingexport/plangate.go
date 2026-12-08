@@ -24,6 +24,9 @@ type PlanCheck struct {
 	// on a group account ("alt hesap değildir"), so such a voucher is left
 	// out even when the office setting only warns about unknown accounts.
 	Group map[string][]string
+	// NotOpen maps a left-out voucher's ID to its accounts that are not open
+	// in Luca's own chart and could not be opened (a subset of Dropped).
+	NotOpen map[string][]string
 	// Warned maps a kept voucher's ID to its accounts the plan does not
 	// have when the office setting only warns.
 	Warned map[string][]string
@@ -39,7 +42,7 @@ func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
 	for i, e := range entries {
 		byNo[e.No] = i
 	}
-	res := PlanCheck{Dropped: map[string][]string{}, Warned: map[string][]string{}, Group: map[string][]string{}}
+	res := PlanCheck{Dropped: map[string][]string{}, Warned: map[string][]string{}, Group: map[string][]string{}, NotOpen: map[string][]string{}}
 	blocked := map[int]bool{}
 	for _, is := range issues {
 		i, ok := byNo[is.EntryNo]
@@ -55,7 +58,11 @@ func ApplyPlanIssues(entries []Entry, issues []Issue) PlanCheck {
 		if group {
 			res.Group[id] = appendOnce(res.Group[id], account)
 		}
-		if is.Severity == SeverityBlocker || group {
+		notOpen := fmt.Sprint(is.Params["reason"]) == PlanReasonNotOpen
+		if notOpen {
+			res.NotOpen[id] = appendOnce(res.NotOpen[id], account)
+		}
+		if is.Severity == SeverityBlocker || group || notOpen {
 			blocked[i] = true
 			res.Dropped[id] = appendOnce(res.Dropped[id], account)
 		} else {

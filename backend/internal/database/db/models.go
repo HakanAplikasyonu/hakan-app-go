@@ -201,6 +201,7 @@ type AgentTask struct {
 	HiddenBy          pgtype.Int8        `json:"hidden_by"`
 	Auto              bool               `json:"auto"`
 	IncludeExported   bool               `json:"include_exported"`
+	LucaAccounts      []byte             `json:"luca_accounts"`
 }
 
 type AgentTaskCounterparty struct {
@@ -1820,6 +1821,26 @@ type LucaAutoExport struct {
 	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LucaChartAccount struct {
+	ID             int64              `json:"id"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	Code           string             `json:"code"`
+	Name           string             `json:"name"`
+	IsLeaf         bool               `json:"is_leaf"`
+	ReadAt         pgtype.Timestamptz `json:"read_at"`
+}
+
+type LucaChartClass struct {
+	ID             int64              `json:"id"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	Class          string             `json:"class"`
+	Complete       bool               `json:"complete"`
+	RowCount       int32              `json:"row_count"`
+	ReadAt         pgtype.Timestamptz `json:"read_at"`
 }
 
 type LucaCompanyMatch struct {

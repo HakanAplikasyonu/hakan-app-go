@@ -61,3 +61,25 @@ func TestApplyPlanNamesGroupAccounts(t *testing.T) {
 		}
 	}
 }
+
+// #1080: Luca'nın kendi hesap planında açık olmayan (ve açılamayan) hesap
+// ayrı nedenle, koduyla görünür; plandan taşınan hesabın kontrol satırı
+// yeni kodu gösterir.
+func TestApplyPlanNamesAccountsNotOpenInLuca(t *testing.T) {
+	kept := []Doc{{Key: "inv:a", No: "A1"}, {Key: "inv:b", No: "B1"}}
+	entries := []ae.Entry{{ID: "inv:a", No: "1"}, {ID: "inv:b", No: "2"}}
+	issues := []ae.Issue{
+		{Code: SkipNotInPlan, Severity: ae.SeverityBlocker, EntryNo: "1", Params: map[string]any{"account": "340.01", "reason": ae.PlanReasonNotOpen}},
+	}
+	es, docs, dropped, warned := applyPlan(entries, kept, issues)
+	if len(es) != 1 || es[0].ID != "inv:b" || len(docs) != 1 || len(warned) != 0 {
+		t.Fatalf("entries = %+v docs = %+v warned = %+v", es, docs, warned)
+	}
+	if len(dropped) != 1 || dropped[0] != (Row{DocumentNo: "A1", Reason: SkipNotOpen, Account: "340.01"}) {
+		t.Fatalf("dropped = %+v", dropped)
+	}
+	rows := moveChecks([]Row{{DocumentNo: "A1", Account: "191"}, {DocumentNo: "B1", Account: "600.01"}}, map[string]string{"191": "191.01"})
+	if rows[0].Account != "191.01" || rows[1].Account != "600.01" {
+		t.Fatalf("moved checks = %+v", rows)
+	}
+}

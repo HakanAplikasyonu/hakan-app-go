@@ -136,6 +136,33 @@ type Task struct {
 	ErrorCode      string             `json:"error_code,omitempty"`
 	// DisplayReason sunucunun satır için yazdığı açık neden (panelle aynı).
 	DisplayReason string `json:"display_reason,omitempty"`
+	// AccountStepPending: dosyalar, yardımcı Luca hesap planını gönderip
+	// cari adımını bildirene kadar kurulmaz (plan.go). Accounts: sunucunun
+	// Luca'da açılmasını istediği hesaplar ve sonuçları.
+	AccountStepPending bool          `json:"account_step_pending,omitempty"`
+	Accounts           []TaskAccount `json:"accounts,omitempty"`
+}
+
+// Hesap açma durumları (TaskAccount.Status, AccountResult.Status).
+const (
+	AccountPending = "pending"
+	AccountOpened  = "opened"
+	AccountFailed  = "failed"
+)
+
+// TaskAccount görevin Luca'da açtırdığı hesap (AgentTaskAccount).
+type TaskAccount struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	For    string `json:"for,omitempty"`
+	Status string `json:"status"`
+}
+
+// AccountResult açılması istenen bir hesabın sonucu (opened | failed).
+type AccountResult struct {
+	Code    string `json:"code"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
 }
 
 func (t Task) run() string {
@@ -246,10 +273,22 @@ func (c TaskClient) Open(ctx context.Context, agentUUID string) ([]Task, error) 
 
 // Claim görevi üstlenir (aynı ajan için idempotent).
 func (c TaskClient) Claim(ctx context.Context, taskUUID, agentUUID string) (Task, error) {
+	return c.ClaimWith(ctx, taskUUID, agentUUID, false)
+}
+
+// ClaimWith görevi üstlenir. planStep: yardımcı Luca hesap planını okuyup
+// eksik hesapları açabiliyor (haritada ekran var); sunucu bütün dosyaları
+// cari adımının sonucuna bırakır. Bildirmeyen yardımcı için hiçbir şey
+// değişmez.
+func (c TaskClient) ClaimWith(ctx context.Context, taskUUID, agentUUID string, planStep bool) (Task, error) {
 	var t Task
 	// cari_step: bu sürüm toplu aktarımın cari adımını kendisi çalıştırır;
 	// sunucu fatura dosyalarını adımın sonucuna (PartyStep) bırakır.
-	err := c.T.DoJSON(ctx, http.MethodPost, taskPath(taskUUID)+"/claim", map[string]any{"agent_uuid": agentUUID, "cari_step": true}, &t)
+	body := map[string]any{"agent_uuid": agentUUID, "cari_step": true}
+	if planStep {
+		body["plan_step"] = true
+	}
+	err := c.T.DoJSON(ctx, http.MethodPost, taskPath(taskUUID)+"/claim", body, &t)
 	return t, err
 }
 
@@ -258,6 +297,13 @@ func (c TaskClient) Claim(ctx context.Context, taskUUID, agentUUID string) (Task
 type PartyStepReport struct {
 	AgentUUID      string               `json:"agent_uuid"`
 	Counterparties []CounterpartyResult `json:"counterparties"`
+	// Plan Luca'dan okunan hesap planı (plan.go). PlanOnly: yalnız plan
+	// gönderilir, sunucu açılacak hesapları görevde (Accounts) döner ve
+	// dosya kurmaz. Adımı bitiren bildirimde Plan, yüklemeden sonra yeniden
+	// okunan listedir; Accounts açılan hesapların sonucudur.
+	Plan     *PlanRead       `json:"plan,omitempty"`
+	PlanOnly bool            `json:"plan_only,omitempty"`
+	Accounts []AccountResult `json:"accounts,omitempty"`
 }
 
 // PartyStep toplu aktarımın cari adımını bitirir: sunucu cari kodlarını

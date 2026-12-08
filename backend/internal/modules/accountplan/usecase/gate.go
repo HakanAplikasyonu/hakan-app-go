@@ -104,10 +104,16 @@ func (g *Gate) ExportGate() func(ctx context.Context, scope engagementctx.Scope,
 		if !targetRe.MatchString(driver) {
 			return nil, nil
 		}
+		// Accounts Luca's own chart already decided (read by the helper in
+		// this transfer) are not asked of HAKAN's copy of the plan.
+		judged := accountingexport.JudgedAccounts(ctx)
 		byPeriod := map[string][]string{}
 		for _, e := range entries {
 			p := e.Date.Format("2006-01")
 			for _, l := range e.Lines {
+				if judged[l.Account] {
+					continue
+				}
 				byPeriod[p] = append(byPeriod[p], l.Account)
 			}
 		}
@@ -146,6 +152,9 @@ func (g *Gate) ExportGate() func(ctx context.Context, scope engagementctx.Scope,
 		for _, e := range entries {
 			for i := range e.Lines {
 				raw := e.Lines[i].Account
+				if judged[raw] {
+					continue
+				}
 				n := NormalizeCode(raw)
 				switch {
 				case missing[raw] || missing[n]:

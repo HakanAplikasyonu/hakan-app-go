@@ -62,6 +62,11 @@ var reasonLabels = map[string]struct{ tr, en, stepTR, stepEN string }{
 		"İşletme defteri ve serbest meslek için Luca fiş dosyası üretilmez.", "No Luca voucher file is written for single-entry ledgers."},
 	ReasonCariStepPending: {"yeni cariler Luca'da açılmadı", "the new counterparties are not opened in Luca",
 		"Faturalar cariler açılınca gider.", "The invoices go once the counterparties are opened."},
+	ReasonAccountStepPending: {"Luca hesap planı okunmadı", "Luca's chart of accounts is not read yet",
+		"Belgeler, yardımcı Luca'daki hesapları okuyup eksikleri açınca gider.", "The documents go once the helper has read the accounts in Luca and opened the missing ones."},
+	ae.IssueAccountNotOpen: {"hesap Luca'da açık değil: %s", "the account is not open in Luca: %s",
+		"Yardımcı bu hesabı Luca'da açamadı. Hesabı Luca'da açın ya da belgede başka bir hesap seçin, sonra yeniden aktarın.",
+		"The helper could not open this account in Luca. Open it in Luca or choose another account on the document, then transfer again."},
 	ReasonInvoicesSkipped: {"hesap planı tanıtılmadığı için bu aktarımda gitmez", "left out of this transfer: the account plan is not introduced",
 		"", ""},
 	ReasonPlanUnknown: {"hesap planı yüklü değil, hesap kodları denetlenemedi", "no account plan loaded, the account codes were not checked",
@@ -227,7 +232,7 @@ func summarize(rows []ReportRow) LocalText {
 // kindWide: the reason is about a whole kind, its row names no document.
 func kindWide(reason string) bool {
 	switch reason {
-	case ReasonNotExportable, ReasonCariStepPending, ReasonInvoicesSkipped, ReasonPlanUnknown:
+	case ReasonNotExportable, ReasonCariStepPending, ReasonAccountStepPending, ReasonInvoicesSkipped, ReasonPlanUnknown:
 		return true
 	}
 	return false
