@@ -271,8 +271,17 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 	}
 
 	deadline := time.Now().Add(h.Opts.UserTimeout)
+	// Sonuç alanı haritada henüz yer tutucuysa (ekran tanıtılmamış) Yükle'den
+	// sonra sonuç yazısı hiç görülemez. Basıldıktan sonra ekranın yüklenme
+	// süresi kadar beklenir, dosya "unknown" döner; çağıran Luca'yı yeniden
+	// okuyup doğrular. Kullanıcı süresi boşuna doldurulmaz.
+	resultUnknown := strings.Contains(im.Result, todoMark)
+	var clickedAt time.Time
 	for {
 		clicked := h.wasClicked()
+		if clicked && clickedAt.IsZero() {
+			clickedAt = time.Now()
+		}
 		if err := h.guardErr(); err != nil {
 			return ImportResult{Clicked: clicked}, err
 		}
@@ -291,6 +300,10 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 				return ImportResult{Clicked: true, Status: FileUnknown}, nil
 			}
 			return ImportResult{}, ErrNotUploaded
+		}
+		if resultUnknown && clicked && time.Since(clickedAt) > h.Opts.ReadyTimeout {
+			h.noteUpload(time.Now())
+			return ImportResult{Clicked: true, Status: FileUnknown}, nil
 		}
 		if time.Now().After(deadline) {
 			if clicked {

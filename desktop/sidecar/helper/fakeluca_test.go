@@ -1206,3 +1206,30 @@ func TestRunnerLoginTimeoutHoldsQueue(t *testing.T) {
 		t.Fatalf("not = %q", r.Status().Note)
 	}
 }
+
+// Sonuç alanı haritada yer tutucuysa (ekran tanıtılmamış) Yükle'den sonra
+// kullanıcı süresi doldurulmaz: dosya kısa sürede "unknown" döner ve çağıran
+// Luca'yı yeniden okuyup doğrular.
+func TestImportUnknownResultDoesNotIdle(t *testing.T) {
+	fl := newFakeLuca(t)
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	ctx := testCtx(t)
+	autoUser(ctx, t, h, events, nil)
+	if err := h.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.EnsureSession(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.Map.PlanImport.Result = "[data-hakan-todo='plan-sonucu']"
+	h.Opts.ReadyTimeout = time.Second
+	start := time.Now()
+	res, err := h.Import(ctx, ImportRequest{Screen: ScreenPlan, Path: writeTemp(t, "plan.csv", []byte("x"))})
+	if err != nil || !res.Clicked || res.Status != FileUnknown {
+		t.Fatalf("sonuç = %+v %v", res, err)
+	}
+	if took := time.Since(start); took > h.Opts.UserTimeout/2 {
+		t.Fatalf("kullanıcı süresi dolduruldu: %s", took)
+	}
+}
