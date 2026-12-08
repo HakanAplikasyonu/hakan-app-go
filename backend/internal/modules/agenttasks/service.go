@@ -320,6 +320,9 @@ type Task struct {
 	// DisplayReasonEN: the reason in English, where the server writes one
 	// (a transfer that ended without a file).
 	DisplayReasonEN string `json:"display_reason_en,omitempty"`
+	// Summary: per document kind, what was found, sent, cut and refused
+	// (summary.go); empty for tasks without files or counts.
+	Summary []KindSummary `json:"summary"`
 }
 
 // TaskPage is a page of tasks.
@@ -1943,6 +1946,7 @@ func taskView(r db.GetAgentTaskRow, files []db.AgentTaskFile, cps []db.AgentTask
 			AccountCode: c.AccountCode.String, HakanAccountCode: c.HakanAccountCode.String, Message: c.Message.String,
 		})
 	}
+	t.Summary = SummarizeKinds(t.Files, t.ServerReport)
 	t.DisplayStatus, t.DisplayReason = displayOf(t)
 	if t.Status == StatusDone && t.ErrorCode == "NOTHING_TO_EXPORT" && t.Resolution == nil {
 		_, why := emptyReason(t.ServerReport)

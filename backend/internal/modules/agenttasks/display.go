@@ -1,6 +1,9 @@
 package agenttasks
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Gösterilen durumlar (Luca aktarım akışı tasarımı, 3): bir aktarım tek
 // satırdır ve durumu sadedir. Sunucunun ayrıntılı durumlarından türetilir;
@@ -51,7 +54,7 @@ func displayOf(t Task) (string, string) {
 	case StatusPartial:
 		return DisplayNeedsCheck, "Luca bazı dosyaları almadı; Luca'da fişlere bakıp Tekrar dene ya da Elle yap."
 	case StatusNeedsCheck:
-		return DisplayNeedsCheck, nonEmpty(t.ErrorMessage, "Luca'da fişlere bakıp onaylayın.")
+		return DisplayNeedsCheck, nonEmpty(t.ErrorMessage, strings.TrimSpace(sentText(t.Summary)+" Luca'da fişlere bakıp onaylayın."))
 	case StatusCancelled:
 		return DisplayFailed, "İptal edildi."
 	}
@@ -110,4 +113,27 @@ func emptyReason(rep *ServerReport) (string, LocalText) {
 		TR: "Dosyaya giren belge olmadı: " + why.TR + ". Ayrıntı için satıra tıklayın.",
 		EN: "No document went into a file: " + why.EN + ". Open the row for details.",
 	}
+}
+
+// sentText says in numbers what went to Luca: "Luca'ya 36 fiş gitti: 30
+// kesildi, 2 hata verdi, 4 kontrol bekliyor.". Empty when nothing went.
+func sentText(sum []KindSummary) string {
+	var sent, cut, failed, unknown int
+	for _, k := range sum {
+		sent, cut, failed, unknown = sent+k.Sent, cut+k.Cut, failed+k.Failed, unknown+k.Unknown
+	}
+	if sent == 0 {
+		return ""
+	}
+	var parts []string
+	if cut > 0 {
+		parts = append(parts, fmt.Sprintf("%d kesildi", cut))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d hata verdi", failed))
+	}
+	if unknown > 0 {
+		parts = append(parts, fmt.Sprintf("%d kontrol bekliyor", unknown))
+	}
+	return fmt.Sprintf("Luca'ya %d fiş gitti: %s.", sent, strings.Join(parts, ", "))
 }

@@ -33233,6 +33233,18 @@ components:
         total: { type: integer, description: Documents of the period }
         going: { type: integer, description: "Documents that went (pre-check: would go) into a file" }
 
+    AgentTaskKindSummary:
+      type: object
+      required: [kind, found, left_out, sent, cut, failed, unknown, waiting]
+      properties:
+        kind: { type: string, description: "File kind (bank, z, invoices …)" }
+        found: { type: integer, description: "Documents of the period; 0 when the task has no count" }
+        left_out: { type: integer, description: "Documents that did not go into a file; the report rows say why" }
+        sent: { type: integer, description: "Vouchers in the files uploaded to Luca" }
+        cut: { type: integer, description: "Vouchers Luca took" }
+        failed: { type: integer, description: "Vouchers Luca refused" }
+        unknown: { type: integer, description: "Uploaded, but the result was not read or waits for the office's check" }
+        waiting: { type: integer, description: "In a file that is not uploaded yet" }
     AgentTaskServerReport:
       type: object
       required: [check, skipped, already_exported, counts]
@@ -33321,6 +33333,13 @@ components:
         display_reason_en:
           type: string
           description: The reason in English, where the server writes one (a transfer that ended without a file)
+        summary:
+          type: array
+          description: >-
+            The plain outcome per document kind: what the period had, what
+            went to Luca and what Luca did with it. Empty for a task without
+            files or counts.
+          items: { $ref: "#/components/schemas/AgentTaskKindSummary" }
         error_code: { type: string }
         error_message: { type: string }
         resolution: { type: [string, "null"], enum: [imported, not_imported, manual, null] }
