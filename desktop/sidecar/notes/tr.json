@@ -272,7 +272,6 @@
   "proof_pending_before": "Listede önceden bekleyen {{count}} fiş var",
   "proof_listed_want": "Listede {{count}} fiş",
   "proof_listed": "Listede {{count}} fiş görünüyor",
-  "proof_more_pages": "Liste birden çok sayfa",
   "proof_marked_want": "{{count}} fiş işaretli",
   "proof_marked": "İşaretli fiş: {{count}}",
   "proof_marked_unknown": "Tümünü Seç'e basıldı; işaret kutuları tanıtılmadığı için sayılamadı",
