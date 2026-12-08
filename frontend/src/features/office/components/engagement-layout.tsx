@@ -1,7 +1,8 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import { LedgerBadge, useLedgerType } from "./ledger-type";
 import { usePeriodMatrix } from "../hooks/use-office-data";
 import { useForeignServiceKinds } from "../hooks/use-foreign-invoices";
 import { tabState } from "../lib/engagement-nav";
+import { taxReturnBackHref } from "../lib/related-href";
 import { FocusedRecord } from "./related-records";
 import { LatePeriodNote } from "./late-documents";
 import { LockedPeriodNote } from "./locked-period-note";
@@ -165,6 +167,14 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       permission: Permission.TenantJournalsRead,
       balanceOnly: true,
     },
+    // Beyannameler mutabakat ve fişlerin hemen ardında: ayın işi bu sırayla
+    // yürür (kayıtlar → mutabakat → beyan).
+    // MUHSGK bordrodan beslenir: izni olmayan (stajyer) sekmeyi görmez (#390).
+    {
+      href: routes.tenant.engagementTaxReturns(slug, engagement),
+      label: t("office.engagement.tab_tax_returns"),
+      permission: Permission.TenantTaxReturnsRead,
+    },
     {
       href: routes.tenant.engagementDocuments(slug, engagement),
       label: t("office.engagement.tab_documents"),
@@ -207,12 +217,6 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
           },
         ]
       : []),
-    // MUHSGK bordrodan beslenir: izni olmayan (stajyer) sekmeyi görmez (#390).
-    {
-      href: routes.tenant.engagementTaxReturns(slug, engagement),
-      label: t("office.engagement.tab_tax_returns"),
-      permission: Permission.TenantTaxReturnsRead,
-    },
     {
       href: routes.tenant.engagementPetitions(slug, engagement),
       label: t("office.engagement.tab_petitions"),
@@ -270,6 +274,30 @@ function onTabsKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (next < 0) return;
   e.preventDefault();
   links[next]?.focus();
+}
+
+/**
+ * Beyanname kontrol listesinden gelinen sekmede (`?from=tax-returns`) dönüş
+ * bağlantısı: açık beyan türüne geri götürür. Her sekmede aynı yerde durur.
+ */
+function BackToTaxReturns({ engagement }: { engagement: string }) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const params = useSearchParams();
+  const href = taxReturnBackHref(slug, engagement, params);
+  if (!href) return null;
+  return (
+    <div>
+      <Link
+        href={href}
+        data-testid="back-to-tax-returns"
+        className="text-brand-text inline-flex min-h-11 items-center gap-1.5 text-sm hover:underline md:min-h-0"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        {t("office.tax_returns.back_to_return")}
+      </Link>
+    </div>
+  );
 }
 
 export function EngagementTabs({ engagement }: { engagement: string }) {
@@ -525,6 +553,10 @@ export function EngagementLayout({
         {/* Seçili kayıt (?kayit=tür:uuid) ve ilişkili kayıtları (#469). */}
         <Suspense fallback={null}>
           <FocusedRecord engagement={engagement} />
+        </Suspense>
+        {/* Beyannameden gelindiyse geri dönüş (`?from=tax-returns`). */}
+        <Suspense fallback={null}>
+          <BackToTaxReturns engagement={engagement} />
         </Suspense>
         {children}
       </div>

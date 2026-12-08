@@ -8,6 +8,8 @@ import {
   parseFocus,
   reconciliationItemHref,
   relatedHref,
+  taxReturnBackHref,
+  taxReturnHref,
   warningRecordHref,
 } from "./related-href";
 
@@ -99,6 +101,57 @@ describe("checklistHref", () => {
       `${base}/payroll`,
     );
     expect(checklistHref("demo", "e1", "NO_DATA")).toBeNull();
+  });
+
+  it("beyan ekranından gidince dönüş parametrelerini taşır", () => {
+    expect(checklistHref("demo", "e1", "PAYROLL_ISSUES", "muhsgk")).toBe(
+      `${base}/payroll?from=tax-returns&kind=muhsgk`,
+    );
+    // KDV1 varsayılan türdür: adrese yazılmaz.
+    expect(checklistHref("demo", "e1", "DRAFT_INVOICES", "kdv1")).toBe(
+      `${base}/invoices?from=tax-returns`,
+    );
+    expect(checklistHref("demo", "e1", "NO_DATA", "kdv1")).toBeNull();
+  });
+});
+
+describe("taxReturnHref", () => {
+  it("tür ve dönem adreste; KDV1 ve bilinmeyen tür yazılmaz", () => {
+    expect(taxReturnHref("demo", "e1")).toBe(`${base}/tax-returns`);
+    expect(taxReturnHref("demo", "e1", "kdv1")).toBe(`${base}/tax-returns`);
+    expect(taxReturnHref("demo", "e1", "muhsgk")).toBe(
+      `${base}/tax-returns?kind=muhsgk`,
+    );
+    expect(taxReturnHref("demo", "e1", "babs", "2026-10")).toBe(
+      `${base}/tax-returns?kind=babs&period=2026-10`,
+    );
+    expect(taxReturnHref("demo", "e1", "kdv1", "2026-10")).toBe(
+      `${base}/tax-returns?period=2026-10`,
+    );
+    expect(taxReturnHref("demo", "e1", "x", "2026-13")).toBe(
+      `${base}/tax-returns`,
+    );
+  });
+});
+
+describe("taxReturnBackHref", () => {
+  const params = (qs: string) => new URLSearchParams(qs);
+  it("beyan ekranından gelinmediyse bağlantı yok", () => {
+    expect(taxReturnBackHref("demo", "e1", params(""))).toBeNull();
+    expect(taxReturnBackHref("demo", "e1", params("kind=muhsgk"))).toBeNull();
+    expect(taxReturnBackHref("demo", "e1", params("from=home"))).toBeNull();
+  });
+  it("gelinen beyan türüne ve döneme geri döner", () => {
+    expect(taxReturnBackHref("demo", "e1", params("from=tax-returns"))).toBe(
+      `${base}/tax-returns`,
+    );
+    expect(
+      taxReturnBackHref(
+        "demo",
+        "e1",
+        params("from=tax-returns&kind=muhsgk&period=2026-10"),
+      ),
+    ).toBe(`${base}/tax-returns?kind=muhsgk&period=2026-10`);
   });
 });
 

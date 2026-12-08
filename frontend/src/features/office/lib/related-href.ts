@@ -4,6 +4,7 @@ import type {
   RelatedRecord,
   RelatedSourceKind,
 } from "../services/related.service";
+import { TAX_RETURN_KINDS } from "../services/tax-returns.service";
 
 /**
  * Mükellef detayında bir kaydı seçili gösteren URL parametresi (#469):
@@ -162,17 +163,84 @@ const CHECKLIST_ROUTES = {
 };
 
 /**
+ * Beyanname ekranından gidilen sekmeyi işaretleyen parametreler:
+ * `?from=tax-returns&kind=<tür>`. Düzen bunları görünce sekmenin üstünde
+ * "Beyannameye dön" bağlantısını gösterir.
+ */
+export const RETURN_PARAM = "from";
+export const RETURN_FROM_TAX_RETURNS = "tax-returns";
+export const RETURN_KIND_PARAM = "kind";
+
+function isPeriod(value: string | null | undefined): value is string {
+  return !!value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+/** KDV1 varsayılan türdür, adrese yazılmaz; bilinmeyen tür de yazılmaz. */
+function returnKind(kind: string | null | undefined): string | null {
+  return kind && kind !== "kdv1" && TAX_RETURN_KINDS.some((k) => k === kind)
+    ? kind
+    : null;
+}
+
+/**
+ * Mükellefin beyan ekranı, istenen beyan türü ve dönemle. KDV1'de `kind`
+ * yazılmaz (ekranın varsayılanı); dönem verilmezse ofisin seçili dönemi
+ * geçerlidir.
+ */
+export function taxReturnHref(
+  slug: string,
+  engagement: string,
+  kind?: string | null,
+  period?: string | null,
+): string {
+  const q = new URLSearchParams();
+  const k = returnKind(kind);
+  if (k) q.set("kind", k);
+  if (isPeriod(period)) q.set("period", period);
+  const qs = q.toString();
+  const base = routes.tenant.engagementTaxReturns(slug, engagement);
+  return qs ? `${base}?${qs}` : base;
+}
+
+/**
  * Beyanname kontrol listesi maddesinin ilgili kayıtları (#469). Maddeler
  * kayıt kimliği taşımaz; kod, kayıtların bulunduğu sekmeyi belirler.
  * Eşlemesi olmayan madde (ör. NO_DATA, CARRY_UNKNOWN) için null.
+ * `fromKind` verilirse adres dönüş parametrelerini taşır: gidilen sekmede
+ * "Beyannameye dön" bağlantısı o beyan türüne geri getirir.
  */
 export function checklistHref(
   slug: string,
   engagement: string,
   code: string,
+  fromKind?: string | null,
 ): string | null {
   const hit = CHECKLIST_TAB.find(([re]) => re.test(code));
-  return hit ? CHECKLIST_ROUTES[hit[1]](slug, engagement) : null;
+  if (!hit) return null;
+  const base = CHECKLIST_ROUTES[hit[1]](slug, engagement);
+  if (!fromKind) return base;
+  const q = new URLSearchParams({ [RETURN_PARAM]: RETURN_FROM_TAX_RETURNS });
+  const k = returnKind(fromKind);
+  if (k) q.set(RETURN_KIND_PARAM, k);
+  return `${base}?${q.toString()}`;
+}
+
+/**
+ * Beyanname ekranından gelinen sekmede dönüş adresi: `?from=tax-returns`
+ * yoksa null. Adresteki dönem (`?period=`) varsa geri taşınır.
+ */
+export function taxReturnBackHref(
+  slug: string,
+  engagement: string,
+  params: { get(key: string): string | null },
+): string | null {
+  if (params.get(RETURN_PARAM) !== RETURN_FROM_TAX_RETURNS) return null;
+  return taxReturnHref(
+    slug,
+    engagement,
+    params.get(RETURN_KIND_PARAM),
+    params.get("period"),
+  );
 }
 
 /** Uyarının kayıt türü → mükellef detayındaki kayıt türü (#528). */

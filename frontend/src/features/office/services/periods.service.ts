@@ -17,6 +17,9 @@ export type PeriodMatrixQuery = {
 export const MATRIX_PAGE = 100;
 
 export const periodKeys = {
+  /** Every matrix query of the office (prefix; for invalidation). */
+  matrixRoot: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "periods", "matrix"] as const,
   matrix: (slug: string, query: PeriodMatrixQuery) =>
     ["tenant", slug.toLowerCase(), "periods", "matrix", query] as const,
   matrixAll: (
