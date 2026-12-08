@@ -84,6 +84,7 @@
   "upload_not_confirmed": "Doğrulama kodu girilip Yükle'ye basılmadı; dosya yüklenmedi.",
   "luca_unexpected": "Luca ekranında beklenmeyen bir durum oluştu; yardımcı durdu.",
   "upload_unread": "Yükle'ye basıldı ama Luca'nın sonucu okunamadı; Luca'ya bakıp görevi kapatın.",
+  "server_needs_check": "Dosyalar Luca'ya gitti; sonucu Luca'da kontrol edip panelden onaylayın.",
   "already_uploaded": "Bu dosya bu firmaya daha önce yüklendi; ikinci kez yüklenmedi.",
   "file_differs": "İndirilen dosya görevdeki dosyayla aynı değil; Luca'ya yüklenmedi.",
   "temp_file_failed": "Geçici dosya yazılamadı.",

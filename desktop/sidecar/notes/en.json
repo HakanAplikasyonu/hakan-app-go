@@ -84,6 +84,7 @@
   "upload_not_confirmed": "The security code was not entered and Upload was not pressed. The file was not uploaded.",
   "luca_unexpected": "Something unexpected happened on the Luca screen, so HAKAN stopped.",
   "upload_unread": "Upload was pressed but Luca's result could not be read. Check Luca and close the job.",
+  "server_needs_check": "The files went to Luca. Check the result in Luca and confirm it in the panel.",
   "already_uploaded": "This file was already uploaded to this company. It was not uploaded again.",
   "file_differs": "The downloaded file is not the one in the job. It was not uploaded to Luca.",
   "temp_file_failed": "The temporary file could not be written.",

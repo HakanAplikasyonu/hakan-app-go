@@ -134,6 +134,8 @@ type Task struct {
 	Files          []TaskFile         `json:"files"`
 	Counterparties []TaskCounterparty `json:"counterparties"`
 	ErrorCode      string             `json:"error_code,omitempty"`
+	// DisplayReason sunucunun satır için yazdığı açık neden (panelle aynı).
+	DisplayReason string `json:"display_reason,omitempty"`
 }
 
 func (t Task) run() string {
@@ -286,6 +288,14 @@ func ResultPath(taskUUID string) string { return taskPath(taskUUID) + "/result" 
 // Post sonuç gönderir (dosya ya da görev).
 func (c TaskClient) Post(ctx context.Context, path string, body any) error {
 	return c.T.DoJSON(ctx, http.MethodPost, path, body, nil)
+}
+
+// PostTask sonucu gönderir ve sunucunun döndüğü görevi okur: görevin son
+// durumu sunucunun kararıdır (ör. ilk aktarımda "kontrol edin").
+func (c TaskClient) PostTask(ctx context.Context, path string, body any) (Task, error) {
+	var t Task
+	err := c.T.DoJSON(ctx, http.MethodPost, path, body, &t)
+	return t, err
 }
 
 // ErrChecksum indirilen dosya görevdeki özetle tutmadı.
