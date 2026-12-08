@@ -62,9 +62,8 @@ var (
 	signInPlan = []string{"fill:session.login.customer_input", "fill:session.login.user_input", "fill:session.login.password_input",
 		"press:session.login.submit", "see:session.logged_in"}
 	companyPlan = []string{"choose:company.select", "see:company.header", "choose:company.period_select"}
-	voucherPlan = concat(openPlan("fis_export"), openPlan("import"),
-		[]string{"press:import.open_button", "file:import.file_input", "press:import.upload_button", "upload", "post_window",
-			"select_fis_tipi", "select_belge_turu", "post", "verify"}, openPlan("fis_export"))
+	voucherPlan = concat(openPlan("import"),
+		[]string{"press:import.open_button", "file:import.file_input", "press:import.upload_button", "upload", "select_all", "post"})
 )
 
 func reportPlan(screen string, fields int) []string {
@@ -177,8 +176,7 @@ func importVouchers(ctx context.Context, o *session) error {
 	if err != nil {
 		return err
 	}
-	res, err := o.h.Import(ctx, helper.ImportRequest{Screen: helper.ScreenVoucher, Path: p, AutoClick: true, Entries: n,
-		Params: map[string]string{"fis_tipi": "mahsup", "belge_turu": "fatura"}})
+	res, err := o.h.Import(ctx, helper.ImportRequest{Screen: helper.ScreenVoucher, Path: p, AutoClick: true, Entries: n})
 	if err != nil {
 		return err
 	}

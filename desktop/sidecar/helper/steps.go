@@ -99,6 +99,9 @@ type step struct {
 	// fresh kanıt aksiyondan önce zaten ekrandaysa dur.
 	fresh   bool
 	timeout time.Duration
+	// alerts Luca'nın uyarı kutusu (alert) açılırsa kapatılır ve süre işler:
+	// adım kimse yanıtlamasa da süresinde biter. Onay kutularına dokunulmaz.
+	alerts bool
 }
 
 // stepRun bir akışın adımları.
@@ -187,6 +190,10 @@ func (r *stepRun) do(ctx context.Context, s step) error {
 			// Luca'nın uyarı kutusu açıkken sayfa yanıt vermez; kutuyu
 			// kullanıcı yanıtlar, süre işlemez.
 			saw = notes.Say("proof_luca_warning", "text", msg)
+			if s.alerts {
+				left -= now.Sub(last)
+				h.dismissAlert()
+			}
 		} else {
 			left -= now.Sub(last)
 			pctx, cancel := context.WithTimeout(ctx, proofTimeout)
@@ -312,7 +319,10 @@ func (h *Helper) onDialog(ev any) bool {
 	case *page.EventJavascriptDialogOpening:
 		msg := mask(e.Message, 300)
 		h.smu.Lock()
-		h.dialogOpen, h.dialogText = true, msg
+		h.dialogOpen, h.dialogText, h.dialogKind = true, msg, e.Type
+		if len(h.dialogSeen) < 20 {
+			h.dialogSeen = append(h.dialogSeen, clip(e.Message, 2000))
+		}
 		h.smu.Unlock()
 		h.setWaiting("luca_dialog", notes.Say("luca_dialog", "text", msg))
 		return true
@@ -350,8 +360,16 @@ func (h *Helper) lastDialog() string {
 
 func (h *Helper) resetDialog() {
 	h.smu.Lock()
-	h.dialogText = ""
+	h.dialogText, h.dialogSeen = "", nil
 	h.smu.Unlock()
+}
+
+// dialogsSeen bu aktarımda Luca'nın gösterdiği uyarı kutularının ham yazısı.
+// Yalnız sonuç kalıplarıyla karşılaştırılır; olaya ve günlüğe yazılmaz.
+func (h *Helper) dialogsSeen() string {
+	h.smu.Lock()
+	defer h.smu.Unlock()
+	return strings.Join(h.dialogSeen, "\n")
 }
 
 // --- Görünürlük ----------------------------------------------------------------
@@ -434,32 +452,6 @@ func pressOnce(ctx context.Context, sel string) error {
 		return errNotPressed
 	}
 	return nil
-}
-
-// shownTexts görünen öğelerin yazıları (en çok 2000), boşluklar sade.
-func shownTexts(ctx context.Context, sel string) ([]string, error) {
-	return chromedp.Run(ctx, chromedp.Evaluate[[]string](jsShown(sel,
-		`return es.slice(0,2000).map(function(e){return (e.innerText||e.textContent||"").replace(/\s+/g," ").trim()})`)))
-}
-
-// newRows before'da olmayan satırlar (aynı yazılı satırlar sayılır).
-func newRows(before, now []string) []string {
-	had := map[string]int{}
-	for _, b := range before {
-		had[b]++
-	}
-	var out []string
-	for _, n := range now {
-		if n == "" {
-			continue
-		}
-		if had[n] > 0 {
-			had[n]--
-			continue
-		}
-		out = append(out, n)
-	}
-	return out
 }
 
 // logStopped olmayan adımı günlüğe yazar (#1079): panel kapandıktan sonra da

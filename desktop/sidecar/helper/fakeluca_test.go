@@ -59,7 +59,7 @@ type fakeLuca struct {
 	wantLogin string
 	captcha   bool
 	noCode    bool
-	// voucher gerçek sıradaki Excel Veri Aktarımı ekranı (fakeluca_fis_test.go).
+	// voucher gerçek sıradaki Excel Veri Aktarımı ekranı (fakeluca_voucher_test.go).
 	voucher fakeVoucher
 	// twoFactor paroladan sonra Authenticator kodu istenir; twoFactorCodes
 	// sunucuya gelen kodlar (yalnızca kullanıcının yazdığı olmalı).
@@ -510,7 +510,7 @@ func userJS(t *testing.T, h *Helper, script string) {
 }
 
 const userLogin = `document.querySelector("#giris-yap").click()`
-const userPost = `document.querySelector("#pencere-fis-kes").click()`
+const userPost = `document.querySelector("#frm3").contentDocument.querySelector("#fis-kes-btn").click()`
 const userVerify = `(function(){document.querySelector("#authenticator").value="4821";document.querySelector("#dogrulama-gonder").click()})()`
 const userCaptcha = `(function(){document.querySelector("#captcha").value="4821";document.querySelector("#giris-yap").click()})()`
 const userUpload = `(function(){var k=document.querySelector("#kod")||document.querySelector("#plan-kod");k.value="4821";` +

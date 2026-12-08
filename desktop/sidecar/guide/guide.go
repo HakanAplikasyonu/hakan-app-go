@@ -424,7 +424,7 @@ func writtenBy(items []helper.ShowItem) string {
 			if out == "" {
 				out = "uploaded"
 			}
-		case "import.after_upload.button":
+		case "import.after_upload.cut_button":
 			out = "cut"
 		}
 	}

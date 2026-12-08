@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -259,32 +260,57 @@ type ImportMap struct {
 	ErrorLine      string `json:"error_line,omitempty"`
 	ErrorRef       string `json:"error_ref,omitempty"`
 	ErrorMessage   string `json:"error_message,omitempty"`
-	// AfterUpload Yükle'den SONRA açılan pencere (Luca Excel Veri Aktarımı:
-	// "Fiş Kes"). İsteğe bağlı: haritada yoksa sonuç Yükle'den hemen sonra
+	// AfterUpload Yükle'den SONRAKİ adım (Luca Excel Veri Aktarımı: "Fiş
+	// Kes"). İsteğe bağlı: haritada yoksa sonuç Yükle'den hemen sonra
 	// okunur (eski akış).
 	AfterUpload *AfterUploadMap `json:"after_upload,omitempty"`
 }
 
-// AfterUploadMap Yükle'den sonra açılan ikinci adım. Luca'da yüklenen
-// kayıtlar "Fiş Kes" yapılmazsa 24 saat içinde silinir; bu yüzden Fiş Tipi /
-// Belge Türü seçimleri bu pencerede yapılır ve Fiş Kes hemen ardından gelir.
+// AfterUploadMap Yükle'den sonraki Fiş Kes adımı (post.go). Luca'da yüklenen
+// fişler aynı ekranda listelenir; ayrı bir pencere yoktur. Kesilmeyen
+// kayıtlar 24 saat içinde silinir.
 type AfterUploadMap struct {
-	// Row Yükle'den sonra listeye gelen satırlar; RowOK satırın kesilmeye
-	// hazır olduğunu gösteren yazı (boşsa "Dengeli"). RowDetail doluysa satıra
-	// basılır ve bu ayrıntının görünmesi beklenir.
-	Row       string `json:"row,omitempty"`
-	RowOK     string `json:"row_ok,omitempty"`
-	RowDetail string `json:"row_detail,omitempty"`
-	// OpenButton listenin altındaki "Fiş Kes": yalnız pencereyi açar.
-	OpenButton string `json:"open_button,omitempty"`
-	// Ready açılan pencere.
-	Ready string `json:"ready"`
-	// Selects penceredeki seçimler (Fiş Tipi, Belge Türü …).
-	Selects []SelectStep `json:"selects,omitempty"`
-	// Button penceredeki "Fiş Kes" düğmesi. En çok bir kez basılır.
-	Button string `json:"button"`
-	// Verify Fiş Listesi'ndeki fiş satırları (ekran: fis_export).
-	Verify string `json:"verify,omitempty"`
+	// List yüklenen fişlerin listelendiği alan; yazısı okunur.
+	List string `json:"list,omitempty"`
+	// Voucher listedeki bir fişin bloğu (isteğe bağlı). Boşsa fişler List'in
+	// yazısında VoucherMark sayılarak bulunur.
+	Voucher string `json:"voucher,omitempty"`
+	// VoucherMark her fişin başlığında bir kez geçen yazı ("Fiş No:").
+	VoucherMark string `json:"voucher_mark,omitempty"`
+	// SelectAllButton "Tümünü Seç": listedeki bütün fişleri işaretler.
+	SelectAllButton string `json:"select_all_button,omitempty"`
+	// Checkbox fişlerin işaret kutuları (isteğe bağlı). Doluysa Tümünü Seç'ten
+	// sonra işaretli kutu sayısı doğrulanır.
+	Checkbox string `json:"checkbox,omitempty"`
+	// NextPage "Sonraki Sayfa" (isteğe bağlı). Etkinse liste tek sayfa
+	// değildir; Fiş Kes müşavire bırakılır.
+	NextPage string `json:"next_page,omitempty"`
+	// CutButton işaretli fişleri kesen "Fiş Kes". En çok bir kez basılır.
+	CutButton string `json:"cut_button,omitempty"`
+	// Outcome sonucun yazıldığı alan ("İşlem Takip"; isteğe bağlı). Boşsa
+	// sonuç sayfanın ve çerçevelerinin yazısında aranır.
+	Outcome string `json:"outcome,omitempty"`
+	// DonePattern kesilen, ErrorPattern kesilemeyen fiş sayısı (ilk grup).
+	DonePattern  string `json:"done_pattern,omitempty"`
+	ErrorPattern string `json:"error_pattern,omitempty"`
+	// LinePattern sonucun fiş satırı: sıra, toplam, ileti. LineOK başarılı
+	// satırda geçen yazı. NoneText işaretli fiş yokken çıkan uyarı. Boşsa
+	// post.go'daki varsayılanlar.
+	LinePattern string `json:"line_pattern,omitempty"`
+	LineOK      string `json:"line_ok,omitempty"`
+	NoneText    string `json:"none_text,omitempty"`
+
+	// Eski pencere akışının alanları (harita 11 ve öncesi). Yardımcı bunları
+	// kullanmaz; eski haritalar okunabilsin ve eski yardımcılar (ready ve
+	// button zorunlu) yeni haritayı reddetmesin diye durur.
+	Row        string       `json:"row,omitempty"`
+	RowOK      string       `json:"row_ok,omitempty"`
+	RowDetail  string       `json:"row_detail,omitempty"`
+	OpenButton string       `json:"open_button,omitempty"`
+	Ready      string       `json:"ready,omitempty"`
+	Selects    []SelectStep `json:"selects,omitempty"`
+	Button     string       `json:"button,omitempty"`
+	Verify     string       `json:"verify,omitempty"`
 }
 
 // ListScreenMap yalnız okunan bir liste ekranı.
@@ -369,9 +395,12 @@ func (m *Map) Validate() error {
 		need(name+".file_input", im.FileInput)
 		need(name+".upload_button", im.UploadButton)
 		need(name+".result", im.Result)
-		if im.AfterUpload != nil {
-			need(name+".after_upload.ready", im.AfterUpload.Ready)
-			need(name+".after_upload.button", im.AfterUpload.Button)
+		if au := im.AfterUpload; au != nil {
+			for field, re := range map[string]string{"done_pattern": au.DonePattern, "error_pattern": au.ErrorPattern, "line_pattern": au.LinePattern} {
+				if _, err := regexp.Compile(re); err != nil {
+					return fmt.Errorf("ekran haritası: %s.after_upload.%s geçersiz: %w", name, field, err)
+				}
+			}
 		}
 	}
 	for name, rm := range map[string]*ReportMap{"exports.trial_balance": m.Exports.TrialBalance, "exports.payroll": m.Exports.Payroll} {

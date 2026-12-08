@@ -867,15 +867,16 @@ func TestStartExportOpen(t *testing.T) {
 	}
 }
 
-// Gömülü haritada Fiş Tipi / Belge Türü seçimleri Yükle'den sonraki Fiş Kes
-// penceresindedir; test haritasında after_upload yok (eski akış).
+// Gömülü harita yer tutucudur: Fiş Kes adımı bilinmez. Test haritasında
+// after_upload yok (eski akış). Sonuç kalıbı bozuk harita reddedilir; eski
+// pencere alanları (ready, button) artık zorunlu değildir.
 func TestMapAfterUpload(t *testing.T) {
 	m, err := DefaultLucaMap()
 	if err != nil {
 		t.Fatal(err)
 	}
 	au := m.Import.AfterUpload
-	if au == nil || au.Ready == "" || au.Button == "" || len(au.Selects) != 2 || len(m.Import.Selects) != 0 {
+	if au == nil || au.Known() || len(m.Import.Selects) != 0 {
 		t.Fatalf("after_upload = %+v, import.selects = %+v", au, m.Import.Selects)
 	}
 	if m.Session.Login.OTP == "" {
@@ -893,20 +894,17 @@ func TestMapAfterUpload(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	doc["import"].(map[string]any)["after_upload"] = map[string]any{"ready": "#pencere"}
+	doc["import"].(map[string]any)["after_upload"] = map[string]any{"cut_button": "#fis-kes-btn", "done_pattern": "(\\d+"}
 	bad, _ := json.Marshal(doc)
-	if _, err := ParseMap(bad); err == nil || !strings.Contains(err.Error(), "import.after_upload.button") {
-		t.Fatalf("after_upload'da button zorunlu olmalı: %v", err)
+	if _, err := ParseMap(bad); err == nil || !strings.Contains(err.Error(), "import.after_upload.done_pattern") {
+		t.Fatalf("bozuk kalıp reddedilmeli: %v", err)
 	}
-	doc["import"].(map[string]any)["after_upload"] = map[string]any{"button": "#fis-kes"}
-	bad, _ = json.Marshal(doc)
-	if _, err := ParseMap(bad); err == nil || !strings.Contains(err.Error(), "import.after_upload.ready") {
-		t.Fatalf("after_upload'da ready zorunlu olmalı: %v", err)
-	}
-	doc["import"].(map[string]any)["after_upload"] = map[string]any{"ready": "#pencere", "button": "#fis-kes"}
+	doc["import"].(map[string]any)["after_upload"] = map[string]any{"list": "#fisler", "voucher_mark": "Fiş No:", "select_all_button": "#sec",
+		"cut_button": "#fis-kes-btn", "done_pattern": "(\\d+) adet fiş kesildi", "error_pattern": "(\\d+) adet fiş kesilirken hata alındı"}
 	good, _ := json.Marshal(doc)
-	if _, err := ParseMap(good); err != nil {
-		t.Fatalf("eksiksiz after_upload kabul edilmeli: %v", err)
+	pm, err := ParseMap(good)
+	if err != nil || !pm.Import.AfterUpload.Known() {
+		t.Fatalf("penceresiz adım kabul edilmeli: %v", err)
 	}
 }
 

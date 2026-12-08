@@ -47,15 +47,15 @@
     "upload_button": "#frm3 >> #yukle",
     "result": "#frm3 >> #excel-aktarim",
     "after_upload": {
-      "row": "#frm3 >> #satirlar tbody tr",
-      "open_button": "#frm3 >> #fis-kes",
-      "ready": "#frm3 >> #fis-kes-pencere",
-      "selects": [
-        { "selector": "#frm3 >> #fis-tipi", "param": "fis_tipi" },
-        { "selector": "#frm3 >> #belge-turu", "param": "belge_turu" }
-      ],
-      "button": "#frm3 >> #pencere-fis-kes",
-      "verify": "#frm3 >> #fis-listesi tbody tr"
+      "list": "#frm3 >> #fisler",
+      "voucher_mark": "Fiş No:",
+      "select_all_button": "#frm3 >> #tumunu-sec",
+      "checkbox": "#frm3 >> #fisler input.sec",
+      "next_page": "#frm3 >> button[title='Sonraki Sayfa']",
+      "cut_button": "#frm3 >> #fis-kes-btn",
+      "outcome": "#frm3 >> #islem-takip",
+      "done_pattern": "(\\d+) adet fiş kesildi",
+      "error_pattern": "(\\d+) adet fiş kesilirken hata alındı"
     }
   },
   "plan_import": {

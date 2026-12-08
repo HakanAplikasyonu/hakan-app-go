@@ -49,14 +49,14 @@ type ImportRequest struct {
 	// ConfirmMessage kod istenmeyen ekranda, AutoClick kapalıyken "Yükle"ye
 	// basılması beklenirken gösterilen metin.
 	ConfirmMessage string
-	// PostMessage after_upload penceresinde, AutoClick kapalıyken "Fiş
-	// Kes"e basılması beklenirken gösterilen metin.
+	// PostMessage after_upload adımında, AutoClick kapalıyken "Fiş Kes"e
+	// basılması beklenirken gösterilen metin.
 	PostMessage string
 	// ManualMessage Fiş Kes'in öğeleri haritada yokken müşavire gösterilen
 	// metin.
 	ManualMessage string
-	// Entries dosyadaki fiş sayısı (0: bilinmiyor); listeye gelen satır ve
-	// Fiş Listesi'ndeki yeni fiş buna göre doğrulanır.
+	// Entries dosyadaki fiş sayısı (0: bilinmiyor); listeye gelen ve kesilen
+	// fiş buna göre doğrulanır. Bilinmiyorsa Fiş Kes müşavire kalır.
 	Entries int
 	// AutoClick ofis izni var: ekranda doğrulama kodu yoksa "Yükle"ye
 	// yardımcı basar; öğeleri biliniyorsa "Fiş Kes"e de yardımcı basar.
@@ -150,18 +150,12 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		ready = im.FileInput
 	}
 	h.resetDialog()
-	var base postBase
-	if im.AfterUpload.Known() {
-		// Fiş Listesi'ndeki fişler Yükle'den önce okunur: yeni fiş bunlarla
-		// ayırt edilir. Liste açılamazsa doğrulanamayacak fiş hiç yüklenmez.
-		var err error
-		if base.vouchers, err = h.openVouchers(ctx, im.AfterUpload.Verify); err != nil {
-			return ImportResult{}, err
-		}
-	}
 	if err := h.openScreen(ctx, im.URL, im.Open, ready); err != nil {
 		return ImportResult{}, err
 	}
+	// Listede bekleyen fişler Yükle'den önce sayılır: "Tümünü Seç" onları da
+	// işaretler, bu yüzden liste boş değilse Fiş Kes müşavire kalır.
+	base := im.AfterUpload.readBase(ctx)
 	if im.OpenButton != "" {
 		// Dosya alanını gösteren pencere (ör. "Fiş Aktarım"). Pencere zaten
 		// açıksa düğmeye yine basılır; yalnızca pencere açar.
@@ -197,11 +191,6 @@ func (h *Helper) importOn(ctx context.Context, im ImportMap, req ImportRequest) 
 		}
 	}
 	before, _ := textOf(ctx, im.Result)
-	if im.AfterUpload.Known() {
-		if base.rows, err = shownTexts(ctx, im.AfterUpload.Row); err != nil {
-			return ImportResult{}, err
-		}
-	}
 	if req.OnArmed != nil {
 		if err := req.OnArmed(); err != nil {
 			return ImportResult{}, err

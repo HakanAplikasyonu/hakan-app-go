@@ -220,6 +220,9 @@ type Helper struct {
 	show        *Show
 	dialogOpen  bool
 	dialogText  string
+	dialogKind  page.DialogType
+	// dialogSeen bu aktarımdaki uyarı kutularının ham yazısı (dialogsSeen).
+	dialogSeen []string
 }
 
 // New yardımcıyı kurar (tarayıcıyı açmaz).

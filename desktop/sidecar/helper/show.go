@@ -506,7 +506,7 @@ func (h *Helper) itemKey(ev StepEvent) string {
 	switch {
 	case strings.HasPrefix(ev.Key, "select_"):
 		kind = ActChoose
-	case ev.Key == "upload" || ev.Key == "verify":
+	case ev.Key == "upload" || ev.Key == "cut_check":
 		kind = ActSee
 	}
 	return kind + ":" + h.fieldOf(ev.Target)

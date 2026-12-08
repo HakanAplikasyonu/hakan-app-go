@@ -921,6 +921,11 @@ func (r *Runner) beginTask(ctx context.Context, agent, taskUUID string) (context
 			pctx, pcancel := context.WithTimeout(tctx, 15*time.Second)
 			err := r.API.Progress(pctx, taskUUID, ProgressReport{AgentUUID: agent, Status: status, Step: c.Step, Steps: c.Steps, Message: clip(c.Message, 200)})
 			pcancel()
+			if err != nil && !taskGone(err) && tctx.Err() == nil {
+				// Bildirim gitmezse sunucu görevi 15 dakikada AGENT_TIMEOUT
+				// sayar (#1080): neden gitmediği günlükte kalsın.
+				slog.Warn("görev durumu sunucuya bildirilemedi", "err", mask(ErrorDetail(err), 300))
+			}
 			r.checkGone(taskUUID, err)
 		}
 	}()
@@ -1410,6 +1415,9 @@ func errCode(err error, h *Helper) (string, string) {
 	if !h.State().Open || errors.Is(err, ErrNotOpen) || errors.Is(err, context.Canceled) {
 		return CodeBrowser, notes.Say("window_closed")
 	}
+	// Tanınmayan hata kullanıcıya genel metinle gider; asıl nedeni günlükte
+	// kalır (maskeli), yoksa sonradan bulunamıyor.
+	slog.Warn("Luca'da beklenmeyen hata", "err", mask(ErrorDetail(err), 300))
 	return CodeScreen, notes.Say("luca_unexpected")
 }
 

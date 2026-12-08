@@ -128,9 +128,9 @@ func (z *watch) proof(t *testing.T, id string) {
 		wait("giriş", o.SignIns, 1)
 	case "fis", "web", FullTour:
 		wait("yükleme", o.Uploads, 1)
-		wait("post_window", o.WindowOpens, 1)
+		wait("tümünü seç", o.SelectAlls, 1)
 		wait("fiş kes", o.Posts, 1)
-		wait("erken basış", o.EarlyPresses, 0)
+		wait("boş basış", o.EmptyPresses, 0)
 	case "rapor":
 		wait("excel", o.Excel, 1)
 		wait("yazma", o.Writes, 0)
@@ -160,9 +160,9 @@ func TestBrokenLucaStops(t *testing.T) {
 		written string
 		posts   int
 	}{
-		{"pencere açılmıyor", func(a *sampleluca.Options) { a.NoWindow = true }, "uploaded", 0},
-		{"fiş listeye düşmüyor", func(a *sampleluca.Options) { a.NoVoucher = true }, "cut", 1},
-		{"dengesiz", func(a *sampleluca.Options) { a.Unbalanced = true }, "uploaded", 0},
+		{"listede bekleyen fiş var", func(a *sampleluca.Options) { a.Pending = true }, "uploaded", 0},
+		{"fişler işaretlenmiyor", func(a *sampleluca.Options) { a.NoMark = true }, "uploaded", 0},
+		{"sonuç yazılmıyor", func(a *sampleluca.Options) { a.NoOutcome = true }, "cut", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			z := newWatch(t)
@@ -235,6 +235,10 @@ func TestPauseNextStop(t *testing.T) {
 	d := z.Status()
 	if d.Active || d.Result.Outcome != "cancelled" || d.Result.Written != "uploaded" {
 		t.Errorf("durdurunca %+v", d.Result)
+	}
+	// Yükle'ye basıldı; isteğin örnek Luca'ya varması bir an sürebilir.
+	for end := time.Now().Add(5 * time.Second); z.luca.Seen().Uploads == 0 && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
 	}
 	if o := z.luca.Seen(); o.Uploads != 1 || o.Posts != 0 {
 		t.Errorf("olan %+v", o)

@@ -152,32 +152,16 @@
 		"explain": "Luca'nın yanıtı buradan okunur."
 	},
 	"upload": {
-		"title": "Satırların gelmesini bekle",
-		"explain": "Yüklenen fişler listede görünmeden devam edilmez."
+		"title": "Fişlerin gelmesini bekle",
+		"explain": "Dosyadaki fişlerin hepsi listede görünmeden devam edilmez."
 	},
 	"row": {
 		"title": "Satırı seç",
 		"explain": "Gelen satırın ayrıntısı açılıyor."
 	},
-	"post_window": {
-		"title": "Alttaki Fiş Kes'e bas",
-		"explain": "Bu düğme fişi kesmez, seçim penceresini açar."
-	},
-	"select_fis_tipi": {
-		"title": "Fiş tipini seç",
-		"explain": "Mahsup seçiliyor ve seçildiği denetleniyor."
-	},
-	"select_belge_turu": {
-		"title": "Belge türünü seç",
-		"explain": "Fatura seçiliyor ve seçildiği denetleniyor."
-	},
 	"post": {
-		"title": "Penceredeki Fiş Kes'e bas",
-		"explain": "Fişi kesen düğme budur. Bir kez basılır, sonucu beklenir."
-	},
-	"verify": {
-		"title": "Fişi Fiş Listesi'nde gör",
-		"explain": "Fiş listede görülmeden iş tamam sayılmaz."
+		"title": "Fiş Kes'e bas",
+		"explain": "İşaretli fişleri keser. Bir kez basılır, sonucu İşlem Takip'ten okunur."
 	},
 	"elle": {
 		"title": "Fiş Kes'i siz tamamlayın",
@@ -370,5 +354,41 @@
 	"screen.exports.payroll": {
 		"title": "Bordro",
 		"explain": "Bordro ekranını açar, dönem alanlarını ve Excel düğmesini gösterir."
+	},
+	"cut_check": {
+		"title": "Listeyi denetle",
+		"explain": "Listede önceden bekleyen fiş varsa Fiş Kes size bırakılır."
+	},
+	"select_all": {
+		"title": "Tümünü Seç'e bas",
+		"explain": "Gelen fişlerin hepsi işaretleniyor."
+	},
+	"see:import.after_upload.list": {
+		"title": "Fiş listesi",
+		"explain": "Yüklenen fişler burada görünür."
+	},
+	"see:import.after_upload.voucher": {
+		"title": "Fiş",
+		"explain": "Listedeki her fiş kendi bölümündedir."
+	},
+	"see:import.after_upload.checkbox": {
+		"title": "İşaret kutusu",
+		"explain": "Kesilecek fişler bununla işaretlenir."
+	},
+	"see:import.after_upload.next_page": {
+		"title": "Sonraki sayfa",
+		"explain": "Liste tek sayfayı aşarsa Fiş Kes size bırakılır."
+	},
+	"see:import.after_upload.outcome": {
+		"title": "İşlem Takip",
+		"explain": "Fiş kesme sonucu buraya yazılır."
+	},
+	"press:import.after_upload.select_all_button": {
+		"title": "Tümünü Seç",
+		"explain": "Listedeki fişlerin hepsini işaretler."
+	},
+	"press:import.after_upload.cut_button": {
+		"title": "Fiş Kes",
+		"explain": "İşaretli fişleri kesen düğme."
 	}
 }
