@@ -28,6 +28,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
@@ -1251,42 +1259,38 @@ function TransferSummary({ rows }: { rows: KindSummary[] }) {
       <h3 className="text-xs font-semibold">
         {t("office.luca_helper.summary_title")}
       </h3>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-muted-foreground border-b text-left">
-              <th className="p-2 font-medium">
-                {t("office.luca_helper.summary_kind")}
-              </th>
-              {columns.map((c) => (
-                <th key={c} className="p-2 text-right font-medium">
-                  {t(`office.luca_helper.summary_${c}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {shown.map((r) => (
-              <tr key={r.kind}>
-                <td className="p-2 font-medium">
-                  {t(`office.luca_helper.file_${r.kind}`)}
-                </td>
-                {columns.map((c) => (
-                  <td
-                    key={c}
-                    className={cn(
-                      "p-2 text-right tabular-nums",
-                      r[c] > 0 ? tone[c] : "text-muted-foreground",
-                    )}
-                  >
-                    {r[c]}
-                  </td>
-                ))}
-              </tr>
+      <Table className="text-xs" containerClassName="rounded-lg border">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("office.luca_helper.summary_kind")}</TableHead>
+            {columns.map((c) => (
+              <TableHead key={c} className="text-right">
+                {t(`office.luca_helper.summary_${c}`)}
+              </TableHead>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.map((r) => (
+            <TableRow key={r.kind}>
+              <TableCell className="font-medium">
+                {t(`office.luca_helper.file_${r.kind}`)}
+              </TableCell>
+              {columns.map((c) => (
+                <TableCell
+                  key={c}
+                  className={cn(
+                    "text-right tabular-nums",
+                    r[c] > 0 ? tone[c] : "text-muted-foreground",
+                  )}
+                >
+                  {r[c]}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       {has("unknown") ? (
         <p className="text-muted-foreground text-xs">
           {t("office.luca_helper.summary_note_unknown")}
