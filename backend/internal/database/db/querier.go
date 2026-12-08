@@ -1993,6 +1993,9 @@ type Querier interface {
 	// Elle yüklenen fiş dosyasının aktarımı "aktarıldı" olur; başka canlı
 	// aktarımı varsa dokunulmaz.
 	ManualFinishLucaWebTransfer(ctx context.Context, arg ManualFinishLucaWebTransferParams) (int64, error)
+	// Luca bir kodu "alt hesap değildir" diye geri çevirdi: etkin planda o kod
+	// artık grup hesabıdır, sonraki aktarımda belge dosyaya girmeden elenir.
+	MarkAccountPlanGroup(ctx context.Context, arg MarkAccountPlanGroupParams) (int64, error)
 	// Toplu aktarımın dosyaları ilk kez kurulacak: bekleyen, hiç kurulmamış
 	// görev kilitlenir ve kuruldu işaretlenir (claimed_at). Satır dönmezse
 	// dosyaları başkası (yardımcının Claim'i ya da ofisin "Dosyayı hazırla"sı)
