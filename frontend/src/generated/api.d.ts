@@ -26315,6 +26315,24 @@ export interface components {
             /** @description Documents that went (pre-check: would go) into a file */
             going: number;
         };
+        AgentTaskKindSummary: {
+            /** @description File kind (bank, z, invoices …) */
+            kind: string;
+            /** @description Documents of the period; 0 when the task has no count */
+            found: number;
+            /** @description Documents that did not go into a file; the report rows say why */
+            left_out: number;
+            /** @description Vouchers in the files uploaded to Luca */
+            sent: number;
+            /** @description Vouchers Luca took */
+            cut: number;
+            /** @description Vouchers Luca refused */
+            failed: number;
+            /** @description Uploaded, but the result was not read or waits for the office's check */
+            unknown: number;
+            /** @description In a file that is not uploaded yet */
+            waiting: number;
+        };
         AgentTaskServerReport: {
             check: components["schemas"]["AgentTaskReportRow"][];
             skipped: components["schemas"]["AgentTaskReportRow"][];
@@ -26377,6 +26395,8 @@ export interface components {
             display_reason?: string;
             /** @description The reason in English, where the server writes one (a transfer that ended without a file) */
             display_reason_en?: string;
+            /** @description The plain outcome per document kind: what the period had, what went to Luca and what Luca did with it. Empty for a task without files or counts. */
+            summary?: components["schemas"]["AgentTaskKindSummary"][];
             error_code?: string;
             error_message?: string;
             /** @enum {string|null} */

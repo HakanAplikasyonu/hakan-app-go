@@ -31,6 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
@@ -945,6 +946,7 @@ function AgentTaskDialog({
             {t("office.luca_helper.needs_check_hint")}
           </p>
         ) : null}
+        <TransferSummary rows={task.summary ?? []} />
         {needsApproval ? (
           <p className="text-xs">{t("office.luca_helper.approve_hint")}</p>
         ) : null}
@@ -1215,5 +1217,91 @@ function HelperOfficeStatus({
         </p>
       ) : null}
     </div>
+  );
+}
+
+type KindSummary = NonNullable<AgentTask["summary"]>[number];
+
+const SUMMARY_COLUMNS = [
+  "found",
+  "left_out",
+  "sent",
+  "cut",
+  "failed",
+  "unknown",
+  "waiting",
+] as const;
+
+/** Aktarımın sade özeti: belge türü başına dönemde olan, giden, kesilen. */
+function TransferSummary({ rows }: { rows: KindSummary[] }) {
+  const { t } = useLocale();
+  const shown = rows.filter((r) => SUMMARY_COLUMNS.some((c) => r[c] > 0));
+  if (!shown.length) return null;
+  const has = (c: (typeof SUMMARY_COLUMNS)[number]) => shown.some((r) => r[c] > 0);
+  const columns = SUMMARY_COLUMNS.filter(
+    (c) => c === "sent" || c === "cut" || has(c),
+  );
+  const tone: Partial<Record<(typeof SUMMARY_COLUMNS)[number], string>> = {
+    failed: "text-status-blocking",
+    unknown: "text-status-warning",
+    left_out: "text-status-warning",
+  };
+  return (
+    <section className="space-y-1" data-testid="luca-helper-summary">
+      <h3 className="text-xs font-semibold">
+        {t("office.luca_helper.summary_title")}
+      </h3>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-muted-foreground border-b text-left">
+              <th className="p-2 font-medium">
+                {t("office.luca_helper.summary_kind")}
+              </th>
+              {columns.map((c) => (
+                <th key={c} className="p-2 text-right font-medium">
+                  {t(`office.luca_helper.summary_${c}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {shown.map((r) => (
+              <tr key={r.kind}>
+                <td className="p-2 font-medium">
+                  {t(`office.luca_helper.file_${r.kind}`)}
+                </td>
+                {columns.map((c) => (
+                  <td
+                    key={c}
+                    className={cn(
+                      "p-2 text-right tabular-nums",
+                      r[c] > 0 ? tone[c] : "text-muted-foreground",
+                    )}
+                  >
+                    {r[c]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {has("unknown") ? (
+        <p className="text-muted-foreground text-xs">
+          {t("office.luca_helper.summary_note_unknown")}
+        </p>
+      ) : null}
+      {has("failed") ? (
+        <p className="text-muted-foreground text-xs">
+          {t("office.luca_helper.summary_note_failed")}
+        </p>
+      ) : null}
+      {has("left_out") ? (
+        <p className="text-muted-foreground text-xs">
+          {t("office.luca_helper.summary_note_left_out")}
+        </p>
+      ) : null}
+    </section>
   );
 }
