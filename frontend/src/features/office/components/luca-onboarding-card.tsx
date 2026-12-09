@@ -417,7 +417,7 @@ export function LucaOnboardingCard({
               <ListChecks className="size-4" aria-hidden />
               {t("office.luca_onboarding.start")}
             </Button>
-            {counts?.active ? (
+            {counts?.queued ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -430,6 +430,14 @@ export function LucaOnboardingCard({
               </Button>
             ) : null}
           </div>
+        ) : null}
+        {counts?.running ? (
+          <p
+            className="text-muted-foreground text-xs"
+            data-testid="luca-onboarding-running-hint"
+          >
+            {t("office.luca_onboarding.running_hint")}
+          </p>
         ) : null}
         <p className="text-muted-foreground text-xs">
           {t("office.luca_onboarding.start_hint")}
