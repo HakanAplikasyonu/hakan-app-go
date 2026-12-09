@@ -254,3 +254,19 @@ WHERE l.organization_id = @organization_id AND l.engagement_id = @engagement_id
   AND (@okc_serial::text = '' OR d.origin->>'okc_serial_number' = @okc_serial::text)
 ORDER BY d.updated_at DESC, d.id DESC
 LIMIT 1;
+
+-- name: FindIncomingInvoiceForReceipt :one
+-- Fatura olarak yüklenen fiş (muhasebecinin talebi): aynı e-Fatura
+-- entegratörden zaten geldiyse masraf ikinci kez işlenmesin. Önce ETTN,
+-- yoksa satıcı VKN/TCKN + fatura numarası. Kaynakta silinmiş ya da dışarıda
+-- bırakılmış fatura sayılmaz.
+SELECT i.uuid, i.invoice_number::text AS invoice_number, i.period::text AS period
+FROM invoices i
+WHERE i.taxpayer_id = @taxpayer_id AND i.direction = 'incoming'
+  AND i.deleted_at_source IS NULL AND i.excluded_at IS NULL
+  AND ((@ettn::text <> '' AND i.ettn::text = @ettn::text)
+       OR (@seller_tax_id::text <> '' AND @invoice_number::text <> ''
+           AND upper(i.invoice_number) = upper(@invoice_number::text)
+           AND COALESCE(i.customer_tax_number, i.customer_identity_number) = @seller_tax_id::text))
+ORDER BY (@ettn::text <> '' AND i.ettn::text = @ettn::text) DESC, i.id
+LIMIT 1;

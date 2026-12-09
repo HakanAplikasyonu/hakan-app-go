@@ -75,7 +75,7 @@ Aşağıdaki seviyeler **öneridir**; ürün tarafı (müşavir ihtiyacı) deği
 | `DELETED_AT_SOURCE` | `warning` | herhangi | Kaynakta silinmiş (`deleted_at_source` dolu) | `01` §7, `02` §3.2 |
 | `LOCKED_PERIOD_CHANGE` | `blocker` | herhangi | Kilitli döneme değişiklik geldi; `change_request` oluştu | `02` §3.4, `20` §7.5 |
 | `VAT_REPORT_MISMATCH` | `warning` | period | Kaynağın KDV raporu ≠ portalın KDV özeti | `01` §4.15, `09` §8 |
-| `OUT_OF_PERIOD` | `warning` | herhangi | Excel satırı seçilen dönem dışında, müşavir onayıyla yazıldı | `04` §4.5 |
+| `OUT_OF_PERIOD` | `warning` | herhangi | Excel satırı seçilen dönem dışında, müşavir onayıyla yazıldı; fatura ya da fişle yüklenen masraf, ait olduğu dönem kapandıktan (kilit / verilmiş beyan) sonra geldi | `04` §4.5 |
 | `UNAPPROVED_EXPENSE` | `info` | expense | Onaysız masraf; beyan toplamına girmedi | `01` §4.12 |
 | `RETAIL_ALREADY_INVOICED` | `info` | retail_sale | Faturaya dönüşmüş perakende satış; KDV toplamına ikinci kez girmedi | `01` §4.7 |
 
@@ -92,6 +92,8 @@ Kuralların neden istendiği ve müşavirin sözü `06`'da. Eşikler ve kelime l
 | `PLATE_NOT_REGISTERED` | `warning` | expense | Fişteki plaka mükellefin araç listesinde yok veya fiş tarihi geçerlilik dışında | `06` T8 |
 | `RECEIPT_BUYER_MISMATCH` | `warning` | expense | Fişteki alıcının VKN/TCKN'si (yoksa unvanı) mükellefinkiyle uyuşmuyor: fiş başka biri adına kesilmiş | Oğuz'un geri bildirimi (fiş yapay zekâ kontrolleri) |
 | `PLATE_UNREADABLE` | `warning` | expense | Akaryakıt fişinde plaka okunamadı; plaka kontrolü yapılamadı | Oğuz'un geri bildirimi (fiş yapay zekâ kontrolleri) |
+| `RECEIPT_NO_BUYER` | `warning` | expense | Masraf olarak yüklenen belge fatura (e-Fatura, e-Arşiv ya da kâğıt) ama alıcısı yok / okunamadı | Muhasebecinin talebi (fiş kontrolleri) |
+| `RECEIPT_ALREADY_IN_INVOICES` | `warning` | expense | Masraf olarak yüklenen e-Fatura mükellefin gelen faturalarında zaten var (aynı ETTN ya da satıcı VKN + fatura no); masraf ikinci kez işlenmesin | Muhasebecinin talebi (fiş kontrolleri) |
 
 Ödeme türü tutarlılığı (`06` T11) banka kontrolüdür: `BNK_PAYMENT_METHOD_MISMATCH`.
 

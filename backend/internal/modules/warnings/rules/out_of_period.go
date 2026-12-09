@@ -20,9 +20,14 @@ const (
 	CloseReasonFiled = "filed"
 )
 
-// OutOfPeriodInput is one invoice with the closing of its own month.
+// OutOfPeriodInput is one invoice (or a captured expense) with the closing
+// of its own month.
 type OutOfPeriodInput struct {
 	InvoiceID int64
+	// EntityType is the warning's entity: catalog.EntityInvoice when empty;
+	// catalog.EntityExpense for a receipt / invoice captured as an expense
+	// (InvoiceID is then the expense id).
+	EntityType string
 	// IssueDate is the invoice date; its month is the invoice's own period.
 	IssueDate time.Time
 	// ArrivedAt is when the invoice reached the system (created_at).
@@ -51,12 +56,22 @@ func (OutOfPeriod) Codes() []string { return []string{CodeOutOfPeriod} }
 // Check implements engine.Rule.
 func (OutOfPeriod) Check(in OutOfPeriodInput, _ map[string]engine.Effective) ([]engine.Outcome, error) {
 	id := in.InvoiceID
+	entity := in.EntityType
+	if entity == "" {
+		entity = catalog.EntityInvoice
+	}
 	o := engine.Outcome{
-		Entity: engine.Entity{Type: catalog.EntityInvoice, ID: &id, Period: in.RecordedPeriod},
+		Entity: engine.Entity{Type: entity, ID: &id, Period: in.RecordedPeriod},
 		Owned:  []string{CodeOutOfPeriod},
 	}
 	issuePeriod := in.IssueDate.Format("2006-01")
 	if in.ClosedAt != nil && in.ArrivedAt.After(*in.ClosedAt) && in.RecordedPeriod > issuePeriod {
+		variant := in.CloseReason
+		if entity == catalog.EntityExpense {
+			// The text says "belge" (a receipt or invoice captured as an
+			// expense), not "fatura".
+			variant = "expense_" + in.CloseReason
+		}
 		o.Findings = []engine.Finding{{Code: CodeOutOfPeriod, Params: map[string]any{
 			"issue_date":      in.IssueDate.Format("2006-01-02"),
 			"issue_period":    issuePeriod,
@@ -64,7 +79,7 @@ func (OutOfPeriod) Check(in OutOfPeriodInput, _ map[string]engine.Effective) ([]
 			"closed_on":       in.ClosedAt.In(istanbul).Format("2006-01-02"),
 			"reason":          in.CloseReason,
 			// variant picks the text: locked or filed.
-			"variant": in.CloseReason,
+			"variant": variant,
 		}}}
 	}
 	return []engine.Outcome{o}, nil

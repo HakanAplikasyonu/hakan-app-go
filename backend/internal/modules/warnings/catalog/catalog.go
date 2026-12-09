@@ -121,6 +121,9 @@ var Codes = []Code{
 	// Fiş yapay zekâ kontrolleri (Oğuz'un geri bildirimi).
 	{"RECEIPT_BUYER_MISMATCH", "3.3", []string{EntityExpense}},
 	{"PLATE_UNREADABLE", "3.3", []string{EntityExpense}},
+	// Fatura olarak yüklenen fiş (muhasebecinin talebi). Seed: *_receipt_invoice_checks.up.sql.
+	{"RECEIPT_NO_BUYER", "3.3", []string{EntityExpense}},
+	{"RECEIPT_ALREADY_IN_INVOICES", "3.3", []string{EntityExpense}},
 	// §3.4 Banka (21 §6.3)
 	{"BNK_UNINVOICED_COLLECTION", "3.4", bank},
 	{"BNK_UNDOCUMENTED_PAYMENT", "3.4", bank},

@@ -301,7 +301,10 @@ func (r Result) Decimal(f string) (decimal.Decimal, bool) {
 // MinConfidence is the lowest confidence among the present fields.
 func (r Result) MinConfidence() float64 {
 	m := 1.0
-	for _, v := range r.Fields {
+	for f, v := range r.Fields {
+		if f == FieldDocumentKind || f == FieldETTN {
+			continue // what the document is, not a value of the record
+		}
 		if v.Raw != "" && v.Confidence < m {
 			m = v.Confidence
 		}
@@ -341,6 +344,7 @@ total_amount KDV dahil toplamdır (TOPLAM). tax_amount toplam KDV'dir (TOPKDV). 
 Z raporunda ayrıca fields içine şunları ekle (yoksa boş): "cash_amount" (NAKİT), "card_amount" (KREDİ KARTI / BANKA KARTI toplamı), "receipt_count" (FİŞ SAYISI), "cancel_amount" (İPTAL / FİŞ İPTAL toplamı), "refund_amount" (İADE toplamı), her KDV oranı için "vat_<oran>_total" (o oranın KDV dahil toplamı) ve "vat_<oran>_tax" (o oranın KDV'si); oran 0, 1, 8, 10, 18 veya 20 (ör. "vat_20_total", "vat_20_tax").
 Masraf ve yakıt fişinde fişte alıcı (müşteri) bilgisi yazıyorsa (ör. "ALICI", "SAYIN", "MÜŞTERİ VKN/TCKN") "buyer_tax_number" (alıcının VKN ya da TCKN'si) ve "buyer_name" (alıcının adı / unvanı) ekle; satıcıyı alıcı yazma, yoksa hiç ekleme. Yakıt fişinde plaka yazıyorsa vehicle_plate'e aktar.
 Kâğıt ya da PDF alış faturasında (purchase_invoice) vendor_* faturayı kesen satıcı, receipt_number fatura numarası (seri + sıra no), date fatura tarihi, total_amount ödenecek tutar (KDV dahil), tax_amount hesaplanan KDV toplamıdır; alıcı bölümü buyer_* alanlarına gider.
+Belgenin türünü "document_kind" alanına yaz: belgede "e-Fatura" yazıyorsa e_fatura, "e-Arşiv Fatura" yazıyorsa e_arsiv, e-belge işareti olmayan fatura ise invoice, yazar kasa (ÖKC) ya da akaryakıt fişi ise receipt; emin değilsen ekleme. e-Fatura ve e-Arşiv faturada ETTN yazıyorsa "ettn" alanına aynen aktar.
 Masraf ve yakıt fişinde de fişte KDV oranı satırları varsa (ör. %1, %10, %20 ayrı ayrı) her oran için aynı "vat_<oran>_total" ve "vat_<oran>_tax" alanlarını ekle; fişte yazmayan oranı hiç ekleme. Tutarları birbirinden hesaplayarak doldurma.`
 
 type answer struct {
@@ -535,7 +539,7 @@ func Parse(text string) (Result, error) {
 	case KindZReport:
 		all = append(append([]string{}, Fields...), ZFields...)
 	case KindExpense, KindFuel, KindPurchaseInvoice:
-		all = append(append(append([]string{}, Fields...), VatFields...), BuyerFields...)
+		all = append(append(append(append([]string{}, Fields...), VatFields...), BuyerFields...), DocumentFields...)
 	}
 	for _, f := range all {
 		raw, ok := a.Fields[f]
@@ -597,6 +601,10 @@ func Normalize(field, raw string) (string, bool) {
 		return parseTaxID(raw)
 	case FieldPlate:
 		return NormalizePlate(raw)
+	case FieldDocumentKind:
+		return normDocumentKind(raw)
+	case FieldETTN:
+		return normETTN(raw)
 	case FieldPaymentMethod:
 		n := normText(raw)
 		switch {

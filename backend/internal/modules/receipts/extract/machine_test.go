@@ -84,6 +84,7 @@ func TestReadPDFWithEmbeddedUBL(t *testing.T) {
 			FieldVendorName: "Atlas Gıda Ticaret A.Ş.", FieldBuyerTaxNumber: "10000000146",
 			FieldTotal: "492.00", FieldTax: "72.00", FieldTaxRate: "",
 			"vat_20_total": "360.00", "vat_20_tax": "60.00", "vat_10_total": "132.00", "vat_10_tax": "12.00",
+			FieldDocumentKind: DocKindEFatura, FieldETTN: "61b95df5-24df-5952-ab4c-625ddff1b3d1",
 		})
 		if r.Kind != KindPurchaseInvoice || r.Model != ModelUBL || r.MinConfidence() != 1 {
 			t.Fatalf("%s: %+v", name, r)
@@ -124,6 +125,8 @@ func TestReadPhotoWithGIBCode(t *testing.T) {
 	wantFields(t, r, map[string]string{
 		FieldReceiptNumber: "ABC2026000000128", FieldTotal: "1100.00", FieldTax: "100.00", FieldTaxRate: "10",
 		FieldVendorTaxNumber: "1234567890", FieldVendorName: "ORNEK KIRTASIYE LTD", "vat_10_total": "1100.00", "vat_20_total": "",
+		// "senaryo":"EARSIVFATURA" and the code's ETTN.
+		FieldDocumentKind: DocKindEArsiv, FieldETTN: "f47ac10b-58cc-4372-a567-0e02b2c3d479", FieldBuyerTaxNumber: "9000000017",
 	})
 	if r.Kind != KindPurchaseInvoice || r.Model != "claude-x" || len(r.VatLines()) != 1 {
 		t.Fatalf("%+v", r)
