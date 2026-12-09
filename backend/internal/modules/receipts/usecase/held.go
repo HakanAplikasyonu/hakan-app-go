@@ -11,8 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
 )
 
 // Appliers of the change requests the Excel import opens for rows of a
@@ -158,8 +162,31 @@ func applyHeldExpense(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, conte
 		h.Posting.OrganizationID != cr.OrganizationID || h.Posting.EngagementID != cr.EngagementID)) {
 		return false, errors.New("held expense: content belongs to another taxpayer")
 	}
-	_, ok, err := writeImportedExpense(ctx, db.New(tx), h)
-	return ok, err
+	e, ok, err := writeImportedExpense(ctx, db.New(tx), h)
+	if err != nil || !ok {
+		return ok, err
+	}
+	// The import's post-commit work (UNAPPROVED_EXPENSE), best effort.
+	afterApply(ctx, tx, cr, "receipt_expense_approval_warning", func(ctx context.Context, _ *db.Queries, w WarningEngine, subj engine.Subject) error {
+		return applyExpenseApproval(ctx, w, subj, e)
+	})
+	return true, nil
+}
+
+// afterApply runs the best-effort work the normal write path does after its
+// commit (warning sync, ÖKC continuity) for a record the office applied from
+// a change request (#1130). It runs in the decision's transaction, in a
+// savepoint: a failure is logged and rolled back and never fails the apply.
+func afterApply(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, name string, fn func(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject) error) {
+	subj := engine.Subject{OrganizationID: cr.OrganizationID, EngagementID: cr.EngagementID, TaxpayerID: cr.TaxpayerID}
+	_ = database.BestEffort(dbtx.WithTx(ctx, tx), name, func(ctx context.Context) error {
+		sp, ok := dbtx.Tx(ctx)
+		if !ok {
+			return errors.New("no transaction")
+		}
+		q := db.New(sp)
+		return fn(ctx, q, engine.New(warningsrepo.NewWarnings(q), warningsrepo.NewConfig(q)), subj)
+	})
 }
 
 // heldRetailSale is an Excel Z report row with its VAT breakdown.
@@ -209,7 +236,7 @@ func retailSaleChange(h heldRetailSale) periodsrepository.RecordChange {
 }
 
 // applyHeldRetailSale writes a held Excel Z report row (the office applied
-// it). The ÖKC continuity check runs on the next import or edit.
+// it) and runs the import's ÖKC continuity check for its device.
 func applyHeldRetailSale(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, content json.RawMessage) (bool, error) {
 	var h heldRetailSale
 	if err := json.Unmarshal(content, &h); err != nil {
@@ -219,7 +246,16 @@ func applyHeldRetailSale(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, co
 		return false, errors.New("held z report: content belongs to another taxpayer")
 	}
 	_, ok, err := writeImportedRetailSale(ctx, db.New(tx), h)
-	return ok, err
+	if err != nil || !ok {
+		return ok, err
+	}
+	if okc := strings.TrimSpace(h.Params.OkcSerialNumber.String); okc != "" {
+		afterApply(ctx, tx, cr, "receipt_z_continuity", func(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject) error {
+			_, err := checkZContinuity(ctx, q, w, subj, okc)
+			return err
+		})
+	}
+	return true, nil
 }
 
 func dateText(d pgtype.Date) string {

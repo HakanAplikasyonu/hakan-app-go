@@ -17,6 +17,7 @@ SELECT g.period::text AS period,
        COUNT(*) FILTER (WHERE g.invoice_id IS NOT NULL)::int AS in_panel,
        COUNT(*) FILTER (WHERE g.ubl_status = 'not_available' OR (g.ubl_status = 'failed' AND g.ubl_attempts >= $1::int))::int AS missing,
        COUNT(*) FILTER (WHERE g.ubl_status = 'pending' OR (g.ubl_status = 'failed' AND g.ubl_attempts < $1::int))::int AS pending,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'held' AND g.invoice_id IS NULL)::int AS held,
        COUNT(*) FILTER (WHERE g.missing_since IS NOT NULL)::int AS not_at_source
 FROM (
     SELECT d.invoice_id, d.ubl_status, d.ubl_attempts, d.missing_since,
@@ -42,11 +43,14 @@ type EntegratorCompletenessMonthsRow struct {
 	InPanel     int32  `json:"in_panel"`
 	Missing     int32  `json:"missing"`
 	Pending     int32  `json:"pending"`
+	Held        int32  `json:"held"`
 	NotAtSource int32  `json:"not_at_source"`
 }
 
 // Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
-// eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+// eksik, sırada bekleyen, kilitli dönem talebinde bekleyen (held, #1130) ve
+// kaynakta artık görünmeyen belge sayıları. listed = in_panel + missing +
+// pending + held.
 func (q *Queries) EntegratorCompletenessMonths(ctx context.Context, arg EntegratorCompletenessMonthsParams) ([]EntegratorCompletenessMonthsRow, error) {
 	rows, err := q.db.Query(ctx, entegratorCompletenessMonths,
 		arg.MaxAttempts,
@@ -67,6 +71,7 @@ func (q *Queries) EntegratorCompletenessMonths(ctx context.Context, arg Entegrat
 			&i.InPanel,
 			&i.Missing,
 			&i.Pending,
+			&i.Held,
 			&i.NotAtSource,
 		); err != nil {
 			return nil, err
@@ -117,7 +122,7 @@ func (q *Queries) EntegratorDocumentProgress(ctx context.Context, arg Entegrator
 }
 
 const getEntegratorDocument = `-- name: GetEntegratorDocument :one
-SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at FROM entegrator_documents
+SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at, held_warnings FROM entegrator_documents
 WHERE taxpayer_id = $1 AND connection_id = $2 AND ettn = $3 AND direction = $4
 `
 
@@ -161,6 +166,7 @@ func (q *Queries) GetEntegratorDocument(ctx context.Context, arg GetEntegratorDo
 		&i.MissingSince,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.HeldWarnings,
 	)
 	return i, err
 }
@@ -183,20 +189,38 @@ func (q *Queries) LastSyncRunStartedAt(ctx context.Context, arg LastSyncRunStart
 	return started_at, err
 }
 
+const linkEntegratorDocument = `-- name: LinkEntegratorDocument :execrows
+UPDATE entegrator_documents
+SET invoice_id = $1, ubl_status = 'ok', held_warnings = NULL
+WHERE taxpayer_id = $2 AND id = $3
+`
+
+type LinkEntegratorDocumentParams struct {
+	InvoiceID  pgtype.Int8 `json:"invoice_id"`
+	TaxpayerID int64       `json:"taxpayer_id"`
+	ID         int64       `json:"id"`
+}
+
+func (q *Queries) LinkEntegratorDocument(ctx context.Context, arg LinkEntegratorDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkEntegratorDocument, arg.InvoiceID, arg.TaxpayerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const linkEntegratorHeldDocuments = `-- name: LinkEntegratorHeldDocuments :execrows
-WITH linked AS (
-    UPDATE entegrator_documents d
-    SET invoice_id = i.id
-    FROM invoices i
-    WHERE d.taxpayer_id = $1 AND d.connection_id = $2
-      AND d.ubl_status = 'ok' AND d.invoice_id IS NULL
-      AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
-    RETURNING i.id AS invoice_id, d.status_normalized
-)
-UPDATE invoices inv
-SET status_normalized = l.status_normalized
-FROM linked l
-WHERE inv.taxpayer_id = $1 AND inv.id = l.invoice_id
+UPDATE entegrator_documents d
+SET invoice_id = i.id, ubl_status = 'ok', held_warnings = NULL
+FROM invoices i
+WHERE d.taxpayer_id = $1 AND d.connection_id = $2
+  AND d.ubl_status = 'held' AND d.invoice_id IS NULL
+  AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
+  AND (SELECT cr.status FROM change_requests cr
+       WHERE cr.taxpayer_id = d.taxpayer_id AND cr.entity_type = 'invoice'
+         AND lower(cr.new_payload->'invoice'->>'uuid') = d.ettn
+       ORDER BY (cr.status = 'open') DESC, cr.id DESC
+       LIMIT 1) = 'applied'
 `
 
 type LinkEntegratorHeldDocumentsParams struct {
@@ -204,9 +228,11 @@ type LinkEntegratorHeldDocumentsParams struct {
 	ConnectionID int64 `json:"connection_id"`
 }
 
-// Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
-// indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
-// faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
+// Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
+// (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son
+// fatura talebi onaylanmış olmalı: açık talebi olan belge beklemeye devam
+// eder, reddedilen içerik bağlanmaz (dönem açılınca yeniden indirilir).
+// Entegratör durumu faturaya ayrıca, dönem kilidine bakılarak işlenir.
 func (q *Queries) LinkEntegratorHeldDocuments(ctx context.Context, arg LinkEntegratorHeldDocumentsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, linkEntegratorHeldDocuments, arg.TaxpayerID, arg.ConnectionID)
 	if err != nil {
@@ -311,7 +337,7 @@ func (q *Queries) ListEntegratorDocumentGaps(ctx context.Context, arg ListEntegr
 }
 
 const listEntegratorDocuments = `-- name: ListEntegratorDocuments :many
-SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at FROM entegrator_documents
+SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at, held_warnings FROM entegrator_documents
 WHERE taxpayer_id = $1 AND connection_id = $2
 ORDER BY created_at_source NULLS LAST, id
 `
@@ -355,6 +381,68 @@ func (q *Queries) ListEntegratorDocuments(ctx context.Context, arg ListEntegrato
 			&i.MissingSince,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.HeldWarnings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntegratorHeldDocumentsForApply = `-- name: ListEntegratorHeldDocumentsForApply :many
+SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at, held_warnings FROM entegrator_documents
+WHERE taxpayer_id = $1 AND ettn = $2 AND ubl_attachment_id = $3
+  AND ubl_status = 'held' AND invoice_id IS NULL
+ORDER BY id
+FOR UPDATE
+`
+
+type ListEntegratorHeldDocumentsForApplyParams struct {
+	TaxpayerID      int64       `json:"taxpayer_id"`
+	Ettn            string      `json:"ettn"`
+	UblAttachmentID pgtype.Int8 `json:"ubl_attachment_id"`
+}
+
+// Ofisin onayladığı talebin belgesi (#1130): aynı ETTN ve talepteki UBL eki.
+func (q *Queries) ListEntegratorHeldDocumentsForApply(ctx context.Context, arg ListEntegratorHeldDocumentsForApplyParams) ([]EntegratorDocument, error) {
+	rows, err := q.db.Query(ctx, listEntegratorHeldDocumentsForApply, arg.TaxpayerID, arg.Ettn, arg.UblAttachmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EntegratorDocument{}
+	for rows.Next() {
+		var i EntegratorDocument
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.TaxpayerID,
+			&i.ConnectionID,
+			&i.Ettn,
+			&i.DocKind,
+			&i.Direction,
+			&i.InvoiceNumber,
+			&i.IssueDate,
+			&i.CreatedAtSource,
+			&i.StatusRaw,
+			&i.StatusNormalized,
+			&i.Warnings,
+			&i.HeaderRaw,
+			&i.UblStatus,
+			&i.UblAttempts,
+			&i.UblError,
+			&i.UblAttachmentID,
+			&i.InvoiceID,
+			&i.FirstSeenAt,
+			&i.LastSeenAt,
+			&i.MissingSince,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.HeldWarnings,
 		); err != nil {
 			return nil, err
 		}
@@ -446,8 +534,51 @@ func (q *Queries) ListEntegratorPeriodGaps(ctx context.Context, arg ListEntegrat
 	return items, nil
 }
 
+const listEntegratorStatusMismatches = `-- name: ListEntegratorStatusMismatches :many
+SELECT d.id, d.invoice_id::bigint AS invoice_id, d.status_normalized
+FROM entegrator_documents d
+JOIN invoices i ON i.taxpayer_id = d.taxpayer_id AND i.id = d.invoice_id
+WHERE d.taxpayer_id = $1 AND d.connection_id = $2
+  AND d.invoice_id IS NOT NULL AND i.status_normalized <> d.status_normalized
+ORDER BY d.id
+`
+
+type ListEntegratorStatusMismatchesParams struct {
+	TaxpayerID   int64 `json:"taxpayer_id"`
+	ConnectionID int64 `json:"connection_id"`
+}
+
+type ListEntegratorStatusMismatchesRow struct {
+	ID               int64  `json:"id"`
+	InvoiceID        int64  `json:"invoice_id"`
+	StatusNormalized string `json:"status_normalized"`
+}
+
+// Faturasına bağlı belgelerden entegratör durumu faturadakinden farklı olanlar
+// (30 §8): kilitli dönemde talebe düşen ya da talebi reddedilen durum
+// değişiklikleri dönem açılınca buradan işlenir.
+func (q *Queries) ListEntegratorStatusMismatches(ctx context.Context, arg ListEntegratorStatusMismatchesParams) ([]ListEntegratorStatusMismatchesRow, error) {
+	rows, err := q.db.Query(ctx, listEntegratorStatusMismatches, arg.TaxpayerID, arg.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntegratorStatusMismatchesRow{}
+	for rows.Next() {
+		var i ListEntegratorStatusMismatchesRow
+		if err := rows.Scan(&i.ID, &i.InvoiceID, &i.StatusNormalized); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntegratorUBLQueue = `-- name: ListEntegratorUBLQueue :many
-SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at FROM entegrator_documents
+SELECT id, uuid, taxpayer_id, connection_id, ettn, doc_kind, direction, invoice_number, issue_date, created_at_source, status_raw, status_normalized, warnings, header_raw, ubl_status, ubl_attempts, ubl_error, ubl_attachment_id, invoice_id, first_seen_at, last_seen_at, missing_since, created_at, updated_at, held_warnings FROM entegrator_documents
 WHERE taxpayer_id = $1 AND connection_id = $2
   AND id > $3
   AND (ubl_status = 'pending' OR (ubl_status = 'failed' AND ubl_attempts < $4::int))
@@ -504,6 +635,7 @@ func (q *Queries) ListEntegratorUBLQueue(ctx context.Context, arg ListEntegrator
 			&i.MissingSince,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.HeldWarnings,
 		); err != nil {
 			return nil, err
 		}
@@ -661,6 +793,50 @@ func (q *Queries) PlanSyncWindow(ctx context.Context, arg PlanSyncWindowParams) 
 	return i, err
 }
 
+const requeueEntegratorHeldDocuments = `-- name: RequeueEntegratorHeldDocuments :execrows
+WITH cand AS (
+    SELECT d.id,
+           last.status AS cr_status,
+           COALESCE(last.period, to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM')) AS period
+    FROM entegrator_documents d
+    LEFT JOIN LATERAL (
+        SELECT cr.status, cr.period FROM change_requests cr
+        WHERE cr.taxpayer_id = d.taxpayer_id AND cr.entity_type = 'invoice'
+          AND lower(cr.new_payload->'invoice'->>'uuid') = d.ettn
+        ORDER BY (cr.status = 'open') DESC, cr.id DESC
+        LIMIT 1
+    ) last ON TRUE
+    WHERE d.taxpayer_id = $1 AND d.connection_id = $2
+      AND d.ubl_status = 'held' AND d.invoice_id IS NULL
+)
+UPDATE entegrator_documents d
+SET ubl_status = 'pending', ubl_attempts = 0, ubl_error = NULL, held_warnings = NULL
+FROM cand c
+WHERE d.taxpayer_id = $1 AND d.id = c.id
+  AND COALESCE(c.cr_status, '') NOT IN ('open', 'applied')
+  AND NOT EXISTS (
+      SELECT 1 FROM period_locks pl
+      JOIN engagements e ON e.organization_id = pl.organization_id AND e.id = pl.engagement_id
+      WHERE pl.taxpayer_id = $1 AND pl.period = c.period AND e.ended_at IS NULL)
+`
+
+type RequeueEntegratorHeldDocumentsParams struct {
+	TaxpayerID   int64 `json:"taxpayer_id"`
+	ConnectionID int64 `json:"connection_id"`
+}
+
+// Bekleyen belge yeniden indirilmeye uygun olur (#1130): ETTN'nin açık ya da
+// onaylanmış fatura talebi yok (reddedildi ya da hiç açılmadı) ve dönemi
+// (talebin dönemi, yoksa belgenin dönemi) artık kilitli değil. Fatura normal
+// yoldan yazılır; dönem hâlâ kilitliyse belge beklemeye devam eder.
+func (q *Queries) RequeueEntegratorHeldDocuments(ctx context.Context, arg RequeueEntegratorHeldDocumentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueEntegratorHeldDocuments, arg.TaxpayerID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const retryEntegratorMissingUBL = `-- name: RetryEntegratorMissingUBL :execrows
 UPDATE entegrator_documents d
 SET ubl_status = 'pending', ubl_attempts = 0, ubl_error = NULL
@@ -680,6 +856,39 @@ type RetryEntegratorMissingUBLParams struct {
 // Açık UBL_MISSING uyarısı belge inene kadar kalır.
 func (q *Queries) RetryEntegratorMissingUBL(ctx context.Context, arg RetryEntegratorMissingUBLParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retryEntegratorMissingUBL, arg.TaxpayerID, arg.ConnectionID, arg.Period)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setEntegratorDocumentHeld = `-- name: SetEntegratorDocumentHeld :execrows
+UPDATE entegrator_documents
+SET ubl_status = 'held',
+    ubl_error = NULL,
+    ubl_attachment_id = $1,
+    held_warnings = $2::jsonb
+WHERE taxpayer_id = $3 AND id = $4
+`
+
+type SetEntegratorDocumentHeldParams struct {
+	UblAttachmentID pgtype.Int8 `json:"ubl_attachment_id"`
+	HeldWarnings    []byte      `json:"held_warnings"`
+	TaxpayerID      int64       `json:"taxpayer_id"`
+	ID              int64       `json:"id"`
+}
+
+// Kilitli döneme gelen belge (#1053, #1130): UBL'i indi (ek olarak saklanır)
+// ama faturası yazılmadı; içerik bir değişiklik talebinde bekliyor ya da ofis
+// onu daha önce reddetti. held_warnings: eşleme uyarıları, talep onaylanınca
+// faturaya yazılır.
+func (q *Queries) SetEntegratorDocumentHeld(ctx context.Context, arg SetEntegratorDocumentHeldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEntegratorDocumentHeld,
+		arg.UblAttachmentID,
+		arg.HeldWarnings,
+		arg.TaxpayerID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

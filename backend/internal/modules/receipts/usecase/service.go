@@ -675,6 +675,10 @@ func (s *Service) DecideWithReason(ctx context.Context, sc engagementctx.Scope, 
 		if err != nil {
 			return View{}, fmt.Errorf("receipts: approve expense: %w", err)
 		}
+		// A locked period is refused like an edit (#1130); the update rolls back.
+		if err := checkOpenPeriods(ctx, tx, c.TaxpayerID, e.Period.String); err != nil {
+			return View{}, err
+		}
 		decided = &e
 		// #384: the approved expense gets its account and journal draft.
 		if approve {
@@ -686,6 +690,9 @@ func (s *Service) DecideWithReason(ctx context.Context, sc engagementctx.Scope, 
 		rs, err := q.SetRetailSaleApproval(ctx, db.SetRetailSaleApprovalParams{ApprovalStatus: status, ApprovedBy: optID(userID), TaxpayerID: c.TaxpayerID, ID: c.RetailSaleID.Int64})
 		if err != nil {
 			return View{}, fmt.Errorf("receipts: approve retail sale: %w", err)
+		}
+		if err := checkOpenPeriods(ctx, tx, c.TaxpayerID, rs.Period.String); err != nil {
+			return View{}, err
 		}
 		// #384: the approved Z report gets its sales journal draft.
 		if approve {
@@ -971,17 +978,24 @@ func (s *Service) syncExpenseApproval(ctx context.Context, sc engagementctx.Scop
 	if s.warnings == nil || !e.Period.Valid {
 		return
 	}
+	_ = database.BestEffort(ctx, "receipt_expense_approval_warning", func(ctx context.Context) error {
+		return applyExpenseApproval(ctx, s.warnings, engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}, e)
+	})
+}
+
+// applyExpenseApproval raises or resolves the expense's UNAPPROVED_EXPENSE.
+func applyExpenseApproval(ctx context.Context, w WarningEngine, subj engine.Subject, e db.Expense) error {
+	if !e.Period.Valid {
+		return nil
+	}
 	var findings []engine.Finding
 	if e.ApprovalStatus == "pending" {
 		findings = []engine.Finding{{Code: "UNAPPROVED_EXPENSE", Params: map[string]any{}}}
 	}
 	id := e.ID
-	_ = database.BestEffort(ctx, "receipt_expense_approval_warning", func(ctx context.Context) error {
-		_, err := s.warnings.Apply(ctx, engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID},
-			ExpenseApprovalProducer, engine.Entity{Type: catalog.EntityExpense, ID: &id, Period: e.Period.String},
-			[]string{"UNAPPROVED_EXPENSE"}, findings)
-		return err
-	})
+	_, err := w.Apply(ctx, subj, ExpenseApprovalProducer, engine.Entity{Type: catalog.EntityExpense, ID: &id, Period: e.Period.String},
+		[]string{"UNAPPROVED_EXPENSE"}, findings)
+	return err
 }
 
 // syncExpenseApprovalByID loads the expense and syncs its warning.

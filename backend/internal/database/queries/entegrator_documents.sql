@@ -53,23 +53,89 @@ SET ubl_status = @ubl_status,
     invoice_id = COALESCE(sqlc.narg(invoice_id), invoice_id)
 WHERE taxpayer_id = @taxpayer_id AND id = @id;
 
+-- name: SetEntegratorDocumentHeld :execrows
+-- Kilitli döneme gelen belge (#1053, #1130): UBL'i indi (ek olarak saklanır)
+-- ama faturası yazılmadı; içerik bir değişiklik talebinde bekliyor ya da ofis
+-- onu daha önce reddetti. held_warnings: eşleme uyarıları, talep onaylanınca
+-- faturaya yazılır.
+UPDATE entegrator_documents
+SET ubl_status = 'held',
+    ubl_error = NULL,
+    ubl_attachment_id = @ubl_attachment_id,
+    held_warnings = sqlc.narg(held_warnings)::jsonb
+WHERE taxpayer_id = @taxpayer_id AND id = @id;
+
 -- name: LinkEntegratorHeldDocuments :execrows
--- Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
--- indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
--- faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
-WITH linked AS (
-    UPDATE entegrator_documents d
-    SET invoice_id = i.id
-    FROM invoices i
+-- Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
+-- (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son
+-- fatura talebi onaylanmış olmalı: açık talebi olan belge beklemeye devam
+-- eder, reddedilen içerik bağlanmaz (dönem açılınca yeniden indirilir).
+-- Entegratör durumu faturaya ayrıca, dönem kilidine bakılarak işlenir.
+UPDATE entegrator_documents d
+SET invoice_id = i.id, ubl_status = 'ok', held_warnings = NULL
+FROM invoices i
+WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+  AND d.ubl_status = 'held' AND d.invoice_id IS NULL
+  AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
+  AND (SELECT cr.status FROM change_requests cr
+       WHERE cr.taxpayer_id = d.taxpayer_id AND cr.entity_type = 'invoice'
+         AND lower(cr.new_payload->'invoice'->>'uuid') = d.ettn
+       ORDER BY (cr.status = 'open') DESC, cr.id DESC
+       LIMIT 1) = 'applied';
+
+-- name: RequeueEntegratorHeldDocuments :execrows
+-- Bekleyen belge yeniden indirilmeye uygun olur (#1130): ETTN'nin açık ya da
+-- onaylanmış fatura talebi yok (reddedildi ya da hiç açılmadı) ve dönemi
+-- (talebin dönemi, yoksa belgenin dönemi) artık kilitli değil. Fatura normal
+-- yoldan yazılır; dönem hâlâ kilitliyse belge beklemeye devam eder.
+WITH cand AS (
+    SELECT d.id,
+           last.status AS cr_status,
+           COALESCE(last.period, to_char(COALESCE(d.issue_date, (COALESCE(d.created_at_source, d.first_seen_at) AT TIME ZONE 'Europe/Istanbul')::date), 'YYYY-MM')) AS period
+    FROM entegrator_documents d
+    LEFT JOIN LATERAL (
+        SELECT cr.status, cr.period FROM change_requests cr
+        WHERE cr.taxpayer_id = d.taxpayer_id AND cr.entity_type = 'invoice'
+          AND lower(cr.new_payload->'invoice'->>'uuid') = d.ettn
+        ORDER BY (cr.status = 'open') DESC, cr.id DESC
+        LIMIT 1
+    ) last ON TRUE
     WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
-      AND d.ubl_status = 'ok' AND d.invoice_id IS NULL
-      AND i.taxpayer_id = d.taxpayer_id AND i.ettn::text = d.ettn
-    RETURNING i.id AS invoice_id, d.status_normalized
+      AND d.ubl_status = 'held' AND d.invoice_id IS NULL
 )
-UPDATE invoices inv
-SET status_normalized = l.status_normalized
-FROM linked l
-WHERE inv.taxpayer_id = @taxpayer_id AND inv.id = l.invoice_id;
+UPDATE entegrator_documents d
+SET ubl_status = 'pending', ubl_attempts = 0, ubl_error = NULL, held_warnings = NULL
+FROM cand c
+WHERE d.taxpayer_id = @taxpayer_id AND d.id = c.id
+  AND COALESCE(c.cr_status, '') NOT IN ('open', 'applied')
+  AND NOT EXISTS (
+      SELECT 1 FROM period_locks pl
+      JOIN engagements e ON e.organization_id = pl.organization_id AND e.id = pl.engagement_id
+      WHERE pl.taxpayer_id = @taxpayer_id AND pl.period = c.period AND e.ended_at IS NULL);
+
+-- name: ListEntegratorHeldDocumentsForApply :many
+-- Ofisin onayladığı talebin belgesi (#1130): aynı ETTN ve talepteki UBL eki.
+SELECT * FROM entegrator_documents
+WHERE taxpayer_id = @taxpayer_id AND ettn = @ettn AND ubl_attachment_id = @ubl_attachment_id
+  AND ubl_status = 'held' AND invoice_id IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- name: LinkEntegratorDocument :execrows
+UPDATE entegrator_documents
+SET invoice_id = @invoice_id, ubl_status = 'ok', held_warnings = NULL
+WHERE taxpayer_id = @taxpayer_id AND id = @id;
+
+-- name: ListEntegratorStatusMismatches :many
+-- Faturasına bağlı belgelerden entegratör durumu faturadakinden farklı olanlar
+-- (30 §8): kilitli dönemde talebe düşen ya da talebi reddedilen durum
+-- değişiklikleri dönem açılınca buradan işlenir.
+SELECT d.id, d.invoice_id::bigint AS invoice_id, d.status_normalized
+FROM entegrator_documents d
+JOIN invoices i ON i.taxpayer_id = d.taxpayer_id AND i.id = d.invoice_id
+WHERE d.taxpayer_id = @taxpayer_id AND d.connection_id = @connection_id
+  AND d.invoice_id IS NOT NULL AND i.status_normalized <> d.status_normalized
+ORDER BY d.id;
 
 -- name: MarkEntegratorDocumentsMissing :execrows
 -- Tam taramada görülmeyen belgeler (37 §5.5). Silinmez; ilk görülmediği an kalır.
@@ -174,12 +240,15 @@ ORDER BY d.id;
 
 -- name: EntegratorCompletenessMonths :many
 -- Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
--- eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+-- eksik, sırada bekleyen, kilitli dönem talebinde bekleyen (held, #1130) ve
+-- kaynakta artık görünmeyen belge sayıları. listed = in_panel + missing +
+-- pending + held.
 SELECT g.period::text AS period,
        COUNT(*)::int AS listed,
        COUNT(*) FILTER (WHERE g.invoice_id IS NOT NULL)::int AS in_panel,
        COUNT(*) FILTER (WHERE g.ubl_status = 'not_available' OR (g.ubl_status = 'failed' AND g.ubl_attempts >= @max_attempts::int))::int AS missing,
        COUNT(*) FILTER (WHERE g.ubl_status = 'pending' OR (g.ubl_status = 'failed' AND g.ubl_attempts < @max_attempts::int))::int AS pending,
+       COUNT(*) FILTER (WHERE g.ubl_status = 'held' AND g.invoice_id IS NULL)::int AS held,
        COUNT(*) FILTER (WHERE g.missing_since IS NOT NULL)::int AS not_at_source
 FROM (
     SELECT d.invoice_id, d.ubl_status, d.ubl_attempts, d.missing_since,
