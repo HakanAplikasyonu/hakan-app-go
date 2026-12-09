@@ -87,7 +87,7 @@ func (z *watch) snapshot(t *testing.T) {
 	z.mu.Unlock()
 	_ = os.WriteFile(name+".txt", []byte(log.String()), 0o644)
 	z.Guide.mu.Lock()
-	h := z.Guide.h
+	h := z.h
 	z.Guide.mu.Unlock()
 	if h == nil {
 		t.Logf("ekran yok: tarayıcı açılmadı")
