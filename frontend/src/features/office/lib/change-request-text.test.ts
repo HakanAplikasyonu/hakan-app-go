@@ -5,8 +5,12 @@ import sources from "@/locales/tr/sources.json";
 
 import {
   CHANGE_FIELDS,
+  canChooseTargetMonth,
+  changeEntity,
+  changeEntityLabel,
   changeFieldLabel,
   changeFieldValue,
+  changeNumberLabel,
   changeSentence,
   decisionText,
 } from "./change-request-text";
@@ -126,5 +130,69 @@ describe("decisionText", () => {
     expect(
       decisionText({ status: "applied", period: "2026-10" }, t, "tr"),
     ).toBe("Ekim 2026 dönemine uygulandı");
+  });
+});
+
+describe("fatura dışı kayıtlar (#1130)", () => {
+  it("tür adı ve numaranın adı", () => {
+    expect(changeEntity("expense")).toBe("expense");
+    expect(changeEntity(undefined)).toBe("invoice");
+    expect(changeEntity("yeni_tur")).toBe("invoice");
+    const rows = (
+      ["invoice", "expense", "retail_sale", "financial_transaction"] as const
+    ).map((e) => [changeEntityLabel(e, t), changeNumberLabel(e, t)]);
+    expect(rows).toEqual([
+      ["Fatura", "Fatura no"],
+      ["Masraf", "Fiş no"],
+      ["Z raporu", "Z no"],
+      ["Finansal hareket", "Belge no"],
+    ]);
+  });
+
+  it("seçilen aya uygula yalnız faturada", () => {
+    expect(canChooseTargetMonth("invoice", "create")).toBe(true);
+    expect(canChooseTargetMonth("invoice", "update")).toBe(true);
+    expect(canChooseTargetMonth("invoice", "exclude")).toBe(false);
+    expect(canChooseTargetMonth("expense", "create")).toBe(false);
+    expect(canChooseTargetMonth("retail_sale", "update")).toBe(false);
+    expect(canChooseTargetMonth("financial_transaction", "create")).toBe(false);
+  });
+
+  it("cümlede kaydın adı geçer", () => {
+    const sum = {
+      number: "Z-0042",
+      direction: "",
+      counterparty: "",
+      payable: "1250.50",
+      currency: "TRY",
+    };
+    expect(
+      changeSentence("create", "2026-10", sum, 4, t, "tr", "retail_sale"),
+    ).toBe(
+      "Kapalı Ekim 2026 dönemine yeni bir Z raporu geldi: Z-0042, ₺ 1.250,50.",
+    );
+    const out = changeSentence(
+      "update",
+      "2026-10",
+      { ...sum, number: "F-12", counterparty: "Örnek Kırtasiye" },
+      2,
+      t,
+      "tr",
+      "expense",
+    );
+    expect(out).toBe(
+      "Kapalı Ekim 2026 dönemindeki masraf değişmiş olarak yeniden geldi: F-12, Örnek Kırtasiye, ₺ 1.250,50. 2 bilgi farklı.",
+    );
+    expect(out).not.toMatch(RAW);
+  });
+
+  it("alanlar ve değerler sade", () => {
+    const v = (f: string, x: string) => changeFieldValue(f, x, t, "tr");
+    expect(v("expense_date", "2026-10-03")).toBe("03.10.2026");
+    expect(v("total_amount", "1250.50")).toBe("₺ 1.250,50");
+    expect(v("direction", "in")).toBe("Giriş");
+    expect(v("direction", "out")).toBe("Çıkış");
+    expect(changeFieldLabel("z_report_number", t)).toBe("Z no");
+    expect(changeFieldLabel("vendor_name", t)).toBe("Satıcı");
   });
 });

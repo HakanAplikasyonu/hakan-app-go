@@ -52,6 +52,8 @@ import {
   type ExcelImportDataType,
   type ExcelRowResult,
 } from "../services/excel-imports.service";
+import { heldFromExcel, heldText } from "../lib/held-records";
+import { HeldNotice } from "./held-notice";
 import { Figure } from "./office-ui";
 
 const IMPORT_PARAM = "aktarim";
@@ -492,12 +494,11 @@ function ImportDetail({
     onSuccess: (x) => {
       settle(x);
       const added = x.summary?.added ?? 0;
-      const held = x.summary?.held ?? 0;
-      toast.success(
-        held > 0
-          ? t("office.excel.committed_held", { count: added, held })
-          : t("office.excel.committed", { count: added }),
-      );
+      toast.success(t("office.excel.committed", { count: added }));
+      // Kilitli döneme ait satırlar talebe düşer (#1053, #1130); sonuçta
+      // talep listesine bağlantı da görünür.
+      const held = heldText(heldFromExcel(x.data_type, x.summary?.held), t);
+      if (held) toast.warning(held);
     },
     onError: (e) => {
       // Kilitli döneme ait satır var (#1053): hiçbir şey yazılmadı; uyarı
@@ -634,6 +635,12 @@ function ImportDetail({
           })}
           {s.note ? ` ${s.note}` : ""}
         </p>
+      ) : null}
+      {x.status === "committed" && s ? (
+        <HeldNotice
+          engagement={engagement}
+          counts={heldFromExcel(x.data_type, s.held)}
+        />
       ) : null}
 
       {x.mapping && step !== "working" ? (
