@@ -48,7 +48,10 @@ SELECT
     (SELECT count(*) FROM eng JOIN foreign_service_invoices f ON f.organization_id = eng.organization_id AND f.engagement_id = eng.id
      WHERE f.period = $1::text AND f.status = 'draft' AND f.source_kind IS NOT NULL)::bigint AS foreign_invoice,
     (SELECT count(*) FROM eng JOIN late_documents ld ON ld.organization_id = eng.organization_id AND ld.engagement_id = eng.id
-     WHERE ld.status = 'pending')::bigint AS late_document
+     WHERE ld.status = 'pending')::bigint AS late_document,
+    (SELECT count(*) FROM eng JOIN whatsapp_captures c ON c.organization_id = eng.organization_id AND c.engagement_id = eng.id
+     WHERE c.handled_at IS NULL
+       AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))::bigint AS whatsapp_file
 `
 
 type CountInboxItemsParams struct {
@@ -66,6 +69,7 @@ type CountInboxItemsRow struct {
 	RetailSale      int64 `json:"retail_sale"`
 	ForeignInvoice  int64 `json:"foreign_invoice"`
 	LateDocument    int64 `json:"late_document"`
+	WhatsappFile    int64 `json:"whatsapp_file"`
 }
 
 // tenant-lint: org-wide ofisin gelen kutusu sayaçları; read_all yoksa yalnız atanan işler (engagement_assignments)
@@ -85,6 +89,7 @@ func (q *Queries) CountInboxItems(ctx context.Context, arg CountInboxItemsParams
 		&i.RetailSale,
 		&i.ForeignInvoice,
 		&i.LateDocument,
+		&i.WhatsappFile,
 	)
 	return i, err
 }
@@ -203,6 +208,25 @@ late AS (
     ORDER BY ld.arrived_at DESC, ld.id DESC
     LIMIT $9
 ),
+wa AS (
+    -- WhatsApp'tan gelip ofisin elini bekleyen dosya (#780 denetim 55-57):
+    -- görevsiz belge, işlenemeyen ya da elle girilecek kayıt. Dönemden
+    -- bağımsız: "İşlendi" denene, bir talebe bağlanana ya da yeniden
+    -- denenip işlenene kadar listede kalır.
+    SELECT 'whatsapp_file'::text AS item_type, c.id AS item_id, c.uuid AS item_uuid,
+           eng.uuid AS engagement_uuid, eng.title AS taxpayer_title,
+           ''::text AS amount, 'TRY'::text AS currency,
+           to_char(c.created_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')::text AS item_date,
+           c.file_name::text AS description, COALESCE(c.error_code, '')::text AS reference,
+           ((CASE WHEN c.status = 'saved' THEN 'unfiled' ELSE c.status END) || ':' || c.target)::text AS detail
+    FROM eng
+    JOIN whatsapp_captures c ON c.organization_id = eng.organization_id AND c.engagement_id = eng.id
+    WHERE $7::text IN ('', 'whatsapp_file')
+      AND c.handled_at IS NULL
+      AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL))
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT $9
+),
 items AS (
     SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM inv
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM bank
@@ -210,6 +234,7 @@ items AS (
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM zr
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM fx
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM late
+    UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM wa
 )
 SELECT items.item_type::text AS item_type, items.item_id::bigint AS item_id, items.item_uuid::uuid AS item_uuid,
        items.engagement_uuid::uuid AS engagement_uuid, items.taxpayer_title::text AS taxpayer_title,
@@ -250,7 +275,7 @@ type ListInboxItemsRow struct {
 // listede. AI önerisi olmayan ve fişi kesilmemiş faturalar, eşleşmemiş banka
 // hareketleri, onay bekleyen masraf fişleri ve Z raporları, mükelleften
 // gelen ve işlenmemiş yabancı hizmet faturaları, karar bekleyen geç
-// belgeler. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
+// belgeler, WhatsApp'tan gelip bekleyen dosyalar. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
 // @lim / @off ile sayfalanır. Görünürlük: read_all yoksa yalnız atanan
 // mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 // tenant-lint: org-wide ofisin gelen kutusu; read_all yoksa yalnız atanan işler (engagement_assignments)

@@ -12,6 +12,70 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyWhatsAppCaptureOutcome = `-- name: ApplyWhatsAppCaptureOutcome :execrows
+UPDATE whatsapp_captures c
+SET engagement_id = $1,
+    taxpayer_id = $2,
+    attachment_id = COALESCE(
+        (SELECT a.id FROM attachments a WHERE a.taxpayer_id = $2 AND a.uuid = $3::uuid),
+        CASE WHEN c.taxpayer_id = $2 THEN c.attachment_id END),
+    receipt_capture_id = COALESCE(
+        (SELECT rc.id FROM receipt_captures rc
+           WHERE rc.organization_id = $4 AND rc.engagement_id = $1 AND rc.uuid = $5::uuid),
+        CASE WHEN c.engagement_id = $1 AND $6::bool THEN c.receipt_capture_id END),
+    document_task_id = COALESCE(
+        (SELECT dt.id FROM document_tasks dt
+           WHERE dt.organization_id = $4 AND dt.engagement_id = $1 AND dt.uuid = $7::uuid),
+        CASE WHEN c.engagement_id = $1 AND $6::bool THEN c.document_task_id END),
+    status = $8,
+    error_code = $9,
+    error_key = $10,
+    attempts = c.attempts + 1,
+    handled_at = NULL,
+    handled_by = NULL
+WHERE c.organization_id = $4 AND c.engagement_id = $11 AND c.uuid = $12
+`
+
+type ApplyWhatsAppCaptureOutcomeParams struct {
+	EngagementID        int64       `json:"engagement_id"`
+	TaxpayerID          int64       `json:"taxpayer_id"`
+	AttachmentUuid      pgtype.UUID `json:"attachment_uuid"`
+	OrganizationID      int64       `json:"organization_id"`
+	ReceiptUuid         pgtype.UUID `json:"receipt_uuid"`
+	KeepLinks           bool        `json:"keep_links"`
+	TaskUuid            pgtype.UUID `json:"task_uuid"`
+	Status              string      `json:"status"`
+	ErrorCode           pgtype.Text `json:"error_code"`
+	ErrorKey            pgtype.Text `json:"error_key"`
+	CurrentEngagementID int64       `json:"current_engagement_id"`
+	Uuid                uuid.UUID   `json:"uuid"`
+}
+
+// Yeniden deneme ve başka mükellefe taşıma (#780 denetim 57-58): kaydın
+// sonucu yeniden yazılır. Taşımada (@engagement_id ≠ eski) eski mükellefin
+// fiş / görev bağı düşer, dosya yeni mükellefin ekidir. Ofisin "İşlendi"
+// işareti silinir: sonuç yeniyse yeniden bakılır.
+func (q *Queries) ApplyWhatsAppCaptureOutcome(ctx context.Context, arg ApplyWhatsAppCaptureOutcomeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyWhatsAppCaptureOutcome,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.AttachmentUuid,
+		arg.OrganizationID,
+		arg.ReceiptUuid,
+		arg.KeepLinks,
+		arg.TaskUuid,
+		arg.Status,
+		arg.ErrorCode,
+		arg.ErrorKey,
+		arg.CurrentEngagementID,
+		arg.Uuid,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteWhatsAppChatLink = `-- name: DeleteWhatsAppChatLink :execrows
 DELETE FROM whatsapp_chat_links WHERE organization_id = $1 AND uuid = $2
 `
@@ -32,18 +96,18 @@ func (q *Queries) DeleteWhatsAppChatLink(ctx context.Context, arg DeleteWhatsApp
 
 const getWhatsAppCapture = `-- name: GetWhatsAppCapture :one
 SELECT c.uuid, c.target, c.file_name, c.content_type, c.size_bytes, c.created_at,
+       c.status, c.error_code, c.error_key, c.attempts, c.handled_at, c.sha256, c.chat_key,
        e.uuid AS engagement_uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_title,
        COALESCE(u.name, '')::text AS created_by_name,
        rc.uuid AS receipt_uuid, rc.status AS receipt_status,
        dt.uuid AS task_uuid, dt.title AS task_title,
-       a.uuid AS attachment_uuid
+       (c.attachment_id IS NOT NULL OR rc.attachment_id IS NOT NULL)::bool AS has_file
 FROM whatsapp_captures c
 JOIN engagements e ON e.organization_id = c.organization_id AND e.id = c.engagement_id
 JOIN taxpayers t ON t.id = c.taxpayer_id
 LEFT JOIN users u ON u.id = c.created_by
 LEFT JOIN receipt_captures rc ON rc.id = c.receipt_capture_id
 LEFT JOIN document_tasks dt ON dt.id = c.document_task_id
-LEFT JOIN attachments a ON a.taxpayer_id = c.taxpayer_id AND a.id = c.attachment_id
 WHERE c.organization_id = $1 AND c.engagement_id = $2 AND c.uuid = $3
 `
 
@@ -60,6 +124,13 @@ type GetWhatsAppCaptureRow struct {
 	ContentType    string             `json:"content_type"`
 	SizeBytes      int64              `json:"size_bytes"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	Status         string             `json:"status"`
+	ErrorCode      pgtype.Text        `json:"error_code"`
+	ErrorKey       pgtype.Text        `json:"error_key"`
+	Attempts       int32              `json:"attempts"`
+	HandledAt      pgtype.Timestamptz `json:"handled_at"`
+	Sha256         string             `json:"sha256"`
+	ChatKey        pgtype.Text        `json:"chat_key"`
 	EngagementUuid uuid.UUID          `json:"engagement_uuid"`
 	TaxpayerUuid   uuid.UUID          `json:"taxpayer_uuid"`
 	TaxpayerTitle  string             `json:"taxpayer_title"`
@@ -68,7 +139,7 @@ type GetWhatsAppCaptureRow struct {
 	ReceiptStatus  pgtype.Text        `json:"receipt_status"`
 	TaskUuid       pgtype.UUID        `json:"task_uuid"`
 	TaskTitle      pgtype.Text        `json:"task_title"`
-	AttachmentUuid pgtype.UUID        `json:"attachment_uuid"`
+	HasFile        bool               `json:"has_file"`
 }
 
 func (q *Queries) GetWhatsAppCapture(ctx context.Context, arg GetWhatsAppCaptureParams) (GetWhatsAppCaptureRow, error) {
@@ -81,6 +152,13 @@ func (q *Queries) GetWhatsAppCapture(ctx context.Context, arg GetWhatsAppCapture
 		&i.ContentType,
 		&i.SizeBytes,
 		&i.CreatedAt,
+		&i.Status,
+		&i.ErrorCode,
+		&i.ErrorKey,
+		&i.Attempts,
+		&i.HandledAt,
+		&i.Sha256,
+		&i.ChatKey,
 		&i.EngagementUuid,
 		&i.TaxpayerUuid,
 		&i.TaxpayerTitle,
@@ -89,13 +167,13 @@ func (q *Queries) GetWhatsAppCapture(ctx context.Context, arg GetWhatsAppCapture
 		&i.ReceiptStatus,
 		&i.TaskUuid,
 		&i.TaskTitle,
-		&i.AttachmentUuid,
+		&i.HasFile,
 	)
 	return i, err
 }
 
 const getWhatsAppCaptureByFile = `-- name: GetWhatsAppCaptureByFile :one
-SELECT uuid
+SELECT uuid, status
 FROM whatsapp_captures
 WHERE organization_id = $1 AND engagement_id = $2 AND target = $3 AND sha256 = $4
 `
@@ -107,22 +185,48 @@ type GetWhatsAppCaptureByFileParams struct {
 	Sha256         string `json:"sha256"`
 }
 
-func (q *Queries) GetWhatsAppCaptureByFile(ctx context.Context, arg GetWhatsAppCaptureByFileParams) (uuid.UUID, error) {
+type GetWhatsAppCaptureByFileRow struct {
+	Uuid   uuid.UUID `json:"uuid"`
+	Status string    `json:"status"`
+}
+
+func (q *Queries) GetWhatsAppCaptureByFile(ctx context.Context, arg GetWhatsAppCaptureByFileParams) (GetWhatsAppCaptureByFileRow, error) {
 	row := q.db.QueryRow(ctx, getWhatsAppCaptureByFile,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.Target,
 		arg.Sha256,
 	)
-	var uuid uuid.UUID
-	err := row.Scan(&uuid)
-	return uuid, err
+	var i GetWhatsAppCaptureByFileRow
+	err := row.Scan(&i.Uuid, &i.Status)
+	return i, err
+}
+
+const getWhatsAppCaptureEngagement = `-- name: GetWhatsAppCaptureEngagement :one
+SELECT e.uuid AS engagement_uuid
+FROM whatsapp_captures c
+JOIN engagements e ON e.organization_id = c.organization_id AND e.id = c.engagement_id
+WHERE c.organization_id = $1 AND c.uuid = $2
+`
+
+type GetWhatsAppCaptureEngagementParams struct {
+	OrganizationID int64     `json:"organization_id"`
+	Uuid           uuid.UUID `json:"uuid"`
+}
+
+// tenant-lint: org-wide taşıma (#780) kaydın bugünkü mükellefini bulur; görünmeyen engagement'ın satırı RLS ile düşer
+func (q *Queries) GetWhatsAppCaptureEngagement(ctx context.Context, arg GetWhatsAppCaptureEngagementParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getWhatsAppCaptureEngagement, arg.OrganizationID, arg.Uuid)
+	var engagement_uuid uuid.UUID
+	err := row.Scan(&engagement_uuid)
+	return engagement_uuid, err
 }
 
 const getWhatsAppCaptureFile = `-- name: GetWhatsAppCaptureFile :one
 SELECT a.storage_key, a.content_type, a.file_name, a.size_bytes
 FROM whatsapp_captures c
-JOIN attachments a ON a.taxpayer_id = c.taxpayer_id AND a.id = c.attachment_id
+LEFT JOIN receipt_captures rc ON rc.id = c.receipt_capture_id
+JOIN attachments a ON a.taxpayer_id = c.taxpayer_id AND a.id = COALESCE(c.attachment_id, rc.attachment_id)
 WHERE c.organization_id = $1 AND c.engagement_id = $2 AND c.uuid = $3
 `
 
@@ -139,6 +243,8 @@ type GetWhatsAppCaptureFileRow struct {
 	SizeBytes   int64       `json:"size_bytes"`
 }
 
+// Kaydın dosyası: belge / hatalı kayıtta kendi eki, gider / gelirde fişin
+// fotoğrafı.
 func (q *Queries) GetWhatsAppCaptureFile(ctx context.Context, arg GetWhatsAppCaptureFileParams) (GetWhatsAppCaptureFileRow, error) {
 	row := q.db.QueryRow(ctx, getWhatsAppCaptureFile, arg.OrganizationID, arg.EngagementID, arg.Uuid)
 	var i GetWhatsAppCaptureFileRow
@@ -202,7 +308,8 @@ func (q *Queries) GetWhatsAppChatLink(ctx context.Context, arg GetWhatsAppChatLi
 const insertWhatsAppCapture = `-- name: InsertWhatsAppCapture :one
 INSERT INTO whatsapp_captures (
     organization_id, engagement_id, taxpayer_id, target, chat_key, file_name, content_type,
-    size_bytes, sha256, attachment_id, receipt_capture_id, document_task_id, created_by
+    size_bytes, sha256, attachment_id, receipt_capture_id, document_task_id, created_by,
+    status, error_code, error_key
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9,
@@ -211,7 +318,8 @@ INSERT INTO whatsapp_captures (
        WHERE rc.organization_id = $1 AND rc.engagement_id = $2 AND rc.uuid = $11::uuid),
     (SELECT dt.id FROM document_tasks dt
        WHERE dt.organization_id = $1 AND dt.engagement_id = $2 AND dt.uuid = $12::uuid),
-    $13
+    $13,
+    $14, $15, $16
 )
 ON CONFLICT (organization_id, engagement_id, target, sha256) DO NOTHING
 RETURNING uuid
@@ -231,8 +339,13 @@ type InsertWhatsAppCaptureParams struct {
 	ReceiptUuid    pgtype.UUID `json:"receipt_uuid"`
 	TaskUuid       pgtype.UUID `json:"task_uuid"`
 	CreatedBy      pgtype.Int8 `json:"created_by"`
+	Status         string      `json:"status"`
+	ErrorCode      pgtype.Text `json:"error_code"`
+	ErrorKey       pgtype.Text `json:"error_key"`
 }
 
+// status: saved / failed / manual (#780 denetim 55-57); failed ve manual
+// kayıtta dosya her zaman saklıdır (attachment_uuid).
 func (q *Queries) InsertWhatsAppCapture(ctx context.Context, arg InsertWhatsAppCaptureParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, insertWhatsAppCapture,
 		arg.OrganizationID,
@@ -248,6 +361,9 @@ func (q *Queries) InsertWhatsAppCapture(ctx context.Context, arg InsertWhatsAppC
 		arg.ReceiptUuid,
 		arg.TaskUuid,
 		arg.CreatedBy,
+		arg.Status,
+		arg.ErrorCode,
+		arg.ErrorKey,
 	)
 	var uuid uuid.UUID
 	err := row.Scan(&uuid)
@@ -259,7 +375,7 @@ UPDATE whatsapp_captures c
 SET document_task_id = dt.id
 FROM document_tasks dt
 WHERE c.organization_id = $1 AND c.engagement_id = $2 AND c.uuid = $3
-  AND c.target = 'document' AND c.document_task_id IS NULL
+  AND c.target = 'document' AND c.document_task_id IS NULL AND c.status = 'saved'
   AND dt.organization_id = c.organization_id AND dt.engagement_id = c.engagement_id AND dt.uuid = $4
 `
 
@@ -286,7 +402,7 @@ func (q *Queries) LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppC
 }
 
 const listWhatsAppCaptureStatuses = `-- name: ListWhatsAppCaptureStatuses :many
-SELECT c.sha256, c.uuid, c.target, c.created_at,
+SELECT c.sha256, c.uuid, c.target, c.created_at, c.status AS capture_status,
        e.uuid AS engagement_uuid, t.title AS taxpayer_title,
        COALESCE(rc.status, '')::text AS receipt_status,
        COALESCE(x.approval_status, rs.approval_status, '')::text AS approval_status
@@ -311,6 +427,7 @@ type ListWhatsAppCaptureStatusesRow struct {
 	Uuid           uuid.UUID          `json:"uuid"`
 	Target         string             `json:"target"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	CaptureStatus  string             `json:"capture_status"`
 	EngagementUuid uuid.UUID          `json:"engagement_uuid"`
 	TaxpayerTitle  string             `json:"taxpayer_title"`
 	ReceiptStatus  string             `json:"receipt_status"`
@@ -332,6 +449,7 @@ func (q *Queries) ListWhatsAppCaptureStatuses(ctx context.Context, arg ListWhats
 			&i.Uuid,
 			&i.Target,
 			&i.CreatedAt,
+			&i.CaptureStatus,
 			&i.EngagementUuid,
 			&i.TaxpayerTitle,
 			&i.ReceiptStatus,
@@ -349,11 +467,12 @@ func (q *Queries) ListWhatsAppCaptureStatuses(ctx context.Context, arg ListWhats
 
 const listWhatsAppCaptures = `-- name: ListWhatsAppCaptures :many
 SELECT c.uuid, c.target, c.file_name, c.content_type, c.size_bytes, c.created_at,
+       c.status, c.error_code, c.error_key, c.attempts, c.handled_at,
        e.uuid AS engagement_uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_title,
        COALESCE(u.name, '')::text AS created_by_name,
        rc.uuid AS receipt_uuid, rc.status AS receipt_status,
        dt.uuid AS task_uuid, dt.title AS task_title,
-       a.uuid AS attachment_uuid,
+       (c.attachment_id IS NOT NULL OR rc.attachment_id IS NOT NULL)::bool AS has_file,
        count(*) OVER ()::bigint AS total
 FROM whatsapp_captures c
 JOIN engagements e ON e.organization_id = c.organization_id AND e.id = c.engagement_id
@@ -361,18 +480,26 @@ JOIN taxpayers t ON t.id = c.taxpayer_id
 LEFT JOIN users u ON u.id = c.created_by
 LEFT JOIN receipt_captures rc ON rc.id = c.receipt_capture_id
 LEFT JOIN document_tasks dt ON dt.id = c.document_task_id
-LEFT JOIN attachments a ON a.taxpayer_id = c.taxpayer_id AND a.id = c.attachment_id
 WHERE c.organization_id = $1
-  AND ($2::bigint IS NULL OR c.engagement_id = $2::bigint)
+  AND ($2::uuid IS NULL OR e.uuid = $2::uuid)
   AND ($3::text IS NULL OR c.target = $3::text)
+  AND ($4::text IS NULL
+       OR ($4::text = 'attention' AND c.handled_at IS NULL
+           AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))
+       OR c.status = $4::text)
+  AND ($5::date IS NULL OR c.created_at >= ($5::date::timestamp AT TIME ZONE 'Europe/Istanbul'))
+  AND ($6::date IS NULL OR c.created_at < (($6::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul'))
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $8 OFFSET $7
 `
 
 type ListWhatsAppCapturesParams struct {
 	OrganizationID int64       `json:"organization_id"`
-	EngagementID   pgtype.Int8 `json:"engagement_id"`
+	EngagementUuid pgtype.UUID `json:"engagement_uuid"`
 	Target         pgtype.Text `json:"target"`
+	Status         pgtype.Text `json:"status"`
+	DateFrom       pgtype.Date `json:"date_from"`
+	DateTo         pgtype.Date `json:"date_to"`
 	Off            int32       `json:"off"`
 	Lim            int32       `json:"lim"`
 }
@@ -384,6 +511,11 @@ type ListWhatsAppCapturesRow struct {
 	ContentType    string             `json:"content_type"`
 	SizeBytes      int64              `json:"size_bytes"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	Status         string             `json:"status"`
+	ErrorCode      pgtype.Text        `json:"error_code"`
+	ErrorKey       pgtype.Text        `json:"error_key"`
+	Attempts       int32              `json:"attempts"`
+	HandledAt      pgtype.Timestamptz `json:"handled_at"`
 	EngagementUuid uuid.UUID          `json:"engagement_uuid"`
 	TaxpayerUuid   uuid.UUID          `json:"taxpayer_uuid"`
 	TaxpayerTitle  string             `json:"taxpayer_title"`
@@ -392,16 +524,19 @@ type ListWhatsAppCapturesRow struct {
 	ReceiptStatus  pgtype.Text        `json:"receipt_status"`
 	TaskUuid       pgtype.UUID        `json:"task_uuid"`
 	TaskTitle      pgtype.Text        `json:"task_title"`
-	AttachmentUuid pgtype.UUID        `json:"attachment_uuid"`
+	HasFile        bool               `json:"has_file"`
 	Total          int64              `json:"total"`
 }
 
-// tenant-lint: org-wide ofisin son uzantı kayıtları; engagement süzgeci isteğe bağlı, görünmeyenler RLS ile düşer
+// tenant-lint: org-wide ofisin son uzantı kayıtları; mükellef, tür, durum ve tarih süzgeci isteğe bağlı, görünmeyenler RLS ile düşer
 func (q *Queries) ListWhatsAppCaptures(ctx context.Context, arg ListWhatsAppCapturesParams) ([]ListWhatsAppCapturesRow, error) {
 	rows, err := q.db.Query(ctx, listWhatsAppCaptures,
 		arg.OrganizationID,
-		arg.EngagementID,
+		arg.EngagementUuid,
 		arg.Target,
+		arg.Status,
+		arg.DateFrom,
+		arg.DateTo,
 		arg.Off,
 		arg.Lim,
 	)
@@ -419,6 +554,11 @@ func (q *Queries) ListWhatsAppCaptures(ctx context.Context, arg ListWhatsAppCapt
 			&i.ContentType,
 			&i.SizeBytes,
 			&i.CreatedAt,
+			&i.Status,
+			&i.ErrorCode,
+			&i.ErrorKey,
+			&i.Attempts,
+			&i.HandledAt,
 			&i.EngagementUuid,
 			&i.TaxpayerUuid,
 			&i.TaxpayerTitle,
@@ -427,7 +567,7 @@ func (q *Queries) ListWhatsAppCaptures(ctx context.Context, arg ListWhatsAppCapt
 			&i.ReceiptStatus,
 			&i.TaskUuid,
 			&i.TaskTitle,
-			&i.AttachmentUuid,
+			&i.HasFile,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -499,6 +639,36 @@ func (q *Queries) ListWhatsAppChatLinks(ctx context.Context, arg ListWhatsAppCha
 		return nil, err
 	}
 	return items, nil
+}
+
+const markWhatsAppCaptureHandled = `-- name: MarkWhatsAppCaptureHandled :execrows
+UPDATE whatsapp_captures
+SET handled_at = NOW(), handled_by = $1
+WHERE organization_id = $2 AND engagement_id = $3 AND uuid = $4
+  AND handled_at IS NULL
+  AND (status <> 'saved' OR (target = 'document' AND document_task_id IS NULL))
+`
+
+type MarkWhatsAppCaptureHandledParams struct {
+	UserID         pgtype.Int8 `json:"user_id"`
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	Uuid           uuid.UUID   `json:"uuid"`
+}
+
+// Ofis "İşlendi" der: yalnız gelen kutusunda bekleyen kayıt (görevsiz belge,
+// hatalı ya da elle girilecek).
+func (q *Queries) MarkWhatsAppCaptureHandled(ctx context.Context, arg MarkWhatsAppCaptureHandledParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markWhatsAppCaptureHandled,
+		arg.UserID,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Uuid,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const suggestWhatsAppTaxpayers = `-- name: SuggestWhatsAppTaxpayers :many

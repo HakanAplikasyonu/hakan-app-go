@@ -65,7 +65,7 @@ func TestListPagesAndMapsRows(t *testing.T) {
 			{ItemType: TypeInvoice, ItemUuid: uuid.New(), EngagementUuid: eng, TaxpayerTitle: "A", Amount: "", Currency: "TRY", Reference: "ABC2026"},
 			{ItemType: TypeBankTransaction, ItemUuid: uuid.New(), EngagementUuid: eng, TaxpayerTitle: "A"},
 		},
-		counts: db.CountInboxItemsRow{Invoice: 1, BankTransaction: 2, Expense: 3, RetailSale: 4, ForeignInvoice: 5, LateDocument: 6},
+		counts: db.CountInboxItemsRow{Invoice: 1, BankTransaction: 2, Expense: 3, RetailSale: 4, ForeignInvoice: 5, LateDocument: 6, WhatsappFile: 7},
 	}
 	s := New(fq)
 	s.now = func() time.Time { return time.Date(2026, 11, 30, 22, 0, 0, 0, time.UTC) } // 1 Dec in Istanbul
@@ -92,7 +92,7 @@ func TestListPagesAndMapsRows(t *testing.T) {
 	if second.CanApprove || second.Target.Tab != "invoices" || second.Amount != nil || second.Date != nil {
 		t.Fatalf("invoice row = %+v", second)
 	}
-	if out.Counts.Total != 21 {
+	if out.Counts.Total != 28 || out.Counts.WhatsAppFile != 7 {
 		t.Fatalf("total = %d", out.Counts.Total)
 	}
 }

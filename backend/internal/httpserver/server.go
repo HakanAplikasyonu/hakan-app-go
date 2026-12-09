@@ -866,7 +866,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 				// Banka ekstresi (#780): panelin ekstre içe aktarımı, aynı şablonlar.
 				WithStatements(bankImporter, bankArrivals).
 				WithBankFollowUp(bankFollowUp),
-			whatsappmodule.NewPairings(deps.Redis, cfg.App.Env, uc), limiter),
+			whatsappmodule.NewPairings(deps.Redis, cfg.App.Env, uc), limiter).
+			// Başka mükellefe taşı ve yeniden dene (#780 denetim 57-58).
+			WithEngagements(engagementResolver).WithAudit(activityRec),
 		vat: vatforecasthandler.New(vatSvc, activityRec).
 			WithNotices(vatnotice.New(deps.Queries, vatSvc, notifSvc, cfg.Auth.FrontendURL)).
 			WithRules(&vatreportrules.Service{
