@@ -354,6 +354,55 @@ func TestBulkExportOpensMissingAccounts(t *testing.T) {
 	}
 }
 
+// #1110 görevin kendisinde: cari listesi hesap planından kısa (320.01.E11
+// planda var, cari listesinde yok). Yeni cariye E11 verilirse Luca'daki
+// hesabın üstüne yazılır; yardımcı planı da okuyup E12'yi seçer.
+func TestBulkExportNewPartySkipsChartOnlyCode(t *testing.T) {
+	fl := newFakeLuca(t)
+	fl.current = "1234567890"
+	fl.chart = append(sampleChart(), PlanAccount{Code: "320.01.E11", Name: "Ornek Plandaki Satici", Leaf: true})
+	events := make(chan Event, 64)
+	h := newTestHelper(t, fl, events)
+	h.CurrentMap().Plan = testPlanMap("1", "3", "6", "7")
+	ctx := testCtx(t)
+	invoices := []byte("gelen-fatura-dosyasi")
+	sum := sha256.Sum256(invoices)
+	api := &fakeAPI{
+		tasks: []Task{{
+			UUID: "task-bulk", Kind: KindBulkExport, Status: StatusQueued, Approved: true, AccountStepPending: true,
+			Taxpayer: Taxpayer{Title: "Zeytin Gıda Ltd. Şti.", TaxID: "1234567890"},
+			Counterparties: []TaskCounterparty{
+				{TaxID: "2222222222", Title: "Ornek Yeni Tedarikci", MainCode: "320", Status: "pending"},
+			},
+		}},
+		askAccounts: []TaskAccount{{Code: "191.01", Name: "INDIRILECEK KDV", For: "191", Status: AccountPending}},
+		partyFiles: []TaskFile{
+			{UUID: "f1", Sequence: 1, Name: "gelen_fatura_2026-10_1.xlsx", SHA256: hex.EncodeToString(sum[:]), Luca: map[string]string{"fis_tipi": "mahsup"}, Status: "pending"},
+		},
+		files: map[string][]byte{"/v1/tenant/agent-tasks/task-bulk/files/f1/content": invoices},
+	}
+	r, _ := newTestRunner(t, h, api, events)
+	autoUser(ctx, t, h, events, nil)
+	r.RunOnce(ctx)
+
+	api.mu.Lock()
+	steps := api.partySteps
+	api.mu.Unlock()
+	if len(steps) == 0 {
+		t.Fatal("cari adımı bildirilmedi")
+	}
+	last := steps[len(steps)-1]
+	if len(last.Counterparties) != 1 || last.Counterparties[0].AccountCode != "320.01.E12" {
+		t.Fatalf("yeni cari planda olan koda verilmemeli (beklenen 320.01.E12): %+v", last.Counterparties)
+	}
+	fl.mu.Lock()
+	planCSV := fl.planCSV
+	fl.mu.Unlock()
+	if strings.Contains(planCSV, "320.01.E11;") || !strings.Contains(planCSV, "320.01.E12;Ornek Yeni Tedarikci;2222222222") {
+		t.Fatalf("hesap planı dosyası: %q", planCSV)
+	}
+}
+
 // Cari listesinde görünmeyen ama hesap planında olan kod yeni cariye
 // verilmez; VKN eşleşmesi yalnız cari listesinden gelir.
 func TestWithPlanCodesKeepsNewPartyOffExistingCode(t *testing.T) {
