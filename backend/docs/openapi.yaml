@@ -19591,6 +19591,11 @@ paths:
       parameters:
         - { name: until, in: query, required: false, schema: { $ref: "#/components/schemas/Period" } }
         - { name: periods, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 24, default: 6 } }
+        - name: engagement
+          in: query
+          required: false
+          description: Only this engagement of the office (visibility rules still apply; another office's engagement lists nothing).
+          schema: { type: string, format: uuid }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
