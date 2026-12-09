@@ -536,8 +536,8 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 		// Fiş yapay zekâ kontrolleri: the taxpayer sees them in the preview.
 		var plateShown bool
 		v.PlateCheck, plateShown = s.checkPlate(ctx, sc, draft.ID, res, date, hasDate, period.String)
-		if s.checkBuyer(ctx, sc, draft.ID, res, period.String) {
-			v.Checks = append(v.Checks, CodeBuyerMismatch)
+		if code := s.checkBuyer(ctx, sc, draft.ID, res, period.String); code != "" {
+			v.Checks = append(v.Checks, code)
 		}
 		if plateShown {
 			code := CodePlateNotRegistered
@@ -545,6 +545,16 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 				code = CodePlateUnreadable
 			}
 			v.Checks = append(v.Checks, code)
+		}
+		// An e-Fatura already delivered by the integrator, and a document
+		// whose month was closed before it arrived.
+		for _, code := range []string{
+			s.checkInvoiced(ctx, sc, draft.ID, res, period.String),
+			s.checkLate(ctx, sc, draft.ID, date, hasDate, time.Now()),
+		} {
+			if code != "" {
+				v.Checks = append(v.Checks, code)
+			}
 		}
 		s.syncExpenseApprovalByID(ctx, sc, draft.ID)
 	}

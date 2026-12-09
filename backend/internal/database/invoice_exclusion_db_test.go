@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -157,6 +158,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 		"TaxNumber": {text(party)}, "IdentityNumber": {pgtype.Text{}}, "Iban": {pgtype.Text{}}, "InvoiceNumbers": {[]string{}},
 		"CustomerTaxNumber": {text(party)}, "CustomerIdentityNumber": {pgtype.Text{}}, "Term": {pgtype.Text{}},
 		"Uuids": {[]uuid.UUID{saleUUID}}, "BankTransactionID": {int64(0)},
+		"Ettn": {""}, "SellerTaxID": {party}, "InvoiceNumber": {"ORN3"},
 		"Lim": {int32(100)}, "Off": {int32(0)}, "Cap": {int32(100)},
 	}
 	names := []string{}
@@ -191,7 +193,9 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 			arg.Field(i).Set(reflect.ValueOf(values[f.Name][at]))
 		}
 		out := m.Call([]reflect.Value{reflect.ValueOf(ctx), arg})
-		if err, _ := out[1].Interface().(error); err != nil {
+		if err, _ := out[1].Interface().(error); errors.Is(err, pgx.ErrNoRows) {
+			return "no rows" // a :one lookup that finds nothing is an answer too
+		} else if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		raw, err := json.Marshal(out[0].Interface())

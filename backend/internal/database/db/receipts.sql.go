@@ -303,6 +303,48 @@ func (q *Queries) FindExpenseByAttachment(ctx context.Context, arg FindExpenseBy
 	return i, err
 }
 
+const findIncomingInvoiceForReceipt = `-- name: FindIncomingInvoiceForReceipt :one
+SELECT i.uuid, i.invoice_number::text AS invoice_number, i.period::text AS period
+FROM invoices i
+WHERE i.taxpayer_id = $1 AND i.direction = 'incoming'
+  AND i.deleted_at_source IS NULL AND i.excluded_at IS NULL
+  AND (($2::text <> '' AND i.ettn::text = $2::text)
+       OR ($3::text <> '' AND $4::text <> ''
+           AND upper(i.invoice_number) = upper($4::text)
+           AND COALESCE(i.customer_tax_number, i.customer_identity_number) = $3::text))
+ORDER BY ($2::text <> '' AND i.ettn::text = $2::text) DESC, i.id
+LIMIT 1
+`
+
+type FindIncomingInvoiceForReceiptParams struct {
+	TaxpayerID    int64  `json:"taxpayer_id"`
+	Ettn          string `json:"ettn"`
+	SellerTaxID   string `json:"seller_tax_id"`
+	InvoiceNumber string `json:"invoice_number"`
+}
+
+type FindIncomingInvoiceForReceiptRow struct {
+	Uuid          uuid.UUID `json:"uuid"`
+	InvoiceNumber string    `json:"invoice_number"`
+	Period        string    `json:"period"`
+}
+
+// Fatura olarak yüklenen fiş (muhasebecinin talebi): aynı e-Fatura
+// entegratörden zaten geldiyse masraf ikinci kez işlenmesin. Önce ETTN,
+// yoksa satıcı VKN/TCKN + fatura numarası. Kaynakta silinmiş ya da dışarıda
+// bırakılmış fatura sayılmaz.
+func (q *Queries) FindIncomingInvoiceForReceipt(ctx context.Context, arg FindIncomingInvoiceForReceiptParams) (FindIncomingInvoiceForReceiptRow, error) {
+	row := q.db.QueryRow(ctx, findIncomingInvoiceForReceipt,
+		arg.TaxpayerID,
+		arg.Ettn,
+		arg.SellerTaxID,
+		arg.InvoiceNumber,
+	)
+	var i FindIncomingInvoiceForReceiptRow
+	err := row.Scan(&i.Uuid, &i.InvoiceNumber, &i.Period)
+	return i, err
+}
+
 const findProcessingCaptureByAttachment = `-- name: FindProcessingCaptureByAttachment :one
 SELECT uuid FROM receipt_captures
 WHERE organization_id = $1 AND engagement_id = $2

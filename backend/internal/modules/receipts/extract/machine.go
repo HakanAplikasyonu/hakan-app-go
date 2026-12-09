@@ -83,6 +83,14 @@ func fromUBL(data []byte) *machineRead {
 		m.set(FieldVendorName, partyName(inv.Counterparty))
 		m.set(FieldBuyerTaxNumber, partyID(buyer))
 		m.set(FieldBuyerName, partyName(buyer))
+		// e-Fatura or e-Arşiv by the ProfileID; the ETTN for the duplicate
+		// check against the integrator's invoices.
+		if inv.Profile != nil {
+			m.set(FieldDocumentKind, ProfileKind(*inv.Profile))
+		} else {
+			m.set(FieldDocumentKind, ProfileKind(inv.ProfileRaw))
+		}
+		m.set(FieldETTN, inv.UUID)
 		if !m.foreign {
 			m.amount(FieldTotal, inv.Amounts.PayableAmount)
 			m.amount(FieldTax, inv.Amounts.TaxAmount)
@@ -110,6 +118,8 @@ func fromQR(inv gibqr.Invoice) *machineRead {
 	m.set(FieldReceiptNumber, inv.Number)
 	m.set(FieldVendorTaxNumber, inv.SellerTaxID)
 	m.set(FieldBuyerTaxNumber, inv.BuyerTaxID)
+	m.set(FieldDocumentKind, ProfileKind(inv.Scenario))
+	m.set(FieldETTN, inv.ETTN)
 	if m.foreign {
 		return m
 	}

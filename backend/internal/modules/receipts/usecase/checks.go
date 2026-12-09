@@ -2,9 +2,11 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
@@ -12,6 +14,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
 
@@ -24,12 +27,24 @@ const (
 	CodeBuyerMismatch      = "RECEIPT_BUYER_MISMATCH"
 	CodePlateNotRegistered = "PLATE_NOT_REGISTERED"
 	CodePlateUnreadable    = "PLATE_UNREADABLE"
-	// BuyerProducer raises RECEIPT_BUYER_MISMATCH.
+	// CodeNoBuyer: the document is an invoice (e-Fatura, e-Arşiv or paper)
+	// but no buyer was read from it.
+	CodeNoBuyer = "RECEIPT_NO_BUYER"
+	// CodeAlreadyInInvoices: the e-Fatura uploaded as an expense is already
+	// among the taxpayer's incoming invoices (from the integrator); it must
+	// not be booked a second time.
+	CodeAlreadyInInvoices = "RECEIPT_ALREADY_IN_INVOICES"
+	// BuyerProducer raises RECEIPT_BUYER_MISMATCH and RECEIPT_NO_BUYER.
 	BuyerProducer = "control:receipt_buyer"
+	// InvoicedProducer raises RECEIPT_ALREADY_IN_INVOICES.
+	InvoicedProducer = "control:receipt_invoiced"
 )
 
 // ReceiptCheckCodes are the codes shown as a badge on an expense.
-var ReceiptCheckCodes = []string{CodeBuyerMismatch, CodePlateNotRegistered, CodePlateUnreadable}
+// OUT_OF_PERIOD is raised on a captured expense whose month was already
+// closed (locked or its return filed) when it arrived.
+var ReceiptCheckCodes = []string{CodeBuyerMismatch, CodePlateNotRegistered, CodePlateUnreadable,
+	CodeNoBuyer, CodeAlreadyInInvoices, rules.CodeOutOfPeriod}
 
 // BuyerMatch compares the buyer printed on a receipt with the taxpayer:
 // "match", "mismatch" or "" (no buyer read, nothing to compare). The tax
@@ -97,12 +112,24 @@ func (s *Service) applyCheck(ctx context.Context, sc engagementctx.Scope, expens
 	return shown
 }
 
-// checkBuyer raises or resolves RECEIPT_BUYER_MISMATCH; true when raised
-// (and not turned off).
-func (s *Service) checkBuyer(ctx context.Context, sc engagementctx.Scope, expenseID int64, res extract.Result, period string) bool {
+// checkBuyer raises or resolves RECEIPT_BUYER_MISMATCH ("Bu belge sizin
+// VKN'nize düzenlenmemiş") and, on an invoice without a buyer,
+// RECEIPT_NO_BUYER. It returns the code shown ("" when none, or when the
+// office turned it off).
+func (s *Service) checkBuyer(ctx context.Context, sc engagementctx.Scope, expenseID int64, res extract.Result, period string) string {
+	owned := []string{CodeBuyerMismatch, CodeNoBuyer}
 	buyerID, buyerName := res.Get(extract.FieldBuyerTaxNumber), res.Get(extract.FieldBuyerName)
 	if buyerID == "" && buyerName == "" {
-		return false
+		// A receipt need not name its buyer; an invoice must.
+		kind := res.DocumentKind()
+		if !extract.IsInvoiceKind(kind) {
+			return ""
+		}
+		f := []engine.Finding{{Code: CodeNoBuyer, Params: map[string]any{"document_kind": kind}}}
+		if s.applyCheck(ctx, sc, expenseID, period, BuyerProducer, owned, f) {
+			return CodeNoBuyer
+		}
+		return ""
 	}
 	var tp db.Taxpayer
 	if err := database.BestEffort(ctx, "receipt_buyer_taxpayer", func(ctx context.Context) error {
@@ -110,13 +137,90 @@ func (s *Service) checkBuyer(ctx context.Context, sc engagementctx.Scope, expens
 		tp, err = s.q.GetTaxpayerByID(ctx, sc.TaxpayerID)
 		return err
 	}); err != nil {
-		return false
+		return ""
 	}
 	var findings []engine.Finding
 	if BuyerMatch(buyerID, buyerName, tp.TaxID, tp.Title) == "mismatch" {
 		findings = []engine.Finding{{Code: CodeBuyerMismatch, Params: map[string]any{"buyer_tax_number": buyerID, "buyer_name": buyerName}}}
 	}
-	return s.applyCheck(ctx, sc, expenseID, period, BuyerProducer, []string{CodeBuyerMismatch}, findings)
+	if s.applyCheck(ctx, sc, expenseID, period, BuyerProducer, owned, findings) && findings != nil {
+		return CodeBuyerMismatch
+	}
+	return ""
+}
+
+// checkInvoiced raises RECEIPT_ALREADY_IN_INVOICES when an e-Fatura (or an
+// invoice whose e-document type was not read) uploaded as an expense is
+// already among the taxpayer's incoming invoices: same ETTN, or same seller
+// VKN / TCKN and invoice number. An e-Arşiv invoice does not come from the
+// integrator and stays an expense. Returns the code shown, "" otherwise.
+func (s *Service) checkInvoiced(ctx context.Context, sc engagementctx.Scope, expenseID int64, res extract.Result, period string) string {
+	if k := res.DocumentKind(); k != extract.DocKindEFatura && k != extract.DocKindInvoice {
+		return ""
+	}
+	p := db.FindIncomingInvoiceForReceiptParams{
+		TaxpayerID: sc.TaxpayerID, Ettn: res.Get(extract.FieldETTN),
+		SellerTaxID: res.Get(extract.FieldVendorTaxNumber), InvoiceNumber: res.Get(extract.FieldReceiptNumber),
+	}
+	if p.Ettn == "" && (p.SellerTaxID == "" || p.InvoiceNumber == "") {
+		return ""
+	}
+	var inv db.FindIncomingInvoiceForReceiptRow
+	found := false
+	if err := database.BestEffort(ctx, "receipt_invoiced_check", func(ctx context.Context) error {
+		r, err := s.q.FindIncomingInvoiceForReceipt(ctx, p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		inv, found = r, true
+		return nil
+	}); err != nil || !found {
+		return ""
+	}
+	f := []engine.Finding{{Code: CodeAlreadyInInvoices, Params: map[string]any{
+		"invoice_uuid": inv.Uuid.String(), "invoice_number": inv.InvoiceNumber, "invoice_period": inv.Period,
+	}}}
+	if s.applyCheck(ctx, sc, expenseID, period, InvoicedProducer, []string{CodeAlreadyInInvoices}, f) {
+		return CodeAlreadyInInvoices
+	}
+	return ""
+}
+
+// checkLate raises OUT_OF_PERIOD (warnings/rules.OutOfPeriod, the rule of
+// late invoices) on a captured expense whose own month was closed (locked,
+// or a return filed) before it arrived. The warning goes to the month it
+// arrived in, where the accountant works; what to do with the document is
+// decided in "Geçmiş dönem takibi" (latedocs). Returns the code shown.
+func (s *Service) checkLate(ctx context.Context, sc engagementctx.Scope, expenseID int64, date time.Time, hasDate bool, now time.Time) string {
+	if !hasDate {
+		return ""
+	}
+	own := date.Format("2006-01")
+	var closings []db.PeriodClosingsRow
+	if err := database.BestEffort(ctx, "receipt_period_closing", func(ctx context.Context) error {
+		var err error
+		closings, err = s.q.PeriodClosings(ctx, db.PeriodClosingsParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Period: own})
+		return err
+	}); err != nil || len(closings) == 0 || !closings[0].ClosedAt.Valid {
+		return ""
+	}
+	closed := closings[0].ClosedAt.Time
+	in := rules.OutOfPeriodInput{
+		InvoiceID: expenseID, EntityType: catalog.EntityExpense, IssueDate: date, ArrivedAt: now,
+		RecordedPeriod: DocPeriod(time.Time{}, false, now), ClosedAt: &closed, CloseReason: closings[0].Reason,
+	}
+	outs, err := rules.OutOfPeriod{}.Check(in, nil)
+	if err != nil || len(outs) != 1 || len(outs[0].Findings) == 0 {
+		return ""
+	}
+	o := outs[0]
+	if s.applyCheck(ctx, sc, expenseID, o.Entity.Period, rules.OutOfPeriod{}.Producer(), o.Owned, o.Findings) {
+		return rules.CodeOutOfPeriod
+	}
+	return ""
 }
 
 // checkPlate raises or resolves PLATE_NOT_REGISTERED (05 §3.3, T8) and,

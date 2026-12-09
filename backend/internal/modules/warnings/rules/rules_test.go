@@ -313,3 +313,26 @@ func TestOutOfPeriod(t *testing.T) {
 		}
 	}
 }
+
+// A receipt captured as an expense after its month was locked: the same
+// warning on the expense, with the expense text variant.
+func TestOutOfPeriodExpense(t *testing.T) {
+	closed := time.Date(2026, 4, 20, 10, 0, 0, 0, time.UTC)
+	in := OutOfPeriodInput{InvoiceID: newID(), EntityType: catalog.EntityExpense, IssueDate: time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC),
+		ArrivedAt: time.Date(2026, 5, 3, 9, 0, 0, 0, time.UTC), RecordedPeriod: "2026-05", ClosedAt: &closed, CloseReason: CloseReasonLock}
+	store := engine.NewMemoryStore()
+	if _, err := engine.Run(context.Background(), engine.New(store, seedConfig{}), subj, OutOfPeriod{}, in); err != nil {
+		t.Fatal(err)
+	}
+	all := store.All()
+	if len(all) != 1 || all[0].EntityType != catalog.EntityExpense || all[0].Code != CodeOutOfPeriod || all[0].Period != "2026-05" {
+		t.Fatalf("%+v", all)
+	}
+	var params map[string]any
+	if err := json.Unmarshal(all[0].Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if params["variant"] != "expense_lock" || params["issue_period"] != "2026-03" {
+		t.Fatalf("params %v", params)
+	}
+}

@@ -567,6 +567,11 @@ type Querier interface {
 	// En özel kapsam önce: company > tenant > global.
 	FindExcelImportTemplates(ctx context.Context, arg FindExcelImportTemplatesParams) ([]ExcelImportTemplate, error)
 	FindExpenseByAttachment(ctx context.Context, arg FindExpenseByAttachmentParams) (FindExpenseByAttachmentRow, error)
+	// Fatura olarak yüklenen fiş (muhasebecinin talebi): aynı e-Fatura
+	// entegratörden zaten geldiyse masraf ikinci kez işlenmesin. Önce ETTN,
+	// yoksa satıcı VKN/TCKN + fatura numarası. Kaynakta silinmiş ya da dışarıda
+	// bırakılmış fatura sayılmaz.
+	FindIncomingInvoiceForReceipt(ctx context.Context, arg FindIncomingInvoiceForReceiptParams) (FindIncomingInvoiceForReceiptRow, error)
 	// 01 §6 kural 1.
 	FindInvoicesByETTN(ctx context.Context, arg FindInvoicesByETTNParams) ([]Invoice, error)
 	// 01 §6 kural 2: karşı taraf VKN/TCKN + fatura no + tarih.

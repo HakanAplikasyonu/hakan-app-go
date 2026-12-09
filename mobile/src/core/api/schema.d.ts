@@ -20851,7 +20851,7 @@ export interface components {
              */
             plate_check?: "registered" | "not_registered" | "no_plate" | "unreadable" | "error";
             /** @description Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out. */
-            checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
+            checks?: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE" | "RECEIPT_NO_BUYER" | "RECEIPT_ALREADY_IN_INVOICES" | "OUT_OF_PERIOD")[];
             in_review?: string[];
             /** @description Read checks a draft failed: the read amounts do not agree ("okuma kontrol edilmeli"). READ_VAT_SUM_MISMATCH: the rates do not add up to the grand total; READ_VAT_TOTAL_MISMATCH: the rates' VAT is not the total VAT; READ_VAT_RATE_MISMATCH: a VAT is not matrah × rate; READ_PAYMENT_MISMATCH: cash + card is not the Z report's total; READ_TAX_ID_INVALID: the vendor VKN / TCKN fails its check digits; READ_VAT_RATE_NOT_LEGAL: a VAT rate not in force on the document's date (%8 / %18 before 10.07.2023, %10 / %20 from then); READ_DATE_IN_FUTURE: dated after today; READ_OKC_SERIAL_MISSING (Z report): no ÖKC serial number, Z continuity cannot be checked. */
             read_checks?: ("READ_VAT_SUM_MISMATCH" | "READ_VAT_TOTAL_MISMATCH" | "READ_VAT_RATE_MISMATCH" | "READ_PAYMENT_MISMATCH" | "READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE" | "READ_OKC_SERIAL_MISSING")[];
@@ -20966,6 +20966,11 @@ export interface components {
             currency: string;
             description: string;
             receipt_type: string;
+            /**
+             * @description What the document is: e-Fatura, e-Arşiv, an invoice of unknown e-type, or a receipt (UBL ProfileID, GİB QR senaryo or the AI read; else from receipt_type). Null when unknown.
+             * @enum {string|null}
+             */
+            document_kind?: "e_fatura" | "e_arsiv" | "invoice" | "receipt" | null;
             vendor_name?: string | null;
             vendor_tax_number?: string | null;
             receipt_number?: string | null;
@@ -20997,7 +21002,7 @@ export interface components {
             /** @description Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks. */
             read_checks: ("READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE")[];
             /** @description Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen */
-            checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE")[];
+            checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE" | "RECEIPT_NO_BUYER" | "RECEIPT_ALREADY_IN_INVOICES" | "OUT_OF_PERIOD")[];
             journal: components["schemas"]["ReceiptJournalRef"] | null;
             /**
              * Format: date-time

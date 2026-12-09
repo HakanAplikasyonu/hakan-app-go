@@ -60,21 +60,25 @@ type ExpenseView struct {
 	Currency           string           `json:"currency"`
 	Description        string           `json:"description"`
 	ReceiptType        string           `json:"receipt_type"`
-	VendorName         *string          `json:"vendor_name"`
-	VendorTaxNumber    *string          `json:"vendor_tax_number"`
-	ReceiptNumber      *string          `json:"receipt_number"`
-	VehiclePlate       *string          `json:"vehicle_plate"`
-	PaymentMethod      *string          `json:"payment_method"`
-	SourceSystem       string           `json:"source_system"`
-	CaptureMethod      string           `json:"capture_method"`
-	ApprovalStatus     string           `json:"approval_status"`
-	OCRConfidence      *decimal.Decimal `json:"ocr_confidence"`
-	HasAttachment      bool             `json:"has_attachment"`
-	CategoryCode       *string          `json:"category_code"`
-	CategoryName       *string          `json:"category_name"`
-	AccountCode        *string          `json:"account_code"`
-	AccountSource      *string          `json:"account_source"`
-	AccountConfidence  *decimal.Decimal `json:"account_confidence"`
+	// DocumentKind is what the document is (e_fatura | e_arsiv | invoice |
+	// receipt), from the UBL ProfileID, the GİB QR code or the model's read,
+	// else from the receipt type; nil when unknown.
+	DocumentKind      *string          `json:"document_kind"`
+	VendorName        *string          `json:"vendor_name"`
+	VendorTaxNumber   *string          `json:"vendor_tax_number"`
+	ReceiptNumber     *string          `json:"receipt_number"`
+	VehiclePlate      *string          `json:"vehicle_plate"`
+	PaymentMethod     *string          `json:"payment_method"`
+	SourceSystem      string           `json:"source_system"`
+	CaptureMethod     string           `json:"capture_method"`
+	ApprovalStatus    string           `json:"approval_status"`
+	OCRConfidence     *decimal.Decimal `json:"ocr_confidence"`
+	HasAttachment     bool             `json:"has_attachment"`
+	CategoryCode      *string          `json:"category_code"`
+	CategoryName      *string          `json:"category_name"`
+	AccountCode       *string          `json:"account_code"`
+	AccountSource     *string          `json:"account_source"`
+	AccountConfidence *decimal.Decimal `json:"account_confidence"`
 	// Suggested: category and account are a proposal, nobody chose them yet.
 	Suggested bool `json:"suggested"`
 	// VatLines is the per-rate breakdown read from the receipt (#780).
@@ -483,6 +487,9 @@ func (g *suggester) view(ctx context.Context, r db.ListEngagementExpensesRow) Ex
 	if r.ExpenseDate.Valid {
 		d := r.ExpenseDate.Time.Format(time.DateOnly)
 		v.Date = &d
+	}
+	if k := extract.StoredDocumentKind(extract.Stored(r.OcrFields), r.ReceiptType); k != "" {
+		v.DocumentKind = &k
 	}
 	if r.ApprovedAt.Valid {
 		t := r.ApprovedAt.Time

@@ -26981,7 +26981,7 @@ components:
         checks:
           type: array
           description: "Receipt checks raised on the draft (Fiş yapay zekâ kontrolleri; capture response and the single capture GET). A code the office turned off in its warning settings is left out."
-          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE] }
+          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE, RECEIPT_NO_BUYER, RECEIPT_ALREADY_IN_INVOICES, OUT_OF_PERIOD] }
         in_review:
           type: array
           items: { type: string }
@@ -27094,6 +27094,10 @@ components:
         currency: { type: string }
         description: { type: string }
         receipt_type: { type: string }
+        document_kind:
+          type: [string, "null"]
+          enum: [e_fatura, e_arsiv, invoice, receipt, null]
+          description: "What the document is: e-Fatura, e-Arşiv, an invoice of unknown e-type, or a receipt (UBL ProfileID, GİB QR senaryo or the AI read; else from receipt_type). Null when unknown."
         vendor_name: { type: [string, "null"] }
         vendor_tax_number: { type: [string, "null"] }
         receipt_number: { type: [string, "null"] }
@@ -27129,7 +27133,7 @@ components:
         checks:
           type: array
           description: "Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen"
-          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE] }
+          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE, RECEIPT_NO_BUYER, RECEIPT_ALREADY_IN_INVOICES, OUT_OF_PERIOD] }
         journal:
           oneOf:
             - $ref: "#/components/schemas/ReceiptJournalRef"
