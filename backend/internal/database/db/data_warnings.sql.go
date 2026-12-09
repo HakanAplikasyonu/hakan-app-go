@@ -21,7 +21,11 @@ WHERE i.taxpayer_id = $2 AND i.id = $3 AND i.excluded_at IS NOT NULL
   AND w.code <> 'LOCKED_PERIOD_CHANGE'
   AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
     OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
-        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)))
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id))
+    -- Bu faturaya işaret eden "zaten faturalarda" masraf uyarısı da kapanır:
+    -- fatura beyan dışıysa masraf ikinci kayıt sayılmaz.
+    OR (w.entity_type = 'expense' AND w.code = 'RECEIPT_ALREADY_IN_INVOICES'
+        AND w.params->>'invoice_uuid' = i.uuid::text))
 `
 
 type CloseInvoiceWarningsForExclusionParams struct {
@@ -210,7 +214,9 @@ WHERE i.taxpayer_id = $1 AND i.id = $2
   AND w.status = 'resolved' AND w.resolved_at = i.excluded_at
   AND ((w.entity_type = 'invoice' AND w.entity_id = i.id)
     OR (w.entity_type = 'invoice_item' AND w.entity_id IN (
-        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)))
+        SELECT it.id FROM invoice_items it WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id))
+    OR (w.entity_type = 'expense' AND w.code = 'RECEIPT_ALREADY_IN_INVOICES'
+        AND w.params->>'invoice_uuid' = i.uuid::text))
   AND NOT EXISTS (
     SELECT 1 FROM data_warnings o
     WHERE o.organization_id = w.organization_id AND o.engagement_id = w.engagement_id AND o.status = 'open'
