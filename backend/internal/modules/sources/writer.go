@@ -6,7 +6,6 @@ package sources
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -195,10 +194,13 @@ type Report struct {
 	InvoicesExisting int `json:"invoices_existing"`
 	// InvoicesHeld: invoices of a locked period. Nothing was written; each
 	// waits in a change request the office decides (02 §3.4, #1053).
-	InvoicesHeld       int `json:"invoices_held,omitempty"`
-	ExpensesCreated    int `json:"expenses_created"`
-	ExpensesUpdated    int `json:"expenses_updated"`
-	ExpensesUnchanged  int `json:"expenses_unchanged"`
+	InvoicesHeld      int `json:"invoices_held,omitempty"`
+	ExpensesCreated   int `json:"expenses_created"`
+	ExpensesUpdated   int `json:"expenses_updated"`
+	ExpensesUnchanged int `json:"expenses_unchanged"`
+	// ExpensesHeld, FinancialHeld, ZReportsHeld: records of a locked period
+	// that were not written; each waits in a change request (#1130).
+	ExpensesHeld       int `json:"expenses_held,omitempty"`
 	PossibleDuplicates int `json:"possible_duplicates"`
 	// Financial transactions and Z reports (issue #385); sources without
 	// them leave the counts out.
@@ -208,6 +210,8 @@ type Report struct {
 	ZReportsCreated    int      `json:"z_reports_created,omitempty"`
 	ZReportsUpdated    int      `json:"z_reports_updated,omitempty"`
 	ZReportsUnchanged  int      `json:"z_reports_unchanged,omitempty"`
+	FinancialHeld      int      `json:"financial_held,omitempty"`
+	ZReportsHeld       int      `json:"z_reports_held,omitempty"`
 	Excluded           Excluded `json:"excluded"`
 }
 
@@ -219,6 +223,9 @@ func (rep *Report) Add(r Report) {
 	rep.ExpensesCreated += r.ExpensesCreated
 	rep.ExpensesUpdated += r.ExpensesUpdated
 	rep.ExpensesUnchanged += r.ExpensesUnchanged
+	rep.ExpensesHeld += r.ExpensesHeld
+	rep.FinancialHeld += r.FinancialHeld
+	rep.ZReportsHeld += r.ZReportsHeld
 	rep.PossibleDuplicates += r.PossibleDuplicates
 	rep.FinancialCreated += r.FinancialCreated
 	rep.FinancialUpdated += r.FinancialUpdated
@@ -234,20 +241,6 @@ func (rep *Report) Add(r Report) {
 	}
 }
 
-func count(err error, inserted bool, created, updated, unchanged *int) error {
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		*unchanged++
-	case err != nil:
-		return err
-	case inserted:
-		*created++
-	default:
-		*updated++
-	}
-	return nil
-}
-
 func date(t *time.Time) pgtype.Date {
 	if t == nil {
 		return pgtype.Date{}
@@ -255,15 +248,17 @@ func date(t *time.Time) pgtype.Date {
 	return pgtype.Date{Time: *t, Valid: true}
 }
 
-// ExcludedLockedRejected counts invoices of a locked period whose change
-// request the office already rejected: a sync reading them again writes
-// nothing and opens no new request (#1053).
+// ExcludedLockedRejected counts invoices (and expenses, Z reports,
+// financial transactions, #1130) of a locked period whose change request the
+// office already rejected: a sync reading them again writes nothing and
+// opens no new request (#1053).
 const ExcludedLockedRejected = "locked_period_rejected"
 
 // Write stores a batch in one transaction: invoices through the common
-// duplicate rules (01 §6), expenses by their source key. An invoice of a
-// locked period is not written: it becomes a change request (02 §3.4, #1053)
-// and is counted in Report.InvoicesHeld.
+// duplicate rules (01 §6), expenses by their source key. A record of a
+// locked period is not written: it becomes a change request (02 §3.4, #1053
+// invoices, #1130 expenses, Z reports and financial transactions) and is
+// counted in the report's *Held.
 func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSystem string, b Batch) (Report, error) {
 	rep := Report{Excluded: b.Excluded}
 	if rep.Excluded == nil {
@@ -301,38 +296,24 @@ func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSyst
 			if raw, err = secrets.SealField(secrets.PurposeExpenseRawPayload, raw); err != nil {
 				return err
 			}
-			rt := e.ReceiptType
-			if rt == "" {
-				rt = "other"
-			}
-			row, err := q.UpsertSourceExpense(ctx, db.UpsertSourceExpenseParams{
-				TaxpayerID: taxpayerID, SourceSystem: sourceSystem, SourceID: e.SourceID,
-				ExpenseDate: pgtype.Date{Time: e.Date, Valid: true}, Period: repository.Text(e.Period),
-				Amount: repository.Num(e.Amount), Currency: e.Currency, TaxRate: repository.NumPtr(e.TaxRate),
-				TaxExclusiveAmount: repository.Num(e.Amount.Sub(e.TaxAmount)), TaxAmount: repository.Num(e.TaxAmount),
-				Description: e.Description, ReceiptType: rt, VendorTaxNumber: repository.Text(e.VendorTaxID),
-				VendorName: repository.Text(e.VendorName), VehiclePlate: repository.Text(e.VehiclePlate),
-				PaymentMethod: repository.Text(e.PaymentMethod), ReceiptNumber: repository.Text(e.ReceiptNumber),
-				RawPayload: raw, ContentHash: repository.Text(e.Hash),
-			})
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				rep.ExpensesUnchanged++
-				continue
-			case err != nil:
-				return err
-			case row.Inserted:
-				rep.ExpensesCreated++
-			default:
-				rep.ExpensesUpdated++
-			}
-			lines, err := expenseReceiptState(ctx, q, taxpayerID, row.ID, e)
+			rec := e
+			rec.Raw = nil
+			h := heldRecord[Expense]{SourceSystem: sourceSystem, Record: rec, SealedRaw: raw}
+			c, err := expenseChange(ctx, q, taxpayerID, h, e)
 			if err != nil {
 				return err
 			}
-			if err := replaceExpenseVatLines(ctx, q, taxpayerID, row.ID, lines); err != nil {
+			var inserted bool
+			out, err := guard.WriteRecord(ctx, tx, c, func(tx pgx.Tx) (bool, error) {
+				var changed bool
+				var err error
+				inserted, changed, err = writeExpense(ctx, db.New(tx), taxpayerID, h)
+				return changed, err
+			})
+			if err != nil {
 				return err
 			}
+			recordResult(&rep, out, inserted, &rep.ExpensesCreated, &rep.ExpensesUpdated, &rep.ExpensesUnchanged, &rep.ExpensesHeld)
 		}
 		for _, f := range b.FinancialTransactions {
 			raw, err := json.Marshal(f.Raw)
@@ -342,26 +323,24 @@ func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSyst
 			if raw, err = secrets.SealField(secrets.PurposeFinancialTxRawPayload, raw); err != nil {
 				return err
 			}
-			cur := f.Currency
-			if cur == "" {
-				cur = "TRY"
-			}
-			row, err := q.UpsertSourceFinancialTransaction(ctx, db.UpsertSourceFinancialTransactionParams{
-				TaxpayerID: taxpayerID, SourceSystem: sourceSystem, SourceID: f.SourceID,
-				TransactionDate: pgtype.Date{Time: f.Date, Valid: true}, DueDate: date(f.DueDate), Period: f.Period,
-				TransactionType: f.TransactionType, TransactionFlow: f.TransactionFlow, Direction: f.Direction,
-				PaymentMethodType: f.PaymentMethodType, Amount: repository.Num(f.Amount), Currency: cur,
-				ExchangeRate: repository.NumPtr(f.ExchangeRate), AmountTry: repository.Num(f.AmountTRY),
-				Description: f.Description, ReferenceDocumentNo: repository.Text(f.ReferenceDocumentNo), Status: f.Status,
-				CustomerSourceID: repository.Text(f.CustomerSourceID), CustomerName: repository.Text(f.CustomerName),
-				CustomerTaxNumber: repository.Text(f.CustomerTaxNumber), CashBoxSourceID: repository.Text(f.CashBoxSourceID),
-				CashBoxName: repository.Text(f.CashBoxName), CashBoxType: repository.Text(f.CashBoxType),
-				ReferenceableType: repository.Text(f.ReferenceableType), ReferenceableID: repository.Text(f.ReferenceableID),
-				RawPayload: raw, ContentHash: repository.Text(f.Hash),
-			})
-			if err := count(err, row.Inserted, &rep.FinancialCreated, &rep.FinancialUpdated, &rep.FinancialUnchanged); err != nil {
+			rec := f
+			rec.Raw = nil
+			h := heldRecord[FinancialTransaction]{SourceSystem: sourceSystem, Record: rec, SealedRaw: raw}
+			c, err := financialChange(ctx, q, taxpayerID, h, f)
+			if err != nil {
 				return err
 			}
+			var inserted bool
+			out, err := guard.WriteRecord(ctx, tx, c, func(tx pgx.Tx) (bool, error) {
+				var changed bool
+				var err error
+				inserted, changed, err = writeFinancial(ctx, db.New(tx), taxpayerID, h)
+				return changed, err
+			})
+			if err != nil {
+				return err
+			}
+			recordResult(&rep, out, inserted, &rep.FinancialCreated, &rep.FinancialUpdated, &rep.FinancialUnchanged, &rep.FinancialHeld)
 		}
 		for _, z := range b.ZReports {
 			raw, err := json.Marshal(z.Raw)
@@ -371,20 +350,24 @@ func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSyst
 			if raw, err = secrets.SealField(secrets.PurposeRetailSaleRawPayload, raw); err != nil {
 				return err
 			}
-			cur := z.Currency
-			if cur == "" {
-				cur = "TRY"
-			}
-			row, err := q.UpsertSourceZReport(ctx, db.UpsertSourceZReportParams{
-				TaxpayerID: taxpayerID, SourceSystem: sourceSystem, SourceID: z.SourceID,
-				SaleDate: pgtype.Date{Time: z.Date, Valid: true}, Period: repository.Text(z.Period),
-				ZReportNumber: repository.Text(z.ZReportNumber), OkcSerialNumber: repository.Text(z.OKCSerialNumber),
-				SubtotalAmount: repository.Num(z.Subtotal), TaxAmount: repository.Num(z.Tax), TotalAmount: repository.Num(z.Total),
-				Currency: cur, RawPayload: raw, ContentHash: repository.Text(z.Hash),
-			})
-			if err := count(err, row.Inserted, &rep.ZReportsCreated, &rep.ZReportsUpdated, &rep.ZReportsUnchanged); err != nil {
+			rec := z
+			rec.Raw = nil
+			h := heldRecord[ZReport]{SourceSystem: sourceSystem, Record: rec, SealedRaw: raw}
+			c, err := zReportChange(ctx, q, taxpayerID, h, z)
+			if err != nil {
 				return err
 			}
+			var inserted bool
+			out, err := guard.WriteRecord(ctx, tx, c, func(tx pgx.Tx) (bool, error) {
+				var changed bool
+				var err error
+				inserted, changed, err = writeZReport(ctx, db.New(tx), taxpayerID, h)
+				return changed, err
+			})
+			if err != nil {
+				return err
+			}
+			recordResult(&rep, out, inserted, &rep.ZReportsCreated, &rep.ZReportsUpdated, &rep.ZReportsUnchanged, &rep.ZReportsHeld)
 		}
 		return nil
 	})

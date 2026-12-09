@@ -31,6 +31,8 @@ type DB interface {
 type Postgres struct {
 	pool DB
 	q    *db.Queries
+	// appliers write held non-invoice records (#1130), by applier name.
+	appliers map[string]RecordApplier
 }
 
 // New builds the store.
@@ -256,8 +258,9 @@ func changeRequestView(r db.GetChangeRequestRow) usecase.ChangeRequest {
 }
 
 // Decide implements usecase.Store. Applying writes the held content through
-// the invoice upsert path without the guard (the lock stays), in the same
-// transaction as the decision and the warning refresh.
+// the invoice upsert path (or, for another record, its module's write)
+// without the guard (the lock stays), in the same transaction as the
+// decision and the warning refresh. Rejecting writes nothing.
 func (p *Postgres) Decide(ctx context.Context, s usecase.Subject, id uuid.UUID, d usecase.Decision, userID int64) (usecase.ChangeRequest, error) {
 	if err := validDecision(d); err != nil {
 		return usecase.ChangeRequest{}, err
@@ -290,7 +293,7 @@ func (p *Postgres) Decide(ctx context.Context, s usecase.Subject, id uuid.UUID, 
 				}
 				target = d.TargetPeriod
 			}
-			if err := applyInvoice(ctx, tx, q, cr, target, userID); err != nil {
+			if err := p.apply(ctx, tx, q, cr, target, userID); err != nil {
 				return err
 			}
 		}
@@ -310,7 +313,7 @@ func (p *Postgres) Decide(ctx context.Context, s usecase.Subject, id uuid.UUID, 
 			entityID = &v
 		}
 		subject := engine.Subject{OrganizationID: cr.OrganizationID, EngagementID: cr.EngagementID, TaxpayerID: cr.TaxpayerID}
-		if err := refreshWarning(ctx, q, subject, entityID, cr.Period, uuid.Nil); err != nil {
+		if err := refreshWarning(ctx, q, subject, cr.EntityType, entityID, cr.Period, uuid.Nil); err != nil {
 			return err
 		}
 		out, err = getChangeRequest(ctx, q, s, id)
@@ -332,12 +335,22 @@ func validDecision(d usecase.Decision) error {
 	return usecase.ErrInvalid
 }
 
+// apply writes the held content by the request's entity type: an invoice
+// through the invoice upsert path, the other records through the module
+// that owns them (#1130).
+func (p *Postgres) apply(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeRequest, target string, userID int64) error {
+	switch cr.EntityType {
+	case EntityInvoice:
+		return applyInvoice(ctx, tx, q, cr, target, userID)
+	case EntityExpense, EntityRetailSale, EntityFinancialTransaction:
+		return p.applyRecord(ctx, tx, cr, target)
+	}
+	return fmt.Errorf("%w: entity type %s", usecase.ErrNotApplicable, cr.EntityType)
+}
+
 // applyInvoice writes the held invoice; a non-empty target moves it to that
 // month (the office chose "apply to the selected month").
 func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeRequest, target string, userID int64) error {
-	if cr.EntityType != EntityInvoice {
-		return fmt.Errorf("%w: entity type %s", usecase.ErrNotApplicable, cr.EntityType)
-	}
 	var pl Payload
 	if err := json.Unmarshal(cr.NewPayload, &pl); err != nil {
 		return fmt.Errorf("%w: %v", usecase.ErrInvalidPayload, err)

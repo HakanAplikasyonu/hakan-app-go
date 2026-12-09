@@ -28,6 +28,32 @@ func (q *Queries) GetExpenseOcrFields(ctx context.Context, arg GetExpenseOcrFiel
 	return ocr_fields, err
 }
 
+const getSourceExpensePeriod = `-- name: GetSourceExpensePeriod :one
+SELECT id, period, content_hash FROM expenses
+WHERE taxpayer_id = $1 AND source_system = $2 AND source_id = $3
+`
+
+type GetSourceExpensePeriodParams struct {
+	TaxpayerID   int64  `json:"taxpayer_id"`
+	SourceSystem string `json:"source_system"`
+	SourceID     string `json:"source_id"`
+}
+
+type GetSourceExpensePeriodRow struct {
+	ID          int64       `json:"id"`
+	Period      pgtype.Text `json:"period"`
+	ContentHash pgtype.Text `json:"content_hash"`
+}
+
+// Kilitli dönem (#1130): kaynak masrafın şimdiki dönemi; yeni içerik bu ay
+// kilitliyse de yazılmaz, değişiklik talebine düşer.
+func (q *Queries) GetSourceExpensePeriod(ctx context.Context, arg GetSourceExpensePeriodParams) (GetSourceExpensePeriodRow, error) {
+	row := q.db.QueryRow(ctx, getSourceExpensePeriod, arg.TaxpayerID, arg.SourceSystem, arg.SourceID)
+	var i GetSourceExpensePeriodRow
+	err := row.Scan(&i.ID, &i.Period, &i.ContentHash)
+	return i, err
+}
+
 const listPendingSourceReceiptReads = `-- name: ListPendingSourceReceiptReads :many
 SELECT id, source_id, amount, ocr_fields FROM expenses
 WHERE taxpayer_id = $1 AND source_system = $2 AND capture_method = 'api'

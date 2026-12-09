@@ -236,7 +236,7 @@ func openExclusionRequest(ctx context.Context, q *db.Queries, lock ActiveLock, i
 		return uuid.Nil, fmt.Errorf("periods: insert change request: %w", err)
 	}
 	subject := engine.Subject{OrganizationID: lock.OrganizationID, EngagementID: lock.EngagementID, TaxpayerID: lock.TaxpayerID}
-	return cr.Uuid, refreshWarning(ctx, q, subject, &inv.ID, lock.Period, cr.Uuid)
+	return cr.Uuid, refreshWarning(ctx, q, subject, EntityInvoice, &inv.ID, lock.Period, cr.Uuid)
 }
 
 // applyExclusion writes a held decision; the lock stays. What was valid when

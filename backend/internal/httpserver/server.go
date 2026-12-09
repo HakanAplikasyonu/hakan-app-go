@@ -137,6 +137,7 @@ import (
 	settingshandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/settings/handler"
 	settingsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/settings/usecase"
 	sgknoticesmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sgknotices"
+	sourcesmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/easytrade"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/kolaybi"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/sources/parasut"
@@ -825,8 +826,11 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		accountrules: accountruleshandler.New(accountRulesSvc),
 		accountplan:  accountplanhandler.New(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries))),
 		planexport:   planexport.NewHandler(planexport.New(deps.DB)),
-		periods:      periodshandler.New(periodsusecase.New(periodsrepository.New(deps.DB))),
-		summaries:    summarieshandler.New(summariesusecase.New(deps.Queries, aiSvc, log)),
+		// Held expenses, Z reports and financial transactions are written by
+		// their own modules when the office applies the request (#1130).
+		periods: periodshandler.New(periodsusecase.New(periodsrepository.New(deps.DB).
+			WithAppliers(receiptsusecase.HeldAppliers()).WithAppliers(sourcesmodule.HeldAppliers()))),
+		summaries: summarieshandler.New(summariesusecase.New(deps.Queries, aiSvc, log)),
 		// Mükellef raporu (#386).
 		reports: reportsmodule.NewHandler(deps.Queries, engagementResolver),
 		// Co-pilot (#392): planlayıcı AI varsa onu, yoksa kural tabanlı çözümleyiciyi kullanır.
