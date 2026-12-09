@@ -191,7 +191,10 @@ func (s *Service) sendChannels(ctx context.Context, scope engagementctx.Scope, a
 		rule = SourceReminder
 	}
 	ref := t.UUID.String()
-	link := s.link(names.TaxpayerUuid.String()) + "/" + ref
+	link := s.link(names.TaxpayerUuid.String())
+	if !t.combined {
+		link += "/" + ref
+	}
 	text := RequestText(names.OrganizationName, taskTitle(t), t.DueAt, reminder)
 	for _, c := range channels {
 		d := ChannelDelivery{Channel: c, Kind: kindOf(reminder)}

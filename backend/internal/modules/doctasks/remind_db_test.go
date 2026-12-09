@@ -3,6 +3,8 @@ package doctasks
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +102,61 @@ func TestRemindAll(t *testing.T) {
 	res, err = w.svc.RemindAll(ctx, w.scope, 0)
 	if err != nil || res.Reminded != 0 || res.Skipped != 2 {
 		t.Fatalf("remind all again: %+v %v", res, err)
+	}
+}
+
+func TestRemindAllSendsOneMessage(t *testing.T) {
+	w := setupWorld(t)
+	ctx := context.Background()
+	if err := w.d.Pool.QueryRow(ctx, `SELECT uuid FROM engagements WHERE id = $1`, w.scope.ID).Scan(&w.scope.UUID); err != nil {
+		t.Fatal(err)
+	}
+	w.svc.WithChannels(CommunicationChannels{Svc: communication.NewService(w.d.Pool, nil, communication.Options{})})
+	for _, title := range []string{"Z raporları", "Masraf fişleri", "Banka ekstresi"} {
+		if _, err := w.svc.CreateRequest(ctx, w.scope, 0, RequestInput{Title: title, DueDate: "2026-11-20", Channels: []string{"push"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var before int
+	if err := w.d.Pool.QueryRow(ctx, `SELECT count(*) FROM push_messages WHERE organization_id = $1 AND source_rule = $2`,
+		w.scope.OrganizationID, SourceReminder).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.svc.RemindAll(ctx, w.scope, 0)
+	if err != nil || res.Reminded != 3 || res.Skipped != 0 {
+		t.Fatalf("remind all: %+v %v", res, err)
+	}
+	var after int
+	var body string
+	if err := w.d.Pool.QueryRow(ctx, `SELECT count(*), max(body) FROM push_messages WHERE organization_id = $1 AND source_rule = $2`,
+		w.scope.OrganizationID, SourceReminder).Scan(&after, &body); err != nil {
+		t.Fatal(err)
+	}
+	if after-before != 1 {
+		t.Fatalf("reminder messages = %d, want one for three requests", after-before)
+	}
+	if !strings.Contains(body, "3 belge") {
+		t.Fatalf("body %q does not list the requests", body)
+	}
+	res, err = w.svc.RemindAll(ctx, w.scope, 0)
+	if err != nil || res.Reminded != 0 || res.Skipped != 3 {
+		t.Fatalf("remind all again: %+v %v", res, err)
+	}
+}
+
+func TestCombineTasks(t *testing.T) {
+	t.Parallel()
+	a := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	b := a.AddDate(0, 0, -3)
+	c := combineTasks([]Task{{Title: "Z raporları", DueAt: a, Note: "x", Channels: []string{"sms"}}, {Title: "Masraf fişleri", DueAt: b, Channels: []string{"push", "sms"}}})
+	if c.Title != "2 belge (Z raporları, Masraf fişleri)" || !c.DueAt.Equal(b) || c.Note != "" || !c.combined {
+		t.Fatalf("combined %+v", c)
+	}
+	if got := unionChannels([]Task{{Channels: []string{"sms"}}, {Channels: []string{"push", "sms"}}}); !slices.Equal(got, []string{"sms", "push"}) {
+		t.Fatalf("channels %v", got)
+	}
+	if got := unionChannels([]Task{{}}); !slices.Equal(got, []string{ChannelPush}) {
+		t.Fatalf("channels %v", got)
 	}
 }
 

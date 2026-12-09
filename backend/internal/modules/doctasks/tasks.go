@@ -49,6 +49,9 @@ type Upload struct {
 // Task is the API view of a document task. Office-only fields are omitted
 // on the mükellef side.
 type Task struct {
+	// combined: a remind-all message standing for several requests; its
+	// link opens the request list instead of one request.
+	combined         bool
 	UUID             uuid.UUID       `json:"uuid"`
 	Code             string          `json:"code"`
 	Kind             string          `json:"kind"`
