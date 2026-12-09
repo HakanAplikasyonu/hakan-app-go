@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
 import { useLocale } from "@/providers/locale-provider";
@@ -59,6 +60,15 @@ export function ReviewTaxpayers({
   const directory = useEngagementDirectory();
   const q = useReviewTaxpayers({ kind, period });
   const items = q.data?.items ?? [];
+  // Yüklenirken aynı yükseklikte yer tutulur: kuyruk aşağı kaymaz.
+  if (q.isLoading)
+    return (
+      <div className="flex h-8 gap-1 pb-1" aria-hidden>
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-8 w-32" />
+      </div>
+    );
   if (!q.data) return null;
   const chosenMissing =
     selected !== "all" && !items.some((x) => x.engagement_uuid === selected);
