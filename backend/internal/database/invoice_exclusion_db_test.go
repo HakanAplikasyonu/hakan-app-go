@@ -123,6 +123,21 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 	noRate, _ := add("incoming", "invoice", "2026-03-12", "2026-03", party, 0)
 	exec(`UPDATE invoices SET currency = 'USD' WHERE id = $1`, noRate)
 	left := []int64{sale, earlier, purchase, noParty, noRate}
+	// A pending expense captured as the same purchase invoice, so the
+	// re-check when the invoice arrives (FindReceiptExpensesForInvoice) has
+	// something to find.
+	var expenseID, attID int64
+	if err := d.Pool.QueryRow(ctx, `INSERT INTO expenses (taxpayer_id, source_system, source_id, capture_method, period, receipt_type,
+			vendor_tax_number, receipt_number, approval_status)
+		VALUES ($1, 'test', 'x-exclusion-1', 'manual', '2026-03', 'purchase_invoice', $2, 'ORN3', 'pending') RETURNING id`, tp, party).Scan(&expenseID); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
+		VALUES ($1, 'image', 'exclusion-receipt-key', repeat('c', 64), 8, 'image/jpeg') RETURNING id`, tp).Scan(&attID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO receipt_captures (organization_id, engagement_id, taxpayer_id, attachment_id, media_type, kind, status, expense_id)
+		VALUES ($1, $2, $3, $4, 'image/jpeg', 'expense_receipt', 'done', $5)`, org, eng, tp, attID, expenseID)
 	// The one that stays: same party, date and amount, booked in another month.
 	kept, _ := add("outgoing", "invoice", "2026-03-20", "2026-04", party, 0)
 
