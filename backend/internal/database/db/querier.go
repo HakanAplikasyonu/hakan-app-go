@@ -82,6 +82,12 @@ type Querier interface {
 	// kapanır (bildirge verildi, çıkış kaydı açıldı, çıkış tarihi silindi).
 	AutoResolveOtherSgkNoticeWarnings(ctx context.Context, arg AutoResolveOtherSgkNoticeWarningsParams) (int64, error)
 	AutomationStats(ctx context.Context, organizationID int64) (AutomationStatsRow, error)
+	// Banka ekranının hesap kartları (#53 denetim): mükellefin her banka hesabı
+	// için seçili yılda hareketi olan aylar, giriş / çıkış, yılın ilk açılış ve
+	// son kapanış bakiyesi (bakiye kontrolü: açılış + giriş − çıkış = kapanış)
+	// ve hesabın en son hareket tarihi. Pasif hesap yalnız o yıl hareketi
+	// varsa listelenir.
+	BankAccountCards(ctx context.Context, arg BankAccountCardsParams) ([]BankAccountCardsRow, error)
 	// Dönemin ekstre bakiye kontrolü (#570): her hesapta ilk hareketin önceki
 	// bakiyesi + giriş − çıkış, son hareketin sonraki bakiyesiyle karşılaştırılır.
 	// Önceki bakiye yoksa sonraki bakiyeden geri hesaplanır.
@@ -1428,6 +1434,7 @@ type Querier interface {
 	ListBankTransactionsNeedingReview(ctx context.Context, arg ListBankTransactionsNeedingReviewParams) ([]BankTransaction, error)
 	// Banka hareketleri sekmesi (#329): mükellefin hareketleri, yeniden eskiye.
 	// İptal edilen hareket listelenmez.
+	// Sıralama (#52-54 denetim): tarih (varsayılan yeniden eskiye) ya da tutar.
 	ListBankTransactionsPage(ctx context.Context, arg ListBankTransactionsPageParams) ([]ListBankTransactionsPageRow, error)
 	ListBankTransactionsToClassify(ctx context.Context, arg ListBankTransactionsToClassifyParams) ([]BankTransaction, error)
 	// Ofis içi virman adayları (#710): aynı mükellefin başka banka hesabında,
@@ -2621,6 +2628,9 @@ type Querier interface {
 	// Aynı süzgeçle sayı, giriş (A, alacak) / çıkış (B, borç) toplamı ve eşleşme
 	// durumları.
 	SummarizeBankTransactions(ctx context.Context, arg SummarizeBankTransactionsParams) (SummarizeBankTransactionsRow, error)
+	// Giriş / çıkış toplamı para birimine göre (#35 denetim): USD ya da EUR
+	// hareketi TL toplamına eklenmez. Süzgeç özetle aynı.
+	SummarizeBankTransactionsByCurrency(ctx context.Context, arg SummarizeBankTransactionsByCurrencyParams) ([]SummarizeBankTransactionsByCurrencyRow, error)
 	SummarizeEngagementExpenses(ctx context.Context, arg SummarizeEngagementExpensesParams) (SummarizeEngagementExpensesRow, error)
 	SummarizeEngagementRetailSales(ctx context.Context, arg SummarizeEngagementRetailSalesParams) (SummarizeEngagementRetailSalesRow, error)
 	// tenant-lint: org-wide ofis geneli geçmiş dönem takibi sayacı; read_all yoksa atananlarla sınırlı

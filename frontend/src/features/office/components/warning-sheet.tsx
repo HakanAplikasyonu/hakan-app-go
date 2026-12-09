@@ -102,14 +102,16 @@ export function WarningSheet({
   // Sayfada birden çok liste (grup kartları) olabilir: panel yalnızca açık
   // uyarı bu listedeyse ya da buradan açıldıysa görünür.
 
-  // Karar sunucuya giderken uyarı listede durur (anında gösterim); panel
-  // onu kapanmış sayar ve listeden çıkarır.
-  const live = items.filter((w) => !isPendingDecision(w));
+  // Karar sunucuya giderken uyarı listede durur (anında gösterim). Panel
+  // onu kapanmış gösterir ama karar formunu (yazılan gerekçe) gizli tutar:
+  // sunucu kaydetmezse karar geri alınır, form gerekçesiyle geri gelir.
+  const live = items;
   const { current, gone, index, prev, next } = sheetPosition(
     live,
     openUuid,
     last,
   );
+  const pending = !gone && isPendingDecision(current);
   // İlişkili kayıtlar panelin içinde açılır (#564): açılanlar yığında,
   // "Geri" bir öncekine, en sonunda uyarıya döner. Başka uyarıya geçince
   // yığın kendiliğinden boşalır.
@@ -312,18 +314,21 @@ export function WarningSheet({
                   {t("office.warning_sheet.invoice_hint")}
                 </p>
               ) : null}
-              {gone ? (
+              {gone || pending ? (
                 <p className="text-ok text-sm font-medium">
                   {t("office.warning_sheet.closed")}
                 </p>
-              ) : (
-                <ApiWarningActions
-                  warning={current}
-                  requestText={text(current)}
-                  onDecided={afterDecided}
-                  onExclude={() => setExcluding(current.uuid)}
-                />
-              )}
+              ) : null}
+              {!gone ? (
+                <div hidden={pending} data-testid="warning-sheet-actions">
+                  <ApiWarningActions
+                    warning={pending ? { ...current, status: "open" } : current}
+                    requestText={text(current)}
+                    onDecided={afterDecided}
+                    onExclude={() => setExcluding(current.uuid)}
+                  />
+                </div>
+              ) : null}
               {gone && after ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button

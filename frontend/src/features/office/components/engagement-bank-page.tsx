@@ -2,7 +2,14 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDownLeft, ArrowUpRight, Download, Link2Off } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Download,
+  Link2Off,
+  Search,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useMemo } from "react";
 import { toast } from "sonner";
@@ -18,13 +25,18 @@ import {
 } from "@/components/tables";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { FilterChip } from "@/components/ui/filter-chip";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SelectField } from "@/components/ui/select-field";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/generated/api";
 import { EngagementNextWork } from "@/features/copilot";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
+import { formatAmount } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -33,7 +45,15 @@ import { useLedgerType } from "./ledger-type";
 import { LucaListExport } from "./luca-list-export";
 import { downloadFile } from "../services/download";
 import { usePeriodPageReset } from "../hooks/use-period-page-reset";
-import { useUrlOfficePeriod } from "../period";
+import {
+  currencyTotals,
+  maskIban,
+  searchQuery,
+  type CurrencyTotal,
+} from "../lib/bank-statement";
+import { currentPeriod, useUrlOfficePeriod } from "../period";
+import { bankPostingService } from "../services/bank-posting.service";
+import { BankAccountCards, bankAccountCardsKey } from "./bank-account-cards";
 import { BankAliasPanel } from "./bank-alias-panel";
 import { BankLedgerDifferencePanel } from "./bank-ledger-difference";
 import { BankPostingPanel } from "./bank-posting-panel";
@@ -44,7 +64,11 @@ import { useFocusHref, useRelatedColumn } from "./related-column";
 
 type BankPage = components["schemas"]["BankTransactionPage"];
 type BankRow = components["schemas"]["BankTransaction"];
-type MatchFilter = "all" | "unmatched" | "suggested" | "matched";
+type MatchFilter = "all" | "unmatched" | "suggested" | "matched" | "ignored";
+type Direction = "all" | "in" | "out";
+type Sort = "date_desc" | "date_asc" | "amount_desc" | "amount_asc";
+const SORTS: Sort[] = ["date_desc", "date_asc", "amount_desc", "amount_asc"];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // #383: hareketler, hareket → mizan hesabı eşleştirme, karşı taraf takma adları.
 // #465: Luca banka ekstresi CSV'si ve eşleme rehberi.
 // #780 C: ekstre bakiyesi ile 102 bakiyesi farkı ve nedenleri.
@@ -61,6 +85,7 @@ const MATCH_FILTERS: MatchFilter[] = [
   "unmatched",
   "suggested",
   "matched",
+  "ignored",
 ];
 const PAGE = 50;
 
@@ -261,6 +286,20 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
     rawMatch && MATCH_FILTERS.includes(rawMatch) ? rawMatch : "all";
   const setMatch = (m: MatchFilter) =>
     listState.setParams({ match: m === "all" ? null : m });
+  // Arama, hesap, yön, tarih aralığı ve sıralama da adreste (#52 denetim):
+  // sunucu süzer; özet (sayılar, para birimi toplamları) aynı süzgeçle.
+  // Arama kutusu anında yanıt verir; adrese (q) gecikmeli yazılır.
+  const q = searchQuery(listState.params.q);
+  const rawDir = listState.getParam("dir");
+  const dir: Direction = rawDir === "in" || rawDir === "out" ? rawDir : "all";
+  const cashBox = listState.getParam("box") || undefined;
+  const rawFrom = listState.getParam("from") ?? "";
+  const rawTo = listState.getParam("to") ?? "";
+  const from = DAY.test(rawFrom) ? rawFrom : undefined;
+  const to = DAY.test(rawTo) ? rawTo : undefined;
+  const rawSort = listState.getParam("sort") as Sort | null;
+  const sort: Sort = rawSort && SORTS.includes(rawSort) ? rawSort : "date_desc";
+  const filtered = !!(q || dir !== "all" || cashBox || from || to);
   const { limit } = listState.params;
   const baseColumns = useBankColumns();
   // Satıra tıklayınca hareket seçili açılır: ayrıntı ve fatura eşleştirme (#528).
@@ -288,13 +327,23 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
     listState.onPaginationChange,
   );
 
+  // Liste ve dışa aktarmanın ortak süzgeci.
+  const filter = {
+    period,
+    match_status: match === "all" ? undefined : match,
+    cash_box_uuid: cashBox,
+    direction: dir === "all" ? undefined : dir,
+    date_from: from,
+    date_to: to,
+    q,
+  };
   const list = useQuery({
     queryKey: [
       "tenant",
       slug.toLowerCase(),
       "bank-transactions",
       engagement,
-      { period, match, limit, offset },
+      { ...filter, sort, limit, offset },
     ],
     queryFn: () =>
       tenantRequest<BankPage>(
@@ -303,8 +352,8 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
         `/v1/tenant/engagements/${encodeURIComponent(engagement)}/bank-transactions`,
         {
           query: {
-            period,
-            match_status: match === "all" ? undefined : match,
+            ...filter,
+            sort: sort === "date_desc" ? undefined : sort,
             limit,
             offset,
           },
@@ -315,7 +364,14 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
   const items = list.data?.items ?? [];
   const sum = list.data?.summary;
   // Özet eşleşme süzgecinden bağımsız sayar; seçili süzgecin toplamı oradan.
-  const total = sum ? (match === "all" ? sum.total : sum[match]) : 0;
+  const total = sum ? (match === "all" ? sum.total : (sum[match] ?? 0)) : 0;
+  const totals = currencyTotals(sum);
+  const year = (period ?? focus ?? currentPeriod()).slice(0, 4);
+  // Hesap süzgecinin seçenekleri: şeritle aynı sorgu (önbellekten).
+  const cards = useQuery({
+    queryKey: bankAccountCardsKey(slug, engagement, year),
+    queryFn: () => bankPostingService.accountCards(slug, engagement, year),
+  });
   const filters: { key: MatchFilter; label: string; count?: number }[] = [
     { key: "all", label: t("office.bank.filter_all"), count: sum?.total },
     {
@@ -333,6 +389,11 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
       label: t("office.bank.match_matched"),
       count: sum?.matched,
     },
+    {
+      key: "ignored",
+      label: t("office.bank.filter_ignored"),
+      count: sum?.ignored,
+    },
   ];
 
   const header = (
@@ -345,7 +406,8 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
         description={t("office.bank.description")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* #395: süzgece (dönem, eşleşme) uyan hareketler .xlsx olarak. */}
+            {/* #395: süzgece (dönem, eşleşme, arama, hesap, yön, tarih) uyan
+                hareketler .xlsx olarak. */}
             <Button
               variant="outline"
               size="sm"
@@ -354,10 +416,7 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
                 void downloadFile(
                   slug,
                   `/v1/tenant/engagements/${encodeURIComponent(engagement)}/bank-transactions/export`,
-                  {
-                    period,
-                    match_status: match === "all" ? undefined : match,
-                  },
+                  filter,
                   "banka-hareketleri.xlsx",
                 ).catch(() => toast.error(t("office.bank.export_failed")))
               }
@@ -371,7 +430,11 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
               period={focus}
               lists={["bank-transactions"]}
             />
-            <BankStatementUpload engagement={engagement} variant="default" />
+            <BankStatementUpload
+              engagement={engagement}
+              variant="default"
+              allowUndo
+            />
           </div>
         }
       />
@@ -428,31 +491,43 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
     <div className="space-y-5">
       {header}
 
-      <BankBoundary resetKeys={[view, period, match, offset]}>
+      {/* Hesap şeridi (#53 denetim): yılın ayları, kapanış, bakiye kontrolü;
+          karta tıklamak listeyi o hesaba süzer. */}
+      <BankBoundary resetKeys={[year]}>
+        <BankAccountCards
+          engagement={engagement}
+          year={year}
+          selected={cashBox}
+          onSelect={(b) => listState.setParams({ box: b })}
+        />
+      </BankBoundary>
+
+      <BankBoundary
+        resetKeys={[view, period, match, offset, q, dir, cashBox, from, to]}
+      >
+        {/* Giriş / çıkış para birimine göre (#35 denetim): USD ya da EUR
+            TL toplamına eklenmez. */}
         <div className="grid gap-3 sm:grid-cols-3">
           {[
             {
+              key: "in",
               label: t("office.bank.in_total"),
-              value: sum ? <Money value={sum.in_total} currency="TRY" /> : "–",
+              value: (c: CurrencyTotal) => c.in_total,
               icon: ArrowDownLeft,
               box: "bg-ok-tint text-ok",
             },
             {
+              key: "out",
               label: t("office.bank.out_total"),
-              value: sum ? <Money value={sum.out_total} currency="TRY" /> : "–",
+              value: (c: CurrencyTotal) => c.out_total,
               icon: ArrowUpRight,
               box: "bg-surface-3 text-text-2",
             },
-            {
-              label: t("office.bank.unmatched_count"),
-              value: sum ? sum.unmatched - sum.unmatched_booked : "–",
-              icon: Link2Off,
-              box: "bg-warn-tint text-warn",
-            },
           ].map((c) => (
             <div
-              key={c.label}
+              key={c.key}
               className="bg-surface border-line flex items-center gap-3.5 rounded-xl border p-4"
+              data-testid={`bank-total-${c.key}`}
             >
               <span
                 aria-hidden
@@ -464,13 +539,152 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
                 <c.icon className="size-5" />
               </span>
               <span className="flex min-w-0 flex-col">
-                <span className="font-display truncate text-xl font-bold tabular-nums">
-                  {c.value}
-                </span>
+                {totals.length === 0 ? (
+                  <span className="font-display text-xl font-bold">–</span>
+                ) : (
+                  totals.map((x, i) => (
+                    <span
+                      key={x.currency || "all"}
+                      className={cn(
+                        "font-display truncate font-bold tabular-nums",
+                        i === 0 ? "text-xl" : "text-text-2 text-sm",
+                      )}
+                    >
+                      {x.currency ? (
+                        <Money value={c.value(x)} currency={x.currency} />
+                      ) : (
+                        <span className="figure">
+                          {formatAmount(c.value(x))}
+                        </span>
+                      )}
+                    </span>
+                  ))
+                )}
                 <span className="text-text-2 text-sm">{c.label}</span>
               </span>
             </div>
           ))}
+          <div className="bg-surface border-line flex items-center gap-3.5 rounded-xl border p-4">
+            <span
+              aria-hidden
+              className="bg-warn-tint text-warn flex size-10 shrink-0 items-center justify-center rounded-lg"
+            >
+              <Link2Off className="size-5" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-display truncate text-xl font-bold tabular-nums">
+                {sum ? sum.unmatched - sum.unmatched_booked : "–"}
+              </span>
+              <span className="text-text-2 text-sm">
+                {t("office.bank.unmatched_count")}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* Arama ve süzgeçler (#52 denetim): sunucuda; adreste durur. */}
+        <div
+          role="search"
+          aria-label={t("office.bank.search.label")}
+          className="flex flex-wrap items-end gap-2"
+          data-testid="bank-movement-filters"
+        >
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="text-text-3 pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              className="ps-8"
+              value={listState.globalFilter}
+              maxLength={100}
+              aria-label={t("office.bank.search.label")}
+              placeholder={t("office.bank.search.placeholder")}
+              onChange={(e) => listState.onGlobalFilterChange(e.target.value)}
+            />
+          </div>
+          <SelectField
+            size="sm"
+            aria-label={t("office.bank.search.account")}
+            value={cashBox ?? ""}
+            onValueChange={(v) => listState.setParams({ box: v || null })}
+            options={[
+              { value: "", label: t("office.bank.search.all_accounts") },
+              ...(cards.data?.items ?? []).map((b) => ({
+                value: b.cash_box_uuid,
+                label: `${b.cash_box_name || maskIban(b.iban)} · ${b.currency}`,
+              })),
+            ]}
+          />
+          <SelectField
+            size="sm"
+            aria-label={t("office.bank.search.direction")}
+            value={dir}
+            onValueChange={(v) =>
+              listState.setParams({ dir: v === "all" ? null : v })
+            }
+            options={(["all", "in", "out"] as const).map((d) => ({
+              value: d,
+              label: t(`office.bank.search.direction_${d}`),
+            }))}
+          />
+          <div className="flex items-center gap-1">
+            <Label htmlFor="bank-date-from" className="sr-only">
+              {t("office.bank.search.from")}
+            </Label>
+            <DatePicker
+              id="bank-date-from"
+              className="w-36"
+              value={from ?? ""}
+              placeholder={t("office.bank.search.from")}
+              onChange={(v) => listState.setParams({ from: v || null })}
+            />
+            <span aria-hidden className="text-text-3">
+              –
+            </span>
+            <Label htmlFor="bank-date-to" className="sr-only">
+              {t("office.bank.search.to")}
+            </Label>
+            <DatePicker
+              id="bank-date-to"
+              className="w-36"
+              value={to ?? ""}
+              placeholder={t("office.bank.search.to")}
+              onChange={(v) => listState.setParams({ to: v || null })}
+            />
+          </div>
+          <SelectField
+            size="sm"
+            aria-label={t("office.bank.search.sort")}
+            value={sort}
+            onValueChange={(v) =>
+              listState.setParams({ sort: v === "date_desc" ? null : v })
+            }
+            options={SORTS.map((x) => ({
+              value: x,
+              label: t(`office.bank.search.sort_${x}`),
+            }))}
+          />
+          {filtered ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                listState.onGlobalFilterChange("");
+                listState.setParams({
+                  q: null,
+                  dir: null,
+                  box: null,
+                  from: null,
+                  to: null,
+                });
+              }}
+            >
+              <X className="size-4" aria-hidden />
+              {t("office.bank.search.clear")}
+            </Button>
+          ) : null}
         </div>
 
         <div
@@ -509,12 +723,19 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
           errorTitle={t("office.api.load_error")}
           errorDescription={list.error?.message}
           onRetry={() => void list.refetch()}
-          emptyTitle={t("office.bank.empty_title")}
-          emptyDescription={t("office.bank.empty")}
+          emptyTitle={
+            filtered
+              ? t("office.bank.search.empty_title")
+              : t("office.bank.empty_title")
+          }
+          emptyDescription={
+            filtered ? t("office.bank.search.empty") : t("office.bank.empty")
+          }
           state={listState.tableState}
           rowCount={total}
           pageSizeOptions={[25, 50, 100]}
-          // Sunucu sıralama ve serbest arama sunmuyor; yalnızca sayfalama.
+          // Arama, süzgeç ve sıralama yukarıdaki çubukta (sunucuda); tablo
+          // yalnız sayfalar.
           features={{
             sorting: false,
             globalFilter: false,

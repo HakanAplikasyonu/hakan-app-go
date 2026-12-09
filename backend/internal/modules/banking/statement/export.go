@@ -94,7 +94,8 @@ func (h *Handler) exportTransactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.q.ExportBankTransactions(r.Context(), db.ExportBankTransactionsParams{
-		TaxpayerID: scope.TaxpayerID, Period: f.period, MatchStatus: f.status, CashBoxUuid: f.box, Lim: exportLimit,
+		TaxpayerID: scope.TaxpayerID, Period: f.period, MatchStatus: f.status, CashBoxUuid: f.box,
+		Direction: f.direction, DateFrom: f.from, DateTo: f.to, Search: f.search, SearchAmount: f.amount, Lim: exportLimit,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not export bank transactions")

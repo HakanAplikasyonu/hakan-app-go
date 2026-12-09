@@ -66,5 +66,117 @@ export function safeAnalysis(a: BankStatementAnalysis): BankStatementAnalysis {
     warnings: (Array.isArray(a.warnings) ? a.warnings : []).filter(
       (w) => typeof w === "string" && w !== "",
     ),
+    warning_codes: (Array.isArray(a.warning_codes)
+      ? a.warning_codes
+      : []
+    ).filter((w) => typeof w === "string" && (w as string) !== ""),
   };
+}
+
+/** Kodlu ileti (sunucu: kod + parametreler). */
+export type CodedNotice = { code: string; params?: Record<string, string> };
+
+type Translate = (
+  key: string,
+  vars?: Record<string, string | number>,
+) => string;
+
+/**
+ * Kodlu iletiyi çevirir (#39-42 denetim): `prefix` + kod anahtarı yoksa
+ * `fallback` anahtarı (sade Türkçe genel ileti). Ekrana hiçbir zaman
+ * "KOD: english" çıkmaz.
+ */
+export function noticeText(
+  t: Translate,
+  prefix: string,
+  n: CodedNotice | string | null | undefined,
+  fallback: string,
+  vars: Record<string, string | number> = {},
+): string {
+  const code = typeof n === "string" ? n : (n?.code ?? "");
+  const params = typeof n === "string" ? {} : (n?.params ?? {});
+  if (!code) return t(fallback);
+  const key = `${prefix}${code}`;
+  const text = t(key, { ...params, ...vars });
+  return text === key ? t(fallback) : text;
+}
+
+/** IBAN'ın yalnız başı ve sonu: "TR12 •••• 3456" (kartta tam IBAN yok). */
+export function maskIban(iban: string | null | undefined): string {
+  const c = String(iban ?? "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  if (c.length <= 8) return c;
+  return `${c.slice(0, 4)} •••• ${c.slice(-4)}`;
+}
+
+/** Para birimine göre giriş / çıkış (#35 denetim). */
+export type CurrencyTotal = {
+  currency: string;
+  in_total: string;
+  out_total: string;
+};
+
+/**
+ * Hareket özetinin para birimi toplamları. Eski sunucu `by_currency`
+ * yollamıyorsa tek satır döner; para birimi bilinmediği için "" (ekran
+ * para birimi yazmaz, TL diye göstermez).
+ */
+export function currencyTotals(
+  sum:
+    | {
+        in_total?: string;
+        out_total?: string;
+        by_currency?: CurrencyTotal[] | null;
+      }
+    | null
+    | undefined,
+): CurrencyTotal[] {
+  if (!sum) return [];
+  if (Array.isArray(sum.by_currency))
+    return sum.by_currency.filter((c) => c && c.currency);
+  return [
+    {
+      currency: "",
+      in_total: sum.in_total ?? "0",
+      out_total: sum.out_total ?? "0",
+    },
+  ];
+}
+
+/**
+ * Hesap kartının bakiye durumu (#53 denetim): `ok` açılış + giriş − çıkış
+ * kapanışa eşit; `diff` tutmuyor; `partial` ekstrede bakiye yok (kontrol
+ * yapılamadı); `none` yılda hareket yok.
+ */
+export function balanceState(c: {
+  movements: number;
+  balanced: boolean;
+  difference: string | null;
+}): "ok" | "diff" | "partial" | "none" {
+  if (!(Number(c.movements) > 0)) return "none";
+  if (c.balanced) return "ok";
+  if (c.difference !== null && c.difference !== undefined) return "diff";
+  return "partial";
+}
+
+/** Yılın on iki ayı (YYYY-01 … YYYY-12). */
+export function monthsOfYear(year: string | number): string[] {
+  return Array.from(
+    { length: 12 },
+    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
+  );
+}
+
+/**
+ * Hareket aramasının sorgu değeri: boşluklar kırpılır, 100 karakterle
+ * sınırlanır (sunucu sınırı); boşsa gönderilmez.
+ */
+export function searchQuery(
+  raw: string | null | undefined,
+): string | undefined {
+  const v = String(raw ?? "")
+    .trim()
+    .slice(0, 100);
+  return v === "" ? undefined : v;
 }

@@ -444,7 +444,8 @@ func TestMatrix(t *testing.T) {
 	if c := cells[f.sub.EngagementID]; c.Ready || !c.Locked || c.OpenBlockers != 1 || c.OpenWarnings < 1 || c.OpenChangeRequests != 1 {
 		t.Fatalf("locked cell: %+v", c)
 	}
-	if c := cells[eng2]; !c.Ready || c.Locked || c.OpenBlockers != 0 || c.OpenWarnings != 1 {
+	// #34 denetim: nothing loaded for the period: not ready, has no data.
+	if c := cells[eng2]; c.Ready || c.HasData || c.Locked || c.OpenBlockers != 0 || c.OpenWarnings != 1 {
 		t.Fatalf("other cell: %+v", c)
 	}
 	if c := cells[eng2]; len(c.Returns) != 0 || c.OpenDocumentTasks != 0 {
@@ -493,6 +494,10 @@ func TestMatrix(t *testing.T) {
 		}
 		if len(c.MissingBankStatements) != 1 || c.MissingBankStatements[0] != "Ziraat TL vadesiz" {
 			t.Fatalf("missing statements: %+v", c.MissingBankStatements)
+		}
+		// Returns and a bank movement now: the period has data.
+		if !c.HasData {
+			t.Fatalf("has data: %+v", c)
 		}
 		got := map[string]usecase.CellReturn{}
 		for _, r := range c.Returns {

@@ -79,7 +79,7 @@ function asksOf(a: BankStatementAccountStatus): StatementAsk[] {
 }
 
 /** Hesap formunun değerleri (ekleme ve düzenleme). */
-type Draft = {
+export type Draft = {
   bank: string;
   branch: string;
   iban: string;
@@ -87,7 +87,7 @@ type Draft = {
   currency: string;
 };
 
-const EMPTY: Draft = {
+export const EMPTY: Draft = {
   bank: "",
   branch: "",
   iban: "",
@@ -516,18 +516,24 @@ function AccountMonths({
   );
 }
 
-function AccountForm({
+/**
+ * Banka hesabı formu: mükellef sayfasında ve ekstre yüklemede ("Hesap
+ * ekle", dosyadaki banka / IBAN / para birimiyle dolu) aynı form.
+ */
+export function AccountForm({
   engagement,
   box,
   initial,
   onDone,
   onCancel,
+  className,
 }: {
   engagement: string;
   box?: CashBox;
   initial: Draft;
-  onDone: () => void;
+  onDone: (saved: CashBox) => void;
   onCancel: () => void;
+  className?: string;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -557,11 +563,11 @@ function AccountForm({
         name: d.name.trim() || undefined,
       });
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         t(box ? "office.bank.accounts.updated" : "office.bank.accounts.added"),
       );
-      onDone();
+      onDone(saved);
     },
     onError: (e) => {
       const code = isApiError(e) ? e.code : "";
@@ -578,7 +584,10 @@ function AccountForm({
   const id = box?.uuid ?? "new";
   return (
     <form
-      className="bg-surface-2 border-line mb-3 grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+      className={
+        className ??
+        "bg-surface-2 border-line mb-3 grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+      }
       aria-label={t(
         box ? "office.bank.accounts.edit_title" : "office.bank.accounts.add",
       )}

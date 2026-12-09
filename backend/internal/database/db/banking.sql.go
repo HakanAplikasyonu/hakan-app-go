@@ -12,6 +12,115 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bankAccountCards = `-- name: BankAccountCards :many
+WITH tx AS (
+    SELECT bt.cash_box_id, bt.debit_credit, bt.amount, bt.period, bt.balance_after,
+           COALESCE(bt.balance_before,
+                    bt.balance_after - CASE WHEN bt.debit_credit = 'A' THEN bt.amount ELSE -bt.amount END) AS before_balance,
+           row_number() OVER (PARTITION BY bt.cash_box_id
+                              ORDER BY bt.transaction_date, bt.booked_at, bt.bank_sequence NULLS LAST, bt.id) AS rn_first,
+           row_number() OVER (PARTITION BY bt.cash_box_id
+                              ORDER BY bt.transaction_date DESC, bt.booked_at DESC, bt.bank_sequence DESC NULLS LAST, bt.id DESC) AS rn_last
+    FROM bank_transactions bt
+    WHERE bt.taxpayer_id = $1 AND NOT bt.is_cancelled
+      AND bt.period >= $2::text || '-01' AND bt.period <= $2::text || '-12'
+), agg AS (
+    SELECT tx.cash_box_id,
+           count(*)::bigint AS movements,
+           count(*) FILTER (WHERE tx.balance_after IS NULL)::bigint AS without_balance,
+           COALESCE(sum(tx.amount) FILTER (WHERE tx.debit_credit = 'A'), 0)::numeric(18,4) AS in_total,
+           COALESCE(sum(tx.amount) FILTER (WHERE tx.debit_credit = 'B'), 0)::numeric(18,4) AS out_total,
+           max(tx.before_balance) FILTER (WHERE tx.rn_first = 1)::numeric(18,4) AS opening,
+           max(tx.balance_after) FILTER (WHERE tx.rn_last = 1)::numeric(18,4) AS closing,
+           array_agg(DISTINCT tx.period ORDER BY tx.period)::text[] AS months
+    FROM tx
+    GROUP BY tx.cash_box_id
+), latest AS (
+    SELECT bt.cash_box_id, max(bt.transaction_date)::date AS last_date
+    FROM bank_transactions bt
+    WHERE bt.taxpayer_id = $1 AND NOT bt.is_cancelled
+    GROUP BY bt.cash_box_id
+)
+SELECT cb.uuid AS cash_box_uuid, cb.name AS cash_box_name, cb.bank_id, cb.iban, cb.currency,
+       (cb.deactivated_at IS NULL)::boolean AS active,
+       COALESCE(agg.movements, 0)::bigint AS movements,
+       COALESCE(agg.without_balance, 0)::bigint AS without_balance,
+       COALESCE(agg.in_total, 0)::numeric(18,4) AS in_total,
+       COALESCE(agg.out_total, 0)::numeric(18,4) AS out_total,
+       agg.opening, agg.closing,
+       COALESCE(agg.months, '{}')::text[] AS months,
+       latest.last_date
+FROM cash_boxes cb
+LEFT JOIN agg ON agg.cash_box_id = cb.id
+LEFT JOIN latest ON latest.cash_box_id = cb.id
+WHERE cb.taxpayer_id = $1 AND cb.type = 'bank_account'
+  AND (cb.deactivated_at IS NULL OR agg.cash_box_id IS NOT NULL)
+ORDER BY cb.name, cb.uuid
+LIMIT 200
+`
+
+type BankAccountCardsParams struct {
+	TaxpayerID int64  `json:"taxpayer_id"`
+	Year       string `json:"year"`
+}
+
+type BankAccountCardsRow struct {
+	CashBoxUuid    uuid.UUID      `json:"cash_box_uuid"`
+	CashBoxName    string         `json:"cash_box_name"`
+	BankID         pgtype.Text    `json:"bank_id"`
+	Iban           pgtype.Text    `json:"iban"`
+	Currency       string         `json:"currency"`
+	Active         bool           `json:"active"`
+	Movements      int64          `json:"movements"`
+	WithoutBalance int64          `json:"without_balance"`
+	InTotal        pgtype.Numeric `json:"in_total"`
+	OutTotal       pgtype.Numeric `json:"out_total"`
+	Opening        pgtype.Numeric `json:"opening"`
+	Closing        pgtype.Numeric `json:"closing"`
+	Months         []string       `json:"months"`
+	LastDate       pgtype.Date    `json:"last_date"`
+}
+
+// Banka ekranının hesap kartları (#53 denetim): mükellefin her banka hesabı
+// için seçili yılda hareketi olan aylar, giriş / çıkış, yılın ilk açılış ve
+// son kapanış bakiyesi (bakiye kontrolü: açılış + giriş − çıkış = kapanış)
+// ve hesabın en son hareket tarihi. Pasif hesap yalnız o yıl hareketi
+// varsa listelenir.
+func (q *Queries) BankAccountCards(ctx context.Context, arg BankAccountCardsParams) ([]BankAccountCardsRow, error) {
+	rows, err := q.db.Query(ctx, bankAccountCards, arg.TaxpayerID, arg.Year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BankAccountCardsRow{}
+	for rows.Next() {
+		var i BankAccountCardsRow
+		if err := rows.Scan(
+			&i.CashBoxUuid,
+			&i.CashBoxName,
+			&i.BankID,
+			&i.Iban,
+			&i.Currency,
+			&i.Active,
+			&i.Movements,
+			&i.WithoutBalance,
+			&i.InTotal,
+			&i.OutTotal,
+			&i.Opening,
+			&i.Closing,
+			&i.Months,
+			&i.LastDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bankBalanceCheck = `-- name: BankBalanceCheck :many
 WITH tx AS (
     SELECT bt.cash_box_id, bt.debit_credit, bt.amount, bt.transaction_date, bt.balance_after,
@@ -183,16 +292,28 @@ WHERE bt.taxpayer_id = $1 AND NOT bt.is_cancelled
   AND ($2::text IS NULL OR bt.period = $2::text)
   AND ($3::text IS NULL OR bt.match_status = $3::text)
   AND ($4::uuid IS NULL OR cb.uuid = $4::uuid)
+  AND ($5::text IS NULL OR bt.debit_credit = $5::text)
+  AND ($6::date IS NULL OR bt.transaction_date >= $6::date)
+  AND ($7::date IS NULL OR bt.transaction_date <= $7::date)
+  AND ($8::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || $8::text || '%'
+       OR bt.description ILIKE '%' || $8::text || '%'
+       OR bt.amount = $9::numeric)
 ORDER BY cb.id, bt.transaction_date, bt.booked_at, bt.id
-LIMIT $5
+LIMIT $10
 `
 
 type ExportBankTransactionsParams struct {
-	TaxpayerID  int64       `json:"taxpayer_id"`
-	Period      pgtype.Text `json:"period"`
-	MatchStatus pgtype.Text `json:"match_status"`
-	CashBoxUuid pgtype.UUID `json:"cash_box_uuid"`
-	Lim         int32       `json:"lim"`
+	TaxpayerID   int64          `json:"taxpayer_id"`
+	Period       pgtype.Text    `json:"period"`
+	MatchStatus  pgtype.Text    `json:"match_status"`
+	CashBoxUuid  pgtype.UUID    `json:"cash_box_uuid"`
+	Direction    pgtype.Text    `json:"direction"`
+	DateFrom     pgtype.Date    `json:"date_from"`
+	DateTo       pgtype.Date    `json:"date_to"`
+	Search       pgtype.Text    `json:"search"`
+	SearchAmount pgtype.Numeric `json:"search_amount"`
+	Lim          int32          `json:"lim"`
 }
 
 type ExportBankTransactionsRow struct {
@@ -224,6 +345,11 @@ func (q *Queries) ExportBankTransactions(ctx context.Context, arg ExportBankTran
 		arg.Period,
 		arg.MatchStatus,
 		arg.CashBoxUuid,
+		arg.Direction,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SearchAmount,
 		arg.Lim,
 	)
 	if err != nil {
@@ -1357,17 +1483,34 @@ WHERE bt.taxpayer_id = $1 AND NOT bt.is_cancelled
   AND ($2::text IS NULL OR bt.period = $2::text)
   AND ($3::text IS NULL OR bt.match_status = $3::text)
   AND ($4::uuid IS NULL OR cb.uuid = $4::uuid)
-ORDER BY bt.transaction_date DESC, bt.id DESC
-LIMIT $6 OFFSET $5
+  AND ($5::text IS NULL OR bt.debit_credit = $5::text)
+  AND ($6::date IS NULL OR bt.transaction_date >= $6::date)
+  AND ($7::date IS NULL OR bt.transaction_date <= $7::date)
+  AND ($8::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || $8::text || '%'
+       OR bt.description ILIKE '%' || $8::text || '%'
+       OR bt.amount = $9::numeric)
+ORDER BY CASE WHEN $10::text = 'amount_desc' THEN bt.amount END DESC NULLS LAST,
+         CASE WHEN $10::text = 'amount_asc' THEN bt.amount END ASC NULLS LAST,
+         CASE WHEN $10::text = 'date_asc' THEN bt.transaction_date END ASC NULLS LAST,
+         CASE WHEN $10::text = 'date_asc' THEN bt.id END ASC NULLS LAST,
+         bt.transaction_date DESC, bt.id DESC
+LIMIT $12 OFFSET $11
 `
 
 type ListBankTransactionsPageParams struct {
-	TaxpayerID  int64       `json:"taxpayer_id"`
-	Period      pgtype.Text `json:"period"`
-	MatchStatus pgtype.Text `json:"match_status"`
-	CashBoxUuid pgtype.UUID `json:"cash_box_uuid"`
-	Off         int32       `json:"off"`
-	Lim         int32       `json:"lim"`
+	TaxpayerID   int64          `json:"taxpayer_id"`
+	Period       pgtype.Text    `json:"period"`
+	MatchStatus  pgtype.Text    `json:"match_status"`
+	CashBoxUuid  pgtype.UUID    `json:"cash_box_uuid"`
+	Direction    pgtype.Text    `json:"direction"`
+	DateFrom     pgtype.Date    `json:"date_from"`
+	DateTo       pgtype.Date    `json:"date_to"`
+	Search       pgtype.Text    `json:"search"`
+	SearchAmount pgtype.Numeric `json:"search_amount"`
+	Sort         string         `json:"sort"`
+	Off          int32          `json:"off"`
+	Lim          int32          `json:"lim"`
 }
 
 type ListBankTransactionsPageRow struct {
@@ -1389,12 +1532,19 @@ type ListBankTransactionsPageRow struct {
 
 // Banka hareketleri sekmesi (#329): mükellefin hareketleri, yeniden eskiye.
 // İptal edilen hareket listelenmez.
+// Sıralama (#52-54 denetim): tarih (varsayılan yeniden eskiye) ya da tutar.
 func (q *Queries) ListBankTransactionsPage(ctx context.Context, arg ListBankTransactionsPageParams) ([]ListBankTransactionsPageRow, error) {
 	rows, err := q.db.Query(ctx, listBankTransactionsPage,
 		arg.TaxpayerID,
 		arg.Period,
 		arg.MatchStatus,
 		arg.CashBoxUuid,
+		arg.Direction,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SearchAmount,
+		arg.Sort,
 		arg.Off,
 		arg.Lim,
 	)
@@ -1705,20 +1855,33 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE bt.match_status = 'unmatched' AND EXISTS (
            SELECT 1 FROM bank_transaction_postings p
            WHERE p.organization_id = $1 AND p.engagement_id = $2
-             AND p.taxpayer_id = bt.taxpayer_id AND p.bank_transaction_id = bt.id AND p.status = 'approved'))::bigint AS unmatched_booked
+             AND p.taxpayer_id = bt.taxpayer_id AND p.bank_transaction_id = bt.id AND p.status = 'approved'))::bigint AS unmatched_booked,
+       count(*) FILTER (WHERE bt.match_status = 'ignored')::bigint AS ignored
 FROM bank_transactions bt
 JOIN cash_boxes cb ON cb.id = bt.cash_box_id AND cb.taxpayer_id = bt.taxpayer_id
 WHERE bt.taxpayer_id = $3 AND NOT bt.is_cancelled
   AND ($4::text IS NULL OR bt.period = $4::text)
   AND ($5::uuid IS NULL OR cb.uuid = $5::uuid)
+  AND ($6::text IS NULL OR bt.debit_credit = $6::text)
+  AND ($7::date IS NULL OR bt.transaction_date >= $7::date)
+  AND ($8::date IS NULL OR bt.transaction_date <= $8::date)
+  AND ($9::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || $9::text || '%'
+       OR bt.description ILIKE '%' || $9::text || '%'
+       OR bt.amount = $10::numeric)
 `
 
 type SummarizeBankTransactionsParams struct {
-	OrganizationID int64       `json:"organization_id"`
-	EngagementID   int64       `json:"engagement_id"`
-	TaxpayerID     int64       `json:"taxpayer_id"`
-	Period         pgtype.Text `json:"period"`
-	CashBoxUuid    pgtype.UUID `json:"cash_box_uuid"`
+	OrganizationID int64          `json:"organization_id"`
+	EngagementID   int64          `json:"engagement_id"`
+	TaxpayerID     int64          `json:"taxpayer_id"`
+	Period         pgtype.Text    `json:"period"`
+	CashBoxUuid    pgtype.UUID    `json:"cash_box_uuid"`
+	Direction      pgtype.Text    `json:"direction"`
+	DateFrom       pgtype.Date    `json:"date_from"`
+	DateTo         pgtype.Date    `json:"date_to"`
+	Search         pgtype.Text    `json:"search"`
+	SearchAmount   pgtype.Numeric `json:"search_amount"`
 }
 
 type SummarizeBankTransactionsRow struct {
@@ -1729,6 +1892,7 @@ type SummarizeBankTransactionsRow struct {
 	Suggested       int64          `json:"suggested"`
 	Matched         int64          `json:"matched"`
 	UnmatchedBooked int64          `json:"unmatched_booked"`
+	Ignored         int64          `json:"ignored"`
 }
 
 // Aynı süzgeçle sayı, giriş (A, alacak) / çıkış (B, borç) toplamı ve eşleşme
@@ -1740,6 +1904,11 @@ func (q *Queries) SummarizeBankTransactions(ctx context.Context, arg SummarizeBa
 		arg.TaxpayerID,
 		arg.Period,
 		arg.CashBoxUuid,
+		arg.Direction,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SearchAmount,
 	)
 	var i SummarizeBankTransactionsRow
 	err := row.Scan(
@@ -1750,8 +1919,84 @@ func (q *Queries) SummarizeBankTransactions(ctx context.Context, arg SummarizeBa
 		&i.Suggested,
 		&i.Matched,
 		&i.UnmatchedBooked,
+		&i.Ignored,
 	)
 	return i, err
+}
+
+const summarizeBankTransactionsByCurrency = `-- name: SummarizeBankTransactionsByCurrency :many
+SELECT bt.currency,
+       count(*)::bigint AS total,
+       COALESCE(sum(bt.amount) FILTER (WHERE bt.debit_credit = 'A'), 0)::numeric(18,4) AS in_total,
+       COALESCE(sum(bt.amount) FILTER (WHERE bt.debit_credit = 'B'), 0)::numeric(18,4) AS out_total
+FROM bank_transactions bt
+JOIN cash_boxes cb ON cb.id = bt.cash_box_id AND cb.taxpayer_id = bt.taxpayer_id
+WHERE bt.taxpayer_id = $1 AND NOT bt.is_cancelled
+  AND ($2::text IS NULL OR bt.period = $2::text)
+  AND ($3::uuid IS NULL OR cb.uuid = $3::uuid)
+  AND ($4::text IS NULL OR bt.debit_credit = $4::text)
+  AND ($5::date IS NULL OR bt.transaction_date >= $5::date)
+  AND ($6::date IS NULL OR bt.transaction_date <= $6::date)
+  AND ($7::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || $7::text || '%'
+       OR bt.description ILIKE '%' || $7::text || '%'
+       OR bt.amount = $8::numeric)
+GROUP BY bt.currency
+ORDER BY (bt.currency <> 'TRY'), bt.currency
+`
+
+type SummarizeBankTransactionsByCurrencyParams struct {
+	TaxpayerID   int64          `json:"taxpayer_id"`
+	Period       pgtype.Text    `json:"period"`
+	CashBoxUuid  pgtype.UUID    `json:"cash_box_uuid"`
+	Direction    pgtype.Text    `json:"direction"`
+	DateFrom     pgtype.Date    `json:"date_from"`
+	DateTo       pgtype.Date    `json:"date_to"`
+	Search       pgtype.Text    `json:"search"`
+	SearchAmount pgtype.Numeric `json:"search_amount"`
+}
+
+type SummarizeBankTransactionsByCurrencyRow struct {
+	Currency string         `json:"currency"`
+	Total    int64          `json:"total"`
+	InTotal  pgtype.Numeric `json:"in_total"`
+	OutTotal pgtype.Numeric `json:"out_total"`
+}
+
+// Giriş / çıkış toplamı para birimine göre (#35 denetim): USD ya da EUR
+// hareketi TL toplamına eklenmez. Süzgeç özetle aynı.
+func (q *Queries) SummarizeBankTransactionsByCurrency(ctx context.Context, arg SummarizeBankTransactionsByCurrencyParams) ([]SummarizeBankTransactionsByCurrencyRow, error) {
+	rows, err := q.db.Query(ctx, summarizeBankTransactionsByCurrency,
+		arg.TaxpayerID,
+		arg.Period,
+		arg.CashBoxUuid,
+		arg.Direction,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SearchAmount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SummarizeBankTransactionsByCurrencyRow{}
+	for rows.Next() {
+		var i SummarizeBankTransactionsByCurrencyRow
+		if err := rows.Scan(
+			&i.Currency,
+			&i.Total,
+			&i.InTotal,
+			&i.OutTotal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateCashBox = `-- name: UpdateCashBox :one

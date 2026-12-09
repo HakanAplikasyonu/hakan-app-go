@@ -53,6 +53,9 @@ export function periodCrown(cell: Cell): {
   if (cell.open_blockers > 0) return { durum: "sorun", key: "blocked" };
   // İşlenmemiş banka hareketi, fiş ya da Z raporu varsa hazır değil (#575).
   if (pendingTotal(cell) > 0) return { durum: "yuklendi", key: "pending" };
+  // Dönemde hiç veri yok (#34 denetim): "Beyana hazır" değil, "Veri yok".
+  if (cell.has_data === false && cell.open_change_requests === 0)
+    return { durum: "bekleniyor", key: "no_data" };
   if (cell.ready) return { durum: "onaylandi", key: "ready" };
   if (cell.open_change_requests > 0)
     return { durum: "yuklendi", key: "changes" };

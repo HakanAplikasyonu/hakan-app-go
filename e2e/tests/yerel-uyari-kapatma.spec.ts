@@ -59,11 +59,33 @@ test("uyarı gerekçeyle kapatılır; açık listeden düşer, kim ve neden kapa
   expect((await warnings("open")).total).toBe(1);
   await note.fill(reason);
   await expect(confirm).toBeEnabled();
+
+  // Panel kararı hemen gösterir; sunucu kaydetmezse karar geri alınır ve
+  // hata bildirilir, uyarı açık kalır (kaydedilmemiş karar kaydedilmiş gibi
+  // görünmez).
+  const decision = `**/warnings/${warning.uuid}/resolve`;
+  await page.route(decision, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "INTERNAL", message: "deneme hatası" } }),
+    }),
+  );
+  await confirm.click();
+  await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
+  await expect(sheet.getByText("Bu uyarı kapandı.")).toHaveCount(0);
+  // Uyarı yeniden açık; yazılan gerekçe formda durur, yeniden yazılmaz.
+  await expect(note).toHaveValue(reason);
+  await expect(confirm).toBeEnabled();
+  expect((await warnings("open")).total).toBe(1);
+  await page.unroute(decision);
+
   await confirm.click();
   await expect(sheet.getByText("Bu uyarı kapandı.")).toBeVisible();
 
   // Veritabanı: uyarı kapalı, gerekçe ve kapatan kayıtlı; açık uyarı yok.
-  expect((await warnings("open")).total).toBe(0);
+  // Panel kararı hemen gösterir (iyimser); kayıt sunucuya az sonra düşer.
+  await expect.poll(async () => (await warnings("open")).total).toBe(0);
   const resolved = (await warnings("resolved")).items.find((w) => w.uuid === warning.uuid);
   expect(resolved).toBeTruthy();
   expect(resolved!.status).toBe("resolved");

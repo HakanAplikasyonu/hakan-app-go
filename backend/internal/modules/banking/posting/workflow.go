@@ -231,9 +231,12 @@ type Item struct {
 	Confidence       *decimal.Decimal `json:"confidence,omitempty"`
 	Source           string           `json:"source,omitempty"`
 	Reason           string           `json:"reason,omitempty"`
-	SuggestionUUID   *uuid.UUID       `json:"suggestion_uuid,omitempty"`
-	SuggestionStatus string           `json:"suggestion_status,omitempty"`
-	JournalDraftUUID *uuid.UUID       `json:"journal_draft_uuid,omitempty"`
+	// ReasonCode: why the account was proposed, for the screen to translate
+	// (#39 denetim); Reason stays the stored Turkish text. See ReasonCodeOf.
+	ReasonCode       string     `json:"reason_code,omitempty"`
+	SuggestionUUID   *uuid.UUID `json:"suggestion_uuid,omitempty"`
+	SuggestionStatus string     `json:"suggestion_status,omitempty"`
+	JournalDraftUUID *uuid.UUID `json:"journal_draft_uuid,omitempty"`
 	// Marketplace: the suggestion came from the marketplace table.
 	Marketplace *MarketplaceNote `json:"marketplace,omitempty"`
 }
@@ -288,6 +291,7 @@ func (w *Workflow) List(ctx context.Context, sub Subject, period, status string,
 			}
 		}
 		it.Marketplace = marketplaceNote(it.Source, it.Reason, it.Description, it.AccountCode)
+		it.ReasonCode = ReasonCodeOf(it.Source, it.AccountCode, it.Marketplace != nil)
 		if r.JournalDraftUuid.Valid {
 			id := uuid.UUID(r.JournalDraftUuid.Bytes)
 			it.JournalDraftUUID, it.Status = &id, "drafted"

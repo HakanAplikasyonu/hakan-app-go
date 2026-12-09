@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -61,6 +63,11 @@ type TransactionSummary struct {
 	Unmatched int64  `json:"unmatched"`
 	Suggested int64  `json:"suggested"`
 	Matched   int64  `json:"matched"`
+	// Ignored: movements the office set aside (no invoice expected).
+	Ignored int64 `json:"ignored"`
+	// ByCurrency: in / out totals per currency (#35 denetim); InTotal and
+	// OutTotal above add every currency and are kept for old clients only.
+	ByCurrency []CurrencyTotal `json:"by_currency"`
 	// UnmatchedBooked: unmatched movements whose counter account is
 	// approved (tax, SGK, salary, fees …): done, not waiting (#710).
 	UnmatchedBooked int64 `json:"unmatched_booked"`
@@ -88,10 +95,71 @@ func direction(dc string) string {
 	return "out"
 }
 
+// CurrencyTotal is the in / out total of one currency.
+type CurrencyTotal struct {
+	Currency string `json:"currency"`
+	Total    int64  `json:"total"`
+	InTotal  string `json:"in_total"`
+	OutTotal string `json:"out_total"`
+}
+
 // txFilter is the list / export filter.
 type txFilter struct {
 	period, status pgtype.Text
 	box            pgtype.UUID
+	// direction: A (in) or B (out); from / to: transaction date range.
+	direction pgtype.Text
+	from, to  pgtype.Date
+	// search: counterparty or description (LIKE-escaped); amount: the same
+	// text read as an amount ("1.250,00", "1250.5").
+	search pgtype.Text
+	amount pgtype.Numeric
+	sort   string
+}
+
+// txSorts are the list orders; the first is the default.
+var txSorts = []string{"date_desc", "date_asc", "amount_desc", "amount_asc"}
+
+var (
+	reThousands = regexp.MustCompile(`^\d{1,3}(\.\d{3})+$`)
+	reAmount    = regexp.MustCompile(`^\d+(\.\d{1,4})?$`)
+)
+
+// SearchAmount reads a search text as an amount: "1.250,00", "1250,5",
+// "1250.50" and "1.250" (thousands) are 1250.00 / 1250.5 / 1250.50 / 1250.
+// ok is false for text that is not a plain amount.
+func SearchAmount(s string) (decimal.Decimal, bool) {
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "-"))
+	s = strings.ReplaceAll(s, " ", "")
+	if s == "" {
+		return decimal.Zero, false
+	}
+	switch {
+	case strings.Contains(s, ","):
+		// Turkish: dots group thousands, the comma is the decimal mark.
+		s = strings.ReplaceAll(s, ".", "")
+		s = strings.Replace(s, ",", ".", 1)
+	case reThousands.MatchString(s):
+		s = strings.ReplaceAll(s, ".", "")
+	}
+	if !reAmount.MatchString(s) {
+		return decimal.Zero, false
+	}
+	d, err := decimal.NewFromString(s)
+	return d, err == nil
+}
+
+// likeEscape escapes LIKE wildcards so the search text matches literally.
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func queryDate(v string) (pgtype.Date, bool) {
+	t, err := time.Parse(time.DateOnly, v)
+	if err != nil {
+		return pgtype.Date{}, false
+	}
+	return pgtype.Date{Time: t, Valid: true}, true
 }
 
 func parseTxFilter(w http.ResponseWriter, r *http.Request) (txFilter, bool) {
@@ -119,10 +187,60 @@ func parseTxFilter(w http.ResponseWriter, r *http.Request) (txFilter, bool) {
 		}
 		f.box = pgtype.UUID{Bytes: id, Valid: true}
 	}
+	switch v := q.Get("direction"); v {
+	case "", "all":
+	case "in":
+		f.direction = pgtype.Text{String: "A", Valid: true}
+	case "out":
+		f.direction = pgtype.Text{String: "B", Valid: true}
+	default:
+		response.BadRequest(w, r, response.CodeValidationError, "direction must be in, out or all")
+		return f, false
+	}
+	for _, d := range []struct {
+		key string
+		dst *pgtype.Date
+	}{{"date_from", &f.from}, {"date_to", &f.to}} {
+		if v := q.Get(d.key); v != "" {
+			got, ok := queryDate(v)
+			if !ok {
+				response.BadRequest(w, r, response.CodeValidationError, d.key+" must be YYYY-MM-DD")
+				return f, false
+			}
+			*d.dst = got
+		}
+	}
+	if f.from.Valid && f.to.Valid && f.to.Time.Before(f.from.Time) {
+		response.BadRequest(w, r, response.CodeValidationError, "date_to must not be before date_from")
+		return f, false
+	}
+	if v := strings.TrimSpace(q.Get("q")); v != "" {
+		if utf8.RuneCountInString(v) > 100 {
+			response.BadRequest(w, r, response.CodeValidationError, "q must be at most 100 characters")
+			return f, false
+		}
+		f.search = pgtype.Text{String: likeEscape(v), Valid: true}
+		if a, ok := SearchAmount(v); ok {
+			_ = f.amount.Scan(a.String())
+		}
+	}
+	f.sort = txSorts[0]
+	if v := q.Get("sort"); v != "" {
+		ok := false
+		for _, s := range txSorts {
+			ok = ok || s == v
+		}
+		if !ok {
+			response.BadRequest(w, r, response.CodeValidationError, "sort must be date_desc, date_asc, amount_desc or amount_asc")
+			return f, false
+		}
+		f.sort = v
+	}
 	return f, true
 }
 
-// listTransactions: GET .../bank-transactions?period=&match_status=&cash_box_uuid=&limit=&offset=.
+// listTransactions: GET .../bank-transactions?period=&match_status=&cash_box_uuid=
+// &direction=&date_from=&date_to=&q=&sort=&limit=&offset=.
 func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
 	scope := engagementctx.Must(r.Context())
 	q := r.URL.Query()
@@ -150,7 +268,9 @@ func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.q.ListBankTransactionsPage(r.Context(), db.ListBankTransactionsPageParams{
-		TaxpayerID: scope.TaxpayerID, Period: period, MatchStatus: status, CashBoxUuid: box, Lim: limit, Off: offset,
+		TaxpayerID: scope.TaxpayerID, Period: period, MatchStatus: status, CashBoxUuid: box,
+		Direction: f.direction, DateFrom: f.from, DateTo: f.to, Search: f.search, SearchAmount: f.amount, Sort: f.sort,
+		Lim: limit, Off: offset,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not list bank transactions")
@@ -158,10 +278,23 @@ func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	sum, err := h.q.SummarizeBankTransactions(r.Context(), db.SummarizeBankTransactionsParams{
 		OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID, Period: period, CashBoxUuid: box,
+		Direction: f.direction, DateFrom: f.from, DateTo: f.to, Search: f.search, SearchAmount: f.amount,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not summarize bank transactions")
 		return
+	}
+	cur, err := h.q.SummarizeBankTransactionsByCurrency(r.Context(), db.SummarizeBankTransactionsByCurrencyParams{
+		TaxpayerID: scope.TaxpayerID, Period: period, CashBoxUuid: box,
+		Direction: f.direction, DateFrom: f.from, DateTo: f.to, Search: f.search, SearchAmount: f.amount,
+	})
+	if err != nil {
+		response.InternalErr(w, r, err, "could not summarize bank transactions")
+		return
+	}
+	byCurrency := make([]CurrencyTotal, len(cur))
+	for i, c := range cur {
+		byCurrency[i] = CurrencyTotal{Currency: c.Currency, Total: c.Total, InTotal: decimalString(c.InTotal), OutTotal: decimalString(c.OutTotal)}
 	}
 	items := make([]TransactionView, len(rows))
 	ids := make([]uuid.UUID, len(rows))
@@ -214,6 +347,7 @@ func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
 		"summary": TransactionSummary{
 			Total: sum.Total, InTotal: decimalString(sum.InTotal), OutTotal: decimalString(sum.OutTotal),
 			Unmatched: sum.Unmatched, Suggested: sum.Suggested, Matched: sum.Matched, UnmatchedBooked: sum.UnmatchedBooked,
+			Ignored: sum.Ignored, ByCurrency: byCurrency,
 		},
 	})
 }

@@ -18713,6 +18713,19 @@ paths:
         - name: cash_box_uuid
           in: query
           schema: { type: string, format: uuid }
+        - name: direction
+          in: query
+          schema: { type: string, enum: [in, out, all] }
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+        - name: q
+          in: query
+          description: "Search in the counterparty and the description; text that reads as an amount (\"1.250,00\", \"1250.5\") also matches that amount."
+          schema: { type: string, maxLength: 100 }
       responses:
         "200":
           description: OK
@@ -18787,6 +18800,52 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/bank-account-cards:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Bank]
+      operationId: listTenantBankAccountCards
+      summary: Bank account cards of a year
+      description: |
+        Requires `tenant.bank.read` (#53 denetim). Every bank account of the
+        taxpayer (a deactivated one only with movements in the year): the
+        year's months with movements, in / out totals in the account's
+        currency, the year's first opening and last closing balance with the
+        same check as `bank-balance-check` (opening + in − out = closing) and
+        the account's latest movement date.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: year
+          in: query
+          description: Default this year (Europe/Istanbul)
+          schema: { type: string, pattern: "^(19|20)[0-9]{2}$", example: "2026" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [year, items]
+                    properties:
+                      year: { type: string }
+                      items:
+                        type: array
+                        items: { $ref: "#/components/schemas/BankAccountCard" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/bank-transactions:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -18796,9 +18855,11 @@ paths:
       operationId: listTenantBankTransactions
       summary: The taxpayer's bank transactions (office "Banka" tab)
       description: |
-        Requires `tenant.bank.read` (#329). Newest first; cancelled
-        transactions are left out. `summary` counts the same filter without
-        `match_status` (in / out totals and match states).
+        Requires `tenant.bank.read` (#329). Newest first unless `sort`;
+        cancelled transactions are left out. `summary` counts the same filter
+        without `match_status` (in / out totals and match states);
+        `summary.by_currency` has the in / out totals per currency (the
+        top-level totals add every currency and are kept for old clients).
       security:
         - bearerAuth: []
       parameters:
@@ -18811,6 +18872,22 @@ paths:
         - name: cash_box_uuid
           in: query
           schema: { type: string, format: uuid }
+        - name: direction
+          in: query
+          schema: { type: string, enum: [in, out, all] }
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+        - name: q
+          in: query
+          description: "Search in the counterparty and the description; text that reads as an amount (\"1.250,00\", \"1250.5\") also matches that amount."
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [date_desc, date_asc, amount_desc, amount_asc], default: date_desc }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
@@ -25742,6 +25819,17 @@ components:
         difference: { type: [string, "null"], description: "closing − expected_closing" }
         balanced: { type: boolean }
         without_balance: { type: integer, format: int64 }
+    BankAccountCard:
+      description: A bank account with its year (#53 denetim); the balance fields are the year's check. first_date / last_date are empty.
+      allOf:
+        - $ref: "#/components/schemas/BankBalanceCheck"
+        - type: object
+          required: [bank_id, active, months, last_movement_date]
+          properties:
+            bank_id: { type: [string, "null"] }
+            active: { type: boolean }
+            months: { type: array, items: { type: string }, description: "The year's months (YYYY-MM) with movements, oldest first" }
+            last_movement_date: { type: string, description: "Latest movement of the account, any year (YYYY-MM-DD); empty when none" }
     BillingPlan:
       type: object
       required: [name, base_fee, per_taxpayer_fee, included_taxpayers, vat_rate, active]
@@ -30436,11 +30524,13 @@ components:
 
     BankStatementAccount:
       type: object
-      required: [account, cash_box_uuid, lines, inserted, merged, skipped, possible_duplicates, held, total_credit, total_debit]
+      required: [account, cash_box_uuid, currency, cash_box_name, lines, inserted, merged, skipped, possible_duplicates, held, total_credit, total_debit]
       properties:
         account: { type: string, description: IBAN or the statement's account reference }
         cash_box_uuid: { type: string, format: uuid }
         bank_id: { type: string }
+        currency: { type: string, description: The account's currency }
+        cash_box_name: { type: string, description: The account's name in the list }
         from: { type: string, format: date }
         to: { type: string, format: date }
         lines: { type: integer }
@@ -30455,7 +30545,21 @@ components:
         opening_balance: { type: string }
         closing_balance: { type: string }
         gaps: { type: array, items: { type: string }, description: Running-balance breaks (BNK_GAP) }
+        gap_notices:
+          type: array
+          description: The same breaks as codes for the screen (#39-42 denetim)
+          items: { $ref: "#/components/schemas/BankStatementNotice" }
         errors: { type: array, items: { $ref: "#/components/schemas/BankStatementRowError" } }
+
+    BankStatementNotice:
+      type: object
+      required: [code, params]
+      properties:
+        code: { type: string, enum: [CLOSING_MISMATCH, RUNNING_BALANCE_BREAK, OPENING_MISMATCH] }
+        params:
+          type: object
+          description: "expected, actual (decimal strings); row (RUNNING_BALANCE_BREAK); date (OPENING_MISMATCH: the previous closing's day)"
+          additionalProperties: { type: string }
 
     BankStatementReport:
       type: object
@@ -30551,7 +30655,10 @@ components:
           items: { type: array, items: { type: string } }
         lines: { type: integer }
         row_errors: { type: integer }
-        warnings: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string }, description: Turkish text; the screen uses warning_codes }
+        warning_codes:
+          type: array
+          items: { type: string, enum: [AI_UNAVAILABLE, AI_FAILED, COLUMNS_REQUIRED] }
         rows:
           type: array
           description: |
@@ -30706,7 +30813,11 @@ components:
         account_name: { type: string }
         confidence: { type: string, example: "0.85" }
         source: { type: string, enum: [alias, counterparty_account, invoice_match, kind_default, manual] }
-        reason: { type: string }
+        reason: { type: string, description: Stored Turkish text; the screen uses reason_code }
+        reason_code:
+          type: string
+          description: Why the account was proposed (#39 denetim); shown with account_code and account_name
+          enum: [MANUAL, ALIAS, INVOICE_CARI, TAX_ID_CARI, KIND_DEFAULT, KIND_DEFAULT_PICK_SUB, MARKETPLACE, OTHER]
         suggestion_uuid: { type: string, format: uuid }
         suggestion_status: { type: string }
         journal_draft_uuid: { type: string, format: uuid }
@@ -31561,11 +31672,23 @@ components:
         offset: { type: integer }
         summary:
           type: object
-          required: [total, in_total, out_total, unmatched, suggested, matched, unmatched_booked]
+          required: [total, in_total, out_total, unmatched, suggested, matched, unmatched_booked, ignored, by_currency]
           properties:
             total: { type: integer, format: int64 }
-            in_total: { type: string, description: Decimal string }
-            out_total: { type: string, description: Decimal string }
+            in_total: { type: string, description: "Decimal string; every currency added (old clients). Use by_currency." }
+            out_total: { type: string, description: "Decimal string; every currency added (old clients). Use by_currency." }
+            ignored: { type: integer, format: int64 }
+            by_currency:
+              type: array
+              description: In / out totals per currency, TRY first
+              items:
+                type: object
+                required: [currency, total, in_total, out_total]
+                properties:
+                  currency: { type: string }
+                  total: { type: integer, format: int64 }
+                  in_total: { type: string }
+                  out_total: { type: string }
             unmatched: { type: integer, format: int64 }
             suggested: { type: integer, format: int64 }
             matched: { type: integer, format: int64 }
@@ -36941,10 +37064,11 @@ components:
 
     PeriodMatrixCell:
       type: object
-      required: [period, ready, locked, locked_at, open_blockers, open_warnings, open_change_requests, returns, open_document_tasks, submitted_documents, missing_bank_statements, missing_z_reports, missing_expenses, missing_purchase_invoices, missing_documents, missing_items, pending]
+      required: [period, ready, locked, locked_at, open_blockers, open_warnings, open_change_requests, returns, open_document_tasks, submitted_documents, missing_bank_statements, missing_z_reports, missing_expenses, missing_purchase_invoices, missing_documents, missing_items, pending, has_data]
       properties:
         period: { $ref: "#/components/schemas/Period" }
-        ready: { type: boolean, description: "No open blocker, change request or unprocessed record (#575)" }
+        ready: { type: boolean, description: "Has data, and no open blocker, change request or unprocessed record (#575, #34 denetim)" }
+        has_data: { type: boolean, description: "The period has an invoice, receipt, Z report, bank movement or a prepared return; without data it is never ready (#34 denetim)" }
         locked: { type: boolean }
         locked_at: { type: [string, "null"], format: date-time }
         open_blockers: { type: integer, format: int64 }

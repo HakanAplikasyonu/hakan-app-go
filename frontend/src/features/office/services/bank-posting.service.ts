@@ -39,6 +39,7 @@ export type PostingStatus = BankPosting["status"];
 export type CashBox = components["schemas"]["CashBox"];
 export type CashBoxInput = components["schemas"]["CreateCashBoxRequest"];
 export type CashBoxPatch = components["schemas"]["UpdateCashBoxRequest"];
+export type BankAccountCard = components["schemas"]["BankAccountCard"];
 
 const eng = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}`;
@@ -166,6 +167,15 @@ export const bankPostingService = {
       `${eng(engagement)}/cash-boxes`,
     );
   },
+  /** Hesap kartları (#53 denetim): yılın ayları, kapanış, bakiye kontrolü. */
+  accountCards(slug: string, engagement: string, year: string) {
+    return tenantRequest<{ year: string; items: BankAccountCard[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/bank-account-cards`,
+      { query: { year } },
+    );
+  },
   createCashBox(slug: string, engagement: string, body: CashBoxInput) {
     return tenantRequest<CashBox>(
       slug,
@@ -230,6 +240,19 @@ export const bankPostingService = {
       `${eng(engagement)}/bank-statements${preview ? "?preview=true" : ""}`,
       file,
       fields,
+    );
+  },
+  /**
+   * Bir yüklemeyi geri alır (#31 denetim): o dosyanın getirdiği hareketler
+   * silinir; başka kanaldan da gelen hareket kalır. Kilitli dönemin
+   * hareketi varsa 409 PERIOD_LOCKED.
+   */
+  undoImport(slug: string, engagement: string, importId: string) {
+    return tenantRequest<{ import_id: string; deleted: number }>(
+      slug,
+      "DELETE",
+      `${eng(engagement)}/bank-statements/${encodeURIComponent(importId)}`,
+      { silent: true },
     );
   },
   analyzeStatement(slug: string, file: File) {

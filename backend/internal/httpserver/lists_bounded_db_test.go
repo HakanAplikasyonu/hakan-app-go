@@ -27,6 +27,7 @@ var boundedLists = map[string]string{
 	"GET /v1/tenant/foreign-service-kinds":                                    "foreign service kind catalog (5 ready-made kinds)",
 	"GET /v1/tenant/vat-report-rules":                                         "office VAT report rules (at most 10)",
 	"GET /v1/tenant/vat-forecast/watch-events":                                "latest office VAT watch events (#780 B), honours limit, capped at 50 in code",
+	"GET /v1/tenant/engagements/{engagementUuid}/bank-account-cards":          "one card per bank account of one taxpayer (#1145), a handful per company, capped in SQL (LIMIT 200)",
 	"GET /v1/taxpayer/bank-accounts":                                          "the taxpayer's own bank boxes (#780), a handful per company",
 	"GET /v1/tenant/roles":                                                    "office roles (system + custom, a handful)",
 	"GET /v1/tenant/role-permissions":                                         "permission catalog",

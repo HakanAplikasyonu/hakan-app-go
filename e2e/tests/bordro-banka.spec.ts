@@ -184,13 +184,18 @@ test.describe("banka", () => {
     await pickBox.getByRole("button", { name: "Vazgeç" }).click();
     await expect(pickBox).toBeHidden();
 
-    // MT940: iki hareket eklenir; bildirimde sayı yerine konur.
+    // MT940: önce özet (hesap, hareket sayısı, bakiyeler); "Yükle" ile iki
+    // hareket eklenir; bildirimde sayı yerine konur.
     await page.locator('input[type="file"][aria-label="Ekstre yükle"]').setInputFiles({
       name: "e2e-selin.sta",
       mimeType: "text/plain",
       buffer: mt940(iban, period),
     });
+    const summary = page.getByTestId("bank-statement-summary");
+    await expect(summary.getByTestId("bank-statement-summary-account")).toHaveCount(1);
+    await summary.getByRole("button", { name: "Yükle (2 hareket)" }).click();
     await expect(page.getByText(/^2 yeni hareket eklendi/)).toBeVisible();
+    await expect(page.getByTestId("bank-statement-undo")).toBeVisible();
 
     const table = page.getByRole("table");
     await expect(table.getByRole("row").filter({ hasText: "KIRA ODEMESI E2E" })).toBeVisible();

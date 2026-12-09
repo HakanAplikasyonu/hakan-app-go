@@ -219,3 +219,41 @@ func detailLabel(d banking.Detail) string {
 	}
 	return string(d)
 }
+
+// Reason codes of a proposed account (#39 denetim).
+const (
+	ReasonManual       = "MANUAL"
+	ReasonAlias        = "ALIAS"
+	ReasonInvoiceCari  = "INVOICE_CARI"
+	ReasonTaxIDCari    = "TAX_ID_CARI"
+	ReasonKindDefault  = "KIND_DEFAULT"
+	ReasonKindPickSub  = "KIND_DEFAULT_PICK_SUB"
+	ReasonMarketplace  = "MARKETPLACE"
+	ReasonOtherSuggest = "OTHER"
+)
+
+// ReasonCodeOf names why an account was proposed from the suggestion's
+// source: the screen shows it with the account code and name. A kind
+// default on a bare 120 / 320 asks for the sub account. An empty source
+// (nothing proposed) has no code.
+func ReasonCodeOf(source, accountCode string, marketplace bool) string {
+	switch {
+	case source == "":
+		return ""
+	case marketplace:
+		return ReasonMarketplace
+	case source == SourceManual:
+		return ReasonManual
+	case source == SourceAlias:
+		return ReasonAlias
+	case source == SourceInvoiceMatch:
+		return ReasonInvoiceCari
+	case source == SourceCounterpartyAccount:
+		return ReasonTaxIDCari
+	case source == SourceKindDefault && (accountCode == "120" || accountCode == "320"):
+		return ReasonKindPickSub
+	case source == SourceKindDefault:
+		return ReasonKindDefault
+	}
+	return ReasonOtherSuggest
+}
