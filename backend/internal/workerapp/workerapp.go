@@ -236,6 +236,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 				WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc})
 			return bankcoverage.New(q, docs).AutoRequest(ctx, q)
 		})).
+		// Ay başı otomatik belge talebi (#780): Z raporu, masraf fişi ve
+		// kâğıt alış faturası, her biri kendi ofis ayarıyla.
+		WithMonthlyDocAutoRequests(systemCount(pool, "doctasks: monthly document requests across offices", doctasksmodule.New(pool, store, notifSvc,
+			doctasksmodule.Config{FrontendURL: cfg.Auth.FrontendURL}, log).
+			WithChannels(doctasksmodule.CommunicationChannels{Svc: commSvc}).AutoRequestMonthly)).
 		WithBlockerAlerts(systemCount(pool, "officedash: blocker alerts across offices", (&officedash.Alerts{
 			Q: database.NewQueries(pool), Notifier: notifSvc, FrontendURL: cfg.Auth.FrontendURL, Log: log,
 		}).SendBlockerAlerts)).
@@ -368,6 +373,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		}
 		if err := queue.RegisterStatementAutoRequestsSchedule(scheduler); err != nil {
 			return fmt.Errorf("statement_auto_requests_scheduler_failed: %w", err)
+		}
+		if err := queue.RegisterMonthlyDocAutoRequestsSchedule(scheduler); err != nil {
+			return fmt.Errorf("monthly_doc_auto_requests_scheduler_failed: %w", err)
 		}
 		if err := queue.RegisterBlockerAlertsSchedule(scheduler); err != nil {
 			return fmt.Errorf("blocker_alerts_scheduler_failed: %w", err)

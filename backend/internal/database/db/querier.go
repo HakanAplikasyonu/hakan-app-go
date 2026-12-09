@@ -1267,6 +1267,21 @@ type Querier interface {
 	// addan. Eksik hesap şablonunu (Luca) besler.
 	ListAssignedCodesMissingFromPlan(ctx context.Context, arg ListAssignedCodesMissingFromPlanParams) ([]ListAssignedCodesMissingFromPlanRow, error)
 	ListAssignedEngagements(ctx context.Context, arg ListAssignedEngagementsParams) ([]ListAssignedEngagementsRow, error)
+	// tenant-lint: cross-org zamanlanmış ay başı belge talebi bütün ofislerin ayarı açık hizmetlerini tarar
+	// Ay başı otomatik belge talebi (#780, ekstrenin yanında): ofis ayarı açık
+	// olan türler için geçen ayın (@period) eksik belgeleri. Bir tür eksik
+	// sayılır: önceki üç ayın birinde kaydı var, bu ayda hiç kaydı yok, ay
+	// başından beri işlenmeyi bekleyen (draft) yüklemesi yok ve aynı başlıkta bu
+	// ayın talebi hiç açılmamış (açık, gönderilmiş, kapanmış ya da iptal; iptal
+	// edilen talep yeniden açılmaz).
+	//   Z raporu: perakende satış (retail_sales) geçmişi olan, yani yazar kasası
+	//     olan mükellef.
+	//   Masraf fişi: maaş, vergi, banka masrafı ve kâğıt alış faturası dışındaki
+	//     masraflar.
+	//   Alış faturası: entegratörden gelmeyen (kâğıt / PDF) alış faturası:
+	//     mükellefin uygulamadan gönderdiği purchase_invoice masrafı ya da OCR,
+	//     elle veya karekodla girilen gelen fatura.
+	ListAutoMonthlyDocumentCandidates(ctx context.Context, arg ListAutoMonthlyDocumentCandidatesParams) ([]ListAutoMonthlyDocumentCandidatesRow, error)
 	// Ay başı otomatik ekstre talebi (#780): ofis ayarı
 	// bank_statement_auto_request açık (ve eksik ekstre takibi kapalı değil)
 	// olan ofislerin etkin hizmetleri. Bütün ofisleri tarar; sistem kapsamında
