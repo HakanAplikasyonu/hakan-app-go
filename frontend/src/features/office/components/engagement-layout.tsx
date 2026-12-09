@@ -30,6 +30,7 @@ import { taxReturnBackHref } from "../lib/related-href";
 import { FocusedRecord } from "./related-records";
 import { LatePeriodNote } from "./late-documents";
 import { LockedPeriodNote } from "./locked-period-note";
+import { ReadyPeriodNote } from "./ready-period-note";
 import { ALL_PERIODS, periodLabel, useOfficePeriod } from "../period";
 import type { PeriodMatrixRow } from "../services/periods.service";
 
@@ -473,6 +474,7 @@ export function EngagementLayout({
   );
   const period = (cells.find((c) => c.period === focus) ?? cells.at(-1))
     ?.period;
+  const selectedCell = cells.find((c) => c.period === period);
 
   if (matrix.isLoading) {
     return (
@@ -535,6 +537,9 @@ export function EngagementLayout({
         />
         {period && cells.find((c) => c.period === period)?.locked ? (
           <LockedPeriodNote engagement={engagement} period={period} />
+        ) : null}
+        {period && selectedCell && periodCrown(selectedCell).key === "ready" ? (
+          <ReadyPeriodNote engagement={engagement} period={period} />
         ) : null}
         {period ? (
           <LatePeriodNote
