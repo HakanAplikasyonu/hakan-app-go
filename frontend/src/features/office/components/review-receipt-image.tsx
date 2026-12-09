@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiConfig } from "@/config/api";
@@ -35,6 +35,31 @@ async function fetchReceiptImage(
 }
 
 /**
+ * Fiş fotoğrafı sorgusu; kuyruk sıradaki fişin fotoğrafını bununla önceden
+ * yükler (Enter'dan sonra görsel beklenmez).
+ */
+export function receiptImageQuery(
+  slug: string,
+  engagement: string,
+  receipt: string,
+  part: number,
+) {
+  return queryOptions({
+    queryKey: [
+      "tenant",
+      slug.toLowerCase(),
+      "receipt-image",
+      engagement,
+      receipt,
+      part,
+    ],
+    queryFn: () => fetchReceiptImage(slug, engagement, receipt, part),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/**
  * İnceleme kuyruğunda fişten okunan alanın yanında fişin fotoğrafı (#569):
  * müşavir "Fiş no = 7776" doğru mu diye belgeye bakar. Görsele tıklayınca
  * tam boy açılır.
@@ -51,22 +76,10 @@ export function ReviewReceiptImage({
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
-  const q = useQuery({
-    queryKey: [
-      "tenant",
-      slug.toLowerCase(),
-      "receipt-image",
-      engagement,
-      receipt,
-      part,
-    ],
-    queryFn: () => fetchReceiptImage(slug, engagement, receipt, part),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const q = useQuery(receiptImageQuery(slug, engagement, receipt, part));
   const url = q.data?.url;
 
-  if (q.isPending) return <Skeleton className="h-48 w-full" />;
+  if (q.isPending) return <Skeleton className="h-72 w-full" />;
   if (q.isError)
     return (
       <p className="text-muted-foreground text-sm">
@@ -101,7 +114,7 @@ export function ReviewReceiptImage({
           <img
             src={url}
             alt={t("office.review.receipt_image_alt")}
-            className="max-h-96 w-auto max-w-full rounded-md border object-contain"
+            className="max-h-[70svh] w-auto max-w-full rounded-md border object-contain"
           />
         </>
       )}

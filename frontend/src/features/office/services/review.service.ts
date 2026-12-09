@@ -17,6 +17,8 @@ export type AccountSuggestionList =
   components["schemas"]["EnvelopeAccountSuggestionList"]["data"];
 export type AccountPlanAccountPage =
   components["schemas"]["EnvelopeAccountPlanAccountPage"]["data"];
+export type AccountPlanCheck =
+  components["schemas"]["EnvelopeAccountPlanCheck"]["data"];
 
 /** Server page size cap for list endpoints (`apiquery.MaxLimit`). */
 export const REVIEW_PAGE_MAX = 100;
@@ -34,7 +36,9 @@ export type ReviewListFilter = {
   offset: number;
 };
 
-export type ReviewAction = "accept" | "reject" | "correct" | "revert";
+/** `reopen`: kişinin kararı geri alınır, öneri kuyruğa döner (geri al). */
+export type ReviewAction =
+  "accept" | "reject" | "correct" | "revert" | "reopen";
 
 const enc = encodeURIComponent;
 
@@ -60,6 +64,17 @@ export const reviewKeys = {
     ] as const,
   engagementSettings: (slug: string, engagement: string) =>
     [...reviewKeys.all(slug), "settings", engagement] as const,
+  /** İnceleme kuyruğundaki kodların plan denetimi, mükellef başına. */
+  planCheck: (slug: string, engagement: string, codes: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "engagements",
+      engagement.toLowerCase(),
+      "account-plan",
+      "check",
+      codes,
+    ] as const,
   accounts: (slug: string, engagement: string, q: string) =>
     [
       "tenant",
@@ -174,6 +189,15 @@ export const reviewService = {
       "POST",
       `/v1/tenant/engagements/${enc(engagement)}/invoices/${enc(invoice)}/account-suggestions`,
       { body: {}, silent: true },
+    );
+  },
+  /** Kodlar mükellefin etkin planında mı, adları ne (salt okunur). */
+  checkCodes(slug: string, engagement: string, codes: string[]) {
+    return tenantRequest<AccountPlanCheck>(
+      slug,
+      "POST",
+      `/v1/tenant/engagements/${enc(engagement)}/account-plan/check`,
+      { body: { codes }, silent: true },
     );
   },
   accounts(slug: string, engagement: string, q: string) {
