@@ -1,5 +1,9 @@
-// Motorun sınaması: yardımcının bütün işleri örnek Luca'da (sampleluca paketi)
-// uçtan uca çalışır ve çıkan adımlar Plan ile karşılaştırılır. Üründe yoktur.
+// Örnek Luca gösterileri (#1036): yardımcının işleri bu bilgisayarda açılan
+// örnek Luca'da (sampleluca paketi) uçtan uca çalışır. Arayüz bunları
+// "Örnek Luca" kartları olarak sunar; testler aynı listeyi çalıştırıp çıkan
+// adımları Plan ile karşılaştırır. Gösteri hiçbir zaman gerçek Luca'ya
+// gitmez: kendi tarayıcısını, kendi geçici profilini ve yalnız örnek Luca'yı
+// gösteren haritayı kullanır (sampleOnly).
 
 package guide
 
@@ -7,8 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/agent"
@@ -322,22 +328,59 @@ func folder(ctx context.Context, o *session) error {
 	})
 }
 
-func (z *watch) demo(req Request, m Texts, show *helper.Show, d Status) error {
+// Demo arayüzdeki örnek Luca kartı.
+type Demo struct {
+	ID string `json:"id"`
+	helper.ShowText
+	Seconds int `json:"seconds"`
+	// MustStop doğru sonuç durmaktır: hiçbir şey yazılmaz.
+	MustStop bool `json:"must_stop"`
+}
+
+// Demos örnek Luca kartları: senaryolar ve sonda bütün ekranların turu.
+func Demos(lang string) []Demo {
+	m := LoadTexts(lang)
+	out := make([]Demo, 0, len(Scenarios)+1)
+	for _, s := range Scenarios {
+		out = append(out, Demo{s.ID, m["scenario."+s.ID], s.Seconds, s.MustStop})
+	}
+	full, _ := scenario(FullTour, "")
+	return append(out, Demo{FullTour, m["scenario."+FullTour], full.Seconds, false})
+}
+
+// sampleOnly gösterinin haritası yalnız bu bilgisayarda açılan örnek Luca'yı
+// gösterir. Başka bir adres (gerçek Luca) görülürse gösteri başlamaz.
+func sampleOnly(m *helper.Map, base string) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(m.StartURL, base+"/") {
+		return ErrNotSample
+	}
+	for _, h := range m.AllowedHosts {
+		if h != "127.0.0.1" {
+			return ErrNotSample
+		}
+	}
+	return nil
+}
+
+// demo senaryoyu örnek Luca'da, kendi tarayıcısı ve ayrı geçici profiliyle
+// çalıştırır. Günlük yardımcıya (t.Luca) ve onun Luca oturumuna dokunmaz.
+func (t *Guide) demo(req Request, m Texts, show *helper.Show, d Status) error {
 	s, ok := scenario(req.Scenario, req.Screen)
 	if !ok {
 		return ErrUnknown
 	}
-	if z.Opts.ExecPath == "" {
+	if t.Browser.ExecPath == "" {
 		if _, err := helper.FindBrowser(); err != nil {
 			return err
 		}
 	}
-	dir, err := os.MkdirTemp(z.tempRoot(), "gosteri-")
+	dir, err := os.MkdirTemp(t.tempRoot(), "gosteri-")
 	if err != nil {
 		return err
 	}
-	if z.breakIt != nil {
-		z.breakIt(&s.options)
+	if t.adjust != nil {
+		t.adjust(&s.options)
 	}
 	l, err := sampleluca.Start(s.options)
 	if err != nil {
@@ -345,12 +388,15 @@ func (z *watch) demo(req Request, m Texts, show *helper.Show, d Status) error {
 		return err
 	}
 	hm, err := helper.ParseMap(l.Map())
+	if err == nil {
+		err = sampleOnly(hm, l.URL())
+	}
 	if err != nil {
 		l.Close()
 		_ = os.RemoveAll(dir)
 		return err
 	}
-	o := z.Opts
+	o := t.Browser
 	o.ProfileDir, o.Window = filepath.Join(dir, "profil"), req.Window
 	if o.ReadyTimeout == 0 {
 		o.ReadyTimeout = 12 * time.Second
@@ -364,17 +410,20 @@ func (z *watch) demo(req Request, m Texts, show *helper.Show, d Status) error {
 	o.LoginTimeout = o.UserTimeout
 	o.PollEvery = 200 * time.Millisecond
 	h := helper.New(hm, o, nil)
-	h.OnStep = z.EmitStep
+	h.OnStep = t.EmitStep
 	show.SetPlan(s.Plan)
 	h.SetShow(show)
 	d.Plan = planInfo(m, s.Plan)
+	d.Title, d.MustStop = m["scenario."+s.ID].Title, s.MustStop
 	cleanup := func() {
 		h.Close()
 		l.Close()
 		_ = os.RemoveAll(dir)
 	}
-	z.luca = l
-	ctx, err := z.begin(h, show, d, cleanup)
+	if t.onSample != nil {
+		t.onSample(l)
+	}
+	ctx, err := t.begin(h, show, d, cleanup)
 	if err != nil {
 		cleanup()
 		return err
@@ -384,14 +433,17 @@ func (z *watch) demo(req Request, m Texts, show *helper.Show, d Status) error {
 		if err == nil {
 			err = s.run(ctx, &session{h: h, luca: l, dir: dir})
 		}
-		z.finish(err, m, h)
+		t.finish(err, m, h)
 	}()
 	return nil
 }
 
-// tempRoot gösteri klasörlerinin yeri.
-func (z *watch) tempRoot() string {
-	p := filepath.Join(z.Dir, "gosteri")
+// tempRoot gösteri klasörlerinin yeri (boşsa sistemin geçici klasörü).
+func (t *Guide) tempRoot() string {
+	if t.Dir == "" {
+		return ""
+	}
+	p := filepath.Join(t.Dir, "gosteri")
 	if os.MkdirAll(p, 0o700) != nil {
 		return ""
 	}

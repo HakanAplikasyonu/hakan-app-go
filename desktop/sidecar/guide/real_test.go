@@ -40,7 +40,7 @@ func dailyClosed(t *testing.T, a sampleluca.Options) (*watch, *sampleServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := z.Opts
+	o := z.Browser
 	o.ProfileDir, o.PollEvery = filepath.Join(z.Dir, "profil"), 100*time.Millisecond
 	o.ReadyTimeout, o.UserTimeout, o.LoginTimeout = 8*time.Second, 15*time.Second, 15*time.Second
 	h := helper.New(m, o, nil)

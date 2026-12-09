@@ -1,13 +1,14 @@
 // Package guide "Neler yapabiliyorum?": HAKAN'ın işini kullanıcının gerçek
 // Luca'sında, kayıtlı hesabıyla gösterir (#1036).
 //
-// İki biçim:
+// Üç biçim:
 //
+//	demo   örnek Luca (sampleluca paketi): bu bilgisayarda açılan, gerçek olmayan
+//	       Luca'da her düğmeye basılır; gerçek Luca'ya hiç gidilmez (demo.go)
 //	check  Luca'yı açar, girer, ekranları gezer; kayıt değiştiren düğme yalnız gösterilir
 //	real   sıradaki gerçek aktarım; başlamadan ne yazılacağı gösterilir ve onay alınır
 //
-// Örnek Luca (sampleluca paketi) üründe yoktur: aynı motorun sınamasıdır ve yalnız
-// test dosyalarından kullanılır (scenario_test.go).
+// Testler örnek Luca senaryolarını (Scenarios) aynı listeden çalıştırır.
 package guide
 
 import (
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/helper"
+	"github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar/sampleluca"
 )
 
 //go:embed texts_tr.json texts_en.json
@@ -59,6 +61,8 @@ var (
 	ErrNoLuca   = errors.New("luca bu bilgisayarda açılamıyor")
 	ErrNoMap    = errors.New("gerçek Luca ekranları henüz tanıtılmadı")
 	ErrNoReview = errors.New("onay bekleyen iş yok")
+	// ErrNotSample gösterinin haritası örnek Luca'dan başka bir yeri gösteriyor.
+	ErrNotSample = errors.New("gösteri yalnız örnek Luca'da çalışır")
 )
 
 // Hızlar: öğe çerçevelendikten sonra basmadan önce beklenen süre.
@@ -95,10 +99,12 @@ type Result struct {
 
 // Status arayüze giden özet.
 type Status struct {
-	Active   bool       `json:"active"`
-	Mode     string     `json:"mode,omitempty"`
-	Scenario string     `json:"scenario,omitempty"`
-	Title    string     `json:"title,omitempty"`
+	Active   bool   `json:"active"`
+	Mode     string `json:"mode,omitempty"`
+	Scenario string `json:"scenario,omitempty"`
+	Title    string `json:"title,omitempty"`
+	// MustStop örnek Luca gösterisinde doğru sonuç durmaktır (yanlış firma).
+	MustStop bool       `json:"must_stop,omitempty"`
 	Screen   string     `json:"screen,omitempty"`
 	Speed    string     `json:"speed"`
 	Paused   bool       `json:"paused"`
@@ -139,8 +145,15 @@ type Guide struct {
 	cleanup  func()
 	done     chan struct{}
 
-	// sample testte örnek Luca'lı gösterim; üründe yoktur.
-	sample func(req Request, m Texts, show *helper.Show, d Status) error
+	// Dir örnek Luca gösterisinin geçici klasörlerinin yeri; Browser onun
+	// tarayıcı ayarları (profil her gösteride geçici klasörde açılır).
+	Dir     string
+	Browser helper.Options
+
+	// adjust testte örnek Luca'nın davranışını değiştirir; onSample açılan
+	// örnek Luca'yı teste verir.
+	adjust   func(*sampleluca.Options)
+	onSample func(*sampleluca.Luca)
 }
 
 // Screens Luca'da gösterilebilen ekranlar, gezilme sırasıyla.
@@ -221,10 +234,7 @@ func (t *Guide) Start(req Request) error {
 	d := Status{Active: true, Mode: req.Mode, Scenario: req.Scenario, Screen: req.Screen, Speed: req.Speed, Title: m["screen."+req.Screen].Title}
 	switch req.Mode {
 	case helper.ShowDemo:
-		if t.sample == nil {
-			return ErrUnknown
-		}
-		return t.sample(req, m, show, d)
+		return t.demo(req, m, show, d)
 	case helper.ShowCheck:
 		return t.check(req, m, show, d)
 	case helper.ShowReal:

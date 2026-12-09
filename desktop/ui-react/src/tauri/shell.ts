@@ -124,7 +124,7 @@ export const shell = {
 
   guideList: (lang: string) => helper<GuideList>('guide.list', {lang}),
   guideStatus: () => helper<{status: GuideStatus; steps: StepEvent[]}>('guide.status'),
-  startGuide: (p: {screen: string; mode: GuideMode; speed: Speed; lang: string; window: WindowPlace | null}) => helper<GuideStatus>('guide.start', p),
+  startGuide: (p: {screen: string; scenario: string; mode: GuideMode; speed: Speed; lang: string; window: WindowPlace | null}) => helper<GuideStatus>('guide.start', p),
   pauseGuide: (on: boolean) => helper<GuideStatus>('guide.pause', {on}),
   nextGuideStep: () => helper<GuideStatus>('guide.next'),
   stopGuide: () => helper<GuideStatus>('guide.stop'),
