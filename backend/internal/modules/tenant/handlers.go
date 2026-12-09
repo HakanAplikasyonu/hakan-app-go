@@ -354,7 +354,11 @@ func (h *Handler) patchSettings(w http.ResponseWriter, r *http.Request) {
 			response.BadRequest(w, r, response.CodeValidationError, "settings must be a JSON object up to 16 KiB")
 			return
 		}
-		if err := validateSettings(trimmed); err != nil {
+		err := validateSettings(trimmed)
+		if err == nil {
+			err = validateDocRequestTemplates(trimmed)
+		}
+		if err != nil {
 			response.BadRequest(w, r, response.CodeValidationError, err.Error())
 			return
 		}
