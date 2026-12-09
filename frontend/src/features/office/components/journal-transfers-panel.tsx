@@ -120,7 +120,7 @@ function TransferCheck({
   const { t } = useLocale();
   const { slug } = useTenant();
   const router = useRouter();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   const period = tr.period ?? "";
   if (!period || run === undefined) return null;
   const stale = !!run && !!tr.completed_at && run.created_at < tr.completed_at;

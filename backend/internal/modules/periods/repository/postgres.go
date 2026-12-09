@@ -391,13 +391,13 @@ func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeReq
 // MatrixEngagements implements usecase.Store.
 func (p *Postgres) MatrixEngagements(ctx context.Context, f usecase.MatrixFilter) ([]usecase.MatrixEngagement, int64, error) {
 	rows, err := p.q.ListPeriodMatrixEngagements(ctx, db.ListPeriodMatrixEngagementsParams{
-		OrganizationID: f.OrganizationID, AllEngagements: f.AllEngagements, UserID: f.UserID, Lim: f.Limit, Off: f.Offset,
+		OrganizationID: f.OrganizationID, AllEngagements: f.AllEngagements, UserID: f.UserID, EngagementUuid: f.Engagement, Lim: f.Limit, Off: f.Offset,
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("matrix engagements: %w", err)
 	}
 	total, err := p.q.CountPeriodMatrixEngagements(ctx, db.CountPeriodMatrixEngagementsParams{
-		OrganizationID: f.OrganizationID, AllEngagements: f.AllEngagements, UserID: f.UserID,
+		OrganizationID: f.OrganizationID, AllEngagements: f.AllEngagements, UserID: f.UserID, EngagementUuid: f.Engagement,
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("matrix engagements count: %w", err)

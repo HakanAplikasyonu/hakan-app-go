@@ -9,11 +9,45 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { ALL_PERIODS, periodLabel, recentPeriods } from "./period";
 import { useOfficePeriod } from "./use-office-period";
+
+/**
+ * Dönemi bir gezinme değiştirdiyse (komuta merkezi hücresi, bağlantı) üst
+ * çubukta görünür not: "Ekim 2026 dönemine süzüldü · temizle". Dönem
+ * sessizce değişmez; tek tıkla tüm dönemlere dönülür.
+ */
+export function PeriodFilterNote({ className }: { className?: string }) {
+  const { t, locale } = useLocale();
+  const { choice, navigated, setPeriod } = useOfficePeriod();
+  if (!navigated || choice === ALL_PERIODS) return null;
+  return (
+    <span
+      role="status"
+      data-testid="period-filter-note"
+      className={cn(
+        "bg-brand-tint text-brand-text items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
+        className,
+      )}
+    >
+      {t("office.period.navigated", { month: periodLabel(choice, locale) })}
+      <span aria-hidden>·</span>
+      <Button
+        type="button"
+        variant="link"
+        onClick={() => setPeriod(ALL_PERIODS)}
+        aria-label={t("office.period.clear_label")}
+        className="text-brand-text h-auto p-0 text-xs font-medium underline pointer-coarse:min-h-11"
+      >
+        {t("office.period.clear")}
+      </Button>
+    </span>
+  );
+}
 
 /**
  * Üst çubuktaki global dönem seçici (#326). Değer bütün listelere `period`

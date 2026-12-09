@@ -9,7 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
 import { Loading } from "@/components/common/loading";
@@ -26,6 +26,7 @@ import { usePermission } from "@/providers/permission-provider";
 
 import { useEngagementScope, useInvoiceHref } from "../engagement-scope";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
+import { usePeriodPageReset } from "../hooks/use-period-page-reset";
 import {
   useAcknowledgeWarningGroup,
   useWarningGroups,
@@ -251,17 +252,15 @@ function WarningsTable({
   const code = listState.getParam("code") ?? ALL;
 
   // Üst çubuktaki dönem URL dışında değişir; liste ilk sayfaya döner.
-  const lastPeriod = useRef(period);
-  const { onPaginationChange } = listState;
-  useEffect(() => {
-    if (lastPeriod.current === period) return;
-    lastPeriod.current = period;
-    onPaginationChange((p) => ({ ...p, pageIndex: 0 }));
-  }, [onPaginationChange, period]);
+  const offset = usePeriodPageReset(
+    period,
+    listState.params.offset,
+    listState.onPaginationChange,
+  );
 
   const query: WarningListQuery = {
     limit: listState.params.limit,
-    offset: listState.params.offset,
+    offset,
     severity,
     status,
     code: code === ALL ? undefined : code,
@@ -374,11 +373,14 @@ function WarningGroupCard({
   status,
   period,
   engagement,
+  eager,
 }: {
   group: ApiWarningGroup;
   status: StatusTab;
   period?: string;
   engagement?: string;
+  /** Üstteki kartlar satırlarını hemen ister; alttakiler görünür olunca. */
+  eager: boolean;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
@@ -395,6 +397,7 @@ function WarningGroupCard({
       ? invoiceHref(w.entity_uuid, w.engagement_uuid)
       : warningRecordHref(slug, w);
   const [expanded, setExpanded] = useState(false);
+  const [cardRef, near] = useNearViewport<HTMLElement>(eager);
   const rows = useWarnings(
     slug,
     {
@@ -406,6 +409,7 @@ function WarningGroupCard({
       period,
     },
     engagement,
+    near,
   );
   const ack = useAcknowledgeWarningGroup(slug, engagement);
   const [bulk, setBulk] = useState(false);
@@ -414,6 +418,7 @@ function WarningGroupCard({
   const items = rows.data?.items ?? [];
   return (
     <section
+      ref={cardRef}
       aria-labelledby={titleId}
       className="bg-surface border-line overflow-hidden rounded-xl border"
     >
@@ -464,7 +469,7 @@ function WarningGroupCard({
           {ack.error.message || t("office.warnings_api.action_error")}
         </p>
       ) : null}
-      {rows.isLoading ? (
+      {rows.isPending ? (
         <div className="px-5 py-4">
           <Loading label={t("common.loading")} />
         </div>
@@ -609,6 +614,33 @@ function WarningGroupCard({
  * kartları (süzgeç olarak da çalışır), Açık / Görüldü / Çözüldü, koda göre
  * gruplu kartlar ya da düz liste. Dönem üst çubuktaki global seçiciden.
  */
+/**
+ * Kart başına bir liste isteği: üstteki kartlar hemen, alttakiler ekrana
+ * yaklaşınca ister (açılışta onlarca istek gitmez).
+ */
+const EAGER_GROUPS = 6;
+
+/** Öğe ekrana yaklaştı mı (bir kez evet olunca öyle kalır). */
+function useNearViewport<T extends Element>(initial: boolean) {
+  const [node, setNode] = useState<T | null>(null);
+  // Gözlemcisi olmayan ortamda (eski tarayıcı, test) hemen ister.
+  const [near, setNear] = useState(
+    () => initial || typeof IntersectionObserver === "undefined",
+  );
+  useEffect(() => {
+    if (near || !node) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { rootMargin: "800px 0px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [near, node]);
+  return [setNode, near] as const;
+}
+
 export function WarningsPage() {
   return (
     <Suspense fallback={<Loading />}>
@@ -816,9 +848,10 @@ function WarningsInner() {
         />
       ) : (
         <div className="space-y-4">
-          {groups.map((g) => (
+          {groups.map((g, i) => (
             <WarningGroupCard
               key={`${g.code}:${g.severity}`}
+              eager={i < EAGER_GROUPS}
               group={g}
               status={status}
               period={period}

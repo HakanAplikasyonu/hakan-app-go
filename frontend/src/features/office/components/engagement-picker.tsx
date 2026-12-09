@@ -2,7 +2,7 @@
 
 import { Check, ChevronsUpDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,18 +20,24 @@ import {
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
+import { useEngagementDirectory } from "../hooks/use-engagement-directory";
+import { useEngagementOptions } from "../hooks/use-office-invoices";
 import {
-  useEngagementOptions,
+  engagementLabel,
+  pickEngagement,
+  sortEngagementOptions,
   type EngagementOption,
-} from "../hooks/use-office-invoices";
+} from "../lib/engagement-options";
 
 /** URL parameter holding the selected engagement (taxpayer) uuid. */
 export const ENGAGEMENT_PARAM = "taxpayer";
 
 /**
  * The selected engagement of the office's active ones. It lives in the URL
- * (?taxpayer=<engagement uuid>) so links keep it; the first one is picked
- * when none is given.
+ * (?taxpayer=<engagement uuid>) so links keep it; without one the first of
+ * the picker's (alphabetical) list is shown. The default is chosen while
+ * rendering and is not written to the address: no extra navigation and no
+ * re-render after the list loads.
  */
 export function useSelectedEngagement(
   slug: string,
@@ -39,22 +45,29 @@ export function useSelectedEngagement(
   fixed?: string | null,
   /**
    * Adreste seçim yokken ilk mükellef yerine açılacak olan (#780: ilk
-   * açılış boş ekran olmasın); `waiting` iken varsayılan adrese yazılmaz.
+   * açılış boş ekran olmasın).
    */
   preferred?: { engagement: string | null; waiting: boolean },
 ) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { options, isLoading, isError } = useEngagementOptions(slug);
-  const wanted = fixed || (params.get(ENGAGEMENT_PARAM) ?? "");
-  const selected =
-    options.find((o) => o.engagement === wanted) ??
-    (wanted
-      ? undefined
-      : options.find((o) => o.engagement === preferred?.engagement)) ??
-    options[0] ??
-    null;
+  // Sabit mükellefte liste istenmez; ad ofis dizininden (ortak sorgu).
+  const { options, isLoading, isError } = useEngagementOptions(slug, !fixed);
+  const directory = useEngagementDirectory(!!fixed);
+  const sorted = useMemo(() => sortEngagementOptions(options), [options]);
+  const known = fixed ? directory.entries.get(fixed) : undefined;
+  const selected: EngagementOption | null = fixed
+    ? {
+        engagement: fixed,
+        title: known?.title ?? "",
+        taxId: known?.taxId ?? "",
+      }
+    : pickEngagement(
+        sorted,
+        params.get(ENGAGEMENT_PARAM) ?? "",
+        preferred?.engagement,
+      );
 
   const select = (engagement: string) => {
     const next = new URLSearchParams(params);
@@ -65,14 +78,21 @@ export function useSelectedEngagement(
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
+  // Varsayılan adrese de yazılır (bağlantı aynı mükellefi açsın), ama
+  // gezinme olmadan: tarayıcı geçmişi yerinde güncellenir, sayfa yeniden
+  // istenmez ve ekrandaki seçim zaten aynıdır.
+  const wanted = params.get(ENGAGEMENT_PARAM);
+  const fallback =
+    !fixed && !wanted && !preferred?.waiting ? selected?.engagement : undefined;
   useEffect(() => {
-    if (!fixed && !wanted && selected && !preferred?.waiting)
-      select(selected.engagement);
-    // select depends on params; run only when the default appears.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fixed, wanted, selected?.engagement, preferred?.waiting]);
+    if (!fallback) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(ENGAGEMENT_PARAM)) return;
+    url.searchParams.set(ENGAGEMENT_PARAM, fallback);
+    window.history.replaceState(window.history.state, "", url);
+  }, [fallback]);
 
-  return { options, selected, select, isLoading, isError };
+  return { options: sorted, selected, select, isLoading, isError };
 }
 
 /**
@@ -90,10 +110,8 @@ export function EngagementPicker({
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
-  const label = (o: EngagementOption) => o.title || o.taxId || o.engagement;
-  const sorted = [...options].sort((a, b) =>
-    label(a).localeCompare(label(b), "tr"),
-  );
+  const label = engagementLabel;
+  const sorted = useMemo(() => sortEngagementOptions(options), [options]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

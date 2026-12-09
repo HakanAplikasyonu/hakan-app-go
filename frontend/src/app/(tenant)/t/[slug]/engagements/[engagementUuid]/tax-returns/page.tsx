@@ -1,4 +1,4 @@
-import { EngagementTaxReturnsPage } from "@/features/office";
+import { EngagementTaxReturnsPage } from "@/features/office/components/engagement-tax-returns-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

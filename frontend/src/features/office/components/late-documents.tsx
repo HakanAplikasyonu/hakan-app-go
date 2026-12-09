@@ -67,7 +67,7 @@ export function LateDocumentCard({
   const canDecide = can(Permission.TenantChangeRequestsDecide);
   const decide = useDecideLateDocument(engagement);
   const router = useRouter();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   const month = periodText(item.period, locale);
   const purchase =
     item.document_type === "invoice" && item.invoice_direction === "incoming";

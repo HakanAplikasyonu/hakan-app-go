@@ -55855,6 +55855,8 @@ export interface operations {
             query?: {
                 until?: components["schemas"]["Period"];
                 periods?: number;
+                /** @description Only this engagement of the office (visibility rules still apply; another office's engagement lists nothing). */
+                engagement?: string;
                 limit?: number;
                 offset?: number;
             };

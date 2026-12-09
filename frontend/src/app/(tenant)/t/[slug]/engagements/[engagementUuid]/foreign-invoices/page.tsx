@@ -1,4 +1,4 @@
-import { EngagementForeignInvoicesPage } from "@/features/office";
+import { EngagementForeignInvoicesPage } from "@/features/office/components/engagement-foreign-invoices-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

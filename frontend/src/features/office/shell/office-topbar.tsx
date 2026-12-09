@@ -13,7 +13,7 @@ import { SearchTrigger } from "@/features/search-engine";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
-import { PeriodPicker } from "../period";
+import { PeriodFilterNote, PeriodPicker } from "../period";
 import { OfficeBreadcrumb } from "./office-breadcrumb";
 import { OfficeUserMenu } from "./office-user-menu";
 
@@ -78,6 +78,9 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
       <div className="border-b px-4 md:hidden" data-testid="period-strip">
         <PeriodPicker className="-mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-2 shadow-none" />
       </div>
+      {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı ve
+          dönem seçicinin yerini daraltmaz. */}
+      <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
     </>
   );
 }

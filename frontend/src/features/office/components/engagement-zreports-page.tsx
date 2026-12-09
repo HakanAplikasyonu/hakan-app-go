@@ -49,6 +49,7 @@ import {
   receiptKeys,
   receiptsService,
 } from "../services/receipts.service";
+import { invalidateMatrix } from "../services/periods.service";
 import { FOCUS_PARAM } from "../lib/related-href";
 import { approvalVariants, errText } from "./engagement-expenses-page";
 import { LucaListExport } from "./luca-list-export";
@@ -139,10 +140,13 @@ function ZReportsInner({ engagement }: { engagement: string }) {
     // Canlı (#780): telefondan çekilen Z raporu birkaç saniyede gelir.
     refetchInterval: LIVE_REFRESH_MS,
   });
-  const refresh = () =>
+  const refresh = () => {
     void qc.invalidateQueries({
       queryKey: receiptKeys.retail(slug, engagement),
     });
+    // Onay bekleyen Z raporu dönem şeridinde sayılır.
+    void invalidateMatrix(qc, slug, engagement);
+  };
   const decide = useMutation({
     mutationFn: (v: {
       uuid: string;

@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDownLeft, ArrowUpRight, Download, Link2Off } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, Suspense, useMemo } from "react";
 import { toast } from "sonner";
 
 import { EntityTable, useUrlListState } from "@/components/entity";
@@ -32,6 +32,7 @@ import { useEngagementScope } from "../engagement-scope";
 import { useLedgerType } from "./ledger-type";
 import { LucaListExport } from "./luca-list-export";
 import { downloadFile } from "../services/download";
+import { usePeriodPageReset } from "../hooks/use-period-page-reset";
 import { useUrlOfficePeriod } from "../period";
 import { BankAliasPanel } from "./bank-alias-panel";
 import { BankLedgerDifferencePanel } from "./bank-ledger-difference";
@@ -260,7 +261,7 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
     rawMatch && MATCH_FILTERS.includes(rawMatch) ? rawMatch : "all";
   const setMatch = (m: MatchFilter) =>
     listState.setParams({ match: m === "all" ? null : m });
-  const { limit, offset } = listState.params;
+  const { limit } = listState.params;
   const baseColumns = useBankColumns();
   // Satıra tıklayınca hareket seçili açılır: ayrıntı ve fatura eşleştirme (#528).
   const scope = useEngagementScope();
@@ -281,13 +282,11 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
     rawView && VIEWS.includes(rawView) ? rawView : "movements";
 
   // Üst çubuktaki dönem URL dışında değişir; liste ilk sayfaya döner.
-  const lastPeriod = useRef(period);
-  const { onPaginationChange } = listState;
-  useEffect(() => {
-    if (lastPeriod.current === period) return;
-    lastPeriod.current = period;
-    onPaginationChange((p) => ({ ...p, pageIndex: 0 }));
-  }, [onPaginationChange, period]);
+  const offset = usePeriodPageReset(
+    period,
+    listState.params.offset,
+    listState.onPaginationChange,
+  );
 
   const list = useQuery({
     queryKey: [
