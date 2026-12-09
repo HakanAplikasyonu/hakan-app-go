@@ -8,6 +8,9 @@
 // their own permissions, so an event never carries names, tax numbers,
 // amounts or task contents, and a lost or repeated event does no harm:
 // polling stays as the fallback.
+//
+// The same process also notices computers whose realtime connection dropped
+// (presence.go), so the office sees a computer go offline within a minute.
 package live
 
 import (
@@ -77,6 +80,8 @@ type Broadcaster struct {
 	pool *pgxpool.Pool
 	pub  realtime.Publisher
 	log  *slog.Logger
+	// channels finds the computers with a realtime connection (optional).
+	channels ChannelLister
 	// listening is called whenever this process starts to listen (tests).
 	listening func()
 }
@@ -134,6 +139,13 @@ func (b *Broadcaster) listen(ctx context.Context) (leader bool, err error) {
 	}
 	if _, err := conn.Exec(ctx, "LISTEN "+notifyChannel); err != nil {
 		return true, err
+	}
+	if b.channels != nil {
+		// Only the listener checks presence: one check per database.
+		pctx, stop := context.WithCancel(ctx)
+		watching := make(chan struct{})
+		go func() { defer close(watching); b.watchPresence(pctx) }()
+		defer func() { stop(); <-watching }()
 	}
 	if b.listening != nil {
 		b.listening()

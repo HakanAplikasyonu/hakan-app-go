@@ -9922,7 +9922,7 @@ paths:
       operationId: heartbeatDesktopAgent
       summary: Desktop agent heartbeat
       description: |
-        Requires `tenant.agents.write`. Sent every `heartbeat_seconds` (300). An agent silent for 30 minutes is marked `offline` by a scheduled sweep and the registering user is notified (`AGENT_OFFLINE`, 02 §6 / 05 §4); the next heartbeat brings it back `online`.
+        Requires `tenant.agents.write`. Sent every `heartbeat_seconds` (300). An agent silent for 30 minutes is marked `offline` by a scheduled sweep and the registering user is notified once (`AGENT_OFFLINE`, 02 §6 / 05 §4); the next heartbeat brings it back `online`. The office sees an agent `offline` sooner (#1034) when it calls `disconnect`, or when its realtime connection (`agent:{uuid}`) dropped and no heartbeat followed; the notice still waits for the 30 minutes.
       security:
         - bearerAuth: []
       requestBody:
@@ -9942,6 +9942,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnvelopeDesktopAgent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/agents/{agentUuid}/disconnect:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: agentUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Agents]
+      operationId: disconnectDesktopAgent
+      summary: Desktop agent is closing
+      description: |
+        Requires `tenant.agents.write`. The desktop app calls it when it quits or signs out: the agent is marked `offline` at once and the office panel hears `desktop.agents_changed` on `org:{uuid}` (#1034). Calling it again changes nothing; the next heartbeat brings the agent back `online`. The `AGENT_OFFLINE` notice still goes after 30 minutes of silence.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Marked offline }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }

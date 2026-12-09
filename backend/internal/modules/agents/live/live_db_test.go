@@ -235,3 +235,78 @@ func TestDirectory(t *testing.T) {
 		t.Fatalf("revoked computer: %v %v", ok, err)
 	}
 }
+
+type fakeChannels struct {
+	channels []string
+	err      error
+}
+
+func (f *fakeChannels) ActiveChannels(context.Context, string) ([]string, error) {
+	return f.channels, f.err
+}
+
+// Kabul (#1034): anlık bağlantısı kopan ve ardından heartbeat göndermeyen
+// bilgisayar offline olur; bağlantısı kopup heartbeat'i gelen olmaz.
+func TestDroppedComputerGoesOffline(t *testing.T) {
+	d := testdb.Open(t)
+	ctx := context.Background()
+	org, other := d.Organization(t), d.Organization(t)
+	agent := func(id int64, machine string) (u uuid.UUID) {
+		t.Helper()
+		if err := d.Pool.QueryRow(ctx, `INSERT INTO desktop_agents (organization_id, machine_id, name, platform, last_seen_at)
+			VALUES ($1, $2, 'Ofis', 'windows', NOW() - INTERVAL '2 minutes') RETURNING uuid`, id, machine).Scan(&u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	crashed, beating, foreign := agent(org, "mach-pres-0001"), agent(org, "mach-pres-0002"), agent(other, "mach-pres-0003")
+	status := func(id uuid.UUID) (s string) {
+		t.Helper()
+		if err := d.Pool.QueryRow(ctx, `SELECT status FROM desktop_agents WHERE uuid = $1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	lister := &fakeChannels{channels: []string{
+		realtime.AgentChannel(crashed), realtime.AgentChannel(beating), realtime.OrganizationChannel(uuid.New()),
+	}}
+	b := New(d.Pool, &published{}, slog.New(slog.DiscardHandler)).WithPresence(lister)
+	p := &presence{}
+	b.checkPresence(ctx, p)
+	if len(p.seen) != 2 {
+		t.Fatalf("seen: %v", p.seen)
+	}
+
+	// Both channels empty for a minute; one computer sent a heartbeat after.
+	lister.channels = nil
+	for id := range p.seen {
+		p.seen[id] = p.seen[id].Add(-time.Minute)
+	}
+	if _, err := d.Pool.Exec(ctx, `UPDATE desktop_agents SET last_seen_at = NOW() WHERE uuid = $1`, beating); err != nil {
+		t.Fatal(err)
+	}
+	b.checkPresence(ctx, p)
+	if s := status(crashed); s != "offline" {
+		t.Errorf("crashed computer: %s", s)
+	}
+	if s := status(beating); s != "online" {
+		t.Errorf("computer with a heartbeat after the drop: %s", s)
+	}
+	if s := status(foreign); s != "online" {
+		t.Errorf("computer never seen: %s", s)
+	}
+	var notified *time.Time
+	if err := d.Pool.QueryRow(ctx, `SELECT offline_notified_at FROM desktop_agents WHERE uuid = $1`, crashed).Scan(&notified); err != nil || notified != nil {
+		t.Errorf("the 30-minute notice must still go: %v %v", notified, err)
+	}
+
+	// Centrifugo away: nothing is known, nothing is marked.
+	lister.channels = []string{realtime.AgentChannel(foreign)}
+	b.checkPresence(ctx, p)
+	lister.channels, lister.err = nil, errors.New("centrifugo is away")
+	b.checkPresence(ctx, p)
+	if len(p.seen) != 0 || status(foreign) != "online" {
+		t.Fatalf("after an error: %v %s", p.seen, status(foreign))
+	}
+}

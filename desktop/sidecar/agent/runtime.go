@@ -31,6 +31,9 @@ const (
 	liveHelperBeat = 45 * time.Second
 	// liveTransferInterval anlık bağlantı varken aktarım yoklaması.
 	liveTransferInterval = 5 * time.Minute
+	// signOffTimeout kapanırken "bağlı değil" haberi en çok bu kadar bekler;
+	// ağ yoksa sunucu bilgisayarı yine de kendisi işaretler.
+	signOffTimeout = 3 * time.Second
 )
 
 // Emitter kabuğa olay yollar (rpc.Server.Emit).
@@ -450,8 +453,23 @@ func (r *Runtime) Stop() {
 // geçmişi kalır.
 func (r *Runtime) Logout() {
 	r.Stop()
+	r.SignOff()
 	r.Client.SignOut()
 	r.emit("auth.signed_out", nil)
+}
+
+// SignOff ofis paneline bu bilgisayarın artık bağlı olmadığını bildirir
+// (uygulama kapanıyor ya da oturum kapanıyor; #1034). Heartbeat döngüsü önce
+// durdurulmalıdır, yoksa sonraki heartbeat bilgisayarı yeniden bağlar.
+// Haber gidemezse sorun değil: sunucu sessizliği kendisi fark eder.
+func (r *Runtime) SignOff() {
+	snap := r.State.Snapshot()
+	if snap.AgentUUID == "" || !r.Client.SignedIn() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), signOffTimeout)
+	defer cancel()
+	_ = r.Client.Disconnect(ctx, snap.AgentUUID)
 }
 
 func (r *Runtime) beatLoop(ctx context.Context) {

@@ -520,6 +520,12 @@ func (c *Client) Heartbeat(ctx context.Context, agentUUID, version string, stats
 	return a, err
 }
 
+// Disconnect ofise bu bilgisayarın kapandığını bildirir: panel onu hemen
+// "bağlı değil" görür (#1034). Sonraki heartbeat yeniden bağlar.
+func (c *Client) Disconnect(ctx context.Context, agentUUID string) error {
+	return c.do(ctx, http.MethodPost, "/v1/tenant/agents/"+url.PathEscape(agentUUID)+"/disconnect", nil, nil, true)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, in, out any, auth bool) error {
 	var body []byte
 	ct := ""

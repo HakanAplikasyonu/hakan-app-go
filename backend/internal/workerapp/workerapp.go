@@ -98,7 +98,12 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 	// Masaüstü ile anlık haberleşme (#1034): değişiklikler Centrifugo'ya
 	// yayınlanır. Sabit IP'li çalışan yalnız kendi işini yapar.
 	if cfg.Centrifugo.Enabled && cfg.Queue.WorkerPool != queue.PoolFixedEgress {
-		go agentslive.New(pool, publisher, log).Run(ctx)
+		b := agentslive.New(pool, publisher, log)
+		// Kopan bilgisayar panelde saniyeler içinde "bağlı değil" görünür.
+		if c, ok := publisher.(*realtime.CentrifugoClient); ok && c != nil {
+			b = b.WithPresence(c)
+		}
+		go b.Run(ctx)
 	}
 
 	queries := database.NewQueries(pool)

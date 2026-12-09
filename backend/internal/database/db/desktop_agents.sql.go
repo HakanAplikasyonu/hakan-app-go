@@ -12,8 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const disconnectDesktopAgent = `-- name: DisconnectDesktopAgent :execrows
+UPDATE desktop_agents
+SET status = 'offline', offline_since = COALESCE(offline_since, NOW())
+WHERE organization_id = $1 AND uuid = $2 AND revoked_at IS NULL
+`
+
+type DisconnectDesktopAgentParams struct {
+	OrganizationID int64     `json:"organization_id"`
+	Uuid           uuid.UUID `json:"uuid"`
+}
+
+// Masaüstü uygulaması kapanırken ya da oturum kapatılırken haber verir:
+// bilgisayar hemen offline görünür. Zaten offline ise satır değişmez.
+func (q *Queries) DisconnectDesktopAgent(ctx context.Context, arg DisconnectDesktopAgentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disconnectDesktopAgent, arg.OrganizationID, arg.Uuid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getDesktopAgent = `-- name: GetDesktopAgent :one
-SELECT id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at FROM desktop_agents WHERE organization_id = $1 AND uuid = $2
+SELECT id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at, offline_notified_at FROM desktop_agents WHERE organization_id = $1 AND uuid = $2
 `
 
 type GetDesktopAgentParams struct {
@@ -41,6 +62,7 @@ func (q *Queries) GetDesktopAgent(ctx context.Context, arg GetDesktopAgentParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.HelperSeenAt,
+		&i.OfflineNotifiedAt,
 	)
 	return i, err
 }
@@ -66,11 +88,11 @@ WITH prev AS (
     FOR UPDATE
 )
 UPDATE desktop_agents a
-SET last_seen_at = NOW(), status = 'online', offline_since = NULL,
+SET last_seen_at = NOW(), status = 'online', offline_since = NULL, offline_notified_at = NULL,
     version = $1, last_heartbeat = $2
 FROM prev
 WHERE a.organization_id = $3 AND a.id = prev.id
-RETURNING a.id, a.uuid, a.organization_id, a.machine_id, a.name, a.platform, a.version, a.created_by, a.status, a.last_seen_at, a.last_heartbeat, a.offline_since, a.revoked_at, a.created_at, a.updated_at, a.helper_seen_at, prev.previous_status
+RETURNING a.id, a.uuid, a.organization_id, a.machine_id, a.name, a.platform, a.version, a.created_by, a.status, a.last_seen_at, a.last_heartbeat, a.offline_since, a.revoked_at, a.created_at, a.updated_at, a.helper_seen_at, a.offline_notified_at, prev.previous_status
 `
 
 type HeartbeatDesktopAgentParams struct {
@@ -81,23 +103,24 @@ type HeartbeatDesktopAgentParams struct {
 }
 
 type HeartbeatDesktopAgentRow struct {
-	ID             int64              `json:"id"`
-	Uuid           uuid.UUID          `json:"uuid"`
-	OrganizationID int64              `json:"organization_id"`
-	MachineID      string             `json:"machine_id"`
-	Name           string             `json:"name"`
-	Platform       string             `json:"platform"`
-	Version        string             `json:"version"`
-	CreatedBy      pgtype.Int8        `json:"created_by"`
-	Status         string             `json:"status"`
-	LastSeenAt     pgtype.Timestamptz `json:"last_seen_at"`
-	LastHeartbeat  []byte             `json:"last_heartbeat"`
-	OfflineSince   pgtype.Timestamptz `json:"offline_since"`
-	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
-	HelperSeenAt   pgtype.Timestamptz `json:"helper_seen_at"`
-	PreviousStatus string             `json:"previous_status"`
+	ID                int64              `json:"id"`
+	Uuid              uuid.UUID          `json:"uuid"`
+	OrganizationID    int64              `json:"organization_id"`
+	MachineID         string             `json:"machine_id"`
+	Name              string             `json:"name"`
+	Platform          string             `json:"platform"`
+	Version           string             `json:"version"`
+	CreatedBy         pgtype.Int8        `json:"created_by"`
+	Status            string             `json:"status"`
+	LastSeenAt        pgtype.Timestamptz `json:"last_seen_at"`
+	LastHeartbeat     []byte             `json:"last_heartbeat"`
+	OfflineSince      pgtype.Timestamptz `json:"offline_since"`
+	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	HelperSeenAt      pgtype.Timestamptz `json:"helper_seen_at"`
+	OfflineNotifiedAt pgtype.Timestamptz `json:"offline_notified_at"`
+	PreviousStatus    string             `json:"previous_status"`
 }
 
 // Önceki durumu da döner: offline → online geçişi kayda değer.
@@ -126,13 +149,14 @@ func (q *Queries) HeartbeatDesktopAgent(ctx context.Context, arg HeartbeatDeskto
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.HelperSeenAt,
+		&i.OfflineNotifiedAt,
 		&i.PreviousStatus,
 	)
 	return i, err
 }
 
 const listDesktopAgents = `-- name: ListDesktopAgents :many
-SELECT id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at FROM desktop_agents
+SELECT id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at, offline_notified_at FROM desktop_agents
 WHERE organization_id = $1 AND revoked_at IS NULL
 ORDER BY name, id
 `
@@ -163,6 +187,7 @@ func (q *Queries) ListDesktopAgents(ctx context.Context, organizationID int64) (
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.HelperSeenAt,
+			&i.OfflineNotifiedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -212,12 +237,55 @@ func (q *Queries) ListDesktopChannels(ctx context.Context, organizationIds []int
 	return items, nil
 }
 
+const markDroppedDesktopAgentsOffline = `-- name: MarkDroppedDesktopAgentsOffline :many
+UPDATE desktop_agents a
+SET status = 'offline', offline_since = NOW()
+FROM (SELECT unnest($1::uuid[]) AS uuid, unnest($2::timestamptz[]) AS dropped_at) d
+WHERE a.uuid = d.uuid AND a.status = 'online' AND a.revoked_at IS NULL
+    AND a.last_seen_at < d.dropped_at
+RETURNING a.uuid, a.organization_id
+`
+
+type MarkDroppedDesktopAgentsOfflineParams struct {
+	Uuids     []uuid.UUID          `json:"uuids"`
+	DroppedAt []pgtype.Timestamptz `json:"dropped_at"`
+}
+
+type MarkDroppedDesktopAgentsOfflineRow struct {
+	Uuid           uuid.UUID `json:"uuid"`
+	OrganizationID int64     `json:"organization_id"`
+}
+
+// tenant-lint: cross-org anlık bağlantısı kopan bilgisayarlar tek yerden işaretlenir
+// Anlık bağlantısı @dropped_at[i]'de görülmez olan bilgisayar, o andan beri
+// heartbeat da göndermediyse offline olur. Uygulama bağlantı koptuğunda
+// hemen heartbeat gönderir; ağı çalışan bilgisayar bu yüzden işaretlenmez.
+func (q *Queries) MarkDroppedDesktopAgentsOffline(ctx context.Context, arg MarkDroppedDesktopAgentsOfflineParams) ([]MarkDroppedDesktopAgentsOfflineRow, error) {
+	rows, err := q.db.Query(ctx, markDroppedDesktopAgentsOffline, arg.Uuids, arg.DroppedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MarkDroppedDesktopAgentsOfflineRow{}
+	for rows.Next() {
+		var i MarkDroppedDesktopAgentsOfflineRow
+		if err := rows.Scan(&i.Uuid, &i.OrganizationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markSilentDesktopAgentsOffline = `-- name: MarkSilentDesktopAgentsOffline :many
 UPDATE desktop_agents
-SET status = 'offline', offline_since = NOW()
+SET status = 'offline', offline_since = COALESCE(offline_since, NOW()), offline_notified_at = NOW()
 WHERE id IN (
     SELECT s.id FROM desktop_agents s
-    WHERE s.status = 'online' AND s.revoked_at IS NULL AND s.last_seen_at < $1
+    WHERE s.offline_notified_at IS NULL AND s.revoked_at IS NULL AND s.last_seen_at < $1
     ORDER BY s.last_seen_at
     LIMIT $2
     FOR UPDATE SKIP LOCKED
@@ -240,8 +308,10 @@ type MarkSilentDesktopAgentsOfflineRow struct {
 }
 
 // tenant-lint: cross-org zamanlanmış sağlık taraması bütün ofislerin sessiz ajanlarını işaretler
-// @silent_before'dan beri haber vermeyen çevrimiçi ajanlar offline olur.
-// Dönen satırlar bu çalıştırmada offline'a geçenlerdir (bildirim bir kez).
+// @silent_before'dan beri haber vermeyen ajanlar offline olur ve bildirimi
+// gider. Kapanırken haber veren ya da anlık bağlantısı kopan bilgisayar
+// daha önce offline olmuş olabilir; bildirim yine sessizliğin 30. dakikasında
+// bir kez gider (000285). Dönen satırlar bu çalıştırmada bildirilecekler.
 func (q *Queries) MarkSilentDesktopAgentsOffline(ctx context.Context, arg MarkSilentDesktopAgentsOfflineParams) ([]MarkSilentDesktopAgentsOfflineRow, error) {
 	rows, err := q.db.Query(ctx, markSilentDesktopAgentsOffline, arg.SilentBefore, arg.Lim)
 	if err != nil {
@@ -294,8 +364,9 @@ VALUES ($1, $2, $3, $4, $5, $6, 'online', NOW())
 ON CONFLICT (organization_id, machine_id) DO UPDATE
 SET name = EXCLUDED.name, platform = EXCLUDED.platform, version = EXCLUDED.version,
     created_by = COALESCE(EXCLUDED.created_by, desktop_agents.created_by),
-    status = 'online', last_seen_at = NOW(), offline_since = NULL, revoked_at = NULL
-RETURNING id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at
+    status = 'online', last_seen_at = NOW(), offline_since = NULL, offline_notified_at = NULL,
+    revoked_at = NULL
+RETURNING id, uuid, organization_id, machine_id, name, platform, version, created_by, status, last_seen_at, last_heartbeat, offline_since, revoked_at, created_at, updated_at, helper_seen_at, offline_notified_at
 `
 
 type UpsertDesktopAgentParams struct {
@@ -337,6 +408,7 @@ func (q *Queries) UpsertDesktopAgent(ctx context.Context, arg UpsertDesktopAgent
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.HelperSeenAt,
+		&i.OfflineNotifiedAt,
 	)
 	return i, err
 }

@@ -123,6 +123,69 @@ func TestAgentOfflineAfter30Minutes(t *testing.T) {
 	}
 }
 
+// Kabul (#1034): kapanan uygulama hemen offline görünür; 30 dakikalık
+// bildirim yine bir kez gider, heartbeat geri getirir.
+func TestDisconnectShowsOfflineAtOnce(t *testing.T) {
+	d := testdb.Open(t)
+	ctx := context.Background()
+	org, other := d.Organization(t), d.Organization(t)
+	user := d.User(t)
+	notif := &fakeNotifier{}
+	svc := New(db.New(d.Pool), notif, "https://app.example.com/", nil)
+	a, err := svc.Register(ctx, org, user, RegisterInput{MachineID: "mach-0002-abcd", Name: "Ofis bilgisayarı", Platform: "macos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.Disconnect(ctx, other, a.UUID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("başka ofisin bilgisayarı: %v", err)
+	}
+	if err := svc.Disconnect(ctx, org, a.UUID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, org, a.UUID)
+	if err != nil || got.Status != "offline" || got.OfflineSince == nil {
+		t.Fatalf("kapanış: %+v %v", got, err)
+	}
+	// İkinci çağrı bir şey değiştirmez.
+	if err := svc.Disconnect(ctx, org, a.UUID); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := svc.Get(ctx, org, a.UUID)
+	if !again.OfflineSince.Equal(*got.OfflineSince) {
+		t.Fatalf("offline_since değişti: %v → %v", got.OfflineSince, again.OfflineSince)
+	}
+
+	// 30 dakika sonra bildirim bir kez gider; durum offline kalır.
+	svc.now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	rep, err := svc.SweepOffline(ctx)
+	if err != nil || rep.Offline != 1 || rep.Notified != 1 {
+		t.Fatalf("tarama: %+v %v", rep, err)
+	}
+	if rep, err := svc.SweepOffline(ctx); err != nil || rep.Offline != 0 {
+		t.Fatalf("tekrar tarama: %+v %v", rep, err)
+	}
+	later, _ := svc.Get(ctx, org, a.UUID)
+	if !later.OfflineSince.Equal(*got.OfflineSince) {
+		t.Fatalf("offline_since taramada değişmemeli: %v → %v", got.OfflineSince, later.OfflineSince)
+	}
+
+	// Heartbeat geri getirir; sonraki sessizlik yeniden bildirilir.
+	if back, err := svc.Heartbeat(ctx, org, a.UUID, HeartbeatInput{}); err != nil || back.Status != "online" {
+		t.Fatalf("geri dönüş: %+v %v", back, err)
+	}
+	if rep, err := svc.SweepOffline(ctx); err != nil || rep.Notified != 1 || len(notif.sent) != 2 {
+		t.Fatalf("yeni sessizlik: %+v %v", rep, err)
+	}
+
+	if err := svc.Revoke(ctx, org, a.UUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Disconnect(ctx, org, a.UUID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("geri alınmış bilgisayar: %v", err)
+	}
+}
+
 func TestRegisterValidation(t *testing.T) {
 	svc := New(nil, nil, "", nil)
 	bad := []RegisterInput{
