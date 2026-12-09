@@ -45,7 +45,7 @@ export function LiveGuide() {
             <h1>{t('guide.wait_task')}</h1>
             <p>{t('guide.wait_task_note')}</p>
           </div>
-        ) : login === 'code' || login === 'manual' || login === 'rejected' ? (
+        ) : status.mode !== 'demo' && (login === 'code' || login === 'manual' || login === 'rejected') ? (
           <div className="live-waiting">
             <h1>{t(`guide.login_${login}`)}</h1>
             <p>{t(`guide.login_${login}_note`)}</p>
@@ -181,11 +181,13 @@ function Result({result, step}: {result: NonNullable<GuideStatus['result']>; ste
   const {t} = useLanguage();
   const {status} = useLiveGuide();
   const mode = status?.mode ?? 'check';
+  // Yanlış firma gösterisinde doğru sonuç durmaktır.
+  const ok = mode === 'demo' && status?.must_stop ? ('ok_demo_stop' as const) : (`ok_${mode}` as const);
   return (
     <div className="live-step" data-state={result.outcome === 'ok' ? 'succeeded' : 'failed'}>
       <span className="live-state">{status?.title || t(`guide.mode_${mode}`)}</span>
-      <h1>{t(result.outcome === 'ok' ? `guide.ok_${mode}` : `guide.end_${result.outcome}`)}</h1>
-      <p>{result.outcome === 'ok' ? t(`guide.ok_${mode}_note`) : step ? t('guide.end_at', {step: step.title}) : null}</p>
+      <h1>{t(result.outcome === 'ok' ? `guide.${ok}` : `guide.end_${result.outcome}`)}</h1>
+      <p>{result.outcome === 'ok' ? t(`guide.${ok}_note`) : step ? t('guide.end_at', {step: step.title}) : null}</p>
       {result.outcome === 'stopped' && step?.seen ? (
         <dl>
           <div>
@@ -240,7 +242,7 @@ function FinishedButtons() {
   return (
     <div className="buttons">
       <Button variant="primary" label={t('guide.back')} clickAction={close} />
-      {mode === 'check' ? <Button label={t('guide.again')} icon={<RotateCcw size={14} aria-hidden />} clickAction={() => start(mode, status.screen)} /> : null}
+      {mode === 'check' || mode === 'demo' ? <Button label={t('guide.again')} icon={<RotateCcw size={14} aria-hidden />} clickAction={() => start(mode, status.screen, status.scenario)} /> : null}
       <Button
         variant="ghost"
         label={t('guide.copy')}

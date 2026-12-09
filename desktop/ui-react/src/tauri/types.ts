@@ -338,7 +338,7 @@ export interface Taxpayer {
 }
 
 // "Neler yapabiliyorum?" (#1036): desktop/sidecar/guide ve helper/show.go.
-export type GuideMode = 'check' | 'real';
+export type GuideMode = 'demo' | 'check' | 'real';
 export type Speed = 'normal' | 'slow';
 
 export interface GuideStep {
@@ -355,8 +355,19 @@ export interface GuideScreen {
   known: boolean;
 }
 
+export interface GuideDemo {
+  id: string;
+  title: string;
+  explain: string;
+  seconds: number;
+  /** Doğru sonuç durmaktır: hiçbir şey yazılmaz (yanlış firma). */
+  must_stop: boolean;
+}
+
 export interface GuideList {
   screens: GuideScreen[];
+  /** Örnek Luca kartları; yalnız bu bilgisayardaki örnek Luca'da çalışır. */
+  demos: GuideDemo[];
 }
 
 export interface StepEvent {
@@ -387,6 +398,8 @@ export interface GuideItem {
 export interface GuideStatus {
   active: boolean;
   mode?: GuideMode;
+  scenario?: string;
+  must_stop?: boolean;
   title?: string;
   screen?: string;
   speed: Speed;

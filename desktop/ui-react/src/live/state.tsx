@@ -48,7 +48,8 @@ interface LiveGuideContext {
   status?: GuideStatus;
   steps: Step[];
   open: boolean;
-  start: (mode: GuideMode, screen?: string) => Promise<void>;
+  /** demo: scenario örnek Luca kartıdır; check: screen gerçek Luca ekranıdır. */
+  start: (mode: GuideMode, screen?: string, scenario?: string) => Promise<void>;
   /** Duraklat, sonraki, durdur, hız, onay: dönen durum yazılır. */
   perform: (run: () => Promise<GuideStatus>) => Promise<void>;
   close: () => Promise<void>;
@@ -78,19 +79,21 @@ export function LiveGuideProvider({children}: {children: ReactNode}) {
   useShellEvent('sidecar://event', ({event, data}) => {
     if (event === 'guide') setStatus(data as GuideStatus);
     if (!open) return;
-    if (event === 'helper.step') {
+    // Kontrol ve gerçek iş günlük yardımcının adımlarıdır; örnek Luca
+    // gösterisinin kendi tarayıcısı vardır ve adımları "guide.step" ile gelir.
+    if (event === 'helper.step' || event === 'guide.step') {
       const o = data as StepEvent;
       setEvents((e) => (e.some((x) => x.seq === o.seq) ? e : [...e, o]));
     }
   });
 
   const start = useCallback(
-    async (mode: GuideMode, screen = '') => {
+    async (mode: GuideMode, screen = '', scenario = '') => {
       setEvents([]);
-      setStatus({active: true, mode, screen, speed: 'normal', paused: false, plan: [], window_open: false});
+      setStatus({active: true, mode, screen, scenario, speed: 'normal', paused: false, plan: [], window_open: false});
       setOpen(true);
       const window = await shell.guideLayout(true).catch(() => null);
-      const d = await action(() => shell.startGuide({screen, mode, speed: 'normal', lang: language, window}));
+      const d = await action(() => shell.startGuide({screen, scenario, mode, speed: 'normal', lang: language, window}));
       if (d) {
         setStatus((now) => (now?.result ? now : d));
         return;

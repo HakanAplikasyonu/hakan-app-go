@@ -1,6 +1,6 @@
 package guide
 
-// "Web'den gelen işi al": görevleri günlük işte alan çalıştırıcı
+// "Web'den gelen işi al" gösterisi: görevleri günlük işte alan çalıştırıcı
 // (helper.Runner) örnek HAKAN'a bağlanır. Sunucu yanıtları bellekte verilir;
 // ağa çıkılmaz.
 

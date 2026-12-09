@@ -3,6 +3,42 @@
 		"title": "HAKAN gösteriyor: Luca'da hiçbir şey kaydedilmez",
 		"explain": ""
 	},
+	"mode.demo": {
+		"title": "Örnek Luca: gerçek Luca'nız değil, hiçbir şey ona yazılmaz",
+		"explain": ""
+	},
+	"scenario.baglan": {
+		"title": "Luca'ya gir",
+		"explain": "Örnek hesapla giriş alanları doldurulur ve girilir."
+	},
+	"scenario.firma": {
+		"title": "Firmayı ve dönemi seç",
+		"explain": "Firma seçilir, vergi numarası karşılaştırılır, dönem seçilir."
+	},
+	"scenario.fis": {
+		"title": "Fişleri aktar",
+		"explain": "Fiş dosyası yüklenir, fişler seçilir ve kesilir."
+	},
+	"scenario.yanlis_firma": {
+		"title": "Yanlış firmada dur",
+		"explain": "Ekranda başka bir firma açık. HAKAN bunu görür, durur ve hiçbir şey yazmaz."
+	},
+	"scenario.rapor": {
+		"title": "Mizanı indir",
+		"explain": "Mizan listelenir ve Excel olarak indirilir."
+	},
+	"scenario.klasor": {
+		"title": "Klasördeki faturayı gönder",
+		"explain": "İzlenen klasöre konan fatura bulunur ve bir kez gönderilir."
+	},
+	"scenario.web": {
+		"title": "Web'den gelen işi al",
+		"explain": "HAKAN Web'de başlatılan aktarım bu bilgisayarda yapılır, sonuç web'e yazılır."
+	},
+	"scenario.tam": {
+		"title": "Bütün ekranlar",
+		"explain": "Giriş, firma, hesap planı, aktarımlar, raporlar ve çıkış sırayla."
+	},
 	"mode.real": {
 		"title": "Gerçek: seçtiğiniz firmaya yazılır",
 		"explain": ""

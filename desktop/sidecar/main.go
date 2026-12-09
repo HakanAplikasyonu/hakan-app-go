@@ -160,7 +160,7 @@ func main() {
 	})
 	// "Neler yapabiliyorum?" (#1036): Gösterim örnek Luca'da ve ayrı geçici
 	// profilde, Kontrol ve Gerçek günlük yardımcıda çalışır.
-	tour := &guide.Guide{Luca: runner}
+	tour := &guide.Guide{Luca: runner, Dir: dir}
 	defer tour.Close()
 	methods.RegisterGuide(srv, tour)
 	// SGK e-Borcu Yoktur (sözleşme 1.7): ayrı tarayıcı profili; Luca

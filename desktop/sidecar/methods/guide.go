@@ -11,7 +11,7 @@ import (
 )
 
 // RegisterGuide "Neler yapabiliyorum?" sayfasının yöntemlerini bağlar (#1036):
-// Luca ekranları, gösteriyi başlatma, duraklatma, adım adım ilerletme,
+// Luca ekranları ve örnek Luca kartları (guide.list), gösteriyi başlatma, duraklatma, adım adım ilerletme,
 // durdurma ve gerçek işin onayı. Olaylar: "guide" (durum), "guide.step" (adım).
 func RegisterGuide(s *rpc.Server, t *guide.Guide) {
 	t.Emit = func(d guide.Status) { _ = s.Emit("guide", d) }
@@ -29,7 +29,7 @@ func RegisterGuide(s *rpc.Server, t *guide.Guide) {
 		if err := rpc.Decode(params, &p); err != nil {
 			return nil, err
 		}
-		return map[string]any{"screens": t.Screens(p.Lang)}, nil
+		return map[string]any{"screens": t.Screens(p.Lang), "demos": guide.Demos(p.Lang)}, nil
 	})
 	s.Handle("guide.start", func(_ context.Context, params json.RawMessage) (any, error) {
 		var p guide.Request
@@ -87,6 +87,7 @@ func guideErr(err error) error {
 		{guide.ErrNoLuca, "GUIDE_NO_SESSION"},
 		{guide.ErrNoMap, "GUIDE_NO_MAP"},
 		{guide.ErrNoReview, "GUIDE_NO_REVIEW"},
+		{guide.ErrNotSample, "GUIDE_NOT_SAMPLE"},
 	} {
 		if errors.Is(err, c.err) {
 			return rpc.Errorf(c.code, "%v", c.err)
