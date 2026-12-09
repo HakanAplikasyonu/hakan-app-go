@@ -222,6 +222,9 @@ type MatrixCounts struct {
 	// Pending: records still to process before the return (#575): bank
 	// movements, VAT expense receipts, Z reports.
 	Pending map[MatrixKey]PendingWork
+	// HasData: the period has any record (invoice, receipt, Z report, bank
+	// movement) or a prepared return (#34 denetim).
+	HasData map[MatrixKey]bool
 }
 
 // MissingKinds are the expected documents (besides statements) with no
@@ -284,6 +287,10 @@ type Cell struct {
 	// Pending: records still to process; a period with any is not ready
 	// for the return (#575).
 	Pending PendingWork `json:"pending"`
+	// HasData: the period has an invoice, receipt, Z report, bank movement
+	// or a prepared return. A period without data is never ready (#34
+	// denetim: "Beyana hazır" for a taxpayer with nothing loaded).
+	HasData bool `json:"has_data"`
 }
 
 // CellReturn is one tax return record of a cell.

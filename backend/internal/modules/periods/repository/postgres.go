@@ -416,6 +416,7 @@ func (p *Postgres) MatrixCounts(ctx context.Context, organizationID int64, ids [
 		Returns: map[usecase.MatrixKey][]usecase.CellReturn{}, DocTasks: map[usecase.MatrixKey][2]int64{},
 		MissingStatements: map[usecase.MatrixKey][]missingdocs.Statement{}, Pending: map[usecase.MatrixKey]usecase.PendingWork{},
 		MissingDocuments: map[usecase.MatrixKey]usecase.MissingKinds{}, OpenRequestTitles: map[usecase.MatrixKey][]string{},
+		HasData: map[usecase.MatrixKey]bool{},
 	}
 	bl, err := p.q.PeriodMatrixBlockers(ctx, db.PeriodMatrixBlockersParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
 	if err != nil {
@@ -505,9 +506,13 @@ func (p *Postgres) MatrixCounts(ctx context.Context, organizationID int64, ids [
 		return out, fmt.Errorf("matrix pending work: %w", err)
 	}
 	for _, r := range pending {
+		k := usecase.MatrixKey{EngagementID: r.EngagementID, Period: r.Period}
 		w := usecase.PendingWork{BankTransactions: r.Bank, Expenses: r.Expenses, RetailSales: r.Retail}
 		if w.Total() > 0 {
-			out.Pending[usecase.MatrixKey{EngagementID: r.EngagementID, Period: r.Period}] = w
+			out.Pending[k] = w
+		}
+		if r.HasData {
+			out.HasData[k] = true
 		}
 	}
 	return out, nil

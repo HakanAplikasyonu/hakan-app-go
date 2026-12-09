@@ -225,7 +225,16 @@ SELECT e.id AS engagement_id, p.period::text AS period,
         WHERE x.taxpayer_id = e.taxpayer_id AND x.period = p.period
           AND COALESCE(x.tax_amount, 0) > 0 AND x.approval_status = 'pending')::bigint AS expenses,
        (SELECT count(*) FROM retail_sales r
-        WHERE r.taxpayer_id = e.taxpayer_id AND r.period = p.period AND r.approval_status = 'pending')::bigint AS retail
+        WHERE r.taxpayer_id = e.taxpayer_id AND r.period = p.period AND r.approval_status = 'pending')::bigint AS retail,
+       -- Dönemde veri var mı (#34 denetim): fatura, fiş, Z raporu, banka
+       -- hareketi ya da hazırlanmış beyan. Verisi olmayan dönem "Beyana
+       -- hazır" sayılmaz.
+       (EXISTS (SELECT 1 FROM invoices i WHERE i.taxpayer_id = e.taxpayer_id AND i.period = p.period)
+        OR EXISTS (SELECT 1 FROM expenses x WHERE x.taxpayer_id = e.taxpayer_id AND x.period = p.period AND x.approval_status <> 'rejected')
+        OR EXISTS (SELECT 1 FROM retail_sales r WHERE r.taxpayer_id = e.taxpayer_id AND r.period = p.period AND r.approval_status <> 'rejected')
+        OR EXISTS (SELECT 1 FROM bank_transactions b WHERE b.taxpayer_id = e.taxpayer_id AND b.period = p.period AND NOT b.is_cancelled)
+        OR EXISTS (SELECT 1 FROM tax_returns tr WHERE tr.organization_id = e.organization_id AND tr.engagement_id = e.id AND tr.period = p.period)
+       )::bool AS has_data
 FROM engagements e
 CROSS JOIN unnest(@periods::text[]) AS p(period)
 WHERE e.organization_id = @organization_id AND e.id = ANY(@engagement_ids::bigint[]);

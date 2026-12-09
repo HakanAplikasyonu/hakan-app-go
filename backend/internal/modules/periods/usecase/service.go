@@ -264,8 +264,10 @@ func (s *Service) Matrix(ctx context.Context, f MatrixFilter, until string, n in
 			if at, ok := c.Locks[k]; ok {
 				cell.Locked, cell.LockedAt = true, &at
 			}
-			// Unprocessed records keep the period from being ready (#575).
-			cell.Ready = cell.OpenBlockers == 0 && cell.OpenChangeRequests == 0 && cell.Pending.Total() == 0
+			// Unprocessed records keep the period from being ready (#575);
+			// so does having no data at all (#34 denetim).
+			cell.HasData = c.HasData[k] || len(cell.Returns) > 0
+			cell.Ready = cell.HasData && cell.OpenBlockers == 0 && cell.OpenChangeRequests == 0 && cell.Pending.Total() == 0
 			row.Cells = append(row.Cells, cell)
 		}
 		out.Items = append(out.Items, row)
