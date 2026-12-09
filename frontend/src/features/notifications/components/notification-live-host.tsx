@@ -15,6 +15,7 @@ export function NotificationLiveHost() {
     <div
       className="pointer-events-none fixed end-4 bottom-4 z-[200] flex w-[min(24rem,calc(100vw-2rem))] flex-col-reverse gap-3 sm:end-6 sm:bottom-6"
       aria-label={t("common.live_notifications")}
+      data-testid="notification-live-host"
     >
       {items.map((item) => (
         <NotificationLiveCard key={item.id} item={item} onDismiss={dismiss} />
