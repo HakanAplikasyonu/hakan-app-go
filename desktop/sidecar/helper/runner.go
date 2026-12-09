@@ -759,7 +759,7 @@ func (r *Runner) eligible(tasks []Task, agent string) []Task {
 	runOrder := map[string]int{}
 	var out []Task
 	for _, t := range tasks {
-		if t.Kind != KindPartySync && t.Kind != KindBulkExport && !isReport(t.Kind) && t.Kind != KindLedgerCheck {
+		if t.Kind != KindPartySync && t.Kind != KindBulkExport && !isReport(t.Kind) && t.Kind != KindLedgerCheck && t.Kind != KindChartRead {
 			continue
 		}
 		mine := t.Agent != nil && t.Agent.UUID == agent &&
@@ -1022,6 +1022,8 @@ func TaskTitle(kind string) string {
 		return "Luca'dan bordro çekme"
 	case KindLedgerCheck:
 		return "e-Defter uyumu kontrolü"
+	case KindChartRead:
+		return "Luca'dan hesap planı okuma"
 	case KindSGKDebt:
 		return "SGK borcu yoktur yazısı"
 	}
@@ -1227,6 +1229,12 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		r.finish(ctx, agent, t, mapUnsupportedResult())
 		return false
 	}
+	if t.Kind == KindChartRead && r.Helper.CurrentMap().Plan == nil {
+		// Haritada hesap planı listesi yok: Luca'ya gidilmez, görev biter.
+		r.clearRetries(t.UUID)
+		r.finish(ctx, agent, t, chartUnsupportedResult())
+		return false
+	}
 	r.Helper.resetSteps()
 	r.setCurrent(&CurrentTask{TaskUUID: t.UUID, Kind: t.Kind, Title: TaskTitle(t.Kind), Taxpayer: t.Taxpayer.Title, Position: pos, Total: total,
 		Message: notes.Say("preparing", "n", pos, "total", total)})
@@ -1313,6 +1321,8 @@ func (r *Runner) process(ctx context.Context, agent string, t Task, pos, total i
 		}
 	case KindLedgerCheck:
 		res = r.ledger(ctx, agent, t, pos, total)
+	case KindChartRead:
+		res = r.chartRead(ctx, agent, t, pos, total)
 	case KindTrialBalanceExport, KindPayrollExport:
 		var sent bool
 		res, sent, retry = r.report(ctx, agent, t, pos, total)
@@ -1475,7 +1485,11 @@ func (r *Runner) syncCompanyNames(ctx context.Context, agent string) {
 	if len(names) == 0 {
 		return
 	}
+	ids := r.Helper.CompanyIDs()
 	key := strings.Join(names, "\n")
+	for _, c := range ids {
+		key += "\n" + c.Name + "=" + c.TaxID
+	}
 	r.mu.Lock()
 	same := r.companiesSent == key
 	r.mu.Unlock()
@@ -1484,7 +1498,7 @@ func (r *Runner) syncCompanyNames(ctx context.Context, agent string) {
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	if err := r.API.Post(sctx, LucaCompaniesPath, LucaCompanies{AgentUUID: agent, Names: names}); err != nil {
+	if err := r.API.Post(sctx, LucaCompaniesPath, LucaCompanies{AgentUUID: agent, Names: names, Companies: ids}); err != nil {
 		return
 	}
 	r.mu.Lock()

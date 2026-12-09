@@ -159,6 +159,9 @@ type Helper struct {
 	uploads        []time.Time
 	// companyNames Luca firma listesinde son okunan adlar (VKN'siz; header.go).
 	companyNames []string
+	// companyIDs seçeneğin yazısında VKN/TCKN görünen firmalar (Luca'dan
+	// kurulum; header.go companyEntries).
+	companyIDs []LucaCompany
 	// Kayıtlı Luca girişi (login.go): yalnızca bellekte.
 	creds         *Credentials
 	credsRejected bool
@@ -1336,6 +1339,7 @@ func (h *Helper) VerifyFirm(ctx context.Context, target FirmTarget) (CompanyInfo
 			}
 			names := cleanCompanyNames(opts)
 			h.setCompanyNames(names)
+			h.setCompanyIDs(companyEntries(opts))
 			// Önce Luca'nın firma numarası (ad değişse de aynı kalır), sonra
 			// yazıdaki VKN, sonra ofisin onayladığı ad. Hangisiyle seçilirse
 			// seçilsin VKN/TCKN başlıktan yeniden doğrulanır.
@@ -1473,6 +1477,21 @@ func (h *Helper) CompanyNames() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]string(nil), h.companyNames...)
+}
+
+// setCompanyIDs seçenek yazısında VKN/TCKN görünen firmaları saklar.
+func (h *Helper) setCompanyIDs(c []LucaCompany) {
+	h.mu.Lock()
+	h.companyIDs = append([]LucaCompany(nil), c...)
+	h.mu.Unlock()
+}
+
+// CompanyIDs firma listesinde seçeneğin yazısında VKN/TCKN görünen
+// firmalar (ad temizlenmiş).
+func (h *Helper) CompanyIDs() []LucaCompany {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]LucaCompany(nil), h.companyIDs...)
 }
 
 func nonEmptyStr(a, b string) string {

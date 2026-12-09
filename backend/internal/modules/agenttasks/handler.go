@@ -48,6 +48,9 @@ const (
 	ActionReportReceived = "agent_task.luca_report_received"
 	// Luca'da e-Defter uyumu kontrolü (edefter.go).
 	ActionEdefterCheckStarted = "agent_task.luca_edefter_check_started"
+	// "Hesap planlarını Luca'dan çek" and its stop (lucaonboarding.go).
+	ActionChartReadsStarted   = "agent_task.luca_chart_reads_started"
+	ActionChartReadsCancelled = "agent_task.luca_chart_reads_cancelled"
 	// The office's Luca consent (consent.go).
 	ActionConsentGiven     = "agent_task.luca_consent_given"
 	ActionConsentWithdrawn = "agent_task.luca_consent_withdrawn"
@@ -167,6 +170,11 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST /v1/tenant/luca-companies", agent, h.saveLucaCompanies, mw...)
 	r.Tenant("GET /v1/tenant/luca-companies/matches", read, h.lucaCompanyMatches, mw...)
 	r.Tenant("PUT /v1/tenant/luca-companies/matches", export, h.saveLucaCompanyMatches, mw...)
+	// Luca'dan kurulum (lucaonboarding.go): Luca firmaları ve mükellef
+	// başına hesap planı okuma sırası (salt okuma).
+	r.Tenant("GET /v1/tenant/luca-onboarding", read, h.lucaOnboarding, mw...)
+	r.Tenant("POST /v1/tenant/luca-onboarding/chart-reads", export, h.startChartReads, mw...)
+	r.Tenant("POST /v1/tenant/luca-onboarding/chart-reads/cancel", export, h.cancelChartReads, mw...)
 	// SGK e-Borcu Yoktur (sgk_handler.go).
 	sgkRoutes(r, h, mw...)
 }
@@ -411,7 +419,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_STATUS", "unknown task status")
 		return
 	}
-	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && !IsReport(f.Kind) && f.Kind != KindSGKDebt && f.Kind != KindEdefterCheck {
+	if f.Kind != "" && f.Kind != KindCariSync && f.Kind != KindBulkExport && !IsReport(f.Kind) && f.Kind != KindSGKDebt && f.Kind != KindEdefterCheck && f.Kind != KindChartRead {
 		response.BadRequest(w, r, "INVALID_KIND", "unknown task kind")
 		return
 	}
@@ -1071,6 +1079,11 @@ func (h *Handler) saveLucaCompanies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.SaveLucaCompanies(r.Context(), scopeOf(r), in)
+	if errors.Is(err, ErrDisabled) {
+		// 422, not 409: the body may carry tax ids (D1b), as in result.
+		response.Error(w, r, http.StatusUnprocessableEntity, "HELPER_DISABLED", "the desktop helper is turned off for this office")
+		return
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return

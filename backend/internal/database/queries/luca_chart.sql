@@ -45,6 +45,14 @@ WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id 
 SELECT code::text AS code, name FROM account_plan_accounts
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND target = @target AND name <> '';
 
+-- name: HasAccountPlanImport :one
+-- Mükellefin bu hedef için HAKAN'a yüklenmiş (ya da Luca'dan yazılmış) bir
+-- hesap planı var mı (göç 000283: varsa Luca okuması plana yazılmaz).
+SELECT EXISTS (
+    SELECT 1 FROM account_plan_imports
+    WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND target = @target
+)::bool;
+
 -- name: SetAgentTaskLucaAccounts :exec
 UPDATE agent_tasks SET luca_accounts = @luca_accounts
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id;

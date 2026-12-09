@@ -335,16 +335,54 @@ func lucaCompanyKey(s string) string {
 
 var taxIDRun = regexp.MustCompile(`(^|[^0-9])[0-9]{10,11}([^0-9]|$)`)
 
+// emptyBrackets VKN çıkarılınca boş kalan parantezler.
+var emptyBrackets = regexp.MustCompile(`[(\[]\s*[)\]]`)
+
 // cleanCompanyName bir adı sadeleştirir: 10/11 haneli sayı (VKN/TCKN)
 // çıkarılır, tek satır, en çok 200 harf; yalnız rakamsa boş.
 func cleanCompanyName(n string) string {
 	n = taxIDRun.ReplaceAllString(n, "$1 $2")
+	// Sayı çıkınca kalan boş parantez ("ÖRNEK LTD. (1234567890)") atılır.
+	n = emptyBrackets.ReplaceAllString(n, " ")
 	n = strings.Trim(spaceRe.ReplaceAllString(strings.TrimSpace(n), " "), " -–·|:")
 	if strings.Trim(n, "0123456789 .-/") == "" {
 		return ""
 	}
 	return clip(n, 200)
 }
+
+// companyEntries firma seçim kutusu seçeneklerinden yazısında 10/11 haneli
+// bir sayı (VKN/TCKN) görünenleri adıyla çıkarır (Luca'dan kurulum). Aynı
+// seçenekte iki farklı sayı varsa hangisinin firmanın olduğu bilinmez,
+// alınmaz. Sağlama hanesini sunucu denetler; firma her görevde yine Luca
+// başlığından doğrulanır.
+func companyEntries(opts []string) []LucaCompany {
+	var out []LucaCompany
+	for _, o := range opts {
+		name := cleanCompanyName(o)
+		if name == "" {
+			continue
+		}
+		ids := map[string]bool{}
+		for _, m := range taxIDDigits.FindAllString(o, -1) {
+			ids[m] = true
+		}
+		if len(ids) != 1 {
+			continue
+		}
+		for id := range ids {
+			out = append(out, LucaCompany{Name: name, TaxID: id})
+		}
+		if len(out) == 2000 {
+			break
+		}
+	}
+	return out
+}
+
+// taxIDDigits seçenek yazısındaki 10/11 haneli sayılar (daha uzun bir
+// sayının parçası değil).
+var taxIDDigits = regexp.MustCompile(`\b[0-9]{10,11}\b`)
 
 // cleanCompanyNames adları sadeleştirir: tekrar yok, boş yok, en çok 2000.
 func cleanCompanyNames(in []string) []string {

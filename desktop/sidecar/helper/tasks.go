@@ -24,6 +24,9 @@ const (
 	// indirip report-file ucuna yükler; HAKAN içe aktarır.
 	KindTrialBalanceExport = "luca_trial_balance_export"
 	KindPayrollExport      = "luca_payroll_export"
+	// KindChartRead Luca'dan kurulum: mükellefin Luca hesap planı okunur
+	// (salt okuma; plan.go ReadPlan) ve görev sonucuyla gönderilir.
+	KindChartRead = "luca_chart_read"
 )
 
 // isReport Luca'dan rapor indirme görevi mi.
@@ -212,6 +215,8 @@ type TaskResult struct {
 	Counterparties []CounterpartyResult `json:"counterparties,omitempty"`
 	// Ledger e-Defter uyumu kontrolünün okuması (yalnızca done sonucunda).
 	Ledger *LedgerResult `json:"edefter,omitempty"`
+	// Plan hesap planı okumasının sonucu (luca_chart_read, yalnız done).
+	Plan *PlanRead `json:"plan,omitempty"`
 	// LucaLabel yardımcı firmayı ünvan eşleşmesiyle seçti ve başlıktaki
 	// VKN/TCKN tuttu: Luca'daki adı. Sunucu mükellefin luca_label'ı olarak
 	// saklar; sonraki görevde doğrudan kullanılır.
@@ -366,10 +371,20 @@ var ErrNoUploader = errors.New("bu sürüm rapor dosyası yükleyemiyor")
 // LucaCompaniesPath Luca firma listesindeki adların gönderildiği uç.
 const LucaCompaniesPath = "/v1/tenant/luca-companies"
 
-// LucaCompanies POST /v1/tenant/luca-companies gövdesi (yalnız adlar).
+// LucaCompanies POST /v1/tenant/luca-companies gövdesi: adlar ve (Luca'dan
+// kurulum için) seçeneğin yazısında VKN/TCKN görünen firmalar.
 type LucaCompanies struct {
-	AgentUUID string   `json:"agent_uuid"`
-	Names     []string `json:"names"`
+	AgentUUID string        `json:"agent_uuid"`
+	Names     []string      `json:"names"`
+	Companies []LucaCompany `json:"companies,omitempty"`
+}
+
+// LucaCompany firma listesindeki bir ad ve seçeneğin yazısında görünen
+// VKN/TCKN (yoksa boş). Sunucu sağlama hanesi tutmayanı saklamaz; firma her
+// görevde yine Luca başlığından doğrulanır.
+type LucaCompany struct {
+	Name  string `json:"name"`
+	TaxID string `json:"tax_id,omitempty"`
 }
 
 // ReportFilePath rapor dosyasının ucu (…/agent-tasks/{agentTaskUuid}/report-file).

@@ -31,6 +31,11 @@ import (
 //	POST /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step  internal/modules/agenttasks
 //	  TestCariStepBuildsHeldInvoices (same rule as result: tax ids the task
 //	  did not ask for are ignored alike; a wrong task state answers 422)
+//	POST /v1/tenant/luca-companies  internal/modules/agenttasks
+//	  TestLucaCompanyTaxIDsRevealNothing (tax ids of the office's own Luca
+//	  list are stored, never looked up; a firm whose tax id is another
+//	  office's taxpayer reads like an unknown one; the helper switch
+//	  answers 422)
 //
 // Platform operations (/v1/platform/*) are the platform admin's catalog and
 // are outside D1b. Add to this list only together with such a test.
@@ -39,6 +44,7 @@ var taxIDInputAllowed = map[string]bool{
 	"put /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/counterparty-tax-id": true,
 	"post /v1/tenant/agent-tasks/{agentTaskUuid}/result":                                     true,
 	"post /v1/tenant/agent-tasks/{agentTaskUuid}/cari-step":                                  true,
+	"post /v1/tenant/luca-companies":                                                         true,
 }
 
 // forbiddenRoutes were removed because they revealed whether a tax id is

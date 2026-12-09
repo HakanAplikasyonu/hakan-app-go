@@ -999,6 +999,7 @@ type DesktopHelperSetting struct {
 	LucaConsentTextVersion pgtype.Text        `json:"luca_consent_text_version"`
 	LucaCompanies          []byte             `json:"luca_companies"`
 	LucaCompaniesAt        pgtype.Timestamptz `json:"luca_companies_at"`
+	LucaCompanyTaxIds      []byte             `json:"luca_company_tax_ids"`
 }
 
 type DocumentTask struct {

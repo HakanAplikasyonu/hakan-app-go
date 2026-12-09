@@ -103,6 +103,10 @@ type Querier interface {
 	CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams) (AgentTask, error)
 	CancelDocumentTask(ctx context.Context, arg CancelDocumentTaskParams) (int64, error)
 	CancelOnboardingRequest(ctx context.Context, arg CancelOnboardingRequestParams) (int64, error)
+	// tenant-lint: org-wide sıradaki okumalar; read_all yoksa engagement_assignments ile süzülür
+	// "Sırayı durdur": henüz alınmamış hesap planı okumaları iptal edilir;
+	// yardımcının üstündeki okuma biter.
+	CancelQueuedChartReads(ctx context.Context, arg CancelQueuedChartReadsParams) (int64, error)
 	// Cari mizanı (#780): cari alt hesapların adı ve VKN'si; etkin plan, üretilen
 	// cari alt hesaplar ve cari hafızası. Kod başına birden çok satır gelebilir,
 	// öncelik rank'ta (0 plan).
@@ -960,6 +964,9 @@ type Querier interface {
 	// tenant-lint: org-wide ofis uyarı grupları (#333); ListTenantDataWarnings ile aynı görünürlük süzgeci
 	// Kod başına sayım: en ağır seviye, uyarı ve engagement sayısı, son güncelleme.
 	GroupTenantDataWarnings(ctx context.Context, arg GroupTenantDataWarningsParams) ([]GroupTenantDataWarningsRow, error)
+	// Mükellefin bu hedef için HAKAN'a yüklenmiş (ya da Luca'dan yazılmış) bir
+	// hesap planı var mı (göç 000283: varsa Luca okuması plana yazılmaz).
+	HasAccountPlanImport(ctx context.Context, arg HasAccountPlanImportParams) (bool, error)
 	HasActivePushDevices(ctx context.Context, userID int64) (bool, error)
 	// Bu firmada (engagement) yardımcının daha önce Luca'ya aktardığı ve
 	// doğrulanmış bir yükleme var mı: başka bir toplu aktarım görevinde Luca'nın
@@ -1023,6 +1030,10 @@ type Querier interface {
 	// Banka hareketi modeli (#20). Bütün sorgular mükellef kapsamında (taxpayer_id).
 	InsertCashBox(ctx context.Context, arg InsertCashBoxParams) (CashBox, error)
 	InsertChangeRequest(ctx context.Context, arg InsertChangeRequestParams) (ChangeRequest, error)
+	// Luca'dan hesap planı okuma (salt okuma, göç 000283): açan kişi onaylamış
+	// sayılır; bir basışın görevleri tek iş sırasında (run_uuid + sequence)
+	// birer birer çalışır. Mükellefin açık okuması varsa satır dönmez.
+	InsertChartReadAgentTask(ctx context.Context, arg InsertChartReadAgentTaskParams) (AgentTask, error)
 	InsertCopilotPlan(ctx context.Context, arg InsertCopilotPlanParams) (CopilotPlan, error)
 	// Luca'da bulunan / açılan cari kodu hafızaya yazılır; var olan karar ezilmez.
 	InsertCounterpartyAccountFromLuca(ctx context.Context, arg InsertCounterpartyAccountFromLucaParams) (int64, error)
@@ -1655,6 +1666,11 @@ type Querier interface {
 	// Ofisin etkin mükellefleri ve kayıtlı Luca firma adları (kullanıcının
 	// görebildikleri).
 	ListLucaMatchEngagements(ctx context.Context, arg ListLucaMatchEngagementsParams) ([]ListLucaMatchEngagementsRow, error)
+	// tenant-lint: org-wide kurulum listesi; read_all yoksa engagement_assignments ile süzülür
+	// Luca'dan kurulum (göç 000283): ofisin etkin mükellefleri, Luca firma
+	// adı, Luca'dan okunan hesap planının özeti, HAKAN'daki plan ve son "hesap
+	// planını Luca'dan oku" görevi.
+	ListLucaOnboardingEngagements(ctx context.Context, arg ListLucaOnboardingEngagementsParams) ([]ListLucaOnboardingEngagementsRow, error)
 	// site raporun JSON gövdesinde (luca / sgk); eski raporlarda yoksa luca.
 	ListLucaScreenReports(ctx context.Context, organizationID int64) ([]ListLucaScreenReportsRow, error)
 	ListMessageContacts(ctx context.Context, arg ListMessageContactsParams) ([]ListMessageContactsRow, error)
@@ -1955,6 +1971,8 @@ type Querier interface {
 	// tenant-lint: cross-org alınmayan görevler bütün ofislerde aranır (zamanlanmış süpürme)
 	// Onaylı, sırada ve uzun süredir yardımcının almadığı Luca görevleri. İş
 	// sırasında önündeki görev hâlâ sürüyorsa beklemesi doğaldır, alınmaz.
+	// Hesap planı okumaları (kurulum sırası, saatler sürebilir) yardımcı
+	// açılınca kaldığı yerden sürer; "almadı" diye kapatılmaz.
 	ListUntakenAgentTasks(ctx context.Context, staleBefore pgtype.Timestamptz) ([]ListUntakenAgentTasksRow, error)
 	ListUserLegalAcceptances(ctx context.Context, userID int64) ([]ListUserLegalAcceptancesRow, error)
 	ListUserRoleSlugs(ctx context.Context, userID int64) ([]string, error)
@@ -2456,7 +2474,8 @@ type Querier interface {
 	SetLucaAutoExport(ctx context.Context, arg SetLucaAutoExportParams) (LucaAutoExport, error)
 	// Sunucudaki ön kontrolün sonucu: kırmızı satırın tek adımı ya da boş.
 	SetLucaAutoExportTodo(ctx context.Context, arg SetLucaAutoExportTodoParams) error
-	// Yardımcı Luca'nın firma listesini okuyunca yazar (yalnız adlar).
+	// Yardımcı Luca'nın firma listesini okuyunca yazar: adlar ve seçeneğin
+	// yazısında görülen VKN/TCKN'ler ({ad: VKN/TCKN}, göç 000283).
 	SetLucaCompanyList(ctx context.Context, arg SetLucaCompanyListParams) error
 	// Ofis izni ve aktarıcı bilgisayar (luca-ajan-sozlesme 1.3).
 	SetLucaConsent(ctx context.Context, arg SetLucaConsentParams) (DesktopHelperSetting, error)

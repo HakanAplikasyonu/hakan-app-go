@@ -8,6 +8,7 @@ import {
   OPEN_TASK_STATUSES,
   type DesktopHelperSettingsInput,
   type LucaEdefterCheckInput,
+  type LucaChartReadsInput,
   type LucaCompanyMatchInput,
   type LucaExportInput,
   type LucaPreflightQuery,
@@ -171,7 +172,56 @@ export function useLucaCompanyMatches(slug: string, enabled = true) {
     onSuccess: (data) => {
       qc.setQueryData(agentTaskKeys.lucaMatches(slug), data);
       void qc.invalidateQueries({ queryKey: agentTaskKeys.all(slug) });
+      void qc.invalidateQueries({
+        queryKey: agentTaskKeys.lucaOnboarding(slug),
+      });
     },
   });
   return { query, save };
+}
+
+/**
+ * Luca'dan kurulum kartı: sıra sürerken (okuma bekliyor ya da sürüyor) 10
+ * sn'de bir yenilenir; ilerleme n/toplam görünür.
+ */
+export function useLucaOnboarding(slug: string, enabled = true) {
+  const qc = useQueryClient();
+  const key = agentTaskKeys.lucaOnboarding(slug);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => agentTaskService.lucaOnboarding(slug),
+    enabled,
+    refetchInterval: (q) => {
+      const p = q.state.data?.progress;
+      return p && p.queued + p.running > 0 ? 10_000 : false;
+    },
+  });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: agentTaskKeys.all(slug) });
+    void qc.invalidateQueries({ queryKey: agentTaskKeys.lucaMatches(slug) });
+  };
+  const start = useMutation({
+    mutationFn: (input: LucaChartReadsInput) =>
+      agentTaskService.startChartReads(slug, input),
+    onSuccess: (data) => {
+      qc.setQueryData(key, data.onboarding);
+      refresh();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: () => agentTaskService.cancelChartReads(slug),
+    onSuccess: (data) => {
+      qc.setQueryData(key, data.onboarding);
+      refresh();
+    },
+  });
+  const link = useMutation({
+    mutationFn: (input: LucaCompanyMatchInput) =>
+      agentTaskService.saveLucaCompanyMatches(slug, input),
+    onSuccess: (data) => {
+      qc.setQueryData(agentTaskKeys.lucaMatches(slug), data);
+      void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+  return { query, start, cancel, link };
 }

@@ -38,13 +38,14 @@ func (q *Queries) GetLucaCompanyLabel(ctx context.Context, arg GetLucaCompanyLab
 
 const getLucaCompanyList = `-- name: GetLucaCompanyList :one
 
-SELECT luca_companies, luca_companies_at FROM desktop_helper_settings
+SELECT luca_companies, luca_companies_at, luca_company_tax_ids FROM desktop_helper_settings
 WHERE organization_id = $1
 `
 
 type GetLucaCompanyListRow struct {
-	LucaCompanies   []byte             `json:"luca_companies"`
-	LucaCompaniesAt pgtype.Timestamptz `json:"luca_companies_at"`
+	LucaCompanies     []byte             `json:"luca_companies"`
+	LucaCompaniesAt   pgtype.Timestamptz `json:"luca_companies_at"`
+	LucaCompanyTaxIds []byte             `json:"luca_company_tax_ids"`
 }
 
 // Luca mükellef eşleştirme (göç 000265): mükellefin Luca'daki firma adı ve
@@ -52,7 +53,7 @@ type GetLucaCompanyListRow struct {
 func (q *Queries) GetLucaCompanyList(ctx context.Context, organizationID int64) (GetLucaCompanyListRow, error) {
 	row := q.db.QueryRow(ctx, getLucaCompanyList, organizationID)
 	var i GetLucaCompanyListRow
-	err := row.Scan(&i.LucaCompanies, &i.LucaCompaniesAt)
+	err := row.Scan(&i.LucaCompanies, &i.LucaCompaniesAt, &i.LucaCompanyTaxIds)
 	return i, err
 }
 
@@ -135,21 +136,122 @@ func (q *Queries) ListLucaMatchEngagements(ctx context.Context, arg ListLucaMatc
 	return items, nil
 }
 
+const listLucaOnboardingEngagements = `-- name: ListLucaOnboardingEngagements :many
+SELECT e.id, e.uuid AS engagement_uuid, t.title AS taxpayer_title, COALESCE(t.tax_id, '')::text AS taxpayer_tax_id,
+       COALESCE(m.luca_company_label, '')::text AS luca_company_label,
+       (SELECT COUNT(*) FROM luca_chart_accounts c
+        WHERE c.organization_id = e.organization_id AND c.engagement_id = e.id)::bigint AS chart_accounts,
+       (SELECT COUNT(*) FROM luca_chart_classes k
+        WHERE k.organization_id = e.organization_id AND k.engagement_id = e.id)::bigint AS chart_classes,
+       (SELECT COUNT(*) FROM luca_chart_classes k
+        WHERE k.organization_id = e.organization_id AND k.engagement_id = e.id AND NOT k.complete)::bigint AS chart_incomplete,
+       (SELECT MAX(k.read_at) FROM luca_chart_classes k
+        WHERE k.organization_id = e.organization_id AND k.engagement_id = e.id)::timestamptz AS chart_read_at,
+       (SELECT COUNT(*) FROM account_plan_accounts p
+        WHERE p.organization_id = e.organization_id AND p.engagement_id = e.id AND p.target = $1)::bigint AS plan_accounts,
+       COALESCE(lt.uuid::text, '')::text AS task_uuid, COALESCE(lt.status, '')::text AS task_status,
+       COALESCE(lt.error_code, '')::text AS task_error_code, COALESCE(lt.error_message, '')::text AS task_error_message
+FROM engagements e
+JOIN taxpayers t ON t.id = e.taxpayer_id
+LEFT JOIN luca_company_matches m ON m.organization_id = e.organization_id AND m.engagement_id = e.id
+LEFT JOIN LATERAL (
+    SELECT x.uuid, x.status, x.error_code, x.error_message FROM agent_tasks x
+    WHERE x.organization_id = e.organization_id AND x.engagement_id = e.id AND x.kind = 'luca_chart_read'
+    ORDER BY x.id DESC LIMIT 1) lt ON TRUE
+WHERE e.organization_id = $2 AND e.status = 'active'
+  AND ($3::bool OR e.id IN (
+        SELECT a.engagement_id FROM engagement_assignments a
+        WHERE a.organization_id = $2 AND a.user_id = $4))
+ORDER BY t.title, e.id
+LIMIT 2000
+`
+
+type ListLucaOnboardingEngagementsParams struct {
+	Target         string `json:"target"`
+	OrganizationID int64  `json:"organization_id"`
+	AllEngagements bool   `json:"all_engagements"`
+	UserID         int64  `json:"user_id"`
+}
+
+type ListLucaOnboardingEngagementsRow struct {
+	ID               int64              `json:"id"`
+	EngagementUuid   uuid.UUID          `json:"engagement_uuid"`
+	TaxpayerTitle    string             `json:"taxpayer_title"`
+	TaxpayerTaxID    string             `json:"taxpayer_tax_id"`
+	LucaCompanyLabel string             `json:"luca_company_label"`
+	ChartAccounts    int64              `json:"chart_accounts"`
+	ChartClasses     int64              `json:"chart_classes"`
+	ChartIncomplete  int64              `json:"chart_incomplete"`
+	ChartReadAt      pgtype.Timestamptz `json:"chart_read_at"`
+	PlanAccounts     int64              `json:"plan_accounts"`
+	TaskUuid         string             `json:"task_uuid"`
+	TaskStatus       string             `json:"task_status"`
+	TaskErrorCode    string             `json:"task_error_code"`
+	TaskErrorMessage string             `json:"task_error_message"`
+}
+
+// tenant-lint: org-wide kurulum listesi; read_all yoksa engagement_assignments ile süzülür
+// Luca'dan kurulum (göç 000283): ofisin etkin mükellefleri, Luca firma
+// adı, Luca'dan okunan hesap planının özeti, HAKAN'daki plan ve son "hesap
+// planını Luca'dan oku" görevi.
+func (q *Queries) ListLucaOnboardingEngagements(ctx context.Context, arg ListLucaOnboardingEngagementsParams) ([]ListLucaOnboardingEngagementsRow, error) {
+	rows, err := q.db.Query(ctx, listLucaOnboardingEngagements,
+		arg.Target,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLucaOnboardingEngagementsRow{}
+	for rows.Next() {
+		var i ListLucaOnboardingEngagementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EngagementUuid,
+			&i.TaxpayerTitle,
+			&i.TaxpayerTaxID,
+			&i.LucaCompanyLabel,
+			&i.ChartAccounts,
+			&i.ChartClasses,
+			&i.ChartIncomplete,
+			&i.ChartReadAt,
+			&i.PlanAccounts,
+			&i.TaskUuid,
+			&i.TaskStatus,
+			&i.TaskErrorCode,
+			&i.TaskErrorMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setLucaCompanyList = `-- name: SetLucaCompanyList :exec
-INSERT INTO desktop_helper_settings (organization_id, luca_companies, luca_companies_at)
-VALUES ($1, $2, NOW())
+INSERT INTO desktop_helper_settings (organization_id, luca_companies, luca_companies_at, luca_company_tax_ids)
+VALUES ($1, $2, NOW(), $3)
 ON CONFLICT (organization_id) DO UPDATE
-SET luca_companies = EXCLUDED.luca_companies, luca_companies_at = EXCLUDED.luca_companies_at
+SET luca_companies = EXCLUDED.luca_companies, luca_companies_at = EXCLUDED.luca_companies_at,
+    luca_company_tax_ids = EXCLUDED.luca_company_tax_ids
 `
 
 type SetLucaCompanyListParams struct {
-	OrganizationID int64  `json:"organization_id"`
-	LucaCompanies  []byte `json:"luca_companies"`
+	OrganizationID    int64  `json:"organization_id"`
+	LucaCompanies     []byte `json:"luca_companies"`
+	LucaCompanyTaxIds []byte `json:"luca_company_tax_ids"`
 }
 
-// Yardımcı Luca'nın firma listesini okuyunca yazar (yalnız adlar).
+// Yardımcı Luca'nın firma listesini okuyunca yazar: adlar ve seçeneğin
+// yazısında görülen VKN/TCKN'ler ({ad: VKN/TCKN}, göç 000283).
 func (q *Queries) SetLucaCompanyList(ctx context.Context, arg SetLucaCompanyListParams) error {
-	_, err := q.db.Exec(ctx, setLucaCompanyList, arg.OrganizationID, arg.LucaCompanies)
+	_, err := q.db.Exec(ctx, setLucaCompanyList, arg.OrganizationID, arg.LucaCompanies, arg.LucaCompanyTaxIds)
 	return err
 }
 
