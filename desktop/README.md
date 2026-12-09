@@ -15,7 +15,8 @@ desktop/
 │   ├── src/secrets.rs Keychain / Credential Manager / Secret Service
 │   ├── src/office.rs  Ofis paneli penceresi (tek program): gezinme, indirme, bildirim
 │   └── tests/        kabuk ↔ gerçek Go sidecar uçtan uca testi
-├── ui/               Statik arayüz (derleme adımı yok)
+├── ui-react/         Arayüz: Tauri + React + Astryx (yayın paketi bununla çıkar)
+├── ui/               Eski düz HTML/JS arayüz; bir kararlı sürümden sonra silinecek (#1032)
 └── scripts/build-sidecar.mjs   sidecar'ı binaries/hakan-sidecar-<target-triple> olarak derler
 ```
 
@@ -187,7 +188,17 @@ Oğuz'un kararıyla Luca işleri, kullanıcının kendi açtığı Luca oturumun
   - Dönerek tutulur: 5 dosya × 2 MB.
   - Satırlar yazılmadan önce maskelenir (`src/logmask.rs`): e-posta, VKN/TCKN, IBAN, telefon, JWT, `Bearer` ve belirteç/şifre alanları.
 
-## Arayüz (#206)
+## Arayüz (#1032)
+
+- **Yayındaki arayüz `ui-react/`:** Tauri + React + [Astryx](https://www.npmjs.com/package/@astryxdesign/core). Yayın iş akışı (`desktop-release.yml`) `src-tauri/tauri.react.conf.json` ile `ui-react/dist`'i paketler.
+- **Kural:** yeni ekran ve bileşen yalnız `ui-react/`'e yazılır; düz HTML ya da native öğe (`<select>`, `<input type=date>` vb.) kullanılmaz. `npm run check` (`ui-react/check.mjs`) CI'da bunu denetler; adlar İngilizce (`npm run check:names`).
+- **Komutlar (`ui-react/`):** `npm run dev`, `npm run build` (tür denetimi + Vite), `npm run theme` (Astryx temaları).
+- Metinler `ui-react/src/locales/{tr,en}/`; sidecar hata ve adım metinleri `sidecar/notes/{tr,en}.json`. Ekranda ham anahtar, UUID ya da iç kod görünmez.
+- Elle "Güncelle ve yeniden başlat", yardımcı Luca ya da SGK işi yürütürken kurmaz (`UPDATE_HELPER_BUSY`); gece kurulumu da bekler.
+
+## Eski arayüz (#206)
+
+Aşağısı `ui/` içindir; geliştirme yapılandırması (`tauri.conf.json`) hâlâ onu açar ve bir kararlı sürümden sonra silinecek.
 
 `ui/` derleme adımı olmayan düz HTML/JS. Son kullanıcıya göre kuruldu:
 
