@@ -21,6 +21,10 @@ const messages: Record<string, { text: string; hint: string }> = {
     text: 'Bu e-Fatura zaten faturalarda var',
     hint: 'Bu e-Fatura entegratörden zaten geldi; masraf olarak ikinci kez işlenmesin. Müşaviriniz bu yüklemeyi ayıklar.',
   },
+  OUT_OF_PERIOD: {
+    text: 'Belge kapanmış bir döneme ait',
+    hint: 'Belgenin ait olduğu ayın beyannamesi verildi ya da ay kapandı. Müşaviriniz belgeyi hangi döneme işleyeceğine karar verir.',
+  },
   PLATE_NOT_REGISTERED: {
     text: 'Plaka mükellefin araçlarında yok',
     hint: 'Araç sizinse Profil › Araçlarım’dan ekleyin; müşaviriniz de görür.',
