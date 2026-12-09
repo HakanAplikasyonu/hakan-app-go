@@ -10,7 +10,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { EntityTable } from "@/components/entity";
 import { PageHeader } from "@/components/layout/page-header";
-import { createColumn, StatusPill } from "@/components/tables";
+import { createColumn, createSelectColumnDef, StatusPill } from "@/components/tables";
 import type { StatusTone } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -451,6 +451,8 @@ export function OfficeTaxReturnsPage() {
 
   const columns = useMemo<ColumnDef<Row, unknown>[]>(
     () => [
+      // Toplu belge isteği için satır seçimi (yalnız istek yetkisi varsa).
+      ...(canRequest ? [createSelectColumnDef<Row>()] : []),
       createColumn<Row>({
         id: "taxpayer",
         labelKey: "office.col_taxpayer",
