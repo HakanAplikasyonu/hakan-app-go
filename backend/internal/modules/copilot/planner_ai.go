@@ -30,15 +30,29 @@ type AIPlanner struct {
 	AI AI
 	// Scope is the caller's organization scope (tool permissions).
 	Scope func(ctx context.Context) (orgctx.Scope, bool)
+	// Accounts, when set, offers the account change tools (#1154):
+	// lookup_account_plan and propose_account_change.
+	Accounts AccountChanger
 }
 
-// NewAIPlanner returns nil when the service has no provider.
-func NewAIPlanner(ai AI) Planner {
+// NewAIPlanner returns nil when the service has no provider. accounts may
+// be nil (no account change tools).
+func NewAIPlanner(ai AI, accounts ...AccountChanger) Planner {
 	if ai == nil || !ai.Enabled() {
 		return nil
 	}
-	return &AIPlanner{AI: ai, Scope: orgctx.From}
+	p := &AIPlanner{AI: ai, Scope: orgctx.From}
+	if len(accounts) > 0 {
+		p.Accounts = accounts[0]
+	}
+	return p
 }
+
+// accountChangeOnlyPrompt: the account change panel of one taxpayer asked.
+const accountChangeOnlyPrompt = `
+The user typed this on the account change panel of one taxpayer: the only thing to do is propose_account_change
+(leave taxpayer empty). Then call propose_plan with no steps.
+`
 
 // ErrNoProposal: the model ended without calling propose_plan.
 var ErrNoProposal = errors.New("copilot: the model proposed no plan")
@@ -108,11 +122,22 @@ func (p *AIPlanner) Plan(ctx context.Context, in PlanInput) (Draft, error) {
 	if period == "" {
 		period = DefaultPeriod(in.Now)
 	}
+	system := systemPrompt + catalogPrompt()
+	changes := &accountChangeState{}
+	if p.Accounts != nil {
+		env := changeEnv{OrganizationID: in.Viewer.OrganizationID, Sentence: in.Command, Refs: in.Engagements, Now: in.Now, DefaultPeriod: period}
+		reg.Register(&lookupAccountPlanTool{ac: p.Accounts, env: env})
+		reg.Register(&proposeAccountChangeTool{ac: p.Accounts, env: env, state: changes})
+		system += accountChangePrompt
+		if in.AccountChangeOnly {
+			system += accountChangeOnlyPrompt
+		}
+	}
 	user := "Today: " + in.Now.In(istanbul).Format("2006-01-02") + ". Period on screen: " + period + ".\nCommand: " + in.Command
 	uid := in.Viewer.UserID
 	res, err := p.AI.RunTools(ctx, aiusecase.Call{
 		OrganizationID: in.Viewer.OrganizationID, UserID: &uid, Purpose: "copilot_plan",
-		System:    []provider.SystemBlock{{Text: systemPrompt + catalogPrompt(), Cache: true}},
+		System:    []provider.SystemBlock{{Text: system, Cache: true}},
 		Messages:  []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{provider.TextBlock(user)}}},
 		MaxTokens: 2048,
 	}, reg, aitools.Env{Scope: scope, UserID: uid}, 6)
@@ -122,10 +147,19 @@ func (p *AIPlanner) Plan(ctx context.Context, in PlanInput) (Draft, error) {
 	mu.Lock()
 	pr := got
 	mu.Unlock()
-	if pr == nil {
-		return Draft{}, ErrNoProposal
+	changeNotes := accountChangeNotes(changes.get())
+	if in.AccountChangeOnly && len(changeNotes) == 0 {
+		return Draft{}, errNoAccountChange
 	}
-	d := Draft{Planner: PlannerAI, Model: res.Model, Period: pr.Period, Notes: []Note{}}
+	if pr == nil {
+		if len(changeNotes) == 0 {
+			return Draft{}, ErrNoProposal
+		}
+		// The proposal (or the question) is the answer even when the model
+		// stopped without propose_plan.
+		pr = &proposal{}
+	}
+	d := Draft{Planner: PlannerAI, Model: res.Model, Period: pr.Period, Notes: changeNotes}
 	if d.Period == "" {
 		d.Period = period
 	}

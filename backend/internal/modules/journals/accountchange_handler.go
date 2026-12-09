@@ -105,7 +105,7 @@ func (h *Handler) runAccountChange(w http.ResponseWriter, r *http.Request, apply
 		}
 		h.audit.Record(r.Context(), &actorID, action, "journal_account_change", &id, map[string]any{
 			"engagement_uuid": sc.UUID.String(), "period": v.Period, "target_account": v.TargetAccount,
-			"filter": v.Filter, "line_count": v.LineCount, "count": count,
+			"filter": v.Filter, "line_count": v.LineCount, "count": count, "request": v.Request,
 		}, r)
 	}
 	response.JSON(w, r, http.StatusOK, v)

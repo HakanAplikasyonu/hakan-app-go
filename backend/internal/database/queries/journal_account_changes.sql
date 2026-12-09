@@ -2,10 +2,12 @@
 -- kodunu süzgece göre değiştiren öneri, onayla uygulama ve geri alma.
 
 -- name: InsertJournalAccountChange :one
+-- request: Co-pilot cümlesinden gelen önerinin kaynağı (cümle, araç
+-- argümanları); elle doldurulan panelde NULL.
 INSERT INTO journal_account_changes (organization_id, engagement_id, period, filter, target_account,
-    line_count, skipped_count, lines, created_by)
+    line_count, skipped_count, lines, created_by, request)
 VALUES (@organization_id, @engagement_id, @period, @filter, @target_account,
-    @line_count, @skipped_count, @lines, sqlc.narg(created_by))
+    @line_count, @skipped_count, @lines, sqlc.narg(created_by), sqlc.narg(request))
 RETURNING *;
 
 -- name: GetJournalAccountChange :one
@@ -70,3 +72,17 @@ SELECT
     EXISTS (SELECT 1 FROM account_plan_accounts a
             WHERE a.organization_id = @organization_id AND a.engagement_id = @engagement_id
               AND a.code = @code::text AND a.is_leaf)::bool AS is_leaf;
+
+-- name: SearchJournalAccountPlan :many
+-- Co-pilot'un hesap planı araması (#1154): koda göre (önek) ya da adda
+-- geçen söze göre. q Türkçe kurala göre küçültülmüş gelir; ad da aynı
+-- biçimde küçültülür (İ → i, I → ı). Planın birden çok hedefi varsa kod
+-- bir kez listelenir.
+SELECT DISTINCT ON (a.code) a.code::text AS code, a.name::text AS name, a.is_leaf
+FROM account_plan_accounts a
+WHERE a.organization_id = @organization_id AND a.engagement_id = @engagement_id
+  AND (a.code LIKE @q::text || '%'
+       OR lower(translate(a.name, 'İIŞĞÜÖÇ', 'iışğüöç')) LIKE '%' || @q::text || '%')
+  AND (NOT @leaf_only::bool OR a.is_leaf)
+ORDER BY a.code
+LIMIT @lim;

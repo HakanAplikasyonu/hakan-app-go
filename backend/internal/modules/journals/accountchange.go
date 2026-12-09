@@ -90,6 +90,26 @@ type AccountChangeFilter struct {
 type AccountChangeInput struct {
 	AccountChangeFilter
 	TargetAccount string `json:"target_account"`
+	// Request: where a Co-pilot proposal came from (set by the server only,
+	// never read from a request body).
+	Request *AccountChangeRequest `json:"-"`
+}
+
+// Sources of a proposal's request.
+const (
+	// RequestSourceCopilot: the AI filled the filter from the user's
+	// sentence with the propose_account_change tool (#1154, slice 2).
+	RequestSourceCopilot = "copilot"
+)
+
+// AccountChangeRequest is what the user asked for, kept with the proposal
+// so the audit shows who asked what: the sentence, the tool and the
+// arguments the model called it with.
+type AccountChangeRequest struct {
+	Source   string          `json:"source"`
+	Sentence string          `json:"sentence"`
+	Tool     string          `json:"tool,omitempty"`
+	Args     json.RawMessage `json:"args,omitempty"`
 }
 
 // AccountChangeLine is one line of a change: before and after.
@@ -131,6 +151,9 @@ type AccountChange struct {
 	UndoneAt     *time.Time `json:"undone_at,omitempty"`
 	// Undoable: the latest applied change of the taxpayer.
 	Undoable bool `json:"undoable"`
+	// Request: the sentence a Co-pilot proposal came from (nil when the
+	// filter was filled by hand).
+	Request *AccountChangeRequest `json:"request,omitempty"`
 	// Lines: only in a single change's view.
 	Lines []AccountChangeLine `json:"lines,omitempty"`
 }
@@ -243,6 +266,48 @@ func (s *Service) checkTarget(ctx context.Context, q *db.Queries, scope engageme
 	return []string{}, nil
 }
 
+// CheckAccountTarget checks a target code against the taxpayer's account
+// plan: ErrAccountNotInPlan, ErrAccountIsParent, or the warnings
+// (WarnPlanMissing when no plan is loaded).
+func (s *Service) CheckAccountTarget(ctx context.Context, scope engagementctx.Scope, code string) ([]string, error) {
+	return s.checkTarget(ctx, s.q, scope, strings.TrimSpace(code))
+}
+
+// PlanAccount is an account of the taxpayer's plan.
+type PlanAccount struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// Leaf: no sub accounts (a voucher line may use it).
+	Leaf bool `json:"leaf"`
+}
+
+// maxPlanSearch bounds an account plan search.
+const maxPlanSearch = 50
+
+// SearchAccountPlan finds accounts of the taxpayer's plan whose code starts
+// with q or whose name contains it (Turkish case folding); leafOnly keeps
+// the accounts a line may use. An empty q finds nothing.
+func (s *Service) SearchAccountPlan(ctx context.Context, scope engagementctx.Scope, q string, leafOnly bool, limit int32) ([]PlanAccount, error) {
+	q = strings.NewReplacer("%", "", "_", "", "\\", "").Replace(foldTR(q))
+	if q == "" {
+		return []PlanAccount{}, nil
+	}
+	if limit <= 0 || limit > maxPlanSearch {
+		limit = maxPlanSearch
+	}
+	rows, err := s.q.SearchJournalAccountPlan(ctx, db.SearchJournalAccountPlanParams{
+		OrganizationID: scope.OrganizationID, EngagementID: scope.ID, Q: q, LeafOnly: leafOnly, Lim: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PlanAccount, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlanAccount{Code: r.Code, Name: r.Name, Leaf: r.IsLeaf})
+	}
+	return out, nil
+}
+
 // ProposeAccountChange builds and records a proposal; nothing changes.
 func (s *Service) ProposeAccountChange(ctx context.Context, scope engagementctx.Scope, actorID int64, in AccountChangeInput) (AccountChange, error) {
 	if err := in.normalize(); err != nil {
@@ -303,10 +368,16 @@ func (s *Service) ProposeAccountChange(ctx context.Context, scope engagementctx.
 	if err != nil {
 		return AccountChange{}, err
 	}
+	var request []byte
+	if in.Request != nil {
+		if request, err = json.Marshal(in.Request); err != nil {
+			return AccountChange{}, err
+		}
+	}
 	row, err := s.q.InsertJournalAccountChange(ctx, db.InsertJournalAccountChangeParams{
 		OrganizationID: org, EngagementID: eng, Period: in.Period, Filter: filter, TargetAccount: in.TargetAccount,
 		LineCount: int32(len(matched)), SkippedCount: int32(skipped), //nolint:gosec // bounded by MaxLineAccountChanges / previewMaxDrafts
-		Lines: body, CreatedBy: actor(actorID),
+		Lines: body, CreatedBy: actor(actorID), Request: request,
 	})
 	if err != nil {
 		return AccountChange{}, err
@@ -336,6 +407,12 @@ func accountChangeView(r db.JournalAccountChange, latest bool) AccountChange {
 		AppliedAt: tsPtr(r.AppliedAt), UndoneAt: tsPtr(r.UndoneAt), Undoable: latest && r.Status == AccountChangeApplied,
 	}
 	_ = json.Unmarshal(r.Filter, &v.Filter)
+	if len(r.Request) > 0 {
+		var req AccountChangeRequest
+		if json.Unmarshal(r.Request, &req) == nil && req.Source != "" {
+			v.Request = &req
+		}
+	}
 	return v
 }
 

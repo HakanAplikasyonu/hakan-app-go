@@ -839,7 +839,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Mükellef raporu (#386).
 		reports: reportsmodule.NewHandler(deps.Queries, engagementResolver),
 		// Co-pilot (#392): planlayıcı AI varsa onu, yoksa kural tabanlı çözümleyiciyi kullanır.
-		copilot: newCopilotHandler(deps.Queries, aiSvc, log),
+		// Account change tools (#1154) record proposals through the journals
+		// service; they never apply one.
+		copilot: newCopilotHandler(deps.Queries, aiSvc, journalsmodule.New(deps.DB, deps.Storage), log),
 		// Bildirimi zamanlanmış tarama (worker) gönderir; HTTP tarafına gerekmez.
 		agents: agentshandler.New(agentsusecase.New(deps.Queries, nil, "", log)),
 		// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı
@@ -1079,9 +1081,9 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func newCopilotHandler(q copilotmodule.Queries, ai copilotmodule.AI, log *slog.Logger) *copilotmodule.Handler {
+func newCopilotHandler(q copilotmodule.Queries, ai copilotmodule.AI, accounts copilotmodule.AccountChanger, log *slog.Logger) *copilotmodule.Handler {
 	svc := copilotmodule.NewService(q)
-	return copilotmodule.NewHandler(svc, copilotmodule.NewPlans(svc, copilotmodule.NewAIPlanner(ai), log))
+	return copilotmodule.NewHandler(svc, copilotmodule.NewPlans(svc, copilotmodule.NewAIPlanner(ai, accounts), log))
 }
 
 // communicationHandler builds the İletişim merkezi handler; the public

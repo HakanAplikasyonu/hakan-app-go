@@ -1684,6 +1684,7 @@ type JournalAccountChange struct {
 	UndoneBy       pgtype.Int8        `json:"undone_by"`
 	UndoneAt       pgtype.Timestamptz `json:"undone_at"`
 	UndoneCount    int32              `json:"undone_count"`
+	Request        []byte             `json:"request"`
 }
 
 type JournalDraft struct {
