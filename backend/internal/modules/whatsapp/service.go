@@ -371,6 +371,9 @@ type BankStatementResult struct {
 	Skipped            int  `json:"skipped"`
 	PossibleDuplicates int  `json:"possible_duplicates"`
 	Gaps               bool `json:"gaps"`
+	// Held: new movements of a locked period, waiting in change requests
+	// for the office (#1130).
+	Held int `json:"held"`
 }
 
 // Capture saves one file the user clicked in WhatsApp Web. The same file
@@ -589,6 +592,7 @@ func statementResult(rep statement.Report) *BankStatementResult {
 		res.Merged += a.Merged
 		res.Skipped += a.Skipped
 		res.PossibleDuplicates += a.PossibleDuplicates
+		res.Held += a.Held
 		res.Gaps = res.Gaps || len(a.Gaps) > 0
 		if res.BankID == "" {
 			res.BankID = a.BankID

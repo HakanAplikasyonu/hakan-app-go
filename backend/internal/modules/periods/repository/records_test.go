@@ -71,7 +71,7 @@ func TestApplyUnknownEntityTypeIsNotApplicable(t *testing.T) {
 }
 
 func TestHeldEntityTypesAreWarningEntities(t *testing.T) {
-	want := map[string]bool{"invoice": true, "expense": true, "retail_sale": true, "financial_transaction": true}
+	want := map[string]bool{"invoice": true, "expense": true, "retail_sale": true, "financial_transaction": true, "bank_transaction": true}
 	if len(HeldEntityTypes) != len(want) {
 		t.Fatalf("types %v", HeldEntityTypes)
 	}

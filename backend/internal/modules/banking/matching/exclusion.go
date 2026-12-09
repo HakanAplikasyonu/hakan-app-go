@@ -12,7 +12,9 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
+	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
 )
@@ -38,7 +40,9 @@ type Exclusion struct {
 // balance does not carry) or puts an excluded one back (#710). Taking out
 // drops its matches; a movement already in a journal draft is refused. A
 // movement the bank cancelled cannot be put back. The period's bank
-// warnings (balance mismatch among them) are refreshed at once.
+// warnings (balance mismatch among them) are refreshed at once. A movement
+// of a locked period is refused (*banking.PeriodLockedError, #1130): it
+// changes the account's balance in that month.
 func (s *Service) SetExcluded(ctx context.Context, sub Subject, id uuid.UUID, excluded bool, userID int64) (Exclusion, error) {
 	q := database.QueriesFor(s.pool)
 	t, err := s.transaction(ctx, q, sub, id)
@@ -56,6 +60,15 @@ func (s *Service) SetExcluded(ctx context.Context, sub Subject, id uuid.UUID, ex
 	}
 	var period string
 	err = database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Guard.Check takes the period's shared write lock first, so a lock
+		// set meanwhile waits for this edit to end.
+		lock, err := periodsrepository.NewGuard().Check(ctx, tx, sub.TaxpayerID, t.Period)
+		if err != nil {
+			return err
+		}
+		if lock != nil {
+			return &banking.PeriodLockedError{Period: t.Period}
+		}
 		tq := db.New(tx)
 		row, err := tq.SetBankTransactionExcluded(ctx, db.SetBankTransactionExcludedParams{
 			Excluded: excluded, UserID: pgtype.Int8{Int64: userID, Valid: true}, TaxpayerID: sub.TaxpayerID, Uuid: id,
