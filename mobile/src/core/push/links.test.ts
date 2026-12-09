@@ -13,6 +13,9 @@ test('notification web paths map to app routes with their taxpayer', () => {
   assert.deepEqual(resolveLink(`/m/${TP}/receipts`), { route: '/receipts', taxpayer: TP });
   assert.deepEqual(resolveLink(`/m/${TP}`), { route: '/', taxpayer: TP });
   assert.deepEqual(resolveLink(`/m/${TP}/uploads`), { route: '/capture', taxpayer: TP });
+  assert.deepEqual(resolveLink(`/m/${TP}/requests`), { route: '/tasks', taxpayer: TP });
+  assert.deepEqual(resolveLink(`/m/${TP}/report`), { route: '/', taxpayer: TP });
+  assert.deepEqual(resolveLink(`/m/${TP}/official-notices?notice=abc`), { route: '/', taxpayer: TP });
 });
 
 test('universal links use the same paths', () => {
