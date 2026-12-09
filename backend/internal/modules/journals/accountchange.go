@@ -63,6 +63,9 @@ var (
 	ErrChangeNotLatest = errors.New("journals: only the latest applied change can be undone")
 	// ErrPeriodLocked: the period is locked.
 	ErrPeriodLocked = errors.New("journals: the period is locked")
+	// ErrPrefixRequired: a proposal needs the start of the current account
+	// code, so balancing lines (cash, bank, VAT) are never swept along.
+	ErrPrefixRequired = errors.New("journals: account_prefix is required")
 )
 
 // prefixRe: an account code prefix ("770", "770.0", "153.01.").
@@ -74,8 +77,12 @@ type AccountChangeFilter struct {
 	// Kind: one of PreviewKinds (expense = masraf fişi …); "" = all.
 	Kind string `json:"kind,omitempty"`
 	// AccountPrefix: the line's current code starts with it ("770").
+	// Required: without it a text that matches a voucher would take every
+	// line of it, the balancing cash, bank and VAT lines too.
 	AccountPrefix string `json:"account_prefix,omitempty"`
-	// Text: the line's or the voucher's description contains it.
+	// Text: the line's description contains it, or the voucher's
+	// description does (the latter only together with AccountPrefix, which
+	// keeps the voucher's other lines out).
 	Text string `json:"text,omitempty"`
 }
 
@@ -152,7 +159,10 @@ func (in *AccountChangeInput) normalize() error {
 			return fmt.Errorf("%w: unknown kind", ErrInvalid)
 		}
 	}
-	if in.AccountPrefix != "" && (len(in.AccountPrefix) > 64 || !prefixRe.MatchString(in.AccountPrefix)) {
+	if in.AccountPrefix == "" {
+		return ErrPrefixRequired
+	}
+	if len(in.AccountPrefix) > 64 || !prefixRe.MatchString(in.AccountPrefix) {
 		return fmt.Errorf("%w: account_prefix must be the start of an account code (e.g. 770)", ErrInvalid)
 	}
 	if utf8.RuneCountInString(in.Text) > 100 {
@@ -167,7 +177,14 @@ func (in *AccountChangeInput) normalize() error {
 // matchAccountChange picks the lines of a change: lines of the given
 // vouchers that match the filter and are not on the target code yet.
 // Lines of vouchers that are not drafts any more are counted, not taken.
+// Without an account prefix nothing matches (normalize refuses it first):
+// a change never sweeps a voucher's balancing lines. The text matches the
+// line's description, or the voucher's description of a line whose code
+// has the prefix.
 func matchAccountChange(drafts []db.JournalDraft, lines map[int64][]db.JournalDraftLine, in AccountChangeInput) (out []AccountChangeLine, skipped int) {
+	if in.AccountPrefix == "" {
+		return nil, 0
+	}
 	text := foldTR(in.Text)
 	for _, d := range drafts {
 		kind := previewKind(d.DocumentType.String, d.Origin)
@@ -179,7 +196,7 @@ func matchAccountChange(drafts []db.JournalDraft, lines map[int64][]db.JournalDr
 			if l.AccountCode == in.TargetAccount {
 				continue
 			}
-			if in.AccountPrefix != "" && !strings.HasPrefix(l.AccountCode, in.AccountPrefix) {
+			if !strings.HasPrefix(l.AccountCode, in.AccountPrefix) {
 				continue
 			}
 			if text != "" && !strings.Contains(foldTR(l.Description), text) && !strings.Contains(draftText, text) {

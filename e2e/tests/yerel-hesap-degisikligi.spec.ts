@@ -70,9 +70,25 @@ test("öneri → onay → kodlar değişir → geri al", async () => {
   const panel = office.getByTestId("account-change-panel");
   await expect(panel).toBeVisible();
 
-  await panel.getByTestId("account-change-prefix").fill("770");
+  // Mevcut hesap kodunun başı zorunlu: kasa, banka, KDV satırları
+  // yanlışlıkla değişmesin. Yazılmadan öneri hazırlanmaz.
   await panel.getByTestId("account-change-text").fill("AKARYAKIT");
   await panel.getByTestId("account-change-target").fill("770.05");
+  await panel.getByTestId("account-change-preview").click();
+  await expect(panel.getByRole("alert")).toContainText("hesap kodunun başını");
+  await expect(panel.getByTestId("account-change-prefix")).toHaveAttribute("aria-invalid", "true");
+  await expect(panel.getByTestId("account-change-row")).toHaveCount(0);
+
+  // Sunucu da öneki ister.
+  const refused = await api.post(`/v1/tenant/engagements/${engagement}/journal-account-changes`, {
+    period: PERIOD,
+    text: "akaryakıt",
+    target_account: "770.05",
+  });
+  expect(refused.status()).toBe(400);
+  expect(await refused.text()).toContain("ACCOUNT_PREFIX_REQUIRED");
+
+  await panel.getByTestId("account-change-prefix").fill("770");
   await panel.getByTestId("account-change-preview").click();
 
   // Önizleme: yalnız akaryakıt satırı, önce → sonra; henüz bir şey değişmedi.

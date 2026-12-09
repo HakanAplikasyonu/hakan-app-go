@@ -637,6 +637,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.ErrorWithDetails(w, r, http.StatusUnprocessableEntity, "EXPORT_BLOCKED", "export blocked by validation issues", details)
 	case errors.Is(err, ErrNotFound):
 		response.NotFound(w, r, "not found")
+	case errors.Is(err, ErrPrefixRequired):
+		response.BadRequest(w, r, "ACCOUNT_PREFIX_REQUIRED",
+			"account_prefix is required: the start of the current account code keeps cash, bank and VAT lines from changing by mistake")
 	case errors.Is(err, ErrNoMatchingLines):
 		response.Error(w, r, http.StatusUnprocessableEntity, "NO_MATCHING_LINES", "no draft line matches the filter")
 	case errors.Is(err, ErrTooManyLines):

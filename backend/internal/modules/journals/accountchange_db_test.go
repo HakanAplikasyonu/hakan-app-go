@@ -79,6 +79,13 @@ func TestAccountChangeProposeApplyUndo(t *testing.T) {
 	if _, err := e.svc.ProposeAccountChange(ctx, e.scope, e.actor, bad); !errors.Is(err, ErrAccountNotInPlan) {
 		t.Fatalf("unknown target: %v", err)
 	}
+	// The current code's prefix is required: cash, bank and VAT lines of a
+	// matching voucher never change by mistake.
+	bad = in
+	bad.AccountPrefix = ""
+	if _, err := e.svc.ProposeAccountChange(ctx, e.scope, e.actor, bad); !errors.Is(err, ErrPrefixRequired) {
+		t.Fatalf("no prefix: %v", err)
+	}
 	bad = in
 	bad.Text = "yok böyle"
 	if _, err := e.svc.ProposeAccountChange(ctx, e.scope, e.actor, bad); !errors.Is(err, ErrNoMatchingLines) {
@@ -118,11 +125,16 @@ func TestAccountChangeProposeApplyUndo(t *testing.T) {
 		t.Fatalf("applied twice: %v", err)
 	}
 
-	// A second change; the first can be undone only after it.
+	// A second change; the first can be undone only after it. The text is
+	// only in the voucher's description: with the prefix it takes the 770
+	// line, not the voucher's cash line.
 	in2 := AccountChangeInput{AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770", Text: "kırtasiye"}, TargetAccount: "770.02"}
 	second, err := e.svc.ProposeAccountChange(ctx, e.scope, e.actor, in2)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if second.LineCount != 1 || second.Lines[0].Before != "770.01" {
+		t.Fatalf("second proposal: %+v", second)
 	}
 	if _, err := e.svc.ApplyAccountChange(ctx, e.scope, e.actor, second.UUID); err != nil {
 		t.Fatal(err)

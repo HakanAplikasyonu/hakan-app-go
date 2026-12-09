@@ -128,6 +128,7 @@ export function AccountChangePanel({
         </DialogHeader>
 
         <form
+          noValidate
           className="grid gap-3 sm:grid-cols-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -152,13 +153,21 @@ export function AccountChangePanel({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ac-prefix">{t(`${P}.prefix`)}</Label>
+            <Label htmlFor="ac-prefix">
+              {t(`${P}.prefix`)}
+              <span aria-hidden className="text-destructive">
+                *
+              </span>
+            </Label>
             <Input
               id="ac-prefix"
               className="font-mono"
               placeholder="770"
               value={form.prefix}
               maxLength={64}
+              required
+              aria-describedby="ac-prefix-hint"
+              aria-invalid={tried && problem?.startsWith("prefix_")}
               onChange={(e) => set({ prefix: e.target.value })}
               data-testid="account-change-prefix"
             />
@@ -182,11 +191,18 @@ export function AccountChangePanel({
               placeholder="770.01"
               value={form.target}
               maxLength={64}
-              aria-invalid={!!problemText}
+              aria-invalid={tried && problem?.startsWith("target_")}
               onChange={(e) => set({ target: e.target.value })}
               data-testid="account-change-target"
             />
           </div>
+          <p
+            id="ac-prefix-hint"
+            className="text-muted-foreground flex gap-1.5 text-xs sm:col-span-4"
+          >
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            {t(`${P}.prefix_hint`)}
+          </p>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-4">
             <Button
               type="submit"

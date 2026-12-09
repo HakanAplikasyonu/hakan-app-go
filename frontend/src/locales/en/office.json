@@ -5280,5 +5280,8 @@
   "journals.error_ACCOUNT_IS_PARENT": "The new account code has sub accounts; pick a sub account that vouchers can use.",
   "journals.error_CHANGE_STATE": "This change was already applied or undone.",
   "journals.error_CHANGE_NOT_LATEST": "Only the latest applied change can be undone; undo the later ones first.",
-  "journals.error_PERIOD_LOCKED": "The period is locked; its vouchers cannot change."
+  "journals.error_PERIOD_LOCKED": "The period is locked; its vouchers cannot change.",
+  "account_change.prefix_hint": "Enter the start of the current account code (e.g. 770) so that cash, bank and VAT lines do not change by mistake. The description text is looked up in the line's or the voucher's description; only lines starting with this code change.",
+  "account_change.problem_prefix_required": "Enter the start of the current account code (e.g. 770) so that cash, bank and VAT lines do not change by mistake.",
+  "journals.error_ACCOUNT_PREFIX_REQUIRED": "Enter the start of the current account code so that cash, bank and VAT lines do not change by mistake."
 }

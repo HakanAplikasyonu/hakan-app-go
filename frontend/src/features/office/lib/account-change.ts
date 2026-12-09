@@ -42,30 +42,38 @@ export const EMPTY_FORM: AccountChangeForm = {
 const PREFIX = /^[0-9][0-9A-Za-z.]*$/;
 
 export type FormProblem =
-  "target_required" | "target_invalid" | "prefix_invalid";
+  "prefix_required" | "prefix_invalid" | "target_required" | "target_invalid";
 
-/** What is wrong with the form (null: it can be sent). */
+/**
+ * What is wrong with the form (null: it can be sent). The current code's
+ * prefix is required, as on the server: without it a text that matches a
+ * voucher would also take its cash, bank and VAT lines.
+ */
 export function formProblem(form: AccountChangeForm): FormProblem | null {
+  const prefix = form.prefix.trim();
+  if (!prefix) return "prefix_required";
+  if (!PREFIX.test(prefix)) return "prefix_invalid";
   const target = form.target.trim();
   if (!target) return "target_required";
   if (!ACCOUNT_CODE.test(target)) return "target_invalid";
-  const prefix = form.prefix.trim();
-  if (prefix && !PREFIX.test(prefix)) return "prefix_invalid";
   return null;
 }
 
-/** The proposal request of the form; empty filters are left out. */
+/**
+ * The proposal request of the form; empty optional filters are left out.
+ * The text matches the line's description, or the voucher's description of
+ * a line under the prefix.
+ */
 export function accountChangeInput(
   period: string,
   form: AccountChangeForm,
 ): AccountChangeInput {
   const input: AccountChangeInput = {
     period,
+    account_prefix: form.prefix.trim(),
     target_account: form.target.trim(),
   };
   if (form.kind && PREVIEW_KINDS.includes(form.kind)) input.kind = form.kind;
-  const prefix = form.prefix.trim();
-  if (prefix) input.account_prefix = prefix;
   const text = form.text.trim();
   if (text) input.text = text;
   return input;

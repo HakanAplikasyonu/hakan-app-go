@@ -23,12 +23,21 @@ func TestAccountChangeInputNormalize(t *testing.T) {
 		"bad period":   {AccountChangeFilter: AccountChangeFilter{Period: "2026-13"}, TargetAccount: "770.02"},
 		"bad kind":     {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", Kind: "fuel"}, TargetAccount: "770.02"},
 		"bad prefix":   {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "77%"}, TargetAccount: "770.02"},
-		"no target":    {AccountChangeFilter: AccountChangeFilter{Period: "2026-10"}},
-		"bad target":   {AccountChangeFilter: AccountChangeFilter{Period: "2026-10"}, TargetAccount: "yedi yüz"},
-		"long text":    {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", Text: string(make([]rune, 101))}, TargetAccount: "770.02"},
-		"short target": {AccountChangeFilter: AccountChangeFilter{Period: "2026-10"}, TargetAccount: "77"},
+		"no target":    {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770"}},
+		"bad target":   {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770"}, TargetAccount: "yedi yüz"},
+		"long text":    {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770", Text: string(make([]rune, 101))}, TargetAccount: "770.02"},
+		"short target": {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770"}, TargetAccount: "77"},
 	} {
 		if err := in.normalize(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The current code's prefix is required, even with a text filter.
+	for name, in := range map[string]AccountChangeInput{
+		"no prefix":    {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", Text: "yakıt"}, TargetAccount: "770.02"},
+		"blank prefix": {AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "  "}, TargetAccount: "770.02"},
+	} {
+		if err := in.normalize(); !errors.Is(err, ErrPrefixRequired) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -74,5 +83,19 @@ func TestMatchAccountChange(t *testing.T) {
 		if l.Before == "770.02" {
 			t.Fatalf("a line already on the target was taken: %+v", l)
 		}
+	}
+
+	// A text found only in the voucher's description takes the voucher's
+	// lines under the prefix, never its balancing lines (191, 100).
+	in = AccountChangeInput{AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770", Text: "fişi"}, TargetAccount: "770.02"}
+	got, _ = matchAccountChange(drafts, lines, in)
+	if len(got) != 1 || got[0].Before != "770.01" || got[0].DraftID != 1 {
+		t.Fatalf("voucher text: %+v", got)
+	}
+
+	// Without a prefix nothing matches, whatever the text.
+	in = AccountChangeInput{AccountChangeFilter: AccountChangeFilter{Period: "2026-10", Text: "akaryakıt"}, TargetAccount: "770.02"}
+	if got, skipped = matchAccountChange(drafts, lines, in); len(got) != 0 || skipped != 0 {
+		t.Fatalf("no prefix: matched %d skipped %d", len(got), skipped)
 	}
 }

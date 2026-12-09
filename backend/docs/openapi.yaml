@@ -13125,6 +13125,10 @@ paths:
         Requires `tenant.journals.write`. Finds the period's draft lines that
         match the filter (document kind, current code prefix, text in the
         description) and records a proposal with each line before and after.
+        The current code prefix is required (`ACCOUNT_PREFIX_REQUIRED`): it
+        keeps a voucher's balancing cash, bank and VAT lines from changing by
+        mistake. The text matches the line's description, or the voucher's
+        description of a line under the prefix.
         Nothing changes until the proposal is applied. Lines of approved or
         exported vouchers are counted in `skipped_count`, not taken. At most
         2000 lines (`TOO_MANY_LINES`). When the taxpayer has an account plan
@@ -33662,15 +33666,23 @@ components:
 
     JournalAccountChangeFilter:
       type: object
-      required: [period]
+      required: [period, account_prefix]
       properties:
         period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" }
         kind:
           type: string
           enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other]
           description: Document kind of the voucher (as in the Luca önizleme); omitted = all
-        account_prefix: { type: string, maxLength: 64, description: "The line's current code starts with it", example: "770" }
-        text: { type: string, maxLength: 100, description: The line's or the voucher's description contains it }
+        account_prefix:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: "The line's current code starts with it. Required: it keeps the voucher's cash, bank and VAT lines from changing by mistake."
+          example: "770"
+        text:
+          type: string
+          maxLength: 100
+          description: "The line's description contains it, or the voucher's description does (only lines under account_prefix are taken either way)."
 
     JournalAccountChangeInput:
       allOf:

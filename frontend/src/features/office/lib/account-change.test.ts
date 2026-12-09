@@ -25,33 +25,42 @@ const line = (before: string, name = ""): AccountChangeLine => ({
 });
 
 describe("formProblem", () => {
-  it("needs a dotted target code", () => {
-    expect(formProblem(EMPTY_FORM)).toBe("target_required");
-    expect(formProblem({ ...EMPTY_FORM, target: "yedi yüz" })).toBe(
-      "target_invalid",
-    );
-    expect(formProblem({ ...EMPTY_FORM, target: " 770.02 " })).toBeNull();
-  });
-  it("checks the code prefix", () => {
+  it("needs the current code's prefix, even with a text", () => {
+    expect(formProblem(EMPTY_FORM)).toBe("prefix_required");
+    expect(
+      formProblem({
+        ...EMPTY_FORM,
+        prefix: " ",
+        text: "akaryakıt",
+        target: "770.02",
+      }),
+    ).toBe("prefix_required");
     expect(
       formProblem({ ...EMPTY_FORM, target: "770.02", prefix: "77%" }),
     ).toBe("prefix_invalid");
-    expect(
-      formProblem({ ...EMPTY_FORM, target: "770.02", prefix: "770" }),
-    ).toBeNull();
+  });
+  it("needs a dotted target code", () => {
+    const form = { ...EMPTY_FORM, prefix: "770" };
+    expect(formProblem(form)).toBe("target_required");
+    expect(formProblem({ ...form, target: "yedi yüz" })).toBe("target_invalid");
+    expect(formProblem({ ...form, target: " 770.02 " })).toBeNull();
   });
 });
 
 describe("accountChangeInput", () => {
-  it("trims and leaves empty filters out", () => {
+  it("trims and leaves empty optional filters out", () => {
     expect(
       accountChangeInput("2026-10", {
         kind: "",
-        prefix: " ",
+        prefix: " 770 ",
         text: "",
         target: " 770.02 ",
       }),
-    ).toEqual({ period: "2026-10", target_account: "770.02" });
+    ).toEqual({
+      period: "2026-10",
+      account_prefix: "770",
+      target_account: "770.02",
+    });
   });
   it("sends every filter given", () => {
     expect(

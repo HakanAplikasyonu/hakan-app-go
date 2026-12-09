@@ -5280,5 +5280,8 @@
   "journals.error_ACCOUNT_IS_PARENT": "Yeni hesap kodunun alt hesapları var; fişe yazılabilecek alt hesabı seçin.",
   "journals.error_CHANGE_STATE": "Bu değişiklik zaten uygulandı ya da geri alındı.",
   "journals.error_CHANGE_NOT_LATEST": "Yalnız en son uygulanan değişiklik geri alınabilir; önce sonrakileri geri alın.",
-  "journals.error_PERIOD_LOCKED": "Dönem kilitli; bu dönemin fişleri değiştirilemez."
+  "journals.error_PERIOD_LOCKED": "Dönem kilitli; bu dönemin fişleri değiştirilemez.",
+  "account_change.prefix_hint": "Kasa, banka ve KDV satırlarının yanlışlıkla değişmemesi için mevcut hesap kodunun başını yazın (örn. 770). Açıklamada geçen söz satırın ya da fişin açıklamasında aranır; yalnız bu kodla başlayan satırlar değişir.",
+  "account_change.problem_prefix_required": "Mevcut hesap kodunun başını yazın (örn. 770): kasa, banka ve KDV satırları yanlışlıkla değişmesin.",
+  "journals.error_ACCOUNT_PREFIX_REQUIRED": "Kasa, banka ve KDV satırlarının yanlışlıkla değişmemesi için mevcut hesap kodunun başını yazın."
 }

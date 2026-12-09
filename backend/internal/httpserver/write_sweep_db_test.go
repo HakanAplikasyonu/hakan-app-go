@@ -212,7 +212,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/ubl-uploads":                                             {file: "file", fileName: "atlas-04-istisna.xml", fileBody: "@ubl:atlas-04-istisna.xml"},
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-drafts":                                          {body: `{"entry_date":"2026-10-15T00:00:00Z","description":"Tarama fişi","lines":[{"account":"100","debit":"100.00","credit":"0"},{"account":"600","debit":"0","credit":"100.00"}]}`},
 	"PATCH /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/lines/{lineNo}":              {body: `{"account":"770.01"}`},
-	"POST /v1/tenant/engagements/{engagementUuid}/journal-account-changes":                                 {body: `{"period":"2026-01","target_account":"770.01"}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/journal-account-changes":                                 {body: `{"period":"2026-01","account_prefix":"770","target_account":"770.01"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/apply":              {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/undo":               {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-drafts/line-accounts":                            {body: `{"account":"770.01","lines":[{"draft":"00000000-0000-0000-0000-000000000000","line_no":1}]}`},
