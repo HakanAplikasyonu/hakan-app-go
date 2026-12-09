@@ -153,7 +153,7 @@ function useMatrixColumns(
 ) {
   // Mükellef adı mükellef detayına (#469), seçili dönemle (#567).
   const { slug } = useTenant();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   const { t } = useLocale();
   const { can } = usePermission();
   const canReturns = can(Permission.TenantTaxReturnsRead);

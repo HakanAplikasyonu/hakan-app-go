@@ -13,7 +13,7 @@ import { SearchTrigger } from "@/features/search-engine";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
-import { PeriodPicker } from "../period";
+import { PeriodFilterNote, PeriodPicker } from "../period";
 import { OfficeBreadcrumb } from "./office-breadcrumb";
 import { OfficeUserMenu } from "./office-user-menu";
 
@@ -42,6 +42,7 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
           <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
             <OfficeBreadcrumb catalog={catalog} className="shrink" />
             <PeriodPicker className="hidden shrink-0 md:flex" />
+            <PeriodFilterNote className="hidden shrink-0 md:inline-flex" />
           </div>
 
           <SearchTrigger className="hidden w-64 shrink-0 lg:flex" />
@@ -77,6 +78,7 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
       </header>
       <div className="border-b px-4 md:hidden" data-testid="period-strip">
         <PeriodPicker className="-mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-2 shadow-none" />
+        <PeriodFilterNote className="mb-2 inline-flex" />
       </div>
     </>
   );

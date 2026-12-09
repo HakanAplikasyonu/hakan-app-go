@@ -178,7 +178,7 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
   const qc = useQueryClient();
   // Beyan tek döneme aittir: "Tüm dönemler"de beyan dönemi (önceki ay).
   // Dönem adreste de durur (#710): bağlantıyla gelen `?period=` geçerli.
-  const { focus: period, setPeriod } = useUrlOfficePeriod();
+  const { focus: period, filterTo: setPeriod } = useUrlOfficePeriod();
   const dates = useDates();
   const listState = useUrlListState({ initialPageSize: 50 });
   const rawKind = listState.getParam("kind") as TaxReturnKind | null;

@@ -87,7 +87,7 @@ function PendingCell({ row }: { row: PendingJournalTransfer }) {
 function CheckCell({ tr }: { tr: OfficeJournalTransfer }) {
   const { t } = useLocale();
   const { slug } = useTenant();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   const c = tr.check;
   if (!c) return <span className="text-muted-foreground text-xs">—</span>;
   if (c.status === "ok")
@@ -133,7 +133,7 @@ export function OfficeTransfersPage() {
   const { slug } = useTenant();
   const router = useRouter();
   const periodText = usePeriodText();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   const pending = useOfficePendingTransfers(slug);
   const transfers = useOfficeTransfers(slug);
 

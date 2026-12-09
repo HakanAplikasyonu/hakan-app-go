@@ -20,7 +20,7 @@ export const PERIOD_PARAM = "period";
  */
 export function useUrlOfficePeriod(): OfficePeriod {
   const office = useOfficePeriod();
-  const { period: stored, setPeriod } = office;
+  const { period: stored, filterTo } = office;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -29,7 +29,8 @@ export function useUrlOfficePeriod(): OfficePeriod {
 
   // Adresle gelen dönem kazanır: global seçici ona döner.
   useEffect(() => {
-    if (fromUrl && fromUrl !== stored) setPeriod(fromUrl);
+    // Bağlantı dönemi değiştirdi: üst çubukta süzgeç notu görünür.
+    if (fromUrl && fromUrl !== stored) filterTo(fromUrl);
     // Yalnızca adres değişince; seçicinin değişimi aşağıda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromUrl]);
