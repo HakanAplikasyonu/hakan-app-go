@@ -161,3 +161,71 @@ test("Belge toplama: eksik ekstre, Z, masraf, fatura; tek tık ve toplu istek (#
   await cancelRequests(api, engagement, period, titles);
   await api.dispose();
 });
+
+/**
+ * Beyanname sırasından belge isteme (#1109): satırdaki "Eksik belgeleri
+ * iste (n)" yalnız o mükellefin istenmemiş eksiklerini ister; satır
+ * seçilip "Seçililerden belge iste" ile aynısı toplu yapılır. İki yol da
+ * aynı uç noktayı kullanır; açık istek ikinci kez açılmaz.
+ *
+ * Veri: yukarıdaki testle aynı (Selin Yılmaz, geçen ay). İstekler başta ve
+ * sonda iptal edilir.
+ */
+test("Beyanname sırası: satırdan ve seçerek eksik belge isteme (#1109)", async ({
+  page,
+}) => {
+  const api = await Api.login(DEMO.owner);
+  const engagement = await engagementOf(api, DEMO.selin.title);
+  const missingUrl = `/v1/tenant/engagements/${engagement}/document-tasks/missing`;
+  const before = await api.json<Missing>(await api.get(missingUrl));
+  const period = before.period;
+  const titles = before.items.map((i) => i.title);
+  expect(titles.length).toBeGreaterThan(0);
+  await cancelRequests(api, engagement, period, titles);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await uiLogin(page, DEMO.owner);
+  const open = async () => {
+    await page.goto(officePath(`/tax-returns?period=${period}`));
+    const row = page.getByRole("row", { name: new RegExp(DEMO.selin.title) });
+    await expect(row).toBeVisible();
+    return row;
+  };
+
+  // Satırdan: düğme istenmemiş eksik sayısını gösterir.
+  let row = await open();
+  const ask = row.getByTestId("tax-returns-request-missing");
+  await expect(ask).toHaveText(/^Eksik belgeleri iste \(\d+\)$/);
+  await ask.click();
+  const result = row.getByTestId("tax-returns-request-result");
+  await expect(result).toHaveAttribute("data-result", "created");
+  await expect(result).toHaveText("Belge istendi");
+  await expect
+    .poll(async () =>
+      (await api.json<Missing>(await api.get(`${missingUrl}?period=${period}`))).items.every(
+        (i) => i.requested,
+      ),
+    )
+    .toBe(true);
+  // Yeniden açılınca istenecek eksik kalmaz: düğme yok.
+  row = await open();
+  await expect(row.getByTestId("tax-returns-request-missing")).toHaveCount(0);
+
+  // Toplu: istekler iptal edilir, satır seçilip araç çubuğundan istenir.
+  await cancelRequests(api, engagement, period, titles);
+  row = await open();
+  await expect(row.getByTestId("tax-returns-request-missing")).toBeVisible();
+  await row.getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: "Seçililerden belge iste" }).click();
+  await expect(row.getByTestId("tax-returns-request-result")).toHaveAttribute(
+    "data-result",
+    "created",
+  );
+  const after = await api.json<Missing>(
+    await api.get(`${missingUrl}?period=${period}`),
+  );
+  expect(after.items.every((i) => i.requested)).toBe(true);
+
+  await cancelRequests(api, engagement, period, titles);
+  await api.dispose();
+});
