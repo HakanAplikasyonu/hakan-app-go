@@ -59,6 +59,25 @@ test("uyarı gerekçeyle kapatılır; açık listeden düşer, kim ve neden kapa
   expect((await warnings("open")).total).toBe(1);
   await note.fill(reason);
   await expect(confirm).toBeEnabled();
+
+  // Panel kararı hemen gösterir; sunucu kaydetmezse karar geri alınır ve
+  // hata bildirilir, uyarı açık kalır (kaydedilmemiş karar kaydedilmiş gibi
+  // görünmez).
+  const decision = `**/warnings/${warning.uuid}/resolve`;
+  await page.route(decision, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "INTERNAL", message: "deneme hatası" } }),
+    }),
+  );
+  await confirm.click();
+  await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
+  await expect(sheet.getByText("Bu uyarı kapandı.")).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  expect((await warnings("open")).total).toBe(1);
+  await page.unroute(decision);
+
   await confirm.click();
   await expect(sheet.getByText("Bu uyarı kapandı.")).toBeVisible();
 
