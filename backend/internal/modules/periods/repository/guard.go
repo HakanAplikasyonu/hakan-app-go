@@ -118,6 +118,9 @@ type Payload struct {
 	// Exclusion: the request is an office decision about the returns (#546),
 	// not new content; Invoice is then empty.
 	Exclusion *Exclusion `json:"exclusion,omitempty"`
+	// Status: the request is the integrator's new status of an existing
+	// invoice (30 §8, #1130), not new content; Invoice is then empty.
+	Status *StatusChange `json:"status,omitempty"`
 }
 
 // openChangeRequest returns the open request of the content, opening one

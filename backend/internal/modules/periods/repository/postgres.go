@@ -361,6 +361,9 @@ func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeReq
 		}
 		return applyExclusion(ctx, q, cr, *pl.Exclusion, userID)
 	}
+	if pl.Status != nil {
+		return applyStatus(ctx, q, cr, *pl.Status, target)
+	}
 	if target != "" {
 		pl.Invoice.Period = target
 	}
@@ -380,7 +383,9 @@ func applyInvoice(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.ChangeReq
 			return fmt.Errorf("apply invoice attachment: %w", err)
 		}
 	}
-	return nil
+	// An integrator document that waited for this request gets its invoice,
+	// its integrator status and the warnings of the normal path (#1130).
+	return applyHeldDocument(ctx, tx, cr, pl, res)
 }
 
 // MatrixEngagements implements usecase.Store.

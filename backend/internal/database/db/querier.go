@@ -497,7 +497,9 @@ type Querier interface {
 	// prompt is the consent). An existing preference row is left untouched.
 	EnsureNotificationPreferencesPushDefault(ctx context.Context, userID int64) error
 	// Dönem başına entegratörde listelenen, panele inen (faturası olan), UBL'i
-	// eksik, sırada bekleyen ve kaynakta artık görünmeyen belge sayıları.
+	// eksik, sırada bekleyen, kilitli dönem talebinde bekleyen (held, #1130) ve
+	// kaynakta artık görünmeyen belge sayıları. listed = in_panel + missing +
+	// pending + held.
 	EntegratorCompletenessMonths(ctx context.Context, arg EntegratorCompletenessMonthsParams) ([]EntegratorCompletenessMonthsRow, error)
 	// İlk yükleme ilerlemesi (#780): since'ten bu yana oluşturulan belgeler,
 	// bu ayınkiler ve UBL'i (fatura) bekleyenler.
@@ -1235,9 +1237,13 @@ type Querier interface {
 	// varsa değişmez.
 	LearnLucaCompanyMatch(ctx context.Context, arg LearnLucaCompanyMatchParams) error
 	LinkCashBoxToBankConnection(ctx context.Context, arg LinkCashBoxToBankConnectionParams) (CashBox, error)
-	// Kilitli döneme geldiği için değişiklik talebine düşen belge (#1053): UBL'i
-	// indi (ok) ama faturası yok. Talep onaylanıp fatura yazıldıktan sonra belge
-	// faturasına bağlanır ve entegratördeki durumu (30 §8) faturaya işlenir.
+	LinkEntegratorDocument(ctx context.Context, arg LinkEntegratorDocumentParams) (int64, error)
+	// tenant-lint: cross-org entegratör eşitlemesi mükellef + bağlantı kapsamlı; talep aynı mükellefin aynı ETTN'li faturasıdır
+	// Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
+	// (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son
+	// fatura talebi onaylanmış olmalı: açık talebi olan belge beklemeye devam
+	// eder, reddedilen içerik bağlanmaz (dönem açılınca yeniden indirilir).
+	// Entegratör durumu faturaya ayrıca, dönem kilidine bakılarak işlenir.
 	LinkEntegratorHeldDocuments(ctx context.Context, arg LinkEntegratorHeldDocumentsParams) (int64, error)
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
@@ -1546,8 +1552,14 @@ type Querier interface {
 	// eksik olanlar ve açık uyarısı kalanlar (koşul kalktıysa kapanır).
 	ListEntegratorDocumentGaps(ctx context.Context, arg ListEntegratorDocumentGapsParams) ([]ListEntegratorDocumentGapsRow, error)
 	ListEntegratorDocuments(ctx context.Context, arg ListEntegratorDocumentsParams) ([]EntegratorDocument, error)
+	// Ofisin onayladığı talebin belgesi (#1130): aynı ETTN ve talepteki UBL eki.
+	ListEntegratorHeldDocumentsForApply(ctx context.Context, arg ListEntegratorHeldDocumentsForApplyParams) ([]EntegratorDocument, error)
 	// Bir dönemin eksik belgeleri (bağlantı kartındaki liste).
 	ListEntegratorPeriodGaps(ctx context.Context, arg ListEntegratorPeriodGapsParams) ([]ListEntegratorPeriodGapsRow, error)
+	// Faturasına bağlı belgelerden entegratör durumu faturadakinden farklı olanlar
+	// (30 §8): kilitli dönemde talebe düşen ya da talebi reddedilen durum
+	// değişiklikleri dönem açılınca buradan işlenir.
+	ListEntegratorStatusMismatches(ctx context.Context, arg ListEntegratorStatusMismatchesParams) ([]ListEntegratorStatusMismatchesRow, error)
 	// UBL kuyruğu (37 §5.4): bekleyenler ve deneme hakkı kalan hatalılar.
 	ListEntegratorUBLQueue(ctx context.Context, arg ListEntegratorUBLQueueParams) ([]EntegratorDocument, error)
 	ListEntityDataWarnings(ctx context.Context, arg ListEntityDataWarningsParams) ([]DataWarning, error)
@@ -2337,6 +2349,11 @@ type Querier interface {
 	// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
 	// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
 	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)
+	// Bekleyen belge yeniden indirilmeye uygun olur (#1130): ETTN'nin açık ya da
+	// onaylanmış fatura talebi yok (reddedildi ya da hiç açılmadı) ve dönemi
+	// (talebin dönemi, yoksa belgenin dönemi) artık kilitli değil. Fatura normal
+	// yoldan yazılır; dönem hâlâ kilitliyse belge beklemeye devam eder.
+	RequeueEntegratorHeldDocuments(ctx context.Context, arg RequeueEntegratorHeldDocumentsParams) (int64, error)
 	// "Tekrar dene" yardımcının almadığı görevde (HELPER_DID_NOT_TAKE): görev
 	// hiç alınmadığı için dosyası yoktur; yalnız yeniden sıraya girer.
 	RequeueUntakenAgentTask(ctx context.Context, arg RequeueUntakenAgentTaskParams) (AgentTask, error)
@@ -2481,6 +2498,11 @@ type Querier interface {
 	// matched: belge eşlendi; submitted: yüklendi, ofis bakacak. Hatırlatma durur.
 	SetDocumentTaskStatus(ctx context.Context, arg SetDocumentTaskStatusParams) error
 	SetEngagementLedgerType(ctx context.Context, arg SetEngagementLedgerTypeParams) (string, error)
+	// Kilitli döneme gelen belge (#1053, #1130): UBL'i indi (ek olarak saklanır)
+	// ama faturası yazılmadı; içerik bir değişiklik talebinde bekliyor ya da ofis
+	// onu daha önce reddetti. held_warnings: eşleme uyarıları, talep onaylanınca
+	// faturaya yazılır.
+	SetEntegratorDocumentHeld(ctx context.Context, arg SetEntegratorDocumentHeldParams) (int64, error)
 	SetEntegratorDocumentUBL(ctx context.Context, arg SetEntegratorDocumentUBLParams) (int64, error)
 	// Bir entegratör çalışması bitince sıradaki artımlı çekimi ve ardışık hata
 	// sayısını yazar. Başarılı çalışma kurulumu bitirir (setup_state active);

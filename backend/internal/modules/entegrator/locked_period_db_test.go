@@ -93,11 +93,19 @@ func setupLocked(t *testing.T) *lockedEnv {
 // returns its ETTN and period.
 func (e *lockedEnv) deliver(t *testing.T, n int, status provider.Status) (ettn, period string) {
 	t.Helper()
+	info, b, period := lockedDocument(t, n, status)
+	e.fake.Deliver(info, b)
+	return strings.ToLower(info.UUID), period
+}
+
+// lockedDocument builds incoming invoice n: its listing header, UBL and period.
+func lockedDocument(t *testing.T, n int, status provider.Status) (provider.DocumentInfo, []byte, string) {
+	t.Helper()
 	b, err := os.ReadFile("testdata/temelfatura-satis.xml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ettn = uuid.NewString()
+	ettn := uuid.NewString()
 	b = lockedUUIDRe.ReplaceAll(b, []byte("${1}"+ettn+"${2}"))
 	b = lockedIDRe.ReplaceAll(b, []byte(fmt.Sprintf("${1}TST2026%09d${2}", n)))
 	b = bytes.ReplaceAll(b, []byte(`schemeID="VKN">`+lockedOwnVKN), []byte(`schemeID="VKN">4840847211`))
@@ -106,10 +114,10 @@ func (e *lockedEnv) deliver(t *testing.T, n int, status provider.Status) (ettn, 
 	if issue == nil {
 		t.Fatal("fixture has no IssueDate")
 	}
-	e.fake.Deliver(provider.DocumentInfo{Kind: provider.EInvoice, UUID: strings.ToUpper(ettn), ID: fmt.Sprintf("TST2026%09d", n),
+	info := provider.DocumentInfo{Kind: provider.EInvoice, UUID: strings.ToUpper(ettn), ID: fmt.Sprintf("TST2026%09d", n),
 		Profile: "TEMELFATURA", Status: status, IssueDate: string(issue[1]) + "-01",
-		CreatedAt: lockedTime(t, "2026-11-10T09:00:00+03:00")}, b)
-	return ettn, string(issue[1])
+		CreatedAt: lockedTime(t, "2026-11-10T09:00:00+03:00")}
+	return info, b, string(issue[1])
 }
 
 func (e *lockedEnv) lock(t *testing.T, period string) {
@@ -159,8 +167,8 @@ func TestPulledDocumentOfLockedPeriodBecomesChangeRequest(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM data_warnings WHERE taxpayer_id = $1 AND code = 'LOCKED_PERIOD_CHANGE' AND status = 'open' AND severity = 'blocker'`); n != 1 {
 		t.Fatalf("LOCKED_PERIOD_CHANGE warnings = %d, want 1", n)
 	}
-	// The document is done (its UBL is kept) but has no invoice yet.
-	if n := e.count(t, `SELECT count(*) FROM entegrator_documents WHERE taxpayer_id = $1 AND ettn = $2 AND ubl_status = 'ok' AND ubl_attachment_id IS NOT NULL AND invoice_id IS NULL`, ettn); n != 1 {
+	// The document is held (its UBL is kept) and has no invoice yet.
+	if n := e.count(t, `SELECT count(*) FROM entegrator_documents WHERE taxpayer_id = $1 AND ettn = $2 AND ubl_status = 'held' AND ubl_attachment_id IS NOT NULL AND invoice_id IS NULL`, ettn); n != 1 {
 		t.Fatalf("held document rows = %d, want 1", n)
 	}
 
@@ -187,7 +195,15 @@ func TestPulledDocumentOfLockedPeriodBecomesChangeRequest(t *testing.T) {
 		t.Fatalf("UBL attachments owned by the invoice = %d, want 1", n)
 	}
 
-	// Next run: the document is tied to the invoice, with the integrator's status.
+	// Applying ties the document to the invoice, with the integrator's
+	// status, at once (#1130); the next run leaves it so.
+	linked := `
+		SELECT count(*) FROM entegrator_documents d
+		JOIN invoices i ON i.taxpayer_id = d.taxpayer_id AND i.id = d.invoice_id
+		WHERE d.taxpayer_id = $1 AND d.ettn = $2 AND d.ubl_status = 'ok' AND i.status_normalized = 'cancelled'`
+	if n := e.count(t, linked, ettn); n != 1 {
+		t.Fatalf("document linked at apply = %d, want 1", n)
+	}
 	if _, err = e.svc.Run(ctx, e.tp, e.conn.Uuid, entegrator.RunIncremental); err != nil {
 		t.Fatal(err)
 	}

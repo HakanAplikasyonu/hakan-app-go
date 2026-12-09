@@ -1263,6 +1263,41 @@ jobs:
           echo "$out"
           echo "$out" | jq -e '.ok == true' >/dev/null
 
+  # HAKAN (#1036): "Neler yapabiliyorum?" senaryoları bu makinede açılan örnek
+  # Luca'da (desktop/sidecar/sampleluca), başsız Chrome/Edge ile uçtan uca;
+  # Linux ve Windows. Kırılan testin tarayıcı ekranı ve adım kaydı
+  # senaryo-ekranlari-<os> artefaktında (örnek Luca: uydurma veri).
+  desktop-scenarios:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/sidecar/go.mod
+          cache-dependency-path: |
+            desktop/sidecar/go.sum
+            backend/go.sum
+      - name: Örnek Luca senaryoları
+        working-directory: desktop/sidecar
+        shell: bash
+        env:
+          HAKAN_SCENARIO_SHOTS: ${{ runner.temp }}/senaryo-ekranlari
+        run: go test -count=1 -timeout 8m ./guide/
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: senaryo-ekranlari-${{ matrix.os }}
+          path: ${{ runner.temp }}/senaryo-ekranlari/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # EAS release on a green main push, ONLY when mobile/** really changed
   # (changes.outputs.mobile_release). Skips green with a summary note when
   # mobile/ is absent, EXPO_TOKEN is unset, or app.json has no EAS projectId.
@@ -1369,7 +1404,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [changes, backend, backend-owner, frontend, env, security, api-types, mobile, mobile-office, desktop, extension-whatsapp, extension-whatsapp-gorseller, image-build, prod-smoke, backup-drill, e2e, gorsel-guncelle, release-meta, publish-images, release-tag, mobile-release]
+    needs: [changes, backend, backend-owner, frontend, env, security, api-types, mobile, mobile-office, desktop, desktop-scenarios, extension-whatsapp, extension-whatsapp-gorseller, image-build, prod-smoke, backup-drill, e2e, gorsel-guncelle, release-meta, publish-images, release-tag, mobile-release]
     runs-on: ubuntu-24.04
     steps:
       - name: Gate

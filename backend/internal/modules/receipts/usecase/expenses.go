@@ -619,6 +619,11 @@ func (s *Service) DecideExpenseWithReason(ctx context.Context, sc engagementctx.
 	defer func() { _ = tx.Rollback(ctx) }()
 	tctx := dbtx.WithTx(ctx, tx)
 	q := s.q.WithTx(tx)
+	// The office's decision changes a locked period too (#1130): refused
+	// like an edit (409 PERIOD_LOCKED); bulk approval skips such records.
+	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, e.Period.String); err != nil {
+		return ExpenseView{}, err
+	}
 	status := "rejected"
 	if approve {
 		status = "approved"
