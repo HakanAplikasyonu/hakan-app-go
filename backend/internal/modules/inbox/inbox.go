@@ -12,7 +12,11 @@
 //     WhatsApp, e-mail) that is still a draft (KDV2, #780 A2);
 //   - late_document: a document that arrived for a closed period and waits
 //     for the office's decision (#780 C). It is shown whatever the period,
-//     since by definition it belongs to an earlier, closed month.
+//     since by definition it belongs to an earlier, closed month;
+//   - whatsapp_file: a file saved from WhatsApp that waits for the office
+//     (#780 audit 55-57): a document that answers no task, a capture whose
+//     processing failed or one to be entered by hand. Whatever the period,
+//     until it is handled, tied to a request or processed on a retry.
 //
 // Every list is bounded: each kind is capped in SQL and the merged list is
 // paged. Nothing is written here; each row deep-links to the screen where it
@@ -40,10 +44,11 @@ const (
 	TypeRetailSale      = "retail_sale"
 	TypeForeignInvoice  = "foreign_invoice"
 	TypeLateDocument    = "late_document"
+	TypeWhatsAppFile    = "whatsapp_file"
 )
 
 // Types lists every type in display order.
-var Types = []string{TypeInvoice, TypeBankTransaction, TypeExpense, TypeRetailSale, TypeForeignInvoice, TypeLateDocument}
+var Types = []string{TypeInvoice, TypeBankTransaction, TypeExpense, TypeRetailSale, TypeForeignInvoice, TypeLateDocument, TypeWhatsAppFile}
 
 // Paging bounds.
 const (
@@ -77,6 +82,8 @@ var tabs = map[string]string{
 	TypeRetailSale:      "z-reports",
 	TypeForeignInvoice:  "foreign-invoices",
 	TypeLateDocument:    "late-documents",
+	// The office's WhatsApp page, filtered to the taxpayer's waiting files.
+	TypeWhatsAppFile: "whatsapp",
 }
 
 // Approvable reports whether a type has a one-click approve endpoint.
@@ -101,7 +108,8 @@ type Item struct {
 	Reference      *string   `json:"reference"`
 	// Detail: invoice direction (incoming / outgoing), bank side (A / B),
 	// expense receipt type, foreign invoice source, late document
-	// "<document_type>:<period>".
+	// "<document_type>:<period>", WhatsApp file "<reason>:<target>" (reason:
+	// unfiled, failed or manual).
 	Detail     *string `json:"detail"`
 	Target     Target  `json:"target"`
 	CanApprove bool    `json:"can_approve"`
@@ -115,6 +123,7 @@ type Counts struct {
 	RetailSale      int64 `json:"retail_sale"`
 	ForeignInvoice  int64 `json:"foreign_invoice"`
 	LateDocument    int64 `json:"late_document"`
+	WhatsAppFile    int64 `json:"whatsapp_file"`
 	Total           int64 `json:"total"`
 }
 
@@ -241,7 +250,8 @@ func toCounts(c db.CountInboxItemsRow) Counts {
 		RetailSale:      c.RetailSale,
 		ForeignInvoice:  c.ForeignInvoice,
 		LateDocument:    c.LateDocument,
-		Total:           c.Invoice + c.BankTransaction + c.Expense + c.RetailSale + c.ForeignInvoice + c.LateDocument,
+		WhatsAppFile:    c.WhatsappFile,
+		Total:           c.Invoice + c.BankTransaction + c.Expense + c.RetailSale + c.ForeignInvoice + c.LateDocument + c.WhatsappFile,
 	}
 }
 

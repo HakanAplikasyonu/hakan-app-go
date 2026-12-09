@@ -3466,6 +3466,13 @@ type WhatsappCapture struct {
 	DocumentTaskID   pgtype.Int8        `json:"document_task_id"`
 	CreatedBy        pgtype.Int8        `json:"created_by"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	Status           string             `json:"status"`
+	ErrorCode        pgtype.Text        `json:"error_code"`
+	ErrorKey         pgtype.Text        `json:"error_key"`
+	Attempts         int32              `json:"attempts"`
+	HandledAt        pgtype.Timestamptz `json:"handled_at"`
+	HandledBy        pgtype.Int8        `json:"handled_by"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
 type WhatsappChatLink struct {

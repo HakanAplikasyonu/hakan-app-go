@@ -225,7 +225,16 @@ export const routes = {
     /** Desktop agents of the office (#285). */
     agents: (slug: string) => `/t/${encodeURIComponent(slug)}/agents`,
     /** WhatsApp Web extension: pairing, saved files, chat links (#388). */
-    whatsapp: (slug: string) => `/t/${encodeURIComponent(slug)}/whatsapp`,
+    whatsapp: (
+      slug: string,
+      q: { taxpayer?: string; status?: string } = {},
+    ) => {
+      const params = new URLSearchParams();
+      if (q.taxpayer) params.set("taxpayer", q.taxpayer);
+      if (q.status) params.set("status", q.status);
+      const qs = params.toString();
+      return `/t/${encodeURIComponent(slug)}/whatsapp${qs ? `?${qs}` : ""}`;
+    },
     /** İletişim: toplu SMS / e-posta ve mükellef grupları (#780). */
     communication: (slug: string) =>
       `/t/${encodeURIComponent(slug)}/communication`,

@@ -10,12 +10,13 @@ import {
 import {
   whatsappKeys,
   whatsappService,
-  type WhatsAppTarget,
+  type WhatsAppCapture,
+  type WhatsAppCaptureQuery,
 } from "@/features/office/services/whatsapp.service";
 
 export function useWhatsAppCaptures(
   slug: string,
-  params: { target?: WhatsAppTarget; limit: number; offset: number },
+  params: WhatsAppCaptureQuery,
 ) {
   return useQuery({
     queryKey: whatsappKeys.captures(slug, params),
@@ -49,4 +50,32 @@ export function useDeleteWhatsAppLink(slug: string) {
     mutationFn: (uuid: string) => whatsappService.deleteLink(slug, uuid),
     onSuccess: () => qc.invalidateQueries({ queryKey: whatsappKeys.all(slug) }),
   });
+}
+
+/**
+ * Kayıt kararları (#780): yeniden dene, işlendi, başka mükellefe taşı.
+ * Sonra WhatsApp listesi ve gelen kutusu yenilenir.
+ */
+export function useWhatsAppCaptureActions(slug: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: whatsappKeys.all(slug) });
+    void qc.invalidateQueries({
+      queryKey: ["tenant", slug.toLowerCase(), "inbox"],
+    });
+  };
+  const retry = useMutation({
+    mutationFn: (c: WhatsAppCapture) => whatsappService.retry(slug, c),
+    onSettled: refresh,
+  });
+  const handled = useMutation({
+    mutationFn: (c: WhatsAppCapture) => whatsappService.markHandled(slug, c),
+    onSettled: refresh,
+  });
+  const move = useMutation({
+    mutationFn: (v: { capture: WhatsAppCapture; engagement: string }) =>
+      whatsappService.move(slug, v.capture, v.engagement),
+    onSettled: refresh,
+  });
+  return { retry, handled, move };
 }

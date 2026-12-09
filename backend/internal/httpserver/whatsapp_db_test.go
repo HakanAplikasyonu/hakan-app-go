@@ -15,7 +15,9 @@ import (
 // extension with a one-time code, the extension's own session links a chat
 // to a taxpayer, saves a clicked PDF as a document (stored, downloadable,
 // replayed on a second click), a photo as an expense (receipt capture) and
-// a PDF into an open document task; a PDF as an expense is refused.
+// a PDF into an open document task. No file is lost (#780): a PDF expense
+// is read, a HEIC one kept for manual entry, an unknown file kept as failed;
+// waiting files are in the inbox, retried, marked handled and moved.
 func TestWhatsAppExtensionFlow(t *testing.T) {
 	e := newSweepEnv(t)
 	type env struct {
@@ -176,9 +178,143 @@ func TestWhatsAppExtensionFlow(t *testing.T) {
 		t.Fatalf("file: %d %q %q", rec.Code, rec.Body.String(), rec.Header().Get("Content-Disposition"))
 	}
 
-	// Gider / gelir are read from a photo.
-	if code, out = upload(tok, eng+"/captures", map[string]string{"target": "expense"}, "fatura.pdf", pdf); code != http.StatusUnsupportedMediaType || out.Error.Code != "IMAGE_REQUIRED" {
-		t.Fatalf("expense pdf: %d %s", code, out.Error.Code)
+	// The document answers no task: it waits in the office's inbox (#780
+	// audit 55) until it is tied to a request or marked handled.
+	inboxHas := func(id string) bool {
+		t.Helper()
+		code, out := call(e.ownerTok, http.MethodGet, "/v1/tenant/inbox?type=whatsapp_file&limit=200&engagement="+engUUID, "", nil)
+		var l struct {
+			Items []struct {
+				UUID   string `json:"uuid"`
+				Detail string `json:"detail"`
+				Target struct {
+					Tab string `json:"tab"`
+				} `json:"target"`
+			} `json:"items"`
+			Counts struct {
+				WhatsAppFile int64 `json:"whatsapp_file"`
+			} `json:"counts"`
+		}
+		_ = json.Unmarshal(out.Data, &l)
+		if code != http.StatusOK || l.Counts.WhatsAppFile < int64(len(l.Items)) {
+			t.Fatalf("inbox: %d %s", code, out.Data)
+		}
+		for _, it := range l.Items {
+			if it.UUID == id {
+				if it.Target.Tab != "whatsapp" {
+					t.Fatalf("inbox item = %+v", it)
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if !inboxHas(doc.UUID) {
+		t.Fatalf("document without a task is not in the inbox")
+	}
+
+	// Gider / gelir: a PDF goes to the receipt read like a photo (#780 audit 56).
+	code, out = upload(tok, eng+"/captures", map[string]string{"target": "expense"}, "fatura.pdf", pdf)
+	var pdfExp struct {
+		ReceiptUUID *string `json:"receipt_uuid"`
+		Status      string  `json:"status"`
+	}
+	_ = json.Unmarshal(out.Data, &pdfExp)
+	if code != http.StatusCreated || pdfExp.ReceiptUUID == nil || pdfExp.Status != "saved" {
+		t.Fatalf("expense pdf: %d %s", code, out.Data)
+	}
+	// A HEIC photo is kept and entered by hand, never refused.
+	heic := "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+	code, out = upload(tok, eng+"/captures", map[string]string{"target": "income"}, "z.heic", heic)
+	var manual struct {
+		UUID           string  `json:"uuid"`
+		Status         string  `json:"status"`
+		ErrorCode      *string `json:"error_code"`
+		HasFile        bool    `json:"has_file"`
+		NeedsAttention bool    `json:"needs_attention"`
+		ReceiptUUID    *string `json:"receipt_uuid"`
+	}
+	_ = json.Unmarshal(out.Data, &manual)
+	if code != http.StatusCreated || manual.Status != "manual" || manual.ErrorCode == nil || *manual.ErrorCode != "NEEDS_MANUAL_ENTRY" ||
+		!manual.HasFile || !manual.NeedsAttention || manual.ReceiptUUID != nil {
+		t.Fatalf("heic income: %d %s", code, out.Data)
+	}
+	// A file that is neither a photo nor a PDF: recorded as failed, kept.
+	code, out = upload(tok, eng+"/captures", map[string]string{"target": "document"}, "notlar.txt", "WhatsApp test notu")
+	var failed struct {
+		UUID      string  `json:"uuid"`
+		Status    string  `json:"status"`
+		ErrorCode *string `json:"error_code"`
+		ErrorKey  *string `json:"error_key"`
+		CanRetry  bool    `json:"can_retry"`
+		CanMove   bool    `json:"can_move"`
+		Attempts  int     `json:"attempts"`
+		HasFile   bool    `json:"has_file"`
+	}
+	_ = json.Unmarshal(out.Data, &failed)
+	if code != http.StatusCreated || failed.Status != "failed" || failed.ErrorCode == nil || *failed.ErrorCode != "UNSUPPORTED_FILE" ||
+		failed.ErrorKey == nil || *failed.ErrorKey != "unsupported_file" || !failed.CanRetry || !failed.CanMove || !failed.HasFile {
+		t.Fatalf("unsupported file: %d %s", code, out.Data)
+	}
+	if !inboxHas(failed.UUID) || !inboxHas(manual.UUID) {
+		t.Fatalf("failed / manual capture not in the inbox")
+	}
+	// The office list filters by status.
+	if n := total("/v1/tenant/whatsapp/captures?status=failed&engagement=" + engUUID); n < 1 {
+		t.Fatalf("failed captures: %d", n)
+	}
+	if code, _ = call(e.ownerTok, http.MethodGet, "/v1/tenant/whatsapp/captures?status=nope", "", nil); code != http.StatusBadRequest {
+		t.Fatalf("bad status filter: %d", code)
+	}
+	if code, _ = call(e.ownerTok, http.MethodGet, "/v1/tenant/whatsapp/captures?from=2026-13-01", "", nil); code != http.StatusBadRequest {
+		t.Fatalf("bad date filter: %d", code)
+	}
+	// Yeniden dene: the same file fails again, the attempt is counted.
+	code, out = call(e.ownerTok, http.MethodPost, eng+"/captures/"+failed.UUID+"/retry", "", nil)
+	var retried struct {
+		Status   string `json:"status"`
+		Attempts int    `json:"attempts"`
+	}
+	_ = json.Unmarshal(out.Data, &retried)
+	if code != http.StatusOK || retried.Status != "failed" || retried.Attempts != 2 {
+		t.Fatalf("retry: %d %s", code, out.Data)
+	}
+	if code, out = call(e.ownerTok, http.MethodPost, eng+"/captures/"+doc.UUID+"/retry", "", nil); code != http.StatusConflict || out.Error.Code != "CAPTURE_NOT_RETRYABLE" {
+		t.Fatalf("retry saved: %d %s", code, out.Error.Code)
+	}
+	// İşlendi: the capture leaves the inbox, once.
+	if code, out = call(e.ownerTok, http.MethodPost, eng+"/captures/"+failed.UUID+"/handled", "", nil); code != http.StatusOK {
+		t.Fatalf("handled: %d %s", code, out.Data)
+	}
+	if inboxHas(failed.UUID) {
+		t.Fatalf("handled capture still in the inbox")
+	}
+	if code, out = call(e.ownerTok, http.MethodPost, eng+"/captures/"+failed.UUID+"/handled", "", nil); code != http.StatusConflict || out.Error.Code != "CAPTURE_NOT_PENDING" {
+		t.Fatalf("handled twice: %d %s", code, out.Error.Code)
+	}
+	// Başka mükellefe taşı: the manual capture goes to another taxpayer of
+	// the office, keeps its uuid and still waits there.
+	other := e.one(t, `SELECT e.uuid::text FROM engagements e WHERE e.organization_id = $1 AND e.id <> $2 AND $3 > 0
+		AND e.ended_at IS NULL ORDER BY e.id LIMIT 1`, "otherEngagement")
+	code, out = call(e.ownerTok, http.MethodPost, "/v1/tenant/whatsapp/captures/"+manual.UUID+"/move", "application/json",
+		strings.NewReader(`{"engagement_uuid":"`+other+`"}`))
+	var moved struct {
+		UUID     string `json:"uuid"`
+		Status   string `json:"status"`
+		Taxpayer struct {
+			EngagementUUID string `json:"engagement_uuid"`
+		} `json:"taxpayer"`
+	}
+	_ = json.Unmarshal(out.Data, &moved)
+	if code != http.StatusOK || moved.UUID != manual.UUID || moved.Taxpayer.EngagementUUID != other || moved.Status != "manual" {
+		t.Fatalf("move: %d %s", code, out.Data)
+	}
+	if inboxHas(manual.UUID) {
+		t.Fatalf("moved capture still listed for the old taxpayer")
+	}
+	if code, out = call(e.ownerTok, http.MethodPost, "/v1/tenant/whatsapp/captures/"+manual.UUID+"/move", "application/json",
+		strings.NewReader(`{"engagement_uuid":"`+other+`"}`)); code != http.StatusBadRequest {
+		t.Fatalf("move to the same taxpayer: %d %s", code, out.Data)
 	}
 	code, out = upload(tok, eng+"/captures", map[string]string{"target": "expense"}, "fis.png", pngOf(0xe0))
 	var exp struct {
@@ -220,8 +356,8 @@ func TestWhatsAppExtensionFlow(t *testing.T) {
 	}
 
 	// The panel's list.
-	if n := total("/v1/tenant/whatsapp/captures"); n != seededCaptures+3 {
-		t.Fatalf("captures: %d, want %d", n, seededCaptures+3)
+	if n := total("/v1/tenant/whatsapp/captures"); n != seededCaptures+6 {
+		t.Fatalf("captures: %d, want %d", n, seededCaptures+6)
 	}
 	if n := total("/v1/tenant/whatsapp/captures?target=document"); n < 2 {
 		t.Fatalf("document captures: %d", n)

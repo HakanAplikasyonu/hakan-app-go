@@ -1,6 +1,72 @@
 import { describe, expect, it } from "vitest";
 
-import { formatChatKey, receiptStatusKey } from "./whatsapp";
+import {
+  captureErrorKey,
+  captureHref,
+  captureState,
+  formatChatKey,
+  receiptStatusKey,
+} from "./whatsapp";
+
+const base = {
+  uuid: "c1",
+  target: "document",
+  status: "saved",
+  needs_attention: false,
+  handled_at: null,
+  receipt_uuid: null,
+  task_uuid: null,
+  taxpayer: { engagement_uuid: "e1" },
+};
+
+describe("captureState", () => {
+  it("names what the office sees (#780)", () => {
+    expect(captureState(base)).toBe("saved");
+    expect(captureState({ ...base, needs_attention: true })).toBe("unfiled");
+    expect(
+      captureState({ ...base, status: "failed", needs_attention: true }),
+    ).toBe("failed");
+    expect(captureState({ ...base, status: "manual" })).toBe("manual");
+    expect(
+      captureState({ ...base, status: "failed", handled_at: "2026-12-01" }),
+    ).toBe("handled");
+  });
+});
+
+describe("captureErrorKey", () => {
+  it("maps known keys and falls back", () => {
+    expect(captureErrorKey("ai_unavailable")).toBe(
+      "office.whatsapp.error_ai_unavailable",
+    );
+    expect(captureErrorKey("nope")).toBe(
+      "office.whatsapp.error_processing_failed",
+    );
+    expect(captureErrorKey(null)).toBe(
+      "office.whatsapp.error_processing_failed",
+    );
+  });
+});
+
+describe("captureHref", () => {
+  it("links each capture to what it made", () => {
+    expect(captureHref("ofis", { ...base, task_uuid: "t1" })).toContain(
+      "/engagements/e1?",
+    );
+    expect(
+      captureHref("ofis", { ...base, target: "expense", receipt_uuid: "r1" }),
+    ).toBe("/t/ofis/engagements/e1/expenses");
+    expect(
+      captureHref("ofis", { ...base, target: "income", receipt_uuid: "r1" }),
+    ).toBe("/t/ofis/engagements/e1/z-reports");
+    expect(captureHref("ofis", { ...base, target: "foreign_invoice" })).toBe(
+      "/t/ofis/engagements/e1/foreign-invoices",
+    );
+    expect(captureHref("ofis", base)).toBeNull();
+    expect(
+      captureHref("ofis", { ...base, target: "expense", status: "failed" }),
+    ).toBeNull();
+  });
+});
 
 describe("formatChatKey", () => {
   it("formats Turkish mobile numbers", () => {

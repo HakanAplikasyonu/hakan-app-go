@@ -59,6 +59,19 @@ describe("badge", () => {
     expect(alreadySaved([doc], "a".repeat(64), "document")).toBe("Bu dosya zaten kaydedildi (Atlas Gıda).");
   });
 
+  it("lets a file that could not be processed be sent again (#780)", () => {
+    const failed = row({ state: "error" });
+    expect(alreadySaved([failed], "a".repeat(64), "expense")).toBeNull();
+    expect(badgeText("error", "Atlas Gıda")).toBe("Atlas Gıda · Kaydedilemedi · panelde yeniden deneyin");
+    expect(badgeText("manual")).toBe("Kaydedildi · elle girilecek");
+    expect(badgeTone("error")).toBe("bad");
+    expect(isSettled("error")).toBe(true);
+    expect(isSettled("manual")).toBe(true);
+    expect(stateFromCapture("expense", null, "failed")).toBe("error");
+    expect(stateFromCapture("income", null, "manual")).toBe("manual");
+    expect(stateFromCapture("expense", "draft", "saved")).toBe("pending");
+  });
+
   it("reads the phone of a person chat only", () => {
     expect(phoneOfChat("905321234567@c.us")).toBe("+905321234567");
     expect(phoneOfChat("120363000000000000@g.us")).toBeNull();

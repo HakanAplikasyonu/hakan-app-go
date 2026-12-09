@@ -5385,8 +5385,10 @@ paths:
         with no journal entry and no pending suggestion, unmatched bank
         movements without an approved posting, expenses and Z reports
         awaiting approval, foreign service invoices the taxpayer sent that
-        are still drafts, and late documents awaiting a decision (these
-        regardless of period). `period` defaults to the current month
+        are still drafts, late documents awaiting a decision and WhatsApp files
+        waiting for the office (`whatsapp_file`: a document that answers no
+        task, a failed or a manual capture), the last two
+        regardless of period. `period` defaults to the current month
         (Europe/Istanbul). `engagement` narrows to one taxpayer. Each type is
         capped in SQL and the merged list is paged with `limit` / `offset`;
         pass `next_cursor` back as `cursor` (null on the last page). Counts
@@ -5397,7 +5399,7 @@ paths:
         - bearerAuth: []
       parameters:
         - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
-        - { name: type, in: query, required: false, schema: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document] } }
+        - { name: type, in: query, required: false, schema: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file] } }
         - { name: engagement, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 2000, default: 0 } }
@@ -24337,11 +24339,20 @@ paths:
         Requires `tenant.receipts.read`. The office's extension saves, newest
         first, with the receipt capture (gider / gelir) or document task /
         stored file (belge) each one produced. Only the file and its name are
-        kept; no message text.
+        kept; no message text. Failed and manual captures are listed too
+        (#780): nothing the office clicked is lost.
       security:
         - bearerAuth: []
       parameters:
         - { name: target, in: query, required: false, schema: { type: string, enum: [expense, income, document, foreign_invoice] } }
+        - name: status
+          in: query
+          required: false
+          description: "saved, failed, manual, or attention: waiting in the inbox (a document that answers no task, a failed or a manual capture not marked handled)."
+          schema: { type: string, enum: [saved, failed, manual, attention] }
+        - { name: engagement, in: query, required: false, description: "Only this taxpayer's captures.", schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: false, description: "Saved on or after this day (Europe/Istanbul).", schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: "Saved on or before this day (Europe/Istanbul).", schema: { type: string, format: date } }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -24367,9 +24378,11 @@ paths:
         Requires `tenant.receipts.read`. The extension hashes the media it
         sees in a chat (SHA-256 of the file) and asks which were saved and
         where each stands (#780): `pending` (draft awaits approval),
-        `approved`, `rejected`, `failed` (photo unreadable), `duplicate`, or
-        `saved` (document / foreign invoice). Files the office never saved
-        are left out.
+        `approved`, `rejected`, `failed` (photo unreadable), `duplicate`,
+        `saved` (document / foreign invoice), `error` (the capture could not
+        be processed; the file is kept and retried from the panel, sending it
+        again retries too) or `manual` (kept, entered by hand, e.g. a HEIC
+        receipt photo). Files the office never saved are left out.
       security:
         - bearerAuth: []
       parameters:
@@ -24456,14 +24469,26 @@ paths:
         never sends message text.
 
         - `expense` (Gider olarak kaydet): receipt capture with the AI read
-          (expense / fuel receipt draft). Photo only (JPEG, PNG, WebP);
-          `415 IMAGE_REQUIRED` for a PDF.
+          (expense / fuel receipt draft). A photo (JPEG, PNG, WebP) or a PDF
+          (#780); a HEIC photo is kept with `status: manual`
+          (`NEEDS_MANUAL_ENTRY`): it is entered by hand, never refused.
         - `income` (Z raporu olarak kaydet): receipt capture read as a Z report
-          (retail sale draft). Photo only.
+          (retail sale draft). Same files as `expense`.
         - `document` (Belge olarak kaydet): with `task_uuid`, the upload of
           that open document task (it becomes submitted, a bank task is
           matched); without, a stored file of the taxpayer
-          (`GET …/whatsapp/captures/{captureUuid}/file`).
+          (`GET …/whatsapp/captures/{captureUuid}/file`) that waits in the
+          office's inbox (`whatsapp_file`) until it is tied to a request or
+          marked handled.
+
+        No file is lost (#780): when the processing fails (AI unavailable,
+        task closed, period locked, a file that is neither a photo nor a
+        PDF, …) the file is kept and the capture answers `201` with `status:
+        failed`, `error_code` and `error_key`; it waits in the inbox, where
+        the office retries it (`…/retry`), moves it to another taxpayer
+        (`POST /v1/tenant/whatsapp/captures/{captureUuid}/move`) or marks it
+        handled. Sending the same file again to the same target retries a
+        failed capture.
         - `bank_statement` (Banka ekstresi olarak kaydet, #780): PDF, Excel
           (.xlsx / .xls) or CSV fed into the office's bank statement import
           (`POST …/bank-statements`: same parsers, saved layouts and account
@@ -24518,7 +24543,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "415":
-          description: Gider / gelir need a photo; a bank statement file of an unsupported kind
+          description: A bank statement file of an unsupported kind
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -24584,6 +24609,118 @@ paths:
       responses:
         "200":
           description: The capture, now naming the task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeWhatsAppCapture"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/whatsapp/captures/{captureUuid}/retry:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: captureUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [WhatsApp]
+      operationId: retryWhatsAppCapture
+      summary: Process a failed WhatsApp capture again (Yeniden dene)
+      description: |
+        Requires `tenant.receipts.write` and engagement access (#780). The
+        kept file of a `failed` capture goes through the same processing
+        again (a document without a task; with `tenant.doc_tasks.write` the
+        engagement's only open request takes it). The answer is `200` with
+        the new outcome, which may be `failed` again (`attempts` counts the
+        tries). Audit-logged (`whatsapp.capture_retried`). 409
+        `CAPTURE_NOT_RETRYABLE` for a capture that is not failed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The capture with its new outcome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeWhatsAppCapture"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/whatsapp/captures/{captureUuid}/handled:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: captureUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [WhatsApp]
+      operationId: markWhatsAppCaptureHandled
+      summary: Take a WhatsApp capture out of the inbox (İşlendi)
+      description: |
+        Requires `tenant.receipts.write` and engagement access (#780). The
+        office filed the document or entered the file by hand: the capture
+        (a document that answers no task, a failed or a manual capture)
+        leaves the inbox; the file stays downloadable. Audit-logged
+        (`whatsapp.capture_handled`). 409 `CAPTURE_NOT_PENDING` when it does
+        not wait in the inbox.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The capture, handled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeWhatsAppCapture"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/whatsapp/captures/{captureUuid}/move:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: captureUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [WhatsApp]
+      operationId: moveWhatsAppCapture
+      summary: Move a WhatsApp capture to another taxpayer (Başka mükellefe taşı)
+      description: |
+        Requires `tenant.receipts.write` and `tenant.engagements.read`; the
+        caller must reach both the capture's engagement and the target one
+        (assigned or `tenant.engagements.read_all`), the target must be
+        active (#780). The kept file is processed for the target taxpayer as
+        if it had been saved there (receipt read, document kept, …); the
+        capture keeps its uuid. Audit-logged (`whatsapp.capture_moved`,
+        both engagements). 409 `CAPTURE_NOT_MOVABLE` when the capture
+        already made a record for its taxpayer (a task upload, a foreign
+        invoice draft, a receipt that is not failed, rejected or a
+        duplicate: reject it first); 409 `CAPTURE_EXISTS_THERE` when the
+        target already has the same file; 400 when it is the same taxpayer;
+        403 `NO_ENGAGEMENT_ACCESS` / `ENGAGEMENT_ENDED`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [engagement_uuid]
+              additionalProperties: false
+              properties:
+                engagement_uuid: { type: string, format: uuid, description: "The taxpayer's engagement the capture moves to." }
+      responses:
+        "200":
+          description: The capture, now of the other taxpayer
           content:
             application/json:
               schema:
@@ -36749,28 +36886,28 @@ components:
       type: object
       required: [type, uuid, engagement_uuid, taxpayer_title, amount, currency, date, description, reference, detail, target, can_approve]
       properties:
-        type: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document] }
+        type: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file] }
         uuid: { type: string, format: uuid }
         engagement_uuid: { type: string, format: uuid }
         taxpayer_title: { type: string }
         amount: { type: [string, "null"], description: Amount with two decimals }
         currency: { type: string }
-        date: { type: [string, "null"], format: date, description: "Document date; arrival date for late documents" }
-        description: { type: string, description: "Counterparty, vendor or bank description" }
-        reference: { type: [string, "null"], description: "Invoice, receipt or Z report number" }
-        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, or document_type:period of a late document" }
+        date: { type: [string, "null"], format: date, description: "Document date; arrival date for late documents and WhatsApp files" }
+        description: { type: string, description: "Counterparty, vendor or bank description; the file name of a WhatsApp file" }
+        reference: { type: [string, "null"], description: "Invoice, receipt or Z report number; the error code of a failed WhatsApp file" }
+        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, or reason:target of a WhatsApp file (reason: unfiled, failed, manual)" }
         target:
           type: object
           required: [tab, id]
           description: Where the item is handled on the engagement page
           properties:
-            tab: { type: string, enum: [invoices, bank, expenses, z-reports, foreign-invoices, late-documents] }
+            tab: { type: string, enum: [invoices, bank, expenses, z-reports, foreign-invoices, late-documents, whatsapp], description: "whatsapp: the office's WhatsApp page (filtered to the taxpayer's waiting files)" }
             id: { type: string, format: uuid }
         can_approve: { type: boolean, description: "An approve endpoint exists (expense, retail_sale)" }
 
     InboxCounts:
       type: object
-      required: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, total]
+      required: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file, total]
       properties:
         invoice: { type: integer, format: int64 }
         bank_transaction: { type: integer, format: int64 }
@@ -36778,6 +36915,7 @@ components:
         retail_sale: { type: integer, format: int64 }
         foreign_invoice: { type: integer, format: int64 }
         late_document: { type: integer, format: int64 }
+        whatsapp_file: { type: integer, format: int64, description: "WhatsApp files waiting for the office, whatever the period" }
         total: { type: integer, format: int64 }
 
     InboxList:
@@ -39079,12 +39217,12 @@ components:
         target: { type: string, enum: [expense, income, document, foreign_invoice] }
         engagement_uuid: { type: string, format: uuid }
         taxpayer_title: { type: string }
-        state: { type: string, enum: [pending, approved, rejected, failed, duplicate, saved] }
+        state: { type: string, enum: [pending, approved, rejected, failed, duplicate, saved, error, manual] }
         created_at: { type: string, format: date-time }
 
     WhatsAppCapture:
       type: object
-      required: [uuid, target, file_name, content_type, size_bytes, taxpayer, created_by_name, receipt_uuid, receipt_status, task_uuid, task_title, has_file, created_at, replayed]
+      required: [uuid, target, file_name, content_type, size_bytes, taxpayer, created_by_name, receipt_uuid, receipt_status, task_uuid, task_title, has_file, created_at, replayed, status, error_code, error_key, attempts, needs_attention, handled_at, can_retry, can_move]
       properties:
         uuid: { type: string, format: uuid }
         target: { type: string, enum: [expense, income, document, foreign_invoice, bank_statement] }
@@ -39097,9 +39235,17 @@ components:
         receipt_status: { type: [string, "null"], enum: [processing, draft, duplicate, failed, approved, rejected, null], description: "processing: the photo is saved and read in the background (#780); it then becomes draft, duplicate or failed." }
         task_uuid: { type: [string, "null"], format: uuid }
         task_title: { type: [string, "null"] }
-        has_file: { type: boolean, description: "A document stored here (download with …/whatsapp/captures/{captureUuid}/file)." }
+        has_file: { type: boolean, description: "The file is kept: the document, the receipt's photo or a failed capture's file (download with …/whatsapp/captures/{captureUuid}/file)." }
         created_at: { type: string, format: date-time }
         replayed: { type: boolean }
+        status: { type: string, enum: [saved, failed, manual], description: "saved: processed; failed: not processed, the file is kept (error_code says why); manual: kept, to be entered by hand (a HEIC receipt photo)." }
+        error_code: { type: [string, "null"], description: "failed / manual: AI_UNAVAILABLE, PERIOD_LOCKED, VALIDATION_ERROR, TASK_CLOSED, TASK_NOT_FOUND, UNSUPPORTED_FILE, FOREIGN_INVOICES_OFF, SERVICE_UNAVAILABLE, TIMEOUT, PROCESSING_FAILED or NEEDS_MANUAL_ENTRY." }
+        error_key: { type: [string, "null"], description: "The panel's message key (office.whatsapp.error_<key>)." }
+        attempts: { type: integer, description: "Processing attempts (1 + retries + moves)." }
+        needs_attention: { type: boolean, description: "Waits in the office's inbox (whatsapp_file): a document that answers no task, a failed or a manual capture, not marked handled." }
+        handled_at: { type: [string, "null"], format: date-time, description: "When the office marked it handled (İşlendi)." }
+        can_retry: { type: boolean, description: "A failed capture with its kept file (…/retry)." }
+        can_move: { type: boolean, description: "Nothing it made stays with its taxpayer: it can be moved to another one (…/move)." }
         auto_linked: { type: boolean, description: "Only on the answer of the save: the document was saved without a task and tied to the engagement's only open document request (#571)." }
         open_requests: { type: integer, description: "Only on the answer of the save: open document requests of the engagement when a document was saved without a task; with 2 or more nothing is tied (#571)." }
         bank_statement:

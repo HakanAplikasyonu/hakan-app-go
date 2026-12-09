@@ -4,7 +4,7 @@
  * (frontend/src/locales/tr/office.json, inbox.type_*).
  */
 
-export type InboxType = 'invoice' | 'bank_transaction' | 'expense' | 'retail_sale' | 'foreign_invoice' | 'late_document';
+export type InboxType = 'invoice' | 'bank_transaction' | 'expense' | 'retail_sale' | 'foreign_invoice' | 'late_document' | 'whatsapp_file';
 
 type Item = {
   type: InboxType;
@@ -17,7 +17,7 @@ type Item = {
 };
 
 /** Ekrandaki sıra. */
-export const inboxTypes: readonly InboxType[] = ['invoice', 'bank_transaction', 'expense', 'retail_sale', 'foreign_invoice', 'late_document'];
+export const inboxTypes: readonly InboxType[] = ['invoice', 'bank_transaction', 'expense', 'retail_sale', 'foreign_invoice', 'late_document', 'whatsapp_file'];
 
 export const typeLabels: Record<InboxType, string> = {
   invoice: 'Fatura',
@@ -26,6 +26,7 @@ export const typeLabels: Record<InboxType, string> = {
   retail_sale: 'Z raporu',
   foreign_invoice: 'Yabancı fatura',
   late_document: 'Geç belge',
+  whatsapp_file: 'WhatsApp dosyası',
 };
 
 export const typeHints: Record<InboxType, string> = {
@@ -35,6 +36,7 @@ export const typeHints: Record<InboxType, string> = {
   retail_sale: 'Onay bekleyen Z raporları',
   foreign_invoice: 'Mükellefin gönderdiği yabancı faturalar',
   late_document: 'Karar bekleyen geç gelen belgeler',
+  whatsapp_file: 'Talebe bağlanmamış ya da işlenemeyen WhatsApp dosyaları',
 };
 
 export function typeLabel(t: string): string {

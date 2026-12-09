@@ -47,6 +47,10 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET "+base+"/captures", read, h.ListCaptures, office...)
 	// Uzantı rozetleri (#780): dosya özetine göre kayıt durumu.
 	r.Tenant("GET "+base+"/captures/status", read, h.CaptureStatuses, office...)
+	// Başka mükellefe taşı (#780 denetim 58): iki mükellef de işleyicide
+	// RequireEngagement kuralıyla çözülür, ofis kapsamında yazılır.
+	r.Tenant("POST "+base+"/captures/{captureUuid}/move", write, h.Move,
+		append([]func(http.Handler) http.Handler{middleware.RequireTenantPermission(rbac.PermTenantEngagementsRead)}, office...)...)
 	if m.Engagements == nil {
 		return
 	}
@@ -63,4 +67,8 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET "+ebase+"/captures/{captureUuid}/file", read, h.CaptureFile, eng...)
 	// Görevsiz kaydedilen belge sonradan bir belge isteğine bağlanır (#571).
 	r.Tenant("PUT "+ebase+"/captures/{captureUuid}/task", write, h.LinkTask, eng...)
+	// Hiçbir dosya kaybolmaz (#780 denetim 57): işlenemeyen kayıt yeniden
+	// denenir; gelen kutusundaki kayıt "İşlendi" ile kapanır.
+	r.Tenant("POST "+ebase+"/captures/{captureUuid}/retry", write, h.Retry, eng...)
+	r.Tenant("POST "+ebase+"/captures/{captureUuid}/handled", write, h.MarkHandled, eng...)
 }

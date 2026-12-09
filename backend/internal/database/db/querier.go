@@ -61,6 +61,11 @@ type Querier interface {
 	AnonymizePrivacyUser(ctx context.Context, arg AnonymizePrivacyUserParams) error
 	// Kullanıcının yazdığı kod (bir kez; süresi geçmişse yazılmaz).
 	AnswerSGKCaptcha(ctx context.Context, arg AnswerSGKCaptchaParams) (int64, error)
+	// Yeniden deneme ve başka mükellefe taşıma (#780 denetim 57-58): kaydın
+	// sonucu yeniden yazılır. Taşımada (@engagement_id ≠ eski) eski mükellefin
+	// fiş / görev bağı düşer, dosya yeni mükellefin ekidir. Ofisin "İşlendi"
+	// işareti silinir: sonuç yeniyse yeniden bakılır.
+	ApplyWhatsAppCaptureOutcome(ctx context.Context, arg ApplyWhatsAppCaptureOutcomeParams) (int64, error)
 	ApproveAgentTask(ctx context.Context, arg ApproveAgentTaskParams) (AgentTask, error)
 	ApproveBankPosting(ctx context.Context, arg ApproveBankPostingParams) (BankTransactionPosting, error)
 	ApproveJournalDraft(ctx context.Context, arg ApproveJournalDraftParams) (int64, error)
@@ -971,7 +976,11 @@ type Querier interface {
 	GetWebAuthnCredentialByCredentialID(ctx context.Context, credentialID string) (WebauthnCredential, error)
 	GetWebAuthnCredentialByUUID(ctx context.Context, arg GetWebAuthnCredentialByUUIDParams) (WebauthnCredential, error)
 	GetWhatsAppCapture(ctx context.Context, arg GetWhatsAppCaptureParams) (GetWhatsAppCaptureRow, error)
-	GetWhatsAppCaptureByFile(ctx context.Context, arg GetWhatsAppCaptureByFileParams) (uuid.UUID, error)
+	GetWhatsAppCaptureByFile(ctx context.Context, arg GetWhatsAppCaptureByFileParams) (GetWhatsAppCaptureByFileRow, error)
+	// tenant-lint: org-wide taşıma (#780) kaydın bugünkü mükellefini bulur; görünmeyen engagement'ın satırı RLS ile düşer
+	GetWhatsAppCaptureEngagement(ctx context.Context, arg GetWhatsAppCaptureEngagementParams) (uuid.UUID, error)
+	// Kaydın dosyası: belge / hatalı kayıtta kendi eki, gider / gelirde fişin
+	// fotoğrafı.
 	GetWhatsAppCaptureFile(ctx context.Context, arg GetWhatsAppCaptureFileParams) (GetWhatsAppCaptureFileRow, error)
 	// WhatsApp Web uzantısı (issue #388): sohbet → mükellef eşlemesi ve uzantı
 	// kayıt izi. İstekler RLS kapsamında (whatsapp_* zorlanmış, issue #166)
@@ -1183,6 +1192,8 @@ type Querier interface {
 	// Olay bir kez yazılır; aynı dedupe_key varsa satır dönmez (pgx.ErrNoRows).
 	InsertVATWatchEvent(ctx context.Context, arg InsertVATWatchEventParams) (InsertVATWatchEventRow, error)
 	InsertWarningOfficeAlerts(ctx context.Context, arg InsertWarningOfficeAlertsParams) (int64, error)
+	// status: saved / failed / manual (#780 denetim 55-57); failed ve manual
+	// kayıtta dosya her zaman saklıdır (attachment_uuid).
 	InsertWhatsAppCapture(ctx context.Context, arg InsertWhatsAppCaptureParams) (uuid.UUID, error)
 	InvalidateActiveOTPs(ctx context.Context, arg InvalidateActiveOTPsParams) error
 	// Elle girilen VKN/TCKN'nin kim tarafından ne zaman girildiği (#669).
@@ -1621,7 +1632,7 @@ type Querier interface {
 	// listede. AI önerisi olmayan ve fişi kesilmemiş faturalar, eşleşmemiş banka
 	// hareketleri, onay bekleyen masraf fişleri ve Z raporları, mükelleften
 	// gelen ve işlenmemiş yabancı hizmet faturaları, karar bekleyen geç
-	// belgeler. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
+	// belgeler, WhatsApp'tan gelip bekleyen dosyalar. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
 	// @lim / @off ile sayfalanır. Görünürlük: read_all yoksa yalnız atanan
 	// mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 	// tenant-lint: org-wide ofisin gelen kutusu; read_all yoksa yalnız atanan işler (engagement_assignments)
@@ -2055,7 +2066,7 @@ type Querier interface {
 	ListWebAuthnCredentialsForUserIDs(ctx context.Context, userIds []int64) ([]WebauthnCredential, error)
 	// tenant-lint: org-wide uzantı rozetleri (#780): dosya özetine göre kayıtların durumu; görünmeyen engagement'lar RLS ile düşer
 	ListWhatsAppCaptureStatuses(ctx context.Context, arg ListWhatsAppCaptureStatusesParams) ([]ListWhatsAppCaptureStatusesRow, error)
-	// tenant-lint: org-wide ofisin son uzantı kayıtları; engagement süzgeci isteğe bağlı, görünmeyenler RLS ile düşer
+	// tenant-lint: org-wide ofisin son uzantı kayıtları; mükellef, tür, durum ve tarih süzgeci isteğe bağlı, görünmeyenler RLS ile düşer
 	ListWhatsAppCaptures(ctx context.Context, arg ListWhatsAppCapturesParams) ([]ListWhatsAppCapturesRow, error)
 	// tenant-lint: org-wide ofisin eşleme listesi; görünmeyen engagement'ların satırı RLS ile düşer
 	ListWhatsAppChatLinks(ctx context.Context, arg ListWhatsAppChatLinksParams) ([]ListWhatsAppChatLinksRow, error)
@@ -2173,6 +2184,9 @@ type Querier interface {
 	MarkTaxpayerImportBatchSentOutcome(ctx context.Context, arg MarkTaxpayerImportBatchSentOutcomeParams) (int64, error)
 	// OAuth sign-up stores a random hash; the user never chose a password.
 	MarkUserPasswordUnset(ctx context.Context, id int64) error
+	// Ofis "İşlendi" der: yalnız gelen kutusunda bekleyen kayıt (görevsiz belge,
+	// hatalı ya da elle girilecek).
+	MarkWhatsAppCaptureHandled(ctx context.Context, arg MarkWhatsAppCaptureHandledParams) (int64, error)
 	MaskPrivacyInvitations(ctx context.Context, arg MaskPrivacyInvitationsParams) (int64, error)
 	MaskPrivacyOnboardingContacts(ctx context.Context, arg MaskPrivacyOnboardingContactsParams) (int64, error)
 	NextJournalEntryNo(ctx context.Context, arg NextJournalEntryNoParams) (int32, error)
