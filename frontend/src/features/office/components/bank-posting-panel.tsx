@@ -16,6 +16,7 @@ import { EntityTable, useUrlListState } from "@/components/entity";
 import {
   createColumn,
   createDateColumn,
+  createSelectColumnDef,
   createStatusColumn,
   MoneyCell,
   type StatusVariant,
@@ -177,6 +178,8 @@ export function BankPostingPanel({
 
   const columns = useMemo<ColumnDef<BankPosting, unknown>[]>(
     () => [
+      // Toplu onay için satır seçimi (yalnız yazma yetkisi varsa).
+      ...(canWrite ? [createSelectColumnDef<BankPosting>()] : []),
       createDateColumn<BankPosting>({
         id: "transaction_date",
         labelKey: "office.col_date",
@@ -318,7 +321,7 @@ export function BankPostingPanel({
         variants: statusVariants,
       }),
     ],
-    [t],
+    [t, canWrite],
   );
 
   const filters = FILTERS.map((f) => ({
