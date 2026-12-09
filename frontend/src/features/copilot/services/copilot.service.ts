@@ -81,12 +81,24 @@ export const copilotService = {
       { query: { limit: 10 } },
     );
   },
-  createPlan(slug: string, command: string, period?: string) {
+  /**
+   * Plans a command. With engagement (the account change panel of one
+   * taxpayer, #1154) only an account change proposal is planned.
+   */
+  createPlan(
+    slug: string,
+    command: string,
+    period?: string,
+    engagement?: string,
+  ) {
     return tenantRequest<CopilotPlan>(
       slug,
       "POST",
       "/v1/tenant/copilot/plans",
-      { body: { command, period }, silent: true },
+      {
+        body: { command, period, engagement_uuid: engagement || undefined },
+        silent: true,
+      },
     );
   },
   recordStep(

@@ -227,6 +227,15 @@ export const journalService = {
       { silent: true },
     );
   },
+  /** One proposal with its lines (and the sentence it came from). */
+  accountChange(slug: string, engagement: string, change: string) {
+    return tenantRequest<JournalAccountChange>(
+      slug,
+      "GET",
+      `${eng(engagement)}/journal-account-changes/${encodeURIComponent(change)}`,
+      { silent: true },
+    );
+  },
   /** Undoes the taxpayer's latest applied change. */
   undoAccountChange(slug: string, engagement: string, change: string) {
     return tenantRequest<JournalAccountChange>(

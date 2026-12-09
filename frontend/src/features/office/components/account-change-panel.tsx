@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowRight, Info, Loader2, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { ArrowRight, Info, Loader2, Sparkles, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,16 +25,25 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { permissions } from "@/config/permissions";
+import { copilotService } from "@/features/copilot/services/copilot.service";
+import type { CopilotNote } from "@/features/copilot/services/copilot.service";
+import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { ApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
 
 import { useAccountChanges } from "../hooks/use-journals";
 import {
   accountChangeInput,
+  accountChangeOutcome,
+  assistantMessage,
   changeSummary,
   EMPTY_FORM,
+  formFromChange,
   formProblem,
   MAX_SHOWN_LINES,
   undoable,
+  withChoice,
   type AccountChange,
   type AccountChangeForm,
 } from "../lib/account-change";
@@ -48,20 +58,28 @@ const P = "office.account_change";
  * sees every line that would change (before → after), approves, and can
  * undo the latest applied change. Nothing changes before the approval;
  * only draft vouchers change and nothing goes to Luca.
+ *
+ * Dilim 2: the user may type a sentence instead; the Co-pilot fills the
+ * filter and records a proposal (or asks back). initialChange opens a
+ * proposal the Co-pilot command bar recorded. Approving and undoing stay
+ * the same buttons.
  */
 export function AccountChangePanel({
   slug,
   engagement,
   period,
+  initialChange,
   onClose,
 }: {
   slug: string;
   engagement: string;
   period: string;
+  initialChange?: string | null;
   onClose: () => void;
 }) {
   const { t, locale } = useLocale();
-  const { list, propose, apply, undo } = useAccountChanges(
+  const { permissions: perms } = useTenant();
+  const { list, propose, apply, undo, load, refresh } = useAccountChanges(
     slug,
     engagement,
     period,
@@ -69,9 +87,78 @@ export function AccountChangePanel({
   const [form, setForm] = useState<AccountChangeForm>(EMPTY_FORM);
   const [tried, setTried] = useState(false);
   const [change, setChange] = useState<AccountChange | null>(null);
+  const [sentence, setSentence] = useState("");
+  const [question, setQuestion] = useState<CopilotNote | null>(null);
+  const [reply, setReply] = useState("");
+  const ask = useMutation({
+    mutationFn: (text: string) =>
+      copilotService.createPlan(slug, text, period, engagement),
+  });
+  // The plan route needs engagement write; the panel itself journal write.
+  const canAsk = perms.includes(permissions.tenant.engagements.write);
   const problem = formProblem(form);
   const last = undoable(list.data?.items);
-  const busy = propose.isPending || apply.isPending || undo.isPending;
+  const busy =
+    propose.isPending ||
+    apply.isPending ||
+    undo.isPending ||
+    ask.isPending ||
+    load.isPending;
+
+  const show = (v: AccountChange) => {
+    setChange(v);
+    setForm(formFromChange(v));
+  };
+
+  // A proposal recorded from the command bar opens once, as it was stored.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialChange || opened.current === initialChange) return;
+    opened.current = initialChange;
+    load.mutate(initialChange, {
+      onSuccess: show,
+      onError: (err) =>
+        toast.error(journalErrorText(t, err, t(`${P}.error_load`))),
+    });
+    // Only when the address names another proposal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialChange]);
+
+  const onAsk = (text: string) => {
+    const value = text.trim();
+    if (!value) return;
+    setQuestion(null);
+    setReply("");
+    ask.mutate(value, {
+      onSuccess: (plan) => {
+        setReply(assistantMessage(plan.notes));
+        const out = accountChangeOutcome(plan.notes);
+        if (out?.code === "ACCOUNT_CHANGE_QUESTION") {
+          setQuestion(out);
+          return;
+        }
+        if (!out?.change_uuid) return;
+        if (out.engagement_uuid && out.engagement_uuid !== engagement) {
+          toast.error(t(`${P}.ask_other_taxpayer`));
+          return;
+        }
+        refresh();
+        load.mutate(out.change_uuid, {
+          onSuccess: show,
+          onError: (err) =>
+            toast.error(journalErrorText(t, err, t(`${P}.error_load`))),
+        });
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof ApiError && err.status === 503
+            ? t(`${P}.ask_unavailable`)
+            : err instanceof ApiError && err.code === "NOT_UNDERSTOOD"
+              ? t(`${P}.ask_not_understood`)
+              : t(`${P}.ask_error`),
+        ),
+    });
+  };
 
   const set = (patch: Partial<AccountChangeForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -126,6 +213,78 @@ export function AccountChangePanel({
             {t(`${P}.description`, { period })}
           </DialogDescription>
         </DialogHeader>
+
+        {canAsk ? (
+          <form
+            className="space-y-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onAsk(sentence);
+            }}
+          >
+            <Label htmlFor="ac-sentence">{t(`${P}.ask_label`)}</Label>
+            <div className="flex gap-2">
+              <Input
+                id="ac-sentence"
+                value={sentence}
+                maxLength={500}
+                autoComplete="off"
+                placeholder={t(`${P}.ask_placeholder`)}
+                onChange={(e) => setSentence(e.target.value)}
+                data-testid="account-change-sentence"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={busy || !sentence.trim()}
+                data-testid="account-change-ask"
+              >
+                {ask.isPending ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <Sparkles className="size-4" aria-hidden />
+                )}
+                {t(`${P}.ask_submit`)}
+              </Button>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {t(`${P}.ask_hint`)}
+            </p>
+            {question ? (
+              <div
+                className="bg-surface-2 space-y-1.5 rounded-md border p-3 text-sm"
+                role="status"
+                data-testid="account-change-question"
+              >
+                <p>{t(`office.copilot.question.${question.question}`)}</p>
+                {reply ? (
+                  <p className="text-muted-foreground text-xs">{reply}</p>
+                ) : null}
+                {question.options?.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {question.options.map((o) => (
+                      <Button
+                        key={o}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-auto px-2 py-1 font-mono text-xs"
+                        disabled={busy}
+                        onClick={() => {
+                          const next = withChoice(sentence, o);
+                          setSentence(next);
+                          onAsk(next);
+                        }}
+                      >
+                        {o}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </form>
+        ) : null}
 
         <form
           noValidate
@@ -240,6 +399,15 @@ export function AccountChangePanel({
                 name: change.target_name ?? "",
               })}
             </p>
+            {change.request?.sentence ? (
+              <p
+                className="text-muted-foreground flex gap-1.5 text-xs"
+                data-testid="account-change-request"
+              >
+                <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                {t(`${P}.request`, { sentence: change.request.sentence })}
+              </p>
+            ) : null}
             {summary.length > 0 ? (
               <p className="text-muted-foreground text-xs">
                 {summary

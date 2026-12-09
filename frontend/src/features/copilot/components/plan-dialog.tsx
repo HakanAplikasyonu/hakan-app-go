@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRight,
   CheckCircle2,
   CircleAlert,
   CircleDashed,
@@ -22,6 +23,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ENGAGEMENT_PARAM } from "@/features/office/components/engagement-picker";
+import {
+  accountChangeHref,
+  accountChangeOutcome,
+} from "@/features/office/lib/account-change";
+import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
@@ -176,11 +183,17 @@ export function PlanDialog({
                 {plan.notes.map((n, i) => (
                   <li key={i} className="text-text-2">
                     {noteLabel(t, n)}
+                    <AccountChangeNoteExtra
+                      note={n}
+                      slug={slug}
+                      onOpen={() => onOpenChange(false)}
+                    />
                   </li>
                 ))}
               </ul>
             ) : null}
-            {steps.length === 0 ? (
+            {steps.length === 0 &&
+            accountChangeOutcome(plan.notes) ? null : steps.length === 0 ? (
               <p className="text-text-2 text-sm">
                 {t("office.copilot.plan.empty")}
               </p>
@@ -345,4 +358,66 @@ function StepIcon({ state }: { state: StepState }) {
       />
     );
   return <CircleDashed aria-hidden className="text-text-3 mt-0.5 size-4" />;
+}
+
+/**
+ * Hesap kodu değişikliği (#1154): a recorded proposal opens in the panel of
+ * the Luca önizleme (approve or drop it there); a question lists its
+ * options. Nothing is applied from here.
+ */
+function AccountChangeNoteExtra({
+  note,
+  slug,
+  onOpen,
+}: {
+  note: CopilotNote;
+  slug: string;
+  onOpen: () => void;
+}) {
+  const { t } = useLocale();
+  if (note.code === "ACCOUNT_CHANGE_PROPOSED") {
+    const href = accountChangeHref(
+      routes.tenant.journalsPreview(slug),
+      note,
+      ENGAGEMENT_PARAM,
+    );
+    if (!href) return null;
+    return (
+      <span className="mt-2 block">
+        <Button asChild size="sm">
+          <Link
+            href={href}
+            onClick={onOpen}
+            data-testid="copilot-account-change-open"
+          >
+            {t("office.copilot.account_change.open")}
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        </Button>
+      </span>
+    );
+  }
+  if (note.code === "ACCOUNT_CHANGE_QUESTION" && note.options?.length) {
+    return (
+      <span className="mt-1 block">
+        <span className="sr-only">
+          {t("office.copilot.account_change.options")}
+        </span>
+        <span
+          className="flex flex-wrap gap-1.5"
+          data-testid="copilot-account-change-options"
+        >
+          {note.options.map((o) => (
+            <span
+              key={o}
+              className="bg-surface rounded-md border px-2 py-0.5 font-mono text-xs"
+            >
+              {o}
+            </span>
+          ))}
+        </span>
+      </span>
+    );
+  }
+  return null;
 }

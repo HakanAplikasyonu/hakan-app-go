@@ -53,6 +53,23 @@ const notes: NoteCode[] = [
   "PREREQUISITE_ADDED",
   "TOO_MANY_STEPS",
   "AI_UNAVAILABLE",
+  "ACCOUNT_CHANGE_PROPOSED",
+];
+/** Hesap kodu değişikliği soruları (#1154). */
+type Question = NonNullable<components["schemas"]["CopilotNote"]["question"]>;
+const questions: Question[] = [
+  "TAXPAYER_NEEDED",
+  "TAXPAYER_AMBIGUOUS",
+  "TAXPAYER_NOT_FOUND",
+  "PREFIX_NEEDED",
+  "PREFIX_AMBIGUOUS",
+  "TARGET_NEEDED",
+  "TARGET_AMBIGUOUS",
+  "TARGET_NOT_FOUND",
+  "TARGET_NOT_IN_PLAN",
+  "TARGET_IS_PARENT",
+  "NO_LINES",
+  "TOO_MANY_LINES",
 ];
 
 /** Every key the co-pilot builds at run time exists in both locales. */
@@ -72,6 +89,8 @@ describe("copilot labels", () => {
     ...statuses.map((s) => `copilot.status.${s}`),
     ...keys.flatMap((k) => statuses.map((s) => `copilot.detail.${k}_${s}`)),
     ...notes.map((n) => `copilot.note.${n}`),
+    ...questions.map((q) => `copilot.question.${q}`),
+    "copilot.account_change.open",
     ...closeActions.map((a) => `copilot.action.${a}`),
     ...closeActions
       .filter((a) => a !== "open_reconciliation" && a !== "open_vat")

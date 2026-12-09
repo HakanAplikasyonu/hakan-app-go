@@ -7210,6 +7210,26 @@ export interface paths {
          *     steps, the client runs each through its existing endpoint and
          *     reports the outcome (`.../steps/{stepIndex}`). A plan without steps
          *     is stored as `done`.
+         *
+         *     Account code changes (#1154): with `tenant.journals.write` the AI
+         *     is also offered `propose_account_change` (and `lookup_account_plan`
+         *     with `tenant.journals.read`). The tool resolves the taxpayer, the
+         *     period, the target code (checked against the account plan) and the
+         *     current code's prefix (never made up) on the server and records an
+         *     account change proposal through the existing proposal service; it
+         *     never applies one. The plan then carries an
+         *     `ACCOUNT_CHANGE_PROPOSED` note (engagement, period, change uuid) for
+         *     the account change panel, or an `ACCOUNT_CHANGE_QUESTION` note when
+         *     the user has to answer first (ambiguous taxpayer, missing current
+         *     code, target not in the plan …). The proposal keeps the sentence
+         *     and the tool's arguments (`request`).
+         *
+         *     With `engagement_uuid` (the account change panel of one taxpayer)
+         *     only an account change is planned: it needs
+         *     `tenant.journals.write` (403), an AI provider (503
+         *     `AI_UNAVAILABLE`, no keyword fallback) and a sentence understood as
+         *     an account change (400 `NOT_UNDERSTOOD`); an engagement the caller
+         *     does not reach is 404.
          */
         post: operations["createCopilotPlan"];
         delete?: never;
@@ -22256,11 +22276,34 @@ export interface components {
         };
         CopilotNote: {
             /** @enum {string} */
-            code: "ENGAGEMENT_NOT_FOUND" | "AMBIGUOUS_ENGAGEMENT" | "ACTION_NOT_UNDERSTOOD" | "NO_PERMISSION" | "NOTHING_TO_DO" | "ALREADY_DONE" | "PREREQUISITE_ADDED" | "TOO_MANY_STEPS" | "AI_UNAVAILABLE" | "ASSISTANT_MESSAGE";
+            code: "ENGAGEMENT_NOT_FOUND" | "AMBIGUOUS_ENGAGEMENT" | "ACTION_NOT_UNDERSTOOD" | "NO_PERMISSION" | "NOTHING_TO_DO" | "ALREADY_DONE" | "PREREQUISITE_ADDED" | "TOO_MANY_STEPS" | "AI_UNAVAILABLE" | "ASSISTANT_MESSAGE" | "ACCOUNT_CHANGE_PROPOSED" | "ACCOUNT_CHANGE_QUESTION";
             action?: string;
             taxpayer_title?: string;
             /** @description ASSISTANT_MESSAGE: the assistant's sentence */
             text?: string;
+            /**
+             * Format: uuid
+             * @description ACCOUNT_CHANGE_*: the taxpayer's engagement (absent when the taxpayer is the question)
+             */
+            engagement_uuid?: string;
+            /** @description ACCOUNT_CHANGE_*: the period (YYYY-MM) */
+            period?: string;
+            /**
+             * Format: uuid
+             * @description ACCOUNT_CHANGE_PROPOSED: the recorded proposal (journal-account-changes)
+             */
+            change_uuid?: string;
+            /** @description ACCOUNT_CHANGE_PROPOSED: lines that would change */
+            count?: number;
+            /** @description ACCOUNT_CHANGE_PROPOSED: target account code */
+            target?: string;
+            /**
+             * @description ACCOUNT_CHANGE_QUESTION: what the user has to answer
+             * @enum {string}
+             */
+            question?: "TAXPAYER_NEEDED" | "TAXPAYER_AMBIGUOUS" | "TAXPAYER_NOT_FOUND" | "PREFIX_NEEDED" | "PREFIX_AMBIGUOUS" | "TARGET_NEEDED" | "TARGET_AMBIGUOUS" | "TARGET_NOT_FOUND" | "TARGET_NOT_IN_PLAN" | "TARGET_IS_PARENT" | "NO_LINES" | "TOO_MANY_LINES";
+            /** @description ACCOUNT_CHANGE_QUESTION: candidates to pick from (taxpayer titles, accounts as code and name) */
+            options?: string[];
         };
         CopilotPlan: {
             /** Format: uuid */
@@ -26789,6 +26832,19 @@ export interface components {
             undone_at?: string;
             /** @description The taxpayer's latest applied change */
             undoable: boolean;
+            /** @description Only in a single proposal's view, for a proposal made from a Co-pilot sentence (#1154): who asked what */
+            request?: {
+                /** @enum {string} */
+                source: "copilot";
+                /** @description The user's sentence */
+                sentence: string;
+                /** @description The tool the model called (propose_account_change) */
+                tool?: string;
+                /** @description The tool call's arguments */
+                args?: {
+                    [key: string]: unknown;
+                };
+            };
             /** @description Only in a single proposal's view */
             lines?: components["schemas"]["JournalAccountChangeLine"][];
         };
@@ -44309,6 +44365,11 @@ export interface operations {
                     command: string;
                     /** @description Period on screen; the command's month wins */
                     period?: string;
+                    /**
+                     * Format: uuid
+                     * @description Account change panel of one engagement (#1154): only an account change is planned
+                     */
+                    engagement_uuid?: string;
                 };
             };
         };
@@ -44325,7 +44386,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
+            /** @description AI_UNAVAILABLE: the account change panel's sentence needs the AI provider */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getCopilotPlan: {

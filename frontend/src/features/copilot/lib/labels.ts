@@ -121,6 +121,17 @@ export function errorLabel(t: Translate, code: string) {
 
 export function noteLabel(t: Translate, note: CopilotNote) {
   if (note.code === "ASSISTANT_MESSAGE") return note.text ?? "";
+  // Hesap kodu değişikliği (#1154): the recorded proposal, or the question
+  // the user answers first (its options are listed by the dialog).
+  if (note.code === "ACCOUNT_CHANGE_PROPOSED")
+    return t("office.copilot.note.ACCOUNT_CHANGE_PROPOSED", {
+      taxpayer: note.taxpayer_title ?? "",
+      period: note.period ?? "",
+      count: note.count ?? 0,
+      target: note.target ?? "",
+    });
+  if (note.code === "ACCOUNT_CHANGE_QUESTION")
+    return t(`office.copilot.question.${note.question ?? "TARGET_NEEDED"}`);
   const action = note.action
     ? actionLabel(t, note.action as CopilotAction)
     : "";
