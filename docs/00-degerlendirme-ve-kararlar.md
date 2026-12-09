@@ -208,6 +208,19 @@ AI finansal yorumun **ekran taslağı** Perşembe demosuna girer; otomatik gönd
 
 ---
 
+### K11 [K] Portal otomasyonu, şifre ve doğrulama kodu (#935)
+
+Kaynak: `docs/arastirma/rahat-aktarim-analizi.md` (#931), E-Mükellef ve Deftral analizleri (#941, #943).
+
+- **Muhasebe programından şifre okunmaz.** Luca'nın GİB/SGK şifre uçlarından (`gib_sifre_getir`, `sirket_isyeri_list` vb.) şifre çekilmez. Şifrenin tek kaynağı kullanıcının kendi kaydettiğidir.
+- **Şifre yalnız masaüstü kasasında durur.** Luca ve SGK şifreleri işletim sisteminin şifre kasasındadır; sunucuya, günlüğe ve ön yüze gitmez (#1033).
+- **Doğrulama kodunu (captcha) kullanıcı girer.** Otomatik çözme hukuk görüşü alınmadan yapılmaz; görüş olumlu gelse bile ölçüm yalnız kendi ürettiğimiz sentetik görsellerle yapılır.
+- **Girişi kullanıcı başlatır.** Yardımcı formu doldurur; giriş, kullanıcı kodu yazıp onayladığında gönderilir. Kullanıcı yokken kendi başına giriş denemez.
+- **Portal iç uçlarına doğrudan şifre gönderilmez.** Portala ekrandaki form üzerinden girilir; iç servis uçları şifreyle çağrılmaz.
+- **Sunucuda saklanan şifreyle portal girişi yapılmaz.** Mükellefe ya da ofise sunucudaki bir şifreyle portal girişi sunulmaz.
+
+Uygulamadaki karşılığı: Luca girişinde kullanıcı güvenlik kodunu HAKAN penceresinde ya da telefonda yazar, yardımcı o an girişi gönderir; kayıtlı şifre kasadan yalnız bu an okunur.
+
 ## 4. Mimari özet
 
 ```
@@ -308,6 +321,20 @@ Risk payı: Perşembe öğleden sonrası tampon olarak ayrılmalı. Perşembe g�
 - **Uyumsoft:** Integration servisinin SOAPAction değerleri, salt görüntüleme kullanıcısı açılabiliyor mu (`33` §14)
 
 ---
+
+### 6.4 Hukuk (portal otomasyonu ve kişisel veri, #935)
+
+Tek liste; hukukçuya bu haliyle iletilir.
+
+1. **SGK e-Sigorta kullanıcı sözleşmesi:** müşavir yazılımının, kullanıcının kendi şifresi ve kendi girdiği doğrulama koduyla e-Sigorta ekranlarında okuma yapması sözleşmeye uygun mu?
+2. **GİB / Dijital Vergi Dairesi kullanım koşulları:** aynı soru GİB portalları için; üçüncü taraf yazılımın GİB iç servis uçlarını kullanması ayrıca.
+3. **Doğrulama kodunun (captcha) otomatik geçilmesi:** yazılımla çözülmesi hangi hukuki riskleri taşır? (Bugün yapılmıyor, K11.)
+4. **Muhasebe programının iç uçları:** Luca'nın iç uçlarının ve ekranlarının yazılımla kullanılması Luca sözleşmesine uygun mu? QR Fatura ekranına (barkod okuyucu girdisi için tasarlanmış) faturaların yazılımla satır satır yazılması dahil; koruma aşılmıyor ve son düğmeye kullanıcı basıyor.
+5. **Şifrelerin toplu okunması:** muhasebe programındaki GİB/SGK şifrelerinin başka bir yazılımca toplu okunup başka bir firmanın bulutuna aktarılmasının ofis ve mükellef açısından KVKK sonucu.
+6. **Mükellef GİB şifresinin müşavir yazılımında saklanması:** saklama yeri (sunucu / ofis bilgisayarı) KVKK açısından fark eder mi?
+7. **WhatsApp kullanım şartları:** kullanıcının hesabından otomatik ya da toplu gönderim; hesap kısıtlama riski ve ofisin sorumluluğu.
+8. **WhatsApp ile mali belge gönderimi:** mükellefe tahakkuk vb. gönderirken yurt dışına aktarım ve aydınlatma yükümlülüğü.
+9. **Yapay zekâ ile belge okuma:** fatura içeriğinin (PDF metni, sayfa görüntüsü, XML) yurt dışındaki yapay zekâ sağlayıcısına gönderilmesinde açık rıza; müşavirin kendi mükellefleri adına verdiği rızanın kapsamı.
 
 ## 7. Riskler
 
