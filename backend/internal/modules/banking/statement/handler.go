@@ -228,6 +228,12 @@ func (h *Handler) undo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := h.bank.UndoImport(r.Context(), scope.TaxpayerID, id)
+	var locked *banking.PeriodLockedError
+	if errors.As(err, &locked) {
+		// #1130: the upload's movements of a locked period stay.
+		writePeriodLocked(w, r, locked.Period)
+		return
+	}
 	if err != nil {
 		response.InternalErr(w, r, err, "undo failed")
 		return
@@ -318,4 +324,11 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, suggest bool)
 		}
 		response.InternalErr(w, r, err, "statement import failed")
 	}
+}
+
+// writePeriodLocked is 409 PERIOD_LOCKED as the other manual paths of a
+// locked period (#1130); the detail names the period for the screen.
+func writePeriodLocked(w http.ResponseWriter, r *http.Request, period string) {
+	response.ErrorWithDetails(w, r, http.StatusConflict, "PERIOD_LOCKED", "the period "+period+" is locked",
+		[]response.Detail{{Field: "period", Message: period, Code: "PERIOD_LOCKED"}})
 }

@@ -52,6 +52,7 @@ import (
 	bankcoverage "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/coverage"
 	bankfollowup "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/followup"
 	bankmatching "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/matching"
+	bankperiodlock "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/periodlock"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	bankstatement "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	bankws "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice"
@@ -501,7 +502,9 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 			AccountingRetentionYears: cfg.Privacy.AccountingRetentionYears, ExportTTL: cfg.Privacy.ExportTTL,
 		}), activityRec))
 	// Banka ekstresi yükleme (issue #19): MT940 / Excel / CSV / metin PDF.
-	bankSvc := bankingmodule.NewService(deps.DB, nil)
+	// Bank movements of a locked period wait in change requests on every
+	// channel (statement file, Excel import, bank API, #1130).
+	bankSvc := bankingmodule.NewService(deps.DB, nil).WithLockGuard(bankperiodlock.New())
 	bankImporter := bankstatement.NewImporter(deps.DB, bankSvc)
 	bankArrivals := bankcoverage.New(deps.Queries, nil)
 	bankStatementHandler := bankstatement.NewHandler(bankImporter, bankSvc, deps.Queries).
@@ -826,10 +829,12 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		accountrules: accountruleshandler.New(accountRulesSvc),
 		accountplan:  accountplanhandler.New(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries))),
 		planexport:   planexport.NewHandler(planexport.New(deps.DB)),
-		// Held expenses, Z reports and financial transactions are written by
-		// their own modules when the office applies the request (#1130).
+		// Held expenses, Z reports, financial transactions and bank movements
+		// are written by their own modules when the office applies the
+		// request (#1130).
 		periods: periodshandler.New(periodsusecase.New(periodsrepository.New(deps.DB).
-			WithAppliers(receiptsusecase.HeldAppliers()).WithAppliers(sourcesmodule.HeldAppliers()))),
+			WithAppliers(receiptsusecase.HeldAppliers()).WithAppliers(sourcesmodule.HeldAppliers()).
+			WithAppliers(bankperiodlock.HeldAppliers()))),
 		summaries: summarieshandler.New(summariesusecase.New(deps.Queries, aiSvc, log)),
 		// Mükellef raporu (#386).
 		reports: reportsmodule.NewHandler(deps.Queries, engagementResolver),

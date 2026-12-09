@@ -25,10 +25,13 @@ const (
 	EntityExpense              = catalog.EntityExpense
 	EntityRetailSale           = catalog.EntityRetailSale
 	EntityFinancialTransaction = catalog.EntityFinancialTransaction
+	// EntityBankTransaction: a bank movement from a statement file, the
+	// Excel import or the bank API (#1130).
+	EntityBankTransaction = catalog.EntityBankTransaction
 )
 
 // HeldEntityTypes are the entity types a change request can have.
-var HeldEntityTypes = []string{EntityInvoice, EntityExpense, EntityRetailSale, EntityFinancialTransaction}
+var HeldEntityTypes = []string{EntityInvoice, EntityExpense, EntityRetailSale, EntityFinancialTransaction, EntityBankTransaction}
 
 // RecordApplier writes the held content of a record when the office applies
 // its change request: the owning module's own write, inside the decision's
