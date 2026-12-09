@@ -12,6 +12,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/usecase"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
@@ -107,6 +108,11 @@ func (t tx) UpdateDecision(ctx context.Context, sug usecase.Suggestion) (usecase
 		RuleCandidate: sug.RuleCandidate, DecidedBy: optInt8(sug.DecidedBy),
 		OrganizationID: sug.OrganizationID, EngagementID: sug.EngagementID, ID: sug.ID,
 	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uq_suggestions_pending" {
+		// Reopen: a newer suggestion for the same target is already pending.
+		return usecase.Suggestion{}, usecase.ErrState
+	}
 	if err != nil {
 		return usecase.Suggestion{}, fmt.Errorf("update suggestion: %w", err)
 	}

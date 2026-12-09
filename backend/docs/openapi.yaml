@@ -7445,6 +7445,38 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reopen:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: suggestionUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Review]
+      operationId: reopenEngagementSuggestion
+      summary: Put a decided suggestion back in the queue
+      description: |
+        Requires `tenant.review.decide`. Undo in the review queue: a person's decision (accepted, corrected or rejected) is undone and the suggestion is `pending` again. An applied value is restored to the one from before the first application. `reason` is required; the decision log records a `revert`. Automatic acceptances are undone with `revert`. 409 when the suggestion is in another status or a newer suggestion for the same field is already pending.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestionDecisionInput"
+      responses:
+        "200":
+          description: The suggestion, pending again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSuggestion"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/review-settings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"

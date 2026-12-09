@@ -72,10 +72,21 @@ func (t memTx) GetForUpdate(_ context.Context, s Subject, id uuid.UUID) (Suggest
 }
 
 func (t memTx) UpdateDecision(_ context.Context, sug Suggestion) (Suggestion, error) {
+	if sug.Status == StatusPending {
+		// uq_suggestions_pending: one pending suggestion per target.
+		for _, r := range t.m.rows {
+			if r.ID != sug.ID && r.Status == StatusPending && r.EngagementID == sug.EngagementID && sameTarget(r.Input, sug.Input) {
+				return Suggestion{}, ErrState
+			}
+		}
+	}
 	for i := range t.m.rows {
 		if t.m.rows[i].ID == sug.ID {
 			now := time.Now()
 			sug.DecidedAt, sug.UpdatedAt = &now, now
+			if sug.Status == StatusPending {
+				sug.DecidedAt, sug.DecidedBy = nil, nil
+			}
 			t.m.rows[i] = sug
 			return sug, nil
 		}

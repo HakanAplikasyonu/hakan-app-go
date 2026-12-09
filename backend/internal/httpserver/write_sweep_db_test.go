@@ -144,6 +144,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reject":      {body: `{"reason":"tarama"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/correct":     {body: `{"value":{"account_code":"600"},"reason":"tarama"}`, late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/revert":      {body: `{"reason":"tarama"}`, late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reopen":      {body: `{"reason":"tarama"}`, late: true},
 	"PUT /v1/tenant/engagements/{engagementUuid}/review-settings":                           {body: `{}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/review-settings/{kind}":                 {},
 	"POST /v1/tenant/engagements/{engagementUuid}/excel-imports":                            {file: "file", fileName: "satis.csv", fileBody: "Tarih;Tutar\n01.10.2026;100\n"},
