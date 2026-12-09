@@ -358,3 +358,89 @@ SET channel_remind_at = NULL,
     last_reminded_at = CASE WHEN @sent::bool THEN sqlc.arg(now)::timestamptz ELSE last_reminded_at END,
     channel_reminded_at = CASE WHEN @sent::bool THEN sqlc.arg(now)::timestamptz ELSE channel_reminded_at END
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id;
+
+-- tenant-lint: cross-org zamanlanmış ay başı belge talebi bütün ofislerin ayarı açık hizmetlerini tarar
+-- name: ListAutoMonthlyDocumentCandidates :many
+-- Ay başı otomatik belge talebi (#780, ekstrenin yanında): ofis ayarı açık
+-- olan türler için geçen ayın (@period) eksik belgeleri. Bir tür eksik
+-- sayılır: önceki üç ayın birinde kaydı var, bu ayda hiç kaydı yok, ay
+-- başından beri işlenmeyi bekleyen (draft) yüklemesi yok ve aynı başlıkta bu
+-- ayın talebi hiç açılmamış (açık, gönderilmiş, kapanmış ya da iptal; iptal
+-- edilen talep yeniden açılmaz).
+--   Z raporu: perakende satış (retail_sales) geçmişi olan, yani yazar kasası
+--     olan mükellef.
+--   Masraf fişi: maaş, vergi, banka masrafı ve kâğıt alış faturası dışındaki
+--     masraflar.
+--   Alış faturası: entegratörden gelmeyen (kâğıt / PDF) alış faturası:
+--     mükellefin uygulamadan gönderdiği purchase_invoice masrafı ya da OCR,
+--     elle veya karekodla girilen gelen fatura.
+WITH s AS (
+    SELECT e.id, e.uuid, e.organization_id, e.taxpayer_id, t.uuid AS taxpayer_uuid,
+           COALESCE(o.settings->>'z_reports_auto_request', '') = 'true' AS want_z,
+           COALESCE(o.settings->>'expenses_auto_request', '') = 'true' AS want_expenses,
+           COALESCE(o.settings->>'purchase_invoices_auto_request', '') = 'true' AS want_purchases,
+           to_char(to_date(sqlc.arg(period)::text || '-01', 'YYYY-MM-DD') - interval '3 months', 'YYYY-MM') AS since,
+           ((sqlc.arg(period)::text || '-01')::timestamp AT TIME ZONE 'Europe/Istanbul') AS period_start
+    FROM engagements e
+    JOIN organizations o ON o.id = e.organization_id
+    JOIN taxpayers t ON t.id = e.taxpayer_id
+    WHERE e.status = 'active'
+      AND (o.settings->>'z_reports_auto_request' = 'true'
+           OR o.settings->>'expenses_auto_request' = 'true'
+           OR o.settings->>'purchase_invoices_auto_request' = 'true')
+)
+SELECT s.id, s.uuid, s.organization_id, s.taxpayer_id, s.taxpayer_uuid,
+       (s.want_z
+        AND EXISTS (SELECT 1 FROM retail_sales r
+                    WHERE r.taxpayer_id = s.taxpayer_id AND r.approval_status <> 'rejected'
+                      AND r.period < sqlc.arg(period)::text AND r.period >= s.since)
+        AND NOT EXISTS (SELECT 1 FROM retail_sales r
+                        WHERE r.taxpayer_id = s.taxpayer_id AND r.approval_status <> 'rejected' AND r.period = sqlc.arg(period)::text)
+        AND NOT EXISTS (SELECT 1 FROM receipt_captures c
+                        WHERE c.organization_id = s.organization_id AND c.engagement_id = s.id
+                          AND c.status IN ('processing', 'draft') AND c.kind = 'z_report' AND c.created_at >= s.period_start)
+        AND NOT EXISTS (SELECT 1 FROM document_tasks d
+                        WHERE d.organization_id = s.organization_id AND d.engagement_id = s.id
+                          AND d.kind = 'document_request' AND d.period = sqlc.arg(period)::text
+                          AND lower(d.title) = lower(sqlc.arg(z_title)::text)))::bool AS z_reports,
+       (s.want_expenses
+        AND EXISTS (SELECT 1 FROM expenses x
+                    WHERE x.taxpayer_id = s.taxpayer_id AND x.approval_status <> 'rejected'
+                      AND x.receipt_type NOT IN ('salary', 'tax_payment', 'bank_fee', 'purchase_invoice')
+                      AND x.period < sqlc.arg(period)::text AND x.period >= s.since)
+        AND NOT EXISTS (SELECT 1 FROM expenses x
+                        WHERE x.taxpayer_id = s.taxpayer_id AND x.approval_status <> 'rejected'
+                          AND x.receipt_type NOT IN ('salary', 'tax_payment', 'bank_fee', 'purchase_invoice')
+                          AND x.period = sqlc.arg(period)::text)
+        AND NOT EXISTS (SELECT 1 FROM receipt_captures c
+                        WHERE c.organization_id = s.organization_id AND c.engagement_id = s.id
+                          AND c.status IN ('processing', 'draft') AND c.kind IN ('expense_receipt', 'fuel_receipt', 'other')
+                          AND c.created_at >= s.period_start)
+        AND NOT EXISTS (SELECT 1 FROM document_tasks d
+                        WHERE d.organization_id = s.organization_id AND d.engagement_id = s.id
+                          AND d.kind = 'document_request' AND d.period = sqlc.arg(period)::text
+                          AND lower(d.title) = lower(sqlc.arg(expenses_title)::text)))::bool AS expenses,
+       (s.want_purchases
+        AND (EXISTS (SELECT 1 FROM expenses x
+                     WHERE x.taxpayer_id = s.taxpayer_id AND x.approval_status <> 'rejected'
+                       AND x.receipt_type = 'purchase_invoice'
+                       AND x.period < sqlc.arg(period)::text AND x.period >= s.since)
+             OR EXISTS (SELECT 1 FROM invoices i
+                        WHERE i.taxpayer_id = s.taxpayer_id AND i.direction = 'incoming'
+                          AND i.capture_method IN ('ocr', 'manual', 'qr')
+                          AND i.period < sqlc.arg(period)::text AND i.period >= s.since))
+        AND NOT EXISTS (SELECT 1 FROM expenses x
+                        WHERE x.taxpayer_id = s.taxpayer_id AND x.approval_status <> 'rejected'
+                          AND x.receipt_type = 'purchase_invoice' AND x.period = sqlc.arg(period)::text)
+        AND NOT EXISTS (SELECT 1 FROM invoices i
+                        WHERE i.taxpayer_id = s.taxpayer_id AND i.direction = 'incoming'
+                          AND i.capture_method IN ('ocr', 'manual', 'qr') AND i.period = sqlc.arg(period)::text)
+        AND NOT EXISTS (SELECT 1 FROM receipt_captures c
+                        WHERE c.organization_id = s.organization_id AND c.engagement_id = s.id
+                          AND c.status IN ('processing', 'draft') AND c.kind = 'purchase_invoice' AND c.created_at >= s.period_start)
+        AND NOT EXISTS (SELECT 1 FROM document_tasks d
+                        WHERE d.organization_id = s.organization_id AND d.engagement_id = s.id
+                          AND d.kind = 'document_request' AND d.period = sqlc.arg(period)::text
+                          AND lower(d.title) = lower(sqlc.arg(purchases_title)::text)))::bool AS purchase_invoices
+FROM s
+ORDER BY s.id;
