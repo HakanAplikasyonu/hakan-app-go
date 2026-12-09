@@ -10,6 +10,8 @@ import { useState } from "react";
 
 import { keepPreviousWithin } from "@/lib/query/keep-previous";
 
+import type { EngagementOption } from "../lib/engagement-options";
+
 import { useEngagementDirectory } from "./use-engagement-directory";
 
 import {
@@ -19,33 +21,31 @@ import {
   type UBLUploadJob,
 } from "@/features/office/services/office-invoices.service";
 
-/** An active engagement with its taxpayer's identity, for pickers. */
-export type EngagementOption = {
-  engagement: string;
-  title: string;
-  taxId: string;
-};
+export type { EngagementOption } from "../lib/engagement-options";
 
 /**
  * Active engagements the caller may see, each with its taxpayer title and
- * VKN/TCKN. The engagement list gives the order (newest first, the picker's
- * default); names come from the office engagement directory (one shared
+ * VKN/TCKN. Names come from the office engagement directory (one shared
  * request) instead of one request per engagement (#639). Only an engagement
- * the directory does not know is asked one by one.
+ * the directory does not know is asked one by one. `enabled: false` (a page
+ * whose taxpayer is fixed) sends no request of its own.
  */
-export function useEngagementOptions(slug: string) {
+export function useEngagementOptions(slug: string, enabled = true) {
   const list = useQuery({
     queryKey: officeInvoiceKeys.engagements(slug),
     queryFn: () => officeInvoiceService.activeEngagements(slug),
+    enabled,
   });
   const directory = useEngagementDirectory();
   const items = list.data?.items ?? [];
   // Dizin gelmediyse (hata) eski yola düşülür: her mükellef tek tek.
-  const missing = directory.isSuccess
-    ? items.filter((e) => !directory.entries.has(e.uuid))
-    : directory.isError
-      ? items
-      : [];
+  const missing = !enabled
+    ? []
+    : directory.isSuccess
+      ? items.filter((e) => !directory.entries.has(e.uuid))
+      : directory.isError
+        ? items
+        : [];
   const taxpayers = useQueries({
     queries: missing.map((e) => ({
       queryKey: officeInvoiceKeys.taxpayer(slug, e.uuid),
@@ -68,9 +68,10 @@ export function useEngagementOptions(slug: string) {
   return {
     options,
     isLoading:
-      list.isLoading ||
-      directory.isLoading ||
-      taxpayers.some((q) => q.isLoading),
+      enabled &&
+      (list.isLoading ||
+        directory.isLoading ||
+        taxpayers.some((q) => q.isLoading)),
     isError: list.isError,
   };
 }
