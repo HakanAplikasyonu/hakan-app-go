@@ -404,6 +404,7 @@ export function BankPostingPanel({
                   id: "approve",
                   label: t("office.bank.posting.approve_selected"),
                   icon: CheckCheck,
+                  showLabel: true,
                   disabled: (rows) => !rows.some(pending),
                   onClick: (rows) =>
                     approve.mutate(rows.filter(pending).map((x) => x.uuid)),
