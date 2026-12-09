@@ -97,6 +97,8 @@ function cellCrown(c: PeriodMatrixCell | undefined): TacDurumu {
   if (!c) return "bekleniyor";
   if (c.open_blockers > 0) return "sorun";
   if (c.locked) return "aktarildi";
+  // Verisi olmayan dönem "Beyana hazır" görünmez (#34 denetim).
+  if (c.has_data === false) return "bekleniyor";
   if (c.ready) return "onaylandi";
   return "yuklendi";
 }

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -187,7 +188,9 @@ function JobReport({
       actions={<JobStatus status={job.status} />}
     >
       {job.error ? (
-        <p className="text-status-blocking px-4 py-3 text-sm">{job.error}</p>
+        <p className="text-status-blocking px-4 py-3 text-sm">
+          {t("office.api.upload_job_failed")}
+        </p>
       ) : null}
       {items.length ? (
         // İstemci tarafı rapor: dosya ve sonuca göre sıralanabilir; geri
@@ -343,8 +346,8 @@ function UploadInner() {
           ) : null}
           {create.isError ? (
             <p className="text-status-blocking text-sm">
-              {create.error instanceof Error
-                ? create.error.message
+              {isApiError(create.error)
+                ? uploadErrorText(t, create.error.code)
                 : t("office.api.upload_failed")}
             </p>
           ) : null}
@@ -438,19 +441,19 @@ const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 /**
  * Turkish text for a per-file upload error (#161). Reuses the taxpayer
- * panel's `upload_error_*` copy; an unknown code falls back to the server
- * text with its code.
+ * panel's `upload_error_*` copy; an unknown code (or none) falls back to a
+ * plain generic message, never the server's English text (#41 denetim).
  */
 function uploadErrorText(
   t: (key: string) => string,
   code: string | null | undefined,
-  message: string | null | undefined,
+  message?: string | null,
 ) {
+  void message;
   if (code) {
     const key = `taxpayer.upload_error_${code}`;
     const msg = t(key);
     if (msg !== key) return msg;
-    return message ? `${code}: ${message}` : code;
   }
-  return message ?? "";
+  return t("office.api.upload_error_generic");
 }

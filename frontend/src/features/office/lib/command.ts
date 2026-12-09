@@ -33,6 +33,8 @@ export function statusOf(
 ): CellStatus {
   if (cell.locked) return "approved";
   if (cell.period >= current) return "open";
+  // Verisi olmayan kapanmış ay toplanmadı (#34 denetim).
+  if (cell.has_data === false) return "open";
   if (cell.ready) return "checked";
   return "collected";
 }
