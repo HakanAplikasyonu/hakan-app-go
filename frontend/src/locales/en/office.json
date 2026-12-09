@@ -1045,6 +1045,7 @@
   "engagement.tab_journals": "Journals",
   "engagement.tab_upload": "Uploads",
   "engagement.tabs": "Taxpayer sections",
+  "engagement.tabs_more": "More ({{count}})",
   "engagement.strip_title": "Period strip",
   "engagement.strip_hint": "Data, approval and transfer status for each month. Pick a month to filter every tab to it.",
   "engagement.strip_scope_one": "Tabs are filtered to {{period}}.",

@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/common/error-state";
@@ -75,7 +75,16 @@ function isClosed(cell: Cell | undefined): boolean {
   return cell.locked || cell.returns.some((r) => r.status === "filed");
 }
 
-type EngagementTab = { href: string; label: string; exact?: boolean };
+/**
+ * `more`: günlük işte seyrek açılan sekme; çubukta "Diğer" altında durur
+ * (açıksa çubukta da görünür).
+ */
+type EngagementTab = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  more?: boolean;
+};
 
 /** Mükellef ayrıntısının sekmeleri (tuval OfisMukellefler). */
 export function useEngagementTabs(engagement: string): EngagementTab[] {
@@ -125,11 +134,13 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
     // Maaş verisi hassas: izni olmayan (stajyer) sekmeyi görmez (#382).
     {
       href: routes.tenant.engagementPayroll(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_payroll"),
       permission: Permission.TenantPayrollRead,
     },
     {
       href: routes.tenant.engagementEasytrade(slug, engagement),
+      more: true,
       label: t("sources.easytrade.tab"),
     },
     {
@@ -144,6 +155,7 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
     },
     {
       href: routes.tenant.engagementReconciliation(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_reconciliation"),
       permission: Permission.TenantReconciliationRead,
     },
@@ -157,6 +169,7 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
     // Mükellef mizanı (#669 E).
     {
       href: routes.tenant.engagementTrialBalance(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_trial_balance"),
       permission: Permission.TenantAccountPlanRead,
       balanceOnly: true,
@@ -182,12 +195,14 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
     },
     {
       href: routes.tenant.engagementArchive(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_archive"),
       permission: Permission.TenantDocumentsRead,
     },
     // Defterler (#780): Luca işletme defteri ve e-defter dosyaları.
     {
       href: routes.tenant.engagementLedgers(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_ledgers"),
       permission: Permission.TenantDocumentsRead,
     },
@@ -198,12 +213,14 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
     // Genel Excel / CSV içe aktarma (#518 B1).
     {
       href: routes.tenant.engagementExcelImports(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_excel"),
       permission: Permission.TenantExcelImportsRead,
     },
     // Geçmiş dönem takibi (#780 C).
     {
       href: routes.tenant.engagementLateDocuments(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_late_documents"),
       permission: Permission.TenantPeriodsRead,
     },
@@ -212,6 +229,7 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       ? [
           {
             href: routes.tenant.engagementForeignInvoices(slug, engagement),
+            more: true,
             label: t("office.engagement.tab_foreign_invoices"),
             permission: Permission.TenantTaxReturnsRead,
           },
@@ -219,31 +237,37 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       : []),
     {
       href: routes.tenant.engagementPetitions(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_petitions"),
     },
     {
       href: routes.tenant.engagementReport(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_report"),
     },
     // İletişim geçmişi (#780 D): "bana söylemediniz" diyene gösterilecek kanıt.
     {
       href: routes.tenant.engagementCommunications(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_communications"),
     },
     // Banka, entegratör ve diğer dış bağlantılar (#518).
     {
       href: routes.tenant.engagementConnections(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_connections"),
     },
     // KVKK ilgili kişi talepleri (#518 B3).
     {
       href: routes.tenant.engagementPrivacy(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_privacy"),
       permission: Permission.TenantPrivacyRequest,
     },
     // SGK borcu yoktur yazısı (#925): mobil ofisteki akışın web karşılığı.
     {
       href: routes.tenant.engagementSgk(slug, engagement),
+      more: true,
       label: t("office.engagement.tab_sgk"),
       permission: Permission.TenantJournalsRead,
     },
@@ -304,32 +328,70 @@ export function EngagementTabs({ engagement }: { engagement: string }) {
   const { t } = useLocale();
   const pathname = usePathname();
   const tabs = useEngagementTabs(engagement);
+  const [open, setOpen] = useState(false);
+  // Açık sekme "Diğer"deyse çubukta da görünür: nerede olduğunuz belli olur.
+  const shown = tabs.filter((tab) => !tab.more || tabState(pathname, tab));
+  const more = tabs.filter((tab) => tab.more && !tabState(pathname, tab));
+  const link = (tab: EngagementTab, compact = false) => {
+    const state = tabState(pathname, tab);
+    return (
+      <Link
+        key={tab.href}
+        href={tab.href}
+        aria-current={state}
+        onClick={() => setOpen(false)}
+        className={cn(
+          "focus-visible:ring-ring relative flex min-h-11 items-center px-3 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+          compact
+            ? "text-text-2 hover:text-foreground hover:bg-surface-2 rounded-lg md:min-h-9"
+            : cn(
+                "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full",
+                state
+                  ? "text-foreground after:bg-brand font-semibold"
+                  : "text-text-2 hover:text-foreground",
+              ),
+        )}
+      >
+        {tab.label}
+      </Link>
+    );
+  };
   return (
     <nav
       aria-label={t("office.engagement.tabs")}
       onKeyDown={onTabsKeyDown}
-      className="border-line flex gap-1 overflow-x-auto border-b"
+      className="border-line border-b"
       data-testid="engagement-tabs"
     >
-      {tabs.map((tab) => {
-        const state = tabState(pathname, tab);
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={state}
-            className={cn(
-              "focus-visible:ring-ring relative flex min-h-11 items-center px-3 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-              "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full",
-              state
-                ? "text-foreground after:bg-brand font-semibold"
-                : "text-text-2 hover:text-foreground",
-            )}
+      <div className="flex items-center gap-1 overflow-x-auto">
+        {shown.map((tab) => link(tab))}
+        {more.length > 0 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-text-2 min-h-11 shrink-0 gap-1 px-3 font-normal md:min-h-9"
+            aria-expanded={open}
+            aria-controls="engagement-tabs-more"
+            data-testid="engagement-tabs-more"
+            onClick={() => setOpen((x) => !x)}
           >
-            {tab.label}
-          </Link>
-        );
-      })}
+            {t("office.engagement.tabs_more", { count: more.length })}
+            <ChevronDown
+              aria-hidden
+              className={cn("size-4 transition-transform", open && "rotate-180")}
+            />
+          </Button>
+        ) : null}
+      </div>
+      {open && more.length > 0 ? (
+        <div
+          id="engagement-tabs-more"
+          className="flex flex-wrap gap-1 pb-2"
+        >
+          {more.map((tab) => link(tab, true))}
+        </div>
+      ) : null}
     </nav>
   );
 }
