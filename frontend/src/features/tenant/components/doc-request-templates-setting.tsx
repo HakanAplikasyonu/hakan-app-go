@@ -6,6 +6,7 @@ import { EntitySectionCard } from "@/components/entity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DEFAULT_DUE_DAYS,
@@ -145,12 +146,9 @@ export function DocRequestTemplatesSetting({
             <Label htmlFor="doc-request-template-days">
               {t("tenant.doc_request_templates_days_label")}
             </Label>
-            <Input
+            <NumberInput
               id="doc-request-template-days"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={TEMPLATE_LIMITS.dueDays}
+              maxLength={2}
               value={days}
               onChange={(e) => setDays(e.target.value)}
             />

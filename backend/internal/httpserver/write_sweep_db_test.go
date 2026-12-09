@@ -361,6 +361,8 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/complete":                                      {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/rerequest":                                     {body: `{"note":"Faturanın ikinci sayfası eksik"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/send":                                          {body: `{"channels":["push"],"reminder":true}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/document-tasks/remind":                                                   {body: `{}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/remind":                                        {body: `{}`},
 	"POST /v1/tenant/account-rules":                                                                                        {body: `{"role":"line","name":"Tarama kuralı","account_code":"770.01","conditions":{}}`},
 	"POST /v1/tenant/account-rules/preview":                                                                                {body: `{"role":"line","account_code":"770.01","conditions":{"item_name_contains":["hizmet"]}}`},
 	"PUT /v1/tenant/site":                                                                                                  {body: `{"subdomain":"tarama-ofisi","draft":{"title":"Tarama Ofisi","description":"","color":"#1f6f5c","index":false,"blocks":[{"id":"about","kind":"about","hidden":false,"title":"Hakkımızda","text":"Metin"}]}}`},
