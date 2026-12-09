@@ -81,6 +81,7 @@ func TestCheckSignsInByItself(t *testing.T) {
 			if !strings.Contains(got, "press:session.login.submit") || strings.Contains(got, "import.open.menu") != (screen == "import") {
 				t.Errorf("adımlar: %s", got)
 			}
+			reportClean(t, d)
 		})
 	}
 }

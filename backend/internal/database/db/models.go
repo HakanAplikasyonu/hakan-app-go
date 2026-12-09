@@ -1131,6 +1131,7 @@ type EntegratorDocument struct {
 	MissingSince     pgtype.Timestamptz `json:"missing_since"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	HeldWarnings     []byte             `json:"held_warnings"`
 }
 
 type ExcelImport struct {

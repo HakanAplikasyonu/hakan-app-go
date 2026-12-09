@@ -406,10 +406,10 @@ func (j *job) index(ctx context.Context, kind provider.DocumentKind, dir provide
 	}
 	if row.PrevStatusRaw != raw {
 		j.cnt.StatusChanged++
+		// A locked period keeps the invoice's status; the change waits in a
+		// change request (#1130).
 		if row.InvoiceID.Valid {
-			if _, err := j.s.q.SetInvoiceStatusNormalized(ctx, db.SetInvoiceStatusNormalizedParams{
-				TaxpayerID: j.conn.TaxpayerID, ID: row.InvoiceID.Int64, StatusNormalized: n.Status,
-			}); err != nil {
+			if err := j.carryStatus(ctx, row.InvoiceID.Int64, n.Status); err != nil {
 				return err
 			}
 		}

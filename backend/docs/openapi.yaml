@@ -7975,7 +7975,7 @@ paths:
       operationId: approveReceiptCapture
       summary: Approve a receipt draft
       description: |
-        Requires `tenant.receipts.approve` (accountant). Only drafts; only approved expenses count for the declaration.
+        Requires `tenant.receipts.approve` (accountant). Only drafts; only approved expenses count for the declaration. 409 `PERIOD_LOCKED` when the record's period is locked (`error.details`: `field: period`; #1130).
       security:
         - bearerAuth: []
       responses:
@@ -8001,7 +8001,7 @@ paths:
       operationId: rejectReceiptCapture
       summary: Reject a receipt draft
       description: |
-        Requires `tenant.receipts.approve` (accountant). Drafts (only approved expenses count for the declaration) and unreadable captures (`failed`, #568: closed after the taxpayer is asked for a new photo).
+        Requires `tenant.receipts.approve` (accountant). Drafts (only approved expenses count for the declaration) and unreadable captures (`failed`, #568: closed after the taxpayer is asked for a new photo). 409 `PERIOD_LOCKED` when the draft's period is locked (#1130).
       requestBody:
         required: false
         content:
@@ -8641,7 +8641,9 @@ paths:
         100, transfer 102, card 309, check 103, note 321, credit 320 with the
         vendor's cari). Non-deductible VAT is added to the expense. The
         receipt capture, if any, becomes approved. 422 RECORD_INCOMPLETE
-        without a date or amount; 409 when already decided.
+        without a date or amount; 409 when already decided; 409
+        `PERIOD_LOCKED` when its period is locked (`error.details`:
+        `field: period`; #1130).
       security:
         - bearerAuth: []
       responses:
@@ -8672,7 +8674,8 @@ paths:
       summary: Reject an expense
       description: |
         Requires `tenant.receipts.approve` and engagement access. 409 when
-        already decided.
+        already decided; 409 `PERIOD_LOCKED` when its period is locked
+        (#1130).
       requestBody:
         required: false
         content:
@@ -8840,7 +8843,9 @@ paths:
         sub-accounts. Without a payment breakdown the total is cash; without
         rate lines the total VAT is one line. A difference up to 0.10 TL goes
         to the largest base. 422 RECORD_INCOMPLETE without a date / total or
-        when the breakdown does not add up; 409 when already decided.
+        when the breakdown does not add up; 409 when already decided; 409
+        `PERIOD_LOCKED` when its period is locked (`error.details`:
+        `field: period`; #1130).
       security:
         - bearerAuth: []
       responses:
@@ -8871,7 +8876,8 @@ paths:
       summary: Reject a Z report
       description: |
         Requires `tenant.receipts.approve` and engagement access. The report
-        leaves the continuity check. 409 when already decided.
+        leaves the continuity check. 409 when already decided; 409
+        `PERIOD_LOCKED` when its period is locked (#1130).
       requestBody:
         required: false
         content:
@@ -25781,7 +25787,7 @@ components:
             finished_at: { type: string, format: date-time }
             counters:
               type: object
-              description: "listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053) … per run"
+              description: "listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053), ubl_held_rejected (locked period, content rejected before: no request), ubl_requeued (held documents of a reopened period fetched again), status_held (integrator status change of a locked period waiting in a change request, #1130) … per run"
               additionalProperties: { type: integer }
         progress:
           type: object
@@ -25815,13 +25821,14 @@ components:
         created_at: { type: string, format: date-time }
     EinvoiceCompletenessMonth:
       type: object
-      required: [period, listed, in_panel, missing, pending, not_at_source]
+      required: [period, listed, in_panel, missing, pending, held, not_at_source]
       properties:
         period: { type: string, example: "2026-11" }
-        listed: { type: integer, description: "Documents the integrator listed for the period" }
+        listed: { type: integer, description: "Documents the integrator listed for the period; listed = in_panel + missing + pending + held" }
         in_panel: { type: integer, description: "Documents whose invoice is in the panel" }
         missing: { type: integer, description: "Listed; the UBL could not be downloaded or processed" }
         pending: { type: integer, description: "UBL still being downloaded or retried" }
+        held: { type: integer, description: "UBL downloaded but the period is locked: the invoice waits in a change request, or its content was rejected and it is fetched again once the period is open (#1130)" }
         not_at_source: { type: integer, description: "Listed before; no longer seen at the integrator" }
     EinvoiceGapDocument:
       type: object

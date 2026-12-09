@@ -355,6 +355,7 @@
   "einvoice.gap_period": "Dönem",
   "einvoice.gap_line": "Entegratörde {{listed}} belge, panelde {{in_panel}}; eksik {{missing}}.",
   "einvoice.gap_pending": "{{n}} belge hâlâ iniyor; birkaç çekim içinde panele gelir.",
+  "einvoice.gap_held": "{{n}} belge kapalı döneme ait; değişiklik talebinde ofis kararını bekliyor, panelde değil.",
   "einvoice.gap_not_at_source": "{{n}} belge panelde var ama entegratörde artık görünmüyor; iptal ya da silinmiş olabilir.",
   "einvoice.gap_all_in": "Bu dönemde entegratördeki bütün belgeler panelde.",
   "einvoice.gap_empty": "Bu dönem için entegratörde belge yok.",

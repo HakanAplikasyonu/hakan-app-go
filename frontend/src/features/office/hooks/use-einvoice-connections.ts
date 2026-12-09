@@ -48,13 +48,17 @@ export function gapReasonKey(reason?: string | null): string {
 /**
  * Dönem özeti durumu (#780): eksik ya da entegratörde artık görünmeyen
  * belge varsa "eksik", yalnız inmekte olan varsa "iniyor", belge yoksa
- * "boş", hepsi paneldeyse "tam".
+ * "boş", hepsi paneldeyse "tam". Kilitli dönemin değişiklik talebinde
+ * bekleyen belge (held, #1130) panelde değildir: "iniyor" gibi beklemededir.
  */
 export function completenessState(
-  c: Pick<EinvoiceCompleteness, "listed" | "missing" | "pending" | "not_at_source">,
+  c: Pick<
+    EinvoiceCompleteness,
+    "listed" | "missing" | "pending" | "held" | "not_at_source"
+  >,
 ): "missing" | "pending" | "empty" | "complete" {
   if (c.missing > 0 || c.not_at_source > 0) return "missing";
-  if (c.pending > 0) return "pending";
+  if (c.pending > 0 || c.held > 0) return "pending";
   if (c.listed === 0) return "empty";
   return "complete";
 }

@@ -240,7 +240,15 @@ type Counters struct {
 	UBLFailed     int `json:"ubl_failed"`
 	UBLMissing    int `json:"ubl_not_available"`
 	UBLHeld       int `json:"ubl_held,omitempty"` // locked period: waits in a change request (#1053)
-	Missing       int `json:"missing"`
+	// UBLHeldRejected: locked period, content the office already rejected;
+	// no request was opened. Fetched again once the period is open (#1130).
+	UBLHeldRejected int `json:"ubl_held_rejected,omitempty"`
+	// UBLRequeued: held documents whose period is open again, back in the queue.
+	UBLRequeued int `json:"ubl_requeued,omitempty"`
+	// StatusHeld: integrator status changes of a locked period that were not
+	// written to the invoice (they wait in a change request, #1130).
+	StatusHeld int `json:"status_held,omitempty"`
+	Missing    int `json:"missing"`
 }
 
 // Report is the result of one Run.
