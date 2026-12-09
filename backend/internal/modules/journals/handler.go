@@ -85,6 +85,10 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// and the cari list; the bulk account fix of "same kind" lines.
 	mux.Handle("GET "+base+"/journal-preview", engaged(read, h.preview))
 	mux.Handle("POST "+base+"/journal-drafts/line-accounts", engaged(write, h.setLineAccounts))
+	// Excel görünümü: the sheet the Luca driver writes for the period's
+	// open vouchers, and that file itself (nothing is recorded or sent).
+	mux.Handle("GET "+base+"/journal-preview/sheet", scoped(read, h.sheet))
+	mux.Handle("GET "+base+"/journal-preview/sheet/file", scoped(read, h.sheetFile))
 	mux.Handle("POST "+base+"/journal-drafts/{draftUuid}/reverse", engaged(export, h.reverse))
 	// Aktarılmış fişin tamamen iptali (#710): aktarımdan çıkar, taslağa döner.
 	mux.Handle("POST "+base+"/journal-drafts/{draftUuid}/cancel-export", engaged(export, h.cancelExport))
@@ -294,20 +298,27 @@ func (h *Handler) setLineAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Account string           `json:"account"`
-		Debit   *decimal.Decimal `json:"debit"`
-		Credit  *decimal.Decimal `json:"credit"`
+		Account     string           `json:"account"`
+		Debit       *decimal.Decimal `json:"debit"`
+		Credit      *decimal.Decimal `json:"credit"`
+		Description *string          `json:"description"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
-		response.BadRequest(w, r, "INVALID_BODY", "body must be {\"account\": \"770.01\"} and / or {\"debit\": \"100.00\", \"credit\": \"0\"}")
+		response.BadRequest(w, r, "INVALID_BODY", "body must be {\"account\": \"770.01\"}, {\"debit\": \"100.00\", \"credit\": \"0\"} and / or {\"description\": \"…\"}")
 		return
 	}
 	amounts := in.Debit != nil || in.Credit != nil
-	if strings.TrimSpace(in.Account) == "" && !amounts {
-		response.BadRequest(w, r, "INVALID_BODY", "account or debit / credit is required")
+	if strings.TrimSpace(in.Account) == "" && !amounts && in.Description == nil {
+		response.BadRequest(w, r, "INVALID_BODY", "account, debit / credit or description is required")
 		return
 	}
 	s := engagementctx.Must(r.Context())
+	if in.Description != nil {
+		if err := h.svc.SetLineDescription(r.Context(), s, id, int32(line), *in.Description); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	if amounts {
 		var debit, credit decimal.Decimal
 		if in.Debit != nil {

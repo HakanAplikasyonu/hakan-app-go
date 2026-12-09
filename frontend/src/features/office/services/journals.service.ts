@@ -34,6 +34,7 @@ export type OfficeJournalExportSettings =
 export type ExportIssue = components["schemas"]["ExportIssue"];
 export type JournalPreviewPage = components["schemas"]["JournalPreview"];
 export type JournalLineRef = components["schemas"]["JournalLineRef"];
+export type JournalPreviewSheet = components["schemas"]["JournalPreviewSheet"];
 export type JournalLineAccountsResult =
   components["schemas"]["JournalLineAccountsResult"];
 
@@ -67,6 +68,9 @@ export const journalKeys = {
   /** Luca önizleme of a period (under "journals": every fix refreshes it). */
   preview: (slug: string, engagement: string, period: string) =>
     [...base(slug, engagement), "journals", "preview", period] as const,
+  /** Excel görünümü of a period (under "journals": every fix refreshes it). */
+  sheet: (slug: string, engagement: string, period: string, kind: string) =>
+    [...base(slug, engagement), "journals", "sheet", period, kind] as const,
   exports: (slug: string, engagement: string) =>
     [...base(slug, engagement), "journals", "exports"] as const,
   transfers: (slug: string, engagement: string) =>
@@ -117,18 +121,67 @@ export const journalService = {
       { query: { period, limit: 500, offset } },
     );
   },
+  /**
+   * Excel görünümü: the sheet the Luca driver writes for the period's open
+   * vouchers (every row with its draft line and checks).
+   */
+  sheet(slug: string, engagement: string, period: string, kind: string) {
+    return tenantRequest<JournalPreviewSheet>(
+      slug,
+      "GET",
+      `${eng(engagement)}/journal-preview/sheet`,
+      { query: { period, kind: kind || undefined } },
+    );
+  },
+  /**
+   * Downloads the Luca fiş Excel of the Excel view: the driver's own file
+   * of the same sheet. Nothing is recorded and nothing goes to Luca.
+   */
+  async downloadSheet(
+    slug: string,
+    engagement: string,
+    period: string,
+    kind: string,
+    name: string,
+  ) {
+    const apiBase = apiConfig.baseUrl.replace(/\/$/, "");
+    const q = new URLSearchParams({ period, name });
+    if (kind) q.set("kind", kind);
+    const response = await fetch(
+      `${apiBase}${eng(engagement)}/journal-preview/sheet/file?${q}`,
+      { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
+    );
+    if (!response.ok) throw new Error(`download ${response.status}`);
+    saveBlob(await response.blob(), name);
+  },
+  /** A draft line's description (Excel görünümü: Detay Açıklama). */
+  setLineDescription(
+    slug: string,
+    engagement: string,
+    draft: string,
+    line: number,
+    description: string,
+  ) {
+    return tenantRequest<JournalDraftDetail>(
+      slug,
+      "PATCH",
+      `${eng(engagement)}/journal-drafts/${encodeURIComponent(draft)}/lines/${line}`,
+      { body: { description }, silent: true },
+    );
+  },
   /** One account code for many draft lines ("aynı türdeki satırlar"). */
   setLineAccounts(
     slug: string,
     engagement: string,
     lines: JournalLineRef[],
     account: string,
+    silent = false,
   ) {
     return tenantRequest<JournalLineAccountsResult>(
       slug,
       "POST",
       `${eng(engagement)}/journal-drafts/line-accounts`,
-      { body: { account, lines } },
+      { body: { account, lines }, silent },
     );
   },
   draft(slug: string, engagement: string, draft: string) {
@@ -402,14 +455,18 @@ export const journalService = {
       { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
     );
     if (!response.ok) throw new Error(`download ${response.status}`);
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveBlob(await response.blob(), file);
   },
 };
+
+/** Hands a downloaded file to the browser under its name. */
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

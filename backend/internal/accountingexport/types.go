@@ -105,6 +105,9 @@ type Entry struct {
 
 // Line is one account movement of an entry.
 type Line struct {
+	// LineNo is the line's number in its source draft (0 = unknown); the
+	// Excel view maps a written row back to the draft line with it.
+	LineNo        int32
 	Account       string
 	Description   string
 	Debit         decimal.Decimal

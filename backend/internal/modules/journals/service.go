@@ -740,24 +740,10 @@ func (s *Service) selectDrafts(ctx context.Context, scope engagementctx.Scope, i
 func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, rows []db.JournalDraft, in ExportInput) (accountingexport.Batch, *db.ExportSetting, error) {
 	b := accountingexport.Batch{Period: in.Period, GeneratedAt: s.now()}
 	var saved *db.ExportSetting
-	settings, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		b.Settings.BlockOnUnknownAccount = true // column default
-	case err != nil:
-		return b, nil, err
-	default:
-		saved = &settings
-		b.Settings.BlockOnUnknownAccount = settings.BlockOnUnknownAccount
-		b.Settings.InvoicesReachLucaDirectly = settings.InvoicesReachLucaDirectly
-	}
-	b.Settings.IncludeInvoiceEntries = in.IncludeInvoiceEntries
-	// e-Defter (#780): the office's Luca belge türü codes.
-	org, err := s.q.GetOrganizationByID(ctx, scope.OrganizationID)
-	if err != nil {
+	var err error
+	if b.Settings, saved, err = s.batchSettings(ctx, scope, in.IncludeInvoiceEntries); err != nil {
 		return b, nil, err
 	}
-	b.Settings.LucaDocTypes = accountingexport.LucaDocTypes(org.Settings)
 	// The portal's own KDV summary for the period (excel_formula shows it
 	// next to what the entries post to 391 / 191).
 	if in.Period != "" {
@@ -781,6 +767,32 @@ func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, row
 	return b, saved, nil
 }
 
+// batchSettings are the engagement's export settings for a batch (and
+// the saved row, nil when none) with the office's Luca belge türü codes.
+func (s *Service) batchSettings(ctx context.Context, scope engagementctx.Scope, includeInvoices bool) (accountingexport.Settings, *db.ExportSetting, error) {
+	var out accountingexport.Settings
+	var saved *db.ExportSetting
+	settings, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		out.BlockOnUnknownAccount = true // column default
+	case err != nil:
+		return out, nil, err
+	default:
+		saved = &settings
+		out.BlockOnUnknownAccount = settings.BlockOnUnknownAccount
+		out.InvoicesReachLucaDirectly = settings.InvoicesReachLucaDirectly
+	}
+	out.IncludeInvoiceEntries = includeInvoices
+	// e-Defter (#780): the office's Luca belge türü codes.
+	org, err := s.q.GetOrganizationByID(ctx, scope.OrganizationID)
+	if err != nil {
+		return out, nil, err
+	}
+	out.LucaDocTypes = accountingexport.LucaDocTypes(org.Settings)
+	return out, saved, nil
+}
+
 // entryOf maps a stored draft and its lines to the export entry (the Luca
 // önizleme shows the same entry the export writes).
 func entryOf(r db.JournalDraft, lines []db.JournalDraftLine) accountingexport.Entry {
@@ -790,7 +802,7 @@ func entryOf(r db.JournalDraft, lines []db.JournalDraftLine) accountingexport.En
 	}
 	for _, l := range lines {
 		line := accountingexport.Line{
-			Account: l.AccountCode, Description: l.Description, Debit: repository.Dec(l.Debit), Credit: repository.Dec(l.Credit),
+			LineNo: l.LineNo, Account: l.AccountCode, Description: l.Description, Debit: repository.Dec(l.Debit), Credit: repository.Dec(l.Credit),
 			Quantity: decPtr(l.Quantity), Currency: l.Currency.String, ExchangeRate: decPtr(l.ExchangeRate),
 			ForeignAmount: decPtr(l.ForeignAmount), DocNo: l.DocumentNo.String, Confidence: decPtr(l.Confidence),
 			Source: accountingexport.SourceRef{Kind: l.SourceKind.String, ID: l.SourceID.String},

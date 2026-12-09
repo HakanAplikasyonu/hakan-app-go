@@ -1079,6 +1079,39 @@ func (q *Queries) SetJournalDraftLineAmounts(ctx context.Context, arg SetJournal
 	return result.RowsAffected(), nil
 }
 
+const setJournalDraftLineDescription = `-- name: SetJournalDraftLineDescription :execrows
+UPDATE journal_draft_lines l SET description = $1
+FROM journal_drafts d
+WHERE d.organization_id = $2 AND d.engagement_id = $3 AND d.id = $4
+  AND d.status = 'draft'
+  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
+  AND l.journal_draft_id = d.id AND l.line_no = $5
+`
+
+type SetJournalDraftLineDescriptionParams struct {
+	Description    string `json:"description"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	DraftID        int64  `json:"draft_id"`
+	LineNo         int32  `json:"line_no"`
+}
+
+// Luca önizlemesinin Excel görünümünde satır açıklaması (Detay Açıklama)
+// düzeltilir; yalnız taslakta.
+func (q *Queries) SetJournalDraftLineDescription(ctx context.Context, arg SetJournalDraftLineDescriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setJournalDraftLineDescription,
+		arg.Description,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.DraftID,
+		arg.LineNo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const upsertExportSettings = `-- name: UpsertExportSettings :one
 INSERT INTO export_settings (organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, luca_pull_integrators, updated_by)
 VALUES ($1, $2, $3, $4, $5::text[], $6)

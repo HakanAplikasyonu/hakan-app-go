@@ -12898,7 +12898,9 @@ paths:
         Requires `tenant.journals.write`. The control screen's "Hesabı düzelt"
         and "Tutarı düzelt" (#566): only drafts (not approved or exported
         entries) change. `account` and / or `debit` + `credit` (exactly one
-        side above zero, at most two decimals); at least one is required.
+        side above zero, at most two decimals) and / or `description` (the
+        Excel view's Detay Açıklama: one line, at most 500 characters);
+        at least one is required.
         An amount changes only on a line without a source (entered by hand
         or from Excel): a bank, invoice or payroll line's amount is its
         source's (`409 LINE_FROM_SOURCE`). The returned draft lists its
@@ -12915,6 +12917,7 @@ paths:
                 account: { type: string, example: "770.01" }
                 debit: { type: string, example: "100.00" }
                 credit: { type: string, example: "0" }
+                description: { type: string, maxLength: 500, description: "The line's description (Luca: Detay Açıklama); one line of text" }
       responses:
         "200":
           description: Draft with the changed line
@@ -12977,6 +12980,80 @@ paths:
               schema:
                 $ref: "#/components/schemas/EnvelopeJournalPreview"
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-preview/sheet:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Journals]
+      operationId: getJournalPreviewSheet
+      summary: Excel view of the Luca önizleme
+      description: |
+        Requires `tenant.journals.read`. The period's open vouchers (draft
+        and approved; exported ones already went) exactly as the Luca
+        driver writes its fiş Excel: sheet name, header row, columns in
+        file order and one row per voucher line with its typed cells
+        (text, number, date; null = empty cell). The rows come from the
+        same function that writes the file, so the view and the file hold
+        the same cells. More than 50 vouchers become several files (Luca's
+        limit); each row names its file and its row number there. Every
+        row carries its draft and line number (to edit the line), the
+        line's own account code and description, and the preview's checks
+        of the line and of its voucher. `editable_columns` are the columns
+        a draft line's cell may change in (account code: line-accounts;
+        description: PATCH …/lines/{lineNo}). Only reads; nothing is sent
+        to Luca and no export is recorded.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20000, default: 20000 }, description: "Rows (not vouchers)" }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: Sheet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalPreviewSheet"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-preview/sheet/file:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Journals]
+      operationId: getJournalPreviewSheetFile
+      summary: Download the Luca fiş Excel of the Excel view
+      description: |
+        Requires `tenant.journals.read`. The xlsx the Luca driver writes
+        for the same selection as the Excel view: the file `name` (from
+        the view's `files`), or the only file when the period has one.
+        Nothing is recorded (no export batch, vouchers keep their status)
+        and nothing is sent to Luca.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other] } }
+        - { name: name, in: query, required: false, schema: { type: string, example: "luca_fis_2026-10.xlsx" } }
+      responses:
+        "200":
+          description: File
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -33310,6 +33387,90 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/JournalPreview" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    JournalSheetCell:
+      type: object
+      required: [kind, value]
+      properties:
+        kind: { type: string, enum: [text, number, date] }
+        value: { type: string, description: "Text; a number as a decimal string (1234.5); a date as YYYY-MM-DD" }
+        format: { type: string, description: "Excel number format of a number or date cell (0.00, dd.mm.yyyy)" }
+
+    JournalSheetColumn:
+      type: object
+      required: [key, header]
+      properties:
+        key: { type: string }
+        header: { type: string }
+
+    JournalSheetFile:
+      type: object
+      required: [name, rows, entries]
+      properties:
+        name: { type: string }
+        rows: { type: integer }
+        entries: { type: integer }
+
+    JournalSheetRow:
+      type: object
+      required: [file, row, draft, entry_no, line_no, status, editable, cells, account, description, issues]
+      properties:
+        file: { type: integer, description: "Index into files" }
+        row: { type: integer, description: "Row number in the file" }
+        draft: { type: string, format: uuid }
+        entry_no: { type: string, description: "Fiş No as written (a split voucher's pieces: 12-1, 12-2)" }
+        line_no: { type: integer, format: int32 }
+        status: { type: string, enum: [draft, approved, exported] }
+        editable: { type: boolean, description: "A draft in an open period: its line may change" }
+        cells:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/JournalSheetCell"
+              - type: "null"
+        account: { type: string, description: "The line's account code" }
+        description: { type: string, description: "The line's own description (the written Detay Açıklama may add the ETTN)" }
+        issues:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPreviewIssue" }
+
+    JournalPreviewSheet:
+      type: object
+      required: [period, driver, template_version, template_verified, sheet, header_row, columns, editable_columns, files, rows, total, limit, offset, entries, left_out, has_plan]
+      properties:
+        period: { type: string }
+        driver: { type: string }
+        template_version: { type: string }
+        template_verified: { type: boolean }
+        sheet: { type: string }
+        header_row: { type: integer }
+        columns:
+          type: array
+          items: { $ref: "#/components/schemas/JournalSheetColumn" }
+        editable_columns:
+          type: array
+          items: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/JournalSheetFile" }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/JournalSheetRow" }
+        total: { type: integer }
+        limit: { type: integer, format: int32 }
+        offset: { type: integer, format: int32 }
+        entries: { type: integer }
+        left_out: { type: integer, description: "Open vouchers the driver leaves out (invoice vouchers when invoices reach Luca directly)" }
+        has_plan: { type: boolean }
+        truncated: { type: boolean }
+
+    EnvelopeJournalPreviewSheet:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/JournalPreviewSheet" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     JournalLineRef:

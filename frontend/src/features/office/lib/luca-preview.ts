@@ -5,7 +5,7 @@
  * Pure helpers; the screen is luca-preview-page.tsx.
  */
 import type { components } from "@/generated/api";
-import { fromMinor, toMinor } from "@/lib/decimal";
+import { formatAmount, fromMinor, toMinor } from "@/lib/decimal";
 
 export type JournalPreview = components["schemas"]["JournalPreview"];
 export type PreviewEntry = components["schemas"]["JournalPreviewEntry"];
@@ -303,4 +303,34 @@ export function cariCounts(cari: PreviewCari[]): CariCounts {
   const out: CariCounts = { known: 0, will_open: 0, conflict: 0 };
   for (const c of cari) out[c.status]++;
   return out;
+}
+
+export type Translate = (
+  key: string,
+  vars?: Record<string, string | number>,
+) => string;
+
+/** A date-time as the screen's day (UTC: vouchers carry days). */
+export function dateText(value: string | undefined, locale: string) {
+  if (!value) return "";
+  return new Date(value).toLocaleDateString(
+    locale === "tr" ? "tr-TR" : "en-GB",
+    { timeZone: "UTC" },
+  );
+}
+
+/** The long text of an issue (title, tooltip, screen reader). */
+export function issueLong(t: Translate, is: PreviewIssue, locale: string) {
+  return t(`office.luca_preview.issue_long.${is.code}`, {
+    line: is.line_no ?? "",
+    account: is.account ?? "",
+    expected_account: is.expected_account ?? "",
+    difference: formatAmount(is.difference ?? "0"),
+    expected: formatAmount(is.expected ?? "0"),
+    actual: formatAmount(is.actual ?? "0"),
+    rate: is.rate ? ` (%${Number(is.rate)})` : "",
+    previous: is.previous ?? "",
+    previous_at: dateText(is.previous_at, locale),
+    detail: is.detail ? t(`office.luca_preview.issue_detail.${is.detail}`) : "",
+  });
 }

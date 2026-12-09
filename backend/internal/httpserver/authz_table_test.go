@@ -574,6 +574,8 @@ var authzTable = map[string]authzClass{
 	"PATCH /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/lines/{lineNo}":                              azTenantWrite,
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-drafts/line-accounts":                                            azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/journal-preview":                                                          azTenantRead,
+	"GET /v1/tenant/engagements/{engagementUuid}/journal-preview/sheet":                                                    azTenantRead,
+	"GET /v1/tenant/engagements/{engagementUuid}/journal-preview/sheet/file":                                               azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/reverse":                                      azTenantWrite,
 	"POST /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/unapprove":                                    azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/journal-export-settings":                                                  azTenantRead,

@@ -626,25 +626,34 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 	if f.Offset < 0 {
 		f.Offset = 0
 	}
+	d, err := s.loadPreview(ctx, scope, f.Period)
+	if err != nil {
+		return Preview{}, err
+	}
+	return assemblePreview(d, f), nil
+}
+
+// loadPreview reads what the preview of a period needs.
+func (s *Service) loadPreview(ctx context.Context, scope engagementctx.Scope, period string) (previewData, error) {
 	org, eng := scope.OrganizationID, scope.ID
 	d := previewData{lines: map[int64][]db.JournalDraftLine{}, prior: map[string][]priorExport{},
 		cari: map[cariKey]string{}, vat: map[int64]invoiceVAT{}}
 	var err error
 	if d.drafts, err = s.q.ListJournalPreviewDrafts(ctx, db.ListJournalPreviewDraftsParams{
-		OrganizationID: org, EngagementID: eng, Period: f.Period, Lim: previewMaxDrafts,
+		OrganizationID: org, EngagementID: eng, Period: period, Lim: previewMaxDrafts,
 	}); err != nil {
-		return Preview{}, fmt.Errorf("preview drafts: %w", err)
+		return previewData{}, fmt.Errorf("preview drafts: %w", err)
 	}
 	if d.hasPlan, err = s.q.JournalPreviewHasPlan(ctx, db.JournalPreviewHasPlanParams{OrganizationID: org, EngagementID: eng}); err != nil {
-		return Preview{}, err
+		return previewData{}, err
 	}
 	o, err := s.q.GetOrganizationByID(ctx, org)
 	if err != nil {
-		return Preview{}, err
+		return previewData{}, err
 	}
 	d.codes = accountingexport.LucaDocTypes(o.Settings)
 	if len(d.drafts) == 0 {
-		return assemblePreview(d, f), nil
+		return d, nil
 	}
 	ids := make([]int64, 0, len(d.drafts))
 	var open, exported []int64
@@ -658,7 +667,7 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 	}
 	rows, err := s.q.ListJournalPreviewLines(ctx, db.ListJournalPreviewLinesParams{OrganizationID: org, EngagementID: eng, DraftIds: ids})
 	if err != nil {
-		return Preview{}, fmt.Errorf("preview lines: %w", err)
+		return previewData{}, fmt.Errorf("preview lines: %w", err)
 	}
 	codeSet := map[string]bool{}
 	var codes []string
@@ -671,22 +680,22 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 	}
 	// The same entries the export writes, documents resolved (TC/Vergi No,
 	// evrak no / tarih, document keys).
-	batch := accountingexport.Batch{Period: f.Period}
+	batch := accountingexport.Batch{Period: period}
 	for _, r := range d.drafts {
 		batch.Entries = append(batch.Entries, entryOf(r, d.lines[r.ID]))
 	}
 	if d.docs, err = s.resolveDocuments(ctx, scope, &batch); err != nil {
-		return Preview{}, fmt.Errorf("preview documents: %w", err)
+		return previewData{}, fmt.Errorf("preview documents: %w", err)
 	}
 	d.entries = batch.Entries
 	if d.issues, err = s.draftIssues(ctx, scope, open); err != nil {
-		return Preview{}, err
+		return previewData{}, err
 	}
 	if d.exports, err = s.draftExports(ctx, scope, exported); err != nil {
-		return Preview{}, err
+		return previewData{}, err
 	}
 	if d.names, err = s.accountNames(ctx, scope, codes); err != nil {
-		return Preview{}, err
+		return previewData{}, err
 	}
 	// Documents of the open vouchers already in a live Luca export.
 	openSet := map[string]bool{}
@@ -720,7 +729,7 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 			OrganizationID: org, EngagementID: eng, Driver: lucaDriver, DocumentKeys: keys,
 		})
 		if err != nil {
-			return Preview{}, err
+			return previewData{}, err
 		}
 		for _, p := range prior {
 			d.prior[p.DocumentKey] = append(d.prior[p.DocumentKey], priorExport{
@@ -733,7 +742,7 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 			OrganizationID: org, EngagementID: eng, TaxIds: taxIDs,
 		})
 		if err != nil {
-			return Preview{}, err
+			return previewData{}, err
 		}
 		for _, m := range mem {
 			d.cari[cariKey{m.TaxID, m.MainCode}] = m.AccountCode
@@ -742,7 +751,7 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 	if len(invIDs) > 0 {
 		vat, err := s.q.ListPreviewInvoiceVAT(ctx, db.ListPreviewInvoiceVATParams{TaxpayerID: scope.TaxpayerID, InvoiceIds: invIDs})
 		if err != nil {
-			return Preview{}, err
+			return previewData{}, err
 		}
 		for _, v := range vat {
 			iv := d.vat[v.InvoiceID]
@@ -753,7 +762,7 @@ func (s *Service) Preview(ctx context.Context, scope engagementctx.Scope, f Prev
 			d.vat[v.InvoiceID] = iv
 		}
 	}
-	return assemblePreview(d, f), nil
+	return d, nil
 }
 
 // LineRef is one draft line.
