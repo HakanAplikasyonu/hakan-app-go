@@ -87,3 +87,13 @@ SELECT id, uuid, source_id, sale_date, period, z_report_number, okc_serial_numbe
 FROM retail_sales
 WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system AND period = @period AND source_id LIKE 'z:%'
 ORDER BY sale_date DESC, id DESC;
+
+-- name: GetSourceZReportPeriod :one
+-- Kilitli dönem (#1130): kaynak Z raporunun şimdiki dönemi.
+SELECT id, period, content_hash FROM retail_sales
+WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system AND source_id = @source_id;
+
+-- name: GetSourceFinancialTransactionPeriod :one
+-- Kilitli dönem (#1130): kaynak finansal işlemin şimdiki dönemi.
+SELECT id, period, content_hash FROM source_financial_transactions
+WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system AND source_id = @source_id;

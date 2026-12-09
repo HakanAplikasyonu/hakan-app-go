@@ -5613,7 +5613,7 @@ export interface paths {
         /**
          * Write the import to the common model
          * @description Requires `tenant.excel_imports.commit` (accountant). Only from preview. Rows already in the database (same source key or ETTN) are not duplicated. The same Idempotency-Key returns the committed import; another key gets 409.
-         *     Locked periods (#1053): an invoice row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
+         *     Locked periods (#1053, #1130): an invoice, expense or Z report row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
          *     Non-invoice data types (#395) are written by their module: payroll as the run of the period (a re-import replaces it), expenses and Z reports with the sheet row key (an exported list re-imports without duplicates), bank movements per account IBAN through the statement importer (no account column: the taxpayer's only bank account). Rows the module refuses are counted in `summary.rejected` with `summary.row_errors`; a refusal of the whole file (no period, unknown account) is 400.
          */
         post: operations["commitExcelImport"];
@@ -20225,6 +20225,8 @@ export interface components {
             expenses_created: number;
             expenses_updated: number;
             expenses_unchanged: number;
+            /** @description Expenses of a locked period: not written, each waits in a change request (#1130). */
+            expenses_held?: number;
             possible_duplicates: number;
             /** @description Easytrade financial transactions (issue #385). */
             financial_created?: number;
@@ -20234,7 +20236,11 @@ export interface components {
             z_reports_created?: number;
             z_reports_updated?: number;
             z_reports_unchanged?: number;
-            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date, locked_period_rejected (locked period and the office already rejected the same content, #1053) */
+            /** @description Financial transactions of a locked period: not written, each waits in a change request (#1130). */
+            financial_held?: number;
+            /** @description Z reports of a locked period: not written, each waits in a change request (#1130). */
+            z_reports_held?: number;
+            /** @description Read but not written, by reason: cancelled, not_an_invoice (estimates, recurring), no_issue_date, locked_period_rejected (locked period and the office already rejected the same content, #1053; also expenses, Z reports and financial transactions, #1130) */
             excluded: {
                 [key: string]: number;
             };
@@ -20805,7 +20811,7 @@ export interface components {
                 added?: number;
                 duplicates?: number;
                 rolled_back?: number;
-                /** @description Invoice rows of a locked period: not written, each waits in a change request (#1053) */
+                /** @description Rows of a locked period (invoices #1053; expenses and Z reports #1130): not written, each waits in a change request */
                 held?: number;
                 /** @description The locked periods (YYYY-MM) of the held rows */
                 held_periods?: string[];
@@ -28495,11 +28501,14 @@ export interface components {
             /** Format: uuid */
             uuid: string;
             period: components["schemas"]["Period"];
-            /** @enum {string} */
-            entity_type: "invoice";
+            /**
+             * @description expense, retail_sale (Z report), financial_transaction: a record from a source sync or the Excel import held back by the lock (#1130); applied to its own period only (target_period is refused)
+             * @enum {string}
+             */
+            entity_type: "invoice" | "expense" | "retail_sale" | "financial_transaction";
             /**
              * Format: uuid
-             * @description The invoice; null for a new invoice held back by the lock
+             * @description The invoice; null for a new invoice held back by the lock and for other entity types
              */
             invoice_uuid: string | null;
             /**

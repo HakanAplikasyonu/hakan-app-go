@@ -44,7 +44,10 @@ func (t sheetTarget) Heuristic(l parse.Layout) mapping.Mapping {
 	})
 }
 
-// Commit writes the rows as the module's own template and imports it.
+// Commit writes the rows as the module's own template and imports it. A
+// row of a locked period is not written (#1130): without in.ConfirmLocked
+// the import stops with *target.LockedError; with it the row waits in a
+// change request.
 func (t sheetTarget) Commit(ctx context.Context, in target.Input) (target.Result, error) {
 	var cols []target.Column
 	for _, c := range t.columns() {
@@ -57,9 +60,13 @@ func (t sheetTarget) Commit(ctx context.Context, in target.Input) (target.Result
 	name := target.CSVName(in.FileName)
 	var res ImportResult
 	if t.dataType == mapping.RetailSales {
-		res, err = t.s.ImportRetailSales(ctx, in.Scope, name, data)
+		res, err = t.s.ImportRetailSalesGuarded(ctx, in.Scope, name, data, in.ConfirmLocked)
 	} else {
-		res, err = t.s.ImportExpenses(ctx, in.Scope, in.UserID, name, data)
+		res, err = t.s.ImportExpensesGuarded(ctx, in.Scope, in.UserID, name, data, in.ConfirmLocked)
+	}
+	var locked *LockedRowsError
+	if errors.As(err, &locked) {
+		return target.Result{}, &target.LockedError{Rows: locked.Rows, Periods: locked.Periods}
 	}
 	if errors.Is(err, ErrInvalid) {
 		return target.Result{}, target.Rejectf("%v", err)
@@ -67,7 +74,7 @@ func (t sheetTarget) Commit(ctx context.Context, in target.Input) (target.Result
 	if err != nil {
 		return target.Result{}, err
 	}
-	out := target.Result{Added: res.Inserted, Duplicates: res.Skipped, Errors: []target.RowError{}}
+	out := target.Result{Added: res.Inserted, Duplicates: res.Skipped, Errors: []target.RowError{}, Held: res.Held, HeldPeriods: res.HeldPeriods}
 	for _, e := range res.Errors {
 		out.Errors = append(out.Errors, target.RowError{RowNo: lines[e.Line], Reason: e.Message})
 	}

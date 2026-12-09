@@ -72,3 +72,9 @@ WHERE taxpayer_id = @taxpayer_id AND id = @id AND approval_status = 'pending'
 UPDATE expenses SET tax_amount = @tax_amount, tax_exclusive_amount = amount - @tax_amount,
     tax_rate = sqlc.narg(tax_rate)
 WHERE taxpayer_id = @taxpayer_id AND id = @id;
+
+-- name: GetSourceExpensePeriod :one
+-- Kilitli dönem (#1130): kaynak masrafın şimdiki dönemi; yeni içerik bu ay
+-- kilitliyse de yazılmaz, değişiklik talebine düşer.
+SELECT id, period, content_hash FROM expenses
+WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system AND source_id = @source_id;

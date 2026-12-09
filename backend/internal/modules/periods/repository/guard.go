@@ -172,7 +172,7 @@ func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoic
 		return uuid.Nil, fmt.Errorf("periods: insert change request: %w", err)
 	}
 	subject := engine.Subject{OrganizationID: lock.OrganizationID, EngagementID: lock.EngagementID, TaxpayerID: lock.TaxpayerID}
-	if err := refreshWarning(ctx, q, subject, entityID, lock.Period, cr.Uuid); err != nil {
+	if err := refreshWarning(ctx, q, subject, EntityInvoice, entityID, lock.Period, cr.Uuid); err != nil {
 		return uuid.Nil, err
 	}
 	return cr.Uuid, nil
@@ -180,18 +180,27 @@ func openChangeRequest(ctx context.Context, tx pgx.Tx, lock ActiveLock, c invoic
 
 // refreshWarning keeps LOCKED_PERIOD_CHANGE in step with the open change
 // requests of one entity: raised while any is open, auto-resolved when none
-// is. A held change to an existing invoice is reported on the invoice; a
-// held new invoice on the period. latest goes into params so a new request
+// is. A held change to an existing record (invoice, expense, ...) is
+// reported on the record; a held new record on the period, where requests of
+// every entity type count (#1130). latest goes into params so a new request
 // reopens a warning the accountant acknowledged for an earlier one.
-func refreshWarning(ctx context.Context, q *db.Queries, s engine.Subject, entityID *int64, period string, latest uuid.UUID) error {
-	n, err := q.CountOpenChangeRequestsForEntity(ctx, db.CountOpenChangeRequestsForEntityParams{
-		OrganizationID: s.OrganizationID, EngagementID: s.EngagementID, EntityType: EntityInvoice,
-		EntityID: optInt8(entityID), Period: period,
-	})
-	if err != nil {
-		return fmt.Errorf("periods: count change requests: %w", err)
+func refreshWarning(ctx context.Context, q *db.Queries, s engine.Subject, entityType string, entityID *int64, period string, latest uuid.UUID) error {
+	types := []string{entityType}
+	if entityID == nil {
+		types = HeldEntityTypes
 	}
-	ent := engine.Entity{Type: catalog.EntityInvoice, ID: entityID, Period: period}
+	var n int64
+	for _, t := range types {
+		c, err := q.CountOpenChangeRequestsForEntity(ctx, db.CountOpenChangeRequestsForEntityParams{
+			OrganizationID: s.OrganizationID, EngagementID: s.EngagementID, EntityType: t,
+			EntityID: optInt8(entityID), Period: period,
+		})
+		if err != nil {
+			return fmt.Errorf("periods: count change requests: %w", err)
+		}
+		n += c
+	}
+	ent := engine.Entity{Type: entityType, ID: entityID, Period: period}
 	if entityID == nil {
 		ent = engine.Entity{Type: catalog.EntityPeriod, Period: period}
 	}
@@ -252,7 +261,7 @@ func (Guard) RejectHeld(ctx context.Context, tx pgx.Tx, organizationID, engageme
 			entityID = &v
 		}
 		subject := engine.Subject{OrganizationID: cr.OrganizationID, EngagementID: cr.EngagementID, TaxpayerID: cr.TaxpayerID}
-		if err := refreshWarning(ctx, q, subject, entityID, cr.Period, uuid.Nil); err != nil {
+		if err := refreshWarning(ctx, q, subject, cr.EntityType, entityID, cr.Period, uuid.Nil); err != nil {
 			return n, err
 		}
 	}

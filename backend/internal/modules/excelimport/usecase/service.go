@@ -547,9 +547,10 @@ func (s *Service) validate(ctx context.Context, row db.ExcelImport, sheet parse.
 // the route enforces tenant.excel_imports.commit). The same Idempotency-Key
 // returns the committed import again.
 //
-// An invoice row of a locked period is never written (02 §3.4, #1053).
-// Without confirmLocked such rows stop the commit with a *LockedPeriodError
-// and nothing is written; with it each of them becomes a change request
+// A row of a locked period is never written (02 §3.4, #1053): invoices and,
+// through their modules, expenses and Z reports (#1130). Without
+// confirmLocked such rows stop the commit with a *LockedPeriodError and
+// nothing is written; with it each of them becomes a change request
 // (summary.held) and the other rows are written as usual.
 func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, key string, confirmLocked bool) (View, error) {
 	key = strings.TrimSpace(key)
@@ -587,10 +588,14 @@ func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UU
 	summary.Added, summary.Duplicates, summary.Held, summary.HeldPeriods = 0, 0, 0, nil
 	heldPeriods := map[string]bool{}
 	if dt := row.DataType.String; !mapping.IsInvoice(dt) {
-		if err := s.commitRecords(ctx, sc, userID, row, rows, &summary); err != nil {
+		if err := s.commitRecords(ctx, sc, userID, row, rows, &summary, confirmLocked); err != nil {
 			return View{}, err
 		}
 		rows = nil
+		for _, p := range summary.HeldPeriods {
+			heldPeriods[p] = true
+		}
+		summary.HeldPeriods = nil
 	}
 	for _, r := range rows {
 		if r.Skipped || (r.Result != build.ResultOK && r.Result != build.ResultWarning) || len(r.Record) == 0 {
@@ -617,7 +622,7 @@ func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UU
 		if err := q.SetExcelImportRowOutcome(ctx, db.SetExcelImportRowOutcomeParams{
 			InvoiceID: pgtype.Int8{Int64: res.InvoiceID, Valid: res.Outcome != repository.OutcomeHeld}, Duplicate: res.Duplicate(),
 			ChangeRequestUuid: heldRequest(res),
-			OrganizationID: row.OrganizationID, EngagementID: row.EngagementID, ImportID: row.ID, RowNo: r.RowNo,
+			OrganizationID:    row.OrganizationID, EngagementID: row.EngagementID, ImportID: row.ID, RowNo: r.RowNo,
 		}); err != nil {
 			return View{}, err
 		}
@@ -932,14 +937,14 @@ func firstNonEmpty(a, b string) string {
 // module that owns the data type (#395). The module writes in its own
 // transaction while the import row stays locked; its duplicate rules make a
 // retry after a failure safe.
-func (s *Service) commitRecords(ctx context.Context, sc engagementctx.Scope, userID int64, row db.ExcelImport, rows []db.ExcelImportRow, summary *Summary) error {
+func (s *Service) commitRecords(ctx context.Context, sc engagementctx.Scope, userID int64, row db.ExcelImport, rows []db.ExcelImportRow, summary *Summary, confirmLocked bool) error {
 	t, ok := s.targets[row.DataType.String]
 	if !ok {
 		return fmt.Errorf("%w: data_type %s is not enabled on this server", ErrInvalid, row.DataType.String)
 	}
 	var mp mapping.Mapping
 	_ = json.Unmarshal(row.Mapping, &mp)
-	in := target.Input{Scope: sc, UserID: userID, FileName: row.FileName, Period: row.Period.String, SourceSystem: mp.SourceSystem}
+	in := target.Input{Scope: sc, UserID: userID, FileName: row.FileName, Period: row.Period.String, SourceSystem: mp.SourceSystem, ConfirmLocked: confirmLocked}
 	for _, r := range rows {
 		if r.Skipped || (r.Result != build.ResultOK && r.Result != build.ResultWarning) || len(r.Record) == 0 {
 			continue
@@ -954,6 +959,11 @@ func (s *Service) commitRecords(ctx context.Context, sc engagementctx.Scope, use
 		return fmt.Errorf("%w: no importable rows", ErrInvalid)
 	}
 	res, err := t.Commit(ctx, in)
+	var locked *target.LockedError
+	if errors.As(err, &locked) {
+		// The module wrote nothing; the same confirmation as invoice rows.
+		return &LockedPeriodError{Rows: locked.Rows, Periods: locked.Periods}
+	}
 	if errors.Is(err, target.ErrRejected) {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -962,6 +972,7 @@ func (s *Service) commitRecords(ctx context.Context, sc engagementctx.Scope, use
 	}
 	summary.Added, summary.Duplicates, summary.Rejected = res.Added, res.Duplicates, len(res.Errors)
 	summary.RowErrors, summary.Note = res.Errors, res.Note
+	summary.Held, summary.HeldPeriods = res.Held, res.HeldPeriods
 	return nil
 }
 

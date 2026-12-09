@@ -23,6 +23,17 @@ import (
 // unknown bank account ...). The message is shown to the accountant.
 var ErrRejected = errors.New("target: import rejected")
 
+// LockedError: rows of a locked period were found and the import was not
+// confirmed (#1130). The module wrote nothing.
+type LockedError struct {
+	Rows    int
+	Periods []string
+}
+
+func (e *LockedError) Error() string {
+	return fmt.Sprintf("target: %d rows belong to a locked period (%s)", e.Rows, strings.Join(e.Periods, ", "))
+}
+
 // Rejectf builds an ErrRejected with a Turkish message.
 func Rejectf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrRejected, fmt.Sprintf(format, args...))
@@ -43,6 +54,10 @@ type Input struct {
 	Period       string
 	SourceSystem string
 	Rows         []Row
+	// ConfirmLocked: rows of a locked period go to change requests (02 §3.4,
+	// #1130). Without it a module that holds such rows returns *LockedError
+	// and writes nothing.
+	ConfirmLocked bool
 }
 
 // RowError is a row the module did not write.
@@ -57,6 +72,9 @@ type Result struct {
 	Duplicates int
 	Errors     []RowError
 	Note       string
+	// Held: rows of a locked period that wait in change requests.
+	Held        int
+	HeldPeriods []string
 }
 
 // Target writes one data type.

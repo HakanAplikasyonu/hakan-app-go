@@ -37,6 +37,56 @@ func (q *Queries) CountSourceFinancialMatches(ctx context.Context, arg CountSour
 	return i, err
 }
 
+const getSourceFinancialTransactionPeriod = `-- name: GetSourceFinancialTransactionPeriod :one
+SELECT id, period, content_hash FROM source_financial_transactions
+WHERE taxpayer_id = $1 AND source_system = $2 AND source_id = $3
+`
+
+type GetSourceFinancialTransactionPeriodParams struct {
+	TaxpayerID   int64  `json:"taxpayer_id"`
+	SourceSystem string `json:"source_system"`
+	SourceID     string `json:"source_id"`
+}
+
+type GetSourceFinancialTransactionPeriodRow struct {
+	ID          int64       `json:"id"`
+	Period      string      `json:"period"`
+	ContentHash pgtype.Text `json:"content_hash"`
+}
+
+// Kilitli dönem (#1130): kaynak finansal işlemin şimdiki dönemi.
+func (q *Queries) GetSourceFinancialTransactionPeriod(ctx context.Context, arg GetSourceFinancialTransactionPeriodParams) (GetSourceFinancialTransactionPeriodRow, error) {
+	row := q.db.QueryRow(ctx, getSourceFinancialTransactionPeriod, arg.TaxpayerID, arg.SourceSystem, arg.SourceID)
+	var i GetSourceFinancialTransactionPeriodRow
+	err := row.Scan(&i.ID, &i.Period, &i.ContentHash)
+	return i, err
+}
+
+const getSourceZReportPeriod = `-- name: GetSourceZReportPeriod :one
+SELECT id, period, content_hash FROM retail_sales
+WHERE taxpayer_id = $1 AND source_system = $2 AND source_id = $3
+`
+
+type GetSourceZReportPeriodParams struct {
+	TaxpayerID   int64  `json:"taxpayer_id"`
+	SourceSystem string `json:"source_system"`
+	SourceID     string `json:"source_id"`
+}
+
+type GetSourceZReportPeriodRow struct {
+	ID          int64       `json:"id"`
+	Period      pgtype.Text `json:"period"`
+	ContentHash pgtype.Text `json:"content_hash"`
+}
+
+// Kilitli dönem (#1130): kaynak Z raporunun şimdiki dönemi.
+func (q *Queries) GetSourceZReportPeriod(ctx context.Context, arg GetSourceZReportPeriodParams) (GetSourceZReportPeriodRow, error) {
+	row := q.db.QueryRow(ctx, getSourceZReportPeriod, arg.TaxpayerID, arg.SourceSystem, arg.SourceID)
+	var i GetSourceZReportPeriodRow
+	err := row.Scan(&i.ID, &i.Period, &i.ContentHash)
+	return i, err
+}
+
 const listSourceFinancialTransactions = `-- name: ListSourceFinancialTransactions :many
 SELECT id, uuid, source_id, transaction_date, due_date, period, transaction_type, transaction_flow, direction,
        payment_method_type, amount, currency, amount_try, description, reference_document_no, status,

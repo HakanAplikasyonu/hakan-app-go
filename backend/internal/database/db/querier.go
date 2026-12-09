@@ -898,6 +898,13 @@ type Querier interface {
 	GetSgkServiceEntry(ctx context.Context, arg GetSgkServiceEntryParams) (SgkServiceEntry, error)
 	GetSourceConnection(ctx context.Context, arg GetSourceConnectionParams) (SourceConnection, error)
 	GetSourceConnectionBySystem(ctx context.Context, arg GetSourceConnectionBySystemParams) (SourceConnection, error)
+	// Kilitli dönem (#1130): kaynak masrafın şimdiki dönemi; yeni içerik bu ay
+	// kilitliyse de yazılmaz, değişiklik talebine düşer.
+	GetSourceExpensePeriod(ctx context.Context, arg GetSourceExpensePeriodParams) (GetSourceExpensePeriodRow, error)
+	// Kilitli dönem (#1130): kaynak finansal işlemin şimdiki dönemi.
+	GetSourceFinancialTransactionPeriod(ctx context.Context, arg GetSourceFinancialTransactionPeriodParams) (GetSourceFinancialTransactionPeriodRow, error)
+	// Kilitli dönem (#1130): kaynak Z raporunun şimdiki dönemi.
+	GetSourceZReportPeriod(ctx context.Context, arg GetSourceZReportPeriodParams) (GetSourceZReportPeriodRow, error)
 	GetStepupSettings(ctx context.Context) (StepupSetting, error)
 	GetStorageLinkBySlug(ctx context.Context, slug pgtype.Text) (StorageLink, error)
 	GetStorageLinkByTokenHash(ctx context.Context, tokenHash pgtype.Text) (StorageLink, error)

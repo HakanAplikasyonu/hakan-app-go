@@ -40,6 +40,10 @@ type ImportResult struct {
 	Inserted int        `json:"inserted"`
 	Skipped  int        `json:"skipped"` // already imported (same row content)
 	Errors   []RowError `json:"errors"`
+	// Held: rows of a locked period that were not written; each waits in a
+	// change request (guarded imports only, #1130).
+	Held        int      `json:"held,omitempty"`
+	HeldPeriods []string `json:"held_periods,omitempty"`
 }
 
 func readSheet(name string, data []byte, cols []sheet.Column) ([]sheet.Parsed, error) {
@@ -97,6 +101,19 @@ func (s *Service) ExportExpenses(ctx context.Context, sc engagementctx.Scope, f 
 // expenses (capture_method excel_import). A Kategori / Hesap Kodu cell
 // becomes the office's choice; rows already imported are skipped.
 func (s *Service) ImportExpenses(ctx context.Context, sc engagementctx.Scope, userID int64, name string, data []byte) (ImportResult, error) {
+	return s.importExpenses(ctx, sc, userID, name, data, nil)
+}
+
+// ImportExpensesGuarded is ImportExpenses for the common Excel import
+// (#1130): a row of a locked period is not written. Without confirm such
+// rows stop the import with a *LockedRowsError and nothing is written; with
+// it each becomes a change request (ImportResult.Held) and the rest are
+// written.
+func (s *Service) ImportExpensesGuarded(ctx context.Context, sc engagementctx.Scope, userID int64, name string, data []byte, confirm bool) (ImportResult, error) {
+	return s.importExpenses(ctx, sc, userID, name, data, &lockedRows{confirm: confirm})
+}
+
+func (s *Service) importExpenses(ctx context.Context, sc engagementctx.Scope, userID int64, name string, data []byte, locked *lockedRows) (ImportResult, error) {
 	rows, err := readSheet(name, data, sheet.ExpenseColumns)
 	if err != nil {
 		return ImportResult{}, err
@@ -115,7 +132,6 @@ func (s *Service) ImportExpenses(ctx context.Context, sc engagementctx.Scope, us
 		return ImportResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
 	var inserted []db.Expense
 	for _, pr := range rows {
 		p, post, msg := expenseRow(sc, pr, cats, plan)
@@ -123,29 +139,30 @@ func (s *Service) ImportExpenses(ctx context.Context, sc engagementctx.Scope, us
 			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})
 			continue
 		}
-		e, err := q.InsertImportedExpense(ctx, p)
-		if errors.Is(err, pgx.ErrNoRows) {
-			res.Skipped++
-			continue
+		h := heldExpense{Params: p, Posting: post, UserID: userID}
+		var e db.Expense
+		write := func(tx pgx.Tx) (bool, error) {
+			var ok bool
+			var err error
+			e, ok, err = writeImportedExpense(ctx, db.New(tx), h)
+			return ok, err
 		}
+		out, err := locked.write(ctx, tx, expenseChange(h), write)
 		if err != nil {
 			return ImportResult{}, fmt.Errorf("receipts: import line %d: %w", pr.Line, err)
 		}
-		// KDV kırılımı (#780): satırın açık tek oranı tek oranlı kırılımdır;
-		// oran yoksa satır yazılmaz ("kırılım yok").
-		if p.TaxRate.Valid && p.TaxAmount.Valid && p.TaxExclusiveAmount.Valid {
-			if err := insertVatLines(ctx, q, sc.TaxpayerID, e.ID, []VatLine{{Rate: dec(p.TaxRate), Base: dec(p.TaxExclusiveAmount), Tax: dec(p.TaxAmount)}}); err != nil {
-				return ImportResult{}, err
-			}
+		switch {
+		case out.Held:
+			locked.count(&res, out.Period)
+		case out.Written:
+			res.Inserted++
+			inserted = append(inserted, e)
+		default:
+			res.Skipped++
 		}
-		res.Inserted++
-		inserted = append(inserted, e)
-		if post != nil {
-			post.TargetID, post.DecidedBy = e.ID, optID(userID)
-			if _, err := q.UpsertReceiptPosting(ctx, *post); err != nil {
-				return ImportResult{}, err
-			}
-		}
+	}
+	if err := locked.stop(&res); err != nil {
+		return ImportResult{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ImportResult{}, err
@@ -287,6 +304,16 @@ func (s *Service) ExportRetailSales(ctx context.Context, sc engagementctx.Scope,
 // rate and payment breakdown, then runs the continuity check of every ÖKC
 // touched. Rows already imported are skipped.
 func (s *Service) ImportRetailSales(ctx context.Context, sc engagementctx.Scope, name string, data []byte) (ImportResult, error) {
+	return s.importRetailSales(ctx, sc, name, data, nil)
+}
+
+// ImportRetailSalesGuarded is ImportRetailSales for the common Excel import
+// (#1130), with the locked-period rule of ImportExpensesGuarded.
+func (s *Service) ImportRetailSalesGuarded(ctx context.Context, sc engagementctx.Scope, name string, data []byte, confirm bool) (ImportResult, error) {
+	return s.importRetailSales(ctx, sc, name, data, &lockedRows{confirm: confirm})
+}
+
+func (s *Service) importRetailSales(ctx context.Context, sc engagementctx.Scope, name string, data []byte, locked *lockedRows) (ImportResult, error) {
 	rows, err := readSheet(name, data, sheet.ZColumns)
 	if err != nil {
 		return ImportResult{}, err
@@ -298,26 +325,36 @@ func (s *Service) ImportRetailSales(ctx context.Context, sc engagementctx.Scope,
 		return ImportResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
 	for _, pr := range rows {
 		p, lines, msg := retailRow(sc, pr)
 		if msg != "" {
 			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})
 			continue
 		}
-		row, err := q.InsertImportedRetailSale(ctx, p)
-		if errors.Is(err, pgx.ErrNoRows) {
-			res.Skipped++
-			continue
+		h := heldRetailSale{Params: p, VatLines: lines}
+		var row db.RetailSale
+		write := func(tx pgx.Tx) (bool, error) {
+			var ok bool
+			var err error
+			row, ok, err = writeImportedRetailSale(ctx, db.New(tx), h)
+			return ok, err
 		}
+		out, err := locked.write(ctx, tx, retailSaleChange(h), write)
 		if err != nil {
 			return ImportResult{}, fmt.Errorf("receipts: import line %d: %w", pr.Line, err)
 		}
-		if err := replaceVatLines(ctx, q, sc.TaxpayerID, row.ID, lines); err != nil {
-			return ImportResult{}, err
+		switch {
+		case out.Held:
+			locked.count(&res, out.Period)
+		case out.Written:
+			res.Inserted++
+			devices[row.OkcSerialNumber.String] = true
+		default:
+			res.Skipped++
 		}
-		res.Inserted++
-		devices[row.OkcSerialNumber.String] = true
+	}
+	if err := locked.stop(&res); err != nil {
+		return ImportResult{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ImportResult{}, err
