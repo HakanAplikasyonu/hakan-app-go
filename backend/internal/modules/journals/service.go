@@ -776,28 +776,34 @@ func (s *Service) buildBatch(ctx context.Context, scope engagementctx.Scope, row
 		if err != nil {
 			return b, nil, err
 		}
-		e := accountingexport.Entry{
-			ID: r.Uuid.String(), No: strconv.Itoa(int(r.EntryNo)), Date: r.EntryDate.Time, Type: accountingexport.EntryType(r.EntryType),
-			Description: r.Description, DocumentType: r.DocumentType.String,
-		}
-		for _, l := range lines {
-			line := accountingexport.Line{
-				Account: l.AccountCode, Description: l.Description, Debit: repository.Dec(l.Debit), Credit: repository.Dec(l.Credit),
-				Quantity: decPtr(l.Quantity), Currency: l.Currency.String, ExchangeRate: decPtr(l.ExchangeRate),
-				ForeignAmount: decPtr(l.ForeignAmount), DocNo: l.DocumentNo.String, Confidence: decPtr(l.Confidence),
-				Source: accountingexport.SourceRef{Kind: l.SourceKind.String, ID: l.SourceID.String},
-			}
-			if l.DocumentDate.Valid {
-				t := l.DocumentDate.Time
-				line.DocDate = &t
-			}
-			e.Lines = append(e.Lines, line)
-		}
-		// e-Defter (#780): KDV tahakkuk fişine evrak no, tarih ve tür.
-		accountingexport.FillVATAccrual(&e)
-		b.Entries = append(b.Entries, e)
+		b.Entries = append(b.Entries, entryOf(r, lines))
 	}
 	return b, saved, nil
+}
+
+// entryOf maps a stored draft and its lines to the export entry (the Luca
+// önizleme shows the same entry the export writes).
+func entryOf(r db.JournalDraft, lines []db.JournalDraftLine) accountingexport.Entry {
+	e := accountingexport.Entry{
+		ID: r.Uuid.String(), No: strconv.Itoa(int(r.EntryNo)), Date: r.EntryDate.Time, Type: accountingexport.EntryType(r.EntryType),
+		Description: r.Description, DocumentType: r.DocumentType.String,
+	}
+	for _, l := range lines {
+		line := accountingexport.Line{
+			Account: l.AccountCode, Description: l.Description, Debit: repository.Dec(l.Debit), Credit: repository.Dec(l.Credit),
+			Quantity: decPtr(l.Quantity), Currency: l.Currency.String, ExchangeRate: decPtr(l.ExchangeRate),
+			ForeignAmount: decPtr(l.ForeignAmount), DocNo: l.DocumentNo.String, Confidence: decPtr(l.Confidence),
+			Source: accountingexport.SourceRef{Kind: l.SourceKind.String, ID: l.SourceID.String},
+		}
+		if l.DocumentDate.Valid {
+			t := l.DocumentDate.Time
+			line.DocDate = &t
+		}
+		e.Lines = append(e.Lines, line)
+	}
+	// e-Defter (#780): KDV tahakkuk fişine evrak no, tarih ve tür.
+	accountingexport.FillVATAccrual(&e)
+	return e
 }
 
 func decPtr(n pgtype.Numeric) *decimal.Decimal {
