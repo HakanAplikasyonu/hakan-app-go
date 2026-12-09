@@ -1116,6 +1116,8 @@ type Querier interface {
 	InsertInvoiceTaxSummary(ctx context.Context, arg InsertInvoiceTaxSummaryParams) error
 	// Hesap kodu değişiklik önerileri (#1154): taslak fiş satırlarının hesap
 	// kodunu süzgece göre değiştiren öneri, onayla uygulama ve geri alma.
+	// request: Co-pilot cümlesinden gelen önerinin kaynağı (cümle, araç
+	// argümanları); elle doldurulan panelde NULL.
 	InsertJournalAccountChange(ctx context.Context, arg InsertJournalAccountChangeParams) (JournalAccountChange, error)
 	InsertJournalDraft(ctx context.Context, arg InsertJournalDraftParams) (JournalDraft, error)
 	InsertJournalDraftLine(ctx context.Context, arg InsertJournalDraftLineParams) error
@@ -2506,6 +2508,11 @@ type Querier interface {
 	// faturalar. Süzgeçler isteğe bağlıdır: terim, düzenleme tarihi aralığı ve
 	// fatura tutarı aralığı (hareketin para biriminde); boş olan uygulanmaz.
 	SearchInvoicesForBankMatch(ctx context.Context, arg SearchInvoicesForBankMatchParams) ([]SearchInvoicesForBankMatchRow, error)
+	// Co-pilot'un hesap planı araması (#1154): koda göre (önek) ya da adda
+	// geçen söze göre. q Türkçe kurala göre küçültülmüş gelir; ad da aynı
+	// biçimde küçültülür (İ → i, I → ı). Planın birden çok hedefi varsa kod
+	// bir kez listelenir.
+	SearchJournalAccountPlan(ctx context.Context, arg SearchJournalAccountPlanParams) ([]SearchJournalAccountPlanRow, error)
 	// Aday fiş satırları: hareketin yönündeki taraf (gelen para → alacak,
 	// giden para → borç), banka hareketinden üretilmemiş satırlar. Arama terimi
 	// boşsa tarih penceresindeki ve tutarı tutan satırlar; doluysa hesap kodu

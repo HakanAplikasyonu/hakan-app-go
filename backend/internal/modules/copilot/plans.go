@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 )
 
 // Limits.
@@ -59,6 +60,12 @@ const (
 	NoteTooManySteps       = "TOO_MANY_STEPS"
 	NoteAIUnavailable      = "AI_UNAVAILABLE"
 	NoteAssistant          = "ASSISTANT_MESSAGE"
+	// NoteAccountChange: an account change proposal was recorded from the
+	// command (#1154); the user reviews and approves it on the panel.
+	NoteAccountChange = "ACCOUNT_CHANGE_PROPOSED"
+	// NoteAccountChangeQuestion: the account change needs the user's
+	// answer first (Question, Options).
+	NoteAccountChangeQuestion = "ACCOUNT_CHANGE_QUESTION"
 )
 
 // PlanStep is one approved-or-not action of a plan.
@@ -86,6 +93,16 @@ type Note struct {
 	// Text is the assistant's own sentence (ASSISTANT_MESSAGE) or the part
 	// of the command not understood.
 	Text string `json:"text,omitempty"`
+	// Account change notes (#1154): the engagement and period, the
+	// recorded proposal (ChangeUUID, Count lines to Target) or the question
+	// (Question, Options).
+	EngagementUUID *uuid.UUID `json:"engagement_uuid,omitempty"`
+	Period         string     `json:"period,omitempty"`
+	ChangeUUID     *uuid.UUID `json:"change_uuid,omitempty"`
+	Count          int        `json:"count,omitempty"`
+	Target         string     `json:"target,omitempty"`
+	Question       string     `json:"question,omitempty"`
+	Options        []string   `json:"options,omitempty"`
 }
 
 // Plan is the API view of a plan.
@@ -120,6 +137,9 @@ type PlanInput struct {
 	Engagements []EngagementRef
 	// Status returns the chains of the given engagements for a period.
 	Status func(ctx context.Context, refs []EngagementRef, period string) (map[uuid.UUID]Row, error)
+	// AccountChangeOnly: the account change panel of one taxpayer asked
+	// (Engagements holds that one); only an account change is planned.
+	AccountChangeOnly bool
 }
 
 // Planner turns a command into a draft plan.
@@ -155,7 +175,7 @@ func (s *Service) Engagements(ctx context.Context, v Viewer, search string) ([]E
 	}
 	out := make([]EngagementRef, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, EngagementRef{ID: r.ID, UUID: r.Uuid, TaxpayerUUID: r.TaxpayerUuid,
+		out = append(out, EngagementRef{ID: r.ID, UUID: r.Uuid, TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid,
 			TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID})
 	}
 	return out, nil
@@ -178,9 +198,35 @@ func (s *Service) Status(ctx context.Context, organizationID int64, refs []Engag
 	return out, nil
 }
 
+// ErrAIUnavailable: the account change panel's sentence needs the AI
+// provider and the office has none (or it failed).
+var ErrAIUnavailable = errors.New("copilot: AI is not available")
+
+// ErrForbidden: the caller may not do this.
+var ErrForbidden = errors.New("copilot: forbidden")
+
 // Create plans a command and stores the proposal. Nothing runs: the user
 // approves the steps and the client runs them.
 func (p *Plans) Create(ctx context.Context, v Viewer, command, period string) (Plan, error) {
+	return p.create(ctx, v, command, period, uuid.Nil)
+}
+
+// CreateAccountChange plans the sentence typed on the account change panel
+// of one engagement (#1154): the AI fills the filter and records a
+// proposal (or asks back); it never applies one. The plan keeps the
+// sentence and the outcome; the proposal keeps the sentence and the tool's
+// arguments.
+func (p *Plans) CreateAccountChange(ctx context.Context, v Viewer, command, period string, engagement uuid.UUID) (Plan, error) {
+	if engagement == uuid.Nil {
+		return Plan{}, fmt.Errorf("%w: engagement_uuid is required", ErrInvalid)
+	}
+	if v.Has == nil || !v.Has(rbac.PermTenantJournalsWrite) {
+		return Plan{}, ErrForbidden
+	}
+	return p.create(ctx, v, command, period, engagement)
+}
+
+func (p *Plans) create(ctx context.Context, v Viewer, command, period string, engagement uuid.UUID) (Plan, error) {
 	command = strings.TrimSpace(command)
 	if command == "" || utf8.RuneCountInString(command) > MaxCommandLen {
 		return Plan{}, fmt.Errorf("%w: command must be 1-%d characters", ErrInvalid, MaxCommandLen)
@@ -192,10 +238,43 @@ func (p *Plans) Create(ctx context.Context, v Viewer, command, period string) (P
 	if err != nil {
 		return Plan{}, err
 	}
+	only := engagement != uuid.Nil
+	if only {
+		var one []EngagementRef
+		for _, e := range refs {
+			if e.UUID == engagement {
+				one = append(one, e)
+			}
+		}
+		if len(one) == 0 {
+			return Plan{}, ErrNotFound
+		}
+		refs = one
+	}
 	in := PlanInput{Viewer: v, Command: command, Period: period, Now: p.svc.now(), Engagements: refs,
 		Status: func(ctx context.Context, r []EngagementRef, period string) (map[uuid.UUID]Row, error) {
 			return p.svc.Status(ctx, v.OrganizationID, r, period)
-		}}
+		}, AccountChangeOnly: only}
+	if only {
+		// The panel asks the AI only: the rules planner knows no account
+		// changes.
+		if p.ai == nil {
+			return Plan{}, ErrAIUnavailable
+		}
+		draft, err := p.ai.Plan(ctx, in)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Plan{}, ctx.Err()
+			}
+			if errors.Is(err, errNoAccountChange) {
+				return Plan{}, err
+			}
+			p.log.WarnContext(ctx, "copilot_ai_account_change_failed", "err", err)
+			return Plan{}, ErrAIUnavailable
+		}
+		draft.Steps = nil
+		return p.insert(ctx, v, command, Validate(draft, v, refs))
+	}
 	var draft Draft
 	var aiNote []Note
 	if p.ai != nil {

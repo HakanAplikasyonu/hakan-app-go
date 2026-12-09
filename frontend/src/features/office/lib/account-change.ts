@@ -102,3 +102,84 @@ export function changeSummary(
 export function undoable(items: AccountChange[] | undefined) {
   return items?.find((c) => c.undoable) ?? null;
 }
+
+/** The address parameter that opens a stored proposal in the panel. */
+export const CHANGE_PARAM = "change";
+
+/** The panel's form filled from a proposal's filter (to see or change it). */
+export function formFromChange(change: AccountChange): AccountChangeForm {
+  const kind = change.filter.kind ?? "";
+  return {
+    kind: (PREVIEW_KINDS as readonly string[]).includes(kind)
+      ? (kind as PreviewKind)
+      : "",
+    prefix: change.filter.account_prefix ?? "",
+    text: change.filter.text ?? "",
+    target: change.target_account,
+  };
+}
+
+/** What a Co-pilot plan note says about an account change (#1154). */
+export type CopilotChangeNote = {
+  code: string;
+  engagement_uuid?: string;
+  period?: string;
+  change_uuid?: string;
+  question?: string;
+  options?: string[];
+  text?: string;
+};
+
+/**
+ * The account change outcome of a plan: the recorded proposal, else the
+ * question the user has to answer first (null when there is neither).
+ */
+export function accountChangeOutcome<N extends CopilotChangeNote>(
+  notes: N[] | undefined,
+): N | null {
+  return (
+    notes?.find((n) => n.code === "ACCOUNT_CHANGE_PROPOSED") ??
+    notes?.find((n) => n.code === "ACCOUNT_CHANGE_QUESTION") ??
+    null
+  );
+}
+
+/** The assistant's own sentence of a plan ("" when none). */
+export function assistantMessage(notes: CopilotChangeNote[] | undefined) {
+  return notes?.find((n) => n.code === "ASSISTANT_MESSAGE")?.text?.trim() ?? "";
+}
+
+/**
+ * The Luca önizleme address that opens a recorded proposal in the panel:
+ * the taxpayer, its period, the panel and the proposal. null when the note
+ * is not a proposal.
+ */
+export function accountChangeHref(
+  previewPath: string,
+  note: CopilotChangeNote,
+  engagementParam: string,
+): string | null {
+  if (
+    note.code !== "ACCOUNT_CHANGE_PROPOSED" ||
+    !note.engagement_uuid ||
+    !note.change_uuid
+  )
+    return null;
+  const qs = new URLSearchParams();
+  qs.set(engagementParam, note.engagement_uuid);
+  if (note.period) qs.set("period", note.period);
+  qs.set(PANEL_PARAM, ACCOUNT_CHANGE_PANEL);
+  qs.set(CHANGE_PARAM, note.change_uuid);
+  return `${previewPath}?${qs.toString()}`;
+}
+
+/**
+ * The sentence with the user's pick from a question's options, so the
+ * assistant reads the choice: "… (760.01 KIRTASİYE GİDERLERİ)".
+ */
+export function withChoice(sentence: string, option: string) {
+  const s = sentence.trim();
+  const o = option.trim();
+  if (!o) return s;
+  return s ? `${s} (${o})` : o;
+}

@@ -567,6 +567,7 @@ func hasStatus(steps []Step, status string) bool {
 type EngagementRef struct {
 	ID            int64
 	UUID          uuid.UUID
+	TaxpayerID    int64
 	TaxpayerUUID  uuid.UUID
 	TaxpayerTitle string
 	TaxpayerTaxID string

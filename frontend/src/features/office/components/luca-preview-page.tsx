@@ -64,7 +64,11 @@ import { useLocale } from "@/providers/locale-provider";
 
 import { useEngagementScope } from "../engagement-scope";
 import { useJournalActions, useJournalPreview } from "../hooks/use-journals";
-import { ACCOUNT_CHANGE_PANEL, PANEL_PARAM } from "../lib/account-change";
+import {
+  ACCOUNT_CHANGE_PANEL,
+  CHANGE_PARAM,
+  PANEL_PARAM,
+} from "../lib/account-change";
 import { formatAmount } from "../lib/decimal";
 import { journalErrorText } from "../lib/journal-error";
 import {
@@ -774,7 +778,11 @@ function LucaPreviewInner() {
   const setChangePanel = (on: boolean) => {
     const next = new URLSearchParams(params.toString());
     if (on) next.set(PANEL_PARAM, ACCOUNT_CHANGE_PANEL);
-    else next.delete(PANEL_PARAM);
+    else {
+      next.delete(PANEL_PARAM);
+      // A proposal the Co-pilot recorded opens only once.
+      next.delete(CHANGE_PARAM);
+    }
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
@@ -1081,6 +1089,7 @@ function LucaPreviewInner() {
           slug={slug}
           engagement={engagement}
           period={period}
+          initialChange={params.get(CHANGE_PARAM)}
           onClose={() => setChangePanel(false)}
         />
       ) : null}

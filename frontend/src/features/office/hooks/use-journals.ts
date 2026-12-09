@@ -77,6 +77,12 @@ export function useAccountChanges(
         journalService.undoAccountChange(slug, engagement, change),
       onSettled: refresh,
     }),
+    /** Opens a stored proposal (one the Co-pilot recorded from a sentence). */
+    load: useMutation({
+      mutationFn: (change: string) =>
+        journalService.accountChange(slug, engagement, change),
+    }),
+    refresh,
   };
 }
 

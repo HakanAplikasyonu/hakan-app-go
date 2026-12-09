@@ -75,6 +75,9 @@ func (h *Handler) EngagementWorkflow(w http.ResponseWriter, r *http.Request) {
 type createInput struct {
 	Command string `json:"command"`
 	Period  string `json:"period"`
+	// EngagementUUID: the account change panel of one engagement asked
+	// (#1154); only an account change proposal is planned.
+	EngagementUUID string `json:"engagement_uuid"`
 }
 
 // CreatePlan: POST /v1/tenant/copilot/plans — plan a command. The plan is
@@ -84,7 +87,20 @@ func (h *Handler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	pl, err := h.plans.Create(r.Context(), viewer(r), in.Command, strings.TrimSpace(in.Period))
+	var (
+		pl  Plan
+		err error
+	)
+	if eng := strings.TrimSpace(in.EngagementUUID); eng != "" {
+		id, perr := uuid.Parse(eng)
+		if perr != nil {
+			response.BadRequest(w, r, response.CodeValidationError, "engagement_uuid must be a uuid")
+			return
+		}
+		pl, err = h.plans.CreateAccountChange(r.Context(), viewer(r), in.Command, strings.TrimSpace(in.Period), id)
+	} else {
+		pl, err = h.plans.Create(r.Context(), viewer(r), in.Command, strings.TrimSpace(in.Period))
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -178,6 +194,12 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrInvalid):
 		response.BadRequest(w, r, response.CodeValidationError, strings.TrimPrefix(err.Error(), "copilot: invalid input: "))
+	case errors.Is(err, errNoAccountChange):
+		response.BadRequest(w, r, "NOT_UNDERSTOOD", "The sentence was not understood as an account change")
+	case errors.Is(err, ErrAIUnavailable):
+		response.ServiceUnavailable(w, r, "AI_UNAVAILABLE", "AI is not available")
+	case errors.Is(err, ErrForbidden):
+		response.Forbidden(w, r, "Journal write permission is required")
 	case errors.Is(err, ErrNotFound):
 		response.NotFound(w, r, "Plan or step not found")
 	case errors.Is(err, ErrState):

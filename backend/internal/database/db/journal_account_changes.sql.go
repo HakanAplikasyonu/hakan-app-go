@@ -13,7 +13,7 @@ import (
 )
 
 const getJournalAccountChange = `-- name: GetJournalAccountChange :one
-SELECT id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count FROM journal_account_changes
+SELECT id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count, request FROM journal_account_changes
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = $3
 `
 
@@ -46,12 +46,13 @@ func (q *Queries) GetJournalAccountChange(ctx context.Context, arg GetJournalAcc
 		&i.UndoneBy,
 		&i.UndoneAt,
 		&i.UndoneCount,
+		&i.Request,
 	)
 	return i, err
 }
 
 const getJournalAccountChangeForUpdate = `-- name: GetJournalAccountChangeForUpdate :one
-SELECT id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count FROM journal_account_changes
+SELECT id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count, request FROM journal_account_changes
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = $3
 FOR UPDATE
 `
@@ -86,6 +87,7 @@ func (q *Queries) GetJournalAccountChangeForUpdate(ctx context.Context, arg GetJ
 		&i.UndoneBy,
 		&i.UndoneAt,
 		&i.UndoneCount,
+		&i.Request,
 	)
 	return i, err
 }
@@ -93,10 +95,10 @@ func (q *Queries) GetJournalAccountChangeForUpdate(ctx context.Context, arg GetJ
 const insertJournalAccountChange = `-- name: InsertJournalAccountChange :one
 
 INSERT INTO journal_account_changes (organization_id, engagement_id, period, filter, target_account,
-    line_count, skipped_count, lines, created_by)
+    line_count, skipped_count, lines, created_by, request)
 VALUES ($1, $2, $3, $4, $5,
-    $6, $7, $8, $9)
-RETURNING id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count
+    $6, $7, $8, $9, $10)
+RETURNING id, uuid, organization_id, engagement_id, period, filter, target_account, status, line_count, skipped_count, lines, created_by, created_at, applied_by, applied_at, applied_count, undone_by, undone_at, undone_count, request
 `
 
 type InsertJournalAccountChangeParams struct {
@@ -109,10 +111,13 @@ type InsertJournalAccountChangeParams struct {
 	SkippedCount   int32       `json:"skipped_count"`
 	Lines          []byte      `json:"lines"`
 	CreatedBy      pgtype.Int8 `json:"created_by"`
+	Request        []byte      `json:"request"`
 }
 
 // Hesap kodu değişiklik önerileri (#1154): taslak fiş satırlarının hesap
 // kodunu süzgece göre değiştiren öneri, onayla uygulama ve geri alma.
+// request: Co-pilot cümlesinden gelen önerinin kaynağı (cümle, araç
+// argümanları); elle doldurulan panelde NULL.
 func (q *Queries) InsertJournalAccountChange(ctx context.Context, arg InsertJournalAccountChangeParams) (JournalAccountChange, error) {
 	row := q.db.QueryRow(ctx, insertJournalAccountChange,
 		arg.OrganizationID,
@@ -124,6 +129,7 @@ func (q *Queries) InsertJournalAccountChange(ctx context.Context, arg InsertJour
 		arg.SkippedCount,
 		arg.Lines,
 		arg.CreatedBy,
+		arg.Request,
 	)
 	var i JournalAccountChange
 	err := row.Scan(
@@ -146,6 +152,7 @@ func (q *Queries) InsertJournalAccountChange(ctx context.Context, arg InsertJour
 		&i.UndoneBy,
 		&i.UndoneAt,
 		&i.UndoneCount,
+		&i.Request,
 	)
 	return i, err
 }
@@ -329,6 +336,61 @@ func (q *Queries) MarkJournalAccountChangeUndone(ctx context.Context, arg MarkJo
 		arg.ID,
 	)
 	return err
+}
+
+const searchJournalAccountPlan = `-- name: SearchJournalAccountPlan :many
+SELECT DISTINCT ON (a.code) a.code::text AS code, a.name::text AS name, a.is_leaf
+FROM account_plan_accounts a
+WHERE a.organization_id = $1 AND a.engagement_id = $2
+  AND (a.code LIKE $3::text || '%'
+       OR lower(translate(a.name, 'İIŞĞÜÖÇ', 'iışğüöç')) LIKE '%' || $3::text || '%')
+  AND (NOT $4::bool OR a.is_leaf)
+ORDER BY a.code
+LIMIT $5
+`
+
+type SearchJournalAccountPlanParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	Q              string `json:"q"`
+	LeafOnly       bool   `json:"leaf_only"`
+	Lim            int32  `json:"lim"`
+}
+
+type SearchJournalAccountPlanRow struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	IsLeaf bool   `json:"is_leaf"`
+}
+
+// Co-pilot'un hesap planı araması (#1154): koda göre (önek) ya da adda
+// geçen söze göre. q Türkçe kurala göre küçültülmüş gelir; ad da aynı
+// biçimde küçültülür (İ → i, I → ı). Planın birden çok hedefi varsa kod
+// bir kez listelenir.
+func (q *Queries) SearchJournalAccountPlan(ctx context.Context, arg SearchJournalAccountPlanParams) ([]SearchJournalAccountPlanRow, error) {
+	rows, err := q.db.Query(ctx, searchJournalAccountPlan,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Q,
+		arg.LeafOnly,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchJournalAccountPlanRow{}
+	for rows.Next() {
+		var i SearchJournalAccountPlanRow
+		if err := rows.Scan(&i.Code, &i.Name, &i.IsLeaf); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const swapJournalDraftLineAccount = `-- name: SwapJournalDraftLineAccount :execrows
