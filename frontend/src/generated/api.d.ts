@@ -12900,7 +12900,15 @@ export interface paths {
         get: operations["getTenantBankConnection"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove (cancel) a bank connection
+         * @description Requires `tenant.bank.write`. The connection is disconnected, not
+         *     erased: the movements already fetched and the linked cash boxes
+         *     stay, the bank credentials are deleted from the vault and the
+         *     connection is no longer listed or synced. The same bank can be
+         *     connected again. A removed connection answers 404.
+         */
+        delete: operations["deleteTenantBankConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13123,7 +13131,16 @@ export interface paths {
         get: operations["getTenantEinvoiceConnection"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove an e-invoice integrator connection
+         * @description Requires `tenant.invoices.write`. The connection is disconnected,
+         *     not erased: the invoices already fetched and the sync history stay,
+         *     the web-service credentials are deleted from the vault, the
+         *     schedule stops and a queued sync is dropped. The connection is no
+         *     longer listed and cannot be synced; the same integrator can be
+         *     connected again. A removed connection answers 404.
+         */
+        delete: operations["deleteTenantEinvoiceConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -52070,6 +52087,37 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    deleteTenantBankConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["BankConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getTenantBankConnectionInstruction: {
         parameters: {
             query?: never;
@@ -52416,6 +52464,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EnvelopeEinvoiceConnection"];
                 };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteTenantEinvoiceConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];

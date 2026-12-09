@@ -262,6 +262,13 @@ export function useEinvoiceConnections(engagement: string) {
     },
   });
 
+  // Bağlantıyı kaldırır: çekilmiş faturalar kalır, kimlik silinir.
+  const remove = useMutation({
+    mutationFn: (uuid: string) =>
+      tenantRequest<void>(slug, "DELETE", one(uuid), { silent: true }),
+    onSuccess: invalidate,
+  });
+
   return {
     integrators,
     connections,
@@ -270,6 +277,7 @@ export function useEinvoiceConnections(engagement: string) {
     sync,
     test,
     retryMissing,
+    remove,
   };
 }
 

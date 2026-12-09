@@ -9,14 +9,24 @@ WHERE taxpayer_id = @taxpayer_id AND uuid = @uuid;
 
 -- name: GetSourceConnectionBySystem :one
 SELECT * FROM source_connections
-WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system
+WHERE taxpayer_id = @taxpayer_id AND source_system = @source_system AND removed_at IS NULL
 ORDER BY id
 LIMIT 1;
 
 -- name: ListSourceConnections :many
 SELECT * FROM source_connections
-WHERE taxpayer_id = @taxpayer_id
+WHERE taxpayer_id = @taxpayer_id AND removed_at IS NULL
 ORDER BY source_system, id;
+
+-- name: RemoveSourceConnection :one
+-- Bağlantıyı kaldırır (000281): satır ve geçmişi kalır; kimlik referansı,
+-- zamanlama ve son hata temizlenir, durum 'disabled' olur. Zaten
+-- kaldırılmış bağlantıda satır dönmez.
+UPDATE source_connections
+SET removed_at = NOW(), status = 'disabled', credentials_ref = NULL, last_error = NULL,
+    sync_interval_minutes = NULL, next_sync_at = NULL, sync_failures = 0
+WHERE taxpayer_id = @taxpayer_id AND id = @id AND removed_at IS NULL
+RETURNING *;
 
 -- name: SetSourceConnectionCredentialsRef :execrows
 UPDATE source_connections

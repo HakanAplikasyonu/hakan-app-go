@@ -28,6 +28,7 @@ func NewHandler(svc *Connections) *Handler { return &Handler{svc: svc} }
 //	GET  /v1/tenant/engagements/{engagementUuid}/einvoice-connections
 //	POST /v1/tenant/engagements/{engagementUuid}/einvoice-connections
 //	GET  …/einvoice-connections/{connectionUuid}
+//	DELETE …/einvoice-connections/{connectionUuid}
 //	PUT  …/einvoice-connections/{connectionUuid}/credentials
 //	POST …/einvoice-connections/{connectionUuid}/sync
 //	POST …/einvoice-connections/{connectionUuid}/test
@@ -50,6 +51,7 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("GET "+base, middleware.Chain(http.HandlerFunc(h.list), authn, org, read, eng))
 	mux.Handle("POST "+base, middleware.Chain(http.HandlerFunc(h.create), authn, org, write, eng))
 	mux.Handle("GET "+one, middleware.Chain(http.HandlerFunc(h.get), authn, org, read, eng))
+	mux.Handle("DELETE "+one, middleware.Chain(http.HandlerFunc(h.remove), authn, org, write, eng))
 	mux.Handle("PUT "+one+"/credentials", middleware.Chain(http.HandlerFunc(h.credentials), authn, org, write, eng))
 	mux.Handle("POST "+one+"/sync", middleware.Chain(http.HandlerFunc(h.sync), authn, org, write, eng))
 	mux.Handle("POST "+one+"/test", middleware.Chain(http.HandlerFunc(h.test), authn, org, write, eng))
@@ -107,6 +109,19 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, c)
+}
+
+// remove disconnects the connection; fetched invoices stay (Connections.Remove).
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.svc.Remove(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) {

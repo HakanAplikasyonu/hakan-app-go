@@ -43,6 +43,9 @@ var (
 	ErrBusy           = errors.New("entegrator: a sync is already running for this connection")
 	ErrTooSoon        = errors.New("entegrator: polled too soon for this integrator")
 	ErrUnknownRunKind = errors.New("entegrator: unknown run kind")
+	// ErrRemoved: the office removed the connection; a run still queued
+	// for it is dropped.
+	ErrRemoved = errors.New("entegrator: the connection was removed")
 )
 
 // Credentials is the vault payload of an integrator connection. It never
@@ -265,6 +268,9 @@ func (s *Service) Run(ctx context.Context, taxpayerID int64, connUUID uuid.UUID,
 	}
 	if _, ok := ProviderName(conn.SourceSystem); !ok {
 		return Report{}, ErrNotEntegrator
+	}
+	if conn.RemovedAt.Valid {
+		return Report{}, ErrRemoved
 	}
 	unlock, err := s.lock(ctx, conn.ID)
 	if err != nil {
@@ -573,7 +579,7 @@ func providerDirection(s string) provider.Direction {
 // scheduled task picks the work up.
 func (s *Service) RunTask(ctx context.Context, taxpayerID int64, connUUID uuid.UUID, kind string) error {
 	_, err := s.Run(ctx, taxpayerID, connUUID, kind)
-	if errors.Is(err, ErrBusy) || errors.Is(err, ErrTooSoon) {
+	if errors.Is(err, ErrBusy) || errors.Is(err, ErrTooSoon) || errors.Is(err, ErrRemoved) {
 		s.log.Info("entegrator: sync skipped", "connection", connUUID, "kind", kind, "reason", err)
 		return nil
 	}

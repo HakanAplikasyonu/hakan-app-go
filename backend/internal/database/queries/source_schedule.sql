@@ -3,7 +3,7 @@
 -- tenant-lint: cross-taxpayer worker taraması (rls.System) zamanı gelmiş bağlantıları ofisler arası seçer
 -- name: ListDueSourceConnections :many
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = @source_system AND setup_state = 'active' AND status IN ('active', 'rate_limited')
+WHERE source_system = @source_system AND setup_state = 'active' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
   AND sync_interval_minutes IS NOT NULL AND next_sync_at IS NOT NULL AND next_sync_at <= @now
 ORDER BY next_sync_at
 LIMIT @lim;
@@ -25,7 +25,7 @@ WHERE taxpayer_id = @taxpayer_id AND id = @id AND sync_interval_minutes IS NOT N
 -- name: ListSourceConnectionsByExternalCompany :many
 SELECT taxpayer_id, uuid FROM source_connections
 WHERE source_system = @source_system AND external_company_id = @external_company_id
-  AND setup_state = 'active' AND status IN ('active', 'rate_limited')
+  AND setup_state = 'active' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
 ORDER BY id;
 
 -- name: PullSourceConnectionNow :one
@@ -49,7 +49,7 @@ RETURNING id;
 -- zamanlanmamış (next_sync_at NULL: zamanlayıcıdan önce kurulmuş) bağlantı
 -- da hemen seçilir; ilk çalışması zamanlamayı yazar.
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = ANY(@source_systems::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited')
+WHERE source_system = ANY(@source_systems::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
   AND (next_sync_at IS NULL OR next_sync_at <= @now)
 ORDER BY next_sync_at NULLS FIRST, id
 LIMIT @lim;
@@ -57,7 +57,7 @@ LIMIT @lim;
 -- tenant-lint: cross-taxpayer gece taraması (rls.System) bütün ofislerin etkin entegratör bağlantılarını seçer
 -- name: ListScheduledEntegratorConnections :many
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = ANY(@source_systems::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited')
+WHERE source_system = ANY(@source_systems::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
 ORDER BY id;
 
 -- name: SetEntegratorSyncSchedule :exec

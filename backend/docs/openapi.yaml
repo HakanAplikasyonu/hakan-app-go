@@ -17032,6 +17032,24 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Bank]
+      operationId: deleteTenantBankConnection
+      summary: Remove (cancel) a bank connection
+      description: |
+        Requires `tenant.bank.write`. The connection is disconnected, not
+        erased: the movements already fetched and the linked cash boxes
+        stay, the bank credentials are deleted from the vault and the
+        connection is no longer listed or synced. The same bank can be
+        connected again. A removed connection answers 404.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/engagements/{engagementUuid}/bank-connections/{connectionUuid}/instruction:
     parameters:
@@ -17297,6 +17315,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeEinvoiceConnection" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Sources]
+      operationId: deleteTenantEinvoiceConnection
+      summary: Remove an e-invoice integrator connection
+      description: |
+        Requires `tenant.invoices.write`. The connection is disconnected,
+        not erased: the invoices already fetched and the sync history stay,
+        the web-service credentials are deleted from the vault, the
+        schedule stops and a queued sync is dropped. The connection is no
+        longer listed and cannot be synced; the same integrator can be
+        connected again. A removed connection answers 404.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }

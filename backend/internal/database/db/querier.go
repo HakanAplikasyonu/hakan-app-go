@@ -2214,6 +2214,10 @@ type Querier interface {
 	RememberGeneratedCounterpartyAccount(ctx context.Context, arg RememberGeneratedCounterpartyAccountParams) error
 	// Elle bağlanan kaydın bağı kaldırılır; bağ yoksa satır etkilenmez.
 	RemoveJournalDraftManualLink(ctx context.Context, arg RemoveJournalDraftManualLinkParams) (int64, error)
+	// Bağlantıyı kaldırır (000281): satır ve geçmişi kalır; kimlik referansı,
+	// zamanlama ve son hata temizlenir, durum 'disabled' olur. Zaten
+	// kaldırılmış bağlantıda satır dönmez.
+	RemoveSourceConnection(ctx context.Context, arg RemoveSourceConnectionParams) (SourceConnection, error)
 	RemoveUserRoleBySlug(ctx context.Context, arg RemoveUserRoleBySlugParams) error
 	// Beyana geri almadan hemen önce: beyan dışı bırakmanın kapattığı uyarılar
 	// yeniden açılır. Aynısı bu arada yeniden üretildiyse eskisi kapalı kalır.
