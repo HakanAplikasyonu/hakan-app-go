@@ -12900,6 +12900,86 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/journal-preview:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Journals]
+      operationId: getJournalPreview
+      summary: Luca önizleme of a period's vouchers
+      description: |
+        Requires `tenant.journals.read`. Every voucher (fiş) of the taxpayer
+        in the period with its lines in Luca's fiş columns (fiş no, tarih,
+        açıklama, hesap kodu / adı, evrak no / tarih, borç, alacak, belge
+        türü, TC/Vergi No), the problems found before the transfer and the
+        counterparties (cari) of the invoice vouchers. Only reads; nothing
+        goes to Luca from here. `summary` and `cari` cover the whole period
+        (with the `kind` filter); `items` are paged (at most 500 vouchers).
+        Issues: the draft check's codes (unbalanced, unknown_account,
+        parent_account, period_locked, missing_document,
+        possible_duplicate), plus cari_missing (the invoice's counterparty
+        is not in the cari hafızası: the helper looks it up / opens it in
+        the transfer's cari step; `detail` needs_code when the line posts to
+        the main account), cari_conflict (the memory has another code, or
+        the vouchers use several codes), vat_mismatch (the KDV lines differ
+        from the invoice's KDV, or the invoice's KDV of a rate does not
+        match its base) and already_exported (a source document already
+        went to Luca in another live export). An exported voucher carries no
+        issues.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other] } }
+        - { name: problems, in: query, required: false, schema: { type: boolean }, description: "Only vouchers with an issue" }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 500 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalPreview"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-drafts/line-accounts:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Journals]
+      operationId: setJournalDraftLineAccounts
+      summary: Change the account code of many draft lines
+      description: |
+        Requires `tenant.journals.write`. The Luca önizleme's fix for "all
+        lines of this kind": the same change as "Hesabı düzelt" on each line,
+        in one transaction (1 to 2000 lines). Only drafts change; lines of
+        approved or exported vouchers, or of another engagement, are skipped
+        and listed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JournalLineAccountsInput" }
+      responses:
+        "200":
+          description: Lines changed and skipped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalLineAccountsResult"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/reverse:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -32808,6 +32888,172 @@ components:
         line_no: { type: integer, format: int32 }
         account: { type: string }
         difference: { type: string, description: "debit minus credit (unbalanced)" }
+
+    JournalPreviewIssue:
+      type: object
+      required: [code, blocking]
+      properties:
+        code:
+          type: string
+          enum: [unbalanced, unknown_account, parent_account, period_locked, missing_document, possible_duplicate, cari_missing, cari_conflict, vat_mismatch, already_exported]
+        blocking: { type: boolean }
+        line_no: { type: integer, format: int32 }
+        account: { type: string }
+        difference: { type: string, description: "debit minus credit (unbalanced)" }
+        expected: { type: string, description: "vat_mismatch: the invoice's KDV, or base × rate with `rate`" }
+        actual: { type: string, description: "vat_mismatch: the voucher's KDV lines, or the invoice's KDV of the rate" }
+        rate: { type: string }
+        expected_account: { type: string, description: "cari_conflict: the cari hafızası's code" }
+        detail: { type: string, enum: [needs_code, not_in_memory, several_codes] }
+        previous: { type: string, description: "already_exported: the earlier voucher (period/no)" }
+        previous_at: { type: string, format: date-time }
+
+    JournalPreviewLine:
+      type: object
+      required: [line_no, account, description, debit, credit]
+      properties:
+        line_no: { type: integer, format: int32 }
+        account: { type: string }
+        account_name: { type: string }
+        description: { type: string }
+        debit: { type: string }
+        credit: { type: string }
+        quantity: { type: string }
+        currency: { type: string }
+        exchange_rate: { type: string }
+        foreign_amount: { type: string }
+        document_no: { type: string }
+        document_date: { type: string, format: date-time }
+        tax_id: { type: string, description: "Counterparty VKN / TCKN (Luca: TC/Vergi No)" }
+        role: { type: string, enum: [cari, vat] }
+        vat_rate: { type: string }
+        source_kind: { type: string }
+
+    JournalPreviewParty:
+      type: object
+      required: [tax_id, name, main_code]
+      properties:
+        tax_id: { type: string }
+        name: { type: string }
+        main_code: { type: string }
+
+    JournalPreviewEntry:
+      type: object
+      required: [uuid, period, entry_no, entry_date, entry_type, description, kind, status, editable, debit, credit, lines, issues]
+      properties:
+        uuid: { type: string, format: uuid }
+        period: { type: string }
+        entry_no: { type: integer, format: int32 }
+        entry_date: { type: string, format: date-time }
+        entry_type: { type: string }
+        description: { type: string }
+        document_type: { type: string }
+        luca_document_type: { type: string, description: "The office's Luca belge türü code" }
+        kind: { type: string, enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other] }
+        status: { type: string, enum: [draft, approved, exported] }
+        editable: { type: boolean, description: "A draft in an open period: its account codes may change" }
+        debit: { type: string }
+        credit: { type: string }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPreviewLine" }
+        issues:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPreviewIssue" }
+        export: { $ref: "#/components/schemas/JournalDraftExport" }
+        counterparty: { $ref: "#/components/schemas/JournalPreviewParty" }
+
+    JournalPreviewCari:
+      type: object
+      required: [tax_id, name, main_code, used, entries, status]
+      properties:
+        tax_id: { type: string }
+        name: { type: string }
+        main_code: { type: string }
+        account: { type: string, description: "The cari hafızası's code; absent when none yet" }
+        used:
+          type: array
+          items: { type: string }
+        entries: { type: integer }
+        status: { type: string, enum: [known, will_open, conflict] }
+
+    JournalPreviewSummary:
+      type: object
+      required: [entries, lines, problems, issues, debit, credit, drafts, approved, exported, kinds]
+      properties:
+        entries: { type: integer }
+        lines: { type: integer }
+        problems: { type: integer }
+        issues: { type: integer }
+        debit: { type: string }
+        credit: { type: string }
+        drafts: { type: integer }
+        approved: { type: integer }
+        exported: { type: integer }
+        kinds:
+          type: object
+          additionalProperties: { type: integer }
+
+    JournalPreview:
+      type: object
+      required: [period, items, total, limit, offset, summary, cari, has_plan]
+      properties:
+        period: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPreviewEntry" }
+        total: { type: integer }
+        limit: { type: integer, format: int32 }
+        offset: { type: integer, format: int32 }
+        summary: { $ref: "#/components/schemas/JournalPreviewSummary" }
+        cari:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPreviewCari" }
+        has_plan: { type: boolean }
+        truncated: { type: boolean }
+
+    EnvelopeJournalPreview:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/JournalPreview" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    JournalLineRef:
+      type: object
+      required: [draft, line_no]
+      properties:
+        draft: { type: string, format: uuid }
+        line_no: { type: integer, format: int32, minimum: 1 }
+
+    JournalLineAccountsInput:
+      type: object
+      required: [account, lines]
+      properties:
+        account: { type: string, example: "770.01" }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items: { $ref: "#/components/schemas/JournalLineRef" }
+
+    JournalLineAccountsResult:
+      type: object
+      required: [updated, skipped]
+      properties:
+        updated: { type: integer }
+        skipped:
+          type: array
+          items: { $ref: "#/components/schemas/JournalLineRef" }
+
+    EnvelopeJournalLineAccountsResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/JournalLineAccountsResult" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     JournalDraftPage:
       type: object

@@ -1,12 +1,14 @@
 "use client";
 
 import { MoneyInput } from "@/components/ui/number-input";
+import Link from "next/link";
 import {
   BookOpenCheck,
   Check,
   CircleAlert,
   CircleCheck,
   Download,
+  FileSearch,
   FileSpreadsheet,
   ListTree,
   Loader2,
@@ -64,6 +66,7 @@ import {
   EXPORT_ANCHOR,
   EXPORT_HISTORY_ANCHOR,
   TRANSFERS_ANCHOR,
+  routes,
 } from "@/config/routes";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -100,7 +103,11 @@ import {
   type JournalTransfer,
 } from "../services/journals.service";
 import { useEngagementScope } from "../engagement-scope";
-import { EngagementPicker, useSelectedEngagement } from "./engagement-picker";
+import {
+  ENGAGEMENT_PARAM,
+  EngagementPicker,
+  useSelectedEngagement,
+} from "./engagement-picker";
 import {
   DOUBLE_BOOKING_CODES,
   DoubleBookingReview,
@@ -1415,6 +1422,25 @@ function JournalsInner() {
             onChange={setPeriod}
           />
         </div>
+        {/* Luca önizleme: dönemin bütün fişleri Luca sütunlarıyla, aktarımdan önce. */}
+        {engagement ? (
+          <Button asChild size="sm" variant="outline" className="ml-auto">
+            <Link
+              href={
+                scope
+                  ? routes.tenant.engagementJournalsPreview(
+                      slug,
+                      engagement,
+                      period,
+                    )
+                  : `${routes.tenant.journalsPreview(slug, period)}&${ENGAGEMENT_PARAM}=${encodeURIComponent(engagement)}`
+              }
+            >
+              <FileSearch className="size-4" />
+              {t("office.journals.preview_open")}
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {/* Mükellef değişince yarım fiş öbür mükellefe taşınmaz (#573). */}
