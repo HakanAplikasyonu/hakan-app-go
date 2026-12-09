@@ -63,7 +63,8 @@ test("uyarı gerekçeyle kapatılır; açık listeden düşer, kim ve neden kapa
   await expect(sheet.getByText("Bu uyarı kapandı.")).toBeVisible();
 
   // Veritabanı: uyarı kapalı, gerekçe ve kapatan kayıtlı; açık uyarı yok.
-  expect((await warnings("open")).total).toBe(0);
+  // Panel kararı hemen gösterir (iyimser); kayıt sunucuya az sonra düşer.
+  await expect.poll(async () => (await warnings("open")).total).toBe(0);
   const resolved = (await warnings("resolved")).items.find((w) => w.uuid === warning.uuid);
   expect(resolved).toBeTruthy();
   expect(resolved!.status).toBe("resolved");
