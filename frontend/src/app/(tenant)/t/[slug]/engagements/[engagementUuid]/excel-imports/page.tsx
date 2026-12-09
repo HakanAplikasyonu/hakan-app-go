@@ -1,4 +1,4 @@
-import { EngagementExcelImportsPage } from "@/features/office";
+import { EngagementExcelImportsPage } from "@/features/office/components/engagement-excel-imports-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

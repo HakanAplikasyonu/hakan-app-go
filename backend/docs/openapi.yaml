@@ -7447,6 +7447,38 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reopen:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: suggestionUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Review]
+      operationId: reopenEngagementSuggestion
+      summary: Put a decided suggestion back in the queue
+      description: |
+        Requires `tenant.review.decide`. Undo in the review queue: a person's decision (accepted, corrected or rejected) is undone and the suggestion is `pending` again. An applied value is restored to the one from before the first application. `reason` is required; the decision log records a `revert`. Automatic acceptances are undone with `revert`. 409 when the suggestion is in another status or a newer suggestion for the same field is already pending.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestionDecisionInput"
+      responses:
+        "200":
+          description: The suggestion, pending again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSuggestion"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/review-settings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -19388,7 +19420,7 @@ paths:
       operationId: checkEngagementAccountCodes
       summary: Check account codes against the active plan
       description: |
-        Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts) and `invalid` (not account codes). With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
+        Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts), `invalid` (not account codes) and the plan `names` of the codes found. With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
       security:
         - bearerAuth: []
       requestBody:
@@ -19673,6 +19705,11 @@ paths:
       parameters:
         - { name: until, in: query, required: false, schema: { $ref: "#/components/schemas/Period" } }
         - { name: periods, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 24, default: 6 } }
+        - name: engagement
+          in: query
+          required: false
+          description: Only this engagement of the office (visibility rules still apply; another office's engagement lists nothing).
+          schema: { type: string, format: uuid }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
@@ -36093,13 +36130,17 @@ components:
         success: { type: boolean, enum: [true] }
         data:
           type: object
-          required: [plan_loaded, missing, non_leaf, invalid]
+          required: [plan_loaded, missing, non_leaf, invalid, names]
           properties:
             plan_loaded: { type: boolean }
             import: { $ref: "#/components/schemas/AccountPlanImport" }
             missing: { type: array, items: { type: string } }
             non_leaf: { type: array, items: { type: string } }
             invalid: { type: array, items: { type: string } }
+            names:
+              type: object
+              description: Plan account names of the codes found in the active plan (code → name); empty with no plan.
+              additionalProperties: { type: string }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeMissingPlanAccounts:

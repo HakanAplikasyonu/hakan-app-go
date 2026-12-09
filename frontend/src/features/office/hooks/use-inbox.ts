@@ -12,6 +12,8 @@ import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
 import { receiptsService } from "../services/receipts.service";
+import { dashboardKeys } from "../services/dashboard.service";
+import { invalidateMatrix } from "../services/periods.service";
 
 export type InboxItem = components["schemas"]["InboxItem"];
 export type InboxList = components["schemas"]["InboxList"];
@@ -82,9 +84,20 @@ export function useApproveInboxItem() {
           true,
         );
     },
-    onSuccess: () => {
+    // Yalnız etkilenenler: gelen kutusu, o mükellefin listeleri, pano ve
+    // matriste onun satırı (eskiden ofisin bütün sorguları yenileniyordu).
+    onSuccess: (_data, item) => {
       void qc.invalidateQueries({ queryKey: rootKey(slug) });
-      void qc.invalidateQueries({ queryKey: ["tenant", slug.toLowerCase()] });
+      void qc.invalidateQueries({
+        queryKey: [
+          "tenant",
+          slug.toLowerCase(),
+          "engagements",
+          item.engagement_uuid.toLowerCase(),
+        ],
+      });
+      void qc.invalidateQueries({ queryKey: dashboardKeys.office(slug) });
+      void invalidateMatrix(qc, slug, item.engagement_uuid);
     },
   });
 }

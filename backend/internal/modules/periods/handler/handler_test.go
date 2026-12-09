@@ -36,6 +36,8 @@ func TestValidationErrors(t *testing.T) {
 		{"bad status", h.ListChangeRequests, req(http.MethodGet, "/x?status=pending", ""), nil},
 		{"bad matrix periods", h.Matrix, req(http.MethodGet, "/x?periods=0", ""), nil},
 		{"bad matrix until", h.Matrix, req(http.MethodGet, "/x?until=2026", ""), nil},
+		{"bad matrix engagement", h.Matrix, req(http.MethodGet, "/x?engagement=nope", ""), nil},
+		{"nil matrix engagement", h.Matrix, req(http.MethodGet, "/x?engagement=00000000-0000-0000-0000-000000000000", ""), nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

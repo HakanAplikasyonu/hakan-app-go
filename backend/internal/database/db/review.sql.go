@@ -772,8 +772,11 @@ func (q *Queries) SupersedePendingSuggestions(ctx context.Context, arg Supersede
 
 const updateSuggestionDecision = `-- name: UpdateSuggestionDecision :one
 UPDATE suggestions
-SET status = $1, applied_value = $2, previous_value = $3,
-    rule_candidate = $4, decided_by = $5, decided_at = NOW()
+SET status = $1::text, applied_value = $2, previous_value = $3,
+    rule_candidate = $4,
+    -- Kuyruğa geri dönen (reopen, bekleyen) önerinin kararı yoktur.
+    decided_by = CASE WHEN $1::text = 'pending' THEN NULL ELSE $5::bigint END,
+    decided_at = CASE WHEN $1::text = 'pending' THEN NULL ELSE NOW() END
 WHERE organization_id = $6 AND engagement_id = $7 AND id = $8
 RETURNING id, uuid, organization_id, engagement_id, taxpayer_id, kind, target_type, target_id, target_field, period, proposed_value, confidence, rationale, origin, source_entity_type, source_entity_id, rule_ref, model, ai_usage_event_id, inputs, status, applied_value, previous_value, rule_candidate, decided_by, decided_at, created_at, updated_at
 `

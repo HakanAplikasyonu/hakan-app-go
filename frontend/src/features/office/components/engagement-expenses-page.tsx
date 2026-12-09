@@ -59,6 +59,7 @@ import {
   receiptKeys,
   receiptsService,
 } from "../services/receipts.service";
+import { invalidateMatrix } from "../services/periods.service";
 import { FOCUS_PARAM } from "../lib/related-href";
 import { receiptErrorText } from "../lib/receipt-error";
 import { useLedgerType } from "./ledger-type";
@@ -271,10 +272,13 @@ function ExpensesInner({ engagement }: { engagement: string }) {
     queryFn: () => receiptsService.categories(slug, engagement),
   });
   const categories = useMemo(() => cats.data?.items ?? [], [cats.data]);
-  const refresh = () =>
+  const refresh = () => {
     void qc.invalidateQueries({
       queryKey: receiptKeys.expenses(slug, engagement),
     });
+    // Onay bekleyen masraf dönem şeridinde sayılır.
+    void invalidateMatrix(qc, slug, engagement);
+  };
 
   const posting = useMutation({
     mutationFn: (v: {

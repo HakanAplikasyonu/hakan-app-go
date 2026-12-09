@@ -39,8 +39,9 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
   AND (sqlc.narg(q)::text IS NULL OR code LIKE sqlc.narg(q) || '%' OR name ILIKE '%' || sqlc.narg(q) || '%');
 
 -- name: FindAccountPlanCodes :many
--- Verilen kodlardan planda olanlar (denetim).
-SELECT code, is_leaf FROM account_plan_accounts
+-- Verilen kodlardan planda olanlar ve adları (denetim; inceleme kuyruğu
+-- önerilen kodun adını buradan yazar).
+SELECT code, name, is_leaf FROM account_plan_accounts
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND target = @target
   AND code = ANY(@codes::text[]);
 

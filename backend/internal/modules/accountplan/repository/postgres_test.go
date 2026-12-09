@@ -110,6 +110,10 @@ func TestGateBlocksMissingCodePerSetting(t *testing.T) {
 	if err != nil || len(r3.Missing) != 1 || r3.Missing[0] != "120.01" {
 		t.Fatalf("after reimport: %+v %v", r3, err)
 	}
+	// The check names the codes found in the active plan (review queue).
+	if r3.Names["770.01"] != "Kira" || len(r3.Names) != 1 {
+		t.Fatalf("after reimport names: %+v", r3.Names)
+	}
 	imps, err := svc.Imports(ctx, usecase.Subject{OrganizationID: org, EngagementID: eng}, 10)
 	if err != nil || len(imps) != 2 || imps[0].FileName != "plan2.csv" {
 		t.Fatalf("imports = %+v %v", imps, err)

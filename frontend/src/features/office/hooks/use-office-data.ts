@@ -1,8 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+
+import {
+  lastPeriods,
+  OFFICE_MATRIX_PERIODS,
+  sliceMatrix,
+} from "../lib/period-matrix";
 
 import {
   engagementKeys,
@@ -13,15 +20,77 @@ import {
   officeSummaryService,
 } from "../services/office-summary.service";
 import { dashboardKeys, dashboardService } from "../services/dashboard.service";
-import { periodKeys, periodService } from "../services/periods.service";
+import {
+  periodKeys,
+  periodService,
+  type PeriodMatrix,
+} from "../services/periods.service";
 
-/** Period matrix for the office (all pages). */
-export function usePeriodMatrix(periods: number) {
+/** Ofis matrisinin tazelik süresi; değiştiren işlemler ayrıca yeniler. */
+const MATRIX_STALE = 2 * 60_000;
+
+/**
+ * The one office matrix (all pages, the last six months ending at the current
+ * month): command center, taxpayers, overviews and the engagement directory
+ * read their slice of it with `select` instead of asking for their own copy.
+ * Pass a stable `select` (module level or `useCallback`).
+ */
+export function useOfficeMatrix<T = PeriodMatrix>(
+  select?: (m: PeriodMatrix) => T,
+  enabled = true,
+) {
   const { slug } = useTenant();
   return useQuery({
-    queryKey: periodKeys.matrixAll(slug, { periods }),
-    queryFn: () => periodService.matrixAll(slug, { periods }),
-    staleTime: 60_000,
+    queryKey: periodKeys.matrixAll(slug, { periods: OFFICE_MATRIX_PERIODS }),
+    queryFn: () =>
+      periodService.matrixAll(slug, { periods: OFFICE_MATRIX_PERIODS }),
+    staleTime: MATRIX_STALE,
+    select,
+    enabled,
+  });
+}
+
+/** Period matrix for the office: the last `periods` months (at most six). */
+export function usePeriodMatrix(periods: number) {
+  const select = useCallback(
+    (m: PeriodMatrix) => lastPeriods(m, periods),
+    [periods],
+  );
+  return useOfficeMatrix(select);
+}
+
+/**
+ * One engagement's row of the matrix (taxpayer detail header). Starts from
+ * the office matrix when it is cached and fresh, so the header draws at once
+ * without a request.
+ */
+export function useEngagementMatrix(
+  engagement: string | null | undefined,
+  periods: number,
+) {
+  const { slug } = useTenant();
+  const qc = useQueryClient();
+  const officeKey = periodKeys.matrixAll(slug, {
+    periods: OFFICE_MATRIX_PERIODS,
+  });
+  return useQuery({
+    queryKey: periodKeys.engagement(slug, engagement ?? "", periods),
+    queryFn: () =>
+      periodService.engagementMatrix(slug, engagement ?? "", periods),
+    enabled: !!engagement,
+    staleTime: MATRIX_STALE,
+    // Ofis matrisi önbellekte ve tazeyse satır ondan alınır: istek gitmez.
+    // Bir karar onu bayat işaretlediyse kullanılmaz (sunucudan istenir).
+    initialData: () => {
+      const state = qc.getQueryState<PeriodMatrix>(officeKey);
+      const office = state?.data;
+      if (!office || state.isInvalidated) return undefined;
+      const row = office.items.find((r) => r.engagement_uuid === engagement);
+      if (!row) return undefined;
+      const sliced = lastPeriods({ ...office, items: [row] }, periods);
+      return { ...sliced, total: 1, limit: 1, offset: 0 };
+    },
+    initialDataUpdatedAt: () => qc.getQueryState(officeKey)?.dataUpdatedAt,
   });
 }
 
@@ -116,15 +185,41 @@ export function useOfficeDashboard(enabled = true) {
   });
 }
 
-/** Tek dönemin matrisi (genel bakışın dönem tacı, #326). */
+/**
+ * Tek dönemin matrisi (genel bakışın dönem tacı, #326). Dönem ofis matrisinin
+ * altı ayı içindeyse ondan süzülür (ek istek yok); daha eskiyse kendi
+ * sorgusu çalışır ve dönem değişirken önceki tablo ekranda kalır.
+ */
 export function usePeriodMatrixAt(period: string, enabled = true) {
   const { slug } = useTenant();
-  return useQuery({
+  const select = useCallback(
+    (m: PeriodMatrix) =>
+      m.periods.includes(period) ? sliceMatrix(m, [period]) : null,
+    [period],
+  );
+  const shared = useOfficeMatrix(select, enabled);
+  const outside = shared.isSuccess && shared.data === null;
+  const last = useRef<PeriodMatrix | undefined>(undefined);
+  const own = useQuery({
     queryKey: periodKeys.matrixAll(slug, { until: period, periods: 1 }),
     queryFn: () => periodService.matrixAll(slug, { until: period, periods: 1 }),
-    enabled,
+    enabled: enabled && outside,
     staleTime: 60_000,
+    placeholderData: (prev) => prev ?? last.current,
   });
+  const data = outside ? own.data : (shared.data ?? undefined);
+  useEffect(() => {
+    if (data) last.current = data;
+  }, [data]);
+  if (outside) return own;
+  return {
+    data,
+    isLoading: shared.isLoading,
+    isError: shared.isError,
+    error: shared.error,
+    isFetching: shared.isFetching,
+    refetch: shared.refetch,
+  };
 }
 
 /**

@@ -6,6 +6,8 @@ import type { components } from "@/generated/api";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { invalidateMatrix } from "../services/periods.service";
+
 export type ChangeRequest = components["schemas"]["ChangeRequest"];
 
 /**
@@ -85,10 +87,9 @@ export function useChangeRequests(engagement: string, enabled = true) {
   });
   const done = () => {
     void qc.invalidateQueries({ queryKey: key });
-    // Dönem şeridindeki "değişiklik var" sayısı da değişir.
-    void qc.invalidateQueries({
-      queryKey: ["tenant", slug.toLowerCase(), "periods"],
-    });
+    // Dönem şeridindeki "değişiklik var" sayısı da değişir (yalnız bu
+    // mükellefin satırı hemen; ofis matrisi açılınca).
+    void invalidateMatrix(qc, slug, engagement);
   };
   const decide = useMutation({
     mutationFn: (v: DecideInput) =>

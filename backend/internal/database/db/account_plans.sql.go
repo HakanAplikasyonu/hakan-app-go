@@ -161,7 +161,7 @@ func (q *Queries) DeleteAccountPlanAccounts(ctx context.Context, arg DeleteAccou
 }
 
 const findAccountPlanCodes = `-- name: FindAccountPlanCodes :many
-SELECT code, is_leaf FROM account_plan_accounts
+SELECT code, name, is_leaf FROM account_plan_accounts
 WHERE organization_id = $1 AND engagement_id = $2 AND target = $3
   AND code = ANY($4::text[])
 `
@@ -175,10 +175,12 @@ type FindAccountPlanCodesParams struct {
 
 type FindAccountPlanCodesRow struct {
 	Code   string `json:"code"`
+	Name   string `json:"name"`
 	IsLeaf bool   `json:"is_leaf"`
 }
 
-// Verilen kodlardan planda olanlar (denetim).
+// Verilen kodlardan planda olanlar ve adları (denetim; inceleme kuyruğu
+// önerilen kodun adını buradan yazar).
 func (q *Queries) FindAccountPlanCodes(ctx context.Context, arg FindAccountPlanCodesParams) ([]FindAccountPlanCodesRow, error) {
 	rows, err := q.db.Query(ctx, findAccountPlanCodes,
 		arg.OrganizationID,
@@ -193,7 +195,7 @@ func (q *Queries) FindAccountPlanCodes(ctx context.Context, arg FindAccountPlanC
 	items := []FindAccountPlanCodesRow{}
 	for rows.Next() {
 		var i FindAccountPlanCodesRow
-		if err := rows.Scan(&i.Code, &i.IsLeaf); err != nil {
+		if err := rows.Scan(&i.Code, &i.Name, &i.IsLeaf); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

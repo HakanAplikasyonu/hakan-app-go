@@ -13,7 +13,7 @@ import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
-import { usePeriodMatrix } from "../hooks/use-office-data";
+import { useEngagementMatrix } from "../hooks/use-office-data";
 import { useEngagementInvoices } from "../hooks/use-office-invoices";
 import {
   usePendingDocTasks,
@@ -92,7 +92,7 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
   const { slug } = useTenant();
   const { focus } = useOfficePeriod();
   // Başlık, sekmeler ve dönem şeridi düzende (#468); aynı sorgu önbellekten.
-  const matrix = usePeriodMatrix(ENGAGEMENT_MONTHS);
+  const matrix = useEngagementMatrix(engagement, ENGAGEMENT_MONTHS);
   const row = matrix.data?.items.find((r) => r.engagement_uuid === engagement);
   // Matris yeniden eskiye gelir; şerit soldan sağa eskiden yeniye.
   const cells = [...(row?.cells ?? [])].sort((a, b) =>
@@ -147,24 +147,9 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
       </div>
     );
   }
-  // Yükleme hatası "mükellef bulunamadı" değildir (#710): yeniden denenir.
-  if (matrix.isError) {
-    return (
-      <ErrorState
-        title={t("office.api.load_error")}
-        onRetry={() => void matrix.refetch()}
-        retryLabel={t("common.retry")}
-      />
-    );
-  }
-  if (!row) {
-    return (
-      <ErrorState
-        title={t("office.engagement.not_found")}
-        description={t("office.engagement.not_found_hint")}
-      />
-    );
-  }
+  // Yükleme hatası ve "mükellef bulunamadı" düzenin başlığında söylenir
+  // (aynı sorgu, #710); burada ikinci kez yazılmaz.
+  if (matrix.isError || !row) return null;
 
   const taskTitle = (x: DocTask) =>
     x.kind === "undocumented_payment" || x.kind === "uninvoiced_collection"

@@ -234,7 +234,7 @@ function RequestCard({
   const kind = req.kind;
   const targetAllowed = canChooseTargetMonth(entity, kind);
   const router = useRouter();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   // Ek seçenekler: düzeltme (uyarıyla) ya da seçilen ay (ay seçiciyle).
   const [choice, setChoice] = useState<"correction" | "target_period" | null>(
     null,

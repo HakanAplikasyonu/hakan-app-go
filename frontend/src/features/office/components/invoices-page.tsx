@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { useEngagementScope, useInvoiceHref } from "../engagement-scope";
+import { sortEngagementOptions } from "../lib/engagement-options";
 import {
   useEngagementInvoices,
   useEngagementOptions,
@@ -248,10 +249,16 @@ function InvoicesInner() {
   // İlk açılış boş ekranla açılmasın (#780): adreste mükellef yokken
   // seçili dönemde faturası olan ilk mükellef.
   const search = useSearchParams();
-  const all = useEngagementOptions(slug);
+  // Sabit mükellefte (sekme) liste istenmez. Faturalı ilk mükellef seçicinin
+  // sırasıyla (unvana göre) aranır: varsayılan listede ilk görünenle aynı yol.
+  const all = useEngagementOptions(slug, !scope);
+  const sortedAll = useMemo(
+    () => sortEngagementOptions(all.options),
+    [all.options],
+  );
   const preferred = useFirstEngagementWithInvoices(
     slug,
-    all.options,
+    sortedAll,
     period ?? undefined,
     !scope && !search.get(ENGAGEMENT_PARAM) && !all.isLoading,
   );

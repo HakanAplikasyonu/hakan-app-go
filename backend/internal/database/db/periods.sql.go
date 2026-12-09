@@ -172,17 +172,24 @@ WHERE e.organization_id = $1 AND e.ended_at IS NULL
   AND ($2::bool OR e.id IN (
         SELECT a.engagement_id FROM engagement_assignments a
         WHERE a.organization_id = $1 AND a.user_id = $3))
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR e.uuid = $4::uuid)
 `
 
 type CountPeriodMatrixEngagementsParams struct {
-	OrganizationID int64 `json:"organization_id"`
-	AllEngagements bool  `json:"all_engagements"`
-	UserID         int64 `json:"user_id"`
+	OrganizationID int64     `json:"organization_id"`
+	AllEngagements bool      `json:"all_engagements"`
+	UserID         int64     `json:"user_id"`
+	EngagementUuid uuid.UUID `json:"engagement_uuid"`
 }
 
 // tenant-lint: org-wide ofis dönem matrisi sayımı; ListPeriodMatrixEngagements ile aynı süzgeç
 func (q *Queries) CountPeriodMatrixEngagements(ctx context.Context, arg CountPeriodMatrixEngagementsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countPeriodMatrixEngagements, arg.OrganizationID, arg.AllEngagements, arg.UserID)
+	row := q.db.QueryRow(ctx, countPeriodMatrixEngagements,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+		arg.EngagementUuid,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -664,16 +671,19 @@ WHERE e.organization_id = $1 AND e.ended_at IS NULL
   AND ($2::bool OR e.id IN (
         SELECT a.engagement_id FROM engagement_assignments a
         WHERE a.organization_id = $1 AND a.user_id = $3))
+  -- Tek mükellef (mükellef detayının başlığı): sıfır uuid süzmez.
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR e.uuid = $4::uuid)
 ORDER BY t.title, e.id
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type ListPeriodMatrixEngagementsParams struct {
-	OrganizationID int64 `json:"organization_id"`
-	AllEngagements bool  `json:"all_engagements"`
-	UserID         int64 `json:"user_id"`
-	Off            int32 `json:"off"`
-	Lim            int32 `json:"lim"`
+	OrganizationID int64     `json:"organization_id"`
+	AllEngagements bool      `json:"all_engagements"`
+	UserID         int64     `json:"user_id"`
+	EngagementUuid uuid.UUID `json:"engagement_uuid"`
+	Off            int32     `json:"off"`
+	Lim            int32     `json:"lim"`
 }
 
 type ListPeriodMatrixEngagementsRow struct {
@@ -693,6 +703,7 @@ func (q *Queries) ListPeriodMatrixEngagements(ctx context.Context, arg ListPerio
 		arg.OrganizationID,
 		arg.AllEngagements,
 		arg.UserID,
+		arg.EngagementUuid,
 		arg.Off,
 		arg.Lim,
 	)

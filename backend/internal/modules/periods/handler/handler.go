@@ -197,7 +197,8 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, apply bool) {
 }
 
 // Matrix: GET /v1/tenant/periods/matrix. Without
-// tenant.engagements.read_all only assigned engagements are listed.
+// tenant.engagements.read_all only assigned engagements are listed;
+// ?engagement=<uuid> narrows it to one engagement of the office.
 func (h *Handler) Matrix(w http.ResponseWriter, r *http.Request) {
 	s := orgctx.Must(r.Context())
 	limit, offset := page(r)
@@ -210,9 +211,17 @@ func (h *Handler) Matrix(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var engagement uuid.UUID
+	if v := q.Get("engagement"); v != "" {
+		var err error
+		if engagement, err = uuid.Parse(v); err != nil || engagement == uuid.Nil {
+			response.BadRequest(w, r, response.CodeValidationError, "engagement must be a uuid")
+			return
+		}
+	}
 	out, err := h.svc.Matrix(r.Context(), usecase.MatrixFilter{
 		OrganizationID: s.ID, AllEngagements: s.Has(rbac.PermTenantEngagementsReadAll), UserID: userID(r),
-		Limit: limit, Offset: offset,
+		Engagement: engagement, Limit: limit, Offset: offset,
 	}, q.Get("until"), n)
 	if err != nil {
 		writeError(w, r, err)

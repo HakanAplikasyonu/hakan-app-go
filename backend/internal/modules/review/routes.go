@@ -51,6 +51,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/suggestions/{suggestionUuid}/reject", decide, h.Reject, eng...)
 	r.Tenant("POST "+base+"/suggestions/{suggestionUuid}/correct", decide, h.Correct, eng...)
 	r.Tenant("POST "+base+"/suggestions/{suggestionUuid}/revert", decide, h.Revert, eng...)
+	r.Tenant("POST "+base+"/suggestions/{suggestionUuid}/reopen", decide, h.Reopen, eng...)
 	r.Tenant("GET "+base+"/review-settings", read, h.GetEngagementSettings, eng...)
 	r.Tenant("PUT "+base+"/review-settings", settings, h.PutEngagementSetting, eng...)
 	r.Tenant("DELETE "+base+"/review-settings/{kind}", settings, h.DeleteEngagementSetting, eng...)

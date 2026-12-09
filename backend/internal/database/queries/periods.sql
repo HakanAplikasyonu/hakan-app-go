@@ -72,6 +72,8 @@ WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
   AND (@all_engagements::bool OR e.id IN (
         SELECT a.engagement_id FROM engagement_assignments a
         WHERE a.organization_id = @organization_id AND a.user_id = @user_id))
+  -- Tek mükellef (mükellef detayının başlığı): sıfır uuid süzmez.
+  AND (@engagement_uuid::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR e.uuid = @engagement_uuid::uuid)
 ORDER BY t.title, e.id
 LIMIT @lim OFFSET @off;
 
@@ -82,7 +84,8 @@ FROM engagements e
 WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
   AND (@all_engagements::bool OR e.id IN (
         SELECT a.engagement_id FROM engagement_assignments a
-        WHERE a.organization_id = @organization_id AND a.user_id = @user_id));
+        WHERE a.organization_id = @organization_id AND a.user_id = @user_id))
+  AND (@engagement_uuid::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR e.uuid = @engagement_uuid::uuid);
 
 -- name: PeriodMatrixBlockers :many
 -- n: engelleyen açık uyarılar; open_warnings: seviyesi ne olursa olsun

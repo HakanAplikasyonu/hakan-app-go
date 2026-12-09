@@ -23,7 +23,7 @@ import { EngagementScopeProvider } from "../engagement-scope";
 
 import { ChangeRequestsPanel } from "./change-requests-panel";
 import { LedgerBadge, useLedgerType } from "./ledger-type";
-import { usePeriodMatrix } from "../hooks/use-office-data";
+import { useEngagementMatrix } from "../hooks/use-office-data";
 import { useForeignServiceKinds } from "../hooks/use-foreign-invoices";
 import { tabState } from "../lib/engagement-nav";
 import { taxReturnBackHref } from "../lib/related-href";
@@ -380,16 +380,16 @@ export function EngagementTabs({ engagement }: { engagement: string }) {
             {t("office.engagement.tabs_more", { count: more.length })}
             <ChevronDown
               aria-hidden
-              className={cn("size-4 transition-transform", open && "rotate-180")}
+              className={cn(
+                "size-4 transition-transform",
+                open && "rotate-180",
+              )}
             />
           </Button>
         ) : null}
       </div>
       {open && more.length > 0 ? (
-        <div
-          id="engagement-tabs-more"
-          className="flex flex-wrap gap-1 pb-2"
-        >
+        <div id="engagement-tabs-more" className="flex flex-wrap gap-1 pb-2">
           {more.map((tab) => link(tab, true))}
         </div>
       ) : null}
@@ -528,7 +528,9 @@ export function EngagementLayout({
 }) {
   const { t } = useLocale();
   const { focus, period: selected, setPeriod } = useOfficePeriod();
-  const matrix = usePeriodMatrix(ENGAGEMENT_MONTHS);
+  // Yalnız bu mükellefin satırı: ofis matrisi önbellekteyse başlık
+  // ondan hemen çizilir; alt sayfa başlığı beklemez.
+  const matrix = useEngagementMatrix(engagement, ENGAGEMENT_MONTHS);
   const row = matrix.data?.items.find((r) => r.engagement_uuid === engagement);
   // Matris yeniden eskiye gelir; şerit soldan sağa eskiden yeniye.
   const cells = [...(row?.cells ?? [])].sort((a, b) =>
@@ -538,26 +540,8 @@ export function EngagementLayout({
     ?.period;
   const selectedCell = cells.find((c) => c.period === period);
 
-  if (matrix.isLoading) {
-    return (
-      <div className="space-y-5">
-        <Skeleton className="h-12 w-80" />
-        <EngagementTabs engagement={engagement} />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
-  }
-  // Yükleme hatası "mükellef bulunamadı" değildir (#710): yeniden denenir.
-  if (matrix.isError) {
-    return (
-      <ErrorState
-        title={t("office.api.load_error")}
-        onRetry={() => void matrix.refetch()}
-        retryLabel={t("common.retry")}
-      />
-    );
-  }
-  if (!row) {
+  // Bulunamayan mükellefin sekmesi açılmaz (boşuna istek atmasın).
+  if (!matrix.isLoading && !matrix.isError && !row) {
     return (
       <ErrorState
         title={t("office.engagement.not_found")}
@@ -569,34 +553,49 @@ export function EngagementLayout({
   return (
     <EngagementScopeProvider engagement={engagement}>
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <span
-            aria-hidden
-            className="bg-brand text-on-brand flex size-12 items-center justify-center rounded-xl text-base font-bold"
-          >
-            {initials(row.taxpayer_title)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-2xl font-bold">
-              {row.taxpayer_title}
-            </h1>
-            <p className="text-text-2 flex flex-wrap items-center gap-2 text-sm">
-              <span>
-                {row.taxpayer_tax_id.length === 11 ? "TCKN" : "VKN"}{" "}
-                <span className="font-mono">{row.taxpayer_tax_id}</span>
-              </span>
-              {/* Defter türü (#780). */}
-              <LedgerBadge ledgerType={row.ledger_type ?? "bilanco"} />
-            </p>
+        {matrix.isLoading ? (
+          <Skeleton className="h-12 w-80" />
+        ) : !row ? (
+          // Yükleme hatası "mükellef bulunamadı" değildir (#710): yeniden denenir.
+          <ErrorState
+            title={t("office.api.load_error")}
+            onRetry={() => void matrix.refetch()}
+            retryLabel={t("common.retry")}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center gap-4">
+            <span
+              aria-hidden
+              className="bg-brand text-on-brand flex size-12 items-center justify-center rounded-xl text-base font-bold"
+            >
+              {initials(row.taxpayer_title)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display truncate text-2xl font-bold">
+                {row.taxpayer_title}
+              </h1>
+              <p className="text-text-2 flex flex-wrap items-center gap-2 text-sm">
+                <span>
+                  {row.taxpayer_tax_id.length === 11 ? "TCKN" : "VKN"}{" "}
+                  <span className="font-mono">{row.taxpayer_tax_id}</span>
+                </span>
+                {/* Defter türü (#780). */}
+                <LedgerBadge ledgerType={row.ledger_type ?? "bilanco"} />
+              </p>
+            </div>
           </div>
-        </div>
+        )}
         <EngagementTabs engagement={engagement} />
-        <PeriodStrip
-          cells={cells}
-          selected={selected}
-          onPick={setPeriod}
-          onAll={() => setPeriod(ALL_PERIODS)}
-        />
+        {row ? (
+          <PeriodStrip
+            cells={cells}
+            selected={selected}
+            onPick={setPeriod}
+            onAll={() => setPeriod(ALL_PERIODS)}
+          />
+        ) : matrix.isLoading ? (
+          <Skeleton className="h-24 w-full" />
+        ) : null}
         {period && cells.find((c) => c.period === period)?.locked ? (
           <LockedPeriodNote engagement={engagement} period={period} />
         ) : null}

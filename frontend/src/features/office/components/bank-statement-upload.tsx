@@ -35,6 +35,7 @@ import {
   type BankStatementOverrides,
   type BankStatementReport,
 } from "../services/bank-posting.service";
+import { invalidateMatrix } from "../services/periods.service";
 import {
   BankStatementPreview,
   type PreviewDecision,
@@ -177,6 +178,8 @@ export function BankStatementUpload({
     void qc.invalidateQueries({
       queryKey: ["tenant", slug.toLowerCase(), "bank-statement-gaps"],
     });
+    // Dönem şeridi ve komuta merkezi: eksik ekstre, bekleyen iş.
+    void invalidateMatrix(qc, slug, engagement);
   };
 
   const makeDrafts = async (periods: string[]) => {
