@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -402,7 +403,13 @@ func (m *Map) Validate() error {
 		need(name+".file_input", im.FileInput)
 		need(name+".upload_button", im.UploadButton)
 		need(name+".result", im.Result)
+		if err := distinctEvidence(name, map[string]string{"ready": im.Ready, "upload_button": im.UploadButton, "result": im.Result}); err != nil {
+			return err
+		}
 		if au := im.AfterUpload; au != nil {
+			if err := distinctEvidence(name+".after_upload", map[string]string{"list": au.List, "select_all_button": au.SelectAllButton, "cut_button": au.CutButton}); err != nil {
+				return err
+			}
 			for field, re := range map[string]string{"done_pattern": au.DonePattern, "error_pattern": au.ErrorPattern, "line_pattern": au.LinePattern} {
 				if _, err := regexp.Compile(re); err != nil {
 					return fmt.Errorf("ekran haritası: %s.after_upload.%s geçersiz: %w", name, field, err)
@@ -478,6 +485,29 @@ func (m *Map) Validate() error {
 }
 
 // validateOpen şema 2 ekran açma yollarını ve app_url'i denetler.
+// distinctEvidence: "ekran hazır", "basılacak düğme" ve "sonuç" aynı öğe
+// olamaz (#1031 madde 2). Aynı öğe baştan ekranda olduğu için bekleme hemen
+// geçer ve basmanın sonucu hiç görülmez; böyle bir harita kullanılmaz.
+func distinctEvidence(scope string, fields map[string]string) error {
+	seen := map[string]string{}
+	names := make([]string, 0, len(fields))
+	for n := range fields {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		v := strings.TrimSpace(fields[n])
+		if v == "" {
+			continue
+		}
+		if prev, ok := seen[v]; ok {
+			return fmt.Errorf("ekran haritası: %s.%s ile %s.%s aynı öğe; kanıt ile düğme ayrı olmalı", scope, prev, scope, n)
+		}
+		seen[v] = n
+	}
+	return nil
+}
+
 func (m *Map) validateOpen() error {
 	steps := map[string][]OpenStep{
 		"accounts": m.Accounts.Open, "import": m.Import.Open, "plan_import": m.PlanImport.Open,

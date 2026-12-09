@@ -151,3 +151,23 @@ func TestDraftTrialBalanceHasNoRandomID(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateRejectsSameElementForEvidenceAndButton(t *testing.T) {
+	m, err := DefaultLucaMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Import.Result = m.Import.UploadButton
+	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "aynı öğe") {
+		t.Fatalf("result = upload_button kabul edildi: %v", err)
+	}
+	m, _ = DefaultLucaMap()
+	if m.Import.AfterUpload == nil {
+		m.Import.AfterUpload = &AfterUploadMap{}
+	}
+	m.Import.AfterUpload.List = "#frm3 table"
+	m.Import.AfterUpload.CutButton = "#frm3 table"
+	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "after_upload") {
+		t.Fatalf("list = cut_button kabul edildi: %v", err)
+	}
+}
