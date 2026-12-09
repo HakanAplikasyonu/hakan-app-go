@@ -491,7 +491,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// #319: the gate normalizes codes, rejects group accounts and records
 		// the result as a warning.
 		journalSvc := journalsmodule.New(deps.DB, deps.Storage).WithPlanGate(exportPlanGate(deps))
-		journalsmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, journalsmodule.NewHandler(journalSvc, deps.Storage), rlsScope)
+		journalsmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, journalsmodule.NewHandler(journalSvc, deps.Storage).WithAudit(activityRec), rlsScope)
 		// Faturadan muhasebe fişi (#669): alış / satış faturası taslak fişe.
 		invoiceposting.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
 			invoiceposting.NewHandler(invoiceposting.NewService(deps.Queries, journalSvc)))

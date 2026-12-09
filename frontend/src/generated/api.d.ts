@@ -10063,6 +10063,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/journal-account-changes": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The taxpayer's latest account change proposals
+         * @description Requires `tenant.journals.read`. At most 20, newest first, without
+         *     their lines. `undoable` marks the latest applied one (#1154).
+         */
+        get: operations["listJournalAccountChanges"];
+        put?: never;
+        /**
+         * Propose an account code change for the draft lines matching a filter
+         * @description Requires `tenant.journals.write`. Finds the period's draft lines that
+         *     match the filter (document kind, current code prefix, text in the
+         *     description) and records a proposal with each line before and after.
+         *     Nothing changes until the proposal is applied. Lines of approved or
+         *     exported vouchers are counted in `skipped_count`, not taken. At most
+         *     2000 lines (`TOO_MANY_LINES`). When the taxpayer has an account plan
+         *     the target must be a leaf account in it (`ACCOUNT_NOT_IN_PLAN`,
+         *     `ACCOUNT_IS_PARENT`); without one the proposal warns `plan_missing`.
+         */
+        post: operations["proposeJournalAccountChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One account change proposal with its lines
+         * @description Requires `tenant.journals.read`.
+         */
+        get: operations["getJournalAccountChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/apply": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply an account change proposal
+         * @description Requires `tenant.journals.write`. In one transaction: the target code
+         *     is checked again, and each line changes only while its voucher is
+         *     still a draft and the line still has its earlier code (others are
+         *     left, `applied: false`). A locked period is refused
+         *     (`PERIOD_LOCKED`). Who applied it and when is recorded, with an
+         *     audit event. Nothing goes to Luca.
+         */
+        post: operations["applyJournalAccountChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/undo": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the latest applied account change
+         * @description Requires `tenant.journals.write`. Only the taxpayer's latest applied
+         *     change (`CHANGE_NOT_LATEST`). In one transaction the changed lines go
+         *     back to their earlier codes while their voucher is still a draft and
+         *     the line still has the change's code. Recorded with an audit event.
+         */
+        post: operations["undoJournalAccountChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/reverse": {
         parameters: {
             query?: never;
@@ -26586,6 +26721,85 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["JournalLineAccountsResult"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        JournalAccountChangeFilter: {
+            /** @example 2026-10 */
+            period: string;
+            /**
+             * @description Document kind of the voucher (as in the Luca önizleme); omitted = all
+             * @enum {string}
+             */
+            kind?: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+            /**
+             * @description The line's current code starts with it
+             * @example 770
+             */
+            account_prefix?: string;
+            /** @description The line's or the voucher's description contains it */
+            text?: string;
+        };
+        JournalAccountChangeInput: components["schemas"]["JournalAccountChangeFilter"] & {
+            /** @example 770.01 */
+            target_account: string;
+        };
+        JournalAccountChangeLine: {
+            /** Format: uuid */
+            draft_uuid: string;
+            /** Format: int32 */
+            entry_no: number;
+            /** Format: date-time */
+            entry_date?: string;
+            kind: string;
+            /** Format: int32 */
+            line_no: number;
+            description: string;
+            debit: string;
+            credit: string;
+            before: string;
+            before_name?: string;
+            after: string;
+            /** @description The line changed when the proposal was applied */
+            applied: boolean;
+        };
+        JournalAccountChange: {
+            /** Format: uuid */
+            uuid: string;
+            period: string;
+            filter: components["schemas"]["JournalAccountChangeFilter"];
+            target_account: string;
+            target_name?: string;
+            /** @enum {string} */
+            status: "proposed" | "applied" | "undone";
+            line_count: number;
+            /** @description Matching lines of approved or exported vouchers (left out) */
+            skipped_count: number;
+            applied_count: number;
+            undone_count: number;
+            warnings: "plan_missing"[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            applied_at?: string;
+            /** Format: date-time */
+            undone_at?: string;
+            /** @description The taxpayer's latest applied change */
+            undoable: boolean;
+            /** @description Only in a single proposal's view */
+            lines?: components["schemas"]["JournalAccountChangeLine"][];
+        };
+        EnvelopeJournalAccountChange: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["JournalAccountChange"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeJournalAccountChangeList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["JournalAccountChange"][];
+            };
             meta: components["schemas"]["ResponseMeta"];
         };
         JournalDraftPage: {
@@ -48077,6 +48291,195 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listJournalAccountChanges: {
+        parameters: {
+            query?: {
+                period?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalAccountChangeList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    proposeJournalAccountChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalAccountChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Proposal with its lines */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalAccountChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            /** @description `NO_MATCHING_LINES`, `TOO_MANY_LINES`, `ACCOUNT_NOT_IN_PLAN`, `ACCOUNT_IS_PARENT` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getJournalAccountChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalAccountChange"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    applyJournalAccountChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Applied proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalAccountChange"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `ACCOUNT_NOT_IN_PLAN`, `ACCOUNT_IS_PARENT` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    undoJournalAccountChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                changeUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalAccountChange"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

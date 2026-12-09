@@ -37,6 +37,12 @@ export type JournalLineRef = components["schemas"]["JournalLineRef"];
 export type JournalPreviewSheet = components["schemas"]["JournalPreviewSheet"];
 export type JournalLineAccountsResult =
   components["schemas"]["JournalLineAccountsResult"];
+export type JournalAccountChange =
+  components["schemas"]["JournalAccountChange"];
+export type JournalAccountChangeLine =
+  components["schemas"]["JournalAccountChangeLine"];
+export type JournalAccountChangeInput =
+  components["schemas"]["JournalAccountChangeInput"];
 
 /** Integrators Luca can fetch e-invoices from itself (#466). */
 export const LUCA_INTEGRATORS = ["isnet", "turmob", "gib"] as const;
@@ -68,6 +74,9 @@ export const journalKeys = {
   /** Luca önizleme of a period (under "journals": every fix refreshes it). */
   preview: (slug: string, engagement: string, period: string) =>
     [...base(slug, engagement), "journals", "preview", period] as const,
+  /** Hesap kodu değişiklik önerileri (#1154), under "journals". */
+  accountChanges: (slug: string, engagement: string, period: string) =>
+    [...base(slug, engagement), "journals", "account-changes", period] as const,
   /** Excel görünümü of a period (under "journals": every fix refreshes it). */
   sheet: (slug: string, engagement: string, period: string, kind: string) =>
     [...base(slug, engagement), "journals", "sheet", period, kind] as const,
@@ -182,6 +191,49 @@ export const journalService = {
       "POST",
       `${eng(engagement)}/journal-drafts/line-accounts`,
       { body: { account, lines }, silent },
+    );
+  },
+  /** The taxpayer's latest account change proposals (#1154). */
+  accountChanges(slug: string, engagement: string, period: string) {
+    return tenantRequest<{ items: JournalAccountChange[] }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/journal-account-changes`,
+      { query: { period: period || undefined } },
+    );
+  },
+  /**
+   * Proposes an account code change for the draft lines matching a filter:
+   * records it with each line before and after; nothing changes yet.
+   */
+  proposeAccountChange(
+    slug: string,
+    engagement: string,
+    input: JournalAccountChangeInput,
+  ) {
+    return tenantRequest<JournalAccountChange>(
+      slug,
+      "POST",
+      `${eng(engagement)}/journal-account-changes`,
+      { body: input, silent: true },
+    );
+  },
+  /** Applies a proposal in one go (only draft lines change). */
+  applyAccountChange(slug: string, engagement: string, change: string) {
+    return tenantRequest<JournalAccountChange>(
+      slug,
+      "POST",
+      `${eng(engagement)}/journal-account-changes/${encodeURIComponent(change)}/apply`,
+      { silent: true },
+    );
+  },
+  /** Undoes the taxpayer's latest applied change. */
+  undoAccountChange(slug: string, engagement: string, change: string) {
+    return tenantRequest<JournalAccountChange>(
+      slug,
+      "POST",
+      `${eng(engagement)}/journal-account-changes/${encodeURIComponent(change)}/undo`,
+      { silent: true },
     );
   },
   draft(slug: string, engagement: string, draft: string) {

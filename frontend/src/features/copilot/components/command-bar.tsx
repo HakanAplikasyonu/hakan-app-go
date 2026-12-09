@@ -1,11 +1,15 @@
 "use client";
 
-import { CornerDownLeft, Sparkles } from "lucide-react";
+import { CornerDownLeft, Replace, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { permissions } from "@/config/permissions";
+import { routes } from "@/config/routes";
+import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
 import { useCopilot } from "./copilot-provider";
@@ -20,6 +24,8 @@ const EXAMPLES = [
 export function CommandBar() {
   const { t } = useLocale();
   const { ask } = useCopilot();
+  const { slug, permissions: perms } = useTenant();
+  const canChange = perms.includes(permissions.tenant.journals.write);
   const [text, setText] = useState("");
 
   const submit = (value: string) => {
@@ -76,6 +82,20 @@ export function CommandBar() {
         ))}
       </div>
       <p className="text-text-3 text-xs">{t("office.copilot.command.hint")}</p>
+      {canChange ? (
+        // Toplu hesap değişikliği (#1154): the Luca önizleme with the panel
+        // open; the user picks the taxpayer there and approves the change.
+        <p className="text-xs">
+          <Link
+            href={`${routes.tenant.journalsPreview(slug)}?panel=account-change`}
+            className="text-brand inline-flex items-center gap-1 underline-offset-2 hover:underline"
+            data-testid="copilot-account-change"
+          >
+            <Replace aria-hidden className="size-3.5" />
+            {t("office.copilot.command.account_change")}
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

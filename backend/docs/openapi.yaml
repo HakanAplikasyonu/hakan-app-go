@@ -13091,6 +13091,158 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/journal-account-changes:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Journals]
+      operationId: listJournalAccountChanges
+      summary: The taxpayer's latest account change proposals
+      description: |
+        Requires `tenant.journals.read`. At most 20, newest first, without
+        their lines. `undoable` marks the latest applied one (#1154).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalAccountChangeList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Journals]
+      operationId: proposeJournalAccountChange
+      summary: Propose an account code change for the draft lines matching a filter
+      description: |
+        Requires `tenant.journals.write`. Finds the period's draft lines that
+        match the filter (document kind, current code prefix, text in the
+        description) and records a proposal with each line before and after.
+        Nothing changes until the proposal is applied. Lines of approved or
+        exported vouchers are counted in `skipped_count`, not taken. At most
+        2000 lines (`TOO_MANY_LINES`). When the taxpayer has an account plan
+        the target must be a leaf account in it (`ACCOUNT_NOT_IN_PLAN`,
+        `ACCOUNT_IS_PARENT`); without one the proposal warns `plan_missing`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JournalAccountChangeInput" }
+      responses:
+        "201":
+          description: Proposal with its lines
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalAccountChange"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "422":
+          description: "`NO_MATCHING_LINES`, `TOO_MANY_LINES`, `ACCOUNT_NOT_IN_PLAN`, `ACCOUNT_IS_PARENT`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: changeUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Journals]
+      operationId: getJournalAccountChange
+      summary: One account change proposal with its lines
+      description: Requires `tenant.journals.read`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Proposal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalAccountChange"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/apply:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: changeUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Journals]
+      operationId: applyJournalAccountChange
+      summary: Apply an account change proposal
+      description: |
+        Requires `tenant.journals.write`. In one transaction: the target code
+        is checked again, and each line changes only while its voucher is
+        still a draft and the line still has its earlier code (others are
+        left, `applied: false`). A locked period is refused
+        (`PERIOD_LOCKED`). Who applied it and when is recorded, with an
+        audit event. Nothing goes to Luca.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Applied proposal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalAccountChange"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: "`ACCOUNT_NOT_IN_PLAN`, `ACCOUNT_IS_PARENT`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/journal-account-changes/{changeUuid}/undo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: changeUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Journals]
+      operationId: undoJournalAccountChange
+      summary: Undo the latest applied account change
+      description: |
+        Requires `tenant.journals.write`. Only the taxpayer's latest applied
+        change (`CHANGE_NOT_LATEST`). In one transaction the changed lines go
+        back to their earlier codes while their voucher is still a draft and
+        the line still has the change's code. Recorded with an audit event.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Undone proposal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeJournalAccountChange"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/reverse:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -33506,6 +33658,91 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/JournalLineAccountsResult" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    JournalAccountChangeFilter:
+      type: object
+      required: [period]
+      properties:
+        period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" }
+        kind:
+          type: string
+          enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other]
+          description: Document kind of the voucher (as in the Luca önizleme); omitted = all
+        account_prefix: { type: string, maxLength: 64, description: "The line's current code starts with it", example: "770" }
+        text: { type: string, maxLength: 100, description: The line's or the voucher's description contains it }
+
+    JournalAccountChangeInput:
+      allOf:
+        - $ref: "#/components/schemas/JournalAccountChangeFilter"
+        - type: object
+          required: [target_account]
+          properties:
+            target_account: { type: string, example: "770.01" }
+
+    JournalAccountChangeLine:
+      type: object
+      required: [draft_uuid, entry_no, kind, line_no, description, debit, credit, before, after, applied]
+      properties:
+        draft_uuid: { type: string, format: uuid }
+        entry_no: { type: integer, format: int32 }
+        entry_date: { type: string, format: date-time }
+        kind: { type: string }
+        line_no: { type: integer, format: int32 }
+        description: { type: string }
+        debit: { type: string }
+        credit: { type: string }
+        before: { type: string }
+        before_name: { type: string }
+        after: { type: string }
+        applied: { type: boolean, description: The line changed when the proposal was applied }
+
+    JournalAccountChange:
+      type: object
+      required: [uuid, period, filter, target_account, status, line_count, skipped_count, applied_count, undone_count, warnings, created_at, undoable]
+      properties:
+        uuid: { type: string, format: uuid }
+        period: { type: string }
+        filter: { $ref: "#/components/schemas/JournalAccountChangeFilter" }
+        target_account: { type: string }
+        target_name: { type: string }
+        status: { type: string, enum: [proposed, applied, undone] }
+        line_count: { type: integer }
+        skipped_count: { type: integer, description: Matching lines of approved or exported vouchers (left out) }
+        applied_count: { type: integer }
+        undone_count: { type: integer }
+        warnings:
+          type: array
+          items: { type: string, enum: [plan_missing] }
+        created_at: { type: string, format: date-time }
+        applied_at: { type: string, format: date-time }
+        undone_at: { type: string, format: date-time }
+        undoable: { type: boolean, description: The taxpayer's latest applied change }
+        lines:
+          type: array
+          description: Only in a single proposal's view
+          items: { $ref: "#/components/schemas/JournalAccountChangeLine" }
+
+    EnvelopeJournalAccountChange:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/JournalAccountChange" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeJournalAccountChangeList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/JournalAccountChange" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     JournalDraftPage:
