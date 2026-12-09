@@ -375,7 +375,8 @@ type RetailInput struct {
 }
 
 // UpdateRetailSale corrects a pending Z report and re-runs the continuity
-// check of its ÖKC.
+// check of its ÖKC. A report whose current or new period is locked is
+// refused (*PeriodLockedError, #1130).
 func (s *Service) UpdateRetailSale(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, in RetailInput) (RetailSaleView, error) {
 	r, err := s.q.GetRetailSaleByUUID(ctx, db.GetRetailSaleByUUIDParams{TaxpayerID: sc.TaxpayerID, Uuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -424,6 +425,13 @@ func (s *Service) UpdateRetailSale(ctx context.Context, sc engagementctx.Scope, 
 		return RetailSaleView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	newPeriod := ""
+	if p.SaleDate.Valid {
+		newPeriod = p.SaleDate.Time.Format("2006-01")
+	}
+	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, r.Period.String, newPeriod); err != nil {
+		return RetailSaleView{}, err
+	}
 	q := s.q.WithTx(tx)
 	row, err := q.SetRetailSaleBreakdown(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {

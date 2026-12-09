@@ -1704,6 +1704,8 @@
   "receipts.approved": "Onaylandı",
   "receipts.rejected": "Reddedildi",
   "receipts.decide_failed": "Karar kaydedilemedi",
+  "receipts.period_locked": "{{period}} dönemi kilitli; bu dönemin masrafları ve Z raporları değiştirilemez. Değişiklik için önce dönemi açın.",
+  "receipts.period_locked_any": "Dönem kilitli; bu dönemin masrafları ve Z raporları değiştirilemez. Değişiklik için önce dönemi açın.",
   "receipts.from_excel": "Excel",
   "receipts.from_photo": "Fotoğraf",
   "receipts.col_status": "Durum",

@@ -112,7 +112,8 @@ func checkManualExpense(in ManualExpenseInput) (manualExpense, error) {
 }
 
 // CreateManualExpense stores an expense typed in the office with its VAT
-// breakdown. It waits for approval like any other expense.
+// breakdown. It waits for approval like any other expense. An expense dated
+// in a locked period is refused (*PeriodLockedError, #1130).
 func (s *Service) CreateManualExpense(ctx context.Context, sc engagementctx.Scope, userID int64, in ManualExpenseInput) (ExpenseView, error) {
 	m, err := checkManualExpense(in)
 	if err != nil {
@@ -137,6 +138,9 @@ func (s *Service) CreateManualExpense(ctx context.Context, sc engagementctx.Scop
 		return ExpenseView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, p.Period.String); err != nil {
+		return ExpenseView{}, err
+	}
 	q := s.q.WithTx(tx)
 	e, err := q.InsertManualExpense(ctx, p)
 	if err != nil {

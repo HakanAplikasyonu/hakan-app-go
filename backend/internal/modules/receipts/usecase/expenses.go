@@ -527,7 +527,8 @@ var accountRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöş
 
 // SetExpensePosting stores the category and / or account of a pending
 // expense. A category without an account takes the category's account
-// (matched to the plan); a typed account is "manual".
+// (matched to the plan); a typed account is "manual". An expense of a locked
+// period is refused (*PeriodLockedError, #1130).
 func (s *Service) SetExpensePosting(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, in PostingInput) (ExpenseView, error) {
 	r, err := s.expenseRow(ctx, sc, id)
 	if err != nil {
@@ -560,11 +561,22 @@ func (s *Service) SetExpensePosting(ctx context.Context, sc engagementctx.Scope,
 	if cat == "" && account == "" {
 		return ExpenseView{}, fmt.Errorf("%w: category_code or account_code is required", ErrInvalid)
 	}
-	if _, err := s.q.UpsertReceiptPosting(ctx, db.UpsertReceiptPostingParams{
+	tx, err := database.Begin(ctx, s.pool)
+	if err != nil {
+		return ExpenseView{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, r.Period.String); err != nil {
+		return ExpenseView{}, err
+	}
+	if _, err := s.q.WithTx(tx).UpsertReceiptPosting(ctx, db.UpsertReceiptPostingParams{
 		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID, TargetType: TargetExpense, TargetID: r.ID,
 		CategoryCode: text(cat), AccountCode: text(account), AccountSource: text(source), Confidence: optNum(conf, account != ""),
 		DecidedBy: optID(userID),
 	}); err != nil {
+		return ExpenseView{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return ExpenseView{}, err
 	}
 	return s.Expense(ctx, sc, id)
