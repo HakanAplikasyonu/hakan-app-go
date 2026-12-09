@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { keepPreviousWithin } from "@/lib/query/keep-previous";
 
@@ -202,8 +202,11 @@ export function useFirstEngagementWithInvoices(
   period: string | undefined,
   enabled: boolean,
 ) {
-  const [waves, setWaves] = useState(1);
-  useEffect(() => setWaves(1), [slug, period]);
+  // Ofis ya da dönem değişince dalga sayısı baştan (render sırasında).
+  const key = `${slug}|${period ?? ""}`;
+  const [wave, setWave] = useState({ key, count: 1 });
+  if (wave.key !== key) setWave({ key, count: 1 });
+  const waves = wave.key === key ? wave.count : 1;
   const reach = Math.min(
     waves * FIRST_WITH_INVOICES_PROBE,
     FIRST_WITH_INVOICES_MAX,
@@ -224,9 +227,8 @@ export function useFirstEngagementWithInvoices(
     !loading &&
     idx < 0 &&
     head.length < Math.min(options.length, FIRST_WITH_INVOICES_MAX);
-  useEffect(() => {
-    if (more) setWaves((w) => w + 1);
-  }, [more]);
+  // Önceki dalga bitti ve faturalı mükellef yok: sonraki dalga.
+  if (more) setWave({ key, count: waves + 1 });
   const waiting = enabled && (options.length === 0 || loading || more);
   return {
     engagement: idx >= 0 ? (head[idx]?.engagement ?? null) : null,
