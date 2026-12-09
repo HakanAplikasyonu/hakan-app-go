@@ -35,5 +35,11 @@ test('createErrorMessage: common codes, app codes, validation detail, server fal
   assert.equal(msg(err('CONFLICT', '')), 'Beklenmeyen bir hata oluştu.');
   assert.equal(msg(err('constructor', 'sunucu')), 'sunucu', 'prototype keys are not messages');
   assert.equal(msg(new Error('boom')), 'Beklenmeyen bir hata oluştu.');
+  // English server text is never shown; the HTTP status picks a Turkish sentence.
+  const http = (status: number, message: string) => new ApiError({ status, code: `HTTP_${status}`, message });
+  assert.equal(msg(http(500, 'Request failed (500)')), 'Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin.');
+  assert.equal(msg(http(404, 'task not found')), 'Kayıt bulunamadı; silinmiş ya da taşınmış olabilir.');
+  assert.equal(msg(err('VALIDATION_ERROR', 'x', [{ message: 'title must be 1-200 characters' }])), 'Girilen bilgileri kontrol edin.');
+  assert.equal(msg(err('REMINDED_TODAY', 'reminded within the last 24 hours')), 'Bu isteğe son 24 saatte hatırlatma gitti; yarın yeniden deneyebilirsiniz.');
   assert.equal(createErrorMessage()(err('NO_TENANT_MEMBERSHIP', 'srv')), 'srv');
 });

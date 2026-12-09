@@ -3,21 +3,20 @@ import { Alert } from 'react-native';
 import { Button } from '@/components/ui';
 import { errorMessage } from '@/core/api/envelope';
 
-import { useRemindTask } from './api';
-import { channelsText, SOON_MESSAGE, type Channel } from './channels';
+import { useRemindAll, useRemindTask } from './api';
+import { remindAllText } from './channels';
 
 /**
- * Bekleyen belge isteği için "Hatırlat": kanal sorulur, sonuç kısa bir
- * uyarıyla bildirilir. Gönderim ucu henüz yoksa "Bu özellik yakında".
+ * Bekleyen belge isteği için "Hatırlat": isteğin kendi kanallarından bir
+ * hatırlatma gider; aynı isteğe 24 saatte bir kez.
  */
 export function RemindButton({ engagement, task, title }: { engagement: string; task: string; title: string }) {
   const remind = useRemindTask(engagement, task);
 
-  async function send(channels: Channel[]) {
+  async function send() {
     try {
-      const r = await remind.mutateAsync(channels);
-      if (r === 'soon') Alert.alert('Hatırlatma', SOON_MESSAGE);
-      else Alert.alert('Hatırlatma gönderildi', `"${title}" için ${channelsText(channels)} ile hatırlatıldı.`);
+      await remind.mutateAsync();
+      Alert.alert('Hatırlatma gönderildi', `"${title}" için mükellefe hatırlatma gitti.`);
     } catch (e) {
       Alert.alert('Hatırlatılamadı', errorMessage(e));
     }
@@ -30,10 +29,38 @@ export function RemindButton({ engagement, task, title }: { engagement: string; 
       testID="task-remind"
       loading={remind.isPending}
       onPress={() =>
-        Alert.alert('Nasıl hatırlatalım?', title, [
+        Alert.alert('Hatırlatılsın mı?', title, [
           { text: 'Vazgeç', style: 'cancel' },
-          { text: 'Uygulama bildirimi', onPress: () => void send(['push']) },
-          { text: 'Bildirim, SMS ve e-posta', onPress: () => void send(['push', 'sms', 'email']) },
+          { text: 'Hatırlat', onPress: () => void send() },
+        ])
+      }
+    />
+  );
+}
+
+/** Mükellefin bütün açık istekleri için tek mesajlık hatırlatma. */
+export function RemindAllButton({ engagement }: { engagement: string }) {
+  const remind = useRemindAll(engagement);
+
+  async function send() {
+    try {
+      const r = await remind.mutateAsync();
+      Alert.alert('Hatırlatma', remindAllText(r));
+    } catch (e) {
+      Alert.alert('Hatırlatılamadı', errorMessage(e));
+    }
+  }
+
+  return (
+    <Button
+      title="Hepsini hatırlat"
+      variant="secondary"
+      testID="tasks-remind-all"
+      loading={remind.isPending}
+      onPress={() =>
+        Alert.alert('Hepsi hatırlatılsın mı?', 'Açık isteklerin hepsi mükellefe tek mesajda hatırlatılır.', [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Hatırlat', onPress: () => void send() },
         ])
       }
     />

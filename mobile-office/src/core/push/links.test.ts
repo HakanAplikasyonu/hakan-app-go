@@ -26,6 +26,21 @@ test('office panel paths map to app routes with their office', () => {
   assert.deepEqual(resolveLink('/t/demir-smmm/review'), { route: '/review', office: 'demir-smmm' });
 });
 
+test('late invoice, VAT watch, reports and e-Tebligat links open a screen', () => {
+  assert.deepEqual(resolveLink(`/t/ornek-ofis/engagements/${ENG}/documents?belge=${TASK}`), {
+    route: '/belge/[uuid]',
+    params: { uuid: TASK, engagement: ENG, kind: 'invoices' },
+    office: 'ornek-ofis',
+  });
+  assert.deepEqual(resolveLink(`/t/ornek-ofis/engagements/${ENG}/report`), {
+    route: '/clients/[engagement]',
+    params: { engagement: ENG },
+    office: 'ornek-ofis',
+  });
+  assert.deepEqual(resolveLink('/t/ornek-ofis/reports'), { route: '/', office: 'ornek-ofis' });
+  assert.deepEqual(resolveLink('/t/ornek-ofis/official-notices?notice=x'), { route: '/', office: 'ornek-ofis' });
+});
+
 test('universal links use the same paths; uuids are lower-cased', () => {
   assert.deepEqual(resolveLink(`https://app.example.com/t/Ofis/engagements/${ENG.toUpperCase()}#x`), {
     route: '/clients/[engagement]',

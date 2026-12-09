@@ -157,7 +157,7 @@ export default function ReviewScreen() {
       <EkranBasligi baslik="Onay" sag={q.data ? <Hap metin={`${remaining} kaldı`} testID="review-remaining" /> : null} />
       <View style={{ paddingHorizontal: 16, gap: 6 }}>
         <IlerlemeCubugu oran={queueProgress(decided, remaining)} etiket={`${decided} karar verildi, ${remaining} öneri kaldı`} />
-        {remaining ? <Text style={[metin.xs, { color: c.text3 }]}>Ortalama 6 sn / öneri · {queueEta(remaining)}</Text> : null}
+        {remaining ? <Text style={[metin.xs, { color: c.text3 }]}>Tahmini süre {queueEta(remaining)}</Text> : null}
       </View>
       {notice ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>

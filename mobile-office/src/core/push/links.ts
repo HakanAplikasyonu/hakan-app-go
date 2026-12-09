@@ -77,6 +77,14 @@ function app(parts: string[], query: URLSearchParams): Omit<LinkTarget, 'office'
     // Belgeler ekranında mizan ya da bordro sekmesi.
     if (rest[0] === 'trial-balance') return { route: '/belgeler/[engagement]', params: { engagement: lower(id), tab: 'mizan' } };
     if (rest[0] === 'payroll') return { route: '/belgeler/[engagement]', params: { engagement: lower(id), tab: 'payroll' } };
+    // Dönem dışı fatura bildirimi (invoices/office/late_notice.go):
+    // /engagements/{eng}/documents?belge={fatura}.
+    const belge = query.get('belge');
+    if (rest[0] === 'documents' && belge && UUID.test(belge)) {
+      return { route: '/belge/[uuid]', params: { uuid: lower(belge), engagement: lower(id), kind: 'invoices' } };
+    }
+    // KDV izleme (vatforecast/watch) ve diğer mükellef sayfaları: mükellefin ekranı.
+    if (rest[0] === 'report' || rest[0] === 'documents') return { route: '/clients/[engagement]', params: { engagement: lower(id) } };
     return null;
   }
   if (rest.length > 0) return null;
@@ -105,6 +113,11 @@ function app(parts: string[], query: URLSearchParams): Omit<LinkTarget, 'office'
       return engagement && UUID.test(engagement)
         ? { route: '/sgk/[uuid]', params: { uuid: lower(id), engagement: lower(engagement) } }
         : { route: '/sgk/[uuid]', params: { uuid: lower(id) } };
+    // Ofis raporları (vatforecast/reportrules) ve e-Tebligat: uygulamada ayrı
+    // ekranı yok; pano açılır.
+    case 'reports':
+    case 'official-notices':
+      return id === undefined ? { route: '/' } : null;
     case 'tasks':
       if (id === undefined || !UUID.test(id) || !engagement || !UUID.test(engagement)) return null;
       return { route: '/tasks/[uuid]', params: { uuid: lower(id), engagement: lower(engagement) } };

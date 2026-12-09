@@ -37,7 +37,23 @@ const labels: Record<string, string> = {
  * Fişteki alıcı (Fiş yapay zekâ kontrolleri): yalnız "başka biri adına
  * kesilmiş" uyarısı için okunur; düzeltilecek alanlar arasında gösterilmez.
  */
-const infoOnly = new Set(['buyer_tax_number', 'buyer_name']);
+const infoOnly = new Set(['buyer_tax_number', 'buyer_name', 'document_kind', 'ettn']);
+
+const documentKinds: Record<string, string> = {
+  e_fatura: 'e-Fatura',
+  e_arsiv: 'e-Arşiv fatura',
+  invoice: 'Fatura',
+};
+
+/**
+ * Belgenin türü (sunucu: extract/dockind.go): e-Fatura, e-Arşiv fatura ya da
+ * kâğıt fatura okunduysa etiketi; fiş ya da okunamadıysa null.
+ */
+export function documentKindLabel(fields: Record<string, ReceiptField> | undefined | null): string | null {
+  const f = fields?.document_kind;
+  if (!f || !f.valid) return null;
+  return documentKinds[f.value] ?? null;
+}
 
 export function fieldLabel(key: string): string {
   const vat = /^vat_(\d+)_(total|tax)$/.exec(key);

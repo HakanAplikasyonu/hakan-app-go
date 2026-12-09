@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { canRemind, channelsText, extraChannels, isComingSoon, remindLabel, remindOptions, toggleChannel } from './channels.ts';
+import { canRemind, channelsText, remindAllText, extraChannels, isComingSoon, remindLabel, remindOptions, toggleChannel } from './channels.ts';
 
 test('toggleChannel keeps push and a fixed order', () => {
   assert.deepEqual(toggleChannel(['push'], 'email'), ['push', 'email']);
@@ -43,4 +43,11 @@ test('remindOptions keeps days before the due day', () => {
   assert.deepEqual(remindOptions(null), [null]);
   assert.equal(remindLabel(null), 'Yok');
   assert.equal(remindLabel(3), '3 gün önce');
+});
+
+test('remindAllText', () => {
+  assert.equal(remindAllText({ reminded: 3, skipped: 0 }), '3 istek tek mesajda hatırlatıldı.');
+  assert.equal(remindAllText({ reminded: 2, skipped: 1 }), '2 istek tek mesajda hatırlatıldı. 1 istek son 24 saatte hatırlatıldığı için atlandı.');
+  assert.equal(remindAllText({ reminded: 0, skipped: 2 }), '2 istek son 24 saatte zaten hatırlatılmıştı; yeni mesaj gitmedi.');
+  assert.equal(remindAllText({ reminded: 0, skipped: 0 }), 'Açık istek yok.');
 });

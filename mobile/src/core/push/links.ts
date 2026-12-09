@@ -55,6 +55,8 @@ function app(parts: string[]): AppRoute | null {
       return '/';
     case 'tasks':
     case 'task':
+    // Web panelin adı (frontend routes: /m/{tp}/requests).
+    case 'requests':
       if (id === undefined) return '/tasks';
       return UUID.test(id) ? `/task/${id.toLowerCase()}` : null;
     case 'receipts':
@@ -67,6 +69,11 @@ function app(parts: string[]): AppRoute | null {
     case 'capture':
     case 'uploads':
       return id === undefined ? '/capture' : null;
+    // KDV bildirimi (vatforecast notice) ve e-Tebligat: uygulamada ayrı
+    // ekranı yok; ana sayfa KDV kartını ve son durumu gösterir.
+    case 'report':
+    case 'official-notices':
+      return id === undefined ? '/' : null;
     default:
       return null;
   }

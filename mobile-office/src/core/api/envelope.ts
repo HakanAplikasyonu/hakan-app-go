@@ -21,6 +21,8 @@ export const errorMessage = createErrorMessage({
   RECENTLY_REMINDED: 'Bu isteğe az önce hatırlatma gitti. Birkaç dakika sonra yeniden deneyin.',
   DOC_REQUEST_CHANNELS_DISABLED: 'SMS ve e-posta ile gönderim ofis ayarlarında kapalı. Yalnızca uygulama bildirimi gider.',
   TASK_CLOSED: 'Bu istek kapanmış; hatırlatma gönderilemez.',
+  TASK_NOT_SUBMITTED: 'Mükellef henüz belge göndermedi.',
+  TAX_CERTIFICATE_OFF: 'Vergi levhasından okuma ofis ayarlarında kapalı.',
   HELPER_DISABLED: 'SGK yardımcısı ofis ayarlarında kapalı.',
   SGK_TASK_OPEN: 'Bu işyeri için zaten açık bir SGK isteği var.',
   SGK_NO_WORKPLACE: 'Seçilen mükelleflerin SGK girişi ofis bilgisayarında kayıtlı değil.',
