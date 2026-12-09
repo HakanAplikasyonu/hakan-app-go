@@ -218,9 +218,23 @@ export function ReviewFlag({ fields }: { fields: string[] }) {
 }
 
 /**
- * Fiş yapay zekâ kontrolleri: fiş okunurken açılan uyarılar (başka biri
- * adına fiş, plaka araçlarda yok / okunamadı). Kod uyarı ayarlarından
- * kapatılırsa sunucu göndermez, rozet çıkmaz.
+ * Rozet metni: uzun, parametreli metni olan kodda (OUT_OF_PERIOD) kısa grup
+ * adı (`office.warning_group.<KOD>`), yoksa `office.warning.<KOD>`.
+ */
+export function receiptCheckLabel(
+  t: (key: string) => string,
+  code: string,
+): string {
+  const groupKey = `office.warning_group.${code}`;
+  const group = t(groupKey);
+  return group !== groupKey ? group : t(`office.warning.${code}`);
+}
+
+/**
+ * Fiş yapay zekâ kontrolleri: fiş okunurken açılan uyarılar (belge başka
+ * VKN'ye düzenlenmiş, alıcısız fatura, faturalarda zaten olan e-Fatura,
+ * kapanmış döneme geç gelen belge, plaka araçlarda yok / okunamadı). Kod
+ * uyarı ayarlarından kapatılırsa sunucu göndermez, rozet çıkmaz.
  */
 export function ReceiptChecks({ codes }: { codes?: string[] | null }) {
   const { t } = useLocale();
@@ -234,7 +248,7 @@ export function ReceiptChecks({ codes }: { codes?: string[] | null }) {
           className="bg-danger-tint text-danger inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
           title={t("office.receipts.check_hint")}
         >
-          {t(`office.warning.${code}`)}
+          {receiptCheckLabel(t, code)}
         </span>
       ))}
     </div>

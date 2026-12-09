@@ -19,6 +19,7 @@ import { receiptKeys, receiptsService } from "../services/receipts.service";
 import { warningKeys } from "../services/warnings.service";
 import { Figure, Money } from "./office-ui";
 import { ExpenseVatBreakdown } from "./expense-vat-breakdown";
+import { ReceiptChecks } from "./receipts-ui";
 import { useRejectReason } from "./reject-reason-dialog";
 import type { ReceiptRejection } from "../lib/reject-reason";
 
@@ -106,6 +107,12 @@ export function ExpenseQuickView({
       [x.vendor_name, x.vendor_tax_number].filter(Boolean).join(" · ") || "—",
     ],
     [
+      t("office.expenses.document_kind_label"),
+      x.document_kind
+        ? t(`office.expenses.document_kind.${x.document_kind}`)
+        : "—",
+    ],
+    [
       t("office.expenses.col_total"),
       x.amount ? <Money value={x.amount} currency={x.currency} /> : "—",
     ],
@@ -157,6 +164,14 @@ export function ExpenseQuickView({
           </div>
         ))}
       </dl>
+      {x.checks.length ? (
+        <div data-testid="expense-quick-view-checks">
+          <p className="text-text-3 text-xs">
+            {t("office.expenses.checks_label")}
+          </p>
+          <ReceiptChecks codes={x.checks} />
+        </div>
+      ) : null}
       {pending && can(permissions.tenant.receipts.approve) ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button

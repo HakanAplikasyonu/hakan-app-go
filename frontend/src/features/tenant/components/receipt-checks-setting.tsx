@@ -12,11 +12,16 @@ import {
 } from "@/features/office/services/warnings.service";
 import { useLocale } from "@/providers/locale-provider";
 
-/** Fiş okunurken açılan uyarılar (backend receipts usecase/checks.go). */
+/**
+ * Fiş okunurken açılan uyarılar (backend receipts usecase/checks.go).
+ * OUT_OF_PERIOD faturalarla ortak olduğu için bu anahtarla kapanmaz.
+ */
 export const RECEIPT_CHECK_CODES = [
   "RECEIPT_BUYER_MISMATCH",
   "PLATE_NOT_REGISTERED",
   "PLATE_UNREADABLE",
+  "RECEIPT_NO_BUYER",
+  "RECEIPT_ALREADY_IN_INVOICES",
 ] as const;
 
 /**
