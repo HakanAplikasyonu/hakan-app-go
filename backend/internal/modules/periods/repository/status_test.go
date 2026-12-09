@@ -37,7 +37,8 @@ func TestStatusPayloadRoundTrip(t *testing.T) {
 	if _, ok := probe.Invoice["uuid"]; ok {
 		t.Fatalf("status payload carries an invoice uuid: %s", raw)
 	}
-	if statusHash("cancelled") != statusHash("cancelled") || statusHash("cancelled") == statusHash("active") {
+	again := "cancelled"
+	if statusHash("cancelled") != statusHash(again) || statusHash("cancelled") == statusHash("active") {
 		t.Fatal("status hash is not per status")
 	}
 }

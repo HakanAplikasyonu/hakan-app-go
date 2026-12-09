@@ -1236,6 +1236,7 @@ type Querier interface {
 	LearnLucaCompanyMatch(ctx context.Context, arg LearnLucaCompanyMatchParams) error
 	LinkCashBoxToBankConnection(ctx context.Context, arg LinkCashBoxToBankConnectionParams) (CashBox, error)
 	LinkEntegratorDocument(ctx context.Context, arg LinkEntegratorDocumentParams) (int64, error)
+	// tenant-lint: cross-org entegratör eşitlemesi mükellef + bağlantı kapsamlı; talep aynı mükellefin aynı ETTN'li faturasıdır
 	// Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
 	// (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son
 	// fatura talebi onaylanmış olmalı: açık talebi olan belge beklemeye devam

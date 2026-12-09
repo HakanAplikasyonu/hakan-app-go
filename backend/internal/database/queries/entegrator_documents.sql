@@ -65,6 +65,7 @@ SET ubl_status = 'held',
     held_warnings = sqlc.narg(held_warnings)::jsonb
 WHERE taxpayer_id = @taxpayer_id AND id = @id;
 
+-- tenant-lint: cross-org entegratör eşitlemesi mükellef + bağlantı kapsamlı; talep aynı mükellefin aynı ETTN'li faturasıdır
 -- name: LinkEntegratorHeldDocuments :execrows
 -- Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
 -- (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son

@@ -228,6 +228,7 @@ type LinkEntegratorHeldDocumentsParams struct {
 	ConnectionID int64 `json:"connection_id"`
 }
 
+// tenant-lint: cross-org entegratör eşitlemesi mükellef + bağlantı kapsamlı; talep aynı mükellefin aynı ETTN'li faturasıdır
 // Talep onaylanıp fatura yazıldıktan sonra bekleyen belge faturasına bağlanır
 // (#1053). Onay anında bağlanamayan (eski) belgeler içindir; ETTN'nin son
 // fatura talebi onaylanmış olmalı: açık talebi olan belge beklemeye devam
