@@ -37,6 +37,17 @@ export const periodKeys = {
  */
 export const periodService = {
   /**
+   * Dönemi kilitler: kayıtlar salt okunur olur. `tenant.periods.lock` ister.
+   */
+  lock(slug: string, engagement: string, period: string) {
+    return tenantRequest<unknown>(
+      slug,
+      "POST",
+      `/v1/tenant/engagements/${encodeURIComponent(engagement)}/periods/${encodeURIComponent(period)}/lock`,
+      { body: {} },
+    );
+  },
+  /**
    * Kilitli dönemi gerekçeyle açar (#669 A); gerekçe dönemin kilit
    * geçmişine yazılır. `tenant.periods.lock` ister.
    */
