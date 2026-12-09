@@ -2559,6 +2559,9 @@ type Querier interface {
 	// kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 	// satırının tutarı kaynağından gelir.
 	SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error)
+	// Luca önizlemesinin Excel görünümünde satır açıklaması (Detay Açıklama)
+	// düzeltilir; yalnız taslakta.
+	SetJournalDraftLineDescription(ctx context.Context, arg SetJournalDraftLineDescriptionParams) (int64, error)
 	// Ayarı ofis yöneticisi açar ya da kapatır. Açmak askıyı ve "Yapılacak"
 	// notunu temizler; askıya alma kuralı bu andan sonraki görevlere bakar.
 	SetLucaAutoExport(ctx context.Context, arg SetLucaAutoExportParams) (LucaAutoExport, error)

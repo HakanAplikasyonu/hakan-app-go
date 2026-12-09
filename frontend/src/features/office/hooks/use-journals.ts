@@ -15,8 +15,11 @@ import {
   type JournalExportInput,
   type JournalExportSettings,
   type JournalLineRef,
+  type JournalPreviewSheet,
   type OfficeJournalExportSettings,
 } from "@/features/office/services/journals.service";
+
+import { applyEdit, type EditField } from "../lib/luca-sheet";
 
 export function useExportDrivers(slug: string) {
   return useQuery({
@@ -64,6 +67,91 @@ export function useJournalPreview(
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   return query;
+}
+
+/** Excel görünümü of a period (the Luca driver's sheet). */
+export function useJournalSheet(
+  slug: string,
+  engagement: string,
+  period: string,
+  kind: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: journalKeys.sheet(slug, engagement, period, kind),
+    queryFn: () => journalService.sheet(slug, engagement, period, kind),
+    enabled: enabled && !!engagement && !!period,
+  });
+}
+
+/** The line was not changed (no longer a draft, or gone). */
+export class SheetEditSkipped extends Error {
+  constructor() {
+    super("line skipped");
+  }
+}
+
+export type SheetEdit = {
+  draft: string;
+  line: number;
+  col: number;
+  field: EditField;
+  value: string;
+};
+
+/**
+ * One cell edit of the Excel view: shown at once, rolled back when the
+ * server refuses it; afterwards the sheet and the checks refresh.
+ */
+export function useSheetEdit(
+  slug: string,
+  engagement: string,
+  period: string,
+  kind: string,
+) {
+  const qc = useQueryClient();
+  const key = journalKeys.sheet(slug, engagement, period, kind);
+  return useMutation({
+    mutationFn: async (e: SheetEdit) => {
+      if (e.field === "account") {
+        const res = await journalService.setLineAccounts(
+          slug,
+          engagement,
+          [{ draft: e.draft, line_no: e.line }],
+          e.value.trim(),
+          true,
+        );
+        if (res.updated !== 1) throw new SheetEditSkipped();
+        return;
+      }
+      await journalService.setLineDescription(
+        slug,
+        engagement,
+        e.draft,
+        e.line,
+        e.value.trim(),
+      );
+    },
+    onMutate: async (e) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<JournalPreviewSheet>(key);
+      if (prev)
+        qc.setQueryData<JournalPreviewSheet>(key, {
+          ...prev,
+          rows: prev.rows.map((r) =>
+            r.draft === e.draft && r.line_no === e.line
+              ? applyEdit(r, e.col, e.field, e.value)
+              : r,
+          ),
+        });
+      return { prev };
+    },
+    onError: (_err, _e, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev);
+    },
+    onSettled: () =>
+      qc.invalidateQueries({ queryKey: journalKeys.all(slug, engagement) }),
+  });
 }
 
 /** One draft with its lines; draft "" = nothing open. */

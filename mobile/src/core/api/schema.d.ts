@@ -9902,7 +9902,9 @@ export interface paths {
          * @description Requires `tenant.journals.write`. The control screen's "Hesabı düzelt"
          *     and "Tutarı düzelt" (#566): only drafts (not approved or exported
          *     entries) change. `account` and / or `debit` + `credit` (exactly one
-         *     side above zero, at most two decimals); at least one is required.
+         *     side above zero, at most two decimals) and / or `description` (the
+         *     Excel view's Detay Açıklama: one line, at most 500 characters);
+         *     at least one is required.
          *     An amount changes only on a line without a source (entered by hand
          *     or from Excel): a bank, invoice or payroll line's amount is its
          *     source's (`409 LINE_FROM_SOURCE`). The returned draft lists its
@@ -9948,6 +9950,79 @@ export interface paths {
          *     issues.
          */
         get: operations["getJournalPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-preview/sheet": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Excel view of the Luca önizleme
+         * @description Requires `tenant.journals.read`. The period's open vouchers (draft
+         *     and approved; exported ones already went) exactly as the Luca
+         *     driver writes its fiş Excel: sheet name, header row, columns in
+         *     file order and one row per voucher line with its typed cells
+         *     (text, number, date; null = empty cell). The rows come from the
+         *     same function that writes the file, so the view and the file hold
+         *     the same cells. More than 50 vouchers become several files (Luca's
+         *     limit); each row names its file and its row number there. Every
+         *     row carries its draft and line number (to edit the line), the
+         *     line's own account code and description, and the preview's checks
+         *     of the line and of its voucher. `editable_columns` are the columns
+         *     a draft line's cell may change in (account code: line-accounts;
+         *     description: PATCH …/lines/{lineNo}). Only reads; nothing is sent
+         *     to Luca and no export is recorded.
+         */
+        get: operations["getJournalPreviewSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-preview/sheet/file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the Luca fiş Excel of the Excel view
+         * @description Requires `tenant.journals.read`. The xlsx the Luca driver writes
+         *     for the same selection as the Excel view: the file `name` (from
+         *     the view's `files`), or the only file when the period has one.
+         *     Nothing is recorded (no export batch, vouchers keep their status)
+         *     and nothing is sent to Luca.
+         */
+        get: operations["getJournalPreviewSheetFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26423,6 +26498,73 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["JournalPreview"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        JournalSheetCell: {
+            /** @enum {string} */
+            kind: "text" | "number" | "date";
+            /** @description Text; a number as a decimal string (1234.5); a date as YYYY-MM-DD */
+            value: string;
+            /** @description Excel number format of a number or date cell (0.00, dd.mm.yyyy) */
+            format?: string;
+        };
+        JournalSheetColumn: {
+            key: string;
+            header: string;
+        };
+        JournalSheetFile: {
+            name: string;
+            rows: number;
+            entries: number;
+        };
+        JournalSheetRow: {
+            /** @description Index into files */
+            file: number;
+            /** @description Row number in the file */
+            row: number;
+            /** Format: uuid */
+            draft: string;
+            /** @description Fiş No as written (a split voucher's pieces: 12-1, 12-2) */
+            entry_no: string;
+            /** Format: int32 */
+            line_no: number;
+            /** @enum {string} */
+            status: "draft" | "approved" | "exported";
+            /** @description A draft in an open period: its line may change */
+            editable: boolean;
+            cells: (components["schemas"]["JournalSheetCell"] | null)[];
+            /** @description The line's account code */
+            account: string;
+            /** @description The line's own description (the written Detay Açıklama may add the ETTN) */
+            description: string;
+            issues: components["schemas"]["JournalPreviewIssue"][];
+        };
+        JournalPreviewSheet: {
+            period: string;
+            driver: string;
+            template_version: string;
+            template_verified: boolean;
+            sheet: string;
+            header_row: number;
+            columns: components["schemas"]["JournalSheetColumn"][];
+            editable_columns: string[];
+            files: components["schemas"]["JournalSheetFile"][];
+            rows: components["schemas"]["JournalSheetRow"][];
+            total: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            entries: number;
+            /** @description Open vouchers the driver leaves out (invoice vouchers when invoices reach Luca directly) */
+            left_out: number;
+            has_plan: boolean;
+            truncated?: boolean;
+        };
+        EnvelopeJournalPreviewSheet: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["JournalPreviewSheet"];
             meta: components["schemas"]["ResponseMeta"];
         };
         JournalLineRef: {
@@ -47757,6 +47899,8 @@ export interface operations {
                     debit?: string;
                     /** @example 0 */
                     credit?: string;
+                    /** @description The line's description (Luca: Detay Açıklama); one line of text */
+                    description?: string;
                 };
             };
         };
@@ -47822,6 +47966,81 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getJournalPreviewSheet: {
+        parameters: {
+            query: {
+                period: string;
+                kind?: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+                /** @description Rows (not vouchers) */
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sheet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalPreviewSheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getJournalPreviewSheetFile: {
+        parameters: {
+            query: {
+                period: string;
+                kind?: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+                name?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

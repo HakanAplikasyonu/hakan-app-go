@@ -6,10 +6,13 @@ import {
   CircleCheck,
   FileSearch,
   Info,
+  List,
   Loader2,
   PencilLine,
+  Sheet,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useCallback,
@@ -67,8 +70,10 @@ import {
   PREVIEW_KINDS,
   buildRows,
   cariCounts,
+  dateText,
   entryIssues,
   filterEntries,
+  issueLong,
   issueTone,
   moveActive,
   sameKindLines,
@@ -90,14 +95,13 @@ import {
   EngagementPicker,
   useSelectedEngagement,
 } from "./engagement-picker";
+import { LucaSheetView } from "./luca-sheet-view";
 import { Figure, Panel } from "./office-ui";
 
-type Translate = (
-  key: string,
-  vars?: Record<string, string | number>,
-) => string;
-
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+/** Address parameter of the view: "excel" = Excel görünümü. */
+const VIEW_PARAM = "view";
 
 /** Row height of the grid (px); fixed, so only visible rows render. */
 const ROW_H = 28;
@@ -122,30 +126,6 @@ const toneText: Record<ReturnType<typeof issueTone>, string> = {
   warn: "text-status-warning",
   info: "text-muted-foreground",
 };
-
-function dateText(value: string | undefined, locale: string) {
-  if (!value) return "";
-  return new Date(value).toLocaleDateString(
-    locale === "tr" ? "tr-TR" : "en-GB",
-    { timeZone: "UTC" },
-  );
-}
-
-/** The long text of an issue (title / screen reader). */
-function issueLong(t: Translate, is: PreviewIssue, locale: string) {
-  return t(`office.luca_preview.issue_long.${is.code}`, {
-    line: is.line_no ?? "",
-    account: is.account ?? "",
-    expected_account: is.expected_account ?? "",
-    difference: formatAmount(is.difference ?? "0"),
-    expected: formatAmount(is.expected ?? "0"),
-    actual: formatAmount(is.actual ?? "0"),
-    rate: is.rate ? ` (%${Number(is.rate)})` : "",
-    previous: is.previous ?? "",
-    previous_at: dateText(is.previous_at, locale),
-    detail: is.detail ? t(`office.luca_preview.issue_detail.${is.detail}`) : "",
-  });
-}
 
 function IssueBadge({ issue }: { issue: PreviewIssue }) {
   const { t, locale } = useLocale();
@@ -773,6 +753,18 @@ function LucaPreviewInner() {
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [fix, setFix] = useState<FixTarget | null>(null);
+  // Excel görünümü (?view=excel): kept in the address, so a reload stays.
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const excel = params.get(VIEW_PARAM) === "excel";
+  const setExcel = (on: boolean) => {
+    const next = new URLSearchParams(params.toString());
+    if (on) next.set(VIEW_PARAM, "excel");
+    else next.delete(VIEW_PARAM);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   const pages = preview.data?.pages;
   const entries = useMemo(() => (pages ?? []).flatMap((p) => p.items), [pages]);
@@ -850,6 +842,31 @@ function LucaPreviewInner() {
             onChange={setPeriod}
           />
         </div>
+        <div
+          role="group"
+          aria-label={t("office.luca_sheet.view_label")}
+          className="border-line bg-surface-2 flex items-center rounded-md border p-0.5"
+        >
+          {(["list", "excel"] as const).map((v) => (
+            <Button
+              key={v}
+              type="button"
+              size="sm"
+              variant={(v === "excel") === excel ? "secondary" : "ghost"}
+              className="h-7 px-3 text-xs"
+              aria-pressed={(v === "excel") === excel}
+              onClick={() => setExcel(v === "excel")}
+              data-testid={`luca-preview-view-${v}`}
+            >
+              {v === "excel" ? (
+                <Sheet className="size-3.5" aria-hidden />
+              ) : (
+                <List className="size-3.5" aria-hidden />
+              )}
+              {t(`office.luca_sheet.view_${v}`)}
+            </Button>
+          ))}
+        </div>
         <Button asChild size="sm" className="ml-auto">
           <Link href={transferHref} data-testid="luca-preview-transfer">
             {t("office.luca_preview.to_transfer", { count: whole.approved })}
@@ -869,64 +886,66 @@ function LucaPreviewInner() {
         />
       ) : (
         <>
-          <section
-            aria-label={t("office.luca_preview.summary_label")}
-            className="border-line bg-surface flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border px-4 py-2.5 text-sm"
-            data-testid="luca-preview-summary"
-          >
-            <span>
-              <Figure className="font-semibold">{shown.entries}</Figure>{" "}
-              {t("office.luca_preview.sum_entries")}
-            </span>
-            <span>
-              <Figure className="font-semibold">{shown.lines}</Figure>{" "}
-              {t("office.luca_preview.sum_lines")}
-            </span>
-            <span
-              className={cn(
-                shown.issues ? "text-status-warning" : "text-status-approved",
-              )}
+          {excel ? null : (
+            <section
+              aria-label={t("office.luca_preview.summary_label")}
+              className="border-line bg-surface flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border px-4 py-2.5 text-sm"
+              data-testid="luca-preview-summary"
             >
-              <Figure className="font-semibold">{shown.issues}</Figure>{" "}
-              {t("office.luca_preview.sum_issues", {
-                entries: shown.problems,
-              })}
-            </span>
-            <span className="text-muted-foreground">
-              {t("office.luca_preview.sum_status", {
-                drafts: shown.drafts,
-                approved: shown.approved,
-                exported: shown.exported,
-              })}
-            </span>
-            <span className="ml-auto flex items-center gap-3 tabular-nums">
               <span>
-                {t("office.luca_preview.col.debit")}{" "}
-                <Figure className="font-semibold">
-                  {formatAmount(shown.totals.debit)}
-                </Figure>
+                <Figure className="font-semibold">{shown.entries}</Figure>{" "}
+                {t("office.luca_preview.sum_entries")}
               </span>
               <span>
-                {t("office.luca_preview.col.credit")}{" "}
-                <Figure className="font-semibold">
-                  {formatAmount(shown.totals.credit)}
-                </Figure>
+                <Figure className="font-semibold">{shown.lines}</Figure>{" "}
+                {t("office.luca_preview.sum_lines")}
               </span>
-              {shown.totals.balanced ? (
-                <span className="text-status-approved inline-flex items-center gap-1 text-xs">
-                  <CircleCheck className="size-3.5" aria-hidden />
-                  {t("office.luca_preview.grand_balanced")}
+              <span
+                className={cn(
+                  shown.issues ? "text-status-warning" : "text-status-approved",
+                )}
+              >
+                <Figure className="font-semibold">{shown.issues}</Figure>{" "}
+                {t("office.luca_preview.sum_issues", {
+                  entries: shown.problems,
+                })}
+              </span>
+              <span className="text-muted-foreground">
+                {t("office.luca_preview.sum_status", {
+                  drafts: shown.drafts,
+                  approved: shown.approved,
+                  exported: shown.exported,
+                })}
+              </span>
+              <span className="ml-auto flex items-center gap-3 tabular-nums">
+                <span>
+                  {t("office.luca_preview.col.debit")}{" "}
+                  <Figure className="font-semibold">
+                    {formatAmount(shown.totals.debit)}
+                  </Figure>
                 </span>
-              ) : (
-                <span className="text-status-blocking inline-flex items-center gap-1 text-xs">
-                  <CircleAlert className="size-3.5" aria-hidden />
-                  {t("office.luca_preview.difference", {
-                    amount: formatAmount(shown.totals.difference),
-                  })}
+                <span>
+                  {t("office.luca_preview.col.credit")}{" "}
+                  <Figure className="font-semibold">
+                    {formatAmount(shown.totals.credit)}
+                  </Figure>
                 </span>
-              )}
-            </span>
-          </section>
+                {shown.totals.balanced ? (
+                  <span className="text-status-approved inline-flex items-center gap-1 text-xs">
+                    <CircleCheck className="size-3.5" aria-hidden />
+                    {t("office.luca_preview.grand_balanced")}
+                  </span>
+                ) : (
+                  <span className="text-status-blocking inline-flex items-center gap-1 text-xs">
+                    <CircleAlert className="size-3.5" aria-hidden />
+                    {t("office.luca_preview.difference", {
+                      amount: formatAmount(shown.totals.difference),
+                    })}
+                  </span>
+                )}
+              </span>
+            </section>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <FilterChip
@@ -949,22 +968,26 @@ function LucaPreviewInner() {
                 <Figure>{first?.summary.kinds[k] ?? 0}</Figure>
               </FilterChip>
             ))}
-            <Label className="ml-2 flex items-center gap-2 text-xs font-normal">
-              <Switch
-                checked={problemsOnly}
-                onCheckedChange={setProblemsOnly}
-                aria-label={t("office.luca_preview.only_problems")}
-              />
-              {t("office.luca_preview.only_problems")}
-            </Label>
-            <Input
-              type="search"
-              className="ml-auto h-8 w-64 text-xs"
-              placeholder={t("office.luca_preview.search")}
-              aria-label={t("office.luca_preview.search")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            {excel ? null : (
+              <>
+                <Label className="ml-2 flex items-center gap-2 text-xs font-normal">
+                  <Switch
+                    checked={problemsOnly}
+                    onCheckedChange={setProblemsOnly}
+                    aria-label={t("office.luca_preview.only_problems")}
+                  />
+                  {t("office.luca_preview.only_problems")}
+                </Label>
+                <Input
+                  type="search"
+                  className="ml-auto h-8 w-64 text-xs"
+                  placeholder={t("office.luca_preview.search")}
+                  aria-label={t("office.luca_preview.search")}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </>
+            )}
           </div>
 
           {!first?.has_plan ? (
@@ -979,28 +1002,37 @@ function LucaPreviewInner() {
             </p>
           ) : null}
 
-          <div className="border-line overflow-hidden rounded-lg border">
-            {rows.length ? (
-              <PreviewGrid rows={rows} canEdit={canEdit} onFix={onFix} />
-            ) : (
-              <EmptyState
-                className="m-4"
-                title={t("office.luca_preview.filtered_empty")}
-              />
-            )}
-            <div className="border-line bg-surface-2 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs">
-              <span>{t("office.luca_preview.keys_hint")}</span>
-              {loadingMore ? (
-                <span className="inline-flex items-center gap-1">
-                  <Loader2 className="size-3 animate-spin" aria-hidden />
-                  {t("office.luca_preview.loading_more", {
-                    loaded: entries.length,
-                    total: first?.total ?? entries.length,
-                  })}
-                </span>
-              ) : null}
+          {excel ? (
+            <LucaSheetView
+              engagement={engagement}
+              period={period}
+              kind={kind}
+              canEdit={canEdit}
+            />
+          ) : (
+            <div className="border-line overflow-hidden rounded-lg border">
+              {rows.length ? (
+                <PreviewGrid rows={rows} canEdit={canEdit} onFix={onFix} />
+              ) : (
+                <EmptyState
+                  className="m-4"
+                  title={t("office.luca_preview.filtered_empty")}
+                />
+              )}
+              <div className="border-line bg-surface-2 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs">
+                <span>{t("office.luca_preview.keys_hint")}</span>
+                {loadingMore ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                    {t("office.luca_preview.loading_more", {
+                      loaded: entries.length,
+                      total: first?.total ?? entries.length,
+                    })}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
+          )}
 
           <CariPanel cari={first?.cari ?? []} />
         </>
