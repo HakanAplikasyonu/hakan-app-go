@@ -1,11 +1,21 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Undo2, Upload } from "lucide-react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { BolumSiniri } from "@/components/hakan";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,8 +25,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -35,13 +43,15 @@ import {
   type BankStatementOverrides,
   type BankStatementReport,
 } from "../services/bank-posting.service";
-import { invalidateMatrix } from "../services/periods.service";
+import { invalidateWarningCounts } from "../hooks/use-warnings";
+import { AccountForm, EMPTY, type Draft } from "./bank-accounts-section";
 import {
   BankStatementPreview,
   type PreviewDecision,
 } from "./bank-statement-preview";
+import { BankStatementSummary } from "./bank-statement-summary";
 import { accountsOf, periodsOf } from "../lib/bank-statement";
-import { formatIban } from "./iban";
+import { bankFromIban, formatIban } from "./iban";
 
 /** Backend hata kodları: Türkçe ileti (ham İngilizce ileti gösterilmez). */
 const UPLOAD_ERRORS = [
@@ -85,6 +95,69 @@ export function suggestionOf(e: unknown): AccountSuggestion | null {
   };
 }
 
+/**
+ * "Hesap ekle" formunun ilk değerleri: dosyanın söylediği banka, IBAN ve
+ * para birimi (yoksa boş; müşavir yazar).
+ */
+export function draftOfSuggestion(s: AccountSuggestion | null): Draft {
+  if (!s) return EMPTY;
+  return {
+    ...EMPTY,
+    bank: s.bank_id || bankFromIban(s.iban) || "",
+    iban: s.iban ? formatIban(s.iban) : "",
+    currency: s.currency || "TRY",
+  };
+}
+
+/** Son yükleme (geri alma için); sekmeler arası değil, oturumda tutulur. */
+type LastImport = { id: string; count: number; at: number };
+
+const lastKey = (slug: string, engagement: string) =>
+  `hakan.bank.last-import.${slug.toLowerCase()}.${engagement}`;
+
+function readLastRaw(slug: string, engagement: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(lastKey(slug, engagement));
+  } catch {
+    return null;
+  }
+}
+
+function parseLast(raw: string | null): LastImport | null {
+  try {
+    const v = JSON.parse(raw ?? "null") as LastImport | null;
+    return v && typeof v.id === "string" && v.id ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// Bu sekmede yazılınca dinleyenler yeniden okur (sessionStorage olayı
+// yalnız başka sekmelere gider).
+const lastListeners = new Set<() => void>();
+function subscribeLast(cb: () => void) {
+  lastListeners.add(cb);
+  return () => {
+    lastListeners.delete(cb);
+  };
+}
+
+function writeLast(slug: string, engagement: string, v: LastImport | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (v)
+      window.sessionStorage.setItem(
+        lastKey(slug, engagement),
+        JSON.stringify(v),
+      );
+    else window.sessionStorage.removeItem(lastKey(slug, engagement));
+    for (const cb of lastListeners) cb();
+  } catch {
+    // Depolama kapalıysa geri alma yalnız bu sayfada kalır.
+  }
+}
+
 /** Bu güven ve üstündeki hesap önerileri tek tıkla toplu onaylanabilir. */
 export const HIGH_CONFIDENCE = 0.7;
 
@@ -105,6 +178,7 @@ export function BankStatementUpload({
   onImported,
   size,
   className,
+  allowUndo = false,
 }: {
   engagement: string;
   /** Sayfanın birincil eylemiyse "default" (#710: tek birincil eylem). */
@@ -118,6 +192,8 @@ export function BankStatementUpload({
   onImported?: (rep: BankStatementReport) => void;
   size?: "default" | "sm";
   className?: string;
+  /** "Son yüklemeyi geri al" düğmesi (banka sayfası). */
+  allowUndo?: boolean;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -133,13 +209,30 @@ export function BankStatementUpload({
   const [needBox, setNeedBox] = useState<File | null>(null);
   const [box, setBox] = useState("");
   // Listede olmayan hesap (Oğuz'un geri bildirimi): banka, IBAN ve para
-  // birimi dosyadan dolu gelir; eklenince aynı dosya yeniden okunur.
+  // birimi dosyadan dolu gelir (bilinmiyorsa müşavir yazar); eklenince aynı
+  // dosya yeniden okunur. pick: dosyada hesap yoktu, eklenen hesap seçilir.
   const [addFor, setAddFor] = useState<{
     file: File;
-    s: AccountSuggestion;
+    s: AccountSuggestion | null;
+    pick: boolean;
   } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [addName, setAddName] = useState("");
+  // MT940 deneme okuması (#31 denetim): hesap, dönem, sayı, bakiyeler ve
+  // uyarılar gösterilir; "Yükle" ile içe aktarılır.
+  const [summary, setSummary] = useState<{
+    file: File;
+    report: BankStatementReport;
+    box: string;
+  } | null>(null);
+  // Son yükleme: "Son yüklemeyi geri al" (onaylı).
+  // Oturum deposundan okunur (sunucuda yok: ilk çizim tutarlı kalır).
+  const lastRaw = useSyncExternalStore(
+    subscribeLast,
+    () => (allowUndo ? readLastRaw(slug, engagement) : null),
+    () => null,
+  );
+  const last = useMemo(() => parseLast(lastRaw), [lastRaw]);
+  const [undoOpen, setUndoOpen] = useState(false);
   const boxes = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "cash-boxes", engagement],
     queryFn: () => bankPostingService.cashBoxes(slug, engagement),
@@ -171,6 +264,10 @@ export function BankStatementUpload({
       // Ekstre gelince aylık durum değişir, o ayın açık isteği kapanır.
       "bank-statement-status",
       "doc-tasks",
+      // Hesap kartları ve bakiye kontrolü yeni hareketle değişir.
+      "bank-account-cards",
+      "bank-balance-check",
+      "cash-boxes",
     ])
       void qc.invalidateQueries({
         queryKey: ["tenant", slug.toLowerCase(), k, engagement],
@@ -178,8 +275,18 @@ export function BankStatementUpload({
     void qc.invalidateQueries({
       queryKey: ["tenant", slug.toLowerCase(), "bank-statement-gaps"],
     });
-    // Dönem şeridi ve komuta merkezi: eksik ekstre, bekleyen iş.
-    void invalidateMatrix(qc, slug, engagement);
+    // Co-pilot'un sıradaki işi; uyarılar, pano ve dönem şeridi (eksik
+    // ekstre, bekleyen iş, komuta merkezi) birlikte (#54 denetim).
+    void qc.invalidateQueries({
+      queryKey: [
+        "tenant",
+        slug.toLowerCase(),
+        "copilot",
+        "engagement",
+        engagement.toLowerCase(),
+      ],
+    });
+    void invalidateWarningCounts(qc, slug, engagement);
   };
 
   const makeDrafts = async (periods: string[]) => {
@@ -285,9 +392,37 @@ export function BankStatementUpload({
         }),
       );
     setAnalysis(null);
+    setSummary(null);
+    if (allowUndo && inserted > 0 && rep?.import_id) {
+      const v = { id: rep.import_id, count: inserted, at: Date.now() };
+      writeLast(slug, engagement, v);
+    }
     refresh();
     void suggestAfter(rep);
     onImported?.(rep);
+  };
+
+  const undo = async () => {
+    if (!last) return;
+    setBusy(true);
+    try {
+      const r = await bankPostingService.undoImport(slug, engagement, last.id);
+      toast.success(t("office.bank.upload.undo_done", { count: r.deleted }));
+      writeLast(slug, engagement, null);
+      refresh();
+      void qc.invalidateQueries({
+        queryKey: ["tenant", slug.toLowerCase(), "bank-postings", engagement],
+      });
+    } catch (e) {
+      toast.error(
+        isApiError(e) && e.code === "PERIOD_LOCKED"
+          ? t("office.bank.upload.undo_locked")
+          : t("office.bank.upload.undo_failed"),
+      );
+    } finally {
+      setBusy(false);
+      setUndoOpen(false);
+    }
   };
 
   const importFile = async (
@@ -322,22 +457,23 @@ export function BankStatementUpload({
           cashBox || undefined,
         );
         if (dry?.format === "mt940") {
-          await importFile(f, undefined, cashBox);
+          // Önce özet (#31 denetim): müşavir görür, "Yükle" ile aktarır.
+          setSummary({ file: f, report: dry, box: cashBox });
           return;
         }
       } catch (e) {
         const s = canWrite ? suggestionOf(e) : null;
-        // Dosyada hesap yok: hesap seçimi istenir (#780); banka biliniyorsa
-        // "Listeye ekle" de sunulur.
+        // Dosyada hesap yok: hesap seçimi istenir (#780); listede uyan
+        // hesap yoksa "Hesap ekle" (banka biliniyorsa dolu gelir).
         if (isApiError(e) && e.code === "BANK_ACCOUNT_REQUIRED" && !cashBox) {
-          setAddFor(s ? { file: f, s } : null);
+          setAddFor(canWrite ? { file: f, s, pick: true } : null);
           setNeedBox(f);
           return;
         }
-        // Dosyadaki hesap listede yok: "Listeye ekle" önerisi.
-        if (isApiError(e) && e.code === "UNKNOWN_BANK_ACCOUNT" && s) {
-          setAddFor({ file: f, s });
-          setAddName("");
+        // Dosyadaki hesap listede yok: "Hesap ekle" (dosyanın bankası,
+        // IBAN'ı ve para birimiyle dolu; ofis ayarı kapalıysa boş form).
+        if (isApiError(e) && e.code === "UNKNOWN_BANK_ACCOUNT" && canWrite) {
+          setAddFor({ file: f, s, pick: false });
           setAddOpen(true);
           return;
         }
@@ -352,41 +488,42 @@ export function BankStatementUpload({
     }
   };
 
-  const addAccount = async () => {
+  // Hesap eklendi (AccountForm kaydetti): aynı dosya yeniden okunur; dosyada
+  // hesap yoksa yeni hesap seçili gider.
+  const accountAdded = async (saved: { uuid: string }) => {
     if (!addFor) return;
-    const { file: f, s } = addFor;
+    const { file: f, pick } = addFor;
+    for (const k of [
+      "cash-boxes",
+      "bank-statement-status",
+      "bank-account-cards",
+    ])
+      void qc.invalidateQueries({
+        queryKey: ["tenant", slug.toLowerCase(), k, engagement],
+      });
+    setAddOpen(false);
+    setAddFor(null);
+    setNeedBox(null);
+    await open(f, pick ? saved.uuid : "");
+  };
+
+  // MT940 özetinden "Yükle".
+  const confirmSummary = async () => {
+    if (!summary) return;
     setBusy(true);
     try {
-      await bankPostingService.createCashBox(slug, engagement, {
-        type: "bank_account",
-        bank_id: s.bank_id || undefined,
-        iban: s.iban || undefined,
-        currency: s.currency,
-        name: addName.trim() || undefined,
-      });
-      toast.success(t("office.bank.accounts.added"));
-      void qc.invalidateQueries({
-        queryKey: ["tenant", slug.toLowerCase(), "cash-boxes", engagement],
-      });
-      void qc.invalidateQueries({
-        queryKey: [
-          "tenant",
-          slug.toLowerCase(),
-          "bank-statement-status",
-          engagement,
-        ],
-      });
-      setAddOpen(false);
-      setAddFor(null);
-      setNeedBox(null);
-    } catch {
-      toast.error(t("office.bank.accounts.failed"));
+      await importFile(summary.file, undefined, summary.box);
+    } catch (e) {
+      toast.error(uploadError(e));
+    } finally {
       setBusy(false);
-      return;
     }
-    setBusy(false);
-    await open(f);
   };
+  const summaryNew = accountsOf(summary?.report).reduce(
+    (n, a) =>
+      n + (Number.isFinite(Number(a?.inserted)) ? Number(a.inserted) : 0),
+    0,
+  );
 
   const confirm = async (d: PreviewDecision) => {
     if (!analysis || !file) return;
@@ -450,6 +587,89 @@ export function BankStatementUpload({
         <Upload className="size-4" aria-hidden />
         {source ? source.label : t("office.bank.upload.button")}
       </Button>
+      {allowUndo && canWrite && last ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-md:min-h-11"
+          disabled={busy}
+          onClick={() => setUndoOpen(true)}
+          data-testid="bank-statement-undo"
+        >
+          <Undo2 className="size-4" aria-hidden />
+          {t("office.bank.upload.undo")}
+        </Button>
+      ) : null}
+
+      <AlertDialog open={undoOpen} onOpenChange={setUndoOpen}>
+        <AlertDialogContent data-testid="bank-statement-undo-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("office.bank.upload.undo_title")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("office.bank.upload.undo_description", {
+                count: last?.count ?? 0,
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault();
+                void undo();
+              }}
+            >
+              {t("office.bank.upload.undo_confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog
+        open={summary !== null}
+        onOpenChange={(o) => {
+          if (!o) setSummary(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-2xl"
+          data-testid="bank-statement-summary"
+        >
+          <DialogHeader>
+            <DialogTitle>{t("office.bank.summary.title")}</DialogTitle>
+            <DialogDescription>
+              {t("office.bank.preview.description", {
+                file: summary?.file.name ?? "",
+                bank: summary?.report.bank_id
+                  ? t(`office.bank.banks.${summary.report.bank_id}`)
+                  : "—",
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          {summary ? <BankStatementSummary report={summary.report} /> : null}
+          {summary && summaryNew === 0 ? (
+            <p className="text-warn text-sm">
+              {t("office.bank.summary.nothing_new")}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSummary(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              disabled={busy || summaryNew === 0}
+              onClick={() => void confirmSummary()}
+            >
+              {t("office.bank.summary.load", { count: summaryNew })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {analysis && file ? (
         // Önizleme beklenmedik bir dosyada düşerse yalnızca diyalog kapanır;
@@ -530,17 +750,16 @@ export function BankStatementUpload({
           ) : null}
           {addFor ? (
             <p className="text-text-2 text-sm">
-              {t("office.bank.upload.add_hint", {
-                bank: addFor.s.bank_id
-                  ? t(`office.bank.banks.${addFor.s.bank_id}`)
-                  : "—",
-              })}{" "}
+              {addFor.s?.bank_id
+                ? t("office.bank.upload.add_hint", {
+                    bank: t(`office.bank.banks.${addFor.s.bank_id}`),
+                  })
+                : t("office.bank.upload.add_hint_plain")}{" "}
               <Button
                 variant="link"
                 className="h-auto p-0"
                 onClick={() => {
                   setNeedBox(null);
-                  setAddName("");
                   setAddOpen(true);
                 }}
               >
@@ -575,57 +794,31 @@ export function BankStatementUpload({
           }
         }}
       >
-        <DialogContent data-testid="bank-statement-add-account">
+        <DialogContent
+          className="max-w-2xl"
+          data-testid="bank-statement-add-account"
+        >
           <DialogHeader>
             <DialogTitle>{t("office.bank.upload.add_title")}</DialogTitle>
             <DialogDescription>
-              {t("office.bank.upload.add_description")}
+              {addFor?.s
+                ? t("office.bank.upload.add_description")
+                : t("office.bank.upload.add_description_plain")}
             </DialogDescription>
           </DialogHeader>
           {addFor ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              <dt className="text-text-2">{t("office.bank.accounts.bank")}</dt>
-              <dd>
-                {addFor.s.bank_id
-                  ? t(`office.bank.banks.${addFor.s.bank_id}`)
-                  : "—"}
-              </dd>
-              <dt className="text-text-2">{t("office.bank.accounts.iban")}</dt>
-              <dd className="figure">
-                {addFor.s.iban ? formatIban(addFor.s.iban) : "—"}
-              </dd>
-              <dt className="text-text-2">
-                {t("office.bank.accounts.currency")}
-              </dt>
-              <dd>{addFor.s.currency}</dd>
-            </dl>
-          ) : null}
-          <div className="space-y-1.5">
-            <Label htmlFor="statement-add-name">
-              {t("office.bank.accounts.name")}
-            </Label>
-            <Input
-              id="statement-add-name"
-              value={addName}
-              maxLength={255}
-              placeholder={t("office.bank.accounts.name_hint")}
-              onChange={(e) => setAddName(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
+            <AccountForm
+              key={addFor.file.name + addFor.file.lastModified}
+              engagement={engagement}
+              initial={draftOfSuggestion(addFor.s)}
+              className="grid gap-3 sm:grid-cols-2"
+              onDone={(saved) => void accountAdded(saved)}
+              onCancel={() => {
                 setAddOpen(false);
                 setAddFor(null);
               }}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button disabled={busy} onClick={() => void addAccount()}>
-              {t("office.bank.upload.add_button")}
-            </Button>
-          </DialogFooter>
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

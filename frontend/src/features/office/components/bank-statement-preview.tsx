@@ -38,7 +38,8 @@ import type {
   BankStatementOverrides,
   BankStatementReport,
 } from "../services/bank-posting.service";
-import { safeAnalysis } from "../lib/bank-statement";
+import { noticeText, safeAnalysis } from "../lib/bank-statement";
+import { BankStatementSummary } from "./bank-statement-summary";
 
 export const STATEMENT_FIELDS: BankStatementField[] = [
   "date",
@@ -197,9 +198,16 @@ export function BankStatementPreview({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          {analysis.warnings.map((w, i) => (
+          {/* Uyarılar kodla gelir ve çevrilir (#42 denetim); bilinmeyen kod
+              sade Türkçe genel ileti olur, ham metin gösterilmez. */}
+          {(analysis.warning_codes ?? []).map((w, i) => (
             <p key={`${i}-${w}`} className="text-warn text-sm">
-              {w}
+              {noticeText(
+                t,
+                "office.bank.preview.warning_",
+                w,
+                "office.bank.preview.warning_generic",
+              )}
             </p>
           ))}
           <div
@@ -347,6 +355,9 @@ export function BankStatementPreview({
               <p className="text-text-2">{t("office.bank.preview.reading")}</p>
             )}
           </div>
+          {valid && report && !readError ? (
+            <BankStatementSummary report={report} />
+          ) : null}
           {changed || !officeTemplate ? (
             <div className="max-w-sm space-y-1.5">
               <Label htmlFor="template-name">

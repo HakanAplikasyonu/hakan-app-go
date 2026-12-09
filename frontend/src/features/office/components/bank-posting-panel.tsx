@@ -33,18 +33,22 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SelectField } from "@/components/ui/select-field";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/providers/permission-provider";
 import { useLocale } from "@/providers/locale-provider";
 
+import { noticeText } from "../lib/bank-statement";
+import { periodLabel, recentPeriods } from "../period";
 import {
   bankPostingService,
   type BankLedgerAccount,
   type BankPosting,
   type PostingStatus,
 } from "../services/bank-posting.service";
+import { invalidateWarningCounts } from "../hooks/use-warnings";
 
 type Filter = "all" | PostingStatus;
 const FILTERS: Filter[] = [
@@ -71,8 +75,35 @@ const pct = new Intl.NumberFormat("tr-TR", {
   maximumFractionDigits: 0,
 });
 
-function errText(err: unknown, fallback: string) {
-  return isApiError(err) ? err.message : fallback;
+/**
+ * Hata iletisi: sunucunun bilinen kodu Türkçe; bilinmeyen kodda genel
+ * ileti (#39-42 denetim: ham İngilizce ileti gösterilmez).
+ */
+function errText(
+  err: unknown,
+  fallback: string,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+) {
+  const code = isApiError(err) ? err.code : "";
+  return noticeText(t, "office.bank.posting.error_", code, fallback);
+}
+
+/**
+ * Önerinin gerekçesi (#39 denetim): sunucunun kodu hesap kodu ve adıyla
+ * çevrilir; kodsuz (eski) yanıtta kayıtlı Türkçe metin.
+ */
+function reasonText(
+  x: BankPosting,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  if (!x.reason_code) return x.reason ?? "";
+  return noticeText(
+    t,
+    "office.bank.posting.reason_",
+    x.reason_code,
+    "office.bank.posting.reason_OTHER",
+    { code: x.account_code ?? "", name: x.account_name ?? "" },
+  );
 }
 
 const pending = (x: BankPosting) =>
@@ -91,7 +122,7 @@ export function BankPostingPanel({
   engagement: string;
   period?: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { slug } = useTenant();
   const { can } = usePermission();
   const canWrite = can("tenant.bank.write");
@@ -101,6 +132,36 @@ export function BankPostingPanel({
   const filter: Filter = raw && FILTERS.includes(raw) ? raw : "all";
   const { limit, offset } = listState.params;
   const [editing, setEditing] = useState<BankPosting | null>(null);
+  // "Öner" ve "Taslak fiş" için ay (#28 denetim): üst çubukta dönem
+  // seçiliyse o ay; "Tüm dönemler"de işlenmemiş hareketi olan en son ay.
+  // Seçim hangi üst dönem için yapıldıysa o dönemde geçerli; üst çubukta
+  // dönem değişince seçim düşer (etkisiz türetilmiş durum).
+  const [picked, setMonth] = useState<{ for?: string; month?: string }>({});
+  const month = picked.for === period && picked.month ? picked.month : period;
+  const latest = useQuery({
+    queryKey: [
+      "tenant",
+      slug.toLowerCase(),
+      "bank-postings",
+      engagement,
+      "latest-unassigned",
+    ],
+    queryFn: () =>
+      bankPostingService.list(slug, engagement, {
+        status: "unassigned",
+        limit: 1,
+        offset: 0,
+      }),
+    enabled: !period,
+  });
+  const latestMonth = latest.data?.items?.[0]?.transaction_date?.slice(0, 7);
+  const target = month ?? latestMonth;
+  const monthOptions = useMemo(() => {
+    const list = recentPeriods(18);
+    for (const p of [target, latestMonth])
+      if (p && !list.includes(p)) list.unshift(p);
+    return list;
+  }, [target, latestMonth]);
 
   const key = ["tenant", slug.toLowerCase(), "bank-postings", engagement];
   const list = useQuery({
@@ -114,16 +175,35 @@ export function BankPostingPanel({
       }),
     placeholderData: keepPreviousData,
   });
+  // Onay, öneri ve taslak hareketin durumunu da değiştirir (#54 denetim):
+  // hareket listesi, hesap kartları, uyarılar, co-pilot ve dönem şeridi.
   const refresh = () => {
+    const s = slug.toLowerCase();
     void qc.invalidateQueries({ queryKey: key });
+    for (const k of [
+      "bank-aliases",
+      "bank-transactions",
+      "bank-account-cards",
+      "bank-balance-check",
+      "bank-ledger-difference",
+    ])
+      void qc.invalidateQueries({ queryKey: ["tenant", s, k, engagement] });
     void qc.invalidateQueries({
-      queryKey: ["tenant", slug.toLowerCase(), "bank-aliases", engagement],
+      queryKey: [
+        "tenant",
+        s,
+        "copilot",
+        "engagement",
+        engagement.toLowerCase(),
+      ],
     });
+    // Uyarılar, pano sayaçları ve dönem şeridi birlikte.
+    void invalidateWarningCounts(qc, slug, engagement);
   };
 
   const suggest = useMutation({
     mutationFn: () =>
-      bankPostingService.suggest(slug, engagement, period ?? ""),
+      bankPostingService.suggest(slug, engagement, target ?? ""),
     onSuccess: (r) => {
       toast.success(
         t("office.bank.posting.suggest_done", {
@@ -134,7 +214,7 @@ export function BankPostingPanel({
       );
       refresh();
     },
-    onError: (e) => toast.error(errText(e, t("office.bank.posting.failed"))),
+    onError: (e) => toast.error(errText(e, "office.bank.posting.failed", t)),
   });
   const approve = useMutation({
     mutationFn: (ids: string[]) =>
@@ -148,10 +228,10 @@ export function BankPostingPanel({
       );
       refresh();
     },
-    onError: (e) => toast.error(errText(e, t("office.bank.posting.failed"))),
+    onError: (e) => toast.error(errText(e, "office.bank.posting.failed", t)),
   });
   const drafts = useMutation({
-    mutationFn: () => bankPostingService.drafts(slug, engagement, period),
+    mutationFn: () => bankPostingService.drafts(slug, engagement, target),
     onSuccess: (r) => {
       toast.success(
         t("office.bank.posting.drafts_done", {
@@ -169,7 +249,7 @@ export function BankPostingPanel({
         );
       refresh();
     },
-    onError: (e) => toast.error(errText(e, t("office.bank.posting.failed"))),
+    onError: (e) => toast.error(errText(e, "office.bank.posting.failed", t)),
   });
 
   const items = list.data?.items ?? [];
@@ -262,7 +342,7 @@ export function BankPostingPanel({
                     "max-w-sm truncate text-xs",
                     x.marketplace.account_missing ? "text-warn" : "text-text-3",
                   )}
-                  title={x.reason}
+                  title={reasonText(x, t)}
                 >
                   {t(
                     x.marketplace.account_missing
@@ -277,12 +357,12 @@ export function BankPostingPanel({
                     ? ` · ${t("office.bank.posting.marketplace_temlik")}`
                     : null}
                 </div>
-              ) : x.reason ? (
+              ) : x.reason || x.reason_code ? (
                 <div
                   className="text-text-3 max-w-sm truncate text-xs"
-                  title={x.reason}
+                  title={reasonText(x, t)}
                 >
-                  {x.reason}
+                  {reasonText(x, t)}
                 </div>
               ) : null}
             </div>
@@ -358,14 +438,29 @@ export function BankPostingPanel({
           ))}
         </div>
         {canWrite ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Önerinin ayı (#28 denetim): "Tüm dönemler"de de seçilebilir. */}
+            <SelectField
+              size="sm"
+              aria-label={t("office.bank.posting.month_label")}
+              value={target ?? ""}
+              placeholder={t("office.bank.posting.month_pick")}
+              onValueChange={(v) =>
+                setMonth({ for: period, month: v || undefined })
+              }
+              options={monthOptions.map((p) => ({
+                value: p,
+                label: periodLabel(p, locale),
+              }))}
+              data-testid="bank-posting-month"
+            />
             <Hint
-              label={period ? undefined : t("office.bank.posting.need_period")}
-              wrap={!period || suggest.isPending}
+              label={target ? undefined : t("office.bank.posting.need_period")}
+              wrap={!target || suggest.isPending}
             >
               <Button
                 variant="outline"
-                disabled={!period || suggest.isPending}
+                disabled={!target || suggest.isPending}
                 onClick={() => suggest.mutate()}
               >
                 <Sparkles className="size-4" aria-hidden />
@@ -500,7 +595,7 @@ function AccountDialog({
       toast.success(t("office.bank.posting.account_saved"));
       onSaved();
     },
-    onError: (e) => toast.error(errText(e, t("office.bank.posting.failed"))),
+    onError: (e) => toast.error(errText(e, "office.bank.posting.failed", t)),
   });
   return (
     <Dialog open={row !== null} onOpenChange={(o) => (o ? null : onClose())}>
@@ -597,7 +692,7 @@ function LedgerAccounts({
       toast.success(t("office.bank.posting.account_saved"));
       void qc.invalidateQueries({ queryKey: key });
     },
-    onError: (e) => toast.error(errText(e, t("office.bank.posting.failed"))),
+    onError: (e) => toast.error(errText(e, "office.bank.posting.failed", t)),
   });
   const items = q.data?.items ?? [];
   if (items.length === 0) return null;
