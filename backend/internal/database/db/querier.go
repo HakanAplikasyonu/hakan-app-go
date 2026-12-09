@@ -2134,9 +2134,9 @@ type Querier interface {
 	// (bugünün ayı) sayılmaz. Reddedilen kayıt ve bankadan türeyen masraflar
 	// (maaş, vergi ödemesi, banka masrafı) sayılmaz.
 	PeriodMatrixMissingDocuments(ctx context.Context, arg PeriodMatrixMissingDocumentsParams) ([]PeriodMatrixMissingDocumentsRow, error)
-	// Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan, ama
-	// önceki üç ayda hareketi olan banka hesabı. Kapanmış hesap üç ay sonra
-	// düşer; açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
+	// Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan banka
+	// hesabı; hesap ilk hareketinin ayından ya da eklendiği aydan bir önceki
+	// aydan beri beklenir. Açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
 	// coverage) aynı "geldi" sayılır: o ayın gün sonu bakiyesi (hareketsiz
 	// MT940) ya da müşavirin "geldi, hareket yok" işareti varsa eksik değildir.
 	// Pasife alınan hesap kapatıldığı aydan sonra beklenmez. bank_id, iban,

@@ -178,3 +178,36 @@ func TestMissingStatementsFollowTracking(t *testing.T) {
 		t.Fatalf("existing: %+v", res.Existing)
 	}
 }
+
+// Elle girilmiş, hiç ekstresi yüklenmemiş banka hesabı (banka bağlantısı
+// yok) eklendiği aydan bir önceki aydan itibaren eksik ekstre sayılır;
+// daha eski aylar beklenmez. Değerler uydurmadır.
+func TestMissingStatementForManualAccountWithoutMovements(t *testing.T) {
+	w := setupWorld(t)
+	ctx := context.Background()
+	if _, err := w.d.Pool.Exec(ctx, `
+		INSERT INTO cash_boxes (taxpayer_id, name, bank_id, currency, created_at)
+		VALUES ($1, 'Elle Hesap', 'akbank', 'TRY', '2026-09-05T09:00:00Z')`, w.taxpayerID); err != nil {
+		t.Fatal(err)
+	}
+	has := func(period string) bool {
+		v, err := w.svc.Missing(ctx, w.scope, period)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range v.Items {
+			if it.Kind == missingdocs.KindBankStatement && it.Name == "Elle Hesap" {
+				return true
+			}
+		}
+		return false
+	}
+	if has("2026-07") {
+		t.Fatal("july is before the account was added and must not be expected")
+	}
+	for _, p := range []string{"2026-08", "2026-09", "2026-10"} {
+		if !has(p) {
+			t.Fatalf("%s: manual account without statements must be missing", p)
+		}
+	}
+}

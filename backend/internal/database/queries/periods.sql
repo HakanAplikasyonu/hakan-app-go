@@ -128,9 +128,9 @@ WHERE organization_id = @organization_id AND engagement_id = ANY(@engagement_ids
 GROUP BY engagement_id, period;
 
 -- name: PeriodMatrixMissingStatements :many
--- Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan, ama
--- önceki üç ayda hareketi olan banka hesabı. Kapanmış hesap üç ay sonra
--- düşer; açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
+-- Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan banka
+-- hesabı; hesap ilk hareketinin ayından ya da eklendiği aydan bir önceki
+-- aydan beri beklenir. Açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
 -- coverage) aynı "geldi" sayılır: o ayın gün sonu bakiyesi (hareketsiz
 -- MT940) ya da müşavirin "geldi, hareket yok" işareti varsa eksik değildir.
 -- Pasife alınan hesap kapatıldığı aydan sonra beklenmez. bank_id, iban,
@@ -160,10 +160,13 @@ WHERE e.organization_id = @organization_id AND e.id = ANY(@engagement_ids::bigin
     SELECT 1 FROM bank_statement_marks m
     WHERE m.organization_id = e.organization_id AND m.engagement_id = e.id
       AND m.cash_box_id = b.id AND m.period = p.period)
-  AND EXISTS (
-    SELECT 1 FROM bank_transactions t
-    WHERE t.taxpayer_id = e.taxpayer_id AND t.cash_box_id = b.id AND t.period < p.period
-      AND t.period >= to_char(to_date(p.period || '-01', 'YYYY-MM-DD') - interval '3 months', 'YYYY-MM'))
+  -- Hesap ilk hareketinin ayından ya da eklendiği aydan bir önce
+  -- beklenir (ekstre takibiyle aynı başlangıç): elle girilmiş, henüz hiç
+  -- ekstresi yüklenmemiş hesap da eksik görünür.
+  AND p.period >= LEAST(
+        COALESCE((SELECT min(t.period) FROM bank_transactions t
+                  WHERE t.taxpayer_id = e.taxpayer_id AND t.cash_box_id = b.id), '9999-12'),
+        to_char((b.created_at AT TIME ZONE 'Europe/Istanbul') - interval '1 month', 'YYYY-MM'))
 ORDER BY e.id, p.period, b.name;
 
 -- name: PeriodMatrixMissingDocuments :many
