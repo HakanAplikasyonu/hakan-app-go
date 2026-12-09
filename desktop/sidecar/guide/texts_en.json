@@ -3,6 +3,42 @@
 		"title": "HAKAN is showing you around: nothing is saved in Luca",
 		"explain": ""
 	},
+	"mode.demo": {
+		"title": "Sample Luca: not your real Luca, nothing is written to it",
+		"explain": ""
+	},
+	"scenario.baglan": {
+		"title": "Sign in to Luca",
+		"explain": "The sign-in fields are filled with a sample account and HAKAN signs in."
+	},
+	"scenario.firma": {
+		"title": "Choose the company and period",
+		"explain": "The company is chosen, its tax number is compared and the period is chosen."
+	},
+	"scenario.fis": {
+		"title": "Import vouchers",
+		"explain": "A voucher file is uploaded, the vouchers are selected and posted."
+	},
+	"scenario.yanlis_firma": {
+		"title": "Stop at the wrong company",
+		"explain": "Another company is open on the screen. HAKAN notices, stops and writes nothing."
+	},
+	"scenario.rapor": {
+		"title": "Download the trial balance",
+		"explain": "The trial balance is listed and downloaded as Excel."
+	},
+	"scenario.klasor": {
+		"title": "Send the invoice in the folder",
+		"explain": "An invoice placed in the watched folder is found and sent once."
+	},
+	"scenario.web": {
+		"title": "Take a job from the web",
+		"explain": "A transfer started in HAKAN Web runs on this computer and the result goes back to the web."
+	},
+	"scenario.tam": {
+		"title": "All screens",
+		"explain": "Sign-in, company, chart of accounts, imports, reports and sign-out in order."
+	},
 	"mode.real": {
 		"title": "Live: writes to the company you approved",
 		"explain": ""

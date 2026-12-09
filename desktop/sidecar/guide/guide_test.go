@@ -19,12 +19,8 @@ type watch struct {
 	mu     sync.Mutex
 	events []helper.StepEvent
 	onStep func(helper.StepEvent)
-	// Dir gösterimin geçici klasörleri, Opts tarayıcı ayarları.
-	Dir  string
-	Opts helper.Options
-	// breakIt örnek Luca'nın davranışını değiştirir; luca son örnek Luca.
-	breakIt func(*sampleluca.Options)
-	luca    *sampleluca.Luca
+	// luca son açılan örnek Luca.
+	luca *sampleluca.Luca
 }
 
 func newWatch(t *testing.T) *watch {
@@ -36,8 +32,8 @@ func newWatch(t *testing.T) *watch {
 		}
 		t.Skip("Chrome/Edge yok")
 	}
-	z := &watch{Guide: &Guide{}, Dir: t.TempDir(), Opts: helper.Options{ExecPath: path, Headless: true, NoSandbox: true}}
-	z.sample = z.demo
+	z := &watch{Guide: &Guide{Dir: t.TempDir(), Browser: helper.Options{ExecPath: path, Headless: true, NoSandbox: true}}}
+	z.onSample = func(l *sampleluca.Luca) { z.luca = l }
 	z.EmitStep = func(ev helper.StepEvent) {
 		z.mu.Lock()
 		z.events = append(z.events, ev)
@@ -166,8 +162,8 @@ func TestBrokenLucaStops(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			z := newWatch(t)
-			z.Opts.ReadyTimeout, z.Opts.UserTimeout = 4*time.Second, 5*time.Second
-			z.breakIt = c.breakIt
+			z.Browser.ReadyTimeout, z.Browser.UserTimeout = 4*time.Second, 5*time.Second
+			z.adjust = c.breakIt
 			d := z.play(t, "fis", "")
 			if d.Result.Outcome != "stopped" || d.Result.Written != c.written {
 				t.Errorf("sonuç %+v", d.Result)
@@ -186,7 +182,7 @@ func TestBrokenLucaStops(t *testing.T) {
 func TestSlowPageFollowsPlan(t *testing.T) {
 	pressFast(t)
 	z := newWatch(t)
-	z.breakIt = func(a *sampleluca.Options) { a.SlowPage = 600 * time.Millisecond }
+	z.adjust = func(a *sampleluca.Options) { a.SlowPage = 600 * time.Millisecond }
 	if d := z.play(t, "web", ""); d.Result.Outcome != "ok" {
 		t.Fatalf("sonuç %s: %s\n%v", d.Result.Outcome, d.Result.Message, z.started())
 	}
@@ -264,7 +260,13 @@ func TestTextsComplete(t *testing.T) {
 			needed[k] = true
 		}
 	}
-	for _, b := range []string{"mode.check", "mode.real", "end.ok", "end.stopped", "end.cancelled", "end.closed"} {
+	for _, s := range Scenarios {
+		needed["scenario."+s.ID] = true
+		for _, k := range s.Plan {
+			needed[k] = true
+		}
+	}
+	for _, b := range []string{"mode.demo", "mode.check", "mode.real", "end.ok", "end.stopped", "end.cancelled", "end.closed", "scenario." + FullTour} {
 		needed[b] = true
 	}
 	l, err := sampleluca.Start(sampleluca.Options{})

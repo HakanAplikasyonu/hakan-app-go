@@ -255,6 +255,12 @@
 .luca-state { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
 .scenario-full > div:first-child { display: grid; gap: 4px; flex: 1; }
 .scenario-full .scenario-footer { margin: 0; padding: 0; align-items: center; flex: none; }
+.scenario-section { display: grid; gap: 12px; }
+.scenario-section-header { display: grid; gap: 4px; }
+.scenario-section-header h2 { font-size: 15px; line-height: 21px; font-weight: 650; }
+.scenario-section-header p { color: var(--color-text-secondary); font-size: 13px; line-height: 19px; text-wrap: pretty; }
+.scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.scenario-expect { display: grid; gap: 6px; justify-items: start; }
 
 /* Canlı izleme: şerit, tarayıcıdaki biçim şeridiyle aynı renktedir (helper/show.go). */
 .live { --mode-color: #0d0d0d; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; background: var(--color-background-surface); }
