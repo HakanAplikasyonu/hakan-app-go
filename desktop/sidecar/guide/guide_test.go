@@ -1,9 +1,12 @@
 package guide
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +24,8 @@ type watch struct {
 	onStep func(helper.StepEvent)
 	// luca son açılan örnek Luca.
 	luca *sampleluca.Luca
+	// shot kırılan testin ekranı alındı.
+	shot bool
 }
 
 func newWatch(t *testing.T) *watch {
@@ -44,7 +49,62 @@ func newWatch(t *testing.T) *watch {
 		}
 	}
 	t.Cleanup(z.Close)
+	// Kapanmadan önce (Cleanup sondan başa çalışır): test kırıldıysa ekran.
+	t.Cleanup(func() { z.snapshot(t) })
 	return z
+}
+
+// ShotsEnv verilirse kırılan testin tarayıcı ekranı ve adımları oraya yazılır
+// (CI artefaktı). Ekran örnek Luca'dır: uydurma veri.
+const ShotsEnv = "HAKAN_SCENARIO_SHOTS"
+
+var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+
+// snapshot kırılan testin son ekranı ve adım kaydı; testte bir kez.
+func (z *watch) snapshot(t *testing.T) {
+	dir := os.Getenv(ShotsEnv)
+	z.mu.Lock()
+	done := z.shot
+	z.shot = true
+	z.mu.Unlock()
+	if dir == "" || done || !t.Failed() {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Logf("ekran klasörü: %v", err)
+		return
+	}
+	name := filepath.Join(dir, strings.Trim(unsafeName.ReplaceAllString(t.Name(), "_"), "_"))
+	var log strings.Builder
+	z.mu.Lock()
+	for _, ev := range z.events {
+		fmt.Fprintf(&log, "%s %-8s %s", ev.At.Format("15:04:05.000"), ev.State, ev.Key)
+		if ev.Saw != "" {
+			fmt.Fprintf(&log, " | görülen: %s", ev.Saw)
+		}
+		log.WriteString("\n")
+	}
+	z.mu.Unlock()
+	_ = os.WriteFile(name+".txt", []byte(log.String()), 0o644)
+	z.Guide.mu.Lock()
+	h := z.Guide.h
+	z.Guide.mu.Unlock()
+	if h == nil {
+		t.Logf("ekran yok: tarayıcı açılmadı")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	img, err := h.Snapshot(ctx)
+	if err != nil {
+		t.Logf("ekran alınamadı: %v", err)
+		return
+	}
+	if err := os.WriteFile(name+".png", img, 0o644); err != nil {
+		t.Logf("ekran yazılamadı: %v", err)
+		return
+	}
+	t.Logf("kırılan adımın ekranı: %s.png", name)
 }
 
 func pressFast(t *testing.T) {
@@ -102,6 +162,7 @@ func TestScenariosFollowPlan(t *testing.T) {
 				t.Errorf("çıkan adımlar:\n%s\n\nplan:\n%s", a, b)
 			}
 			z.proof(t, s.ID)
+			reportClean(t, d)
 			for _, it := range d.Result.Items {
 				if it.State == helper.StepSkipped || (it.State == helper.StepStopped && !s.MustStop) {
 					t.Errorf("olmadı: %+v", it)
@@ -171,6 +232,8 @@ func TestBrokenLucaStops(t *testing.T) {
 			if o := z.luca.Seen(); o.Posts != c.posts || o.Uploads != 1 {
 				t.Errorf("olan %+v", o)
 			}
+			// Duran adım ekranda gördüğünü taşır; kopyalanan rapor taşımaz.
+			reportClean(t, d)
 		})
 	}
 }

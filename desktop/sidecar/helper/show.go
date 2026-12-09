@@ -471,6 +471,20 @@ func (h *Helper) ShowEnd(ctx context.Context, message string, ok bool) {
 	})
 }
 
+// Snapshot pencerenin o anki görüntüsü (PNG). Testte duran adımın ekranı CI
+// artefaktı olur (örnek Luca: uydurma veri). Ops kilidini beklemez: takılan
+// bir adımın ekranı da alınabilir.
+func (h *Helper) Snapshot(parent context.Context) ([]byte, error) {
+	tab := h.workPage()
+	if tab == nil {
+		return nil, ErrNotOpen
+	}
+	ctx, cancel := context.WithTimeout(tab, 10*time.Second)
+	defer cancel()
+	defer context.AfterFunc(parent, cancel)()
+	return chromedp.Run(ctx, chromedp.CaptureScreenshot())
+}
+
 func (h *Helper) titleFor(key string) string {
 	if _, f, ok := strings.Cut(key, ":"); ok {
 		return f
