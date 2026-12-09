@@ -16,6 +16,8 @@ export function chartCounts(p: LucaOnboarding["progress"]) {
     total: p.total,
     percent: p.total ? Math.round((settled / p.total) * 100) : 0,
     active: p.queued + p.running > 0,
+    queued: p.queued,
+    running: p.running,
   };
 }
 
