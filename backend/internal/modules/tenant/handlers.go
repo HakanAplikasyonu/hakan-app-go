@@ -354,6 +354,10 @@ func (h *Handler) patchSettings(w http.ResponseWriter, r *http.Request) {
 			response.BadRequest(w, r, response.CodeValidationError, "settings must be a JSON object up to 16 KiB")
 			return
 		}
+		if err := validateDocRequestTemplates(trimmed); err != nil {
+			response.BadRequest(w, r, response.CodeValidationError, err.Error())
+			return
+		}
 		// Only the sent keys change: a page opened before someone else saved
 		// must not put back the settings it did not touch.
 		cur, err := h.svc.GetOrganization(r.Context(), s.UUID)
