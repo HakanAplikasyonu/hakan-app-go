@@ -1,6 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import {
   journalKeys,
@@ -8,6 +14,7 @@ import {
   type JournalDraftInput,
   type JournalExportInput,
   type JournalExportSettings,
+  type JournalLineRef,
   type OfficeJournalExportSettings,
 } from "@/features/office/services/journals.service";
 
@@ -29,6 +36,34 @@ export function useJournalDrafts(
     queryFn: () => journalService.drafts(slug, engagement, period),
     enabled: !!engagement,
   });
+}
+
+/**
+ * Luca önizleme of a period: every page is fetched one after the other
+ * (500 vouchers each; a period rarely needs a second one), so the screen
+ * shows the whole period in one list.
+ */
+export function useJournalPreview(
+  slug: string,
+  engagement: string,
+  period: string,
+) {
+  const query = useInfiniteQuery({
+    queryKey: journalKeys.preview(slug, engagement, period),
+    queryFn: ({ pageParam }) =>
+      journalService.preview(slug, engagement, period, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const next = last.offset + last.items.length;
+      return last.items.length > 0 && next < last.total ? next : undefined;
+    },
+    enabled: !!engagement && !!period,
+  });
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  return query;
 }
 
 /** One draft with its lines; draft "" = nothing open. */
@@ -164,6 +199,11 @@ export function useJournalActions(slug: string, engagement: string) {
           v.line,
           v.account,
         ),
+      onSuccess: refresh,
+    }),
+    setLineAccounts: useMutation({
+      mutationFn: (v: { lines: JournalLineRef[]; account: string }) =>
+        journalService.setLineAccounts(slug, engagement, v.lines, v.account),
       onSuccess: refresh,
     }),
     setLineAmounts: useMutation({

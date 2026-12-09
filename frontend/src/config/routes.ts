@@ -203,6 +203,9 @@ export const routes = {
     upload: (slug: string) => `/t/${encodeURIComponent(slug)}/upload`,
     /** Journal drafts and Luca / Zirve export (issue #143). */
     journals: (slug: string) => `/t/${encodeURIComponent(slug)}/journals`,
+    /** Luca önizleme: a period's vouchers in Luca's columns, before transfer. */
+    journalsPreview: (slug: string, period?: string) =>
+      `/t/${encodeURIComponent(slug)}/journals/preview${period ? `?period=${encodeURIComponent(period)}` : ""}`,
     /** Ofis geneli bekleyen ve son programa aktarımlar (#574). */
     transfers: (slug: string) => `/t/${encodeURIComponent(slug)}/transfers`,
     /** One engagement; opens on its documents. */
@@ -250,6 +253,13 @@ export const routes = {
     /** Fişler sekmesi: mükellefin yevmiye taslakları ve çıktısı (#468). */
     engagementJournals: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/journals`,
+    /** Mükellefin Luca önizlemesi: dönemin fişleri tek listede, aktarımdan önce. */
+    engagementJournalsPreview: (
+      slug: string,
+      engagementUuid: string,
+      period?: string,
+    ) =>
+      `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/journals/preview${period ? `?period=${encodeURIComponent(period)}` : ""}`,
     /** İnceleme sekmesi: mükellefin öneri kuyruğu (#468). */
     engagementReview: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/review`,
