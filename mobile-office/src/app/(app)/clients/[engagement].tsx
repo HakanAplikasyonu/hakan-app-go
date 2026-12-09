@@ -32,7 +32,7 @@ import { visibleTabs } from '@/features/documents/tabs';
 import { LucaReportCard } from '@/features/luca/luca-report-card';
 import { canRemind } from '@/features/doctasks/channels';
 import { statusLabel, statusTone, taskTitle, type TaskStatus } from '@/features/doctasks/format';
-import { RemindButton } from '@/features/doctasks/remind-button';
+import { RemindAllButton, RemindButton } from '@/features/doctasks/remind-button';
 import { periodLabel } from '@/features/warnings/format';
 
 /** Mükellef ayrıntısı (#238): dönem kartları (#780), iletişim, dönem durumu, son belgeler, açık görevler. */
@@ -231,6 +231,7 @@ export default function ClientDetailScreen() {
               {can('tenant.doc_tasks.write') && canRemind(t.status) ? <RemindButton engagement={engagement} task={t.uuid} title={taskTitle(t)} /> : null}
             </View>
           ))}
+          {can('tenant.doc_tasks.write') && tasks.data.items.filter((t) => canRemind(t.status)).length > 1 ? <RemindAllButton engagement={engagement} /> : null}
         </Section>
       ) : null}
 

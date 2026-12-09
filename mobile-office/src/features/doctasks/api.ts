@@ -117,14 +117,31 @@ export async function sendTaskNotice(
   }
 }
 
-/** Hatırlat düğmesi: seçilen kanallarla yeniden haber verir. */
+/**
+ * "Şimdi hatırlat": isteğin kendi kanallarından bir hatırlatma
+ * (`POST .../document-tasks/{uuid}/remind`). Son 24 saatte hatırlatıldıysa
+ * sunucu `409 REMINDED_TODAY`, kapanmış istekte `409 TASK_CLOSED` döner.
+ */
 export function useRemindTask(engagement: string, task: string) {
   const org = useOrganization();
   const done = useInvalidate(engagement);
   return useMutation({
-    mutationFn: (channels: Channel[]) => sendTaskNotice(org, engagement, task, { channels, reminder: true }),
-    onSuccess: (r) => {
-      if (r === 'sent') done();
-    },
+    mutationFn: () => api.post<unknown>(`${base(engagement)}/${task}/remind`, {}, { organization: org }),
+    onSuccess: () => done(),
+  });
+}
+
+export type RemindAllResult = { reminded: number; skipped: number };
+
+/**
+ * "Hepsini hatırlat": mükellefin açık isteklerinin hepsi tek mesajda
+ * (`POST .../document-tasks/remind`); son 24 saatte hatırlatılanlar atlanır.
+ */
+export function useRemindAll(engagement: string) {
+  const org = useOrganization();
+  const done = useInvalidate(engagement);
+  return useMutation({
+    mutationFn: () => api.post<RemindAllResult>(`${base(engagement)}/remind`, {}, { organization: org }),
+    onSuccess: () => done(),
   });
 }
