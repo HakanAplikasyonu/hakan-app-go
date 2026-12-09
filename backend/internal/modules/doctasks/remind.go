@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,24 +77,81 @@ func (s *Service) Remind(ctx context.Context, scope engagementctx.Scope, actorID
 }
 
 // RemindAll reminds every open document request of the engagement that was
-// not reminded within the last 24 hours.
+// not reminded within the last 24 hours. Several due requests go out as one
+// message per channel listing them all, so the taxpayer gets one SMS or
+// e-mail instead of one per request.
 func (s *Service) RemindAll(ctx context.Context, scope engagementctx.Scope, actorID int64) (RemindAllResult, error) {
 	var res RemindAllResult
 	open, err := s.OpenRequests(ctx, scope)
 	if err != nil {
 		return res, err
 	}
+	due := make([]Task, 0, len(open))
 	for _, t := range open {
 		if s.remindedToday(t) {
 			res.Skipped++
 			continue
 		}
-		if _, err := s.remind(ctx, scope, actorID, t); err != nil {
+		due = append(due, t)
+	}
+	switch {
+	case len(due) == 0:
+		return res, nil
+	case len(due) == 1:
+		if _, err := s.remind(ctx, scope, actorID, due[0]); err != nil {
 			return res, err
+		}
+		res.Reminded = 1
+		return res, nil
+	}
+	if s.channelsOn(ctx, scope.OrganizationID) {
+		s.sendChannels(ctx, scope, actorID, combineTasks(due), unionChannels(due), true)
+	} else {
+		s.notifyMembers(ctx, TemplateReminder, scope.OrganizationID, scope.TaxpayerID, len(due), "")
+	}
+	for _, t := range due {
+		if _, err := s.q.MarkDocumentTaskChannelReminded(ctx, db.MarkDocumentTaskChannelRemindedParams{
+			Now: ts(s.now()), OrganizationID: scope.OrganizationID, EngagementID: scope.ID, ID: t.id,
+		}); err != nil {
+			return res, fmt.Errorf("doctasks: mark reminded: %w", err)
 		}
 		res.Reminded++
 	}
 	return res, nil
+}
+
+// combineTasks is the one message standing for several due requests: their
+// titles in one line and the earliest due date. It keeps the first request's
+// identity for the delivery records.
+func combineTasks(due []Task) Task {
+	c := due[0]
+	titles := make([]string, 0, len(due))
+	for _, t := range due {
+		titles = append(titles, taskTitle(t))
+		if t.DueAt.Before(c.DueAt) {
+			c.DueAt = t.DueAt
+		}
+	}
+	c.Title = fmt.Sprintf("%d belge (%s)", len(due), strings.Join(titles, ", "))
+	c.Note = ""
+	c.combined = true
+	return c
+}
+
+// unionChannels is every channel any of the requests uses, push when none.
+func unionChannels(due []Task) []string {
+	var out []string
+	for _, t := range due {
+		for _, c := range t.Channels {
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = []string{ChannelPush}
+	}
+	return out
 }
 
 // remind sends the reminder of t and records it on the task.
