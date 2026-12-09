@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { keepPreviousWithin } from "@/lib/query/keep-previous";
 
@@ -184,13 +185,16 @@ export function usePostInvoices(slug: string, engagement: string) {
   });
 }
 
-/** Kaç mükellefe bakılır: ilk açılışta en çok bu kadar küçük istek. */
+/** Bir seferde kaç mükellefe bakılır: küçük istekler, dalga dalga. */
 const FIRST_WITH_INVOICES_PROBE = 12;
+/** En çok kaç mükellefe bakılır; sonra ilk mükellef açılır. */
+const FIRST_WITH_INVOICES_MAX = 60;
 
 /**
  * İlk açılış boş ekran olmasın (#780): adreste mükellef yokken listedeki
- * ilk mükellefler arasından seçili dönemde faturası olan ilki. Hiçbirinde
- * yoksa null (ilk mükellef açılır).
+ * mükellefler arasından seçili dönemde faturası olan ilki. İlk 12'de yoksa
+ * sonraki 12'ye bakılır (en çok 60); hiçbirinde yoksa null (ilk mükellef
+ * açılır).
  */
 export function useFirstEngagementWithInvoices(
   slug: string,
@@ -198,7 +202,13 @@ export function useFirstEngagementWithInvoices(
   period: string | undefined,
   enabled: boolean,
 ) {
-  const head = enabled ? options.slice(0, FIRST_WITH_INVOICES_PROBE) : [];
+  const [waves, setWaves] = useState(1);
+  useEffect(() => setWaves(1), [slug, period]);
+  const reach = Math.min(
+    waves * FIRST_WITH_INVOICES_PROBE,
+    FIRST_WITH_INVOICES_MAX,
+  );
+  const head = enabled ? options.slice(0, reach) : [];
   const filter: InvoiceFilter = { period, limit: 1, offset: 0 };
   const probes = useQueries({
     queries: head.map((o) => ({
@@ -207,9 +217,17 @@ export function useFirstEngagementWithInvoices(
       staleTime: 60_000,
     })),
   });
-  const waiting =
-    enabled && (options.length === 0 || probes.some((q) => q.isLoading));
+  const loading = probes.some((q) => q.isLoading);
   const idx = probes.findIndex((q) => (q.data?.items.length ?? 0) > 0);
+  const more =
+    enabled &&
+    !loading &&
+    idx < 0 &&
+    head.length < Math.min(options.length, FIRST_WITH_INVOICES_MAX);
+  useEffect(() => {
+    if (more) setWaves((w) => w + 1);
+  }, [more]);
+  const waiting = enabled && (options.length === 0 || loading || more);
   return {
     engagement: idx >= 0 ? (head[idx]?.engagement ?? null) : null,
     waiting,
