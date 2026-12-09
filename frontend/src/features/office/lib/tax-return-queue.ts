@@ -37,7 +37,9 @@ export type QueueStage = (typeof QUEUE_STAGES)[number];
 export const QUEUE_FILTERS = ["all", "open", "documents", "blocked"] as const;
 export type QueueFilter = (typeof QUEUE_FILTERS)[number];
 
-export function parseStage(value: string | null | undefined): QueueStage | null {
+export function parseStage(
+  value: string | null | undefined,
+): QueueStage | null {
   return QUEUE_STAGES.find((s) => s === value) ?? null;
 }
 
@@ -81,6 +83,53 @@ function statusOf(c: Cell, kind: OfficeReturnKind) {
 }
 
 /**
+ * Mükellefin bir beyan türünü verip vermediği (#1145). Yükümlülük verisi
+ * yok; mükellefin beyan kayıtlarından çıkar:
+ * - `yes`: bu dönemde kaydı var ya da bu türün ilk kaydı bu dönemden önce.
+ * - `no`: mükellefin başka türlerde kaydı var, bu türde hiç yok: bu beyanı
+ *   vermiyor sayılır, sırada ve takvimde görünmez.
+ * - `unknown`: hiç kaydı yok ya da dönem bu türün ilk kaydından önce. Son
+ *   gün geçse de "gecikti" denmez, nötr görünür.
+ */
+export type Obligation = "yes" | "no" | "unknown";
+
+export type ReturnKindsRow = {
+  return_kinds?: readonly { kind: string; first_period: string }[];
+};
+
+export function obligation(
+  row: ReturnKindsRow,
+  kind: string,
+  cell: Cell,
+): Obligation {
+  if (cell?.returns.some((r) => r.kind === kind)) return "yes";
+  const kinds = row.return_kinds ?? [];
+  if (kinds.length === 0) return "unknown";
+  const k = kinds.find((x) => x.kind === kind);
+  if (!k) return "no";
+  return cell && cell.period < k.first_period ? "unknown" : "yes";
+}
+
+/**
+ * Satıra tıklayınca açılacak beyan: seçili tür mükellefin verdiği bir
+ * türse o; değilse mükellefin verdiği, verilmemiş ilk tür; o da yoksa
+ * verdiği ilk tür; hiç bilinmiyorsa seçili tür.
+ */
+export function rowReturnKind(
+  row: ReturnKindsRow,
+  cell: Cell,
+  preferred: OfficeReturnKind,
+): OfficeReturnKind {
+  if (obligation(row, preferred, cell) !== "no") return preferred;
+  const filed = OFFICE_RETURN_KINDS.filter(
+    (k) => obligation(row, k, cell) === "yes",
+  );
+  return (
+    filed.find((k) => statusOf(cell, k) !== "filed") ?? filed[0] ?? preferred
+  );
+}
+
+/**
  * Mükellefin bu beyandaki aşaması:
  * - `filed`: verildi.
  * - `file`: hazırlandı, verilecek.
@@ -91,11 +140,7 @@ export function stageOf(c: Cell, kind: OfficeReturnKind): QueueStage {
   const status = statusOf(c, kind);
   if (status === "filed") return "filed";
   if (status === "prepared") return "file";
-  if (
-    waitsForDocuments(c) ||
-    hasBlockers(c) ||
-    (c?.missing_documents ?? 0) > 0
-  )
+  if (waitsForDocuments(c) || hasBlockers(c) || (c?.missing_documents ?? 0) > 0)
     return "documents";
   return "prepare";
 }
@@ -114,10 +159,14 @@ export function stageCounts(
   return out;
 }
 
-/** Verilmemiş beyanı, engeli olanı ve belge bekleyeni öne alır. */
-export function urgency(c: Cell): number {
+/**
+ * Verilmemiş beyanı, engeli olanı ve belge bekleyeni öne alır. Mükellefin
+ * vermediği tür (`no`) sayılmaz.
+ */
+export function urgency(c: Cell, row: ReturnKindsRow = {}): number {
   let n = 0;
-  for (const k of OFFICE_RETURN_KINDS) if (statusOf(c, k) !== "filed") n += 4;
+  for (const k of OFFICE_RETURN_KINDS)
+    if (obligation(row, k, c) !== "no" && statusOf(c, k) !== "filed") n += 4;
   if (hasBlockers(c)) n += 2;
   if (waitsForDocuments(c)) n += 1;
   return n;
@@ -131,15 +180,22 @@ export type QueueQuery = {
 
 /** Sıranın satırları: aşama ve süzgece uyanlar, tablodaki sırayla. */
 export function queueRows<
-  T extends { taxpayer_title: string; cell?: PeriodMatrixCell },
+  T extends ReturnKindsRow & {
+    taxpayer_title: string;
+    cell?: PeriodMatrixCell;
+  },
 >(rows: T[], q: QueueQuery): T[] {
   return rows
     .filter((r) => {
       const c = r.cell;
+      // Mükellefin vermediği beyanın sırasında yer almaz (#1145).
+      if (obligation(r, q.kind, c) === "no") return false;
       if (q.stage && stageOf(c, q.kind) !== q.stage) return false;
       switch (q.filter) {
         case "open":
-          return OFFICE_RETURN_KINDS.some((k) => statusOf(c, k) !== "filed");
+          return OFFICE_RETURN_KINDS.some(
+            (k) => obligation(r, k, c) !== "no" && statusOf(c, k) !== "filed",
+          );
         case "documents":
           return waitsForDocuments(c);
         case "blocked":
@@ -150,7 +206,7 @@ export function queueRows<
     })
     .sort(
       (a, b) =>
-        urgency(b.cell) - urgency(a.cell) ||
+        urgency(b.cell, b) - urgency(a.cell, a) ||
         a.taxpayer_title.localeCompare(b.taxpayer_title, "tr"),
     );
 }

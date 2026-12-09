@@ -245,7 +245,10 @@ func (s *Service) Matrix(ctx context.Context, f MatrixFilter, until string, n in
 		return Matrix{}, err
 	}
 	for _, e := range engs {
-		row := MatrixRow{EngagementUUID: e.UUID, TaxpayerUUID: e.TaxpayerUUID, TaxpayerTitle: e.TaxpayerTitle, TaxpayerTaxID: e.TaxpayerTaxID, LedgerType: e.LedgerType, TaxpayerPhone: optText(e.TaxpayerPhone), TaxpayerEmail: optText(e.TaxpayerEmail), Cells: make([]Cell, 0, len(periods))}
+		row := MatrixRow{EngagementUUID: e.UUID, TaxpayerUUID: e.TaxpayerUUID, TaxpayerTitle: e.TaxpayerTitle, TaxpayerTaxID: e.TaxpayerTaxID, LedgerType: e.LedgerType, TaxpayerPhone: optText(e.TaxpayerPhone), TaxpayerEmail: optText(e.TaxpayerEmail), ReturnKinds: c.ReturnKinds[e.ID], Cells: make([]Cell, 0, len(periods))}
+		if row.ReturnKinds == nil {
+			row.ReturnKinds = []ReturnKind{}
+		}
 		for _, p := range periods {
 			k := MatrixKey{EngagementID: e.ID, Period: p}
 			cell := Cell{Period: p, OpenBlockers: c.Blockers[k], OpenWarnings: c.Warnings[k], OpenChangeRequests: c.ChangeRequests[k],

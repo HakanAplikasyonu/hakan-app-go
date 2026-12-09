@@ -31,7 +31,7 @@ import { FocusedRecord } from "./related-records";
 import { LatePeriodNote } from "./late-documents";
 import { LockedPeriodNote } from "./locked-period-note";
 import { ReadyPeriodNote } from "./ready-period-note";
-import { ALL_PERIODS, periodLabel, useOfficePeriod } from "../period";
+import { ALL_PERIODS, dayLabel, periodLabel, useOfficePeriod } from "../period";
 import type { PeriodMatrixRow } from "../services/periods.service";
 
 type Cell = PeriodMatrixRow["cells"][number];
@@ -422,10 +422,12 @@ function PeriodStrip({
   onAll: () => void;
 }) {
   const { t, locale } = useLocale();
+  // Dönemin ayı: UTC gece yarısı, tarayıcının saat dilimi ayı kaydırmaz.
   const month = (p: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit" }).format(
-      new Date(`${p}-01T00:00:00`),
-    );
+    dayLabel(`${p}-01`, locale, {
+      month: "short",
+      year: "2-digit",
+    });
   return (
     <section
       aria-labelledby="period-strip-title"

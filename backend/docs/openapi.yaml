@@ -37198,7 +37198,7 @@ components:
 
     PeriodMatrixRow:
       type: object
-      required: [engagement_uuid, taxpayer_uuid, taxpayer_title, taxpayer_tax_id, ledger_type, taxpayer_phone, taxpayer_email, cells]
+      required: [engagement_uuid, taxpayer_uuid, taxpayer_title, taxpayer_tax_id, ledger_type, taxpayer_phone, taxpayer_email, return_kinds, cells]
       properties:
         engagement_uuid: { type: string, format: uuid }
         taxpayer_uuid: { type: string, format: uuid }
@@ -37207,9 +37207,20 @@ components:
         ledger_type: { $ref: "#/components/schemas/LedgerTypeValue" }
         taxpayer_phone: { type: [string, "null"], description: "Mükellefin iletişim telefonu (#780); kayıtlı değilse null", example: "0532 123 45 67" }
         taxpayer_email: { type: [string, "null"], description: "Mükellefin iletişim e-postası (#780); kayıtlı değilse null" }
+        return_kinds:
+          type: array
+          description: "Mükellefin kaydı olan beyan türleri ve her birinin ilk dönemi (#1145). Beyan takvimi yalnız bu türleri izler; kaydı olmayan tür bilinmiyor sayılır, gecikti denmez. Kayıt yoksa boş liste."
+          items: { $ref: "#/components/schemas/PeriodMatrixReturnKind" }
         cells:
           type: array
           items: { $ref: "#/components/schemas/PeriodMatrixCell" }
+
+    PeriodMatrixReturnKind:
+      type: object
+      required: [kind, first_period]
+      properties:
+        kind: { type: string, enum: [kdv1, kdv2, muhsgk, babs, damga] }
+        first_period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-03" }
 
     EnvelopePeriodReadiness:
       type: object

@@ -416,7 +416,7 @@ func (p *Postgres) MatrixCounts(ctx context.Context, organizationID int64, ids [
 		Returns: map[usecase.MatrixKey][]usecase.CellReturn{}, DocTasks: map[usecase.MatrixKey][2]int64{},
 		MissingStatements: map[usecase.MatrixKey][]missingdocs.Statement{}, Pending: map[usecase.MatrixKey]usecase.PendingWork{},
 		MissingDocuments: map[usecase.MatrixKey]usecase.MissingKinds{}, OpenRequestTitles: map[usecase.MatrixKey][]string{},
-		HasData: map[usecase.MatrixKey]bool{},
+		HasData: map[usecase.MatrixKey]bool{}, ReturnKinds: map[int64][]usecase.ReturnKind{},
 	}
 	bl, err := p.q.PeriodMatrixBlockers(ctx, db.PeriodMatrixBlockersParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
 	if err != nil {
@@ -463,6 +463,13 @@ func (p *Postgres) MatrixCounts(ctx context.Context, organizationID int64, ids [
 			c.PaidOn = &v
 		}
 		out.Returns[k] = append(out.Returns[k], c)
+	}
+	kinds, err := p.q.PeriodMatrixReturnKinds(ctx, db.PeriodMatrixReturnKindsParams{OrganizationID: organizationID, EngagementIds: ids})
+	if err != nil {
+		return out, fmt.Errorf("matrix return kinds: %w", err)
+	}
+	for _, r := range kinds {
+		out.ReturnKinds[r.EngagementID] = append(out.ReturnKinds[r.EngagementID], usecase.ReturnKind{Kind: r.Kind, FirstPeriod: r.FirstPeriod})
 	}
 	docs, err := p.q.PeriodMatrixDocumentTasks(ctx, db.PeriodMatrixDocumentTasksParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
 	if err != nil {

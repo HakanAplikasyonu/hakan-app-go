@@ -44,17 +44,50 @@ export function recentPeriods(count = 18, now = new Date()) {
   return Array.from({ length: count }, (_, i) => shiftPeriod(head, -i));
 }
 
-/** KDV beyannamesi son günü: dönemi izleyen ayın 28'i. */
-export function vatDueDate(period: string) {
-  const next = shiftPeriod(period, 1);
-  return `${next}-28`;
+/**
+ * Dönemin beyan son günü (YYYY-MM-DD), sunucunun verdiği son günlerden
+ * (dönem matrisi `deadlines`; hafta sonu ve resmi tatil iş gününe kayar).
+ * Tarih burada hesaplanmaz: liste yoksa ya da dönem içinde değilse null.
+ */
+export function dueDateOf(
+  deadlines:
+    | readonly { period: string; kind: string; due_date: string }[]
+    | null
+    | undefined,
+  period: string,
+  kind: string,
+): string | null {
+  return (
+    deadlines?.find((d) => d.period === period && d.kind === kind)?.due_date ??
+    null
+  );
+}
+
+/** Bugünün tarihi (YYYY-MM-DD), ofis saatiyle (Europe/Istanbul). */
+export function todayInOffice(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul",
+  }).format(now);
+}
+
+/**
+ * Takvim günü (YYYY-MM-DD) metni: gün saat diliminden bağımsızdır (UTC
+ * gece yarısı olarak biçimlenir, tarayıcının saat dilimi kaydırmaz).
+ */
+export function dayLabel(
+  date: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" },
+) {
+  return new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
+    ...options,
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
 }
 
 /** Bugünden (ofis saati) `date` (YYYY-MM-DD) gününe kalan gün. */
 export function daysUntil(date: string, now = new Date()) {
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul",
-  }).format(now);
+  const today = todayInOffice(now);
   const a = Date.parse(`${today}T00:00:00Z`);
   const b = Date.parse(`${date}T00:00:00Z`);
   return Math.round((b - a) / 86_400_000);

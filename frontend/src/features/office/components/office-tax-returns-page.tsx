@@ -1,6 +1,12 @@
 "use client";
 
-import { Download, FileCheck2, FolderInput } from "lucide-react";
+import {
+  CalendarDays,
+  Download,
+  FileCheck2,
+  FolderInput,
+  Table2,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,7 +16,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { EntityTable } from "@/components/entity";
 import { PageHeader } from "@/components/layout/page-header";
-import { createColumn, createSelectColumnDef, StatusPill } from "@/components/tables";
+import {
+  createColumn,
+  createSelectColumnDef,
+  StatusPill,
+} from "@/components/tables";
 import type { StatusTone } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -22,7 +32,13 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { usePeriodMatrixAt } from "../hooks/use-office-data";
-import { usePeriodText, useUrlOfficePeriod } from "../period";
+import {
+  dayLabel,
+  daysUntil,
+  usePeriodText,
+  useUrlOfficePeriod,
+} from "../period";
+import { downloadSheet } from "../lib/download-sheet";
 import { documentCollectionService } from "../services/document-collection.service";
 import {
   periodKeys,
@@ -32,6 +48,7 @@ import {
 } from "../services/periods.service";
 import {
   OFFICE_RETURN_KINDS,
+  obligation,
   parseFilter,
   parseStage,
   officeReturnKind,
@@ -39,11 +56,13 @@ import {
   QUEUE_STAGES,
   queueHref,
   queueRows,
+  rowReturnKind,
   SHOW_PARAM,
   STAGE_PARAM,
   stageCounts,
   unrequestedItems,
   waitsForDocuments,
+  type Obligation,
   type OfficeReturnKind,
   type QueueFilter,
 } from "../lib/tax-return-queue";
@@ -51,6 +70,7 @@ import { FilterSelect, Figure, Money } from "./office-ui";
 import { StatementRequest } from "./statement-request";
 import { LateDocumentsOfficeBanner } from "./late-documents";
 import { DocumentCollectionBanner, missingLabel } from "./document-collection";
+import { OfficeDeadlineAgenda } from "./office-deadline-agenda";
 
 /**
  * Ofis görünümünde izlenen aylık beyanlar: KDV1, MUHSGK ve Ba/Bs. Beyan
@@ -68,13 +88,17 @@ type RequestResult = "sending" | "created" | "existing" | "failed";
 type Row = PeriodMatrixRow & { cell?: PeriodMatrixCell };
 type Deadline = PeriodMatrix["deadlines"][number];
 
-/** Son güne kalan gün (bugün 0, geçmişse eksi), tarayıcının gününe göre. */
-export function daysLeft(due: string, today = new Date()): number {
-  const [y, m, d] = due.split("-").map(Number);
-  const a = Date.UTC(y, m - 1, d);
-  const b = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((a - b) / 86_400_000);
+/**
+ * Son güne kalan gün (bugün 0, geçmişse eksi), ofis saatiyle
+ * (Europe/Istanbul): tarayıcının saat dilimi günü kaydırmaz.
+ */
+export function daysLeft(due: string, now = new Date()): number {
+  return daysUntil(due, now);
 }
+
+/** Görünüm: tablo (dönemin iş sırası) ya da takvim (bütün son günler). */
+const VIEW_PARAM = "view";
+type View = "table" | "calendar";
 
 const statusTone: Record<string, StatusTone> = {
   draft: "warn",
@@ -114,10 +138,16 @@ export function taxReturnsSheet(
     const line: (string | number)[] = [r.taxpayer_title, r.taxpayer_tax_id];
     for (const k of KINDS) {
       const ret = returnOf(c, k);
+      const ob = obligation(r, k, c);
       let status = ret
         ? t(`office.tax_returns.status_${ret.status}`)
-        : t("office.tax_returns.office.not_started");
-      if (late.includes(k) && ret?.status !== "filed")
+        : ob === "no"
+          ? t("office.tax_returns.office.untracked")
+          : ob === "unknown" && late.includes(k)
+            ? t("office.tax_returns.office.no_record")
+            : t("office.tax_returns.office.not_started");
+      // Gecikme yalnız mükellefin verdiği beyanda (#1145).
+      if (ob === "yes" && late.includes(k) && ret?.status !== "filed")
         status = `${status} (${t("office.tax_returns.office.late")})`;
       const payable =
         ret?.payable_amount && ret.status !== "draft"
@@ -152,15 +182,6 @@ export function taxReturnsSheet(
     out.push(line);
   }
   return out;
-}
-
-async function downloadSheet(data: (string | number)[][], fileName: string) {
-  const XLSX = await import("xlsx");
-  const ws = XLSX.utils.aoa_to_sheet(data);
-  ws["!cols"] = data[0].map((_, i) => ({ wch: i === 0 ? 36 : 16 }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Beyannameler");
-  XLSX.writeFile(wb, fileName);
 }
 
 /**
@@ -211,25 +232,45 @@ function paymentOverdue(r: NonNullable<ReturnType<typeof returnOf>>) {
 function ReturnCell({
   cell,
   kind,
-  late,
+  late: deadlinePassed,
+  ob,
 }: {
   cell?: PeriodMatrixCell;
   kind: Kind;
   /** Son gün geçti: verilmemiş beyan "gecikti" görünür. */
   late: boolean;
+  /** Mükellef bu beyanı veriyor mu (#1145); yalnız `yes` gecikebilir. */
+  ob: Obligation;
 }) {
   const { t } = useLocale();
   const r = returnOf(cell, kind);
-  if (!r)
+  const late = deadlinePassed && ob === "yes";
+  if (!r) {
+    // Mükellefin bu türde hiç kaydı yok: beyanı vermiyor sayılır.
+    if (ob === "no")
+      return (
+        <span
+          className="text-muted-foreground text-xs"
+          title={t("office.tax_returns.office.untracked")}
+        >
+          —
+          <span className="sr-only">
+            {t("office.tax_returns.office.untracked")}
+          </span>
+        </span>
+      );
     return (
       <StatusPill tone={late ? "danger" : "neutral"}>
         {t(
           late
             ? "office.tax_returns.office.late"
-            : "office.tax_returns.office.not_started",
+            : ob === "unknown" && deadlinePassed
+              ? "office.tax_returns.office.no_record"
+              : "office.tax_returns.office.not_started",
         )}
       </StatusPill>
     );
+  }
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <StatusPill
@@ -282,10 +323,11 @@ function DeadlineStrip({
           </span>
           <span className="text-muted-foreground">
             {t("office.tax_returns.office.due", {
-              date: new Date(`${d.due_date}T00:00:00`).toLocaleDateString(
-                locale,
-                { day: "numeric", month: "long", weekday: "short" },
-              ),
+              date: dayLabel(d.due_date, locale, {
+                day: "numeric",
+                month: "long",
+                weekday: "short",
+              }),
             })}
           </span>
           <span
@@ -337,6 +379,8 @@ export function OfficeTaxReturnsPage() {
   const stage = parseStage(params.get(STAGE_PARAM));
   const queueKind = officeReturnKind(params.get(QUEUE_KIND_PARAM));
   const filter = parseFilter(params.get(SHOW_PARAM));
+  const view: View =
+    params.get(VIEW_PARAM) === "calendar" ? "calendar" : "table";
   const setQuery = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
     for (const [k, v] of Object.entries(patch)) {
@@ -367,10 +411,13 @@ export function OfficeTaxReturnsPage() {
     () => queueRows(all, { kind: queueKind, stage, filter }),
     [all, queueKind, stage, filter],
   );
+  // Aşama sayıları yalnız bu beyanı veren mükelleflerden (#1145).
   const stages = useMemo(
     () =>
       stageCounts(
-        all.map((r) => r.cell),
+        all
+          .filter((r) => obligation(r, queueKind, r.cell) !== "no")
+          .map((r) => r.cell),
         queueKind,
       ),
     [all, queueKind],
@@ -427,11 +474,13 @@ export function OfficeTaxReturnsPage() {
   const counts = useMemo(() => {
     const out = { filed: 0, prepared: 0, open: 0, documents: 0 };
     for (const r of all) {
+      if (waitsForDocuments(r.cell)) out.documents++;
+      // KDV1 sayıları yalnız KDV1 veren mükelleflerden (#1145).
+      if (obligation(r, "kdv1", r.cell) === "no") continue;
       const k = returnOf(r.cell, "kdv1")?.status;
       if (k === "filed") out.filed++;
       else if (k === "prepared") out.prepared++;
       else out.open++;
-      if (waitsForDocuments(r.cell)) out.documents++;
     }
     return out;
   }, [all]);
@@ -473,7 +522,7 @@ export function OfficeTaxReturnsPage() {
           id: kind,
           labelKey: `office.tax_returns.kind_${kind}`,
           enableSorting: false,
-          // Hücre o beyanın ekranını açar (satır tıklaması KDV1'i açar).
+          // Hücre o beyanın ekranını açar.
           cell: ({ row }) => (
             <Link
               href={queueHref(
@@ -494,6 +543,7 @@ export function OfficeTaxReturnsPage() {
                 cell={row.original.cell}
                 kind={kind}
                 late={lateKey.split(",").includes(kind)}
+                ob={obligation(row.original, kind, row.original.cell)}
               />
             </Link>
           ),
@@ -661,157 +711,201 @@ export function OfficeTaxReturnsPage() {
         rows={matrix.data?.items ?? []}
         period={period}
       />
-      {/* İş sırası: belge → hazırla → ver. Sayılar seçili beyan türüne göre. */}
+      {/* Görünüm: dönemin iş sırası (tablo) ya da bütün mükelleflerin son
+          günleri (takvim, #1145). Seçim adreste durur. */}
       <div
         role="group"
-        aria-label={t("office.tax_returns.office.stages")}
+        aria-label={t("office.tax_returns.office.view")}
         className="flex flex-wrap items-center gap-2"
-        data-testid="tax-returns-stages"
+        data-testid="tax-returns-view"
       >
-        {QUEUE_STAGES.map((s) => (
+        {(
+          [
+            ["table", Table2],
+            ["calendar", CalendarDays],
+          ] as const
+        ).map(([v, Icon]) => (
           <FilterChip
-            key={s}
-            pressed={stage === s}
-            data-testid={`tax-returns-stage-${s}`}
+            key={v}
+            pressed={view === v}
+            data-testid={`tax-returns-view-${v}`}
             onPressedChange={() =>
-              setQuery({ [STAGE_PARAM]: stage === s ? null : s })
+              setQuery({ [VIEW_PARAM]: v === "calendar" ? v : null })
             }
           >
-            {t(`office.tax_returns.office.stage_${s}`)}
-            <span className="tabular-nums">
-              {matrix.data ? ` · ${stages[s]}` : ""}
-            </span>
+            <Icon className="me-1.5 inline size-4" aria-hidden />
+            {t(`office.tax_returns.office.view_${v}`)}
           </FilterChip>
         ))}
-        {progress ? (
-          <span
-            className="text-text-2 text-xs"
-            role="status"
-            data-testid="tax-returns-request-progress"
-          >
-            {t("office.tax_returns.office.request_progress", progress)}
-          </span>
-        ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <FilterSelect<Kind>
-          label={t("office.tax_returns.office.kind_filter")}
-          value={queueKind}
-          onChange={(v) =>
-            setQuery({ [QUEUE_KIND_PARAM]: v === "kdv1" ? null : v })
-          }
-          options={KINDS.map((k) => ({
-            value: k,
-            label: t(`office.tax_returns.kind_${k}`),
-          }))}
-        />
-        <FilterSelect<Filter>
-          label={t("office.tax_returns.office.filter")}
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: "all", label: t("office.tax_returns.office.filter_all") },
-            {
-              value: "open",
-              label: t("office.tax_returns.office.filter_open"),
-            },
-            {
-              value: "documents",
-              label: t("office.tax_returns.office.filter_documents"),
-            },
-            {
-              value: "blocked",
-              label: t("office.tax_returns.office.filter_blocked"),
-            },
-          ]}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!matrix.data || rows.length === 0}
-          onClick={() =>
-            void downloadSheet(
-              taxReturnsSheet(
-                rows,
-                t,
-                KINDS.filter((k) => lateKey.split(",").includes(k)),
-              ),
-              `beyannameler_${period}.xlsx`,
-            ).catch(() => toast.error(t("office.tax_returns.export_failed")))
-          }
-        >
-          <Download className="size-4" aria-hidden />
-          {t("office.tax_returns.export")}
-        </Button>
-        <Button asChild size="sm" variant="outline">
-          <Link
-            href={routes.tenant.documentCollection(slug, period)}
-            data-testid="tax-returns-collection-link"
+      {view === "calendar" ? (
+        <OfficeDeadlineAgenda />
+      ) : (
+        <>
+          {/* İş sırası: belge → hazırla → ver. Sayılar seçili beyan türüne göre. */}
+          <div
+            role="group"
+            aria-label={t("office.tax_returns.office.stages")}
+            className="flex flex-wrap items-center gap-2"
+            data-testid="tax-returns-stages"
           >
-            {t("office.collection.nav")}
-          </Link>
-        </Button>
-        {matrix.data ? (
-          <span className="text-muted-foreground text-xs">
-            {t("office.tax_returns.office.summary", {
-              total: all.length,
-              filed: counts.filed,
-              prepared: counts.prepared,
-              open: counts.open,
-              documents: counts.documents,
-            })}
-          </span>
-        ) : null}
-      </div>
-      <DeadlineStrip deadlines={deadlines} />
-      <EntityTable<Row>
-        columns={columns}
-        data={rows}
-        getRowId={(r) => r.engagement_uuid}
-        onRowClick={(r) =>
-          router.push(
-            queueHref(slug, r.engagement_uuid, queueKind, period, {
-              stage,
-              filter,
-            }),
-          )
-        }
-        isLoading={matrix.isLoading}
-        isError={matrix.isError}
-        errorTitle={t("office.load_failed")}
-        onRetry={() => void matrix.refetch()}
-        emptyTitle={t("office.tax_returns.office.empty")}
-        emptyDescription=""
-        manual={{ sorting: false, filtering: false, pagination: false }}
-        initialState={{ pagination: { pageIndex: 0, pageSize: 50 } }}
-        pageSizeOptions={[25, 50, 100]}
-        // Seçili mükelleflerden eksik belgeler sırayla istenir.
-        bulkActions={
-          canRequest
-            ? [
+            {QUEUE_STAGES.map((s) => (
+              <FilterChip
+                key={s}
+                pressed={stage === s}
+                data-testid={`tax-returns-stage-${s}`}
+                onPressedChange={() =>
+                  setQuery({ [STAGE_PARAM]: stage === s ? null : s })
+                }
+              >
+                {t(`office.tax_returns.office.stage_${s}`)}
+                <span className="tabular-nums">
+                  {matrix.data ? ` · ${stages[s]}` : ""}
+                </span>
+              </FilterChip>
+            ))}
+            {progress ? (
+              <span
+                className="text-text-2 text-xs"
+                role="status"
+                data-testid="tax-returns-request-progress"
+              >
+                {t("office.tax_returns.office.request_progress", progress)}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <FilterSelect<Kind>
+              label={t("office.tax_returns.office.kind_filter")}
+              value={queueKind}
+              onChange={(v) =>
+                setQuery({ [QUEUE_KIND_PARAM]: v === "kdv1" ? null : v })
+              }
+              options={KINDS.map((k) => ({
+                value: k,
+                label: t(`office.tax_returns.kind_${k}`),
+              }))}
+            />
+            <FilterSelect<Filter>
+              label={t("office.tax_returns.office.filter")}
+              value={filter}
+              onChange={setFilter}
+              options={[
                 {
-                  id: "request-missing",
-                  label: t("office.tax_returns.office.request_selected"),
-                  icon: FolderInput,
-                  showLabel: true,
-                  disabled: progress !== null,
-                  onClick: (selected, table) =>
-                    void requestMissing(selected, () =>
-                      table.resetRowSelection(),
-                    ),
+                  value: "all",
+                  label: t("office.tax_returns.office.filter_all"),
                 },
-              ]
-            : undefined
-        }
-        features={{
-          globalFilter: false,
-          columnFilters: false,
-          facetedFilters: false,
-          rowSelection: canRequest,
-          viewMode: false,
-          persistKey: "office.tax_returns.table",
-        }}
-      />
+                {
+                  value: "open",
+                  label: t("office.tax_returns.office.filter_open"),
+                },
+                {
+                  value: "documents",
+                  label: t("office.tax_returns.office.filter_documents"),
+                },
+                {
+                  value: "blocked",
+                  label: t("office.tax_returns.office.filter_blocked"),
+                },
+              ]}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!matrix.data || rows.length === 0}
+              onClick={() =>
+                void downloadSheet(
+                  taxReturnsSheet(
+                    rows,
+                    t,
+                    KINDS.filter((k) => lateKey.split(",").includes(k)),
+                  ),
+                  `beyannameler_${period}.xlsx`,
+                  "Beyannameler",
+                ).catch(() =>
+                  toast.error(t("office.tax_returns.export_failed")),
+                )
+              }
+            >
+              <Download className="size-4" aria-hidden />
+              {t("office.tax_returns.export")}
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link
+                href={routes.tenant.documentCollection(slug, period)}
+                data-testid="tax-returns-collection-link"
+              >
+                {t("office.collection.nav")}
+              </Link>
+            </Button>
+            {matrix.data ? (
+              <span className="text-muted-foreground text-xs">
+                {t("office.tax_returns.office.summary", {
+                  total: all.length,
+                  filed: counts.filed,
+                  prepared: counts.prepared,
+                  open: counts.open,
+                  documents: counts.documents,
+                })}
+              </span>
+            ) : null}
+          </div>
+          <DeadlineStrip deadlines={deadlines} />
+          <EntityTable<Row>
+            columns={columns}
+            data={rows}
+            getRowId={(r) => r.engagement_uuid}
+            // Satır seçili beyanı açar; mükellef o beyanı vermiyorsa verdiği
+            // (önce verilmemiş) beyanı (#1145).
+            onRowClick={(r) =>
+              router.push(
+                queueHref(
+                  slug,
+                  r.engagement_uuid,
+                  rowReturnKind(r, r.cell, queueKind),
+                  period,
+                  { stage, filter },
+                ),
+              )
+            }
+            isLoading={matrix.isLoading}
+            isError={matrix.isError}
+            errorTitle={t("office.load_failed")}
+            onRetry={() => void matrix.refetch()}
+            emptyTitle={t("office.tax_returns.office.empty")}
+            emptyDescription=""
+            manual={{ sorting: false, filtering: false, pagination: false }}
+            initialState={{ pagination: { pageIndex: 0, pageSize: 50 } }}
+            pageSizeOptions={[25, 50, 100]}
+            // Seçili mükelleflerden eksik belgeler sırayla istenir.
+            bulkActions={
+              canRequest
+                ? [
+                    {
+                      id: "request-missing",
+                      label: t("office.tax_returns.office.request_selected"),
+                      icon: FolderInput,
+                      showLabel: true,
+                      disabled: progress !== null,
+                      onClick: (selected, table) =>
+                        void requestMissing(selected, () =>
+                          table.resetRowSelection(),
+                        ),
+                    },
+                  ]
+                : undefined
+            }
+            features={{
+              globalFilter: false,
+              columnFilters: false,
+              facetedFilters: false,
+              rowSelection: canRequest,
+              viewMode: false,
+              persistKey: "office.tax_returns.table",
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

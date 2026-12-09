@@ -1,7 +1,11 @@
 import type { components } from "@/generated/api";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { matrixPageOffsets } from "../lib/period-matrix";
+
 type Page = { total: number };
+/** KDV tahmini ucunun sayfa sınırı (apiquery.MaxLimit). */
+const VAT_PAGE = 100;
 export type VATForecast = components["schemas"]["VATForecast"];
 export type VATForecastPage =
   components["schemas"]["EnvelopeVATForecastOfficePage"]["data"];
@@ -67,26 +71,36 @@ export const officeSummaryService = {
     });
     return page.total;
   },
-  /** Bütün sayfalar (#780 ay sonu KDV raporu tüm mükellefleri gösterir). */
+  /**
+   * Bütün sayfalar (#780 ay sonu KDV raporu, #1145 ana sayfa toplamı tüm
+   * mükellefleri kapsar). Uç sayfa başına en çok 100 mükellef verir (sınırlı
+   * liste); sayfalar sırayla istenir (her sayfa sunucuda 100 tahmin hesaplar).
+   * Sayfa sayısı ilk sayfanın `total`ına göre sınırlıdır; boş sayfa gelirse
+   * durur. `complete`: toplam bütün mükellefleri kapsıyor mu.
+   */
   async vatForecast(slug: string, period?: string) {
     const first = await tenantRequest<VATForecastPage>(
       slug,
       "GET",
       "/v1/tenant/vat-forecast",
-      { query: { period, limit: 100 }, silent: true },
+      { query: { period, limit: VAT_PAGE }, silent: true },
     );
     const items = [...first.items];
-    // Üst sınır 2000 mükellef: sonsuz döngüye karşı.
-    while (items.length < first.total && items.length < 2000) {
+    for (const offset of matrixPageOffsets(first.total, VAT_PAGE)) {
       const next = await tenantRequest<VATForecastPage>(
         slug,
         "GET",
         "/v1/tenant/vat-forecast",
-        { query: { period, limit: 100, offset: items.length }, silent: true },
+        { query: { period, limit: VAT_PAGE, offset }, silent: true },
       );
       if (next.items.length === 0) break;
       items.push(...next.items);
     }
-    return { ...first, items, limit: items.length };
+    return {
+      ...first,
+      items,
+      limit: items.length,
+      complete: items.length >= first.total,
+    };
   },
 };

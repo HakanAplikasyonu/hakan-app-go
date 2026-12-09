@@ -208,4 +208,39 @@ test.describe("beyanname", () => {
     await page.waitForURL((u) => u.pathname.endsWith("/tax-returns") && !u.pathname.includes("/engagements/"));
     await expect(stages).toBeVisible();
   });
+
+  test("beyan takvimi: bütün mükelleflerin son günleri, arama, süzgeç ve Excel (#1145)", async ({ page }) => {
+    await uiLogin(page, DEMO.owner);
+    await page.goto(officePath("/tax-returns"));
+    await page.getByTestId("tax-returns-view-calendar").click();
+    await expect(page).toHaveURL(/[?&]view=calendar/);
+    const agenda = page.getByRole("region", { name: "Beyan takvimi" });
+    await expect(agenda).toBeVisible();
+
+    // Bütün durumlar; mükellefe göre arama yalnız onun satırlarını bırakır.
+    await agenda.getByLabel("Durum").selectOption("all");
+    await expect(page).toHaveURL(/[?&]cstatus=all/);
+    await agenda.getByRole("searchbox", { name: "Mükellef ya da VKN ara" }).fill(DEMO.atlas.title);
+    const items = agenda.getByTestId("deadline-agenda-item");
+    await expect(items.first()).toBeVisible();
+    const n = await items.count();
+    for (let i = 0; i < Math.min(n, 10); i++) await expect(items.nth(i)).toContainText(DEMO.atlas.title);
+
+    // Tür süzgeci: yalnız seçili beyan.
+    await agenda.getByLabel("Beyan", { exact: true }).selectOption("muhsgk");
+    await expect(page).toHaveURL(/[?&]ckind=muhsgk/);
+    const kinds = await items.evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
+    expect(kinds.every((k) => k === "muhsgk")).toBe(true);
+
+    // Satır o beyanın ekranını açar; önce Excel.
+    if (kinds.length > 0) {
+      const [xlsx] = await Promise.all([page.waitForEvent("download"), agenda.getByTestId("deadline-agenda-export").click()]);
+      expect(xlsx.suggestedFilename()).toMatch(/^beyan-takvimi_\d{4}-\d{2}-\d{2}\.xlsx$/);
+      await expectXlsx(xlsx);
+      await items.first().click();
+      await page.waitForURL(
+        (u) => u.pathname.endsWith(`/engagements/${engagement}/tax-returns`) && u.searchParams.get("kind") === "muhsgk",
+      );
+    }
+  });
 });
