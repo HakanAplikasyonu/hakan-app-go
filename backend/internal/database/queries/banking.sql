@@ -422,4 +422,5 @@ LEFT JOIN agg ON agg.cash_box_id = cb.id
 LEFT JOIN latest ON latest.cash_box_id = cb.id
 WHERE cb.taxpayer_id = @taxpayer_id AND cb.type = 'bank_account'
   AND (cb.deactivated_at IS NULL OR agg.cash_box_id IS NOT NULL)
-ORDER BY cb.name, cb.uuid;
+ORDER BY cb.name, cb.uuid
+LIMIT 200;

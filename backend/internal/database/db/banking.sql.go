@@ -56,6 +56,7 @@ LEFT JOIN latest ON latest.cash_box_id = cb.id
 WHERE cb.taxpayer_id = $1 AND cb.type = 'bank_account'
   AND (cb.deactivated_at IS NULL OR agg.cash_box_id IS NOT NULL)
 ORDER BY cb.name, cb.uuid
+LIMIT 200
 `
 
 type BankAccountCardsParams struct {
