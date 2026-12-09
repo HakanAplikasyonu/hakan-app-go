@@ -70,6 +70,7 @@
   "WEB_NOT_OPENED": "HAKAN Web açılamadı. Yeniden deneyin.",
   "UPDATE_OFF": "Bu derlemede otomatik güncelleme kapalı.",
   "UPDATE_BUSY": "Güncelleme zaten indiriliyor.",
+  "UPDATE_HELPER_BUSY": "Yardımcı şu an bir iş yürütüyor; iş bitince güncelleyin.",
   "UPDATE_SIGNATURE": "İndirilen güncellemenin imzası doğrulanamadı, kurulmadı. HAKAN olduğu gibi çalışmayı sürdürüyor.",
   "UPDATE_OFFLINE": "Güncelleme sunucusuna ulaşılamadı. İnternet bağlantınızı denetleyin.",
   "UPDATE_FAILED": "Güncelleme tamamlanamadı. Daha sonra yeniden deneyin.",
