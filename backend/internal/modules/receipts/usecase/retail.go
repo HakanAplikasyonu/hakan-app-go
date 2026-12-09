@@ -524,34 +524,42 @@ func (s *Service) CheckZContinuity(ctx context.Context, sc engagementctx.Scope, 
 	}
 	n := 0
 	_ = database.BestEffort(ctx, "receipt_z_continuity", func(ctx context.Context) error {
-		rows, err := s.q.ListRetailSalesForContinuity(ctx, db.ListRetailSalesForContinuityParams{TaxpayerID: sc.TaxpayerID, OkcSerialNumber: text(okc)})
-		if err != nil {
-			return err
-		}
-		days := make([]posting.ZDay, 0, len(rows))
-		for _, r := range rows {
-			days = append(days, posting.ZDay{ID: r.ID, Date: r.SaleDate.Time, Number: r.ZReportNumber.String})
-		}
-		found := posting.Continuity(days, posting.MaxGapDays)
-		subj := engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}
-		for _, r := range rows {
-			id := r.ID
-			var findings []engine.Finding
-			for _, f := range found[r.ID] {
-				f.Params["okc_serial_number"] = okc
-				findings = append(findings, engine.Finding{Code: f.Code, Params: f.Params})
-			}
-			if len(findings) > 0 {
-				n++
-			}
-			if _, err := s.warnings.Apply(ctx, subj, ZContinuityProducer,
-				engine.Entity{Type: catalog.EntityRetailSale, ID: &id, Period: r.Period.String}, posting.ZCodes, findings); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		n, err = checkZContinuity(ctx, s.q, s.warnings, engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}, okc)
+		return err
 	})
 	return n
+}
+
+// checkZContinuity is CheckZContinuity's work for one ÖKC (okc trimmed, not
+// empty); it returns the number of reports with a finding.
+func checkZContinuity(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (int, error) {
+	rows, err := q.ListRetailSalesForContinuity(ctx, db.ListRetailSalesForContinuityParams{TaxpayerID: subj.TaxpayerID, OkcSerialNumber: text(okc)})
+	if err != nil {
+		return 0, err
+	}
+	days := make([]posting.ZDay, 0, len(rows))
+	for _, r := range rows {
+		days = append(days, posting.ZDay{ID: r.ID, Date: r.SaleDate.Time, Number: r.ZReportNumber.String})
+	}
+	found := posting.Continuity(days, posting.MaxGapDays)
+	n := 0
+	for _, r := range rows {
+		id := r.ID
+		var findings []engine.Finding
+		for _, f := range found[r.ID] {
+			f.Params["okc_serial_number"] = okc
+			findings = append(findings, engine.Finding{Code: f.Code, Params: f.Params})
+		}
+		if len(findings) > 0 {
+			n++
+		}
+		if _, err := w.Apply(ctx, subj, ZContinuityProducer,
+			engine.Entity{Type: catalog.EntityRetailSale, ID: &id, Period: r.Period.String}, posting.ZCodes, findings); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
 // RunZContinuity checks every ÖKC of the taxpayer; it returns the number of
@@ -607,6 +615,11 @@ func (s *Service) DecideRetailSaleWithReason(ctx context.Context, sc engagementc
 	defer func() { _ = tx.Rollback(ctx) }()
 	tctx := dbtx.WithTx(ctx, tx)
 	q := s.q.WithTx(tx)
+	// The office's decision changes a locked period too (#1130): refused
+	// like an edit (409 PERIOD_LOCKED); bulk approval skips such records.
+	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, r.Period.String); err != nil {
+		return RetailSaleView{}, err
+	}
 	status := map[bool]string{true: "approved", false: "rejected"}[approve]
 	row, err := q.SetRetailSaleApproval(tctx, db.SetRetailSaleApprovalParams{ApprovalStatus: status, ApprovedBy: optID(userID), TaxpayerID: sc.TaxpayerID, ID: r.ID})
 	if errors.Is(err, pgx.ErrNoRows) {

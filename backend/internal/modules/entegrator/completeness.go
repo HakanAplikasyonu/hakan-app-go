@@ -161,6 +161,10 @@ type CompletenessMonth struct {
 	Missing int `json:"missing"`
 	// Pending: UBL still being downloaded (or retried).
 	Pending int `json:"pending"`
+	// Held: UBL downloaded, but the period is locked: the invoice waits in a
+	// change request (or its content was rejected) and is not in the panel
+	// (#1130). Listed = InPanel + Missing + Pending + Held.
+	Held int `json:"held"`
 	// NotAtSource: listed before, no longer seen at the integrator.
 	NotAtSource int `json:"not_at_source"`
 }
@@ -236,7 +240,7 @@ func (c *Connections) Completeness(ctx context.Context, taxpayerID int64, id uui
 	}
 	out := Completeness{CompletenessMonth: CompletenessMonth{Period: period}, Months: []CompletenessMonth{}, Items: []GapDocument{}}
 	for _, m := range months {
-		cm := CompletenessMonth{Period: m.Period, Listed: int(m.Listed), InPanel: int(m.InPanel), Missing: int(m.Missing), Pending: int(m.Pending), NotAtSource: int(m.NotAtSource)}
+		cm := CompletenessMonth{Period: m.Period, Listed: int(m.Listed), InPanel: int(m.InPanel), Missing: int(m.Missing), Pending: int(m.Pending), Held: int(m.Held), NotAtSource: int(m.NotAtSource)}
 		if m.Period == period {
 			out.CompletenessMonth = cm
 		}
