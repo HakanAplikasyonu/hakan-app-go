@@ -15,7 +15,7 @@ import (
 const createSourceConnection = `-- name: CreateSourceConnection :one
 INSERT INTO source_connections (taxpayer_id, source_system, external_company_id, credentials_ref, setup_state, meta, consent_text, consent_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures
+RETURNING id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at
 `
 
 type CreateSourceConnectionParams struct {
@@ -64,12 +64,13 @@ func (q *Queries) CreateSourceConnection(ctx context.Context, arg CreateSourceCo
 		&i.SyncIntervalMinutes,
 		&i.NextSyncAt,
 		&i.SyncFailures,
+		&i.RemovedAt,
 	)
 	return i, err
 }
 
 const getSourceConnection = `-- name: GetSourceConnection :one
-SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures FROM source_connections
+SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at FROM source_connections
 WHERE taxpayer_id = $1 AND uuid = $2
 `
 
@@ -104,13 +105,14 @@ func (q *Queries) GetSourceConnection(ctx context.Context, arg GetSourceConnecti
 		&i.SyncIntervalMinutes,
 		&i.NextSyncAt,
 		&i.SyncFailures,
+		&i.RemovedAt,
 	)
 	return i, err
 }
 
 const getSourceConnectionBySystem = `-- name: GetSourceConnectionBySystem :one
-SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures FROM source_connections
-WHERE taxpayer_id = $1 AND source_system = $2
+SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at FROM source_connections
+WHERE taxpayer_id = $1 AND source_system = $2 AND removed_at IS NULL
 ORDER BY id
 LIMIT 1
 `
@@ -146,13 +148,14 @@ func (q *Queries) GetSourceConnectionBySystem(ctx context.Context, arg GetSource
 		&i.SyncIntervalMinutes,
 		&i.NextSyncAt,
 		&i.SyncFailures,
+		&i.RemovedAt,
 	)
 	return i, err
 }
 
 const listSourceConnections = `-- name: ListSourceConnections :many
-SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures FROM source_connections
-WHERE taxpayer_id = $1
+SELECT id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at FROM source_connections
+WHERE taxpayer_id = $1 AND removed_at IS NULL
 ORDER BY source_system, id
 `
 
@@ -188,6 +191,7 @@ func (q *Queries) ListSourceConnections(ctx context.Context, taxpayerID int64) (
 			&i.SyncIntervalMinutes,
 			&i.NextSyncAt,
 			&i.SyncFailures,
+			&i.RemovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -197,6 +201,53 @@ func (q *Queries) ListSourceConnections(ctx context.Context, taxpayerID int64) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeSourceConnection = `-- name: RemoveSourceConnection :one
+UPDATE source_connections
+SET removed_at = NOW(), status = 'disabled', credentials_ref = NULL, last_error = NULL,
+    sync_interval_minutes = NULL, next_sync_at = NULL, sync_failures = 0
+WHERE taxpayer_id = $1 AND id = $2 AND removed_at IS NULL
+RETURNING id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at
+`
+
+type RemoveSourceConnectionParams struct {
+	TaxpayerID int64 `json:"taxpayer_id"`
+	ID         int64 `json:"id"`
+}
+
+// Bağlantıyı kaldırır (000281): satır ve geçmişi kalır; kimlik referansı,
+// zamanlama ve son hata temizlenir, durum 'disabled' olur. Zaten
+// kaldırılmış bağlantıda satır dönmez.
+func (q *Queries) RemoveSourceConnection(ctx context.Context, arg RemoveSourceConnectionParams) (SourceConnection, error) {
+	row := q.db.QueryRow(ctx, removeSourceConnection, arg.TaxpayerID, arg.ID)
+	var i SourceConnection
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.TaxpayerID,
+		&i.SourceSystem,
+		&i.ExternalCompanyID,
+		&i.ExternalBranchIds,
+		&i.CredentialsRef,
+		&i.SetupState,
+		&i.Status,
+		&i.LastError,
+		&i.Meta,
+		&i.ConsentText,
+		&i.ConsentAt,
+		&i.SyncCursor,
+		&i.Capabilities,
+		&i.LastFullSyncAt,
+		&i.LastSuccessAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SyncIntervalMinutes,
+		&i.NextSyncAt,
+		&i.SyncFailures,
+		&i.RemovedAt,
+	)
+	return i, err
 }
 
 const setSourceConnectionCredentialsRef = `-- name: SetSourceConnectionCredentialsRef :execrows

@@ -380,5 +380,12 @@
   "einvoice.gap_reason_store": "Fatura kaydedilemedi.",
   "einvoice.gap_reason_unknown": "Fatura panele inmedi.",
   "einvoice.progress_label": "Geçmiş ayların çekilme ilerlemesi",
-  "einvoice.go_invoices": "Faturalara git"
+  "einvoice.go_invoices": "Faturalara git",
+  "remove.action": "Bağlantıyı kaldır",
+  "remove.title": "{{name}} bağlantısı kaldırılsın mı?",
+  "remove.confirm": "Bağlantıyı kaldır",
+  "remove.einvoice_description": "Bu entegratörden yeni fatura çekilmez, kayıtlı web servis kullanıcısı silinir. Şimdiye kadar çekilen faturalar olduğu gibi kalır. Aynı entegratörü daha sonra yeniden ekleyebilirsiniz.",
+  "remove.bank_description": "Bu bankadan yeni hareket çekilmez, kayıtlı servis kullanıcısı silinir. Şimdiye kadar çekilen hesap hareketleri ve kasa/banka hesapları olduğu gibi kalır. Aynı bankayı daha sonra yeniden ekleyebilirsiniz.",
+  "remove.done": "Bağlantı kaldırıldı.",
+  "remove.failed": "Bağlantı kaldırılamadı."
 }

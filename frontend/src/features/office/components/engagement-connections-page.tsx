@@ -62,6 +62,7 @@ import type { EasytradeConnection } from "../hooks/use-easytrade";
 import { AccountingSection } from "./accounting-connections-section";
 import { EinvoiceSection } from "./einvoice-connections-section";
 import { LucaAutoExportSection } from "./luca-auto-export";
+import { RemoveConnectionButton } from "./remove-connection-button";
 
 type BC = ReturnType<typeof useBankConnections>;
 
@@ -395,6 +396,14 @@ function BankCard({
         <span className="text-text-3 truncate font-mono text-xs">
           {conn.ibans.join(" · ") || t("sources.bank.no_ibans")}
         </span>
+        {canWrite ? (
+          <RemoveConnectionButton
+            uuid={conn.uuid}
+            name={conn.bank_name || conn.bank_id}
+            description={t("sources.remove.bank_description")}
+            remove={bc.remove}
+          />
+        ) : null}
       </div>
 
       <ol

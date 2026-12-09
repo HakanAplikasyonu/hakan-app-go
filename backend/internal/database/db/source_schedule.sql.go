@@ -52,7 +52,7 @@ func (q *Queries) LastSuccessfulSyncRunStartedAt(ctx context.Context, arg LastSu
 const listDueEntegratorConnections = `-- name: ListDueEntegratorConnections :many
 
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = ANY($1::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited')
+WHERE source_system = ANY($1::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
   AND (next_sync_at IS NULL OR next_sync_at <= $2)
 ORDER BY next_sync_at NULLS FIRST, id
 LIMIT $3
@@ -100,7 +100,7 @@ func (q *Queries) ListDueEntegratorConnections(ctx context.Context, arg ListDueE
 const listDueSourceConnections = `-- name: ListDueSourceConnections :many
 
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = $1 AND setup_state = 'active' AND status IN ('active', 'rate_limited')
+WHERE source_system = $1 AND setup_state = 'active' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
   AND sync_interval_minutes IS NOT NULL AND next_sync_at IS NOT NULL AND next_sync_at <= $2
 ORDER BY next_sync_at
 LIMIT $3
@@ -141,7 +141,7 @@ func (q *Queries) ListDueSourceConnections(ctx context.Context, arg ListDueSourc
 
 const listScheduledEntegratorConnections = `-- name: ListScheduledEntegratorConnections :many
 SELECT taxpayer_id, uuid FROM source_connections
-WHERE source_system = ANY($1::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited')
+WHERE source_system = ANY($1::text[]) AND setup_state <> 'draft' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
 ORDER BY id
 `
 
@@ -174,7 +174,7 @@ func (q *Queries) ListScheduledEntegratorConnections(ctx context.Context, source
 const listSourceConnectionsByExternalCompany = `-- name: ListSourceConnectionsByExternalCompany :many
 SELECT taxpayer_id, uuid FROM source_connections
 WHERE source_system = $1 AND external_company_id = $2
-  AND setup_state = 'active' AND status IN ('active', 'rate_limited')
+  AND setup_state = 'active' AND status IN ('active', 'rate_limited') AND removed_at IS NULL
 ORDER BY id
 `
 
@@ -296,7 +296,7 @@ const setSourceConnectionSchedule = `-- name: SetSourceConnectionSchedule :one
 UPDATE source_connections
 SET sync_interval_minutes = $1, next_sync_at = $2, sync_failures = $3
 WHERE taxpayer_id = $4 AND id = $5
-RETURNING id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures
+RETURNING id, uuid, taxpayer_id, source_system, external_company_id, external_branch_ids, credentials_ref, setup_state, status, last_error, meta, consent_text, consent_at, sync_cursor, capabilities, last_full_sync_at, last_success_at, created_at, updated_at, sync_interval_minutes, next_sync_at, sync_failures, removed_at
 `
 
 type SetSourceConnectionScheduleParams struct {
@@ -339,6 +339,7 @@ func (q *Queries) SetSourceConnectionSchedule(ctx context.Context, arg SetSource
 		&i.SyncIntervalMinutes,
 		&i.NextSyncAt,
 		&i.SyncFailures,
+		&i.RemovedAt,
 	)
 	return i, err
 }

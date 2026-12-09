@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -495,7 +496,7 @@ func (c *Connections) load(ctx context.Context, taxpayerID int64, id uuid.UUID) 
 	if err != nil {
 		return db.SourceConnection{}, err
 	}
-	if _, ok := ProviderName(row.SourceSystem); !ok {
+	if _, ok := ProviderName(row.SourceSystem); !ok || row.RemovedAt.Valid {
 		return db.SourceConnection{}, ErrConnectionNotFound
 	}
 	return row, nil
@@ -657,4 +658,32 @@ func (c *Connections) Sync(ctx context.Context, taxpayerID int64, id uuid.UUID) 
 		return ConnectionView{}, err
 	}
 	return c.view(ctx, row)
+}
+
+// Remove disconnects the connection ("bağlantıyı kaldır"). The row stays,
+// so the invoices already fetched and the run history keep their source;
+// the credentials are deleted from the vault, the schedule is cleared and
+// the status becomes disabled. A removed connection is not listed, not
+// picked by the schedule and cannot be synced (a run still queued is
+// dropped, Service.Run). The same integrator can be connected again.
+func (c *Connections) Remove(ctx context.Context, taxpayerID int64, id uuid.UUID) error {
+	row, err := c.load(ctx, taxpayerID, id)
+	if err != nil {
+		return err
+	}
+	if _, err := c.q.RemoveSourceConnection(ctx, db.RemoveSourceConnectionParams{TaxpayerID: taxpayerID, ID: row.ID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrConnectionNotFound
+		}
+		return err
+	}
+	// The row no longer points at the secret; a vault failure leaves an
+	// orphan envelope, never a usable credential.
+	if row.CredentialsRef.Valid && c.vault != nil {
+		if err := c.vault.Delete(ctx, secrets.Ref(row.CredentialsRef.String)); err != nil {
+			slog.WarnContext(ctx, "entegrator: credential delete failed", "connection", row.Uuid, "error", err)
+		}
+	}
+	slog.InfoContext(ctx, "entegrator_connection_removed", "connection", row.Uuid, "source_system", row.SourceSystem)
+	return nil
 }

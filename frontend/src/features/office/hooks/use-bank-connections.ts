@@ -140,6 +140,13 @@ export function useBankConnections(engagement: string) {
     onSuccess: invalidate,
   });
 
+  // Bağlantıyı kaldırır: çekilmiş hareketler kalır, kimlik silinir.
+  const remove = useMutation({
+    mutationFn: (uuid: string) =>
+      tenantRequest<void>(slug, "DELETE", one(uuid), { silent: true }),
+    onSuccess: invalidate,
+  });
+
   return {
     services,
     connections,
@@ -148,5 +155,6 @@ export function useBankConnections(engagement: string) {
     submitted,
     credentials,
     sync,
+    remove,
   };
 }
