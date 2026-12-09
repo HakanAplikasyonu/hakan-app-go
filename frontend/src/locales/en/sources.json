@@ -355,6 +355,7 @@
   "einvoice.gap_period": "Period",
   "einvoice.gap_line": "{{listed}} documents at the integrator, {{in_panel}} in the panel; {{missing}} missing.",
   "einvoice.gap_pending": "{{n}} documents are still coming in; they reach the panel within a few syncs.",
+  "einvoice.gap_held": "{{n}} documents belong to a closed period; they wait for the office's decision in a change request and are not in the panel.",
   "einvoice.gap_not_at_source": "{{n}} documents are in the panel but no longer listed at the integrator; they may be cancelled or deleted.",
   "einvoice.gap_all_in": "Every document at the integrator for this period is in the panel.",
   "einvoice.gap_empty": "The integrator has no documents for this period.",

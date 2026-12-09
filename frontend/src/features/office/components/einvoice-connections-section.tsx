@@ -715,6 +715,11 @@ function CompletenessSummary({
               {t("sources.einvoice.gap_pending", { n: data.pending })}
             </p>
           ) : null}
+          {data.held > 0 ? (
+            <p className="text-warn text-xs">
+              {t("sources.einvoice.gap_held", { n: data.held })}
+            </p>
+          ) : null}
           {data.not_at_source > 0 ? (
             <p className="text-warn text-xs">
               {t("sources.einvoice.gap_not_at_source", {

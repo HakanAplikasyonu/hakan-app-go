@@ -5813,7 +5813,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a receipt draft
-         * @description Requires `tenant.receipts.approve` (accountant). Only drafts; only approved expenses count for the declaration.
+         * @description Requires `tenant.receipts.approve` (accountant). Only drafts; only approved expenses count for the declaration. 409 `PERIOD_LOCKED` when the record's period is locked (`error.details`: `field: period`; #1130).
          */
         post: operations["approveReceiptCapture"];
         delete?: never;
@@ -5842,7 +5842,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a receipt draft
-         * @description Requires `tenant.receipts.approve` (accountant). Drafts (only approved expenses count for the declaration) and unreadable captures (`failed`, #568: closed after the taxpayer is asked for a new photo).
+         * @description Requires `tenant.receipts.approve` (accountant). Drafts (only approved expenses count for the declaration) and unreadable captures (`failed`, #568: closed after the taxpayer is asked for a new photo). 409 `PERIOD_LOCKED` when the draft's period is locked (#1130).
          */
         post: operations["rejectReceiptCapture"];
         delete?: never;
@@ -6341,7 +6341,9 @@ export interface paths {
          *     100, transfer 102, card 309, check 103, note 321, credit 320 with the
          *     vendor's cari). Non-deductible VAT is added to the expense. The
          *     receipt capture, if any, becomes approved. 422 RECORD_INCOMPLETE
-         *     without a date or amount; 409 when already decided.
+         *     without a date or amount; 409 when already decided; 409
+         *     `PERIOD_LOCKED` when its period is locked (`error.details`:
+         *     `field: period`; #1130).
          */
         post: operations["approveEngagementExpense"];
         delete?: never;
@@ -6371,7 +6373,8 @@ export interface paths {
         /**
          * Reject an expense
          * @description Requires `tenant.receipts.approve` and engagement access. 409 when
-         *     already decided.
+         *     already decided; 409 `PERIOD_LOCKED` when its period is locked
+         *     (#1130).
          */
         post: operations["rejectEngagementExpense"];
         delete?: never;
@@ -6511,7 +6514,9 @@ export interface paths {
          *     sub-accounts. Without a payment breakdown the total is cash; without
          *     rate lines the total VAT is one line. A difference up to 0.10 TL goes
          *     to the largest base. 422 RECORD_INCOMPLETE without a date / total or
-         *     when the breakdown does not add up; 409 when already decided.
+         *     when the breakdown does not add up; 409 when already decided; 409
+         *     `PERIOD_LOCKED` when its period is locked (`error.details`:
+         *     `field: period`; #1130).
          */
         post: operations["approveEngagementRetailSale"];
         delete?: never;
@@ -6541,7 +6546,8 @@ export interface paths {
         /**
          * Reject a Z report
          * @description Requires `tenant.receipts.approve` and engagement access. The report
-         *     leaves the continuity check. 409 when already decided.
+         *     leaves the continuity check. 409 when already decided; 409
+         *     `PERIOD_LOCKED` when its period is locked (#1130).
          */
         post: operations["rejectEngagementRetailSale"];
         delete?: never;
@@ -19794,7 +19800,7 @@ export interface components {
                 started_at: string;
                 /** Format: date-time */
                 finished_at?: string;
-                /** @description listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053) … per run */
+                /** @description listed, new, status_changed, ubl_fetched, ubl_held (locked period: waits in a change request, #1053), ubl_held_rejected (locked period, content rejected before: no request), ubl_requeued (held documents of a reopened period fetched again), status_held (integrator status change of a locked period waiting in a change request, #1130) … per run */
                 counters: {
                     [key: string]: number;
                 };
@@ -19844,7 +19850,7 @@ export interface components {
         EinvoiceCompletenessMonth: {
             /** @example 2026-11 */
             period: string;
-            /** @description Documents the integrator listed for the period */
+            /** @description Documents the integrator listed for the period; listed = in_panel + missing + pending + held */
             listed: number;
             /** @description Documents whose invoice is in the panel */
             in_panel: number;
@@ -19852,6 +19858,8 @@ export interface components {
             missing: number;
             /** @description UBL still being downloaded or retried */
             pending: number;
+            /** @description UBL downloaded but the period is locked: the invoice waits in a change request, or its content was rejected and it is fetched again once the period is open (#1130) */
+            held: number;
             /** @description Listed before; no longer seen at the integrator */
             not_at_source: number;
         };

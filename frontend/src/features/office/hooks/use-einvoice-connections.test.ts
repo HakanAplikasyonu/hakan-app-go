@@ -114,7 +114,13 @@ describe("testOutcomeKey", () => {
 });
 
 describe("completenessState", () => {
-  const c = { listed: 10, missing: 0, pending: 0, not_at_source: 0 };
+  const c = {
+    listed: 10,
+    missing: 0,
+    pending: 0,
+    held: 0,
+    not_at_source: 0,
+  };
   it("is complete when every listed document is in the panel", () => {
     expect(completenessState(c)).toBe("complete");
   });
@@ -127,6 +133,9 @@ describe("completenessState", () => {
   });
   it("is pending while documents are still coming in", () => {
     expect(completenessState({ ...c, pending: 3 })).toBe("pending");
+  });
+  it("is pending while documents wait in a change request", () => {
+    expect(completenessState({ ...c, held: 1 })).toBe("pending");
   });
   it("is empty without documents", () => {
     expect(completenessState({ ...c, listed: 0 })).toBe("empty");
