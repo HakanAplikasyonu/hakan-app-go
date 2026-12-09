@@ -317,6 +317,17 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 			"some documents have no Luca belge türü code; set it in the office settings or send allow_missing_doc_type", details)
 	case errors.Is(err, usecase.ErrNotFound):
 		response.NotFound(w, r, "Receipt or vehicle not found")
+	case errors.Is(err, usecase.ErrPeriodLocked):
+		// #1130: as the invoice manual paths (409 PERIOD_LOCKED); the detail
+		// names the period for the screen's message.
+		var locked *usecase.PeriodLockedError
+		var details []response.Detail
+		msg := "the period is locked"
+		if errors.As(err, &locked) {
+			details = []response.Detail{{Field: "period", Message: locked.Period, Code: "PERIOD_LOCKED"}}
+			msg = "the period " + locked.Period + " is locked"
+		}
+		response.ErrorWithDetails(w, r, http.StatusConflict, "PERIOD_LOCKED", msg, details)
 	case errors.Is(err, usecase.ErrPartsOff):
 		response.Error(w, r, http.StatusConflict, "Z_REPORT_PARTS_OFF", "capturing a document in parts is turned off for this office")
 	case incomplete(err):

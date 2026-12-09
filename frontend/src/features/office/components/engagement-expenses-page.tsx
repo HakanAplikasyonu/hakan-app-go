@@ -60,6 +60,7 @@ import {
   receiptsService,
 } from "../services/receipts.service";
 import { FOCUS_PARAM } from "../lib/related-href";
+import { receiptErrorText } from "../lib/receipt-error";
 import { useLedgerType } from "./ledger-type";
 import { ExpenseCategoriesDialog } from "./expense-categories-dialog";
 import { VehiclesDialog } from "./vehicles-dialog";
@@ -281,7 +282,8 @@ function ExpensesInner({ engagement }: { engagement: string }) {
       input: { category_code?: string; account_code?: string };
     }) => receiptsService.setPosting(slug, engagement, v.uuid, v.input),
     onSuccess: refresh,
-    onError: (e) => toast.error(errText(e, t("office.receipts.save_failed"))),
+    onError: (e) =>
+      toast.error(receiptErrorText(t, e, t("office.receipts.save_failed"))),
   });
   const decide = useMutation({
     mutationFn: (v: {

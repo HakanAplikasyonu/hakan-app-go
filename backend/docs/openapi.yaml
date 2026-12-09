@@ -8330,7 +8330,9 @@ paths:
       description: |
         Requires `tenant.receipts.write` and engagement access. A category
         alone takes the category's account matched to the plan; an
-        account_code is stored as manual. 409 when the expense is decided.
+        account_code is stored as manual. 409 when the expense is decided;
+        409 `PERIOD_LOCKED` when its period is locked (`error.details`:
+        `field: period`; #1130).
       security:
         - bearerAuth: []
       requestBody:
@@ -8767,7 +8769,9 @@ paths:
       description: |
         Requires `tenant.receipts.write` and engagement access. Omitted fields
         stay; vat_lines, when given, replace the rate breakdown. The ÖKC's
-        continuity check runs again. 409 when the report is decided.
+        continuity check runs again. 409 when the report is decided; 409
+        `PERIOD_LOCKED` when its period, or the period a new sale_date
+        moves it to, is locked (`error.details`: `field: period`; #1130).
       security:
         - bearerAuth: []
       requestBody:

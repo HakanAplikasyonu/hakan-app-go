@@ -1704,6 +1704,8 @@
   "receipts.approved": "Approved",
   "receipts.rejected": "Rejected",
   "receipts.decide_failed": "Could not record the decision",
+  "receipts.period_locked": "Period {{period}} is locked; its expenses and Z reports cannot be changed. Open the period first to make a change.",
+  "receipts.period_locked_any": "The period is locked; its expenses and Z reports cannot be changed. Open the period first to make a change.",
   "receipts.from_excel": "Excel",
   "receipts.from_photo": "Photo",
   "receipts.col_status": "Status",

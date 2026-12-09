@@ -13,10 +13,10 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
-import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
+import { receiptErrorText } from "../lib/receipt-error";
 import { relatedKeys } from "../services/related.service";
 import {
   receiptKeys,
@@ -103,7 +103,7 @@ function ZReportBody({
     onChanged?.();
   };
   const fail = (fallback: string) => (e: unknown) =>
-    toast.error(isApiError(e) ? e.message : fallback);
+    toast.error(receiptErrorText(t, e, fallback));
   const save = useMutation({
     mutationFn: () =>
       receiptsService.updateRetailSale(slug, engagement, x.uuid, {
