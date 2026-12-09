@@ -14,6 +14,7 @@ import {useHub} from '../hub';
 import {taskKind} from '../pages/transferText';
 import {shell} from '../tauri/shell';
 import type {Speed, GuideStatus, GuideItem} from '../tauri/types';
+import {guideReport} from './guideReport';
 import {StepList, seconds} from './StepList';
 import {useLiveGuide, type Step} from './state';
 
@@ -229,16 +230,8 @@ function FinishedButtons() {
   const notify = useToast();
   const {status, close, start} = useLiveGuide();
   if (!status?.result || !status.mode) return null;
-  const {result, mode} = status;
-  // Rapor yalnız başlıkları taşır: firma, tutar ve ekran yazısı yoktur.
-  const report = () =>
-    [
-      `HAKAN, ${status.title || t(`guide.mode_${mode}`)}`,
-      `${t(`guide.mode_${mode}`)}: ${t(`guide.mode_${mode}_short`)}`,
-      `${time(result.at)}, ${t(result.outcome === 'ok' ? `guide.ok_${mode}` : `guide.end_${result.outcome}`)}`,
-      '',
-      ...result.items.map((o) => `${t(`guide.item_${o.state}`)}: ${o.title}`),
-    ].join('\n');
+  const {mode} = status;
+  const report = () => guideReport(status, t, time);
   return (
     <div className="buttons">
       <Button variant="primary" label={t('guide.back')} clickAction={close} />
