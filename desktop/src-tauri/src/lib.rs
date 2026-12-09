@@ -968,6 +968,14 @@ async fn update_install(app: AppHandle) -> Result<(), RpcError> {
             "Bu derlemede otomatik güncelleme kapalı.",
         ));
     };
+    // Kurulum uygulamayı yeniden başlatır; Luca ya da SGK'da yürüyen bir işi
+    // yarıda kesmemek için gece kurulumu gibi elle kurulum da bekler (#1032).
+    if helper_busy(&app).await {
+        return Err(RpcError::new(
+            "UPDATE_HELPER_BUSY",
+            "Yardımcı şu an bir iş yürütüyor; iş bitince güncelleyin.",
+        ));
+    }
     if state.installing.swap(true, Ordering::SeqCst) {
         return Err(RpcError::new(
             "UPDATE_BUSY",

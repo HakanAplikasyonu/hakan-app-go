@@ -70,6 +70,7 @@
   "WEB_NOT_OPENED": "HAKAN Web could not be opened. Try again.",
   "UPDATE_OFF": "Automatic updates are off in this build.",
   "UPDATE_BUSY": "The update is already downloading.",
+  "UPDATE_HELPER_BUSY": "The helper is running a task; update when it has finished.",
   "UPDATE_SIGNATURE": "The signature of the downloaded update could not be verified, so it was not installed. HAKAN keeps running as it was.",
   "UPDATE_OFFLINE": "The update server could not be reached. Check your internet connection.",
   "UPDATE_FAILED": "The update did not finish. Try again later.",
