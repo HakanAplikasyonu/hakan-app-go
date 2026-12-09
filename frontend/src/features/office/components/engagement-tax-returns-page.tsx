@@ -63,6 +63,7 @@ import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
+import { keepPreviousWithin } from "@/lib/query/keep-previous";
 
 import { useUrlOfficePeriod } from "../period";
 import { periodKeys } from "../services/periods.service";
@@ -192,6 +193,9 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
   const preview = useQuery({
     queryKey: key,
     queryFn: () => taxReturnsService.get(slug, engagement, kind, period),
+    // Tür ya da dönem değişirken önceki beyan ekranda kalır (iskelet
+    // titremez); yeni beyan gelene dek dokunulmaz (aşağıda `inert`).
+    placeholderData: keepPreviousWithin(engagement),
   });
   const history = useQuery({
     queryKey: [...taxReturnKeys.all(slug, engagement), "list"],
@@ -200,8 +204,12 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
   const onSaved = (p: TaxReturnPreview) => {
     const before = qc.getQueryData<TaxReturnPreview>(key);
     qc.setQueryData(key, p);
+    // Kaydın yanıtı bu beyanın kendisi: yalnız öteki beyanlar (geçmiş,
+    // sıra) yeniden istenir, az önce yazılan ikinci kez çekilmez.
+    const saved = JSON.stringify(key);
     void qc.invalidateQueries({
       queryKey: taxReturnKeys.all(slug, engagement),
+      predicate: (q) => JSON.stringify(q.queryKey) !== saved,
     });
     // Dönem matrisi beyan durumunu taşır: ofis beyan tablosu ve ana sayfa
     // yeni durumu hemen görsün. Kayıtlı taslağın yeniden kaydı durumu
@@ -375,7 +383,11 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
           retryLabel={t("common.retry")}
         />
       ) : (
-        <>
+        <div
+          className="contents"
+          inert={preview.isPlaceholderData}
+          aria-busy={preview.isPlaceholderData || undefined}
+        >
           <StatusBar
             p={p}
             periodLabel={dates.month(period)}
@@ -475,7 +487,7 @@ function TaxReturnsInner({ engagement }: { engagement: string }) {
             />
           ) : null}
           {p.babs ? <BABSView b={p.babs} /> : null}
-        </>
+        </div>
       )}
 
       <History

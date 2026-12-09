@@ -121,8 +121,15 @@ export function useOfficeJournalSettings(slug: string) {
   const save = useMutation({
     mutationFn: (input: OfficeJournalExportSettings) =>
       journalService.saveOfficeSettings(slug, input),
+    // Her mükellefin yevmiye görünümü ofis ayarını okur; başka sorgu değil.
     onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["tenant", slug.toLowerCase()] }),
+      qc.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === "tenant" &&
+          q.queryKey[1] === slug.toLowerCase() &&
+          ((q.queryKey[2] === "engagements" && q.queryKey[4] === "journals") ||
+            q.queryKey[2] === "journal-export-settings"),
+      }),
   });
   return { query, save };
 }

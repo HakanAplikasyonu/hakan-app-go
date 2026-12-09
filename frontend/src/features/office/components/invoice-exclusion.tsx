@@ -89,7 +89,7 @@ export function InvoiceExclusion({
       void qc.invalidateQueries({
         queryKey: ["tenant", slug.toLowerCase(), "change-requests"],
       });
-      invalidateWarningCounts(qc, slug);
+      void invalidateWarningCounts(qc, slug, engagement);
     },
     onError: (err) => toast.error(err.message || t("office.exclusion.error")),
   });
