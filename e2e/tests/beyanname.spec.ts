@@ -183,6 +183,27 @@ test.describe("beyanname", () => {
     // Sıradan gelindi: sıra çubuğu görünür ve tabloya geri götürür.
     const nav = page.getByRole("navigation", { name: "Beyan sırası" });
     await expect(nav).toBeVisible();
+
+    // Önceki / sonraki mükellef: aynı beyan türünde sıradaki mükellefe geçer,
+    // geri dönünce yine bu mükellef. Demo ofisinde birden çok mükellef var;
+    // bu mükellef sıranın sonundaysa yön tersine çevrilir.
+    const next = nav.getByTestId("tax-return-queue-next");
+    const forward = (await next.count()) > 0;
+    const [go, back] = forward
+      ? [next, nav.getByTestId("tax-return-queue-prev")]
+      : [nav.getByTestId("tax-return-queue-prev"), nav.getByTestId("tax-return-queue-next")];
+    await go.click();
+    await page.waitForURL(
+      (u) =>
+        !u.pathname.includes(`/engagements/${engagement}/`) &&
+        u.pathname.endsWith("/tax-returns") &&
+        u.searchParams.get("kind") === "muhsgk" &&
+        u.searchParams.get("queue") === "all",
+    );
+    await expect(kinds.getByRole("button", { name: "MUHSGK", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await back.click();
+    await page.waitForURL((u) => u.pathname.endsWith(`/engagements/${engagement}/tax-returns`));
+
     await nav.getByRole("link", { name: "Sıraya dön" }).click();
     await page.waitForURL((u) => u.pathname.endsWith("/tax-returns") && !u.pathname.includes("/engagements/"));
     await expect(stages).toBeVisible();
