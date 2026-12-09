@@ -15,6 +15,7 @@ import { usePermission } from "@/providers/permission-provider";
 
 import { usePeriodText } from "../period";
 import { createDocumentRequest } from "../services/engagement-documents.service";
+import { invalidateMatrix } from "../services/periods.service";
 
 /** Ofisin bir dönem için açtığı belge isteği (yalnız burada gereken alanlar). */
 type RequestTask = {
@@ -86,10 +87,13 @@ export function StatementRequest({
     period: periodText(period),
     account,
   });
-  const refresh = () =>
-    queryClient.invalidateQueries({
+  const refresh = () => {
+    // Ofis beyan tablosunun hücresi (açık belge isteği) matristen gelir.
+    void invalidateMatrix(queryClient, slug);
+    return queryClient.invalidateQueries({
       queryKey: ["tenant", slug.toLowerCase(), "doc-tasks", engagement],
     });
+  };
   const request = useMutation({
     mutationFn: () =>
       createDocumentRequest(slug, engagement, {
