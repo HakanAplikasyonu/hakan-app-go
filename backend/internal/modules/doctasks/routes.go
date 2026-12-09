@@ -51,12 +51,15 @@ func (m Module) Routes(r *module.Router) {
 	// Ay başı belge toplama (#780): eksik belgeler ve topluca isteme.
 	r.Tenant("GET "+base+"/missing", read, h.Missing, eng...)
 	r.Tenant("POST "+base+"/missing", write, h.RequestMissing, eng...)
+	// Şimdi hatırlat: günde en çok bir kez; mükellefin açık isteklerinin hepsi.
+	r.Tenant("POST "+base+"/remind", write, h.RemindAll, eng...)
 	r.Tenant("GET "+base+"/{taskUuid}", read, h.Get, eng...)
 	r.Tenant("POST "+base+"/{taskUuid}/cancel", write, h.Cancel, eng...)
 	r.Tenant("POST "+base+"/{taskUuid}/complete", write, h.Complete, eng...)
 	r.Tenant("POST "+base+"/{taskUuid}/rerequest", write, h.Rerequest, eng...)
 	// Belge talebi kanalları: şimdi gönder / hatırlat (push, sms, email).
 	r.Tenant("POST "+base+"/{taskUuid}/send", write, h.Send, eng...)
+	r.Tenant("POST "+base+"/{taskUuid}/remind", write, h.Remind, eng...)
 	r.Tenant("GET "+base+"/{taskUuid}/uploads/{uploadUuid}/file", read, h.OfficeFile, eng...)
 }
 

@@ -43,6 +43,7 @@ import type {
   PeriodMatrixCell,
   PeriodMatrixRow,
 } from "../services/periods.service";
+import { CopyRequestsMessage, useRemindAll } from "./doc-request-channels";
 import { Panel } from "./office-ui";
 
 type Translate = (
@@ -226,6 +227,7 @@ function EngagementOpenRequests({
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
+  const { can } = usePermission();
   const tasks = usePendingDocTasks(engagement, period);
   const items = tasks.data ?? [];
   if (items.length === 0) return null;
@@ -233,6 +235,9 @@ function EngagementOpenRequests({
     x.kind === "undocumented_payment" || x.kind === "uninvoiced_collection"
       ? t(`office.engagement.task_${x.kind}`)
       : x.title || t("office.engagement.task_generic");
+  const open = items
+    .filter((x) => x.status === "open")
+    .map((x) => ({ title: title(x), due_at: x.due_at }));
   return (
     <section
       aria-labelledby="collection-requests-title"
@@ -245,6 +250,14 @@ function EngagementOpenRequests({
       <p className="text-text-2 mb-2 text-xs">
         {t("office.collection.open_requests_hint")}
       </p>
+      {open.length > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          {can(permissions.tenant.docTasks.write) ? (
+            <RemindAllButton engagement={engagement} />
+          ) : null}
+          <CopyRequestsMessage requests={open} />
+        </div>
+      ) : null}
       <ul className="divide-line divide-y">
         {items.map((x) => (
           <li
@@ -273,6 +286,25 @@ function EngagementOpenRequests({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** "Açık isteklerin hepsini hatırlat" (son 24 saatte hatırlatılanlar atlanır). */
+function RemindAllButton({ engagement }: { engagement: string }) {
+  const { t } = useLocale();
+  const remind = useRemindAll(engagement);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={remind.isPending}
+      onClick={() => remind.mutate()}
+      data-testid="collection-remind-all"
+    >
+      {remind.isPending
+        ? t("common.loading")
+        : t("office.doc_request.remind_all")}
+    </Button>
   );
 }
 
@@ -567,6 +599,10 @@ function CollectionPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
+                        {canWrite &&
+                        r.cell.missing_items.some((i) => i.requested) ? (
+                          <RemindAllButton engagement={e} />
+                        ) : null}
                         {canWrite && open.length > 1 ? (
                           <Button
                             size="sm"

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { FilterChip } from "@/components/ui/filter-chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
@@ -20,6 +21,15 @@ import { isApiError } from "@/lib/api";
 import { tenantRequest } from "@/lib/api/tenant-request";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
+
+import {
+  applyTemplate,
+  type CopyRequest,
+  dateAfter,
+  openRequestsMessage,
+  readOfficeTemplates,
+  templateChips,
+} from "../lib/doc-request-templates";
 
 /** organizations.settings anahtarı; yoksa açık (backend ile aynı). */
 export const DOC_REQUEST_CHANNELS_SETTING = "doc_request_channels";
@@ -75,6 +85,10 @@ function fail(t: (k: string) => string, err: unknown) {
     toast.error(t("office.doc_request.recently_reminded"));
     return;
   }
+  if (isApiError(err) && err.code === "REMINDED_TODAY") {
+    toast.error(t("office.doc_request.reminded_today"));
+    return;
+  }
   toast.error(isApiError(err) ? err.message : t("office.api.load_error"));
 }
 
@@ -82,14 +96,6 @@ function dayText(iso: string, locale: string) {
   return new Date(iso).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-GB", {
     timeZone: "Europe/Istanbul",
   });
-}
-
-/** Yerel takvimde bugünden n gün sonrası (YYYY-MM-DD). */
-function dateAfter(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /**
@@ -105,11 +111,15 @@ export function DocRequestForm({
   engagement: string;
   period: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { slug } = useTenant();
   const { can } = usePermission();
   const queryClient = useQueryClient();
   const channelsOn = useDocRequestChannelsOn();
+  const settings = useTenantSettings(slug).data?.settings as
+    Record<string, unknown> | undefined;
+  const chips = templateChips(readOfficeTemplates(settings), period, t, locale);
+  const [chip, setChip] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -148,6 +158,7 @@ export function DocRequestForm({
       setTitle("");
       setNote("");
       setRemind("");
+      setChip(null);
       return queryClient.invalidateQueries({
         queryKey: tasksKey(slug, engagement),
       });
@@ -182,6 +193,33 @@ export function DocRequestForm({
       }}
     >
       <p className="text-text-2 text-sm">{t("office.doc_request.hint")}</p>
+      {/* Hazır şablonlar: tek tıkla başlık, açıklama ve son tarih. */}
+      <div className="space-y-1.5" data-testid="doc-request-templates">
+        <p className="text-text-2 text-xs">
+          {t("office.doc_request.templates_label")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <FilterChip
+              key={c.id}
+              pressed={chip === c.id}
+              className="px-3 text-xs md:min-h-8"
+              data-testid="doc-request-template"
+              data-template={c.id}
+              data-own={c.own ? "true" : undefined}
+              onPressedChange={() => {
+                const v = applyTemplate(c.template);
+                setChip(c.id);
+                setTitle(v.title);
+                setNote(v.note);
+                setDue(v.due);
+              }}
+            >
+              {c.label}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="doc-request-title">
           {t("office.doc_request.title_label")}
@@ -191,7 +229,10 @@ export function DocRequestForm({
           value={title}
           maxLength={200}
           required
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setChip(null);
+          }}
           placeholder={t("office.doc_request.title_placeholder")}
         />
       </div>
@@ -304,22 +345,24 @@ export function DocRequestForm({
 export function DocTaskChannels({
   engagement,
   task,
+  copyRequests,
 }: {
   engagement: string;
   task: DocTaskChannelFields;
+  /** Mükellefin açık istekleri: verilirse "Mesajı kopyala" görünür. */
+  copyRequests?: CopyRequest[];
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
   const { can } = usePermission();
   const queryClient = useQueryClient();
-  const channelsOn = useDocRequestChannelsOn();
   const remind = useMutation({
     mutationFn: () =>
       tenantRequest<DocTaskChannelFields>(
         slug,
         "POST",
-        `/v1/tenant/engagements/${encodeURIComponent(engagement)}/document-tasks/${encodeURIComponent(task.uuid)}/send`,
-        { body: { reminder: true }, silent: true },
+        `/v1/tenant/engagements/${encodeURIComponent(engagement)}/document-tasks/${encodeURIComponent(task.uuid)}/remind`,
+        { silent: true },
       ),
     onSuccess: () => {
       toast.success(t("office.doc_request.reminded"));
@@ -330,11 +373,17 @@ export function DocTaskChannels({
     onError: (err) => fail(t, err),
   });
   const deliveries = task.deliveries ?? [];
+  // Şimdi hatırlat: kanallar kapalıyken de (uygulama + e-posta), günde bir.
   const canRemind =
-    channelsOn &&
-    task.status === "open" &&
-    can(permissions.tenant.docTasks.write);
-  if (deliveries.length === 0 && task.remind_days_before == null && !canRemind)
+    task.status === "open" && can(permissions.tenant.docTasks.write);
+  const canCopy =
+    task.status === "open" && !!copyRequests && copyRequests.length > 0;
+  if (
+    deliveries.length === 0 &&
+    task.remind_days_before == null &&
+    !canRemind &&
+    !canCopy
+  )
     return null;
   return (
     <span
@@ -377,6 +426,88 @@ export function DocTaskChannels({
           {t("office.doc_request.remind_now")}
         </Button>
       ) : null}
+      {canCopy ? <CopyRequestsMessage requests={copyRequests!} /> : null}
     </span>
   );
+}
+
+/**
+ * "Mesajı kopyala": mükellefin açık isteklerini WhatsApp'a yapıştırılacak
+ * nazik bir metin olarak panoya koyar. WhatsApp'tan gönderim yoktur.
+ */
+export function CopyRequestsMessage({
+  requests,
+  taxpayer,
+}: {
+  requests: CopyRequest[];
+  taxpayer?: string;
+}) {
+  const { t, locale } = useLocale();
+  const { organization } = useTenant();
+  const copy = async () => {
+    const text = openRequestsMessage(
+      { requests, taxpayer, office: organization.name },
+      t,
+      locale,
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t("office.doc_request.copied"));
+    } catch {
+      toast.error(t("office.doc_request.copy_failed"));
+    }
+  };
+  return (
+    <Button
+      size="sm"
+      variant="link"
+      className="h-auto p-0 text-xs"
+      onClick={() => void copy()}
+      data-testid="doc-task-copy-message"
+    >
+      {t("office.doc_request.copy_message")}
+    </Button>
+  );
+}
+
+/** Belge toplama sonucu: kaç istek hatırlatıldı, kaçı bugün zaten hatırlatılmıştı. */
+export type RemindAllResult = { reminded: number; skipped: number };
+
+/**
+ * "Açık isteklerin hepsini hatırlat": mükellefin açık isteklerinden son 24
+ * saatte hatırlatılmamış olanlara birer hatırlatma.
+ */
+export function useRemindAll(engagement: string) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      tenantRequest<RemindAllResult>(
+        slug,
+        "POST",
+        `/v1/tenant/engagements/${encodeURIComponent(engagement)}/document-tasks/remind`,
+        { silent: true },
+      ),
+    onSuccess: (res) => {
+      if (res.reminded > 0) {
+        toast.success(
+          res.skipped > 0
+            ? t("office.doc_request.remind_all_done_skipped", {
+                count: res.reminded,
+                skipped: res.skipped,
+              })
+            : t("office.doc_request.remind_all_done", { count: res.reminded }),
+        );
+      } else if (res.skipped > 0) {
+        toast.error(t("office.doc_request.reminded_today_all"));
+      } else {
+        toast.info(t("office.doc_request.remind_all_none"));
+      }
+      return queryClient.invalidateQueries({
+        queryKey: tasksKey(slug, engagement),
+      });
+    },
+    onError: (err) => fail(t, err),
+  });
 }
