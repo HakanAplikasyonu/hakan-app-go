@@ -119,7 +119,7 @@ func TestAccountChangeProposeApplyUndo(t *testing.T) {
 	}
 
 	// A second change; the first can be undone only after it.
-	in2 := AccountChangeInput{AccountChangeFilter: AccountChangeFilter{Period: "2026-10", Text: "kırtasiye"}, TargetAccount: "770.02"}
+	in2 := AccountChangeInput{AccountChangeFilter: AccountChangeFilter{Period: "2026-10", AccountPrefix: "770", Text: "kırtasiye"}, TargetAccount: "770.02"}
 	second, err := e.svc.ProposeAccountChange(ctx, e.scope, e.actor, in2)
 	if err != nil {
 		t.Fatal(err)
