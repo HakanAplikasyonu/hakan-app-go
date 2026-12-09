@@ -103,7 +103,7 @@ func TestWriteLockedPeriodRecordsBecomeChangeRequests(t *testing.T) {
 			t.Fatalf("apply %s: %v", et, err)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM expenses WHERE taxpayer_id = $1 AND period = '2026-10' AND source_id = 'E-1' AND content_hash = 'e1-v1' AND length(raw_payload) > 0`); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM expenses WHERE taxpayer_id = $1 AND period = '2026-10' AND source_id = 'E-1' AND content_hash = 'e1-v1' AND raw_payload IS NOT NULL AND raw_payload <> 'null'::jsonb`); n != 1 {
 		t.Fatalf("applied expense = %d, want 1", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM source_financial_transactions WHERE taxpayer_id = $1 AND period = '2026-10'`); n != 1 {
