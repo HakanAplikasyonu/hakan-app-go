@@ -23671,6 +23671,10 @@ export interface components {
             /** Format: uuid */
             cash_box_uuid: string;
             bank_id?: string;
+            /** @description The account's currency */
+            currency: string;
+            /** @description The account's name in the list */
+            cash_box_name: string;
             /** Format: date */
             from?: string;
             /** Format: date */

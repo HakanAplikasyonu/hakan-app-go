@@ -113,6 +113,8 @@ type AccountResult struct {
 	CashBoxID          int64     `json:"-"`
 	CashBoxUUID        uuid.UUID `json:"cash_box_uuid"`
 	BankID             string    `json:"bank_id,omitempty"`
+	Currency           string    `json:"currency"`
+	CashBoxName        string    `json:"cash_box_name"`
 	From               string    `json:"from,omitempty"`
 	To                 string    `json:"to,omitempty"`
 	Lines              int       `json:"lines"`
@@ -383,7 +385,7 @@ func (im *Importer) importBlock(ctx context.Context, tx pgx.Tx, req Request, imp
 	st, box := b.st, b.box
 	ar := AccountResult{
 		Account: accountKey(&st), CashBoxID: box.ID, CashBoxUUID: box.Uuid, Lines: len(st.Lines), Errors: st.Errors,
-		BankID: box.BankID.String,
+		BankID: box.BankID.String, Currency: box.Currency, CashBoxName: box.Name,
 	}
 	if ar.Account == "" && box.Iban.Valid {
 		ar.Account = box.Iban.String

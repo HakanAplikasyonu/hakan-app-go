@@ -30355,11 +30355,13 @@ components:
 
     BankStatementAccount:
       type: object
-      required: [account, cash_box_uuid, lines, inserted, merged, skipped, possible_duplicates, held, total_credit, total_debit]
+      required: [account, cash_box_uuid, currency, cash_box_name, lines, inserted, merged, skipped, possible_duplicates, held, total_credit, total_debit]
       properties:
         account: { type: string, description: IBAN or the statement's account reference }
         cash_box_uuid: { type: string, format: uuid }
         bank_id: { type: string }
+        currency: { type: string, description: The account's currency }
+        cash_box_name: { type: string, description: The account's name in the list }
         from: { type: string, format: date }
         to: { type: string, format: date }
         lines: { type: integer }
