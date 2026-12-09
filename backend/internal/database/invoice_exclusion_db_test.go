@@ -158,7 +158,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 		"TaxNumber": {text(party)}, "IdentityNumber": {pgtype.Text{}}, "Iban": {pgtype.Text{}}, "InvoiceNumbers": {[]string{}},
 		"CustomerTaxNumber": {text(party)}, "CustomerIdentityNumber": {pgtype.Text{}}, "Term": {pgtype.Text{}},
 		"Uuids": {[]uuid.UUID{saleUUID}}, "BankTransactionID": {int64(0)},
-		"Ettn": {""}, "SellerTaxID": {party}, "InvoiceNumber": {"ORN3"},
+		"Ettn": {""}, "SellerTaxID": {party}, "InvoiceNumber": {"ORN3"}, "InvoiceID": {purchase},
 		"Lim": {int32(100)}, "Off": {int32(0)}, "Cap": {int32(100)},
 	}
 	names := []string{}

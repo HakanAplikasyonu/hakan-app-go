@@ -12,8 +12,10 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/invoicecheck"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
@@ -32,12 +34,13 @@ const (
 	CodeNoBuyer = "RECEIPT_NO_BUYER"
 	// CodeAlreadyInInvoices: the e-Fatura uploaded as an expense is already
 	// among the taxpayer's incoming invoices (from the integrator); it must
-	// not be booked a second time.
-	CodeAlreadyInInvoices = "RECEIPT_ALREADY_IN_INVOICES"
+	// not be booked a second time. Raised here at upload and again when the
+	// invoice arrives later (invoicecheck.Recheck).
+	CodeAlreadyInInvoices = invoicecheck.Code
 	// BuyerProducer raises RECEIPT_BUYER_MISMATCH and RECEIPT_NO_BUYER.
 	BuyerProducer = "control:receipt_buyer"
 	// InvoicedProducer raises RECEIPT_ALREADY_IN_INVOICES.
-	InvoicedProducer = "control:receipt_invoiced"
+	InvoicedProducer = invoicecheck.Producer
 )
 
 // ReceiptCheckCodes are the codes shown as a badge on an expense.
@@ -180,9 +183,7 @@ func (s *Service) checkInvoiced(ctx context.Context, sc engagementctx.Scope, exp
 	}); err != nil || !found {
 		return ""
 	}
-	f := []engine.Finding{{Code: CodeAlreadyInInvoices, Params: map[string]any{
-		"invoice_uuid": inv.Uuid.String(), "invoice_number": inv.InvoiceNumber, "invoice_period": inv.Period,
-	}}}
+	f := []engine.Finding{invoicecheck.Finding(inv.Uuid, inv.InvoiceNumber, inv.Period)}
 	if s.applyCheck(ctx, sc, expenseID, period, InvoicedProducer, []string{CodeAlreadyInInvoices}, f) {
 		return CodeAlreadyInInvoices
 	}
@@ -228,35 +229,89 @@ func (s *Service) checkLate(ctx context.Context, sc engagementctx.Scope, expense
 // returns registered | not_registered | no_plate | unreadable | error and
 // whether a warning is shown.
 func (s *Service) checkPlate(ctx context.Context, sc engagementctx.Scope, expenseID int64, res extract.Result, date time.Time, hasDate bool, period string) (string, bool) {
-	owned := []string{CodePlateNotRegistered, CodePlateUnreadable}
 	plate := res.Get(extract.FieldPlate)
-	if plate == "" {
-		if res.Kind != extract.KindFuel {
-			return "no_plate", false
-		}
-		f := []engine.Finding{{Code: CodePlateUnreadable, Params: map[string]any{"date": res.Get(extract.FieldDate)}}}
-		return "unreadable", s.applyCheck(ctx, sc, expenseID, period, PlateProducer, owned, f)
-	}
-	on := pgtype.Date{}
-	if hasDate {
-		on = pgtype.Date{Time: date, Valid: true}
+	fuel := res.Kind == extract.KindFuel
+	if plate == "" && !fuel {
+		return "no_plate", false
 	}
 	// The check and its warning only add information: side effects in
 	// savepoints, so a failure never aborts the upload (#311).
 	var ok bool
-	if err := database.BestEffort(ctx, "receipt_plate_check", func(ctx context.Context) error {
-		var err error
-		ok, err = s.q.VehicleRegisteredOn(ctx, db.VehicleRegisteredOnParams{TaxpayerID: sc.TaxpayerID, Plate: plate, OnDate: on})
-		return err
-	}); err != nil {
-		return "error", false
+	if plate != "" {
+		if err := database.BestEffort(ctx, "receipt_plate_check", func(ctx context.Context) error {
+			var err error
+			ok, err = s.q.VehicleRegisteredOn(ctx, db.VehicleRegisteredOnParams{TaxpayerID: sc.TaxpayerID, Plate: plate, OnDate: plateDate(date, hasDate)})
+			return err
+		}); err != nil {
+			return "error", false
+		}
 	}
-	if ok {
-		s.applyCheck(ctx, sc, expenseID, period, PlateProducer, owned, nil)
-		return "registered", false
+	status, f := PlateFindings(plate, fuel, ok, res.Get(extract.FieldDate))
+	shown := s.applyCheck(ctx, sc, expenseID, period, PlateProducer, PlateCodes, f)
+	return status, shown && f != nil
+}
+
+// PlateCodes are the codes PlateProducer owns on an expense.
+var PlateCodes = []string{CodePlateNotRegistered, CodePlateUnreadable}
+
+// PlateFindings decides the plate check: the status (registered |
+// not_registered | no_plate | unreadable) and the warning, nil when none.
+// date is the receipt date (YYYY-MM-DD) shown with the warning.
+func PlateFindings(plate string, fuel, registered bool, date string) (string, []engine.Finding) {
+	switch {
+	case plate == "" && fuel:
+		return "unreadable", []engine.Finding{{Code: CodePlateUnreadable, Params: map[string]any{"date": date}}}
+	case plate == "":
+		return "no_plate", nil
+	case registered:
+		return "registered", nil
 	}
-	f := []engine.Finding{{Code: CodePlateNotRegistered, Params: map[string]any{"plate": plate, "date": res.Get(extract.FieldDate)}}}
-	return "not_registered", s.applyCheck(ctx, sc, expenseID, period, PlateProducer, owned, f)
+	return "not_registered", []engine.Finding{{Code: CodePlateNotRegistered, Params: map[string]any{"plate": plate, "date": date}}}
+}
+
+func plateDate(date time.Time, hasDate bool) pgtype.Date {
+	if !hasDate {
+		return pgtype.Date{}
+	}
+	return pgtype.Date{Time: date, Valid: true}
+}
+
+// PlateRecheckQueries is the subset RecheckPlate reads and writes through.
+type PlateRecheckQueries interface {
+	GetExpense(ctx context.Context, arg db.GetExpenseParams) (db.Expense, error)
+	VehicleRegisteredOn(ctx context.Context, arg db.VehicleRegisteredOnParams) (bool, error)
+	warningsrepo.WarningQueries
+	warningsrepo.ConfigQueries
+}
+
+// RecheckPlate runs the plate check again on a stored expense after the
+// office corrected its plate (review queue): PLATE_NOT_REGISTERED or
+// PLATE_UNREADABLE is raised for the plate as it is now, and resolved when
+// it is fine. The registration is checked on the expense date, the warning
+// kept on the expense's month. It returns the status (see PlateFindings).
+func RecheckPlate(ctx context.Context, q PlateRecheckQueries, sub engine.Subject, expenseID int64) (string, error) {
+	e, err := q.GetExpense(ctx, db.GetExpenseParams{TaxpayerID: sub.TaxpayerID, ID: expenseID})
+	if err != nil {
+		return "", err
+	}
+	plate := strings.TrimSpace(e.VehiclePlate.String)
+	date := ""
+	if e.ExpenseDate.Valid {
+		date = e.ExpenseDate.Time.Format(time.DateOnly)
+	}
+	ok := false
+	if plate != "" {
+		if ok, err = q.VehicleRegisteredOn(ctx, db.VehicleRegisteredOnParams{TaxpayerID: sub.TaxpayerID, Plate: plate, OnDate: e.ExpenseDate}); err != nil {
+			return "", err
+		}
+	}
+	status, f := PlateFindings(plate, e.ReceiptType == "fuel_receipt", ok, date)
+	id := expenseID
+	eng := engine.New(warningsrepo.NewWarnings(q), warningsrepo.NewConfig(q))
+	if _, err := eng.Apply(ctx, sub, PlateProducer, engine.Entity{Type: catalog.EntityExpense, ID: &id, Period: e.Period.String}, PlateCodes, f); err != nil {
+		return "", err
+	}
+	return status, nil
 }
 
 // expenseChecks loads the open receipt-check codes of the given expenses.
