@@ -36,12 +36,17 @@ import {
 } from "../hooks/use-change-requests";
 import { shiftPeriod, useOfficePeriod } from "../period";
 import {
+  canChooseTargetMonth,
+  changeEntity,
+  changeEntityLabel,
   changeFieldLabel,
   changeFieldOrder,
   changeFieldValue,
+  changeNumberLabel,
   changeSentence,
   decisionText,
   periodText,
+  type ChangeEntity,
 } from "../lib/change-request-text";
 import { Panel } from "./office-ui";
 
@@ -51,6 +56,8 @@ import { Panel } from "./office-ui";
  * değişmez, talep bekler; müşavir farkı görüp uygular ya da reddeder.
  * Uygularken kayıt kendi dönemine (varsayılan), geçmiş döneme düzeltme
  * olarak ya da seçilen aya işlenebilir (Oğuz'un demo geri bildirimi).
+ * Masraf, Z raporu ve finansal hareket de talebe düşer (#1130); onlar
+ * yalnız kendi dönemine uygulanır, "seçilen aya uygula" yoktur.
  */
 export function ChangeRequestsPanel({
   engagement,
@@ -177,6 +184,20 @@ export function ChangeRequestsPanel({
   );
 }
 
+/** Talebin kaydının dönem listesi: fatura, masraf, Z raporu, Easytrade. */
+function periodRoute(entity: ChangeEntity, slug: string, engagement: string) {
+  switch (entity) {
+    case "expense":
+      return routes.tenant.engagementExpenses(slug, engagement);
+    case "retail_sale":
+      return routes.tenant.engagementZReports(slug, engagement);
+    case "financial_transaction":
+      return routes.tenant.engagementEasytrade(slug, engagement);
+    default:
+      return routes.tenant.engagementInvoices(slug, engagement);
+  }
+}
+
 function RequestCard({
   req,
   engagement,
@@ -193,17 +214,25 @@ function RequestCard({
   const { t, locale } = useLocale();
   const { slug } = useTenant();
   const d = readDiff(req.diff);
+  const entity = changeEntity(req.entity_type);
+  const invoice = entity === "invoice";
+  const record = t(`office.change_requests.record_${entity}`);
   const fields = [...d.fields].sort(
     (a, b) => changeFieldOrder(a.field) - changeFieldOrder(b.field),
   );
   const cur = d.fields.find((f) => f.field === "currency");
   const currency =
-    cur && cur.new !== "—" ? cur.new : cur && cur.old !== "—" ? cur.old : "TRY";
+    cur && cur.new !== "—"
+      ? cur.new
+      : cur && cur.old !== "—"
+        ? cur.old
+        : d.summary.currency || "TRY";
   // Ofisin kendi kararı (#546): kaynaktan gelen bir değişiklik değil.
   const decision = req.kind === "exclude" || req.kind === "include";
   const source = decision ? "" : sourceText(d.source, d.method, t);
   const month = periodText(req.period, locale);
   const kind = req.kind;
+  const targetAllowed = canChooseTargetMonth(entity, kind);
   const router = useRouter();
   const { setPeriod } = useOfficePeriod();
   // Ek seçenekler: düzeltme (uyarıyla) ya da seçilen ay (ay seçiciyle).
@@ -225,13 +254,25 @@ function RequestCard({
           d.fields.length,
           t,
           locale,
+          entity,
         )}
       </p>
       <p className="text-text-2 text-sm">{t("office.change_requests.why")}</p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        <StatusPill tone="neutral">{changeEntityLabel(entity, t)}</StatusPill>
         <StatusPill tone={req.kind === "create" ? "info" : "warn"}>
-          {t(`office.change_requests.kind_${req.kind}`)}
+          {invoice || (kind !== "create" && kind !== "update")
+            ? t(`office.change_requests.kind_${req.kind}`)
+            : t(`office.change_requests.kind_record_${kind}`)}
         </StatusPill>
+        {d.summary.number ? (
+          <span className="text-text-2">
+            {changeNumberLabel(entity, t)}:{" "}
+            <span className="text-foreground font-medium">
+              {d.summary.number}
+            </span>
+          </span>
+        ) : null}
         {source ? (
           <span className="text-text-3">
             {t("office.change_requests.from", { source })}
@@ -292,20 +333,38 @@ function RequestCard({
         </Table>
       ) : (
         <p className="text-text-3 text-sm">
-          {req.kind === "create"
-            ? t("office.change_requests.new_invoice")
-            : t("office.change_requests.no_fields")}
+          {req.kind !== "create"
+            ? t("office.change_requests.no_fields")
+            : invoice
+              ? t("office.change_requests.new_invoice")
+              : t("office.change_requests.new_record", { record })}
         </p>
       )}
       {canDecide ? (
         <ul className="text-text-2 list-disc space-y-1 pl-5 text-sm">
-          <li>{t(`office.change_requests.apply_effect_${kind}`, { month })}</li>
           <li>
-            {t(`office.change_requests.reject_effect_${kind}`, { month })}
+            {invoice
+              ? t(`office.change_requests.apply_effect_${kind}`, { month })
+              : t(`office.change_requests.apply_effect_record_${kind}`, {
+                  month,
+                  record,
+                })}
+          </li>
+          <li>
+            {invoice
+              ? t(`office.change_requests.reject_effect_${kind}`, { month })
+              : t(`office.change_requests.reject_effect_record_${kind}`, {
+                  month,
+                  record,
+                })}
           </li>
           <li>{t("office.change_requests.correction_effect", { month })}</li>
-          {decision ? null : (
+          {targetAllowed ? (
             <li>{t("office.change_requests.target_effect")}</li>
+          ) : decision ? null : (
+            <li data-testid="change-request-target-unavailable">
+              {t("office.change_requests.target_unavailable", { record })}
+            </li>
           )}
         </ul>
       ) : null}
@@ -315,10 +374,12 @@ function RequestCard({
           size="sm"
           onClick={() => {
             setPeriod(req.period);
-            router.push(routes.tenant.engagementInvoices(slug, engagement));
+            router.push(periodRoute(entity, slug, engagement));
           }}
         >
-          {t("office.change_requests.open_period", { month })}
+          {invoice
+            ? t("office.change_requests.open_period", { month })
+            : t(`office.change_requests.open_period_${entity}`, { month })}
         </Button>
         {req.invoice_uuid ? (
           <Button asChild variant="ghost" size="sm">
@@ -354,7 +415,7 @@ function RequestCard({
             >
               {t("office.change_requests.correction")}
             </Button>
-            {decision ? null : (
+            {targetAllowed ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -366,7 +427,7 @@ function RequestCard({
               >
                 {t("office.change_requests.target")}
               </Button>
-            )}
+            ) : null}
             <Button
               size="sm"
               disabled={pending}
@@ -405,7 +466,7 @@ function RequestCard({
           </div>
         </div>
       ) : null}
-      {canDecide && choice === "target_period" ? (
+      {canDecide && targetAllowed && choice === "target_period" ? (
         <div
           data-testid="change-request-target"
           className="border-line space-y-2 rounded-lg border p-3"
@@ -500,6 +561,7 @@ export function ChangeRequestDecisions({ engagement }: { engagement: string }) {
                     d.fields.length,
                     t,
                     locale,
+                    changeEntity(c.entity_type),
                   )}
                 </TableCell>
                 <TableCell>

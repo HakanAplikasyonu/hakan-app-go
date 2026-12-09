@@ -35,6 +35,8 @@ import {
   type SyncReport,
 } from "../hooks/use-accounting-connections";
 import { lastDays } from "../hooks/use-bank-connections";
+import { heldFromReport, heldText } from "../lib/held-records";
+import { HeldNotice } from "./held-notice";
 
 const stepTone: Record<AccountingStep, "ok" | "warn" | "danger" | "neutral"> = {
   authorize: "neutral",
@@ -103,10 +105,12 @@ function Shell({
 }
 
 function Facts({
+  engagement,
   company,
   lastSync,
   report,
 }: {
+  engagement: string;
   company?: string;
   lastSync?: string;
   report?: SyncReport | null;
@@ -114,21 +118,25 @@ function Facts({
   const { t, locale } = useLocale();
   const totals = reportTotals(report);
   return (
-    <dl className="grid gap-3 sm:grid-cols-3">
-      <Fact label={t("sources.accounting.company")} value={company || "—"} />
-      <Fact
-        label={t("sources.accounting.last_sync")}
-        value={
-          lastSync
-            ? formatCellDate(lastSync, locale, "datetime")
-            : t("sources.accounting.never")
-        }
-      />
-      <Fact
-        label={t("sources.accounting.last_report")}
-        value={totals ? t("sources.accounting.report", totals) : "—"}
-      />
-    </dl>
+    <>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <Fact label={t("sources.accounting.company")} value={company || "—"} />
+        <Fact
+          label={t("sources.accounting.last_sync")}
+          value={
+            lastSync
+              ? formatCellDate(lastSync, locale, "datetime")
+              : t("sources.accounting.never")
+          }
+        />
+        <Fact
+          label={t("sources.accounting.last_report")}
+          value={totals ? t("sources.accounting.report", totals) : "—"}
+        />
+      </dl>
+      {/* Kilitli döneme düşen kayıtlar talebe gider (#1053, #1130). */}
+      <HeldNotice engagement={engagement} counts={heldFromReport(report)} />
+    </>
   );
 }
 
@@ -169,10 +177,10 @@ function syncToast(t: ReturnType<typeof useLocale>["t"]) {
     onSuccess: (r: SyncReport) => {
       const totals = reportTotals(r);
       if (totals) toast.success(t("sources.accounting.synced", totals));
-      // Kilitli döneme ait fatura yazılmaz, değişiklik talebine düşer (#1053).
-      const held = r.invoices_held ?? 0;
-      if (held > 0)
-        toast.warning(t("sources.accounting.synced_held", { held }));
+      // Kilitli döneme ait kayıt yazılmaz, değişiklik talebine düşer
+      // (#1053, #1130); bağlantı kartın altındaki notta.
+      const held = heldText(heldFromReport(r), t);
+      if (held) toast.warning(held);
     },
     onError: (err: unknown) =>
       toast.error(
@@ -377,6 +385,7 @@ function ParasutCard({
       ) : null}
       {conn ? (
         <Facts
+          engagement={engagement}
           company={conn.company_name}
           lastSync={conn.last_sync_at}
           report={conn.last_report}
@@ -514,6 +523,7 @@ function KolayBiCard({
       ) : null}
       {conn ? (
         <Facts
+          engagement={engagement}
           company={conn.company_name}
           lastSync={conn.last_sync_at}
           report={conn.last_report}

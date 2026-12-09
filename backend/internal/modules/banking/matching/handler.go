@@ -13,6 +13,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/middleware"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
 	reviewusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/activity"
@@ -398,6 +399,16 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request, v any, err error
 		response.Conflict(w, r, "BANK_FX_NOT_APPLICABLE", "the movement closes no foreign currency invoice")
 	case errors.Is(err, ErrFxInvoiceRate):
 		response.Error(w, r, http.StatusUnprocessableEntity, "INVOICE_EXCHANGE_RATE_MISSING", "a matched invoice has no exchange rate; enter it on the invoice first")
+	case errors.Is(err, banking.ErrPeriodLocked):
+		// #1130: as the other manual paths of a locked period.
+		var locked *banking.PeriodLockedError
+		var details []response.Detail
+		msg := "the period is locked"
+		if errors.As(err, &locked) {
+			details = []response.Detail{{Field: "period", Message: locked.Period, Code: "PERIOD_LOCKED"}}
+			msg = "the period " + locked.Period + " is locked"
+		}
+		response.ErrorWithDetails(w, r, http.StatusConflict, "PERIOD_LOCKED", msg, details)
 	case errors.Is(err, ErrCancelledByBank):
 		response.Conflict(w, r, "BANK_TRANSACTION_CANCELLED", "the bank cancelled this movement; it cannot be put back")
 	case errors.Is(err, posting.ErrNotFound):

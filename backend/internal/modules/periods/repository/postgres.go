@@ -342,7 +342,7 @@ func (p *Postgres) apply(ctx context.Context, tx pgx.Tx, q *db.Queries, cr db.Ch
 	switch cr.EntityType {
 	case EntityInvoice:
 		return applyInvoice(ctx, tx, q, cr, target, userID)
-	case EntityExpense, EntityRetailSale, EntityFinancialTransaction:
+	case EntityExpense, EntityRetailSale, EntityFinancialTransaction, EntityBankTransaction:
 		return p.applyRecord(ctx, tx, cr, target)
 	}
 	return fmt.Errorf("%w: entity type %s", usecase.ErrNotApplicable, cr.EntityType)

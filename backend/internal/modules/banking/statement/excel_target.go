@@ -79,6 +79,11 @@ func (excelTarget) Heuristic(l parse.Layout) mapping.Mapping {
 // Commit groups the rows by account and imports each group as one
 // statement. Rows without an account go to the taxpayer's only bank
 // account; with more than one the account column must be mapped.
+//
+// A new movement of a locked period is not written (#1130): without
+// in.ConfirmLocked a dry run over every account finds such rows first and
+// the import stops with *target.LockedError before any account is written;
+// with it each waits in a change request and the other rows are written.
 func (t excelTarget) Commit(ctx context.Context, in target.Input) (target.Result, error) {
 	groups := map[string][]target.Row{}
 	for _, r := range in.Rows {
@@ -110,13 +115,38 @@ func (t excelTarget) Commit(ctx context.Context, in target.Input) (target.Result
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	if !in.ConfirmLocked {
+		// Each account is its own transaction: find the locked rows of all
+		// of them before writing the first.
+		dry := target.Result{}
+		if _, err := t.commitGroups(ctx, in, groups, keys, fallback, true, &dry); err != nil {
+			return target.Result{}, err
+		}
+		if dry.Held > 0 {
+			return target.Result{}, &target.LockedError{Rows: dry.Held, Periods: dry.HeldPeriods}
+		}
+	}
 	out := target.Result{Errors: []target.RowError{}}
+	accounts, err := t.commitGroups(ctx, in, groups, keys, fallback, false, &out)
+	if err != nil {
+		return out, err
+	}
+	out.Note = fmt.Sprintf("%d hesaba %d hareket yazıldı", accounts, out.Added)
+	return out, nil
+}
+
+// commitGroups imports each account group (preview: dry run, nothing kept)
+// and adds up the report into out. Without in.ConfirmLocked a movement of a
+// locked period found by the real run (a period locked after the dry run)
+// still stops the account's import.
+func (t excelTarget) commitGroups(ctx context.Context, in target.Input, groups map[string][]target.Row, keys []string, fallback int64, preview bool, out *target.Result) (int, error) {
 	accounts := 0
+	seen := map[string]bool{}
 	for _, iban := range keys {
 		var pre [][]string
 		req := Request{
 			TaxpayerID: in.Scope.TaxpayerID, OrganizationID: in.Scope.OrganizationID, EngagementID: in.Scope.ID,
-			FileName: target.CSVName(in.FileName),
+			FileName: target.CSVName(in.FileName), Preview: preview, RefuseLocked: !preview && !in.ConfirmLocked,
 		}
 		if iban != "" {
 			pre = [][]string{{"Hesap IBAN", iban}}
@@ -125,28 +155,38 @@ func (t excelTarget) Commit(ctx context.Context, in target.Input) (target.Result
 		}
 		data, lines, err := target.CSV(pre, excelColumns, groups[iban])
 		if err != nil {
-			return out, err
+			return accounts, err
 		}
 		req.Data = data
 		rep, err := t.im.Import(ctx, req)
 		var unknown *UnknownAccountError
+		var locked *LockedRowsError
 		switch {
 		case errors.As(err, &unknown), errors.Is(err, ErrAccountRequired):
-			return out, target.Rejectf("%s hesabı mükellefin banka hesaplarında yok; önce hesabı ekleyin", iban)
+			return accounts, target.Rejectf("%s hesabı mükellefin banka hesaplarında yok; önce hesabı ekleyin", iban)
 		case errors.As(err, new(parseError)):
-			return out, target.Rejectf("%v", err)
+			return accounts, target.Rejectf("%v", err)
+		case errors.As(err, &locked):
+			return accounts, &target.LockedError{Rows: locked.Rows, Periods: locked.Periods}
 		case err != nil:
-			return out, err
+			return accounts, err
 		}
 		for _, a := range rep.Accounts {
 			accounts++
 			out.Added += a.Inserted
 			out.Duplicates += a.Merged + a.Skipped
+			out.Held += a.Held
+			for _, p := range a.HeldPeriods {
+				if !seen[p] {
+					seen[p] = true
+					out.HeldPeriods = append(out.HeldPeriods, p)
+				}
+			}
 			for _, e := range a.Errors {
 				out.Errors = append(out.Errors, target.RowError{RowNo: lines[e.Row], Reason: e.Reason})
 			}
 		}
 	}
-	out.Note = fmt.Sprintf("%d hesaba %d hareket yazıldı", accounts, out.Added)
-	return out, nil
+	sort.Strings(out.HeldPeriods)
+	return accounts, nil
 }

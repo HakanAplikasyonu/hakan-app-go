@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ type Service struct {
 	pool *pgxpool.Pool
 	cl   Classifier
 	ai   Suggester
+	// guard keeps movements out of locked periods (WithLockGuard, #1130).
+	guard LockGuard
 }
 
 // NewService builds the service. ai may be nil: the pipeline then stops at
@@ -53,16 +56,34 @@ type IngestResult struct {
 	PossibleDuplicates int
 	// IDs of the inserted movements, for classification.
 	InsertedIDs []int64
+	// Held: new movements of a locked period; not written, each waits in a
+	// change request (#1130). HeldPeriods are their months, sorted.
+	Held        int
+	HeldPeriods []string
+	// LockedRejected: movements of a locked period the office already
+	// rejected (recurring channels only); not written, no new request.
+	LockedRejected int
 }
 
 // Ingest writes one batch of movements of a cash box inside one database
 // transaction. importID ties the rows to a file upload so it can be undone
 // (#19). Inserted movements are classified right away.
 func (s *Service) Ingest(ctx context.Context, taxpayerID, cashBoxID int64, importID *uuid.UUID, txns []Transaction) (IngestResult, error) {
+	return s.ingest(ctx, taxpayerID, cashBoxID, importID, txns, false)
+}
+
+// IngestSync is Ingest for a channel that re-reads the same movements by
+// itself (the bank API sync): a movement of a locked period the office
+// already rejected is not asked again (#1130).
+func (s *Service) IngestSync(ctx context.Context, taxpayerID, cashBoxID int64, txns []Transaction) (IngestResult, error) {
+	return s.ingest(ctx, taxpayerID, cashBoxID, nil, txns, true)
+}
+
+func (s *Service) ingest(ctx context.Context, taxpayerID, cashBoxID int64, importID *uuid.UUID, txns []Transaction, recurring bool) (IngestResult, error) {
 	var res IngestResult
 	err := database.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		res, err = s.IngestTx(ctx, tx, taxpayerID, cashBoxID, importID, txns)
+		res, err = s.ingestTx(ctx, tx, taxpayerID, cashBoxID, importID, txns, recurring)
 		return err
 	})
 	if err != nil {
@@ -76,8 +97,13 @@ func (s *Service) Ingest(ctx context.Context, taxpayerID, cashBoxID int64, impor
 
 // IngestTx is Ingest inside the caller's transaction, without classifying:
 // a preview runs it and rolls back (23 §2 step 4), an import commits and then
-// calls ClassifyInserted.
+// calls ClassifyInserted. A new movement of a locked period is held in a
+// change request (IngestResult.Held) instead of written (#1130).
 func (s *Service) IngestTx(ctx context.Context, tx pgx.Tx, taxpayerID, cashBoxID int64, importID *uuid.UUID, txns []Transaction) (IngestResult, error) {
+	return s.ingestTx(ctx, tx, taxpayerID, cashBoxID, importID, txns, false)
+}
+
+func (s *Service) ingestTx(ctx context.Context, tx pgx.Tx, taxpayerID, cashBoxID int64, importID *uuid.UUID, txns []Transaction, recurring bool) (IngestResult, error) {
 	var res IngestResult
 	q := db.New(tx)
 	box, err := q.GetCashBox(ctx, db.GetCashBoxParams{TaxpayerID: taxpayerID, ID: cashBoxID})
@@ -88,7 +114,7 @@ func (s *Service) IngestTx(ctx context.Context, tx pgx.Tx, taxpayerID, cashBoxID
 		return res, err
 	}
 	for i := range txns {
-		if err := s.ingestOne(ctx, q, taxpayerID, box, importID, txns[i], &res); err != nil {
+		if err := s.ingestOne(ctx, tx, taxpayerID, box, importID, txns[i], recurring, &res); err != nil {
 			return res, fmt.Errorf("movement %d: %w", i+1, err)
 		}
 	}
@@ -113,6 +139,9 @@ func (s *Service) UndoImport(ctx context.Context, taxpayerID int64, importID uui
 		imp := pgtype.UUID{Bytes: importID, Valid: true}
 		ids, err := q.DeleteBankTransactionSourcesByImport(ctx, db.DeleteBankTransactionSourcesByImportParams{TaxpayerID: taxpayerID, ImportID: imp})
 		if err != nil {
+			return err
+		}
+		if err := s.checkUndo(ctx, tx, taxpayerID, ids); err != nil {
 			return err
 		}
 		if err := q.DeleteBankBalanceSnapshotsByImport(ctx, db.DeleteBankBalanceSnapshotsByImportParams{TaxpayerID: taxpayerID, ImportID: imp}); err != nil {
@@ -265,7 +294,7 @@ func (s *Service) normalize(taxpayerID int64, box db.CashBox, t Transaction) (no
 	return normalized{params: p, raw: rawJSON}, nil
 }
 
-func (s *Service) ingestOne(ctx context.Context, q *db.Queries, taxpayerID int64, box db.CashBox, importID *uuid.UUID, t Transaction, res *IngestResult) error {
+func (s *Service) ingestOne(ctx context.Context, tx pgx.Tx, taxpayerID int64, box db.CashBox, importID *uuid.UUID, t Transaction, recurring bool, res *IngestResult) error {
 	n, err := s.normalize(taxpayerID, box, t)
 	if err != nil {
 		return err
@@ -278,10 +307,25 @@ func (s *Service) ingestOne(ctx context.Context, q *db.Queries, taxpayerID int64
 	if importID != nil {
 		source.ImportID = pgtype.UUID{Bytes: *importID, Valid: true}
 	}
+	return s.place(ctx, tx, HeldMovement{Params: p, Source: source}, recurring, res)
+}
+
+// place runs the duplicate rules (21 §5) on a normalized movement and writes
+// it. With a lock guard a movement of a locked period is not written (#1130):
+//   - rule 1 (same channel and key): skipped as always;
+//   - rule 2 (the movement is already there through another channel): the
+//     locked movement is left as it is (no new source row, no filled
+//     fields) and the row counts as skipped;
+//   - a new movement waits in a change request (res.Held) and is written
+//     when the office applies it (ApplyHeldMovement).
+func (s *Service) place(ctx context.Context, tx pgx.Tx, m HeldMovement, recurring bool, res *IngestResult) error {
+	q := db.New(tx)
+	p, source := m.Params, m.Source
+	taxpayerID, boxID := p.TaxpayerID, p.CashBoxID
 
 	// Rule 1: same cash box + channel + source key → same record.
 	if _, err := q.FindBankTransactionBySource(ctx, db.FindBankTransactionBySourceParams{
-		TaxpayerID: taxpayerID, CashBoxID: box.ID, SourceSystem: p.SourceSystem, SourceID: p.SourceID,
+		TaxpayerID: taxpayerID, CashBoxID: boxID, SourceSystem: p.SourceSystem, SourceID: p.SourceID,
 	}); err == nil {
 		res.Skipped++
 		return nil
@@ -292,10 +336,20 @@ func (s *Service) ingestOne(ctx context.Context, q *db.Queries, taxpayerID int64
 	// Rule 2: same cash box + date + direction + amount + running balance.
 	if p.BalanceAfter.Valid {
 		existing, err := q.FindBankTransactionByBalance(ctx, db.FindBankTransactionByBalanceParams{
-			TaxpayerID: taxpayerID, CashBoxID: box.ID, TransactionDate: p.TransactionDate,
+			TaxpayerID: taxpayerID, CashBoxID: boxID, TransactionDate: p.TransactionDate,
 			DebitCredit: p.DebitCredit, Amount: p.Amount, BalanceAfter: p.BalanceAfter,
 		})
 		if err == nil {
+			if s.guard != nil {
+				locked, err := s.guard.Locked(ctx, tx, taxpayerID, existing.Period)
+				if err != nil {
+					return err
+				}
+				if locked {
+					res.Skipped++
+					return nil
+				}
+			}
 			return s.merge(ctx, q, existing, p, source, res)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -312,28 +366,81 @@ func (s *Service) ingestOne(ctx context.Context, q *db.Queries, taxpayerID int64
 			prefix = prefix[:30]
 		}
 		existing, err := q.FindBankTransactionLookalike(ctx, db.FindBankTransactionLookalikeParams{
-			TaxpayerID: taxpayerID, CashBoxID: box.ID, TransactionDate: p.TransactionDate,
+			TaxpayerID: taxpayerID, CashBoxID: boxID, TransactionDate: p.TransactionDate,
 			DebitCredit: p.DebitCredit, Amount: p.Amount, DescriptionPrefix: prefix,
 			ExcludeIds: append([]int64{}, res.InsertedIDs...),
 		})
 		if err == nil {
 			p.PossibleDuplicateOf = pgtype.Int8{Int64: existing.ID, Valid: true}
-			res.PossibleDuplicates++
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 	}
 
-	row, err := q.InsertBankTransaction(ctx, p)
-	if err != nil {
-		return err
+	var id int64
+	write := func(tx pgx.Tx) (bool, error) {
+		var err error
+		id, err = insertMovement(ctx, db.New(tx), p, source)
+		return err == nil, err
 	}
-	source.BankTransactionID = row.ID
-	if err := q.InsertBankTransactionSource(ctx, source); err != nil {
-		return err
+	if s.guard == nil {
+		if _, err := write(tx); err != nil {
+			return err
+		}
+	} else {
+		// The held content runs the duplicate rules again when applied.
+		held := m
+		held.Params.PossibleDuplicateOf = pgtype.Int8{}
+		held.Source.ImportID = pgtype.UUID{}
+		out, err := s.guard.Write(ctx, tx, held, recurring, write)
+		if err != nil {
+			return err
+		}
+		if out.Held {
+			res.countHeld(out)
+			return nil
+		}
+		if !out.Written {
+			return fmt.Errorf("banking: movement neither written nor held")
+		}
+	}
+	if p.PossibleDuplicateOf.Valid {
+		res.PossibleDuplicates++
 	}
 	res.Inserted++
-	res.InsertedIDs = append(res.InsertedIDs, row.ID)
+	res.InsertedIDs = append(res.InsertedIDs, id)
+	return nil
+}
+
+// checkUndo refuses undoing an upload that would delete or change movements
+// of a locked period (#1130).
+func (s *Service) checkUndo(ctx context.Context, tx pgx.Tx, taxpayerID int64, ids []int64) error {
+	if s.guard == nil || len(ids) == 0 {
+		return nil
+	}
+	q := db.New(tx)
+	seen := map[string]bool{}
+	var periods []string
+	for _, id := range ids {
+		r, err := q.GetBankTransaction(ctx, db.GetBankTransactionParams{TaxpayerID: taxpayerID, ID: id})
+		if err != nil {
+			return err
+		}
+		if !seen[r.Period] {
+			seen[r.Period] = true
+			periods = append(periods, r.Period)
+		}
+	}
+	sort.Strings(periods) // a fixed order across concurrent writers
+	for _, p := range periods {
+		locked, err := s.guard.Locked(ctx, tx, taxpayerID, p)
+		if err != nil {
+			return err
+		}
+		if locked {
+			return &PeriodLockedError{Period: p}
+		}
+	}
 	return nil
 }
 

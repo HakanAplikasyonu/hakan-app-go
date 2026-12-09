@@ -43,7 +43,9 @@ import {
   type EasytradeSyncRun,
   type EasytradeZReport,
 } from "../hooks/use-easytrade";
+import { heldFromReport, heldText } from "../lib/held-records";
 import { usePeriodText, useUrlOfficePeriod } from "../period";
+import { HeldNotice } from "./held-notice";
 import { Money } from "./office-ui";
 import { useRelatedColumn } from "./related-column";
 
@@ -124,11 +126,20 @@ export function EngagementEasytradePage({
         <ConnectCard et={et} />
       ) : (
         <>
-          <ConnectionCard conn={et.conn} et={et} period={focus} />
+          <ConnectionCard
+            engagement={engagement}
+            conn={et.conn}
+            et={et}
+            period={focus}
+          />
           <PaymentSummary et={et} period={focus} />
           <FinancialSection et={et} period={focus} />
           <ZSection et={et} period={focus} />
-          <RunsSection runs={et.runs.data?.items} loading={et.runs.isLoading} />
+          <RunsSection
+            engagement={engagement}
+            runs={et.runs.data?.items}
+            loading={et.runs.isLoading}
+          />
         </>
       )}
     </div>
@@ -383,10 +394,12 @@ function ConnectCard({ et }: { et: ET }) {
 }
 
 function ConnectionCard({
+  engagement,
   conn,
   et,
   period,
 }: {
+  engagement: string;
   conn: EasytradeConnection;
   et: ET;
   period: string;
@@ -484,7 +497,12 @@ function ConnectionCard({
               disabled={et.syncNow.isPending || conn.status === "disabled"}
               onClick={() =>
                 et.syncNow.mutate(periodRange(period), {
-                  onSuccess: () => toast.success(t("sources.easytrade.synced")),
+                  onSuccess: (r) => {
+                    toast.success(t("sources.easytrade.synced"));
+                    // Kilitli döneme düşen kayıtlar talebe gider (#1130).
+                    const held = heldText(heldFromReport(r), t);
+                    if (held) toast.warning(held);
+                  },
                   onError: (err) =>
                     toast.error(
                       errText(err, t("sources.easytrade.sync_failed")),
@@ -533,7 +551,7 @@ function ConnectionCard({
           </div>
         ))}
       </dl>
-      <LastRunResult run={conn.last_run} />
+      <LastRunResult engagement={engagement} run={conn.last_run} />
       <p className="text-text-3 text-xs">
         {conn.last_webhook_at
           ? t("sources.easytrade.webhook_last", {
@@ -917,7 +935,13 @@ type ItemRow = { item: (typeof RUN_ITEMS)[number]; stats?: ItemStats };
  * döneme düşüp okunan, yazılan (yeni + güncellenen), zaten var olan ve
  * hariç tutulan kayıtlar, hariç tutma nedenleriyle.
  */
-function LastRunResult({ run }: { run?: EasytradeSyncRun }) {
+function LastRunResult({
+  engagement,
+  run,
+}: {
+  engagement: string;
+  run?: EasytradeSyncRun;
+}) {
   const { t, locale } = useLocale();
   const counters = run?.counters as
     (EasytradeSyncRun["counters"] & { unsupported?: string[] }) | undefined;
@@ -1056,6 +1080,10 @@ function LastRunResult({ run }: { run?: EasytradeSyncRun }) {
           {run.error}
         </p>
       ) : null}
+      <HeldNotice
+        engagement={engagement}
+        counts={heldFromReport(run.counters as Record<string, unknown>)}
+      />
       {items ? (
         <DataTable
           columns={columns}
@@ -1073,9 +1101,11 @@ function LastRunResult({ run }: { run?: EasytradeSyncRun }) {
 }
 
 function RunsSection({
+  engagement,
   runs,
   loading,
 }: {
+  engagement: string;
   runs?: EasytradeSyncRun[];
   loading: boolean;
 }) {
@@ -1118,13 +1148,11 @@ function RunsSection({
                   z: n("z_reports_created") + n("z_reports_updated"),
                 })}
               </div>
-              {n("invoices_held") > 0 ? (
-                <div className="text-warn text-xs">
-                  {t("sources.easytrade.invoices_held", {
-                    n: n("invoices_held"),
-                  })}
-                </div>
-              ) : null}
+              <HeldNotice
+                engagement={engagement}
+                counts={heldFromReport(c)}
+                compact
+              />
               {row.original.error ? (
                 <div className="text-danger truncate text-xs">
                   {row.original.error}
@@ -1141,7 +1169,7 @@ function RunsSection({
         },
       }),
     ],
-    [t],
+    [t, engagement],
   );
   return (
     <section aria-labelledby="et-runs" className="space-y-2">

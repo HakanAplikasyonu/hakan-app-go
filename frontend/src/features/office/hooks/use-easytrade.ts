@@ -106,7 +106,13 @@ export function useEasytrade(engagement: string, period: string) {
   });
   const syncNow = useMutation({
     mutationFn: (range: { from: string; to: string }) =>
-      tenantRequest(slug, "POST", `${one}/sync`, { body: range, silent: true }),
+      // Senkron raporu (ParasutReport): kilitli döneme düşenler dahil (#1130).
+      tenantRequest<components["schemas"]["ParasutReport"]>(
+        slug,
+        "POST",
+        `${one}/sync`,
+        { body: range, silent: true },
+      ),
     onSuccess: invalidate,
   });
 

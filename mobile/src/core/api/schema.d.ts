@@ -5613,7 +5613,7 @@ export interface paths {
         /**
          * Write the import to the common model
          * @description Requires `tenant.excel_imports.commit` (accountant). Only from preview. Rows already in the database (same source key or ETTN) are not duplicated. The same Idempotency-Key returns the committed import; another key gets 409.
-         *     Locked periods (#1053, #1130): an invoice, expense or Z report row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
+         *     Locked periods (#1053, #1130): an invoice, expense, Z report or bank movement row of a locked period is never written. Without `confirm_locked_period=true` such rows stop the commit with 409 `LOCKED_PERIOD_CONFIRMATION_REQUIRED` (`error.details` lists the locked periods, `field: period`) and nothing is written. With it each of those rows becomes a change request (`summary.held`, `summary.held_periods`, `LOCKED_PERIOD_CHANGE` raised) and the other rows are written; the invoice is written when the request is applied and then shows as a late document.
          *     Non-invoice data types (#395) are written by their module: payroll as the run of the period (a re-import replaces it), expenses and Z reports with the sheet row key (an exported list re-imports without duplicates), bank movements per account IBAN through the statement importer (no account column: the taxpayer's only bank account). Rows the module refuses are counted in `summary.rejected` with `summary.row_errors`; a refusal of the whole file (no period, unknown account) is 400.
          */
         post: operations["commitExcelImport"];
@@ -12296,7 +12296,9 @@ export interface paths {
          *     are dropped) or puts one it took out back. Who and when are kept;
          *     the period's bank warnings are refreshed at once. 409
          *     `BANK_POSTING_DRAFTED` when the movement is already in a journal
-         *     draft, `BANK_TRANSACTION_CANCELLED` when the bank cancelled it.
+         *     draft, `BANK_TRANSACTION_CANCELLED` when the bank cancelled it,
+         *     `PERIOD_LOCKED` when the movement's period is locked (#1130;
+         *     `error.details[0].message` = the period).
          */
         put: operations["setTenantBankTransactionExclusion"];
         post?: never;
@@ -13496,6 +13498,14 @@ export interface paths {
          *     balance, lookalike) and are classified. A balance that does not add
          *     up raises `BNK_GAP`; a text PDF whose balance does not add up is
          *     refused. `?preview=true` reports the same counts without writing.
+         *     Locked periods (#1130): a new movement dated in a locked period is not
+         *     written; it waits in a change request (`entity_type: bank_transaction`,
+         *     `LOCKED_PERIOD_CHANGE` raised) and is counted in the account's `held` /
+         *     `held_periods`; the other movements of the file are written. The same
+         *     movement sent again reuses the open request. A movement already in the
+         *     locked period through another channel is left as it is (`skipped`).
+         *     The balance checks run on the file's own lines, so a held movement
+         *     neither raises nor hides `BNK_GAP`.
          *     For .xlsx, CSV and text PDF, `overrides` (JSON) carries the
          *     accountant's decisions from the table preview (`analyze`): the column
          *     mapping (`columns`, header → field, as a template's columns), rows left
@@ -14458,6 +14468,10 @@ export interface paths {
          * @description Requires `tenant.bank.write`. Removes the source rows of that import;
          *     a movement left without any channel is deleted, one that also came
          *     from another channel keeps it and re-picks its primary source.
+         *     409 `PERIOD_LOCKED` (`error.details[0].message` = the period) when a
+         *     movement of the import is in a locked period; nothing is undone
+         *     (#1130). Movements of the import held for a locked period stay in
+         *     their change requests for the office to decide.
          */
         delete: operations["undoTenantBankStatementImport"];
         options?: never;
@@ -19926,6 +19940,12 @@ export interface components {
                 merged: number;
                 skipped: number;
                 possible_duplicates: number;
+                /** @description New movements of a locked period: not written, each waits in a change request (#1130). */
+                held: number;
+                /** @description The locked periods (YYYY-MM) of the held movements. */
+                held_periods: string[];
+                /** @description Movements of a locked period the office already rejected: not written and not asked again (#1130). */
+                locked_rejected: number;
                 connection: components["schemas"]["BankConnection"];
             };
             meta: components["schemas"]["ResponseMeta"];
@@ -20815,7 +20835,7 @@ export interface components {
                 added?: number;
                 duplicates?: number;
                 rolled_back?: number;
-                /** @description Rows of a locked period (invoices #1053; expenses and Z reports #1130): not written, each waits in a change request */
+                /** @description Rows of a locked period (invoices #1053; expenses, Z reports and bank movements #1130): not written, each waits in a change request */
                 held?: number;
                 /** @description The locked periods (YYYY-MM) of the held rows */
                 held_periods?: string[];
@@ -23534,6 +23554,10 @@ export interface components {
             skipped: number;
             /** @description Stored but flagged for the accountant */
             possible_duplicates: number;
+            /** @description New movements of a locked period: not written, each waits in a change request (#1130). */
+            held: number;
+            /** @description The locked periods (YYYY-MM) of the held movements. */
+            held_periods?: string[];
             total_credit: string;
             total_debit: string;
             opening_balance?: string;
@@ -24243,6 +24267,8 @@ export interface components {
             inserted: number;
             /** @description Movements already there. */
             skipped: number;
+            /** @description Movements of a month the office has closed: they wait for the office's approval (#1130). */
+            held: number;
             /** Format: date */
             from?: string;
             /** Format: date */
@@ -28506,10 +28532,10 @@ export interface components {
             uuid: string;
             period: components["schemas"]["Period"];
             /**
-             * @description expense, retail_sale (Z report), financial_transaction: a record from a source sync or the Excel import held back by the lock (#1130); applied to its own period only (target_period is refused)
+             * @description expense, retail_sale (Z report), financial_transaction, bank_transaction (a new bank movement from a statement file, the Excel import or the bank API): a record held back by the lock (#1130); applied to its own period only (target_period is refused)
              * @enum {string}
              */
-            entity_type: "invoice" | "expense" | "retail_sale" | "financial_transaction";
+            entity_type: "invoice" | "expense" | "retail_sale" | "financial_transaction" | "bank_transaction";
             /**
              * Format: uuid
              * @description The invoice; null for a new invoice held back by the lock and for other entity types
@@ -31369,6 +31395,8 @@ export interface components {
             possible_duplicates: number;
             /** @description A running balance break was found (BNK_GAP warning). */
             gaps: boolean;
+            /** @description New movements of a locked period, waiting in change requests for the office (#1130). */
+            held: number;
         };
         EnvelopeWhatsAppCapture: {
             /** @enum {boolean} */
@@ -54735,6 +54763,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

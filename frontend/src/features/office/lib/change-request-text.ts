@@ -35,6 +35,19 @@ export const CHANGE_FIELDS = [
   "excluded",
   "exclusion_reason",
   "exclusion_note",
+  // Masraf, Z raporu ve finansal hareket (#1130).
+  "expense_date",
+  "sale_date",
+  "transaction_date",
+  "receipt_number",
+  "z_report_number",
+  "okc_serial_number",
+  "transaction_type",
+  "vendor_name",
+  "vendor_tax_number",
+  "description",
+  "amount",
+  "total_amount",
   "source",
 ] as const;
 
@@ -44,7 +57,46 @@ const AMOUNTS = new Set([
   "withholding_amount",
   "tax_inclusive_amount",
   "payable_amount",
+  "amount",
+  "total_amount",
 ]);
+
+/** Talebin kayıt türü (`ChangeRequest.entity_type`, #1130). */
+export type ChangeEntity =
+  "invoice" | "expense" | "retail_sale" | "financial_transaction";
+
+const ENTITIES: readonly ChangeEntity[] = [
+  "invoice",
+  "expense",
+  "retail_sale",
+  "financial_transaction",
+];
+
+/** Bilinmeyen ya da boş tür fatura sayılır (eski talepler). */
+export function changeEntity(v: string | null | undefined): ChangeEntity {
+  return (ENTITIES as readonly string[]).includes(v ?? "")
+    ? (v as ChangeEntity)
+    : "invoice";
+}
+
+/** "Fatura", "Masraf", "Z raporu", "Finansal hareket". */
+export function changeEntityLabel(e: ChangeEntity, t: Translate): string {
+  return t(`office.change_requests.entity_${e}`);
+}
+
+/** Numaranın adı: "Fatura no", "Fiş no", "Z no", "Belge no". */
+export function changeNumberLabel(e: ChangeEntity, t: Translate): string {
+  return t(`office.change_requests.number_${e}`);
+}
+
+/**
+ * "Seçilen aya uygula" yalnız faturada (#1130): diğer kayıtlar yalnız kendi
+ * dönemine uygulanır (sunucu başka ayı reddeder); ofisin beyan dışı bırakma
+ * kararı da hep kendi dönemindedir.
+ */
+export function canChooseTargetMonth(e: ChangeEntity, kind: string): boolean {
+  return e === "invoice" && kind !== "exclude" && kind !== "include";
+}
 
 /** Alanın Türkçe adı; bilinmeyen alan "Diğer bilgi" olur, ham ad görünmez. */
 export function changeFieldLabel(field: string, t: Translate): string {
@@ -84,14 +136,20 @@ export function changeFieldValue(
   if (AMOUNTS.has(field)) return formatMoney(value, currency || "TRY");
   switch (field) {
     case "direction":
-      return value === "incoming" || value === "outgoing"
-        ? t(`office.review_api.direction_${value}`)
-        : value;
+      if (value === "incoming" || value === "outgoing")
+        return t(`office.review_api.direction_${value}`);
+      // Finansal hareketin yönü (#1130): giriş / çıkış.
+      if (value === "in" || value === "out" || value === "unknown")
+        return t(`office.change_requests.money_${value}`);
+      return value;
     case "type":
       return invoiceTypeLabel(value, t);
     case "currency":
       return value === "TRY" ? "TL" : value;
     case "issue_date":
+    case "expense_date":
+    case "sale_date":
+    case "transaction_date":
       return formatCellDate(value, locale);
     case "period":
       return periodText(value, locale);
@@ -123,7 +181,8 @@ export type ChangeSummary = {
 
 /**
  * Talebin sade cümlesi (#710): "Kapalı Ağustos 2026 dönemine yeni bir satış
- * faturası geldi: GEC2026000000128, Ali Yılmaz, ₺ 492,00."
+ * faturası geldi: GEC2026000000128, Ali Yılmaz, ₺ 492,00." Fatura dışı
+ * kayıtta (#1130) kaydın adı geçer: "… yeni bir masraf geldi: …".
  */
 export function changeSentence(
   kind: string,
@@ -132,11 +191,14 @@ export function changeSentence(
   changed: number,
   t: Translate,
   locale: string,
+  entity: ChangeEntity = "invoice",
 ): string {
   const invoice =
-    s.direction === "incoming" || s.direction === "outgoing"
-      ? t(`office.change_requests.invoice_${s.direction}`)
-      : t("office.change_requests.invoice_any");
+    entity !== "invoice"
+      ? t(`office.change_requests.record_${entity}`)
+      : s.direction === "incoming" || s.direction === "outgoing"
+        ? t(`office.change_requests.invoice_${s.direction}`)
+        : t("office.change_requests.invoice_any");
   const detail = [
     s.number,
     s.counterparty,
