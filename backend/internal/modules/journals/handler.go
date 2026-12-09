@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/jwt"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ledger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
 )
@@ -79,6 +81,10 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// Onayı gerekçeyle geri al (#566): onaylayan yetki geri de alır.
 	mux.Handle("POST "+base+"/journal-drafts/{draftUuid}/unapprove", engaged(approve, h.unapprove))
 	mux.Handle("PATCH "+base+"/journal-drafts/{draftUuid}/lines/{lineNo}", engaged(write, h.setLineAccount))
+	// Luca önizleme: the period's vouchers in Luca's columns, their issues
+	// and the cari list; the bulk account fix of "same kind" lines.
+	mux.Handle("GET "+base+"/journal-preview", engaged(read, h.preview))
+	mux.Handle("POST "+base+"/journal-drafts/line-accounts", engaged(write, h.setLineAccounts))
 	mux.Handle("POST "+base+"/journal-drafts/{draftUuid}/reverse", engaged(export, h.reverse))
 	// Aktarılmış fişin tamamen iptali (#710): aktarımdan çıkar, taslağa döner.
 	mux.Handle("POST "+base+"/journal-drafts/{draftUuid}/cancel-export", engaged(export, h.cancelExport))
@@ -653,6 +659,54 @@ func issueMessage(is accountingexport.Issue) string {
 	}
 	b, _ := json.Marshal(is.Params)
 	return string(b)
+}
+
+// preview: GET .../journal-preview?period=YYYY-MM[&kind=…][&problems=true].
+func (h *Handler) preview(w http.ResponseWriter, r *http.Request) {
+	s := engagementctx.Must(r.Context())
+	q := r.URL.Query()
+	period := strings.TrimSpace(q.Get("period"))
+	if !periodq.Valid(period) {
+		response.Error(w, r, http.StatusBadRequest, periodq.CodeInvalid, "period (YYYY-MM) is required")
+		return
+	}
+	kind := strings.TrimSpace(q.Get("kind"))
+	if kind != "" && !slices.Contains(PreviewKinds, kind) {
+		response.BadRequest(w, r, "INVALID_KIND", "kind must be one of "+strings.Join(PreviewKinds, ", "))
+		return
+	}
+	f := PreviewFilter{Period: period, Kind: kind, Problems: q.Get("problems") == "true", Limit: PreviewMaxPage}
+	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v > 0 && v <= PreviewMaxPage {
+		f.Limit = int32(v) //nolint:gosec // bounded
+	}
+	if v, err := strconv.Atoi(q.Get("offset")); err == nil && v >= 0 && v <= 1_000_000 {
+		f.Offset = int32(v) //nolint:gosec // bounded
+	}
+	out, err := h.svc.Preview(r.Context(), s, f)
+	if err != nil {
+		response.InternalErr(w, r, err, "could not build the journal preview")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
+// setLineAccounts: POST .../journal-drafts/line-accounts
+// {"account": "770.01", "lines": [{"draft": uuid, "line_no": 2}, …]}.
+func (h *Handler) setLineAccounts(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Account string    `json:"account"`
+		Lines   []LineRef `json:"lines"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+		response.BadRequest(w, r, "INVALID_BODY", "body must be {\"account\": \"770.01\", \"lines\": [{\"draft\": uuid, \"line_no\": 1}]}")
+		return
+	}
+	res, err := h.svc.SetLineAccounts(r.Context(), engagementctx.Must(r.Context()), in.Lines, in.Account)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
 }
 
 func pathUUID(w http.ResponseWriter, r *http.Request, name string) (uuid.UUID, bool) {

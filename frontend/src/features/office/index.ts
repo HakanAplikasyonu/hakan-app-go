@@ -11,6 +11,7 @@ export { EngagementArchivePage } from "./components/engagement-archive-page";
 export { EngagementLedgersPage } from "./components/engagement-ledgers-page";
 export { CommandCenterPage } from "./components/command-center";
 export { JournalsPage } from "./components/journals-page";
+export { LucaPreviewPage } from "./components/luca-preview-page";
 export { OfficeTransfersPage } from "./components/office-transfers-page";
 export { AgentsPage, OfflineAgentsCard } from "./components/agents-page";
 export { AccountMemoryPage } from "./components/account-memory-page";

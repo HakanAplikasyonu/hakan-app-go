@@ -9909,6 +9909,83 @@ export interface paths {
         patch: operations["setJournalDraftLineAccount"];
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/journal-preview": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Luca önizleme of a period's vouchers
+         * @description Requires `tenant.journals.read`. Every voucher (fiş) of the taxpayer
+         *     in the period with its lines in Luca's fiş columns (fiş no, tarih,
+         *     açıklama, hesap kodu / adı, evrak no / tarih, borç, alacak, belge
+         *     türü, TC/Vergi No), the problems found before the transfer and the
+         *     counterparties (cari) of the invoice vouchers. Only reads; nothing
+         *     goes to Luca from here. `summary` and `cari` cover the whole period
+         *     (with the `kind` filter); `items` are paged (at most 500 vouchers).
+         *     Issues: the draft check's codes (unbalanced, unknown_account,
+         *     parent_account, period_locked, missing_document,
+         *     possible_duplicate), plus cari_missing (the invoice's counterparty
+         *     is not in the cari hafızası: the helper looks it up / opens it in
+         *     the transfer's cari step; `detail` needs_code when the line posts to
+         *     the main account), cari_conflict (the memory has another code, or
+         *     the vouchers use several codes), vat_mismatch (the KDV lines differ
+         *     from the invoice's KDV, or the invoice's KDV of a rate does not
+         *     match its base) and already_exported (a source document already
+         *     went to Luca in another live export). An exported voucher carries no
+         *     issues.
+         */
+        get: operations["getJournalPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/journal-drafts/line-accounts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the account code of many draft lines
+         * @description Requires `tenant.journals.write`. The Luca önizleme's fix for "all
+         *     lines of this kind": the same change as "Hesabı düzelt" on each line,
+         *     in one transaction (1 to 2000 lines). Only drafts change; lines of
+         *     approved or exported vouchers, or of another engagement, are skipped
+         *     and listed.
+         */
+        post: operations["setJournalDraftLineAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/journal-drafts/{draftUuid}/reverse": {
         parameters: {
             query?: never;
@@ -26026,6 +26103,147 @@ export interface components {
             account?: string;
             /** @description debit minus credit (unbalanced) */
             difference?: string;
+        };
+        JournalPreviewIssue: {
+            /** @enum {string} */
+            code: "unbalanced" | "unknown_account" | "parent_account" | "period_locked" | "missing_document" | "possible_duplicate" | "cari_missing" | "cari_conflict" | "vat_mismatch" | "already_exported";
+            blocking: boolean;
+            /** Format: int32 */
+            line_no?: number;
+            account?: string;
+            /** @description debit minus credit (unbalanced) */
+            difference?: string;
+            /** @description vat_mismatch: the invoice's KDV, or base × rate with `rate` */
+            expected?: string;
+            /** @description vat_mismatch: the voucher's KDV lines, or the invoice's KDV of the rate */
+            actual?: string;
+            rate?: string;
+            /** @description cari_conflict: the cari hafızası's code */
+            expected_account?: string;
+            /** @enum {string} */
+            detail?: "needs_code" | "not_in_memory" | "several_codes";
+            /** @description already_exported: the earlier voucher (period/no) */
+            previous?: string;
+            /** Format: date-time */
+            previous_at?: string;
+        };
+        JournalPreviewLine: {
+            /** Format: int32 */
+            line_no: number;
+            account: string;
+            account_name?: string;
+            description: string;
+            debit: string;
+            credit: string;
+            quantity?: string;
+            currency?: string;
+            exchange_rate?: string;
+            foreign_amount?: string;
+            document_no?: string;
+            /** Format: date-time */
+            document_date?: string;
+            /** @description Counterparty VKN / TCKN (Luca: TC/Vergi No) */
+            tax_id?: string;
+            /** @enum {string} */
+            role?: "cari" | "vat";
+            vat_rate?: string;
+            source_kind?: string;
+        };
+        JournalPreviewParty: {
+            tax_id: string;
+            name: string;
+            main_code: string;
+        };
+        JournalPreviewEntry: {
+            /** Format: uuid */
+            uuid: string;
+            period: string;
+            /** Format: int32 */
+            entry_no: number;
+            /** Format: date-time */
+            entry_date: string;
+            entry_type: string;
+            description: string;
+            document_type?: string;
+            /** @description The office's Luca belge türü code */
+            luca_document_type?: string;
+            /** @enum {string} */
+            kind: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+            /** @enum {string} */
+            status: "draft" | "approved" | "exported";
+            /** @description A draft in an open period: its account codes may change */
+            editable: boolean;
+            debit: string;
+            credit: string;
+            lines: components["schemas"]["JournalPreviewLine"][];
+            issues: components["schemas"]["JournalPreviewIssue"][];
+            export?: components["schemas"]["JournalDraftExport"];
+            counterparty?: components["schemas"]["JournalPreviewParty"];
+        };
+        JournalPreviewCari: {
+            tax_id: string;
+            name: string;
+            main_code: string;
+            /** @description The cari hafızası's code; absent when none yet */
+            account?: string;
+            used: string[];
+            entries: number;
+            /** @enum {string} */
+            status: "known" | "will_open" | "conflict";
+        };
+        JournalPreviewSummary: {
+            entries: number;
+            lines: number;
+            problems: number;
+            issues: number;
+            debit: string;
+            credit: string;
+            drafts: number;
+            approved: number;
+            exported: number;
+            kinds: {
+                [key: string]: number;
+            };
+        };
+        JournalPreview: {
+            period: string;
+            items: components["schemas"]["JournalPreviewEntry"][];
+            total: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            summary: components["schemas"]["JournalPreviewSummary"];
+            cari: components["schemas"]["JournalPreviewCari"][];
+            has_plan: boolean;
+            truncated?: boolean;
+        };
+        EnvelopeJournalPreview: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["JournalPreview"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        JournalLineRef: {
+            /** Format: uuid */
+            draft: string;
+            /** Format: int32 */
+            line_no: number;
+        };
+        JournalLineAccountsInput: {
+            /** @example 770.01 */
+            account: string;
+            lines: components["schemas"]["JournalLineRef"][];
+        };
+        JournalLineAccountsResult: {
+            updated: number;
+            skipped: components["schemas"]["JournalLineRef"][];
+        };
+        EnvelopeJournalLineAccountsResult: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["JournalLineAccountsResult"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         JournalDraftPage: {
             items: components["schemas"]["JournalDraft"][];
@@ -47324,6 +47542,81 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getJournalPreview: {
+        parameters: {
+            query: {
+                period: string;
+                kind?: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+                /** @description Only vouchers with an issue */
+                problems?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setJournalDraftLineAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalLineAccountsInput"];
+            };
+        };
+        responses: {
+            /** @description Lines changed and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJournalLineAccountsResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

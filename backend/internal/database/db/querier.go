@@ -1207,6 +1207,8 @@ type Querier interface {
 	// başka bir fişte de var.
 	JournalDraftIssues(ctx context.Context, arg JournalDraftIssuesParams) ([]JournalDraftIssuesRow, error)
 	JournalDraftTotals(ctx context.Context, arg JournalDraftTotalsParams) (JournalDraftTotalsRow, error)
+	// Hesap planı yüklenmemiş mükellefte kod denetlenmez.
+	JournalPreviewHasPlan(ctx context.Context, arg JournalPreviewHasPlanParams) (bool, error)
 	// Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
 	// recent receipt journal line under main_code (108 POS, 102 / 309 / 100
 	// payment) of this taxpayer, optionally of one ÖKC. Draft lines are
@@ -1658,6 +1660,13 @@ type Querier interface {
 	// aramayla aynı; açık tutar bu hareketin eski eşleşmeleri hariç
 	// (yeniden eşleştirme).
 	ListJournalLinesForManualMatch(ctx context.Context, arg ListJournalLinesForManualMatchParams) ([]ListJournalLinesForManualMatchRow, error)
+	// Luca önizleme (fiş önizleme ekranı): bir mükellefin bir dönemdeki bütün
+	// fişleri satırlarıyla, tek istekte. Yalnız okur; Luca'ya bir şey yazmaz.
+	// Dönemin fişleri tarih ve fiş no sırasıyla (Luca fiş listesi gibi). Bir
+	// dönemde fiş sayısı sınırlıdır; üst sınır önizlemenin taşmasını önler.
+	ListJournalPreviewDrafts(ctx context.Context, arg ListJournalPreviewDraftsParams) ([]JournalDraft, error)
+	// Fişlerin bütün satırları tek sorguda.
+	ListJournalPreviewLines(ctx context.Context, arg ListJournalPreviewLinesParams) ([]JournalDraftLine, error)
 	// Mükellefin geç gelen belgeleri; bekleyenler önce, yeni dönem önce.
 	ListLateDocuments(ctx context.Context, arg ListLateDocumentsParams) ([]ListLateDocumentsRow, error)
 	// Mükellef defterleri (#780): işletme defteri ve e-defter dosyaları.
@@ -1820,6 +1829,12 @@ type Querier interface {
 	// Olası mükerrer Z raporu: aynı gün, aynı yazarkasa (biri okunamadıysa her
 	// yazarkasa), aynı Z no ya da aynı toplamla reddedilmemiş başka bir rapor.
 	ListPossibleDuplicateRetailSales(ctx context.Context, arg ListPossibleDuplicateRetailSalesParams) ([]int64, error)
+	// Önizlemedeki faturaların karşı taraflarının cari hafızası (VKN + ana hesap).
+	ListPreviewCounterpartyAccounts(ctx context.Context, arg ListPreviewCounterpartyAccountsParams) ([]ListPreviewCounterpartyAccountsRow, error)
+	// Fişi önizlenen faturaların yönü, karşı taraf unvanı, KDV toplamı ve oran
+	// bazında matrah / KDV (invoice_tax_summaries); özeti olmayan faturada oran
+	// satırı boş gelir.
+	ListPreviewInvoiceVAT(ctx context.Context, arg ListPreviewInvoiceVATParams) ([]ListPreviewInvoiceVATRow, error)
 	ListPrivacyAcceptancesForTaxpayer(ctx context.Context, taxpayerID pgtype.Int8) ([]ListPrivacyAcceptancesForTaxpayerRow, error)
 	ListPrivacyAcceptancesForUser(ctx context.Context, userID int64) ([]ListPrivacyAcceptancesForUserRow, error)
 	ListPrivacyDevices(ctx context.Context, userID int64) ([]ListPrivacyDevicesRow, error)
