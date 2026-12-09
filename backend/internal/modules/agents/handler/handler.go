@@ -76,6 +76,20 @@ func (h *Handler) Heartbeat(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, v)
 }
 
+// Disconnect: POST /v1/tenant/agents/{agentUuid}/disconnect. The desktop app
+// calls it when it quits or signs out, so the office sees it offline at once.
+func (h *Handler) Disconnect(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.svc.Disconnect(r.Context(), orgctx.Must(r.Context()).ID, id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // Revoke: DELETE /v1/tenant/agents/{agentUuid}.
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)

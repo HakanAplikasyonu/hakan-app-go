@@ -465,6 +465,9 @@ type Querier interface {
 	// Ajanın sonucu: dosyalar klasörde (delivered) ya da hata (failed).
 	DeliverAccountingTransfer(ctx context.Context, arg DeliverAccountingTransferParams) (AccountingTransfer, error)
 	DisablePushDevice(ctx context.Context, arg DisablePushDeviceParams) error
+	// Masaüstü uygulaması kapanırken ya da oturum kapatılırken haber verir:
+	// bilgisayar hemen offline görünür. Zaten offline ise satır değişmez.
+	DisconnectDesktopAgent(ctx context.Context, arg DisconnectDesktopAgentParams) (int64, error)
 	// tenant-lint: cross-org worker taraması (rls.System); sırası gelen zamanlanmış raporlar
 	// Etkin, engagement'ı açık, günü gelmiş ve bu dönemi henüz gönderilmemiş
 	// zamanlamalar. Ay seçilen günden kısaysa (29-31) ayın son günü sayılır (#780).
@@ -2069,6 +2072,11 @@ type Querier interface {
 	// Geri çekilme: n. hatırlatmadan sonra bir sonraki base_days * 2^n gün sonra;
 	// max_reminders'a ulaşınca hatırlatma biter (next_reminder_at NULL).
 	MarkDocumentTasksReminded(ctx context.Context, arg MarkDocumentTasksRemindedParams) (int64, error)
+	// tenant-lint: cross-org anlık bağlantısı kopan bilgisayarlar tek yerden işaretlenir
+	// Anlık bağlantısı @dropped_at[i]'de görülmez olan bilgisayar, o andan beri
+	// heartbeat da göndermediyse offline olur. Uygulama bağlantı koptuğunda
+	// hemen heartbeat gönderir; ağı çalışan bilgisayar bu yüzden işaretlenmez.
+	MarkDroppedDesktopAgentsOffline(ctx context.Context, arg MarkDroppedDesktopAgentsOfflineParams) ([]MarkDroppedDesktopAgentsOfflineRow, error)
 	// Tam taramada görülmeyen belgeler (37 §5.5). Silinmez; ilk görülmediği an kalır.
 	MarkEntegratorDocumentsMissing(ctx context.Context, arg MarkEntegratorDocumentsMissingParams) (int64, error)
 	MarkExcelImportCommitted(ctx context.Context, arg MarkExcelImportCommittedParams) (ExcelImport, error)
@@ -2119,8 +2127,10 @@ type Querier interface {
 	// tenant-lint: cross-org kullanıcının kendi bildirimi; ofis filtresi parametreyle
 	MarkScopedInboxRead(ctx context.Context, arg MarkScopedInboxReadParams) (Notification, error)
 	// tenant-lint: cross-org zamanlanmış sağlık taraması bütün ofislerin sessiz ajanlarını işaretler
-	// @silent_before'dan beri haber vermeyen çevrimiçi ajanlar offline olur.
-	// Dönen satırlar bu çalıştırmada offline'a geçenlerdir (bildirim bir kez).
+	// @silent_before'dan beri haber vermeyen ajanlar offline olur ve bildirimi
+	// gider. Kapanırken haber veren ya da anlık bağlantısı kopan bilgisayar
+	// daha önce offline olmuş olabilir; bildirim yine sessizliğin 30. dakikasında
+	// bir kez gider (000285). Dönen satırlar bu çalıştırmada bildirilecekler.
 	MarkSilentDesktopAgentsOffline(ctx context.Context, arg MarkSilentDesktopAgentsOfflineParams) ([]MarkSilentDesktopAgentsOfflineRow, error)
 	MarkSmsDelivered(ctx context.Context, arg MarkSmsDeliveredParams) (int64, error)
 	MarkSmsDeliveryFailed(ctx context.Context, arg MarkSmsDeliveryFailedParams) (int64, error)

@@ -256,8 +256,13 @@ func main() {
 		log.Error("ready olayı yazılamadı", "err", err)
 		os.Exit(1)
 	}
-	if err := srv.Serve(ctx, os.Stdin); err != nil {
-		log.Error("protokol okunamadı", "err", err)
+	serveErr := srv.Serve(ctx, os.Stdin)
+	// Uygulama kapanıyor: ofis paneli bilgisayarı hemen "bağlı değil" görsün
+	// (#1034). Önce heartbeat durur, sonra haber gider.
+	rt.Stop()
+	rt.SignOff()
+	if serveErr != nil {
+		log.Error("protokol okunamadı", "err", serveErr)
 		os.Exit(1)
 	}
 }
