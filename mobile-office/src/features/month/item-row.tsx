@@ -55,6 +55,9 @@ export function ItemRow({ entry, onPress }: { entry: MonthItem; onPress: () => v
               items={[
                 { label: approvalLabel[e.approval_status], tone: approvalTone[e.approval_status] },
                 e.review_fields.length ? { label: 'Kontrol et', tone: 'warning' as const } : null,
+                e.checks.length ? { label: `${e.checks.length} uyarı`, tone: 'danger' as const } : null,
+                e.document_kind === 'e_fatura' ? { label: 'e-Fatura', tone: 'neutral' as const } : null,
+                e.document_kind === 'e_arsiv' ? { label: 'e-Arşiv', tone: 'neutral' as const } : null,
                 receiptReadChip(e.receipt_read),
               ]}
             />
