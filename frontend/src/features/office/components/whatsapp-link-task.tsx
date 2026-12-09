@@ -73,6 +73,10 @@ export function WhatsAppLinkTask({ capture }: { capture: WhatsAppCapture }) {
       void qc.invalidateQueries({
         queryKey: ["tenant", slug.toLowerCase(), "doc-tasks", engagement],
       });
+      // #780: bağlanan belge gelen kutusundan çıkar.
+      void qc.invalidateQueries({
+        queryKey: ["tenant", slug.toLowerCase(), "inbox"],
+      });
     },
     onError: (e) =>
       appToast.error(
