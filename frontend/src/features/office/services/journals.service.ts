@@ -32,6 +32,10 @@ export type JournalExportSettings =
 export type OfficeJournalExportSettings =
   components["schemas"]["OfficeJournalExportSettings"];
 export type ExportIssue = components["schemas"]["ExportIssue"];
+export type JournalPreviewPage = components["schemas"]["JournalPreview"];
+export type JournalLineRef = components["schemas"]["JournalLineRef"];
+export type JournalLineAccountsResult =
+  components["schemas"]["JournalLineAccountsResult"];
 
 /** Integrators Luca can fetch e-invoices from itself (#466). */
 export const LUCA_INTEGRATORS = ["isnet", "turmob", "gib"] as const;
@@ -60,6 +64,9 @@ export const journalKeys = {
     [...base(slug, engagement), "journals", "drafts", period] as const,
   draft: (slug: string, engagement: string, draft: string) =>
     [...base(slug, engagement), "journals", "draft", draft] as const,
+  /** Luca önizleme of a period (under "journals": every fix refreshes it). */
+  preview: (slug: string, engagement: string, period: string) =>
+    [...base(slug, engagement), "journals", "preview", period] as const,
   exports: (slug: string, engagement: string) =>
     [...base(slug, engagement), "journals", "exports"] as const,
   transfers: (slug: string, engagement: string) =>
@@ -96,6 +103,32 @@ export const journalService = {
       "GET",
       `${eng(engagement)}/journal-drafts`,
       { query: { period: period || undefined, limit: 200 } },
+    );
+  },
+  /**
+   * Luca önizleme: the period's vouchers in Luca's columns with their
+   * issues and the cari list; a page holds at most 500 vouchers.
+   */
+  preview(slug: string, engagement: string, period: string, offset = 0) {
+    return tenantRequest<JournalPreviewPage>(
+      slug,
+      "GET",
+      `${eng(engagement)}/journal-preview`,
+      { query: { period, limit: 500, offset } },
+    );
+  },
+  /** One account code for many draft lines ("aynı türdeki satırlar"). */
+  setLineAccounts(
+    slug: string,
+    engagement: string,
+    lines: JournalLineRef[],
+    account: string,
+  ) {
+    return tenantRequest<JournalLineAccountsResult>(
+      slug,
+      "POST",
+      `${eng(engagement)}/journal-drafts/line-accounts`,
+      { body: { account, lines } },
     );
   },
   draft(slug: string, engagement: string, draft: string) {
