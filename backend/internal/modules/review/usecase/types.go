@@ -77,6 +77,10 @@ const (
 	ActionCorrect    Action = "correct"
 	ActionRevert     Action = "revert"
 	ActionSupersede  Action = "supersede"
+	// ActionReopen is the API action that puts a decided suggestion back in
+	// the queue (undo in the review queue). The decision log records it as
+	// a revert (the log's action set is fixed).
+	ActionReopen Action = "reopen"
 )
 
 // Subject is the engagement a suggestion belongs to.

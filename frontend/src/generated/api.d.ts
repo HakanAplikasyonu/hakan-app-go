@@ -5348,6 +5348,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reopen": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                suggestionUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a decided suggestion back in the queue
+         * @description Requires `tenant.review.decide`. Undo in the review queue: a person's decision (accepted, corrected or rejected) is undone and the suggestion is `pending` again. An applied value is restored to the one from before the first application. `reason` is required; the decision log records a `revert`. Automatic acceptances are undone with `revert`. 409 when the suggestion is in another status or a newer suggestion for the same field is already pending.
+         */
+        post: operations["reopenEngagementSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/review-settings": {
         parameters: {
             query?: never;
@@ -14823,7 +14852,7 @@ export interface paths {
         put?: never;
         /**
          * Check account codes against the active plan
-         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts) and `invalid` (not account codes). With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
+         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts), `invalid` (not account codes) and the plan `names` of the codes found. With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
          */
         post: operations["checkEngagementAccountCodes"];
         delete?: never;
@@ -28691,6 +28720,10 @@ export interface components {
                 missing: string[];
                 non_leaf: string[];
                 invalid: string[];
+                /** @description Plan account names of the codes found in the active plan (code → name); empty with no plan. */
+                names: {
+                    [key: string]: string;
+                };
             };
             meta: components["schemas"]["ResponseMeta"];
         };
@@ -40851,6 +40884,45 @@ export interface operations {
         };
         responses: {
             /** @description Updated suggestion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSuggestion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reopenEngagementSuggestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                suggestionUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The suggestion, pending again */
             200: {
                 headers: {
                     [name: string]: unknown;

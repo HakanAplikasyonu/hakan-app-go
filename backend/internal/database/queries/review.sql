@@ -33,8 +33,11 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 
 -- name: UpdateSuggestionDecision :one
 UPDATE suggestions
-SET status = @status, applied_value = sqlc.narg(applied_value), previous_value = sqlc.narg(previous_value),
-    rule_candidate = @rule_candidate, decided_by = sqlc.narg(decided_by), decided_at = NOW()
+SET status = @status::text, applied_value = sqlc.narg(applied_value), previous_value = sqlc.narg(previous_value),
+    rule_candidate = @rule_candidate,
+    -- Kuyruğa geri dönen (reopen, bekleyen) önerinin kararı yoktur.
+    decided_by = CASE WHEN @status::text = 'pending' THEN NULL ELSE sqlc.narg(decided_by)::bigint END,
+    decided_at = CASE WHEN @status::text = 'pending' THEN NULL ELSE NOW() END
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND id = @id
 RETURNING *;
 

@@ -103,34 +103,36 @@ export type ReviewDecisionInput = {
   value?: unknown;
 };
 
+/** The decision request (shared by the queue and the other screens). */
+export function decisionRequest(
+  slug: string,
+  { suggestion, action, reason, value }: ReviewDecisionInput,
+) {
+  if (!suggestion.engagement_uuid) {
+    throw new Error("suggestion has no engagement");
+  }
+  const body: { reason?: string; value?: unknown } = {};
+  if (reason?.trim()) body.reason = reason.trim();
+  if (action === "correct") body.value = value;
+  return reviewService.decide(
+    slug,
+    suggestion.engagement_uuid,
+    suggestion.uuid,
+    action,
+    body,
+  );
+}
+
 /**
  * Accept / reject / correct / revert one suggestion. Errors are not toasted
- * globally; the caller shows them (409 = already decided).
+ * globally; the caller shows them (409 = already decided). The review queue
+ * uses `useQueueDecision` (optimistic) instead.
  */
 export function useReviewDecision() {
   const { slug } = useTenant();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      suggestion,
-      action,
-      reason,
-      value,
-    }: ReviewDecisionInput) => {
-      if (!suggestion.engagement_uuid) {
-        throw new Error("suggestion has no engagement");
-      }
-      const body: { reason?: string; value?: unknown } = {};
-      if (reason?.trim()) body.reason = reason.trim();
-      if (action === "correct") body.value = value;
-      return reviewService.decide(
-        slug,
-        suggestion.engagement_uuid,
-        suggestion.uuid,
-        action,
-        body,
-      );
-    },
+    mutationFn: (input: ReviewDecisionInput) => decisionRequest(slug, input),
     onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.all(slug) }),
   });
 }
@@ -153,10 +155,7 @@ export function useSuggestInvoiceAccounts() {
 
 // --- Suggestion helpers -----------------------------------------------------
 
-export function confidenceOf(s: ReviewSuggestion) {
-  const n = Number(s.confidence);
-  return Number.isFinite(n) ? n : 0;
-}
+export { confidenceOf } from "../lib/review-queue";
 
 /** `{account_code, account_name?}` of an account_code value, when present. */
 export function accountValue(value: unknown): {
@@ -233,8 +232,7 @@ export function correctedAccountValue(
   return base;
 }
 
-/** Mirrors the server's `engine.ValidCode`. */
-export const ACCOUNT_CODE_RE = /^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$/;
+export { ACCOUNT_CODE_RE } from "../lib/review-queue";
 
 /** Readable text for a failed decision (409 = already decided elsewhere). */
 export function useDecisionErrorText() {
