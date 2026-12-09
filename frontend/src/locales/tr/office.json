@@ -4870,6 +4870,7 @@
   "luca_onboarding.progress_failed": "{{count}} okuma başarısız",
   "luca_onboarding.start": "Hesap planlarını Luca'dan çek",
   "luca_onboarding.stop": "Sırayı durdur",
+  "luca_onboarding.running_hint": "Şu an okunan firma yarıda kesilmez; okuma bitince sıra durur. Hemen durdurmak için HAKAN masaüstünde Aktarımlar'daki Durdur'a basın.",
   "luca_onboarding.start_hint": "Okumalar sırayla yapılır; yardımcı kapanırsa sıra bekler, açılınca kaldığı yerden sürer. Hesap planı olmayan mükellefe okunan plan HAKAN hesap planı olarak kaydedilir; olan plan değişmez.",
   "luca_onboarding.queued": "{{count}} mükellefin hesap planı okuma sırasına alındı.",
   "luca_onboarding.nothing_to_queue": "Okunacak hesap planı yok; hepsi okundu ya da sırada.",

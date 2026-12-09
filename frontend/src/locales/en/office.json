@@ -4870,6 +4870,7 @@
   "luca_onboarding.progress_failed": "{{count}} reads failed",
   "luca_onboarding.start": "Pull charts of accounts from Luca",
   "luca_onboarding.stop": "Stop the queue",
+  "luca_onboarding.running_hint": "The firm being read now is not interrupted; the queue stops after it. To stop it at once, press Stop under Transfers in the HAKAN desktop app.",
   "luca_onboarding.start_hint": "Reads run one by one; if the helper closes the queue waits and resumes when it opens. A client without a chart gets the read chart as its HAKAN chart; an existing chart is not changed.",
   "luca_onboarding.queued": "Chart reads queued for {{count}} clients.",
   "luca_onboarding.nothing_to_queue": "Nothing to read; every chart is read or queued.",
