@@ -9,7 +9,7 @@ import { captureDownload } from "./intercept";
 import type { Reply, Request, Status, Target, Taxpayer } from "./messages";
 import { OWN_PREFIX } from "./selectors";
 import { POLL_MS } from "./summary";
-import { attachBar, badgeOf, markBar, pickCashBox, pickTask, pickTaxpayer, setBadge, setBarBusy, toast } from "./ui";
+import { attachBar, badgeOf, confirmTaxpayer, markBar, pickCashBox, pickTask, pickTaxpayer, setBadge, setBarBusy, toast } from "./ui";
 
 const send = <T>(req: Request) => chrome.runtime.sendMessage<Request, Reply<T>>(req);
 
@@ -29,6 +29,7 @@ const baseDeps: FlowDeps = {
     }),
   pickTask: (title, tasks) => pickTask(document, title, tasks),
   pickCashBox: (title, boxes) => pickCashBox(document, title, boxes),
+  confirmTaxpayer: (chatTitle, taxpayer, reason) => confirmTaxpayer(document, chatTitle, taxpayer, reason),
   onSending: () => toast(document, "Gönderiliyor…", "info", 30000),
 };
 
@@ -83,12 +84,13 @@ async function onSave(target: Target, resolve: () => MediaItem | null, bar: Elem
     const res = await save(deps, target, chat, file);
     document.querySelectorAll(`.${OWN_PREFIX}-toast`).forEach((n) => n.remove());
     if (res.status === "saved") {
-      toast(document, res.message, "info", 8000);
+      // #780: işlenemeyen dosya saklandı; bildirim kırmızı, rozet "Kaydedilemedi".
+      toast(document, res.message, res.capture.status === "failed" ? "error" : "info", 8000);
       if (target === "bank_statement") {
         // Ekstre: sonuç şeritte kalır ("12 satır içe aktarıldı").
         markBar(bar, statementSummary(res.capture).replace(/^./, (c) => c.toLocaleUpperCase("tr")));
       } else {
-        setBadge(bar, stateFromCapture(res.capture.target, res.capture.receipt_status), res.capture.taxpayer.title);
+        setBadge(bar, stateFromCapture(res.capture.target, res.capture.receipt_status, res.capture.status), res.capture.taxpayer.title);
         if (bar) track(bar, res.sha256);
       }
     } else if (res.status === "exists") {

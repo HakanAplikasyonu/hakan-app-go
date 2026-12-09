@@ -5,7 +5,8 @@
 
 import type { Target } from "./messages";
 
-export type BadgeState = "reading" | "pending" | "approved" | "rejected" | "failed" | "duplicate" | "saved";
+/** error: işlenemedi, dosya saklı (panelde yeniden denenir); manual: elle girilecek (#780). */
+export type BadgeState = "reading" | "pending" | "approved" | "rejected" | "failed" | "duplicate" | "saved" | "error" | "manual";
 
 /** GET /v1/tenant/whatsapp/captures/status satırı. */
 export interface CaptureStatus {
@@ -35,18 +36,28 @@ export function badgeText(state: BadgeState, taxpayer = ""): string {
       return `${who}Mükerrer: bu fiş daha önce kayıtlı`;
     case "saved":
       return `${who}Kaydedildi`;
+    case "error":
+      return `${who}Kaydedilemedi · panelde yeniden deneyin`;
+    case "manual":
+      return `${who}Kaydedildi · elle girilecek`;
   }
 }
 
 /** Rozetin rengi: bitti (yeşil), sorun (kırmızı), bekliyor (mavi). */
 export function badgeTone(state: BadgeState): "ok" | "bad" | "wait" {
   if (state === "approved" || state === "saved") return "ok";
-  if (state === "rejected" || state === "failed" || state === "duplicate") return "bad";
+  if (state === "rejected" || state === "failed" || state === "duplicate" || state === "error") return "bad";
   return "wait";
 }
 
 /** Kaydın yanıtındaki fiş durumu → rozet (sunucunun BadgeState kuralı). */
-export function stateFromCapture(target: Target, receiptStatus: string | null): Exclude<BadgeState, "reading"> {
+export function stateFromCapture(
+  target: Target,
+  receiptStatus: string | null,
+  status?: "saved" | "failed" | "manual",
+): Exclude<BadgeState, "reading"> {
+  if (status === "failed") return "error";
+  if (status === "manual") return "manual";
   if (target !== "expense" && target !== "income") return "saved";
   switch (receiptStatus) {
     case "failed":
@@ -72,9 +83,12 @@ export function latestFor(statuses: CaptureStatus[], sha: string): CaptureStatus
   return best;
 }
 
-/** Aynı dosya aynı türe kaydedildiyse uyarı metni, yoksa null. */
+/**
+ * Aynı dosya aynı türe kaydedildiyse uyarı metni, yoksa null. İşlenemeyen
+ * kayıt ("error") uyarı vermez: yeniden göndermek onu yeniden dener (#780).
+ */
 export function alreadySaved(statuses: CaptureStatus[], sha: string, target: Target): string | null {
-  const hit = statuses.find((s) => s.sha256 === sha && s.target === target);
+  const hit = statuses.find((s) => s.sha256 === sha && s.target === target && s.state !== "error");
   if (!hit) return null;
   return target === "expense" || target === "income"
     ? `Bu fiş zaten kaydedildi (${hit.taxpayer_title}).`
