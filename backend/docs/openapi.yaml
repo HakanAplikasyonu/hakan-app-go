@@ -19300,7 +19300,7 @@ paths:
       operationId: checkEngagementAccountCodes
       summary: Check account codes against the active plan
       description: |
-        Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts) and `invalid` (not account codes). With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
+        Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts), `invalid` (not account codes) and the plan `names` of the codes found. With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
       security:
         - bearerAuth: []
       requestBody:
@@ -35703,13 +35703,17 @@ components:
         success: { type: boolean, enum: [true] }
         data:
           type: object
-          required: [plan_loaded, missing, non_leaf, invalid]
+          required: [plan_loaded, missing, non_leaf, invalid, names]
           properties:
             plan_loaded: { type: boolean }
             import: { $ref: "#/components/schemas/AccountPlanImport" }
             missing: { type: array, items: { type: string } }
             non_leaf: { type: array, items: { type: string } }
             invalid: { type: array, items: { type: string } }
+            names:
+              type: object
+              description: Plan account names of the codes found in the active plan (code → name); empty with no plan.
+              additionalProperties: { type: string }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeMissingPlanAccounts:

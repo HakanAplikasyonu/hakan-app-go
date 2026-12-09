@@ -86,6 +86,7 @@ type Page struct {
 // Found is a code present in the plan.
 type Found struct {
 	Code   string
+	Name   string
 	IsLeaf bool
 }
 
@@ -221,6 +222,9 @@ type CheckResult struct {
 	Missing    []string `json:"missing"`
 	NonLeaf    []string `json:"non_leaf"`
 	Invalid    []string `json:"invalid"`
+	// Names are the plan's account names of the codes found in it (the
+	// review queue writes the name next to a proposed code).
+	Names map[string]string `json:"names"`
 }
 
 // active is the engagement's plan for tgt. An import with no accounts (none
@@ -246,7 +250,7 @@ func (s *Service) active(ctx context.Context, sub Subject, tgt string) (Import, 
 // group accounts with sub-accounts (non_leaf) and which are not account
 // codes at all (invalid, also treated as missing by the gate).
 func (s *Service) Check(ctx context.Context, sub Subject, tgt string, codes []string) (CheckResult, error) {
-	res := CheckResult{Missing: []string{}, NonLeaf: []string{}, Invalid: []string{}}
+	res := CheckResult{Missing: []string{}, NonLeaf: []string{}, Invalid: []string{}, Names: map[string]string{}}
 	tgt, err := target(tgt)
 	if err != nil {
 		return res, err
@@ -283,6 +287,7 @@ func (s *Service) Check(ctx context.Context, sub Subject, tgt string, codes []st
 	in := make(map[string]bool, len(found))
 	for _, f := range found {
 		in[f.Code] = true
+		res.Names[f.Code] = f.Name
 		if !f.IsLeaf {
 			res.NonLeaf = append(res.NonLeaf, f.Code)
 		}

@@ -14740,7 +14740,7 @@ export interface paths {
         put?: never;
         /**
          * Check account codes against the active plan
-         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts) and `invalid` (not account codes). With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
+         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts), `invalid` (not account codes) and the plan `names` of the codes found. With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
          */
         post: operations["checkEngagementAccountCodes"];
         delete?: never;
@@ -28465,6 +28465,10 @@ export interface components {
                 missing: string[];
                 non_leaf: string[];
                 invalid: string[];
+                /** @description Plan account names of the codes found in the active plan (code → name); empty with no plan. */
+                names: {
+                    [key: string]: string;
+                };
             };
             meta: components["schemas"]["ResponseMeta"];
         };

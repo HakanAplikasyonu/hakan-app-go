@@ -170,7 +170,7 @@ func (p *Postgres) Find(ctx context.Context, s usecase.Subject, target string, c
 	}
 	out := make([]usecase.Found, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, usecase.Found{Code: r.Code, IsLeaf: r.IsLeaf})
+		out = append(out, usecase.Found{Code: r.Code, Name: r.Name, IsLeaf: r.IsLeaf})
 	}
 	return out, nil
 }

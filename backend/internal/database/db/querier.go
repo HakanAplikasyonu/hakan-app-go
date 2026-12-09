@@ -541,7 +541,8 @@ type Querier interface {
 	// yazılır; elle girilen (manual) ya da kaynakta gelen kura dokunulmaz.
 	// Faturanın ofisi mükellefin aktif ilişkisidir; kilitli dönem atlanır.
 	FillInvoiceExchangeRates(ctx context.Context, arg FillInvoiceExchangeRatesParams) (int64, error)
-	// Verilen kodlardan planda olanlar (denetim).
+	// Verilen kodlardan planda olanlar ve adları (denetim; inceleme kuyruğu
+	// önerilen kodun adını buradan yazar).
 	FindAccountPlanCodes(ctx context.Context, arg FindAccountPlanCodesParams) ([]FindAccountPlanCodesRow, error)
 	// Bir hareketin anahtarlarına uyan takma adlar: kural önce, sonra IBAN >
 	// VKN/TCKN > ad, yön tutan önce.
