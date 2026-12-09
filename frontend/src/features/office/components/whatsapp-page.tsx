@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import {
@@ -14,20 +14,36 @@ import {
   createColumn,
   createDateColumn,
   createStatusColumn,
+  StatusPill,
+  type StatusTone,
   type StatusVariant,
 } from "@/components/tables";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Label } from "@/components/ui/label";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { useUrlParam } from "@/hooks/use-url-param";
 import { fileSize } from "@/lib/utils/format";
 import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 import { appToast } from "@/providers/toast-provider";
 
-import { formatChatKey, receiptStatusKey } from "../lib/whatsapp";
+import {
+  captureErrorKey,
+  captureHref,
+  captureState,
+  formatChatKey,
+  receiptStatusKey,
+  type CaptureState,
+} from "../lib/whatsapp";
+import { useEngagementDirectory } from "../hooks/use-engagement-directory";
+import { ENGAGEMENT_PARAM } from "./engagement-picker";
+import { FilterSelect } from "./office-ui";
+import { WhatsAppCaptureActions } from "./whatsapp-capture-actions";
 import { WhatsAppLinkTask } from "./whatsapp-link-task";
 import { WhatsAppSetup } from "./whatsapp-setup";
 import {
@@ -41,6 +57,7 @@ import {
   type WhatsAppCapture,
   type WhatsAppChatLink,
   type WhatsAppPairing,
+  type WhatsAppStatusFilter,
   type WhatsAppTarget,
 } from "../services/whatsapp.service";
 
@@ -90,7 +107,9 @@ export function WhatsAppPage() {
     >
       <div className="flex min-w-0 flex-col gap-6">
         <WhatsAppSetup pairing={<PairingCode />} />
-        <CapturesSection />
+        <Suspense>
+          <CapturesSection />
+        </Suspense>
         <LinksSection />
       </div>
     </EntityPage>
@@ -189,20 +208,58 @@ function resultLabel(
   if (c.task_title)
     return t("office.whatsapp.result_task", { title: c.task_title });
   if (c.receipt_status) return t(receiptStatusKey(c.receipt_status));
+  if (c.status !== "saved") return t(captureErrorKey(c.error_key));
   return c.has_file
     ? t("office.whatsapp.result_stored")
     : t("office.whatsapp.result_none");
 }
 
+const STATE_TONE: Record<CaptureState, StatusTone> = {
+  saved: "ok",
+  failed: "danger",
+  manual: "warn",
+  unfiled: "info",
+  handled: "neutral",
+};
+
+const STATUS_FILTERS = [
+  "all",
+  "attention",
+  "failed",
+  "manual",
+  "saved",
+] as const satisfies readonly ("all" | WhatsAppStatusFilter)[];
+type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+/**
+ * Kaydedilenler (#780): mükellef, durum ve tarih süzgeci; her satır
+ * oluşturduğu kayda gider. İşlenemeyen dosya saklıdır: yeniden denenir, başka
+ * mükellefe taşınır ya da işlendi diye kapatılır. Mükellef ve durum adreste
+ * (?taxpayer=&status=): gelen kutusu buraya süzülü bağlanır.
+ */
 function CapturesSection() {
   const { t } = useLocale();
   const { slug } = useTenant();
   const [target, setTarget] = useState<WhatsAppTarget | "">("");
+  const [engagement, setEngagement] = useUrlParam(ENGAGEMENT_PARAM, "all");
+  const [status, setStatus] = useUrlParam<StatusFilter>(
+    "status",
+    "all",
+    STATUS_FILTERS,
+  );
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const directory = useEngagementDirectory();
   const { can } = usePermission();
   const canLinkTask = can(permissions.tenant.docTasks.write);
+  const canWrite = can(permissions.tenant.receipts.write);
   const list = useServerListState({ initialPageSize: 20 });
   const query = useWhatsAppCaptures(slug, {
     target: target || undefined,
+    status: status === "all" ? undefined : status,
+    engagement: engagement === "all" ? undefined : engagement,
+    from: from || undefined,
+    to: to || undefined,
     limit: list.params.limit,
     offset: list.params.offset,
   });
@@ -210,6 +267,7 @@ function CapturesSection() {
     1,
     Math.ceil((query.data?.total ?? 0) / (list.pagination.pageSize || 20)),
   );
+  const firstPage = () => list.setPagination((p) => ({ ...p, pageIndex: 0 }));
 
   const columns = useMemo<ColumnDef<WhatsAppCapture, unknown>[]>(
     () => [
@@ -260,10 +318,50 @@ function CapturesSection() {
         ),
       }),
       createColumn<WhatsAppCapture>({
+        id: "status",
+        labelKey: "office.whatsapp.col_status",
+        accessorFn: (c) => captureState(c),
+        enableSorting: false,
+        cell: ({ row }) => {
+          const c = row.original;
+          const state = captureState(c);
+          return (
+            <span className="flex flex-col items-start gap-0.5">
+              <StatusPill tone={STATE_TONE[state]}>
+                {t(`office.whatsapp.status_${state}`)}
+              </StatusPill>
+              {c.attempts > 1 ? (
+                <span className="text-text-3 text-xs tabular-nums">
+                  {t("office.whatsapp.attempts", { count: c.attempts })}
+                </span>
+              ) : null}
+            </span>
+          );
+        },
+      }),
+      createColumn<WhatsAppCapture>({
         id: "result",
         labelKey: "office.whatsapp.col_result",
         accessorFn: (c) => resultLabel(c, t),
         enableSorting: false,
+        cell: ({ row }) => {
+          const c = row.original;
+          const href = captureHref(slug, c);
+          const label = resultLabel(c, t);
+          return href ? (
+            <Link
+              href={href}
+              className="hover:underline"
+              aria-label={t("office.whatsapp.open_aria", { file: c.file_name })}
+            >
+              {label}
+            </Link>
+          ) : (
+            <span className={c.status === "failed" ? "text-danger" : ""}>
+              {label}
+            </span>
+          );
+        },
       }),
       createColumn<WhatsAppCapture>({
         id: "created_by",
@@ -279,6 +377,7 @@ function CapturesSection() {
               {c.target === "document" && !c.task_uuid && canLinkTask ? (
                 <WhatsAppLinkTask capture={c} />
               ) : null}
+              {canWrite ? <WhatsAppCaptureActions capture={c} /> : null}
               <Button
                 size="sm"
                 variant="ghost"
@@ -296,7 +395,7 @@ function CapturesSection() {
           ) : null,
       }),
     ],
-    [slug, t, canLinkTask],
+    [slug, t, canLinkTask, canWrite],
   );
 
   return (
@@ -307,6 +406,67 @@ function CapturesSection() {
       >
         {t("office.whatsapp.captures_title")}
       </h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <FilterSelect
+          label={t("office.col_taxpayer")}
+          value={engagement}
+          onChange={(v) => {
+            setEngagement(v);
+            firstPage();
+          }}
+          options={[
+            { value: "all", label: t("office.filter_all") },
+            ...directory.list.map((x) => ({
+              value: x.engagementUuid,
+              label: x.title,
+            })),
+          ]}
+        />
+        <FilterSelect<StatusFilter>
+          label={t("office.whatsapp.filter_status")}
+          value={status}
+          onChange={(v) => {
+            setStatus(v);
+            firstPage();
+          }}
+          options={STATUS_FILTERS.map((v) => ({
+            value: v,
+            label:
+              v === "all"
+                ? t("office.filter_all")
+                : t(`office.whatsapp.status_${v}`),
+          }))}
+        />
+        <DateFilter
+          label={t("office.whatsapp.filter_from")}
+          value={from}
+          onChange={(v) => {
+            setFrom(v);
+            firstPage();
+          }}
+        />
+        <DateFilter
+          label={t("office.whatsapp.filter_to")}
+          value={to}
+          onChange={(v) => {
+            setTo(v);
+            firstPage();
+          }}
+        />
+        {from || to ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setFrom("");
+              setTo("");
+              firstPage();
+            }}
+          >
+            {t("office.whatsapp.filter_dates_clear")}
+          </Button>
+        ) : null}
+      </div>
       <EntityTable
         columns={columns}
         data={query.data?.items ?? []}
@@ -319,7 +479,7 @@ function CapturesSection() {
         pageCount={pageCount}
         state={list.tableState}
         features={{
-          persistKey: "office-whatsapp-captures-v1",
+          persistKey: "office-whatsapp-captures-v2",
           rowSelection: false,
           columnFilters: false,
           globalFilter: false,
@@ -338,7 +498,7 @@ function CapturesSection() {
                 aria-pressed={target === v}
                 onClick={() => {
                   setTarget(v);
-                  list.setPagination((p) => ({ ...p, pageIndex: 0 }));
+                  firstPage();
                 }}
               >
                 {v
@@ -350,6 +510,34 @@ function CapturesSection() {
         }
       />
     </section>
+  );
+}
+
+function DateFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <Label
+        htmlFor={id}
+        className="text-muted-foreground shrink-0 text-xs font-normal"
+      >
+        {label}
+      </Label>
+      <DatePicker
+        id={id}
+        value={value}
+        onChange={onChange}
+        className="h-8 w-40"
+      />
+    </div>
   );
 }
 

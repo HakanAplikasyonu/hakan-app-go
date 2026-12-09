@@ -6,7 +6,13 @@ import { useOfficeDashboard } from "../hooks/use-office-data";
 import { useReviewSuggestions } from "../hooks/use-review";
 import type { ReviewSuggestionStatus } from "../services/review.service";
 
-type Scope = { engagement?: string; kind?: string; period?: string };
+type Scope = {
+  engagement?: string;
+  kind?: string;
+  period?: string;
+  /** Yalnız bu faturanın önerileri (kuyruktaki ?invoice= süzgeci). */
+  invoice?: string;
+};
 
 /** Yalnızca toplam için tek satırlık sayım sorgusu. */
 function useStatusTotal(scope: Scope, status: ReviewSuggestionStatus) {

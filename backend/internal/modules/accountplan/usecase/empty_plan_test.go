@@ -26,7 +26,7 @@ func (p planStore) Find(_ context.Context, _ Subject, _ string, codes []string) 
 	var out []Found
 	for _, c := range codes {
 		if have[c] {
-			out = append(out, Found{Code: c, IsLeaf: true})
+			out = append(out, Found{Code: c, Name: "Hesap " + c, IsLeaf: true})
 		}
 	}
 	return out, nil
@@ -49,6 +49,10 @@ func TestEmptyPlanIsNoPlan(t *testing.T) {
 	res, err = full.Check(ctx, Subject{}, "", []string{"600.01", "191.20"})
 	if err != nil || !res.PlanLoaded || len(res.Missing) != 1 || res.Missing[0] != "191.20" {
 		t.Fatalf("full plan check: %+v %v", res, err)
+	}
+	// The names of the codes found come with the check (review queue).
+	if len(res.Names) != 1 || res.Names["600.01"] != "Hesap 600.01" {
+		t.Fatalf("full plan check names: %+v", res.Names)
 	}
 	// A plan whose count was not stored but has codes is still a plan.
 	uncounted := New(planStore{imp: Import{ID: 3}, codes: []string{"600.01"}})

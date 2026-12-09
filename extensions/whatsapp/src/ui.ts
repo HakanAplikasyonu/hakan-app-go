@@ -261,6 +261,55 @@ export function pickTaxpayer(doc: Document, opts: PickTaxpayerOptions): Promise<
   });
 }
 
+/**
+ * Hatırlanan mükellefi onaylatır (#780): grup sohbetinde ya da uzun süredir
+ * onaylanmamış eşlemede. "confirm" = aynı mükellef, "change" = başkası
+ * seçilecek, null = iptal.
+ */
+export function confirmTaxpayer(
+  doc: Document,
+  chatTitle: string,
+  taxpayer: Taxpayer,
+  reason: "group" | "stale",
+): Promise<"confirm" | "change" | null> {
+  return new Promise((resolve) => {
+    const { root, close } = panel(doc);
+    const finish = (v: "confirm" | "change" | null) => {
+      close();
+      resolve(v);
+    };
+    const backdrop = el(doc, "div", { class: "backdrop" });
+    backdrop.addEventListener("click", (ev) => ev.target === backdrop && finish(null));
+    const box = el(doc, "div", { class: "panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "t" });
+    const header = el(doc, "header");
+    header.append(el(doc, "h2", { id: "t" }, `${taxpayer.title} için mi kaydedilsin?`));
+    const where = chatTitle ? `“${chatTitle}”` : "Bu sohbet";
+    header.append(
+      el(
+        doc,
+        "p",
+        {},
+        reason === "group"
+          ? `${where} bir grup sohbeti; dosya başka bir mükellefe ait olabilir.`
+          : `${where} sohbeti uzun süredir ${taxpayer.title} için kullanılmadı.`,
+      ),
+    );
+    const footer = el(doc, "footer");
+    const ok = el(doc, "button", { type: "button", class: "primary" }, "Evet, bu mükellef");
+    ok.addEventListener("click", () => finish("confirm"));
+    const change = el(doc, "button", { type: "button" }, "Başka mükellef seç");
+    change.addEventListener("click", () => finish("change"));
+    const cancel = el(doc, "button", { type: "button" }, "Vazgeç");
+    cancel.addEventListener("click", () => finish(null));
+    footer.append(ok, change, cancel);
+    box.addEventListener("keydown", (ev) => ev.key === "Escape" && finish(null));
+    box.append(header, footer);
+    backdrop.append(box);
+    root.append(backdrop);
+    ok.focus();
+  });
+}
+
 /** Açık belge görevleri varken: hangi göreve? undefined = görevsiz, null = iptal. */
 export function pickTask(doc: Document, taxpayerTitle: string, tasks: OpenTask[]): Promise<OpenTask | undefined | null> {
   return new Promise((resolve) => {

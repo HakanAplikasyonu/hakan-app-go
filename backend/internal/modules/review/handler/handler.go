@@ -239,6 +239,13 @@ func (h *Handler) Revert(w http.ResponseWriter, r *http.Request) {
 	h.decide(w, r, usecase.ActionRevert)
 }
 
+// Reopen: POST .../suggestions/{suggestionUuid}/reopen — undo in the review
+// queue: a person's accept / correct / reject is undone and the suggestion
+// waits in the queue again.
+func (h *Handler) Reopen(w http.ResponseWriter, r *http.Request) {
+	h.decide(w, r, usecase.ActionReopen)
+}
+
 func (h *Handler) decide(w http.ResponseWriter, r *http.Request, action usecase.Action) {
 	id, ok := pathUUID(w, r)
 	if !ok {
@@ -260,6 +267,8 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, action usecase.
 		sug, err = h.svc.Correct(ctx, sub, id, uid, body.Value, body.Reason)
 	case usecase.ActionRevert:
 		sug, err = h.svc.Revert(ctx, sub, id, uid, body.Reason)
+	case usecase.ActionReopen:
+		sug, err = h.svc.Reopen(ctx, sub, id, uid, body.Reason)
 	}
 	if err != nil {
 		writeError(w, r, err)

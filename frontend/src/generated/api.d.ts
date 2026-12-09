@@ -3731,8 +3731,10 @@ export interface paths {
          *     with no journal entry and no pending suggestion, unmatched bank
          *     movements without an approved posting, expenses and Z reports
          *     awaiting approval, foreign service invoices the taxpayer sent that
-         *     are still drafts, and late documents awaiting a decision (these
-         *     regardless of period). `period` defaults to the current month
+         *     are still drafts, late documents awaiting a decision and WhatsApp files
+         *     waiting for the office (`whatsapp_file`: a document that answers no
+         *     task, a failed or a manual capture), the last two
+         *     regardless of period. `period` defaults to the current month
          *     (Europe/Istanbul). `engagement` narrows to one taxpayer. Each type is
          *     capped in SQL and the merged list is paged with `limit` / `offset`;
          *     pass `next_cursor` back as `cursor` (null on the last page). Counts
@@ -5342,6 +5344,35 @@ export interface paths {
          * @description Requires `tenant.review.decide`. Undoes an applied suggestion (auto_accepted, accepted, corrected) by restoring the value from before the first application. `reason` is required. The decision is logged.
          */
         post: operations["revertEngagementSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/suggestions/{suggestionUuid}/reopen": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                suggestionUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a decided suggestion back in the queue
+         * @description Requires `tenant.review.decide`. Undo in the review queue: a person's decision (accepted, corrected or rejected) is undone and the suggestion is `pending` again. An applied value is restored to the one from before the first application. `reason` is required; the decision log records a `revert`. Automatic acceptances are undone with `revert`. 409 when the suggestion is in another status or a newer suggestion for the same field is already pending.
+         */
+        post: operations["reopenEngagementSuggestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14858,7 +14889,7 @@ export interface paths {
         put?: never;
         /**
          * Check account codes against the active plan
-         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts) and `invalid` (not account codes). With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
+         * @description Requires `tenant.account_plan.read`. Read-only: reports `missing` (not in the plan), `non_leaf` (group accounts with sub-accounts), `invalid` (not account codes) and the plan `names` of the codes found. With no plan loaded `plan_loaded` is false and nothing is reported. The export gate (ACCOUNT_NOT_IN_TARGET_PLAN) uses the same check and raises the warning.
          */
         post: operations["checkEngagementAccountCodes"];
         delete?: never;
@@ -18876,7 +18907,8 @@ export interface paths {
          * @description Requires `tenant.receipts.read`. The office's extension saves, newest
          *     first, with the receipt capture (gider / gelir) or document task /
          *     stored file (belge) each one produced. Only the file and its name are
-         *     kept; no message text.
+         *     kept; no message text. Failed and manual captures are listed too
+         *     (#780): nothing the office clicked is lost.
          */
         get: operations["listWhatsAppCaptures"];
         put?: never;
@@ -18905,9 +18937,11 @@ export interface paths {
          * @description Requires `tenant.receipts.read`. The extension hashes the media it
          *     sees in a chat (SHA-256 of the file) and asks which were saved and
          *     where each stands (#780): `pending` (draft awaits approval),
-         *     `approved`, `rejected`, `failed` (photo unreadable), `duplicate`, or
-         *     `saved` (document / foreign invoice). Files the office never saved
-         *     are left out.
+         *     `approved`, `rejected`, `failed` (photo unreadable), `duplicate`,
+         *     `saved` (document / foreign invoice), `error` (the capture could not
+         *     be processed; the file is kept and retried from the panel, sending it
+         *     again retries too) or `manual` (kept, entered by hand, e.g. a HEIC
+         *     receipt photo). Files the office never saved are left out.
          */
         get: operations["listWhatsAppCaptureStatuses"];
         put?: never;
@@ -18974,14 +19008,26 @@ export interface paths {
          *     never sends message text.
          *
          *     - `expense` (Gider olarak kaydet): receipt capture with the AI read
-         *       (expense / fuel receipt draft). Photo only (JPEG, PNG, WebP);
-         *       `415 IMAGE_REQUIRED` for a PDF.
+         *       (expense / fuel receipt draft). A photo (JPEG, PNG, WebP) or a PDF
+         *       (#780); a HEIC photo is kept with `status: manual`
+         *       (`NEEDS_MANUAL_ENTRY`): it is entered by hand, never refused.
          *     - `income` (Z raporu olarak kaydet): receipt capture read as a Z report
-         *       (retail sale draft). Photo only.
+         *       (retail sale draft). Same files as `expense`.
          *     - `document` (Belge olarak kaydet): with `task_uuid`, the upload of
          *       that open document task (it becomes submitted, a bank task is
          *       matched); without, a stored file of the taxpayer
-         *       (`GET …/whatsapp/captures/{captureUuid}/file`).
+         *       (`GET …/whatsapp/captures/{captureUuid}/file`) that waits in the
+         *       office's inbox (`whatsapp_file`) until it is tied to a request or
+         *       marked handled.
+         *
+         *     No file is lost (#780): when the processing fails (AI unavailable,
+         *     task closed, period locked, a file that is neither a photo nor a
+         *     PDF, …) the file is kept and the capture answers `201` with `status:
+         *     failed`, `error_code` and `error_key`; it waits in the inbox, where
+         *     the office retries it (`…/retry`), moves it to another taxpayer
+         *     (`POST /v1/tenant/whatsapp/captures/{captureUuid}/move`) or marks it
+         *     handled. Sending the same file again to the same target retries a
+         *     failed capture.
          *     - `bank_statement` (Banka ekstresi olarak kaydet, #780): PDF, Excel
          *       (.xlsx / .xls) or CSV fed into the office's bank statement import
          *       (`POST …/bank-statements`: same parsers, saved layouts and account
@@ -19062,6 +19108,114 @@ export interface paths {
          */
         put: operations["linkWhatsAppCaptureTask"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/whatsapp/captures/{captureUuid}/retry": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Process a failed WhatsApp capture again (Yeniden dene)
+         * @description Requires `tenant.receipts.write` and engagement access (#780). The
+         *     kept file of a `failed` capture goes through the same processing
+         *     again (a document without a task; with `tenant.doc_tasks.write` the
+         *     engagement's only open request takes it). The answer is `200` with
+         *     the new outcome, which may be `failed` again (`attempts` counts the
+         *     tries). Audit-logged (`whatsapp.capture_retried`). 409
+         *     `CAPTURE_NOT_RETRYABLE` for a capture that is not failed.
+         */
+        post: operations["retryWhatsAppCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/whatsapp/captures/{captureUuid}/handled": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a WhatsApp capture out of the inbox (İşlendi)
+         * @description Requires `tenant.receipts.write` and engagement access (#780). The
+         *     office filed the document or entered the file by hand: the capture
+         *     (a document that answers no task, a failed or a manual capture)
+         *     leaves the inbox; the file stays downloadable. Audit-logged
+         *     (`whatsapp.capture_handled`). 409 `CAPTURE_NOT_PENDING` when it does
+         *     not wait in the inbox.
+         */
+        post: operations["markWhatsAppCaptureHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/whatsapp/captures/{captureUuid}/move": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a WhatsApp capture to another taxpayer (Başka mükellefe taşı)
+         * @description Requires `tenant.receipts.write` and `tenant.engagements.read`; the
+         *     caller must reach both the capture's engagement and the target one
+         *     (assigned or `tenant.engagements.read_all`), the target must be
+         *     active (#780). The kept file is processed for the target taxpayer as
+         *     if it had been saved there (receipt read, document kept, …); the
+         *     capture keeps its uuid. Audit-logged (`whatsapp.capture_moved`,
+         *     both engagements). 409 `CAPTURE_NOT_MOVABLE` when the capture
+         *     already made a record for its taxpayer (a task upload, a foreign
+         *     invoice draft, a receipt that is not failed, rejected or a
+         *     duplicate: reject it first); 409 `CAPTURE_EXISTS_THERE` when the
+         *     target already has the same file; 400 when it is the same taxpayer;
+         *     403 `NO_ENGAGEMENT_ACCESS` / `ENGAGEMENT_ENDED`.
+         */
+        post: operations["moveWhatsAppCapture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28767,6 +28921,10 @@ export interface components {
                 missing: string[];
                 non_leaf: string[];
                 invalid: string[];
+                /** @description Plan account names of the codes found in the active plan (code → name); empty with no plan. */
+                names: {
+                    [key: string]: string;
+                };
             };
             meta: components["schemas"]["ResponseMeta"];
         };
@@ -29478,7 +29636,7 @@ export interface components {
         };
         InboxItem: {
             /** @enum {string} */
-            type: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document";
+            type: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file";
             /** Format: uuid */
             uuid: string;
             /** Format: uuid */
@@ -29489,19 +29647,22 @@ export interface components {
             currency: string;
             /**
              * Format: date
-             * @description Document date; arrival date for late documents
+             * @description Document date; arrival date for late documents and WhatsApp files
              */
             date: string | null;
-            /** @description Counterparty, vendor or bank description */
+            /** @description Counterparty, vendor or bank description; the file name of a WhatsApp file */
             description: string;
-            /** @description Invoice, receipt or Z report number */
+            /** @description Invoice, receipt or Z report number; the error code of a failed WhatsApp file */
             reference: string | null;
-            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, or document_type:period of a late document */
+            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, or reason:target of a WhatsApp file (reason: unfiled, failed, manual) */
             detail: string | null;
             /** @description Where the item is handled on the engagement page */
             target: {
-                /** @enum {string} */
-                tab: "invoices" | "bank" | "expenses" | "z-reports" | "foreign-invoices" | "late-documents";
+                /**
+                 * @description whatsapp: the office's WhatsApp page (filtered to the taxpayer's waiting files)
+                 * @enum {string}
+                 */
+                tab: "invoices" | "bank" | "expenses" | "z-reports" | "foreign-invoices" | "late-documents" | "whatsapp";
                 /** Format: uuid */
                 id: string;
             };
@@ -29521,6 +29682,11 @@ export interface components {
             foreign_invoice: number;
             /** Format: int64 */
             late_document: number;
+            /**
+             * Format: int64
+             * @description WhatsApp files waiting for the office, whatever the period
+             */
+            whatsapp_file: number;
             /** Format: int64 */
             total: number;
         };
@@ -31637,7 +31803,7 @@ export interface components {
             engagement_uuid: string;
             taxpayer_title: string;
             /** @enum {string} */
-            state: "pending" | "approved" | "rejected" | "failed" | "duplicate" | "saved";
+            state: "pending" | "approved" | "rejected" | "failed" | "duplicate" | "saved" | "error" | "manual";
             /** Format: date-time */
             created_at: string;
         };
@@ -31665,11 +31831,33 @@ export interface components {
             /** Format: uuid */
             task_uuid: string | null;
             task_title: string | null;
-            /** @description A document stored here (download with …/whatsapp/captures/{captureUuid}/file). */
+            /** @description The file is kept: the document, the receipt's photo or a failed capture's file (download with …/whatsapp/captures/{captureUuid}/file). */
             has_file: boolean;
             /** Format: date-time */
             created_at: string;
             replayed: boolean;
+            /**
+             * @description saved: processed; failed: not processed, the file is kept (error_code says why); manual: kept, to be entered by hand (a HEIC receipt photo).
+             * @enum {string}
+             */
+            status: "saved" | "failed" | "manual";
+            /** @description failed / manual: AI_UNAVAILABLE, PERIOD_LOCKED, VALIDATION_ERROR, TASK_CLOSED, TASK_NOT_FOUND, UNSUPPORTED_FILE, FOREIGN_INVOICES_OFF, SERVICE_UNAVAILABLE, TIMEOUT, PROCESSING_FAILED or NEEDS_MANUAL_ENTRY. */
+            error_code: string | null;
+            /** @description The panel's message key (office.whatsapp.error_<key>). */
+            error_key: string | null;
+            /** @description Processing attempts (1 + retries + moves). */
+            attempts: number;
+            /** @description Waits in the office's inbox (whatsapp_file): a document that answers no task, a failed or a manual capture, not marked handled. */
+            needs_attention: boolean;
+            /**
+             * Format: date-time
+             * @description When the office marked it handled (İşlendi).
+             */
+            handled_at: string | null;
+            /** @description A failed capture with its kept file (…/retry). */
+            can_retry: boolean;
+            /** @description Nothing it made stays with its taxpayer: it can be moved to another one (…/move). */
+            can_move: boolean;
             /** @description Only on the answer of the save: the document was saved without a task and tied to the engagement's only open document request (#571). */
             auto_linked?: boolean;
             /** @description Only on the answer of the save: open document requests of the engagement when a document was saved without a task; with 2 or more nothing is tied (#571). */
@@ -38355,7 +38543,7 @@ export interface operations {
         parameters: {
             query?: {
                 period?: string;
-                type?: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document";
+                type?: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file";
                 engagement?: string;
                 limit?: number;
                 offset?: number;
@@ -40929,6 +41117,45 @@ export interface operations {
         };
         responses: {
             /** @description Updated suggestion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSuggestion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reopenEngagementSuggestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                suggestionUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The suggestion, pending again */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -61686,6 +61913,14 @@ export interface operations {
         parameters: {
             query?: {
                 target?: "expense" | "income" | "document" | "foreign_invoice";
+                /** @description saved, failed, manual, or attention: waiting in the inbox (a document that answers no task, a failed or a manual capture not marked handled). */
+                status?: "saved" | "failed" | "manual" | "attention";
+                /** @description Only this taxpayer's captures. */
+                engagement?: string;
+                /** @description Saved on or after this day (Europe/Istanbul). */
+                from?: string;
+                /** @description Saved on or before this day (Europe/Istanbul). */
+                to?: string;
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -61868,7 +62103,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Gider / gelir need a photo; a bank statement file of an unsupported kind */
+            /** @description A bank statement file of an unsupported kind */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -61950,6 +62185,120 @@ export interface operations {
         };
         responses: {
             /** @description The capture, now naming the task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWhatsAppCapture"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retryWhatsAppCapture: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The capture with its new outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWhatsAppCapture"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markWhatsAppCaptureHandled: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The capture, handled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWhatsAppCapture"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    moveWhatsAppCapture: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                captureUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The taxpayer's engagement the capture moves to.
+                     */
+                    engagement_uuid: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The capture, now of the other taxpayer */
             200: {
                 headers: {
                     [name: string]: unknown;

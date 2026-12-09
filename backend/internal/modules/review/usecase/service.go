@@ -190,6 +190,35 @@ func (s *Service) Revert(ctx context.Context, sub Subject, id uuid.UUID, userID 
 	}, userID)
 }
 
+// Reopen undoes a person's decision and puts the suggestion back in the
+// queue (undo in the review queue): an accepted or corrected value is
+// reverted to the one it replaced, a rejection is lifted. Automatic
+// acceptances are undone with Revert. When a newer suggestion for the same
+// target is already pending the store answers ErrState.
+func (s *Service) Reopen(ctx context.Context, sub Subject, id uuid.UUID, userID int64, reason string) (Suggestion, error) {
+	if strings.TrimSpace(reason) == "" {
+		return Suggestion{}, fmt.Errorf("%w: reason is required", ErrInvalid)
+	}
+	return s.decide(ctx, sub, id, func(ctx context.Context, tx Tx, sug *Suggestion) (Decision, error) {
+		switch sug.Status {
+		case StatusAccepted, StatusCorrected:
+			a := s.appliers[sug.Input.Kind]
+			if a == nil {
+				return Decision{}, ErrNoApplier
+			}
+			if err := a.Revert(ctx, tx, *sug, sug.PreviousValue); err != nil {
+				return Decision{}, fmt.Errorf("%w: %v", ErrApplyFailed, err)
+			}
+		case StatusRejected:
+		default:
+			return Decision{}, ErrState
+		}
+		prev := sug.PreviousValue
+		sug.Status, sug.AppliedValue, sug.PreviousValue, sug.RuleCandidate = StatusPending, nil, nil, false
+		return Decision{Action: ActionRevert, Reason: reason, Value: prev}, nil
+	}, userID)
+}
+
 // Get returns a suggestion with its decision log.
 func (s *Service) Get(ctx context.Context, sub Subject, id uuid.UUID) (Suggestion, []Decision, error) {
 	return s.store.Get(ctx, sub, id)

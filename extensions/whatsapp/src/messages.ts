@@ -21,7 +21,8 @@ export interface Taxpayer {
 
 export interface ChatLookup {
   chat_key: string;
-  link: { uuid: string; chat_key: string; label: string; taxpayer: Taxpayer } | null;
+  /** updated_at: eşlemenin son onayı; eskiyse uzantı mükellefi yeniden sorar (#780). */
+  link: { uuid: string; chat_key: string; label: string; taxpayer: Taxpayer; updated_at?: string } | null;
   suggestions: Taxpayer[];
 }
 
@@ -68,6 +69,13 @@ export interface Capture {
   task_title: string | null;
   has_file: boolean;
   replayed: boolean;
+  /**
+   * #780: saved işlendi; failed işlenemedi ama dosya saklandı (panelde
+   * yeniden denenir); manual saklandı, elle girilecek (HEIC fotoğraf).
+   */
+  status?: "saved" | "failed" | "manual";
+  error_code?: string | null;
+  error_key?: string | null;
   bank_statement?: BankStatementResult | null;
 }
 

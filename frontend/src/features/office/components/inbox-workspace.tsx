@@ -56,6 +56,7 @@ const TYPE_TONE: Record<InboxType, StatusTone> = {
   retail_sale: "warn",
   foreign_invoice: "info",
   late_document: "danger",
+  whatsapp_file: "warn",
 };
 
 const TYPE_LABEL: Record<InboxType, string> = {
@@ -65,6 +66,7 @@ const TYPE_LABEL: Record<InboxType, string> = {
   retail_sale: "office.inbox.type_retail_sale",
   foreign_invoice: "office.inbox.type_foreign_invoice",
   late_document: "office.inbox.type_late_document",
+  whatsapp_file: "office.inbox.type_whatsapp_file",
 };
 
 type TypeFilter = "all" | InboxType;
@@ -86,6 +88,12 @@ function useTargetHref() {
         return routes.tenant.engagementZReports(slug, eng);
       case "foreign-invoices":
         return routes.tenant.engagementForeignInvoices(slug, eng);
+      case "whatsapp":
+        // #780: WhatsApp sayfası o mükellefin bekleyen dosyalarına süzülü açılır.
+        return routes.tenant.whatsapp(slug, {
+          taxpayer: eng,
+          status: "attention",
+        });
       default:
         return routes.tenant.engagementLateDocuments(slug, eng);
     }

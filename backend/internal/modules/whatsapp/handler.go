@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,14 +38,53 @@ const (
 
 // Handler serves the extension routes.
 type Handler struct {
-	svc      *Service
-	pairings *Pairings
-	limiter  *ratelimit.Limiter
+	svc         *Service
+	pairings    *Pairings
+	limiter     *ratelimit.Limiter
+	engagements engagementctx.Resolver
+	audit       Auditor
 }
 
 // NewHandler builds the handler. limiter may be nil.
 func NewHandler(svc *Service, pairings *Pairings, limiter *ratelimit.Limiter) *Handler {
 	return &Handler{svc: svc, pairings: pairings, limiter: limiter}
+}
+
+// Auditor records an audit event (activity.Recorder).
+type Auditor interface {
+	Record(ctx context.Context, actorID *int64, action, resource string, resourceUUID *uuid.UUID, payload map[string]any, r *http.Request)
+}
+
+// WithEngagements enables moving a capture to another taxpayer: both
+// engagements are resolved and checked like RequireEngagement does.
+func (h *Handler) WithEngagements(r engagementctx.Resolver) *Handler {
+	h.engagements = r
+	return h
+}
+
+// WithAudit records retries, moves and "handled" marks (#780).
+func (h *Handler) WithAudit(a Auditor) *Handler {
+	h.audit = a
+	return h
+}
+
+// Audit actions of the office's capture decisions.
+const (
+	ActionCaptureRetried = "whatsapp.capture_retried"
+	ActionCaptureMoved   = "whatsapp.capture_moved"
+	ActionCaptureHandled = "whatsapp.capture_handled"
+)
+
+func (h *Handler) record(r *http.Request, action string, id uuid.UUID, payload map[string]any) {
+	if h.audit == nil {
+		return
+	}
+	p, ok := authctx.PrincipalFrom(r.Context())
+	if !ok {
+		return
+	}
+	actor := p.UserInternal
+	h.audit.Record(r.Context(), &actor, action, "whatsapp_capture", &id, payload, r)
 }
 
 // CreatePairing: POST /v1/tenant/whatsapp/pairings.
@@ -227,12 +267,33 @@ func (h *Handler) LinkTask(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, v)
 }
 
-// ListCaptures: GET /v1/tenant/whatsapp/captures.
+// ListCaptures: GET /v1/tenant/whatsapp/captures?target=&status=&engagement=&from=&to=.
 func (h *Handler) ListCaptures(w http.ResponseWriter, r *http.Request) {
 	limit, offset := page(r)
-	items, total, err := h.svc.ListCaptures(r.Context(), orgctx.Must(r.Context()).ID, Filter{
-		Target: r.URL.Query().Get("target"), Limit: limit, Offset: offset,
-	})
+	q := r.URL.Query()
+	f := Filter{Target: strings.TrimSpace(q.Get("target")), Status: strings.TrimSpace(q.Get("status")), Limit: limit, Offset: offset}
+	if v := strings.TrimSpace(q.Get("engagement")); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			response.BadRequest(w, r, response.CodeValidationError, "engagement is invalid")
+			return
+		}
+		f.Engagement = &id
+	}
+	for _, d := range []struct {
+		name string
+		dst  **time.Time
+	}{{"from", &f.From}, {"to", &f.To}} {
+		if v := strings.TrimSpace(q.Get(d.name)); v != "" {
+			t, err := time.Parse(time.DateOnly, v)
+			if err != nil {
+				response.BadRequest(w, r, response.CodeValidationError, d.name+" must be YYYY-MM-DD")
+				return
+			}
+			*d.dst = &t
+		}
+	}
+	items, total, err := h.svc.ListCaptures(r.Context(), orgctx.Must(r.Context()).ID, f)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -309,8 +370,14 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		response.NotFound(w, r, "Not found")
 	case errors.Is(err, ErrInvalid):
 		response.BadRequest(w, r, response.CodeValidationError, err.Error())
-	case errors.Is(err, ErrNeedsImage):
-		response.Error(w, r, http.StatusUnsupportedMediaType, "IMAGE_REQUIRED", "expense and income are read from a photo; save a PDF as a document")
+	case errors.Is(err, ErrNotRetryable):
+		response.Conflict(w, r, "CAPTURE_NOT_RETRYABLE", "Only a failed capture with its kept file is tried again")
+	case errors.Is(err, ErrNotMovable):
+		response.Conflict(w, r, "CAPTURE_NOT_MOVABLE", "The capture already made a record for its taxpayer (reject the receipt draft first)")
+	case errors.Is(err, ErrExistsThere):
+		response.Conflict(w, r, "CAPTURE_EXISTS_THERE", "The same file is already saved for that taxpayer")
+	case errors.Is(err, ErrNotPending):
+		response.Conflict(w, r, "CAPTURE_NOT_PENDING", "The capture does not wait in the inbox")
 	case errors.Is(err, ErrLinkedElsewhere):
 		response.Conflict(w, r, "CHAT_LINKED_ELSEWHERE", "This chat is linked to a taxpayer you cannot see")
 	case errors.Is(err, ErrAlreadyLinked):

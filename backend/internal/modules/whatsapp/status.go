@@ -20,6 +20,11 @@ const (
 	BadgeFailed    = "failed"    // fotoğraf okunamadı
 	BadgeDuplicate = "duplicate" // aynı fiş daha önce kayıtlı
 	BadgeSaved     = "saved"     // belge / yabancı fatura saklandı
+	// BadgeError: kayıt işlenemedi (#780 denetim 57); dosya ofiste saklı,
+	// panelden yeniden denenir. Aynı dosya yeniden gönderilebilir.
+	BadgeError = "error"
+	// BadgeManual: dosya saklandı ama okunmadı (HEIC fiş): elle girilecek.
+	BadgeManual = "manual"
 )
 
 // MaxStatusFiles bounds one status request.
@@ -36,9 +41,16 @@ type CaptureStatus struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
-// BadgeState maps a capture's receipt status and its draft's approval to
-// the badge. Documents and foreign invoices are only "saved".
-func BadgeState(target, receiptStatus, approval string) string {
+// BadgeState maps a capture's status, its receipt status and its draft's
+// approval to the badge. A failed capture is "error", a manual one
+// "manual"; documents and foreign invoices are otherwise only "saved".
+func BadgeState(captureStatus, target, receiptStatus, approval string) string {
+	switch captureStatus {
+	case StatusFailed:
+		return BadgeError
+	case StatusManual:
+		return BadgeManual
+	}
 	if target != TargetExpense && target != TargetIncome {
 		return BadgeSaved
 	}
@@ -90,7 +102,7 @@ func (s *Service) CaptureStatuses(ctx context.Context, organizationID int64, sha
 	for _, r := range rows {
 		out = append(out, CaptureStatus{
 			Sha256: r.Sha256, UUID: r.Uuid, Target: r.Target, EngagementUUID: r.EngagementUuid,
-			TaxpayerTitle: r.TaxpayerTitle, State: BadgeState(r.Target, r.ReceiptStatus, r.ApprovalStatus),
+			TaxpayerTitle: r.TaxpayerTitle, State: BadgeState(r.CaptureStatus, r.Target, r.ReceiptStatus, r.ApprovalStatus),
 			CreatedAt: r.CreatedAt.Time,
 		})
 	}

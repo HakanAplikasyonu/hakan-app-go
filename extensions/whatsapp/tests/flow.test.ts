@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { fileNameFor, resultMessage, save, statementSummary, toBase64, type FlowDeps } from "../src/flow";
+import { confirmReason, errorReason, fileNameFor, LINK_CONFIRM_DAYS, resultMessage, save, statementSummary, toBase64, type FlowDeps } from "../src/flow";
 import type { CaptureStatus } from "../src/badge";
 import type { BankStatementResult, CashBox, Capture, ChatLookup, OpenTask, Reply, Request, Taxpayer } from "../src/messages";
 
@@ -84,7 +84,7 @@ describe("save", () => {
     expect(d.pickTaxpayer).toHaveBeenCalledWith("Okan Atlas", [atlas, beta], "+905321234567");
     expect(sent.map((r) => r.type)).toEqual(["lookup", "link", "tasks", "capture"]);
     expect(sent[1]).toEqual({ type: "link", engagementUuid: "eng-1", chatKey: "905321234567@c.us", label: "Okan Atlas" });
-    expect(res).toMatchObject({ status: "saved", message: "Atlas Gıda: belge kaydedildi." });
+    expect(res).toMatchObject({ status: "saved", message: "Atlas Gıda: belge kaydedildi, ofisin gelen kutusunda bekliyor." });
   });
 
   it("saves the chat number as the taxpayer's phone when ticked", async () => {
@@ -138,6 +138,62 @@ describe("save", () => {
     expect(res).toMatchObject({ status: "saved", message: "Atlas Gıda: belge “Kira sözleşmesi” talebine eklendi." });
   });
 
+  describe("confirm a remembered taxpayer (#780)", () => {
+    const group = { jid: "120363000000000000@g.us", title: "Muhasebe grubu" };
+    const link = (over: Partial<NonNullable<ChatLookup["link"]>> = {}): ChatLookup => ({
+      chat_key: "905321234567",
+      link: { uuid: "l", chat_key: "905321234567", label: "", taxpayer: atlas, ...over },
+      suggestions: [],
+    });
+    const old = new Date(Date.now() - (LINK_CONFIRM_DAYS + 1) * 86_400_000).toISOString();
+    const fresh = new Date(Date.now() - 2 * 86_400_000).toISOString();
+
+    it("names the reason: group chat or a link not confirmed for long", () => {
+      expect(confirmReason(link({ updated_at: fresh }), chat.jid)).toBeNull();
+      expect(confirmReason(link(), chat.jid)).toBeNull();
+      expect(confirmReason(link({ updated_at: old }), chat.jid)).toBe("stale");
+      expect(confirmReason(link({ chat_key: "g:120363000000000000" }), group.jid)).toBe("group");
+      expect(confirmReason({ chat_key: "x", link: null, suggestions: [] }, group.jid)).toBeNull();
+    });
+
+    it("keeps the fresh person chat fast: nothing is asked", async () => {
+      const { d, sent } = deps(link({ updated_at: fresh }));
+      const confirm = vi.fn();
+      const res = await save({ ...d, confirmTaxpayer: confirm }, "expense", chat, pdf);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(res.status).toBe("saved");
+      expect(sent.map((r) => r.type)).toEqual(["lookup", "capture"]);
+    });
+
+    it("asks in a group chat and keeps the taxpayer on confirm", async () => {
+      const { d, sent } = deps(link({ chat_key: "g:120363000000000000" }));
+      const confirm = vi.fn(async () => "confirm" as const);
+      const res = await save({ ...d, confirmTaxpayer: confirm }, "expense", group, pdf);
+      expect(confirm).toHaveBeenCalledWith("Muhasebe grubu", atlas, "group");
+      expect(d.pickTaxpayer).not.toHaveBeenCalled();
+      expect(sent.map((r) => r.type)).toEqual(["lookup", "capture"]);
+      expect(res).toMatchObject({ status: "saved", capture: { taxpayer: atlas } });
+    });
+
+    it("refreshes an old link on confirm", async () => {
+      const { d, sent } = deps(link({ updated_at: old }));
+      await save({ ...d, confirmTaxpayer: async () => "confirm" }, "expense", chat, pdf);
+      expect(sent.map((r) => r.type)).toEqual(["lookup", "link", "capture"]);
+      expect(sent[1]).toMatchObject({ type: "link", engagementUuid: "eng-1" });
+    });
+
+    it("lets the office pick another taxpayer, or cancel", async () => {
+      const changed = deps(link({ updated_at: old }), [], beta);
+      await save({ ...changed.d, confirmTaxpayer: async () => "change" }, "expense", chat, pdf);
+      expect(changed.d.pickTaxpayer).toHaveBeenCalled();
+      expect(changed.sent.find((r) => r.type === "capture")).toMatchObject({ engagementUuid: "eng-2" });
+
+      const cancelled = deps(link({ updated_at: old }));
+      expect(await save({ ...cancelled.d, confirmTaxpayer: async () => null }, "expense", chat, pdf)).toEqual({ status: "cancelled" });
+      expect(cancelled.sent.map((r) => r.type)).toEqual(["lookup"]);
+    });
+  });
+
   it("stops when the user cancels", async () => {
     const { d, sent } = deps({ chat_key: "x", link: null, suggestions: [] }, [], null);
     expect(await save(d, "income", chat, pdf)).toEqual({ status: "cancelled" });
@@ -170,6 +226,15 @@ describe("helpers", () => {
     expect(resultMessage(capture({ replayed: true }))).toBe("Bu dosya zaten kaydedildi (Atlas Gıda).");
     expect(resultMessage(capture({ replayed: true, target: "expense" }))).toBe("Bu fiş zaten kaydedildi (Atlas Gıda).");
     expect(resultMessage(capture({ target: "income", receipt_status: "draft" }))).toMatch(/Z raporu/);
+  });
+
+  it("says a file that could not be processed is kept (#780)", () => {
+    expect(resultMessage(capture({ target: "expense", status: "failed", error_key: "ai_unavailable" }))).toBe(
+      "Atlas Gıda: dosya saklandı ama işlenemedi (yapay zekâ şu an okuyamadı). Ofis panelindeki WhatsApp sayfasından yeniden deneyin.",
+    );
+    expect(resultMessage(capture({ status: "failed", error_key: "x" }))).toMatch(/\(işlenemedi\)/);
+    expect(resultMessage(capture({ target: "income", status: "manual" }))).toMatch(/elle girilecek/);
+    expect(errorReason(null)).toBe("işlenemedi");
   });
 
   it("says a receipt read in the background is saved and being read (#780)", () => {

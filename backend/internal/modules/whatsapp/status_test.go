@@ -9,21 +9,24 @@ import (
 
 func TestBadgeState(t *testing.T) {
 	cases := []struct {
-		target, receipt, approval, want string
+		status, target, receipt, approval, want string
 	}{
-		{TargetExpense, "draft", "pending", BadgePending},
-		{TargetExpense, "draft", "approved", BadgeApproved},
-		{TargetExpense, "approved", "", BadgeApproved},
-		{TargetExpense, "draft", "rejected", BadgeRejected},
-		{TargetExpense, "rejected", "", BadgeRejected},
-		{TargetExpense, "failed", "", BadgeFailed},
-		{TargetIncome, "duplicate", "", BadgeDuplicate},
-		{TargetDocument, "", "", BadgeSaved},
-		{TargetForeignInvoice, "", "", BadgeSaved},
+		{StatusSaved, TargetExpense, "draft", "pending", BadgePending},
+		{StatusSaved, TargetExpense, "draft", "approved", BadgeApproved},
+		{StatusSaved, TargetExpense, "approved", "", BadgeApproved},
+		{StatusSaved, TargetExpense, "draft", "rejected", BadgeRejected},
+		{StatusSaved, TargetExpense, "rejected", "", BadgeRejected},
+		{StatusSaved, TargetExpense, "failed", "", BadgeFailed},
+		{StatusSaved, TargetIncome, "duplicate", "", BadgeDuplicate},
+		{StatusSaved, TargetDocument, "", "", BadgeSaved},
+		{StatusSaved, TargetForeignInvoice, "", "", BadgeSaved},
+		{StatusFailed, TargetExpense, "", "", BadgeError},
+		{StatusFailed, TargetDocument, "", "", BadgeError},
+		{StatusManual, TargetIncome, "", "", BadgeManual},
 	}
 	for _, c := range cases {
-		if got := BadgeState(c.target, c.receipt, c.approval); got != c.want {
-			t.Errorf("BadgeState(%q,%q,%q) = %q, want %q", c.target, c.receipt, c.approval, got, c.want)
+		if got := BadgeState(c.status, c.target, c.receipt, c.approval); got != c.want {
+			t.Errorf("BadgeState(%q,%q,%q,%q) = %q, want %q", c.status, c.target, c.receipt, c.approval, got, c.want)
 		}
 	}
 }

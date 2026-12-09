@@ -23,10 +23,35 @@ export interface FlowDeps {
   pickTask(taxpayerTitle: string, tasks: OpenTask[]): Promise<OpenTask | undefined | null>;
   /** Ekstre için banka hesabı: undefined = dosyadan bulunsun, null = iptal. */
   pickCashBox(taxpayerTitle: string, boxes: CashBox[]): Promise<CashBox | undefined | null>;
+  /**
+   * Hatırlanan mükellefi onaylatır (#780): grup sohbetinde ve uzun süredir
+   * onaylanmamış eşlemede. "confirm" = aynı mükellef, "change" = başka
+   * mükellef seçilecek, null = iptal. Verilmezse sorulmaz.
+   */
+  confirmTaxpayer?(chatTitle: string, taxpayer: Taxpayer, reason: ConfirmReason): Promise<"confirm" | "change" | null>;
   /** Seçimler bitti, dosya gönderilmek üzere (bildirim için). */
   onSending?(): void;
   /** Dosya özeti (SHA-256): verilirse aynı dosya aynı türe yeniden gönderilmez. */
   hash?(blob: Blob): Promise<string>;
+}
+
+/** Hatırlanan eşleme bu günden eskiyse yeniden sorulur (#780). */
+export const LINK_CONFIRM_DAYS = 30;
+
+export type ConfirmReason = "group" | "stale";
+
+/**
+ * Hatırlanan eşleme sorulmadan kullanılır mı? Kişi sohbetinin taze eşlemesi
+ * hızlı yoldur; grup sohbetinde (dosyayı kim gönderdiyse) ve son onayı
+ * LINK_CONFIRM_DAYS günden eski eşlemede mükellef onaylatılır.
+ */
+export function confirmReason(lookup: ChatLookup, jid: string, now = Date.now()): ConfirmReason | null {
+  const link = lookup.link;
+  if (!link) return null;
+  if (jid.endsWith("@g.us") || link.chat_key.startsWith("g:")) return "group";
+  const at = link.updated_at ? Date.parse(link.updated_at) : NaN;
+  if (Number.isFinite(at) && now - at > LINK_CONFIRM_DAYS * 86_400_000) return "stale";
+  return null;
 }
 
 export type FlowResult =
@@ -87,8 +112,32 @@ export function fileNameFor(file: FileData, chat: ChatInfo): string {
   return `whatsapp-${chat.jid.split("@")[0]}-${day}${ext}`;
 }
 
+/** Sunucunun error_key'i → kısa neden (#780); bilinmeyen genel iletiye düşer. */
+const ERROR_REASONS: Record<string, string> = {
+  ai_unavailable: "yapay zekâ şu an okuyamadı",
+  period_locked: "dönem kilitli",
+  invalid_file: "dosya okunamadı",
+  task_closed: "belge talebi kapanmış",
+  task_not_found: "belge talebi bulunamadı",
+  unsupported_file: "bu dosya türü işlenemiyor",
+  foreign_invoices_off: "mükellefte yabancı fatura takibi kapalı",
+  unavailable: "hizmet şu an kullanılamıyor",
+  timeout: "işlem zaman aşımına uğradı",
+};
+
+export function errorReason(key: string | null | undefined): string {
+  return (key && ERROR_REASONS[key]) || "işlenemedi";
+}
+
 export function resultMessage(c: Capture): string {
   const who = c.taxpayer.title;
+  // #780: hiçbir dosya kaybolmaz; işlenemeyen de saklanır, panelde bekler.
+  if (c.status === "failed") {
+    return `${who}: dosya saklandı ama işlenemedi (${errorReason(c.error_key)}). Ofis panelindeki WhatsApp sayfasından yeniden deneyin.`;
+  }
+  if (c.status === "manual") {
+    return `${who}: fotoğraf saklandı; otomatik okunamıyor, ofiste elle girilecek.`;
+  }
   // Ekstrenin tekrarında da özet gösterilir ("yeni satır yok…").
   if (c.replayed && c.target !== "bank_statement") {
     return c.target === "expense" || c.target === "income"
@@ -105,7 +154,9 @@ export function resultMessage(c: Capture): string {
     case "income":
       return c.receipt_status === "duplicate" ? `${who}: Z raporu daha önce kayıtlı (mükerrer).` : `${who}: Z raporu (satış) taslağı oluşturuldu, onay bekliyor.`;
     case "document":
-      return c.task_title ? `${who}: belge “${c.task_title}” talebine eklendi.` : `${who}: belge kaydedildi.`;
+      return c.task_title
+        ? `${who}: belge “${c.task_title}” talebine eklendi.`
+        : `${who}: belge kaydedildi, ofisin gelen kutusunda bekliyor.`;
     case "foreign_invoice":
       return `${who}: yabancı hizmet faturası taslağı oluşturuldu, ofiste incelenecek.`;
     case "bank_statement":
@@ -135,7 +186,17 @@ export async function save(deps: FlowDeps, target: Target, chat: ChatInfo, file:
     let taxpayer = lookup.link?.taxpayer ?? null;
     let autoMatched = false;
     let note = "";
-    if (!taxpayer && lookup.suggestions.length === 1) {
+    const reason = confirmReason(lookup, chat.jid);
+    if (taxpayer && reason && deps.confirmTaxpayer) {
+      const answer = await deps.confirmTaxpayer(chat.title, taxpayer, reason);
+      if (answer === null) return { status: "cancelled" };
+      if (answer === "change") taxpayer = null;
+      else if (reason === "stale") {
+        // Onay eşlemeyi tazeler; yazılamazsa kayıt yine sürer.
+        await deps.send<ChatLookup>({ type: "link", engagementUuid: taxpayer.engagement_uuid, chatKey: chat.jid, label: chat.title });
+      }
+    }
+    if (!taxpayer && !reason && lookup.suggestions.length === 1) {
       // Sohbet numarası tek bir mükellefin telefonuyla eşleşti: sorulmaz (#780).
       taxpayer = lookup.suggestions[0]!;
       autoMatched = true;

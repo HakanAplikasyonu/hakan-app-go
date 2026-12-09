@@ -55,8 +55,6 @@ var (
 	ErrNotFound = errors.New("whatsapp: not found")
 	// ErrLinkedElsewhere: the chat is linked to a taxpayer the caller cannot see.
 	ErrLinkedElsewhere = errors.New("whatsapp: chat is linked to another taxpayer")
-	// ErrNeedsImage: gider / gelir are read from a photo; a PDF goes as a document.
-	ErrNeedsImage = errors.New("whatsapp: expense and income need an image")
 
 	groupRe = regexp.MustCompile(`^[0-9A-Za-z-]{6,64}$`)
 	digitRe = regexp.MustCompile(`^[0-9]{6,20}$`)
@@ -339,10 +337,27 @@ type Capture struct {
 	ReceiptStatus *string    `json:"receipt_status"`
 	TaskUUID      *uuid.UUID `json:"task_uuid"`
 	TaskTitle     *string    `json:"task_title"`
-	// HasFile: the document is stored here and can be downloaded
+	// HasFile: the file is kept (the document, the receipt's photo or a
+	// failed capture's file) and can be downloaded
 	// (GET .../whatsapp/captures/{captureUuid}/file).
 	HasFile   bool      `json:"has_file"`
 	CreatedAt time.Time `json:"created_at"`
+	// Status: saved, failed (kept, not processed: ErrorCode says why) or
+	// manual (kept, to be entered by hand, e.g. a HEIC receipt photo).
+	Status    string  `json:"status"`
+	ErrorCode *string `json:"error_code"`
+	// ErrorKey names the panel's message (office.whatsapp.error_<key>).
+	ErrorKey *string `json:"error_key"`
+	Attempts int     `json:"attempts"`
+	// NeedsAttention: waits in the office's inbox (a document that answers
+	// no task, a failed or a manual capture) until handled.
+	NeedsAttention bool       `json:"needs_attention"`
+	HandledAt      *time.Time `json:"handled_at"`
+	// CanRetry: a failed capture is processed again from the kept file.
+	CanRetry bool `json:"can_retry"`
+	// CanMove: the capture made nothing that stays with its taxpayer yet, so
+	// it can be moved to another taxpayer.
+	CanMove bool `json:"can_move"`
 	// Replayed: the same file was already saved to the same target.
 	Replayed bool `json:"replayed"`
 	// AutoLinked: the document was saved without a task and tied to the
@@ -355,6 +370,8 @@ type Capture struct {
 	OpenRequests int `json:"open_requests"`
 	// BankStatement: what the statement import did (bank_statement only).
 	BankStatement *BankStatementResult `json:"bank_statement"`
+
+	sha string // the file's SHA-256 (not in the API view)
 }
 
 // BankStatementResult sums up a statement saved from WhatsApp.
@@ -377,7 +394,14 @@ type BankStatementResult struct {
 }
 
 // Capture saves one file the user clicked in WhatsApp Web. The same file
-// sent again to the same target answers the first capture (Replayed).
+// sent again to the same target answers the first capture (Replayed); one
+// whose processing failed is tried again with the new upload.
+//
+// No file is lost (#780 audit 55-57): when the processing fails (AI off,
+// task closed, unreadable file, …) the file is kept and the capture is
+// recorded with status "failed" and an error code; a HEIC photo for gider /
+// gelir is kept with status "manual" (entered by hand). Both, and a
+// document that answers no task, wait in the office's inbox.
 func (s *Service) Capture(ctx context.Context, sc engagementctx.Scope, userID int64, in CaptureInput) (Capture, error) {
 	switch in.Target {
 	case TargetExpense, TargetIncome, TargetDocument, TargetForeignInvoice, TargetBankStatement:
@@ -404,120 +428,139 @@ func (s *Service) Capture(ctx context.Context, sc engagementctx.Scope, userID in
 	if in.TaskUUID != nil && in.Target != TargetDocument {
 		return Capture{}, fmt.Errorf("%w: task_uuid is only for documents", ErrInvalid)
 	}
-	contentType, kind, ext, ok := sniff(in.Data)
-	if !ok {
-		return Capture{}, fmt.Errorf("%w: file must be a photo (JPEG, PNG, WebP, HEIC) or PDF", ErrInvalid)
-	}
-	sum := sha256.Sum256(in.Data)
-	sha := hex.EncodeToString(sum[:])
-	name := cleanName(in.FileName, ext)
+	f := inspect(in.FileName, in.Data)
 
-	if id, err := s.q.GetWhatsAppCaptureByFile(ctx, db.GetWhatsAppCaptureByFileParams{
-		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Target: in.Target, Sha256: sha,
+	if prev, err := s.q.GetWhatsAppCaptureByFile(ctx, db.GetWhatsAppCaptureByFileParams{
+		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Target: in.Target, Sha256: f.sha,
 	}); err == nil {
-		v, err := s.get(ctx, sc, id)
+		if prev.Status == StatusFailed {
+			// Sent again after a failure: this click is the retry.
+			return s.reprocess(ctx, sc, sc, userID, prev.Uuid, in.Target, f, in.TaskUUID, in.AutoLink)
+		}
+		v, err := s.get(ctx, sc, prev.Uuid)
 		v.Replayed = true
 		return v, err
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Capture{}, fmt.Errorf("whatsapp: find capture: %w", err)
 	}
 
-	ins := db.InsertWhatsAppCaptureParams{
+	out, err := s.run(ctx, sc, userID, in.Target, f, in.TaskUUID, in.AutoLink)
+	if err != nil {
+		return Capture{}, err
+	}
+	id, err := s.q.InsertWhatsAppCapture(ctx, db.InsertWhatsAppCaptureParams{
 		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID, Target: in.Target,
-		ChatKey: chat, FileName: name, ContentType: contentType, SizeBytes: int64(len(in.Data)), Sha256: sha,
-		CreatedBy: pgtype.Int8{Int64: userID, Valid: userID > 0},
-	}
-	autoLinked, openRequests := false, 0
-	switch in.Target {
-	case TargetExpense, TargetIncome:
-		if kind != "image" || contentType == "image/heic" {
-			return Capture{}, ErrNeedsImage
-		}
-		if s.receipts == nil {
-			return Capture{}, errors.New("whatsapp: receipt capture is not configured")
-		}
-		hint := ""
-		if in.Target == TargetIncome {
-			hint = extract.KindZReport
-		}
-		v, err := s.receipts.CaptureKeyedAsync(ctx, sc, userID, name, in.Data, hint, "whatsapp:"+in.Target+":"+sha)
-		if err != nil {
-			return Capture{}, err
-		}
-		ins.ReceiptUuid = pgtype.UUID{Bytes: v.UUID, Valid: true}
-	case TargetDocument:
-		if in.TaskUUID != nil {
-			if s.tasks == nil {
-				return Capture{}, errors.New("whatsapp: document tasks are not configured")
-			}
-			res, err := s.tasks.OfficeUpload(ctx, sc, *in.TaskUUID, userID, name, in.Data)
-			if err != nil {
-				return Capture{}, err
-			}
-			ins.TaskUuid = pgtype.UUID{Bytes: *in.TaskUUID, Valid: true}
-			ins.AttachmentUuid = pgtype.UUID{Bytes: res.Upload.AttachmentUUID, Valid: true}
-			break
-		}
-		// No task named (#571): when the engagement waits for exactly one
-		// document, this is it. With several open requests nothing is
-		// guessed; the document is kept and the office ties it by hand.
-		if in.AutoLink && s.tasks != nil {
-			open, err := s.tasks.OpenRequests(ctx, sc)
-			if err != nil {
-				return Capture{}, fmt.Errorf("whatsapp: open requests: %w", err)
-			}
-			openRequests = len(open)
-			if len(open) == 1 {
-				res, err := s.tasks.OfficeUpload(ctx, sc, open[0].UUID, userID, name, in.Data)
-				if err != nil {
-					return Capture{}, err
-				}
-				ins.TaskUuid = pgtype.UUID{Bytes: open[0].UUID, Valid: true}
-				ins.AttachmentUuid = pgtype.UUID{Bytes: res.Upload.AttachmentUUID, Valid: true}
-				autoLinked = true
-				break
-			}
-		}
-		att, err := s.storeAttachment(ctx, sc.TaxpayerID, name, contentType, kind, ext, sha, in.Data)
-		if err != nil {
-			return Capture{}, err
-		}
-		ins.AttachmentUuid = pgtype.UUID{Bytes: att, Valid: true}
-	case TargetForeignInvoice:
-		// The intake keeps the file in the same attachments store and opens
-		// a draft the office checks and confirms.
-		if s.foreign == nil {
-			return Capture{}, errors.New("whatsapp: foreign invoices are not configured")
-		}
-		res, err := s.foreign.Submit(ctx, foreigninvoices.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID}, sc.TaxpayerID,
-			foreigninvoices.IntakeInput{Source: foreigninvoices.SourceWhatsApp, FileName: name, Data: in.Data, UserID: userID})
-		if err != nil {
-			return Capture{}, err
-		}
-		if res.Item.SourceUUID != nil {
-			ins.AttachmentUuid = pgtype.UUID{Bytes: *res.Item.SourceUUID, Valid: true}
-		}
-	}
-	id, err := s.q.InsertWhatsAppCapture(ctx, ins)
+		ChatKey: chat, FileName: f.name, ContentType: f.contentType, SizeBytes: int64(len(f.data)), Sha256: f.sha,
+		CreatedBy:      pgtype.Int8{Int64: userID, Valid: userID > 0},
+		AttachmentUuid: pgUUID(out.attachment), ReceiptUuid: pgUUID(out.receipt), TaskUuid: pgUUID(out.task),
+		Status: out.status, ErrorCode: pgText(out.errCode), ErrorKey: pgText(out.errKey),
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A concurrent request saved the same file first.
-		id, err = s.q.GetWhatsAppCaptureByFile(ctx, db.GetWhatsAppCaptureByFileParams{
-			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Target: in.Target, Sha256: sha,
+		prev, err := s.q.GetWhatsAppCaptureByFile(ctx, db.GetWhatsAppCaptureByFileParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Target: in.Target, Sha256: f.sha,
 		})
 		if err != nil {
 			return Capture{}, fmt.Errorf("whatsapp: capture: %w", err)
 		}
-		v, err := s.get(ctx, sc, id)
+		v, err := s.get(ctx, sc, prev.Uuid)
 		v.Replayed = true
 		return v, err
 	}
 	if err != nil {
 		return Capture{}, fmt.Errorf("whatsapp: capture: %w", err)
 	}
-	s.log.Info("whatsapp_capture", "organization_id", sc.OrganizationID, "engagement", sc.UUID, "target", in.Target, "size", len(in.Data), "auto_linked", autoLinked)
+	s.log.Info("whatsapp_capture", "organization_id", sc.OrganizationID, "engagement", sc.UUID, "target", in.Target,
+		"size", len(f.data), "status", out.status, "error_code", out.errCode, "auto_linked", out.autoLinked)
 	v, err := s.get(ctx, sc, id)
-	v.AutoLinked, v.OpenRequests = autoLinked, openRequests
+	v.AutoLinked, v.OpenRequests = out.autoLinked, out.openRequests
 	return v, err
+}
+
+// process turns the file into its record: a receipt capture, a document
+// task upload or a stored document, a foreign invoice draft. An error means
+// nothing usable was made; run records it.
+func (s *Service) process(ctx context.Context, sc engagementctx.Scope, userID int64, target string, f file, taskID *uuid.UUID, autoLink bool) (outcome, error) {
+	if !f.known {
+		return outcome{}, errUnsupportedFile
+	}
+	out := outcome{status: StatusSaved}
+	switch target {
+	case TargetExpense, TargetIncome:
+		if f.contentType == "image/heic" {
+			// No HEIC decoder on the server: the photo is kept and entered
+			// by hand (never refused, never dropped).
+			att, err := s.storeAttachment(ctx, sc.TaxpayerID, f)
+			if err != nil {
+				return outcome{}, err
+			}
+			return outcome{status: StatusManual, errCode: CodeNeedsManualEntry, errKey: "heic_manual", attachment: &att}, nil
+		}
+		if s.receipts == nil {
+			return outcome{}, fmt.Errorf("%w: receipt capture", errNotConfigured)
+		}
+		hint := ""
+		if target == TargetIncome {
+			hint = extract.KindZReport
+		}
+		// A PDF goes through the same read as a photo (receipts accept PDF).
+		v, err := s.receipts.CaptureKeyedAsync(ctx, sc, userID, f.name, f.data, hint, "whatsapp:"+target+":"+f.sha)
+		if err != nil {
+			return outcome{}, err
+		}
+		out.receipt = &v.UUID
+	case TargetDocument:
+		if taskID != nil {
+			if s.tasks == nil {
+				return outcome{}, fmt.Errorf("%w: document tasks", errNotConfigured)
+			}
+			res, err := s.tasks.OfficeUpload(ctx, sc, *taskID, userID, f.name, f.data)
+			if err != nil {
+				return outcome{}, err
+			}
+			out.task, out.attachment = taskID, &res.Upload.AttachmentUUID
+			return out, nil
+		}
+		// No task named (#571): when the engagement waits for exactly one
+		// document, this is it. With several open requests nothing is
+		// guessed; the document is kept and waits in the inbox.
+		if autoLink && s.tasks != nil {
+			open, err := s.tasks.OpenRequests(ctx, sc)
+			if err != nil {
+				return outcome{}, fmt.Errorf("whatsapp: open requests: %w", err)
+			}
+			out.openRequests = len(open)
+			if len(open) == 1 {
+				res, err := s.tasks.OfficeUpload(ctx, sc, open[0].UUID, userID, f.name, f.data)
+				if err != nil {
+					return outcome{}, err
+				}
+				id := open[0].UUID
+				out.task, out.attachment, out.autoLinked = &id, &res.Upload.AttachmentUUID, true
+				return out, nil
+			}
+		}
+		att, err := s.storeAttachment(ctx, sc.TaxpayerID, f)
+		if err != nil {
+			return outcome{}, err
+		}
+		out.attachment = &att
+	case TargetForeignInvoice:
+		// The intake keeps the file in the same attachments store and opens
+		// a draft the office checks and confirms.
+		if s.foreign == nil {
+			return outcome{}, fmt.Errorf("%w: foreign invoices", errNotConfigured)
+		}
+		res, err := s.foreign.Submit(ctx, foreigninvoices.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID}, sc.TaxpayerID,
+			foreigninvoices.IntakeInput{Source: foreigninvoices.SourceWhatsApp, FileName: f.name, Data: f.data, UserID: userID})
+		if err != nil {
+			return outcome{}, err
+		}
+		out.attachment = res.Item.SourceUUID
+	default:
+		return outcome{}, fmt.Errorf("%w: target", ErrInvalid)
+	}
+	return out, nil
 }
 
 // captureStatement feeds the file into the panel's statement import: the
@@ -622,10 +665,10 @@ func statementContentType(format string) string {
 // document kept here.
 var ErrAlreadyLinked = errors.New("whatsapp: capture cannot be linked to a task")
 
-// LinkTask ties a document that was saved without a task to an open
-// document request afterwards (#571): the stored file becomes an upload of
-// the task (the task is "submitted", the office sees the file on the request)
-// and the capture names the task.
+// LinkTask ties a document that was saved without a task (or whose upload
+// to a task failed) to an open document request afterwards (#571): the
+// stored file becomes an upload of the task (the task is "submitted", the
+// office sees the file on the request) and the capture names the task.
 func (s *Service) LinkTask(ctx context.Context, sc engagementctx.Scope, userID int64, captureID, taskID uuid.UUID) (Capture, error) {
 	if s.tasks == nil {
 		return Capture{}, errors.New("whatsapp: document tasks are not configured")
@@ -637,14 +680,9 @@ func (s *Service) LinkTask(ctx context.Context, sc engagementctx.Scope, userID i
 	if cur.Target != TargetDocument || cur.TaskUUID != nil || !cur.HasFile {
 		return Capture{}, ErrAlreadyLinked
 	}
-	f, err := s.CaptureFile(ctx, sc, captureID)
+	data, err := s.readFile(ctx, sc, captureID)
 	if err != nil {
 		return Capture{}, err
-	}
-	data, err := io.ReadAll(io.LimitReader(f.Body, MaxFileBytes+1))
-	_ = f.Body.Close()
-	if err != nil {
-		return Capture{}, fmt.Errorf("whatsapp: read stored file: %w", err)
 	}
 	// The task must be open (or submitted): OfficeUpload refuses a closed
 	// one and a task of another engagement.
@@ -663,20 +701,20 @@ func (s *Service) LinkTask(ctx context.Context, sc engagementctx.Scope, userID i
 	return s.get(ctx, sc, captureID)
 }
 
-// storeAttachment keeps a document that answers no task: content-addressed
-// like the document task uploads (attachments/{taxpayer}/{sha}{ext}).
-func (s *Service) storeAttachment(ctx context.Context, taxpayerID int64, name, contentType, kind, ext, sha string, data []byte) (uuid.UUID, error) {
+// storeAttachment keeps a file: content-addressed like the document task
+// uploads (attachments/{taxpayer}/{sha}{ext}).
+func (s *Service) storeAttachment(ctx context.Context, taxpayerID int64, f file) (uuid.UUID, error) {
 	if s.store == nil {
-		return uuid.Nil, errors.New("whatsapp: storage is not configured")
+		return uuid.Nil, fmt.Errorf("%w: storage", errNotConfigured)
 	}
-	key := fmt.Sprintf("attachments/%d/%s%s", taxpayerID, sha, ext)
-	if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(data), Size: int64(len(data)), Filename: name, ContentType: contentType}, key); err != nil {
+	key := fmt.Sprintf("attachments/%d/%s%s", taxpayerID, f.sha, f.ext)
+	if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(f.data), Size: int64(len(f.data)), Filename: f.name, ContentType: f.contentType}, key); err != nil {
 		return uuid.Nil, fmt.Errorf("whatsapp: store file: %w", err)
 	}
 	att, err := s.q.UpsertAttachment(ctx, db.UpsertAttachmentParams{
-		TaxpayerID: taxpayerID, Kind: kind, StorageKey: key, Sha256: sha, SizeBytes: int64(len(data)),
-		ContentType: pgtype.Text{String: contentType, Valid: true},
-		FileName:    pgtype.Text{String: name, Valid: true},
+		TaxpayerID: taxpayerID, Kind: f.kind, StorageKey: key, Sha256: f.sha, SizeBytes: int64(len(f.data)),
+		ContentType: pgtype.Text{String: f.contentType, Valid: true},
+		FileName:    pgtype.Text{String: f.name, Valid: true},
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("whatsapp: attachment: %w", err)
@@ -692,20 +730,27 @@ func (s *Service) get(ctx context.Context, sc engagementctx.Scope, id uuid.UUID)
 	if err != nil {
 		return Capture{}, fmt.Errorf("whatsapp: get capture: %w", err)
 	}
-	return captureView(db.ListWhatsAppCapturesRow{
+	c := captureView(db.ListWhatsAppCapturesRow{
 		Uuid: r.Uuid, Target: r.Target, FileName: r.FileName, ContentType: r.ContentType, SizeBytes: r.SizeBytes,
-		CreatedAt: r.CreatedAt, EngagementUuid: r.EngagementUuid, TaxpayerUuid: r.TaxpayerUuid, TaxpayerTitle: r.TaxpayerTitle,
+		CreatedAt: r.CreatedAt, Status: r.Status, ErrorCode: r.ErrorCode, ErrorKey: r.ErrorKey, Attempts: r.Attempts,
+		HandledAt: r.HandledAt, EngagementUuid: r.EngagementUuid, TaxpayerUuid: r.TaxpayerUuid, TaxpayerTitle: r.TaxpayerTitle,
 		CreatedByName: r.CreatedByName, ReceiptUuid: r.ReceiptUuid, ReceiptStatus: r.ReceiptStatus,
-		TaskUuid: r.TaskUuid, TaskTitle: r.TaskTitle, AttachmentUuid: r.AttachmentUuid,
-	}), nil
+		TaskUuid: r.TaskUuid, TaskTitle: r.TaskTitle, HasFile: r.HasFile,
+	})
+	c.sha = r.Sha256
+	return c, nil
 }
 
 // Filter narrows the capture list.
 type Filter struct {
-	EngagementID *int64
-	Target       string
-	Limit        int32
-	Offset       int32
+	Engagement *uuid.UUID
+	Target     string
+	// Status: saved, failed, manual, or attention (waits in the inbox).
+	Status string
+	// From / To: the day of the save (Europe/Istanbul), both inclusive.
+	From, To *time.Time
+	Limit    int32
+	Offset   int32
 }
 
 // ListCaptures returns the office's extension uploads, newest first.
@@ -715,13 +760,17 @@ func (s *Service) ListCaptures(ctx context.Context, organizationID int64, f Filt
 	default:
 		return nil, 0, fmt.Errorf("%w: target", ErrInvalid)
 	}
-	p := db.ListWhatsAppCapturesParams{OrganizationID: organizationID, Lim: f.Limit, Off: f.Offset}
-	if f.EngagementID != nil {
-		p.EngagementID = pgtype.Int8{Int64: *f.EngagementID, Valid: true}
+	switch f.Status {
+	case "", StatusSaved, StatusFailed, StatusManual, StatusAttention:
+	default:
+		return nil, 0, fmt.Errorf("%w: status must be saved, failed, manual or attention", ErrInvalid)
 	}
-	if f.Target != "" {
-		p.Target = pgtype.Text{String: f.Target, Valid: true}
+	if f.From != nil && f.To != nil && f.To.Before(*f.From) {
+		return nil, 0, fmt.Errorf("%w: to is before from", ErrInvalid)
 	}
+	p := db.ListWhatsAppCapturesParams{OrganizationID: organizationID, Lim: f.Limit, Off: f.Offset,
+		EngagementUuid: pgUUID(f.Engagement), Target: pgText(f.Target), Status: pgText(f.Status),
+		DateFrom: pgDate(f.From), DateTo: pgDate(f.To)}
 	rows, err := s.q.ListWhatsAppCaptures(ctx, p)
 	if err != nil {
 		return nil, 0, fmt.Errorf("whatsapp: list captures: %w", err)
@@ -743,7 +792,7 @@ type File struct {
 	Name        string
 }
 
-// CaptureFile opens the stored file of a document capture.
+// CaptureFile opens the kept file of a capture.
 func (s *Service) CaptureFile(ctx context.Context, sc engagementctx.Scope, id uuid.UUID) (File, error) {
 	r, err := s.q.GetWhatsAppCaptureFile(ctx, db.GetWhatsAppCaptureFileParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, Uuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -769,30 +818,103 @@ func (s *Service) CaptureFile(ctx context.Context, sc engagementctx.Scope, id uu
 	return f, nil
 }
 
+// readFile reads the kept file of a capture into memory.
+func (s *Service) readFile(ctx context.Context, sc engagementctx.Scope, id uuid.UUID) ([]byte, error) {
+	f, err := s.CaptureFile(ctx, sc, id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f.Body, MaxFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("whatsapp: read stored file: %w", err)
+	}
+	return data, nil
+}
+
 func captureView(r db.ListWhatsAppCapturesRow) Capture {
 	c := Capture{
 		UUID: r.Uuid, Target: r.Target, FileName: r.FileName, ContentType: r.ContentType, SizeBytes: r.SizeBytes,
 		Taxpayer:      Taxpayer{EngagementUUID: r.EngagementUuid, TaxpayerUUID: r.TaxpayerUuid, Title: r.TaxpayerTitle},
 		CreatedByName: r.CreatedByName, CreatedAt: r.CreatedAt.Time,
-		HasFile: r.AttachmentUuid.Valid,
+		HasFile: r.HasFile, Status: r.Status, Attempts: int(r.Attempts),
+		ErrorCode: textPtr(r.ErrorCode), ErrorKey: textPtr(r.ErrorKey),
+	}
+	if c.Status == "" {
+		c.Status = StatusSaved
+	}
+	if r.HandledAt.Valid {
+		t := r.HandledAt.Time
+		c.HandledAt = &t
 	}
 	if r.ReceiptUuid.Valid {
 		id := uuid.UUID(r.ReceiptUuid.Bytes)
 		c.ReceiptUUID = &id
 	}
-	if r.ReceiptStatus.Valid {
-		st := r.ReceiptStatus.String
-		c.ReceiptStatus = &st
-	}
+	c.ReceiptStatus = textPtr(r.ReceiptStatus)
 	if r.TaskUuid.Valid {
 		id := uuid.UUID(r.TaskUuid.Bytes)
 		c.TaskUUID = &id
 	}
-	if r.TaskTitle.Valid {
-		t := r.TaskTitle.String
-		c.TaskTitle = &t
-	}
+	c.TaskTitle = textPtr(r.TaskTitle)
+	c.NeedsAttention = NeedsAttention(c.Status, c.Target, c.TaskUUID != nil, c.HandledAt != nil)
+	c.CanRetry = c.Status == StatusFailed && c.HasFile
+	c.CanMove = Movable(c)
 	return c
+}
+
+// NeedsAttention is the inbox rule (whatsapp_file items): not handled yet,
+// and failed, manual, or a document that answers no task.
+func NeedsAttention(status, target string, hasTask, handled bool) bool {
+	if handled {
+		return false
+	}
+	return status == StatusFailed || status == StatusManual || (target == TargetDocument && !hasTask)
+}
+
+// Movable reports whether a capture can go to another taxpayer: its file is
+// kept and nothing it made stays with the old taxpayer (no task upload, no
+// foreign invoice draft, no receipt still in play).
+func Movable(c Capture) bool {
+	if !c.HasFile || c.TaskUUID != nil {
+		return false
+	}
+	if c.Status != StatusSaved {
+		return true
+	}
+	switch c.Target {
+	case TargetDocument:
+		return true
+	case TargetExpense, TargetIncome:
+		if c.ReceiptUUID == nil || c.ReceiptStatus == nil {
+			return false
+		}
+		switch *c.ReceiptStatus {
+		case "failed", "rejected", "duplicate":
+			return true
+		}
+	}
+	return false
+}
+
+// file is an upload, sniffed.
+type file struct {
+	name, contentType, kind, ext, sha string
+	data                              []byte
+	// known: a photo (JPEG, PNG, WebP, HEIC) or a PDF. Anything else is
+	// kept as a failed capture (UNSUPPORTED_FILE), never dropped.
+	known bool
+}
+
+func inspect(name string, data []byte) file {
+	sum := sha256.Sum256(data)
+	f := file{data: data, sha: hex.EncodeToString(sum[:])}
+	f.contentType, f.kind, f.ext, f.known = sniff(data)
+	if !f.known {
+		f.contentType, f.kind = "application/octet-stream", "source_file"
+	}
+	f.name = cleanName(name, f.ext)
+	return f
 }
 
 // sniff accepts what WhatsApp sends as a photo or a document.
