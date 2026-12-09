@@ -61,7 +61,8 @@ export function usePeriodMatrix(periods: number) {
 
 /**
  * One engagement's row of the matrix (taxpayer detail header). Starts from
- * the office matrix when it is already cached, so the header draws at once.
+ * the office matrix when it is cached and fresh, so the header draws at once
+ * without a request.
  */
 export function useEngagementMatrix(
   engagement: string | null | undefined,
@@ -69,21 +70,27 @@ export function useEngagementMatrix(
 ) {
   const { slug } = useTenant();
   const qc = useQueryClient();
+  const officeKey = periodKeys.matrixAll(slug, {
+    periods: OFFICE_MATRIX_PERIODS,
+  });
   return useQuery({
     queryKey: periodKeys.engagement(slug, engagement ?? "", periods),
     queryFn: () =>
       periodService.engagementMatrix(slug, engagement ?? "", periods),
     enabled: !!engagement,
     staleTime: MATRIX_STALE,
-    placeholderData: () => {
-      const office = qc.getQueryData<PeriodMatrix>(
-        periodKeys.matrixAll(slug, { periods: OFFICE_MATRIX_PERIODS }),
-      );
-      const row = office?.items.find((r) => r.engagement_uuid === engagement);
-      if (!office || !row) return undefined;
+    // Ofis matrisi önbellekte ve tazeyse satır ondan alınır: istek gitmez.
+    // Bir karar onu bayat işaretlediyse kullanılmaz (sunucudan istenir).
+    initialData: () => {
+      const state = qc.getQueryState<PeriodMatrix>(officeKey);
+      const office = state?.data;
+      if (!office || state.isInvalidated) return undefined;
+      const row = office.items.find((r) => r.engagement_uuid === engagement);
+      if (!row) return undefined;
       const sliced = lastPeriods({ ...office, items: [row] }, periods);
       return { ...sliced, total: 1, limit: 1, offset: 0 };
     },
+    initialDataUpdatedAt: () => qc.getQueryState(officeKey)?.dataUpdatedAt,
   });
 }
 
