@@ -74,25 +74,23 @@ func (h *Handler) ExportRetailSales(w http.ResponseWriter, r *http.Request) {
 	writeXLSX(w, r, "z-raporlari", period, data, err)
 }
 
-// ImportExpenses: POST .../expenses/import (multipart file). A row of a
-// locked period is refused with a row error (#1130).
+// ImportExpenses: POST .../expenses/import (multipart file).
 func (h *Handler) ImportExpenses(w http.ResponseWriter, r *http.Request) {
 	name, data, ok := readSheetFile(w, r)
 	if !ok {
 		return
 	}
-	res, err := h.svc.ImportExpensesDirect(r.Context(), engagementctx.Must(r.Context()), userID(r), name, data)
+	res, err := h.svc.ImportExpenses(r.Context(), engagementctx.Must(r.Context()), userID(r), name, data)
 	replyAny(w, r, res, err)
 }
 
-// ImportRetailSales: POST .../retail-sales/import (multipart file). A row of
-// a locked period is refused with a row error (#1130).
+// ImportRetailSales: POST .../retail-sales/import (multipart file).
 func (h *Handler) ImportRetailSales(w http.ResponseWriter, r *http.Request) {
 	name, data, ok := readSheetFile(w, r)
 	if !ok {
 		return
 	}
-	res, err := h.svc.ImportRetailSalesDirect(r.Context(), engagementctx.Must(r.Context()), name, data)
+	res, err := h.svc.ImportRetailSales(r.Context(), engagementctx.Must(r.Context()), name, data)
 	replyAny(w, r, res, err)
 }
 

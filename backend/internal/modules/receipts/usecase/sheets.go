@@ -118,12 +118,6 @@ func (s *Service) ImportExpenses(ctx context.Context, sc engagementctx.Scope, us
 	q := s.q.WithTx(tx)
 	var inserted []db.Expense
 	for _, pr := range rows {
-		if msg, err := lockedSheetRow(ctx, tx, sc, pr); err != nil {
-			return ImportResult{}, fmt.Errorf("receipts: import line %d: %w", pr.Line, err)
-		} else if msg != "" {
-			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})
-			continue
-		}
 		p, post, msg := expenseRow(sc, pr, cats, plan)
 		if msg != "" {
 			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})
@@ -306,12 +300,6 @@ func (s *Service) ImportRetailSales(ctx context.Context, sc engagementctx.Scope,
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
 	for _, pr := range rows {
-		if msg, err := lockedSheetRow(ctx, tx, sc, pr); err != nil {
-			return ImportResult{}, fmt.Errorf("receipts: import line %d: %w", pr.Line, err)
-		} else if msg != "" {
-			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})
-			continue
-		}
 		p, lines, msg := retailRow(sc, pr)
 		if msg != "" {
 			res.Errors = append(res.Errors, RowError{Line: pr.Line, Message: msg})

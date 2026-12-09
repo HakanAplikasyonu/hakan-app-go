@@ -3,8 +3,9 @@ import { isApiError } from "@/lib/api";
 import type { Translate } from "./double-booking";
 
 /**
- * Masraf / Z raporu yazımının hata metni (#1130). Kilitli dönem
- * (409 PERIOD_LOCKED) masraf ve Z raporuna özel Türkçe metinle döner;
+ * Masraf / Z raporu düzeltmesinin hata metni (#1130). Kilitli dönemdeki
+ * kaydın düzeltilmesi (409 PERIOD_LOCKED) masraf ve Z raporuna özel
+ * Türkçe metinle döner; yeni kayıt reddedilmez (geçmiş dönem takibi);
  * ortak `errors.codes.PERIOD_LOCKED` metni evrak yükleme akışı içindir.
  * Diğer API hataları sunucu / kod metniyle, ağ hataları yedek metinle.
  */

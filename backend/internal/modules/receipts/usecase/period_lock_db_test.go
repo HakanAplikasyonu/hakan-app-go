@@ -13,12 +13,12 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testdb"
 )
 
-// #1130: office-side manual writes of expenses and Z reports leave a locked
-// period unchanged: a manual expense, an expense's posting choice, a Z
-// report correction (current or new month) are refused with
-// ErrPeriodLocked; the office's direct sheet upload refuses the locked
-// month's rows one by one and writes the rest.
-func TestManualWritesRefuseLockedPeriodAgainstPostgres(t *testing.T) {
+// #1130: office edits of existing expenses and Z reports leave a locked
+// period unchanged: an expense's posting choice and a Z report correction
+// (its own month or a new month) are refused with ErrPeriodLocked. New
+// records of a locked month (a manual expense, a sheet upload) are still
+// written: late document tracking (#780 C) takes them up.
+func TestEditsRefuseLockedPeriodAgainstPostgres(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.Open(t).Pool
 	must := func(err error) {
@@ -45,17 +45,17 @@ func TestManualWritesRefuseLockedPeriodAgainstPostgres(t *testing.T) {
 	sc := engagementctx.Scope{ID: eng, OrganizationID: org, TaxpayerID: tp}
 
 	// Records of October and November while both are open.
-	res, err := svc.ImportExpensesDirect(ctx, sc, user, "m.csv", []byte("Tarih;Satıcı;Toplam\n"+
+	res, err := svc.ImportExpenses(ctx, sc, user, "m.csv", []byte("Tarih;Satıcı;Toplam\n"+
 		"03.10.2026;Örnek Kırtasiye;120,00\n04.11.2026;Örnek Lokanta;80,00\n"))
 	must(err)
 	if res.Inserted != 2 || len(res.Errors) != 0 {
-		t.Fatalf("open months: %+v", res)
+		t.Fatalf("expenses: %+v", res)
 	}
-	res, err = svc.ImportRetailSalesDirect(ctx, sc, "z.csv", []byte("Tarih;ÖKC Seri No;Z No;Toplam\n"+
+	res, err = svc.ImportRetailSales(ctx, sc, "z.csv", []byte("Tarih;ÖKC Seri No;Z No;Toplam\n"+
 		"05.10.2026;XX00000001;0001;1.000,00\n06.11.2026;XX00000001;0002;900,00\n"))
 	must(err)
 	if res.Inserted != 2 || len(res.Errors) != 0 {
-		t.Fatalf("open months, Z: %+v", res)
+		t.Fatalf("Z: %+v", res)
 	}
 	expenses, err := svc.Expenses(ctx, sc, ExpenseFilter{Period: "2026-10", Limit: 10})
 	must(err)
@@ -70,23 +70,11 @@ func TestManualWritesRefuseLockedPeriodAgainstPostgres(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO period_locks (organization_id, engagement_id, taxpayer_id, period) VALUES ($1, $2, $3, '2026-10')`, org, eng, tp)
 	must(err)
 
-	// Manual expense: refused in the locked month, written in an open one.
-	a := dd("50")
-	_, err = svc.CreateManualExpense(ctx, sc, user, ManualExpenseInput{Date: "2026-10-20", Amount: &a})
-	locked(err, "2026-10")
-	if _, err := svc.CreateManualExpense(ctx, sc, user, ManualExpenseInput{Date: "2026-11-20", Amount: &a}); err != nil {
-		t.Fatalf("open month: %v", err)
-	}
-	var n int
-	must(pool.QueryRow(ctx, `SELECT count(*) FROM expenses WHERE taxpayer_id = $1 AND period = '2026-10'`, tp).Scan(&n))
-	if n != 1 {
-		t.Fatalf("locked month gained an expense: %d", n)
-	}
-
 	// Posting choice of an expense in the locked month.
 	acct := "770.01"
 	_, err = svc.SetExpensePosting(ctx, sc, expenses.Items[0].UUID, user, PostingInput{AccountCode: &acct})
 	locked(err, "2026-10")
+	var n int
 	must(pool.QueryRow(ctx, `SELECT count(*) FROM receipt_postings p JOIN expenses e ON e.id = p.target_id
 		WHERE p.engagement_id = $1 AND p.target_type = 'expense' AND e.uuid = $2`, eng, expenses.Items[0].UUID).Scan(&n))
 	if n != 0 {
@@ -107,27 +95,24 @@ func TestManualWritesRefuseLockedPeriodAgainstPostgres(t *testing.T) {
 	if dd(oct).String() != "1000" || nov != "2026-11" {
 		t.Fatalf("Z changed: total %s, period %s", oct, nov)
 	}
-	// An open month's report is still corrected.
+	// An open month's records are still edited.
 	if _, err := svc.UpdateRetailSale(ctx, sc, zsNov.Items[0].UUID, RetailInput{Total: &total}); err != nil {
 		t.Fatalf("open month Z: %v", err)
 	}
+	nov2, err := svc.Expenses(ctx, sc, ExpenseFilter{Period: "2026-11", Limit: 10})
+	must(err)
+	if _, err := svc.SetExpensePosting(ctx, sc, nov2.Items[0].UUID, user, PostingInput{AccountCode: &acct}); err != nil {
+		t.Fatalf("open month expense: %v", err)
+	}
 
-	// Direct sheet upload: the locked month's row is refused with its line,
-	// the open month's row is written.
-	res, err = svc.ImportExpensesDirect(ctx, sc, user, "m2.csv", []byte("Tarih;Satıcı;Toplam\n"+
-		"10.10.2026;Örnek Kırtasiye;30,00\n11.11.2026;Örnek Kırtasiye;40,00\n"))
-	must(err)
-	if res.Inserted != 1 || len(res.Errors) != 1 || res.Errors[0].Line != 2 || res.Errors[0].Message != lockedRowMessage("2026-10") {
-		t.Fatalf("expense upload: %+v", res)
+	// New records of the locked month are written (late documents, #780 C).
+	a := dd("50")
+	if _, err := svc.CreateManualExpense(ctx, sc, user, ManualExpenseInput{Date: "2026-10-20", Amount: &a}); err != nil {
+		t.Fatalf("manual expense in a locked month: %v", err)
 	}
-	res, err = svc.ImportRetailSalesDirect(ctx, sc, "z2.csv", []byte("Tarih;ÖKC Seri No;Z No;Toplam\n"+
-		"07.10.2026;XX00000001;0003;500,00\n07.11.2026;XX00000001;0004;600,00\n"))
+	res, err = svc.ImportExpenses(ctx, sc, user, "m2.csv", []byte("Tarih;Satıcı;Toplam\n10.10.2026;Örnek Kırtasiye;30,00\n"))
 	must(err)
-	if res.Inserted != 1 || len(res.Errors) != 1 || res.Errors[0].Line != 2 {
-		t.Fatalf("Z upload: %+v", res)
-	}
-	must(pool.QueryRow(ctx, `SELECT count(*) FROM retail_sales WHERE taxpayer_id = $1 AND period = '2026-10'`, tp).Scan(&n))
-	if n != 1 {
-		t.Fatalf("locked month gained a Z report: %d", n)
+	if res.Inserted != 1 || len(res.Errors) != 0 {
+		t.Fatalf("upload in a locked month: %+v", res)
 	}
 }

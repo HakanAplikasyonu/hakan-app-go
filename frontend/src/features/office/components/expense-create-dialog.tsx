@@ -21,10 +21,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
 
 import { formatMoney, parseAmountInput, percentOf, sum } from "../lib/decimal";
-import { receiptErrorText } from "../lib/receipt-error";
 import {
   type ManualExpenseInput,
   receiptsService,
@@ -138,7 +138,7 @@ export function ExpenseCreateDialog({
     },
     onError: (e) =>
       toast.error(
-        receiptErrorText(t, e, t("office.expenses.create_failed")),
+        isApiError(e) ? e.message : t("office.expenses.create_failed"),
       ),
   });
 

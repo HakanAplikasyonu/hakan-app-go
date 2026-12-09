@@ -6081,10 +6081,7 @@ export interface paths {
          *     breakdown is given per rate (vat_lines: rate, base excl. VAT and VAT);
          *     the total is the sum of base and VAT. Without lines `amount` is the
          *     total incl. VAT and the expense has no breakdown (empty vat_lines,
-         *     shown as "kırılım yok"). The expense waits for approval. An
-         *     expense dated in a locked period is refused with 409
-         *     `PERIOD_LOCKED` (`error.details`: `field: period`, the period as
-         *     message; #1130).
+         *     shown as "kırılım yok"). The expense waits for approval.
          */
         post: operations["createEngagementExpense"];
         delete?: never;
@@ -6721,8 +6718,7 @@ export interface paths {
          *     total. A row with the same date, vendor, VKN, receipt number and
          *     total is skipped, whatever source the existing expense came from
          *     (photo, Easytrade, an earlier import). Bad rows are listed with
-         *     their line, the others are imported. A row dated in a locked period
-         *     is not written and is listed in `errors` with its line (#1130).
+         *     their line, the others are imported.
          */
         post: operations["importEngagementExpenses"];
         delete?: never;
@@ -6787,8 +6783,6 @@ export interface paths {
          *     same date, ÖKC, Z number and total is skipped, and so is a row whose
          *     date, ÖKC and Z number match a Z report from another source
          *     (Easytrade, photo): the export uploaded again adds only new rows.
-         *     A row dated in a locked period is not written and is listed in
-         *     `errors` with its line (#1130).
          */
         post: operations["importEngagementRetailSales"];
         delete?: never;
@@ -41778,7 +41772,6 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
