@@ -1,4 +1,4 @@
-import { EngagementBankPage } from "@/features/office";
+import { EngagementBankPage } from "@/features/office/components/engagement-bank-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

@@ -1,4 +1,4 @@
-import { EngagementZReportsPage } from "@/features/office";
+import { EngagementZReportsPage } from "@/features/office/components/engagement-zreports-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

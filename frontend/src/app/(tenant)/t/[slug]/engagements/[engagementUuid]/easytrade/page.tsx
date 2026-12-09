@@ -1,4 +1,4 @@
-import { EngagementEasytradePage } from "@/features/office";
+import { EngagementEasytradePage } from "@/features/office/components/engagement-easytrade-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

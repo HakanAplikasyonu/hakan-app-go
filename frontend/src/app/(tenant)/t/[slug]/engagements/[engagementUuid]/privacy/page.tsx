@@ -1,4 +1,4 @@
-import { EngagementPrivacyPage } from "@/features/office";
+import { EngagementPrivacyPage } from "@/features/office/components/engagement-privacy-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

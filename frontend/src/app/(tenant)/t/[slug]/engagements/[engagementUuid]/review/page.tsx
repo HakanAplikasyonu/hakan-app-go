@@ -1,4 +1,5 @@
-import { EngagementReviewSettings, ReviewWorkspace } from "@/features/office";
+import { EngagementReviewSettings } from "@/features/office/components/engagement-review-settings";
+import { ReviewWorkspace } from "@/features/office/components/review-workspace";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

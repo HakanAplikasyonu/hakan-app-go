@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { EngagementLayout } from "@/features/office";
+import { EngagementLayout } from "@/features/office/components/engagement-layout";
 
 type Props = {
   children: ReactNode;

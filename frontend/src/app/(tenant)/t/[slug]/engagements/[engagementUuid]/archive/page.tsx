@@ -1,4 +1,4 @@
-import { EngagementArchivePage } from "@/features/office";
+import { EngagementArchivePage } from "@/features/office/components/engagement-archive-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 
