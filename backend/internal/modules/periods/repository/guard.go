@@ -16,6 +16,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	invoicerepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
@@ -214,4 +215,46 @@ func optInt8(v *int64) pgtype.Int8 {
 		return pgtype.Int8{}
 	}
 	return pgtype.Int8{Int64: *v, Valid: true}
+}
+
+// RejectHeld closes open change requests whose content was withdrawn by its
+// source (an Excel import rolled back, #1053): each is rejected as if the
+// office had, and LOCKED_PERIOD_CHANGE is refreshed. A request already
+// decided is skipped. Returns how many were rejected.
+func (Guard) RejectHeld(ctx context.Context, tx pgx.Tx, organizationID, engagementID int64, ids []uuid.UUID, userID int64) (int, error) {
+	q := db.New(tx)
+	n := 0
+	for _, id := range ids {
+		cr, err := q.LockChangeRequest(ctx, db.LockChangeRequestParams{OrganizationID: organizationID, EngagementID: engagementID, Uuid: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return n, fmt.Errorf("periods: lock change request: %w", err)
+		}
+		if cr.Status != usecase.StatusOpen {
+			continue
+		}
+		rows, err := q.DecideChangeRequest(ctx, db.DecideChangeRequestParams{
+			Status: usecase.StatusRejected, DecidedBy: optUser(userID), OrganizationID: organizationID, EngagementID: engagementID, Uuid: id,
+			Decision: text(usecase.DecisionReject),
+		})
+		if err != nil {
+			return n, fmt.Errorf("periods: reject change request: %w", err)
+		}
+		if rows != 1 {
+			continue
+		}
+		n++
+		var entityID *int64
+		if cr.EntityID.Valid {
+			v := cr.EntityID.Int64
+			entityID = &v
+		}
+		subject := engine.Subject{OrganizationID: cr.OrganizationID, EngagementID: cr.EngagementID, TaxpayerID: cr.TaxpayerID}
+		if err := refreshWarning(ctx, q, subject, entityID, cr.Period, uuid.Nil); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }

@@ -105,6 +105,13 @@ type Service struct {
 	targets map[string]target.Target
 	// guard keeps locked periods unchanged (02 §3.4, #1053).
 	guard repository.PeriodGuard
+	// held closes the change requests of a rolled-back import's rows (#1053).
+	held HeldRequests
+}
+
+// HeldRequests rejects change requests whose content was withdrawn.
+type HeldRequests interface {
+	RejectHeld(ctx context.Context, tx pgx.Tx, organizationID, engagementID int64, ids []uuid.UUID, userID int64) (int, error)
 }
 
 // New builds the service; ai may be nil (mapping is then manual).
@@ -116,7 +123,7 @@ func New(pool DB, store ObjectStore, ai mapping.Completer, log *slog.Logger) *Se
 	if ai != nil {
 		m = mapping.NewAIMapper(ai)
 	}
-	return &Service{pool: pool, q: database.QueriesFor(pool), store: store, ai: m, log: log, targets: map[string]target.Target{}, guard: periodsrepository.NewGuard()}
+	return &Service{pool: pool, q: database.QueriesFor(pool), store: store, ai: m, log: log, targets: map[string]target.Target{}, guard: periodsrepository.NewGuard(), held: periodsrepository.NewGuard()}
 }
 
 // WithTarget registers the module that writes dataType (payroll, expenses,
@@ -609,6 +616,7 @@ func (s *Service) Commit(ctx context.Context, sc engagementctx.Scope, id uuid.UU
 		}
 		if err := q.SetExcelImportRowOutcome(ctx, db.SetExcelImportRowOutcomeParams{
 			InvoiceID: pgtype.Int8{Int64: res.InvoiceID, Valid: res.Outcome != repository.OutcomeHeld}, Duplicate: res.Duplicate(),
+			ChangeRequestUuid: heldRequest(res),
 			OrganizationID: row.OrganizationID, EngagementID: row.EngagementID, ImportID: row.ID, RowNo: r.RowNo,
 		}); err != nil {
 			return View{}, err
@@ -669,6 +677,18 @@ func (s *Service) Rollback(ctx context.Context, sc engagementctx.Scope, id uuid.
 			return View{}, err
 		}
 		removed += int(n)
+	}
+	// Rows of a locked period wrote no invoice; their content waits in change
+	// requests. Withdrawn with the file, those requests are rejected so a
+	// later approval cannot write an invoice from a rolled-back import.
+	held, err := q.ListExcelImportHeldRequests(ctx, db.ListExcelImportHeldRequestsParams{OrganizationID: row.OrganizationID, EngagementID: row.EngagementID, ImportID: row.ID})
+	if err != nil {
+		return View{}, err
+	}
+	if len(held) > 0 {
+		if _, err := s.held.RejectHeld(ctx, tx, row.OrganizationID, row.EngagementID, held, userID); err != nil {
+			return View{}, err
+		}
 	}
 	var summary Summary
 	_ = json.Unmarshal(row.Summary, &summary)
@@ -943,4 +963,12 @@ func (s *Service) commitRecords(ctx context.Context, sc engagementctx.Scope, use
 	summary.Added, summary.Duplicates, summary.Rejected = res.Added, res.Duplicates, len(res.Errors)
 	summary.RowErrors, summary.Note = res.Errors, res.Note
 	return nil
+}
+
+// heldRequest is the row's change request when the period was locked.
+func heldRequest(res repository.SaveResult) pgtype.UUID {
+	if res.Outcome != repository.OutcomeHeld || res.ChangeRequestUUID == uuid.Nil {
+		return pgtype.UUID{}
+	}
+	return pgtype.UUID{Bytes: res.ChangeRequestUUID, Valid: true}
 }

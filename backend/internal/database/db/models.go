@@ -1166,18 +1166,19 @@ type ExcelImport struct {
 }
 
 type ExcelImportRow struct {
-	ID             int64       `json:"id"`
-	OrganizationID int64       `json:"organization_id"`
-	EngagementID   int64       `json:"engagement_id"`
-	ImportID       int64       `json:"import_id"`
-	RowNo          int32       `json:"row_no"`
-	Raw            []byte      `json:"raw"`
-	Record         []byte      `json:"record"`
-	Result         string      `json:"result"`
-	Messages       []byte      `json:"messages"`
-	Skipped        bool        `json:"skipped"`
-	InvoiceID      pgtype.Int8 `json:"invoice_id"`
-	Duplicate      bool        `json:"duplicate"`
+	ID                int64       `json:"id"`
+	OrganizationID    int64       `json:"organization_id"`
+	EngagementID      int64       `json:"engagement_id"`
+	ImportID          int64       `json:"import_id"`
+	RowNo             int32       `json:"row_no"`
+	Raw               []byte      `json:"raw"`
+	Record            []byte      `json:"record"`
+	Result            string      `json:"result"`
+	Messages          []byte      `json:"messages"`
+	Skipped           bool        `json:"skipped"`
+	InvoiceID         pgtype.Int8 `json:"invoice_id"`
+	Duplicate         bool        `json:"duplicate"`
+	ChangeRequestUuid pgtype.UUID `json:"change_request_uuid"`
 }
 
 type ExcelImportTemplate struct {

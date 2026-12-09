@@ -383,7 +383,7 @@ func (q *Queries) InsertExcelImportRow(ctx context.Context, arg InsertExcelImpor
 }
 
 const listAllExcelImportRows = `-- name: ListAllExcelImportRows :many
-SELECT id, organization_id, engagement_id, import_id, row_no, raw, record, result, messages, skipped, invoice_id, duplicate FROM excel_import_rows
+SELECT id, organization_id, engagement_id, import_id, row_no, raw, record, result, messages, skipped, invoice_id, duplicate, change_request_uuid FROM excel_import_rows
 WHERE organization_id = $1 AND engagement_id = $2 AND import_id = $3
 ORDER BY row_no
 `
@@ -416,6 +416,7 @@ func (q *Queries) ListAllExcelImportRows(ctx context.Context, arg ListAllExcelIm
 			&i.Skipped,
 			&i.InvoiceID,
 			&i.Duplicate,
+			&i.ChangeRequestUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -459,8 +460,49 @@ func (q *Queries) ListExcelImportCreatedInvoices(ctx context.Context, arg ListEx
 	return items, nil
 }
 
+const listExcelImportHeldRequests = `-- name: ListExcelImportHeldRequests :many
+SELECT DISTINCT r.change_request_uuid::uuid FROM excel_import_rows r
+JOIN change_requests cr ON cr.organization_id = r.organization_id AND cr.engagement_id = r.engagement_id
+  AND cr.uuid = r.change_request_uuid AND cr.status = 'open'
+WHERE r.organization_id = $1 AND r.engagement_id = $2 AND r.import_id = $3
+  AND r.change_request_uuid IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM excel_import_rows o
+    JOIN excel_imports i ON i.organization_id = o.organization_id AND i.id = o.import_id
+    WHERE o.organization_id = r.organization_id AND o.change_request_uuid = r.change_request_uuid
+      AND o.import_id <> r.import_id AND i.status = 'committed')
+`
+
+type ListExcelImportHeldRequestsParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	ImportID       int64 `json:"import_id"`
+}
+
+// Open change requests of an import's locked-period rows (#1053) that no
+// other committed import still points at.
+func (q *Queries) ListExcelImportHeldRequests(ctx context.Context, arg ListExcelImportHeldRequestsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listExcelImportHeldRequests, arg.OrganizationID, arg.EngagementID, arg.ImportID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var r_change_request_uuid uuid.UUID
+		if err := rows.Scan(&r_change_request_uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, r_change_request_uuid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExcelImportRows = `-- name: ListExcelImportRows :many
-SELECT id, organization_id, engagement_id, import_id, row_no, raw, record, result, messages, skipped, invoice_id, duplicate FROM excel_import_rows
+SELECT id, organization_id, engagement_id, import_id, row_no, raw, record, result, messages, skipped, invoice_id, duplicate, change_request_uuid FROM excel_import_rows
 WHERE organization_id = $1 AND engagement_id = $2 AND import_id = $3
   AND ($4::text IS NULL OR result = $4::text)
 ORDER BY row_no
@@ -505,6 +547,7 @@ func (q *Queries) ListExcelImportRows(ctx context.Context, arg ListExcelImportRo
 			&i.Skipped,
 			&i.InvoiceID,
 			&i.Duplicate,
+			&i.ChangeRequestUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -783,23 +826,26 @@ func (q *Queries) MarkExcelImportRolledBack(ctx context.Context, arg MarkExcelIm
 }
 
 const setExcelImportRowOutcome = `-- name: SetExcelImportRowOutcome :exec
-UPDATE excel_import_rows SET invoice_id = $1, duplicate = $2
-WHERE organization_id = $3 AND engagement_id = $4 AND import_id = $5 AND row_no = $6
+UPDATE excel_import_rows SET invoice_id = $1, duplicate = $2,
+    change_request_uuid = $3
+WHERE organization_id = $4 AND engagement_id = $5 AND import_id = $6 AND row_no = $7
 `
 
 type SetExcelImportRowOutcomeParams struct {
-	InvoiceID      pgtype.Int8 `json:"invoice_id"`
-	Duplicate      bool        `json:"duplicate"`
-	OrganizationID int64       `json:"organization_id"`
-	EngagementID   int64       `json:"engagement_id"`
-	ImportID       int64       `json:"import_id"`
-	RowNo          int32       `json:"row_no"`
+	InvoiceID         pgtype.Int8 `json:"invoice_id"`
+	Duplicate         bool        `json:"duplicate"`
+	ChangeRequestUuid pgtype.UUID `json:"change_request_uuid"`
+	OrganizationID    int64       `json:"organization_id"`
+	EngagementID      int64       `json:"engagement_id"`
+	ImportID          int64       `json:"import_id"`
+	RowNo             int32       `json:"row_no"`
 }
 
 func (q *Queries) SetExcelImportRowOutcome(ctx context.Context, arg SetExcelImportRowOutcomeParams) error {
 	_, err := q.db.Exec(ctx, setExcelImportRowOutcome,
 		arg.InvoiceID,
 		arg.Duplicate,
+		arg.ChangeRequestUuid,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.ImportID,
