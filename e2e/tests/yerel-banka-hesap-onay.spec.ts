@@ -65,3 +65,49 @@ test("önerilen hesap panelden tek tıkla onaylanır (#710)", async ({ browser, 
   expect((await matching()).posting).toMatchObject({ status: "approved", account_code: code });
   await api.dispose();
 });
+
+/**
+ * Hesap eşleştirme tablosunda toplu onay: satır seçilir, "Seçilenleri
+ * onayla" önerilen hesabı onaylar. Tabloda seçim kutusu yoktu; düğme
+ * tanımlı olduğu hâlde kullanılamıyordu.
+ *
+ * Veri: bu dosyaya ait ikinci yeni mükellef; aynı ekstre biçimi.
+ */
+test("hesap eşleştirmede seçilen hareketler toplu onaylanır", async ({ browser, page }) => {
+  test.setTimeout(240_000);
+  const run2 = `${Date.now()}`.slice(-6);
+  const api = await Api.login(DEMO.owner);
+  const engagement = await addConsentedTaxpayer(
+    browser,
+    api,
+    { vkn: uniqueVkn(), title: `Toplu Onay ${run2} A.Ş.` },
+    "toplu-onay",
+  );
+  const base = `/v1/tenant/engagements/${engagement}`;
+  await api.json(await api.post(`${base}/cash-boxes`, { iban: "TR76 0001 0005 1978 6457 8413 26", name: "Ziraat TL" }));
+  await api.json(
+    await api.upload(`${base}/bank-statements`, {
+      name: `toplu-${run2}.sta`,
+      mimeType: "text/plain",
+      buffer: Buffer.from(statement.replace(`:20:ONAY${run}`, `:20:TOPLU${run2}`), "utf8"),
+    }),
+  );
+  await api.json(await api.post(`${base}/bank-matching?period=${PERIOD}`));
+  await api.json(await api.post(`${base}/bank-postings/suggest`, { period: PERIOD }));
+  const txs = await api.json<{ items: { uuid: string; amount: string }[] }>(
+    await api.get(`${base}/bank-transactions?period=${PERIOD}&limit=10`),
+  );
+  const fee = txs.items.find((x) => x.amount === "10.53")!;
+  expect(fee).toBeTruthy();
+  const matching = async () => api.json<Matching>(await api.get(`${base}/bank-transactions/${fee.uuid}/matching`));
+  await expect.poll(async () => (await matching()).posting?.status, { timeout: 60_000 }).toBe("suggested");
+
+  await uiLogin(page, DEMO.owner);
+  await page.goto(officePath(`/engagements/${engagement}/bank?view=posting&period=${PERIOD}`));
+  const row = page.getByRole("row").filter({ hasText: "EFT UCRETI" });
+  await expect(row).toBeVisible();
+  await row.getByRole("checkbox", { name: "Satırı seç" }).check();
+  await page.getByRole("button", { name: "Seçilenleri onayla" }).click();
+  await expect.poll(async () => (await matching()).posting?.status, { timeout: 30_000 }).toBe("approved");
+  await api.dispose();
+});
