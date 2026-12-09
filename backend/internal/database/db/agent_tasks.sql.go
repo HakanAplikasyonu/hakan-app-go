@@ -240,6 +240,37 @@ func (q *Queries) CancelAgentTask(ctx context.Context, arg CancelAgentTaskParams
 	return i, err
 }
 
+const cancelQueuedChartReads = `-- name: CancelQueuedChartReads :execrows
+UPDATE agent_tasks x SET status = 'cancelled', resolved_by = $1, finished_at = NOW()
+WHERE x.organization_id = $2 AND x.kind = 'luca_chart_read' AND x.status = 'queued'
+  AND ($3::bool OR x.engagement_id IN (
+        SELECT g.engagement_id FROM engagement_assignments g
+        WHERE g.organization_id = $2 AND g.user_id = $4))
+`
+
+type CancelQueuedChartReadsParams struct {
+	ResolvedBy     pgtype.Int8 `json:"resolved_by"`
+	OrganizationID int64       `json:"organization_id"`
+	AllEngagements bool        `json:"all_engagements"`
+	UserID         int64       `json:"user_id"`
+}
+
+// tenant-lint: org-wide sıradaki okumalar; read_all yoksa engagement_assignments ile süzülür
+// "Sırayı durdur": henüz alınmamış hesap planı okumaları iptal edilir;
+// yardımcının üstündeki okuma biter.
+func (q *Queries) CancelQueuedChartReads(ctx context.Context, arg CancelQueuedChartReadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelQueuedChartReads,
+		arg.ResolvedBy,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimAgentTask = `-- name: ClaimAgentTask :one
 UPDATE agent_tasks
 SET status = CASE WHEN status = 'queued' THEN 'claimed' ELSE status END,
@@ -1202,7 +1233,7 @@ func (q *Queries) GetCounterpartyAccountCode(ctx context.Context, arg GetCounter
 
 const getDesktopHelperSettings = `-- name: GetDesktopHelperSettings :one
 
-SELECT organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at FROM desktop_helper_settings WHERE organization_id = $1
+SELECT organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at, luca_company_tax_ids FROM desktop_helper_settings WHERE organization_id = $1
 `
 
 // Masaüstü yardımcısı görevleri (docs/tasarim/masaustu-luca-sgk.md §2).
@@ -1222,6 +1253,7 @@ func (q *Queries) GetDesktopHelperSettings(ctx context.Context, organizationID i
 		&i.LucaConsentTextVersion,
 		&i.LucaCompanies,
 		&i.LucaCompaniesAt,
+		&i.LucaCompanyTaxIds,
 	)
 	return i, err
 }
@@ -1478,6 +1510,77 @@ func (q *Queries) InsertBulkAgentTask(ctx context.Context, arg InsertBulkAgentTa
 		arg.RequestedBy,
 		arg.Auto,
 		arg.IncludeExported,
+	)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.Kind,
+		&i.RunUuid,
+		&i.Sequence,
+		&i.Period,
+		&i.Kinds,
+		&i.Status,
+		&i.Progress,
+		&i.ServerReport,
+		&i.ErrorCode,
+		&i.ErrorMessage,
+		&i.Resolution,
+		&i.RequestedBy,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ResolvedBy,
+		&i.AgentID,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PeriodStart,
+		&i.AgentDocumentID,
+		&i.ResultUuid,
+		&i.EdefterResult,
+		&i.ManualCompletedBy,
+		&i.ManualCompletedAt,
+		&i.HiddenAt,
+		&i.HiddenBy,
+		&i.Auto,
+		&i.IncludeExported,
+		&i.LucaAccounts,
+	)
+	return i, err
+}
+
+const insertChartReadAgentTask = `-- name: InsertChartReadAgentTask :one
+INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, sequence,
+                         requested_by, approved_by, approved_at)
+VALUES ($1, $2, 'luca_chart_read', $3, $4,
+        $5, $5, NOW())
+ON CONFLICT (engagement_id)
+    WHERE kind = 'luca_chart_read' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+DO NOTHING
+RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at, hidden_at, hidden_by, auto, include_exported, luca_accounts
+`
+
+type InsertChartReadAgentTaskParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	RunUuid        pgtype.UUID `json:"run_uuid"`
+	Sequence       int32       `json:"sequence"`
+	RequestedBy    pgtype.Int8 `json:"requested_by"`
+}
+
+// Luca'dan hesap planı okuma (salt okuma, göç 000283): açan kişi onaylamış
+// sayılır; bir basışın görevleri tek iş sırasında (run_uuid + sequence)
+// birer birer çalışır. Mükellefin açık okuması varsa satır dönmez.
+func (q *Queries) InsertChartReadAgentTask(ctx context.Context, arg InsertChartReadAgentTaskParams) (AgentTask, error) {
+	row := q.db.QueryRow(ctx, insertChartReadAgentTask,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.RunUuid,
+		arg.Sequence,
+		arg.RequestedBy,
 	)
 	var i AgentTask
 	err := row.Scan(
@@ -2424,7 +2527,7 @@ const listUntakenAgentTasks = `-- name: ListUntakenAgentTasks :many
 SELECT x.id, x.organization_id, x.engagement_id, x.kind
 FROM agent_tasks x
 WHERE x.status = 'queued' AND x.approved_at IS NOT NULL
-  AND x.kind <> 'sgk_debt_clearance'
+  AND x.kind NOT IN ('sgk_debt_clearance', 'luca_chart_read')
   AND x.updated_at < $1::timestamptz
   AND NOT EXISTS (
     SELECT 1 FROM agent_tasks o
@@ -2444,6 +2547,8 @@ type ListUntakenAgentTasksRow struct {
 // tenant-lint: cross-org alınmayan görevler bütün ofislerde aranır (zamanlanmış süpürme)
 // Onaylı, sırada ve uzun süredir yardımcının almadığı Luca görevleri. İş
 // sırasında önündeki görev hâlâ sürüyorsa beklemesi doğaldır, alınmaz.
+// Hesap planı okumaları (kurulum sırası, saatler sürebilir) yardımcı
+// açılınca kaldığı yerden sürer; "almadı" diye kapatılmaz.
 func (q *Queries) ListUntakenAgentTasks(ctx context.Context, staleBefore pgtype.Timestamptz) ([]ListUntakenAgentTasksRow, error) {
 	rows, err := q.db.Query(ctx, listUntakenAgentTasks, staleBefore)
 	if err != nil {
@@ -3190,7 +3295,7 @@ VALUES ($1, NOW(), $2, $3, $4)
 ON CONFLICT (organization_id) DO UPDATE
 SET luca_consent_at = NOW(), luca_consent_by = EXCLUDED.luca_consent_by,
     luca_consent_agent_id = EXCLUDED.luca_consent_agent_id, luca_consent_text_version = EXCLUDED.luca_consent_text_version
-RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at
+RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at, luca_company_tax_ids
 `
 
 type SetLucaConsentParams struct {
@@ -3222,6 +3327,7 @@ func (q *Queries) SetLucaConsent(ctx context.Context, arg SetLucaConsentParams) 
 		&i.LucaConsentTextVersion,
 		&i.LucaCompanies,
 		&i.LucaCompaniesAt,
+		&i.LucaCompanyTaxIds,
 	)
 	return i, err
 }
@@ -3248,7 +3354,7 @@ INSERT INTO desktop_helper_settings (organization_id, luca_enabled, sgk_enabled,
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (organization_id) DO UPDATE
 SET luca_enabled = EXCLUDED.luca_enabled, sgk_enabled = EXCLUDED.sgk_enabled, updated_by = EXCLUDED.updated_by
-RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at
+RETURNING organization_id, luca_enabled, sgk_enabled, updated_by, created_at, updated_at, luca_consent_at, luca_consent_by, luca_consent_agent_id, luca_consent_text_version, luca_companies, luca_companies_at, luca_company_tax_ids
 `
 
 type UpsertDesktopHelperSettingsParams struct {
@@ -3279,6 +3385,7 @@ func (q *Queries) UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDes
 		&i.LucaConsentTextVersion,
 		&i.LucaCompanies,
 		&i.LucaCompaniesAt,
+		&i.LucaCompanyTaxIds,
 	)
 	return i, err
 }

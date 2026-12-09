@@ -12485,10 +12485,16 @@ paths:
       description: |
         Requires `tenant.agents.write` (the desktop agent). The helper reads
         the names in Luca's company list while it picks the taxpayer's firm
-        and sends them (only names: 10/11 digit numbers are removed, the
+        and sends them (10/11 digit numbers are removed from the names, the
         list is cleaned and de-duplicated, at most 2000). The panel's
         "Luca'daki hangi firma?" question and the bulk matching suggest from
-        this list. `409 HELPER_DISABLED` when the office's Luca helper is
+        this list. Newer helpers also send `companies`: each name with the
+        tax id its option showed; a tax id is kept only when its check digits
+        hold (Luca'dan kurulum, `/v1/tenant/luca-onboarding`). The firm is
+        still verified from Luca's page header before any task. The answer
+        never depends on whether a tax id is on the platform (D1b): tax ids
+        are only stored for the office's own list. `422 HELPER_DISABLED`
+        (not 409: the body carries tax ids) when the office's Luca helper is
         off.
       security:
         - bearerAuth: []
@@ -12507,7 +12513,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: "`HELPER_DISABLED`: the office's Luca helper is off (no 409: the body carries tax ids, D1b)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/luca-companies/matches:
@@ -12562,6 +12572,97 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-onboarding:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Agents]
+      operationId: getLucaOnboarding
+      summary: Luca'dan kurulum card (Luca firms and chart readings)
+      description: |
+        Requires `tenant.journals.read`. Luca's firms (last company list the
+        helper read) that no taxpayer is linked to: `link` when an office
+        taxpayer has the tax id the firm's option showed (link it with PUT
+        /v1/tenant/luca-companies/matches), `add` when the tax id is valid
+        but no office taxpayer has it (add it with an add-mükellef request;
+        this API never opens a taxpayer or an engagement, D1b), `manual`
+        when Luca's list showed no valid tax id. Then the linked taxpayers
+        (the caller's assigned ones without `tenant.engagements.read_all`)
+        with their chart reading state and the counts (`n/total`).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Onboarding card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaOnboarding" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-onboarding/chart-reads:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: startLucaChartReads
+      summary: "Hesap planlarını Luca'dan çek: queue chart readings"
+      description: |
+        Requires `tenant.journals.export`. Queues one `luca_chart_read` task
+        per linked taxpayer (all, or `engagement_uuids`) in one run: the
+        desktop helper takes them one at a time. A taxpayer with an open
+        reading is skipped; one whose chart was read completely is skipped
+        unless `refresh`. The helper only selects the firm (tax id checked in
+        Luca's page header), filters the "Hesap Planı Listesi" by class and
+        pages it; nothing is written in Luca. Queued readings wait for the
+        helper (they are not closed as not taken); pressing again resumes.
+        `409 HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER`; 404
+        when an `engagement_uuids` item is not a linked taxpayer the caller
+        sees.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LucaChartReadsInput" }
+      responses:
+        "200":
+          description: Queued readings and the card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaChartReadsResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/luca-onboarding/chart-reads/cancel:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Agents]
+      operationId: cancelLucaChartReads
+      summary: Stop the chart reading queue
+      description: |
+        Requires `tenant.journals.export`. Cancels the chart readings the
+        helper has not taken yet (the caller's visible taxpayers); the one
+        it is reading ends by itself.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Cancelled count and the card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLucaChartReadsCancel" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/journal-transfers/pending:
@@ -33259,7 +33360,7 @@ components:
 
     AgentTaskKind:
       type: string
-      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance, luca_edefter_check]
+      enum: [luca_cari_sync, luca_bulk_export, luca_trial_balance_export, luca_payroll_export, sgk_debt_clearance, luca_edefter_check, luca_chart_read]
 
     AgentTaskStatus:
       type: string
@@ -33550,6 +33651,15 @@ components:
       properties:
         agent_uuid: { type: string, format: uuid }
         names: { type: array, maxItems: 4000, items: { type: string } }
+        companies:
+          type: array
+          maxItems: 4000
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+              tax_id: { type: string, description: "The VKN/TCKN the option's text showed; empty when none" }
 
     LucaCompanyList:
       type: object
@@ -33598,6 +33708,103 @@ components:
             properties:
               engagement_uuid: { type: string, format: uuid }
               luca_company_label: { type: string, minLength: 1, maxLength: 200 }
+
+    LucaOnboardingFirm:
+      type: object
+      required: [label, tax_id, status, engagement_uuid, taxpayer_title]
+      properties:
+        label: { type: string }
+        tax_id: { type: [string, "null"] }
+        status: { type: string, enum: [link, add, manual] }
+        engagement_uuid: { type: [string, "null"], format: uuid, description: "status link: the office taxpayer with the same tax id" }
+        taxpayer_title: { type: [string, "null"] }
+
+    LucaOnboardingTaxpayer:
+      type: object
+      required: [engagement_uuid, taxpayer_title, taxpayer_tax_id, luca_company_label, state, chart_accounts, chart_classes, incomplete_classes, chart_read_at, plan_accounts, task_uuid]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        luca_company_label: { type: string }
+        state: { type: string, enum: [not_read, queued, running, done, incomplete, failed] }
+        chart_accounts: { type: integer }
+        chart_classes: { type: integer }
+        incomplete_classes: { type: integer }
+        chart_read_at: { type: [string, "null"], format: date-time }
+        plan_accounts: { type: integer, description: "Accounts of the taxpayer's plan in HAKAN (Luca target); 0: none" }
+        task_uuid: { type: [string, "null"], format: uuid }
+        error_code: { type: string }
+        reason: { type: string }
+
+    LucaChartProgress:
+      type: object
+      required: [total, done, incomplete, queued, running, failed, not_read]
+      properties:
+        total: { type: integer }
+        done: { type: integer }
+        incomplete: { type: integer }
+        queued: { type: integer }
+        running: { type: integer }
+        failed: { type: integer }
+        not_read: { type: integer }
+
+    LucaOnboarding:
+      type: object
+      required: [companies_at, company_count, firms, unlinked_taxpayers, taxpayers, progress]
+      properties:
+        companies_at: { type: [string, "null"], format: date-time }
+        company_count: { type: integer }
+        firms: { type: array, items: { $ref: "#/components/schemas/LucaOnboardingFirm" } }
+        unlinked_taxpayers: { type: integer }
+        taxpayers: { type: array, items: { $ref: "#/components/schemas/LucaOnboardingTaxpayer" } }
+        progress: { $ref: "#/components/schemas/LucaChartProgress" }
+
+    LucaChartReadsInput:
+      type: object
+      properties:
+        engagement_uuids: { type: array, maxItems: 2000, items: { type: string, format: uuid } }
+        refresh: { type: boolean }
+
+    LucaChartReadsResult:
+      type: object
+      required: [queued, skipped, run_uuid, onboarding]
+      properties:
+        queued: { type: integer }
+        skipped: { type: integer }
+        run_uuid: { type: [string, "null"], format: uuid }
+        onboarding: { $ref: "#/components/schemas/LucaOnboarding" }
+
+    LucaChartReadsCancel:
+      type: object
+      required: [cancelled, onboarding]
+      properties:
+        cancelled: { type: integer, format: int64 }
+        onboarding: { $ref: "#/components/schemas/LucaOnboarding" }
+
+    EnvelopeLucaOnboarding:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaOnboarding" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaChartReadsResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaChartReadsResult" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeLucaChartReadsCancel:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaChartReadsCancel" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeLucaCompanyList:
       type: object
@@ -34144,6 +34351,14 @@ components:
               account_code: { type: string }
               title: { type: string }
               message: { type: string }
+        plan:
+          description: |
+            Chart reading only (`luca_chart_read`): required with outcome
+            done. Luca's chart of accounts as the helper read it; stored as
+            Luca's copy and, when the taxpayer has no account plan in HAKAN
+            and every class was read completely, as its first plan.
+          allOf:
+            - $ref: "#/components/schemas/AgentTaskLucaPlan"
         edefter:
           description: "e-Defter check only: required with outcome done"
           type: object

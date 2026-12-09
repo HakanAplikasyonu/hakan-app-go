@@ -44,6 +44,15 @@ export type LucaCompanyMatchItem =
   components["schemas"]["LucaCompanyMatchItem"];
 export type LucaCompanyMatchInput =
   components["schemas"]["LucaCompanyMatchInput"];
+export type LucaOnboarding = components["schemas"]["LucaOnboarding"];
+export type LucaOnboardingFirm = components["schemas"]["LucaOnboardingFirm"];
+export type LucaOnboardingTaxpayer =
+  components["schemas"]["LucaOnboardingTaxpayer"];
+export type LucaChartReadsInput = components["schemas"]["LucaChartReadsInput"];
+export type LucaChartReadsResult =
+  components["schemas"]["LucaChartReadsResult"];
+export type LucaChartReadsCancel =
+  components["schemas"]["LucaChartReadsCancel"];
 
 /** Yükleme sırası: banka, Z, fatura, masraf, fiş (sunucuyla aynı). */
 export const AGENT_FILE_KINDS: AgentTaskFileKind[] = [
@@ -102,6 +111,8 @@ export const agentTaskKeys = {
     ["tenant", slug.toLowerCase(), "luca-auto-exports"] as const,
   lucaMatches: (slug: string) =>
     ["tenant", slug.toLowerCase(), "luca-company-matches"] as const,
+  lucaOnboarding: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "luca-onboarding"] as const,
 };
 
 /**
@@ -188,6 +199,31 @@ export const agentTaskService = {
       "PUT",
       "/v1/tenant/luca-companies/matches",
       { body: input },
+    );
+  },
+  /** Luca'dan kurulum: bağlanmamış Luca firmaları ve hesap planı okumaları. */
+  lucaOnboarding(slug: string) {
+    return tenantRequest<LucaOnboarding>(
+      slug,
+      "GET",
+      "/v1/tenant/luca-onboarding",
+    );
+  },
+  /** "Hesap planlarını Luca'dan çek": bağlı mükellefler için okuma sırası. */
+  startChartReads(slug: string, input: LucaChartReadsInput) {
+    return tenantRequest<LucaChartReadsResult>(
+      slug,
+      "POST",
+      "/v1/tenant/luca-onboarding/chart-reads",
+      { body: input },
+    );
+  },
+  /** Sırayı durdur: alınmamış okumalar iptal edilir. */
+  cancelChartReads(slug: string) {
+    return tenantRequest<LucaChartReadsCancel>(
+      slug,
+      "POST",
+      "/v1/tenant/luca-onboarding/chart-reads/cancel",
     );
   },
   /**

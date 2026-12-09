@@ -1628,6 +1628,9 @@ type ResultInput struct {
 	// page header showed the taxpayer's tax id. Stored as the engagement's
 	// luca_label unless the office already chose one.
 	LucaLabel string `json:"luca_label"`
+	// Plan is a chart reading's result (luca_chart_read, required when it
+	// ends done): Luca's chart of accounts as the helper read it.
+	Plan *PlanReport `json:"plan"`
 }
 
 // FinalStatus derives a task's end from the agent's outcome and its files:
@@ -1696,6 +1699,12 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 	if in.Edefter != nil && r.Kind != KindEdefterCheck {
 		return Task{}, fmt.Errorf("%w: edefter is only for an e-Defter check", ErrInvalid)
 	}
+	if in.Plan != nil && r.Kind != KindChartRead {
+		return Task{}, fmt.Errorf("%w: plan is only for a chart reading", ErrInvalid)
+	}
+	if r.Kind == KindChartRead && in.Outcome == StatusDone && in.Plan == nil {
+		return Task{}, fmt.Errorf("%w: a chart reading ends done with its plan", ErrInvalid)
+	}
 	if IsReport(r.Kind) && in.Outcome == StatusDone {
 		// A report task is done only by its file (POST …/report-file).
 		return Task{}, fmt.Errorf("%w: a report task ends with its file; send outcome failed or needs_check otherwise", ErrInvalid)
@@ -1733,9 +1742,15 @@ func (s *Service) Finish(ctx context.Context, sc Scope, id uuid.UUID, in ResultI
 		if r.Kind == KindCariSync && in.Outcome == StatusDone {
 			status = cariStatus(in.Counterparties)
 		}
-		if r.Kind == KindEdefterCheck && status == StatusNeedsCheck {
+		if (r.Kind == KindEdefterCheck || r.Kind == KindChartRead) && status == StatusNeedsCheck {
 			// Nothing was written in Luca: there is nothing to check by hand.
 			status = StatusFailed
+		}
+		if r.Kind == KindChartRead && status == StatusDone {
+			// Luca's copy of the chart and, if HAKAN has none, the plan.
+			if err := storeChartRead(ctx, q, r, in.Plan); err != nil {
+				return err
+			}
 		}
 		if _, err := q.FinishAgentTask(ctx, db.FinishAgentTaskParams{
 			Status: status, ErrorCode: optCode(code), ErrorMessage: optText(in.ErrorMessage, 2000),

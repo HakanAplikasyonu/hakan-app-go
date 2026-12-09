@@ -9524,10 +9524,16 @@ export interface paths {
          * The desktop helper sends the names of Luca's company list
          * @description Requires `tenant.agents.write` (the desktop agent). The helper reads
          *     the names in Luca's company list while it picks the taxpayer's firm
-         *     and sends them (only names: 10/11 digit numbers are removed, the
+         *     and sends them (10/11 digit numbers are removed from the names, the
          *     list is cleaned and de-duplicated, at most 2000). The panel's
          *     "Luca'daki hangi firma?" question and the bulk matching suggest from
-         *     this list. `409 HELPER_DISABLED` when the office's Luca helper is
+         *     this list. Newer helpers also send `companies`: each name with the
+         *     tax id its option showed; a tax id is kept only when its check digits
+         *     hold (Luca'dan kurulum, `/v1/tenant/luca-onboarding`). The firm is
+         *     still verified from Luca's page header before any task. The answer
+         *     never depends on whether a tax id is on the platform (D1b): tax ids
+         *     are only stored for the office's own list. `422 HELPER_DISABLED`
+         *     (not 409: the body carries tax ids) when the office's Luca helper is
          *     off.
          */
         post: operations["saveLucaCompanies"];
@@ -9570,6 +9576,104 @@ export interface paths {
          */
         put: operations["saveLucaCompanyMatches"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-onboarding": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Luca'dan kurulum card (Luca firms and chart readings)
+         * @description Requires `tenant.journals.read`. Luca's firms (last company list the
+         *     helper read) that no taxpayer is linked to: `link` when an office
+         *     taxpayer has the tax id the firm's option showed (link it with PUT
+         *     /v1/tenant/luca-companies/matches), `add` when the tax id is valid
+         *     but no office taxpayer has it (add it with an add-mükellef request;
+         *     this API never opens a taxpayer or an engagement, D1b), `manual`
+         *     when Luca's list showed no valid tax id. Then the linked taxpayers
+         *     (the caller's assigned ones without `tenant.engagements.read_all`)
+         *     with their chart reading state and the counts (`n/total`).
+         */
+        get: operations["getLucaOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-onboarding/chart-reads": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hesap planlarını Luca'dan çek: queue chart readings
+         * @description Requires `tenant.journals.export`. Queues one `luca_chart_read` task
+         *     per linked taxpayer (all, or `engagement_uuids`) in one run: the
+         *     desktop helper takes them one at a time. A taxpayer with an open
+         *     reading is skipped; one whose chart was read completely is skipped
+         *     unless `refresh`. The helper only selects the firm (tax id checked in
+         *     Luca's page header), filters the "Hesap Planı Listesi" by class and
+         *     pages it; nothing is written in Luca. Queued readings wait for the
+         *     helper (they are not closed as not taken); pressing again resumes.
+         *     `409 HELPER_DISABLED`, `CONSENT_REQUIRED`, `NO_HELPER_COMPUTER`; 404
+         *     when an `engagement_uuids` item is not a linked taxpayer the caller
+         *     sees.
+         */
+        post: operations["startLucaChartReads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/luca-onboarding/chart-reads/cancel": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the chart reading queue
+         * @description Requires `tenant.journals.export`. Cancels the chart readings the
+         *     helper has not taken yet (the caller's visible taxpayers); the one
+         *     it is reading ends by itself.
+         */
+        post: operations["cancelLucaChartReads"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26338,7 +26442,7 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /** @enum {string} */
-        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance" | "luca_edefter_check";
+        AgentTaskKind: "luca_cari_sync" | "luca_bulk_export" | "luca_trial_balance_export" | "luca_payroll_export" | "sgk_debt_clearance" | "luca_edefter_check" | "luca_chart_read";
         /** @enum {string} */
         AgentTaskStatus: "queued" | "claimed" | "waiting_user" | "running" | "done" | "partial" | "failed" | "needs_check" | "cancelled";
         /** @enum {string} */
@@ -26581,6 +26685,11 @@ export interface components {
             /** Format: uuid */
             agent_uuid: string;
             names: string[];
+            companies?: {
+                name: string;
+                /** @description The VKN/TCKN the option's text showed; empty when none */
+                tax_id?: string;
+            }[];
         };
         LucaCompanyList: {
             names: string[];
@@ -26615,6 +26724,90 @@ export interface components {
                 engagement_uuid: string;
                 luca_company_label: string;
             }[];
+        };
+        LucaOnboardingFirm: {
+            label: string;
+            tax_id: string | null;
+            /** @enum {string} */
+            status: "link" | "add" | "manual";
+            /**
+             * Format: uuid
+             * @description status link: the office taxpayer with the same tax id
+             */
+            engagement_uuid: string | null;
+            taxpayer_title: string | null;
+        };
+        LucaOnboardingTaxpayer: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            luca_company_label: string;
+            /** @enum {string} */
+            state: "not_read" | "queued" | "running" | "done" | "incomplete" | "failed";
+            chart_accounts: number;
+            chart_classes: number;
+            incomplete_classes: number;
+            /** Format: date-time */
+            chart_read_at: string | null;
+            /** @description Accounts of the taxpayer's plan in HAKAN (Luca target); 0: none */
+            plan_accounts: number;
+            /** Format: uuid */
+            task_uuid: string | null;
+            error_code?: string;
+            reason?: string;
+        };
+        LucaChartProgress: {
+            total: number;
+            done: number;
+            incomplete: number;
+            queued: number;
+            running: number;
+            failed: number;
+            not_read: number;
+        };
+        LucaOnboarding: {
+            /** Format: date-time */
+            companies_at: string | null;
+            company_count: number;
+            firms: components["schemas"]["LucaOnboardingFirm"][];
+            unlinked_taxpayers: number;
+            taxpayers: components["schemas"]["LucaOnboardingTaxpayer"][];
+            progress: components["schemas"]["LucaChartProgress"];
+        };
+        LucaChartReadsInput: {
+            engagement_uuids?: string[];
+            refresh?: boolean;
+        };
+        LucaChartReadsResult: {
+            queued: number;
+            skipped: number;
+            /** Format: uuid */
+            run_uuid: string | null;
+            onboarding: components["schemas"]["LucaOnboarding"];
+        };
+        LucaChartReadsCancel: {
+            /** Format: int64 */
+            cancelled: number;
+            onboarding: components["schemas"]["LucaOnboarding"];
+        };
+        EnvelopeLucaOnboarding: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaOnboarding"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaChartReadsResult: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaChartReadsResult"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLucaChartReadsCancel: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaChartReadsCancel"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeLucaCompanyList: {
             /** @enum {boolean} */
@@ -27050,6 +27243,13 @@ export interface components {
                 title?: string;
                 message?: string;
             }[];
+            /**
+             * @description Chart reading only (`luca_chart_read`): required with outcome
+             *     done. Luca's chart of accounts as the helper read it; stored as
+             *     Luca's copy and, when the taxpayer has no account plan in HAKAN
+             *     and every class was read completely, as its first plan.
+             */
+            plan?: components["schemas"]["AgentTaskLucaPlan"];
             /** @description e-Defter check only: required with outcome done */
             edefter?: {
                 uncompliant_count: number;
@@ -46519,7 +46719,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            /** @description `HELPER_DISABLED`: the office's Luca helper is off (no 409: the body carries tax ids, D1b) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };
@@ -46584,6 +46792,100 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLucaOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Onboarding card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaOnboarding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startLucaChartReads: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LucaChartReadsInput"];
+            };
+        };
+        responses: {
+            /** @description Queued readings and the card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaChartReadsResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelLucaChartReads: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled count and the card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaChartReadsCancel"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

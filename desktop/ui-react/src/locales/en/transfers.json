@@ -40,6 +40,7 @@
   "kind_luca_trial_balance_export": "Trial balance from Luca",
   "kind_luca_payroll_export": "Payroll from Luca",
   "kind_luca_edefter_check": "e-Ledger check",
+  "kind_luca_chart_read": "Chart of accounts from Luca",
   "kind_sgk": "SGK clearance letter",
   "kind_other": "Luca work",
   "out_done": "Done",

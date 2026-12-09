@@ -76,6 +76,29 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
   AND kind = 'luca_edefter_check'
 RETURNING *;
 
+-- name: InsertChartReadAgentTask :one
+-- Luca'dan hesap planı okuma (salt okuma, göç 000283): açan kişi onaylamış
+-- sayılır; bir basışın görevleri tek iş sırasında (run_uuid + sequence)
+-- birer birer çalışır. Mükellefin açık okuması varsa satır dönmez.
+INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, sequence,
+                         requested_by, approved_by, approved_at)
+VALUES (@organization_id, @engagement_id, 'luca_chart_read', @run_uuid, @sequence,
+        @requested_by, @requested_by, NOW())
+ON CONFLICT (engagement_id)
+    WHERE kind = 'luca_chart_read' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
+DO NOTHING
+RETURNING *;
+
+-- tenant-lint: org-wide sıradaki okumalar; read_all yoksa engagement_assignments ile süzülür
+-- name: CancelQueuedChartReads :execrows
+-- "Sırayı durdur": henüz alınmamış hesap planı okumaları iptal edilir;
+-- yardımcının üstündeki okuma biter.
+UPDATE agent_tasks x SET status = 'cancelled', resolved_by = sqlc.narg(resolved_by), finished_at = NOW()
+WHERE x.organization_id = @organization_id AND x.kind = 'luca_chart_read' AND x.status = 'queued'
+  AND (@all_engagements::bool OR x.engagement_id IN (
+        SELECT g.engagement_id FROM engagement_assignments g
+        WHERE g.organization_id = @organization_id AND g.user_id = @user_id));
+
 -- name: EnsureCariAgentTask :one
 -- Mükellefin onaysız cari görevi: yoksa açılır, varsa o döner.
 INSERT INTO agent_tasks (organization_id, engagement_id, kind, requested_by)
@@ -580,10 +603,12 @@ RETURNING id, uuid, organization_id, engagement_id, kind, status;
 -- name: ListUntakenAgentTasks :many
 -- Onaylı, sırada ve uzun süredir yardımcının almadığı Luca görevleri. İş
 -- sırasında önündeki görev hâlâ sürüyorsa beklemesi doğaldır, alınmaz.
+-- Hesap planı okumaları (kurulum sırası, saatler sürebilir) yardımcı
+-- açılınca kaldığı yerden sürer; "almadı" diye kapatılmaz.
 SELECT x.id, x.organization_id, x.engagement_id, x.kind
 FROM agent_tasks x
 WHERE x.status = 'queued' AND x.approved_at IS NOT NULL
-  AND x.kind <> 'sgk_debt_clearance'
+  AND x.kind NOT IN ('sgk_debt_clearance', 'luca_chart_read')
   AND x.updated_at < @stale_before::timestamptz
   AND NOT EXISTS (
     SELECT 1 FROM agent_tasks o

@@ -32,6 +32,7 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/taxid"
 )
 
 // Limits of the Luca company list and of a confirmed name.
@@ -45,10 +46,22 @@ const (
 	lucaSuggestions   = 3
 )
 
-// LucaCompaniesInput is the helper's read of Luca's company list.
+// LucaCompaniesInput is the helper's read of Luca's company list. Names is
+// the list as before; Companies (newer helpers) also carries the tax id an
+// option's text showed next to the name (göç 000283). A tax id is kept only
+// when its check digits hold; the firm is still verified from Luca's page
+// header before any task reads or writes.
 type LucaCompaniesInput struct {
-	AgentUUID uuid.UUID `json:"agent_uuid"`
-	Names     []string  `json:"names"`
+	AgentUUID uuid.UUID          `json:"agent_uuid"`
+	Names     []string           `json:"names"`
+	Companies []LucaCompanyEntry `json:"companies"`
+}
+
+// LucaCompanyEntry is one firm of Luca's list with the tax id its option
+// showed ("" when none).
+type LucaCompanyEntry struct {
+	Name  string `json:"name"`
+	TaxID string `json:"tax_id"`
 }
 
 // LucaCompanyList is the office's last read of Luca's company list.
@@ -95,6 +108,8 @@ type LucaCompanyMatchChoice struct {
 var (
 	lucaTaxIDRun = regexp.MustCompile(`(^|[^0-9])[0-9]{10,11}([^0-9]|$)`)
 	lucaSpaces   = regexp.MustCompile(`\s+`)
+	// lucaEmptyBrackets: the brackets a removed tax id leaves ("ÖRNEK LTD. ()").
+	lucaEmptyBrackets = regexp.MustCompile(`[(\[]\s*[)\]]`)
 )
 
 // CleanLucaCompanyName trims a name of Luca's list: one line, single
@@ -102,6 +117,7 @@ var (
 // most MaxLucaCompanyLabel runes. Empty when nothing is left.
 func CleanLucaCompanyName(s string) string {
 	s = lucaTaxIDRun.ReplaceAllString(s, "$1 $2")
+	s = lucaEmptyBrackets.ReplaceAllString(s, " ")
 	s = strings.Trim(lucaSpaces.ReplaceAllString(strings.TrimSpace(s), " "), " -–·|:")
 	if strings.Trim(s, "0123456789 .-/") == "" {
 		return ""
@@ -133,7 +149,7 @@ func cleanLucaCompanies(in []string) []string {
 // SaveLucaCompanies stores the names the helper read in Luca's company
 // list (replaces the previous read).
 func (s *Service) SaveLucaCompanies(ctx context.Context, sc Scope, in LucaCompaniesInput) (LucaCompanyList, error) {
-	if len(in.Names) > 2*MaxLucaCompanies {
+	if len(in.Names) > 2*MaxLucaCompanies || len(in.Companies) > 2*MaxLucaCompanies {
 		return LucaCompanyList{}, fmt.Errorf("%w: at most %d names", ErrInvalid, 2*MaxLucaCompanies)
 	}
 	if err := s.lucaEnabled(ctx, sc); err != nil {
@@ -142,12 +158,48 @@ func (s *Service) SaveLucaCompanies(ctx context.Context, sc Scope, in LucaCompan
 	if _, err := s.agentID(ctx, sc, in.AgentUUID); err != nil {
 		return LucaCompanyList{}, err
 	}
-	names := cleanLucaCompanies(in.Names)
+	all := append([]string{}, in.Names...)
+	for _, c := range in.Companies {
+		all = append(all, c.Name)
+	}
+	names := cleanLucaCompanies(all)
 	raw, _ := json.Marshal(names)
-	if err := s.q.SetLucaCompanyList(ctx, db.SetLucaCompanyListParams{OrganizationID: sc.OrganizationID, LucaCompanies: raw}); err != nil {
+	ids, _ := json.Marshal(lucaCompanyTaxIDs(in.Companies, names))
+	if err := s.q.SetLucaCompanyList(ctx, db.SetLucaCompanyListParams{
+		OrganizationID: sc.OrganizationID, LucaCompanies: raw, LucaCompanyTaxIds: ids,
+	}); err != nil {
 		return LucaCompanyList{}, err
 	}
 	return s.lucaCompanyList(ctx, sc)
+}
+
+// lucaCompanyTaxIDs maps the kept names to the tax id their option showed:
+// only a number whose check digits hold, and only when the same name does
+// not show two different numbers (then neither is trusted).
+func lucaCompanyTaxIDs(companies []LucaCompanyEntry, names []string) map[string]string {
+	kept := map[string]string{}
+	for _, n := range names {
+		kept[strings.Join(nameTokens(n, false), " ")] = n
+	}
+	out := map[string]string{}
+	bad := map[string]bool{}
+	for _, c := range companies {
+		n, _, err := taxid.Parse(c.TaxID)
+		if err != nil {
+			continue
+		}
+		name, ok := kept[strings.Join(nameTokens(CleanLucaCompanyName(c.Name), false), " ")]
+		if !ok || bad[name] {
+			continue
+		}
+		if prev, seen := out[name]; seen && prev != n {
+			delete(out, name)
+			bad[name] = true
+			continue
+		}
+		out[name] = n
+	}
+	return out
 }
 
 func (s *Service) lucaCompanyList(ctx context.Context, sc Scope) (LucaCompanyList, error) {

@@ -252,6 +252,8 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/luca-screen-reports":                                                                  {body: `{"report":{"format":"hakan.luca-screens/1","map_version":"tarama","created_at":"2026-11-29T10:00:00Z","screens":[{"step":"home","captured_at":"2026-11-29T10:00:00Z","url_path":"agiris.luca.com.tr/LUCA/ana.erp","frames":[{"path":"0","accessible":true}],"elements":[{"frame":"0","tag":"a","id":"cikis","text":"Çıkış","selector":"#cikis","unique":true}],"labels":[],"truncated":false}]}}`},
 	"POST /v1/tenant/luca-companies":                                                                       {body: `{"agent_uuid":"00000000-0000-0000-0000-000000000000","names":["ORNEK FIRMA LTD. STI."]}`},
 	"PUT /v1/tenant/luca-companies/matches":                                                                {body: `{"items":[{"engagement_uuid":"{engagementUuid}","luca_company_label":"ORNEK FIRMA LTD. STI."}]}`},
+	"POST /v1/tenant/luca-onboarding/chart-reads":                                                          {body: `{"engagement_uuids":["{engagementUuid}"]}`},
+	"POST /v1/tenant/luca-onboarding/chart-reads/cancel":                                                   {late: true},
 	"PUT /v1/tenant/luca-auto-exports/{engagementUuid}":                                                    {body: `{"enabled":true}`},
 	"PUT /v1/tenant/journal-export-settings":                                                               {body: `{"luca_pull_integrators":["isnet"]}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-matching":                                           {body: `{"period":"2026-10"}`},

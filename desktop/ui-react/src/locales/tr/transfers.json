@@ -40,6 +40,7 @@
   "kind_luca_trial_balance_export": "Luca'dan mizan",
   "kind_luca_payroll_export": "Luca'dan bordro",
   "kind_luca_edefter_check": "e-Defter uyumu",
+  "kind_luca_chart_read": "Luca'dan hesap planı",
   "kind_sgk": "SGK borcu yoktur yazısı",
   "kind_other": "Luca işi",
   "out_done": "Aktarıldı",

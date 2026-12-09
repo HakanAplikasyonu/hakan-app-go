@@ -75,6 +75,7 @@ import {
   type LucaHelperRunner,
 } from "../services/agent-tasks.service";
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
+import { LucaOnboardingCard } from "./luca-onboarding-card";
 import { AutoBadge, AutoPausedLine, todoStep } from "./luca-auto-export";
 import { LucaPreflightView } from "./luca-preflight";
 import { LucaNotReadyNotice, LucaRecovery } from "./luca-recovery";
@@ -480,6 +481,7 @@ export function LucaHelperPanel() {
             runner={settings.data.luca_runner ?? null}
           />
         ) : null}
+        <LucaOnboardingCard enabled={enabled} canAct={canExport} />
         <LucaNotReadyNotice tasks={items} />
         <EntityTable<AgentTask>
           columns={columns}

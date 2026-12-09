@@ -33,6 +33,28 @@ func (q *Queries) DeleteLucaChartClass(ctx context.Context, arg DeleteLucaChartC
 	return result.RowsAffected(), nil
 }
 
+const hasAccountPlanImport = `-- name: HasAccountPlanImport :one
+SELECT EXISTS (
+    SELECT 1 FROM account_plan_imports
+    WHERE organization_id = $1 AND engagement_id = $2 AND target = $3
+)::bool
+`
+
+type HasAccountPlanImportParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	Target         string `json:"target"`
+}
+
+// Mükellefin bu hedef için HAKAN'a yüklenmiş (ya da Luca'dan yazılmış) bir
+// hesap planı var mı (göç 000283: varsa Luca okuması plana yazılmaz).
+func (q *Queries) HasAccountPlanImport(ctx context.Context, arg HasAccountPlanImportParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAccountPlanImport, arg.OrganizationID, arg.EngagementID, arg.Target)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listAccountPlanNamesOfTarget = `-- name: ListAccountPlanNamesOfTarget :many
 SELECT code::text AS code, name FROM account_plan_accounts
 WHERE organization_id = $1 AND engagement_id = $2 AND target = $3 AND name <> ''
