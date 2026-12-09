@@ -108,6 +108,14 @@ docker compose -f deploy/compose.prod.yml up -d
   `APP_CONFIG_REVISION` sayısı artırılır; yoksa Compose çalışan Centrifugo'yu
   yenilemez. Centrifugo kapalıyken masaüstü görevleri düzenli sorarak almaya
   devam eder, yalnız gecikme uzar.
+- Bilgisayarın bağlı / bağlı değil durumu (#1034): worker, Centrifugo HTTP
+  API'sine 10 saniyede bir `channels` (`agent:*`) sorar. Anlık bağlantısı
+  30 saniyedir görünmeyen ve o andan beri heartbeat göndermeyen bilgisayar
+  `offline` olur; panel bunu `desktop.agents_changed` ile hemen görür.
+  Uygulama kapanırken ve oturum kapatılırken kendisi de haber verir. Ek
+  ayar gerekmez; Centrifugo'ya ulaşılamazsa yalnız 30 dakikalık sessizlik
+  taraması çalışır. `AGENT_OFFLINE` bildirimi yine 30 dakikalık sessizlikten
+  sonra bir kez gider.
 - Bir sunucuda birden fazla kurulum varsa her biri için `-p <ad>` ya da
   `COMPOSE_PROJECT_NAME` ver (varsayılan proje adı `hakan-prod`).
 - Güncelleme: `.env.server`'daki `BACKEND_IMAGE` / `FRONTEND_IMAGE`

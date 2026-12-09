@@ -382,6 +382,7 @@ var authzTable = map[string]authzClass{
 	"DELETE /v1/tenant/agents/{agentUuid}":                                                   azTenantWrite,
 	"GET /v1/tenant/agents/{agentUuid}":                                                      azTenantRead,
 	"POST /v1/tenant/agents/{agentUuid}/heartbeat":                                           azTenantWrite,
+	"POST /v1/tenant/agents/{agentUuid}/disconnect":                                          azTenantWrite,
 	"POST /v1/tenant/agents/{agentUuid}/documents":                                           azTenantWrite,
 	"GET /v1/tenant/agent-documents":                                                         azTenantRead,
 	"POST /v1/tenant/agent-documents/{agentDocumentUuid}/resolve":                            azTenantWrite,

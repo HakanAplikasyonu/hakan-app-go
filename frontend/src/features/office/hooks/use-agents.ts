@@ -10,8 +10,12 @@ import {
 import { fetchLatestDesktopRelease } from "@/features/office/services/desktop-release.service";
 
 /**
- * Agents of the office. The server marks an agent offline after 30 minutes
- * without a heartbeat (sweep), so a minute of polling is enough.
+ * Agents of the office. A computer going online or offline reaches the panel
+ * within seconds as `desktop.agents_changed` on the office channel
+ * (DesktopLiveBridge, #1034): it comes online with its heartbeat, goes
+ * offline when the app quits or signs out, or when its realtime connection
+ * dropped and no heartbeat followed. The minute of polling is the fallback
+ * without a realtime connection.
  */
 export function useDesktopAgents(slug: string, enabled = true) {
   return useQuery({

@@ -3,6 +3,11 @@
 // sends a heartbeat every HeartbeatInterval, and a scheduled sweep marks an
 // agent silent for OfflineAfter as offline and notifies (AGENT_OFFLINE).
 //
+// The office panel sees a computer go offline sooner (#1034): the desktop app
+// reports Disconnect when it quits or signs out, and the live package marks a
+// computer whose realtime connection dropped without a heartbeat after it.
+// The AGENT_OFFLINE notice still goes once, after OfflineAfter of silence.
+//
 // AGENT_OFFLINE is a connection event (05 §4): it is not written to
 // data_warnings; the agent row carries the state and the office is notified.
 package usecase
@@ -58,6 +63,7 @@ type Queries interface {
 	GetDesktopAgent(ctx context.Context, arg db.GetDesktopAgentParams) (db.DesktopAgent, error)
 	ListDesktopAgents(ctx context.Context, organizationID int64) ([]db.DesktopAgent, error)
 	RevokeDesktopAgent(ctx context.Context, arg db.RevokeDesktopAgentParams) (int64, error)
+	DisconnectDesktopAgent(ctx context.Context, arg db.DisconnectDesktopAgentParams) (int64, error)
 	MarkSilentDesktopAgentsOffline(ctx context.Context, arg db.MarkSilentDesktopAgentsOfflineParams) ([]db.MarkSilentDesktopAgentsOfflineRow, error)
 }
 
@@ -225,6 +231,20 @@ func (s *Service) Revoke(ctx context.Context, organizationID int64, id uuid.UUID
 	return nil
 }
 
+// Disconnect marks the agent offline at once: the desktop app is quitting or
+// signing out. Its next heartbeat brings it back online.
+func (s *Service) Disconnect(ctx context.Context, organizationID int64, id uuid.UUID) error {
+	n, err := s.q.DisconnectDesktopAgent(ctx, db.DisconnectDesktopAgentParams{OrganizationID: organizationID, Uuid: id})
+	if err != nil {
+		return fmt.Errorf("agents: disconnect: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	s.log.Info("desktop_agent_disconnected", "organization_id", organizationID, "agent", id)
+	return nil
+}
+
 // SweepReport is what one offline sweep did.
 type SweepReport struct {
 	Offline  int `json:"offline"`
@@ -232,7 +252,8 @@ type SweepReport struct {
 }
 
 // SweepOffline marks agents silent for OfflineAfter as offline and notifies
-// the user who registered each (once per transition). It is the scheduled
+// the user who registered each (once per silence, also when the agent went
+// offline earlier by Disconnect or a dropped connection). It is the scheduled
 // job's entry point.
 func (s *Service) SweepOffline(ctx context.Context) (SweepReport, error) {
 	var rep SweepReport

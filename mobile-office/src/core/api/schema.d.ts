@@ -7383,9 +7383,37 @@ export interface paths {
         put?: never;
         /**
          * Desktop agent heartbeat
-         * @description Requires `tenant.agents.write`. Sent every `heartbeat_seconds` (300). An agent silent for 30 minutes is marked `offline` by a scheduled sweep and the registering user is notified (`AGENT_OFFLINE`, 02 §6 / 05 §4); the next heartbeat brings it back `online`.
+         * @description Requires `tenant.agents.write`. Sent every `heartbeat_seconds` (300). An agent silent for 30 minutes is marked `offline` by a scheduled sweep and the registering user is notified once (`AGENT_OFFLINE`, 02 §6 / 05 §4); the next heartbeat brings it back `online`. The office sees an agent `offline` sooner (#1034) when it calls `disconnect`, or when its realtime connection (`agent:{uuid}`) dropped and no heartbeat followed; the notice still waits for the 30 minutes.
          */
         post: operations["heartbeatDesktopAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/agents/{agentUuid}/disconnect": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desktop agent is closing
+         * @description Requires `tenant.agents.write`. The desktop app calls it when it quits or signs out: the agent is marked `offline` at once and the office panel hears `desktop.agents_changed` on `org:{uuid}` (#1034). Calling it again changes nothing; the next heartbeat brings the agent back `online`. The `AGENT_OFFLINE` notice still goes after 30 minutes of silence.
+         */
+        post: operations["disconnectDesktopAgent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -43723,6 +43751,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EnvelopeDesktopAgent"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    disconnectDesktopAgent: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                agentUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked offline */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];

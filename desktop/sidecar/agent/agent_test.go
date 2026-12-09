@@ -28,8 +28,10 @@ type fakeAPI struct {
 	docBodies  []string       // belgelerin içeriği
 	reject     map[string]int // dosya adı → HTTP durum
 	heartbeats int
-	lastStats  map[string]any
-	orgHeader  string
+	// disconnects: kapanırken gelen "bağlı değil" haberleri (#1034).
+	disconnects []string
+	lastStats   map[string]any
+	orgHeader   string
 	// beatBare: heartbeat'e vekil sunucu gibi zarfsız 404 döner.
 	beatBare bool
 	// beatGone: heartbeat'e API'nin kendi "bulunamadı" yanıtı döner.
@@ -119,6 +121,12 @@ func (f *fakeAPI) handler() http.Handler {
 			return
 		}
 		ok(w, 200, map[string]any{"uuid": "a-1", "status": "online", "heartbeat_seconds": 300})
+	}))
+	mux.HandleFunc("POST /v1/tenant/agents/{id}/disconnect", authed(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.disconnects = append(f.disconnects, r.PathValue("id"))
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /v1/tenant/agents/{id}/documents", authed(func(w http.ResponseWriter, r *http.Request) {
 		file, hdr, err := r.FormFile("file")
@@ -605,5 +613,38 @@ func TestBeatBeforeResumeDoesNotSignOut(t *testing.T) {
 	}
 	if rt.Status().AgentUUID != "a-1" {
 		t.Fatalf("kayıt korunmalı: %+v", rt.Status())
+	}
+}
+
+// Kabul (#1034): oturum kapanınca ofis bilgisayarı hemen "bağlı değil"
+// görür; heartbeat önce durur, haber oturum kapanmadan gider.
+func TestLogoutTellsTheOffice(t *testing.T) {
+	rt, api, srv, _ := setup(t)
+	ctx := context.Background()
+	if _, err := rt.Login(ctx, srv.URL, "a@b.c", "dogru", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.UseOrganization(ctx, "atlas-ymm", "Ofis PC"); err != nil {
+		t.Fatal(err)
+	}
+	rt.Logout()
+	api.mu.Lock()
+	got := append([]string(nil), api.disconnects...)
+	org := api.orgHeader
+	beats := api.heartbeats
+	api.mu.Unlock()
+	if len(got) != 1 || got[0] != "a-1" || org != "atlas-ymm" {
+		t.Fatalf("haber: %v (ofis %q)", got, org)
+	}
+	if rt.Client.SignedIn() {
+		t.Fatal("oturum kapanmadı")
+	}
+	// Oturum yokken ikinci haber gitmez; heartbeat de sürmez.
+	rt.SignOff()
+	time.Sleep(50 * time.Millisecond)
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.disconnects) != 1 || api.heartbeats != beats {
+		t.Fatalf("oturumsuz: %v, heartbeat %d → %d", api.disconnects, beats, api.heartbeats)
 	}
 }

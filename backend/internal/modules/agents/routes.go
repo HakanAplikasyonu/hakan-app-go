@@ -33,6 +33,8 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET "+base, read, h.List)
 	r.Tenant("GET "+base+"/{agentUuid}", read, h.Get)
 	r.Tenant("POST "+base+"/{agentUuid}/heartbeat", write, h.Heartbeat)
+	// Uygulama kapanırken ya da oturum kapatılırken: panel hemen görsün (#1034).
+	r.Tenant("POST "+base+"/{agentUuid}/disconnect", write, h.Disconnect)
 	r.Tenant("DELETE "+base+"/{agentUuid}", write, h.Revoke)
 	// Luca bordro dökümü, mizan ve yabancı fatura PDF'i (#780 e): ajan
 	// yükler; eşleşmeyenleri ofis eşleştirir.
