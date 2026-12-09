@@ -372,10 +372,10 @@ func (q *Queries) InsertWhatsAppCapture(ctx context.Context, arg InsertWhatsAppC
 
 const linkWhatsAppCaptureTask = `-- name: LinkWhatsAppCaptureTask :execrows
 UPDATE whatsapp_captures c
-SET document_task_id = dt.id
+SET document_task_id = dt.id, status = 'saved', error_code = NULL, error_key = NULL
 FROM document_tasks dt
 WHERE c.organization_id = $1 AND c.engagement_id = $2 AND c.uuid = $3
-  AND c.target = 'document' AND c.document_task_id IS NULL AND c.status = 'saved'
+  AND c.target = 'document' AND c.document_task_id IS NULL
   AND dt.organization_id = c.organization_id AND dt.engagement_id = c.engagement_id AND dt.uuid = $4
 `
 
@@ -388,6 +388,7 @@ type LinkWhatsAppCaptureTaskParams struct {
 
 // Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 // Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
+// Göreve yüklenemeyen (failed) belge de böyle bağlanır: kayıt işlenmiş olur.
 func (q *Queries) LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppCaptureTaskParams) (int64, error) {
 	result, err := q.db.Exec(ctx, linkWhatsAppCaptureTask,
 		arg.OrganizationID,
