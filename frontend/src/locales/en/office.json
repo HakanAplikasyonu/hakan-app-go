@@ -4251,7 +4251,7 @@
   "doc_request.copy_item": "• {{title}}",
   "doc_request.copy_item_due": "• {{title}} (due {{date}})",
   "doc_request.copy_upload_app": "You can upload them as a photo or PDF in the taxpayer app, or send them as a reply to this message.",
-  "doc_request.copy_upload_link": "You can upload them here: {{link}}",
+  "doc_request.copy_upload_link": "You can upload them here: {{url}}",
   "doc_request.copy_closing": "Thank you, have a nice day.",
   "doc_request.copy_closing_office": "Thank you, have a nice day.\n{{office}}",
   "doc_upload.title": "Upload a document: type and period",

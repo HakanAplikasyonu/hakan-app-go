@@ -197,7 +197,7 @@ export function openRequestsMessage(
   lines.push("");
   lines.push(
     input.link
-      ? t(`${p}_upload_link`, { link: input.link })
+      ? t(`${p}_upload_link`, { url: input.link })
       : t(`${p}_upload_app`),
   );
   lines.push("");

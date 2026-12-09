@@ -19,7 +19,7 @@ const tr: Record<string, string> = {
   "office.doc_request.copy_item": "• {{title}}",
   "office.doc_request.copy_item_due": "• {{title}} (son tarih {{date}})",
   "office.doc_request.copy_upload_app": "Uygulamadan yükleyebilirsiniz.",
-  "office.doc_request.copy_upload_link": "Yüklemek için: {{link}}",
+  "office.doc_request.copy_upload_link": "Yüklemek için: {{url}}",
   "office.doc_request.copy_closing": "Teşekkürler.",
   "office.doc_request.copy_closing_office": "Teşekkürler, {{office}}",
 };
