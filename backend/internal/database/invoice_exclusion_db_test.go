@@ -137,7 +137,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(`INSERT INTO receipt_captures (organization_id, engagement_id, taxpayer_id, attachment_id, media_type, kind, status, expense_id)
-		VALUES ($1, $2, $3, $4, 'image/jpeg', 'expense_receipt', 'done', $5)`, org, eng, tp, attID, expenseID)
+		VALUES ($1, $2, $3, $4, 'image/jpeg', 'expense_receipt', 'draft', $5)`, org, eng, tp, attID, expenseID)
 	// The one that stays: same party, date and amount, booked in another month.
 	kept, _ := add("outgoing", "invoice", "2026-03-20", "2026-04", party, 0)
 
