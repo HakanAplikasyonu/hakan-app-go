@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -88,27 +89,47 @@ type Request struct {
 	// Overrides: the accountant's mapping, left-out rows and corrected cells
 	// from the table preview (Excel, CSV, PDF only).
 	Overrides *Overrides
+	// RefuseLocked: movements of a locked period stop the import with
+	// *LockedRowsError and nothing is written (the Excel import asks for a
+	// confirmation first, #1130). Without it they are held in change
+	// requests and the rest is written.
+	RefuseLocked bool
+}
+
+// LockedRowsError: the file has new movements of a locked period and the
+// request refused to hold them (Request.RefuseLocked). Nothing was written.
+type LockedRowsError struct {
+	Rows    int
+	Periods []string
+}
+
+func (e *LockedRowsError) Error() string {
+	return fmt.Sprintf("statement: %d movements belong to a locked period (%s)", e.Rows, strings.Join(e.Periods, ", "))
 }
 
 // AccountResult is the report of one account block.
 type AccountResult struct {
-	Account            string     `json:"account"`
-	CashBoxID          int64      `json:"-"`
-	CashBoxUUID        uuid.UUID  `json:"cash_box_uuid"`
-	BankID             string     `json:"bank_id,omitempty"`
-	From               string     `json:"from,omitempty"`
-	To                 string     `json:"to,omitempty"`
-	Lines              int        `json:"lines"`
-	Inserted           int        `json:"inserted"`
-	Merged             int        `json:"merged"`
-	Skipped            int        `json:"skipped"`
-	PossibleDuplicates int        `json:"possible_duplicates"`
-	TotalCredit        string     `json:"total_credit"`
-	TotalDebit         string     `json:"total_debit"`
-	Opening            *string    `json:"opening_balance,omitempty"`
-	Closing            *string    `json:"closing_balance,omitempty"`
-	Gaps               []string   `json:"gaps,omitempty"`
-	Errors             []RowError `json:"errors,omitempty"`
+	Account            string    `json:"account"`
+	CashBoxID          int64     `json:"-"`
+	CashBoxUUID        uuid.UUID `json:"cash_box_uuid"`
+	BankID             string    `json:"bank_id,omitempty"`
+	From               string    `json:"from,omitempty"`
+	To                 string    `json:"to,omitempty"`
+	Lines              int       `json:"lines"`
+	Inserted           int       `json:"inserted"`
+	Merged             int       `json:"merged"`
+	Skipped            int       `json:"skipped"`
+	PossibleDuplicates int       `json:"possible_duplicates"`
+	// Held: new movements of a locked period, not written; each waits in a
+	// change request (#1130). HeldPeriods are their months.
+	Held        int        `json:"held"`
+	HeldPeriods []string   `json:"held_periods,omitempty"`
+	TotalCredit string     `json:"total_credit"`
+	TotalDebit  string     `json:"total_debit"`
+	Opening     *string    `json:"opening_balance,omitempty"`
+	Closing     *string    `json:"closing_balance,omitempty"`
+	Gaps        []string   `json:"gaps,omitempty"`
+	Errors      []RowError `json:"errors,omitempty"`
 }
 
 // Report is what an import (or a preview) did.
@@ -222,6 +243,11 @@ func (im *Importer) Import(ctx context.Context, req Request) (Report, error) {
 		}
 		rep.Accounts = append(rep.Accounts, ar)
 		inserted = append(inserted, res)
+	}
+	if req.RefuseLocked {
+		if err := lockedRows(rep); err != nil {
+			return rep, err // deferred rollback: nothing is kept
+		}
 	}
 	if req.Preview {
 		return rep, nil // deferred rollback: nothing is kept
@@ -438,6 +464,11 @@ func (im *Importer) importBlock(ctx context.Context, tx pgx.Tx, req Request, imp
 		return ar, res, err
 	}
 	ar.Inserted, ar.Merged, ar.Skipped, ar.PossibleDuplicates = res.Inserted, res.Merged, res.Skipped, res.PossibleDuplicates
+	// A held movement is still part of the statement: the balance checks
+	// above ran on the file's own lines and the closing balance below is the
+	// bank's, so holding a movement neither raises a gap nor hides one.
+	// Files are not a recurring channel: LockedRejected stays 0.
+	ar.Held, ar.HeldPeriods = res.Held, res.HeldPeriods
 
 	if st.Closing != nil {
 		params := db.UpsertBankDailySummaryParams{
@@ -473,6 +504,26 @@ func (im *Importer) importBlock(ctx context.Context, tx pgx.Tx, req Request, imp
 		}
 	}
 	return ar, res, nil
+}
+
+// lockedRows is the *LockedRowsError of a report with held movements.
+func lockedRows(rep Report) error {
+	n, seen := 0, map[string]bool{}
+	var periods []string
+	for _, a := range rep.Accounts {
+		n += a.Held
+		for _, p := range a.HeldPeriods {
+			if !seen[p] {
+				seen[p] = true
+				periods = append(periods, p)
+			}
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	sort.Strings(periods)
+	return &LockedRowsError{Rows: n, Periods: periods}
 }
 
 // raiseGap writes BNK_GAP (05 §3.4, blocker by default) for the period of

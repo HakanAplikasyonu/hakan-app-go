@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -557,13 +558,20 @@ func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} 
 
 // SyncResult reports one "şimdi çek".
 type SyncResult struct {
-	Windows            int        `json:"windows"`
-	Accounts           int        `json:"accounts"`
-	Inserted           int        `json:"inserted"`
-	Merged             int        `json:"merged"`
-	Skipped            int        `json:"skipped"`
-	PossibleDuplicates int        `json:"possible_duplicates"`
-	Connection         Connection `json:"connection"`
+	Windows            int `json:"windows"`
+	Accounts           int `json:"accounts"`
+	Inserted           int `json:"inserted"`
+	Merged             int `json:"merged"`
+	Skipped            int `json:"skipped"`
+	PossibleDuplicates int `json:"possible_duplicates"`
+	// Held: new movements of a locked period, not written; each waits in a
+	// change request (#1130). HeldPeriods are their months, sorted.
+	Held        int      `json:"held"`
+	HeldPeriods []string `json:"held_periods"`
+	// LockedRejected: movements of a locked period the office already
+	// rejected; not written and not asked again.
+	LockedRejected int        `json:"locked_rejected"`
+	Connection     Connection `json:"connection"`
 }
 
 // Sync reads [from, to] (dates, Europe/Istanbul) and writes the movements
@@ -613,7 +621,7 @@ func (s *Service) Sync(ctx context.Context, taxpayerID int64, id uuid.UUID, from
 		return SyncResult{}, err
 	}
 
-	out := SyncResult{}
+	out := SyncResult{HeldPeriods: []string{}}
 	seen := map[string]bool{}
 	for _, w := range Windows(start, end, a.Limits().MaxRangeDays) {
 		w.IBANs = m.IBANs
@@ -648,7 +656,7 @@ func (s *Service) Sync(ctx context.Context, taxpayerID int64, id uuid.UUID, from
 			if err != nil {
 				return out, err
 			}
-			r, err := s.bank.Ingest(ctx, taxpayerID, box.ID, nil, acc.Movements)
+			r, err := s.bank.IngestSync(ctx, taxpayerID, box.ID, acc.Movements)
 			if err != nil {
 				return out, err
 			}
@@ -656,8 +664,16 @@ func (s *Service) Sync(ctx context.Context, taxpayerID int64, id uuid.UUID, from
 			out.Merged += r.Merged
 			out.Skipped += r.Skipped
 			out.PossibleDuplicates += r.PossibleDuplicates
+			out.Held += r.Held
+			out.LockedRejected += r.LockedRejected
+			for _, p := range r.HeldPeriods {
+				if !slices.Contains(out.HeldPeriods, p) {
+					out.HeldPeriods = append(out.HeldPeriods, p)
+				}
+			}
 		}
 	}
+	sort.Strings(out.HeldPeriods)
 	p, _ := json.Marshal(map[string]any{"last_sync_at": s.now()})
 	if err := s.q.MarkBankConnectionSynced(ctx, db.MarkBankConnectionSyncedParams{MetaPatch: p, TaxpayerID: taxpayerID, ID: row.ID}); err != nil {
 		return out, err

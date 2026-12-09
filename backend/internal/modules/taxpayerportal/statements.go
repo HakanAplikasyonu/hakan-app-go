@@ -116,9 +116,12 @@ const (
 type StatementSent struct {
 	Status string `json:"status"`
 	// Imported: lines read, new movements, and the movements already there.
-	Lines    int    `json:"lines"`
-	Inserted int    `json:"inserted"`
-	Skipped  int    `json:"skipped"`
+	Lines    int `json:"lines"`
+	Inserted int `json:"inserted"`
+	Skipped  int `json:"skipped"`
+	// Held: movements of a month the office has closed; they wait for the
+	// office's approval (#1130).
+	Held     int    `json:"held"`
 	From     string `json:"from,omitempty"`
 	To       string `json:"to,omitempty"`
 	ImportID string `json:"import_id,omitempty"`
@@ -265,6 +268,7 @@ func (h *Handler) importStatement(ctx context.Context, scope engagementctx.Scope
 		out.Lines += a.Lines
 		out.Inserted += a.Inserted
 		out.Skipped += a.Skipped + a.Merged
+		out.Held += a.Held
 		if a.From != "" && (out.From == "" || a.From < out.From) {
 			out.From = a.From
 		}
