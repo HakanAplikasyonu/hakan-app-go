@@ -55,6 +55,7 @@ var boundedLists = map[string]string{
 	"GET /v1/taxpayer/foreign-invoices":                                       "a company's foreign invoices of one month (#780 A2), capped in SQL (LIMIT 500)",
 	"GET /v1/tenant/engagement-assignments":                                   "server-side cap (LIMIT): assignees of the office's engagements, one request instead of one per row (#639)",
 	"GET /v1/tenant/communication/groups":                                     "office taxpayer groups (a handful per office, unique by name) (#780)",
+	"GET /v1/tenant/engagements/{engagementUuid}/journal-account-changes":     "latest account change proposals of one taxpayer (#1154), capped in SQL (LIMIT 20)",
 
 	// SGK işe giriş / işten çıkış bildirgeleri (denetim-sgk A2).
 	"GET /v1/tenant/engagements/{engagementUuid}/payroll/sgk-notices/exit-codes": "SGK exit reason code catalog (fixed in code, about 50 codes)",

@@ -9,6 +9,7 @@ import {
   List,
   Loader2,
   PencilLine,
+  Replace,
   Sheet,
 } from "lucide-react";
 import Link from "next/link";
@@ -63,6 +64,7 @@ import { useLocale } from "@/providers/locale-provider";
 
 import { useEngagementScope } from "../engagement-scope";
 import { useJournalActions, useJournalPreview } from "../hooks/use-journals";
+import { ACCOUNT_CHANGE_PANEL, PANEL_PARAM } from "../lib/account-change";
 import { formatAmount } from "../lib/decimal";
 import { journalErrorText } from "../lib/journal-error";
 import {
@@ -95,6 +97,7 @@ import {
   EngagementPicker,
   useSelectedEngagement,
 } from "./engagement-picker";
+import { AccountChangePanel } from "./account-change-panel";
 import { LucaSheetView } from "./luca-sheet-view";
 import { Figure, Panel } from "./office-ui";
 
@@ -765,6 +768,16 @@ function LucaPreviewInner() {
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
+  // Toplu hesap değişikliği (#1154): ?panel=account-change opens it (the
+  // Co-pilot command bar links here).
+  const changePanel = params.get(PANEL_PARAM) === ACCOUNT_CHANGE_PANEL;
+  const setChangePanel = (on: boolean) => {
+    const next = new URLSearchParams(params.toString());
+    if (on) next.set(PANEL_PARAM, ACCOUNT_CHANGE_PANEL);
+    else next.delete(PANEL_PARAM);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   const pages = preview.data?.pages;
   const entries = useMemo(() => (pages ?? []).flatMap((p) => p.items), [pages]);
@@ -867,7 +880,24 @@ function LucaPreviewInner() {
             </Button>
           ))}
         </div>
-        <Button asChild size="sm" className="ml-auto">
+        {canEdit && engagement ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            onClick={() => setChangePanel(true)}
+            data-testid="luca-preview-account-change"
+          >
+            <Replace className="size-4" aria-hidden />
+            {t("office.account_change.open")}
+          </Button>
+        ) : null}
+        <Button
+          asChild
+          size="sm"
+          className={canEdit && engagement ? undefined : "ml-auto"}
+        >
           <Link href={transferHref} data-testid="luca-preview-transfer">
             {t("office.luca_preview.to_transfer", { count: whole.approved })}
             <ArrowRight className="size-4" />
@@ -1046,6 +1076,14 @@ function LucaPreviewInner() {
         hasPlan={!!first?.has_plan}
         onClose={() => setFix(null)}
       />
+      {changePanel && canEdit && engagement ? (
+        <AccountChangePanel
+          slug={slug}
+          engagement={engagement}
+          period={period}
+          onClose={() => setChangePanel(false)}
+        />
+      ) : null}
     </div>
   );
 }

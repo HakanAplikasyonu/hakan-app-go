@@ -1,6 +1,7 @@
 package journals
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,10 +31,23 @@ import (
 type Handler struct {
 	svc   *Service
 	files FileStore
+	audit Auditor
 }
 
 // NewHandler builds the handler. files reads stored export files back.
 func NewHandler(svc *Service, files FileStore) *Handler { return &Handler{svc: svc, files: files} }
+
+// Auditor records an audit event (activity.Recorder).
+type Auditor interface {
+	Record(ctx context.Context, actorID *int64, action, resource string, resourceUUID *uuid.UUID, payload map[string]any, r *http.Request)
+}
+
+// WithAudit turns on the audit record of applied and undone account
+// changes (#1154).
+func (h *Handler) WithAudit(a Auditor) *Handler {
+	h.audit = a
+	return h
+}
 
 // RegisterRoutes mounts the routes. Engagement routes go through the
 // active-engagement chain. A nil resolver (tenancy off) or handler registers
@@ -85,6 +99,14 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// and the cari list; the bulk account fix of "same kind" lines.
 	mux.Handle("GET "+base+"/journal-preview", engaged(read, h.preview))
 	mux.Handle("POST "+base+"/journal-drafts/line-accounts", engaged(write, h.setLineAccounts))
+	// Hesap kodu değişiklik önerisi (#1154): öner (önce / sonra), onayla
+	// uygula, en son uygulananı geri al. Yalnız taslak satırlar değişir.
+	changes := base + "/journal-account-changes"
+	mux.Handle("GET "+changes, engaged(read, h.listAccountChanges))
+	mux.Handle("POST "+changes, engaged(write, h.proposeAccountChange))
+	mux.Handle("GET "+changes+"/{changeUuid}", engaged(read, h.getAccountChange))
+	mux.Handle("POST "+changes+"/{changeUuid}/apply", engaged(write, h.applyAccountChange))
+	mux.Handle("POST "+changes+"/{changeUuid}/undo", engaged(write, h.undoAccountChange))
 	// Excel görünümü: the sheet the Luca driver writes for the period's
 	// open vouchers, and that file itself (nothing is recorded or sent).
 	mux.Handle("GET "+base+"/journal-preview/sheet", scoped(read, h.sheet))
@@ -615,6 +637,23 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.ErrorWithDetails(w, r, http.StatusUnprocessableEntity, "EXPORT_BLOCKED", "export blocked by validation issues", details)
 	case errors.Is(err, ErrNotFound):
 		response.NotFound(w, r, "not found")
+	case errors.Is(err, ErrPrefixRequired):
+		response.BadRequest(w, r, "ACCOUNT_PREFIX_REQUIRED",
+			"account_prefix is required: the start of the current account code keeps cash, bank and VAT lines from changing by mistake")
+	case errors.Is(err, ErrNoMatchingLines):
+		response.Error(w, r, http.StatusUnprocessableEntity, "NO_MATCHING_LINES", "no draft line matches the filter")
+	case errors.Is(err, ErrTooManyLines):
+		response.Error(w, r, http.StatusUnprocessableEntity, "TOO_MANY_LINES", err.Error())
+	case errors.Is(err, ErrAccountNotInPlan):
+		response.Error(w, r, http.StatusUnprocessableEntity, "ACCOUNT_NOT_IN_PLAN", "the target account is not in the account plan")
+	case errors.Is(err, ErrAccountIsParent):
+		response.Error(w, r, http.StatusUnprocessableEntity, "ACCOUNT_IS_PARENT", "the target account has sub accounts")
+	case errors.Is(err, ErrChangeState):
+		response.Conflict(w, r, "CHANGE_STATE", "the change was already applied or undone")
+	case errors.Is(err, ErrChangeNotLatest):
+		response.Conflict(w, r, "CHANGE_NOT_LATEST", "only the latest applied change can be undone")
+	case errors.Is(err, ErrPeriodLocked):
+		response.Conflict(w, r, "PERIOD_LOCKED", "the period is locked")
 	case errors.Is(err, ledger.ErrNotBalanceSheet):
 		response.Conflict(w, r, "LEDGER_NOT_BALANCE_SHEET", "the taxpayer keeps an income/expense book; journal entries are not created")
 	case errors.Is(err, ErrInvalidIntegrator):

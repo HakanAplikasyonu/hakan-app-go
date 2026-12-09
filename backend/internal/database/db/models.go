@@ -1664,6 +1664,28 @@ type InvoiceTaxSummary struct {
 	TaxExemptionCode pgtype.Text    `json:"tax_exemption_code"`
 }
 
+type JournalAccountChange struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	Period         string             `json:"period"`
+	Filter         []byte             `json:"filter"`
+	TargetAccount  string             `json:"target_account"`
+	Status         string             `json:"status"`
+	LineCount      int32              `json:"line_count"`
+	SkippedCount   int32              `json:"skipped_count"`
+	Lines          []byte             `json:"lines"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	AppliedBy      pgtype.Int8        `json:"applied_by"`
+	AppliedAt      pgtype.Timestamptz `json:"applied_at"`
+	AppliedCount   int32              `json:"applied_count"`
+	UndoneBy       pgtype.Int8        `json:"undone_by"`
+	UndoneAt       pgtype.Timestamptz `json:"undone_at"`
+	UndoneCount    int32              `json:"undone_count"`
+}
+
 type JournalDraft struct {
 	ID                   int64              `json:"id"`
 	Uuid                 uuid.UUID          `json:"uuid"`

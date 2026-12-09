@@ -784,6 +784,9 @@ type Querier interface {
 	GetInvoiceForAccounting(ctx context.Context, arg GetInvoiceForAccountingParams) (GetInvoiceForAccountingRow, error)
 	GetInvoiceJournalLink(ctx context.Context, arg GetInvoiceJournalLinkParams) (GetInvoiceJournalLinkRow, error)
 	GetInvoiceSourceBySource(ctx context.Context, arg GetInvoiceSourceBySourceParams) (InvoiceSource, error)
+	GetJournalAccountChange(ctx context.Context, arg GetJournalAccountChangeParams) (JournalAccountChange, error)
+	// Uygulama ve geri alma öneriyi kilitler: aynı öneri iki kez uygulanmaz.
+	GetJournalAccountChangeForUpdate(ctx context.Context, arg GetJournalAccountChangeForUpdateParams) (JournalAccountChange, error)
 	GetJournalDraft(ctx context.Context, arg GetJournalDraftParams) (JournalDraft, error)
 	GetJournalDraftByID(ctx context.Context, arg GetJournalDraftByIDParams) (JournalDraft, error)
 	GetJournalDraftIDByUUID(ctx context.Context, arg GetJournalDraftIDByUUIDParams) (int64, error)
@@ -1111,6 +1114,9 @@ type Querier interface {
 	// Bir iş bir faturadan tek fiş üretir; ikinci istek 0 satır döner.
 	InsertInvoiceJournalLink(ctx context.Context, arg InsertInvoiceJournalLinkParams) (int64, error)
 	InsertInvoiceTaxSummary(ctx context.Context, arg InsertInvoiceTaxSummaryParams) error
+	// Hesap kodu değişiklik önerileri (#1154): taslak fiş satırlarının hesap
+	// kodunu süzgece göre değiştiren öneri, onayla uygulama ve geri alma.
+	InsertJournalAccountChange(ctx context.Context, arg InsertJournalAccountChangeParams) (JournalAccountChange, error)
 	InsertJournalDraft(ctx context.Context, arg InsertJournalDraftParams) (JournalDraft, error)
 	InsertJournalDraftLine(ctx context.Context, arg InsertJournalDraftLineParams) error
 	// Aynı dosya (sha256) ikinci kez gelirse satır açılmaz (boş sonuç).
@@ -1213,6 +1219,10 @@ type Querier interface {
 	IsBankTransactionCancelled(ctx context.Context, arg IsBankTransactionCancelledParams) (bool, error)
 	// Mükellefin dönemden önceki 12 aydaki aynı yönlü kalem adları ve satır sayıları.
 	ItemNamesHistory(ctx context.Context, arg ItemNamesHistoryParams) ([]ItemNamesHistoryRow, error)
+	// Hedef kod denetimi: mükellefin hesap planı yüklü mü, kod planda mı, fişe
+	// yazılabilir (alt hesabı olmayan) mı. Planı yüklenmemiş mükellefte kod
+	// denetlenmez (önizleme ile aynı kural); ekran uyarı gösterir.
+	JournalAccountChangeTarget(ctx context.Context, arg JournalAccountChangeTargetParams) (JournalAccountChangeTargetRow, error)
 	// Fişin geri alınmamış çıktısı ve o çıktının son aktarım durumu (#574).
 	JournalDraftExports(ctx context.Context, arg JournalDraftExportsParams) ([]JournalDraftExportsRow, error)
 	// Taslak fişin onayını engelleyen sorunlar (#566): borç-alacak tutmuyor ya
@@ -1240,6 +1250,9 @@ type Querier interface {
 	LastSyncRunStartedAt(ctx context.Context, arg LastSyncRunStartedAtParams) (pgtype.Timestamptz, error)
 	// Karşılaştırılan sürüm: mükellefin son Luca hesap planı / mizan dökümü.
 	LatestAccountPlanImport(ctx context.Context, arg LatestAccountPlanImportParams) (LatestAccountPlanImportRow, error)
+	// Geri alınabilecek tek öneri: mükellefin en son uygulanan (geri alınmamış)
+	// önerisi. Daha eskisi, sonrakiler geri alınmadan geri alınmaz.
+	LatestAppliedJournalAccountChange(ctx context.Context, arg LatestAppliedJournalAccountChangeParams) (uuid.UUID, error)
 	// Kaynak kayıt başına her kanalın son mesajı (belge talebinin kanal
 	// durumu): kaynak kural ve kaynak kayıt (görev uuid'i) ile süzülür.
 	LatestMessagesBySource(ctx context.Context, arg LatestMessagesBySourceParams) ([]LatestMessagesBySourceRow, error)
@@ -1668,6 +1681,8 @@ type Querier interface {
 	// Dönemin faturalarından karşı tarafı cari hafızasında olmayanlar (yeni cari
 	// gerektiren belgeler); hesap planı okunamazken aktarım ekranında listelenir.
 	ListInvoicesNeedingCari(ctx context.Context, arg ListInvoicesNeedingCariParams) ([]ListInvoicesNeedingCariRow, error)
+	// Mükellefin son önerileri (satır listesi olmadan), en yenisi önce.
+	ListJournalAccountChanges(ctx context.Context, arg ListJournalAccountChangesParams) ([]ListJournalAccountChangesRow, error)
 	// Fiş ekranında hesap adları: önce etkin hesap planı (son yüklenen hedef),
 	// yoksa cari hafızası. Planda adı olmayan kod listede yoktur.
 	ListJournalAccountNames(ctx context.Context, arg ListJournalAccountNamesParams) ([]ListJournalAccountNamesRow, error)
@@ -2144,6 +2159,8 @@ type Querier interface {
 	MarkImportJobApplying(ctx context.Context, id int64) (ImportJob, error)
 	MarkImportJobFailed(ctx context.Context, arg MarkImportJobFailedParams) (ImportJob, error)
 	MarkImportJobRolledBack(ctx context.Context, id int64) (ImportJob, error)
+	MarkJournalAccountChangeApplied(ctx context.Context, arg MarkJournalAccountChangeAppliedParams) error
+	MarkJournalAccountChangeUndone(ctx context.Context, arg MarkJournalAccountChangeUndoneParams) error
 	MarkJournalDraftExported(ctx context.Context, arg MarkJournalDraftExportedParams) (int64, error)
 	MarkLogPurgeRuleRun(ctx context.Context, arg MarkLogPurgeRuleRunParams) (LogPurgeRule, error)
 	// tenant-lint: cross-org ek bağlantısı, oturumsuz, track_token benzersiz
@@ -2656,6 +2673,9 @@ type Querier interface {
 	// Aynı hedef alanın bekleyen önerisi yenisiyle değişir.
 	SupersedePendingSuggestions(ctx context.Context, arg SupersedePendingSuggestionsParams) ([]SupersedePendingSuggestionsRow, error)
 	SupersedePeriodSummaryDrafts(ctx context.Context, arg SupersedePeriodSummaryDraftsParams) error
+	// Bir taslak satırın kodu yalnız hâlâ beklenen koddaysa değişir: arada
+	// başka biri değiştirdiyse ya da fiş onaylandıysa / aktarıldıysa satır atlanır.
+	SwapJournalDraftLineAccount(ctx context.Context, arg SwapJournalDraftLineAccountParams) (int64, error)
 	// HAKAN'daki plan kopyasında bir kodun "alt hesap mı" bilgisi Luca'nın
 	// söylediğiyle düzeltilir (yalnız iki tarafta da olan kodlar; satır
 	// eklenmez, silinmez). Eskiden "alt hesap değildir" yanıtından yanlış

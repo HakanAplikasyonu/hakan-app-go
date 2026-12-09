@@ -11,6 +11,7 @@ import {
 import {
   journalKeys,
   journalService,
+  type JournalAccountChangeInput,
   type JournalDraftInput,
   type JournalExportInput,
   type JournalExportSettings,
@@ -39,6 +40,44 @@ export function useJournalDrafts(
     queryFn: () => journalService.drafts(slug, engagement, period),
     enabled: !!engagement,
   });
+}
+
+/**
+ * Hesap kodu değişiklik önerileri (#1154): the latest proposals of the
+ * period and propose / apply / undo. Apply and undo refresh every journal
+ * view of the taxpayer (preview, sheet, drafts).
+ */
+export function useAccountChanges(
+  slug: string,
+  engagement: string,
+  period: string,
+) {
+  const qc = useQueryClient();
+  const refresh = () =>
+    qc.invalidateQueries({ queryKey: journalKeys.all(slug, engagement) });
+  const list = useQuery({
+    queryKey: journalKeys.accountChanges(slug, engagement, period),
+    queryFn: () => journalService.accountChanges(slug, engagement, period),
+    enabled: !!engagement && !!period,
+  });
+  return {
+    list,
+    propose: useMutation({
+      mutationFn: (input: JournalAccountChangeInput) =>
+        journalService.proposeAccountChange(slug, engagement, input),
+      onSuccess: refresh,
+    }),
+    apply: useMutation({
+      mutationFn: (change: string) =>
+        journalService.applyAccountChange(slug, engagement, change),
+      onSettled: refresh,
+    }),
+    undo: useMutation({
+      mutationFn: (change: string) =>
+        journalService.undoAccountChange(slug, engagement, change),
+      onSettled: refresh,
+    }),
+  };
 }
 
 /**
