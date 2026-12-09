@@ -76,6 +76,8 @@ test.describe("belge arşivi (#669 I)", () => {
   test("yükle, süz, gör, indir ve sil", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}`));
+    // Sekme çubuğunda "Diğer" altında.
+    await page.getByTestId("engagement-tabs-more").click();
     await page.getByRole("link", { name: "Arşiv", exact: true }).click();
     await expect(page).toHaveURL(/\/archive/);
 

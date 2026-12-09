@@ -22,6 +22,8 @@ test("dilekçe: Belgeler'den şablon seçilir, önizlenir, kaydedilip PDF alın�
 
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath(`/engagements/${engagement}/documents`));
+  // Sekme çubuğunda "Diğer" altında.
+  await page.getByTestId("engagement-tabs-more").click();
   await page.getByRole("link", { name: "Dilekçeler" }).first().click();
   await expect(page).toHaveURL(
     new RegExp(`/engagements/${engagement}/petitions`),

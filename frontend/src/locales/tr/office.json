@@ -1045,6 +1045,7 @@
   "engagement.tab_journals": "Fişler",
   "engagement.tab_upload": "Yüklemeler",
   "engagement.tabs": "Mükellef bölümleri",
+  "engagement.tabs_more": "Diğer ({{count}})",
   "engagement.strip_title": "Dönem şeridi",
   "engagement.strip_hint": "Her ay için veri, onay ve aktarım durumu. Bir aya basınca bütün sekmeler o aya süzülür.",
   "engagement.strip_scope_one": "Sekmeler {{period}} için süzülü.",
