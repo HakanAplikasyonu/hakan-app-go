@@ -120,6 +120,15 @@ FROM tax_returns
 WHERE organization_id = @organization_id AND engagement_id = ANY(@engagement_ids::bigint[])
   AND period = ANY(@periods::text[]);
 
+-- name: PeriodMatrixReturnKinds :many
+-- Beyan takvimi (#1145): mükellefin kaydı olan beyan türleri ve ilk dönemi.
+-- Takvim yalnız bu türleri izler; kaydı olmayan tür için "gecikti" denmez.
+SELECT engagement_id, kind, min(period)::text AS first_period
+FROM tax_returns
+WHERE organization_id = @organization_id AND engagement_id = ANY(@engagement_ids::bigint[])
+GROUP BY engagement_id, kind
+ORDER BY engagement_id, kind;
+
 -- name: PeriodMatrixDocumentTasks :many
 -- Mükelleften beklenen (open) ve gelip işlenmeyen (submitted) belgeler.
 SELECT engagement_id, period::text AS period,

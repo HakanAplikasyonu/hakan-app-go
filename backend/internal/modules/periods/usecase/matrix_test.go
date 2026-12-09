@@ -58,3 +58,28 @@ func TestMatrixReadyNeedsData(t *testing.T) {
 		}
 	}
 }
+
+// #1145: each row carries the return kinds the engagement has records of
+// (the calendar tracks only those); a row without any gets an empty list,
+// never null.
+func TestMatrixReturnKinds(t *testing.T) {
+	a := MatrixEngagement{ID: 1, UUID: uuid.New(), TaxpayerTitle: "A"}
+	b := MatrixEngagement{ID: 2, UUID: uuid.New(), TaxpayerTitle: "B"}
+	st := matrixStore{
+		engs: []MatrixEngagement{a, b},
+		counts: MatrixCounts{ReturnKinds: map[int64][]ReturnKind{
+			1: {{Kind: "kdv1", FirstPeriod: "2026-03"}, {Kind: "muhsgk", FirstPeriod: "2026-05"}},
+		}},
+	}
+	svc := New(st).WithClock(func() time.Time { return time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC) })
+	m, err := svc.Matrix(context.Background(), MatrixFilter{OrganizationID: 1, AllEngagements: true, Limit: 10}, "2026-10", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Items[0].ReturnKinds; len(got) != 2 || got[0].Kind != "kdv1" || got[1].FirstPeriod != "2026-05" {
+		t.Errorf("A return kinds = %+v", got)
+	}
+	if got := m.Items[1].ReturnKinds; got == nil || len(got) != 0 {
+		t.Errorf("B return kinds = %#v, want empty list", got)
+	}
+}

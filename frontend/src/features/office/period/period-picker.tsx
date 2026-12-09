@@ -76,18 +76,21 @@ export function PeriodPicker({ className }: { className?: string }) {
         <span className="text-muted-foreground text-xs">
           {t("office.period.label")}
         </span>
-        <span className="me-auto font-mono text-[13px] font-semibold tabular-nums">
-          {choice === ALL_PERIODS ? t("office.period.all_short") : choice}
+        {/* "2026-10" değil, ay adıyla: "Ekim 2026" (dile göre). */}
+        <span
+          className="me-auto text-[13px] font-semibold capitalize tabular-nums"
+          data-period={choice === ALL_PERIODS ? undefined : choice}
+        >
+          {choice === ALL_PERIODS
+            ? t("office.period.all_short")
+            : periodLabel(choice, locale)}
         </span>
       </SelectTrigger>
       <SelectContent className="max-h-80">
         <SelectItem value={ALL_PERIODS}>{t("office.period.all")}</SelectItem>
         {options.map((p) => (
           <SelectItem key={p} value={p}>
-            <span className="font-mono tabular-nums">{p}</span>
-            <span className="text-muted-foreground ms-2 capitalize">
-              {periodLabel(p, locale)}
-            </span>
+            <span className="capitalize">{periodLabel(p, locale)}</span>
           </SelectItem>
         ))}
       </SelectContent>

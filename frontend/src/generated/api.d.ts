@@ -29864,7 +29864,15 @@ export interface components {
             taxpayer_phone: string | null;
             /** @description Mükellefin iletişim e-postası (#780); kayıtlı değilse null */
             taxpayer_email: string | null;
+            /** @description Mükellefin kaydı olan beyan türleri ve her birinin ilk dönemi (#1145). Beyan takvimi yalnız bu türleri izler; kaydı olmayan tür bilinmiyor sayılır, gecikti denmez. Kayıt yoksa boş liste. */
+            return_kinds: components["schemas"]["PeriodMatrixReturnKind"][];
             cells: components["schemas"]["PeriodMatrixCell"][];
+        };
+        PeriodMatrixReturnKind: {
+            /** @enum {string} */
+            kind: "kdv1" | "kdv2" | "muhsgk" | "babs" | "damga";
+            /** @example 2026-03 */
+            first_period: string;
         };
         EnvelopePeriodReadiness: {
             /** @enum {boolean} */

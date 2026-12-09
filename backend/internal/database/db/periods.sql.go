@@ -1225,6 +1225,47 @@ func (q *Queries) PeriodMatrixPendingWork(ctx context.Context, arg PeriodMatrixP
 	return items, nil
 }
 
+const periodMatrixReturnKinds = `-- name: PeriodMatrixReturnKinds :many
+SELECT engagement_id, kind, min(period)::text AS first_period
+FROM tax_returns
+WHERE organization_id = $1 AND engagement_id = ANY($2::bigint[])
+GROUP BY engagement_id, kind
+ORDER BY engagement_id, kind
+`
+
+type PeriodMatrixReturnKindsParams struct {
+	OrganizationID int64   `json:"organization_id"`
+	EngagementIds  []int64 `json:"engagement_ids"`
+}
+
+type PeriodMatrixReturnKindsRow struct {
+	EngagementID int64  `json:"engagement_id"`
+	Kind         string `json:"kind"`
+	FirstPeriod  string `json:"first_period"`
+}
+
+// Beyan takvimi (#1145): mükellefin kaydı olan beyan türleri ve ilk dönemi.
+// Takvim yalnız bu türleri izler; kaydı olmayan tür için "gecikti" denmez.
+func (q *Queries) PeriodMatrixReturnKinds(ctx context.Context, arg PeriodMatrixReturnKindsParams) ([]PeriodMatrixReturnKindsRow, error) {
+	rows, err := q.db.Query(ctx, periodMatrixReturnKinds, arg.OrganizationID, arg.EngagementIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeriodMatrixReturnKindsRow{}
+	for rows.Next() {
+		var i PeriodMatrixReturnKindsRow
+		if err := rows.Scan(&i.EngagementID, &i.Kind, &i.FirstPeriod); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const periodMatrixReturns = `-- name: PeriodMatrixReturns :many
 SELECT engagement_id, period::text AS period, kind, status, payable_amount, filed_on, paid_on
 FROM tax_returns

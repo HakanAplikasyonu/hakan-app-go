@@ -31,11 +31,12 @@ import { DocumentCollectionBanner } from "./document-collection";
 import { MissingStatementsPanel } from "./missing-statements";
 import { greetingKey } from "../lib/greeting";
 import {
+  dayLabel,
   daysUntil,
+  dueDateOf,
   monthName,
   useOfficePeriod,
   usePeriodText,
-  vatDueDate,
 } from "../period";
 import type { OfficeDashboardUpload } from "../services/dashboard.service";
 import type {
@@ -292,16 +293,15 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
   const requested = tasks ? tasks.open + tasks.submitted : 0;
   const data = tasks && requested > 0 ? tasks.submitted / requested : null;
 
-  const due = vatDueDate(focus);
-  const left = daysUntil(due);
-  const dueLabel = new Intl.DateTimeFormat(
-    locale === "tr" ? "tr-TR" : "en-GB",
-    {
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    },
-  ).format(new Date(`${due}T00:00:00Z`));
+  // KDV1 son günü sunucudan (hafta sonu / resmi tatil kayması dahil): dönem
+  // matrisinin son günleri, yoksa KDV tahmininin takvimi. Tarih burada
+  // hesaplanmaz; yüklenene kadar gün sayısı gösterilmez.
+  const due =
+    dueDateOf(matrix.data?.deadlines, focus, "kdv1") ??
+    vat.data?.items[0]?.calendar.due_date ??
+    null;
+  const left = due ? daysUntil(due) : null;
+  const dueLabel = due ? dayLabel(due, locale) : "—";
   const today = new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
     weekday: "long",
     day: "numeric",
@@ -325,12 +325,14 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
             data-visual-mask
           >
             {t(greetingKey(), { name: firstName })}{" "}
-            {left >= 0
-              ? t("office.home.days_to_declaration", {
-                  month,
-                  count: left,
-                })
-              : t("office.home.declaration_passed", { month })}
+            {left === null
+              ? null
+              : left >= 0
+                ? t("office.home.days_to_declaration", {
+                    month,
+                    count: left,
+                  })
+                : t("office.home.declaration_passed", { month })}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -558,7 +560,14 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
             )}
             {vatSum.count > 0 && !vat.isLoading && !vat.isError ? (
               <p className="text-text-2 mt-2 border-t pt-2 text-xs">
-                {t("office.home.vat_basis", { count: vatSum.count })}
+                {/* Toplam bütün mükelleflerden (#1145); bir sayfa
+                    alınamadıysa eksik olduğu açıkça yazılır. */}
+                {vat.data?.complete === false
+                  ? t("office.home.vat_basis_partial", {
+                      count: vatSum.count,
+                      total: vat.data.total,
+                    })
+                  : t("office.home.vat_basis", { count: vatSum.count })}
               </p>
             ) : null}
           </section>

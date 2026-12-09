@@ -225,6 +225,18 @@ type MatrixCounts struct {
 	// HasData: the period has any record (invoice, receipt, Z report, bank
 	// movement) or a prepared return (#34 denetim).
 	HasData map[MatrixKey]bool
+	// ReturnKinds: per engagement, the return kinds it has any record of
+	// and the first period of each (#1145).
+	ReturnKinds map[int64][]ReturnKind
+}
+
+// ReturnKind is a return kind an engagement has tax return records of
+// (#1145). The office calendar tracks only these kinds, from FirstPeriod
+// on: there is no obligation data yet, so a kind without any record is
+// shown as unknown, never as late.
+type ReturnKind struct {
+	Kind        string `json:"kind"`
+	FirstPeriod string `json:"first_period"`
 }
 
 // MissingKinds are the expected documents (besides statements) with no
@@ -314,7 +326,10 @@ type MatrixRow struct {
 	// İletişim (#780): mükellef listesinde telefon ve e-posta; boşsa null.
 	TaxpayerPhone *string `json:"taxpayer_phone"`
 	TaxpayerEmail *string `json:"taxpayer_email"`
-	Cells         []Cell  `json:"cells"`
+	// ReturnKinds: kinds the engagement has tax return records of, with the
+	// first period of each (#1145); empty when it has none yet.
+	ReturnKinds []ReturnKind `json:"return_kinds"`
+	Cells       []Cell       `json:"cells"`
 }
 
 // Matrix is the office "command center" view (docs/01 §3).

@@ -8,7 +8,9 @@ import {
   queueHref,
   queueNeighbors,
   queuePageHref,
+  obligation,
   queueRows,
+  rowReturnKind,
   stageCounts,
   stageOf,
 } from "./tax-return-queue";
@@ -202,9 +204,76 @@ describe("sıra adresleri", () => {
         stage: "file",
         filter: "open",
       }),
-    ).toBe("/t/demo/tax-returns?period=2026-10&kind=muhsgk&stage=file&show=open");
+    ).toBe(
+      "/t/demo/tax-returns?period=2026-10&kind=muhsgk&stage=file&show=open",
+    );
     expect(
       queuePageHref("demo", "kdv1", null, { stage: null, filter: "all" }),
     ).toBe("/t/demo/tax-returns");
+  });
+});
+
+describe("obligation (#1145)", () => {
+  const kinds = {
+    return_kinds: [
+      { kind: "kdv1", first_period: "2026-06" },
+      { kind: "muhsgk", first_period: "2026-01" },
+    ],
+  };
+  it("kaydı olan tür, ilk kaydından sonra verilir", () => {
+    expect(obligation(kinds, "kdv1", cell())).toBe("yes");
+    expect(obligation(kinds, "muhsgk", cell())).toBe("yes");
+  });
+  it("başka türde kaydı olan mükellef, kaydı olmayan türü vermez", () => {
+    expect(obligation(kinds, "babs", cell())).toBe("no");
+  });
+  it("hiç kaydı yoksa ya da dönem ilk kayıttan önceyse bilinmiyor", () => {
+    expect(obligation({}, "kdv1", cell())).toBe("unknown");
+    expect(obligation({ return_kinds: [] }, "babs", cell())).toBe("unknown");
+    expect(obligation(kinds, "kdv1", cell({}, { period: "2026-05" }))).toBe(
+      "unknown",
+    );
+  });
+  it("dönemde kaydı varsa her zaman verilir", () => {
+    expect(obligation(kinds, "babs", cell({ babs: "draft" }))).toBe("yes");
+    expect(obligation({}, "kdv1", cell({ kdv1: "filed" }))).toBe("yes");
+  });
+});
+
+describe("rowReturnKind (#1145)", () => {
+  it("seçili türü veriyorsa onu açar", () => {
+    expect(rowReturnKind({}, cell(), "babs")).toBe("babs");
+  });
+  it("vermiyorsa verdiği, verilmemiş ilk türü açar", () => {
+    const row = {
+      return_kinds: [
+        { kind: "kdv1", first_period: "2026-01" },
+        { kind: "muhsgk", first_period: "2026-01" },
+      ],
+    };
+    expect(rowReturnKind(row, cell({ kdv1: "filed" }), "babs")).toBe("muhsgk");
+    expect(
+      rowReturnKind(row, cell({ kdv1: "filed", muhsgk: "filed" }), "babs"),
+    ).toBe("kdv1");
+  });
+});
+
+describe("queueRows yükümlülük (#1145)", () => {
+  it("türü vermeyen mükellef o türün sırasında yer almaz", () => {
+    const rows = [
+      {
+        id: "a",
+        taxpayer_title: "A",
+        return_kinds: [{ kind: "kdv1", first_period: "2026-01" }],
+        cell: cell(),
+      },
+      { id: "b", taxpayer_title: "B", cell: cell() },
+    ];
+    const ids = (kind: "kdv1" | "muhsgk") =>
+      queueRows(rows, { kind, stage: null, filter: "all" }).map((r) => r.id);
+    // "b"nin üç türü de açık sayılır, "a"nın yalnız KDV1'i: "b" öne gelir.
+    expect(ids("kdv1")).toEqual(["b", "a"]);
+    // "a" MUHSGK vermiyor; "b"nin yükümlülüğü bilinmiyor, sırada kalır.
+    expect(ids("muhsgk")).toEqual(["b"]);
   });
 });

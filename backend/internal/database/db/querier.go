@@ -1265,6 +1265,7 @@ type Querier interface {
 	LinkEntegratorHeldDocuments(ctx context.Context, arg LinkEntegratorHeldDocumentsParams) (int64, error)
 	// Görevsiz kaydedilmiş belge sonradan bir belge isteğine bağlanır (#571).
 	// Yalnız hâlâ görevsiz olan "belge" kaydı; görev aynı ofis ve mükellefin.
+	// Göreve yüklenemeyen (failed) belge de böyle bağlanır: kayıt işlenmiş olur.
 	LinkWhatsAppCaptureTask(ctx context.Context, arg LinkWhatsAppCaptureTaskParams) (int64, error)
 	// Kabul edilmiş fiş kuralları (Mizan hafızası ekranı).
 	ListAcceptedReceiptRules(ctx context.Context, arg ListAcceptedReceiptRulesParams) ([]ListAcceptedReceiptRulesRow, error)
@@ -2264,6 +2265,9 @@ type Querier interface {
 	// sayılmamış ve bu angajmanda karşı hesabı onaylanmamış banka hareketleri;
 	// onay bekleyen KDV'li masraf fişleri ve Z raporları.
 	PeriodMatrixPendingWork(ctx context.Context, arg PeriodMatrixPendingWorkParams) ([]PeriodMatrixPendingWorkRow, error)
+	// Beyan takvimi (#1145): mükellefin kaydı olan beyan türleri ve ilk dönemi.
+	// Takvim yalnız bu türleri izler; kaydı olmayan tür için "gecikti" denmez.
+	PeriodMatrixReturnKinds(ctx context.Context, arg PeriodMatrixReturnKindsParams) ([]PeriodMatrixReturnKindsRow, error)
 	// Ofis beyan görünümü (#575): dönemin beyan kayıtları (kayıt yoksa hazırlanmadı).
 	PeriodMatrixReturns(ctx context.Context, arg PeriodMatrixReturnsParams) ([]PeriodMatrixReturnsRow, error)
 	// KDV1 için dönem özeti (yalnızca aktif faturalar).
