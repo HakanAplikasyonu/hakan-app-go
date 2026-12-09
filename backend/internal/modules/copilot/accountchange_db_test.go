@@ -2,7 +2,7 @@ package copilot
 
 import (
 	"context"
-	"strings"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -97,8 +97,12 @@ func TestAccountChangeToolDB(t *testing.T) {
 		}
 		// Who asked what: the sentence and the tool's arguments.
 		if got.Request == nil || got.Request.Source != journals.RequestSourceCopilot || got.Request.Sentence != sentence ||
-			got.Request.Tool != ToolProposeAccountChange || !strings.Contains(string(got.Request.Args), `"account_prefix":"770"`) {
+			got.Request.Tool != ToolProposeAccountChange {
 			t.Fatalf("request: %+v", got.Request)
+		}
+		var args map[string]string
+		if err := json.Unmarshal(got.Request.Args, &args); err != nil || args["account_prefix"] != "770" || args["target_account"] != "770.02" {
+			t.Fatalf("request args: %s %v", got.Request.Args, err)
 		}
 	})
 	// Nothing was applied: the lines keep their codes.
