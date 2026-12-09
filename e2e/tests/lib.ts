@@ -509,6 +509,9 @@ export async function pickExportProgram(page: Page, driver: string) {
 /** Ay seçicide (MonthPicker) `yyyy-MM` ayını seçer. */
 export async function pickMonth(page: Page, trigger: Locator, value: string) {
   const [year, month] = value.split("-").map(Number);
+  // Paralel testlerin canlı bildirim kartı sağ alttaki ayların ("Ara")
+  // üstüne binip tıklamayı kesebilir; seçim sırasında gizlenir.
+  await page.addStyleTag({ content: "[data-testid=notification-live-host]{display:none!important}" });
   await trigger.click();
   const grid = page.locator("[data-slot=popover-content]").last();
   const shown = grid.locator("[aria-live=polite]");
