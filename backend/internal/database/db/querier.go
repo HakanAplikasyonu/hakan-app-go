@@ -589,6 +589,13 @@ type Querier interface {
 	FindPreviousDailySummary(ctx context.Context, arg FindPreviousDailySummaryParams) (BankDailySummary, error)
 	// Aynı fotoğraf okunurken yeniden gelirse ikinci okuma yapılmaz (#780).
 	FindProcessingCaptureByAttachment(ctx context.Context, arg FindProcessingCaptureByAttachmentParams) (uuid.UUID, error)
+	// tenant-lint: cross-org fatura kaydı mükellefe göredir (ofis bilinmez); masrafın ofisi ve dosyası yüklemenin kaydından okunur, RLS kapsamı yine geçerlidir
+	// FindIncomingInvoiceForReceipt'in tersi: entegratörden ya da UBL ile yeni
+	// gelen alış faturası, daha önce masraf olarak yüklenmiş (henüz
+	// onaylanmamış) e-Fatura ile aynıysa o masraf ikinci kez işlenmesin. Aynı
+	// kural: önce ETTN, yoksa satıcı VKN/TCKN + fatura numarası. e-Arşiv ve fiş
+	// sayılmaz; masrafın ofisi ve dosyası yüklemenin kaydından gelir.
+	FindReceiptExpensesForInvoice(ctx context.Context, arg FindReceiptExpensesForInvoiceParams) ([]FindReceiptExpensesForInvoiceRow, error)
 	// Kendiliğinden yinelenen kaynak (#1053): ofisin reddettiği içerik aynı
 	// hâliyle yeniden gelirse talep bir daha açılmaz.
 	FindRejectedChangeRequestByHash(ctx context.Context, arg FindRejectedChangeRequestByHashParams) (ChangeRequest, error)

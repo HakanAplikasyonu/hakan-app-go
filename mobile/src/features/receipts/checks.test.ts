@@ -11,6 +11,21 @@ test('receiptChecks maps the server codes to messages', () => {
   );
 });
 
+test('invoice checks: no buyer, already among the invoices', () => {
+  const got = receiptChecks({ checks: ['RECEIPT_NO_BUYER', 'RECEIPT_ALREADY_IN_INVOICES'] });
+  assert.deepEqual(
+    got.map((c) => c.text),
+    ['Faturada alıcı yok', 'Bu e-Fatura zaten faturalarda var'],
+  );
+  assert.ok(got.every((c) => c.hint !== ''));
+});
+
+test('a late receipt for a closed month is explained', () => {
+  const got = receiptChecks({ checks: ['OUT_OF_PERIOD'] });
+  assert.deepEqual(got.map((c) => c.text), ['Belge kapanmış bir döneme ait']);
+  assert.ok(got[0].hint !== '');
+});
+
 test('receiptChecks: a code the office turned off is not sent, nothing shown', () => {
   assert.deepEqual(receiptChecks({ checks: [], plate_check: 'unreadable' }), []);
   assert.deepEqual(receiptChecks(null), []);

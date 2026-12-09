@@ -18,6 +18,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks/caritrigger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/invoicecheck"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -144,6 +145,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 				return SaveResult{}, err
 			}
 			res.Outcome, res.Written, res.ItemIDs = OutcomeReplaced, true, ids
+			recheckReceipts(ctx, tx, taxpayerID, match.ID, inv)
 		}
 		if err := upsertSource(ctx, q, taxpayerID, match.ID, inv, priority, rule, ublAttachmentID); err != nil {
 			return SaveResult{}, err
@@ -197,7 +199,19 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 	if res.PossibleDuplicates, err = possibleDuplicates(ctx, q, taxpayerID, row.ID, inv); err != nil {
 		return SaveResult{}, err
 	}
+	recheckReceipts(ctx, tx, taxpayerID, row.ID, inv)
 	return res, nil
+}
+
+// recheckReceipts: an incoming invoice whose content was just written may be
+// an e-Fatura the taxpayer already uploaded as an expense; that expense gets
+// RECEIPT_ALREADY_IN_INVOICES (side effect in a savepoint, never fails the
+// save).
+func recheckReceipts(ctx context.Context, tx pgx.Tx, taxpayerID, invoiceID int64, inv model.Invoice) {
+	if inv.Direction != model.DirectionIncoming {
+		return
+	}
+	invoicecheck.Recheck(ctx, tx, taxpayerID, invoiceID)
 }
 
 func hold(ctx context.Context, tx pgx.Tx, guard PeriodGuard, c PendingChange) (Hold, error) {

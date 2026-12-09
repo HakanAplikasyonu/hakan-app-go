@@ -8,9 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
+	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
@@ -19,6 +20,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	receipts "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	review "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/usecase"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 )
 
 // Kind is the suggestion kind of an OCR field.
@@ -102,6 +104,7 @@ func (Applier) Apply(ctx context.Context, tx review.Tx, s review.Suggestion, val
 	if err := write(ctx, q, s, value); err != nil {
 		return nil, err
 	}
+	recheck(ctx, tx, s)
 	return prev, nil
 }
 
@@ -111,7 +114,42 @@ func (Applier) Revert(ctx context.Context, tx review.Tx, s review.Suggestion, pr
 	if !ok {
 		return errHandle
 	}
-	return write(ctx, q, s, previous)
+	if err := write(ctx, q, s, previous); err != nil {
+		return err
+	}
+	recheck(ctx, tx, s)
+	return nil
+}
+
+// pgxTxer is the Postgres review transaction (review/repository).
+type pgxTxer interface{ PgxTx() pgx.Tx }
+
+// recheck runs the plate check again after the office changed an
+// expense's plate: PLATE_NOT_REGISTERED / PLATE_UNREADABLE follow the plate
+// as it is now. A side effect in a savepoint: its failure is logged and the
+// decision is kept.
+func recheck(ctx context.Context, tx review.Tx, s review.Suggestion) {
+	if s.Input.TargetType != "expense" || s.Input.TargetField != extract.FieldPlate || s.Input.TargetID == nil {
+		return
+	}
+	t, ok := tx.(pgxTxer)
+	if !ok || t.PgxTx() == nil {
+		return
+	}
+	sp, err := t.PgxTx().Begin(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "side_effect_failed", "name", "receipt_plate_recheck", "error", err)
+		return
+	}
+	sub := engine.Subject{OrganizationID: s.OrganizationID, EngagementID: s.EngagementID, TaxpayerID: s.TaxpayerID}
+	if _, err := receipts.RecheckPlate(ctx, db.New(sp), sub, *s.Input.TargetID); err != nil {
+		_ = sp.Rollback(ctx)
+		slog.WarnContext(ctx, "side_effect_failed", "name", "receipt_plate_recheck", "error", err)
+		return
+	}
+	if err := sp.Commit(ctx); err != nil {
+		slog.WarnContext(ctx, "side_effect_failed", "name", "receipt_plate_recheck", "error", err)
+	}
 }
 
 func current(ctx context.Context, q *db.Queries, s review.Suggestion) (json.RawMessage, error) {

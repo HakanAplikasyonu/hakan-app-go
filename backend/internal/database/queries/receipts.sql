@@ -270,3 +270,34 @@ WHERE i.taxpayer_id = @taxpayer_id AND i.direction = 'incoming'
            AND COALESCE(i.customer_tax_number, i.customer_identity_number) = @seller_tax_id::text))
 ORDER BY (@ettn::text <> '' AND i.ettn::text = @ettn::text) DESC, i.id
 LIMIT 1;
+
+-- tenant-lint: cross-org fatura kaydı mükellefe göredir (ofis bilinmez); masrafın ofisi ve dosyası yüklemenin kaydından okunur, RLS kapsamı yine geçerlidir
+-- name: FindReceiptExpensesForInvoice :many
+-- FindIncomingInvoiceForReceipt'in tersi: entegratörden ya da UBL ile yeni
+-- gelen alış faturası, daha önce masraf olarak yüklenmiş (henüz
+-- onaylanmamış) e-Fatura ile aynıysa o masraf ikinci kez işlenmesin. Aynı
+-- kural: önce ETTN, yoksa satıcı VKN/TCKN + fatura numarası. e-Arşiv ve fiş
+-- sayılmaz; masrafın ofisi ve dosyası yüklemenin kaydından gelir.
+SELECT e.id AS expense_id, COALESCE(e.period, '')::text AS expense_period,
+       c.organization_id, c.engagement_id,
+       i.uuid AS invoice_uuid, i.invoice_number::text AS invoice_number, i.period::text AS invoice_period
+FROM invoices i
+JOIN expenses e ON e.taxpayer_id = i.taxpayer_id
+JOIN LATERAL (
+    SELECT rc.organization_id, rc.engagement_id FROM receipt_captures rc
+    WHERE rc.taxpayer_id = e.taxpayer_id AND rc.expense_id = e.id
+    ORDER BY rc.id LIMIT 1
+) c ON true
+WHERE i.taxpayer_id = @taxpayer_id AND i.id = @invoice_id AND i.direction = 'incoming'
+  AND i.deleted_at_source IS NULL AND i.excluded_at IS NULL
+  AND e.approval_status = 'pending'
+  AND (CASE WHEN COALESCE((e.ocr_fields->'document_kind'->>'valid')::boolean, false)
+                 AND COALESCE(e.ocr_fields->'document_kind'->>'value', '') <> ''
+            THEN e.ocr_fields->'document_kind'->>'value'
+            WHEN e.receipt_type = 'purchase_invoice' THEN 'invoice' END) IN ('e_fatura', 'invoice')
+  AND ((i.ettn IS NOT NULL AND COALESCE((e.ocr_fields->'ettn'->>'valid')::boolean, false)
+        AND lower(e.ocr_fields->'ettn'->>'value') = i.ettn::text)
+       OR (COALESCE(e.vendor_tax_number, '') <> '' AND COALESCE(e.receipt_number, '') <> ''
+           AND upper(i.invoice_number) = upper(e.receipt_number)
+           AND COALESCE(i.customer_tax_number, i.customer_identity_number) = e.vendor_tax_number))
+ORDER BY e.id;

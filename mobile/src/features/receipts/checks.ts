@@ -13,6 +13,18 @@ const messages: Record<string, { text: string; hint: string }> = {
     text: 'Bu fiş başka biri adına kesilmiş',
     hint: 'Fişteki alıcı bilgisi şirketinizle uyuşmuyor. Fiş sizin değilse müşavirinize bildirin.',
   },
+  RECEIPT_NO_BUYER: {
+    text: 'Faturada alıcı yok',
+    hint: 'Faturada alıcı VKN/TCKN’si okunamadı. Fatura şirketiniz adına kesilmediyse gider yazılamaz; alıcının göründüğü bir fotoğraf çekin ya da müşavirinize yazın.',
+  },
+  RECEIPT_ALREADY_IN_INVOICES: {
+    text: 'Bu e-Fatura zaten faturalarda var',
+    hint: 'Bu e-Fatura entegratörden zaten geldi; masraf olarak ikinci kez işlenmesin. Müşaviriniz bu yüklemeyi ayıklar.',
+  },
+  OUT_OF_PERIOD: {
+    text: 'Belge kapanmış bir döneme ait',
+    hint: 'Belgenin ait olduğu ayın beyannamesi verildi ya da ay kapandı. Müşaviriniz belgeyi hangi döneme işleyeceğine karar verir.',
+  },
   PLATE_NOT_REGISTERED: {
     text: 'Plaka mükellefin araçlarında yok',
     hint: 'Araç sizinse Profil › Araçlarım’dan ekleyin; müşaviriniz de görür.',
