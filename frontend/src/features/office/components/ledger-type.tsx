@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
-import { usePeriodMatrix } from "../hooks/use-office-data";
+import { useEngagementMatrix } from "../hooks/use-office-data";
 import {
   ENGAGEMENT_MONTHS,
   LEDGER_TYPES,
@@ -22,17 +22,18 @@ import {
   type LedgerType,
 } from "../lib/ledger-type";
 import { bookkeepingService } from "../services/bookkeeping.service";
+import { invalidateMatrix } from "../services/periods.service";
 
 /**
- * Mükellefin defter türü (#780). Mükellef başlığıyla aynı matris sorgusundan
- * (önbellekten) okunur; satır yoksa bilanço sayılır.
+ * Mükellefin defter türü (#780). Mükellef başlığıyla aynı (tek mükellefin)
+ * matris sorgusundan, önbellekten okunur; satır yoksa bilanço sayılır.
  */
 export function useLedgerType(engagement: string | null | undefined): {
   ledgerType: LedgerType;
   singleEntry: boolean;
   isLoading: boolean;
 } {
-  const matrix = usePeriodMatrix(ENGAGEMENT_MONTHS);
+  const matrix = useEngagementMatrix(engagement, ENGAGEMENT_MONTHS);
   const row = engagement
     ? matrix.data?.items.find((r) => r.engagement_uuid === engagement)
     : undefined;
@@ -81,9 +82,7 @@ export function LedgerTypeCard({ engagement }: { engagement: string }) {
       bookkeepingService.setLedgerType(slug, engagement, v),
     onSuccess: async () => {
       setDraft(null);
-      await qc.invalidateQueries({
-        queryKey: ["tenant", slug.toLowerCase(), "periods"],
-      });
+      await invalidateMatrix(qc, slug, engagement);
       void qc.invalidateQueries({
         queryKey: ["tenant", slug.toLowerCase(), "operating-account"],
       });

@@ -1,51 +1,29 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import {
+  directoryFromRows,
+  type EngagementDirectory,
+} from "../lib/period-matrix";
+import type { PeriodMatrix } from "../services/periods.service";
 
-import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { useOfficeMatrix } from "./use-office-data";
 
-import { periodKeys, periodService } from "../services/periods.service";
+export type { EngagementEntry } from "../lib/period-matrix";
 
-export type EngagementEntry = {
-  engagementUuid: string;
-  taxpayerUuid: string;
-  title: string;
-  taxId: string;
-};
+const EMPTY: EngagementDirectory = { entries: new Map(), list: [] };
+
+// Modül düzeyinde: select kimliği sabit kalır, sonuç önbellekten paylaşılır.
+const selectDirectory = (m: PeriodMatrix) => directoryFromRows(m.items);
 
 /**
  * Engagement → mükellef lookup for office screens. Office-wide lists
  * (suggestions, warnings) name only the engagement; the period matrix is the
- * office-wide list that carries the taxpayer title, so one query (all pages,
- * a single period) feeds every screen.
+ * office-wide list that carries the taxpayer title. The directory is a
+ * selection of the one shared office matrix (`useOfficeMatrix`), so it costs
+ * no request of its own.
  */
 export function useEngagementDirectory(enabled = true) {
-  const { slug } = useTenant();
-  const query = useQuery({
-    queryKey: periodKeys.matrixAll(slug, { periods: 1 }),
-    queryFn: () => periodService.matrixAll(slug, { periods: 1 }),
-    staleTime: 5 * 60_000,
-    enabled,
-  });
-  const entries = useMemo(() => {
-    const map = new Map<string, EngagementEntry>();
-    for (const row of query.data?.items ?? []) {
-      map.set(row.engagement_uuid, {
-        engagementUuid: row.engagement_uuid,
-        taxpayerUuid: row.taxpayer_uuid,
-        title: row.taxpayer_title,
-        taxId: row.taxpayer_tax_id,
-      });
-    }
-    return map;
-  }, [query.data]);
-  const list = useMemo(
-    () =>
-      [...entries.values()].sort((a, b) =>
-        a.title.localeCompare(b.title, "tr"),
-      ),
-    [entries],
-  );
-  return { ...query, entries, list };
+  const query = useOfficeMatrix(selectDirectory, enabled);
+  const data = query.data ?? EMPTY;
+  return { ...query, entries: data.entries, list: data.list };
 }

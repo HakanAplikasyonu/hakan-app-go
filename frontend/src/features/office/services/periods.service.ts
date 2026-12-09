@@ -1,5 +1,9 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 import type { components } from "@/generated/api";
 import { tenantRequest } from "@/lib/api/tenant-request";
+
+import { matrixPageOffsets } from "../lib/period-matrix";
 
 export type PeriodMatrix =
   components["schemas"]["EnvelopePeriodMatrix"]["data"];
@@ -9,6 +13,8 @@ export type PeriodMatrixCell = components["schemas"]["PeriodMatrixCell"];
 export type PeriodMatrixQuery = {
   until?: string;
   periods?: number;
+  /** Only this engagement of the office (taxpayer detail header). */
+  engagement?: string;
   limit?: number;
   offset?: number;
 };
@@ -24,10 +30,48 @@ export const periodKeys = {
     ["tenant", slug.toLowerCase(), "periods", "matrix", query] as const,
   matrixAll: (
     slug: string,
-    query: Omit<PeriodMatrixQuery, "limit" | "offset">,
+    query: Omit<PeriodMatrixQuery, "limit" | "offset" | "engagement">,
   ) =>
     ["tenant", slug.toLowerCase(), "periods", "matrix", "all", query] as const,
+  /** One engagement's rows of the matrix (prefix; for invalidation). */
+  engagementRoot: (slug: string, engagement: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "periods",
+      "matrix",
+      "engagement",
+      engagement.toLowerCase(),
+    ] as const,
+  /** One engagement's row of the matrix (taxpayer detail header). */
+  engagement: (slug: string, engagement: string, periods: number) =>
+    [...periodKeys.engagementRoot(slug, engagement), periods] as const,
 };
+
+/**
+ * Dönem matrisini değiştiren bir işlemden sonra (karar, yükleme, beyan):
+ * mükellef biliniyorsa onun satırı hemen yenilenir, ofis matrisi bayat
+ * işaretlenir ve onu gösteren ekran açılınca yenilenir (her küçük kararda
+ * bütün ofis yeniden istenmez). Mükellef bilinmiyorsa açık matrisler
+ * yenilenir.
+ */
+export function invalidateMatrix(
+  qc: QueryClient,
+  slug: string,
+  engagement?: string | null,
+) {
+  if (!engagement)
+    return qc.invalidateQueries({ queryKey: periodKeys.matrixRoot(slug) });
+  return Promise.all([
+    qc.invalidateQueries({
+      queryKey: periodKeys.matrixRoot(slug),
+      refetchType: "none",
+    }),
+    qc.invalidateQueries({
+      queryKey: periodKeys.engagementRoot(slug, engagement),
+    }),
+  ]);
+}
 
 /**
  * Period management (issue #32): active engagements of the office (assigned
@@ -69,29 +113,29 @@ export const periodService = {
       },
     );
   },
-  /** Every page of the matrix (offices are at most a few hundred taxpayers). */
+  /**
+   * Every page of the matrix (offices are at most a few hundred taxpayers).
+   * The first page gives the total; the rest are asked at once.
+   */
   async matrixAll(
     slug: string,
-    query: Omit<PeriodMatrixQuery, "limit" | "offset">,
+    query: Omit<PeriodMatrixQuery, "limit" | "offset" | "engagement">,
   ): Promise<PeriodMatrix> {
     const first = await periodService.matrix(slug, {
       ...query,
       limit: MATRIX_PAGE,
       offset: 0,
     });
-    const items = [...first.items];
-    for (
-      let offset = MATRIX_PAGE;
-      offset < first.total;
-      offset += MATRIX_PAGE
-    ) {
-      const page = await periodService.matrix(slug, {
-        ...query,
-        limit: MATRIX_PAGE,
-        offset,
-      });
-      items.push(...page.items);
-    }
+    const rest = await Promise.all(
+      matrixPageOffsets(first.total, MATRIX_PAGE).map((offset) =>
+        periodService.matrix(slug, { ...query, limit: MATRIX_PAGE, offset }),
+      ),
+    );
+    const items = [...first.items, ...rest.flatMap((p) => p.items)];
     return { ...first, items, limit: items.length, offset: 0 };
+  },
+  /** One engagement's row (empty `items` when the office does not see it). */
+  engagementMatrix(slug: string, engagement: string, periods: number) {
+    return periodService.matrix(slug, { engagement, periods, limit: 1 });
   },
 };
