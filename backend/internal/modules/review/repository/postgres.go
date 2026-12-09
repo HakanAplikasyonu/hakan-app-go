@@ -28,7 +28,10 @@ func New(pool *pgxpool.Pool, q *db.Queries) *Postgres { return &Postgres{pool: p
 
 var _ usecase.Store = (*Postgres)(nil)
 
-type tx struct{ q *db.Queries }
+type tx struct {
+	q *db.Queries
+	t pgx.Tx
+}
 
 // InTx runs fn in one transaction; appliers get the tx-bound *db.Queries
 // through Tx.Handle().
@@ -38,13 +41,17 @@ func (p *Postgres) InTx(ctx context.Context, fn func(usecase.Tx) error) error {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
-	if err := fn(tx{q: p.q.WithTx(t)}); err != nil {
+	if err := fn(tx{q: p.q.WithTx(t), t: t}); err != nil {
 		return err
 	}
 	return t.Commit(ctx)
 }
 
 func (t tx) Handle() any { return t.q }
+
+// PgxTx is the transaction itself, for an applier's side effect that runs
+// in a savepoint (a failure must not abort the decision).
+func (t tx) PgxTx() pgx.Tx { return t.t }
 
 func (t tx) SupersedePending(ctx context.Context, s usecase.Subject, in usecase.Input) ([]usecase.Superseded, error) {
 	rows, err := t.q.SupersedePendingSuggestions(ctx, db.SupersedePendingSuggestionsParams{

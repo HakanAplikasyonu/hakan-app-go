@@ -22,3 +22,31 @@ func TestBuyerMatch(t *testing.T) {
 		}
 	}
 }
+
+// Plaka kontrolü (yüklemede ve ofis düzeltmesinden sonra aynı karar).
+func TestPlateFindings(t *testing.T) {
+	cases := []struct {
+		name, plate string
+		fuel, reg   bool
+		status      string
+		code        string
+	}{
+		{"kayıtlı", "34 AB 1234", true, true, "registered", ""},
+		{"kayıtsız", "06 XY 42", false, false, "not_registered", CodePlateNotRegistered},
+		{"yakıt fişi plakasız", "", true, false, "unreadable", CodePlateUnreadable},
+		{"masraf fişi plakasız", "", false, false, "no_plate", ""},
+	}
+	for _, c := range cases {
+		status, f := PlateFindings(c.plate, c.fuel, c.reg, "2026-10-14")
+		code := ""
+		if len(f) == 1 {
+			code = f[0].Code
+			if f[0].Params["date"] != "2026-10-14" {
+				t.Errorf("%s: params %v", c.name, f[0].Params)
+			}
+		}
+		if status != c.status || code != c.code || len(f) > 1 {
+			t.Errorf("%s: %s %v", c.name, status, f)
+		}
+	}
+}
