@@ -14318,6 +14318,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/bank-account-cards": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bank account cards of a year
+         * @description Requires `tenant.bank.read` (#53 denetim). Every bank account of the
+         *     taxpayer (a deactivated one only with movements in the year): the
+         *     year's months with movements, in / out totals in the account's
+         *     currency, the year's first opening and last closing balance with the
+         *     same check as `bank-balance-check` (opening + in − out = closing) and
+         *     the account's latest movement date.
+         */
+        get: operations["listTenantBankAccountCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/bank-transactions": {
         parameters: {
             query?: never;
@@ -14335,9 +14368,11 @@ export interface paths {
         };
         /**
          * The taxpayer's bank transactions (office "Banka" tab)
-         * @description Requires `tenant.bank.read` (#329). Newest first; cancelled
-         *     transactions are left out. `summary` counts the same filter without
-         *     `match_status` (in / out totals and match states).
+         * @description Requires `tenant.bank.read` (#329). Newest first unless `sort`;
+         *     cancelled transactions are left out. `summary` counts the same filter
+         *     without `match_status` (in / out totals and match states);
+         *     `summary.by_currency` has the in / out totals per currency (the
+         *     top-level totals add every currency and are kept for old clients).
          */
         get: operations["listTenantBankTransactions"];
         put?: never;
@@ -19637,6 +19672,15 @@ export interface components {
             /** Format: int64 */
             without_balance: number;
         };
+        /** @description A bank account with its year (#53 denetim); the balance fields are the year's check. first_date / last_date are empty. */
+        BankAccountCard: components["schemas"]["BankBalanceCheck"] & {
+            bank_id: string | null;
+            active: boolean;
+            /** @description The year's months (YYYY-MM) with movements, oldest first */
+            months: string[];
+            /** @description Latest movement of the account, any year (YYYY-MM-DD); empty when none */
+            last_movement_date: string;
+        };
         BillingPlan: {
             readonly code?: string;
             name: string;
@@ -23649,7 +23693,17 @@ export interface components {
             closing_balance?: string;
             /** @description Running-balance breaks (BNK_GAP) */
             gaps?: string[];
+            /** @description The same breaks as codes for the screen (#39-42 denetim) */
+            gap_notices?: components["schemas"]["BankStatementNotice"][];
             errors?: components["schemas"]["BankStatementRowError"][];
+        };
+        BankStatementNotice: {
+            /** @enum {string} */
+            code: "CLOSING_MISMATCH" | "RUNNING_BALANCE_BREAK" | "OPENING_MISMATCH";
+            /** @description expected, actual (decimal strings); row (RUNNING_BALANCE_BREAK); date (OPENING_MISMATCH: the previous closing's day) */
+            params: {
+                [key: string]: string;
+            };
         };
         BankStatementReport: {
             /** Format: uuid */
@@ -23730,7 +23784,9 @@ export interface components {
             sample: string[][];
             lines: number;
             row_errors: number;
+            /** @description Turkish text; the screen uses warning_codes */
             warnings: string[];
+            warning_codes?: ("AI_UNAVAILABLE" | "AI_FAILED" | "COLUMNS_REQUIRED")[];
             /**
              * @description The table below the header (at most 2000 non-empty rows) as the
              *     import reads it with the proposed columns, for the Excel-like
@@ -23866,7 +23922,13 @@ export interface components {
             confidence?: string;
             /** @enum {string} */
             source?: "alias" | "counterparty_account" | "invoice_match" | "kind_default" | "manual";
+            /** @description Stored Turkish text; the screen uses reason_code */
             reason?: string;
+            /**
+             * @description Why the account was proposed (#39 denetim); shown with account_code and account_name
+             * @enum {string}
+             */
+            reason_code?: "MANUAL" | "ALIAS" | "INVOICE_CARI" | "TAX_ID_CARI" | "KIND_DEFAULT" | "KIND_DEFAULT_PICK_SUB" | "MARKETPLACE" | "OTHER";
             /** Format: uuid */
             suggestion_uuid?: string;
             suggestion_status?: string;
@@ -24633,10 +24695,20 @@ export interface components {
             summary: {
                 /** Format: int64 */
                 total: number;
-                /** @description Decimal string */
+                /** @description Decimal string; every currency added (old clients). Use by_currency. */
                 in_total: string;
-                /** @description Decimal string */
+                /** @description Decimal string; every currency added (old clients). Use by_currency. */
                 out_total: string;
+                /** Format: int64 */
+                ignored: number;
+                /** @description In / out totals per currency, TRY first */
+                by_currency: {
+                    currency: string;
+                    /** Format: int64 */
+                    total: number;
+                    in_total: string;
+                    out_total: string;
+                }[];
                 /** Format: int64 */
                 unmatched: number;
                 /** Format: int64 */
@@ -29466,8 +29538,10 @@ export interface components {
         };
         PeriodMatrixCell: {
             period: components["schemas"]["Period"];
-            /** @description No open blocker, change request or unprocessed record (#575) */
+            /** @description Has data, and no open blocker, change request or unprocessed record (#575, #34 denetim) */
             ready: boolean;
+            /** @description The period has an invoice, receipt, Z report, bank movement or a prepared return; without data it is never ready (#34 denetim) */
+            has_data: boolean;
             locked: boolean;
             /** Format: date-time */
             locked_at: string | null;
@@ -54633,6 +54707,11 @@ export interface operations {
                 period?: string;
                 match_status?: "unmatched" | "suggested" | "matched" | "ignored" | "all";
                 cash_box_uuid?: string;
+                direction?: "in" | "out" | "all";
+                date_from?: string;
+                date_to?: string;
+                /** @description Search in the counterparty and the description; text that reads as an amount ("1.250,00", "1250.5") also matches that amount. */
+                q?: string;
             };
             header: {
                 /**
@@ -54723,12 +54802,62 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listTenantBankAccountCards: {
+        parameters: {
+            query?: {
+                /** @description Default this year (Europe/Istanbul) */
+                year?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: {
+                            year: string;
+                            items: components["schemas"]["BankAccountCard"][];
+                        };
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listTenantBankTransactions: {
         parameters: {
             query?: {
                 period?: string;
                 match_status?: "unmatched" | "suggested" | "matched" | "ignored" | "all";
                 cash_box_uuid?: string;
+                direction?: "in" | "out" | "all";
+                date_from?: string;
+                date_to?: string;
+                /** @description Search in the counterparty and the description; text that reads as an amount ("1.250,00", "1250.5") also matches that amount. */
+                q?: string;
+                sort?: "date_desc" | "date_asc" | "amount_desc" | "amount_asc";
                 limit?: number;
                 offset?: number;
             };

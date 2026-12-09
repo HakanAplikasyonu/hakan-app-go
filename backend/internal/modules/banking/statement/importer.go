@@ -122,14 +122,16 @@ type AccountResult struct {
 	PossibleDuplicates int       `json:"possible_duplicates"`
 	// Held: new movements of a locked period, not written; each waits in a
 	// change request (#1130). HeldPeriods are their months.
-	Held        int        `json:"held"`
-	HeldPeriods []string   `json:"held_periods,omitempty"`
-	TotalCredit string     `json:"total_credit"`
-	TotalDebit  string     `json:"total_debit"`
-	Opening     *string    `json:"opening_balance,omitempty"`
-	Closing     *string    `json:"closing_balance,omitempty"`
-	Gaps        []string   `json:"gaps,omitempty"`
-	Errors      []RowError `json:"errors,omitempty"`
+	Held        int      `json:"held"`
+	HeldPeriods []string `json:"held_periods,omitempty"`
+	TotalCredit string   `json:"total_credit"`
+	TotalDebit  string   `json:"total_debit"`
+	Opening     *string  `json:"opening_balance,omitempty"`
+	Closing     *string  `json:"closing_balance,omitempty"`
+	Gaps        []string `json:"gaps,omitempty"`
+	// GapNotices: the same gaps as codes with params, for the screen.
+	GapNotices []Notice   `json:"gap_notices,omitempty"`
+	Errors     []RowError `json:"errors,omitempty"`
 }
 
 // Report is what an import (or a preview) did.
@@ -444,7 +446,7 @@ func (im *Importer) importBlock(ctx context.Context, tx pgx.Tx, req Request, imp
 		switch {
 		case err == nil:
 			if pc, ok := numericDecimal(prev.ClosingBalance); ok && !pc.Equal(st.Opening.Amount) {
-				gaps = append(gaps, &Gap{Expected: pc, Actual: st.Opening.Amount,
+				gaps = append(gaps, &Gap{Expected: pc, Actual: st.Opening.Amount, Code: GapOpening, Date: prev.Date.Time.Format("2006-01-02"),
 					Reason: fmt.Sprintf("önceki kapanış (%s) %s, açılış %s", prev.Date.Time.Format("2006-01-02"), pc.StringFixed(2), st.Opening.Amount.StringFixed(2))})
 			}
 		case !errors.Is(err, pgx.ErrNoRows):
@@ -453,6 +455,7 @@ func (im *Importer) importBlock(ctx context.Context, tx pgx.Tx, req Request, imp
 	}
 	for _, g := range gaps {
 		ar.Gaps = append(ar.Gaps, g.Reason)
+		ar.GapNotices = append(ar.GapNotices, g.Notice())
 	}
 
 	var imp *uuid.UUID

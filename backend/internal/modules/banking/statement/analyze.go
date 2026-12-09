@@ -49,6 +49,9 @@ type Analysis struct {
 	Lines     int      `json:"lines"`
 	RowErrors int      `json:"row_errors"`
 	Warnings  []string `json:"warnings"`
+	// WarningCodes: the same warnings as codes for the screen (#42 denetim):
+	// AI_UNAVAILABLE, AI_FAILED, COLUMNS_REQUIRED.
+	WarningCodes []string `json:"warning_codes"`
 	// Rows: the table below the header as the import would read it with the
 	// proposed columns (at most MaxPreviewRows), for the Excel-like preview.
 	Rows []PreviewRow `json:"rows"`
@@ -126,7 +129,7 @@ func AnalyzeFile(ctx context.Context, name string, data []byte, tpls []Template,
 	if err != nil {
 		return Analysis{Format: format}, err
 	}
-	a := Analysis{Format: format, Warnings: []string{}}
+	a := Analysis{Format: format, Warnings: []string{}, WarningCodes: []string{}}
 	hdr, cols, match := findHeader(rows, format, tpls)
 	if hdr >= 0 {
 		a.Matched = match
@@ -159,8 +162,10 @@ func AnalyzeFile(ctx context.Context, name string, data []byte, tpls []Template,
 			switch {
 			case errors.Is(err, mapping.ErrAIUnavailable):
 				a.Warnings = append(a.Warnings, "AI yapılandırılmamış; kolonlar başlık adlarından önerildi")
+				a.WarningCodes = append(a.WarningCodes, "AI_UNAVAILABLE")
 			case err != nil:
 				a.Warnings = append(a.Warnings, "AI önerisi alınamadı; kolonlar başlık adlarından önerildi")
+				a.WarningCodes = append(a.WarningCodes, "AI_FAILED")
 			default:
 				applyAI(a.Columns, got)
 			}
@@ -191,6 +196,7 @@ func AnalyzeFile(ctx context.Context, name string, data []byte, tpls []Template,
 		a.Rows = previewRows(rows, hdr, format, a.Columns, t)
 	} else {
 		a.Warnings = append(a.Warnings, "tarih ve tutar (ya da borç ve alacak) kolonları seçilmeli")
+		a.WarningCodes = append(a.WarningCodes, "COLUMNS_REQUIRED")
 		a.Rows = previewRows(rows, hdr, format, a.Columns, Template{})
 	}
 	return a, nil

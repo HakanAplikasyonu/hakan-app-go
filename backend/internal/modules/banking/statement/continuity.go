@@ -2,6 +2,7 @@ package statement
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/shopspring/decimal"
 
@@ -18,6 +19,37 @@ type Gap struct {
 	Expected      decimal.Decimal
 	Actual        decimal.Decimal
 	Reason        string
+	// Code names the check for the screen (Reason is the Turkish log text):
+	// GapClosing, GapRunning or GapOpening.
+	Code string
+	// Date: the previous closing's day (GapOpening only).
+	Date string
+}
+
+// Gap codes (#39-42 denetim): the screen translates them with their params.
+const (
+	GapClosing = "CLOSING_MISMATCH"
+	GapRunning = "RUNNING_BALANCE_BREAK"
+	GapOpening = "OPENING_MISMATCH"
+)
+
+// Notice is a coded message with its parameters; the screen translates the
+// code and falls back to a generic text for a code it does not know.
+type Notice struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params"`
+}
+
+// Notice is the gap as a coded message.
+func (g Gap) Notice() Notice {
+	p := map[string]string{"expected": g.Expected.StringFixed(2), "actual": g.Actual.StringFixed(2)}
+	if g.Code == GapRunning {
+		p["row"] = strconv.Itoa(g.AfterSequence + 1)
+	}
+	if g.Date != "" {
+		p["date"] = g.Date
+	}
+	return Notice{Code: g.Code, Params: p}
 }
 
 func signed(l Line) decimal.Decimal {
@@ -38,7 +70,7 @@ func CheckBlock(s Statement) *Gap {
 		sum = sum.Add(signed(l))
 	}
 	if sum.Sub(s.Closing.Amount).Abs().GreaterThan(tolerance) {
-		return &Gap{Expected: sum, Actual: s.Closing.Amount,
+		return &Gap{Expected: sum, Actual: s.Closing.Amount, Code: GapClosing,
 			Reason: fmt.Sprintf("açılış + hareketler = %s, kapanış %s", sum.StringFixed(2), s.Closing.Amount.StringFixed(2))}
 	}
 	return nil
@@ -57,7 +89,7 @@ func CheckRunning(lines []Line) *Gap {
 		if prev != nil {
 			exp := prev.Add(signed(l))
 			if exp.Sub(cur).Abs().GreaterThan(tolerance) {
-				return &Gap{AfterSequence: i, Expected: exp, Actual: cur,
+				return &Gap{AfterSequence: i, Expected: exp, Actual: cur, Code: GapRunning,
 					Reason: fmt.Sprintf("satır %d: önceki bakiye ± tutar = %s, bakiye %s", i+1, exp.StringFixed(2), cur.StringFixed(2))}
 			}
 		}

@@ -224,7 +224,19 @@ WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
   AND (sqlc.narg(period)::text IS NULL OR bt.period = sqlc.narg(period)::text)
   AND (sqlc.narg(match_status)::text IS NULL OR bt.match_status = sqlc.narg(match_status)::text)
   AND (sqlc.narg(cash_box_uuid)::uuid IS NULL OR cb.uuid = sqlc.narg(cash_box_uuid)::uuid)
-ORDER BY bt.transaction_date DESC, bt.id DESC
+  AND (sqlc.narg(direction)::text IS NULL OR bt.debit_credit = sqlc.narg(direction)::text)
+  AND (sqlc.narg(date_from)::date IS NULL OR bt.transaction_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR bt.transaction_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.narg(search)::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.description ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.amount = sqlc.narg(search_amount)::numeric)
+-- Sıralama (#52-54 denetim): tarih (varsayılan yeniden eskiye) ya da tutar.
+ORDER BY CASE WHEN @sort::text = 'amount_desc' THEN bt.amount END DESC NULLS LAST,
+         CASE WHEN @sort::text = 'amount_asc' THEN bt.amount END ASC NULLS LAST,
+         CASE WHEN @sort::text = 'date_asc' THEN bt.transaction_date END ASC NULLS LAST,
+         CASE WHEN @sort::text = 'date_asc' THEN bt.id END ASC NULLS LAST,
+         bt.transaction_date DESC, bt.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SummarizeBankTransactions :one
@@ -241,12 +253,42 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE bt.match_status = 'unmatched' AND EXISTS (
            SELECT 1 FROM bank_transaction_postings p
            WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id
-             AND p.taxpayer_id = bt.taxpayer_id AND p.bank_transaction_id = bt.id AND p.status = 'approved'))::bigint AS unmatched_booked
+             AND p.taxpayer_id = bt.taxpayer_id AND p.bank_transaction_id = bt.id AND p.status = 'approved'))::bigint AS unmatched_booked,
+       count(*) FILTER (WHERE bt.match_status = 'ignored')::bigint AS ignored
 FROM bank_transactions bt
 JOIN cash_boxes cb ON cb.id = bt.cash_box_id AND cb.taxpayer_id = bt.taxpayer_id
 WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
   AND (sqlc.narg(period)::text IS NULL OR bt.period = sqlc.narg(period)::text)
-  AND (sqlc.narg(cash_box_uuid)::uuid IS NULL OR cb.uuid = sqlc.narg(cash_box_uuid)::uuid);
+  AND (sqlc.narg(cash_box_uuid)::uuid IS NULL OR cb.uuid = sqlc.narg(cash_box_uuid)::uuid)
+  AND (sqlc.narg(direction)::text IS NULL OR bt.debit_credit = sqlc.narg(direction)::text)
+  AND (sqlc.narg(date_from)::date IS NULL OR bt.transaction_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR bt.transaction_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.narg(search)::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.description ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.amount = sqlc.narg(search_amount)::numeric);
+
+-- name: SummarizeBankTransactionsByCurrency :many
+-- Giriş / çıkış toplamı para birimine göre (#35 denetim): USD ya da EUR
+-- hareketi TL toplamına eklenmez. Süzgeç özetle aynı.
+SELECT bt.currency,
+       count(*)::bigint AS total,
+       COALESCE(sum(bt.amount) FILTER (WHERE bt.debit_credit = 'A'), 0)::numeric(18,4) AS in_total,
+       COALESCE(sum(bt.amount) FILTER (WHERE bt.debit_credit = 'B'), 0)::numeric(18,4) AS out_total
+FROM bank_transactions bt
+JOIN cash_boxes cb ON cb.id = bt.cash_box_id AND cb.taxpayer_id = bt.taxpayer_id
+WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
+  AND (sqlc.narg(period)::text IS NULL OR bt.period = sqlc.narg(period)::text)
+  AND (sqlc.narg(cash_box_uuid)::uuid IS NULL OR cb.uuid = sqlc.narg(cash_box_uuid)::uuid)
+  AND (sqlc.narg(direction)::text IS NULL OR bt.debit_credit = sqlc.narg(direction)::text)
+  AND (sqlc.narg(date_from)::date IS NULL OR bt.transaction_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR bt.transaction_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.narg(search)::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.description ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.amount = sqlc.narg(search_amount)::numeric)
+GROUP BY bt.currency
+ORDER BY (bt.currency <> 'TRY'), bt.currency;
 
 -- name: ExportBankTransactions :many
 -- Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
@@ -263,6 +305,13 @@ WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
   AND (sqlc.narg(period)::text IS NULL OR bt.period = sqlc.narg(period)::text)
   AND (sqlc.narg(match_status)::text IS NULL OR bt.match_status = sqlc.narg(match_status)::text)
   AND (sqlc.narg(cash_box_uuid)::uuid IS NULL OR cb.uuid = sqlc.narg(cash_box_uuid)::uuid)
+  AND (sqlc.narg(direction)::text IS NULL OR bt.debit_credit = sqlc.narg(direction)::text)
+  AND (sqlc.narg(date_from)::date IS NULL OR bt.transaction_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR bt.transaction_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.narg(search)::text IS NULL
+       OR bt.counterparty_name ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.description ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR bt.amount = sqlc.narg(search_amount)::numeric)
 ORDER BY cb.id, bt.transaction_date, bt.booked_at, bt.id
 LIMIT @lim;
 
@@ -324,3 +373,53 @@ SET is_cancelled = @excluded::bool,
 WHERE taxpayer_id = @taxpayer_id AND uuid = @uuid
   AND (NOT is_cancelled OR excluded_at IS NOT NULL)
 RETURNING id, period;
+
+-- name: BankAccountCards :many
+-- Banka ekranının hesap kartları (#53 denetim): mükellefin her banka hesabı
+-- için seçili yılda hareketi olan aylar, giriş / çıkış, yılın ilk açılış ve
+-- son kapanış bakiyesi (bakiye kontrolü: açılış + giriş − çıkış = kapanış)
+-- ve hesabın en son hareket tarihi. Pasif hesap yalnız o yıl hareketi
+-- varsa listelenir.
+WITH tx AS (
+    SELECT bt.cash_box_id, bt.debit_credit, bt.amount, bt.period, bt.balance_after,
+           COALESCE(bt.balance_before,
+                    bt.balance_after - CASE WHEN bt.debit_credit = 'A' THEN bt.amount ELSE -bt.amount END) AS before_balance,
+           row_number() OVER (PARTITION BY bt.cash_box_id
+                              ORDER BY bt.transaction_date, bt.booked_at, bt.bank_sequence NULLS LAST, bt.id) AS rn_first,
+           row_number() OVER (PARTITION BY bt.cash_box_id
+                              ORDER BY bt.transaction_date DESC, bt.booked_at DESC, bt.bank_sequence DESC NULLS LAST, bt.id DESC) AS rn_last
+    FROM bank_transactions bt
+    WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
+      AND bt.period >= @year::text || '-01' AND bt.period <= @year::text || '-12'
+), agg AS (
+    SELECT tx.cash_box_id,
+           count(*)::bigint AS movements,
+           count(*) FILTER (WHERE tx.balance_after IS NULL)::bigint AS without_balance,
+           COALESCE(sum(tx.amount) FILTER (WHERE tx.debit_credit = 'A'), 0)::numeric(18,4) AS in_total,
+           COALESCE(sum(tx.amount) FILTER (WHERE tx.debit_credit = 'B'), 0)::numeric(18,4) AS out_total,
+           max(tx.before_balance) FILTER (WHERE tx.rn_first = 1)::numeric(18,4) AS opening,
+           max(tx.balance_after) FILTER (WHERE tx.rn_last = 1)::numeric(18,4) AS closing,
+           array_agg(DISTINCT tx.period ORDER BY tx.period)::text[] AS months
+    FROM tx
+    GROUP BY tx.cash_box_id
+), latest AS (
+    SELECT bt.cash_box_id, max(bt.transaction_date)::date AS last_date
+    FROM bank_transactions bt
+    WHERE bt.taxpayer_id = @taxpayer_id AND NOT bt.is_cancelled
+    GROUP BY bt.cash_box_id
+)
+SELECT cb.uuid AS cash_box_uuid, cb.name AS cash_box_name, cb.bank_id, cb.iban, cb.currency,
+       (cb.deactivated_at IS NULL)::boolean AS active,
+       COALESCE(agg.movements, 0)::bigint AS movements,
+       COALESCE(agg.without_balance, 0)::bigint AS without_balance,
+       COALESCE(agg.in_total, 0)::numeric(18,4) AS in_total,
+       COALESCE(agg.out_total, 0)::numeric(18,4) AS out_total,
+       agg.opening, agg.closing,
+       COALESCE(agg.months, '{}')::text[] AS months,
+       latest.last_date
+FROM cash_boxes cb
+LEFT JOIN agg ON agg.cash_box_id = cb.id
+LEFT JOIN latest ON latest.cash_box_id = cb.id
+WHERE cb.taxpayer_id = @taxpayer_id AND cb.type = 'bank_account'
+  AND (cb.deactivated_at IS NULL OR agg.cash_box_id IS NOT NULL)
+ORDER BY cb.name, cb.uuid;
