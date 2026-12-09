@@ -74,10 +74,14 @@ test("uyarı gerekçeyle kapatılır; açık listeden düşer, kim ve neden kapa
   await confirm.click();
   await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
   await expect(sheet.getByText("Bu uyarı kapandı.")).toHaveCount(0);
-  await expect(confirm).toBeEnabled();
+  // Uyarı yeniden açık: karar düğmeleri geri gelir, kayıt yok.
+  await expect(sheet.getByRole("button", { name: "Çözüldü", exact: true }).first()).toBeVisible();
   expect((await warnings("open")).total).toBe(1);
   await page.unroute(decision);
 
+  await sheet.getByRole("button", { name: "Çözüldü", exact: true }).first().click();
+  await note.fill(reason);
+  await expect(confirm).toBeEnabled();
   await confirm.click();
   await expect(sheet.getByText("Bu uyarı kapandı.")).toBeVisible();
 
