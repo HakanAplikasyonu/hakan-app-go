@@ -1540,6 +1540,9 @@ type Querier interface {
 	ListEntegratorUBLQueue(ctx context.Context, arg ListEntegratorUBLQueueParams) ([]EntegratorDocument, error)
 	ListEntityDataWarnings(ctx context.Context, arg ListEntityDataWarningsParams) ([]DataWarning, error)
 	ListExcelImportCreatedInvoices(ctx context.Context, arg ListExcelImportCreatedInvoicesParams) ([]int64, error)
+	// Open change requests of an import's locked-period rows (#1053) that no
+	// other committed import still points at.
+	ListExcelImportHeldRequests(ctx context.Context, arg ListExcelImportHeldRequestsParams) ([]uuid.UUID, error)
 	ListExcelImportRows(ctx context.Context, arg ListExcelImportRowsParams) ([]ExcelImportRow, error)
 	// tenant-lint: cross-org ofis görür: kendi şablonları ve global olanlar
 	ListExcelImportTemplates(ctx context.Context, organizationID pgtype.Int8) ([]ExcelImportTemplate, error)

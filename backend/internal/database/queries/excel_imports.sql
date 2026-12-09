@@ -86,7 +86,8 @@ UPDATE excel_import_rows SET skipped = @skipped
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND import_id = @import_id AND row_no = @row_no;
 
 -- name: SetExcelImportRowOutcome :exec
-UPDATE excel_import_rows SET invoice_id = sqlc.narg(invoice_id), duplicate = @duplicate
+UPDATE excel_import_rows SET invoice_id = sqlc.narg(invoice_id), duplicate = @duplicate,
+    change_request_uuid = sqlc.narg(change_request_uuid)
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND import_id = @import_id AND row_no = @row_no;
 
 -- name: ListExcelImportCreatedInvoices :many
@@ -129,3 +130,17 @@ ORDER BY scope, updated_at DESC;
 -- Ofis yalnızca kendi şablonunu siler; global şablon platformundur.
 DELETE FROM excel_import_templates
 WHERE organization_id = @organization_id AND uuid = @uuid AND scope <> 'global';
+
+-- name: ListExcelImportHeldRequests :many
+-- Open change requests of an import's locked-period rows (#1053) that no
+-- other committed import still points at.
+SELECT DISTINCT r.change_request_uuid::uuid FROM excel_import_rows r
+JOIN change_requests cr ON cr.organization_id = r.organization_id AND cr.engagement_id = r.engagement_id
+  AND cr.uuid = r.change_request_uuid AND cr.status = 'open'
+WHERE r.organization_id = @organization_id AND r.engagement_id = @engagement_id AND r.import_id = @import_id
+  AND r.change_request_uuid IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM excel_import_rows o
+    JOIN excel_imports i ON i.organization_id = o.organization_id AND i.id = o.import_id
+    WHERE o.organization_id = r.organization_id AND o.change_request_uuid = r.change_request_uuid
+      AND o.import_id <> r.import_id AND i.status = 'committed');

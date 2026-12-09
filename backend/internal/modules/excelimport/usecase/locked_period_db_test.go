@@ -162,3 +162,37 @@ func TestCommitOpenPeriodRowsAreWritten(t *testing.T) {
 		t.Fatalf("change requests = %d, want 0", n)
 	}
 }
+
+// #1053: rolling back an import rejects the change requests of its
+// locked-period rows, so approving one later cannot write an invoice from a
+// withdrawn file; the open month's invoice is removed as before.
+func TestRollbackRejectsHeldRowRequests(t *testing.T) {
+	ctx := context.Background()
+	e := setupLocked(t)
+	e.lock(t, "2026-10")
+	v := e.preview(t, lockedCSV)
+	v, err := e.svc.Commit(ctx, e.sc, v.UUID, e.user, "k1", true)
+	if err != nil || v.Summary.Held != 1 {
+		t.Fatalf("commit: %+v %v", v.Summary, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM excel_import_rows r JOIN change_requests c ON c.uuid = r.change_request_uuid WHERE c.taxpayer_id = $1`); n != 1 {
+		t.Fatalf("rows linked to a request = %d, want 1", n)
+	}
+
+	v, err = e.svc.Rollback(ctx, e.sc, v.UUID, e.user)
+	if err != nil || v.Summary.RolledBack != 1 {
+		t.Fatalf("rollback: %+v %v", v.Summary, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM change_requests WHERE taxpayer_id = $1 AND status = 'open'`); n != 0 {
+		t.Fatalf("open change requests after rollback = %d, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM change_requests WHERE taxpayer_id = $1 AND status = 'rejected' AND decision = 'reject'`); n != 1 {
+		t.Fatalf("rejected change requests = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM data_warnings WHERE taxpayer_id = $1 AND code = 'LOCKED_PERIOD_CHANGE' AND status = 'open'`); n != 0 {
+		t.Fatalf("open LOCKED_PERIOD_CHANGE after rollback = %d, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM invoices WHERE taxpayer_id = $1`); n != 0 {
+		t.Fatalf("invoices after rollback = %d, want 0", n)
+	}
+}
