@@ -1,4 +1,4 @@
-import { EngagementSgkPage } from "@/features/office";
+import { EngagementSgkPage } from "@/features/office/components/engagement-sgk-page";
 
 type Props = { params: Promise<{ engagementUuid: string }> };
 

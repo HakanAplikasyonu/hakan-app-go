@@ -18,7 +18,6 @@ import { toast } from "sonner";
 
 import {
   useEngagementInvoice,
-  useEngagementOptions,
   useInvoiceUBL,
 } from "../hooks/use-office-invoices";
 import {
@@ -30,6 +29,7 @@ import { invoiceKindText } from "../lib/ubl-codes";
 import { AmountWaterfall } from "./amount-waterfall";
 import type { InvoiceLine } from "../types";
 import { carryListParams, useEngagementScope } from "../engagement-scope";
+import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { ENGAGEMENT_PARAM } from "./engagement-picker";
 import { LateDocumentNote } from "./late-documents";
 import { sourceSystemLabel } from "@/lib/source-label";
@@ -81,8 +81,8 @@ function InvoiceDetailInner({ id }: { id: string }) {
   const { singleEntry } = useLedgerType(engagement);
   const detail = useEngagementInvoice(slug, engagement, id);
   const ubl = useInvoiceUBL(slug, engagement, id, !!detail.data?.has_ubl);
-  const { options } = useEngagementOptions(slug);
-  const taxpayer = options.find((o) => o.engagement === engagement);
+  // Unvan ofis dizininden (ortak sorgu); mükellef listesi istenmez.
+  const taxpayer = useEngagementDirectory().entries.get(engagement);
   const warningText = useWarningText();
   const { can } = usePermission();
   const suggest = useSuggestInvoiceAccounts();

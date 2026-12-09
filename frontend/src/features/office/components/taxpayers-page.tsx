@@ -157,7 +157,7 @@ type TaxpayerRow = PeriodMatrixRow;
 function useTaxpayerColumns(members: Member[], canWrite: boolean) {
   const { slug } = useTenant();
   const { t } = useLocale();
-  const { setPeriod } = useOfficePeriod();
+  const { filterTo: setPeriod } = useOfficePeriod();
   // Atananlar tek istekte gelir; satır başına istek yok (#639).
   const assignments = useOrgAssignments();
   const byEngagement = assignments.data;

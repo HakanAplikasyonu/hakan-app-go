@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -55,6 +55,22 @@ function RoleMismatch({ expected, home }: { expected: string; home: string }) {
   );
 }
 
+const noSubscribe = () => () => {};
+
+/**
+ * Sunucu çiziminde ve hidrasyonda false, sonra true. Oturum önbelleği
+ * (sessionStorage) yalnız tarayıcıda okunur: hidrasyon sunucunun çizdiğiyle
+ * (yükleyici) aynı başlar, önbellekli kullanıcı hemen ardından çizilir.
+ * Böylece React uyuşmazlık yüzünden ağacı baştan çizmez (sayfa titremez).
+ */
+function useHydrated() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
+
 const AUTHENTICATED_MODES = new Set<RouteGuardProps["mode"]>([
   "platform",
   "cms",
@@ -66,7 +82,9 @@ export function RouteGuard({ children, mode }: RouteGuardProps) {
   const pathname = usePathname();
   const { bootstrapped, isAuthenticated, user } = useAuth();
   const { t } = useLocale();
-  const cachedUser = useAuthStore((s) => s.user);
+  const hydrated = useHydrated();
+  const storedUser = useAuthStore((s) => s.user);
+  const cachedUser = hydrated ? storedUser : null;
 
   useEffect(() => {
     if (!bootstrapped) return;

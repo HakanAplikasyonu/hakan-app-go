@@ -163,15 +163,23 @@ export function TenantProvider({
     if (openedSlug) rememberLastOrg(openedSlug);
   }, [openedSlug]);
 
-  const roles = useMemo(() => (scope ? [scope.role.key] : []), [scope]);
+  // İzin ve rol listeleri içeriğe göre sabit tutulur: önbellekteki üyelik
+  // ile sunucunun yanıtı aynıysa (/tenant/context gelince) usePermission
+  // kullanan her şey yeniden çizilmez, düğmeler yerinden oynamaz.
+  const roleKey = scope?.role.key ?? "";
+  const roles = useMemo(() => (roleKey ? [roleKey] : []), [roleKey]);
   const globalPermissions = user?.permissions;
-  const permissions = useMemo(() => {
+  const permissionKey = useMemo(() => {
     const own = scope?.permissions ?? [];
     const extra = SESSION_PERMISSIONS.filter(
       (p) => globalPermissions?.includes(p) && !own.includes(p),
     );
-    return extra.length ? [...own, ...extra] : own;
+    return [...own, ...extra].sort().join("\n");
   }, [scope, globalPermissions]);
+  const permissions = useMemo(
+    () => (permissionKey ? permissionKey.split("\n") : []),
+    [permissionKey],
+  );
 
   if (query.error) {
     return (

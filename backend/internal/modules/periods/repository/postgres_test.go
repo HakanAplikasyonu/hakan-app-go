@@ -410,6 +410,27 @@ func TestMatrix(t *testing.T) {
 	if len(m.Periods) != 2 || m.Periods[1] != ubl.Period || m.Total != 2 || len(m.Items) != 2 {
 		t.Fatalf("matrix: %+v", m)
 	}
+	// ?engagement= narrows the matrix to one engagement of the office; the
+	// same uuid seen from another office lists nothing (tenant scope).
+	var eng2UUID uuid.UUID
+	if err := f.d.Pool.QueryRow(ctx, `SELECT uuid FROM engagements WHERE id = $1`, eng2).Scan(&eng2UUID); err != nil {
+		t.Fatal(err)
+	}
+	one, err := f.svc.Matrix(ctx, usecase.MatrixFilter{OrganizationID: f.sub.OrganizationID, AllEngagements: true, Engagement: eng2UUID, Limit: 10}, ubl.Period, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.Total != 1 || len(one.Items) != 1 || one.Items[0].EngagementUUID != eng2UUID || one.Items[0].Cells[1].OpenWarnings != 1 {
+		t.Fatalf("one engagement: %+v", one)
+	}
+	other := f.d.Organization(t)
+	none, err := f.svc.Matrix(ctx, usecase.MatrixFilter{OrganizationID: other, AllEngagements: true, Engagement: eng2UUID, Limit: 10}, ubl.Period, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.Total != 0 || len(none.Items) != 0 {
+		t.Fatalf("other office sees the engagement: %+v", none)
+	}
 	cells := map[int64]usecase.Cell{}
 	for _, row := range m.Items {
 		c := row.Cells[1]

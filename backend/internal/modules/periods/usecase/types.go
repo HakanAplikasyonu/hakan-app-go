@@ -185,7 +185,10 @@ type MatrixFilter struct {
 	OrganizationID int64
 	AllEngagements bool
 	UserID         int64
-	Limit, Offset  int32
+	// Engagement, when set, narrows the matrix to that one engagement of the
+	// office (the taxpayer detail header); visibility rules still apply.
+	Engagement    uuid.UUID
+	Limit, Offset int32
 }
 
 // MatrixEngagement is one row of the office matrix before cells are filled.

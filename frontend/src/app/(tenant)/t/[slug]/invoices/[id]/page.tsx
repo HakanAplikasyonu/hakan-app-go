@@ -1,4 +1,4 @@
-import { InvoiceDetailPage } from "@/features/office";
+import { InvoiceDetailPage } from "@/features/office/components/invoice-detail-page";
 
 type Props = { params: Promise<{ id: string }> };
 
