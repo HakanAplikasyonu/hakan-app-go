@@ -52,8 +52,17 @@ func TestAutoRequestMonthly(t *testing.T) {
 	}
 
 	settings(`{"z_reports_auto_request": true, "purchase_invoices_auto_request": true}`)
+	users, err := w.svc.q.ListDocumentTaskRecipients(ctx, w.taxpayerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := w.notif.count(TemplateRequested)
 	if n, err := w.svc.AutoRequestMonthly(ctx); err != nil || n != 2 {
 		t.Fatalf("on: %d %v", n, err)
+	}
+	// Two requests, one message to each of the taxpayer's users.
+	if got := w.notif.count(TemplateRequested) - before; got != len(users) {
+		t.Fatalf("requested notifications = %d, want %d (one per user)", got, len(users))
 	}
 	if count(zTitle) != 1 || count(purchaseTitle) != 1 || count(expensesTitle) != 0 {
 		t.Fatalf("requests: z %d, purchase %d, expenses %d", count(zTitle), count(purchaseTitle), count(expensesTitle))

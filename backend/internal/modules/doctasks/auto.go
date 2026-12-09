@@ -65,18 +65,28 @@ func (s *Service) AutoRequestMonthly(ctx context.Context) (int, error) {
 	for _, r := range rows {
 		scope := engagementctx.Scope{ID: r.ID, UUID: r.Uuid, OrganizationID: r.OrganizationID,
 			TaxpayerID: r.TaxpayerID, TaxpayerUUID: r.TaxpayerUuid, Status: engagementctx.StatusActive}
+		var opened []Task
 		for _, kind := range AutoKinds(r) {
-			_, err := s.CreateRequest(ctx, scope, 0, RequestInput{
+			t, err := s.CreateRequest(ctx, scope, 0, RequestInput{
 				Title: missingdocs.Title(kind, period, ""), Note: missingdocs.Note(kind),
-				DueDays: defaultMissingDueDays, Period: period,
+				DueDays: defaultMissingDueDays, Period: period, silent: true,
 			})
 			switch {
 			case err == nil:
 				created++
+				opened = append(opened, t)
 			case errors.Is(err, ErrRequestExists):
 			default:
 				errs = append(errs, fmt.Errorf("engagement %d %s: %w", r.ID, kind, err))
 			}
+		}
+		// One message per taxpayer however many requests were opened.
+		switch len(opened) {
+		case 0:
+		case 1:
+			s.notifyRequested(ctx, scope, opened[0])
+		default:
+			s.notifyRequested(ctx, scope, combineTasks(opened))
 		}
 	}
 	return created, errors.Join(errs...)
