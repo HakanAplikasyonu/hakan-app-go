@@ -46,6 +46,14 @@ export function isComingSoon(e: unknown): boolean {
 
 export const SOON_MESSAGE = 'Bu özellik yakında.';
 
+/** "Hepsini hatırlat" sonucu: kaç istek hatırlatıldı, kaçı bugün zaten hatırlatılmıştı. */
+export function remindAllText(r: { reminded: number; skipped: number }): string {
+  if (r.reminded === 0 && r.skipped === 0) return 'Açık istek yok.';
+  if (r.reminded === 0) return `${r.skipped} istek son 24 saatte zaten hatırlatılmıştı; yeni mesaj gitmedi.`;
+  const sent = `${r.reminded} istek tek mesajda hatırlatıldı.`;
+  return r.skipped ? `${sent} ${r.skipped} istek son 24 saatte hatırlatıldığı için atlandı.` : sent;
+}
+
 /** Son günden kaç gün önce bir kez hatırlatılsın (null: ek hatırlatma yok). */
 export const remindChoices: readonly (number | null)[] = [null, 1, 3];
 

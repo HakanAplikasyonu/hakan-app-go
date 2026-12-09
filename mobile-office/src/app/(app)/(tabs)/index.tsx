@@ -137,7 +137,7 @@ export default function HomeScreen() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={[styles.primaryTitle, { color: c.onBrand }]}>Onay kuyruğu · {pending > 999 ? '999+' : pending}</Text>
                     <Text style={[metin.xs, { color: c.onBrand, opacity: 0.85 }]}>
-                      {pending ? `Ortalama 6 sn / öneri · ${queueEta(pending)}` : 'Bekleyen öneri yok'}
+                      {pending ? `Tahmini süre ${queueEta(pending)}` : 'Bekleyen öneri yok'}
                     </Text>
                   </View>
                   <Ikon ad="ileri" boyut={22} renk={c.onBrand} />
@@ -160,7 +160,12 @@ export default function HomeScreen() {
                   hint={d.warnings && d.warnings.open > d.warnings.blocker ? `${d.warnings.open - d.warnings.blocker} uyarı` : undefined}
                   onPress={d.warnings ? () => router.push('/warnings') : undefined}
                 />
-                <Stat testID="stat-uploads" label="Bugün" value={d.uploads.total} />
+                <Stat
+                  testID="stat-uploads"
+                  label="Bugün"
+                  value={d.uploads.total}
+                  onPress={can('tenant.review.read') ? () => router.push('/gelen-kutusu') : undefined}
+                />
               </View>
 
               {/* Gelen kutusu (#806): onay bekleyen her şey tek yerde; rozet toplam. */}

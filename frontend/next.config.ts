@@ -38,6 +38,24 @@ const securityHeaders = [
  * (`/platform/settings/*`). Old URLs (bookmarks, emailed links, stored
  * notification action URLs) keep working via permanent (308) redirects.
  */
+/**
+ * Links in document request SMS / e-mail / push (backend doctasks link():
+ * `/m/{taxpayer}/tasks[/{task}]`) are the mobile app's paths; on the web the
+ * list is "requests". Without the app installed the link must still open.
+ */
+const taxpayerLinkRedirects = [
+  {
+    source: "/m/:taxpayer/tasks",
+    destination: "/m/:taxpayer/requests",
+    permanent: false,
+  },
+  {
+    source: "/m/:taxpayer/tasks/:task",
+    destination: "/m/:taxpayer/requests",
+    permanent: false,
+  },
+];
+
 const settingsRedirects = [
   { source: "/platform/roles", destination: "/platform/settings/roles" },
   {
@@ -78,7 +96,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   async redirects() {
-    return settingsRedirects;
+    return [...settingsRedirects, ...taxpayerLinkRedirects];
   },
 };
 

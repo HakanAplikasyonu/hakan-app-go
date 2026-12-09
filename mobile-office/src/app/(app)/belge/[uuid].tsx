@@ -32,7 +32,7 @@ import {
 } from '@/features/month/format';
 import { InfoRow, ReceiptPhoto } from '@/features/month/parts';
 import { ExpenseActions, ZReportActions } from '@/features/month/receipt-actions';
-import { periodLabel } from '@/features/warnings/format';
+import { periodLabel, warningMessage } from '@/features/warnings/format';
 
 const READ: Record<MonthKind, string> = {
   invoices: 'tenant.invoices.read',
@@ -174,6 +174,9 @@ function ReviewNotice({ fields }: { fields: string[] }) {
   );
 }
 
+/** Masrafın belge türü (sunucu: extract/dockind.go); fiş ya da bilinmiyorsa yok. */
+const documentKindLabel: Record<string, string> = { e_fatura: 'e-Fatura', e_arsiv: 'e-Arşiv fatura', invoice: 'Fatura' };
+
 function ExpenseView({ engagement, uuid }: { engagement: string; uuid: string }) {
   const q = useMonthDetail<Expense>(engagement, 'expenses', uuid);
   if (q.isLoading) return <KristalYukleyici />;
@@ -184,11 +187,19 @@ function ExpenseView({ engagement, uuid }: { engagement: string; uuid: string })
     <>
       {e.has_attachment ? <ReceiptPhoto engagement={engagement} draft={e.uuid} period={e.period} /> : null}
       <ReviewNotice fields={e.review_fields} />
+      {e.checks.length ? (
+        <View testID="expense-checks" style={{ gap: 8 }}>
+          {e.checks.map((code) => (
+            <Notice key={code}>{warningMessage(code)}</Notice>
+          ))}
+        </View>
+      ) : null}
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text variant="heading" style={{ flex: 1 }}>
             {e.vendor_name || e.description || 'Masraf'}
           </Text>
+          {e.document_kind && documentKindLabel[e.document_kind] ? <Chip label={documentKindLabel[e.document_kind]} /> : null}
           <Chip tone={approvalTone[e.approval_status]} label={approvalLabel[e.approval_status]} />
         </View>
         <InfoRow label="Fiş tarihi" value={dateLabel(e.expense_date)} check={f.has('date')} />

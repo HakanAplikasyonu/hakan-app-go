@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Button, Card, Chip, Notice, Screen, Text } from '@/components/ui';
 import { useColors } from '@/core/theme';
 import { belgeyiAc } from '@/features/documents/ac';
-import { fieldLabel, kindLabels, LOW_CONFIDENCE, needsAttention, orderedFields, statusLabel } from '@/features/receipts/fields';
+import { documentKindLabel, fieldLabel, kindLabels, LOW_CONFIDENCE, needsAttention, orderedFields, statusLabel } from '@/features/receipts/fields';
 import { FisUyarilari } from '@/features/receipts/fis-uyarilari';
 import { useReceipts } from '@/features/receipts/provider';
 import { shotAt, statusTone } from '@/features/receipts/status';
@@ -55,16 +55,17 @@ export default function ReceiptScreen() {
             Çekildi: {shotAt(item.createdAt)}
           </Text>
         </View>
+        {documentKindLabel(r?.fields) ? <Chip label={documentKindLabel(r?.fields) ?? ''} /> : null}
         <Chip label={statusLabel(item)} tone={statusTone(item)} />
       </View>
 
       {item.status === 'blocked' ? (
-        <Notice tone="info">Fotoğraf telefonda güvende. Mükellef tarafından gönderim açıldığında kendiliğinden gönderilecek.</Notice>
+        <Notice tone="info">Fotoğraf telefonda güvende. Şirketiniz bir müşavirlik ofisine bağlanınca ya da gönderim açılınca kendiliğinden gönderilecek.</Notice>
       ) : null}
       {item.status === 'pending' && item.lastError ? <Notice tone="info">{item.lastError} Bağlantı gelince yeniden denenecek.</Notice> : null}
       {item.status === 'failed' ? <Notice>{item.lastError ?? 'Gönderilemedi.'}</Notice> : null}
       {r?.status === 'duplicate' ? <Notice tone="info">Bu fiş daha önce gönderilmiş; yeni kayıt açılmadı.</Notice> : null}
-      {r?.status === 'failed' ? <Notice>Fiş okunamadı{r.error ? `: ${r.error}` : ''}. Daha net bir fotoğrafla yeniden çekin.</Notice> : null}
+      {r?.status === 'failed' ? <Notice>Fiş okunamadı. Daha net bir fotoğrafla yeniden çekin.</Notice> : null}
       <FisUyarilari result={r} />
 
       {r && Object.keys(r.fields).length ? (
