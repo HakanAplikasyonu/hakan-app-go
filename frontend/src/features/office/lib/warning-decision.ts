@@ -12,6 +12,17 @@ export type PendingDecision = {
   at: string;
 };
 
+/**
+ * Sunucu yanıtı gelmeden kararı gösterilen uyarının işareti: açık uyarı
+ * listesinde durur ama panel onu kapanmış sayar ("Bu uyarı kapandı.").
+ */
+export const PENDING = "__decided" as const;
+
+/** Uyarı az önce bu oturumda karara bağlandı mı (sunucu yanıtı bekleniyor)? */
+export function isPendingDecision(w: object | null | undefined): boolean {
+  return !!w && (w as Record<string, unknown>)[PENDING] === true;
+}
+
 const STATUS: Record<WarningDecisionAction, "acknowledged" | "resolved"> = {
   acknowledge: "acknowledged",
   resolve: "resolved",
@@ -36,6 +47,7 @@ export function decideInPage(
       resolution_note: d.note,
       resolved_at: d.at,
       resolved_by_name: d.by ?? w.resolved_by_name,
+      [PENDING]: true,
     };
   });
   return changed ? { ...page, items } : page;

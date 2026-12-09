@@ -788,7 +788,7 @@
   "period.label": "Period",
   "period.navigated": "Filtered to {{month}}",
   "period.clear": "clear",
-  "period.clear_label": "Clear the period filter, show all periods",
+  "period.clear_label": "Remove the period filter",
   "review.back_to_list": "Back to queue",
   "review.no_decide_permission": "You can only view this queue. Approving, correcting the code or rejecting a suggestion needs the “Decide review suggestions” permission; ask your office admin.",
   "review.bulk_action": "Approve {{count}} in bulk",

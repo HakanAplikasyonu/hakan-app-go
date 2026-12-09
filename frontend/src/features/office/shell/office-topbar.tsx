@@ -80,6 +80,9 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
         <PeriodPicker className="-mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-2 shadow-none" />
         <PeriodFilterNote className="mb-2 inline-flex" />
       </div>
+      {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı ve
+          dönem seçicinin yerini daraltmaz. */}
+      <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
     </>
   );
 }

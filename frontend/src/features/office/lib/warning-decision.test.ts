@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ApiDataWarningPage } from "../services/warnings.service";
 
-import { decideInPage } from "./warning-decision";
+import { decideInPage, isPendingDecision } from "./warning-decision";
 
 const page = {
   items: [
@@ -43,6 +43,8 @@ describe("decideInPage", () => {
       resolved_at: at,
       resolved_by_name: "Mehmet",
     });
+    expect(isPendingDecision(next.items[0])).toBe(true);
+    expect(isPendingDecision(next.items[1])).toBe(false);
     expect(next.items[1]).toBe(page.items[1]);
     expect(next.total).toBe(2);
   });

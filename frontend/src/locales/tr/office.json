@@ -788,7 +788,7 @@
   "period.label": "Dönem",
   "period.navigated": "{{month}} dönemine süzüldü",
   "period.clear": "temizle",
-  "period.clear_label": "Dönem süzgecini temizle, tüm dönemleri göster",
+  "period.clear_label": "Dönem süzgecini kaldır",
   "review.back_to_list": "Kuyruğa dön",
   "review.no_decide_permission": "Bu kuyruğu yalnızca görebilirsiniz. Öneriyi onaylamak, kodu düzeltmek ya da reddetmek için “İnceleme kararı” yetkisi gerekir; ofis yöneticinizden isteyin.",
   "review.bulk_action": "{{count}} öneriyi toplu onayla",

@@ -19,6 +19,7 @@ import { useLocale } from "@/providers/locale-provider";
 
 import { EXCLUSION_WARNINGS } from "../lib/invoice-exclusion";
 import { warningRecordKind } from "../lib/related-href";
+import { isPendingDecision } from "../lib/warning-decision";
 import { sheetPosition } from "../lib/warning-sheet-position";
 import { warningTransactions } from "../lib/warning-transactions";
 import type { ApiDataWarning } from "../services/warnings.service";
@@ -101,8 +102,11 @@ export function WarningSheet({
   // Sayfada birden çok liste (grup kartları) olabilir: panel yalnızca açık
   // uyarı bu listedeyse ya da buradan açıldıysa görünür.
 
+  // Karar sunucuya giderken uyarı listede durur (anında gösterim); panel
+  // onu kapanmış sayar ve listeden çıkarır.
+  const live = items.filter((w) => !isPendingDecision(w));
   const { current, gone, index, prev, next } = sheetPosition(
-    items,
+    live,
     openUuid,
     last,
   );
@@ -129,13 +133,13 @@ export function WarningSheet({
   // Karar verilen uyarı listeden düşecek; sıradakine geç.
   const afterDecided = () => {
     if (!current) return;
-    const after = items[index + 1] ?? items[index - 1];
+    const after = live[index + 1] ?? live[index - 1];
     if (after && after.uuid !== current.uuid) open(after, Math.max(index, 0));
     else close();
   };
 
-  const goPrev = () => prev && open(prev, items.indexOf(prev));
-  const goNext = () => next && open(next, items.indexOf(next));
+  const goPrev = () => prev && open(prev, live.indexOf(prev));
+  const goNext = () => next && open(next, live.indexOf(next));
 
   // Panelde yapılan işlem (eşleştirme, hesaba işleme …) uyarıyı kapatınca
   // panel kısa bir bildirimden sonra sıradakine geçer (#570). Yalnız panel
@@ -151,7 +155,7 @@ export function WarningSheet({
   useEffect(() => {
     if (!autoNext || !after) return;
     const timer = window.setTimeout(
-      () => open(after, items.indexOf(after)),
+      () => open(after, live.indexOf(after)),
       AUTO_NEXT_MS,
     );
     return () => window.clearTimeout(timer);
@@ -201,10 +205,10 @@ export function WarningSheet({
             </SheetTitle>
             <div className="flex items-center gap-1">
               <span className="text-text-3 text-xs tabular-nums">
-                {items.length > 0 && !gone
+                {live.length > 0 && !gone
                   ? t("office.warning_sheet.position", {
                       index: index + 1,
-                      total: items.length,
+                      total: live.length,
                     })
                   : null}
               </span>
@@ -324,7 +328,7 @@ export function WarningSheet({
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
-                    onClick={() => open(after, items.indexOf(after))}
+                    onClick={() => open(after, live.indexOf(after))}
                   >
                     {t("office.warning_sheet.next")}
                     <ChevronRight className="size-4" aria-hidden />

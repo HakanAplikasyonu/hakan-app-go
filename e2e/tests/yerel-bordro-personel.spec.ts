@@ -41,7 +41,7 @@ test.describe("bordro personeli elle girilir (#669 J)", () => {
   test("Personel ekle, sonra görevini düzenle", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}/payroll`));
-    await page.getByRole("button", { name: "Personel", exact: true }).click();
+    await page.getByRole("group", { name: "Bordro bölümleri" }).getByRole("button", { name: "Personel", exact: true }).click();
 
     // Ekle.
     await page.getByRole("button", { name: "Personel ekle" }).click();
