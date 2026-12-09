@@ -2859,6 +2859,7 @@ type SourceConnection struct {
 	SyncIntervalMinutes pgtype.Int4        `json:"sync_interval_minutes"`
 	NextSyncAt          pgtype.Timestamptz `json:"next_sync_at"`
 	SyncFailures        int32              `json:"sync_failures"`
+	RemovedAt           pgtype.Timestamptz `json:"removed_at"`
 }
 
 type SourceFinancialTransaction struct {

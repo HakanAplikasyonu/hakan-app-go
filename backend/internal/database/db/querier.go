@@ -1279,6 +1279,21 @@ type Querier interface {
 	// addan. Eksik hesap şablonunu (Luca) besler.
 	ListAssignedCodesMissingFromPlan(ctx context.Context, arg ListAssignedCodesMissingFromPlanParams) ([]ListAssignedCodesMissingFromPlanRow, error)
 	ListAssignedEngagements(ctx context.Context, arg ListAssignedEngagementsParams) ([]ListAssignedEngagementsRow, error)
+	// tenant-lint: cross-org zamanlanmış ay başı belge talebi bütün ofislerin ayarı açık hizmetlerini tarar
+	// Ay başı otomatik belge talebi (#780, ekstrenin yanında): ofis ayarı açık
+	// olan türler için geçen ayın (@period) eksik belgeleri. Bir tür eksik
+	// sayılır: önceki üç ayın birinde kaydı var, bu ayda hiç kaydı yok, ay
+	// başından beri işlenmeyi bekleyen (draft) yüklemesi yok ve aynı başlıkta bu
+	// ayın talebi hiç açılmamış (açık, gönderilmiş, kapanmış ya da iptal; iptal
+	// edilen talep yeniden açılmaz).
+	//   Z raporu: perakende satış (retail_sales) geçmişi olan, yani yazar kasası
+	//     olan mükellef.
+	//   Masraf fişi: maaş, vergi, banka masrafı ve kâğıt alış faturası dışındaki
+	//     masraflar.
+	//   Alış faturası: entegratörden gelmeyen (kâğıt / PDF) alış faturası:
+	//     mükellefin uygulamadan gönderdiği purchase_invoice masrafı ya da OCR,
+	//     elle veya karekodla girilen gelen fatura.
+	ListAutoMonthlyDocumentCandidates(ctx context.Context, arg ListAutoMonthlyDocumentCandidatesParams) ([]ListAutoMonthlyDocumentCandidatesRow, error)
 	// Ay başı otomatik ekstre talebi (#780): ofis ayarı
 	// bank_statement_auto_request açık (ve eksik ekstre takibi kapalı değil)
 	// olan ofislerin etkin hizmetleri. Bütün ofisleri tarar; sistem kapsamında
@@ -2146,9 +2161,9 @@ type Querier interface {
 	// (bugünün ayı) sayılmaz. Reddedilen kayıt ve bankadan türeyen masraflar
 	// (maaş, vergi ödemesi, banka masrafı) sayılmaz.
 	PeriodMatrixMissingDocuments(ctx context.Context, arg PeriodMatrixMissingDocumentsParams) ([]PeriodMatrixMissingDocumentsRow, error)
-	// Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan, ama
-	// önceki üç ayda hareketi olan banka hesabı. Kapanmış hesap üç ay sonra
-	// düşer; açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
+	// Eksik banka ekstresi (#568): kapanmış bir ayda hiç hareketi olmayan banka
+	// hesabı; hesap ilk hareketinin ayından ya da eklendiği aydan bir önceki
+	// aydan beri beklenir. Açık ay (bugünün ayı) sayılmaz. Eksik ekstre takibiyle (banking/
 	// coverage) aynı "geldi" sayılır: o ayın gün sonu bakiyesi (hareketsiz
 	// MT940) ya da müşavirin "geldi, hareket yok" işareti varsa eksik değildir.
 	// Pasife alınan hesap kapatıldığı aydan sonra beklenmez. bank_id, iban,
@@ -2226,6 +2241,10 @@ type Querier interface {
 	RememberGeneratedCounterpartyAccount(ctx context.Context, arg RememberGeneratedCounterpartyAccountParams) error
 	// Elle bağlanan kaydın bağı kaldırılır; bağ yoksa satır etkilenmez.
 	RemoveJournalDraftManualLink(ctx context.Context, arg RemoveJournalDraftManualLinkParams) (int64, error)
+	// Bağlantıyı kaldırır (000281): satır ve geçmişi kalır; kimlik referansı,
+	// zamanlama ve son hata temizlenir, durum 'disabled' olur. Zaten
+	// kaldırılmış bağlantıda satır dönmez.
+	RemoveSourceConnection(ctx context.Context, arg RemoveSourceConnectionParams) (SourceConnection, error)
 	RemoveUserRoleBySlug(ctx context.Context, arg RemoveUserRoleBySlugParams) error
 	// Beyana geri almadan hemen önce: beyan dışı bırakmanın kapattığı uyarılar
 	// yeniden açılır. Aynısı bu arada yeniden üretildiyse eskisi kapalı kalır.

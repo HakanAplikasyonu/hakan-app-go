@@ -3286,7 +3286,10 @@ export interface paths {
          *     16 KiB) is merged into the stored one: send only the keys that change,
          *     a null value removes its key and keys that are not sent stay as they
          *     are. All settings together are at most 64 KiB. The slug is
-         *     platform-managed.
+         *     platform-managed. `doc_request_templates` (the office's own
+         *     document request templates) must be a list of at most 30
+         *     `{title (1-200 chars), note (up to 1000), due_days (1-90)}`, else
+         *     `400`.
          */
         patch: operations["patchTenantSettings"];
         trace?: never;
@@ -12900,7 +12903,15 @@ export interface paths {
         get: operations["getTenantBankConnection"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove (cancel) a bank connection
+         * @description Requires `tenant.bank.write`. The connection is disconnected, not
+         *     erased: the movements already fetched and the linked cash boxes
+         *     stay, the bank credentials are deleted from the vault and the
+         *     connection is no longer listed or synced. The same bank can be
+         *     connected again. A removed connection answers 404.
+         */
+        delete: operations["deleteTenantBankConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13123,7 +13134,16 @@ export interface paths {
         get: operations["getTenantEinvoiceConnection"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove an e-invoice integrator connection
+         * @description Requires `tenant.invoices.write`. The connection is disconnected,
+         *     not erased: the invoices already fetched and the sync history stay,
+         *     the web-service credentials are deleted from the vault, the
+         *     schedule stops and a queued sync is dropped. The connection is no
+         *     longer listed and cannot be synced; the same integrator can be
+         *     connected again. A removed connection answers 404.
+         */
+        delete: operations["deleteTenantEinvoiceConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -15792,6 +15812,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/document-tasks/remind": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remind every open document request of the taxpayer now
+         * @description Requires `tenant.doc_tasks.write`. Sends one reminder for each open
+         *     document request of the engagement, as `.../{taskUuid}/remind`
+         *     does. Requests reminded within the last 24 hours are skipped and
+         *     counted under `skipped`.
+         */
+        post: operations["remindTenantOpenDocumentRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}": {
         parameters: {
             query?: never;
@@ -15909,6 +15960,42 @@ export interface paths {
          *     The answer carries `deliveries`, the outcome of each channel.
          */
         post: operations["sendTenantDocumentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/remind": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                taskUuid: components["parameters"]["DocumentTaskUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remind the taxpayer of an open task now (Şimdi hatırlat)
+         * @description Requires `tenant.doc_tasks.write`. Only an `open` task (else
+         *     `409 TASK_CLOSED`). With the office setting `doc_request_channels`
+         *     on (default) the reminder goes out on the task's channels (`push`
+         *     when it has none) and is recorded in the communication history;
+         *     with it off the taxpayer's app users get the in-app and e-mail
+         *     reminder. At most one reminder a day per task: a task reminded
+         *     within the last 24 hours (by hand, by `/send` or by the scheduled
+         *     reminder) answers `409 REMINDED_TODAY`.
+         */
+        post: operations["remindTenantDocumentTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28982,6 +29069,17 @@ export interface components {
             existing: components["schemas"]["DocumentTask"][];
             /** @description Outcome of the SMS; null when no SMS was asked */
             sms: components["schemas"]["MissingDocumentsSMS"] | null;
+        };
+        EnvelopeDocumentTaskRemindAllResult: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @description Open requests reminded now */
+                reminded: number;
+                /** @description Open requests reminded within the last 24 hours */
+                skipped: number;
+            };
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeMissingDocumentsRequestResult: {
             /** @enum {boolean} */
@@ -52075,6 +52173,37 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    deleteTenantBankConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["BankConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getTenantBankConnectionInstruction: {
         parameters: {
             query?: never;
@@ -52421,6 +52550,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EnvelopeEinvoiceConnection"];
                 };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteTenantEinvoiceConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                connectionUuid: components["parameters"]["SourceConnectionUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
@@ -56416,6 +56576,37 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    remindTenantOpenDocumentRequests: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many requests were reminded and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDocumentTaskRemindAllResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getTenantDocumentTask: {
         parameters: {
             query?: never;
@@ -56560,6 +56751,40 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    remindTenantDocumentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                taskUuid: components["parameters"]["DocumentTaskUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task with the per-channel outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDocumentTask"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];

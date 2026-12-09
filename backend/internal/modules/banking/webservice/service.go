@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -251,10 +252,37 @@ func (s *Service) Get(ctx context.Context, taxpayerID int64, id uuid.UUID) (Conn
 
 func (s *Service) load(ctx context.Context, taxpayerID int64, id uuid.UUID) (db.SourceConnection, error) {
 	row, err := s.q.GetSourceConnection(ctx, db.GetSourceConnectionParams{TaxpayerID: taxpayerID, Uuid: id})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !isBank(row.SourceSystem)) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!isBank(row.SourceSystem) || row.RemovedAt.Valid)) {
 		return db.SourceConnection{}, ErrNotFound
 	}
 	return row, err
+}
+
+// Remove cancels the connection ("bağlantıyı kaldır"). The row stays, so
+// the movements already fetched and the linked cash boxes keep their
+// history; the bank credentials are deleted from the vault and the status
+// becomes disabled. A removed connection is not listed and cannot be
+// synced. The same bank can be connected again (a new connection).
+func (s *Service) Remove(ctx context.Context, taxpayerID int64, id uuid.UUID) error {
+	row, err := s.load(ctx, taxpayerID, id)
+	if err != nil {
+		return err
+	}
+	if _, err := s.q.RemoveSourceConnection(ctx, db.RemoveSourceConnectionParams{TaxpayerID: taxpayerID, ID: row.ID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	// The row no longer points at the secret; a vault failure leaves an
+	// orphan envelope, never a usable credential.
+	if row.CredentialsRef.Valid && s.vault != nil {
+		if err := s.vault.Delete(ctx, secrets.Ref(row.CredentialsRef.String)); err != nil {
+			slog.WarnContext(ctx, "webservice: credential delete failed", "connection", row.Uuid, "error", err)
+		}
+	}
+	slog.InfoContext(ctx, "bank_connection_removed", "connection", row.Uuid, "source_system", row.SourceSystem)
+	return nil
 }
 
 func isBank(sys string) bool { return strings.HasPrefix(sys, "bank_") && sys != "bank_file" }

@@ -25,6 +25,22 @@ const (
 // Kinds lists every kind in display order.
 var Kinds = []string{KindBankStatement, KindZReports, KindExpenses, KindPurchaseInvoices}
 
+// Office settings (organizations.settings) of the monthly automatic
+// request of each kind (#780): on days 1–5 last month's missing document of
+// that kind is requested from every taxpayer, like the bank statement
+// request (banking.SettingStatementAutoRequest). Missing or false: off.
+const (
+	SettingZReportsAutoRequest         = "z_reports_auto_request"
+	SettingExpensesAutoRequest         = "expenses_auto_request"
+	SettingPurchaseInvoicesAutoRequest = "purchase_invoices_auto_request"
+)
+
+// AutoRequestSettings lists the boolean settings of the monthly automatic
+// requests other than the bank statement's.
+var AutoRequestSettings = []string{
+	SettingZReportsAutoRequest, SettingExpensesAutoRequest, SettingPurchaseInvoicesAutoRequest,
+}
+
 // SourceRule tags the SMS sent with a document request in the taxpayer's
 // communication history.
 const SourceRule = "Belge isteği — eksik belge"

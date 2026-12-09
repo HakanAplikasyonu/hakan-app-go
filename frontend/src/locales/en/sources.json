@@ -380,5 +380,12 @@
   "einvoice.gap_reason_store": "The invoice could not be saved.",
   "einvoice.gap_reason_unknown": "The invoice did not reach the panel.",
   "einvoice.progress_label": "Progress of earlier months",
-  "einvoice.go_invoices": "Go to invoices"
+  "einvoice.go_invoices": "Go to invoices",
+  "remove.action": "Remove connection",
+  "remove.title": "Remove the {{name}} connection?",
+  "remove.confirm": "Remove connection",
+  "remove.einvoice_description": "No new invoices will be fetched from this integrator and the saved web-service user is deleted. Invoices fetched so far stay as they are. You can add the same integrator again later.",
+  "remove.bank_description": "No new movements will be fetched from this bank and the saved service user is deleted. Movements fetched so far and the cash/bank accounts stay as they are. You can add the same bank again later.",
+  "remove.done": "Connection removed.",
+  "remove.failed": "The connection could not be removed."
 }

@@ -4892,7 +4892,10 @@ paths:
         16 KiB) is merged into the stored one: send only the keys that change,
         a null value removes its key and keys that are not sent stay as they
         are. All settings together are at most 64 KiB. The slug is
-        platform-managed.
+        platform-managed. `doc_request_templates` (the office's own
+        document request templates) must be a list of at most 30
+        `{title (1-200 chars), note (up to 1000), due_days (1-90)}`, else
+        `400`.
       security:
         - bearerAuth: []
       requestBody:
@@ -17032,6 +17035,24 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Bank]
+      operationId: deleteTenantBankConnection
+      summary: Remove (cancel) a bank connection
+      description: |
+        Requires `tenant.bank.write`. The connection is disconnected, not
+        erased: the movements already fetched and the linked cash boxes
+        stay, the bank credentials are deleted from the vault and the
+        connection is no longer listed or synced. The same bank can be
+        connected again. A removed connection answers 404.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/engagements/{engagementUuid}/bank-connections/{connectionUuid}/instruction:
     parameters:
@@ -17297,6 +17318,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeEinvoiceConnection" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Sources]
+      operationId: deleteTenantEinvoiceConnection
+      summary: Remove an e-invoice integrator connection
+      description: |
+        Requires `tenant.invoices.write`. The connection is disconnected,
+        not erased: the invoices already fetched and the sync history stay,
+        the web-service credentials are deleted from the vault, the
+        schedule stops and a queued sync is dropped. The connection is no
+        longer listed and cannot be synced; the same integrator can be
+        connected again. A removed connection answers 404.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -20685,6 +20725,31 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/document-tasks/remind:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [DocumentTasks]
+      operationId: remindTenantOpenDocumentRequests
+      summary: Remind every open document request of the taxpayer now
+      description: |
+        Requires `tenant.doc_tasks.write`. Sends one reminder for each open
+        document request of the engagement, as `.../{taskUuid}/remind`
+        does. Requests reminded within the last 24 hours are skipped and
+        counted under `skipped`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: How many requests were reminded and skipped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeDocumentTaskRemindAllResult" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -20806,6 +20871,38 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeDocumentTask" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/document-tasks/{taskUuid}/remind:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - $ref: "#/components/parameters/DocumentTaskUuid"
+    post:
+      tags: [DocumentTasks]
+      operationId: remindTenantDocumentTask
+      summary: Remind the taxpayer of an open task now (Şimdi hatırlat)
+      description: |
+        Requires `tenant.doc_tasks.write`. Only an `open` task (else
+        `409 TASK_CLOSED`). With the office setting `doc_request_channels`
+        on (default) the reminder goes out on the task's channels (`push`
+        when it has none) and is recorded in the communication history;
+        with it off the taxpayer's app users get the in-app and e-mail
+        reminder. At most one reminder a day per task: a task reminded
+        within the last 24 hours (by hand, by `/send` or by the scheduled
+        reminder) answers `409 REMINDED_TODAY`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task with the per-channel outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeDocumentTask" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -36237,6 +36334,19 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/MissingDocumentsSMS" }
             - { type: "null" }
+
+    EnvelopeDocumentTaskRemindAllResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [reminded, skipped]
+          properties:
+            reminded: { type: integer, description: "Open requests reminded now" }
+            skipped: { type: integer, description: "Open requests reminded within the last 24 hours" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeMissingDocumentsRequestResult:
       type: object

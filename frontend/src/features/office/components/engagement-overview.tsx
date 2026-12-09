@@ -170,6 +170,10 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
     x.kind === "undocumented_payment" || x.kind === "uninvoiced_collection"
       ? t(`office.engagement.task_${x.kind}`)
       : x.title || t("office.engagement.task_generic");
+  // "Mesajı kopyala": mükellefin açık istekleri (gönderilmiş olanlar değil).
+  const copyRequests = (tasks.data ?? [])
+    .filter((x) => x.status === "open")
+    .map((x) => ({ title: taskTitle(x), due_at: x.due_at }));
 
   return (
     <div className="space-y-5">
@@ -328,7 +332,11 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
                   <span className="min-w-0 flex-1 space-y-1 text-sm">
                     <span className="block truncate">{taskTitle(x)}</span>
                     {/* Kanal durumu, hatırlatma ve "Hatırlat". */}
-                    <DocTaskChannels engagement={engagement} task={x} />
+                    <DocTaskChannels
+                      engagement={engagement}
+                      task={x}
+                      copyRequests={copyRequests}
+                    />
                     {/* Gelen belge burada açılır ve istek tamamlanır (#571). */}
                     {x.status === "submitted" ? (
                       <DocTaskSubmission

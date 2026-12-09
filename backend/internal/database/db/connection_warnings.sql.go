@@ -47,7 +47,7 @@ const listConnectionWarningSubjects = `-- name: ListConnectionWarningSubjects :m
 SELECT e.organization_id, e.id AS engagement_id, e.taxpayer_id
 FROM engagements e
 WHERE e.status = 'active'
-  AND (EXISTS (SELECT 1 FROM source_connections sc WHERE sc.taxpayer_id = e.taxpayer_id)
+  AND (EXISTS (SELECT 1 FROM source_connections sc WHERE sc.taxpayer_id = e.taxpayer_id AND sc.removed_at IS NULL)
        OR EXISTS (SELECT 1 FROM data_warnings w
                   WHERE w.organization_id = e.organization_id AND w.engagement_id = e.id
                     AND w.producer = 'control:source_connection' AND w.status = 'open'))

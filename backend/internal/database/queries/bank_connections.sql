@@ -4,6 +4,7 @@
 -- name: ListBankConnections :many
 SELECT * FROM source_connections
 WHERE taxpayer_id = @taxpayer_id AND source_system LIKE 'bank\_%' AND source_system <> 'bank_file'
+  AND removed_at IS NULL
 ORDER BY id;
 
 -- name: UpdateBankConnectionSetup :one

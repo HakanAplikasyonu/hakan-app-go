@@ -46,6 +46,7 @@ func (h *Handler) WithFollowUp(f FollowUp) *Handler {
 //	GET  /v1/tenant/engagements/{engagementUuid}/bank-connections
 //	POST /v1/tenant/engagements/{engagementUuid}/bank-connections
 //	GET  …/bank-connections/{connectionUuid}
+//	DELETE …/bank-connections/{connectionUuid}
 //	GET  …/bank-connections/{connectionUuid}/instruction   (PDF)
 //	POST …/bank-connections/{connectionUuid}/submitted
 //	PUT  …/bank-connections/{connectionUuid}/credentials
@@ -67,6 +68,7 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("GET "+base, middleware.Chain(http.HandlerFunc(h.list), authn, org, read, eng))
 	mux.Handle("POST "+base, middleware.Chain(http.HandlerFunc(h.create), authn, org, write, eng))
 	mux.Handle("GET "+one, middleware.Chain(http.HandlerFunc(h.get), authn, org, read, eng))
+	mux.Handle("DELETE "+one, middleware.Chain(http.HandlerFunc(h.remove), authn, org, write, eng))
 	mux.Handle("GET "+one+"/instruction", middleware.Chain(http.HandlerFunc(h.instruction), authn, org, write, eng))
 	mux.Handle("POST "+one+"/submitted", middleware.Chain(http.HandlerFunc(h.submitted), authn, org, write, eng))
 	mux.Handle("PUT "+one+"/credentials", middleware.Chain(http.HandlerFunc(h.credentials), authn, org, write, eng))
@@ -128,6 +130,19 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, c)
+}
+
+// remove cancels the connection; fetched movements stay (Service.Remove).
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.svc.Remove(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) instruction(w http.ResponseWriter, r *http.Request) {

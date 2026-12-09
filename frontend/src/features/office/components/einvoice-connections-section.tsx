@@ -58,6 +58,7 @@ import {
   type EinvoiceConnectionTest,
   type EinvoiceGapDocument,
 } from "../hooks/use-einvoice-connections";
+import { RemoveConnectionButton } from "./remove-connection-button";
 
 type EC = ReturnType<typeof useEinvoiceConnections>;
 
@@ -450,6 +451,14 @@ function EinvoiceCard({
           <StatusPill tone="warn">
             {t("sources.einvoice.unverified")}
           </StatusPill>
+        ) : null}
+        {canWrite ? (
+          <RemoveConnectionButton
+            uuid={conn.uuid}
+            name={conn.integrator_name}
+            description={t("sources.remove.einvoice_description")}
+            remove={ec.remove}
+          />
         ) : null}
       </div>
 

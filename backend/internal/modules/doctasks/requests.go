@@ -41,6 +41,9 @@ type RequestInput struct {
 	// RemindDaysBefore: one reminder on the chosen channels this many days
 	// before the due date (0 = on the due day), at 10:00 Türkiye time.
 	RemindDaysBefore *int `json:"remind_days_before"`
+	// silent: open the request without telling the taxpayer; the caller
+	// sends one message for several requests (monthly auto requests).
+	silent bool
 }
 
 // ErrRequestExists: an open request with the same title already exists;
@@ -172,7 +175,9 @@ func (s *Service) CreateRequest(ctx context.Context, scope engagementctx.Scope, 
 		return Task{}, err
 	}
 	if len(channels) == 0 {
-		s.notifyRequested(ctx, scope, t)
+		if !in.silent {
+			s.notifyRequested(ctx, scope, t)
+		}
 		return t, nil
 	}
 	sent := s.sendChannels(ctx, scope, actorID, t, channels, false)
@@ -313,7 +318,10 @@ func (s *Service) notifyRequested(ctx context.Context, scope engagementctx.Scope
 		s.log.Warn("doctasks_notify_names_failed", "error", err)
 		return
 	}
-	link := s.link(names.TaxpayerUuid.String()) + "/" + t.UUID.String()
+	link := s.link(names.TaxpayerUuid.String())
+	if !t.combined {
+		link += "/" + t.UUID.String()
+	}
 	for _, uid := range users {
 		s.enqueue(ctx, TemplateRequested, scope.OrganizationID, uid, link, map[string]string{
 			"org_name": names.OrganizationName, "taxpayer_name": names.TaxpayerTitle, "title": taskTitle(t), "link": link,

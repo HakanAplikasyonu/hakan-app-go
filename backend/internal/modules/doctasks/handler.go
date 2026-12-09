@@ -203,6 +203,31 @@ func (h *Handler) Send(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, t)
 }
 
+// Remind: POST .../document-tasks/{taskUuid}/remind ("Şimdi hatırlat").
+func (h *Handler) Remind(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "taskUuid")
+	if !ok {
+		return
+	}
+	t, err := h.svc.Remind(r.Context(), engagementctx.Must(r.Context()), userID(r), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, t)
+}
+
+// RemindAll: POST .../document-tasks/remind (every open request of the
+// taxpayer not reminded within the last 24 hours).
+func (h *Handler) RemindAll(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.RemindAll(r.Context(), engagementctx.Must(r.Context()), userID(r))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
 // Complete: POST .../document-tasks/{taskUuid}/complete.
 func (h *Handler) Complete(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathUUID(w, r, "taskUuid")
@@ -436,6 +461,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "DOC_REQUEST_CHANNELS_DISABLED", "Document request channels are turned off in office settings")
 	case errors.Is(err, ErrRecentlySent):
 		response.Conflict(w, r, "RECENTLY_REMINDED", "A reminder was sent moments ago; try again in a few minutes")
+	case errors.Is(err, ErrRemindedToday):
+		response.Conflict(w, r, "REMINDED_TODAY", "A reminder for this request went out within the last 24 hours")
 	case errors.Is(err, ErrNotSubmitted):
 		response.Conflict(w, r, "TASK_NOT_SUBMITTED", "Only a submitted task can be requested again")
 	case errors.Is(err, ErrBadPeriod):
