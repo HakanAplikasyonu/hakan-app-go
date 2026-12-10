@@ -38,7 +38,7 @@ import {
  * Hesap planından seçilebilen hesap kodu alanı: yazılan kodla (en az iki
  * karakter), boşken ana hesapla (100, 191 ...) plandaki hesaplar önerilir.
  */
-function AccountField({
+export function AccountField({
   engagement,
   label,
   value,
@@ -156,6 +156,43 @@ export function ReceiptAccountSettingsDialog({
   );
 }
 
+/**
+ * The same settings as an embedded section (#1167, Mükellef ayarları): no
+ * dialog, saving keeps the form open.
+ */
+export function ReceiptAccountSettingsSection({
+  engagement,
+  canEdit,
+}: {
+  engagement: string;
+  canEdit: boolean;
+}) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const settings = useQuery({
+    queryKey: receiptKeys.accountSettings(slug, engagement),
+    queryFn: () => receiptsService.accountSettings(slug, engagement),
+  });
+  if (settings.data)
+    return (
+      <SettingsForm
+        key={settings.dataUpdatedAt}
+        engagement={engagement}
+        initial={settings.data}
+        canEdit={canEdit}
+      />
+    );
+  return settings.isError ? (
+    <p role="alert" className="text-destructive text-sm">
+      {t("office.receipt_accounts.load_failed")}
+    </p>
+  ) : (
+    <p className="text-text-2 text-sm">
+      {t("office.receipt_accounts.loading")}
+    </p>
+  );
+}
+
 function SettingsForm({
   engagement,
   initial,
@@ -165,7 +202,8 @@ function SettingsForm({
   engagement: string;
   initial: ReceiptAccountSettings;
   canEdit: boolean;
-  onClose: () => void;
+  /** Dialog: closes after saving and shows a cancel button. */
+  onClose?: () => void;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -179,7 +217,7 @@ function SettingsForm({
     onSuccess: (data) => {
       qc.setQueryData(receiptKeys.accountSettings(slug, engagement), data);
       toast.success(t("office.receipt_accounts.saved"));
-      onClose();
+      onClose?.();
     },
     onError: (e) =>
       toast.error(isApiError(e) ? e.message : t("office.receipts.save_failed")),
@@ -369,9 +407,11 @@ function SettingsForm({
       </section>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose}>
-          {t("office.receipt_accounts.cancel")}
-        </Button>
+        {onClose ? (
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("office.receipt_accounts.cancel")}
+          </Button>
+        ) : null}
         {canEdit ? (
           <Button
             type="submit"

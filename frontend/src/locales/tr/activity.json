@@ -75,5 +75,6 @@
   "actions.agent_task.luca_consent_withdrawn": "Luca yardımcısı ofis izni geri alındı",
   "actions.agent_task.luca_company_matched": "Mükelleflerin Luca firma adı eşleştirildi",
   "resources.agent_task": "Masaüstü görevi",
-  "resources.desktop_helper_settings": "Masaüstü yardımcısı ayarı"
+  "resources.desktop_helper_settings": "Masaüstü yardımcısı ayarı",
+  "actions.invoice.vehicle_plate.set": "Faturanın binek otomobil plakası seçildi"
 }
