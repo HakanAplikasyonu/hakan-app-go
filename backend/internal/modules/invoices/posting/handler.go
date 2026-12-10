@@ -1,6 +1,7 @@
 package posting
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/middleware"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/jwt"
@@ -19,10 +21,27 @@ import (
 )
 
 // Handler serves the invoice → journal draft routes.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc   *Service
+	audit Auditor
+}
 
 // NewHandler builds the handler.
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// ActionInvoiceEntriesRebuilt is the audit action of a rebuild (#1160).
+const ActionInvoiceEntriesRebuilt = "journal_invoice_entries.rebuilt"
+
+// Auditor records an audit event (activity.Recorder).
+type Auditor interface {
+	Record(ctx context.Context, actorID *int64, action, resource string, resourceUUID *uuid.UUID, payload map[string]any, r *http.Request)
+}
+
+// WithAudit turns on the audit record of invoice fiş rebuilds (#1160).
+func (h *Handler) WithAudit(a Auditor) *Handler {
+	h.audit = a
+	return h
+}
 
 // RegisterRoutes mounts the routes. Reading the link needs invoice read;
 // booking writes a journal draft, so it needs journal write.
@@ -44,6 +63,48 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("GET "+base+"/invoices/{invoiceUuid}/journal-draft", chain(rbac.PermTenantInvoicesRead, h.get))
 	mux.Handle("POST "+base+"/invoices/{invoiceUuid}/journal-draft", chain(rbac.PermTenantJournalsWrite, h.post))
 	mux.Handle("POST "+base+"/invoice-postings", chain(rbac.PermTenantJournalsWrite, h.postPeriod))
+	// Dönemin fatura fişlerini yeni düzene göre yeniden kur (#1160).
+	mux.Handle("POST "+base+"/invoice-postings/rebuild", chain(rbac.PermTenantJournalsWrite, h.rebuild))
+}
+
+// rebuild: POST .../invoice-postings/rebuild {"period": "YYYY-MM",
+// "dry_run": true}. The dry run is the confirmation's counts.
+func (h *Handler) rebuild(w http.ResponseWriter, r *http.Request) {
+	s := engagementctx.Must(r.Context())
+	p, _ := authctx.PrincipalFrom(r.Context())
+	var body struct {
+		Period string `json:"period"`
+		DryRun bool   `json:"dry_run"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		response.Error(w, r, http.StatusBadRequest, "INVALID_BODY", "body must be {\"period\": \"YYYY-MM\", \"dry_run\": false}")
+		return
+	}
+	period := strings.TrimSpace(body.Period)
+	if _, err := time.Parse("2006-01", period); err != nil {
+		response.Error(w, r, http.StatusBadRequest, "INVALID_PERIOD", "period must be YYYY-MM")
+		return
+	}
+	res, err := h.svc.RebuildPeriod(r.Context(), s, period, body.DryRun)
+	if errors.Is(err, journals.ErrPeriodLocked) {
+		response.Conflict(w, r, "PERIOD_LOCKED", "the period is locked")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "could not rebuild the invoice entries")
+		return
+	}
+	if !res.DryRun && h.audit != nil {
+		actorID := p.UserInternal
+		id := s.UUID
+		h.audit.Record(r.Context(), &actorID, ActionInvoiceEntriesRebuilt, "engagement", &id, map[string]any{
+			"engagement_uuid": s.UUID.String(), "period": res.Period, "mode": res.Mode,
+			"rebuilt": res.Rebuilt, "unchanged": res.Unchanged, "skipped": res.Skipped, "truncated": res.Truncated,
+		}, r)
+	}
+	response.JSON(w, r, http.StatusOK, res)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

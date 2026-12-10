@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteJournalDraftLines = `-- name: DeleteJournalDraftLines :execrows
+DELETE FROM journal_draft_lines l
+USING journal_drafts d
+WHERE d.organization_id = $1 AND d.engagement_id = $2 AND d.id = $3
+  AND d.status = 'draft'
+  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id AND l.journal_draft_id = d.id
+`
+
+type DeleteJournalDraftLinesParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	DraftID        int64 `json:"draft_id"`
+}
+
+// Yeniden kurulan taslak fişin eski satırları; yalnız taslakta.
+func (q *Queries) DeleteJournalDraftLines(ctx context.Context, arg DeleteJournalDraftLinesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteJournalDraftLines, arg.OrganizationID, arg.EngagementID, arg.DraftID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getInvoiceCustomerAccount = `-- name: GetInvoiceCustomerAccount :one
 SELECT COALESCE((SELECT a.account_code FROM account_assignments a
                  WHERE a.organization_id = $1 AND a.engagement_id = $2
@@ -96,6 +119,77 @@ func (q *Queries) InsertInvoiceJournalLink(ctx context.Context, arg InsertInvoic
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listInvoiceDraftsForRebuild = `-- name: ListInvoiceDraftsForRebuild :many
+SELECT d.id, d.uuid, d.entry_no, d.status, d.lines_edited_at, i.uuid AS invoice_uuid, i.invoice_number,
+       EXISTS (SELECT 1 FROM export_batch_items e
+               WHERE e.organization_id = d.organization_id AND e.engagement_id = d.engagement_id
+                 AND e.journal_draft_id = d.id)::bool AS exported_before
+FROM invoice_journal_links l
+JOIN journal_drafts d ON d.organization_id = l.organization_id AND d.engagement_id = l.engagement_id AND d.id = l.journal_draft_id
+JOIN invoices i ON i.taxpayer_id = l.taxpayer_id AND i.id = l.invoice_id
+WHERE l.organization_id = $1 AND l.engagement_id = $2 AND l.taxpayer_id = $3
+  AND d.period = $4::text
+ORDER BY d.entry_no
+LIMIT $5::int
+`
+
+type ListInvoiceDraftsForRebuildParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	TaxpayerID     int64  `json:"taxpayer_id"`
+	Period         string `json:"period"`
+	MaxRows        int32  `json:"max_rows"`
+}
+
+type ListInvoiceDraftsForRebuildRow struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	EntryNo        int32              `json:"entry_no"`
+	Status         string             `json:"status"`
+	LinesEditedAt  pgtype.Timestamptz `json:"lines_edited_at"`
+	InvoiceUuid    uuid.UUID          `json:"invoice_uuid"`
+	InvoiceNumber  string             `json:"invoice_number"`
+	ExportedBefore bool               `json:"exported_before"`
+}
+
+// Fatura fişlerini yeni düzene göre yeniden kurma (#1160): dönemin
+// faturadan kurulmuş fişleri, fiş numarasına göre, en çok @max_rows.
+// exported_before: fiş bir kez çıktıya alındı (geri alınmış olsa da).
+func (q *Queries) ListInvoiceDraftsForRebuild(ctx context.Context, arg ListInvoiceDraftsForRebuildParams) ([]ListInvoiceDraftsForRebuildRow, error) {
+	rows, err := q.db.Query(ctx, listInvoiceDraftsForRebuild,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.Period,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoiceDraftsForRebuildRow{}
+	for rows.Next() {
+		var i ListInvoiceDraftsForRebuildRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.EntryNo,
+			&i.Status,
+			&i.LinesEditedAt,
+			&i.InvoiceUuid,
+			&i.InvoiceNumber,
+			&i.ExportedBefore,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInvoiceItemsForPosting = `-- name: ListInvoiceItemsForPosting :many
@@ -260,6 +354,57 @@ func (q *Queries) ListUnpostedInvoices(ctx context.Context, arg ListUnpostedInvo
 	for rows.Next() {
 		var i ListUnpostedInvoicesRow
 		if err := rows.Scan(&i.ID, &i.Uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockJournalDraftsForRebuild = `-- name: LockJournalDraftsForRebuild :many
+SELECT d.id, d.status, d.lines_edited_at,
+       EXISTS (SELECT 1 FROM export_batch_items e
+               WHERE e.organization_id = d.organization_id AND e.engagement_id = d.engagement_id
+                 AND e.journal_draft_id = d.id)::bool AS exported_before
+FROM journal_drafts d
+WHERE d.organization_id = $1 AND d.engagement_id = $2 AND d.id = ANY($3::bigint[])
+ORDER BY d.id
+FOR UPDATE OF d
+`
+
+type LockJournalDraftsForRebuildParams struct {
+	OrganizationID int64   `json:"organization_id"`
+	EngagementID   int64   `json:"engagement_id"`
+	Ids            []int64 `json:"ids"`
+}
+
+type LockJournalDraftsForRebuildRow struct {
+	ID             int64              `json:"id"`
+	Status         string             `json:"status"`
+	LinesEditedAt  pgtype.Timestamptz `json:"lines_edited_at"`
+	ExportedBefore bool               `json:"exported_before"`
+}
+
+// Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
+// onaylanan ya da elle düzenlenen fiş atlanır.
+func (q *Queries) LockJournalDraftsForRebuild(ctx context.Context, arg LockJournalDraftsForRebuildParams) ([]LockJournalDraftsForRebuildRow, error) {
+	rows, err := q.db.Query(ctx, lockJournalDraftsForRebuild, arg.OrganizationID, arg.EngagementID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockJournalDraftsForRebuildRow{}
+	for rows.Next() {
+		var i LockJournalDraftsForRebuildRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.LinesEditedAt,
+			&i.ExportedBefore,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

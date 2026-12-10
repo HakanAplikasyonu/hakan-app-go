@@ -8416,6 +8416,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/invoice-postings/rebuild": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild the period's invoice fişleri with the current line layout (#1160)
+         * @description Requires `tenant.journals.write` and engagement access. Rebuilds the
+         *     period's journal drafts that came from invoices with the taxpayer's
+         *     current `luca_invoice_line_mode`, in one transaction. A draft is
+         *     skipped (and listed with its reason) when it is approved, was ever
+         *     exported (`exported`), was edited by hand (`edited`), no longer
+         *     looks like a build of its invoice (`changed`) or its invoice cannot
+         *     be booked any more (`refused`). Totals stay; only the lines change.
+         *     `dry_run: true` writes nothing and gives the counts for the
+         *     confirmation. At most 2000 drafts per call (`truncated`). Nothing
+         *     is sent to Luca.
+         */
+        post: operations["rebuildEngagementInvoicePostings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/export-drivers": {
         parameters: {
             query?: never;
@@ -26731,6 +26768,41 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["InvoicePostingBatch"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        InvoiceEntryRebuildItem: {
+            /** Format: uuid */
+            draft_uuid: string;
+            entry_no: number;
+            /** Format: uuid */
+            invoice_uuid: string;
+            invoice_number: string;
+            /** @enum {string} */
+            outcome: "rebuilt" | "unchanged" | "skipped";
+            /** @enum {string} */
+            reason?: "approved" | "exported" | "edited" | "changed" | "refused";
+            /** @description The refusal code when reason is refused */
+            detail?: string;
+            lines_before: number;
+            lines_after: number;
+        };
+        InvoiceEntryRebuild: {
+            /** @example 2026-10 */
+            period: string;
+            /** @enum {string} */
+            mode: "vat_rate" | "item";
+            dry_run: boolean;
+            /** @description Rebuilt (in a dry run: to be rebuilt) */
+            rebuilt: number;
+            unchanged: number;
+            skipped: number;
+            truncated: boolean;
+            items: components["schemas"]["InvoiceEntryRebuildItem"][];
+        };
+        EnvelopeInvoiceEntryRebuild: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["InvoiceEntryRebuild"];
             meta: components["schemas"]["ResponseMeta"];
         };
         JournalDraftLineInput: {
@@ -46630,6 +46702,48 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    rebuildEngagementInvoicePostings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 2026-10 */
+                    period: string;
+                    /** @default false */
+                    dry_run?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What happened (or would happen) to each invoice fiş */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceEntryRebuild"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

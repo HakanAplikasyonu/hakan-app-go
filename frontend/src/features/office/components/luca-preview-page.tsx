@@ -100,6 +100,7 @@ import {
   useSelectedEngagement,
 } from "./engagement-picker";
 import { AccountChangePanel } from "./account-change-panel";
+import { LucaLineModeControl } from "./luca-line-mode-control";
 import { LucaSheetView } from "./luca-sheet-view";
 import { Figure, Panel } from "./office-ui";
 
@@ -899,6 +900,15 @@ function LucaPreviewInner() {
           </Link>
         </Button>
       </div>
+      {engagement ? (
+        <LucaLineModeControl
+          key={engagement}
+          engagement={engagement}
+          period={period}
+          canChange={perms.includes(permissions.tenant.journals.export)}
+          canRebuild={canEdit}
+        />
+      ) : null}
 
       {preview.isLoading ? (
         <Skeleton className="h-96 w-full" />

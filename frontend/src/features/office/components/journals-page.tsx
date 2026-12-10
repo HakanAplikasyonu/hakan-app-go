@@ -1444,6 +1444,10 @@ function JournalsInner() {
         ) : null}
       </div>
 
+      {/* Faturaları Luca'ya aktarma düzeni (#1160): alış ve satış
+          faturalarının fiş satırları; sayfanın başında görünür. */}
+      {engagement ? <LucaInvoiceLineModePanel engagement={engagement} /> : null}
+
       {/* Mükellef değişince yarım fiş öbür mükellefe taşınmaz (#573). */}
       <NewDraft key={engagement} engagement={engagement} />
 
@@ -1561,8 +1565,6 @@ function JournalsInner() {
       ) : null}
 
       <ExportDocumentsPanel engagement={engagement} />
-
-      <LucaInvoiceLineModePanel engagement={engagement} />
 
       <LucaPullSettingsPanel engagement={engagement} />
 

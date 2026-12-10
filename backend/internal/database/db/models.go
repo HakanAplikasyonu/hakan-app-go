@@ -1712,6 +1712,7 @@ type JournalDraft struct {
 	ApprovalRevertReason pgtype.Text        `json:"approval_revert_reason"`
 	ApprovalWarnings     []string           `json:"approval_warnings"`
 	ApprovalNote         pgtype.Text        `json:"approval_note"`
+	LinesEditedAt        pgtype.Timestamptz `json:"lines_edited_at"`
 }
 
 type JournalDraftLine struct {
