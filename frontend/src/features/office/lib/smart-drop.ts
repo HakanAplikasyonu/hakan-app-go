@@ -141,7 +141,24 @@ export function detectKind(
   const ext = extensionOf(name);
   const byExt = EXT_KIND[ext];
   const sniffed = sniffKind(head);
-  if (sniffed === "zip_container") return byExt === "sheet" ? "sheet" : "zip";
+  if (sniffed === "zip_container") {
+    if (byExt === "sheet") return "sheet";
+    if (byExt === "zip") return "zip";
+    // Uzantısız ya da yanlış adlı dosya: .xlsx'in parçaları "xl/" altında
+    // (yerel başlıklarda dosya adları sıkıştırılmadan durur).
+    // Office dosyası ([Content_Types].xml) Word / PowerPoint değilse tablo
+    // sayılır; değilse sunucu nedenini söyler.
+    const names = ascii(head, 0, head.length);
+    if (
+      names.includes("xl/") ||
+      (names.includes("[Content_Types].xml") &&
+        !names.includes("word/") &&
+        !names.includes("ppt/")) ||
+      mime.toLowerCase().includes("spreadsheetml")
+    )
+      return "sheet";
+    return "zip";
+  }
   if (sniffed) return sniffed;
   if (ext === "txt") return "sheet";
   if (byExt) return byExt;

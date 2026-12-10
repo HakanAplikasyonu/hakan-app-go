@@ -54,7 +54,7 @@ const PARALLEL = 2;
 
 async function headOf(file: File): Promise<Uint8Array> {
   try {
-    return new Uint8Array(await file.slice(0, 512).arrayBuffer());
+    return new Uint8Array(await file.slice(0, 4096).arrayBuffer());
   } catch {
     return new Uint8Array();
   }

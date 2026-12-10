@@ -46,6 +46,7 @@ async function roundTrip(page: Page) {
   await page.getByTestId("smart-drop-other-ways").click();
   const exported = await download(page, () => page.getByRole("button", { name: "Excel'e aktar" }).click());
   await expectMagic(exported, /\.xlsx$/, "PK");
+  // İndirilen geçici dosyanın adı uzantısızdır; tür baytlardan (xl/) bulunur.
   await page.getByTestId("smart-drop-input").setInputFiles(await exported.path());
   const item = page.getByTestId("smart-drop-item").first();
   await expect(item).toHaveAttribute("data-state", "done");

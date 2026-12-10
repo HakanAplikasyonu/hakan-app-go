@@ -40,6 +40,17 @@ describe("detectKind", () => {
     const pk = bytes(0x50, 0x4b, 0x03, 0x04);
     expect(detectKind("liste.xlsx", "", pk)).toBe("sheet");
     expect(detectKind("faturalar.zip", "", pk)).toBe("zip");
+    // Uzantısız .xlsx (ör. indirilen geçici dosya): "xl/" girdileri.
+    const xlsx = new Uint8Array([...pk, ...text("\0\0\0\0xl/workbook.xml")]);
+    expect(detectKind("indirilen", "", xlsx)).toBe("sheet");
+    expect(detectKind("indirilen", "", pk)).toBe("zip");
+    expect(
+      detectKind(
+        "adsiz",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        pk,
+      ),
+    ).toBe("sheet");
   });
 
   it("trusts the bytes over a wrong extension", () => {
