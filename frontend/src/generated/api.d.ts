@@ -3711,6 +3711,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/bank-statement-coverage": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Office bank statement coverage (taxpayers × last six closed months)
+         * @description Requires `tenant.bank.read` (#1145). One row per active taxpayer
+         *     (by title), each with the last six closed months, oldest first:
+         *     `received` (every bank account in use has its statement), `missing`
+         *     (at least one has none) or `no_account` (no bank account in use that
+         *     month). Same rules as `bank-statement-status`. Paged over taxpayers
+         *     with `limit` (1–200, default 20) and `offset`; without
+         *     `tenant.engagements.read_all` only engagements assigned to the
+         *     caller. With the office setting `bank_statement_tracking` off:
+         *     `enabled: false` and no items.
+         */
+        get: operations["listTenantBankStatementCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/inbox": {
         parameters: {
             query?: never;
@@ -26196,6 +26230,43 @@ export interface components {
             data: components["schemas"]["BankStatementGaps"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        BankStatementCoverageMonth: {
+            /** @description YYYY-MM */
+            period: string;
+            /** @enum {string} */
+            status: "received" | "missing" | "no_account";
+            /**
+             * Format: int64
+             * @description Bank accounts in use that month
+             */
+            expected: number;
+            /**
+             * Format: int64
+             * @description Accounts without a statement that month
+             */
+            missing: number;
+        };
+        BankStatementCoverageRow: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            months: components["schemas"]["BankStatementCoverageMonth"][];
+        };
+        BankStatementCoverage: {
+            enabled: boolean;
+            periods: string[];
+            /** Format: int64 */
+            total: number;
+            limit: number;
+            offset: number;
+            items: components["schemas"]["BankStatementCoverageRow"][];
+        };
+        EnvelopeBankStatementCoverage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["BankStatementCoverage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         CreateCashBoxRequest: {
             /**
              * @default bank_account
@@ -39238,6 +39309,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeBankStatementGaps"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTenantBankStatementCoverage: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement coverage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBankStatementCoverage"];
                 };
             };
             400: components["responses"]["BadRequest"];

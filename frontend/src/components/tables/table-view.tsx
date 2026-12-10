@@ -17,6 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   flexRender,
   type Cell,
@@ -50,6 +51,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useRowWindow } from "@/hooks/use-row-window";
 import { cn } from "@/lib/utils";
 
 const densityCell: Record<TableDensity, string> = {
@@ -105,8 +107,12 @@ type TableViewProps<TData> = {
   stickyHeader?: boolean;
   bordered?: boolean;
   maxHeight?: number | string;
+  virtualRows?: { rowHeight: number; threshold?: number };
   caption?: string;
 };
+
+/** Default row count above which `virtualRows` starts windowing. */
+const VIRTUAL_THRESHOLD = 80;
 
 export function TableView<TData>({
   table,
@@ -126,6 +132,7 @@ export function TableView<TData>({
   stickyHeader,
   bordered = true,
   maxHeight,
+  virtualRows,
   caption,
 }: TableViewProps<TData>) {
   const cellPad = cn(densityCell[density], densityCheckboxPad[density]);
@@ -136,6 +143,54 @@ export function TableView<TData>({
   const colSpan = columnCount ?? leafColumns.length;
   const footerGroup = table.getFooterGroups()[0];
   const hasFooter = leafColumns.some((c) => c.columnDef.footer != null);
+
+  // Row windowing: only for a height-bounded scroller, outside reorder mode
+  // and above the threshold (short lists keep every row in the DOM).
+  const virtual =
+    virtualRows != null &&
+    maxHeight != null &&
+    !reorderMode &&
+    rows.length > (virtualRows.threshold ?? VIRTUAL_THRESHOLD);
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
+  const rowHeight = measuredHeight ?? virtualRows?.rowHeight ?? 40;
+  const headerRef = useRef<HTMLTableSectionElement>(null);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const {
+    setRef: setScrollerRef,
+    onScroll: onScrollerScroll,
+    start,
+    end,
+    padTop,
+    padBottom,
+  } = useRowWindow<HTMLDivElement>({
+    count: rows.length,
+    rowHeight,
+    headerHeight,
+    enabled: virtual,
+  });
+  const shownRows = virtual ? rows.slice(start, end) : rows;
+
+  // Spacer heights use the average height of the first rendered rows
+  // (measured once: re-measuring every window could flip between two
+  // estimates and never settle).
+  useLayoutEffect(() => {
+    if (!virtual) return;
+    const rendered =
+      measuredHeight === null
+        ? bodyRef.current?.querySelectorAll("tr[data-vrow]")
+        : undefined;
+    if (rendered && rendered.length > 0) {
+      let total = 0;
+      rendered.forEach((tr) => {
+        total += (tr as HTMLElement).getBoundingClientRect().height;
+      });
+      const avg = total / rendered.length;
+      if (avg > 0) setMeasuredHeight(avg);
+    }
+    const head = headerRef.current?.getBoundingClientRect().height ?? 0;
+    if (Math.abs(head - headerHeight) > 0.5) setHeaderHeight(head);
+  }, [virtual, measuredHeight, headerHeight]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -154,6 +209,8 @@ export function TableView<TData>({
     // relative: içteki sr-only (absolute) öğeler kaydırma kutusundan taşıp
     // sayfayı yatay kaydırmasın (#367).
     <div
+      ref={setScrollerRef}
+      onScroll={virtual ? onScrollerScroll : undefined}
       className={cn(
         "relative w-full overflow-x-auto",
         bordered && "border-border rounded-lg border",
@@ -195,6 +252,7 @@ export function TableView<TData>({
         </colgroup>
 
         <TableHeader
+          ref={headerRef}
           className={cn(
             stickyHeader
               ? "bg-muted sticky top-0 z-30 shadow-[0_1px_0_var(--border)]"
@@ -316,7 +374,10 @@ export function TableView<TData>({
           ) : null}
         </TableHeader>
 
-        <TableBody>
+        <TableBody ref={bodyRef}>
+          {virtual && padTop > 0 ? (
+            <SpacerRow height={padTop} colSpan={colSpan} />
+          ) : null}
           {rows.length === 0 && emptyMessage ? (
             <TableRow className="border-0 hover:bg-transparent">
               <UiTableCell
@@ -336,7 +397,7 @@ export function TableView<TData>({
               </UiTableCell>
             </TableRow>
           ) : (
-            rows.map((row) =>
+            shownRows.map((row) =>
               reorderMode ? (
                 <SortableTableRow
                   key={row.id}
@@ -363,6 +424,9 @@ export function TableView<TData>({
               ),
             )
           )}
+          {virtual && padBottom > 0 ? (
+            <SpacerRow height={padBottom} colSpan={colSpan} />
+          ) : null}
         </TableBody>
 
         {hasFooter && footerGroup && rows.length > 0 ? (
@@ -418,6 +482,15 @@ export function TableView<TData>({
   );
 }
 
+/** Stands in for the rows scrolled out of view (row windowing). */
+function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
+  return (
+    <tr aria-hidden="true" className="border-0" style={{ height }}>
+      <td colSpan={Math.max(colSpan, 1)} className="border-0 p-0" />
+    </tr>
+  );
+}
+
 type RowProps<TData> = {
   row: Row<TData>;
   table: Table<TData>;
@@ -453,6 +526,7 @@ function StaticTableRow<TData>({
         rowClassName,
       )}
       data-state={row.getIsSelected() ? "selected" : undefined}
+      data-vrow=""
       aria-selected={active ? true : undefined}
       // Satır tıklanabiliyorsa klavyeyle de açılır (Enter / Boşluk); içteki
       // düğme ve bağlantılar kendi odak sırasını korur.

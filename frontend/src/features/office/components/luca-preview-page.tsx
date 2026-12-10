@@ -17,9 +17,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   type KeyboardEvent,
 } from "react";
@@ -59,6 +57,7 @@ import {
 import { EXPORT_ANCHOR, routes } from "@/config/routes";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { useRowWindow } from "@/hooks/use-row-window";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -85,7 +84,6 @@ import {
   sameKindLines,
   scrollToRow,
   summarize,
-  visibleRange,
   type GridRow,
   type NavKey,
   type PreviewCari,
@@ -346,24 +344,13 @@ function PreviewGrid({
   onFix: (entry: PreviewEntry, line: PreviewLine) => void;
 }) {
   const { t } = useLocale();
-  const ref = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewport, setViewport] = useState(560);
   const [active, setActive] = useState(0);
   const count = rows.length;
   const current = Math.min(active, Math.max(0, count - 1));
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setViewport(el.clientHeight - ROW_H);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const { start, end } = visibleRange(scrollTop, viewport, ROW_H, count);
+  // One header row stays on top of the scroller.
+  const { ref, setRef, onScroll, viewport, start, end } =
+    useRowWindow({ count, rowHeight: ROW_H, headerHeight: ROW_H });
   const go = useCallback(
     (index: number) => {
       setActive(index);
@@ -372,7 +359,7 @@ function PreviewGrid({
       const next = scrollToRow(index, el.scrollTop, viewport, ROW_H);
       if (next !== el.scrollTop) el.scrollTop = next;
     },
-    [viewport],
+    [ref, viewport],
   );
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const keys: NavKey[] = [
@@ -421,7 +408,7 @@ function PreviewGrid({
   ];
   return (
     <div
-      ref={ref}
+      ref={setRef}
       role="grid"
       tabIndex={0}
       aria-label={t("office.luca_preview.grid_label")}
@@ -429,7 +416,7 @@ function PreviewGrid({
       aria-colcount={headers.length}
       aria-activedescendant={count ? `lp-row-${current}` : undefined}
       onKeyDown={onKeyDown}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      onScroll={onScroll}
       className="focus-visible:ring-ring relative h-[min(68vh,44rem)] overflow-auto focus-visible:ring-2 focus-visible:outline-none"
       data-testid="luca-preview-grid"
     >

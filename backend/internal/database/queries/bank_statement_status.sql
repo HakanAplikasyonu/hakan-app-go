@@ -109,3 +109,57 @@ WHERE e.status = 'active'
   AND o.settings->>'bank_statement_auto_request' = 'true'
   AND COALESCE(o.settings->>'bank_statement_tracking', 'true') <> 'false'
 ORDER BY e.id;
+
+-- name: ListBankStatementCoverageGrid :many
+-- Ofis ekstre kapsama tablosu (#1145): görünen her mükellef × penceredeki
+-- kapanmış ay; o ay beklenen hesap sayısı (expected) ve ekstresi gelmeyen
+-- hesap sayısı (missing). expected = 0: o ay kullanımda banka hesabı yok.
+-- Mükellefler sayfalı (limit en çok 200, altı ay: en çok 1200 satır);
+-- atanmış mükelleflerle sınırlı (engagements.read_all yoksa).
+WITH eng AS (
+    SELECT e.id, e.uuid, e.taxpayer_id, tp.title, count(*) OVER () AS total
+    FROM engagements e
+    JOIN taxpayers tp ON tp.id = e.taxpayer_id
+    WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
+      AND (@all_engagements::bool OR EXISTS (
+          SELECT 1 FROM engagement_assignments a
+          WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND a.user_id = @user_id))
+    ORDER BY tp.title, e.id
+    LIMIT @lim OFFSET @off
+), acc AS (
+    SELECT g.id AS engagement_id, b.id AS cash_box_id, b.taxpayer_id,
+           LEAST(
+               COALESCE((SELECT min(t.period) FROM bank_transactions t
+                         WHERE t.taxpayer_id = b.taxpayer_id AND t.cash_box_id = b.id), '9999-12'),
+               to_char((b.created_at AT TIME ZONE 'Europe/Istanbul') - interval '1 month', 'YYYY-MM')
+           ) AS start_period,
+           COALESCE(to_char(b.deactivated_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM'), '9999-12') AS end_period
+    FROM eng g
+    JOIN cash_boxes b ON b.taxpayer_id = g.taxpayer_id AND b.type = 'bank_account'
+     AND (b.deactivated_at IS NULL
+          OR (to_char(b.deactivated_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM') >= (SELECT min(x) FROM unnest(@periods::text[]) AS x)
+              AND EXISTS (SELECT 1 FROM bank_transactions t WHERE t.taxpayer_id = b.taxpayer_id AND t.cash_box_id = b.id)))
+), cells AS (
+    SELECT a.engagement_id, p.period,
+           (EXISTS (SELECT 1 FROM bank_transactions t
+                    WHERE t.taxpayer_id = a.taxpayer_id AND t.cash_box_id = a.cash_box_id AND t.period = p.period)
+            OR EXISTS (SELECT 1 FROM bank_daily_summaries s
+                       WHERE s.taxpayer_id = a.taxpayer_id AND s.cash_box_id = a.cash_box_id
+                         AND s.date >= to_date(p.period || '-01', 'YYYY-MM-DD')
+                         AND s.date < to_date(p.period || '-01', 'YYYY-MM-DD') + interval '1 month')
+            OR EXISTS (SELECT 1 FROM bank_statement_marks m
+                       WHERE m.organization_id = @organization_id AND m.engagement_id = a.engagement_id
+                         AND m.cash_box_id = a.cash_box_id AND m.period = p.period)) AS received
+    FROM acc a
+    JOIN unnest(@periods::text[]) AS p(period) ON p.period >= a.start_period AND p.period <= a.end_period
+)
+SELECT g.id AS engagement_id, g.uuid AS engagement_uuid, g.title::text AS taxpayer_title,
+       p.period::text AS period,
+       (count(c.engagement_id))::bigint AS expected,
+       (count(c.engagement_id) FILTER (WHERE NOT c.received))::bigint AS missing,
+       g.total::bigint AS total
+FROM eng g
+CROSS JOIN unnest(@periods::text[]) AS p(period)
+LEFT JOIN cells c ON c.engagement_id = g.id AND c.period = p.period
+GROUP BY g.id, g.uuid, g.title, g.total, p.period
+ORDER BY g.title, g.id, p.period;

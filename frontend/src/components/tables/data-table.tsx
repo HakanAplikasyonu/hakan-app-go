@@ -42,6 +42,7 @@ export function DataTable<TData>({
   hasNextPage,
   bordered,
   maxHeight,
+  virtualRows,
   caption,
   className,
 }: DataTableProps<TData>) {
@@ -247,6 +248,7 @@ export function DataTable<TData>({
           stickyHeader={resolvedFeatures.stickyHeader}
           bordered={bordered}
           maxHeight={maxHeight}
+          virtualRows={virtualRows}
           caption={caption}
         />
       )}

@@ -1,6 +1,8 @@
 import type { components } from "@/generated/api";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { remainingOffsets, WORKFLOW_PAGE_LIMIT } from "../lib/paging";
+
 export type CopilotAction = components["schemas"]["CopilotAction"];
 export type CopilotStep = components["schemas"]["CopilotStep"];
 export type CopilotStepKey = CopilotStep["key"];
@@ -26,10 +28,14 @@ export type CopilotStepResult = {
   error_code?: string;
 };
 
+type WorkflowListQuery = Omit<CopilotWorkflowQuery, "limit" | "offset">;
+
 export const copilotKeys = {
   all: (slug: string) => ["tenant", slug.toLowerCase(), "copilot"] as const,
   workflow: (slug: string, q: CopilotWorkflowQuery) =>
     [...copilotKeys.all(slug), "workflow", q] as const,
+  workflowAll: (slug: string, q: WorkflowListQuery) =>
+    [...copilotKeys.all(slug), "workflow-all", q] as const,
   engagement: (slug: string, engagement: string, period: string) =>
     [
       ...copilotKeys.all(slug),
@@ -47,6 +53,34 @@ export const copilotKeys = {
  * (`lib/run-action.ts`), and the outcome is recorded here.
  */
 export const copilotService = {
+  /**
+   * Every row of the list: the first page (with the office counters), then
+   * the remaining pages side by side, as many as the server's total says.
+   */
+  async workflowAll(
+    slug: string,
+    q: WorkflowListQuery,
+  ): Promise<CopilotWorkflowPage> {
+    const first = await copilotService.workflow(slug, {
+      ...q,
+      limit: WORKFLOW_PAGE_LIMIT,
+      offset: 0,
+    });
+    const offsets = remainingOffsets(first.total, WORKFLOW_PAGE_LIMIT);
+    if (offsets.length === 0) return first;
+    const rest = await Promise.all(
+      offsets.map((offset) =>
+        copilotService.workflow(slug, {
+          ...q,
+          summary: false,
+          limit: WORKFLOW_PAGE_LIMIT,
+          offset,
+        }),
+      ),
+    );
+    const items = [first.items, ...rest.map((page) => page.items)].flat();
+    return { ...first, items, limit: items.length };
+  },
   workflow(slug: string, q: CopilotWorkflowQuery) {
     return tenantRequest<CopilotWorkflowPage>(
       slug,

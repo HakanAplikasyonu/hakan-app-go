@@ -22,6 +22,18 @@ export function useCopilotWorkflow(slug: string, q: CopilotWorkflowQuery) {
   });
 }
 
+/** The whole next-work list (every page, see copilotService.workflowAll). */
+export function useCopilotWorkflowAll(
+  slug: string,
+  q: Omit<CopilotWorkflowQuery, "limit" | "offset">,
+) {
+  return useQuery({
+    queryKey: copilotKeys.workflowAll(slug, q),
+    queryFn: () => copilotService.workflowAll(slug, q),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useEngagementWorkflow(
   slug: string,
   engagement: string,

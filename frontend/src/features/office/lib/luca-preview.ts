@@ -267,22 +267,8 @@ export function moveActive(
   return Math.min(count - 1, Math.max(0, next));
 }
 
-/** Rows to render for a scroll position (fixed row height), with overscan. */
-export function visibleRange(
-  scrollTop: number,
-  viewport: number,
-  rowHeight: number,
-  count: number,
-  overscan = 10,
-): { start: number; end: number } {
-  if (count <= 0 || rowHeight <= 0) return { start: 0, end: 0 };
-  const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
-  const shown = Math.ceil(Math.max(0, viewport) / rowHeight);
-  return {
-    start: Math.max(0, first - overscan),
-    end: Math.min(count, first + shown + overscan),
-  };
-}
+// Shared with DataTable's row windowing (src/lib/row-window.ts).
+export { visibleRange } from "@/lib/row-window";
 
 /** The scrollTop that brings row index into view (unchanged if visible). */
 export function scrollToRow(

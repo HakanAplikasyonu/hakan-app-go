@@ -3,7 +3,6 @@
 import { Download, Info, Loader2, Lock, TriangleAlert } from "lucide-react";
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
+import { useRowWindow } from "@/hooks/use-row-window";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -27,7 +27,7 @@ import {
   useSheetEdit,
 } from "../hooks/use-journals";
 import { journalErrorText } from "../lib/journal-error";
-import { issueLong, issueTone, visibleRange } from "../lib/luca-preview";
+import { issueLong, issueTone } from "../lib/luca-preview";
 import {
   alignRight,
   cellIssues,
@@ -126,9 +126,6 @@ export function LucaSheetView({
   const frozen = Math.min(FROZEN, columns.length);
   const frozenWidth = frozen ? lefts[frozen - 1] + widths[frozen - 1] : GUTTER;
 
-  const ref = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewport, setViewport] = useState(560);
   const [pos, setPos] = useState<Pos>({ r: 0, c: 0 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
@@ -143,15 +140,17 @@ export function LucaSheetView({
   };
   const activeRow = rows[active.r];
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setViewport(el.clientHeight - 2 * ROW_H);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [sheet]);
+  // Two header rows (column letters, titles) stay on top of the scroller.
+  const {
+    ref,
+    setRef,
+    onScroll,
+    viewport,
+    start,
+    end,
+    padTop,
+    padBottom,
+  } = useRowWindow({ count, rowHeight: ROW_H, headerHeight: 2 * ROW_H });
 
   const lockText = useCallback(
     (row: SheetRow, c: number) => {
@@ -178,7 +177,7 @@ export function LucaSheetView({
           el.scrollLeft = right - el.clientWidth;
       }
     },
-    [viewport, frozen, lefts, widths, frozenWidth],
+    [ref, viewport, frozen, lefts, widths, frozenWidth],
   );
 
   const go = useCallback(
@@ -361,7 +360,6 @@ export function LucaSheetView({
   if (query.isError || !sheet)
     return <EmptyState title={t("office.api.load_error")} />;
 
-  const { start, end } = visibleRange(scrollTop, viewport, ROW_H, count);
   const activeCell = activeRow?.cells[active.c] ?? null;
   const activeIssues = activeRow
     ? cellIssues(activeRow, columns, active.c)
@@ -501,7 +499,7 @@ export function LucaSheetView({
           ) : null}
 
           <div
-            ref={ref}
+            ref={setRef}
             role="grid"
             tabIndex={0}
             aria-label={t("office.luca_sheet.grid_label")}
@@ -512,7 +510,7 @@ export function LucaSheetView({
             }
             aria-readonly={!canEdit}
             onKeyDown={onKeyDown}
-            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            onScroll={onScroll}
             className="focus-visible:ring-ring relative h-[min(68vh,44rem)] overflow-auto text-xs focus-visible:ring-2 focus-visible:outline-none"
             data-testid="luca-sheet-grid"
           >
@@ -572,7 +570,7 @@ export function LucaSheetView({
                   </span>
                 ))}
               </div>
-              <div style={{ height: start * ROW_H }} />
+              <div style={{ height: padTop }} />
               {rows.slice(start, end).map((row, i) => {
                 const r = start + i;
                 const newFile = r > 0 && rows[r - 1].file !== row.file;
@@ -717,7 +715,7 @@ export function LucaSheetView({
                   </div>
                 );
               })}
-              <div style={{ height: (count - end) * ROW_H }} />
+              <div style={{ height: padBottom }} />
             </div>
           </div>
 

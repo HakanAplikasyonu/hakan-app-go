@@ -3,10 +3,13 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { KristalYukleyici, YetkiYok } from "@/components/hakan";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/config/routes";
+import { tenantSlugFromPath } from "@/features/tenant/lib/slug-from-path";
+import { tenantContextQuery } from "@/features/tenant/services/tenant.service";
 import {
   defaultHomeForUser,
   hasScopedHome,
@@ -85,6 +88,18 @@ export function RouteGuard({ children, mode }: RouteGuardProps) {
   const hydrated = useHydrated();
   const storedUser = useAuthStore((s) => s.user);
   const cachedUser = hydrated ? storedUser : null;
+  const queryClient = useQueryClient();
+
+  // Without a cached user the tenant shell waits for /me; start the
+  // organization check now so both requests run side by side instead of
+  // /me, then /tenant/context. The shell picks up the same query.
+  const tenantSlug = mode === "tenant" ? tenantSlugFromPath(pathname) : null;
+  const prefetchTenant =
+    tenantSlug !== null && isAuthenticated && !bootstrapped;
+  useEffect(() => {
+    if (!prefetchTenant || !tenantSlug) return;
+    void queryClient.prefetchQuery(tenantContextQuery(tenantSlug));
+  }, [prefetchTenant, tenantSlug, queryClient]);
 
   useEffect(() => {
     if (!bootstrapped) return;

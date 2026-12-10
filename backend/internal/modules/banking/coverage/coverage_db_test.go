@@ -309,6 +309,63 @@ func TestGapsBounded(t *testing.T) {
 	}
 }
 
+// Ofis kapsama tablosu (#1145): mükellef × kapanmış ay. Hesabın beklendiği
+// aydan önce "hesap yok", hareketli ay "geldi", hareketsiz ay "eksik".
+// Değerler uydurmadır.
+func TestCoverageGrid(t *testing.T) {
+	w := setup(t)
+	ctx := context.Background()
+	periods := Periods(w.now)
+	b := w.box(t, "akbank", "akbank", "", "TRY")
+	w.movement(t, b, periods[2]) // expected from periods[2] on
+	w.movement(t, b, periods[4])
+	g, err := w.svc.Grid(ctx, w.scope.OrganizationID, true, 0, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.Enabled || g.Total != 1 || len(g.Items) != 1 {
+		t.Fatalf("grid: %+v", g)
+	}
+	row := g.Items[0]
+	if row.EngagementUUID != w.scope.UUID || len(row.Months) != WindowMonths {
+		t.Fatalf("row: %+v", row)
+	}
+	want := []string{GridNoAccount, GridNoAccount, GridReceived, GridMissing, GridReceived, GridMissing}
+	for i, m := range row.Months {
+		if m.Period != periods[i] || m.Status != want[i] {
+			t.Fatalf("month %d: %+v, want %s %s", i, m, periods[i], want[i])
+		}
+	}
+	if row.Months[3].Expected != 1 || row.Months[3].Missing != 1 {
+		t.Fatalf("missing month counts: %+v", row.Months[3])
+	}
+	// Paged over taxpayers; beyond the last page nothing.
+	if beyond, err := w.svc.Grid(ctx, w.scope.OrganizationID, true, 0, 1, 5); err != nil || len(beyond.Items) != 0 {
+		t.Fatalf("beyond: %+v %v", beyond, err)
+	}
+	// A member who is not assigned sees nothing.
+	if mine, err := w.svc.Grid(ctx, w.scope.OrganizationID, false, w.d.User(t), 20, 0); err != nil || len(mine.Items) != 0 {
+		t.Fatalf("not assigned: %+v %v", mine, err)
+	}
+	// The office turned the follow-up off: no rows.
+	w.setting(t, false)
+	if off, err := w.svc.Grid(ctx, w.scope.OrganizationID, true, 0, 20, 0); err != nil || off.Enabled || len(off.Items) != 0 {
+		t.Fatalf("off: %+v %v", off, err)
+	}
+}
+
+func TestGridStatus(t *testing.T) {
+	cases := []struct {
+		expected, missing int64
+		want              string
+	}{{0, 0, GridNoAccount}, {2, 0, GridReceived}, {2, 1, GridMissing}}
+	for _, c := range cases {
+		if got := GridStatus(c.expected, c.missing); got != c.want {
+			t.Fatalf("GridStatus(%d, %d) = %s, want %s", c.expected, c.missing, got, c.want)
+		}
+	}
+}
+
 // Ekstre gelince (o ayın hareketi içe aktarıldı) o ayın açık ekstre isteği
 // kapanır; mükellefe hatırlatma gitmez. Eski ay başı başlığı da kapanır.
 // Hareketi gelmeyen ayın ve yalnızca "geldi, hareket yok" işaretli ayın

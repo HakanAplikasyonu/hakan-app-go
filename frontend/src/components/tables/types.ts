@@ -269,6 +269,13 @@ export type DataTableProps<TData> = {
   bordered?: boolean;
   /** Tablo kabının en yüksek boyu (stickyHeader ile kap içi kaydırma). */
   maxHeight?: number | string;
+  /**
+   * Uzun listede yalnız görünen satırlar çizilir (sanal satırlar). `maxHeight`
+   * ile birlikte çalışır; satır sayısı `threshold`u (varsayılan 80) aşmazsa
+   * bütün satırlar çizilir. `rowHeight` ilk tahmin, gerçek boy ölçülür.
+   * Only the rows in view are rendered for long lists (needs `maxHeight`).
+   */
+  virtualRows?: { rowHeight: number; threshold?: number };
   /** Erişilebilir tablo başlığı (görünmez caption). */
   caption?: string;
   className?: string;

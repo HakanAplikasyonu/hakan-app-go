@@ -6,10 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { SessionProvider, signOut, useSession } from "next-auth/react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { setAuthFailureHandler } from "@/lib/api";
 import { useAuthStore, type AuthUser } from "@/lib/auth/session-store";
@@ -42,6 +44,17 @@ function AuthContextBridge({ children }: { children: ReactNode }) {
   const [sessionAuthenticated, setSessionAuthenticated] = useState(() =>
     Boolean(useAuthStore.getState().user),
   );
+
+  // Query keys carry the organization, not the user (so /me refreshing does
+  // not restart them). The cache is therefore dropped whenever the signed-in
+  // account goes away or changes: another account never sees these answers.
+  const queryClient = useQueryClient();
+  const cachedFor = useRef<string | null>(user?.uuid ?? null);
+  useEffect(() => {
+    const uuid = user?.uuid ?? null;
+    if (cachedFor.current && cachedFor.current !== uuid) queryClient.clear();
+    cachedFor.current = uuid;
+  }, [user?.uuid, queryClient]);
 
   const hydrateProfile = useCallback(async () => {
     try {

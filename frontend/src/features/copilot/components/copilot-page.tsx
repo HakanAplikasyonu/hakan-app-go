@@ -14,12 +14,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { routes } from "@/config/routes";
+import { useDebounce } from "@/hooks/use-debounce";
 import { useOfficePeriod } from "@/features/office/period";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
-import { useCopilotWorkflow } from "../hooks/use-copilot";
+import { useCopilotWorkflowAll } from "../hooks/use-copilot";
 import {
   ACTION_PERMISSIONS,
   actionHref,
@@ -45,7 +46,8 @@ import { StepChain } from "./step-chain";
 
 type Row = CopilotWorkflowRow;
 
-const PAGE_SIZE = 100;
+/** Typing waits this long before the list is asked again. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 /**
  * `?adim=documents`: yalnız sıradaki adımı o olan mükellefler (#562).
@@ -88,11 +90,11 @@ export function CopilotPage() {
   const pathname = usePathname();
   const rawStep = params.get(STEP_PARAM) as CopilotStepKey | null;
   const stepFilter = rawStep && STEP_KEYS.includes(rawStep) ? rawStep : null;
-  const query = useCopilotWorkflow(slug, {
+  const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
+  // Every row, not only the first 100: pages follow the server's total.
+  const query = useCopilotWorkflowAll(slug, {
     period: focus,
-    search,
-    limit: PAGE_SIZE,
-    offset: 0,
+    search: debouncedSearch,
     step: stepFilter,
     summary: true,
   });
