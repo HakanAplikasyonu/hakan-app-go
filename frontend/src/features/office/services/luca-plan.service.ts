@@ -10,6 +10,11 @@ export type LucaPlanFile = components["schemas"]["LucaPlanFile"];
 export type CariSubaccountGenerate =
   components["schemas"]["EnvelopeCariSubaccountGenerate"]["data"];
 export type LucaPlanFileKind = LucaPlanFile["kind"];
+export type CariOpening = components["schemas"]["CariOpening"];
+export type CariOpeningMethod = NonNullable<CariOpening["method"]>;
+export type CariOpeningSettings = components["schemas"]["CariOpeningSettings"];
+export type CariOpeningSettingsInput =
+  components["schemas"]["CariOpeningSettingsInput"];
 
 const eng = (engagement: string) =>
   `/v1/tenant/engagements/${encodeURIComponent(engagement)}`;
@@ -19,6 +24,8 @@ export const lucaPlanKeys = {
     [...accountMemoryKeys.all(slug, engagement), "subaccounts"] as const,
   files: (slug: string, engagement: string) =>
     [...accountMemoryKeys.all(slug, engagement), "luca-files"] as const,
+  opening: (slug: string, engagement: string) =>
+    [...accountMemoryKeys.all(slug, engagement), "cari-opening"] as const,
 };
 
 /**
@@ -39,6 +46,26 @@ export const lucaPlanService = {
       "POST",
       `${eng(engagement)}/account-plan/subaccounts/generate`,
       { body: {}, silent: true },
+    );
+  },
+  /** Cari bulunamazsa açılış yöntemi (#1167): 120 ve 320 için ayrı ayrı. */
+  openingSettings(slug: string, engagement: string) {
+    return tenantRequest<CariOpeningSettings>(
+      slug,
+      "GET",
+      `${eng(engagement)}/account-plan/cari-opening`,
+    );
+  },
+  putOpeningSettings(
+    slug: string,
+    engagement: string,
+    input: CariOpeningSettingsInput,
+  ) {
+    return tenantRequest<CariOpeningSettings>(
+      slug,
+      "PUT",
+      `${eng(engagement)}/account-plan/cari-opening`,
+      { body: input },
     );
   },
   files(slug: string, engagement: string) {

@@ -410,6 +410,8 @@ var authzTable = map[string]authzClass{
 	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/subaccounts":                   azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/subaccounts":                  azTenantWrite,
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/subaccounts/generate":         azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/cari-opening":                  azTenantRead,
+	"PUT /v1/tenant/engagements/{engagementUuid}/account-plan/cari-opening":                  azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/luca-files":                    azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/luca-files":                   azTenantReadAction,
 	"GET /v1/tenant/engagements/{engagementUuid}/account-plan/trial-balances":                azTenantRead,

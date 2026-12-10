@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
@@ -332,5 +333,97 @@ func TestMemoryIsPerEngagement(t *testing.T) {
 	var n int
 	if err := f.d.Pool.QueryRow(ctx, `SELECT count(*) FROM account_assignments WHERE engagement_id = $1 AND rule_id = $2`, b.eng, ruleA.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("B holds %d assignments of A's rule (%v)", n, err)
+	}
+}
+
+// TestOfficeRulesApplyLive is the #1167 acceptance: an office-wide rule with
+// a VKN list codes the incoming invoices of a taxpayer opened before the
+// rule existed; the taxpayer's own rule wins over it; a code the taxpayer's
+// plan lacks falls back to the plan's leaf with a warning; an office edit
+// reaches a taxpayer holding a copy of the older version.
+func TestOfficeRulesApplyLive(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	f.newEngagement(t, "5555555555")
+	office, err := f.rules.CreateRule(ctx, f.org, 0, usecase.RuleInput{
+		Name: "Elektrik", AccountCode: "770.03",
+		Conditions: engine.Conditions{Direction: "incoming", CounterpartyTaxIDs: []string{"2222222222", "8888888888"}},
+	}, f.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := f.invoice(t, "2026-10", "2222222222", "Elektrik Dağıtım", "Ekim tüketimi")
+	if res, err := f.rules.AutoSuggest(ctx, f.sub(), []uuid.UUID{inv}); err != nil || res.Skipped || res.Invoices != 1 {
+		t.Fatalf("auto suggest with only an office rule = %+v %v", res, err)
+	}
+	out, err := f.rules.SuggestInvoice(ctx, f.sub(), f.invoice(t, "2026-10", "2222222222", "Elektrik Dağıtım", "Kasım tüketimi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := find(t, out, usecase.TargetItem, usecase.FieldAccount)
+	if line.AccountCode != "770.03" || line.RuleRef != fmt.Sprintf("account_rule:%d@v1", office.ID) || !strings.HasPrefix(line.Rationale, "Ofis kuralı: Elektrik") {
+		t.Fatalf("office rule line = %+v", line)
+	}
+	// An unlisted supplier is not touched.
+	out, err = f.rules.SuggestInvoice(ctx, f.sub(), f.invoice(t, "2026-10", "3333333333", "Başka Satıcı", "Kasım tüketimi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := find(t, out, usecase.TargetItem, usecase.FieldAccount); l.AccountCode == "770.03" {
+		t.Fatalf("unlisted supplier = %+v", l)
+	}
+
+	// The taxpayer's own rule wins.
+	if _, err := f.rules.CreateRule(ctx, f.org, f.eng, usecase.RuleInput{
+		Name: "Bu mükellefte", AccountCode: "760.01", Conditions: engine.Conditions{CounterpartyTaxID: "2222222222"},
+	}, f.user); err != nil {
+		t.Fatal(err)
+	}
+	out, err = f.rules.SuggestInvoice(ctx, f.sub(), f.invoice(t, "2026-11", "2222222222", "Elektrik Dağıtım", "Aralık tüketimi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := find(t, out, usecase.TargetItem, usecase.FieldAccount); l.AccountCode != "760.01" {
+		t.Fatalf("taxpayer rule = %+v", l)
+	}
+
+	// The plan has no 770.03: the plan's electricity leaf, with a warning,
+	// waiting in the review queue.
+	if _, err := f.d.Pool.Exec(ctx, `
+		WITH imp AS (
+			INSERT INTO account_plan_imports (organization_id, engagement_id, source_format, source_kind, sha256)
+			VALUES ($1, $2, 'csv', 'account_plan', repeat('0', 64)) RETURNING id)
+		INSERT INTO account_plan_accounts (organization_id, engagement_id, import_id, code, name, main_code, level, is_leaf)
+		SELECT $1, $2, imp.id, v.code, v.name, '770', v.level, v.leaf FROM imp,
+		(VALUES ('770', 'GENEL YÖNETİM GİDERLERİ', 1, false), ('770.01', 'Giderler', 2, false),
+		        ('770.01.001', 'KİRA GİDERİ', 3, true), ('770.01.002', 'ELEKTRİK GİDERİ', 3, true)) AS v(code, name, level, leaf)`,
+		f.org, f.eng); err != nil {
+		t.Fatal(err)
+	}
+	out, err = f.rules.SuggestInvoice(ctx, f.sub(), f.invoice(t, "2026-11", "8888888888", "Enerji Satış", "Aralık tüketimi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := find(t, out, usecase.TargetItem, usecase.FieldAccount)
+	if l.AccountCode != "770.01.002" || !strings.Contains(l.Rationale, "770.03 yok") || l.Status != string(reviewusecase.StatusPending) {
+		t.Fatalf("plan fallback = %+v", l)
+	}
+
+	// Taxpayer B opened now holds a copy of v1; the office's v2 (a new VKN)
+	// replaces that stale copy.
+	b := f
+	b.newEngagement(t, "6666666666")
+	if _, err := f.rules.UpdateRule(ctx, f.org, 0, office.Key, usecase.RuleInput{
+		Name: "Elektrik", AccountCode: "770.03",
+		Conditions: engine.Conditions{Direction: "incoming", CounterpartyTaxIDs: []string{"2222222222", "8888888888", "9999999999"}},
+	}, f.user); err != nil {
+		t.Fatal(err)
+	}
+	out, err = b.rules.SuggestInvoice(ctx, b.sub(), b.invoice(t, "2026-11", "9999999999", "Yeni Dağıtım", "Aralık tüketimi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := find(t, out, usecase.TargetItem, usecase.FieldAccount); l.AccountCode != "770.03" || !strings.HasPrefix(l.Rationale, "Ofis kuralı") {
+		t.Fatalf("office v2 at B = %+v", l)
 	}
 }
