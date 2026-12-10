@@ -36807,6 +36807,7 @@ components:
                 properties:
                   line_no: { type: integer }
                   name: { type: string }
+                  description: { type: string, description: "The line's free-text description; left out when empty (#1167)" }
                   quantity: { type: string }
                   unit_code: { type: string }
                   unit_name: { type: string, description: "Turkish name of unit_code (C62 → adet, #378)" }

@@ -394,6 +394,10 @@ type suggester struct {
 	// tp is the taxpayer memory (#780), loaded on first use.
 	tp       *posting.TaxpayerMemory
 	tpLoaded bool
+	// fuel is the office's fuel station list (#1167); pick the categories
+	// with its keywords on the fuel category, used only to pick one.
+	fuel posting.FuelVendors
+	pick []posting.Category
 }
 
 func (s *Service) suggester(ctx context.Context, sc engagementctx.Scope) (*suggester, error) {
@@ -405,7 +409,13 @@ func (s *Service) suggester(ctx context.Context, sc engagementctx.Scope) (*sugge
 	if err != nil {
 		return nil, err
 	}
-	return &suggester{s: s, sc: sc, cats: cats, plan: plan, mem: map[string]*posting.Memory{}}, nil
+	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
+	if err != nil {
+		return nil, fmt.Errorf("office settings: %w", err)
+	}
+	fuel := posting.FuelVendorsFrom(org.Settings)
+	return &suggester{s: s, sc: sc, cats: cats, plan: plan, mem: map[string]*posting.Memory{},
+		fuel: fuel, pick: posting.WithFuelKeywords(cats, fuel.Extra)}, nil
 }
 
 // memory returns the vendor memory for vkn (cached per request).
@@ -470,7 +480,12 @@ func (g *suggester) suggest(ctx context.Context, r db.ListEngagementExpensesRow)
 	if vendor == nil {
 		tp = g.taxpayerMemory(ctx, r.ID)
 	}
-	return posting.SuggestWith(g.cats, r.ReceiptType, r.VendorName.String, r.Description, vendor, tp, g.plan)
+	receiptType := r.ReceiptType
+	// A VKN on the office's fuel station list is a fuel receipt (#1167).
+	if r.VendorTaxNumber.Valid && len(g.fuel.TaxIDs) > 0 && g.fuel.Match("", r.VendorTaxNumber.String) {
+		receiptType = extract.KindFuel
+	}
+	return posting.SuggestWith(g.pick, receiptType, r.VendorName.String, r.Description, vendor, tp, g.plan)
 }
 
 func (g *suggester) view(ctx context.Context, r db.ListEngagementExpensesRow) ExpenseView {
