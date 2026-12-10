@@ -207,6 +207,115 @@ func (q *Queries) ListBankStatementCoverage(ctx context.Context, arg ListBankSta
 	return items, nil
 }
 
+const listBankStatementCoverageGrid = `-- name: ListBankStatementCoverageGrid :many
+WITH eng AS (
+    SELECT e.id, e.uuid, e.taxpayer_id, tp.title, count(*) OVER () AS total
+    FROM engagements e
+    JOIN taxpayers tp ON tp.id = e.taxpayer_id
+    WHERE e.organization_id = $2 AND e.ended_at IS NULL
+      AND ($3::bool OR EXISTS (
+          SELECT 1 FROM engagement_assignments a
+          WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND a.user_id = $4))
+    ORDER BY tp.title, e.id
+    LIMIT $6 OFFSET $5
+), acc AS (
+    SELECT g.id AS engagement_id, b.id AS cash_box_id, b.taxpayer_id,
+           LEAST(
+               COALESCE((SELECT min(t.period) FROM bank_transactions t
+                         WHERE t.taxpayer_id = b.taxpayer_id AND t.cash_box_id = b.id), '9999-12'),
+               to_char((b.created_at AT TIME ZONE 'Europe/Istanbul') - interval '1 month', 'YYYY-MM')
+           ) AS start_period,
+           COALESCE(to_char(b.deactivated_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM'), '9999-12') AS end_period
+    FROM eng g
+    JOIN cash_boxes b ON b.taxpayer_id = g.taxpayer_id AND b.type = 'bank_account'
+     AND (b.deactivated_at IS NULL
+          OR (to_char(b.deactivated_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM') >= (SELECT min(x) FROM unnest($1::text[]) AS x)
+              AND EXISTS (SELECT 1 FROM bank_transactions t WHERE t.taxpayer_id = b.taxpayer_id AND t.cash_box_id = b.id)))
+), cells AS (
+    SELECT a.engagement_id, p.period,
+           (EXISTS (SELECT 1 FROM bank_transactions t
+                    WHERE t.taxpayer_id = a.taxpayer_id AND t.cash_box_id = a.cash_box_id AND t.period = p.period)
+            OR EXISTS (SELECT 1 FROM bank_daily_summaries s
+                       WHERE s.taxpayer_id = a.taxpayer_id AND s.cash_box_id = a.cash_box_id
+                         AND s.date >= to_date(p.period || '-01', 'YYYY-MM-DD')
+                         AND s.date < to_date(p.period || '-01', 'YYYY-MM-DD') + interval '1 month')
+            OR EXISTS (SELECT 1 FROM bank_statement_marks m
+                       WHERE m.organization_id = $2 AND m.engagement_id = a.engagement_id
+                         AND m.cash_box_id = a.cash_box_id AND m.period = p.period)) AS received
+    FROM acc a
+    JOIN unnest($1::text[]) AS p(period) ON p.period >= a.start_period AND p.period <= a.end_period
+)
+SELECT g.id AS engagement_id, g.uuid AS engagement_uuid, g.title::text AS taxpayer_title,
+       p.period::text AS period,
+       (count(c.engagement_id))::bigint AS expected,
+       (count(c.engagement_id) FILTER (WHERE NOT c.received))::bigint AS missing,
+       g.total::bigint AS total
+FROM eng g
+CROSS JOIN unnest($1::text[]) AS p(period)
+LEFT JOIN cells c ON c.engagement_id = g.id AND c.period = p.period
+GROUP BY g.id, g.uuid, g.title, g.total, p.period
+ORDER BY g.title, g.id, p.period
+`
+
+type ListBankStatementCoverageGridParams struct {
+	Periods        []string `json:"periods"`
+	OrganizationID int64    `json:"organization_id"`
+	AllEngagements bool     `json:"all_engagements"`
+	UserID         int64    `json:"user_id"`
+	Off            int32    `json:"off"`
+	Lim            int32    `json:"lim"`
+}
+
+type ListBankStatementCoverageGridRow struct {
+	EngagementID   int64     `json:"engagement_id"`
+	EngagementUuid uuid.UUID `json:"engagement_uuid"`
+	TaxpayerTitle  string    `json:"taxpayer_title"`
+	Period         string    `json:"period"`
+	Expected       int64     `json:"expected"`
+	Missing        int64     `json:"missing"`
+	Total          int64     `json:"total"`
+}
+
+// Ofis ekstre kapsama tablosu (#1145): görünen her mükellef × penceredeki
+// kapanmış ay; o ay beklenen hesap sayısı (expected) ve ekstresi gelmeyen
+// hesap sayısı (missing). expected = 0: o ay kullanımda banka hesabı yok.
+// Mükellefler sayfalı (limit en çok 200, altı ay: en çok 1200 satır);
+// atanmış mükelleflerle sınırlı (engagements.read_all yoksa).
+func (q *Queries) ListBankStatementCoverageGrid(ctx context.Context, arg ListBankStatementCoverageGridParams) ([]ListBankStatementCoverageGridRow, error) {
+	rows, err := q.db.Query(ctx, listBankStatementCoverageGrid,
+		arg.Periods,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBankStatementCoverageGridRow{}
+	for rows.Next() {
+		var i ListBankStatementCoverageGridRow
+		if err := rows.Scan(
+			&i.EngagementID,
+			&i.EngagementUuid,
+			&i.TaxpayerTitle,
+			&i.Period,
+			&i.Expected,
+			&i.Missing,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBankStatementGaps = `-- name: ListBankStatementGaps :many
 WITH acc AS (
     SELECT e.id AS engagement_id, e.uuid AS engagement_uuid, tp.title AS taxpayer_title, b.taxpayer_id,

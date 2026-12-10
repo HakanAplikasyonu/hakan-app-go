@@ -27,6 +27,8 @@ import {
   useReviewPeriodTotals,
 } from "../hooks/use-office-data";
 import { cellAt, sortByProgress } from "../lib/command";
+import { feedHref } from "../lib/feed-href";
+import { BankCoverageGrid } from "./bank-coverage-grid";
 import { DocumentCollectionBanner } from "./document-collection";
 import { MissingStatementsPanel } from "./missing-statements";
 import { greetingKey } from "../lib/greeting";
@@ -213,7 +215,7 @@ function useBehindColumns(focus: string) {
   );
 }
 
-function FeedItem({ u }: { u: OfficeDashboardUpload }) {
+function FeedItem({ u, slug }: { u: OfficeDashboardUpload; slug: string }) {
   const { t, locale } = useLocale();
   const failed = /fail|error|rejected/i.test(u.status);
   const time = new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
@@ -221,8 +223,10 @@ function FeedItem({ u }: { u: OfficeDashboardUpload }) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(u.created_at));
-  return (
-    <li className="flex items-start gap-3">
+  // Each item opens the taxpayer's page that lists the upload.
+  const href = feedHref(slug, u);
+  const body = (
+    <>
       <TacRozeti durum={failed ? "sorun" : "yuklendi"} className="mt-1" />
       <div className="min-w-0">
         <div className="truncate text-sm">
@@ -232,6 +236,21 @@ function FeedItem({ u }: { u: OfficeDashboardUpload }) {
           {time}
         </time>
       </div>
+    </>
+  );
+  return (
+    <li>
+      {href ? (
+        <Link
+          href={href}
+          data-testid="office-feed-item"
+          className="hover:bg-muted/50 focus-visible:ring-ring -mx-2 flex items-start gap-3 rounded-md px-2 py-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className="flex items-start gap-3">{body}</div>
+      )}
     </li>
   );
 }
@@ -579,9 +598,9 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
             {dashboard.isLoading ? (
               <Skeleton className="h-24 w-full" />
             ) : d?.uploads.recent.length ? (
-              <ul className="space-y-3">
+              <ul className="space-y-2">
                 {d.uploads.recent.slice(0, 6).map((u) => (
-                  <FeedItem key={`${u.kind}-${u.uuid}`} u={u} />
+                  <FeedItem key={`${u.kind}-${u.uuid}`} u={u} slug={slug} />
                 ))}
               </ul>
             ) : (
@@ -592,6 +611,9 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
           </section>
         </div>
       </div>
+
+      {/* Ekstre kapsama (#1145): mükellef × son altı kapanmış ay. */}
+      <BankCoverageGrid />
     </div>
   );
 }

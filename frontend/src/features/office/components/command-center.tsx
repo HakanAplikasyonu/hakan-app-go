@@ -426,6 +426,8 @@ export function CommandCenterPage() {
             getRowId={(r) => r.engagement_uuid}
             bordered={false}
             maxHeight="70vh"
+            // Büyük ofiste yüzlerce mükellef: yalnız görünen satırlar çizilir.
+            virtualRows={{ rowHeight: 44 }}
             emptyTitle={t("office.command.no_rows")}
             emptyDescription=""
             // Mükellef kolonu yatay kaydırmada solda sabit.

@@ -178,6 +178,9 @@ export function BankAccountsSection({ engagement }: { engagement: string }) {
     onSuccess: (s, v) => {
       qc.setQueryData(statusKey, s);
       void qc.invalidateQueries({ queryKey: bankCoverageKeys.gaps(slug) });
+      void qc.invalidateQueries({
+        queryKey: ["tenant", slug.toLowerCase(), "bank-statement-coverage"],
+      });
       toast.success(
         t(
           v.received

@@ -1420,6 +1420,12 @@ type Querier interface {
 	// gerekir), sonrası beklenmez. Hiç hareketi olmayan ya da pencereden önce
 	// kapatılan pasif hesap listelenmez (yanlışlıkla açılıp kapatılan hesap).
 	ListBankStatementCoverage(ctx context.Context, arg ListBankStatementCoverageParams) ([]ListBankStatementCoverageRow, error)
+	// Ofis ekstre kapsama tablosu (#1145): görünen her mükellef × penceredeki
+	// kapanmış ay; o ay beklenen hesap sayısı (expected) ve ekstresi gelmeyen
+	// hesap sayısı (missing). expected = 0: o ay kullanımda banka hesabı yok.
+	// Mükellefler sayfalı (limit en çok 200, altı ay: en çok 1200 satır);
+	// atanmış mükelleflerle sınırlı (engagements.read_all yoksa).
+	ListBankStatementCoverageGrid(ctx context.Context, arg ListBankStatementCoverageGridParams) ([]ListBankStatementCoverageGridRow, error)
 	ListBankStatementExports(ctx context.Context, arg ListBankStatementExportsParams) ([]ListBankStatementExportsRow, error)
 	// Ofis yapılacakları "Eksik ekstreler": görünen her mükellefin kullanımdaki
 	// hesaplarında ekstresi gelmemiş kapanmış aylar; satır başına mükellef +

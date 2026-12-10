@@ -7,11 +7,12 @@ export type TenantContextResponse = components["schemas"]["TenantContext"];
 export const tenantQueryKeys = {
   all: ["tenant"] as const,
   /**
-   * Scoped to the signed-in user as well: the payload is that user's role and
-   * permissions, so another account on the same tab must never reuse it.
+   * Keyed by the organization only: the user is not part of the key, so the
+   * query does not start over when /me arrives or is refreshed. Another
+   * account never reuses it because the whole query cache is dropped when the
+   * signed-in user changes (see AuthProvider).
    */
-  context: (slug: string, userUuid: string) =>
-    ["tenant", userUuid, slug.toLowerCase(), "context"] as const,
+  context: (slug: string) => ["tenant", slug.toLowerCase(), "context"] as const,
 };
 
 /**
@@ -25,6 +26,22 @@ export function fetchTenantContext(slug: string) {
     "/v1/tenant/context",
     { silent: true },
   );
+}
+
+/**
+ * Shared by the tenant shell and the route guard: the guard starts this
+ * request next to the session's /me (parallel instead of /me, then context).
+ */
+export function tenantContextQuery(slug: string) {
+  return {
+    queryKey: tenantQueryKeys.context(slug),
+    queryFn: () => fetchTenantContext(slug),
+    // 403s are answers, not transient failures.
+    retry: false,
+    staleTime: 30_000,
+    // The access card is the explanation; skip the global error toast.
+    meta: { silent: true },
+  };
 }
 
 // --- Members, invitations, settings (organization admin pages) ---

@@ -7,6 +7,8 @@ export type BankStatementAccountStatus =
 export type BankStatementMonth = components["schemas"]["BankStatementMonth"];
 export type BankStatementGaps = components["schemas"]["BankStatementGaps"];
 export type BankStatementGap = components["schemas"]["BankStatementGap"];
+export type BankStatementCoverage =
+  components["schemas"]["BankStatementCoverage"];
 export type BankStatementRequestInput =
   components["schemas"]["BankStatementRequestInput"];
 export type BankStatementRequestResult =
@@ -24,6 +26,13 @@ export const bankCoverageKeys = {
     engagement,
   ],
   gaps: (slug: string) => ["tenant", slug.toLowerCase(), "bank-statement-gaps"],
+  grid: (slug: string, limit: number, offset: number) => [
+    "tenant",
+    slug.toLowerCase(),
+    "bank-statement-coverage",
+    limit,
+    offset,
+  ],
 };
 
 /**
@@ -58,6 +67,15 @@ export const bankCoverageService = {
       "POST",
       `/v1/tenant/engagements/${encodeURIComponent(engagement)}/bank-statement-status/marks`,
       { body, silent: true },
+    );
+  },
+  /** Taxpayers × last six closed months (#1145), paged over taxpayers. */
+  grid(slug: string, limit: number, offset: number) {
+    return tenantRequest<BankStatementCoverage>(
+      slug,
+      "GET",
+      "/v1/tenant/bank-statement-coverage",
+      { query: { limit, offset }, silent: true },
     );
   },
   gaps(slug: string, limit: number, offset: number) {

@@ -275,6 +275,9 @@ export function BankStatementUpload({
     void qc.invalidateQueries({
       queryKey: ["tenant", slug.toLowerCase(), "bank-statement-gaps"],
     });
+    void qc.invalidateQueries({
+      queryKey: ["tenant", slug.toLowerCase(), "bank-statement-coverage"],
+    });
     // Co-pilot'un sıradaki işi; uyarılar, pano ve dönem şeridi (eksik
     // ekstre, bekleyen iş, komuta merkezi) birlikte (#54 denetim).
     void qc.invalidateQueries({

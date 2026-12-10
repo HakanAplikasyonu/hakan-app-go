@@ -32,6 +32,8 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
 // Module mounts the routes:
 //   - GET /v1/tenant/bank-statement-gaps: the office to-do list (bank read).
+//   - GET /v1/tenant/bank-statement-coverage: taxpayers × last six closed
+//     months, statement received / missing / no bank account (bank read).
 //   - .../engagements/{engagementUuid}/bank-statement-status: the
 //     taxpayer's monthly status (bank read), /requests opens document
 //     requests (document task write), /marks records "geldi, hareket yok"
@@ -51,6 +53,7 @@ func (m Module) Routes(r *module.Router) {
 		h = &Handler{}
 	}
 	r.Tenant("GET /v1/tenant/bank-statement-gaps", rbac.PermTenantBankRead, h.Gaps)
+	r.Tenant("GET /v1/tenant/bank-statement-coverage", rbac.PermTenantBankRead, h.Coverage)
 	if m.Engagements == nil {
 		return
 	}
@@ -158,6 +161,28 @@ func (h *Handler) Gaps(w http.ResponseWriter, r *http.Request) {
 	}
 	s := orgctx.Must(r.Context())
 	out, err := h.svc.Gaps(r.Context(), s.ID, s.Has(rbac.PermTenantEngagementsReadAll), userID(r), limit, offset)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
+// Coverage: GET /v1/tenant/bank-statement-coverage?limit=&offset=. Pages
+// over taxpayers; without tenant.engagements.read_all only assigned ones.
+func (h *Handler) Coverage(w http.ResponseWriter, r *http.Request) {
+	limit, ok := pageParam(r, "limit", defaultLimit, maxLimit)
+	if !ok || limit == 0 {
+		response.BadRequest(w, r, response.CodeValidationError, "limit must be between 1 and 200")
+		return
+	}
+	offset, ok := pageParam(r, "offset", 0, maxOffset)
+	if !ok {
+		response.BadRequest(w, r, response.CodeValidationError, "offset must be zero or more")
+		return
+	}
+	s := orgctx.Must(r.Context())
+	out, err := h.svc.Grid(r.Context(), s.ID, s.Has(rbac.PermTenantEngagementsReadAll), userID(r), limit, offset)
 	if err != nil {
 		writeError(w, r, err)
 		return

@@ -86,6 +86,7 @@ type Queries interface {
 	GetOrganizationByID(ctx context.Context, id int64) (db.Organization, error)
 	ListBankStatementCoverage(ctx context.Context, arg db.ListBankStatementCoverageParams) ([]db.ListBankStatementCoverageRow, error)
 	ListBankStatementGaps(ctx context.Context, arg db.ListBankStatementGapsParams) ([]db.ListBankStatementGapsRow, error)
+	ListBankStatementCoverageGrid(ctx context.Context, arg db.ListBankStatementCoverageGridParams) ([]db.ListBankStatementCoverageGridRow, error)
 	PeriodMatrixOpenRequestTitles(ctx context.Context, arg db.PeriodMatrixOpenRequestTitlesParams) ([]db.PeriodMatrixOpenRequestTitlesRow, error)
 	GetCashBoxByUUID(ctx context.Context, arg db.GetCashBoxByUUIDParams) (db.CashBox, error)
 	InsertBankStatementMark(ctx context.Context, arg db.InsertBankStatementMarkParams) error
@@ -529,6 +530,90 @@ func (s *Service) Gaps(ctx context.Context, organizationID int64, all bool, user
 		}
 		g.Requested = requested(open[r.EngagementID], g.Title, r.Name, r.Period)
 		out.Items = append(out.Items, g)
+	}
+	return out, nil
+}
+
+// Grid cell statuses: every expected statement arrived, at least one is
+// missing, or the taxpayer had no bank account in use that month.
+const (
+	GridReceived  = "received"
+	GridMissing   = "missing"
+	GridNoAccount = "no_account"
+)
+
+// GridMonth is one taxpayer's statements of one month.
+type GridMonth struct {
+	Period string `json:"period"`
+	Status string `json:"status"`
+	// Expected: accounts in use that month; Missing: those without a statement.
+	Expected int64 `json:"expected"`
+	Missing  int64 `json:"missing"`
+}
+
+// GridRow is one taxpayer and the months of the window, oldest first.
+type GridRow struct {
+	EngagementUUID uuid.UUID   `json:"engagement_uuid"`
+	TaxpayerTitle  string      `json:"taxpayer_title"`
+	Months         []GridMonth `json:"months"`
+}
+
+// Grid is one page of the office statement coverage table (#1145):
+// taxpayers × the last six closed months.
+type Grid struct {
+	Enabled bool      `json:"enabled"`
+	Periods []string  `json:"periods"`
+	Total   int64     `json:"total"`
+	Limit   int       `json:"limit"`
+	Offset  int       `json:"offset"`
+	Items   []GridRow `json:"items"`
+}
+
+// GridStatus is the cell status of expected / missing account counts.
+func GridStatus(expected, missing int64) string {
+	switch {
+	case expected == 0:
+		return GridNoAccount
+	case missing > 0:
+		return GridMissing
+	default:
+		return GridReceived
+	}
+}
+
+// Grid lists the office's taxpayers (paged, by title) with the statement
+// status of each closed month of the window. all: the caller sees every
+// engagement; otherwise only the engagements assigned to userID.
+func (s *Service) Grid(ctx context.Context, organizationID int64, all bool, userID int64, limit, offset int) (Grid, error) {
+	periods := Periods(s.now())
+	out := Grid{Periods: periods, Limit: limit, Offset: offset, Items: []GridRow{}}
+	on, err := s.Enabled(ctx, organizationID)
+	if err != nil || !on {
+		return out, err
+	}
+	out.Enabled = true
+	rows, err := s.q.ListBankStatementCoverageGrid(ctx, db.ListBankStatementCoverageGridParams{
+		OrganizationID: organizationID, AllEngagements: all, UserID: userID, Periods: periods,
+		Lim: int32(limit), Off: int32(offset), //nolint:gosec // bounded by the handler
+	})
+	if err != nil {
+		return out, fmt.Errorf("coverage: grid: %w", err)
+	}
+	idx := map[int64]int{}
+	for _, r := range rows {
+		out.Total = r.Total
+		i, ok := idx[r.EngagementID]
+		if !ok {
+			i = len(out.Items)
+			idx[r.EngagementID] = i
+			out.Items = append(out.Items, GridRow{
+				EngagementUUID: r.EngagementUuid, TaxpayerTitle: r.TaxpayerTitle,
+				Months: make([]GridMonth, 0, len(periods)),
+			})
+		}
+		out.Items[i].Months = append(out.Items[i].Months, GridMonth{
+			Period: r.Period, Status: GridStatus(r.Expected, r.Missing), Expected: r.Expected, Missing: r.Missing,
+		})
 	}
 	return out, nil
 }

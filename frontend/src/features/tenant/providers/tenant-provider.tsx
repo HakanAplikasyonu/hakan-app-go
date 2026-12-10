@@ -13,8 +13,7 @@ import {
 import { TenantAccessCard } from "@/features/tenant/components/tenant-access-card";
 import { denyReasonFromError } from "@/features/tenant/lib/access";
 import {
-  fetchTenantContext,
-  tenantQueryKeys,
+  tenantContextQuery,
   type TenantContextResponse,
 } from "@/features/tenant/services/tenant.service";
 import { rememberLastOrg } from "@/lib/auth/last-org";
@@ -94,6 +93,13 @@ function scopeFromContext(
   };
 }
 
+/** Returns the previous value while the new one has the same JSON content. */
+function useStableValue<T>(value: T): T {
+  const key = JSON.stringify(value);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content
+  return useMemo(() => value, [key]);
+}
+
 function TenantLoader() {
   const { t } = useLocale();
   return (
@@ -122,15 +128,10 @@ export function TenantProvider({
   const { user, hydrateProfile } = useAuth();
   const membership = findOrganization(user, slug);
 
-  const query = useQuery({
-    queryKey: tenantQueryKeys.context(slug, user?.uuid ?? "anonymous"),
-    queryFn: () => fetchTenantContext(slug),
-    // 403s are answers, not transient failures.
-    retry: false,
-    staleTime: 30_000,
-    // The access card is the explanation; skip the global error toast.
-    meta: { silent: true },
-  });
+  // Keyed by the slug only: /me arriving or refreshing (a new user object,
+  // same account) must not restart the check and flip the page back to the
+  // cached membership.
+  const query = useQuery(tenantContextQuery(slug));
 
   // The cached /me is stale when the server disagrees with it (membership
   // added, role changed): refresh once so the switcher and nav catch up.
@@ -150,11 +151,15 @@ export function TenantProvider({
     }
   }, [ctx, membership, slug, hydrateProfile]);
 
-  const scope = useMemo<TenantScope | null>(() => {
+  const nextScope = useMemo<TenantScope | null>(() => {
     if (ctx) return scopeFromContext(slug, ctx, membership);
     if (membership) return scopeFromMembership(slug, membership);
     return null;
   }, [ctx, membership, slug]);
+  // Same content, same object: a refreshed /me (new user object) or the
+  // server confirming the cached membership does not re-render every
+  // useTenant() consumer.
+  const scope = useStableValue(nextScope);
 
   // Son açılan ofis bu tarayıcıda hatırlanır (#890 B): girişte buraya dönülür.
   // Yalnızca sunucu ofisi açınca (erişimi kapalı ofis hatırlanmaz).

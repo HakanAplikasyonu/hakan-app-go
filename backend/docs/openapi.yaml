@@ -5372,6 +5372,38 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/bank-statement-coverage:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Bank]
+      operationId: listTenantBankStatementCoverage
+      summary: Office bank statement coverage (taxpayers × last six closed months)
+      description: |
+        Requires `tenant.bank.read` (#1145). One row per active taxpayer
+        (by title), each with the last six closed months, oldest first:
+        `received` (every bank account in use has its statement), `missing`
+        (at least one has none) or `no_account` (no bank account in use that
+        month). Same rules as `bank-statement-status`. Paged over taxpayers
+        with `limit` (1–200, default 20) and `offset`; without
+        `tenant.engagements.read_all` only engagements assigned to the
+        caller. With the office setting `bank_statement_tracking` off:
+        `enabled: false` and no items.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: Statement coverage
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBankStatementCoverage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/inbox:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -33074,6 +33106,48 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/BankStatementGaps" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    BankStatementCoverageMonth:
+      type: object
+      required: [period, status, expected, missing]
+      properties:
+        period: { type: string, description: "YYYY-MM" }
+        status: { type: string, enum: [received, missing, no_account] }
+        expected: { type: integer, format: int64, description: "Bank accounts in use that month" }
+        missing: { type: integer, format: int64, description: "Accounts without a statement that month" }
+
+    BankStatementCoverageRow:
+      type: object
+      required: [engagement_uuid, taxpayer_title, months]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        months:
+          type: array
+          items: { $ref: "#/components/schemas/BankStatementCoverageMonth" }
+
+    BankStatementCoverage:
+      type: object
+      required: [enabled, periods, total, limit, offset, items]
+      properties:
+        enabled: { type: boolean }
+        periods:
+          type: array
+          items: { type: string }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BankStatementCoverageRow" }
+
+    EnvelopeBankStatementCoverage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/BankStatementCoverage" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     CreateCashBoxRequest:

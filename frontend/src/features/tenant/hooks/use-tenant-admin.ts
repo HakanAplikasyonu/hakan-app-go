@@ -69,12 +69,15 @@ export function useTenantRolePermissions(slug: string, enabled = true) {
  */
 function useRefreshScope(slug: string) {
   const queryClient = useQueryClient();
-  const { user, hydrateProfile } = useAuth();
+  const { hydrateProfile } = useAuth();
+  // Independent requests: refresh both at once.
   return async () => {
-    await queryClient.invalidateQueries({
-      queryKey: tenantQueryKeys.context(slug, user?.uuid ?? "anonymous"),
-    });
-    await hydrateProfile();
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: tenantQueryKeys.context(slug),
+      }),
+      hydrateProfile(),
+    ]);
   };
 }
 
