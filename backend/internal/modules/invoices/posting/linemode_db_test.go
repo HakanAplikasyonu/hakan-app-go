@@ -5,12 +5,15 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 )
 
 // requestCtx is what the posting routes' middleware chain leaves on the
@@ -19,6 +22,14 @@ func (e env) requestCtx() context.Context {
 	ctx := authctx.WithPrincipal(context.Background(), authctx.Principal{UserInternal: e.actor})
 	ctx = orgctx.WithScope(ctx, orgctx.Scope{ID: e.scope.OrganizationID, Permissions: []string{rbac.PermTenantEngagementsReadAll}})
 	return engagementctx.WithScope(ctx, e.scope)
+}
+
+// settings runs fn in the request's row level security transaction, as the
+// scoped journal-export-settings routes do (export_settings is enforced).
+func (e env) settings(t *testing.T, fn func(ctx context.Context) error) error {
+	t.Helper()
+	ctx := e.requestCtx()
+	return rls.WithScope(ctx, e.d.Pool, rls.FromRequest(ctx), func(ctx context.Context, _ pgx.Tx) error { return fn(ctx) })
 }
 
 // "Faturaları Luca'ya aktarma düzeni" (#1160): vat_rate until the taxpayer
@@ -30,7 +41,8 @@ func TestLucaInvoiceLineModeSetting(t *testing.T) {
 	e := setup(t)
 	ctx := e.requestCtx()
 
-	st, err := e.j.GetSettings(ctx, e.scope)
+	var st journals.Settings
+	err := e.settings(t, func(ctx context.Context) (err error) { st, err = e.j.GetSettings(ctx, e.scope); return err })
 	if err != nil || st.LucaInvoiceLineMode != ae.InvoiceLinesByVATRate {
 		t.Fatalf("default: %+v %v", st, err)
 	}
@@ -38,7 +50,10 @@ func TestLucaInvoiceLineModeSetting(t *testing.T) {
 		t.Fatalf("default mode: %q %v", m, err)
 	}
 	bad := ae.InvoiceLineMode("satir")
-	if _, err := e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: true, LucaInvoiceLineMode: &bad}); !errors.Is(err, journals.ErrInvalidLineMode) {
+	if err := e.settings(t, func(ctx context.Context) error {
+		_, err := e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: true, LucaInvoiceLineMode: &bad})
+		return err
+	}); !errors.Is(err, journals.ErrInvalidLineMode) {
 		t.Fatalf("bad mode: %v", err)
 	}
 
@@ -59,12 +74,18 @@ func TestLucaInvoiceLineModeSetting(t *testing.T) {
 	}
 
 	item := ae.InvoiceLinesByItem
-	st, err = e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: true, LucaInvoiceLineMode: &item})
+	err = e.settings(t, func(ctx context.Context) (err error) {
+		st, err = e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: true, LucaInvoiceLineMode: &item})
+		return err
+	})
 	if err != nil || st.LucaInvoiceLineMode != ae.InvoiceLinesByItem || !st.BlockOnUnknownAccount {
 		t.Fatalf("save item: %+v %v", st, err)
 	}
 	// Omitted keeps the saved layout.
-	st, err = e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: false})
+	err = e.settings(t, func(ctx context.Context) (err error) {
+		st, err = e.j.SaveSettings(ctx, e.scope, e.actor, journals.SettingsInput{BlockOnUnknownAccount: false})
+		return err
+	})
 	if err != nil || st.LucaInvoiceLineMode != ae.InvoiceLinesByItem || st.BlockOnUnknownAccount {
 		t.Fatalf("omitted: %+v %v", st, err)
 	}

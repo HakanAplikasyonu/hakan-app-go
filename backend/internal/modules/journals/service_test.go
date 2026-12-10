@@ -313,7 +313,7 @@ func readAll(t *testing.T, rc interface {
 }
 
 func dbSettings(s engagementctx.Scope, direct bool) db.UpsertExportSettingsParams {
-	return db.UpsertExportSettingsParams{OrganizationID: s.OrganizationID, EngagementID: s.ID, InvoicesReachLucaDirectly: direct, BlockOnUnknownAccount: true}
+	return db.UpsertExportSettingsParams{OrganizationID: s.OrganizationID, EngagementID: s.ID, InvoicesReachLucaDirectly: direct, BlockOnUnknownAccount: true, LucaInvoiceLineMode: "vat_rate"}
 }
 
 // The real excel_formula driver runs through the service: the workbook is

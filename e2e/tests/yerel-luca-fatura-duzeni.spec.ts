@@ -169,8 +169,8 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
 
     // Fişler sayfasındaki panelden "Kalem kalem".
     await office.goto(officePath(`/engagements/${engagement}/journals?period=${PERIOD}`));
-    const panel = office.getByTestId("luca-line-mode");
-    await expect(panel).toContainText("Faturaları Luca'ya aktarma düzeni");
+    await expect(office.getByText("Faturaları Luca'ya aktarma düzeni").first()).toBeVisible();
+    await expect(office.getByTestId("luca-line-mode")).toContainText("Kalem kalem (stok tutan firmalar)");
     await expect(office.getByTestId("luca-line-mode-vat_rate")).toBeChecked();
     await office.getByTestId("luca-line-mode-item").click();
     await office.getByTestId("luca-line-mode-save").click();
