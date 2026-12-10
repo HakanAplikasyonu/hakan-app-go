@@ -3828,6 +3828,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/phones": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Taxpayer phone numbers
+         * @description Requires `tenant.engagements.read` and engagement access. The office's
+         *     phone list of the taxpayer (#1145), primary first (at most 20).
+         *     `number` is E.164, `display` the screen form. `shared_count` counts
+         *     the other taxpayers of the office with the same number (see
+         *     `GET /v1/tenant/taxpayer-phones/owners` for their names). The primary
+         *     number is mirrored into the contacts' `phone`.
+         */
+        get: operations["listEngagementTaxpayerPhones"];
+        put?: never;
+        /**
+         * Add a taxpayer phone number
+         * @description Requires `tenant.engagements.write` and engagement access. Adds a
+         *     number (Turkish: +90, leading 0 or 10 digits; foreign: starting with
+         *     "+"). `role` is sahip / muhasebe / calisan / diger (default diger);
+         *     `whatsapp_enabled` defaults to true; the first number, or one sent
+         *     with `is_primary: true`, becomes the primary. The same number twice on
+         *     one taxpayer answers 409 PHONE_EXISTS; more than 20 numbers 409
+         *     PHONE_LIMIT. Invalid values answer 400 VALIDATION_ERROR with field
+         *     details coded `telefon_gecersiz` / `etiket_gecersiz` / `rol_gecersiz`.
+         *     Written to the activity log (`taxpayer.phone_added`). Answers the list.
+         */
+        post: operations["createEngagementTaxpayerPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/phones/{phoneUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                phoneUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a taxpayer phone number
+         * @description Requires `tenant.engagements.write` and engagement access. Removes only
+         *     this number; when it was the primary, the oldest remaining number
+         *     becomes primary. Written to the activity log
+         *     (`taxpayer.phone_removed`). Answers the list.
+         */
+        delete: operations["deleteEngagementTaxpayerPhone"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a taxpayer phone number
+         * @description Requires `tenant.engagements.write` and engagement access. A missing
+         *     field keeps its value. `is_primary: true` moves the primary mark to
+         *     this number (false is ignored: choose another number instead). Written
+         *     to the activity log (`taxpayer.phone_updated`). Answers the list.
+         */
+        patch: operations["updateEngagementTaxpayerPhone"];
+        trace?: never;
+    };
+    "/v1/tenant/taxpayer-phones/owners": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taxpayers of the office with a phone number
+         * @description Requires `tenant.engagements.read`. The taxpayers of the office that
+         *     already have `number` (at most 20), for the "this number is also on
+         *     another taxpayer" warning. `exclude_engagement` leaves out that
+         *     engagement's taxpayer. Names are given only within the office and only
+         *     for taxpayers the caller may see; the others come with null fields.
+         */
+        get: operations["getTaxpayerPhoneOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/receipts/{receiptUuid}/image": {
         parameters: {
             query?: never;
@@ -22797,6 +22911,66 @@ export interface components {
             data: components["schemas"]["EngagementContacts"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        TaxpayerPhone: {
+            /** Format: uuid */
+            uuid: string;
+            /**
+             * @description E.164
+             * @example +905550000001
+             */
+            number: string;
+            /** @example 0555 000 00 01 */
+            display: string;
+            label: string;
+            /** @enum {string} */
+            role: "sahip" | "muhasebe" | "calisan" | "diger";
+            is_primary: boolean;
+            whatsapp_enabled: boolean;
+            /**
+             * Format: int64
+             * @description Other taxpayers of the office with the same number.
+             */
+            shared_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TaxpayerPhoneList: {
+            items: components["schemas"]["TaxpayerPhone"][];
+        };
+        TaxpayerPhoneInput: {
+            /** @example +90 555 000 00 01 */
+            number?: string;
+            label?: string;
+            /** @enum {string} */
+            role?: "sahip" | "muhasebe" | "calisan" | "diger";
+            is_primary?: boolean;
+            whatsapp_enabled?: boolean;
+        };
+        EnvelopeTaxpayerPhoneList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerPhoneList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        TaxpayerPhoneOwners: {
+            number: string;
+            display: string;
+            owners: {
+                /** Format: uuid */
+                engagement_uuid: string | null;
+                /** Format: uuid */
+                taxpayer_uuid: string | null;
+                title: string | null;
+            }[];
+        };
+        EnvelopeTaxpayerPhoneOwners: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["TaxpayerPhoneOwners"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         SuggestionContext: {
             /** Format: uuid */
             suggestion_uuid: string;
@@ -32196,6 +32370,8 @@ export interface components {
         };
         WhatsAppChatLookup: {
             chat_key: string;
+            /** @description The chat number is a WhatsApp phone of more than one taxpayer of the office (also ones the caller cannot see); clients must ask instead of picking one. */
+            ambiguous: boolean;
             link: components["schemas"]["WhatsAppChatLink"] | null;
             suggestions: components["schemas"]["WhatsAppTaxpayer"][];
         };
@@ -39102,6 +39278,182 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEngagementTaxpayerPhones: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerPhoneList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createEngagementTaxpayerPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxpayerPhoneInput"];
+            };
+        };
+        responses: {
+            /** @description Phones */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerPhoneList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteEngagementTaxpayerPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                phoneUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerPhoneList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateEngagementTaxpayerPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                phoneUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxpayerPhoneInput"];
+            };
+        };
+        responses: {
+            /** @description Phones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerPhoneList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getTaxpayerPhoneOwners: {
+        parameters: {
+            query: {
+                number: string;
+                exclude_engagement?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owners */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerPhoneOwners"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

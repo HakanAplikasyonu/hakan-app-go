@@ -3268,6 +3268,21 @@ type TaxpayerOnboardingRequest struct {
 	ActivityCode   string             `json:"activity_code"`
 }
 
+type TaxpayerPhone struct {
+	ID              int64              `json:"id"`
+	Uuid            uuid.UUID          `json:"uuid"`
+	OrganizationID  int64              `json:"organization_id"`
+	TaxpayerID      int64              `json:"taxpayer_id"`
+	Number          string             `json:"number"`
+	Label           string             `json:"label"`
+	Role            string             `json:"role"`
+	IsPrimary       bool               `json:"is_primary"`
+	WhatsappEnabled bool               `json:"whatsapp_enabled"`
+	CreatedBy       pgtype.Int8        `json:"created_by"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type TaxpayerVehicle struct {
 	ID           int64              `json:"id"`
 	Uuid         uuid.UUID          `json:"uuid"`

@@ -143,6 +143,9 @@ type Querier interface {
 	ClearLucaConsent(ctx context.Context, organizationID int64) error
 	ClearPossibleDuplicateLinks(ctx context.Context, arg ClearPossibleDuplicateLinksParams) error
 	ClearTaxpayerGroupMembers(ctx context.Context, arg ClearTaxpayerGroupMembersParams) error
+	// Birincil işaretini kaldırır (yeni birincil yazılmadan önce; kısmi tekil
+	// dizin aynı anda iki birincile izin vermez).
+	ClearTaxpayerPrimaryPhone(ctx context.Context, arg ClearTaxpayerPrimaryPhoneParams) error
 	// İstenen belge başka yoldan geldi (ekstre içe aktarıldı, o ayın hareketleri
 	// var): aynı başlıklı açık ya da gönderilmiş istek tamamlanır, mükellefe
 	// hatırlatma gitmez.
@@ -292,6 +295,7 @@ type Querier interface {
 	CountTaxpayerDocuments(ctx context.Context, arg CountTaxpayerDocumentsParams) (CountTaxpayerDocumentsRow, error)
 	CountTaxpayerInvoices(ctx context.Context, arg CountTaxpayerInvoicesParams) (int64, error)
 	CountTaxpayerMessages(ctx context.Context, arg CountTaxpayerMessagesParams) (int64, error)
+	CountTaxpayerPhones(ctx context.Context, arg CountTaxpayerPhonesParams) (int64, error)
 	// tenant-lint: cross-org mükellef panelinde kendi fişleri; taxpayer_id ile sınırlı
 	CountTaxpayerReceiptCaptures(ctx context.Context, arg CountTaxpayerReceiptCapturesParams) (int64, error)
 	CountTaxpayers(ctx context.Context, q_ pgtype.Text) (int64, error)
@@ -306,6 +310,8 @@ type Querier interface {
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CountUsersWithRole(ctx context.Context, roleSlug string) (int64, error)
 	CountVATReportRules(ctx context.Context, organizationID int64) (int64, error)
+	// Numaranın ofiste kaç mükellefe ait olduğu; görünmeyenler de sayılır (tahmin etmemek için)
+	CountWhatsAppPhoneTaxpayers(ctx context.Context, arg CountWhatsAppPhoneTaxpayersParams) (int64, error)
 	// Kural hafızası (docs/01 §3 "carries context forward"): aynı karşı tarafın
 	// önceki faturalarında onaylanmış satır hesap kodları, en sık kullanılan önce.
 	CounterpartyAccountHistory(ctx context.Context, arg CounterpartyAccountHistoryParams) ([]CounterpartyAccountHistoryRow, error)
@@ -463,6 +469,7 @@ type Querier interface {
 	DeleteTargetMatches(ctx context.Context, arg DeleteTargetMatchesParams) ([]int64, error)
 	DeleteTaxpayerDocument(ctx context.Context, arg DeleteTaxpayerDocumentParams) error
 	DeleteTaxpayerGroup(ctx context.Context, arg DeleteTaxpayerGroupParams) (int64, error)
+	DeleteTaxpayerPhone(ctx context.Context, arg DeleteTaxpayerPhoneParams) (int64, error)
 	DeleteTaxpayerVehicle(ctx context.Context, arg DeleteTaxpayerVehicleParams) (int64, error)
 	// Virman kaldırılırken fişe girmemiş karşı hesap kararları silinir (#710).
 	DeleteUndraftedBankPostings(ctx context.Context, arg DeleteUndraftedBankPostingsParams) error
@@ -617,6 +624,7 @@ type Querier interface {
 	// hâliyle yeniden gelirse talep bir daha açılmaz.
 	FindRejectedChangeRequestByHash(ctx context.Context, arg FindRejectedChangeRequestByHashParams) (ChangeRequest, error)
 	FindRetailSaleByAttachment(ctx context.Context, arg FindRetailSaleByAttachmentParams) (FindRetailSaleByAttachmentRow, error)
+	FindTaxpayerPhoneByNumber(ctx context.Context, arg FindTaxpayerPhoneByNumberParams) (FindTaxpayerPhoneByNumberRow, error)
 	// Ajanın son sonucu.
 	FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams) (AgentTask, error)
 	// Üretilecek belge yoksa görev ajan beklemeden biter.
@@ -871,6 +879,7 @@ type Querier interface {
 	GetPermissionBySlug(ctx context.Context, slug string) (Permission, error)
 	GetPetition(ctx context.Context, arg GetPetitionParams) (Petition, error)
 	GetPetitionContext(ctx context.Context, arg GetPetitionContextParams) (GetPetitionContextRow, error)
+	GetPrimaryTaxpayerPhone(ctx context.Context, arg GetPrimaryTaxpayerPhoneParams) (GetPrimaryTaxpayerPhoneRow, error)
 	GetPrivacyRequest(ctx context.Context, arg GetPrivacyRequestParams) (PrivacyRequest, error)
 	GetPrivacyUser(ctx context.Context, id int64) (GetPrivacyUserRow, error)
 	GetPrivacyUserByUUID(ctx context.Context, argUuid uuid.UUID) (GetPrivacyUserByUUIDRow, error)
@@ -965,6 +974,7 @@ type Querier interface {
 	GetTaxpayerOfficeName(ctx context.Context, taxpayerID int64) (string, error)
 	// Mükellefin kendi VKN/TCKN'si (issue #3); UBL'de kendi taraf doğrulaması buna göre.
 	GetTaxpayerOwnTaxID(ctx context.Context, taxpayerID int64) (string, error)
+	GetTaxpayerPhone(ctx context.Context, arg GetTaxpayerPhoneParams) (GetTaxpayerPhoneRow, error)
 	// tenant-lint: cross-org mükellef panelinde kendi fişinin fotoğrafı (mobil belge görüntüleyici); taxpayer_id ile sınırlı
 	GetTaxpayerReceiptImage(ctx context.Context, arg GetTaxpayerReceiptImageParams) (GetTaxpayerReceiptImageRow, error)
 	// tenant-lint: cross-org mükellef panelinde kullanıcının kendi yüklemesi; taxpayer_id + actor_id ile sınırlı
@@ -1196,6 +1206,7 @@ type Querier interface {
 	InsertSuggestionDecision(ctx context.Context, arg InsertSuggestionDecisionParams) error
 	// Belge arşivi ve İSG evrakları (#393). taxpayer_id kapsamlı.
 	InsertTaxpayerDocument(ctx context.Context, arg InsertTaxpayerDocumentParams) (TaxpayerDocument, error)
+	InsertTaxpayerPhone(ctx context.Context, arg InsertTaxpayerPhoneParams) (InsertTaxpayerPhoneRow, error)
 	InsertTaxpayerVehicle(ctx context.Context, arg InsertTaxpayerVehicleParams) (TaxpayerVehicle, error)
 	// Mizan satırları (#393). rows: [{"code","name","main_code","level","is_leaf","debit","credit","balance"}, ...]
 	InsertTrialBalanceLines(ctx context.Context, arg InsertTrialBalanceLinesParams) (int64, error)
@@ -2013,6 +2024,15 @@ type Querier interface {
 	ListTaxpayerOfficialNotices(ctx context.Context, arg ListTaxpayerOfficialNoticesParams) ([]ListTaxpayerOfficialNoticesRow, error)
 	// tenant-lint: cross-taxpayer sahip var mı (onay yetkisi)
 	ListTaxpayerOwnerUserIDs(ctx context.Context, taxpayerID int64) ([]int64, error)
+	// Bir numaranın ofiste kayıtlı olduğu mükellefler ("bu numara başka
+	// mükellefte de var" uyarısı). Ofis geneli yol: görünmeyen mükellefin
+	// unvanı ve engagement'ı NULL döner (yalnızca sayılır).
+	ListTaxpayerPhoneOwners(ctx context.Context, arg ListTaxpayerPhoneOwnersParams) ([]ListTaxpayerPhoneOwnersRow, error)
+	// Mükellefin telefonları (#1145, 000290). Satır ofise ve mükellefe aittir;
+	// engagement yolları mükellefi engagement'tan çözer (organization_id +
+	// taxpayer_id). number E.164 biçimindedir.
+	// shared_count: aynı numaranın ofiste kayıtlı olduğu başka mükellef sayısı.
+	ListTaxpayerPhones(ctx context.Context, arg ListTaxpayerPhonesParams) ([]ListTaxpayerPhonesRow, error)
 	// tenant-lint: cross-org mükellef panelinde kendi fişleri; taxpayer_id ile sınırlı, ofis bağlamı yok
 	ListTaxpayerReceiptCaptures(ctx context.Context, arg ListTaxpayerReceiptCapturesParams) ([]ListTaxpayerReceiptCapturesRow, error)
 	// Gönderdiklerim (#780 Senaryo B): mükellefin telefondan gönderdiği fişler
@@ -2299,6 +2319,8 @@ type Querier interface {
 	PrepareTaxReturn(ctx context.Context, arg PrepareTaxReturnParams) (TaxReturn, error)
 	// Aynı dönemin bir önceki çalıştırması (cari kararlarını taşımak için).
 	PreviousReconciliationRun(ctx context.Context, arg PreviousReconciliationRunParams) (ReconciliationRun, error)
+	// Birincil yoksa en eski numara birincil olur (liste boş değilse tek birincil).
+	PromoteFirstTaxpayerPhone(ctx context.Context, arg PromoteFirstTaxpayerPhoneParams) error
 	PublishLegalDocument(ctx context.Context, arg PublishLegalDocumentParams) (LegalDocument, error)
 	PublishOfficeSite(ctx context.Context, arg PublishOfficeSiteParams) (OfficeSite, error)
 	// Webhook (issue #385): zamanlanmış bağlantının sıradaki senkronunu şimdiye
@@ -2548,6 +2570,9 @@ type Querier interface {
 	// matched: belge eşlendi; submitted: yüklendi, ofis bakacak. Hatırlatma durur.
 	SetDocumentTaskStatus(ctx context.Context, arg SetDocumentTaskStatusParams) error
 	SetEngagementLedgerType(ctx context.Context, arg SetEngagementLedgerTypeParams) (string, error)
+	// Birincil numarayı geriye dönük uyumluluk için taxpayers.contact_phone'a
+	// yansıtır (biçim: 0555 000 00 01; yabancı numara +49...).
+	SetEngagementTaxpayerContactPhone(ctx context.Context, arg SetEngagementTaxpayerContactPhoneParams) error
 	// Kilitli döneme gelen belge (#1053, #1130): UBL'i indi (ek olarak saklanır)
 	// ama faturası yazılmadı; içerik bir değişiklik talebinde bekliyor ya da ofis
 	// onu daha önce reddetti. held_warnings: eşleme uyarıları, talep onaylanınca
@@ -2643,6 +2668,7 @@ type Querier interface {
 	SetTaxReturnAccrualDocument(ctx context.Context, arg SetTaxReturnAccrualDocumentParams) (TaxReturn, error)
 	// Tahakkuk ödemesi (#575): yalnız verilmiş beyanda; paid_on boşsa kaldırır.
 	SetTaxReturnPayment(ctx context.Context, arg SetTaxReturnPaymentParams) (TaxReturn, error)
+	SetTaxpayerPrimaryPhone(ctx context.Context, arg SetTaxpayerPrimaryPhoneParams) (int64, error)
 	// Binek otomobil işareti (#780): müşavir koyar ya da kaldırır.
 	SetTaxpayerVehiclePassengerCar(ctx context.Context, arg SetTaxpayerVehiclePassengerCarParams) (TaxpayerVehicle, error)
 	SetUserEmailVerified(ctx context.Context, id int64) (User, error)
@@ -2654,7 +2680,7 @@ type Querier interface {
 	SoftDeleteOrganization(ctx context.Context, argUuid uuid.UUID) (Organization, error)
 	StartSyncRun(ctx context.Context, arg StartSyncRunParams) (SyncRun, error)
 	StepBulkSend(ctx context.Context, arg StepBulkSendParams) error
-	// tenant-lint: org-wide ilk eşlemede öneri: iletişim telefonunun son 10 hanesi sohbet numarasıyla aynı mükellefler
+	// tenant-lint: org-wide ilk eşlemede öneri: WhatsApp'a açık telefonlarından biri sohbet numarası olan mükellefler (#1145)
 	SuggestWhatsAppTaxpayers(ctx context.Context, arg SuggestWhatsAppTaxpayersParams) ([]SuggestWhatsAppTaxpayersRow, error)
 	// Aynı süzgeçle sayı, giriş (A, alacak) / çıkış (B, borç) toplamı ve eşleşme
 	// durumları.
@@ -2834,6 +2860,7 @@ type Querier interface {
 	// ad, not ve geçerlilik bitişi. Değişmeyen alan aynen yazılır.
 	UpdateTaxpayerDocument(ctx context.Context, arg UpdateTaxpayerDocumentParams) (TaxpayerDocument, error)
 	UpdateTaxpayerGroup(ctx context.Context, arg UpdateTaxpayerGroupParams) (TaxpayerGroup, error)
+	UpdateTaxpayerPhone(ctx context.Context, arg UpdateTaxpayerPhoneParams) (int64, error)
 	UpdateTaxpayerProfile(ctx context.Context, arg UpdateTaxpayerProfileParams) (Taxpayer, error)
 	UpdateUserLastLogin(ctx context.Context, id int64) error
 	UpdateUserLocale(ctx context.Context, arg UpdateUserLocaleParams) error

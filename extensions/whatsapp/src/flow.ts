@@ -196,8 +196,9 @@ export async function save(deps: FlowDeps, target: Target, chat: ChatInfo, file:
         await deps.send<ChatLookup>({ type: "link", engagementUuid: taxpayer.engagement_uuid, chatKey: chat.jid, label: chat.title });
       }
     }
-    if (!taxpayer && !reason && lookup.suggestions.length === 1) {
+    if (!taxpayer && !reason && lookup.suggestions.length === 1 && !lookup.ambiguous) {
       // Sohbet numarası tek bir mükellefin telefonuyla eşleşti: sorulmaz (#780).
+      // Numara ofiste başka mükellefte de varsa (#1145) tahmin edilmez.
       taxpayer = lookup.suggestions[0]!;
       autoMatched = true;
     }

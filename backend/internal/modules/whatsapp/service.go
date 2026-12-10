@@ -25,6 +25,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/statement"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/foreigninvoices"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officedash"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	receiptsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
@@ -209,11 +210,31 @@ type ChatLink struct {
 }
 
 // ChatLookup answers "which taxpayer is this chat?": the link, or (first
-// time) taxpayers whose contact phone matches the chat number.
+// time) taxpayers with a WhatsApp-enabled phone equal to the chat number
+// (taxpayer_phones, #1145).
+//
+// Ambiguous is true when the number belongs to more than one taxpayer of the
+// office (also ones the caller cannot see): the extension must not pick one
+// by itself and opens the picker instead.
 type ChatLookup struct {
 	ChatKey     string     `json:"chat_key"`
 	Link        *ChatLink  `json:"link"`
 	Suggestions []Taxpayer `json:"suggestions"`
+	Ambiguous   bool       `json:"ambiguous"`
+}
+
+// ChatPhoneE164 turns a person chat key (digits) into the E.164 number the
+// phone list stores: a full international number ("905550000001") gets a
+// "+"; a national one ("05550000001", "5550000001") is read as Turkish.
+// Group and LID keys have no number.
+func ChatPhoneE164(key string) (string, bool) {
+	if !digitRe.MatchString(key) || len(key) < 10 {
+		return "", false
+	}
+	if len(key) == 10 || strings.HasPrefix(key, "0") {
+		return officedash.NormalizePhoneE164(key)
+	}
+	return officedash.NormalizePhoneE164("+" + key)
 }
 
 // LookupChat finds the link of a chat.
@@ -234,17 +255,30 @@ func (s *Service) LookupChat(ctx context.Context, organizationID int64, rawKey s
 	case !errors.Is(err, pgx.ErrNoRows):
 		return ChatLookup{}, fmt.Errorf("whatsapp: lookup: %w", err)
 	}
-	if !digitRe.MatchString(key) || len(key) < 10 {
+	number, ok := ChatPhoneE164(key)
+	if !ok {
 		return out, nil
 	}
-	sugg, err := s.q.SuggestWhatsAppTaxpayers(ctx, db.SuggestWhatsAppTaxpayersParams{OrganizationID: organizationID, Phone: key})
+	sugg, err := s.q.SuggestWhatsAppTaxpayers(ctx, db.SuggestWhatsAppTaxpayersParams{OrganizationID: organizationID, Number: number})
 	if err != nil {
 		return ChatLookup{}, fmt.Errorf("whatsapp: suggest: %w", err)
 	}
 	for _, r := range sugg {
 		out.Suggestions = append(out.Suggestions, Taxpayer{EngagementUUID: r.EngagementUuid, TaxpayerUUID: r.TaxpayerUuid, Title: r.TaxpayerTitle, TaxID: r.TaxID})
 	}
+	owners, err := s.q.CountWhatsAppPhoneTaxpayers(ctx, db.CountWhatsAppPhoneTaxpayersParams{OrganizationID: organizationID, Number: number})
+	if err != nil {
+		return ChatLookup{}, fmt.Errorf("whatsapp: count phone owners: %w", err)
+	}
+	out.Ambiguous = Ambiguous(len(out.Suggestions), owners)
 	return out, nil
+}
+
+// Ambiguous reports whether a chat number cannot be matched to one taxpayer
+// by itself: more than one taxpayer of the office has it, whether or not the
+// caller sees them all (visible = suggestions, owners = office-wide count).
+func Ambiguous(visible int, owners int64) bool {
+	return visible > 1 || owners > 1
 }
 
 // LinkInput is PUT /v1/tenant/whatsapp/chat-links.

@@ -175,9 +175,20 @@ export class Api {
     return r.items ?? [];
   }
 
-  /** Sohbet numarası mükellefin telefonu olur (#861 iletişim; denetim kaydı sunucuda). */
+  /**
+   * Sohbet numarası mükellefin telefon listesine eklenir (#1145; denetim
+   * kaydı sunucuda). Var olan numaralar silinmez; liste boşsa birincil olur.
+   * Numara mükellefte zaten varsa (PHONE_EXISTS) iş bitmiş sayılır.
+   */
   async savePhone(engagementUuid: string, phone: string): Promise<void> {
-    await this.request("PUT", `/v1/tenant/engagements/${encodeURIComponent(engagementUuid)}/contacts`, { json: { phone } });
+    try {
+      await this.request("POST", `/v1/tenant/engagements/${encodeURIComponent(engagementUuid)}/phones`, {
+        json: { number: phone, role: "diger", whatsapp_enabled: true },
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "PHONE_EXISTS") return;
+      throw e;
+    }
   }
 
   lookup(chatKey: string): Promise<ChatLookup> {

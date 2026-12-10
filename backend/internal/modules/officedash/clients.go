@@ -49,6 +49,9 @@ type ClientsHandler struct {
 	Store Downloader
 	// Audit records contact changes (activity.Recorder); may be nil.
 	Audit Auditor
+	// Phones serves the taxpayer phone list (#1145); nil leaves the phone
+	// routes answering 500 and PUT .../contacts without list sync.
+	Phones PhoneQueries
 }
 
 // Client is one row of the office client list.

@@ -255,6 +255,13 @@ func (h *ClientsHandler) UpdateContacts(w http.ResponseWriter, r *http.Request) 
 		response.InternalErr(w, r, err, "Could not save contacts")
 		return
 	}
+	if h.Phones != nil && in.Phone != nil && v.Phone != before.Phone {
+		// Telefon listesi (#1145): eski tek alan birincil numarayı yazar.
+		if err := SyncLegacyContactPhone(ctx, h.Phones, e, currentUser(ctx), v.Phone); err != nil {
+			response.InternalErr(w, r, err, "Could not save contacts")
+			return
+		}
+	}
 	after := ContactValues{
 		Phone: saved.ContactPhone, Email: saved.ContactEmail,
 		PersonName: saved.ContactPersonName, PersonPhone: saved.ContactPersonPhone, PersonEmail: saved.ContactPersonEmail,

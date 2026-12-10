@@ -16,6 +16,7 @@ import (
 
 // boundedLists ignore limit; each is bounded by its domain.
 var boundedLists = map[string]string{
+	"GET /v1/tenant/engagements/{engagementUuid}/phones":                      "phone numbers of one taxpayer (#1145): at most 20 per office (MaxTaxpayerPhones), capped in SQL (LIMIT 50)",
 	"GET /v1/tenant/engagements/{engagementUuid}/document-tasks/missing":      "missing documents of one taxpayer for one month (#780): one row per document kind / bank account",
 	"GET /v1/tenant/engagements/{engagementUuid}/late-documents":              "late documents of one taxpayer (#780 C), capped in SQL",
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers":                     "uploaded books of one taxpayer, a few per period (#780), capped in SQL (LIMIT 500)",
