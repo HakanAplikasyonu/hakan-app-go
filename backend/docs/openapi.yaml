@@ -11389,6 +11389,78 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/passenger-car:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: invoiceUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Invoices]
+      operationId: getEngagementInvoicePassengerCar
+      summary: The invoice's binek otomobil KKEG decision (#1167)
+      description: |
+        Requires `tenant.invoices.read` and engagement access. A purchase
+        whose expense lines (7xx, 630–632) are a passenger car's cost is
+        split like an expense receipt: (100 − rate)% to the expense
+        account, rate% to the KKEG account (the office's binek otomobil
+        rate; with its VAT option the same share of the KDV too). The
+        plate is read from the invoice's notes and line texts, or picked
+        by the office. Without a plate a fuel invoice is split when the
+        taxpayer has exactly one passenger car (`single_car`, a warning)
+        and waits for the plate when it has several (`choose_plate`).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The decision and the invoice's draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeInvoicePassengerCarState"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Invoices]
+      operationId: putEngagementInvoicePassengerCar
+      summary: Pick the invoice's passenger car plate (#1167)
+      description: |
+        Requires `tenant.journals.write` and engagement access. `plate`: one
+        of the taxpayer's passenger cars, `"-"` (not a passenger car's cost,
+        never split) or null (clear the choice; the plate is read from the
+        invoice again). An untouched draft of the invoice is rebuilt with
+        the new split; `rebuild` says what happened. 400 `INVALID_PLATE`;
+        422 `NOT_PURCHASE`, `NOT_PASSENGER_CAR`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                plate: { type: [string, "null"], example: "34ABC123" }
+      responses:
+        "200":
+          description: The new decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeInvoicePassengerCarState"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: "`NOT_PURCHASE`, `NOT_PASSENGER_CAR`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/invoice-tax-accounts:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -34037,6 +34109,54 @@ components:
             invoice's current accounts, or why it was left as it is.
           allOf:
             - $ref: "#/components/schemas/InvoiceEntryRebuildItem"
+        passenger_car:
+          description: The binek otomobil KKEG decision (#1167); absent when the invoice is not a passenger car's cost.
+          allOf:
+            - $ref: "#/components/schemas/InvoicePassengerCar"
+
+    InvoicePassengerCar:
+      type: object
+      required: [status, plate, found_plates, candidates, chosen, split, warning, rate, vat, lines, kkeg_accounts]
+      properties:
+        status:
+          type: string
+          enum: [none, plate, chosen, single_car, choose_plate, not_passenger_car, unregistered, declined]
+          description: |
+            plate / chosen / single_car: split; choose_plate: "plaka
+            seçilmeli", not split until the office picks the plate;
+            not_passenger_car, unregistered, declined, none: not split.
+        plate: { type: string, description: "The plate the decision is about; empty when none." }
+        found_plates: { type: array, items: { type: string }, description: The plates read from the invoice. }
+        candidates: { type: array, items: { type: string }, description: "The taxpayer's passenger cars on the invoice date." }
+        chosen: { type: string, description: "The office's choice: empty, - (not a passenger car) or a plate." }
+        split: { type: boolean }
+        warning: { type: boolean, description: "single_car (split without a plate on the invoice) or choose_plate." }
+        rate: { type: string, description: "The office's KKEG percent, e.g. 30; empty when nothing is split." }
+        vat: { type: boolean, description: The same share of the KDV is KKEG too. }
+        lines: { type: array, items: { type: integer }, description: The invoice line numbers split (or to be split). }
+        kkeg_accounts: { type: array, items: { type: string } }
+
+    InvoicePassengerCarState:
+      type: object
+      required: [passenger_car, draft]
+      properties:
+        passenger_car: { $ref: "#/components/schemas/InvoicePassengerCar" }
+        draft:
+          oneOf:
+            - $ref: "#/components/schemas/InvoiceJournalDraftRef"
+            - type: "null"
+        rebuild:
+          description: After a change, what happened to the invoice's draft.
+          allOf:
+            - $ref: "#/components/schemas/InvoiceEntryRebuildItem"
+
+    EnvelopeInvoicePassengerCarState:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/InvoicePassengerCarState" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeInvoicePostingResult:
       type: object

@@ -89,7 +89,6 @@ func (q *Queries) GetInvoiceJournalLink(ctx context.Context, arg GetInvoiceJourn
 }
 
 const insertInvoiceJournalLink = `-- name: InsertInvoiceJournalLink :execrows
-
 INSERT INTO invoice_journal_links (organization_id, engagement_id, taxpayer_id, invoice_id, journal_draft_id, created_by)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (engagement_id, invoice_id) DO NOTHING
@@ -104,7 +103,6 @@ type InsertInvoiceJournalLinkParams struct {
 	CreatedBy      pgtype.Int8 `json:"created_by"`
 }
 
-// Faturadan muhasebe fişi (#669, Oğuz kararı 20.11).
 // Bir iş bir faturadan tek fiş üretir; ikinci istek 0 satır döner.
 func (q *Queries) InsertInvoiceJournalLink(ctx context.Context, arg InsertInvoiceJournalLinkParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertInvoiceJournalLink,
@@ -414,4 +412,36 @@ func (q *Queries) LockJournalDraftsForRebuild(ctx context.Context, arg LockJourn
 		return nil, err
 	}
 	return items, nil
+}
+
+const setInvoiceVehiclePlate = `-- name: SetInvoiceVehiclePlate :execrows
+
+UPDATE invoices SET
+    vehicle_plate        = $1::text,
+    vehicle_plate_set_by = CASE WHEN $1::text IS NULL THEN NULL ELSE $2::bigint END,
+    vehicle_plate_set_at = CASE WHEN $1::text IS NULL THEN NULL ELSE NOW() END
+WHERE taxpayer_id = $3 AND id = $4
+`
+
+type SetInvoiceVehiclePlateParams struct {
+	VehiclePlate pgtype.Text `json:"vehicle_plate"`
+	SetBy        pgtype.Int8 `json:"set_by"`
+	TaxpayerID   int64       `json:"taxpayer_id"`
+	ID           int64       `json:"id"`
+}
+
+// Faturadan muhasebe fişi (#669, Oğuz kararı 20.11).
+// Binek otomobil KKEG (#1167): müşavirin faturada seçtiği plaka; '-' binek
+// değil demektir, NULL seçimi kaldırır (plaka yine faturadan bulunur).
+func (q *Queries) SetInvoiceVehiclePlate(ctx context.Context, arg SetInvoiceVehiclePlateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setInvoiceVehiclePlate,
+		arg.VehiclePlate,
+		arg.SetBy,
+		arg.TaxpayerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

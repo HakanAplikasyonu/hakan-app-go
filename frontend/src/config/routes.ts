@@ -296,6 +296,9 @@ export const routes = {
     /** Genel Excel / CSV içe aktarma sihirbazı (#395, #518). */
     engagementExcelImports: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/excel-imports`,
+    /** Mükellef ayarları (#1167): fiş hesapları, araçlar, fatura düzeni … */
+    engagementSettings: (slug: string, engagementUuid: string) =>
+      `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/settings`,
     /** SGK borcu yoktur yazısı: işyerleri, görev ve güvenlik kodu (#925). */
     engagementSgk: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/sgk`,
