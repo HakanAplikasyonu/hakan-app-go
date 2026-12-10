@@ -16,7 +16,9 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 )
 
 // FileStore reads stored export files back (storage.Driver satisfies it).
@@ -342,6 +344,9 @@ type Settings struct {
 	// EffectiveLucaPullIntegrators is the list in force (own or office);
 	// read only.
 	EffectiveLucaPullIntegrators []string `json:"effective_luca_pull_integrators"`
+	// LucaInvoiceLineMode is "Faturaları Luca'ya aktarma düzeni" (#1160):
+	// vat_rate (default) or item.
+	LucaInvoiceLineMode accountingexport.InvoiceLineMode `json:"luca_invoice_line_mode"`
 }
 
 // SettingsInput saves the settings. LucaPullIntegrators: omitted keeps the
@@ -351,13 +356,15 @@ type SettingsInput struct {
 	InvoicesReachLucaDirectly bool            `json:"invoices_reach_luca_directly"`
 	BlockOnUnknownAccount     bool            `json:"block_on_unknown_account"`
 	LucaPullIntegrators       json.RawMessage `json:"luca_pull_integrators,omitempty"`
+	// LucaInvoiceLineMode: omitted keeps the saved value (#1160).
+	LucaInvoiceLineMode *accountingexport.InvoiceLineMode `json:"luca_invoice_line_mode,omitempty"`
 }
 
 // GetSettings returns the settings, or the column defaults when none saved.
 func (s *Service) GetSettings(ctx context.Context, scope engagementctx.Scope) (Settings, error) {
 	row, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.settingsView(ctx, scope, db.ExportSetting{BlockOnUnknownAccount: true})
+		return s.settingsView(ctx, scope, db.ExportSetting{BlockOnUnknownAccount: true, LucaInvoiceLineMode: string(accountingexport.InvoiceLinesByVATRate)})
 	}
 	if err != nil {
 		return Settings{}, err
@@ -366,7 +373,8 @@ func (s *Service) GetSettings(ctx context.Context, scope engagementctx.Scope) (S
 }
 
 func (s *Service) settingsView(ctx context.Context, scope engagementctx.Scope, row db.ExportSetting) (Settings, error) {
-	out := Settings{InvoicesReachLucaDirectly: row.InvoicesReachLucaDirectly, BlockOnUnknownAccount: row.BlockOnUnknownAccount}
+	out := Settings{InvoicesReachLucaDirectly: row.InvoicesReachLucaDirectly, BlockOnUnknownAccount: row.BlockOnUnknownAccount,
+		LucaInvoiceLineMode: accountingexport.InvoiceLineMode(row.LucaInvoiceLineMode).OrDefault()}
 	if row.LucaPullIntegrators != nil {
 		own := nonNilStrings(row.LucaPullIntegrators)
 		out.LucaPullIntegrators = &own
@@ -381,13 +389,20 @@ func (s *Service) settingsView(ctx context.Context, scope engagementctx.Scope, r
 
 // SaveSettings stores the settings.
 func (s *Service) SaveSettings(ctx context.Context, scope engagementctx.Scope, actorID int64, in SettingsInput) (Settings, error) {
+	if in.LucaInvoiceLineMode != nil && !in.LucaInvoiceLineMode.Valid() {
+		return Settings{}, fmt.Errorf("%w: luca_invoice_line_mode must be vat_rate or item", ErrInvalidLineMode)
+	}
+	cur, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Settings{}, err
+	}
+	mode := accountingexport.InvoiceLineMode(cur.LucaInvoiceLineMode).OrDefault()
+	if in.LucaInvoiceLineMode != nil {
+		mode = *in.LucaInvoiceLineMode
+	}
 	var pull []string // nil = NULL (office setting)
 	switch raw := strings.TrimSpace(string(in.LucaPullIntegrators)); raw {
 	case "":
-		cur, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return Settings{}, err
-		}
 		pull = cur.LucaPullIntegrators
 	case "null":
 	default:
@@ -395,7 +410,6 @@ func (s *Service) SaveSettings(ctx context.Context, scope engagementctx.Scope, a
 		if err := json.Unmarshal(in.LucaPullIntegrators, &list); err != nil {
 			return Settings{}, fmt.Errorf("%w: luca_pull_integrators must be a list or null", ErrInvalidIntegrator)
 		}
-		var err error
 		if pull, err = normalizeIntegrators(list); err != nil {
 			return Settings{}, err
 		}
@@ -403,10 +417,31 @@ func (s *Service) SaveSettings(ctx context.Context, scope engagementctx.Scope, a
 	row, err := s.q.UpsertExportSettings(ctx, db.UpsertExportSettingsParams{
 		OrganizationID: scope.OrganizationID, EngagementID: scope.ID,
 		InvoicesReachLucaDirectly: in.InvoicesReachLucaDirectly, BlockOnUnknownAccount: in.BlockOnUnknownAccount,
-		LucaPullIntegrators: pull, UpdatedBy: actor(actorID),
+		LucaPullIntegrators: pull, LucaInvoiceLineMode: string(mode), UpdatedBy: actor(actorID),
 	})
 	if err != nil {
 		return Settings{}, err
 	}
 	return s.settingsView(ctx, scope, row)
+}
+
+// InvoiceLineMode is the taxpayer's "Faturaları Luca'ya aktarma düzeni"
+// (#1160), the layout invoice fişleri are built with. export_settings is
+// read only inside a row level security scope (#166): a request without
+// one (the invoice posting routes) reads it in its own scoped transaction.
+func (s *Service) InvoiceLineMode(ctx context.Context, scope engagementctx.Scope) (accountingexport.InvoiceLineMode, error) {
+	read := func(ctx context.Context) (accountingexport.InvoiceLineMode, error) {
+		m, err := s.q.GetLucaInvoiceLineMode(ctx, db.GetLucaInvoiceLineModeParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
+		return accountingexport.InvoiceLineMode(m).OrDefault(), err
+	}
+	if _, ok := dbtx.Tx(ctx); ok {
+		return read(ctx)
+	}
+	var mode accountingexport.InvoiceLineMode
+	err := rls.WithScope(ctx, s.db, rls.FromRequest(ctx), func(ctx context.Context, _ pgx.Tx) error {
+		var err error
+		mode, err = read(ctx)
+		return err
+	})
+	return mode, err
 }

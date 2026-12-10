@@ -4,14 +4,20 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id;
 
 -- name: UpsertExportSettings :one
 -- luca_pull_integrators NULL: ofis ayarı geçerli (#466).
-INSERT INTO export_settings (organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, luca_pull_integrators, updated_by)
-VALUES (@organization_id, @engagement_id, @invoices_reach_luca_directly, @block_on_unknown_account, sqlc.narg(luca_pull_integrators)::text[], sqlc.narg(updated_by))
+INSERT INTO export_settings (organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, luca_pull_integrators, luca_invoice_line_mode, updated_by)
+VALUES (@organization_id, @engagement_id, @invoices_reach_luca_directly, @block_on_unknown_account, sqlc.narg(luca_pull_integrators)::text[], @luca_invoice_line_mode, sqlc.narg(updated_by))
 ON CONFLICT (engagement_id) DO UPDATE SET
     invoices_reach_luca_directly = EXCLUDED.invoices_reach_luca_directly,
     block_on_unknown_account = EXCLUDED.block_on_unknown_account,
     luca_pull_integrators = EXCLUDED.luca_pull_integrators,
+    luca_invoice_line_mode = EXCLUDED.luca_invoice_line_mode,
     updated_by = EXCLUDED.updated_by
 RETURNING *;
+
+-- name: GetLucaInvoiceLineMode :one
+-- Faturaları Luca'ya aktarma düzeni (#1160); ayar yoksa varsayılan vat_rate.
+SELECT COALESCE((SELECT es.luca_invoice_line_mode FROM export_settings es
+                 WHERE es.organization_id = @organization_id AND es.engagement_id = @engagement_id), 'vat_rate')::text AS mode;
 
 -- name: NextJournalEntryNo :one
 SELECT (COALESCE(MAX(entry_no), 0) + 1)::int AS next_no

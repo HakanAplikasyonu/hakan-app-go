@@ -658,6 +658,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.Conflict(w, r, "LEDGER_NOT_BALANCE_SHEET", "the taxpayer keeps an income/expense book; journal entries are not created")
 	case errors.Is(err, ErrInvalidIntegrator):
 		response.BadRequest(w, r, "INVALID_INTEGRATOR", err.Error())
+	case errors.Is(err, ErrInvalidLineMode):
+		response.BadRequest(w, r, "INVALID_LINE_MODE", err.Error())
 	case errors.Is(err, ErrUnbalanced):
 		response.Error(w, r, http.StatusUnprocessableEntity, "JOURNAL_UNBALANCED", err.Error())
 	case errors.Is(err, ErrReasonRequired):

@@ -86,6 +86,38 @@ type Settings struct {
 	IncludeInvoiceEntries     bool
 }
 
+// InvoiceLineMode is how an invoice's fiş lays out its base lines (#1160,
+// per taxpayer: export_settings.luca_invoice_line_mode).
+type InvoiceLineMode string
+
+// The invoice line modes.
+const (
+	// InvoiceLinesByVATRate ("KDV oranına göre tek satır", the default): one
+	// base line per account and VAT rate, quantity 1; many-item invoices
+	// stay easy to check.
+	InvoiceLinesByVATRate InvoiceLineMode = "vat_rate"
+	// InvoiceLinesByItem ("kalem kalem", stock-keeping firms): one base line
+	// per invoice item with its quantity; unit and unit price go into the
+	// line description (the fiş template has no such columns).
+	InvoiceLinesByItem InvoiceLineMode = "item"
+)
+
+// InvoiceLineModes lists the valid modes, the default first.
+var InvoiceLineModes = []InvoiceLineMode{InvoiceLinesByVATRate, InvoiceLinesByItem}
+
+// Valid reports whether m is a known mode.
+func (m InvoiceLineMode) Valid() bool {
+	return m == InvoiceLinesByVATRate || m == InvoiceLinesByItem
+}
+
+// OrDefault is m, or the default (vat_rate) when m is not a known mode.
+func (m InvoiceLineMode) OrDefault() InvoiceLineMode {
+	if m.Valid() {
+		return m
+	}
+	return InvoiceLinesByVATRate
+}
+
 // AccountPlan is the set of account codes the target program knows.
 type AccountPlan map[string]bool
 

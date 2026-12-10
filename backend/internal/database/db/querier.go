@@ -822,6 +822,8 @@ type Querier interface {
 	GetLucaCompanyList(ctx context.Context, organizationID int64) (GetLucaCompanyListRow, error)
 	// İzni verenin ve bilgisayarın adı (panel ve masaüstü gösterir).
 	GetLucaConsentNames(ctx context.Context, organizationID int64) (GetLucaConsentNamesRow, error)
+	// Faturaları Luca'ya aktarma düzeni (#1160); ayar yoksa varsayılan vat_rate.
+	GetLucaInvoiceLineMode(ctx context.Context, arg GetLucaInvoiceLineModeParams) (string, error)
 	// Son yoklayan etkin ajan: "Aktarıcı bilgisayar". last_heartbeat: SGK ekran
 	// haritasının sürümü (`sgk_map`) web panel uyarısı için okunur.
 	GetLucaRunner(ctx context.Context, organizationID int64) (GetLucaRunnerRow, error)

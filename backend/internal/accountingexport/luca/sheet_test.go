@@ -127,7 +127,13 @@ func compareSheet(t *testing.T, s ae.Sheet, data []byte) {
 			case ae.CellNumber:
 				want, _ := d(c.Value).Float64()
 				gotF, err := strconv.ParseFloat(raw, 64)
-				if err != nil || gotF != want || numFmt(t, f, name, ref) != 2 {
+				// Amounts carry 0.00 (format 2); Miktar is a plain number
+				// (general, no format; #1160).
+				wantFmt := 2
+				if c.Format == "" {
+					wantFmt = 0
+				}
+				if err != nil || gotF != want || numFmt(t, f, name, ref) != wantFmt {
 					t.Fatalf("%s: file %q fmt %d, shown number %s", ref, raw, numFmt(t, f, name, ref), c.Value)
 				}
 			case ae.CellDate:

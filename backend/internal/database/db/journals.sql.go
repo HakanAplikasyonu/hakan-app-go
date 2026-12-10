@@ -109,7 +109,7 @@ func (q *Queries) GetExportBatch(ctx context.Context, arg GetExportBatchParams) 
 }
 
 const getExportSettings = `-- name: GetExportSettings :one
-SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators FROM export_settings
+SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode FROM export_settings
 WHERE organization_id = $1 AND engagement_id = $2
 `
 
@@ -131,6 +131,7 @@ func (q *Queries) GetExportSettings(ctx context.Context, arg GetExportSettingsPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LucaPullIntegrators,
+		&i.LucaInvoiceLineMode,
 	)
 	return i, err
 }
@@ -175,6 +176,24 @@ func (q *Queries) GetJournalDraft(ctx context.Context, arg GetJournalDraftParams
 		&i.ApprovalNote,
 	)
 	return i, err
+}
+
+const getLucaInvoiceLineMode = `-- name: GetLucaInvoiceLineMode :one
+SELECT COALESCE((SELECT es.luca_invoice_line_mode FROM export_settings es
+                 WHERE es.organization_id = $1 AND es.engagement_id = $2), 'vat_rate')::text AS mode
+`
+
+type GetLucaInvoiceLineModeParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+// Faturaları Luca'ya aktarma düzeni (#1160); ayar yoksa varsayılan vat_rate.
+func (q *Queries) GetLucaInvoiceLineMode(ctx context.Context, arg GetLucaInvoiceLineModeParams) (string, error) {
+	row := q.db.QueryRow(ctx, getLucaInvoiceLineMode, arg.OrganizationID, arg.EngagementID)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
 }
 
 const insertExportBatch = `-- name: InsertExportBatch :one
@@ -1113,14 +1132,15 @@ func (q *Queries) SetJournalDraftLineDescription(ctx context.Context, arg SetJou
 }
 
 const upsertExportSettings = `-- name: UpsertExportSettings :one
-INSERT INTO export_settings (organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, luca_pull_integrators, updated_by)
-VALUES ($1, $2, $3, $4, $5::text[], $6)
+INSERT INTO export_settings (organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, luca_pull_integrators, luca_invoice_line_mode, updated_by)
+VALUES ($1, $2, $3, $4, $5::text[], $6, $7)
 ON CONFLICT (engagement_id) DO UPDATE SET
     invoices_reach_luca_directly = EXCLUDED.invoices_reach_luca_directly,
     block_on_unknown_account = EXCLUDED.block_on_unknown_account,
     luca_pull_integrators = EXCLUDED.luca_pull_integrators,
+    luca_invoice_line_mode = EXCLUDED.luca_invoice_line_mode,
     updated_by = EXCLUDED.updated_by
-RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators
+RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode
 `
 
 type UpsertExportSettingsParams struct {
@@ -1129,6 +1149,7 @@ type UpsertExportSettingsParams struct {
 	InvoicesReachLucaDirectly bool        `json:"invoices_reach_luca_directly"`
 	BlockOnUnknownAccount     bool        `json:"block_on_unknown_account"`
 	LucaPullIntegrators       []string    `json:"luca_pull_integrators"`
+	LucaInvoiceLineMode       string      `json:"luca_invoice_line_mode"`
 	UpdatedBy                 pgtype.Int8 `json:"updated_by"`
 }
 
@@ -1140,6 +1161,7 @@ func (q *Queries) UpsertExportSettings(ctx context.Context, arg UpsertExportSett
 		arg.InvoicesReachLucaDirectly,
 		arg.BlockOnUnknownAccount,
 		arg.LucaPullIntegrators,
+		arg.LucaInvoiceLineMode,
 		arg.UpdatedBy,
 	)
 	var i ExportSetting
@@ -1153,6 +1175,7 @@ func (q *Queries) UpsertExportSettings(ctx context.Context, arg UpsertExportSett
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LucaPullIntegrators,
+		&i.LucaInvoiceLineMode,
 	)
 	return i, err
 }

@@ -5,7 +5,8 @@
 //
 // The file is the Luca driver's default (verified-1) fiş template: one
 // header row (Fiş No … TC/Vergi No), one fiş per document, each VAT rate on
-// its own line. A fiş whose debit and credit do not balance is left out and
+// its own line; an invoice's base lines follow the taxpayer's "Faturaları
+// Luca'ya aktarma düzeni" (#1160). A fiş whose debit and credit do not balance is left out and
 // reported. An account the app does not know (no approved code, no
 // suggestion) is written with the usual main account and the line's Detay
 // Açıklama says "(hesap kodu kontrol edin)"; those lines are reported too.
@@ -195,7 +196,9 @@ type Line struct {
 	Description string
 	Debit       decimal.Decimal
 	Credit      decimal.Decimal
-	Check       string
+	// Quantity is Luca's Miktar (invoice base lines, #1160); nil = empty.
+	Quantity *decimal.Decimal
+	Check    string
 }
 
 // Doc is one document of a list, ready for its fiş.
@@ -323,7 +326,7 @@ func Entries(docs []Doc) (entries []ae.Entry, kept []Doc, check, skipped []Row) 
 				}
 			}
 			dd := docDate
-			e.Lines = append(e.Lines, ae.Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit,
+			e.Lines = append(e.Lines, ae.Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit, Quantity: l.Quantity,
 				DocNo: docNo, DocDate: &dd, TaxID: taxID, Source: ae.SourceRef{Kind: d.SourceKind, ID: d.SourceID, DocumentKey: d.Key, ETTN: ettnOf(d.Key)}})
 		}
 		entries = append(entries, e)

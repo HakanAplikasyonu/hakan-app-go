@@ -11,6 +11,7 @@ import {
   editValue,
   lockReason,
   moveCell,
+  plainNumber,
   validateEdit,
   type Sheet,
   type SheetRow,
@@ -77,6 +78,14 @@ describe("cellText", () => {
     expect(cellText(r.cells[5])).toBe("");
     expect(cellText(r.cells[2])).toBe("770.01");
     expect(cellRaw(r.cells[4])).toBe("1234.5");
+  });
+
+  it("shows Miktar (a number without format) with its own decimals (#1160)", () => {
+    expect(cellText({ kind: "number", value: "1" })).toBe("1");
+    expect(cellText({ kind: "number", value: "2.5" })).toBe("2,5");
+    expect(cellText({ kind: "number", value: "0.1250" })).toBe("0,125");
+    expect(cellText({ kind: "number", value: "3.00" })).toBe("3");
+    expect(plainNumber("abc")).toBe("abc");
   });
 });
 

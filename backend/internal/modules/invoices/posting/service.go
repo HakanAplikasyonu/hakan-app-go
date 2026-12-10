@@ -154,7 +154,7 @@ func draftInput(inv db.Invoice, e Entry) journals.DraftInput {
 	for _, l := range e.Lines {
 		dd := e.DocumentDate
 		in.Lines = append(in.Lines, journals.LineInput{
-			Account: l.Account, Description: l.Description, Debit: l.Debit, Credit: l.Credit,
+			Account: l.Account, Description: l.Description, Debit: l.Debit, Credit: l.Credit, Quantity: l.Quantity,
 			DocumentNo: e.DocumentNo, DocumentDate: &dd, SourceKind: SourceKind, SourceID: e.SourceID,
 		})
 	}
@@ -188,8 +188,22 @@ func (s *Service) input(ctx context.Context, sc engagementctx.Scope, inv db.Invo
 	if in.Plan, err = s.plan(ctx, sc, cariMain, vatMain); err != nil {
 		return in, err
 	}
-	in.Cari, err = s.cari(ctx, sc, inv, cariMain, in.Plan)
+	if in.Cari, err = s.cari(ctx, sc, inv, cariMain, in.Plan); err != nil {
+		return in, err
+	}
+	in.Mode, err = s.lineMode(ctx, sc)
 	return in, err
+}
+
+// lineMode is the taxpayer's invoice line layout (#1160). The posting
+// routes run without a row level security scope, so the journals service
+// reads it in one; InputFor (the Luca list export) already runs in one.
+func (s *Service) lineMode(ctx context.Context, sc engagementctx.Scope) (accountingexport.InvoiceLineMode, error) {
+	if s.journals != nil {
+		return s.journals.InvoiceLineMode(ctx, sc)
+	}
+	m, err := s.q.GetLucaInvoiceLineMode(ctx, db.GetLucaInvoiceLineModeParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID})
+	return accountingexport.InvoiceLineMode(m).OrDefault(), err
 }
 
 // cari: the approved customer account, else the counterparty memory, else
@@ -279,6 +293,7 @@ func item(r db.ListInvoiceItemsForPostingRow) Item {
 	it := Item{
 		LineNo: int(r.LineNo), Name: r.Name,
 		Net: repository.Dec(r.TaxExclusiveAmount), VAT: vatOf(r),
+		Quantity: repository.Dec(r.Quantity), Unit: r.UnitCode.String, UnitPrice: repository.Dec(r.UnitPrice),
 		Account: r.AccountCode, VATAccount: r.VatAccountCode,
 		Withholding: repository.Dec(r.WithholdingAmount), Excise: repository.Dec(r.ExciseAmount),
 		Communications: repository.Dec(r.CommunicationsTaxAmount), IncomeTax: repository.Dec(r.IncomeTaxWithholdingAmount),

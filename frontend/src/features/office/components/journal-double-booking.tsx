@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Permission } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
 
 import {
   useJournalActions,
@@ -29,6 +32,11 @@ import {
   doubleBookingText,
   str,
 } from "../lib/double-booking";
+import {
+  LUCA_INVOICE_LINE_MODES,
+  lineModeOf,
+  type LucaInvoiceLineMode,
+} from "../lib/luca-line-mode";
 import { Figure, Panel } from "./office-ui";
 
 export { DOUBLE_BOOKING_CODES };
@@ -275,6 +283,107 @@ export function LucaPullSettingsPanel({ engagement }: { engagement: string }) {
           </Button>
         </div>
         {error ? (
+          <p className="text-status-blocking text-xs">
+            {t("office.journals.pull.save_error")}
+          </p>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * "Faturaları Luca'ya aktarma düzeni" (#1160): the taxpayer's invoice fiş
+ * layout. KDV oranına göre tek satır (default) or kalem kalem (stock-keeping
+ * firms). Saving sends only this field with the other settings unchanged.
+ */
+export function LucaInvoiceLineModePanel({
+  engagement,
+}: {
+  engagement: string;
+}) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const { can } = usePermission();
+  const settings = useJournalSettings(slug, engagement);
+  const { saveSettings } = useJournalActions(slug, engagement);
+  const [draft, setDraft] = useState<LucaInvoiceLineMode | null>(null);
+
+  if (settings.isLoading) return <Skeleton className="h-32 w-full" />;
+  const saved = settings.data;
+  const current = lineModeOf(saved?.luca_invoice_line_mode);
+  const value = draft ?? current;
+  const canWrite = can(Permission.TenantJournalsExport) && !!saved;
+
+  return (
+    <Panel
+      title={t("office.journals.line_mode.title")}
+      description={t("office.journals.line_mode.description")}
+    >
+      <div className="space-y-3 p-4 text-sm" data-testid="luca-line-mode">
+        <RadioGroup
+          value={value}
+          onValueChange={(v) => setDraft(lineModeOf(v))}
+          disabled={!canWrite}
+          aria-label={t("office.journals.line_mode.title")}
+          className="gap-1"
+        >
+          {LUCA_INVOICE_LINE_MODES.map((m) => (
+            <Label
+              key={m}
+              className="flex min-h-11 items-start gap-3 py-1 leading-normal font-normal"
+            >
+              <RadioGroupItem
+                value={m}
+                className="mt-0.5"
+                data-testid={`luca-line-mode-${m}`}
+              />
+              <span className="space-y-0.5">
+                <span className="block font-medium">
+                  {t(`office.journals.line_mode.${m}`)}
+                </span>
+                <span className="text-muted-foreground block text-xs">
+                  {t(`office.journals.line_mode.${m}_hint`)}
+                </span>
+              </span>
+            </Label>
+          ))}
+        </RadioGroup>
+        <p className="text-muted-foreground text-xs">
+          {t("office.journals.line_mode.applies")}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={
+            !canWrite ||
+            draft === null ||
+            draft === current ||
+            saveSettings.isPending
+          }
+          onClick={() =>
+            saved &&
+            draft &&
+            saveSettings.mutate(
+              {
+                invoices_reach_luca_directly:
+                  saved.invoices_reach_luca_directly,
+                block_on_unknown_account: saved.block_on_unknown_account,
+                luca_invoice_line_mode: draft,
+              },
+              { onSuccess: () => setDraft(null) },
+            )
+          }
+          data-testid="luca-line-mode-save"
+        >
+          {saveSettings.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}
+          {t("office.journals.line_mode.save")}
+        </Button>
+        {saveSettings.error ? (
           <p className="text-status-blocking text-xs">
             {t("office.journals.pull.save_error")}
           </p>
