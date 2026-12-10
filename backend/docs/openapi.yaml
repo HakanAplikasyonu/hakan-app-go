@@ -28509,8 +28509,8 @@ components:
           items: { type: string, enum: [READ_TAX_ID_INVALID, READ_VAT_RATE_NOT_LEGAL, READ_DATE_IN_FUTURE] }
         checks:
           type: array
-          description: "Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen"
-          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE, RECEIPT_NO_BUYER, RECEIPT_ALREADY_IN_INVOICES, OUT_OF_PERIOD] }
+          description: "Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen. HIGH_AMOUNT and BLACKLISTED_PARTY are the office's review checks (#1167: high amount limit, black list)."
+          items: { type: string, enum: [RECEIPT_BUYER_MISMATCH, PLATE_NOT_REGISTERED, PLATE_UNREADABLE, RECEIPT_NO_BUYER, RECEIPT_ALREADY_IN_INVOICES, OUT_OF_PERIOD, HIGH_AMOUNT, BLACKLISTED_PARTY] }
         journal:
           oneOf:
             - $ref: "#/components/schemas/ReceiptJournalRef"

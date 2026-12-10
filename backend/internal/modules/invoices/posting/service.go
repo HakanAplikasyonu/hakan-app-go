@@ -20,6 +20,10 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
+	warnengine "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
 
@@ -118,11 +122,13 @@ func (s *Service) Post(ctx context.Context, sc engagementctx.Scope, actorID int6
 	var refusal *Refusal
 	if errors.As(err, &refusal) {
 		res.Outcome, res.Reason, res.LineNo, res.Detail = OutcomeRefused, refusal.Code, refusal.LineNo, refusal.Detail
+		s.roundingWarning(ctx, sc, inv, refusal, in.tolerance())
 		return res, nil
 	}
 	if err != nil {
 		return res, err
 	}
+	s.roundingWarning(ctx, sc, inv, nil, in.tolerance())
 	d, err := s.journals.CreateDraft(ctx, sc, actorID, draftInput(inv, entry))
 	if errors.Is(err, journals.ErrInvoicePosted) {
 		// A concurrent request booked it first.
@@ -148,10 +154,23 @@ func (s *Service) PostPeriod(ctx context.Context, sc engagementctx.Scope, actorI
 		return nil, err
 	}
 	out := make([]Result, 0, len(rows))
+	// Kara liste (#1167): an invoice of a black listed counterparty stays
+	// out of the bulk booking; the office books it alone after a look.
+	cfg, err := s.warningConfig().Resolve(ctx, subject(sc), []string{rules.CodeBlacklisted})
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
 		inv, err := s.Invoice(ctx, sc, r.Uuid)
 		if err != nil {
 			return out, err
+		}
+		if id := partyTaxID(inv); id != "" {
+			if _, hit := rules.Blacklisted(cfg, id); hit {
+				out = append(out, Result{InvoiceUUID: inv.Uuid, InvoiceNumber: inv.InvoiceNumber,
+					Outcome: OutcomeRefused, Reason: ReasonBlacklisted, Detail: id})
+				continue
+			}
 		}
 		res, err := s.Post(ctx, sc, actorID, inv)
 		if err != nil {
@@ -270,8 +289,47 @@ func (s *Service) input(ctx context.Context, sc engagementctx.Scope, inv db.Invo
 	if in.Accounts, err = s.taxAccounts(ctx, sc); err != nil {
 		return in, err
 	}
+	// Kuruş farkı eşiği (#1167): the office's ROUNDING_DIFFERENCE tolerance.
+	tol := rules.ResolveRoundingTolerance(ctx, s.warningConfig(), subject(sc))
+	in.Tolerance = &tol
 	in.Car, err = s.car(ctx, sc, inv, in)
 	return in, err
+}
+
+func subject(sc engagementctx.Scope) warnengine.Subject {
+	return warnengine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}
+}
+
+func (s *Service) warningConfig() *warningsrepo.Config { return warningsrepo.NewConfig(s.q) }
+
+// partyTaxID is the invoice counterparty's VKN, else TCKN.
+func partyTaxID(inv db.Invoice) string {
+	if v := strings.TrimSpace(inv.CustomerTaxNumber.String); v != "" {
+		return v
+	}
+	return strings.TrimSpace(inv.CustomerIdentityNumber.String)
+}
+
+// roundingWarning raises ROUNDING_DIFFERENCE on the invoice when its fiş
+// was refused for a kuruş difference above the tolerance, and resolves it
+// once the fiş is built (refusal nil or another reason). A failure only
+// loses the warning: the posting result is what the screen shows.
+func (s *Service) roundingWarning(ctx context.Context, sc engagementctx.Scope, inv db.Invoice, refusal *Refusal, tol decimal.Decimal) {
+	var findings []warnengine.Finding
+	if refusal != nil {
+		if refusal.Code != ReasonRounding {
+			return
+		}
+		diff, err := decimal.NewFromString(refusal.Detail)
+		if err != nil {
+			return
+		}
+		findings = []warnengine.Finding{rules.RoundingFinding(diff, tol)}
+	}
+	eng := warnengine.New(warningsrepo.NewWarnings(s.q), s.warningConfig())
+	id := inv.ID
+	_, _ = eng.Apply(ctx, subject(sc), rules.RoundingProducer,
+		warnengine.Entity{Type: catalog.EntityInvoice, ID: &id, Period: inv.Period}, []string{rules.CodeRounding}, findings)
 }
 
 // car decides the invoice's binek otomobil KKEG split (#1167) and loads
