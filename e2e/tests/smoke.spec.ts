@@ -130,8 +130,10 @@ test("UBL yükle: Atlas'ın 7 faturası sunucuda işleniyor", async () => {
 test("inceleme: fatura detayından öneri, kuyruktan onay", async () => {
   await office.goto(officePath(`/invoices?taxpayer=${atlas}`));
   await office.getByText("ATL2026000000102").first().click();
-  await office.getByRole("button", { name: "Hesap kodu öner" }).click();
-  await expect(office.getByText(/öneri hazır/)).toBeVisible();
+  // Öneri sayfa açılınca kendiliğinden istenir (#1167); düğme yok.
+  await expect(office.locator("#hesap-kodlari").getByTestId("invoice-account-code").first()).toBeVisible({
+    timeout: 30_000,
+  });
 
   await office.goto(officePath("/review"));
   // Kuyruk yüklenirken kısa süre "0 öneri bekliyor" görünür: sıfırdan büyük

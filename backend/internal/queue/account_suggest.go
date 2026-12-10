@@ -9,16 +9,20 @@ import (
 	"github.com/hibiken/asynq"
 )
 
-// TaskAccountSuggest proposes account codes for invoices an upload has just
-// stored (#319). It runs on QueueImports, after the UBL upload job.
+// TaskAccountSuggest proposes account codes for invoices just stored by any
+// ingestion path (#319, #1167), or for an engagement's invoices that never
+// had a suggestion (backfill). It runs on QueueImports.
 const TaskAccountSuggest = "app:accountrules:suggest"
 
-// AccountSuggestPayload names the engagement and its new invoices.
+// AccountSuggestPayload names the engagement and its new invoices. Without
+// an engagement the taxpayer's active one is used. Backfill: the
+// engagement's invoices awaiting a suggestion instead of Invoices.
 type AccountSuggestPayload struct {
 	OrganizationID int64       `json:"organization_id"`
 	EngagementID   int64       `json:"engagement_id"`
 	TaxpayerID     int64       `json:"taxpayer_id"`
 	Invoices       []uuid.UUID `json:"invoices"`
+	Backfill       bool        `json:"backfill,omitempty"`
 }
 
 // NewAccountSuggestTask builds the task.

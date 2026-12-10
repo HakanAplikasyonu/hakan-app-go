@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Pencil, X } from "lucide-react";
+import { Check, CheckCheck, Loader2, Pencil, Sparkles, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,8 +10,13 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import {
+  useAcceptAllSuggestions,
+  useAutoSuggestAccounts,
+} from "../hooks/use-auto-suggest";
+import {
   ACCOUNT_CODE_RE,
   accountValue,
+  confidenceOf,
   correctedAccountValue,
   suggestionContext,
   useAccountPlanAccounts,
@@ -19,13 +24,12 @@ import {
   useReviewDecision,
   useReviewSuggestions,
 } from "../hooks/use-review";
-import {
-  REVIEW_PAGE_MAX,
-  type ReviewSuggestion,
-} from "../services/review.service";
+import { isSuggesting } from "../lib/auto-suggest";
+import { humanRationale } from "../lib/suggestion-label";
+import { type ReviewSuggestion } from "../services/review.service";
+import { stackSuggestionFilter } from "../hooks/use-invoice-stack";
 import { Panel } from "./office-ui";
 
-const KIND = "account_code";
 const DECIDE_PERMISSION = "tenant.review.decide";
 
 /** Eski öneriler (yerine yenisi gelen, geri alınan) gösterilmez. */
@@ -35,42 +39,117 @@ const HIDDEN = new Set(["superseded", "reverted"]);
  * Fatura detayında hesap kodları (#669 F): satır, KDV ve cari hesap kodu
  * faturadan çıkmadan görülür, onaylanır ya da değiştirilir. Aynı alanın
  * birden fazla önerisi varsa en güncel olanı gösterilir.
+ *
+ * Öneri kendiliğinden istenir (#1167): faturada hiç öneri yoksa ve satırı
+ * varsa sayfa açılınca "Hesap öner" kullanıcı beklemeden çalışır; bekleyen
+ * öneriler "Önerildi" diye ayrışır ve "Tümünü onayla" ile tek seferde onaylanır.
+ * `autoSuggest` false iken (defter türü yüklenirken) istenmez.
  */
 export function InvoiceAccountCodes({
   engagement,
   invoice,
+  lineCount,
+  autoSuggest = true,
 }: {
   engagement: string;
   invoice: string;
+  /** Faturanın satır sayısı: satırsız faturada öneri istenmez. */
+  lineCount: number;
+  autoSuggest?: boolean;
 }) {
   const { t } = useLocale();
   const { can } = usePermission();
   const canDecide = can(DECIDE_PERMISSION);
-  const query = useReviewSuggestions({
-    engagement,
-    invoice,
-    status: "all",
-    kind: KIND,
-    limit: REVIEW_PAGE_MAX,
-    offset: 0,
-  });
+  const query = useReviewSuggestions(
+    stackSuggestionFilter(engagement, invoice),
+  );
   const rows = useMemo(
     () => latestPerField(query.data?.items ?? []),
     [query.data],
   );
+  const auto = useAutoSuggestAccounts({
+    engagement,
+    invoice,
+    canDecide,
+    loaded: autoSuggest && !!query.data && !query.isFetching,
+    suggestionCount: query.data?.items.length ?? 0,
+    missingCodes: lineCount > 0,
+  });
+  const suggesting = isSuggesting(auto.status);
+  const pending = rows.filter(
+    (s) => s.status === "pending" && !!accountValue(s.proposed_value).code,
+  );
+  const acceptAll = useAcceptAllSuggestions();
+  const errorText = useDecisionErrorText();
   const [editing, setEditing] = useState<string>();
   const plan = useAccountPlanAccounts(engagement, "", !!editing);
+
+  const onAcceptAll = () =>
+    acceptAll.mutate(pending, {
+      onSuccess: ({ accepted, failed }) => {
+        if (failed)
+          toast.error(t("office.invoice_codes.accept_all_partial", { failed }));
+        else
+          toast.success(
+            t("office.invoice_codes.accept_all_done", { count: accepted }),
+          );
+      },
+      onError: (err) => toast.error(errorText(err)),
+    });
+
+  const description = query.isLoading
+    ? undefined
+    : suggesting && !rows.length
+      ? t("office.invoice_codes.suggesting")
+      : auto.status === "error" && !rows.length
+        ? t("office.invoice_codes.suggest_error")
+        : rows.length
+          ? t("office.invoice_codes.description")
+          : t("office.invoice_codes.empty");
 
   return (
     <Panel
       id="hesap-kodlari"
       title={t("office.invoice_codes.title")}
-      description={
-        query.isLoading
-          ? undefined
-          : rows.length
-            ? t("office.invoice_codes.description")
-            : t("office.invoice_codes.empty")
+      description={description}
+      actions={
+        canDecide ? (
+          <div className="flex items-center gap-2">
+            {suggesting ? (
+              <span
+                className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
+                role="status"
+                data-testid="invoice-codes-suggesting"
+              >
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {t("office.invoice_codes.suggesting_short")}
+              </span>
+            ) : (
+              <Button
+                size="sm"
+                variant="link"
+                className="h-auto px-0 text-xs"
+                onClick={auto.rerun}
+                data-testid="invoice-codes-resuggest"
+              >
+                {t("office.invoice_codes.resuggest")}
+              </Button>
+            )}
+            {pending.length ? (
+              <Button
+                size="sm"
+                disabled={acceptAll.isPending}
+                onClick={onAcceptAll}
+                data-testid="invoice-codes-accept-all"
+              >
+                <CheckCheck className="size-4" aria-hidden />
+                {t("office.invoice_codes.accept_all", {
+                  count: pending.length,
+                })}
+              </Button>
+            ) : null}
+          </div>
+        ) : undefined
       }
     >
       {rows.length ? (
@@ -157,14 +236,28 @@ function CodeRow({
       { onError: (err) => toast.error(errorText(err)) },
     );
 
+  const suggested = s.status === "pending";
+  const why = suggested ? humanRationale(s.rationale, t) : "";
+  const confidence = Math.round(confidenceOf(s) * 100);
+
   return (
     <li
-      className="flex flex-wrap items-center gap-3 px-4 py-2.5"
+      className={
+        suggested
+          ? "border-brand flex flex-wrap items-center gap-3 border-s-2 px-4 py-2.5"
+          : "flex flex-wrap items-center gap-3 px-4 py-2.5"
+      }
       data-testid="invoice-account-code"
+      data-suggested={suggested || undefined}
     >
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm">{label}</div>
         <div className="text-muted-foreground text-xs">{field}</div>
+        {why ? (
+          <div className="text-text-2 truncate text-xs" title={why}>
+            {why}
+          </div>
+        ) : null}
       </div>
       {editing ? (
         <div className="flex items-center gap-2">
@@ -213,12 +306,26 @@ function CodeRow({
               </span>
             ) : null}
           </span>
-          <span
-            className="bg-surface-2 rounded-md border px-2 py-0.5 text-xs"
-            data-status={s.status}
-          >
-            {t(`office.invoice_codes.status_${s.status}`)}
-          </span>
+          {suggested ? (
+            <span
+              className="bg-brand-tint text-brand-text inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium"
+              data-status={s.status}
+              title={t("office.invoice_codes.status_pending")}
+            >
+              <Sparkles className="size-3.5" aria-hidden />
+              {t("office.invoice_codes.suggested")}
+              {confidence > 0 ? (
+                <span className="tabular-nums">%{confidence}</span>
+              ) : null}
+            </span>
+          ) : (
+            <span
+              className="bg-surface-2 rounded-md border px-2 py-0.5 text-xs"
+              data-status={s.status}
+            >
+              {t(`office.invoice_codes.status_${s.status}`)}
+            </span>
+          )}
           {canDecide ? (
             <div className="flex items-center gap-1">
               {s.status === "pending" ? (

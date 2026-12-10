@@ -1719,6 +1719,10 @@ type Querier interface {
 	ListInvoiceTaxSummaries(ctx context.Context, arg ListInvoiceTaxSummariesParams) ([]InvoiceTaxSummary, error)
 	// Faturanın ve satırlarının bu engagement'taki uyarıları.
 	ListInvoiceWarnings(ctx context.Context, arg ListInvoiceWarningsParams) ([]DataWarning, error)
+	// Hesap planı / kural sonrası otomatik öneri (#1167): mükellefin hesap kodu
+	// önerisi hiç olmamış ve kodu eksik satırı olan faturaları, en yeni önce;
+	// @before_id sayfalar (0: baştan), @lim sınırlar.
+	ListInvoicesAwaitingAccountSuggestions(ctx context.Context, arg ListInvoicesAwaitingAccountSuggestionsParams) ([]ListInvoicesAwaitingAccountSuggestionsRow, error)
 	ListInvoicesByPeriod(ctx context.Context, arg ListInvoicesByPeriodParams) ([]Invoice, error)
 	// Elle eşleştirmede seçilen faturalar: aynı yön, aktif; açık tutar bu
 	// hareketin eski eşleşmeleri hariç (yeniden eşleştirme).

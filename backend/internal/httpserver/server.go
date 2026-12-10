@@ -92,6 +92,7 @@ import (
 	oauthproviderusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/integrations/oauthprovider/usecase"
 	invoiceoffice "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/office"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
+	invoicerepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	invoiceupload "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/upload"
 	journalsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	latedocsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/latedocs"
@@ -705,8 +706,18 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	).WithThresholds(warningsrepository.NewConfig(deps.Queries))
 	// Hesap kodu önerileri (#25); yükleme sonrası kendiliğinden (#319).
 	accountRulesSvc := accountrulesusecase.New(accountrulesrepository.New(deps.DB, deps.Queries), reviewSvc)
+	// Her yoldan gelen faturaya (UBL, e-Fatura çekme, Excel, kaynaklar)
+	// kendiliğinden öneri; plan yüklenince ya da kural eklenince önerisi hiç
+	// olmamış faturalar da (#1167).
 	autoSuggest := accountrulesmodule.RunAutoSuggest(deps.DB, accountRulesSvc, log)
-	ublSvc.WithAfterProcess(accountrulesmodule.AfterUpload(ublEnq, autoSuggest, log))
+	var suggestEnq accountrulesmodule.Enqueuer
+	if deps.Queue != nil {
+		suggestEnq = deps.Queue
+	}
+	suggestTrigger := accountrulesmodule.NewTrigger(suggestEnq, autoSuggest, log)
+	suggestBackfill := func(ctx context.Context, s engagementctx.Scope) {
+		suggestTrigger.Backfill(ctx, accountrulesusecase.Subject{OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID})
+	}
 	// Banka hareketi → mizan hesabı (#383): takma ad hafızası, hesap önerisi,
 	// inceleme ve onaylananlardan yevmiye taslağı (Luca / Zirve çıktısına girer).
 	bankFlow := bankposting.NewWorkflow(deps.DB, reviewSvc, journalsmodule.New(deps.DB, deps.Storage))
@@ -826,9 +837,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 			WithActivity(activityRec),
 		review:       reviewhandler.New(reviewSvc, activityRec),
 		receipts:     receiptshandler.New(receiptsSvc).WithAudit(activityRec),
-		accountrules: accountruleshandler.New(accountRulesSvc),
-		accountplan:  accountplanhandler.New(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries))),
-		planexport:   planexport.NewHandler(planexport.New(deps.DB)),
+		accountrules: accountruleshandler.New(accountRulesSvc).WithMemoryAdded(suggestBackfill),
+		accountplan: accountplanhandler.New(accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries))).
+			WithImported(suggestBackfill),
+		planexport: planexport.NewHandler(planexport.New(deps.DB)),
 		// Held expenses, Z reports, financial transactions and bank movements
 		// are written by their own modules when the office applies the
 		// request (#1130).
@@ -919,7 +931,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 
 	s.http = &http.Server{
 		Addr:         cfg.HTTP.Addr,
-		Handler:      tracing.HTTP(middleware.RequestID(clientip.Middleware(ipResolver)(middleware.ServerErrors(log)(metrics.Default.HTTP(limiter.UploadGuard(periodq.Middleware(mux))))))),
+		Handler:      tracing.HTTP(middleware.RequestID(clientip.Middleware(ipResolver)(middleware.ServerErrors(log)(metrics.Default.HTTP(limiter.UploadGuard(periodq.Middleware(invoicerepository.WrittenMiddleware(suggestTrigger.InvoiceWritten)(mux)))))))),
 		ReadTimeout:  cfg.HTTP.ReadTimeout,
 		WriteTimeout: cfg.HTTP.WriteTimeout,
 		IdleTimeout:  cfg.HTTP.IdleTimeout,
