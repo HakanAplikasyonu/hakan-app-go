@@ -10833,6 +10833,7 @@ paths:
         - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
         - { name: direction, in: query, required: false, schema: { type: string, enum: [outgoing, incoming] } }
         - { name: hide_excluded, in: query, required: false, description: Leave out the invoices the office excluded from the returns (#546), schema: { type: boolean, default: false } }
+        - { name: carried_over, in: query, required: false, description: "Only the invoices whose realization (intaç) month is after the document month: \"sonraki aya devreden\" (#1167)", schema: { type: boolean, default: false } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - name: cursor
@@ -11024,6 +11025,58 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           description: "`TAX_ID_SET`, `PERIOD_LOCKED`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/realization:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: invoiceUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Invoices]
+      operationId: setEngagementInvoiceRealization
+      summary: Set or clear an export's realization (intaç) date and rate (#1167)
+      description: |
+        Requires `tenant.invoices.write` and engagement access. The invoice's
+        fiş is then dated on the realization date, converted at the
+        realization rate (null: the invoice's own rate) and booked in the
+        realization month; a later month than the document month lists the
+        invoice as "sonraki aya devreden" (`carried_over`). `date: null`
+        clears both. Foreign currency invoices, IHRACAT profile invoices and
+        exempt / ihraç kayıtlı sales only; the date within a year of the
+        invoice date. Recorded in the activity log.
+        409 `INVOICE_POSTED` (delete the fiş first), `PERIOD_LOCKED`,
+        `NOT_FOREIGN_CURRENCY` (a rate on a TL invoice); 422
+        `NOT_EXPORT_OR_FOREIGN`, `REALIZATION_OUT_OF_WINDOW`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                date: { type: [string, "null"], format: date, example: "2026-11-05" }
+                rate: { type: [string, "null"], example: "36.1250", description: TL per unit, at most 6 decimals }
+      responses:
+        "200":
+          description: The invoice after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeOfficeInvoiceDetail"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: "`NOT_EXPORT_OR_FOREIGN`, `REALIZATION_OUT_OF_WINDOW`"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -11319,6 +11372,65 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/invoice-tax-accounts:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Invoices]
+      operationId: getEngagementInvoiceTaxAccounts
+      summary: The taxpayer's invoice tax accounts (#1167)
+      description: |
+        Requires `tenant.invoices.read` and engagement access. The accounts
+        invoice fişleri use for special taxes (ÖTV, ÖİV …, asked the first
+        time and then remembered), KDV withheld on purchases (360), export
+        sales (601) and returns from customers (610). An empty field is
+        found in the plan.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeInvoiceTaxAccounts"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Invoices]
+      operationId: putEngagementInvoiceTaxAccounts
+      summary: Save the taxpayer's invoice tax accounts (#1167)
+      description: |
+        Requires `tenant.journals.write` and engagement access. Replaces the
+        whole object; a special tax key with an empty account is cleared.
+        Fişler made before keep their accounts. 422 `INVALID_TAX_ACCOUNTS`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceTaxAccounts"
+      responses:
+        "200":
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeInvoiceTaxAccounts"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "422":
+          description: "`INVALID_TAX_ACCOUNTS`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/engagements/{engagementUuid}/invoice-postings/rebuild:
@@ -33644,8 +33756,13 @@ components:
       allOf:
         - $ref: "#/components/schemas/TaxpayerInvoice"
         - type: object
-          required: [open_warnings, vat_deduction_period, excluded]
+          required: [open_warnings, vat_deduction_period, excluded, realization]
           properties:
+            realization:
+              description: The export's realization (intaç) date and rate (#1167); null when not entered.
+              oneOf:
+                - $ref: "#/components/schemas/InvoiceRealization"
+                - type: "null"
             excluded: { type: boolean, description: Left out of the tax returns by the office (#546) }
             open_warnings: { type: integer, format: int64, description: Open data warnings on the invoice in this engagement }
             vat_deduction_period:
@@ -33682,8 +33799,13 @@ components:
       allOf:
         - $ref: "#/components/schemas/TaxpayerInvoiceDetail"
         - type: object
-          required: [has_ubl, warnings, exchange_rate_entry, counterparty_tax_id_entry, vat_deduction_period, vat_deduction_entry, exclusion, bank_match_count]
+          required: [has_ubl, warnings, exchange_rate_entry, counterparty_tax_id_entry, vat_deduction_period, vat_deduction_entry, exclusion, bank_match_count, realization]
           properties:
+            realization:
+              description: The export's realization (intaç) date and rate (#1167); null when not entered.
+              oneOf:
+                - $ref: "#/components/schemas/InvoiceRealization"
+                - type: "null"
             exclusion:
               description: Why the office left the invoice out of the returns (#546); null when it is in them.
               oneOf:
@@ -33828,6 +33950,55 @@ components:
         data: { $ref: "#/components/schemas/InvoiceJournalLink" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
+    InvoiceRealization:
+      type: object
+      required: [date, rate, carried_over]
+      properties:
+        date: { type: string, format: date }
+        rate: { type: [string, "null"], description: "The realization rate; null = the invoice's own rate." }
+        carried_over: { type: boolean, description: "The realization month is after the document month (sonraki aya devreden)." }
+        set_at: { type: string, format: date-time }
+
+    InvoiceTaxAccounts:
+      type: object
+      additionalProperties: false
+      properties:
+        special:
+          type: object
+          description: |
+            Special tax account by direction and UBL tax type code
+            ("incoming:4080" → "689.01"); "item" books the tax to the line's
+            own account (maliyete).
+          additionalProperties: { type: string }
+        purchase_withholding: { type: string, description: "360 account of KDV withheld on purchases." }
+        export_sales: { type: string, description: "601 account of export sales." }
+        sales_return: { type: string, description: "610 account of returns from customers." }
+
+    EnvelopeInvoiceTaxAccounts:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/InvoiceTaxAccounts" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    InvoicePostingGroup:
+      type: object
+      required: [key, label]
+      properties:
+        key: { type: string, example: "outgoing|exempt|EUR" }
+        label: { type: string, example: "Giden istisna e-faturalar (EUR)" }
+
+    InvoicePostingGroupCount:
+      allOf:
+        - $ref: "#/components/schemas/InvoicePostingGroup"
+        - type: object
+          required: [created, existing, refused]
+          properties:
+            created: { type: integer }
+            existing: { type: integer }
+            refused: { type: integer }
+
     InvoicePostingResult:
       type: object
       required: [invoice_uuid, invoice_number, outcome]
@@ -33839,9 +34010,10 @@ components:
         reason:
           type: string
           description: Why it was refused.
-          enum: [NOT_ACTIVE, EXCLUDED, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING]
+          enum: [NOT_ACTIVE, EXCLUDED, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, SPECIAL_TAX_ACCOUNT_MISSING, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING]
         line_no: { type: integer, description: "ITEM_ACCOUNT_MISSING: the line without an account code." }
-        detail: { type: string }
+        detail: { type: string, description: "SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate." }
+        group: { $ref: "#/components/schemas/InvoicePostingGroup" }
 
     EnvelopeInvoicePostingResult:
       type: object
@@ -33853,11 +34025,15 @@ components:
 
     InvoicePostingBatch:
       type: object
-      required: [period, created, refused, items]
+      required: [period, created, refused, items, groups]
       properties:
         period: { type: string, example: "2026-10" }
         created: { type: integer }
         refused: { type: integer }
+        groups:
+          type: array
+          description: The invoices by kind and currency (#1167); purchases and sales never share a group.
+          items: { $ref: "#/components/schemas/InvoicePostingGroupCount" }
         items:
           type: array
           items: { $ref: "#/components/schemas/InvoicePostingResult" }

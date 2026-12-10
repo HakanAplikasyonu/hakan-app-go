@@ -19,15 +19,11 @@ import (
 // TaxExclusiveAmount (LineExtensionAmount less the document allowances),
 // the KDV lines to its TaxTotal (rate by rate), the line count follows the
 // layout's rule, and the entry Build makes balances with the cari line
-// equal to the invoice total. Invoices Build does not book yet (tevkifat,
-// istisna, iade, döviz) are refused the same way in both layouts.
+// equal to the invoice total. Tevkifat, istisna, iade and döviz are booked
+// too (#1167): those balance, with their own cari and KDV rules.
 
-var fixtureRefusals = map[string]string{
-	"atlas-03-tevkifat.xml":  ReasonWithholding,
-	"atlas-04-istisna.xml":   ReasonExemption,
-	"atlas-05-iade-alis.xml": ReasonReturn,
-	"atlas-06-doviz-usd.xml": ReasonForeignCurrency,
-}
+// fixtureRefusals: none since #1167.
+var fixtureRefusals = map[string]string{}
 
 func ownTaxID(t *testing.T, file string) string {
 	t.Helper()
@@ -61,6 +57,12 @@ func fixtureInput(inv model.Invoice, mode ae.InvoiceLineMode) Input {
 		Cari: "",
 		Mode: mode,
 	}
+	if inv.Profile != nil {
+		in.Invoice.Profile = *inv.Profile
+	}
+	if inv.ExchangeRate != nil {
+		in.Invoice.ExchangeRate = *inv.ExchangeRate
+	}
 	for _, it := range inv.Items {
 		r := it.TaxRate
 		x := Item{
@@ -68,6 +70,7 @@ func fixtureInput(inv model.Invoice, mode ae.InvoiceLineMode) Input {
 			Quantity: it.Quantity, Unit: it.UnitCode, UnitPrice: it.UnitPrice, Account: account,
 			Withholding: it.WithholdingAmount, Excise: it.ExciseAmount, Communications: it.CommunicationsTaxAmount,
 			IncomeTax: it.IncomeTaxWithholdingAmount, ExemptionCode: it.TaxExemptionCode,
+			WithholdingCode: it.WithholdingCode, WithholdingRate: it.WithholdingRate,
 		}
 		for _, b := range it.TaxBreakdowns {
 			amt, _ := decimal.NewFromString(b.TaxAmount)
@@ -181,6 +184,10 @@ func TestFixturesBothLineModes(t *testing.T) {
 				}
 				if !e.Balanced() {
 					t.Fatal("not balanced")
+				}
+				if k := KindOf(in.Invoice, in.Items); k.Foreign || k.Withholding || k.Return {
+					// Their own tests check the lines (coverage_test.go).
+					return
 				}
 				var debit, credit, base, vat, cari decimal.Decimal
 				baseLines, vatLines := 0, 0

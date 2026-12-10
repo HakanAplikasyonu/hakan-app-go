@@ -8255,6 +8255,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/realization": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear an export's realization (intaç) date and rate (#1167)
+         * @description Requires `tenant.invoices.write` and engagement access. The invoice's
+         *     fiş is then dated on the realization date, converted at the
+         *     realization rate (null: the invoice's own rate) and booked in the
+         *     realization month; a later month than the document month lists the
+         *     invoice as "sonraki aya devreden" (`carried_over`). `date: null`
+         *     clears both. Foreign currency invoices, IHRACAT profile invoices and
+         *     exempt / ihraç kayıtlı sales only; the date within a year of the
+         *     invoice date. Recorded in the activity log.
+         *     409 `INVOICE_POSTED` (delete the fiş first), `PERIOD_LOCKED`,
+         *     `NOT_FOREIGN_CURRENCY` (a rate on a TL invoice); 422
+         *     `NOT_EXPORT_OR_FOREIGN`, `REALIZATION_OUT_OF_WINDOW`.
+         */
+        put: operations["setEngagementInvoiceRealization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/vat-deduction-period": {
         parameters: {
             query?: never;
@@ -8449,6 +8488,44 @@ export interface paths {
          *     refused invoices are listed with their reason.
          */
         post: operations["postEngagementInvoicePostings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/invoice-tax-accounts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The taxpayer's invoice tax accounts (#1167)
+         * @description Requires `tenant.invoices.read` and engagement access. The accounts
+         *     invoice fişleri use for special taxes (ÖTV, ÖİV …, asked the first
+         *     time and then remembered), KDV withheld on purchases (360), export
+         *     sales (601) and returns from customers (610). An empty field is
+         *     found in the plan.
+         */
+        get: operations["getEngagementInvoiceTaxAccounts"];
+        /**
+         * Save the taxpayer's invoice tax accounts (#1167)
+         * @description Requires `tenant.journals.write` and engagement access. Replaces the
+         *     whole object; a special tax key with an empty account is cleared.
+         *     Fişler made before keep their accounts. 422 `INVALID_TAX_ACCOUNTS`.
+         */
+        put: operations["putEngagementInvoiceTaxAccounts"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -26699,6 +26776,8 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         OfficeInvoice: components["schemas"]["TaxpayerInvoice"] & {
+            /** @description The export's realization (intaç) date and rate (#1167); null when not entered. */
+            realization: components["schemas"]["InvoiceRealization"] | null;
             /** @description Left out of the tax returns by the office (#546) */
             excluded: boolean;
             /**
@@ -26737,6 +26816,8 @@ export interface components {
             created_at: string;
         };
         OfficeInvoiceDetail: components["schemas"]["TaxpayerInvoiceDetail"] & {
+            /** @description The export's realization (intaç) date and rate (#1167); null when not entered. */
+            realization: components["schemas"]["InvoiceRealization"] | null;
             /** @description Why the office left the invoice out of the returns (#546); null when it is in them. */
             exclusion: components["schemas"]["InvoiceExclusion"] | null;
             /**
@@ -26849,6 +26930,49 @@ export interface components {
             data: components["schemas"]["InvoiceJournalLink"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        InvoiceRealization: {
+            /** Format: date */
+            date: string;
+            /** @description The realization rate; null = the invoice's own rate. */
+            rate: string | null;
+            /** @description The realization month is after the document month (sonraki aya devreden). */
+            carried_over: boolean;
+            /** Format: date-time */
+            set_at?: string;
+        };
+        InvoiceTaxAccounts: {
+            /**
+             * @description Special tax account by direction and UBL tax type code
+             *     ("incoming:4080" → "689.01"); "item" books the tax to the line's
+             *     own account (maliyete).
+             */
+            special?: {
+                [key: string]: string;
+            };
+            /** @description 360 account of KDV withheld on purchases. */
+            purchase_withholding?: string;
+            /** @description 601 account of export sales. */
+            export_sales?: string;
+            /** @description 610 account of returns from customers. */
+            sales_return?: string;
+        };
+        EnvelopeInvoiceTaxAccounts: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["InvoiceTaxAccounts"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        InvoicePostingGroup: {
+            /** @example outgoing|exempt|EUR */
+            key: string;
+            /** @example Giden istisna e-faturalar (EUR) */
+            label: string;
+        };
+        InvoicePostingGroupCount: components["schemas"]["InvoicePostingGroup"] & {
+            created: number;
+            existing: number;
+            refused: number;
+        };
         InvoicePostingResult: {
             /** Format: uuid */
             invoice_uuid: string;
@@ -26860,10 +26984,12 @@ export interface components {
              * @description Why it was refused.
              * @enum {string}
              */
-            reason?: "NOT_ACTIVE" | "EXCLUDED" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING";
+            reason?: "NOT_ACTIVE" | "EXCLUDED" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "SPECIAL_TAX_ACCOUNT_MISSING" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING";
             /** @description ITEM_ACCOUNT_MISSING: the line without an account code. */
             line_no?: number;
+            /** @description SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate. */
             detail?: string;
+            group?: components["schemas"]["InvoicePostingGroup"];
         };
         EnvelopeInvoicePostingResult: {
             /** @enum {boolean} */
@@ -26876,6 +27002,8 @@ export interface components {
             period: string;
             created: number;
             refused: number;
+            /** @description The invoices by kind and currency (#1167); purchases and sales never share a group. */
+            groups: components["schemas"]["InvoicePostingGroupCount"][];
             items: components["schemas"]["InvoicePostingResult"][];
         };
         EnvelopeInvoicePostingBatch: {
@@ -46357,6 +46485,8 @@ export interface operations {
                 direction?: "outgoing" | "incoming";
                 /** @description Leave out the invoices the office excluded from the returns (#546) */
                 hide_excluded?: boolean;
+                /** @description Only the invoices whose realization (intaç) month is after the document month: "sonraki aya devreden" (#1167) */
+                carried_over?: boolean;
                 limit?: number;
                 offset?: number;
                 /**
@@ -46575,6 +46705,65 @@ export interface operations {
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
             /** @description `TAX_ID_SET`, `PERIOD_LOCKED` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setEngagementInvoiceRealization: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date
+                     * @example 2026-11-05
+                     */
+                    date?: string | null;
+                    /**
+                     * @description TL per unit
+                     * @example 36.1250
+                     */
+                    rate?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The invoice after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeInvoiceDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `NOT_EXPORT_OR_FOREIGN`, `REALIZATION_OUT_OF_WINDOW` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -46933,6 +47122,82 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementInvoiceTaxAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceTaxAccounts"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putEngagementInvoiceTaxAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceTaxAccounts"];
+            };
+        };
+        responses: {
+            /** @description The saved settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoiceTaxAccounts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            /** @description `INVALID_TAX_ACCOUNTS` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };

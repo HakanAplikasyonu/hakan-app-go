@@ -271,6 +271,8 @@ function InvoicesInner() {
   const listState = useUrlListState({ initialPageSize: PAGE });
   const direction = (listState.getParam("direction") ?? "all") as Dir;
   const hideExcluded = listState.getParam("beyan") === "girenler";
+  // Sonraki aya devreden (#1167): gerçekleşme ayı belge ayından sonra.
+  const carriedOver = listState.getParam("devreden") === "evet";
   const open = listState.getParam("invoice");
   const openInvoice = (uuid: string | null) =>
     listState.setParams({ invoice: uuid }, { resetPage: false });
@@ -279,6 +281,7 @@ function InvoicesInner() {
     direction: direction === "all" ? undefined : direction,
     period,
     hide_excluded: hideExcluded ? "true" : undefined,
+    carried_over: carriedOver ? "true" : undefined,
     limit: listState.params.limit,
     offset: listState.params.offset,
   });
@@ -376,6 +379,20 @@ function InvoicesInner() {
             { value: "included", label: t("office.exclusion.filter_hide") },
           ]}
         />
+        <div className="flex items-end">
+          <Button
+            type="button"
+            size="sm"
+            variant={carriedOver ? "default" : "outline"}
+            aria-pressed={carriedOver}
+            data-testid="carried-over-filter"
+            onClick={() =>
+              listState.setParams({ devreden: carriedOver ? null : "evet" })
+            }
+          >
+            {t("office.realization.carried_over_filter")}
+          </Button>
+        </div>
         {/* Excel indir (elle yükleme): süzgeçteki yönün faturaları; "tümü"
             seçiliyse pencerede gelen / giden seçilir. */}
         {engagement ? (

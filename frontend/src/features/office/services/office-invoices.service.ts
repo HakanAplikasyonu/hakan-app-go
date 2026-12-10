@@ -17,6 +17,7 @@ export type EngagementTaxpayer = components["schemas"]["Taxpayer"];
 export type InvoicePostingResult =
   components["schemas"]["InvoicePostingResult"];
 export type InvoicePostingBatch = components["schemas"]["InvoicePostingBatch"];
+export type InvoiceTaxAccounts = components["schemas"]["InvoiceTaxAccounts"];
 
 /** Kilitli dönemde beyan dışı bırakma kararı talep olarak bekler (#546). */
 export type InvoiceExclusionHeld =
@@ -33,6 +34,8 @@ export type InvoiceFilter = {
   period?: string;
   /** Beyan dışı bırakılanlar listede olmasın (#546). */
   hide_excluded?: "true";
+  /** Gerçekleşme ayı belge ayından sonra olanlar: sonraki aya devreden (#1167). */
+  carried_over?: "true";
   limit: number;
   offset: number;
 };
@@ -182,6 +185,40 @@ export const officeInvoiceService = {
       "PUT",
       `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/counterparty-tax-id`,
       { body: { tax_id: taxID }, silent: true },
+    );
+  },
+  /** Mükellefin fatura vergi hesapları (#1167): ÖTV / ÖİV, tevkifat, 601, 610. */
+  taxAccounts(slug: string, engagement: string) {
+    return tenantRequest<InvoiceTaxAccounts>(
+      slug,
+      "GET",
+      `${eng(engagement)}/invoice-tax-accounts`,
+    );
+  },
+  saveTaxAccounts(slug: string, engagement: string, body: InvoiceTaxAccounts) {
+    return tenantRequest<InvoiceTaxAccounts>(
+      slug,
+      "PUT",
+      `${eng(engagement)}/invoice-tax-accounts`,
+      { body, silent: true },
+    );
+  },
+  /**
+   * İhracat gerçekleşme (intaç) tarihi ve kuru (#1167): fiş bu tarihe ve
+   * kura göre kesilir; `date: null` ikisini de temizler. Faturanın yeni
+   * hâli döner.
+   */
+  setRealization(
+    slug: string,
+    engagement: string,
+    invoice: string,
+    body: { date: string | null; rate: string | null },
+  ) {
+    return tenantRequest<OfficeInvoiceDetail>(
+      slug,
+      "PUT",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/realization`,
+      { body, silent: true },
     );
   },
   /**

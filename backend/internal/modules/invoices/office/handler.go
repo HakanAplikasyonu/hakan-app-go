@@ -94,6 +94,9 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// KDV indirim dönemi (#640): alış faturasının KDV'si sonraki bir aya alınır.
 	mux.Handle("PUT "+base+"/{invoiceUuid}/vat-deduction-period", write(h.setVATDeductionPeriod))
 	mux.Handle("DELETE "+base+"/{invoiceUuid}/vat-deduction-period", write(h.clearVATDeductionPeriod))
+	// İhracat gerçekleşme (intaç) tarihi ve kuru (#1167): fiş o tarihe ve
+	// kura göre kesilir.
+	mux.Handle("PUT "+base+"/{invoiceUuid}/realization", write(h.setRealization))
 	// Beyan dışı bırak / beyana geri al (#546).
 	if h.exclusions != nil {
 		mux.Handle("GET "+base+"/{invoiceUuid}/duplicate-candidates", chain(h.duplicateCandidates))
@@ -311,6 +314,38 @@ type Row struct {
 	VATDeductionPeriod *string `json:"vat_deduction_period"`
 	// Excluded: left out of the returns by the office (#546).
 	Excluded bool `json:"excluded"`
+	// Realization: the export's gerçekleşme (intaç) date and rate (#1167);
+	// null when not entered.
+	Realization *Realization `json:"realization"`
+}
+
+// Realization is an invoice's gerçekleşme (intaç) date and rate (#1167).
+type Realization struct {
+	Date string `json:"date"` // YYYY-MM-DD
+	// Rate: the realization rate; null = the invoice's own rate.
+	Rate *string `json:"rate"`
+	// CarriedOver: the realization month is after the document month
+	// ("sonraki aya devreden").
+	CarriedOver bool       `json:"carried_over"`
+	SetAt       *time.Time `json:"set_at,omitempty"`
+}
+
+// RealizationOf is the invoice's realization, nil when not entered.
+func RealizationOf(inv db.Invoice) *Realization {
+	if !inv.RealizationDate.Valid {
+		return nil
+	}
+	d := inv.RealizationDate.Time
+	out := &Realization{Date: d.Format("2006-01-02"), CarriedOver: d.Format("2006-01") > inv.Period}
+	if inv.RealizationRate.Valid {
+		v := repository.Dec(inv.RealizationRate).String()
+		out.Rate = &v
+	}
+	if inv.RealizationSetAt.Valid {
+		t := inv.RealizationSetAt.Time
+		out.SetAt = &t
+	}
+	return out
 }
 
 type page struct {
@@ -329,6 +364,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	limit, offset := paging(q.Get("limit"), q.Get("offset"))
 	period := strings.TrimSpace(q.Get("period"))
 	hideExcluded := q.Get("hide_excluded") == "true"
+	carriedOver := q.Get("carried_over") == "true"
 	direction := strings.TrimSpace(q.Get("direction"))
 	if direction != "" && direction != "outgoing" && direction != "incoming" {
 		response.Error(w, r, http.StatusBadRequest, "INVALID_DIRECTION", "direction must be outgoing or incoming")
@@ -346,7 +382,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		after, err := h.q.ListEngagementInvoicesAfter(r.Context(), db.ListEngagementInvoicesAfterParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
 			CursorDate: pgtype.Date{Time: date, Valid: true}, CursorID: id,
-			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded, Lim: limit,
+			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded,
+			CarriedOver: carriedOver, Lim: limit,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -359,7 +396,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		var err error
 		rows, err = h.q.ListEngagementInvoices(r.Context(), db.ListEngagementInvoicesParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
-			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded, Lim: limit, Off: offset,
+			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded,
+			CarriedOver: carriedOver, Lim: limit, Off: offset,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -368,7 +406,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	total, err := h.q.CountEngagementInvoices(r.Context(), db.CountEngagementInvoicesParams{
 		TaxpayerID: s.TaxpayerID, EngagementID: s.ID, Period: repository.Text(period), Direction: repository.Text(direction),
-		HideExcluded: hideExcluded,
+		HideExcluded: hideExcluded, CarriedOver: carriedOver,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not count invoices")
@@ -379,6 +417,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		out.Items = append(out.Items, Row{
 			Invoice: view.FromInvoice(row.Invoice), OpenWarnings: row.OpenWarnings,
 			VATDeductionPeriod: textPtr(row.Invoice.VatDeductionPeriod), Excluded: row.Invoice.ExcludedAt.Valid,
+			Realization: RealizationOf(row.Invoice),
 		})
 	}
 	if n := len(rows); n > 0 && n == int(limit) {
@@ -421,6 +460,8 @@ type Detail struct {
 	// BankMatchCount: bank movements matched to the invoice; the office is
 	// told before it leaves the invoice out.
 	BankMatchCount int64 `json:"bank_match_count"`
+	// Realization: the export's gerçekleşme (intaç) date and rate (#1167).
+	Realization *Realization `json:"realization"`
 }
 
 func textPtr(t pgtype.Text) *string {
@@ -495,6 +536,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.VATDeductionPeriod = textPtr(inv.VatDeductionPeriod)
+	out.Realization = RealizationOf(inv)
 	if e, err := h.q.InvoiceVATDeductionEntry(r.Context(), db.InvoiceVATDeductionEntryParams{TaxpayerID: s.TaxpayerID, ID: inv.ID}); err == nil {
 		out.VATDeductionEntry = &RateEntry{SetByName: e.SetByName, SetAt: e.VatDeductionSetAt.Time}
 	} else if !errors.Is(err, pgx.ErrNoRows) {

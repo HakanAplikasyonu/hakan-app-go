@@ -1,19 +1,24 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { BookOpenCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { permissions } from "@/config/permissions";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { usePostInvoices } from "../hooks/use-office-invoices";
 import { relatedHref } from "../lib/related-href";
-import type {
-  InvoicePostingBatch,
-  InvoicePostingResult,
+import {
+  officeInvoiceService,
+  type InvoicePostingBatch,
+  type InvoicePostingResult,
 } from "../services/office-invoices.service";
 import { monthText } from "./vat-deduction-period";
 
@@ -126,6 +131,24 @@ function PostingSummary({
           ))}
         </ul>
       ) : null}
+      {(result.groups ?? []).length > 1 ? (
+        <>
+          <p className="text-text-2">
+            {t("office.invoice_posting.groups_title")}
+          </p>
+          <ul className="space-y-1" data-testid="invoice-posting-groups">
+            {result.groups.map((g) => (
+              <li key={g.key}>
+                {t("office.invoice_posting.group_row", {
+                  label: g.label,
+                  created: g.created + g.existing,
+                  refused: g.refused,
+                })}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {refused.length > 0 ? (
         <>
           <p className="text-text-2">
@@ -179,13 +202,104 @@ function PostingRow({
       </li>
     );
   }
+  const tax = specialTaxName(item.detail ?? "");
   return (
     <li data-testid="invoice-posting-refused">
       <span className="font-medium">{item.invoice_number}</span>
       {": "}
       {t(`office.invoice_posting.reason_${item.reason ?? "UNSUPPORTED_TYPE"}`, {
         line: item.line_no ?? 0,
+        tax,
       })}
+      {item.reason === "SPECIAL_TAX_ACCOUNT_MISSING" && item.detail ? (
+        <SpecialTaxAccount
+          slug={slug}
+          engagement={engagement}
+          direction={
+            item.group?.key.startsWith("incoming") ? "incoming" : "outgoing"
+          }
+          code={item.detail}
+          tax={tax}
+        />
+      ) : null}
     </li>
+  );
+}
+
+/** ÖTV / ÖİV gibi vergi türü kodunun kısa adı (posting.SpecialTaxName). */
+export function specialTaxName(code: string) {
+  if (code === "4080" || code === "4081") return "ÖİV";
+  if (code.startsWith("007") || code === "9077") return "ÖTV";
+  if (code === "0059") return "Konaklama vergisi";
+  return code ? `Vergi ${code}` : "";
+}
+
+/**
+ * "Hesap seçilmeli" (#1167): özel verginin hesabı bir kez seçilir, mükellefin
+ * fatura vergi hesaplarına yazılır ve sonraki fişlerde hatırlanır.
+ */
+function SpecialTaxAccount({
+  slug,
+  engagement,
+  direction,
+  code,
+  tax,
+}: {
+  slug: string;
+  engagement: string;
+  direction: "incoming" | "outgoing";
+  code: string;
+  tax: string;
+}) {
+  const { t } = useLocale();
+  const id = useId();
+  const [account, setAccount] = useState("");
+  const save = useMutation({
+    mutationFn: async (value: string) => {
+      const cur = await officeInvoiceService.taxAccounts(slug, engagement);
+      return officeInvoiceService.saveTaxAccounts(slug, engagement, {
+        ...cur,
+        special: { ...(cur.special ?? {}), [`${direction}:${code}`]: value },
+      });
+    },
+    onSuccess: () =>
+      toast.success(t("office.invoice_posting.special_account_saved", { tax })),
+    onError: (err) =>
+      toast.error(
+        err.message || t("office.invoice_posting.special_account_error"),
+      ),
+  });
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2">
+      <Label htmlFor={id} className="sr-only">
+        {t("office.invoice_posting.special_account_label", { tax })}
+      </Label>
+      <Input
+        id={id}
+        value={account}
+        placeholder={direction === "incoming" ? "689.01" : "360.01"}
+        onChange={(e) => setAccount(e.target.value)}
+        className="h-8 w-32"
+      />
+      <Button
+        type="button"
+        size="sm"
+        disabled={!account.trim() || save.isPending || save.isSuccess}
+        onClick={() => save.mutate(account.trim())}
+      >
+        {t("office.invoice_posting.special_account_save")}
+      </Button>
+      {direction === "incoming" ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={save.isPending || save.isSuccess}
+          onClick={() => save.mutate("item")}
+        >
+          {t("office.invoice_posting.special_account_item")}
+        </Button>
+      ) : null}
+    </span>
   );
 }
