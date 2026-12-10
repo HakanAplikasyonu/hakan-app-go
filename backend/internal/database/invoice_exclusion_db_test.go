@@ -160,7 +160,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 	// Values by field name; a name may have one value per type.
 	values := map[string][]any{
 		"TaxpayerID": {tp}, "OrganizationID": {org}, "EngagementID": {eng, id8(eng)}, "UserID": {user},
-		"EngagementUuid": {pgtype.UUID{}}, "AllEngagements": {true}, "HideExcluded": {true}, "IncludeInvoices": {true},
+		"EngagementUuid": {pgtype.UUID{}}, "AllEngagements": {true}, "HideExcluded": {true}, "CarriedOver": {false}, "IncludeInvoices": {true},
 		"Period": {"2026-03", text("2026-03")}, "FromPeriod": {"2026-03"}, "ToPeriod": {"2026-03"}, "BeforePeriod": {"2026-04"},
 		"WindowFrom": {"2026-03"}, "WindowTo": {"2026-03"},
 		"Direction": {"outgoing", text("outgoing")}, "Currency": {"TRY"}, "ItemType": {"invoice"},

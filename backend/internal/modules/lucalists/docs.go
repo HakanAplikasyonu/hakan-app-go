@@ -13,7 +13,6 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	bankposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/posting"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
@@ -63,15 +62,13 @@ type ItemSuggestion struct {
 // account (153 / 600) marked ITEM_ACCOUNT; a cari without an account is the
 // main 120 / 320 (COUNTERPARTY_ACCOUNT); a VAT line the plan has no rate
 // account for stays on the main 191 / 391 (VAT_ACCOUNT). An invoice Build
-// refuses (foreign currency, return, withholding …) comes back with the
-// refusal code and no lines.
+// refuses (no exchange rate, stopaj, a special tax without an account …)
+// comes back with the refusal code and no lines. Returns, withholding,
+// exemptions and foreign currency are booked as the draft is (#1167).
 func InvoiceDoc(key string, id uuid.UUID, taxID string, in invoiceposting.Input, sug map[int]ItemSuggestion) (Doc, string) {
 	inv := in.Invoice
-	purchase := inv.Direction == string(model.DirectionIncoming)
-	itemMain, cariMain, vatMain := "600", "120", "391"
-	if purchase {
-		itemMain, cariMain, vatMain = "153", "320", "191"
-	}
+	m := invoiceposting.MainsOf(inv)
+	itemMain, cariMain, vatMain := m.Item, m.Cari, m.VAT
 	head := Doc{Key: key, UUID: id, No: inv.Number, Date: invoiceposting.EntryDate(inv), DocDate: inv.IssueDate, TaxID: taxID}
 	checks := map[string]string{}
 	items := make([]invoiceposting.Item, len(in.Items))

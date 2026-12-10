@@ -66,6 +66,45 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("POST "+base+"/invoice-postings", chain(rbac.PermTenantJournalsWrite, h.postPeriod))
 	// Dönemin fatura fişlerini yeni düzene göre yeniden kur (#1160).
 	mux.Handle("POST "+base+"/invoice-postings/rebuild", chain(rbac.PermTenantJournalsWrite, h.rebuild))
+	// Mükellefin fatura vergi hesapları (#1167): ÖTV / ÖİV hesabı ilk
+	// seferde sorulur, sonra hatırlanır; tevkifat, 601, 610.
+	mux.Handle("GET "+base+"/invoice-tax-accounts", chain(rbac.PermTenantInvoicesRead, h.taxAccounts))
+	mux.Handle("PUT "+base+"/invoice-tax-accounts", chain(rbac.PermTenantJournalsWrite, h.saveTaxAccounts))
+}
+
+// taxAccounts: GET .../invoice-tax-accounts.
+func (h *Handler) taxAccounts(w http.ResponseWriter, r *http.Request) {
+	s := engagementctx.Must(r.Context())
+	t, err := h.svc.TaxAccounts(r.Context(), s)
+	if err != nil {
+		response.InternalErr(w, r, err, "could not load the invoice tax accounts")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, t)
+}
+
+// saveTaxAccounts: PUT .../invoice-tax-accounts with the whole settings
+// object; a special tax key with an empty account is cleared.
+func (h *Handler) saveTaxAccounts(w http.ResponseWriter, r *http.Request) {
+	s := engagementctx.Must(r.Context())
+	p, _ := authctx.PrincipalFrom(r.Context())
+	var body TaxAccounts
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		response.Error(w, r, http.StatusBadRequest, "INVALID_BODY", "body must be the invoice tax accounts object")
+		return
+	}
+	t, err := h.svc.SaveTaxAccounts(r.Context(), s, p.UserInternal, body)
+	if errors.Is(err, ErrTaxAccounts) {
+		response.Error(w, r, http.StatusUnprocessableEntity, "INVALID_TAX_ACCOUNTS", err.Error())
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "could not save the invoice tax accounts")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, t)
 }
 
 // rebuild: POST .../invoice-postings/rebuild {"period": "YYYY-MM",
@@ -221,7 +260,7 @@ func (h *Handler) postPeriod(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	response.JSON(w, r, http.StatusOK, map[string]any{
-		"period": period, "created": created, "refused": refused, "items": items,
+		"period": period, "created": created, "refused": refused, "items": items, "groups": Groups(items),
 	})
 }
 

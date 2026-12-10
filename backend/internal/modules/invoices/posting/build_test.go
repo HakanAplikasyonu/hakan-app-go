@@ -160,21 +160,27 @@ func TestRefusals(t *testing.T) {
 	}{
 		{"cancelled", func(in *Input) { in.Invoice.Status = "cancelled" }, ReasonNotActive},
 		{"excluded", func(in *Input) { in.Invoice.Excluded = true }, ReasonExcluded},
-		{"usd", func(in *Input) { in.Invoice.Currency = "USD" }, ReasonForeignCurrency},
-		{"iade", func(in *Input) { in.Invoice.Type = "IADE" }, ReasonReturn},
-		{"tevkifat type", func(in *Input) { in.Invoice.Type = "TEVKIFAT" }, ReasonWithholding},
-		{"istisna", func(in *Input) { in.Invoice.Type = "ISTISNA" }, ReasonExemption},
-		{"ihrac kayitli", func(in *Input) { in.Invoice.Type = "IHRACKAYITLI" }, ReasonExemption},
+		{"usd without rate", func(in *Input) { in.Invoice.Currency = "USD" }, ReasonForeignCurrency},
 		{"ozel matrah", func(in *Input) { in.Invoice.Type = "OZELMATRAH" }, ReasonUnsupportedType},
-		{"header withholding", func(in *Input) { in.Invoice.Withholding = d("10") }, ReasonWithholding},
-		{"otv", func(in *Input) { in.Items[0].Excise = d("5") }, ReasonSpecialTax},
-		{"konaklama", func(in *Input) {
+		{"sgk", func(in *Input) { in.Invoice.Type = "SGK" }, ReasonUnsupportedType},
+		{"header withholding only", func(in *Input) { in.Invoice.Withholding = d("10") }, ReasonWithholding},
+		{"iade with withholding", func(in *Input) {
+			in.Invoice.Type = "IADE"
+			in.Items[0].Withholding = d("10")
+		}, ReasonWithholding},
+		{"otv not in total", func(in *Input) { in.Items[0].Excise = d("5") }, ReasonTotalsMismatch},
+		{"otv without account", func(in *Input) {
+			in.Items[0].Excise = d("5")
+			in.Invoice.Payable = d("1755")
+		}, ReasonSpecialTaxAccount},
+		{"konaklama without account", func(in *Input) {
 			in.Items[0].Taxes = []Tax{{Kind: "tax", TypeCode: "0059", Amount: d("20")}}
+			in.Invoice.Payable = d("1770")
+		}, ReasonSpecialTaxAccount},
+		{"stopaj", func(in *Input) {
+			in.Items[0].Taxes = []Tax{{Kind: "tax", TypeCode: "0003", Amount: d("20")}}
 		}, ReasonSpecialTax},
-		{"line exemption", func(in *Input) {
-			in.Items[0].Taxes = []Tax{{Kind: "tax", TypeCode: "0015", ExemptionCode: "301"}}
-		}, ReasonExemption},
-		{"global exemption", func(in *Input) { in.Invoice.GlobalExemptionCode = "351" }, ReasonExemption},
+		{"header stopaj", func(in *Input) { in.Invoice.IncomeTax = d("20") }, ReasonSpecialTax},
 		{"no items", func(in *Input) { in.Items = nil }, ReasonNoItems},
 		{"no account", func(in *Input) { in.Items[1].Account = "" }, ReasonItemAccount},
 		{"totals", func(in *Input) { in.Invoice.Payable = d("1760") }, ReasonTotalsMismatch},

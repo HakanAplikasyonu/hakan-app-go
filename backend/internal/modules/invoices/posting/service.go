@@ -48,6 +48,9 @@ type Result struct {
 	Reason string `json:"reason,omitempty"`
 	LineNo int    `json:"line_no,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Group: the invoice's kind and currency group (#1167), with its
+	// automatic description ("Giden istisna e-faturalar (EUR)").
+	Group *Group `json:"group,omitempty"`
 	// Rebuild: what happened to the existing draft when the request asked
 	// for a rebuild (#1167); nil otherwise.
 	Rebuild *RebuildItem `json:"rebuild,omitempty"`
@@ -99,6 +102,8 @@ func (s *Service) Post(ctx context.Context, sc engagementctx.Scope, actorID int6
 	if err != nil {
 		return res, err
 	}
+	g := GroupOf(in.Invoice, in.Items)
+	res.Group = &g
 	entry, err := Build(in)
 	var refusal *Refusal
 	if errors.As(err, &refusal) {
@@ -147,17 +152,77 @@ func (s *Service) PostPeriod(ctx context.Context, sc engagementctx.Scope, actorI
 	return out, nil
 }
 
+// GroupCount is one kind and currency group of a period's invoices
+// (#1167): purchases and sales never share one.
+type GroupCount struct {
+	Group
+	Created  int `json:"created"`
+	Existing int `json:"existing"`
+	Refused  int `json:"refused"`
+}
+
+// Groups counts the results by their group, in first-seen order.
+func Groups(rs []Result) []GroupCount {
+	out := []GroupCount{}
+	idx := map[string]int{}
+	for _, r := range rs {
+		if r.Group == nil {
+			continue
+		}
+		i, ok := idx[r.Group.Key]
+		if !ok {
+			i = len(out)
+			idx[r.Group.Key] = i
+			out = append(out, GroupCount{Group: *r.Group})
+		}
+		switch r.Outcome {
+		case OutcomeCreated:
+			out[i].Created++
+		case OutcomeExisting:
+			out[i].Existing++
+		default:
+			out[i].Refused++
+		}
+	}
+	return out
+}
+
+// TaxAccounts returns the taxpayer's invoice tax accounts (#1167).
+func (s *Service) TaxAccounts(ctx context.Context, sc engagementctx.Scope) (TaxAccounts, error) {
+	return s.taxAccounts(ctx, sc)
+}
+
+// SaveTaxAccounts stores the taxpayer's invoice tax accounts. Fişler made
+// before keep their accounts; the next booking uses the new ones.
+func (s *Service) SaveTaxAccounts(ctx context.Context, sc engagementctx.Scope, actorID int64, in TaxAccounts) (TaxAccounts, error) {
+	n, err := in.Normalize()
+	if err != nil {
+		return TaxAccounts{}, err
+	}
+	raw, err := json.Marshal(n)
+	if err != nil {
+		return TaxAccounts{}, err
+	}
+	saved, err := s.journals.SaveInvoiceTaxAccounts(ctx, sc, actorID, raw)
+	if err != nil {
+		return TaxAccounts{}, err
+	}
+	return ParseTaxAccounts(saved), nil
+}
+
 // draftInput maps the entry to a journal draft linked to the invoice.
 func draftInput(inv db.Invoice, e Entry) journals.DraftInput {
 	in := journals.DraftInput{
 		Type: accountingexport.EntryMahsup, Date: e.Date, Description: e.Description, DocumentType: e.DocumentType,
-		Origin:    map[string]any{"source": "invoice", "invoice_uuid": inv.Uuid.String(), "invoice_number": inv.InvoiceNumber},
+		Origin: map[string]any{"source": "invoice", "invoice_uuid": inv.Uuid.String(), "invoice_number": inv.InvoiceNumber,
+			"group": e.Group.Key, "group_label": e.Group.Label},
 		InvoiceID: inv.ID,
 	}
 	for _, l := range e.Lines {
 		dd := e.DocumentDate
 		in.Lines = append(in.Lines, journals.LineInput{
 			Account: l.Account, Description: l.Description, Debit: l.Debit, Credit: l.Credit, Quantity: l.Quantity,
+			Currency: l.Currency, ExchangeRate: l.ExchangeRate, ForeignAmount: l.ForeignAmount,
 			DocumentNo: e.DocumentNo, DocumentDate: &dd, SourceKind: SourceKind, SourceID: e.SourceID,
 		})
 	}
@@ -183,19 +248,28 @@ func (s *Service) input(ctx context.Context, sc engagementctx.Scope, inv db.Invo
 	for _, r := range rows {
 		in.Items = append(in.Items, item(r))
 	}
-	purchase := inv.Direction == string(model.DirectionIncoming)
-	cariMain, vatMain := "120", "391"
-	if purchase {
-		cariMain, vatMain = "320", "191"
-	}
-	if in.Plan, err = s.plan(ctx, sc, cariMain, vatMain); err != nil {
+	if in.Plan, err = s.plan(ctx, sc, PlanMains(in.Invoice)...); err != nil {
 		return in, err
 	}
-	if in.Cari, err = s.cari(ctx, sc, inv, cariMain, in.Plan); err != nil {
+	if in.Cari, err = s.cari(ctx, sc, inv, MainsOf(in.Invoice).Cari, in.Plan); err != nil {
 		return in, err
 	}
-	in.Mode, err = s.lineMode(ctx, sc)
+	if in.Mode, err = s.lineMode(ctx, sc); err != nil {
+		return in, err
+	}
+	in.Accounts, err = s.taxAccounts(ctx, sc)
 	return in, err
+}
+
+// taxAccounts are the taxpayer's invoice tax accounts (#1167), read like
+// the line layout.
+func (s *Service) taxAccounts(ctx context.Context, sc engagementctx.Scope) (TaxAccounts, error) {
+	if s.journals != nil {
+		raw, err := s.journals.InvoiceTaxAccounts(ctx, sc)
+		return ParseTaxAccounts(raw), err
+	}
+	raw, err := s.q.GetInvoiceTaxAccounts(ctx, db.GetInvoiceTaxAccountsParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID})
+	return ParseTaxAccounts(raw), err
 }
 
 // lineMode is the taxpayer's invoice line layout (#1160). The posting
@@ -270,8 +344,8 @@ func header(inv db.Invoice) Invoice {
 	if inv.IssueDate.Valid {
 		issue = inv.IssueDate.Time
 	}
-	return Invoice{
-		ID: inv.ID, Number: inv.InvoiceNumber, Direction: inv.Direction, Type: inv.Type, Currency: inv.Currency,
+	out := Invoice{
+		ID: inv.ID, Number: inv.InvoiceNumber, Direction: inv.Direction, Type: inv.Type, Profile: inv.Profile.String, Currency: inv.Currency,
 		Status: inv.StatusNormalized, Excluded: inv.ExcludedAt.Valid, IssueDate: issue, Counterpart: inv.CustomerName.String,
 		VATDeductionPeriod: inv.VatDeductionPeriod.String,
 		TaxExclusive:       repository.Dec(inv.TaxExclusiveAmount), Tax: repository.Dec(inv.TaxAmount),
@@ -279,12 +353,18 @@ func header(inv db.Invoice) Invoice {
 		Withholding: repository.Dec(inv.WithholdingAmount), Excise: repository.Dec(inv.ExciseAmount),
 		Communications: repository.Dec(inv.CommunicationsTaxAmount), IncomeTax: repository.Dec(inv.IncomeTaxWithholdingAmount),
 		GlobalExemptionCode: inv.GlobalTaxExemptionCode.String,
+		ExchangeRate:        repository.Dec(inv.ExchangeRate), RealizationRate: repository.Dec(inv.RealizationRate),
 	}
+	if inv.RealizationDate.Valid {
+		t := inv.RealizationDate.Time
+		out.RealizationDate = &t
+	}
+	return out
 }
 
-// payable: the amount the cari owes. With no withholding (Build refuses
-// withholding) it is the tax inclusive amount; payable_amount also nets
-// rounding and prepaid amounts, which Build would then flag as a mismatch.
+// payable: the tax inclusive amount (KDV and the special taxes); Build
+// takes the KDV withholding off itself. payable_amount also nets rounding
+// and prepaid amounts, which Build would then flag as a mismatch.
 func payable(inv db.Invoice) decimal.Decimal {
 	if inv.TaxInclusiveAmount.Valid {
 		return repository.Dec(inv.TaxInclusiveAmount)
@@ -300,7 +380,8 @@ func item(r db.ListInvoiceItemsForPostingRow) Item {
 		Account: r.AccountCode, VATAccount: r.VatAccountCode,
 		Withholding: repository.Dec(r.WithholdingAmount), Excise: repository.Dec(r.ExciseAmount),
 		Communications: repository.Dec(r.CommunicationsTaxAmount), IncomeTax: repository.Dec(r.IncomeTaxWithholdingAmount),
-		ExemptionCode: r.TaxExemptionCode.String,
+		ExemptionCode:   r.TaxExemptionCode.String,
+		WithholdingCode: r.WithholdingCode.String, WithholdingRate: repository.Dec(r.WithholdingRate),
 	}
 	if r.TaxRate.Valid {
 		rate := repository.Dec(r.TaxRate)
@@ -316,8 +397,8 @@ func item(r db.ListInvoiceItemsForPostingRow) Item {
 	return it
 }
 
-// vatOf: the line's KDV. total_tax_amount also carries other taxes, which
-// Build refuses separately, so it is the KDV whenever Build accepts.
+// vatOf: the line's KDV (total_tax_amount holds only the 0015 subtotals;
+// ÖTV and ÖİV have their own columns and tax breakdowns).
 func vatOf(r db.ListInvoiceItemsForPostingRow) decimal.Decimal {
 	return repository.Dec(r.TotalTaxAmount)
 }

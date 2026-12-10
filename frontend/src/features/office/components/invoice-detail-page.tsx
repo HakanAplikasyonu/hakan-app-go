@@ -41,6 +41,7 @@ import { InvoicePreview } from "./invoice-preview";
 import { InvoicePdfButton } from "./invoice-quick-view";
 import { RelatedRecordsPanel } from "./related-records";
 import { InvoiceExclusion } from "./invoice-exclusion";
+import { InvoiceRealization } from "./invoice-realization";
 import { VatDeductionPeriod } from "./vat-deduction-period";
 import { ApiWarningActions } from "./warning-actions";
 import { InvoiceStateBadge } from "./invoices-page";
@@ -287,6 +288,8 @@ function InvoiceDetailInner({ id }: { id: string }) {
           <InvoiceExclusion engagement={engagement} invoice={d} />
 
           <VatDeductionPeriod engagement={engagement} invoice={d} />
+
+          <InvoiceRealization engagement={engagement} invoice={d} />
 
           <RelatedRecordsPanel
             engagement={engagement}

@@ -6,9 +6,26 @@
 //	Satış: 120 cari B toplam, satır hesabı (600 / 601 / 602) A net, 391 A KDV.
 //
 // It is pure: the use case loads the invoice, its lines' approved account
-// codes, the cari and the plan. Invoices it cannot book correctly yet
-// (foreign currency, return, withholding, exemption, special taxes) are
-// refused with a reason: never a silently wrong entry.
+// codes, the cari, the plan and the taxpayer's invoice tax accounts.
+//
+// Faturalar (#1167, Faz 2):
+//
+//	Döviz: tutarlar faturanın (ya da girilen gerçekleşme) kuruyla TL'ye
+//	  çevrilir; satır açıklamasında döviz tutarı ve kur; 10 kuruşa kadar
+//	  çevrim farkı matrah satırına.
+//	Tevkifat, alış: 153 / 7xx B matrah, 191 B tam KDV, 360 A tevkif edilen
+//	  KDV, 320 A net (matrah + KDV − tevkifat).
+//	Tevkifat, satış: 120 B matrah + (KDV − tevkifat), 600 A matrah, 391 A
+//	  (KDV − tevkifat).
+//	İstisna / ihraç kayıtlı / ihracat: KDV satırı yok; ihracat (IHRACAT
+//	  profili, 301 / 302) satışı 600 yerine 601'e.
+//	İade, gelen (müşterinin iadesi): 610 B, 191 B KDV, 120 A.
+//	İade, giden (satıcıya iade): 320 B, 153 / 7xx A, 191 A KDV.
+//	ÖTV / ÖİV ve diğer özel vergiler: mükellefin seçtiği hesaba (ya da
+//	  satırın kendi hesabına); hesap seçilmemişse "hesap seçilmeli".
+//
+// What it still cannot book (stopaj, özel matrah, SGK) is refused with a
+// reason: never a silently wrong entry.
 package posting
 
 import (
@@ -33,17 +50,29 @@ const vatTypeCode = "0015"
 
 // Reasons an invoice is not booked (Refusal.Code); the screen shows them.
 const (
-	ReasonNotActive       = "NOT_ACTIVE"
-	ReasonExcluded        = "EXCLUDED" // beyan dışı bırakıldı (#546)
+	ReasonNotActive = "NOT_ACTIVE"
+	ReasonExcluded  = "EXCLUDED" // beyan dışı bırakıldı (#546)
+	// ReasonForeignCurrency: a foreign currency invoice without an exchange
+	// rate (Detail: the currency); the rate is entered on the invoice.
 	ReasonForeignCurrency = "FOREIGN_CURRENCY"
-	ReasonReturn          = "RETURN_INVOICE"
-	ReasonWithholding     = "WITHHOLDING"
-	ReasonExemption       = "EXEMPTION"
-	ReasonSpecialTax      = "SPECIAL_TAX"
-	ReasonUnsupportedType = "UNSUPPORTED_TYPE"
-	ReasonNoItems         = "NO_ITEMS"
-	ReasonTotalsMismatch  = "TOTALS_MISMATCH"
-	ReasonItemAccount     = "ITEM_ACCOUNT_MISSING"
+	// ReasonReturn, ReasonExemption: no longer refused (#1167); kept for
+	// drafts and screens that still name them.
+	ReasonReturn = "RETURN_INVOICE"
+	// ReasonWithholding: the lines' KDV withholding does not add up to the
+	// invoice's, or a return invoice carries withholding.
+	ReasonWithholding = "WITHHOLDING"
+	ReasonExemption   = "EXEMPTION"
+	// ReasonSpecialTax: a tax Build cannot book (gelir / kurumlar vergisi
+	// stopajı; Detail "stopaj").
+	ReasonSpecialTax = "SPECIAL_TAX"
+	// ReasonSpecialTaxAccount: "hesap seçilmeli": the taxpayer has no account
+	// for a special tax (ÖTV, ÖİV …) of this direction yet (Detail: the UBL
+	// tax type code). Once chosen it is remembered (TaxAccounts.Special).
+	ReasonSpecialTaxAccount = "SPECIAL_TAX_ACCOUNT_MISSING"
+	ReasonUnsupportedType   = "UNSUPPORTED_TYPE"
+	ReasonNoItems           = "NO_ITEMS"
+	ReasonTotalsMismatch    = "TOTALS_MISMATCH"
+	ReasonItemAccount       = "ITEM_ACCOUNT_MISSING"
 )
 
 // Refusal says why an invoice is not turned into an entry.
@@ -91,6 +120,10 @@ type Item struct {
 	// Withholding, excise, communications and income tax amounts on the line.
 	Withholding, Excise, Communications, IncomeTax decimal.Decimal
 	ExemptionCode                                  string
+	// WithholdingCode (6xx) and WithholdingRate (percent: 9/10 → 90) of
+	// the line's KDV withholding.
+	WithholdingCode string
+	WithholdingRate decimal.Decimal
 }
 
 // Invoice is the header.
@@ -99,6 +132,7 @@ type Invoice struct {
 	Number      string
 	Direction   string // model.DirectionIncoming | model.DirectionOutgoing
 	Type        string
+	Profile     string // model.Profile*; "" = paper / unknown
 	Currency    string
 	Status      string // status_normalized
 	Excluded    bool   // left out of the returns (#546)
@@ -109,10 +143,19 @@ type Invoice struct {
 	VATDeductionPeriod string
 	TaxExclusive       decimal.Decimal
 	Tax                decimal.Decimal
-	Payable            decimal.Decimal
+	// Payable is the tax inclusive amount (KDV and the special taxes, before
+	// the KDV withholding).
+	Payable decimal.Decimal
 	// Header withholding, excise, communications and income tax amounts.
 	Withholding, Excise, Communications, IncomeTax decimal.Decimal
 	GlobalExemptionCode                            string
+	// ExchangeRate: TL per unit of Currency (UBL PricingExchangeRate or the
+	// rate entered in the office); zero = unknown.
+	ExchangeRate decimal.Decimal
+	// RealizationDate / RealizationRate: the export's gerçekleşme (intaç)
+	// date and rate (#1167); the entry is dated and converted with them.
+	RealizationDate *time.Time
+	RealizationRate decimal.Decimal
 }
 
 // Input is everything Build needs.
@@ -126,6 +169,8 @@ type Input struct {
 	Plan []engine.PlanAccount
 	// Mode is the taxpayer's invoice line layout (#1160); "" = vat_rate.
 	Mode accountingexport.InvoiceLineMode
+	// Accounts are the taxpayer's invoice tax accounts (#1167).
+	Accounts TaxAccounts
 }
 
 // Line is one journal line.
@@ -141,6 +186,11 @@ type Line struct {
 	Rate *decimal.Decimal
 	// VAT marks a KDV line.
 	VAT bool
+	// Currency, ExchangeRate and ForeignAmount: the line in the invoice's
+	// currency (foreign currency invoices only).
+	Currency      string
+	ExchangeRate  *decimal.Decimal
+	ForeignAmount *decimal.Decimal
 }
 
 // Entry is a balanced journal draft.
@@ -152,6 +202,8 @@ type Entry struct {
 	DocumentDate time.Time
 	SourceID     string
 	Lines        []Line
+	// Group is the invoice's kind and currency group (#1167).
+	Group Group
 }
 
 // Balanced reports whether debits equal credits.
@@ -161,6 +213,17 @@ func (e Entry) Balanced() bool {
 		d, c = d.Add(l.Debit), c.Add(l.Credit)
 	}
 	return d.Equal(c) && d.IsPositive()
+}
+
+// maxFXRounding is the most a foreign currency entry's conversion may miss
+// by; it goes to the biggest matrah line (#1167: kuruş farkı eşiği).
+var maxFXRounding = decimal.RequireFromString("0.10")
+
+// special is one special tax of a line and the account it is booked to.
+type special struct {
+	line          int // index in the items
+	account, code string
+	amount        decimal.Decimal
 }
 
 // Build makes the entry or says why it cannot.
@@ -173,67 +236,143 @@ func Build(in Input) (Entry, error) {
 	if err := supported(in); err != nil {
 		return Entry{}, err
 	}
-
-	vatMain := "391"
-	if purchase {
-		vatMain = "191"
+	k := KindOf(inv, in.Items)
+	fx, err := rateOf(inv)
+	if err != nil {
+		return Entry{}, err
 	}
-	var net, vat decimal.Decimal
-	for _, it := range in.Items {
+	m := MainsOf(inv)
+
+	// Items with their final accounts.
+	items := make([]Item, len(in.Items))
+	copy(items, in.Items)
+	var specials []special
+	var net, vat, wh, sp decimal.Decimal
+	for i := range items {
+		it := &items[i]
 		if strings.TrimSpace(it.Account) == "" {
 			return Entry{}, &Refusal{Code: ReasonItemAccount, LineNo: it.LineNo}
 		}
-		net, vat = net.Add(it.Net), vat.Add(it.VAT)
+		acc, rf := itemAccount(inv, k, *it, in)
+		if rf != nil {
+			return Entry{}, rf
+		}
+		it.Account = acc
+		if k.Return && !under(it.VATAccount, m.VAT) {
+			it.VATAccount = ""
+		}
+		net, vat, wh = net.Add(it.Net), vat.Add(it.VAT), wh.Add(it.Withholding)
+		for _, t := range SpecialTaxes(*it) {
+			sp = sp.Add(t.Amount)
+			specials = append(specials, special{line: i, code: t.TypeCode, amount: t.Amount})
+		}
 	}
-	total := net.Add(vat)
+	gross := net.Add(vat).Add(sp)
 	if !net.Round(2).Equal(inv.TaxExclusive.Round(2)) || !vat.Round(2).Equal(inv.Tax.Round(2)) ||
-		!total.Round(2).Equal(inv.Payable.Round(2)) {
-		return Entry{}, refuse(ReasonTotalsMismatch, fmt.Sprintf("satırlar %s + %s, fatura %s + %s = %s",
-			net.StringFixed(2), vat.StringFixed(2), inv.TaxExclusive.StringFixed(2), inv.Tax.StringFixed(2), inv.Payable.StringFixed(2)))
+		!gross.Round(2).Equal(inv.Payable.Round(2)) {
+		return Entry{}, refuse(ReasonTotalsMismatch, fmt.Sprintf("satırlar %s + %s + %s, fatura %s + %s = %s",
+			net.StringFixed(2), vat.StringFixed(2), sp.StringFixed(2),
+			inv.TaxExclusive.StringFixed(2), inv.Tax.StringFixed(2), inv.Payable.StringFixed(2)))
+	}
+	if !wh.Round(2).Equal(inv.Withholding.Round(2)) {
+		return Entry{}, refuse(ReasonWithholding, fmt.Sprintf("satır tevkifatı %s, fatura %s", wh.StringFixed(2), inv.Withholding.StringFixed(2)))
+	}
+	// Special taxes: the remembered account, else "hesap seçilmeli"; one
+	// booked "to the item" joins the item's matrah.
+	for i := range specials {
+		acc := in.Accounts.Special[SpecialKey(inv.Direction, specials[i].code)]
+		if acc == "" {
+			return Entry{}, refuse(ReasonSpecialTaxAccount, specials[i].code)
+		}
+		specials[i].account = acc
+		if acc == SpecialToItem {
+			items[specials[i].line].Net = items[specials[i].line].Net.Add(specials[i].amount)
+		}
 	}
 
 	cari := strings.TrimSpace(in.Cari)
 	if cari == "" {
-		cari = "320"
-		if !purchase {
-			cari = "120"
-		}
+		cari = m.Cari
 	}
 	docDate := inv.IssueDate
-	kind, docType := "Satış faturası", "invoice_sales"
+	docType := "invoice_sales"
 	if purchase {
-		kind, docType = "Alış faturası", "invoice_purchase"
+		docType = "invoice_purchase"
 	}
-	desc := strings.TrimSpace(fmt.Sprintf("%s %s (%s) %s", kind, inv.Number, docDate.Format("02.01.2006"), inv.Counterpart))
+	desc := strings.TrimSpace(fmt.Sprintf("%s %s (%s) %s", kindText(purchase, k.Return), inv.Number, docDate.Format("02.01.2006"), inv.Counterpart))
 
-	// Base and KDV lines on their side, each side adding up to the
-	// invoice's rounded totals (a penny of rounding goes to the side's
-	// biggest line), so the fiş balances in either mode.
-	side := func(l Line, amount decimal.Decimal) Line {
-		if purchase {
+	// Each side's lines add up to the invoice's rounded amounts (a penny
+	// of rounding goes to the side's biggest line), so the fiş balances in
+	// either layout.
+	var base decimal.Decimal
+	vatItems := make([]Item, len(items))
+	for i, it := range items {
+		base = base.Add(it.Net)
+		vatItems[i] = it
+		if !purchase {
+			// Satış: the withheld KDV is paid by the buyer, not collected.
+			vatItems[i].VAT = it.VAT.Sub(it.Withholding)
+		}
+	}
+	vatBooked := vat
+	if !purchase {
+		vatBooked = vat.Sub(wh)
+	}
+	baseT := base.Round(2)
+	vatT := base.Add(vatBooked).Round(2).Sub(baseT)
+	vtext := vatText(m.VAT == "191")
+	if k.Return {
+		vtext += " (iade)"
+	}
+	if !purchase && k.Withholding {
+		vtext += " (tevkifat sonrası)"
+	}
+	bases := fitTotal(baseLines(in.Mode, desc, items), baseT)
+	vats := fitTotal(vatLines(m.VAT, vtext, inv.Number, vatItems, in.Plan), vatT)
+	spGroups, spT := specialLines(specials, inv.Number)
+	var whGroups []group
+	whT := wh.Round(2)
+	if purchase && k.Withholding {
+		whGroups = fitTotal(withholdingLines(withholdingAccount(in), inv.Number, items), whT)
+	}
+	cariT := baseT.Add(vatT).Add(spT)
+	if purchase {
+		cariT = cariT.Sub(whT)
+	}
+	cariG := []group{{Line: Line{Account: cari, Description: desc}, Amount: cariT}}
+
+	if k.Foreign {
+		if err := convert(fx, inv.Currency, purchase, bases, [][]group{vats, spGroups, whGroups, cariG}); err != nil {
+			return Entry{}, err
+		}
+	}
+
+	side := func(l Line, amount decimal.Decimal, debit bool) Line {
+		if debit {
 			l.Debit = amount
 		} else {
 			l.Credit = amount
 		}
 		return l
 	}
-	total = total.Round(2)
-	bases := fitTotal(baseLines(in.Mode, desc, in.Items), net.Round(2))
-	vats := fitTotal(vatLines(vatMain, vatText(purchase), inv.Number, in.Items, in.Plan), total.Sub(net.Round(2)))
-
 	var lines []Line
 	if !purchase {
-		lines = append(lines, Line{Account: cari, Description: desc, Debit: total})
+		lines = append(lines, side(cariG[0].Line, cariG[0].Amount, true))
 	}
-	for _, g := range append(bases, vats...) {
-		lines = append(lines, side(g.Line, g.Amount))
+	for _, gs := range [][]group{bases, spGroups, vats} {
+		for _, g := range gs {
+			lines = append(lines, side(g.Line, g.Amount, purchase))
+		}
 	}
 	if purchase {
-		lines = append(lines, Line{Account: cari, Description: desc, Credit: total})
+		for _, g := range whGroups {
+			lines = append(lines, side(g.Line, g.Amount, false))
+		}
+		lines = append(lines, side(cariG[0].Line, cariG[0].Amount, false))
 	}
 	e := Entry{
 		Date: EntryDate(inv), Description: desc, DocumentType: docType, DocumentNo: inv.Number,
-		DocumentDate: docDate, SourceID: fmt.Sprint(inv.ID), Lines: round(lines),
+		DocumentDate: docDate, SourceID: fmt.Sprint(inv.ID), Lines: round(lines), Group: GroupOf(inv, in.Items),
 	}
 	if !e.Balanced() {
 		return Entry{}, refuse(ReasonTotalsMismatch, "borç ve alacak tutmuyor")
@@ -241,11 +380,156 @@ func Build(in Input) (Entry, error) {
 	return e, nil
 }
 
-// EntryDate is the entry's date: the document date; a purchase whose KDV
+// specialLines are the special tax lines booked to their own account: one
+// per account and tax type, in item order; the second value is their
+// rounded total.
+func specialLines(specials []special, number string) ([]group, decimal.Decimal) {
+	var out []group
+	var total decimal.Decimal
+	idx := map[string]int{}
+	for _, s := range specials {
+		if s.account == SpecialToItem {
+			continue
+		}
+		total = total.Add(s.amount)
+		key := s.account + "|" + s.code
+		if i, ok := idx[key]; ok {
+			out[i].Amount = out[i].Amount.Add(s.amount)
+			continue
+		}
+		idx[key] = len(out)
+		out = append(out, group{Line: Line{Account: s.account, Description: SpecialTaxName(s.code) + " " + number}, Amount: s.amount})
+	}
+	total = total.Round(2)
+	return fitTotal(out, total), total
+}
+
+// convert turns the groups from the invoice's currency into TL: every line
+// at the rate, rounded to kuruş, with the currency amount and the rate in
+// its description; the conversion's rounding goes to the biggest matrah
+// line, refused when it is more than maxFXRounding. others are the KDV,
+// special tax, withholding and cari groups.
+func convert(fx decimal.Decimal, currency string, purchase bool, bases []group, others [][]group) error {
+	conv := func(g *group) {
+		fa, r := g.Amount, fx
+		g.Line.Currency, g.Line.ExchangeRate, g.Line.ForeignAmount = currency, &r, &fa
+		g.Line.Description = strings.TrimSpace(g.Line.Description + " " + fxText(fa, currency, fx))
+		g.Amount = fa.Mul(fx).Round(2)
+	}
+	var sum decimal.Decimal
+	for i := range bases {
+		conv(&bases[i])
+		sum = sum.Add(bases[i].Amount)
+	}
+	totals := make([]decimal.Decimal, len(others))
+	for j, gs := range others {
+		for i := range gs {
+			conv(&gs[i])
+			totals[j] = totals[j].Add(gs[i].Amount)
+		}
+	}
+	vatT, spT, whT, cariT := totals[0], totals[1], totals[2], totals[3]
+	target := cariT.Sub(vatT).Sub(spT)
+	if purchase {
+		target = target.Add(whT)
+	}
+	diff := target.Sub(sum)
+	big := -1
+	for i := range bases {
+		if big < 0 || bases[i].Amount.Abs().GreaterThan(bases[big].Amount.Abs()) {
+			big = i
+		}
+	}
+	if diff.Abs().GreaterThan(maxFXRounding) || (big < 0 && !diff.IsZero()) {
+		return refuse(ReasonTotalsMismatch, "kur çevrim farkı "+diff.StringFixed(2))
+	}
+	if big >= 0 {
+		bases[big].Amount = bases[big].Amount.Add(diff)
+	}
+	return nil
+}
+
+// fxText is a foreign currency line's note: "[1250,00 EUR x 35,1234]".
+func fxText(amount decimal.Decimal, currency string, fx decimal.Decimal) string {
+	return "[" + trNumber(amount, true) + " " + currency + " x " + trNumber(fx, false) + "]"
+}
+
+// rateOf is the TL rate the invoice is booked at: 1 for TL; the
+// realization rate when entered, else the invoice's rate; a foreign
+// currency invoice without one is refused.
+func rateOf(inv Invoice) (decimal.Decimal, error) {
+	if !foreign(inv.Currency) {
+		return decimal.NewFromInt(1), nil
+	}
+	if inv.RealizationRate.IsPositive() {
+		return inv.RealizationRate, nil
+	}
+	if inv.ExchangeRate.IsPositive() {
+		return inv.ExchangeRate, nil
+	}
+	return decimal.Zero, refuse(ReasonForeignCurrency, inv.Currency)
+}
+
+func foreign(currency string) bool { return currency != "" && currency != "TRY" }
+
+// withholdingLines are the purchase's KDV withholding lines (360): one per
+// withholding code and rate, in item order.
+func withholdingLines(account, number string, items []Item) []group {
+	var out []group
+	idx := map[string]int{}
+	for _, it := range items {
+		if it.Withholding.IsZero() {
+			continue
+		}
+		k := it.WithholdingCode + "|" + it.WithholdingRate.String()
+		if i, ok := idx[k]; ok {
+			out[i].Amount = out[i].Amount.Add(it.Withholding)
+			continue
+		}
+		idx[k] = len(out)
+		out = append(out, group{Line: Line{Account: account, Description: WithholdingText(it.WithholdingCode, it.WithholdingRate) + " " + number}, Amount: it.Withholding})
+	}
+	return out
+}
+
+// WithholdingText is "KDV tevkifatı 9/10 (603)".
+func WithholdingText(code string, rate decimal.Decimal) string {
+	parts := []string{"KDV tevkifatı"}
+	if rate.IsPositive() {
+		if tenths := rate.Div(decimal.NewFromInt(10)); tenths.IsInteger() {
+			parts = append(parts, tenths.String()+"/10")
+		} else {
+			parts = append(parts, "%"+trNumber(rate, false))
+		}
+	}
+	if code != "" {
+		parts = append(parts, "("+code+")")
+	}
+	return strings.Join(parts, " ")
+}
+
+func kindText(purchase, ret bool) string {
+	switch {
+	case ret && purchase:
+		return "Satıştan iade faturası"
+	case ret:
+		return "Alıştan iade faturası"
+	case purchase:
+		return "Alış faturası"
+	default:
+		return "Satış faturası"
+	}
+}
+
+// EntryDate is the entry's date: the export's realization (intaç) date
+// when entered (#1167); else the document date; a purchase whose KDV
 // was moved to a later month (#640) is booked on the first day of that
 // month, so it falls in the declared month and before the month-end KDV
 // offset entry (191 → 391), which offices date on the last day.
 func EntryDate(inv Invoice) time.Time {
+	if inv.RealizationDate != nil && !inv.RealizationDate.IsZero() {
+		return *inv.RealizationDate
+	}
 	if inv.Direction == string(model.DirectionIncoming) && inv.VATDeductionPeriod != "" {
 		if t, err := time.Parse("2006-01", inv.VATDeductionPeriod); err == nil {
 			return t
@@ -254,7 +538,7 @@ func EntryDate(inv Invoice) time.Time {
 	return inv.IssueDate
 }
 
-// supported refuses what the first version cannot book correctly.
+// supported refuses what Build cannot book correctly.
 func supported(in Input) error {
 	inv := in.Invoice
 	if inv.Excluded {
@@ -263,54 +547,31 @@ func supported(in Input) error {
 	if inv.Status != "active" {
 		return refuse(ReasonNotActive, inv.Status)
 	}
-	if inv.Currency != "" && inv.Currency != "TRY" {
-		return refuse(ReasonForeignCurrency, inv.Currency)
-	}
 	switch inv.Type {
-	case model.TypeSatis, model.TypeAlis:
-	case model.TypeIade:
-		return refuse(ReasonReturn, "")
-	case model.TypeTevkifat:
-		return refuse(ReasonWithholding, "")
-	case model.TypeIstisna, model.TypeIhracKayitli:
-		return refuse(ReasonExemption, inv.Type)
+	case model.TypeSatis, model.TypeAlis, model.TypeIade, model.TypeTevkifat, model.TypeIstisna, model.TypeIhracKayitli:
 	default:
 		return refuse(ReasonUnsupportedType, inv.Type)
-	}
-	if !inv.Withholding.IsZero() {
-		return refuse(ReasonWithholding, "")
-	}
-	if !inv.Excise.IsZero() || !inv.Communications.IsZero() || !inv.IncomeTax.IsZero() {
-		return refuse(ReasonSpecialTax, "")
-	}
-	if inv.GlobalExemptionCode != "" {
-		return refuse(ReasonExemption, inv.GlobalExemptionCode)
 	}
 	if len(in.Items) == 0 {
 		return refuse(ReasonNoItems, "")
 	}
+	if !inv.IncomeTax.IsZero() {
+		return refuse(ReasonSpecialTax, "stopaj")
+	}
+	ret := inv.Type == model.TypeIade
+	if ret && !inv.Withholding.IsZero() {
+		return refuse(ReasonWithholding, "iade")
+	}
 	for _, it := range in.Items {
-		if !it.Withholding.IsZero() {
-			return refuse(ReasonWithholding, "")
+		if !it.IncomeTax.IsZero() {
+			return refuse(ReasonSpecialTax, "stopaj")
 		}
-		if !it.Excise.IsZero() || !it.Communications.IsZero() || !it.IncomeTax.IsZero() {
-			return refuse(ReasonSpecialTax, "")
-		}
-		if it.ExemptionCode != "" {
-			return refuse(ReasonExemption, it.ExemptionCode)
+		if ret && !it.Withholding.IsZero() {
+			return refuse(ReasonWithholding, "iade")
 		}
 		for _, t := range it.Taxes {
-			if t.Amount.IsZero() && t.ExemptionCode == "" {
-				continue
-			}
-			if t.Kind == "withholding" {
-				return refuse(ReasonWithholding, "")
-			}
-			if t.ExemptionCode != "" {
-				return refuse(ReasonExemption, t.ExemptionCode)
-			}
-			if t.TypeCode != vatTypeCode {
-				return refuse(ReasonSpecialTax, t.TypeCode)
+			if t.Kind == "tax" && stopaj(t.TypeCode) && !t.Amount.IsZero() {
+				return refuse(ReasonSpecialTax, "stopaj")
 			}
 		}
 	}

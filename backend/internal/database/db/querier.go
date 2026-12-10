@@ -795,6 +795,9 @@ type Querier interface {
 	GetInvoiceForAccounting(ctx context.Context, arg GetInvoiceForAccountingParams) (GetInvoiceForAccountingRow, error)
 	GetInvoiceJournalLink(ctx context.Context, arg GetInvoiceJournalLinkParams) (GetInvoiceJournalLinkRow, error)
 	GetInvoiceSourceBySource(ctx context.Context, arg GetInvoiceSourceBySourceParams) (InvoiceSource, error)
+	// Mükellefin fatura vergi hesapları (#1167, ÖTV / ÖİV, tevkifat, 601, 610);
+	// ayar yoksa boş nesne.
+	GetInvoiceTaxAccounts(ctx context.Context, arg GetInvoiceTaxAccountsParams) ([]byte, error)
 	GetJournalAccountChange(ctx context.Context, arg GetJournalAccountChangeParams) (JournalAccountChange, error)
 	// Uygulama ve geri alma öneriyi kilitler: aynı öneri iki kez uygulanmaz.
 	GetJournalAccountChangeForUpdate(ctx context.Context, arg GetJournalAccountChangeForUpdateParams) (JournalAccountChange, error)
@@ -2632,6 +2635,9 @@ type Querier interface {
 	SetExpenseVatTotals(ctx context.Context, arg SetExpenseVatTotalsParams) error
 	// İşlem türünün gider hesabı; tür satırı yoksa hazır varsayılanlarla açılır.
 	SetForeignServiceKindExpenseAccount(ctx context.Context, arg SetForeignServiceKindExpenseAccountParams) error
+	// İhracat gerçekleşme (intaç) tarihi ve kuru (#1167): fatura fişi bu tarihe
+	// ve kura göre kesilir; NULL tarih ikisini de temizler.
+	SetInvoiceRealization(ctx context.Context, arg SetInvoiceRealizationParams) (int64, error)
 	// Entegratör durumu (30 §8) faturaya işlenir.
 	SetInvoiceStatusNormalized(ctx context.Context, arg SetInvoiceStatusNormalizedParams) (int64, error)
 	// KDV indirim dönemi (#640): alış faturasının KDV'si bu aya alınır; NULL
@@ -2967,6 +2973,8 @@ type Querier interface {
 	UpsertForeignServiceKindSetting(ctx context.Context, arg UpsertForeignServiceKindSettingParams) error
 	UpsertImportantDocumentSettings(ctx context.Context, arg UpsertImportantDocumentSettingsParams) (ImportantDocumentSetting, error)
 	UpsertInvoiceSource(ctx context.Context, arg UpsertInvoiceSourceParams) (InvoiceSource, error)
+	// Yalnız fatura vergi hesaplarını yazar; diğer çıktı ayarları korunur.
+	UpsertInvoiceTaxAccounts(ctx context.Context, arg UpsertInvoiceTaxAccountsParams) ([]byte, error)
 	UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (string, error)
 	// rows: [{"code","name","is_leaf"}, ...]
 	UpsertLucaChartAccounts(ctx context.Context, arg UpsertLucaChartAccountsParams) (int64, error)

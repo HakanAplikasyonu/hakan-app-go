@@ -109,7 +109,7 @@ func (q *Queries) GetExportBatch(ctx context.Context, arg GetExportBatchParams) 
 }
 
 const getExportSettings = `-- name: GetExportSettings :one
-SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts FROM export_settings
+SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts, invoice_tax_accounts FROM export_settings
 WHERE organization_id = $1 AND engagement_id = $2
 `
 
@@ -133,8 +133,28 @@ func (q *Queries) GetExportSettings(ctx context.Context, arg GetExportSettingsPa
 		&i.LucaPullIntegrators,
 		&i.LucaInvoiceLineMode,
 		&i.ReceiptAccounts,
+		&i.InvoiceTaxAccounts,
 	)
 	return i, err
+}
+
+const getInvoiceTaxAccounts = `-- name: GetInvoiceTaxAccounts :one
+SELECT COALESCE((SELECT es.invoice_tax_accounts FROM export_settings es
+                 WHERE es.organization_id = $1 AND es.engagement_id = $2), '{}'::jsonb)::jsonb AS invoice_tax_accounts
+`
+
+type GetInvoiceTaxAccountsParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+// Mükellefin fatura vergi hesapları (#1167, ÖTV / ÖİV, tevkifat, 601, 610);
+// ayar yoksa boş nesne.
+func (q *Queries) GetInvoiceTaxAccounts(ctx context.Context, arg GetInvoiceTaxAccountsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getInvoiceTaxAccounts, arg.OrganizationID, arg.EngagementID)
+	var invoice_tax_accounts []byte
+	err := row.Scan(&invoice_tax_accounts)
+	return invoice_tax_accounts, err
 }
 
 const getJournalDraft = `-- name: GetJournalDraft :one
@@ -1185,7 +1205,7 @@ ON CONFLICT (engagement_id) DO UPDATE SET
     luca_pull_integrators = EXCLUDED.luca_pull_integrators,
     luca_invoice_line_mode = EXCLUDED.luca_invoice_line_mode,
     updated_by = EXCLUDED.updated_by
-RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts
+RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts, invoice_tax_accounts
 `
 
 type UpsertExportSettingsParams struct {
@@ -1222,8 +1242,38 @@ func (q *Queries) UpsertExportSettings(ctx context.Context, arg UpsertExportSett
 		&i.LucaPullIntegrators,
 		&i.LucaInvoiceLineMode,
 		&i.ReceiptAccounts,
+		&i.InvoiceTaxAccounts,
 	)
 	return i, err
+}
+
+const upsertInvoiceTaxAccounts = `-- name: UpsertInvoiceTaxAccounts :one
+INSERT INTO export_settings (organization_id, engagement_id, invoice_tax_accounts, updated_by)
+VALUES ($1, $2, $3::jsonb, $4)
+ON CONFLICT (engagement_id) DO UPDATE SET
+    invoice_tax_accounts = EXCLUDED.invoice_tax_accounts,
+    updated_by = EXCLUDED.updated_by
+RETURNING invoice_tax_accounts
+`
+
+type UpsertInvoiceTaxAccountsParams struct {
+	OrganizationID     int64       `json:"organization_id"`
+	EngagementID       int64       `json:"engagement_id"`
+	InvoiceTaxAccounts []byte      `json:"invoice_tax_accounts"`
+	UpdatedBy          pgtype.Int8 `json:"updated_by"`
+}
+
+// Yalnız fatura vergi hesaplarını yazar; diğer çıktı ayarları korunur.
+func (q *Queries) UpsertInvoiceTaxAccounts(ctx context.Context, arg UpsertInvoiceTaxAccountsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, upsertInvoiceTaxAccounts,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.InvoiceTaxAccounts,
+		arg.UpdatedBy,
+	)
+	var invoice_tax_accounts []byte
+	err := row.Scan(&invoice_tax_accounts)
+	return invoice_tax_accounts, err
 }
 
 const upsertReceiptAccountSettings = `-- name: UpsertReceiptAccountSettings :one
