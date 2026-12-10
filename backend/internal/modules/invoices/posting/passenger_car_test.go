@@ -218,3 +218,26 @@ func TestToggledCar(t *testing.T) {
 		t.Fatalf("toggled back = %+v", back.Car)
 	}
 }
+
+// A draft built before the plate was picked (unsplit) still looks like a
+// build of the invoice, so a rebuild may split it; and the other way.
+func TestBuiltBeforeCarChange(t *testing.T) {
+	unsplit := fuelInvoice("1000", "200")
+	unsplit.Car = carSplit(CarChoosePlate, false, 1)
+	split := unsplit
+	split.Car = carSplit(CarChosen, false, 1)
+	old := draftLines(build(t, unsplit, accountingexport.InvoiceLinesByVATRate))
+	if builtFromInvoice(old, split) {
+		t.Fatal("the unsplit draft matched the split build directly")
+	}
+	if alt, ok := toggledCar(split); !ok || !builtFromInvoice(old, alt) {
+		t.Fatal("the unsplit draft is not recognised with the toggled split")
+	}
+	if !builtWithOtherAccounts(old, split) {
+		t.Fatal("the unsplit draft is not recognised by the invoice rebuild")
+	}
+	splitDraft := draftLines(build(t, split, accountingexport.InvoiceLinesByVATRate))
+	if !builtWithOtherAccounts(splitDraft, unsplit) {
+		t.Fatal("the split draft is not recognised once the split is taken back")
+	}
+}

@@ -178,6 +178,10 @@ func (s *Service) rebuildDraft(ctx context.Context, sc engagementctx.Scope, r db
 		return item, nil, fmt.Errorf("posting: rebuild %s: %w", inv.InvoiceNumber, err)
 	}
 	built := builtFromInvoice(lines, in)
+	if t, ok := toggledCar(in); !built && ok {
+		// Built before the passenger car split changed (#1167).
+		built = builtFromInvoice(lines, t)
+	}
 	if !built && accountsMayChange {
 		built = builtWithOtherAccounts(lines, in)
 	}
