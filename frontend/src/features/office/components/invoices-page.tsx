@@ -45,6 +45,7 @@ import { InvoiceDrawer } from "./invoice-drawer";
 import { InvoiceStackEditor } from "./invoice-stack-editor";
 import { InvoicePostings } from "./invoice-postings";
 import { LucaListExport } from "./luca-list-export";
+import { LucaSendButton } from "./luca-send-button";
 import { FilterSelect, Figure } from "./office-ui";
 import { useUrlOfficePeriod } from "../period";
 import { monthText } from "./vat-deduction-period";
@@ -421,6 +422,12 @@ function InvoicesInner() {
                     : ["incoming-invoices", "outgoing-invoices"]
               }
             />
+          </div>
+        ) : null}
+        {/* Luca'ya aktar (#1165): ayın alış / satış faturaları yardımcıyla. */}
+        {engagement ? (
+          <div className="flex items-end">
+            <LucaSendButton engagement={engagement} period={focus} page="invoices" />
           </div>
         ) : null}
       </div>

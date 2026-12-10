@@ -14,6 +14,15 @@ export type PreflightCheckLike = {
   action: string;
   engagement_uuid?: string | null;
   taxpayer_title: string;
+  /** doc_count: tür başına dönemdeki, gidecek belge ve neden gitmeyeceği. */
+  counts?: KindCountLike[];
+};
+
+export type KindCountLike = {
+  kind: string;
+  total: number;
+  going: number;
+  why?: { tr: string; en: string };
 };
 
 export type PreflightLike = {
