@@ -216,8 +216,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		Register(accountrulesusecase.Kind, accountrulesrepository.Applier{})
 	autoSuggest := accountrulesmodule.RunAutoSuggest(pool,
 		accountrulesusecase.New(accountrulesrepository.New(pool, queries), reviewSvc), log)
-	ublUpload := invoiceupload.New(pool, store, nil, log).
-		WithAfterProcess(accountrulesmodule.AfterUpload(queueClient, autoSuggest, log))
+	ublUpload := invoiceupload.New(pool, store, nil, log)
+	// Her yoldan gelen fatura (UBL, e-Fatura çekme, Excel, kaynaklar) işlem
+	// bitince öneri işine düşer (#1167).
+	suggestTrigger := accountrulesmodule.NewTrigger(queueClient, autoSuggest, log)
 
 	worker := queue.NewWorker(cfg, log, notifSvc.Deliver).
 		WithExport(exportSvc.ProcessExport).
@@ -225,6 +227,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		WithBulk(bulkSvc.ProcessBulk).
 		WithUBLUpload(ublUpload.Process).
 		WithAccountSuggest(autoSuggest).
+		WithTaskWrap(func(ctx context.Context, next func(context.Context) error) error {
+			ctx, flush := suggestTrigger.Collect(ctx)
+			defer flush()
+			return next(ctx)
+		}).
 		// The two sweeps scan every office: deliberate row level security
 		// bypass (issue #166).
 		WithDocTaskReminders(systemCount(pool, "doctasks: reminders across offices", doctasksmodule.New(pool, store, notifSvc,

@@ -3,8 +3,9 @@ import { expect, test } from "@playwright/test";
 import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, uniqueVkn, waitForUploads } from "./lib";
 
 /**
- * Fatura detayında hesap kodu (#669 F): "Hesap kodu öner" kullanıcıyı
- * inceleme kuyruğuna göndermez; öneriler aynı sayfada "Hesap kodları"
+ * Fatura detayında hesap kodu (#669 F): öneri sayfa açılınca kendiliğinden
+ * istenir (#1167) ve kullanıcı inceleme kuyruğuna gönderilmez; öneriler aynı
+ * sayfada "Hesap kodları"
  * bölümünde görünür, satırın kodu orada değiştirilir ve kaydedilir. Sunucu:
  * öneri listesi `invoice` süzgeciyle yalnız o faturanın önerilerini döner.
  *
@@ -82,9 +83,8 @@ test.describe("fatura detayında hesap kodu (#669 F)", () => {
     const panel = page.locator("#hesap-kodlari");
     await expect(panel).toContainText("Hesap kodları");
 
-    await page.getByRole("button", { name: "Hesap kodu öner" }).click();
-    // Yükleme sırasında otomatik öneri çalıştıysa "önerilecek alan yok" der.
-    await expect(page.getByText(/öneri hazır; aşağıda Hesap kodları|Önerilecek alan yok/)).toBeVisible();
+    // "Hesap öner" düğmesi yok (#1167): öneri yoksa sayfa kendisi ister;
+    // yükleme sonrası otomatik öneri çalıştıysa satırlar zaten gelir.
     // Kuyruğa gidilmez: adres aynı.
     expect(new URL(page.url()).pathname).toBe(new URL(url, page.url()).pathname);
 

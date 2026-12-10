@@ -830,6 +830,66 @@ func (q *Queries) ListEffectiveOfficeAccountRules(ctx context.Context, arg ListE
 	return items, nil
 }
 
+const listInvoicesAwaitingAccountSuggestions = `-- name: ListInvoicesAwaitingAccountSuggestions :many
+SELECT i.id, i.uuid FROM invoices i
+WHERE i.taxpayer_id = $1
+  AND ($2::bigint = 0 OR i.id < $2::bigint)
+  AND EXISTS (SELECT 1 FROM invoice_items it
+              WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id
+                AND NOT EXISTS (SELECT 1 FROM account_assignments aa
+                                WHERE aa.organization_id = $3 AND aa.engagement_id = $4
+                                  AND aa.target_type = 'invoice_item' AND aa.target_id = it.id
+                                  AND aa.field = 'account_code'))
+  AND NOT EXISTS (SELECT 1 FROM invoice_items it
+                  JOIN suggestions s ON s.organization_id = $3 AND s.engagement_id = $4
+                       AND s.kind = 'account_code' AND s.target_type = 'invoice_item' AND s.target_id = it.id
+                  WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)
+ORDER BY i.id DESC
+LIMIT $5
+`
+
+type ListInvoicesAwaitingAccountSuggestionsParams struct {
+	TaxpayerID     int64 `json:"taxpayer_id"`
+	BeforeID       int64 `json:"before_id"`
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+	Lim            int32 `json:"lim"`
+}
+
+type ListInvoicesAwaitingAccountSuggestionsRow struct {
+	ID   int64     `json:"id"`
+	Uuid uuid.UUID `json:"uuid"`
+}
+
+// Hesap planı / kural sonrası otomatik öneri (#1167): mükellefin hesap kodu
+// önerisi hiç olmamış ve kodu eksik satırı olan faturaları, en yeni önce;
+// @before_id sayfalar (0: baştan), @lim sınırlar.
+func (q *Queries) ListInvoicesAwaitingAccountSuggestions(ctx context.Context, arg ListInvoicesAwaitingAccountSuggestionsParams) ([]ListInvoicesAwaitingAccountSuggestionsRow, error) {
+	rows, err := q.db.Query(ctx, listInvoicesAwaitingAccountSuggestions,
+		arg.TaxpayerID,
+		arg.BeforeID,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoicesAwaitingAccountSuggestionsRow{}
+	for rows.Next() {
+		var i ListInvoicesAwaitingAccountSuggestionsRow
+		if err := rows.Scan(&i.ID, &i.Uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const retireAccountRule = `-- name: RetireAccountRule :execrows
 UPDATE account_rules SET status = 'retired', retired_at = NOW()
 WHERE organization_id = $1 AND id = $2 AND status = 'active'

@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,10 +22,30 @@ import (
 const maxBodyBytes = 64 << 10
 
 // Handler serves the routes.
-type Handler struct{ svc *usecase.Service }
+type Handler struct {
+	svc         *usecase.Service
+	memoryAdded func(ctx context.Context, s engagementctx.Scope)
+}
 
 // New builds the handler.
 func New(svc *usecase.Service) *Handler { return &Handler{svc: svc} }
+
+// WithMemoryAdded sets what runs after an engagement gains rules (created,
+// copied from the template, promoted): #1167 suggests the engagement's
+// invoices that never had a suggestion. Office-wide rules do not call it.
+func (h *Handler) WithMemoryAdded(fn func(ctx context.Context, s engagementctx.Scope)) *Handler {
+	h.memoryAdded = fn
+	return h
+}
+
+func (h *Handler) rulesAdded(r *http.Request) {
+	if h.memoryAdded == nil {
+		return
+	}
+	if s, ok := engagementctx.From(r.Context()); ok {
+		h.memoryAdded(r.Context(), s)
+	}
+}
 
 type items[T any] struct {
 	Items []T `json:"items"`
@@ -73,6 +94,7 @@ func (h *Handler) CreateRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	h.rulesAdded(r)
 	response.JSON(w, r, http.StatusCreated, rule)
 }
 
@@ -136,6 +158,9 @@ func (h *Handler) ApplyTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	if n > 0 {
+		h.rulesAdded(r)
+	}
 	response.JSON(w, r, http.StatusOK, copied{Copied: n})
 }
 
@@ -160,6 +185,7 @@ func (h *Handler) Promote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	h.rulesAdded(r)
 	response.JSON(w, r, http.StatusCreated, rule)
 }
 

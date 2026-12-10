@@ -123,8 +123,10 @@ test("UBL yükle: yeni mükellefin faturaları işleniyor ve listede", async () 
 
 test("hesap önerisi: fatura detayından üret, kuyruktan onayla", async () => {
   await owner.getByText("ATL2026000000101").first().click();
-  await owner.getByRole("button", { name: "Hesap kodu öner" }).click();
-  await expect(owner.getByText(/öneri hazır/)).toBeVisible();
+  // Öneri sayfa açılınca kendiliğinden istenir (#1167); düğme yok.
+  await expect(owner.locator("#hesap-kodlari").getByTestId("invoice-account-code").first()).toBeVisible({
+    timeout: 30_000,
+  });
 
   await owner.goto(`/t/${slug}/review`);
   // Kuyruk yüklenirken kısa süre "0 öneri bekliyor" görünür: sıfırdan büyük
