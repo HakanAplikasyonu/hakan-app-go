@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EntityTable, useUrlListState } from "@/components/entity";
@@ -32,6 +32,7 @@ import {
   formatCellMoney,
 } from "@/components/tables";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
@@ -48,6 +49,7 @@ import {
   type RetailSale,
   receiptKeys,
   receiptsService,
+  zPartsSettingsKey,
 } from "../services/receipts.service";
 import { invalidateMatrix } from "../services/periods.service";
 import { FOCUS_PARAM } from "../lib/related-href";
@@ -66,6 +68,9 @@ import {
   useImportFile,
 } from "./receipts-ui";
 import { useRelatedColumn } from "./related-column";
+import { SmartDropZone } from "./smart-drop-zone";
+import { useSmartDropProcessor } from "./smart-drop-routes";
+import { UnreadableReceipts } from "./unreadable-receipts";
 import { ZReportPartsUpload } from "./zreport-parts-upload";
 import { useRejectReason } from "./reject-reason-dialog";
 import type { ReceiptRejection } from "../lib/reject-reason";
@@ -195,6 +200,16 @@ function ZReportsInner({ engagement }: { engagement: string }) {
     (file) => receiptsService.importRetailSales(slug, engagement, file),
     refresh,
   );
+  const processDrop = useSmartDropProcessor(engagement, { onRecords: refresh });
+  // Parçalı Z raporu ofis ayarıyla açıksa bırakma alanında seçenek olur.
+  const partsSettings = useQuery({
+    queryKey: zPartsSettingsKey(slug),
+    queryFn: () => receiptsService.partsSettings(slug),
+    staleTime: 60_000,
+    enabled: canWrite,
+  });
+  const partsOn = partsSettings.data?.enabled === true;
+  const [zParts, setZParts] = useState(false);
   const money = (v: string) => formatCellMoney(v, "TRY");
 
   const baseColumns = useMemo<ColumnDef<RetailSale, unknown>[]>(() => {
@@ -444,19 +459,6 @@ function ZReportsInner({ engagement }: { engagement: string }) {
               {t("office.zreports.continuity")}
             </Button>
           ) : null}
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-md:min-h-11"
-            onClick={() =>
-              void receiptsService
-                .exportRetailSales(slug, engagement, filter)
-                .catch(() => toast.error(t("office.receipts.export_failed")))
-            }
-          >
-            <Download className="size-4" aria-hidden />
-            {t("office.receipts.export")}
-          </Button>
           {/* Excel indir (elle yükleme): dönemin Z raporları Luca fiş dosyası. */}
           <LucaListExport
             engagement={engagement}
@@ -465,27 +467,79 @@ function ZReportsInner({ engagement }: { engagement: string }) {
           />
           {/* Luca'ya aktar (#1165): ayın Z raporları yardımcıyla. */}
           <LucaSendButton engagement={engagement} period={focus} page="z" />
-          {canWrite ? (
+          {imp.input}
+        </div>
+      </div>
+
+      {/* Tek bırakma alanı (#1167): fotoğraflar, PDF, Excel birlikte;
+          eski yollar "Diğer yollar" altında. */}
+      <SmartDropZone
+        page="zreports"
+        canUpload={canWrite}
+        hint={t("office.smart_drop.hint_zreports")}
+        process={processDrop}
+        onSettled={refresh}
+        zParts={partsOn && zParts}
+        options={
+          partsOn ? (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="smart-drop-z-parts"
+                checked={zParts}
+                onCheckedChange={(v) => setZParts(v === true)}
+                data-testid="smart-drop-z-parts"
+              />
+              <Label
+                htmlFor="smart-drop-z-parts"
+                className="text-text-2 text-sm font-normal"
+              >
+                {t("office.smart_drop.z_parts")}
+              </Label>
+            </div>
+          ) : null
+        }
+        otherWays={
+          <>
             <Button
               variant="outline"
               size="sm"
               className="max-md:min-h-11"
-              onClick={imp.open}
-              disabled={imp.pending}
+              onClick={() =>
+                void receiptsService
+                  .exportRetailSales(slug, engagement, filter)
+                  .catch(() => toast.error(t("office.receipts.export_failed")))
+              }
             >
-              <Upload className="size-4" aria-hidden />
-              {t("office.receipts.import")}
+              <Download className="size-4" aria-hidden />
+              {t("office.receipts.export")}
             </Button>
-          ) : null}
-          <BulkApproveButton
-            engagement={engagement}
-            kind="retail_sale"
-            period={period ?? ""}
-            onDone={refresh}
-          />
-          {imp.input}
-        </div>
-      </div>
+            {canWrite ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="max-md:min-h-11"
+                onClick={imp.open}
+                disabled={imp.pending}
+              >
+                <Upload className="size-4" aria-hidden />
+                {t("office.receipts.import")}
+              </Button>
+            ) : null}
+            <BulkApproveButton
+              engagement={engagement}
+              kind="retail_sale"
+              period={period ?? ""}
+              onDone={refresh}
+            />
+            {canWrite ? (
+              <ZReportPartsUpload
+                engagement={engagement}
+                onUploaded={refresh}
+              />
+            ) : null}
+          </>
+        }
+      />
 
       <BulkApprovalNotice
         engagement={engagement}
@@ -549,9 +603,8 @@ function ZReportsInner({ engagement }: { engagement: string }) {
 
       <ImportResultNote result={imp.result} onClose={imp.clear} />
 
-      {canWrite ? (
-        <ZReportPartsUpload engagement={engagement} onUploaded={refresh} />
-      ) : null}
+      {/* Okunamayan fotoğraflar (bırakma alanından gelenler dahil). */}
+      <UnreadableReceipts engagement={engagement} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div

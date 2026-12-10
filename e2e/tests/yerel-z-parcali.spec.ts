@@ -146,6 +146,8 @@ test("ofis web'den parçalı Z raporu yükler: Parça 1/2 sırası, tek yükleme
   await page.goto(officePath(`/engagements/${engagement}/z-reports`));
   await expect(page.getByRole("heading", { name: "Z raporları" })).toBeVisible();
 
+  // Sıralı parça yüklemesi bırakma alanının "Diğer yollar"ı altında (#1167).
+  await page.getByTestId("smart-drop-other-ways").click();
   await page.getByTestId("zreport-parts-open").click();
   const panel = page.getByTestId("zreport-parts-upload");
   await expect(panel).toBeVisible();
@@ -185,6 +187,63 @@ test("ofis web'den parçalı Z raporu yükler: Parça 1/2 sırası, tek yükleme
   }
 });
 
+test("bırakma alanı (#1167): fotoğraflar ayrı Z raporu ya da tek Z'nin parçaları", async ({
+  page,
+}) => {
+  await uiLogin(page, DEMO.owner);
+  await page.goto(officePath(`/engagements/${engagement}/z-reports`));
+  await expect(page.getByRole("heading", { name: "Z raporları" })).toBeVisible();
+  await expect(page.getByTestId("smart-drop-area")).toBeVisible();
+
+  // Parçalı seçenek açık: iki fotoğraf tek yüklemede, sırasıyla.
+  await page.getByTestId("smart-drop-z-parts").click();
+  const posted = page.waitForResponse(
+    (r) => r.url().endsWith(`${base()}/receipts`) && r.request().method() === "POST",
+  );
+  await page.getByTestId("smart-drop-input").setInputFiles([
+    png("bas.png", "drop-bas"),
+    png("son.png", "drop-son"),
+  ]);
+  const res = await posted;
+  expect(res.status()).toBe(201);
+  const capture = (await res.json()).data as Capture;
+  expect(capture.kind).toBe("z_report");
+  expect(capture.parts?.map((p) => [p.part_no, p.file_name])).toEqual([
+    [1, "bas.png"],
+    [2, "son.png"],
+  ]);
+  const item = page.getByTestId("smart-drop-item").first();
+  await expect(item).toContainText("2 parça");
+  await expect(item).not.toHaveAttribute("data-state", "reading");
+
+  // Seçenek kapalı: her fotoğraf ayrı yükleme; desteklenmeyen dosya nedeniyle.
+  await page.getByTestId("smart-drop-z-parts").click();
+  await page.getByTestId("smart-drop-input").setInputFiles([
+    png("tek-1.png", "drop-tek-1"),
+    png("tek-2.png", "drop-tek-2"),
+    { name: "notlar.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") },
+  ]);
+  const items = page.getByTestId("smart-drop-item");
+  await expect(items).toHaveCount(4);
+  await expect(items.filter({ hasText: "notlar.docx" })).toHaveAttribute(
+    "data-state",
+    "unsupported",
+  );
+  await expect(items.filter({ hasText: "notlar.docx" })).toContainText(
+    "Bu dosya türü burada okunmuyor.",
+  );
+  await expect(items.filter({ hasText: "tek-1.png" })).not.toHaveAttribute(
+    "data-state",
+    "reading",
+    { timeout: 30_000 },
+  );
+  await expect(items.filter({ hasText: "tek-2.png" })).not.toHaveAttribute(
+    "data-state",
+    "reading",
+    { timeout: 30_000 },
+  );
+});
+
 test("ofis ayarı kapalıyken çok fotoğraf 409, tek fotoğraf çalışır; web'de bölüm gizlenir", async ({
   page,
 }) => {
@@ -215,7 +274,11 @@ test("ofis ayarı kapalıyken çok fotoğraf 409, tek fotoğraf çalışır; web
     );
     await page.goto(officePath(`/engagements/${engagement}/z-reports`));
     await expect(page.getByRole("heading", { name: "Z raporları" })).toBeVisible();
+    await page.getByTestId("smart-drop-other-ways").click();
+    await expect(page.getByTestId("smart-drop-other-ways-panel")).toBeVisible();
     await expect(page.getByTestId("zreport-parts-open")).toHaveCount(0);
+    // Bırakma alanında da "parçalar" seçeneği görünmez.
+    await expect(page.getByTestId("smart-drop-z-parts")).toHaveCount(0);
   } finally {
     await office.put(SETTINGS, { enabled: true });
   }

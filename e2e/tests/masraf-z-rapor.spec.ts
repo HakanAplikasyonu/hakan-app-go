@@ -38,12 +38,19 @@ async function expectMagic(d: Download, ext: RegExp, magic: string) {
   expect(readFileSync(await d.path()).subarray(0, magic.length).toString("latin1")).toBe(magic);
 }
 
-/** Excel'e aktar → aynı dosyayı Excel'den yükle: yeni satır eklenmez. */
+/**
+ * Excel'e aktar ("Diğer yollar" altında) → aynı dosya bırakma alanına
+ * (#1167): kolonlar başlıklardan tanınır, yeni satır eklenmez.
+ */
 async function roundTrip(page: Page) {
+  await page.getByTestId("smart-drop-other-ways").click();
   const exported = await download(page, () => page.getByRole("button", { name: "Excel'e aktar" }).click());
   await expectMagic(exported, /\.xlsx$/, "PK");
-  await page.locator('main input[type="file"]').first().setInputFiles(await exported.path());
-  await expect(page.getByText(/^\d+ satır okundu: 0 eklendi, \d+ zaten vardı, 0 hatalı$/)).toBeVisible();
+  // İndirilen geçici dosyanın adı uzantısızdır; tür baytlardan (xl/) bulunur.
+  await page.getByTestId("smart-drop-input").setInputFiles(await exported.path());
+  const item = page.getByTestId("smart-drop-item").first();
+  await expect(item).toHaveAttribute("data-state", "done");
+  await expect(item.getByText(/^\d+ satır okundu: 0 eklendi, \d+ zaten vardı, 0 hatalı$/)).toBeVisible();
 }
 
 test.describe("masraf ve Z raporu", () => {

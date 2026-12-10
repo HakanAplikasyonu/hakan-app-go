@@ -15,6 +15,7 @@ import (
 
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/sheet"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
@@ -303,6 +304,10 @@ func reply(w http.ResponseWriter, r *http.Request, v usecase.View, err error) {
 	response.JSON(w, r, http.StatusOK, v)
 }
 
+// SheetHeaderNotFound: an expense / Z report sheet whose header row could not
+// be found by name (Tarih and Toplam); the columns need a mapping.
+const SheetHeaderNotFound = "SHEET_HEADER_NOT_FOUND"
+
 // WriteError maps service errors to responses.
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	response.RecordFailure(w, err)
@@ -343,6 +348,11 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 		response.Error(w, r, http.StatusUnprocessableEntity, "NOTHING_TO_EXPORT", err.Error())
+	case errors.Is(err, sheet.ErrNoHeader):
+		// Expense / Z report sheet without the Tarih and Toplam headers: the
+		// office's drop zone then tries the common Excel import (column
+		// mapping) instead of showing a plain validation error.
+		response.BadRequest(w, r, SheetHeaderNotFound, err.Error())
 	case errors.Is(err, usecase.ErrInvalid):
 		response.BadRequest(w, r, response.CodeValidationError, err.Error())
 	case errors.Is(err, usecase.ErrState), errors.Is(err, usecase.ErrConflict):

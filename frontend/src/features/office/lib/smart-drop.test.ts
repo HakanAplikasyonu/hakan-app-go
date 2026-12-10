@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type DetectedFile,
+  detectKind,
+  extensionOf,
+  planJobs,
+  routeFor,
+  sniffKind,
+} from "./smart-drop";
+
+const bytes = (...b: number[]) => new Uint8Array(b);
+const text = (s: string) => new TextEncoder().encode(s);
+const file = (name: string, type = "") =>
+  new File(["x"], name, { type }) as File;
+
+describe("sniffKind", () => {
+  it("reads common signatures", () => {
+    expect(sniffKind(text("%PDF-1.7"))).toBe("pdf");
+    expect(sniffKind(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe("image");
+    expect(sniffKind(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d))).toBe("image");
+    expect(sniffKind(text("RIFF\0\0\0\0WEBPVP8 "))).toBe("image");
+    expect(sniffKind(text("\0\0\0\x18ftypheic\0\0\0\0"))).toBe("heic");
+    expect(sniffKind(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1))).toBe("xls");
+    expect(sniffKind(bytes(0x50, 0x4b, 0x03, 0x04))).toBe("zip_container");
+    expect(sniffKind(text('﻿  <?xml version="1.0"?>'))).toBe("xml");
+    expect(sniffKind(text(":20:STMT\n:25:ACC\n:61:2603010301C100,00"))).toBe(
+      "mt940",
+    );
+  });
+
+  it("returns null for plain text", () => {
+    expect(sniffKind(text("Tarih;Toplam\n01.03.2026;100"))).toBeNull();
+    expect(sniffKind(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("detectKind", () => {
+  it("tells xlsx from zip by the extension", () => {
+    const pk = bytes(0x50, 0x4b, 0x03, 0x04);
+    expect(detectKind("liste.xlsx", "", pk)).toBe("sheet");
+    expect(detectKind("faturalar.zip", "", pk)).toBe("zip");
+    // Uzantısız .xlsx (ör. indirilen geçici dosya): "xl/" girdileri.
+    const xlsx = new Uint8Array([...pk, ...text("\0\0\0\0xl/workbook.xml")]);
+    expect(detectKind("indirilen", "", xlsx)).toBe("sheet");
+    expect(detectKind("indirilen", "", pk)).toBe("zip");
+    expect(
+      detectKind(
+        "adsiz",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        pk,
+      ),
+    ).toBe("sheet");
+  });
+
+  it("trusts the bytes over a wrong extension", () => {
+    expect(detectKind("fis.jpg", "image/jpeg", text("%PDF-1.4"))).toBe("pdf");
+    expect(detectKind("liste.xlsx", "", bytes(0xd0, 0xcf, 0x11, 0xe0))).toBe(
+      "xls",
+    );
+  });
+
+  it("falls back to extension, then MIME", () => {
+    expect(detectKind("z.CSV", "")).toBe("sheet");
+    expect(detectKind("ekstre.sta", "")).toBe("mt940");
+    expect(detectKind("IMG_0001.HEIC", "")).toBe("heic");
+    expect(detectKind("adsiz", "image/heif")).toBe("heic");
+    expect(detectKind("adsiz", "image/png")).toBe("image");
+    expect(detectKind("adsiz", "application/pdf")).toBe("pdf");
+    expect(detectKind("adsiz", "text/csv")).toBe("sheet");
+    expect(detectKind("adsiz", "application/xml")).toBe("xml");
+    expect(detectKind("adsiz", "application/x-zip-compressed")).toBe("zip");
+    expect(detectKind("notlar.docx", "")).toBe("unknown");
+  });
+
+  it("reads a .txt as a statement only with MT940 fields", () => {
+    expect(detectKind("ekstre.txt", "", text(":20:A\n:61:B"))).toBe("mt940");
+    expect(detectKind("liste.txt", "", text("Tarih,Toplam"))).toBe("sheet");
+  });
+
+  it("handles names without an extension", () => {
+    expect(extensionOf("rapor")).toBe("");
+    expect(extensionOf("rapor.")).toBe("");
+    expect(extensionOf("a.b.PDF")).toBe("pdf");
+  });
+});
+
+describe("routeFor", () => {
+  it("routes Z report files", () => {
+    expect(routeFor("zreports", "image").route).toBe("z_capture");
+    expect(routeFor("zreports", "heic").route).toBe("z_capture");
+    expect(routeFor("zreports", "pdf").route).toBe("z_capture");
+    expect(routeFor("zreports", "sheet").route).toBe("z_sheet");
+    expect(routeFor("zreports", "xls").reason).toBe("xls_legacy");
+    expect(routeFor("zreports", "xml").reason).toBe("invoice_file");
+    expect(routeFor("zreports", "mt940").reason).toBe("bank_file");
+  });
+
+  it("routes expense files", () => {
+    expect(routeFor("expenses", "image").route).toBe("expense_capture");
+    expect(routeFor("expenses", "pdf").route).toBe("expense_capture");
+    expect(routeFor("expenses", "sheet").route).toBe("expense_sheet");
+    expect(routeFor("expenses", "zip").reason).toBe("invoice_file");
+    expect(routeFor("expenses", "unknown").reason).toBe("unknown");
+  });
+
+  it("routes bank statements and refuses photos", () => {
+    for (const k of ["sheet", "xls", "pdf", "mt940"] as const)
+      expect(routeFor("bank", k).route).toBe("bank_statement");
+    expect(routeFor("bank", "image").reason).toBe("bank_photo");
+    expect(routeFor("bank", "xml").reason).toBe("invoice_file");
+  });
+
+  it("routes invoice files", () => {
+    expect(routeFor("invoices", "xml").route).toBe("ubl_upload");
+    expect(routeFor("invoices", "zip").route).toBe("ubl_upload");
+    expect(routeFor("invoices", "pdf").route).toBe("invoice_pdf");
+    expect(routeFor("invoices", "image").route).toBe("invoice_capture");
+    expect(routeFor("invoices", "sheet").route).toBe("invoice_sheet");
+    expect(routeFor("invoices", "xls").reason).toBe("xls_legacy");
+  });
+});
+
+describe("planJobs", () => {
+  const photos = (n: number): DetectedFile[] =>
+    Array.from({ length: n }, (_, i) => ({
+      file: file(`z${i + 1}.jpg`, "image/jpeg"),
+      kind: "image" as const,
+    }));
+
+  it("makes one job per file by default", () => {
+    const jobs = planJobs("zreports", [
+      ...photos(10),
+      { file: file("liste.xlsx"), kind: "sheet" },
+      { file: file("eski.xls"), kind: "xls" },
+    ]);
+    expect(jobs).toHaveLength(12);
+    expect(jobs.filter((j) => j.route === "z_capture")).toHaveLength(10);
+    expect(jobs.find((j) => j.route === "z_sheet")?.files[0].file.name).toBe(
+      "liste.xlsx",
+    );
+    expect(jobs.find((j) => j.reason)?.reason).toBe("xls_legacy");
+  });
+
+  it("groups Z photos into parts of one report, at most five", () => {
+    const jobs = planJobs(
+      "zreports",
+      [...photos(7), { file: file("z.pdf"), kind: "pdf" }],
+      { zParts: true },
+    );
+    expect(jobs).toHaveLength(3);
+    // PDF tek başına bir belgedir; fotoğraflar sırasıyla 5 + 2 parça.
+    expect(jobs[0].files[0].file.name).toBe("z.pdf");
+    expect(jobs[1].files.map((f) => f.file.name)).toEqual([
+      "z1.jpg",
+      "z2.jpg",
+      "z3.jpg",
+      "z4.jpg",
+      "z5.jpg",
+    ]);
+    expect(jobs[2].files.map((f) => f.file.name)).toEqual(["z6.jpg", "z7.jpg"]);
+  });
+
+  it("ignores the parts option on other pages", () => {
+    const jobs = planJobs("expenses", photos(3), { zParts: true });
+    expect(jobs).toHaveLength(3);
+    expect(jobs.every((j) => j.route === "expense_capture")).toBe(true);
+  });
+});
