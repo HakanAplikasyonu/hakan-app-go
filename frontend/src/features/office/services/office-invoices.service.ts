@@ -18,6 +18,9 @@ export type InvoicePostingResult =
   components["schemas"]["InvoicePostingResult"];
 export type InvoicePostingBatch = components["schemas"]["InvoicePostingBatch"];
 export type InvoiceTaxAccounts = components["schemas"]["InvoiceTaxAccounts"];
+export type InvoicePassengerCarState =
+  components["schemas"]["InvoicePassengerCarState"];
+export type InvoicePassengerCar = components["schemas"]["InvoicePassengerCar"];
 
 /** Kilitli dönemde beyan dışı bırakma kararı talep olarak bekler (#546). */
 export type InvoiceExclusionHeld =
@@ -125,6 +128,26 @@ export const officeInvoiceKeys = {
       "ubl-uploads",
       job.toLowerCase(),
     ] as const,
+  /** Fatura vergi hesapları (#1167). */
+  taxAccounts: (slug: string, engagement: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "engagements",
+      engagement.toLowerCase(),
+      "invoice-tax-accounts",
+    ] as const,
+  /** Faturanın binek otomobil KKEG kararı (#1167). */
+  passengerCar: (slug: string, engagement: string, invoice: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "engagements",
+      engagement.toLowerCase(),
+      "invoice",
+      invoice.toLowerCase(),
+      "passenger-car",
+    ] as const,
 };
 
 /**
@@ -201,6 +224,34 @@ export const officeInvoiceService = {
       "PUT",
       `${eng(engagement)}/invoice-tax-accounts`,
       { body, silent: true },
+    );
+  },
+  /**
+   * Faturanın binek otomobil KKEG kararı (#1167): plaka faturadan okunur ya
+   * da müşavir seçer; birden çok binek araçta plaka seçilmeli.
+   */
+  passengerCar(slug: string, engagement: string, invoice: string) {
+    return tenantRequest<InvoicePassengerCarState>(
+      slug,
+      "GET",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/passenger-car`,
+    );
+  },
+  /**
+   * Plakayı seçer: binek araç plakası, "-" (binek değil) ya da null (seçimi
+   * kaldır). Fişi varsa ve dokunulmamışsa yeniden kurulur.
+   */
+  setPassengerCar(
+    slug: string,
+    engagement: string,
+    invoice: string,
+    plate: string | null,
+  ) {
+    return tenantRequest<InvoicePassengerCarState>(
+      slug,
+      "PUT",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/passenger-car`,
+      { body: { plate }, silent: true },
     );
   },
   /**

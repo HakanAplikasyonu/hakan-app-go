@@ -106,9 +106,12 @@ type Tax struct {
 type Item struct {
 	LineNo int
 	Name   string
-	Net    decimal.Decimal // KDV hariç, iskonto sonrası
-	VAT    decimal.Decimal
-	Rate   *decimal.Decimal
+	// Description is the line's own note (UBL Note / Description); the
+	// passenger car check reads a plate from it.
+	Description string
+	Net         decimal.Decimal // KDV hariç, iskonto sonrası
+	VAT         decimal.Decimal
+	Rate        *decimal.Decimal
 	// Quantity, Unit (UN/ECE code, C62 …) and UnitPrice of the line: the
 	// "kalem kalem" layout writes them (#1160).
 	Quantity   decimal.Decimal
@@ -124,6 +127,9 @@ type Item struct {
 	// the line's KDV withholding.
 	WithholdingCode string
 	WithholdingRate decimal.Decimal
+	// kkeg: a passenger car's KKEG share split off an item (splitCar); the
+	// note written after the line's description.
+	kkeg string
 }
 
 // Invoice is the header.
@@ -171,6 +177,9 @@ type Input struct {
 	Mode accountingexport.InvoiceLineMode
 	// Accounts are the taxpayer's invoice tax accounts (#1167).
 	Accounts TaxAccounts
+	// Car is the passenger car decision (#1167, binek otomobil KKEG);
+	// the zero value splits nothing.
+	Car Car
 }
 
 // Line is one journal line.
@@ -287,6 +296,16 @@ func Build(in Input) (Entry, error) {
 		specials[i].account = acc
 		if acc == SpecialToItem {
 			items[specials[i].line].Net = items[specials[i].line].Net.Add(specials[i].amount)
+		}
+	}
+
+	// Binek otomobil KKEG (#1167): a purchase's passenger car cost is split
+	// like an expense receipt's; the KDV moved with it is booked as cost.
+	if purchase && !k.Return && in.Car.Applies() {
+		items = splitCar(items, in.Car)
+		vat = decimal.Zero
+		for _, it := range items {
+			vat = vat.Add(it.VAT)
 		}
 	}
 
@@ -654,6 +673,10 @@ func baseLines(mode accountingexport.InvoiceLineMode, desc string, items []Item)
 	var out []group
 	if mode.OrDefault() == accountingexport.InvoiceLinesByItem {
 		for _, it := range items {
+			if it.kkeg != "" {
+				out = append(out, group{Line: Line{Account: it.Account, Description: itemText(desc, it) + " (" + it.kkeg + ")"}, Amount: it.Net})
+				continue
+			}
 			l := Line{Account: it.Account, Description: itemText(desc, it), Rate: it.Rate}
 			if it.Quantity.IsPositive() {
 				q := it.Quantity
@@ -666,11 +689,20 @@ func baseLines(mode accountingexport.InvoiceLineMode, desc string, items []Item)
 	idx := map[string]int{}
 	for _, it := range items {
 		k := it.Account + "|" + rateKey(it.Rate)
+		if it.kkeg != "" {
+			// One KKEG line per KKEG account, without a rate (receipts).
+			k = it.Account + "|kkeg"
+		}
 		if i, ok := idx[k]; ok {
 			out[i].Amount = out[i].Amount.Add(it.Net)
 			continue
 		}
 		idx[k] = len(out)
+		if it.kkeg != "" {
+			q := decimal.NewFromInt(1)
+			out = append(out, group{Line: Line{Account: it.Account, Description: desc + " (" + it.kkeg + ")", Quantity: &q}, Amount: it.Net})
+			continue
+		}
 		d := desc
 		if lb := RateLabel(it.Rate); lb != "" {
 			d += " (" + lb + ")"

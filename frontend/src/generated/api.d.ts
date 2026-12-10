@@ -8506,6 +8506,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/passenger-car": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The invoice's binek otomobil KKEG decision (#1167)
+         * @description Requires `tenant.invoices.read` and engagement access. A purchase
+         *     whose expense lines (7xx, 630–632) are a passenger car's cost is
+         *     split like an expense receipt: (100 − rate)% to the expense
+         *     account, rate% to the KKEG account (the office's binek otomobil
+         *     rate; with its VAT option the same share of the KDV too). The
+         *     plate is read from the invoice's notes and line texts, or picked
+         *     by the office. Without a plate a fuel invoice is split when the
+         *     taxpayer has exactly one passenger car (`single_car`, a warning)
+         *     and waits for the plate when it has several (`choose_plate`).
+         */
+        get: operations["getEngagementInvoicePassengerCar"];
+        /**
+         * Pick the invoice's passenger car plate (#1167)
+         * @description Requires `tenant.journals.write` and engagement access. `plate`: one
+         *     of the taxpayer's passenger cars, `"-"` (not a passenger car's cost,
+         *     never split) or null (clear the choice; the plate is read from the
+         *     invoice again). An untouched draft of the invoice is rebuilt with
+         *     the new split; `rebuild` says what happened. 400 `INVALID_PLATE`;
+         *     422 `NOT_PURCHASE`, `NOT_PASSENGER_CAR`.
+         */
+        put: operations["putEngagementInvoicePassengerCar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/invoice-tax-accounts": {
         parameters: {
             query?: never;
@@ -27008,6 +27054,47 @@ export interface components {
              *     invoice's current accounts, or why it was left as it is.
              */
             rebuild?: components["schemas"]["InvoiceEntryRebuildItem"];
+            /** @description The binek otomobil KKEG decision (#1167); absent when the invoice is not a passenger car's cost. */
+            passenger_car?: components["schemas"]["InvoicePassengerCar"];
+        };
+        InvoicePassengerCar: {
+            /**
+             * @description plate / chosen / single_car: split; choose_plate: "plaka
+             *     seçilmeli", not split until the office picks the plate;
+             *     not_passenger_car, unregistered, declined, none: not split.
+             * @enum {string}
+             */
+            status: "none" | "plate" | "chosen" | "single_car" | "choose_plate" | "not_passenger_car" | "unregistered" | "declined";
+            /** @description The plate the decision is about; empty when none. */
+            plate: string;
+            /** @description The plates read from the invoice. */
+            found_plates: string[];
+            /** @description The taxpayer's passenger cars on the invoice date. */
+            candidates: string[];
+            /** @description The office's choice: empty, - (not a passenger car) or a plate. */
+            chosen: string;
+            split: boolean;
+            /** @description single_car (split without a plate on the invoice) or choose_plate. */
+            warning: boolean;
+            /** @description The office's KKEG percent, e.g. 30; empty when nothing is split. */
+            rate: string;
+            /** @description The same share of the KDV is KKEG too. */
+            vat: boolean;
+            /** @description The invoice line numbers split (or to be split). */
+            lines: number[];
+            kkeg_accounts: string[];
+        };
+        InvoicePassengerCarState: {
+            passenger_car: components["schemas"]["InvoicePassengerCar"];
+            draft: components["schemas"]["InvoiceJournalDraftRef"] | null;
+            /** @description After a change, what happened to the invoice's draft. */
+            rebuild?: components["schemas"]["InvoiceEntryRebuildItem"];
+        };
+        EnvelopeInvoicePassengerCarState: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["InvoicePassengerCarState"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeInvoicePostingResult: {
             /** @enum {boolean} */
@@ -47158,6 +47245,89 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementInvoicePassengerCar: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The decision and the invoice's draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoicePassengerCarState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putEngagementInvoicePassengerCar: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                invoiceUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 34ABC123 */
+                    plate?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The new decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeInvoicePassengerCarState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `NOT_PURCHASE`, `NOT_PASSENGER_CAR` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };

@@ -1605,6 +1605,9 @@ type Invoice struct {
 	RealizationRate            pgtype.Numeric     `json:"realization_rate"`
 	RealizationSetBy           pgtype.Int8        `json:"realization_set_by"`
 	RealizationSetAt           pgtype.Timestamptz `json:"realization_set_at"`
+	VehiclePlate               pgtype.Text        `json:"vehicle_plate"`
+	VehiclePlateSetBy          pgtype.Int8        `json:"vehicle_plate_set_by"`
+	VehiclePlateSetAt          pgtype.Timestamptz `json:"vehicle_plate_set_at"`
 }
 
 type InvoiceItem struct {

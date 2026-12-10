@@ -1130,7 +1130,6 @@ type Querier interface {
 	InsertImportedRetailSale(ctx context.Context, arg InsertImportedRetailSaleParams) (RetailSale, error)
 	InsertInvoice(ctx context.Context, arg InsertInvoiceParams) (InsertInvoiceRow, error)
 	InsertInvoiceItem(ctx context.Context, arg InsertInvoiceItemParams) (int64, error)
-	// Faturadan muhasebe fişi (#669, Oğuz kararı 20.11).
 	// Bir iş bir faturadan tek fiş üretir; ikinci istek 0 satır döner.
 	InsertInvoiceJournalLink(ctx context.Context, arg InsertInvoiceJournalLinkParams) (int64, error)
 	InsertInvoiceTaxSummary(ctx context.Context, arg InsertInvoiceTaxSummaryParams) error
@@ -2647,6 +2646,10 @@ type Querier interface {
 	// KDV indirim dönemi (#640): alış faturasının KDV'si bu aya alınır; NULL
 	// belge ayına döndürür. Sınırları tablo kısıtı da denetler.
 	SetInvoiceVATDeductionPeriod(ctx context.Context, arg SetInvoiceVATDeductionPeriodParams) (int64, error)
+	// Faturadan muhasebe fişi (#669, Oğuz kararı 20.11).
+	// Binek otomobil KKEG (#1167): müşavirin faturada seçtiği plaka; '-' binek
+	// değil demektir, NULL seçimi kaldırır (plaka yine faturadan bulunur).
+	SetInvoiceVehiclePlate(ctx context.Context, arg SetInvoiceVehiclePlateParams) (int64, error)
 	// Kontrol ekranında hatalı hesap kodu düzeltilir (#566); yalnız taslakta.
 	// Fiş "elle düzenlendi" olarak işaretlenir (lines_edited_at, #1160): fatura
 	// fişlerini yeni düzene göre yeniden kurma onu atlar.

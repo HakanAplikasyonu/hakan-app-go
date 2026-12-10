@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
@@ -17,6 +19,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
+	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
 
@@ -54,6 +57,9 @@ type Result struct {
 	// Rebuild: what happened to the existing draft when the request asked
 	// for a rebuild (#1167); nil otherwise.
 	Rebuild *RebuildItem `json:"rebuild,omitempty"`
+	// PassengerCar: the binek otomobil KKEG decision (#1167); nil when the
+	// invoice is not a passenger car's cost.
+	PassengerCar *CarView `json:"passenger_car,omitempty"`
 }
 
 // Service books invoices as journal drafts.
@@ -104,6 +110,10 @@ func (s *Service) Post(ctx context.Context, sc engagementctx.Scope, actorID int6
 	}
 	g := GroupOf(in.Invoice, in.Items)
 	res.Group = &g
+	if in.Car.Status != CarNone {
+		v := ViewOf(in.Car, inv.VehiclePlate.String)
+		res.PassengerCar = &v
+	}
 	entry, err := Build(in)
 	var refusal *Refusal
 	if errors.As(err, &refusal) {
@@ -257,8 +267,120 @@ func (s *Service) input(ctx context.Context, sc engagementctx.Scope, inv db.Invo
 	if in.Mode, err = s.lineMode(ctx, sc); err != nil {
 		return in, err
 	}
-	in.Accounts, err = s.taxAccounts(ctx, sc)
+	if in.Accounts, err = s.taxAccounts(ctx, sc); err != nil {
+		return in, err
+	}
+	in.Car, err = s.car(ctx, sc, inv, in)
 	return in, err
+}
+
+// car decides the invoice's binek otomobil KKEG split (#1167) and loads
+// what it needs: the taxpayer's vehicles on the invoice date, the
+// office's rate and VAT option (the receipts' setting) and each expense
+// account's KKEG account (receiptposting.KKEGAccountFor: a KKEG leaf under
+// the expense account, else the "kkeg" category's account, 689).
+func (s *Service) car(ctx context.Context, sc engagementctx.Scope, inv db.Invoice, in Input) (Car, error) {
+	none := Car{Status: CarNone, Found: []string{}, Candidates: []string{}}
+	if in.Invoice.Direction != string(model.DirectionIncoming) || in.Invoice.Type == model.TypeIade {
+		return none, nil
+	}
+	expense := false
+	for _, it := range in.Items {
+		expense = expense || ExpenseAccount(it.Account)
+	}
+	if !expense {
+		return none, nil
+	}
+	rows, err := s.q.ListTaxpayerVehicles(ctx, sc.TaxpayerID)
+	if err != nil {
+		return none, err
+	}
+	var vehicles []Vehicle
+	for _, v := range rows {
+		if validOn(v, in.Invoice.IssueDate) {
+			vehicles = append(vehicles, Vehicle{Plate: v.Plate, PassengerCar: v.PassengerCar})
+		}
+	}
+	c := DecideCar(CarInput{Invoice: in.Invoice, Items: in.Items, Notes: inv.Notes.String, Vehicles: vehicles, Chosen: inv.VehiclePlate.String})
+	if len(c.Lines) == 0 {
+		return c, nil
+	}
+	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
+	if err != nil {
+		return c, fmt.Errorf("office settings: %w", err)
+	}
+	c.Share, c.VAT = receiptposting.PassengerCarRule(org.Settings)
+	cats, err := s.categories(ctx, sc)
+	if err != nil {
+		return c, err
+	}
+	kkegMain := "689"
+	if cat, ok := receiptposting.Find(cats, "kkeg"); ok && cat.AccountCode != "" {
+		kkegMain = mainOf(cat.AccountCode)
+	}
+	lines := map[int]bool{}
+	for _, n := range c.Lines {
+		lines[n] = true
+	}
+	mains := []string{kkegMain}
+	for _, it := range in.Items {
+		if lines[it.LineNo] {
+			mains = append(mains, mainOf(it.Account))
+		}
+	}
+	plan, err := s.plan(ctx, sc, mains...)
+	if err != nil {
+		return c, err
+	}
+	c.KKEG = map[string]string{}
+	for _, it := range in.Items {
+		if lines[it.LineNo] && c.KKEG[it.Account] == "" {
+			c.KKEG[it.Account] = receiptposting.KKEGAccountFor(it.Account, cats, plan)
+		}
+	}
+	return c, nil
+}
+
+// categories are the office's and the taxpayer's expense categories over
+// the platform template (only the "kkeg" category's account is read).
+func (s *Service) categories(ctx context.Context, sc engagementctx.Scope) ([]receiptposting.Category, error) {
+	rows, err := s.q.ListExpenseCategories(ctx, db.ListExpenseCategoriesParams{
+		OrganizationID: sc.OrganizationID, EngagementID: pgtype.Int8{Int64: sc.ID, Valid: sc.ID > 0},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var office, own []receiptposting.Category
+	for _, r := range rows {
+		c := receiptposting.Category{Code: r.Code, Name: r.Name, AccountCode: r.AccountCode, Active: r.IsActive, Scope: receiptposting.ScopeOffice}
+		if r.EngagementID.Valid {
+			c.Scope = receiptposting.ScopeTaxpayer
+			own = append(own, c)
+		} else {
+			office = append(office, c)
+		}
+	}
+	return receiptposting.Merge(receiptposting.DefaultCategories, office, own), nil
+}
+
+// validOn: the vehicle is registered on the date (no bound: always).
+func validOn(v db.TaxpayerVehicle, on time.Time) bool {
+	if on.IsZero() {
+		return true
+	}
+	day := on.Format(time.DateOnly)
+	if v.ValidFrom.Valid && v.ValidFrom.Time.Format(time.DateOnly) > day {
+		return false
+	}
+	return !v.ValidTo.Valid || v.ValidTo.Time.Format(time.DateOnly) >= day
+}
+
+func mainOf(code string) string {
+	code = strings.TrimSpace(code)
+	if i := strings.IndexByte(code, '.'); i > 0 {
+		return code[:i]
+	}
+	return code
 }
 
 // taxAccounts are the taxpayer's invoice tax accounts (#1167), read like
@@ -374,7 +496,7 @@ func payable(inv db.Invoice) decimal.Decimal {
 
 func item(r db.ListInvoiceItemsForPostingRow) Item {
 	it := Item{
-		LineNo: int(r.LineNo), Name: r.Name,
+		LineNo: int(r.LineNo), Name: r.Name, Description: r.Description.String,
 		Net: repository.Dec(r.TaxExclusiveAmount), VAT: vatOf(r),
 		Quantity: repository.Dec(r.Quantity), Unit: r.UnitCode.String, UnitPrice: repository.Dec(r.UnitPrice),
 		Account: r.AccountCode, VATAccount: r.VatAccountCode,

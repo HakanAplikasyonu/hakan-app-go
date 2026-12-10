@@ -310,6 +310,12 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
         label: t("office.engagement.tab_privacy"),
         permission: Permission.TenantPrivacyRequest,
       },
+      // Mükellef ayarları (#1167): dağınık mükellef ayarları tek sekmede.
+      {
+        href: routes.tenant.engagementSettings(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_settings"),
+      },
       // SGK borcu yoktur yazısı (#925): mobil ofisteki akışın web karşılığı.
       {
         href: routes.tenant.engagementSgk(slug, engagement),

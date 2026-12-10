@@ -178,6 +178,10 @@ func (s *Service) rebuildDraft(ctx context.Context, sc engagementctx.Scope, r db
 		return item, nil, fmt.Errorf("posting: rebuild %s: %w", inv.InvoiceNumber, err)
 	}
 	built := builtFromInvoice(lines, in)
+	if t, ok := toggledCar(in); !built && ok {
+		// Built before the passenger car split changed (#1167).
+		built = builtFromInvoice(lines, t)
+	}
 	if !built && accountsMayChange {
 		built = builtWithOtherAccounts(lines, in)
 	}
@@ -257,6 +261,15 @@ func builtWithOtherAccounts(lines []db.JournalDraftLine, in Input) bool {
 				debit, credit = debit.Add(l.Debit), credit.Add(l.Credit)
 			}
 		}
+		// The passenger car split may have changed since (a plate picked
+		// or taken back, #1167): the other build's lines count too.
+		if t, ok := toggledCar(alt); ok {
+			if e, err := Build(t); err == nil {
+				for _, l := range e.Lines {
+					descs[l.Description] = true
+				}
+			}
+		}
 	}
 	purchase := in.Invoice.Direction == string(model.DirectionIncoming)
 	descs[vatText(purchase)+" "+in.Invoice.Number] = true
@@ -330,4 +343,21 @@ func sameLines(lines []db.JournalDraftLine, built []Line) bool {
 		}
 	}
 	return true
+}
+
+// toggledCar is the input with the passenger car split the other way
+// (#1167): split when it is not, unsplit when it is; false when the
+// invoice has no lines to split.
+func toggledCar(in Input) (Input, bool) {
+	c := in.Car
+	if len(c.Lines) == 0 || len(c.KKEG) == 0 || !c.Share.IsPositive() {
+		return in, false
+	}
+	if c.Applies() {
+		c.Status = CarDeclined
+	} else {
+		c.Status = CarChosen
+	}
+	in.Car = c
+	return in, true
 }

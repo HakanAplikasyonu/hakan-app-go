@@ -75,5 +75,6 @@
   "actions.agent_task.luca_consent_withdrawn": "Office consent for the Luca helper withdrawn",
   "actions.agent_task.luca_company_matched": "Taxpayers matched to their Luca firm",
   "resources.agent_task": "Desktop task",
-  "resources.desktop_helper_settings": "Desktop helper settings"
+  "resources.desktop_helper_settings": "Desktop helper settings",
+  "actions.invoice.vehicle_plate.set": "Invoice passenger car plate chosen"
 }
