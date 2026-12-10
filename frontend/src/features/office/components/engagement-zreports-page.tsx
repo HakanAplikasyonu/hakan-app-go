@@ -55,6 +55,7 @@ import { invalidateMatrix } from "../services/periods.service";
 import { FOCUS_PARAM } from "../lib/related-href";
 import { approvalVariants, errText } from "./engagement-expenses-page";
 import { LucaListExport } from "./luca-list-export";
+import { LucaSendButton } from "./luca-send-button";
 import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
 import {
@@ -464,6 +465,8 @@ function ZReportsInner({ engagement }: { engagement: string }) {
             period={focus}
             lists={["z-reports"]}
           />
+          {/* Luca'ya aktar (#1165): ayın Z raporları yardımcıyla. */}
+          <LucaSendButton engagement={engagement} period={focus} page="z" />
           {imp.input}
         </div>
       </div>

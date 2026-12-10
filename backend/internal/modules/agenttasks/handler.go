@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/module"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
 )
@@ -434,6 +435,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			*dst = &id
 		}
 	}
+	period, ok := periodq.Parse(w, r)
+	if !ok {
+		return
+	}
+	f.Period = period
 	f.Limit, f.Offset = paging(q.Get("limit"), q.Get("offset"))
 	// The helper polls with its agent_uuid: the "runner computer" indicator
 	// reads the last poll (sözleşme 1.3). A failed write does not fail the poll.

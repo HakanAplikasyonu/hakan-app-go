@@ -11728,6 +11728,7 @@ paths:
         - { name: open, in: query, required: false, schema: { type: boolean }, description: "Only queued / claimed / waiting_user / running" }
         - { name: run_uuid, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: engagement_uuid, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }, description: "Only the tasks of this month (YYYY-MM)" }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: agent_uuid, in: query, required: false, schema: { type: string, format: uuid }, description: "The polling desktop agent; with `open=true` its last helper poll is recorded (runner indicator)" }
@@ -35276,6 +35277,9 @@ components:
         kind: { $ref: "#/components/schemas/AgentTaskFileKind" }
         total: { type: integer, description: Documents of the period }
         going: { type: integer, description: "Documents that went (pre-check: would go) into a file" }
+        why:
+          description: "Pre-check only: why the kind's other documents do not go (absent when all go)"
+          allOf: [{ $ref: "#/components/schemas/LucaLocalText" }]
 
     AgentTaskKindSummary:
       type: object

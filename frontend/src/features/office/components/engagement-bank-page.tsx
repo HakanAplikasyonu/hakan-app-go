@@ -45,6 +45,7 @@ import { permissions } from "@/config/permissions";
 import { useEngagementScope } from "../engagement-scope";
 import { useLedgerType } from "./ledger-type";
 import { LucaListExport } from "./luca-list-export";
+import { LucaSendButton } from "./luca-send-button";
 import { downloadFile } from "../services/download";
 import { usePeriodPageReset } from "../hooks/use-period-page-reset";
 import {
@@ -441,6 +442,8 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
               period={focus}
               lists={["bank-transactions"]}
             />
+            {/* Luca'ya aktar (#1165): ayın banka hareketleri yardımcıyla. */}
+            <LucaSendButton engagement={engagement} period={focus} page="bank" />
             <BankStatementUpload
               engagement={engagement}
               variant="default"

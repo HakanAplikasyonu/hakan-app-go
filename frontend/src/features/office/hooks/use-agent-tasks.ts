@@ -60,6 +60,27 @@ export function useEdefterChecks(slug: string, engagement: string) {
 }
 
 /**
+ * Mükellefin bu ayki Luca aktarımları: sayfa düğmesi hangi türün gittiğini
+ * gösterir; açık aktarım varken 15 sn'de bir yenilenir.
+ */
+export function useMonthTransfers(
+  slug: string,
+  engagement: string,
+  period: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: agentTaskKeys.month(slug, engagement, period),
+    queryFn: () => agentTaskService.listMonth(slug, engagement, period),
+    enabled: enabled && !!engagement && !!period,
+    refetchInterval: (q) =>
+      q.state.data?.items.some((t) => OPEN_TASK_STATUSES.has(t.status))
+        ? 15_000
+        : false,
+  });
+}
+
+/**
  * "Luca'ya aktar" ön kontrolü: pencere açıkken 15 sn'de bir yenilenir
  * (yardımcının "son görülme"si ve tanıtma durumu güncel kalsın).
  */
