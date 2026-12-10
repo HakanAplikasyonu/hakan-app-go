@@ -49,6 +49,7 @@ import { visibleTabs } from "../lib/visible-tabs";
 import { EngagementScopeProvider } from "../engagement-scope";
 
 import { ChangeRequestsPanel } from "./change-requests-panel";
+import { EngagementSwitcher } from "./engagement-switcher";
 import { LedgerBadge, useLedgerType } from "./ledger-type";
 import { useEngagementMatrix } from "../hooks/use-office-data";
 import { useForeignServiceKinds } from "../hooks/use-foreign-invoices";
@@ -326,6 +327,8 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
 
 /** Ok tuşları, Home ve End sekmeler arasında odağı taşır. */
 function onTabsKeyDown(e: KeyboardEvent<HTMLElement>) {
+  // Alt+← / Alt+→ mükellef değiştirir (EngagementSwitcher); odak kaymaz.
+  if (e.altKey) return;
   const links = Array.from(
     e.currentTarget.querySelectorAll<HTMLAnchorElement>("a[href]"),
   );
@@ -845,6 +848,8 @@ export function EngagementLayout({
                 <LedgerBadge ledgerType={row.ledger_type ?? "bilanco"} />
               </p>
             </div>
+            {/* Mükellefler arası geçiş: aynı sekme ve dönem (#1167 Faz 5). */}
+            <EngagementSwitcher engagement={engagement} />
           </div>
         )}
         <EngagementTabs engagement={engagement} />

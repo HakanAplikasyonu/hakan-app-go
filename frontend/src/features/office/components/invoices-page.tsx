@@ -14,6 +14,7 @@ import {
   createColumn,
   createDateColumn,
   createMoneyColumn,
+  createSelectColumnDef,
 } from "@/components/tables";
 import { TacRozeti } from "@/components/hakan";
 import { PageHeader } from "@/components/layout/page-header";
@@ -299,6 +300,7 @@ function InvoicesInner() {
   const baseColumns = useInvoiceColumns(engagement, period ?? null);
   const columns = useMemo<ColumnDef<InvoiceRow, unknown>[]>(
     () => [
+      ...(engagement ? [createSelectColumnDef<InvoiceRow>()] : []),
       ...baseColumns,
       createActionsColumn<InvoiceRow>({
         labelKey: "office.drawer.preview",
@@ -321,7 +323,7 @@ function InvoicesInner() {
     ],
     // openInvoice yalnızca listState'e bağlı.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseColumns, t, listState.setParams],
+    [baseColumns, engagement, t, listState.setParams],
   );
 
   const header = (

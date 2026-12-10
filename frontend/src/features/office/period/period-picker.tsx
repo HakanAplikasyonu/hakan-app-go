@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarRange } from "lucide-react";
+import { CalendarRange, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useMemo } from "react";
 
 import {
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
-import { ALL_PERIODS, periodLabel, recentPeriods } from "./period";
+import { ALL_PERIODS, periodLabel, periodStep, recentPeriods } from "./period";
 import { useOfficePeriod } from "./use-office-period";
 
 /**
@@ -51,9 +51,17 @@ export function PeriodFilterNote({ className }: { className?: string }) {
 
 /**
  * Üst çubuktaki global dönem seçici (#326). Değer bütün listelere `period`
- * olarak gider; "Tüm dönemler" süzmez.
+ * olarak gider; "Tüm dönemler" süzmez. Yanındaki « » düğmeleri bir önceki /
+ * sonraki aya geçer (#1167 Faz 5); `className` seçicinin kendisine,
+ * `wrapperClassName` düğmelerle birlikte bütününe gider.
  */
-export function PeriodPicker({ className }: { className?: string }) {
+export function PeriodPicker({
+  className,
+  wrapperClassName,
+}: {
+  className?: string;
+  wrapperClassName?: string;
+}) {
   const { t, locale } = useLocale();
   const { choice, setPeriod } = useOfficePeriod();
   const options = useMemo(() => {
@@ -63,37 +71,71 @@ export function PeriodPicker({ className }: { className?: string }) {
       : list;
   }, [choice]);
 
+  const prev = periodStep(choice, -1);
+  const next = periodStep(choice, 1);
+  const stepClass =
+    "text-muted-foreground shrink-0 max-md:size-11 pointer-coarse:size-11";
+
   return (
-    <Select value={choice} onValueChange={setPeriod}>
-      <SelectTrigger
-        aria-label={t("office.period.label")}
-        className={cn(
-          "bg-card w-auto gap-2 px-3 max-md:h-11 pointer-coarse:h-11",
-          className,
-        )}
+    <div
+      className={cn("flex min-w-0 items-center gap-0.5", wrapperClassName)}
+      data-testid="period-picker"
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className={stepClass}
+        disabled={!prev}
+        onClick={() => prev && setPeriod(prev)}
+        aria-label={t("form.prev_month")}
+        data-testid="period-step-prev"
       >
-        <CalendarRange className="text-muted-foreground size-4" aria-hidden />
-        <span className="text-muted-foreground text-xs">
-          {t("office.period.label")}
-        </span>
-        {/* "2026-10" değil, ay adıyla: "Ekim 2026" (dile göre). */}
-        <span
-          className="me-auto text-[13px] font-semibold capitalize tabular-nums"
-          data-period={choice === ALL_PERIODS ? undefined : choice}
+        <ChevronsLeft aria-hidden />
+      </Button>
+      <Select value={choice} onValueChange={setPeriod}>
+        <SelectTrigger
+          aria-label={t("office.period.label")}
+          className={cn(
+            "bg-card w-auto gap-2 px-3 max-md:h-11 pointer-coarse:h-11",
+            className,
+          )}
         >
-          {choice === ALL_PERIODS
-            ? t("office.period.all_short")
-            : periodLabel(choice, locale)}
-        </span>
-      </SelectTrigger>
-      <SelectContent className="max-h-80">
-        <SelectItem value={ALL_PERIODS}>{t("office.period.all")}</SelectItem>
-        {options.map((p) => (
-          <SelectItem key={p} value={p}>
-            <span className="capitalize">{periodLabel(p, locale)}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          <CalendarRange className="text-muted-foreground size-4" aria-hidden />
+          <span className="text-muted-foreground text-xs">
+            {t("office.period.label")}
+          </span>
+          {/* "2026-10" değil, ay adıyla: "Ekim 2026" (dile göre). */}
+          <span
+            className="me-auto text-[13px] font-semibold capitalize tabular-nums"
+            data-period={choice === ALL_PERIODS ? undefined : choice}
+          >
+            {choice === ALL_PERIODS
+              ? t("office.period.all_short")
+              : periodLabel(choice, locale)}
+          </span>
+        </SelectTrigger>
+        <SelectContent className="max-h-80">
+          <SelectItem value={ALL_PERIODS}>{t("office.period.all")}</SelectItem>
+          {options.map((p) => (
+            <SelectItem key={p} value={p}>
+              <span className="capitalize">{periodLabel(p, locale)}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className={stepClass}
+        disabled={!next}
+        onClick={() => next && setPeriod(next)}
+        aria-label={t("form.next_month")}
+        data-testid="period-step-next"
+      >
+        <ChevronsRight aria-hidden />
+      </Button>
+    </div>
   );
 }
