@@ -102,6 +102,14 @@ func TestGroupAccountIsNotApproved(t *testing.T) {
 	if it.AccountCode != "120" || it.AccountName != "Alıcılar" || !it.NeedsSubAccount {
 		t.Fatalf("bare 120 %+v", it)
 	}
+	// Nothing to approve: the hint stays on the movement, off the review
+	// queue (it would top the queue with an "Onayla" that can only fail).
+	if it.SuggestionUUID != nil || it.SuggestionStatus != "" {
+		t.Fatalf("bare 120 entered the review queue: %+v", it)
+	}
+	if res, err := f.flow.Run(ctx, f.sub, "2026-10"); err != nil || res.Unchanged != 1 || res.Suggested != 0 {
+		t.Fatalf("second run %+v %v", res, err)
+	}
 	if ap, err := f.flow.Approve(ctx, f.sub, f.user, []uuid.UUID{it.UUID}); err != nil || ap.Approved != 0 || ap.Skipped != 1 {
 		t.Fatalf("approve %+v %v", ap, err)
 	}

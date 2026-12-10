@@ -153,7 +153,7 @@ func (w *Workflow) Run(ctx context.Context, sub Subject, period string) (RunResu
 			continue
 		}
 		// The same proposal, not surer than before: leave the pending one.
-		if r.PostingID.Valid && r.PostingAccountCode.String == s.AccountCode && r.PostingSuggestionID.Valid &&
+		if r.PostingID.Valid && r.PostingAccountCode.String == s.AccountCode && (r.PostingSuggestionID.Valid || s.NeedsSubAccount) &&
 			!s.Confidence.GreaterThan(numDecimal(r.PostingConfidence)) {
 			res.Unchanged++
 			continue
@@ -177,6 +177,16 @@ func (w *Workflow) submit(ctx context.Context, q *db.Queries, sub Subject, txnUU
 		AccountCode: s.AccountCode, AccountName: s.AccountName, Confidence: num(s.Confidence), Source: s.Source, Reason: s.Reason,
 	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
+	}
+	// A main account (bare 120 / 320) has nothing to approve: it does not
+	// say whose cari it is. It stays on the movement as a hint ("alt hesap
+	// seçin") but does not enter the review queue, where it would sit at
+	// the top (lowest confidence) with an "Onayla" that can only fail
+	// (#1167). The accountant picks the sub account on the bank screen.
+	if s.NeedsSubAccount {
+		return false, q.SetBankPostingSuggestion(ctx, db.SetBankPostingSuggestionParams{
+			OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, BankTransactionID: m.ID,
+		})
 	}
 	val, _ := json.Marshal(accountValue{AccountCode: s.AccountCode, AccountName: s.AccountName})
 	id := m.ID
