@@ -99,6 +99,30 @@ export const warningService = {
       },
     );
   },
+  /**
+   * Ofis katmanında bir kodun parametrelerini değiştir (#1167: yüksek tutar
+   * sınırı, kara liste, kuruş farkı eşiği). Mevcut önem ve aç / kapa
+   * korunur; verilen parametreler ofis katmanındakilerin üstüne yazılır.
+   */
+  setRuleParams(
+    slug: string,
+    rule: ApiWarningRule,
+    params: Record<string, unknown>,
+  ) {
+    return tenantRequest<ApiWarningRule>(
+      slug,
+      "PUT",
+      `/v1/tenant/warning-rules/${encodeURIComponent(rule.code)}`,
+      {
+        body: {
+          severity: rule.office?.severity ?? null,
+          enabled: rule.office?.enabled ?? null,
+          params: { ...(rule.office?.params ?? {}), ...params },
+        },
+        silent: true,
+      },
+    );
+  },
   /** Only an open warning can be decided; `note` is the reason (#529). */
   decide(
     slug: string,

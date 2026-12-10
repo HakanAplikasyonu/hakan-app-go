@@ -55,6 +55,9 @@ func PaymentMain(method string) (main, hint string) {
 
 // ExpenseInput is an approved expense.
 type ExpenseInput struct {
+	// Tolerance is the office's kuruş farkı eşiği (#1167); nil =
+	// DefaultTolerance.
+	Tolerance      *decimal.Decimal
 	SourceID       string // "expense:<uuid>"
 	Date           time.Time
 	Total          decimal.Decimal
@@ -301,7 +304,7 @@ func expenseLines(in ExpenseInput, desc string, net decimal.Decimal) []Line {
 		sum = sum.Add(l.Base)
 	}
 	diff := net.Sub(sum)
-	if diff.Abs().GreaterThan(zTolerance) {
+	if diff.Abs().GreaterThan(tolerance(in.Tolerance)) {
 		return single
 	}
 	type part struct {

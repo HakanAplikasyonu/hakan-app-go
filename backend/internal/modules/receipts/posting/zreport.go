@@ -2,6 +2,7 @@ package posting
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -109,16 +110,19 @@ type ZVatLine struct {
 
 // ZInput is an approved Z report.
 type ZInput struct {
-	SourceID string // "retail_sale:<uuid>"
-	Date     time.Time
-	ZNumber  string
-	OKC      string
-	Total    decimal.Decimal
-	Tax      decimal.Decimal // total VAT, used when there are no rate lines
-	Cash     *decimal.Decimal
-	Card     *decimal.Decimal
-	Lines    []ZVatLine
-	Plan     []engine.PlanAccount
+	// Tolerance is the office's kuruş farkı eşiği (#1167, warning rule
+	// ROUNDING_DIFFERENCE); nil = DefaultTolerance.
+	Tolerance *decimal.Decimal
+	SourceID  string // "retail_sale:<uuid>"
+	Date      time.Time
+	ZNumber   string
+	OKC       string
+	Total     decimal.Decimal
+	Tax       decimal.Decimal // total VAT, used when there are no rate lines
+	Cash      *decimal.Decimal
+	Card      *decimal.Decimal
+	Lines     []ZVatLine
+	Plan      []engine.PlanAccount
 	// CardAccount: the 108 leaf the office used last for this ÖKC
 	// (LearnedLeaf, #780 madde 14); empty: matched to the plan by name.
 	CardAccount string
@@ -132,8 +136,16 @@ type ZInput struct {
 // ErrZBreakdown: the rate lines do not add up to the Z total.
 var ErrZBreakdown = errors.New("posting: VAT breakdown does not match the Z total")
 
-// zTolerance absorbs OCR / rounding differences into the largest base.
-var zTolerance = decimal.RequireFromString("0.10")
+// DefaultTolerance absorbs OCR / rounding differences into the largest
+// base when the office set no kuruş farkı eşiği (#1167).
+var DefaultTolerance = decimal.RequireFromString("0.10")
+
+func tolerance(t *decimal.Decimal) decimal.Decimal {
+	if t != nil {
+		return *t
+	}
+	return DefaultTolerance
+}
 
 // ZEntry is the sales entry of a Z report: 100 Kasa (cash) and 108 Diğer
 // hazır değerler (card / POS) debit; per VAT rate 600 Yurt içi satışlar
@@ -171,8 +183,8 @@ func ZEntry(in ZInput) (Entry, error) {
 		}
 	}
 	diff := in.Total.Sub(sum)
-	if diff.Abs().GreaterThan(zTolerance) {
-		return Entry{}, ErrZBreakdown
+	if tol := tolerance(in.Tolerance); diff.Abs().GreaterThan(tol) {
+		return Entry{}, fmt.Errorf("%w (fark %s TL, kuruş farkı eşiği %s TL)", ErrZBreakdown, diff.Abs().StringFixed(2), tol.StringFixed(2))
 	}
 	lines[big].Base = lines[big].Base.Add(diff)
 

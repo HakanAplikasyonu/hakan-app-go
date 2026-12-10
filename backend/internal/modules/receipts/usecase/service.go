@@ -30,6 +30,8 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
@@ -978,9 +980,44 @@ func (s *Service) syncExpenseApproval(ctx context.Context, sc engagementctx.Scop
 	if s.warnings == nil || !e.Period.Valid {
 		return
 	}
+	subj := engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}
 	_ = database.BestEffort(ctx, "receipt_expense_approval_warning", func(ctx context.Context) error {
-		return applyExpenseApproval(ctx, s.warnings, engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}, e)
+		return applyExpenseApproval(ctx, s.warnings, subj, e)
 	})
+	if s.q == nil {
+		return
+	}
+	_ = database.BestEffort(ctx, "receipt_document_review_warning", func(ctx context.Context) error {
+		return applyDocumentReview(ctx, s.warnings, warningsrepo.NewConfig(s.q), subj, e)
+	})
+}
+
+// applyDocumentReview raises or resolves the expense's HIGH_AMOUNT and
+// BLACKLISTED_PARTY (#1167): the office's high amount limit and black list
+// (warning settings). An open one keeps the expense out of the bulk
+// approval like every other open warning.
+func applyDocumentReview(ctx context.Context, w WarningEngine, cfg engine.ConfigResolver, subj engine.Subject, e db.Expense) error {
+	if !e.Period.Valid {
+		return nil
+	}
+	r := rules.Documents{}
+	eff, err := cfg.Resolve(ctx, subj, r.Codes())
+	if err != nil {
+		return err
+	}
+	outs, err := r.Check(rules.DocumentInput{
+		EntityType: catalog.EntityExpense, EntityID: e.ID, Period: e.Period.String,
+		Amount: dec(e.Amount), PartyTaxID: e.VendorTaxNumber.String, PartyName: e.VendorName.String,
+	}, eff)
+	if err != nil {
+		return err
+	}
+	for _, o := range outs {
+		if _, err := w.Apply(ctx, subj, r.Producer(), o.Entity, o.Owned, o.Findings); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applyExpenseApproval raises or resolves the expense's UNAPPROVED_EXPENSE.

@@ -5,8 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 )
 
@@ -50,6 +55,15 @@ func (s *Service) SaveAccountSettings(ctx context.Context, sc engagementctx.Scop
 		return AccountSettingsView{}, fmt.Errorf("save receipt account settings: %w", err)
 	}
 	return accountSettingsView(posting.ParseAccountSettings(saved)), nil
+}
+
+// RoundingTolerance is the office's kuruş farkı eşiği (#1167, warning
+// rule ROUNDING_DIFFERENCE's tolerance; 0,10 TL when not set): the most a
+// fiş's VAT breakdown may miss its total by, absorbed by the largest base.
+func RoundingTolerance(ctx context.Context, q *db.Queries, sc engagementctx.Scope) *decimal.Decimal {
+	t := rules.ResolveRoundingTolerance(ctx, warningsrepo.NewConfig(q),
+		engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID})
+	return &t
 }
 
 // receiptAccounts reads the settings (export_settings is read inside the

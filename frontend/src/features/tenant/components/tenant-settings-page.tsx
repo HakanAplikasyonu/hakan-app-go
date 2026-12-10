@@ -25,6 +25,7 @@ import { StatementAiSetting } from "@/features/tenant/components/statement-ai-se
 import { TaxCertificateAiSetting } from "@/features/tenant/components/tax-certificate-ai-setting";
 import { TaxReturnFinalCheckSetting } from "@/features/tenant/components/tax-return-final-check-setting";
 import { ImportantDocumentsSetting } from "@/features/tenant/components/important-documents-setting";
+import { DocumentReviewSetting } from "@/features/tenant/components/document-review-setting";
 import { EinvoiceGapSetting } from "@/features/tenant/components/einvoice-gap-setting";
 import { ReceiptChecksSetting } from "@/features/tenant/components/receipt-checks-setting";
 import { ReceiptBulkApproveSetting } from "@/features/tenant/components/receipt-bulk-approve-setting";
@@ -322,6 +323,8 @@ export function TenantSettingsPage() {
             <ReceiptChecksSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Entegratörde olup panele inmeyen fatura uyarısı (#780). */}
             <EinvoiceGapSetting slug={tenant.slug} canWrite={canWrite} />
+            {/* Belge kontrolleri (#1167): yüksek tutar, kara liste, kuruş farkı. */}
+            <DocumentReviewSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Binek otomobil KKEG'si (#780): oran %30, KDV payı kapalı. */}
             <PassengerCarKKEGSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Akaryakıt istasyonu listesi (#1167): hazır kelimelere ek. */}

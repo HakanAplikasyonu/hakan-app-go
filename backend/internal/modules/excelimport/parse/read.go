@@ -14,6 +14,8 @@ import (
 
 	"github.com/xuri/excelize/v2"
 	"golang.org/x/text/encoding/charmap"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xls"
 )
 
 // Limits (04 §2).
@@ -24,18 +26,23 @@ const (
 
 // Errors.
 var (
-	ErrUnsupported = errors.New("parse: unsupported file type (xlsx or csv)")
+	ErrUnsupported = errors.New("parse: unsupported file type (xlsx, xls or csv)")
 	ErrTooLarge    = errors.New("parse: file larger than 20 MB")
 	ErrTooManyRows = errors.New("parse: more than 100000 rows")
 	ErrEmpty       = errors.New("parse: file has no data")
 )
 
-// Format of an upload.
+// Format of an upload. A legacy Excel 97-2003 (.xls) workbook reads as
+// FormatXLSX: the format is the file's family (Excel workbook or text), and
+// excel_imports.format only knows xlsx / csv.
 type Format string
 
 const (
 	FormatXLSX Format = "xlsx"
 	FormatCSV  Format = "csv"
+	// formatXLS is the binary BIFF8 workbook, read by platform/xls (#1167:
+	// Z report and expense sheets are often still .xls).
+	formatXLS Format = "xls"
 )
 
 // Sheet is one worksheet as a grid of trimmed cell texts.
@@ -49,9 +56,10 @@ func DetectFormat(name string, data []byte) (Format, error) {
 	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
 		return FormatXLSX, nil
 	}
-	if bytes.HasPrefix(data, []byte{0xD0, 0xCF, 0x11, 0xE0}) {
-		// Legacy BIFF .xls: excelize cannot read it.
-		return "", fmt.Errorf("%w: legacy .xls, save as .xlsx", ErrUnsupported)
+	if bytes.HasPrefix(data, xls.Magic[:4]) {
+		// Legacy BIFF .xls: excelize cannot read it; platform/xls does (the
+		// bank statement and Luca readers use it too).
+		return formatXLS, nil
 	}
 	lower := strings.ToLower(name)
 	if strings.HasSuffix(lower, ".csv") || strings.HasSuffix(lower, ".txt") || looksLikeText(data) {
@@ -78,6 +86,9 @@ func Read(name string, data []byte) (Format, []Sheet, error) {
 		sheets, err = readXLSX(data)
 	case FormatCSV:
 		sheets, err = readCSV(data)
+	case formatXLS:
+		sheets, err = readXLS(data)
+		f = FormatXLSX
 	}
 	if err != nil {
 		return "", nil, err
@@ -114,6 +125,26 @@ func readXLSX(data []byte) ([]Sheet, error) {
 			return nil, ErrTooManyRows
 		}
 		out = append(out, Sheet{Name: name, Rows: trimGrid(rows)})
+	}
+	return out, nil
+}
+
+// readXLS reads a binary Excel 97-2003 workbook. Numbers come as their
+// shortest decimal text and dates as Excel serials, the same as the raw
+// xlsx values, so the cell parsers need nothing new.
+func readXLS(data []byte) ([]Sheet, error) {
+	books, err := xls.Read(data)
+	if err != nil {
+		// Not a workbook (another OLE file such as a .doc), password
+		// protected or damaged: the caller's input.
+		return nil, fmt.Errorf("%w: xls: %v", ErrUnsupported, err)
+	}
+	out := make([]Sheet, 0, len(books))
+	for _, b := range books {
+		if len(b.Rows) > MaxRows {
+			return nil, ErrTooManyRows
+		}
+		out = append(out, Sheet{Name: b.Name, Rows: trimGrid(b.Rows)})
 	}
 	return out, nil
 }

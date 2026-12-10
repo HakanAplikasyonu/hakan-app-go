@@ -2,10 +2,13 @@ package parse
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
 	"golang.org/x/text/encoding/charmap"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xls/xlstest"
 )
 
 func TestNumberStyles(t *testing.T) {
@@ -158,8 +161,25 @@ func TestReadXLSXRawValues(t *testing.T) {
 	if d, _ := ParseDate(r[0]); d.Format("2006-01-02") != "2026-10-15" || r[1] != "1234.5" {
 		t.Fatalf("row %v", r)
 	}
-	if _, _, err := Read("old.xls", []byte{0xD0, 0xCF, 0x11, 0xE0, 1, 2}); err == nil {
-		t.Fatal("legacy xls accepted")
+	if _, _, err := Read("old.xls", []byte{0xD0, 0xCF, 0x11, 0xE0, 1, 2}); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("damaged xls: %v", err)
+	}
+}
+
+// #1167: an Excel 97-2003 workbook (Z report / expense lists) reads like
+// an xlsx: dates as serials, numbers as their decimal text.
+func TestReadLegacyXLS(t *testing.T) {
+	data := xlstest.Write(xlstest.Sheet{Name: "Masraflar", Rows: [][]any{
+		{"Tarih", "Toplam"},
+		{46310, 1234.5},
+	}})
+	format, sheets, err := Read("eski.xls", data)
+	if err != nil || format != FormatXLSX || len(sheets) != 1 || sheets[0].Name != "Masraflar" {
+		t.Fatalf("%v %v %+v", err, format, sheets)
+	}
+	r := sheets[0].Rows[1]
+	if d, _ := ParseDate(r[0]); d.Format("2006-01-02") != "2026-10-15" || r[1] != "1234.5" {
+		t.Fatalf("row %v", r)
 	}
 }
 

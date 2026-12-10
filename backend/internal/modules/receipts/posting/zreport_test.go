@@ -1,6 +1,7 @@
 package posting
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -98,8 +99,19 @@ func TestZEntry(t *testing.T) {
 	if err != nil || len(e.Lines) != 3 || e.Lines[0].String() != "100 D1200.00 C0.00" || e.Lines[1].String() != "600 D0.00 C1000.00" {
 		t.Fatalf("no breakdown %v %v", e.Lines, err)
 	}
-	if _, err := ZEntry(ZInput{Total: d("100"), Lines: []ZVatLine{{Rate: d("20"), Base: d("50"), Tax: d("10")}}}); err != ErrZBreakdown {
+	if _, err := ZEntry(ZInput{Total: d("100"), Lines: []ZVatLine{{Rate: d("20"), Base: d("50"), Tax: d("10")}}}); !errors.Is(err, ErrZBreakdown) {
 		t.Fatalf("mismatch accepted: %v", err)
+	}
+	// Kuruş farkı eşiği (#1167): 0,30 fark varsayılanla reddedilir, 0,50
+	// eşikle en büyük matraha eklenir.
+	off := ZInput{Total: d("120.30"), Lines: []ZVatLine{{Rate: d("20"), Base: d("100"), Tax: d("20")}}}
+	if _, err := ZEntry(off); !errors.Is(err, ErrZBreakdown) {
+		t.Fatalf("over the default tolerance: %v", err)
+	}
+	tol := d("0.50")
+	off.Tolerance = &tol
+	if e, err := ZEntry(off); err != nil || !e.Balanced() {
+		t.Fatalf("within the tolerance: %v", err)
 	}
 	_ = decimal.Zero
 }

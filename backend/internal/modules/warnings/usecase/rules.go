@@ -12,6 +12,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/shopspring/decimal"
 )
 
@@ -152,6 +153,12 @@ func validate(cur repository.CodeLayers, in SetInput) (engine.Layer, error) {
 		if _, ok := defaults[k]; !ok {
 			return l, fmt.Errorf("%w: %s has no param %q", ErrInvalid, cur.Code, k)
 		}
+		if handled, err := validateSpecial(cur.Code, k, v); handled {
+			if err != nil {
+				return l, fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			continue
+		}
 		switch t := v.(type) {
 		case nil, float64:
 		case []any:
@@ -178,6 +185,47 @@ func validate(cur repository.CodeLayers, in SetInput) (engine.Layer, error) {
 	}
 	l.Params = raw
 	return l, nil
+}
+
+// validateSpecial checks the params whose shape or range is not the generic
+// one (#1167): the black list is a list of {tax_id, reason} objects, the
+// kuruş difference tolerance is 0..5 TL and the high amount limit positive.
+// handled=false leaves the param to the generic check.
+func validateSpecial(code, key string, v any) (handled bool, err error) {
+	switch {
+	case code == rules.CodeBlacklisted && key == rules.ParamParties:
+		if v == nil {
+			return true, nil
+		}
+		return true, rules.ValidateParties(v)
+	case code == rules.CodeRounding && key == rules.ParamTolerance:
+		d, ok := decimalParam(v)
+		if !ok || d.IsNegative() || d.GreaterThan(rules.MaxRoundingTolerance) {
+			return true, fmt.Errorf("tolerance must be a decimal between 0 and %s", rules.MaxRoundingTolerance)
+		}
+		return true, nil
+	case code == rules.CodeHighAmount && key == rules.ParamAmountLimit:
+		if v == nil {
+			return true, nil
+		}
+		d, ok := decimalParam(v)
+		if !ok || !d.IsPositive() {
+			return true, fmt.Errorf("amount_limit must be a positive decimal or null")
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func decimalParam(v any) (decimal.Decimal, bool) {
+	switch t := v.(type) {
+	case string:
+		d, err := decimal.NewFromString(t)
+		return d, err == nil
+	case float64:
+		return decimal.NewFromFloat(t), true
+	}
+	return decimal.Zero, false
 }
 
 // retiredParams are params a code no longer has (000260): the invoice total

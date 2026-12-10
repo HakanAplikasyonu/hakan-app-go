@@ -73,6 +73,14 @@ const (
 	ReasonNoItems           = "NO_ITEMS"
 	ReasonTotalsMismatch    = "TOTALS_MISMATCH"
 	ReasonItemAccount       = "ITEM_ACCOUNT_MISSING"
+	// ReasonRounding: the foreign currency conversion left a kuruş
+	// difference above the office's tolerance (#1167, kuruş farkı eşiği;
+	// Detail: the difference, e.g. "0.37").
+	ReasonRounding = "ROUNDING_DIFFERENCE"
+	// ReasonBlacklisted: the counterparty is on the office's black list
+	// (#1167); the period's bulk booking leaves the invoice out, booking it
+	// alone still works. Detail: the VKN / TCKN.
+	ReasonBlacklisted = "BLACKLISTED_PARTY"
 )
 
 // Refusal says why an invoice is not turned into an entry.
@@ -180,6 +188,9 @@ type Input struct {
 	// Car is the passenger car decision (#1167, binek otomobil KKEG);
 	// the zero value splits nothing.
 	Car Car
+	// Tolerance is the office's kuruş difference tolerance (#1167); nil =
+	// DefaultTolerance.
+	Tolerance *decimal.Decimal
 }
 
 // Line is one journal line.
@@ -224,9 +235,17 @@ func (e Entry) Balanced() bool {
 	return d.Equal(c) && d.IsPositive()
 }
 
-// maxFXRounding is the most a foreign currency entry's conversion may miss
-// by; it goes to the biggest matrah line (#1167: kuruş farkı eşiği).
-var maxFXRounding = decimal.RequireFromString("0.10")
+// DefaultTolerance is the most a foreign currency entry's conversion may
+// miss by when the office set no kuruş farkı eşiği (#1167); the difference
+// goes to the biggest matrah line.
+var DefaultTolerance = decimal.RequireFromString("0.10")
+
+func (in Input) tolerance() decimal.Decimal {
+	if in.Tolerance != nil {
+		return *in.Tolerance
+	}
+	return DefaultTolerance
+}
 
 // special is one special tax of a line and the account it is booked to.
 type special struct {
@@ -361,7 +380,7 @@ func Build(in Input) (Entry, error) {
 	cariG := []group{{Line: Line{Account: cari, Description: desc}, Amount: cariT}}
 
 	if k.Foreign {
-		if err := convert(fx, inv.Currency, purchase, bases, [][]group{vats, spGroups, whGroups, cariG}); err != nil {
+		if err := convert(fx, in.tolerance(), inv.Currency, purchase, bases, [][]group{vats, spGroups, whGroups, cariG}); err != nil {
 			return Entry{}, err
 		}
 	}
@@ -426,9 +445,9 @@ func specialLines(specials []special, number string) ([]group, decimal.Decimal) 
 // convert turns the groups from the invoice's currency into TL: every line
 // at the rate, rounded to kuruş, with the currency amount and the rate in
 // its description; the conversion's rounding goes to the biggest matrah
-// line, refused when it is more than maxFXRounding. others are the KDV,
+// line, refused (ROUNDING_DIFFERENCE) when it is more than tol. others are the KDV,
 // special tax, withholding and cari groups.
-func convert(fx decimal.Decimal, currency string, purchase bool, bases []group, others [][]group) error {
+func convert(fx, tol decimal.Decimal, currency string, purchase bool, bases []group, others [][]group) error {
 	conv := func(g *group) {
 		fa, r := g.Amount, fx
 		g.Line.Currency, g.Line.ExchangeRate, g.Line.ForeignAmount = currency, &r, &fa
@@ -459,8 +478,11 @@ func convert(fx decimal.Decimal, currency string, purchase bool, bases []group, 
 			big = i
 		}
 	}
-	if diff.Abs().GreaterThan(maxFXRounding) || (big < 0 && !diff.IsZero()) {
+	if big < 0 && !diff.IsZero() {
 		return refuse(ReasonTotalsMismatch, "kur çevrim farkı "+diff.StringFixed(2))
+	}
+	if diff.Abs().GreaterThan(tol) {
+		return refuse(ReasonRounding, diff.StringFixed(2))
 	}
 	if big >= 0 {
 		bases[big].Amount = bases[big].Amount.Add(diff)
