@@ -29413,6 +29413,8 @@ export interface components {
             items: {
                 line_no: number;
                 name: string;
+                /** @description The line's free-text description; left out when empty (#1167) */
+                description?: string;
                 quantity: string;
                 unit_code?: string;
                 /** @description Turkish name of unit_code (C62 → adet, #378) */
@@ -31575,6 +31577,11 @@ export interface components {
             counterparty_tax_ids?: string[];
             counterparty_name_contains?: string;
             item_name_contains?: string[];
+            /**
+             * @description Where item_name_contains is searched (#1167): the line item name (default when absent), the line description, the invoice note(s) or the counterparty name.
+             * @enum {string}
+             */
+            keyword_field?: "item_name" | "description" | "note" | "counterparty_name";
             /** @enum {string} */
             line_type?: "goods" | "service" | "fixed_asset_candidate" | "discount" | "expense" | "unknown";
             /** @example 20 */

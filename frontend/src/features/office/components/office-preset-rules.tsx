@@ -29,8 +29,13 @@ import {
 } from "../hooks/use-office-rules";
 import { ACCOUNT_CODE_RE } from "../hooks/use-review";
 import {
+  KEYWORD_FIELDS,
+  type KeywordField,
+  keywordFieldOf,
+  MAX_KEYWORDS,
   MAX_TAX_IDS,
   OFFICE_RULE_CATEGORIES,
+  parseKeywords,
   parseTaxIds,
 } from "../lib/office-rules";
 import type {
@@ -46,9 +51,18 @@ type Draft = {
   code: string;
   direction: Direction;
   taxIds: string;
+  keywords: string;
+  keywordField: KeywordField;
 };
 
-const EMPTY: Draft = { name: "", code: "", direction: "incoming", taxIds: "" };
+const EMPTY: Draft = {
+  name: "",
+  code: "",
+  direction: "incoming",
+  taxIds: "",
+  keywords: "",
+  keywordField: "item_name",
+};
 
 function fromRule(r: AccountRule): Draft {
   const ids = r.conditions.counterparty_tax_ids ?? [];
@@ -59,12 +73,16 @@ function fromRule(r: AccountRule): Draft {
     code: r.account_code,
     direction: r.conditions.direction === "outgoing" ? "outgoing" : "incoming",
     taxIds: (single ? [single, ...ids] : ids).join("\n"),
+    keywords: (r.conditions.item_name_contains ?? []).join(", "),
+    keywordField: keywordFieldOf(r.conditions.keyword_field),
   };
 }
 
 /**
- * Kural ekleme / düzenleme penceresi. Düzenlemede kuralın yalnız ad, hesap,
- * yön ve VKN listesi değişir; varsa diğer koşulları (kalem adı vb.) korunur.
+ * Kural ekleme / düzenleme penceresi. Düzenlemede kuralın ad, hesap, yön,
+ * VKN listesi ve anahtar kelimeleri (#1167: kalem adı, açıklama, fatura
+ * notu ya da karşı taraf unvanında) değişir; varsa diğer koşulları korunur.
+ * VKN listesi ya da anahtar kelimeden biri yeterli.
  */
 function RuleDialog({
   open,
@@ -84,27 +102,39 @@ function RuleDialog({
   const codeOk = ACCOUNT_CODE_RE.test(draft.code.trim());
   const tooMany = parsed.ids.length > MAX_TAX_IDS;
   const nameOk = draft.name.trim() !== "";
+  const keywords = parseKeywords(draft.keywords);
+  const tooManyKeywords = keywords.length > MAX_KEYWORDS;
   const valid =
     codeOk &&
     nameOk &&
     !tooMany &&
+    !tooManyKeywords &&
     parsed.invalid.length === 0 &&
-    parsed.ids.length > 0;
+    (parsed.ids.length > 0 || keywords.length > 0);
 
   const submit = () => {
     if (!valid) return;
     const rest = { ...(rule?.conditions ?? {}) };
     delete rest.counterparty_tax_id;
+    delete rest.counterparty_tax_ids;
+    delete rest.item_name_contains;
+    delete rest.keyword_field;
+    const conditions: NonNullable<AccountRuleInput["conditions"]> = {
+      ...rest,
+      direction: draft.direction,
+    };
+    if (parsed.ids.length) conditions.counterparty_tax_ids = parsed.ids;
+    if (keywords.length) {
+      conditions.item_name_contains = keywords;
+      if (draft.keywordField !== "item_name")
+        conditions.keyword_field = draft.keywordField;
+    }
     const input: AccountRuleInput = {
       role: "line",
       priority: rule?.priority ?? 100,
       name: draft.name.trim(),
       account_code: draft.code.trim(),
-      conditions: {
-        ...rest,
-        direction: draft.direction,
-        counterparty_tax_ids: parsed.ids,
-      },
+      conditions,
     };
     save.mutate(
       { ruleKey: draft.ruleKey, input },
@@ -249,6 +279,40 @@ function RuleDialog({
               </p>
             ) : null}
           </div>
+          <div className="flex flex-wrap gap-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label htmlFor="office-rule-keywords">
+                {t("office.office_rules.keywords")}
+              </Label>
+              <Input
+                id="office-rule-keywords"
+                value={draft.keywords}
+                aria-invalid={tooManyKeywords}
+                onChange={(e) =>
+                  setDraft({ ...draft, keywords: e.target.value })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="office-rule-keyword-field">
+                {t("office.rules.keyword_field")}
+              </Label>
+              <SelectField
+                id="office-rule-keyword-field"
+                value={draft.keywordField}
+                onValueChange={(v) =>
+                  setDraft({ ...draft, keywordField: v as KeywordField })
+                }
+                options={KEYWORD_FIELDS.map((f) => ({
+                  value: f,
+                  label: t(`office.rules.keyword_field_${f}`),
+                }))}
+              />
+            </div>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t("office.office_rules.keywords_hint")}
+          </p>
           <p className="text-muted-foreground text-xs">
             {t("office.office_rules.plan_note")}
           </p>
@@ -313,6 +377,7 @@ export function OfficePresetRules({ canWrite }: { canWrite: boolean }) {
               const ids = r.conditions.counterparty_tax_ids ?? [];
               const count =
                 ids.length + (r.conditions.counterparty_tax_id ? 1 : 0);
+              const kw = r.conditions.item_name_contains ?? [];
               return (
                 <li
                   key={r.rule_key}
@@ -333,7 +398,14 @@ export function OfficePresetRules({ canWrite }: { canWrite: boolean }) {
                       {" · "}
                       {count > 0
                         ? t("office.office_rules.tax_ids_count", { count })
-                        : t("office.office_rules.no_tax_ids")}
+                        : kw.length === 0
+                          ? t("office.office_rules.no_tax_ids")
+                          : null}
+                      {kw.length > 0
+                        ? `${count > 0 ? " · " : ""}${t(
+                            `office.rules.keyword_field_${keywordFieldOf(r.conditions.keyword_field)}`,
+                          )}: ${kw.join(", ")}`
+                        : null}
                     </p>
                   </div>
                   {canWrite ? (

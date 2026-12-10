@@ -382,7 +382,8 @@ func (q *Queries) GetCounterpartyAccount(ctx context.Context, arg GetCounterpart
 const getInvoiceForAccounting = `-- name: GetInvoiceForAccounting :one
 SELECT i.id, i.uuid, i.taxpayer_id, i.direction, i.type, i.period, i.customer_id,
        i.customer_tax_number, i.customer_identity_number, i.customer_name,
-       i.invoice_number, i.issue_date, i.payable_amount
+       i.invoice_number, i.issue_date, i.payable_amount,
+       COALESCE(i.notes, '')::text AS notes
 FROM invoices i
 WHERE i.taxpayer_id = $1 AND i.uuid = $2
 `
@@ -406,6 +407,7 @@ type GetInvoiceForAccountingRow struct {
 	InvoiceNumber          string         `json:"invoice_number"`
 	IssueDate              pgtype.Date    `json:"issue_date"`
 	PayableAmount          pgtype.Numeric `json:"payable_amount"`
+	Notes                  string         `json:"notes"`
 }
 
 func (q *Queries) GetInvoiceForAccounting(ctx context.Context, arg GetInvoiceForAccountingParams) (GetInvoiceForAccountingRow, error) {
@@ -425,6 +427,7 @@ func (q *Queries) GetInvoiceForAccounting(ctx context.Context, arg GetInvoiceFor
 		&i.InvoiceNumber,
 		&i.IssueDate,
 		&i.PayableAmount,
+		&i.Notes,
 	)
 	return i, err
 }
@@ -950,6 +953,7 @@ SELECT e.id AS engagement_id, i.id AS invoice_id, i.uuid AS invoice_uuid, i.invo
        COALESCE(i.customer_identity_number, '')::text AS customer_identity_number,
        COALESCE(i.customer_name, '')::text AS customer_name,
        it.id AS item_id, it.name AS item_name, it.line_type, it.tax_rate,
+       COALESCE(it.description, '')::text AS item_description, COALESCE(i.notes, '')::text AS notes,
        la.account_code AS line_code, va.account_code AS vat_code, ca.account_code AS customer_code
 FROM engagements e
 JOIN invoices i ON i.taxpayer_id = e.taxpayer_id
@@ -990,6 +994,8 @@ type RulePreviewLinesRow struct {
 	ItemName               string         `json:"item_name"`
 	LineType               string         `json:"line_type"`
 	TaxRate                pgtype.Numeric `json:"tax_rate"`
+	ItemDescription        string         `json:"item_description"`
+	Notes                  string         `json:"notes"`
 	LineCode               pgtype.Text    `json:"line_code"`
 	VatCode                pgtype.Text    `json:"vat_code"`
 	CustomerCode           pgtype.Text    `json:"customer_code"`
@@ -1029,6 +1035,8 @@ func (q *Queries) RulePreviewLines(ctx context.Context, arg RulePreviewLinesPara
 			&i.ItemName,
 			&i.LineType,
 			&i.TaxRate,
+			&i.ItemDescription,
+			&i.Notes,
 			&i.LineCode,
 			&i.VatCode,
 			&i.CustomerCode,

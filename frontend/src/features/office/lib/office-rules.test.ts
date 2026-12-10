@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTaxIds } from "./office-rules";
+import { keywordFieldOf, parseKeywords, parseTaxIds } from "./office-rules";
+
+describe("parseKeywords / keywordFieldOf", () => {
+  it("splits on commas and new lines", () => {
+    expect(parseKeywords(" kargo, ,nakliye\nkurye ")).toEqual([
+      "kargo",
+      "nakliye",
+      "kurye",
+    ]);
+  });
+
+  it("defaults to the item name for old rules", () => {
+    expect(keywordFieldOf(undefined)).toBe("item_name");
+    expect(keywordFieldOf("note")).toBe("note");
+    expect(keywordFieldOf("body")).toBe("item_name");
+  });
+});
 
 describe("parseTaxIds", () => {
   it("splits on commas, semicolons, spaces and new lines", () => {

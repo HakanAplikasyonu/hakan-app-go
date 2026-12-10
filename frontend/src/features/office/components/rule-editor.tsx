@@ -30,6 +30,7 @@ import {
   useRulePreview,
 } from "../hooks/use-account-memory";
 import { ACCOUNT_CODE_RE } from "../hooks/use-review";
+import { KEYWORD_FIELDS, type KeywordField } from "../lib/office-rules";
 import type { AccountRuleInput } from "../services/account-memory.service";
 import { Figure } from "./office-ui";
 
@@ -38,6 +39,7 @@ type Draft = {
   taxId: string;
   nameContains: string;
   itemContains: string;
+  keywordField: KeywordField;
   direction: "" | "incoming" | "outgoing";
   taxRate: string;
   code: string;
@@ -48,6 +50,7 @@ const EMPTY: Draft = {
   taxId: "",
   nameContains: "",
   itemContains: "",
+  keywordField: "item_name",
   direction: "",
   taxRate: "",
   code: "",
@@ -65,7 +68,11 @@ function toInput(d: Draft): AccountRuleInput | null {
   if (d.taxId.trim()) conditions.counterparty_tax_id = d.taxId.trim();
   if (d.nameContains.trim())
     conditions.counterparty_name_contains = d.nameContains.trim();
-  if (items.length) conditions.item_name_contains = items;
+  if (items.length) {
+    conditions.item_name_contains = items;
+    if (d.keywordField !== "item_name")
+      conditions.keyword_field = d.keywordField;
+  }
   if (d.direction) conditions.direction = d.direction;
   if (d.taxRate.trim()) conditions.tax_rate = d.taxRate.trim();
   return {
@@ -189,6 +196,22 @@ export function RuleEditor({ engagement }: { engagement: string }) {
                 id="rule-items"
                 value={draft.itemContains}
                 onChange={set("itemContains")}
+              />
+            </Field>
+            <Field
+              id="rule-keyword-field"
+              label={t("office.rules.keyword_field")}
+            >
+              <SelectField
+                id="rule-keyword-field"
+                value={draft.keywordField}
+                onValueChange={(v) =>
+                  setDraft((d) => ({ ...d, keywordField: v as KeywordField }))
+                }
+                options={KEYWORD_FIELDS.map((f) => ({
+                  value: f,
+                  label: t(`office.rules.keyword_field_${f}`),
+                }))}
               />
             </Field>
             <div className="grid grid-cols-2 gap-3">
