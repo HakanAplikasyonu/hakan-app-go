@@ -72,7 +72,7 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 		going[c.Kind] = int64(c.Going)
 	}
 	count := docCountCheck(row, kinds, rep)
-	count.Counts = rep.Counts
+	count.Counts = kindRows(kinds, rep)
 	out = append(out, docTypesCheck(row, kinds, going, codes), count)
 	if planUnknown(rep) {
 		out = append(out, row(CheckPlan, CheckWarn, "", *rowHint(ReportRow{Reason: ReasonPlanUnknown})))
@@ -245,6 +245,32 @@ func docCountCheck(row rowFn, kinds []string, rep ServerReport) PreflightCheck {
 		return row(CheckDocCount, CheckWarn, "", m)
 	}
 	return row(CheckDocCount, CheckOK, "", m)
+}
+
+// kindRows is the doc_count row's per-kind list (#1165): every chosen kind
+// on its own row, in upload order, with its count and, when some of its
+// documents stay out, why. A chosen kind without documents is a 0 row, so
+// the window says "Satış faturaları: 0" instead of leaving it out.
+func kindRows(kinds []string, rep ServerReport) []KindCount {
+	counts := map[string]KindCount{}
+	for _, c := range rep.Counts {
+		counts[c.Kind] = c
+	}
+	out := make([]KindCount, 0, len(kinds))
+	for _, k := range kinds {
+		c, ok := counts[k]
+		if !ok {
+			c = KindCount{Kind: k}
+		}
+		c.Why = nil
+		left := append(rowsOfKind(rep.Skipped, k), rowsOfKind(rep.AlreadyExported, k)...)
+		if len(left) > 0 && (c.Total == 0 || c.Going < c.Total) {
+			why := summarize(left)
+			c.Why = &why
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // skippable: an error row that leaves its taxpayer out of the run instead

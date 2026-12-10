@@ -223,6 +223,8 @@ WHERE x.organization_id = @organization_id
   AND (sqlc.narg(kind)::text IS NULL OR x.kind = sqlc.narg(kind))
   AND (sqlc.narg(run_uuid)::uuid IS NULL OR x.run_uuid = sqlc.narg(run_uuid))
   AND (sqlc.narg(engagement_uuid)::uuid IS NULL OR e.uuid = sqlc.narg(engagement_uuid))
+  -- Sayfadaki "Luca'ya aktar" düğmesi: mükellefin bu ayki aktarımları.
+  AND (sqlc.narg(period)::text IS NULL OR x.period = sqlc.narg(period))
   AND x.hidden_at IS NULL
   -- Cari açma aktarımın adımıdır: eski ayrı cari görevleri yalnız açıkça
   -- istenince (kind=luca_cari_sync) listelenir; eski yardımcılar da almaz.

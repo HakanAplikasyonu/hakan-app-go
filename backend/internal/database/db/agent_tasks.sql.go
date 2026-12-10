@@ -1981,12 +1981,14 @@ WHERE x.organization_id = $1
   AND ($6::text IS NULL OR x.kind = $6)
   AND ($7::uuid IS NULL OR x.run_uuid = $7)
   AND ($8::uuid IS NULL OR e.uuid = $8)
+  -- Sayfadaki "Luca'ya aktar" düğmesi: mükellefin bu ayki aktarımları.
+  AND ($9::text IS NULL OR x.period = $9)
   AND x.hidden_at IS NULL
   -- Cari açma aktarımın adımıdır: eski ayrı cari görevleri yalnız açıkça
   -- istenince (kind=luca_cari_sync) listelenir; eski yardımcılar da almaz.
   AND (x.kind <> 'luca_cari_sync' OR $6::text = 'luca_cari_sync')
 ORDER BY x.created_at DESC, x.run_uuid, x.sequence, x.id DESC
-LIMIT $10 OFFSET $9
+LIMIT $11 OFFSET $10
 `
 
 type ListAgentTasksParams struct {
@@ -1998,6 +2000,7 @@ type ListAgentTasksParams struct {
 	Kind           pgtype.Text `json:"kind"`
 	RunUuid        pgtype.UUID `json:"run_uuid"`
 	EngagementUuid pgtype.UUID `json:"engagement_uuid"`
+	Period         pgtype.Text `json:"period"`
 	Off            int32       `json:"off"`
 	Lim            int32       `json:"lim"`
 }
@@ -2065,6 +2068,7 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 		arg.Kind,
 		arg.RunUuid,
 		arg.EngagementUuid,
+		arg.Period,
 		arg.Off,
 		arg.Lim,
 	)
