@@ -494,7 +494,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		journalsmodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, journalsmodule.NewHandler(journalSvc, deps.Storage).WithAudit(activityRec), rlsScope)
 		// Faturadan muhasebe fişi (#669): alış / satış faturası taslak fişe.
 		invoiceposting.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
-			invoiceposting.NewHandler(invoiceposting.NewService(deps.Queries, journalSvc)))
+			invoiceposting.NewHandler(invoiceposting.NewService(deps.Queries, journalSvc)).WithAudit(activityRec))
 	}
 	// KVKK veri sahibi talepleri (#193): dışa aktarma ve anonimleştirme, yönetici onaylı.
 	privacymodule.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,

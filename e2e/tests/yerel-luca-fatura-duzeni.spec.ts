@@ -87,6 +87,13 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
   const base = () => `/v1/tenant/engagements/${engagement}`;
   let first: Invoice;
   let second: Invoice;
+  let draftA = "";
+  let draftB = "";
+
+  const sheetRows = (d: string) =>
+    office.locator(`[data-testid="luca-sheet-row"][data-draft="${d}"]`);
+  const quantities = async (d: string) =>
+    (await sheetRows(d).locator('[data-col="quantity"]').allInnerTexts()).map((s) => s.trim());
 
   async function approveLineAccounts(invoice: string, code: string) {
     await api.post(`${base()}/invoices/${invoice}/account-suggestions`, {});
@@ -165,7 +172,7 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
     test.setTimeout(180_000);
     // Varsayılan: KDV oranına göre tek satır.
     expect(await mode()).toBe("vat_rate");
-    const draftA = await post(first);
+    draftA = await post(first);
 
     // Fişler sayfasındaki panelden "Kalem kalem".
     await office.goto(officePath(`/engagements/${engagement}/journals?period=${PERIOD}`));
@@ -177,7 +184,7 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
     await expect.poll(mode).toBe("item");
     await expect(office.getByTestId("luca-line-mode-item")).toBeChecked();
 
-    const draftB = await post(second);
+    draftB = await post(second);
 
     // Önizleme API'si: ilk fiş 3, ikinci fiş 4 satır.
     const preview = await api.json<{
@@ -192,12 +199,60 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
     await office.goto(officePath(`/engagements/${engagement}/journals/preview?period=${PERIOD}`));
     await office.getByTestId("luca-preview-view-excel").click();
     await expect(office.getByTestId("luca-sheet-grid")).toBeVisible();
-    const rows = (d: string) => office.locator(`[data-testid="luca-sheet-row"][data-draft="${d}"]`);
-    await expect(rows(draftA)).toHaveCount(3);
-    await expect(rows(draftB)).toHaveCount(4);
-    const qty = (d: string) =>
-      rows(d).locator('[data-col="quantity"]').allInnerTexts();
-    expect((await qty(draftA)).map((s) => s.trim())).toEqual(["", "1", ""]);
-    expect((await qty(draftB)).map((s) => s.trim())).toEqual(["", "2", "3", ""]);
+    await expect(sheetRows(draftA)).toHaveCount(3);
+    await expect(sheetRows(draftB)).toHaveCount(4);
+    expect(await quantities(draftA)).toEqual(["", "1", ""]);
+    expect(await quantities(draftB)).toEqual(["", "2", "3", ""]);
+  });
+
+  test("Luca önizlemede düzen seçilir, dönemin fişleri yeniden kurulur ve geri döner", async () => {
+    test.setTimeout(180_000);
+    // Önceki testte düzen "Kalem kalem" oldu; ilk fiş eski düzende (3 satır).
+    await office.goto(
+      officePath(`/engagements/${engagement}/journals/preview?period=${PERIOD}&view=excel`),
+    );
+    const control = office.getByTestId("luca-preview-line-mode");
+    await expect(control).toContainText("Fatura satırları");
+    await expect(control).toContainText("Alış ve satış faturalarına uygulanır");
+    await expect(office.getByTestId("luca-preview-line-mode-item")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(office.getByTestId("luca-sheet-grid")).toBeVisible();
+    await expect(sheetRows(draftA)).toHaveCount(3);
+
+    // Düğmeyle: ilk fiş yeniden kurulur, ikincisi zaten bu düzende.
+    await office.getByTestId("luca-preview-rebuild").click();
+    const dialog = office.getByTestId("luca-rebuild-dialog");
+    await expect(dialog.getByTestId("luca-rebuild-count")).toHaveAttribute("data-count", "1");
+    await expect(dialog).toContainText("1 fiş yeniden kurulacak.");
+    await expect(dialog).toContainText("1 fiş zaten bu düzende.");
+    await dialog.getByTestId("luca-rebuild-confirm").click();
+    await expect(dialog).toBeHidden();
+    await expect(sheetRows(draftA)).toHaveCount(4);
+    await expect.poll(() => quantities(draftA)).toEqual(["", "2", "3", ""]);
+
+    // İkinci fişin bir satırı elle düzeltilir: yeniden kurulmaz.
+    const edit = await api.patch(`${base()}/journal-drafts/${draftB}/lines/2`, {
+      description: "e2e elle yazılan açıklama",
+    });
+    expect(edit.status(), await edit.text()).toBeLessThan(300);
+
+    // Düzen değişince yeniden kurma önerilir: ilk fiş geri döner, ikincisi atlanır.
+    await office.getByTestId("luca-preview-line-mode-vat_rate").click();
+    await expect.poll(mode).toBe("vat_rate");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("luca-rebuild-count")).toHaveAttribute("data-count", "1");
+    await expect(dialog).toContainText("1 fiş elle düzenlendiği / onaylandığı için atlanacak.");
+    await expect(dialog.getByTestId("luca-rebuild-skipped")).toContainText("Elle düzenlendi");
+    await dialog.getByTestId("luca-rebuild-confirm").click();
+    await expect(dialog).toBeHidden();
+    await expect(sheetRows(draftA)).toHaveCount(3);
+    await expect.poll(() => quantities(draftA)).toEqual(["", "1", ""]);
+    await expect(sheetRows(draftB)).toHaveCount(4);
+    await expect(office.getByTestId("luca-preview-line-mode-vat_rate")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 });

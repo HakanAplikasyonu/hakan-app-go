@@ -120,7 +120,7 @@ func (q *Queries) ListExportBatches(ctx context.Context, arg ListExportBatchesPa
 
 const listJournalDrafts = `-- name: ListJournalDrafts :many
 
-SELECT d.id, d.uuid, d.organization_id, d.engagement_id, d.taxpayer_id, d.period, d.entry_no, d.entry_type, d.entry_date, d.description, d.document_type, d.status, d.origin, d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_at, d.approval_reverted_by, d.approval_reverted_at, d.approval_revert_reason, d.approval_warnings, d.approval_note,
+SELECT d.id, d.uuid, d.organization_id, d.engagement_id, d.taxpayer_id, d.period, d.entry_no, d.entry_type, d.entry_date, d.description, d.document_type, d.status, d.origin, d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_at, d.approval_reverted_by, d.approval_reverted_at, d.approval_revert_reason, d.approval_warnings, d.approval_note, d.lines_edited_at,
        COALESCE(t.debit, 0)::numeric AS total_debit,
        COALESCE(t.credit, 0)::numeric AS total_credit,
        COALESCE(t.lines, 0)::int AS line_count
@@ -170,6 +170,7 @@ type ListJournalDraftsRow struct {
 	ApprovalRevertReason pgtype.Text        `json:"approval_revert_reason"`
 	ApprovalWarnings     []string           `json:"approval_warnings"`
 	ApprovalNote         pgtype.Text        `json:"approval_note"`
+	LinesEditedAt        pgtype.Timestamptz `json:"lines_edited_at"`
 	TotalDebit           pgtype.Numeric     `json:"total_debit"`
 	TotalCredit          pgtype.Numeric     `json:"total_credit"`
 	LineCount            int32              `json:"line_count"`
@@ -216,6 +217,7 @@ func (q *Queries) ListJournalDrafts(ctx context.Context, arg ListJournalDraftsPa
 			&i.ApprovalRevertReason,
 			&i.ApprovalWarnings,
 			&i.ApprovalNote,
+			&i.LinesEditedAt,
 			&i.TotalDebit,
 			&i.TotalCredit,
 			&i.LineCount,

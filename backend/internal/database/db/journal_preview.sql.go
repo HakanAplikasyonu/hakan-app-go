@@ -33,7 +33,7 @@ func (q *Queries) JournalPreviewHasPlan(ctx context.Context, arg JournalPreviewH
 
 const listJournalPreviewDrafts = `-- name: ListJournalPreviewDrafts :many
 
-SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note FROM journal_drafts
+SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note, lines_edited_at FROM journal_drafts
 WHERE organization_id = $1 AND engagement_id = $2 AND period = $3
 ORDER BY entry_date, entry_no, id
 LIMIT $4
@@ -88,6 +88,7 @@ func (q *Queries) ListJournalPreviewDrafts(ctx context.Context, arg ListJournalP
 			&i.ApprovalRevertReason,
 			&i.ApprovalWarnings,
 			&i.ApprovalNote,
+			&i.LinesEditedAt,
 		); err != nil {
 			return nil, err
 		}

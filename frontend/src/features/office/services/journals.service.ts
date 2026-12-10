@@ -43,6 +43,9 @@ export type JournalAccountChangeLine =
   components["schemas"]["JournalAccountChangeLine"];
 export type JournalAccountChangeInput =
   components["schemas"]["JournalAccountChangeInput"];
+export type InvoiceEntryRebuild = components["schemas"]["InvoiceEntryRebuild"];
+export type InvoiceEntryRebuildItem =
+  components["schemas"]["InvoiceEntryRebuildItem"];
 
 /** Integrators Luca can fetch e-invoices from itself (#466). */
 export const LUCA_INTEGRATORS = ["isnet", "turmob", "gib"] as const;
@@ -409,6 +412,24 @@ export const journalService = {
       "PUT",
       `${eng(engagement)}/journal-export-settings`,
       { body: input, silent: true },
+    );
+  },
+  /**
+   * Dönemin fatura fişlerini yeni düzene göre yeniden kur (#1160): only
+   * drafts never exported and not edited by hand change. `dryRun` writes
+   * nothing and gives the confirmation's counts.
+   */
+  rebuildInvoiceEntries(
+    slug: string,
+    engagement: string,
+    period: string,
+    dryRun: boolean,
+  ) {
+    return tenantRequest<InvoiceEntryRebuild>(
+      slug,
+      "POST",
+      `${eng(engagement)}/invoice-postings/rebuild`,
+      { body: { period, dry_run: dryRun }, silent: true },
     );
   },
   officeSettings(slug: string) {

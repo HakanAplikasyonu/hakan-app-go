@@ -197,34 +197,56 @@ ORDER BY 1, 3;
 
 -- name: SetJournalDraftLineAccount :execrows
 -- Kontrol ekranında hatalı hesap kodu düzeltilir (#566); yalnız taslakta.
-UPDATE journal_draft_lines l SET account_code = @account_code
-FROM journal_drafts d
-WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = @draft_id
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = @line_no;
+-- Fiş "elle düzenlendi" olarak işaretlenir (lines_edited_at, #1160): fatura
+-- fişlerini yeni düzene göre yeniden kurma onu atlar.
+WITH changed AS (
+    UPDATE journal_draft_lines l SET account_code = @account_code
+    FROM journal_drafts x
+    WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @draft_id
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = @line_no
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+  AND d.id IN (SELECT journal_draft_id FROM changed);
 
 -- name: SetJournalDraftLineAmounts :execrows
 -- Kontrol ekranında borç-alacak farkı düzeltilir (#566): yalnız taslakta ve
 -- kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 -- satırının tutarı kaynağından gelir.
-UPDATE journal_draft_lines l SET debit = @debit, credit = @credit
-FROM journal_drafts d
-WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = @draft_id
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = @line_no
-  AND l.source_kind IS NULL;
+-- Fiş elle düzenlendi olarak işaretlenir (#1160).
+WITH changed AS (
+    UPDATE journal_draft_lines l SET debit = @debit, credit = @credit
+    FROM journal_drafts x
+    WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @draft_id
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = @line_no
+      AND l.source_kind IS NULL
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+  AND d.id IN (SELECT journal_draft_id FROM changed);
 
 -- name: SetJournalDraftLineDescription :execrows
 -- Luca önizlemesinin Excel görünümünde satır açıklaması (Detay Açıklama)
 -- düzeltilir; yalnız taslakta.
-UPDATE journal_draft_lines l SET description = @description
-FROM journal_drafts d
-WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = @draft_id
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = @line_no;
+-- Fiş elle düzenlendi olarak işaretlenir (#1160).
+WITH changed AS (
+    UPDATE journal_draft_lines l SET description = @description
+    FROM journal_drafts x
+    WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @draft_id
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = @line_no
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+  AND d.id IN (SELECT journal_draft_id FROM changed);
 
 -- name: JournalDraftExports :many
 -- Fişin geri alınmamış çıktısı ve o çıktının son aktarım durumu (#574).

@@ -429,6 +429,8 @@ type Querier interface {
 	DeleteForeignInvoiceJournalDraft(ctx context.Context, arg DeleteForeignInvoiceJournalDraftParams) (int64, error)
 	// Yeniden işlemede (ör. kaynak önceliği daha yüksek bir sürüm geldi) satırlar ve özet baştan yazılır.
 	DeleteInvoiceChildren(ctx context.Context, arg DeleteInvoiceChildrenParams) error
+	// Yeniden kurulan taslak fişin eski satırları; yalnız taslakta.
+	DeleteJournalDraftLines(ctx context.Context, arg DeleteJournalDraftLinesParams) (int64, error)
 	DeleteLedgerFile(ctx context.Context, arg DeleteLedgerFileParams) (string, error)
 	DeleteLogPurgeRule(ctx context.Context, argUuid uuid.UUID) (int64, error)
 	// Luca'nın kendi hesap planı (000280): yardımcının okuduğu liste.
@@ -1687,6 +1689,10 @@ type Querier interface {
 	// Son gelen faturaların (engagement, dönem) çiftleri: kontroller bu dönemlerde
 	// yeniden çalışır (olağandışı tutar, yeni cari, dönem dışı).
 	ListInvoiceControlTargets(ctx context.Context, since pgtype.Timestamptz) ([]ListInvoiceControlTargetsRow, error)
+	// Fatura fişlerini yeni düzene göre yeniden kurma (#1160): dönemin
+	// faturadan kurulmuş fişleri, fiş numarasına göre, en çok @max_rows.
+	// exported_before: fiş bir kez çıktıya alındı (geri alınmış olsa da).
+	ListInvoiceDraftsForRebuild(ctx context.Context, arg ListInvoiceDraftsForRebuildParams) ([]ListInvoiceDraftsForRebuildRow, error)
 	ListInvoiceItems(ctx context.Context, arg ListInvoiceItemsParams) ([]InvoiceItem, error)
 	// Satırlar ve onaylı hesap kodları (account_assignments).
 	ListInvoiceItemsForPosting(ctx context.Context, arg ListInvoiceItemsForPostingParams) ([]ListInvoiceItemsForPostingRow, error)
@@ -2133,6 +2139,9 @@ type Querier interface {
 	LiveTrialBalanceTotals(ctx context.Context, arg LiveTrialBalanceTotalsParams) ([]LiveTrialBalanceTotalsRow, error)
 	// Karar: talebi satır kilidiyle okur (eşzamanlı iki karar tek sonuç verir).
 	LockChangeRequest(ctx context.Context, arg LockChangeRequestParams) (ChangeRequest, error)
+	// Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
+	// onaylanan ya da elle düzenlenen fiş atlanır.
+	LockJournalDraftsForRebuild(ctx context.Context, arg LockJournalDraftsForRebuildParams) ([]LockJournalDraftsForRebuildRow, error)
 	// tenant-lint: cross-org onay işlemi, token ile bulunan satır kilitlenir
 	LockOnboardingRequest(ctx context.Context, id int64) (TaxpayerOnboardingRequest, error)
 	LockOrganizationRow(ctx context.Context, id int64) (Organization, error)
@@ -2617,13 +2626,17 @@ type Querier interface {
 	// belge ayına döndürür. Sınırları tablo kısıtı da denetler.
 	SetInvoiceVATDeductionPeriod(ctx context.Context, arg SetInvoiceVATDeductionPeriodParams) (int64, error)
 	// Kontrol ekranında hatalı hesap kodu düzeltilir (#566); yalnız taslakta.
+	// Fiş "elle düzenlendi" olarak işaretlenir (lines_edited_at, #1160): fatura
+	// fişlerini yeni düzene göre yeniden kurma onu atlar.
 	SetJournalDraftLineAccount(ctx context.Context, arg SetJournalDraftLineAccountParams) (int64, error)
 	// Kontrol ekranında borç-alacak farkı düzeltilir (#566): yalnız taslakta ve
 	// kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 	// satırının tutarı kaynağından gelir.
+	// Fiş elle düzenlendi olarak işaretlenir (#1160).
 	SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error)
 	// Luca önizlemesinin Excel görünümünde satır açıklaması (Detay Açıklama)
 	// düzeltilir; yalnız taslakta.
+	// Fiş elle düzenlendi olarak işaretlenir (#1160).
 	SetJournalDraftLineDescription(ctx context.Context, arg SetJournalDraftLineDescriptionParams) (int64, error)
 	// Ayarı ofis yöneticisi açar ya da kapatır. Açmak askıyı ve "Yapılacak"
 	// notunu temizler; askıya alma kuralı bu andan sonraki görevlere bakar.
@@ -2722,6 +2735,7 @@ type Querier interface {
 	SupersedePeriodSummaryDrafts(ctx context.Context, arg SupersedePeriodSummaryDraftsParams) error
 	// Bir taslak satırın kodu yalnız hâlâ beklenen koddaysa değişir: arada
 	// başka biri değiştirdiyse ya da fiş onaylandıysa / aktarıldıysa satır atlanır.
+	// Fiş elle düzenlendi olarak işaretlenir (lines_edited_at, #1160).
 	SwapJournalDraftLineAccount(ctx context.Context, arg SwapJournalDraftLineAccountParams) (int64, error)
 	// HAKAN'daki plan kopyasında bir kodun "alt hesap mı" bilgisi Luca'nın
 	// söylediğiyle düzeltilir (yalnız iki tarafta da olan kodlar; satır

@@ -394,18 +394,24 @@ func (q *Queries) SearchJournalAccountPlan(ctx context.Context, arg SearchJourna
 }
 
 const swapJournalDraftLineAccount = `-- name: SwapJournalDraftLineAccount :execrows
-UPDATE journal_draft_lines l SET account_code = $1
-FROM journal_drafts d
-WHERE d.organization_id = $2 AND d.engagement_id = $3 AND d.id = $4
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = $5 AND l.account_code = $6
+WITH changed AS (
+    UPDATE journal_draft_lines l SET account_code = $3
+    FROM journal_drafts x
+    WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $4
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = $5 AND l.account_code = $6
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = $1 AND d.engagement_id = $2
+  AND d.id IN (SELECT journal_draft_id FROM changed)
 `
 
 type SwapJournalDraftLineAccountParams struct {
-	NewCode        string `json:"new_code"`
 	OrganizationID int64  `json:"organization_id"`
 	EngagementID   int64  `json:"engagement_id"`
+	NewCode        string `json:"new_code"`
 	DraftID        int64  `json:"draft_id"`
 	LineNo         int32  `json:"line_no"`
 	OldCode        string `json:"old_code"`
@@ -413,11 +419,12 @@ type SwapJournalDraftLineAccountParams struct {
 
 // Bir taslak satırın kodu yalnız hâlâ beklenen koddaysa değişir: arada
 // başka biri değiştirdiyse ya da fiş onaylandıysa / aktarıldıysa satır atlanır.
+// Fiş elle düzenlendi olarak işaretlenir (lines_edited_at, #1160).
 func (q *Queries) SwapJournalDraftLineAccount(ctx context.Context, arg SwapJournalDraftLineAccountParams) (int64, error) {
 	result, err := q.db.Exec(ctx, swapJournalDraftLineAccount,
-		arg.NewCode,
 		arg.OrganizationID,
 		arg.EngagementID,
+		arg.NewCode,
 		arg.DraftID,
 		arg.LineNo,
 		arg.OldCode,

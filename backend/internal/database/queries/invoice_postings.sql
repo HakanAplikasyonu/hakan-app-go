@@ -43,3 +43,39 @@ ORDER BY i.issue_date, i.id;
 SELECT COALESCE((SELECT a.account_code FROM account_assignments a
                  WHERE a.organization_id = @organization_id AND a.engagement_id = @engagement_id
                    AND a.target_type = 'customer' AND a.target_id = @customer_id AND a.field = 'account_code'), '')::text AS account_code;
+
+-- name: ListInvoiceDraftsForRebuild :many
+-- Fatura fişlerini yeni düzene göre yeniden kurma (#1160): dönemin
+-- faturadan kurulmuş fişleri, fiş numarasına göre, en çok @max_rows.
+-- exported_before: fiş bir kez çıktıya alındı (geri alınmış olsa da).
+SELECT d.id, d.uuid, d.entry_no, d.status, d.lines_edited_at, i.uuid AS invoice_uuid, i.invoice_number,
+       EXISTS (SELECT 1 FROM export_batch_items e
+               WHERE e.organization_id = d.organization_id AND e.engagement_id = d.engagement_id
+                 AND e.journal_draft_id = d.id)::bool AS exported_before
+FROM invoice_journal_links l
+JOIN journal_drafts d ON d.organization_id = l.organization_id AND d.engagement_id = l.engagement_id AND d.id = l.journal_draft_id
+JOIN invoices i ON i.taxpayer_id = l.taxpayer_id AND i.id = l.invoice_id
+WHERE l.organization_id = @organization_id AND l.engagement_id = @engagement_id AND l.taxpayer_id = @taxpayer_id
+  AND d.period = @period::text
+ORDER BY d.entry_no
+LIMIT @max_rows::int;
+
+-- name: LockJournalDraftsForRebuild :many
+-- Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
+-- onaylanan ya da elle düzenlenen fiş atlanır.
+SELECT d.id, d.status, d.lines_edited_at,
+       EXISTS (SELECT 1 FROM export_batch_items e
+               WHERE e.organization_id = d.organization_id AND e.engagement_id = d.engagement_id
+                 AND e.journal_draft_id = d.id)::bool AS exported_before
+FROM journal_drafts d
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = ANY(@ids::bigint[])
+ORDER BY d.id
+FOR UPDATE OF d;
+
+-- name: DeleteJournalDraftLines :execrows
+-- Yeniden kurulan taslak fişin eski satırları; yalnız taslakta.
+DELETE FROM journal_draft_lines l
+USING journal_drafts d
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = @draft_id
+  AND d.status = 'draft'
+  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id AND l.journal_draft_id = d.id;

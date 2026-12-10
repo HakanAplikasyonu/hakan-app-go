@@ -52,12 +52,19 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 -- name: SwapJournalDraftLineAccount :execrows
 -- Bir taslak satırın kodu yalnız hâlâ beklenen koddaysa değişir: arada
 -- başka biri değiştirdiyse ya da fiş onaylandıysa / aktarıldıysa satır atlanır.
-UPDATE journal_draft_lines l SET account_code = @new_code
-FROM journal_drafts d
-WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id AND d.id = @draft_id
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = @line_no AND l.account_code = @old_code;
+-- Fiş elle düzenlendi olarak işaretlenir (lines_edited_at, #1160).
+WITH changed AS (
+    UPDATE journal_draft_lines l SET account_code = @new_code
+    FROM journal_drafts x
+    WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id AND x.id = @draft_id
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = @line_no AND l.account_code = @old_code
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = @organization_id AND d.engagement_id = @engagement_id
+  AND d.id IN (SELECT journal_draft_id FROM changed);
 
 -- name: JournalAccountChangeTarget :one
 -- Hedef kod denetimi: mükellefin hesap planı yüklü mü, kod planda mı, fişe

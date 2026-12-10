@@ -279,6 +279,32 @@ export function useJournalSettings(slug: string, engagement: string) {
   });
 }
 
+/**
+ * What rebuilding the period's invoice fişleri would do (#1160): the dry
+ * run behind the confirmation, fresh each time it opens (mode in the key).
+ */
+export function useInvoiceRebuildPlan(
+  slug: string,
+  engagement: string,
+  period: string,
+  mode: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [
+      ...journalKeys.all(slug, engagement),
+      "rebuild-plan",
+      period,
+      mode,
+    ],
+    queryFn: () =>
+      journalService.rebuildInvoiceEntries(slug, engagement, period, true),
+    enabled: enabled && !!engagement,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 /** Office-wide export settings; saving refreshes every engagement's view. */
 export function useOfficeJournalSettings(slug: string) {
   const qc = useQueryClient();
@@ -391,6 +417,13 @@ export function useJournalActions(slug: string, engagement: string) {
       mutationFn: (
         input: Omit<JournalExportSettings, "effective_luca_pull_integrators">,
       ) => journalService.saveSettings(slug, engagement, input),
+      onSuccess: refresh,
+    }),
+    /** Fatura fişlerini yeni düzene göre yeniden kur (#1160); refreshes the
+     * preview and the Excel view. */
+    rebuildInvoiceEntries: useMutation({
+      mutationFn: (period: string) =>
+        journalService.rebuildInvoiceEntries(slug, engagement, period, false),
       onSuccess: refresh,
     }),
     requestTransfer: useMutation({

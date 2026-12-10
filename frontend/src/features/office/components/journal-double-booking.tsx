@@ -35,6 +35,7 @@ import {
 import {
   LUCA_INVOICE_LINE_MODES,
   lineModeOf,
+  withLineMode,
   type LucaInvoiceLineMode,
 } from "../lib/luca-line-mode";
 import { Figure, Panel } from "./office-ui";
@@ -321,6 +322,9 @@ export function LucaInvoiceLineModePanel({
       description={t("office.journals.line_mode.description")}
     >
       <div className="space-y-3 p-4 text-sm" data-testid="luca-line-mode">
+        <p className="font-medium" data-testid="luca-line-mode-both">
+          {t("office.journals.line_mode.both")}
+        </p>
         <RadioGroup
           value={value}
           onValueChange={(v) => setDraft(lineModeOf(v))}
@@ -364,15 +368,9 @@ export function LucaInvoiceLineModePanel({
           onClick={() =>
             saved &&
             draft &&
-            saveSettings.mutate(
-              {
-                invoices_reach_luca_directly:
-                  saved.invoices_reach_luca_directly,
-                block_on_unknown_account: saved.block_on_unknown_account,
-                luca_invoice_line_mode: draft,
-              },
-              { onSuccess: () => setDraft(null) },
-            )
+            saveSettings.mutate(withLineMode(saved, draft), {
+              onSuccess: () => setDraft(null),
+            })
           }
           data-testid="luca-line-mode-save"
         >

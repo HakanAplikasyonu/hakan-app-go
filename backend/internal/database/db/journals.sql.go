@@ -137,7 +137,7 @@ func (q *Queries) GetExportSettings(ctx context.Context, arg GetExportSettingsPa
 }
 
 const getJournalDraft = `-- name: GetJournalDraft :one
-SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note FROM journal_drafts
+SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note, lines_edited_at FROM journal_drafts
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = $3
 `
 
@@ -174,6 +174,7 @@ func (q *Queries) GetJournalDraft(ctx context.Context, arg GetJournalDraftParams
 		&i.ApprovalRevertReason,
 		&i.ApprovalWarnings,
 		&i.ApprovalNote,
+		&i.LinesEditedAt,
 	)
 	return i, err
 }
@@ -274,7 +275,7 @@ func (q *Queries) InsertExportBatchItem(ctx context.Context, arg InsertExportBat
 const insertJournalDraft = `-- name: InsertJournalDraft :one
 INSERT INTO journal_drafts (organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, origin, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note
+RETURNING id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note, lines_edited_at
 `
 
 type InsertJournalDraftParams struct {
@@ -330,6 +331,7 @@ func (q *Queries) InsertJournalDraft(ctx context.Context, arg InsertJournalDraft
 		&i.ApprovalRevertReason,
 		&i.ApprovalWarnings,
 		&i.ApprovalNote,
+		&i.LinesEditedAt,
 	)
 	return i, err
 }
@@ -682,7 +684,7 @@ func (q *Queries) ListExportBatchItems(ctx context.Context, arg ListExportBatchI
 }
 
 const listExportableJournalDrafts = `-- name: ListExportableJournalDrafts :many
-SELECT d.id, d.uuid, d.organization_id, d.engagement_id, d.taxpayer_id, d.period, d.entry_no, d.entry_type, d.entry_date, d.description, d.document_type, d.status, d.origin, d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_at, d.approval_reverted_by, d.approval_reverted_at, d.approval_revert_reason, d.approval_warnings, d.approval_note FROM journal_drafts d
+SELECT d.id, d.uuid, d.organization_id, d.engagement_id, d.taxpayer_id, d.period, d.entry_no, d.entry_type, d.entry_date, d.description, d.document_type, d.status, d.origin, d.approved_by, d.approved_at, d.created_by, d.created_at, d.updated_at, d.approval_reverted_by, d.approval_reverted_at, d.approval_revert_reason, d.approval_warnings, d.approval_note, d.lines_edited_at FROM journal_drafts d
 WHERE d.organization_id = $1 AND d.engagement_id = $2
   AND d.status = 'approved'
   AND ($3::text IS NULL OR d.period = $3)
@@ -729,6 +731,7 @@ func (q *Queries) ListExportableJournalDrafts(ctx context.Context, arg ListExpor
 			&i.ApprovalRevertReason,
 			&i.ApprovalWarnings,
 			&i.ApprovalNote,
+			&i.LinesEditedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -838,7 +841,7 @@ func (q *Queries) ListJournalDraftLines(ctx context.Context, arg ListJournalDraf
 }
 
 const listJournalDraftsByUUID = `-- name: ListJournalDraftsByUUID :many
-SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note FROM journal_drafts
+SELECT id, uuid, organization_id, engagement_id, taxpayer_id, period, entry_no, entry_type, entry_date, description, document_type, status, origin, approved_by, approved_at, created_by, created_at, updated_at, approval_reverted_by, approval_reverted_at, approval_revert_reason, approval_warnings, approval_note, lines_edited_at FROM journal_drafts
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = ANY($3::uuid[])
 ORDER BY period, entry_date, entry_no
 `
@@ -882,6 +885,7 @@ func (q *Queries) ListJournalDraftsByUUID(ctx context.Context, arg ListJournalDr
 			&i.ApprovalRevertReason,
 			&i.ApprovalWarnings,
 			&i.ApprovalNote,
+			&i.LinesEditedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1030,28 +1034,36 @@ func (q *Queries) RevertJournalDraftApproval(ctx context.Context, arg RevertJour
 }
 
 const setJournalDraftLineAccount = `-- name: SetJournalDraftLineAccount :execrows
-UPDATE journal_draft_lines l SET account_code = $1
-FROM journal_drafts d
-WHERE d.organization_id = $2 AND d.engagement_id = $3 AND d.id = $4
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = $5
+WITH changed AS (
+    UPDATE journal_draft_lines l SET account_code = $3
+    FROM journal_drafts x
+    WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $4
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = $5
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = $1 AND d.engagement_id = $2
+  AND d.id IN (SELECT journal_draft_id FROM changed)
 `
 
 type SetJournalDraftLineAccountParams struct {
-	AccountCode    string `json:"account_code"`
 	OrganizationID int64  `json:"organization_id"`
 	EngagementID   int64  `json:"engagement_id"`
+	AccountCode    string `json:"account_code"`
 	DraftID        int64  `json:"draft_id"`
 	LineNo         int32  `json:"line_no"`
 }
 
 // Kontrol ekranında hatalı hesap kodu düzeltilir (#566); yalnız taslakta.
+// Fiş "elle düzenlendi" olarak işaretlenir (lines_edited_at, #1160): fatura
+// fişlerini yeni düzene göre yeniden kurma onu atlar.
 func (q *Queries) SetJournalDraftLineAccount(ctx context.Context, arg SetJournalDraftLineAccountParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setJournalDraftLineAccount,
-		arg.AccountCode,
 		arg.OrganizationID,
 		arg.EngagementID,
+		arg.AccountCode,
 		arg.DraftID,
 		arg.LineNo,
 	)
@@ -1062,20 +1074,26 @@ func (q *Queries) SetJournalDraftLineAccount(ctx context.Context, arg SetJournal
 }
 
 const setJournalDraftLineAmounts = `-- name: SetJournalDraftLineAmounts :execrows
-UPDATE journal_draft_lines l SET debit = $1, credit = $2
-FROM journal_drafts d
-WHERE d.organization_id = $3 AND d.engagement_id = $4 AND d.id = $5
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = $6
-  AND l.source_kind IS NULL
+WITH changed AS (
+    UPDATE journal_draft_lines l SET debit = $3, credit = $4
+    FROM journal_drafts x
+    WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $5
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = $6
+      AND l.source_kind IS NULL
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = $1 AND d.engagement_id = $2
+  AND d.id IN (SELECT journal_draft_id FROM changed)
 `
 
 type SetJournalDraftLineAmountsParams struct {
-	Debit          pgtype.Numeric `json:"debit"`
-	Credit         pgtype.Numeric `json:"credit"`
 	OrganizationID int64          `json:"organization_id"`
 	EngagementID   int64          `json:"engagement_id"`
+	Debit          pgtype.Numeric `json:"debit"`
+	Credit         pgtype.Numeric `json:"credit"`
 	DraftID        int64          `json:"draft_id"`
 	LineNo         int32          `json:"line_no"`
 }
@@ -1083,12 +1101,13 @@ type SetJournalDraftLineAmountsParams struct {
 // Kontrol ekranında borç-alacak farkı düzeltilir (#566): yalnız taslakta ve
 // kaynağı olmayan (elle / Excel'den girilen) satırda; banka, fatura, bordro
 // satırının tutarı kaynağından gelir.
+// Fiş elle düzenlendi olarak işaretlenir (#1160).
 func (q *Queries) SetJournalDraftLineAmounts(ctx context.Context, arg SetJournalDraftLineAmountsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setJournalDraftLineAmounts,
-		arg.Debit,
-		arg.Credit,
 		arg.OrganizationID,
 		arg.EngagementID,
+		arg.Debit,
+		arg.Credit,
 		arg.DraftID,
 		arg.LineNo,
 	)
@@ -1099,29 +1118,36 @@ func (q *Queries) SetJournalDraftLineAmounts(ctx context.Context, arg SetJournal
 }
 
 const setJournalDraftLineDescription = `-- name: SetJournalDraftLineDescription :execrows
-UPDATE journal_draft_lines l SET description = $1
-FROM journal_drafts d
-WHERE d.organization_id = $2 AND d.engagement_id = $3 AND d.id = $4
-  AND d.status = 'draft'
-  AND l.organization_id = d.organization_id AND l.engagement_id = d.engagement_id
-  AND l.journal_draft_id = d.id AND l.line_no = $5
+WITH changed AS (
+    UPDATE journal_draft_lines l SET description = $3
+    FROM journal_drafts x
+    WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $4
+      AND x.status = 'draft'
+      AND l.organization_id = x.organization_id AND l.engagement_id = x.engagement_id
+      AND l.journal_draft_id = x.id AND l.line_no = $5
+    RETURNING l.journal_draft_id
+)
+UPDATE journal_drafts d SET lines_edited_at = NOW()
+WHERE d.organization_id = $1 AND d.engagement_id = $2
+  AND d.id IN (SELECT journal_draft_id FROM changed)
 `
 
 type SetJournalDraftLineDescriptionParams struct {
-	Description    string `json:"description"`
 	OrganizationID int64  `json:"organization_id"`
 	EngagementID   int64  `json:"engagement_id"`
+	Description    string `json:"description"`
 	DraftID        int64  `json:"draft_id"`
 	LineNo         int32  `json:"line_no"`
 }
 
 // Luca önizlemesinin Excel görünümünde satır açıklaması (Detay Açıklama)
 // düzeltilir; yalnız taslakta.
+// Fiş elle düzenlendi olarak işaretlenir (#1160).
 func (q *Queries) SetJournalDraftLineDescription(ctx context.Context, arg SetJournalDraftLineDescriptionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setJournalDraftLineDescription,
-		arg.Description,
 		arg.OrganizationID,
 		arg.EngagementID,
+		arg.Description,
 		arg.DraftID,
 		arg.LineNo,
 	)

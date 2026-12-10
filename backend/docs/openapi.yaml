@@ -11268,6 +11268,51 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/invoice-postings/rebuild:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Invoices]
+      operationId: rebuildEngagementInvoicePostings
+      summary: Rebuild the period's invoice fişleri with the current line layout (#1160)
+      description: |
+        Requires `tenant.journals.write` and engagement access. Rebuilds the
+        period's journal drafts that came from invoices with the taxpayer's
+        current `luca_invoice_line_mode`, in one transaction. A draft is
+        skipped (and listed with its reason) when it is approved, was ever
+        exported (`exported`), was edited by hand (`edited`), no longer
+        looks like a build of its invoice (`changed`) or its invoice cannot
+        be booked any more (`refused`). Totals stay; only the lines change.
+        `dry_run: true` writes nothing and gives the counts for the
+        confirmation. At most 2000 drafts per call (`truncated`). Nothing
+        is sent to Luca.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [period]
+              properties:
+                period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" }
+                dry_run: { type: boolean, default: false }
+      responses:
+        "200":
+          description: What happened (or would happen) to each invoice fiş
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeInvoiceEntryRebuild"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/export-drivers:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -33680,6 +33725,43 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/InvoicePostingBatch" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    InvoiceEntryRebuildItem:
+      type: object
+      required: [draft_uuid, entry_no, invoice_uuid, invoice_number, outcome, lines_before, lines_after]
+      properties:
+        draft_uuid: { type: string, format: uuid }
+        entry_no: { type: integer }
+        invoice_uuid: { type: string, format: uuid }
+        invoice_number: { type: string }
+        outcome: { type: string, enum: [rebuilt, unchanged, skipped] }
+        reason: { type: string, enum: [approved, exported, edited, changed, refused] }
+        detail: { type: string, description: "The refusal code when reason is refused" }
+        lines_before: { type: integer }
+        lines_after: { type: integer }
+
+    InvoiceEntryRebuild:
+      type: object
+      required: [period, mode, dry_run, rebuilt, unchanged, skipped, truncated, items]
+      properties:
+        period: { type: string, example: "2026-10" }
+        mode: { type: string, enum: [vat_rate, item] }
+        dry_run: { type: boolean }
+        rebuilt: { type: integer, description: "Rebuilt (in a dry run: to be rebuilt)" }
+        unchanged: { type: integer }
+        skipped: { type: integer }
+        truncated: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/InvoiceEntryRebuildItem" }
+
+    EnvelopeInvoiceEntryRebuild:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/InvoiceEntryRebuild" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     JournalDraftLineInput:
