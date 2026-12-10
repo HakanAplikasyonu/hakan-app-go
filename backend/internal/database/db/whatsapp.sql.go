@@ -76,6 +76,26 @@ func (q *Queries) ApplyWhatsAppCaptureOutcome(ctx context.Context, arg ApplyWhat
 	return result.RowsAffected(), nil
 }
 
+const countWhatsAppPhoneTaxpayers = `-- name: CountWhatsAppPhoneTaxpayers :one
+SELECT count(DISTINCT p.taxpayer_id)::bigint
+FROM taxpayer_phones p
+JOIN engagements e ON e.organization_id = p.organization_id AND e.taxpayer_id = p.taxpayer_id AND e.ended_at IS NULL
+WHERE p.organization_id = $1 AND p.number = $2 AND p.whatsapp_enabled
+`
+
+type CountWhatsAppPhoneTaxpayersParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	Number         string `json:"number"`
+}
+
+// Numaranın ofiste kaç mükellefe ait olduğu; görünmeyenler de sayılır (tahmin etmemek için)
+func (q *Queries) CountWhatsAppPhoneTaxpayers(ctx context.Context, arg CountWhatsAppPhoneTaxpayersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWhatsAppPhoneTaxpayers, arg.OrganizationID, arg.Number)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteWhatsAppChatLink = `-- name: DeleteWhatsAppChatLink :execrows
 DELETE FROM whatsapp_chat_links WHERE organization_id = $1 AND uuid = $2
 `
@@ -677,16 +697,16 @@ SELECT e.uuid AS engagement_uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_t
 FROM engagements e
 JOIN taxpayers t ON t.id = e.taxpayer_id
 WHERE e.organization_id = $1 AND e.ended_at IS NULL
-  AND t.contact_phone IS NOT NULL
-  AND right(regexp_replace(t.contact_phone, '[^0-9]', '', 'g'), 10) = right($2::text, 10)
-  AND length(regexp_replace(t.contact_phone, '[^0-9]', '', 'g')) >= 10
+  AND EXISTS (SELECT 1 FROM taxpayer_phones p
+              WHERE p.organization_id = e.organization_id AND p.taxpayer_id = e.taxpayer_id
+                AND p.number = $2 AND p.whatsapp_enabled)
 ORDER BY t.title
 LIMIT 5
 `
 
 type SuggestWhatsAppTaxpayersParams struct {
 	OrganizationID int64  `json:"organization_id"`
-	Phone          string `json:"phone"`
+	Number         string `json:"number"`
 }
 
 type SuggestWhatsAppTaxpayersRow struct {
@@ -696,9 +716,9 @@ type SuggestWhatsAppTaxpayersRow struct {
 	TaxID          string    `json:"tax_id"`
 }
 
-// tenant-lint: org-wide ilk eşlemede öneri: iletişim telefonunun son 10 hanesi sohbet numarasıyla aynı mükellefler
+// tenant-lint: org-wide ilk eşlemede öneri: WhatsApp'a açık telefonlarından biri sohbet numarası olan mükellefler (#1145)
 func (q *Queries) SuggestWhatsAppTaxpayers(ctx context.Context, arg SuggestWhatsAppTaxpayersParams) ([]SuggestWhatsAppTaxpayersRow, error) {
-	rows, err := q.db.Query(ctx, suggestWhatsAppTaxpayers, arg.OrganizationID, arg.Phone)
+	rows, err := q.db.Query(ctx, suggestWhatsAppTaxpayers, arg.OrganizationID, arg.Number)
 	if err != nil {
 		return nil, err
 	}

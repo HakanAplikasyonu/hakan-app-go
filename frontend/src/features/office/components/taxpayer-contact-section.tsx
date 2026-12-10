@@ -21,6 +21,7 @@ import {
   contactService,
   type EngagementContacts,
 } from "../services/contact.service";
+import { phoneKeys } from "../services/taxpayer-phones.service";
 
 /** Formun alanları; hata kodları backend'in alan adlarıyla eşleşir. */
 type Field =
@@ -240,6 +241,8 @@ function ContactForm({
       }),
     onSuccess: (data) => {
       qc.setQueryData(contactKeys.detail(slug, engagement), data);
+      // Telefon birincil numaradır (#1145): numara listesi de tazelenir.
+      void qc.invalidateQueries({ queryKey: phoneKeys.list(slug, engagement) });
       toast.success(t("office.contact.saved"));
       onDone();
     },

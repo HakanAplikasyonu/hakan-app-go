@@ -78,6 +78,15 @@ describe("save", () => {
     expect((res as { message: string }).message).toMatch(/^Mükellef telefondan bulundu: Atlas Gıda\. /);
   });
 
+  it("asks when the number belongs to more than one taxpayer of the office (#1145)", async () => {
+    // Only one is visible to this user, but the office has two: no guessing.
+    const { d } = deps({ chat_key: "905321234567", link: null, suggestions: [atlas], ambiguous: true });
+    const res = await save(d, "expense", chat, pdf);
+    expect(d.pickTaxpayer).toHaveBeenCalledWith("Okan Atlas", [atlas], "+905321234567");
+    expect(res).toMatchObject({ status: "saved" });
+    expect(res).not.toMatchObject({ autoMatched: true });
+  });
+
   it("asks the first time and remembers the choice", async () => {
     const { d, sent } = deps({ chat_key: "905321234567", link: null, suggestions: [atlas, beta] });
     const res = await save(d, "document", chat, pdf);

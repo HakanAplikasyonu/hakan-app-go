@@ -34,17 +34,24 @@ LIMIT @lim OFFSET @off;
 -- name: DeleteWhatsAppChatLink :execrows
 DELETE FROM whatsapp_chat_links WHERE organization_id = @organization_id AND uuid = @uuid;
 
--- tenant-lint: org-wide ilk eşlemede öneri: iletişim telefonunun son 10 hanesi sohbet numarasıyla aynı mükellefler
+-- tenant-lint: org-wide ilk eşlemede öneri: WhatsApp'a açık telefonlarından biri sohbet numarası olan mükellefler (#1145)
 -- name: SuggestWhatsAppTaxpayers :many
 SELECT e.uuid AS engagement_uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, t.tax_id
 FROM engagements e
 JOIN taxpayers t ON t.id = e.taxpayer_id
 WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
-  AND t.contact_phone IS NOT NULL
-  AND right(regexp_replace(t.contact_phone, '[^0-9]', '', 'g'), 10) = right(@phone::text, 10)
-  AND length(regexp_replace(t.contact_phone, '[^0-9]', '', 'g')) >= 10
+  AND EXISTS (SELECT 1 FROM taxpayer_phones p
+              WHERE p.organization_id = e.organization_id AND p.taxpayer_id = e.taxpayer_id
+                AND p.number = @number AND p.whatsapp_enabled)
 ORDER BY t.title
 LIMIT 5;
+
+-- Numaranın ofiste kaç mükellefe ait olduğu; görünmeyenler de sayılır (tahmin etmemek için)
+-- name: CountWhatsAppPhoneTaxpayers :one
+SELECT count(DISTINCT p.taxpayer_id)::bigint
+FROM taxpayer_phones p
+JOIN engagements e ON e.organization_id = p.organization_id AND e.taxpayer_id = p.taxpayer_id AND e.ended_at IS NULL
+WHERE p.organization_id = @organization_id AND p.number = @number AND p.whatsapp_enabled;
 
 -- name: InsertWhatsAppCapture :one
 -- status: saved / failed / manual (#780 denetim 55-57); failed ve manual

@@ -5510,6 +5510,156 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/phones:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Dashboard]
+      operationId: listEngagementTaxpayerPhones
+      summary: Taxpayer phone numbers
+      description: |
+        Requires `tenant.engagements.read` and engagement access. The office's
+        phone list of the taxpayer (#1145), primary first (at most 20).
+        `number` is E.164, `display` the screen form. `shared_count` counts
+        the other taxpayers of the office with the same number (see
+        `GET /v1/tenant/taxpayer-phones/owners` for their names). The primary
+        number is mirrored into the contacts' `phone`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Phones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerPhoneList"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Dashboard]
+      operationId: createEngagementTaxpayerPhone
+      summary: Add a taxpayer phone number
+      description: |
+        Requires `tenant.engagements.write` and engagement access. Adds a
+        number (Turkish: +90, leading 0 or 10 digits; foreign: starting with
+        "+"). `role` is sahip / muhasebe / calisan / diger (default diger);
+        `whatsapp_enabled` defaults to true; the first number, or one sent
+        with `is_primary: true`, becomes the primary. The same number twice on
+        one taxpayer answers 409 PHONE_EXISTS; more than 20 numbers 409
+        PHONE_LIMIT. Invalid values answer 400 VALIDATION_ERROR with field
+        details coded `telefon_gecersiz` / `etiket_gecersiz` / `rol_gecersiz`.
+        Written to the activity log (`taxpayer.phone_added`). Answers the list.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxpayerPhoneInput"
+      responses:
+        "201":
+          description: Phones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerPhoneList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/phones/{phoneUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: phoneUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Dashboard]
+      operationId: updateEngagementTaxpayerPhone
+      summary: Update a taxpayer phone number
+      description: |
+        Requires `tenant.engagements.write` and engagement access. A missing
+        field keeps its value. `is_primary: true` moves the primary mark to
+        this number (false is ignored: choose another number instead). Written
+        to the activity log (`taxpayer.phone_updated`). Answers the list.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxpayerPhoneInput"
+      responses:
+        "200":
+          description: Phones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerPhoneList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Dashboard]
+      operationId: deleteEngagementTaxpayerPhone
+      summary: Remove a taxpayer phone number
+      description: |
+        Requires `tenant.engagements.write` and engagement access. Removes only
+        this number; when it was the primary, the oldest remaining number
+        becomes primary. Written to the activity log
+        (`taxpayer.phone_removed`). Answers the list.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Phones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerPhoneList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/taxpayer-phones/owners:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Dashboard]
+      operationId: getTaxpayerPhoneOwners
+      summary: Taxpayers of the office with a phone number
+      description: |
+        Requires `tenant.engagements.read`. The taxpayers of the office that
+        already have `number` (at most 20), for the "this number is also on
+        another taxpayer" warning. `exclude_engagement` leaves out that
+        engagement's taxpayer. Names are given only within the office and only
+        for taxpayers the caller may see; the others come with null fields.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: number, in: query, required: true, schema: { type: string, maxLength: 40 } }
+        - { name: exclude_engagement, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Owners
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerPhoneOwners"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/receipts/{receiptUuid}/image:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -29061,6 +29211,66 @@ components:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/EngagementContacts" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
+    TaxpayerPhone:
+      type: object
+      required: [uuid, number, display, label, role, is_primary, whatsapp_enabled, shared_count, created_at, updated_at]
+      properties:
+        uuid: { type: string, format: uuid }
+        number: { type: string, description: "E.164", examples: ["+905550000001"] }
+        display: { type: string, examples: ["0555 000 00 01"] }
+        label: { type: string }
+        role: { type: string, enum: [sahip, muhasebe, calisan, diger] }
+        is_primary: { type: boolean }
+        whatsapp_enabled: { type: boolean }
+        shared_count: { type: integer, format: int64, description: "Other taxpayers of the office with the same number." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TaxpayerPhoneList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/TaxpayerPhone" }
+    TaxpayerPhoneInput:
+      type: object
+      properties:
+        number: { type: string, maxLength: 40, examples: ["+90 555 000 00 01"] }
+        label: { type: string, maxLength: 60 }
+        role: { type: string, enum: [sahip, muhasebe, calisan, diger] }
+        is_primary: { type: boolean }
+        whatsapp_enabled: { type: boolean }
+    EnvelopeTaxpayerPhoneList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerPhoneList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    TaxpayerPhoneOwners:
+      type: object
+      required: [number, display, owners]
+      properties:
+        number: { type: string }
+        display: { type: string }
+        owners:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [engagement_uuid, taxpayer_uuid, title]
+            properties:
+              engagement_uuid: { type: ["string", "null"], format: uuid }
+              taxpayer_uuid: { type: ["string", "null"], format: uuid }
+              title: { type: ["string", "null"] }
+    EnvelopeTaxpayerPhoneOwners:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/TaxpayerPhoneOwners" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     SuggestionContext:
       type: object
       required: [suggestion_uuid, invoice, item, receipt, expense]
@@ -39763,9 +39973,12 @@ components:
 
     WhatsAppChatLookup:
       type: object
-      required: [chat_key, link, suggestions]
+      required: [chat_key, link, suggestions, ambiguous]
       properties:
         chat_key: { type: string }
+        ambiguous:
+          type: boolean
+          description: The chat number is a WhatsApp phone of more than one taxpayer of the office (also ones the caller cannot see); clients must ask instead of picking one.
         link:
           oneOf:
             - $ref: "#/components/schemas/WhatsAppChatLink"

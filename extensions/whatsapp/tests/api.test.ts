@@ -60,11 +60,23 @@ describe("Api", () => {
     expect(await api.statuses([])).toEqual([]);
     expect(await api.statuses(["a".repeat(64), "b".repeat(64)])).toEqual([{ sha256: "a" }]);
     expect(f.calls.at(-1)!.url).toBe(`https://api.ofis.test/v1/tenant/whatsapp/captures/status?sha256=${"a".repeat(64)}%2C${"b".repeat(64)}`);
-    await api.savePhone("eng-1", "+905321234567");
-    const put = f.calls.at(-1)!;
-    expect(put.url).toBe("https://api.ofis.test/v1/tenant/engagements/eng-1/contacts");
-    expect(put.init.method).toBe("PUT");
-    expect(JSON.parse(String(put.init.body))).toEqual({ phone: "+905321234567" });
+    await api.savePhone("eng-1", "+905550000001");
+    const post = f.calls.at(-1)!;
+    expect(post.url).toBe("https://api.ofis.test/v1/tenant/engagements/eng-1/phones");
+    expect(post.init.method).toBe("POST");
+    expect(JSON.parse(String(post.init.body))).toEqual({ number: "+905550000001", role: "diger", whatsapp_enabled: true });
+  });
+
+  it("treats a number already on the taxpayer as saved (#1145)", async () => {
+    const local = memory();
+    const session = memory();
+    const f = fakeFetch((c) =>
+      c.url.endsWith("/v1/auth/whatsapp/pair") ? ok(paired) : c.url.endsWith("/eng-1/phones") ? fail(409, "PHONE_EXISTS") : fail(403, "FORBIDDEN"),
+    );
+    const api = new Api(local, session, f.fn, () => 1_000);
+    await api.pair("https://api.ofis.test/", "k7qm-3xpa", "Ofis");
+    await expect(api.savePhone("eng-1", "+905550000001")).resolves.toBeUndefined();
+    await expect(api.savePhone("eng-2", "+905550000001")).rejects.toBeInstanceOf(ApiError);
   });
 
   it("pairs, then calls tenant endpoints with the token and office", async () => {

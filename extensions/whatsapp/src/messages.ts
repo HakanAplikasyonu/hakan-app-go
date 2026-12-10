@@ -24,6 +24,11 @@ export interface ChatLookup {
   /** updated_at: eşlemenin son onayı; eskiyse uzantı mükellefi yeniden sorar (#780). */
   link: { uuid: string; chat_key: string; label: string; taxpayer: Taxpayer; updated_at?: string } | null;
   suggestions: Taxpayer[];
+  /**
+   * Numara ofiste birden çok mükellefte kayıtlı (#1145; görülmeyen
+   * mükellefler de sayılır): uzantı kendisi seçmez, seçiciyi açar.
+   */
+  ambiguous?: boolean;
 }
 
 export interface OpenTask {

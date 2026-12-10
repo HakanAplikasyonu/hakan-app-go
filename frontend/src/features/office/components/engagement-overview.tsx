@@ -33,6 +33,7 @@ import {
 import { ImportantDocumentsSection } from "./important-documents-section";
 import { LedgerTypeCard } from "./ledger-type";
 import { TaxpayerContactSection } from "./taxpayer-contact-section";
+import { TaxpayerPhonesSection } from "./taxpayer-phones-section";
 import { TaxpayerInvitationsSection } from "./taxpayer-invitations-section";
 
 function Stat({
@@ -350,6 +351,9 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
       {/* İletişim bilgileri (#780): telefon, e-posta, yetkili kişi; yazma
           yetkisi olan düzenler. */}
       <TaxpayerContactSection engagement={engagement} />
+
+      {/* Telefon numaraları (#1145): birden çok numara, birincil, WhatsApp. */}
+      <TaxpayerPhonesSection engagement={engagement} />
 
       {/* Mükellefin banka hesapları (#780): ekle, düzenle, pasife al. */}
       <BankAccountsSection engagement={engagement} />

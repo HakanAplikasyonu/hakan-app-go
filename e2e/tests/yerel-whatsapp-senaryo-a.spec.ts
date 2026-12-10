@@ -24,6 +24,7 @@ import { badgeOf, downloadExtension, fakeWhatsApp, launchWithExtension, pairInPo
  */
 
 type Contact = { phone: string | null };
+type PhoneRow = { uuid: string; number: string };
 type WaCapture = {
   uuid: string;
   target: string;
@@ -57,6 +58,7 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
   const atlas = await engagementOf(office, DEMO.atlas.title);
   const selin = await engagementOf(office, DEMO.selin.title);
   const contacts = (e: string) => `/v1/tenant/engagements/${e}/contacts`;
+  const phones = (e: string) => `/v1/tenant/engagements/${e}/phones`;
   const before = {
     atlas: (await office.json<Contact>(await office.get(contacts(atlas)))).phone ?? "",
     selin: (await office.json<Contact>(await office.get(contacts(selin)))).phone ?? "",
@@ -148,8 +150,9 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
     await picker.getByRole("searchbox", { name: "Mükellef ara" }).fill("Selin");
     await picker.getByRole("option", { name: new RegExp(DEMO.selin.title) }).first().click();
     await expect(toast).toContainText("Numara mükellefin telefonu olarak kaydedildi.", { timeout: 30_000 });
-    const phone = (await office.json<Contact>(await office.get(contacts(selin)))).phone ?? "";
-    expect(phone.replace(/\D/g, "").slice(-10)).toBe(PHONE_B.slice(-10));
+    // Numara Selin'in telefon listesine eklenir; var olan numarası silinmez (#1145).
+    const listed = await office.json<{ items: PhoneRow[] }>(await office.get(phones(selin)));
+    expect(listed.items.map((p) => p.number)).toContain(`+${PHONE_B}`);
 
     // Aynı sohbetten ikinci dosya (belge olarak): sorulmadan Selin'e gider.
     await saveReceipt(wa, "document");
@@ -160,6 +163,11 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
   } finally {
     await ctx.close();
     await office.put(contacts(atlas), { phone: before.atlas });
+    // Uzantının eklediği numara listeden çıkar; birincil numara eskisine döner.
+    const added = await office.json<{ items: PhoneRow[] }>(await office.get(phones(selin)));
+    for (const p of added.items.filter((x) => x.number === `+${PHONE_B}`)) {
+      await office.delete(`${phones(selin)}/${p.uuid}`);
+    }
     await office.put(contacts(selin), { phone: before.selin });
     await office.dispose();
   }

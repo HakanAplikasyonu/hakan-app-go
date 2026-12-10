@@ -128,14 +128,19 @@ Eşleştirme korunur.
 1. WhatsApp Web'de mükellefin sohbetini açın.
 2. Görselin ya da PDF'in altındaki düğmelerden birine basın.
 3. Mükellef kendiliğinden bulunur: sohbetin numarası tek bir mükellefin
-   iletişim telefonuyla eşleşiyorsa uzantı sormaz, bildirimde "Mükellef
-   telefondan bulundu" yazar. Eşleşme yoksa (ya da birden çok mükellef aynı
-   numarayı taşıyorsa) uzantı mükellefi sorar:
+   telefonlarından biriyle eşleşiyorsa uzantı sormaz, bildirimde "Mükellef
+   telefondan bulundu" yazar. Bir mükellefin birden çok numarası olabilir
+   (sahibi, muhasebecisi, çalışanı); mükellef sayfasındaki "Telefon
+   numaraları" bölümünde WhatsApp'ı açık numaraların hepsi eşleşir.
+   Eşleşme yoksa ya da aynı numara ofiste birden çok mükellefte kayıtlıysa
+   (erişiminiz olmayan mükellefler de sayılır) uzantı tahmin etmez,
+   mükellefi sorar:
    - Numarası eşleşen mükellefler üstte, "telefon eşleşti" etiketiyle görünür.
    - Başka bir mükellef için unvan ya da VKN / TCKN ile arayın.
    - **Bu numarayı mükellefin telefonu olarak kaydet** (varsayılan işaretli):
-     numara seçtiğiniz mükellefin iletişim telefonu olur, bir dahaki sefere
-     sorulmaz. Değişiklik mükellefin etkinlik kaydına düşer. Grup
+     numara seçtiğiniz mükellefin telefon listesine eklenir (var olan
+     numaraları silinmez), bir dahaki sefere sorulmaz. Değişiklik
+     mükellefin etkinlik kaydına düşer. Grup
      sohbetlerinde bu kutu çıkmaz.
    - **Bu sohbet için hatırla** işaretliyse, bu sohbetten sonraki kayıtlarda
      mükellef sorulmaz. Eşleme ofisteki herkes için geçerlidir.

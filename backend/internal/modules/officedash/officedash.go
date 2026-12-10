@@ -201,6 +201,8 @@ func (m Module) Routes(r *module.Router) {
 		c = &ClientsHandler{}
 	}
 	r.Tenant("GET /v1/tenant/clients", rbac.PermTenantEngagementsRead, c.List)
+	// Numara ofiste hangi mükelleflerde kayıtlı (#1145, mükerrer uyarısı).
+	r.Tenant("GET /v1/tenant/taxpayer-phones/owners", rbac.PermTenantEngagementsRead, c.Owners)
 	if m.Engagements == nil {
 		return
 	}
@@ -212,6 +214,13 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET "+base+"/contacts", rbac.PermTenantEngagementsRead, c.Contacts, eng...)
 	// Mükellefin telefonu ve e-postası (#780): yazma yetkisi olan düzenler.
 	r.Tenant("PUT "+base+"/contacts", rbac.PermTenantEngagementsWrite, c.UpdateContacts, middleware.RequireEngagement(m.Engagements))
+	// Mükellefin telefonları (#1145): okuma engagement okuma, yazma
+	// iletişim bilgisiyle aynı yetki (tenant.engagements.write).
+	wr := middleware.RequireEngagement(m.Engagements)
+	r.Tenant("GET "+base+"/phones", rbac.PermTenantEngagementsRead, c.ListPhones, eng...)
+	r.Tenant("POST "+base+"/phones", rbac.PermTenantEngagementsWrite, c.CreatePhone, wr)
+	r.Tenant("PATCH "+base+"/phones/{phoneUuid}", rbac.PermTenantEngagementsWrite, c.UpdatePhone, wr)
+	r.Tenant("DELETE "+base+"/phones/{phoneUuid}", rbac.PermTenantEngagementsWrite, c.DeletePhone, wr)
 	r.Tenant("GET "+base+"/receipts/{receiptUuid}/image", rbac.PermTenantReceiptsRead, c.ReceiptImage, eng...)
 
 	rv := m.Review
