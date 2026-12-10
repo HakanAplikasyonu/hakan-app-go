@@ -319,10 +319,11 @@ func TestTaxpayerPhonesBackfill(t *testing.T) {
 	if err := admin.QueryRow(ctx, `INSERT INTO taxpayers (kind, tax_id, title, contact_phone) VALUES ('legal', '9200000002', 'Geri Doldurma 2', '1234567') RETURNING id`).Scan(&bad); err != nil {
 		t.Fatal(err)
 	}
-	for _, org := range []int64{e.org, e.otherOrg} {
-		mustExec(`INSERT INTO engagements (organization_id, taxpayer_id) VALUES ($1, $2)`, org, good)
-		mustExec(`INSERT INTO engagements (organization_id, taxpayer_id) VALUES ($1, $2)`, org, bad)
-	}
+	// One active engagement per taxpayer: the other office's one has ended
+	// (an office that followed the taxpayer before keeps its list too).
+	mustExec(`INSERT INTO engagements (organization_id, taxpayer_id, status, ended_at) VALUES ($1, $2, 'ended', NOW())`, e.otherOrg, good)
+	mustExec(`INSERT INTO engagements (organization_id, taxpayer_id) VALUES ($1, $2)`, e.org, good)
+	mustExec(`INSERT INTO engagements (organization_id, taxpayer_id) VALUES ($1, $2)`, e.org, bad)
 	mustExec(`ALTER TABLE engagements ENABLE TRIGGER trg_engagements_seed_taxpayer_phones`)
 
 	count := func() int {
