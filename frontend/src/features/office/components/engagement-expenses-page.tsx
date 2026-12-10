@@ -69,6 +69,7 @@ import { ReceiptAccountSettingsDialog } from "./receipt-account-settings-dialog"
 import { VehiclesDialog } from "./vehicles-dialog";
 import { ExpenseCreateDialog } from "./expense-create-dialog";
 import { ExpenseLucaDialog } from "./expense-luca-dialog";
+import { LucaSendButton } from "./luca-send-button";
 import { ExpenseVatBreakdown } from "./expense-vat-breakdown";
 import { BulkApprovalNotice, BulkApproveButton } from "./bulk-approve";
 import { Money } from "./office-ui";
@@ -232,7 +233,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
   const { singleEntry } = useLedgerType(engagement);
   const canApprove = can(permissions.tenant.receipts.approve);
   const qc = useQueryClient();
-  const { period } = useUrlOfficePeriod();
+  const { period, focus } = useUrlOfficePeriod();
   const listState = useUrlListState({ initialPageSize: PAGE });
   const rawStatus = listState.getParam("status") as StatusFilter | null;
   const status: StatusFilter =
@@ -608,6 +609,8 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               {t("office.expenses.luca")}
             </Button>
           ) : null}
+          {/* Luca'ya aktar (#1165): ayın masrafları yardımcıyla. */}
+          <LucaSendButton engagement={engagement} period={focus} page="expenses" />
           {canWrite ? (
             <Button
               variant="outline"

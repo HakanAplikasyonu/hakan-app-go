@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/table";
 import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
-import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
@@ -47,17 +46,21 @@ import { usePermission } from "@/providers/permission-provider";
 import {
   useAgentTaskActions,
   useLucaAutoExports,
-  useLucaPreflight,
   useAgentTasks,
   useDesktopHelperSettings,
 } from "../hooks/use-agent-tasks";
 import { useEngagementDirectory } from "../hooks/use-engagement-directory";
 import { isCancellable } from "../lib/agent-task-cancel";
 import { displayStatus } from "../lib/agent-task-status";
-import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
 import { runnerOnline, seenAgo } from "../lib/last-seen";
 import { needsFirmChoice } from "../lib/luca-match";
-import { canStartExport, needsInvoiceSkip, offersResend } from "../lib/luca-preflight";
+import { lucaApiErrorText as apiErrorText } from "../lib/luca-error";
+import {
+  browserStore,
+  rememberedKinds,
+  rememberKinds,
+  taxpayerKinds,
+} from "../lib/luca-kinds";
 import { queueReason, type QueueReason } from "../lib/luca-queue";
 import { canCompleteManually, canRetry, discoveryPaused } from "../lib/luca-recovery";
 import { runnerReason, type RunnerReason } from "../lib/runner-reason";
@@ -77,7 +80,7 @@ import {
 import { LucaCompanyMatchDialog, LucaFirmChoice } from "./luca-company-match";
 import { LucaOnboardingCard } from "./luca-onboarding-card";
 import { AutoBadge, AutoPausedLine, todoStep } from "./luca-auto-export";
-import { LucaPreflightView } from "./luca-preflight";
+import { CariNoticeView, LucaPreflightStep } from "./luca-export-step";
 import { LucaNotReadyNotice, LucaRecovery } from "./luca-recovery";
 import { Panel } from "./office-ui";
 
@@ -127,19 +130,6 @@ const ACCOUNT_TONE = {
   opened: "ok",
   failed: "danger",
 } as const;
-
-/** Sunucu hata kodu → Türkçe ileti; bilinmeyen kodda sunucu metni. */
-function apiErrorText(t: Translate, err: unknown, fallback: string) {
-  if (!isApiError(err)) return fallback;
-  const key = `office.luca_helper.error_${err.code}`;
-  const msg = t(key);
-  // Ön kontrol: her kırmızı satırın sunucudaki Türkçe metni eklenir.
-  if (err.code === "PRECHECK_FAILED" && err.details.length) {
-    const rows = err.details.map((d) => d.message).filter(Boolean).join(" ");
-    return `${msg === key ? err.message : msg} ${rows}`.trim();
-  }
-  return msg === key ? err.message || fallback : msg;
-}
 
 /** Sıradaki görevin nedeni ve tek adım ("Yardımcı bekleniyor: …"). */
 function queueText(t: Translate, reason: QueueReason) {
@@ -541,13 +531,21 @@ function LucaExportDialog({
   const { period: officePeriod } = useOfficePeriod();
   const directory = useEngagementDirectory(open);
   const periodText = usePeriodText();
-  const { start } = useAgentTaskActions(slug);
   const [period, setPeriod] = useState(officePeriod ?? declarationPeriod());
   const [chosen, setChosen] = useState<Set<string>>(
     () => new Set(initial ? [initial.engagement] : []),
   );
+  // Türler mükellef başına hatırlanır (#1165): tek tür de gönderilebilir.
   const [kinds, setKinds] = useState<Set<AgentTaskFileKind>>(
-    new Set(DEFAULT_AGENT_FILE_KINDS),
+    () =>
+      new Set(
+        rememberedKinds(
+          browserStore(),
+          slug,
+          initial ? [initial.engagement] : [],
+          DEFAULT_AGENT_FILE_KINDS,
+        ),
+      ),
   );
   const [filter, setFilter] = useState("");
   // Hesap planı okunamazken aktarım cari görevi açmaz; not ve yeni cari
@@ -555,18 +553,7 @@ function LucaExportDialog({
   const [notice, setNotice] = useState<LucaCariNotice | null>(null);
   // Ön kontrol adımı: "Devam" görev oluşturmaz, önce kontrol satırları gelir.
   const [checking, setChecking] = useState(!!initial);
-  const [skipAccepted, setSkipAccepted] = useState(false);
-  // "Yine de aktar": daha önce aktarılan belgeler yeniden gönderilir.
-  const [resend, setResend] = useState(false);
   const chosenKinds = AGENT_FILE_KINDS.filter((k) => kinds.has(k));
-  const preflight = useLucaPreflight(
-    slug,
-    open && checking
-      ? { period, engagements: [...chosen], kinds: chosenKinds, includeExported: resend }
-      : null,
-  );
-  const pf = preflight.data ?? null;
-  const startable = !!pf && canStartExport(pf, skipAccepted);
 
   const visible = useMemo(() => {
     const q = filter.trim().toLocaleLowerCase("tr");
@@ -585,28 +572,12 @@ function LucaExportDialog({
     return next;
   };
 
-  const submit = () =>
-    start.mutate(
-      {
-        engagement_uuids: [...chosen],
-        period,
-        kinds: chosenKinds,
-        ...(pf && needsInvoiceSkip(pf) ? { skip_invoices: true } : {}),
-        ...(resend ? { include_exported: true } : {}),
-      },
-      {
-        onSuccess: (run) => {
-          toast.success(t("office.luca_helper.started", { count: run.items.length }));
-          if (run.cari_notice) setNotice(run.cari_notice);
-          else onOpenChange(false);
-        },
-        onError: (e) => {
-          toast.error(apiErrorText(t, e, t("office.luca_helper.start_failed")));
-          // Durum değişmiş olabilir (yardımcı kapandı, tanıtma açıldı).
-          void preflight.refetch();
-        },
-      },
-    );
+  // Tek mükellef seçilince onun son tür seçimi gelir.
+  const choose = (next: Set<string>) => {
+    setChosen(next);
+    const own = next.size === 1 ? taxpayerKinds(browserStore(), slug, [...next][0]) : null;
+    if (own) setKinds(new Set(own));
+  };
 
   return (
     <Dialog
@@ -615,12 +586,12 @@ function LucaExportDialog({
         if (o) {
           setPeriod(officePeriod ?? declarationPeriod());
           setChosen(new Set());
-          setKinds(new Set(DEFAULT_AGENT_FILE_KINDS));
+          setKinds(
+            new Set(rememberedKinds(browserStore(), slug, [], DEFAULT_AGENT_FILE_KINDS)),
+          );
           setFilter("");
           setNotice(null);
           setChecking(false);
-          setSkipAccepted(false);
-          setResend(false);
         }
         onOpenChange(o);
       }}
@@ -629,71 +600,25 @@ function LucaExportDialog({
         {notice ? (
           <CariNoticeView notice={notice} onClose={() => onOpenChange(false)} />
         ) : checking ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>
-                {t("office.luca_preflight.title", {
-                  who:
-                    chosen.size === 1
-                      ? (directory.entries.get([...chosen][0])?.title ?? "")
-                      : t("office.luca_preflight.many", { count: chosen.size }),
-                  period: periodText(period),
-                })}
-              </DialogTitle>
-              <DialogDescription>{t("office.luca_preflight.hint")}</DialogDescription>
-            </DialogHeader>
-            {pf ? (
-              <LucaPreflightView
-                preflight={pf}
-                focusAction={initial?.action}
-                skipAccepted={skipAccepted}
-                onSkipAccepted={setSkipAccepted}
-                onRefresh={() => void preflight.refetch()}
-                refreshing={preflight.isFetching}
-              />
-            ) : preflight.isError ? (
-              <p className="text-status-blocking text-sm">
-                {apiErrorText(t, preflight.error, t("office.luca_preflight.load_failed"))}
-              </p>
-            ) : (
-              <p className="text-muted-foreground text-xs">{t("common.loading")}</p>
-            )}
-            {offersResend(pf, resend) ? (
-              <div className="flex flex-col gap-1 rounded-lg border p-2">
-                <Label className="flex items-center gap-2 text-sm font-normal">
-                  <Checkbox
-                    checked={resend}
-                    onCheckedChange={(v) => setResend(v === true)}
-                    data-testid="luca-preflight-resend"
-                  />
-                  {!resend && pf?.already_exported
-                    ? t("office.luca_preflight.resend", { count: pf.already_exported })
-                    : t("office.luca_preflight.resend_on")}
-                </Label>
-                <p className="text-status-warning text-xs">
-                  {t("office.luca_preflight.resend_warning")}
-                </p>
-              </div>
-            ) : null}
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setChecking(false);
-                  setResend(false);
-                }}
-              >
-                {t("office.luca_preflight.back")}
-              </Button>
-              <Button
-                onClick={submit}
-                disabled={!startable || start.isPending}
-                data-testid="luca-helper-submit"
-              >
-                {t("office.luca_preflight.start")}
-              </Button>
-            </DialogFooter>
-          </>
+          <LucaPreflightStep
+            title={t("office.luca_preflight.title", {
+              who:
+                chosen.size === 1
+                  ? (directory.entries.get([...chosen][0])?.title ?? "")
+                  : t("office.luca_preflight.many", { count: chosen.size }),
+              period: periodText(period),
+            })}
+            engagements={[...chosen]}
+            period={period}
+            kinds={chosenKinds}
+            focusAction={initial?.action}
+            backLabel={t("office.luca_preflight.back")}
+            onBack={() => setChecking(false)}
+            onStarted={(run) => {
+              if (run.cari_notice) setNotice(run.cari_notice);
+              else onOpenChange(false);
+            }}
+          />
         ) : (
           <>
             <DialogHeader>
@@ -723,7 +648,7 @@ function LucaExportDialog({
                   variant="link"
                   size="sm"
                   onClick={() =>
-                    setChosen(
+                    choose(
                       chosen.size === visible.length && visible.length
                         ? new Set()
                         : new Set(visible.map((e) => e.engagementUuid)),
@@ -755,7 +680,7 @@ function LucaExportDialog({
                       <Checkbox
                         checked={chosen.has(e.engagementUuid)}
                         onCheckedChange={(v) =>
-                          setChosen(toggle(chosen, e.engagementUuid, v === true))
+                          choose(toggle(chosen, e.engagementUuid, v === true))
                         }
                       />
                       <span className="truncate">{e.title}</span>
@@ -792,7 +717,10 @@ function LucaExportDialog({
                 {t("office.luca_helper.cancel")}
               </Button>
               <Button
-                onClick={() => setChecking(true)}
+                onClick={() => {
+                  rememberKinds(browserStore(), slug, [...chosen], chosenKinds);
+                  setChecking(true);
+                }}
                 disabled={!chosen.size || !kinds.size}
                 data-testid="luca-helper-check"
               >
@@ -810,51 +738,6 @@ function LucaExportDialog({
  * Hesap planı tanıtılmadan aktarım: sade not ve yeni cari gerektiren
  * faturalar. Bu faturaların aktarımı değişmez; yalnız görünür olurlar.
  */
-function CariNoticeView({
-  notice,
-  onClose,
-}: {
-  notice: LucaCariNotice;
-  onClose: () => void;
-}) {
-  const { t } = useLocale();
-  const many = cariNoticeManyTaxpayers(notice.documents);
-  return (
-    <div className="flex flex-col gap-3" data-testid="luca-cari-notice">
-      <DialogHeader>
-        <DialogTitle>{t("office.luca_helper.start_title")}</DialogTitle>
-        <DialogDescription>{t("office.luca_helper.cari_notice")}</DialogDescription>
-      </DialogHeader>
-      {notice.documents.length ? (
-        <section className="space-y-1">
-          <h3 className="text-xs font-semibold">
-            {t("office.luca_helper.cari_notice_title")} ({notice.documents.length})
-          </h3>
-          <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-xs">
-            {notice.documents.map((d, i) => (
-              <li key={`${d.taxpayer_title}-${d.document_no}-${i}`} className="p-2">
-                {cariNoticeLine(d, many)}
-              </li>
-            ))}
-          </ul>
-          {notice.more ? (
-            <p className="text-muted-foreground text-xs">
-              {t("office.luca_helper.cari_notice_more")}
-            </p>
-          ) : null}
-        </section>
-      ) : (
-        <p className="text-muted-foreground text-xs">
-          {t("office.luca_helper.cari_notice_none")}
-        </p>
-      )}
-      <DialogFooter>
-        <Button onClick={onClose}>{t("office.luca_helper.cari_notice_close")}</Button>
-      </DialogFooter>
-    </div>
-  );
-}
-
 function ReportRows({
   title,
   rows,

@@ -209,6 +209,9 @@ type KindCount struct {
 	Kind  string `json:"kind"`
 	Total int    `json:"total"`
 	Going int    `json:"going"`
+	// Why (pre-check only, never stored): why the kind's other documents
+	// do not go, so the window shows each kind on its own row.
+	Why *LocalText `json:"why,omitempty"`
 }
 
 // ServerReport is what the file builder left out.
@@ -383,8 +386,11 @@ type Filter struct {
 	OpenOnly       bool
 	RunUUID        *uuid.UUID
 	EngagementUUID *uuid.UUID
-	Limit          int32
-	Offset         int32
+	// Period (YYYY-MM): only the tasks of the month (a page's "Luca'ya
+	// aktar" button reads its taxpayer's transfers of the month).
+	Period string
+	Limit  int32
+	Offset int32
 }
 
 // Service runs the task queue.
@@ -731,6 +737,7 @@ func (s *Service) List(ctx context.Context, sc Scope, f Filter) (TaskPage, error
 		OrganizationID: sc.OrganizationID, AllEngagements: sc.ReadAll, UserID: sc.UserID,
 		Status: pgtype.Text{String: f.Status, Valid: f.Status != ""}, OpenOnly: f.OpenOnly,
 		Kind: pgtype.Text{String: f.Kind, Valid: f.Kind != ""}, Lim: f.Limit, Off: f.Offset,
+		Period: pgtype.Text{String: f.Period, Valid: f.Period != ""},
 	}
 	if f.RunUUID != nil {
 		p.RunUuid = pgtype.UUID{Bytes: *f.RunUUID, Valid: true}

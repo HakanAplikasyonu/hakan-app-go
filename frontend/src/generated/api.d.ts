@@ -28085,6 +28085,8 @@ export interface components {
             total: number;
             /** @description Documents that went (pre-check: would go) into a file */
             going: number;
+            /** @description Pre-check only: why the kind's other documents do not go (absent when all go) */
+            why?: components["schemas"]["LucaLocalText"];
         };
         AgentTaskKindSummary: {
             /** @description File kind (bank, z, invoices …) */
@@ -47540,6 +47542,8 @@ export interface operations {
                 open?: boolean;
                 run_uuid?: string;
                 engagement_uuid?: string;
+                /** @description Only the tasks of this month (YYYY-MM) */
+                period?: string;
                 limit?: number;
                 offset?: number;
                 /** @description The polling desktop agent; with `open=true` its last helper poll is recorded (runner indicator) */

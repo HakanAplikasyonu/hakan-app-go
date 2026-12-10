@@ -15,6 +15,7 @@ import {
   preflightGroups,
   shownStatus,
   skipsTaxpayer,
+  type KindCountLike,
   type PreflightCheckLike,
   type PreflightStatus,
 } from "../lib/luca-preflight";
@@ -32,6 +33,50 @@ function StatusIcon({ status }: { status: PreflightStatus }) {
   if (status === "ok") return <CheckCircle2 className={cls} aria-hidden />;
   if (status === "warn") return <AlertTriangle className={cls} aria-hidden />;
   return <XCircle className={cls} aria-hidden />;
+}
+
+/**
+ * Belge sayısı satırının tür listesi (#1165): alış, satış, masraf, Z ve
+ * banka her biri kendi satırında; kaç belge gidecek, kaçı neden gitmeyecek.
+ */
+function KindCountRows({ counts, lang }: { counts: KindCountLike[]; lang: "tr" | "en" }) {
+  const { t } = useLocale();
+  return (
+    <ul className="ml-6 divide-y rounded-md border text-xs" data-testid="luca-preflight-kinds">
+      {counts.map((k) => {
+        const status: PreflightStatus =
+          k.total === 0 ? "ok" : k.going === 0 ? "error" : k.going < k.total ? "warn" : "ok";
+        return (
+          <li
+            key={k.kind}
+            className="flex items-start gap-2 p-1.5"
+            data-testid={`luca-preflight-kind-${k.kind}`}
+            data-status={k.total === 0 ? "empty" : status}
+          >
+            {k.total === 0 ? (
+              <span className="size-4 shrink-0" aria-hidden />
+            ) : (
+              <StatusIcon status={status} />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{t(`office.luca_helper.file_${k.kind}`)}</p>
+              <p className="text-muted-foreground">
+                {k.total === 0 && !k.why
+                  ? t("office.luca_preflight.kind_none")
+                  : k.going === k.total
+                    ? t("office.luca_preflight.kind_going", { count: k.going })
+                    : t("office.luca_preflight.kind_count", {
+                        going: k.going,
+                        left: k.total - k.going,
+                      })}
+                {k.why ? ` ${k.why[lang]}` : ""}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /**
@@ -130,6 +175,9 @@ export function LucaPreflightView({
                       </p>
                     </div>
                   </div>
+                  {c.key === "doc_count" && c.counts?.length ? (
+                    <KindCountRows counts={c.counts} lang={lang} />
+                  ) : null}
                   {action(c, status) ? <div className="pl-6">{action(c, status)}</div> : null}
                 </li>
               );

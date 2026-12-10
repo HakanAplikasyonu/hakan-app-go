@@ -107,6 +107,16 @@ export const agentTaskKeys = {
       q.kinds.join(","),
       q.includeExported ? "resend" : "",
     ] as const,
+  /** Mükellefin bir aydaki Luca aktarımları (sayfa düğmesinin durumu). */
+  month: (slug: string, engagement: string, period: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "agent-tasks",
+      "month",
+      engagement,
+      period,
+    ] as const,
   autoExports: (slug: string) =>
     ["tenant", slug.toLowerCase(), "luca-auto-exports"] as const,
   lucaMatches: (slug: string) =>
@@ -138,6 +148,18 @@ export const agentTaskService = {
   list(slug: string) {
     return tenantRequest<AgentTaskPage>(slug, "GET", root, {
       query: { limit: 100 },
+    });
+  },
+  /** Mükellefin bir aydaki "Luca'ya aktar" görevleri (en yenisi önce). */
+  listMonth(slug: string, engagement: string, period: string) {
+    return tenantRequest<AgentTaskPage>(slug, "GET", root, {
+      query: {
+        kind: "luca_bulk_export",
+        engagement_uuid: engagement,
+        period,
+        limit: 50,
+      },
+      silent: true,
     });
   },
   /** Mükellefin e-Defter uyumu kontrolleri (en yenisi önce). */
