@@ -82,7 +82,7 @@ func RunAutoSuggest(pool rls.Beginner, svc *usecase.Service, log *slog.Logger) f
 			var res usecase.AutoResult
 			err := scoped(func(ctx context.Context) error {
 				var err error
-				if page, err = svc.AwaitingSuggestions(ctx, sub, before, int32(min(backfillPage, backfillMax-done))); err != nil || len(page) == 0 {
+				if page, err = svc.AwaitingSuggestions(ctx, sub, before, int32(min(backfillPage, backfillMax-done))); err != nil || len(page) == 0 { //nolint:gosec // at most backfillPage
 					return err
 				}
 				ids := make([]uuid.UUID, len(page))
