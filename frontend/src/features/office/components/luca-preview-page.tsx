@@ -350,8 +350,11 @@ function PreviewGrid({
   const current = Math.min(active, Math.max(0, count - 1));
 
   // One header row stays on top of the scroller.
-  const { ref, setRef, onScroll, viewport, start, end } =
-    useRowWindow({ count, rowHeight: ROW_H, headerHeight: ROW_H });
+  const { ref, setRef, onScroll, viewport, start, end } = useRowWindow({
+    count,
+    rowHeight: ROW_H,
+    headerHeight: ROW_H,
+  });
   const go = useCallback(
     (index: number) => {
       setActive(index);
@@ -846,6 +849,7 @@ function LucaPreviewInner() {
           </Label>
           <MonthPicker
             id="luca-preview-period"
+            stepper
             className="h-8 w-40"
             value={period}
             onChange={setPeriod}

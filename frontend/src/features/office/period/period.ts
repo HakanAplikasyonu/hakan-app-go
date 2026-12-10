@@ -38,6 +38,25 @@ export function declarationPeriod(now = new Date()) {
   return shiftPeriod(currentPeriod(now), -1);
 }
 
+/**
+ * Üst çubuktaki « » düğmeleri (#1167 Faz 5): bir önceki / sonraki dönem.
+ * "Tüm dönemler"deyken « beyan dönemini (geçen ay), » bu ayı açar. Bu
+ * aydan ileriye gidilmez (seçicide de yok): undefined, düğme pasif.
+ */
+export function periodStep(
+  choice: PeriodChoice,
+  delta: -1 | 1,
+  now = new Date(),
+): string | undefined {
+  const head = currentPeriod(now);
+  const next = isPeriod(choice)
+    ? shiftPeriod(choice, delta)
+    : delta < 0
+      ? declarationPeriod(now)
+      : head;
+  return next > head ? undefined : next;
+}
+
 /** Seçicide gösterilen dönemler: bu ay ve geriye doğru `count - 1` ay. */
 export function recentPeriods(count = 18, now = new Date()) {
   const head = currentPeriod(now);

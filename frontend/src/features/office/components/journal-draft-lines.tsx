@@ -1,5 +1,8 @@
 "use client";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
@@ -21,6 +24,7 @@ import { useLocale } from "@/providers/locale-provider";
 
 import { useJournalDraft } from "../hooks/use-journals";
 import { sub, sum, toMinor } from "../lib/decimal";
+import { isTypingTarget, recordStepKey } from "../lib/record-stepper";
 import type { JournalDraft } from "../services/journals.service";
 import { Figure, Money } from "./office-ui";
 
@@ -39,10 +43,21 @@ export function JournalDraftLines({
   engagement,
   draft,
   onClose,
+  position,
+  onPrev,
+  onNext,
 }: {
   engagement: string;
   draft: JournalDraft | null;
   onClose: () => void;
+  /**
+   * Fişin ekrandaki listede sırası (#1167 Faz 5): verilirse başlıkta
+   * "3 / 12" ile önceki / sonraki fiş düğmeleri çıkar; liste ve süzgeç
+   * olduğu gibi kalır.
+   */
+  position?: { index: number; total: number };
+  onPrev?: () => void;
+  onNext?: () => void;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -57,10 +72,60 @@ export function JournalDraftLines({
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-3 overflow-y-auto p-4 sm:max-w-3xl"
+        onKeyDown={(e) => {
+          if (!position || isTypingTarget(e.target)) return;
+          const step = recordStepKey(e);
+          const go = step < 0 ? onPrev : step > 0 ? onNext : undefined;
+          if (!go) return;
+          e.preventDefault();
+          go();
+        }}
       >
         <SheetTitle className="font-display text-lg font-bold">
           {t("office.journals.lines.title", { entry })}
         </SheetTitle>
+        {position && position.index >= 0 ? (
+          <div
+            className="flex flex-wrap items-center gap-2 pe-10"
+            role="group"
+            aria-label={t("office.journals.lines.step_label")}
+            data-testid="journal-lines-stepper"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="max-md:min-h-11"
+              disabled={!onPrev}
+              onClick={onPrev}
+              data-testid="journal-lines-prev"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+              {t("office.journals.lines.prev")}
+            </Button>
+            <span
+              className="text-text-2 font-mono text-xs tabular-nums"
+              data-testid="journal-lines-position"
+            >
+              {position.index + 1} / {position.total}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="max-md:min-h-11"
+              disabled={!onNext}
+              onClick={onNext}
+              data-testid="journal-lines-next"
+            >
+              {t("office.journals.lines.next")}
+              <ChevronRight className="size-4" aria-hidden />
+            </Button>
+            <span className="text-text-3 text-xs max-md:hidden">
+              {t("office.journals.lines.step_hint")}
+            </span>
+          </div>
+        ) : null}
         <SheetDescription className="text-text-2 text-sm">
           {draft?.description || t("office.journals.lines.hint")}
         </SheetDescription>

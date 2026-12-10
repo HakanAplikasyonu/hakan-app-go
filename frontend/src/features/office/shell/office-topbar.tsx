@@ -41,7 +41,10 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
         <div className="flex h-14 items-center gap-1 px-4 max-md:pe-2 md:h-16 md:gap-3 md:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
             <OfficeBreadcrumb catalog={catalog} className="shrink" />
-            <PeriodPicker className="hidden shrink-0 md:flex" />
+            <PeriodPicker
+              className="shrink-0"
+              wrapperClassName="hidden shrink-0 md:flex"
+            />
           </div>
 
           <SearchTrigger className="hidden w-64 shrink-0 lg:flex" />
@@ -76,7 +79,10 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
         </div>
       </header>
       <div className="border-b px-4 md:hidden" data-testid="period-strip">
-        <PeriodPicker className="-mx-2 w-[calc(100%+1rem)] border-transparent bg-transparent px-2 shadow-none" />
+        <PeriodPicker
+          wrapperClassName="-mx-2 w-[calc(100%+1rem)]"
+          className="min-w-0 flex-1 border-transparent bg-transparent px-2 shadow-none"
+        />
       </div>
       {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı ve
           dönem seçicinin yerini daraltmaz. */}

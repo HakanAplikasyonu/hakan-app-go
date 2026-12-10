@@ -94,6 +94,7 @@ import {
 import { exportIssueText } from "../lib/export-issue";
 import { periodService } from "../services/periods.service";
 import { journalErrorText } from "../lib/journal-error";
+import { stepPosition } from "../lib/record-stepper";
 import {
   journalService,
   TRANSFER_DRIVERS,
@@ -1398,6 +1399,9 @@ function JournalsInner() {
   const blockedDrafts = openDrafts.filter((d) => d.issues?.length).length;
   const stoppedDrafts = openDrafts.filter(isBlocked).length;
   const actionError = approve.error ?? unapprove.error ?? cancelExport.error;
+  // Açık fişten listedeki önceki / sonraki fişe (#1167 Faz 5): ekrandaki
+  // liste (mükellef ve dönem süzgeci) olduğu gibi kalır.
+  const linesStep = stepPosition(rows, (d) => d.uuid === linesOf?.uuid);
   return (
     <div className="space-y-4">
       {header}
@@ -1418,6 +1422,7 @@ function JournalsInner() {
           </Label>
           <MonthPicker
             id="journals-period"
+            stepper
             className="h-8 w-40"
             value={period}
             onChange={setPeriod}
@@ -1494,13 +1499,25 @@ function JournalsInner() {
             bordered={false}
             features={embeddedTable}
             onRowClick={setLinesOf}
+            isRowActive={(d) => d.uuid === linesOf?.uuid}
           />
         )}
+        {rows.length > 0 ? (
+          <p
+            className="text-text-3 border-t px-4 py-2 text-xs"
+            data-testid="journals-on-screen"
+          >
+            {t("office.journals.on_screen", { count: rows.length })}
+          </p>
+        ) : null}
       </Panel>
       <JournalDraftLines
         engagement={engagement}
         draft={linesOf}
         onClose={() => setLinesOf(null)}
+        position={linesStep}
+        onPrev={linesStep.prev ? () => setLinesOf(linesStep.prev) : undefined}
+        onNext={linesStep.next ? () => setLinesOf(linesStep.next) : undefined}
       />
 
       <ExportPanel

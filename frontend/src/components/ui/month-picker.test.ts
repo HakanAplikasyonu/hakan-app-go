@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { formatMonthValue, parseMonthValue } from "./month-picker";
+import {
+  formatMonthValue,
+  monthStep,
+  parseMonthValue,
+  shiftMonthValue,
+} from "./month-picker";
+
+describe("month-picker stepping", () => {
+  it("shifts across year boundaries", () => {
+    expect(shiftMonthValue("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonthValue("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonthValue("2026-06", -18)).toBe("2024-12");
+    expect(shiftMonthValue("", 1)).toBeUndefined();
+  });
+
+  it("stays inside min / max", () => {
+    expect(monthStep("2026-05", -1, "2026-05")).toBeUndefined();
+    expect(monthStep("2026-05", 1, undefined, "2026-05")).toBeUndefined();
+    expect(monthStep("2026-05", 1, "2026-01", "2026-12")).toBe("2026-06");
+    expect(monthStep(undefined, 1)).toBeUndefined();
+  });
+});
 
 describe("month-picker value helpers", () => {
   it("parses yyyy-MM", () => {
