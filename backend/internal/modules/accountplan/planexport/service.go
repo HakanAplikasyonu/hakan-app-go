@@ -192,9 +192,27 @@ func (s *Service) Allocate(ctx context.Context, scope engagementctx.Scope, actor
 	if err != nil {
 		return Subaccount{}, false, err
 	}
-	code, parent, err := luca.NextSubaccount(main, plan, taken, luca.DefaultSegments(tpl))
+	opening, err := openingFor(ctx, q, scope, main)
 	if err != nil {
 		return Subaccount{}, false, err
+	}
+	code, parent, shared, err := luca.NextCariCode(main, opening, plan, taken, luca.DefaultSegments(tpl), taxID, name)
+	if err != nil {
+		return Subaccount{}, false, err
+	}
+	if shared {
+		// Fixed account (#1167): every new cari shares it, so no code of
+		// its own; the VKN is remembered under it for the next invoice.
+		if taxID != "" {
+			if err := q.RememberGeneratedCounterpartyAccount(ctx, db.RememberGeneratedCounterpartyAccountParams{
+				OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID,
+				CounterpartyTaxID: taxID, MainCode: main, AccountCode: code, AccountName: name, DecidedBy: actor(actorID),
+			}); err != nil {
+				return Subaccount{}, false, err
+			}
+		}
+		return Subaccount{Code: code, ParentCode: parent, MainCode: main, Name: name, CounterpartyID: key,
+			CustomerUUID: custUUID, Source: "fixed"}, false, tx.Commit(ctx)
 	}
 	p := db.InsertGeneratedSubaccountParams{
 		OrganizationID: scope.OrganizationID, EngagementID: scope.ID, TaxpayerID: scope.TaxpayerID, Target: Target,
@@ -403,12 +421,14 @@ func (s *Service) BuildFile(ctx context.Context, scope engagementctx.Scope, acto
 			rows[sub.Code] = a
 		}
 		// A parent Luca does not have goes in too, named after the plan's
-		// main account.
-		if sub.ParentCode != "" && sub.ParentCode != sub.MainCode {
-			if _, ok := plan[sub.ParentCode]; !ok {
-				if _, ok := rows[sub.ParentCode]; !ok {
-					rows[sub.ParentCode] = luca.PlanAccount{Code: sub.ParentCode, Name: firstNonEmpty(plan[sub.MainCode], sub.MainCode) + " " + strings.TrimPrefix(sub.ParentCode, sub.MainCode+".")}
-				}
+		// main account; so do its missing parents (120.10 of 120.10.A, the
+		// first-letter opening method, #1167).
+		for p := sub.ParentCode; p != "" && p != sub.MainCode && strings.HasPrefix(p, sub.MainCode+"."); p = p[:strings.LastIndexByte(p, '.')] {
+			if _, ok := plan[p]; ok {
+				break
+			}
+			if _, ok := rows[p]; !ok {
+				rows[p] = luca.PlanAccount{Code: p, Name: firstNonEmpty(plan[sub.MainCode], sub.MainCode) + " " + strings.TrimPrefix(p, sub.MainCode+".")}
 			}
 		}
 	}

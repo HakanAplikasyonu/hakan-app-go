@@ -15413,6 +15413,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/account-plan/cari-opening": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How new cari sub accounts are coded (120 and 320)
+         * @description Requires `tenant.account_plan.read` (#1167). Defaults (sequential, no prefix) when unset.
+         */
+        get: operations["getCariOpeningSettings"];
+        /**
+         * Set how new cari sub accounts are coded
+         * @description Requires `tenant.account_plan.write` (#1167). Replaces both settings; an omitted side goes back to the default.
+         */
+        put: operations["putCariOpeningSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/account-plan/luca-files": {
         parameters: {
             query?: never;
@@ -18094,7 +18126,7 @@ export interface paths {
         };
         /**
          * Office template account code rules
-         * @description Requires `tenant.account_rules.read`. Active rules (with `include_retired`, every version). Office template rules are copied to an engagement when it is opened.
+         * @description Requires `tenant.account_rules.read`. Active rules (with `include_retired`, every version). Office rules apply live to every engagement's invoices when no rule of the taxpayer matches (#1167); a copy is also made when an engagement is opened, and a copy the taxpayer edited or removed keeps the office rule out of that engagement.
          */
         get: operations["listOfficeAccountRules"];
         put?: never;
@@ -28759,12 +28791,58 @@ export interface components {
             counterparty_key: string;
             /** Format: uuid */
             customer_uuid?: string;
-            /** @enum {string} */
-            source: "generated" | "memory";
+            /**
+             * @description fixed: the taxpayer's fixed account for new caris (#1167), shared, no code of its own
+             * @enum {string}
+             */
+            source: "generated" | "memory" | "fixed";
             /** @description The last imported Luca plan has the code */
             in_plan: boolean;
             /** Format: date-time */
             created_at?: string;
+        };
+        CariOpening: {
+            /**
+             * @description How a new cari sub account is coded when the counterparty has none (#1167). `sequential`: the next free code (with no prefix, the plan's own layout, as before). `tax_id`: prefix + VKN / TCKN (a counterparty without one gets the next code). `first_letter`: prefix + the title's first letter (Turkish letters folded: Ç→C, Ş→S, İ→I, Ö→O, Ü→U, Ğ→G) + the next number (`120.10.A.01`). `fixed`: every new cari goes to `fixed_code`.
+             * @default sequential
+             * @enum {string}
+             */
+            method: "sequential" | "tax_id" | "first_letter" | "fixed";
+            /**
+             * @description Numeric code under the main account; empty = the main account
+             * @example 120.10
+             */
+            prefix?: string;
+            /**
+             * @description Required for `fixed`
+             * @example 120.01.999
+             */
+            fixed_code?: string;
+        };
+        CariOpeningSetting: components["schemas"]["CariOpening"] & {
+            /** @enum {string} */
+            main_code: "120" | "320";
+            /**
+             * @description Code the first counterparty would get with an empty plan
+             * @example 120.10.A.01
+             */
+            example: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        CariOpeningSettings: {
+            customer: components["schemas"]["CariOpeningSetting"];
+            supplier: components["schemas"]["CariOpeningSetting"];
+        };
+        CariOpeningSettingsInput: {
+            customer?: components["schemas"]["CariOpening"];
+            supplier?: components["schemas"]["CariOpening"];
+        };
+        EnvelopeCariOpeningSettings: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["CariOpeningSettings"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         CariSubaccountInput: {
             /** @example 120 */
@@ -31145,6 +31223,8 @@ export interface components {
             invoice_type?: string;
             /** @description VKN or TCKN */
             counterparty_tax_id?: string;
+            /** @description Any of these VKN / TCKN (office preset rules, */
+            counterparty_tax_ids?: string[];
             counterparty_name_contains?: string;
             item_name_contains?: string[];
             /** @enum {string} */
@@ -57401,6 +57481,73 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCariOpeningSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCariOpeningSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putCariOpeningSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CariOpeningSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCariOpeningSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
@@ -108,6 +109,26 @@ func (p *Postgres) ListRules(ctx context.Context, org, eng int64, includeRetired
 		out = append(out, fromRule(r))
 	}
 	return out, nil
+}
+
+// OfficeRules implements usecase.Store.
+func (p *Postgres) OfficeRules(ctx context.Context, s usecase.Subject) ([]usecase.Rule, []int64, error) {
+	rows, err := p.q.ListEffectiveOfficeAccountRules(ctx, db.ListEffectiveOfficeAccountRulesParams{OrganizationID: s.OrganizationID, EngagementID: s.EngagementID})
+	if err != nil {
+		return nil, nil, fmt.Errorf("office rules: %w", err)
+	}
+	out := make([]usecase.Rule, 0, len(rows))
+	var shadowed []int64
+	for _, r := range rows {
+		out = append(out, fromRule(db.AccountRule{
+			ID: r.ID, Uuid: r.Uuid, OrganizationID: r.OrganizationID, EngagementID: r.EngagementID, RuleKey: r.RuleKey,
+			Version: r.Version, Status: r.Status, Role: r.Role, Priority: r.Priority, Name: r.Name, Conditions: r.Conditions,
+			AccountCode: r.AccountCode, Confidence: r.Confidence, Origin: r.Origin, CopiedFrom: r.CopiedFrom,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RetiredAt: r.RetiredAt,
+		}))
+		shadowed = append(shadowed, r.StaleCopyIds...)
+	}
+	return out, shadowed, nil
 }
 
 // Versions implements usecase.Store.
@@ -277,6 +298,20 @@ func (p *Postgres) CounterpartyAccount(ctx context.Context, s usecase.Subject, t
 		return "", "", false, fmt.Errorf("counterparty account: %w", err)
 	}
 	return row.AccountCode, row.AccountName, true, nil
+}
+
+// CariOpening implements usecase.Store.
+func (p *Postgres) CariOpening(ctx context.Context, s usecase.Subject, mainCode string) (luca.CariOpening, error) {
+	rows, err := p.q.ListCounterpartyOpeningSettings(ctx, db.ListCounterpartyOpeningSettingsParams{OrganizationID: s.OrganizationID, EngagementID: s.EngagementID})
+	if err != nil {
+		return luca.CariOpening{}, fmt.Errorf("cari opening: %w", err)
+	}
+	for _, r := range rows {
+		if r.MainCode == mainCode {
+			return luca.CariOpening{Method: luca.CariMethod(r.Method), Prefix: r.Prefix, FixedCode: r.FixedCode}.Normalize(), nil
+		}
+	}
+	return luca.CariOpening{}.Normalize(), nil
 }
 
 // Assigned implements usecase.Store: target id → field → code.

@@ -236,7 +236,8 @@ const engagementHasAccountMemory = `-- name: EngagementHasAccountMemory :one
 SELECT (EXISTS (SELECT 1 FROM account_plan_imports p
                 WHERE p.organization_id = $1 AND p.engagement_id = $2)
      OR EXISTS (SELECT 1 FROM account_rules r
-                WHERE r.organization_id = $1 AND r.engagement_id = $2
+                WHERE r.organization_id = $1
+                  AND (r.engagement_id = $2 OR r.engagement_id IS NULL)
                   AND r.status = 'active'))::boolean AS has_memory
 `
 
@@ -246,7 +247,8 @@ type EngagementHasAccountMemoryParams struct {
 }
 
 // Yükleme sonrası otomatik öneri (#319) yalnızca hesap planı ya da etkin
-// kuralı olan mükellefte çalışır.
+// kuralı olan mükellefte çalışır; ofis geneli etkin kural (#1167) her
+// mükellefe uygulandığı için o da sayılır.
 func (q *Queries) EngagementHasAccountMemory(ctx context.Context, arg EngagementHasAccountMemoryParams) (bool, error) {
 	row := q.db.QueryRow(ctx, engagementHasAccountMemory, arg.OrganizationID, arg.EngagementID)
 	var has_memory bool
@@ -725,6 +727,99 @@ func (q *Queries) ListActiveEngagementsForRules(ctx context.Context, organizatio
 	for rows.Next() {
 		var i ListActiveEngagementsForRulesRow
 		if err := rows.Scan(&i.ID, &i.TaxpayerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEffectiveOfficeAccountRules = `-- name: ListEffectiveOfficeAccountRules :many
+SELECT t.id, t.uuid, t.organization_id, t.engagement_id, t.rule_key, t.version, t.status, t.role, t.priority, t.name, t.conditions, t.account_code, t.confidence, t.origin, t.copied_from, t.created_by, t.created_at, t.retired_at,
+       COALESCE((SELECT array_agg(e.id ORDER BY e.id) FROM account_rules e
+                 JOIN account_rules src ON src.id = e.copied_from AND src.organization_id = e.organization_id
+                 WHERE e.organization_id = $1 AND e.engagement_id = $2::bigint
+                   AND e.status = 'active' AND e.version = 1 AND src.rule_key = t.rule_key
+                   AND e.copied_from <> t.id),
+                '{}')::bigint[] AS stale_copy_ids
+FROM account_rules t
+WHERE t.organization_id = $1 AND t.engagement_id IS NULL AND t.status = 'active'
+  AND NOT EXISTS (
+      SELECT 1 FROM account_rules e
+      JOIN account_rules src ON src.id = e.copied_from AND src.organization_id = e.organization_id
+      WHERE e.organization_id = $1 AND e.engagement_id = $2::bigint
+        AND src.rule_key = t.rule_key
+        AND (e.version > 1 OR e.status = 'retired' OR e.copied_from = t.id))
+ORDER BY t.role, t.priority, t.created_at
+LIMIT 2000
+`
+
+type ListEffectiveOfficeAccountRulesParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+type ListEffectiveOfficeAccountRulesRow struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   pgtype.Int8        `json:"engagement_id"`
+	RuleKey        uuid.UUID          `json:"rule_key"`
+	Version        int32              `json:"version"`
+	Status         string             `json:"status"`
+	Role           string             `json:"role"`
+	Priority       int32              `json:"priority"`
+	Name           string             `json:"name"`
+	Conditions     []byte             `json:"conditions"`
+	AccountCode    string             `json:"account_code"`
+	Confidence     pgtype.Numeric     `json:"confidence"`
+	Origin         string             `json:"origin"`
+	CopiedFrom     pgtype.Int8        `json:"copied_from"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	RetiredAt      pgtype.Timestamptz `json:"retired_at"`
+	StaleCopyIds   []int64            `json:"stale_copy_ids"`
+}
+
+// Ofis geneli kurallar (#1167): engagement_id NULL olan etkin kurallar her
+// mükellefe canlı uygulanır. Mükellef kuralın güncel sürümünün kopyasını
+// taşıyorsa kopya yeter (ofis kuralı dönmez); kopyayı değiştirdiyse (sürüm
+// > 1) ya da kaldırdıysa ofis kuralı o mükellefe uygulanmaz. Ofis kuralı
+// kopyadan sonra değiştiyse eski kopyanın kimliği stale_copy_ids'te döner,
+// canlı ofis kuralı onun yerine geçer.
+func (q *Queries) ListEffectiveOfficeAccountRules(ctx context.Context, arg ListEffectiveOfficeAccountRulesParams) ([]ListEffectiveOfficeAccountRulesRow, error) {
+	rows, err := q.db.Query(ctx, listEffectiveOfficeAccountRules, arg.OrganizationID, arg.EngagementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEffectiveOfficeAccountRulesRow{}
+	for rows.Next() {
+		var i ListEffectiveOfficeAccountRulesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.RuleKey,
+			&i.Version,
+			&i.Status,
+			&i.Role,
+			&i.Priority,
+			&i.Name,
+			&i.Conditions,
+			&i.AccountCode,
+			&i.Confidence,
+			&i.Origin,
+			&i.CopiedFrom,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.RetiredAt,
+			&i.StaleCopyIds,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

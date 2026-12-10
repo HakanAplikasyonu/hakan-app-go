@@ -350,6 +350,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/missing-template":                                           {body: `{}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/subaccounts":                                                {body: `{"main_code":"120","customer_uuid":"00000000-0000-0000-0000-000000000000"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/subaccounts/generate":                                       {body: `{}`},
+	"PUT /v1/tenant/engagements/{engagementUuid}/account-plan/cari-opening":                                                {body: `{"customer":{"method":"first_letter","prefix":"120.10"},"supplier":{"method":"sequential"}}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/luca-files":                                                 {body: `{"kind":"full"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/periods/{period}/lock":                                                   {body: `{}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/periods/{period}/unlock":                                                 {body: `{"reason":"tarama"}`},

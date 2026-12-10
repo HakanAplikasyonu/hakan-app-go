@@ -498,7 +498,8 @@ type Querier interface {
 	// Sign-out: the token's whole session ends, its access tokens with it (#323).
 	EndRefreshSessionByHash(ctx context.Context, tokenHash string) (int64, error)
 	// Yükleme sonrası otomatik öneri (#319) yalnızca hesap planı ya da etkin
-	// kuralı olan mükellefte çalışır.
+	// kuralı olan mükellefte çalışır; ofis geneli etkin kural (#1167) her
+	// mükellefe uygulandığı için o da sayılır.
 	EngagementHasAccountMemory(ctx context.Context, arg EngagementHasAccountMemoryParams) (bool, error)
 	// Dinamik süzgeç: beyan türü (son dönemlerde o türden beyan kaydı olan) ve
 	// sorumlu çalışan (atanmış üye). Boş süzgeç koşul koymaz.
@@ -1503,6 +1504,8 @@ type Querier interface {
 	// tenant-lint: org-wide sıradaki iş listesi; read_all yoksa engagement_assignments ile süzülür
 	ListCopilotEngagements(ctx context.Context, arg ListCopilotEngagementsParams) ([]ListCopilotEngagementsRow, error)
 	ListCopilotPlans(ctx context.Context, arg ListCopilotPlansParams) ([]CopilotPlan, error)
+	// Cari bulunamazsa açılış yöntemi (#1167): mükellefin 120 / 320 ayarları.
+	ListCounterpartyOpeningSettings(ctx context.Context, arg ListCounterpartyOpeningSettingsParams) ([]CounterpartyOpeningSetting, error)
 	ListCounterpartyReconciliations(ctx context.Context, arg ListCounterpartyReconciliationsParams) ([]ListCounterpartyReconciliationsRow, error)
 	ListCurrentLegalDocuments(ctx context.Context, language string) ([]LegalDocument, error)
 	ListCustomerSourceLinks(ctx context.Context, arg ListCustomerSourceLinksParams) ([]CustomerSourceLink, error)
@@ -1565,6 +1568,13 @@ type Querier interface {
 	// Mükerrer faturanın aslı olabilecek faturalar (#546): aynı yön ve karşı
 	// taraf; aynı tarih ve tutar, aynı numara ya da aynı ETTN. En benzer önce.
 	ListDuplicateCandidates(ctx context.Context, arg ListDuplicateCandidatesParams) ([]ListDuplicateCandidatesRow, error)
+	// Ofis geneli kurallar (#1167): engagement_id NULL olan etkin kurallar her
+	// mükellefe canlı uygulanır. Mükellef kuralın güncel sürümünün kopyasını
+	// taşıyorsa kopya yeter (ofis kuralı dönmez); kopyayı değiştirdiyse (sürüm
+	// > 1) ya da kaldırdıysa ofis kuralı o mükellefe uygulanmaz. Ofis kuralı
+	// kopyadan sonra değiştiyse eski kopyanın kimliği stale_copy_ids'te döner,
+	// canlı ofis kuralı onun yerine geçer.
+	ListEffectiveOfficeAccountRules(ctx context.Context, arg ListEffectiveOfficeAccountRulesParams) ([]ListEffectiveOfficeAccountRulesRow, error)
 	// Personel, bordro ve SGK primleri (#382). Bütün tablolar mükellef
 	// kapsamlı (taxpayer_tables.txt).
 	// status: active (çıkışı yok ya da bugünden sonra), exited, NULL = hepsi.
@@ -2916,6 +2926,7 @@ type Querier interface {
 	UpsertBillingPlan(ctx context.Context, arg UpsertBillingPlanParams) (BillingPlan, error)
 	UpsertBillingStatement(ctx context.Context, arg UpsertBillingStatementParams) (BillingStatement, error)
 	UpsertCounterpartyAccount(ctx context.Context, arg UpsertCounterpartyAccountParams) error
+	UpsertCounterpartyOpeningSetting(ctx context.Context, arg UpsertCounterpartyOpeningSettingParams) (CounterpartyOpeningSetting, error)
 	UpsertCustomerSourceLink(ctx context.Context, arg UpsertCustomerSourceLinkParams) error
 	// Masaüstü yerel ajanı (issue #51).
 	// Aynı makine yeniden kayıt olursa satır güncellenir; geri alınmış ajan

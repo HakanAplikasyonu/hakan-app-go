@@ -232,3 +232,72 @@ func TestValidCodeTurkishLetters(t *testing.T) {
 		t.Error("invalid codes accepted")
 	}
 }
+
+// TestOfficeTaxIDList (#1167): an office-wide rule with a VKN list matches
+// any listed counterparty; the taxpayer's own rule wins over it and it wins
+// over the platform defaults.
+func TestOfficeTaxIDList(t *testing.T) {
+	t.Parallel()
+	c := Conditions{Direction: "incoming", CounterpartyTaxIDs: []string{" 1111111111", "", "2222222222", "1111111111"}}
+	if err := c.Validate(); err != nil || len(c.CounterpartyTaxIDs) != 2 {
+		t.Fatalf("validate = %v %+v", err, c)
+	}
+	if err := (&Conditions{CounterpartyTaxIDs: []string{"12AB"}}).Validate(); err == nil {
+		t.Fatal("bad VKN accepted")
+	}
+	office := Rule{ID: 7, Version: 1, Role: RoleLine, Priority: 100, Name: "Elektrik", Conditions: c, AccountCode: "770.03", Office: true, Ref: "account_rule:7@v1"}
+	x := Context{Direction: "incoming", CounterpartyTaxID: "2222222222", ItemName: "Ekim tüketimi", LineType: "goods"}
+	rules := append([]Rule{office}, Defaults...)
+	a, ok := Pick(rules, RoleLine, x)
+	if !ok || a.AccountCode != "770.03" || a.Tier != 1 || a.RuleName != "Elektrik" {
+		t.Fatalf("office pick = %+v", a)
+	}
+	if !strings.HasPrefix(a.Rationale, "Ofis kuralı: Elektrik → 770.03") || !strings.Contains(a.Rationale, "VKN/TCKN listesinde") {
+		t.Fatalf("rationale = %q", a.Rationale)
+	}
+	// Not in the list: the platform default answers.
+	if a, _ := Pick(rules, RoleLine, Context{Direction: "incoming", CounterpartyTaxID: "3333333333", LineType: "goods"}); a.RuleID != 0 {
+		t.Fatalf("unlisted VKN = %+v", a)
+	}
+	// Outgoing invoices are not touched by an incoming rule.
+	if a, _ := Pick(rules, RoleLine, Context{Direction: "outgoing", CounterpartyTaxID: "2222222222"}); a.RuleID != 0 {
+		t.Fatalf("outgoing = %+v", a)
+	}
+	// The taxpayer's own rule wins, even with a worse priority.
+	own := Rule{ID: 8, Version: 1, Role: RoleLine, Priority: 500, Conditions: Conditions{CounterpartyTaxID: "2222222222"}, AccountCode: "760.01", Ref: "account_rule:8@v1"}
+	if a, _ := Pick(append([]Rule{own}, rules...), RoleLine, x); a.RuleID != 8 || a.Tier != 0 {
+		t.Fatalf("taxpayer rule = %+v", a)
+	}
+}
+
+func TestResolvePlanCode(t *testing.T) {
+	t.Parallel()
+	plan := []PlanAccount{
+		{Code: "770", Name: "GENEL YÖNETİM GİDERLERİ"},
+		{Code: "770.01", Name: "GİDERLER"},
+		{Code: "770.01.001", Name: "KİRA GİDERİ", IsLeaf: true},
+		{Code: "770.01.002", Name: "ELEKTRİK GİDERİ", IsLeaf: true},
+		{Code: "770.01.003", Name: "SU GİDERİ", IsLeaf: true},
+		{Code: "770.05", Name: "KARGO"},
+		{Code: "770.05.001", Name: "KARGO GİDERİ", IsLeaf: true},
+	}
+	cases := []struct {
+		code, hint, want string
+		exact, inPlan    bool
+	}{
+		{"770.01.002", "Elektrik", "770.01.002", true, true},
+		{"770.05", "Kargo", "770.05.001", false, true},            // the only leaf under the code
+		{"770.09", "Elektrik", "770.01.002", false, true},         // up to 770, by name
+		{"770.01.099", "Yemek kartı", "770.01.001", false, true},  // no name match: the lowest leaf
+		{"760.01", "Pazaryeri komisyonu", "760.01", false, false}, // nothing under 760 in this plan
+	}
+	for _, c := range cases {
+		got := ResolvePlanCode(c.code, c.hint, plan)
+		if got.Code != c.want || got.Exact != c.exact || got.InPlan != c.inPlan {
+			t.Errorf("ResolvePlanCode(%q, %q) = %+v, want %s exact=%v inPlan=%v", c.code, c.hint, got, c.want, c.exact, c.inPlan)
+		}
+	}
+	if got := ResolvePlanCode("770.01", "x", nil); got.Code != "770.01" || !got.Exact {
+		t.Errorf("no plan = %+v", got)
+	}
+}

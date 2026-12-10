@@ -41,9 +41,12 @@ const (
 
 // Conditions are ANDed; an empty field matches anything.
 type Conditions struct {
-	Direction                string   `json:"direction,omitempty"` // incoming / outgoing
-	InvoiceType              string   `json:"invoice_type,omitempty"`
-	CounterpartyTaxID        string   `json:"counterparty_tax_id,omitempty"`
+	Direction         string `json:"direction,omitempty"` // incoming / outgoing
+	InvoiceType       string `json:"invoice_type,omitempty"`
+	CounterpartyTaxID string `json:"counterparty_tax_id,omitempty"`
+	// CounterpartyTaxIDs: any of these VKN / TCKN (office preset rules,
+	// #1167: one expense account for a list of utility or cargo companies).
+	CounterpartyTaxIDs       []string `json:"counterparty_tax_ids,omitempty"`
 	CounterpartyNameContains string   `json:"counterparty_name_contains,omitempty"`
 	ItemNameContains         []string `json:"item_name_contains,omitempty"` // any of
 	LineType                 string   `json:"line_type,omitempty"`
@@ -54,6 +57,9 @@ var (
 	codeRe  = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 	taxIDRe = regexp.MustCompile(`^[0-9]{10,11}$`)
 )
+
+// MaxTaxIDs bounds the VKN / TCKN list of one rule.
+const MaxTaxIDs = 500
 
 // ValidCode reports whether code is a dotted account code.
 func ValidCode(code string) bool { return len(code) <= 64 && codeRe.MatchString(code) }
@@ -74,6 +80,25 @@ func (c *Conditions) Validate() error {
 		if _, err := decimal.NewFromString(c.TaxRate); err != nil {
 			return bad("tax_rate must be a number")
 		}
+	}
+	if len(c.CounterpartyTaxIDs) > 0 {
+		seen := map[string]bool{}
+		ids := make([]string, 0, len(c.CounterpartyTaxIDs))
+		for _, id := range c.CounterpartyTaxIDs {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			if !taxIDRe.MatchString(id) {
+				return bad("counterparty_tax_ids must be VKN or TCKN numbers")
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+		if len(ids) > MaxTaxIDs {
+			return bad(fmt.Sprintf("at most %d VKN / TCKN in one rule", MaxTaxIDs))
+		}
+		c.CounterpartyTaxIDs = ids
 	}
 	kw := c.ItemNameContains[:0]
 	for _, k := range c.ItemNameContains {
@@ -97,6 +122,9 @@ func (c Conditions) Count() int {
 		}
 	}
 	if len(c.ItemNameContains) > 0 {
+		n++
+	}
+	if len(c.CounterpartyTaxIDs) > 0 {
 		n++
 	}
 	return n
@@ -133,6 +161,19 @@ func (c Conditions) Match(x Context) (bool, []string) {
 			return false, nil
 		}
 		why = append(why, "counterparty_tax_id="+c.CounterpartyTaxID)
+	}
+	if len(c.CounterpartyTaxIDs) > 0 {
+		hit := false
+		for _, id := range c.CounterpartyTaxIDs {
+			if id == x.CounterpartyTaxID && id != "" {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			return false, nil
+		}
+		why = append(why, "counterparty_tax_ids="+x.CounterpartyTaxID)
 	}
 	if c.CounterpartyNameContains != "" {
 		if !strings.Contains(Fold(x.CounterpartyName), Fold(c.CounterpartyNameContains)) {
@@ -186,6 +227,9 @@ type Rule struct {
 	AccountCode string
 	Confidence  decimal.Decimal
 	Origin      string
+	// Office: an office-wide rule (engagement_id NULL) applied live to
+	// every taxpayer (#1167); it ranks with the template copies.
+	Office bool
 	// Ref names the rule version in provenance ("account_rule:42@v3",
 	// "global:line_sales").
 	Ref string
@@ -202,6 +246,8 @@ type Assignment struct {
 	Matched     []string
 	// Tier of the rule that answered (Rule.Tier).
 	Tier int
+	// RuleName: the answering rule's name (a hint for plan leaves).
+	RuleName string
 }
 
 // Tier orders the rule levels (docs: "mükellef > şablon > varsayılan",
@@ -212,7 +258,7 @@ func (r Rule) Tier() int {
 	switch {
 	case r.ID == 0:
 		return 2
-	case r.Origin == OriginTemplate:
+	case r.Origin == OriginTemplate || r.Office:
 		return 1
 	default:
 		return 0
@@ -255,7 +301,7 @@ func Pick(rules []Rule, role Role, x Context) (Assignment, bool) {
 	best := cs[0]
 	return Assignment{
 		Role: role, AccountCode: best.r.AccountCode, Confidence: best.r.Confidence,
-		RuleID: best.r.ID, RuleRef: best.r.Ref, Matched: best.why, Tier: best.r.Tier(),
+		RuleID: best.r.ID, RuleRef: best.r.Ref, Matched: best.why, Tier: best.r.Tier(), RuleName: best.r.Name,
 		Rationale: Describe(best.r, best.why),
 	}, true
 }
@@ -308,6 +354,8 @@ func conditionText(m string) string {
 		return val + " tipindeki faturalarda"
 	case "counterparty_tax_id":
 		return "VKN/TCKN " + val
+	case "counterparty_tax_ids":
+		return "VKN/TCKN listesinde (" + val + ")"
 	case "counterparty_name":
 		return "karşı taraf adında “" + val + "” geçiyorsa"
 	case "item_name":

@@ -93,6 +93,30 @@ func (h *Handler) Allocate(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, status, map[string]any{"subaccount": sub, "created": created})
 }
 
+// OpeningSettings: GET .../account-plan/cari-opening (#1167).
+func (h *Handler) OpeningSettings(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.OpeningSettings(r.Context(), engagementctx.Must(r.Context()))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
+// PutOpeningSettings: PUT .../account-plan/cari-opening (#1167).
+func (h *Handler) PutOpeningSettings(w http.ResponseWriter, r *http.Request) {
+	var in OpeningSettingsInput
+	if !decode(w, r, &in) {
+		return
+	}
+	out, err := h.svc.SaveOpeningSettings(r.Context(), engagementctx.Must(r.Context()), principal(r), in)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
 // Generate: POST .../account-plan/subaccounts/generate.
 func (h *Handler) Generate(w http.ResponseWriter, r *http.Request) {
 	var in GenerateInput

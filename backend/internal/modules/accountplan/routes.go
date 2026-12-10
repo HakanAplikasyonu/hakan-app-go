@@ -59,6 +59,9 @@ func (m Module) Routes(r *module.Router) {
 		r.Tenant("GET "+base+"/subaccounts", read, m.Plan.ListSubaccounts, eng...)
 		r.Tenant("POST "+base+"/subaccounts", write, m.Plan.Allocate, eng...)
 		r.Tenant("POST "+base+"/subaccounts/generate", write, m.Plan.Generate, eng...)
+		// Cari bulunamazsa açılış yöntemi (#1167).
+		r.Tenant("GET "+base+"/cari-opening", read, m.Plan.OpeningSettings, eng...)
+		r.Tenant("PUT "+base+"/cari-opening", write, m.Plan.PutOpeningSettings, eng...)
 		r.Tenant("GET "+base+"/luca-files", read, m.Plan.ListFiles, eng...)
 		r.Tenant("POST "+base+"/luca-files", read, m.Plan.BuildFile, eng...)
 	}

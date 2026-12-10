@@ -136,6 +136,82 @@ func RateInName(name string) (decimal.Decimal, bool) {
 	return decimal.Zero, false
 }
 
+// PlanResolution is a rule's account code checked against the taxpayer's
+// plan (#1167): office-wide rules carry one code for every taxpayer, but
+// plans differ.
+type PlanResolution struct {
+	Code string
+	// Exact: the plan has Code as a leaf (or there is no plan to check).
+	Exact bool
+	// InPlan: Code is a leaf of the plan.
+	InPlan bool
+}
+
+// ResolvePlanCode maps code to a leaf of plan (the accounts under code's
+// main account). An exact leaf wins; else the leaves under code, then under
+// each shorter prefix of code down to the main account ("770.05.010" →
+// "770.05" → "770"): the only leaf, else the leaf whose name shares a word
+// with hint, else the lowest leaf code. No plan: code unchanged (Exact).
+// Leaves exist only elsewhere: code unchanged, not in the plan.
+func ResolvePlanCode(code, hint string, plan []PlanAccount) PlanResolution {
+	var leaves []PlanAccount
+	for _, a := range plan {
+		if !a.IsLeaf {
+			continue
+		}
+		if a.Code == code {
+			return PlanResolution{Code: code, Exact: true, InPlan: true}
+		}
+		leaves = append(leaves, a)
+	}
+	if len(plan) == 0 {
+		return PlanResolution{Code: code, Exact: true}
+	}
+	want := map[string]bool{}
+	for _, w := range strings.FieldsFunc(asciiFold.Replace(Fold(hint)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) > 2 {
+			want[w] = true
+		}
+	}
+	for p := code; len(p) >= 3; {
+		var under []PlanAccount
+		for _, a := range leaves {
+			if strings.HasPrefix(a.Code, p+".") {
+				under = append(under, a)
+			}
+		}
+		if len(under) > 0 {
+			best := under[0]
+			for _, a := range under[1:] {
+				if a.Code < best.Code {
+					best = a
+				}
+			}
+			if len(under) > 1 && len(want) > 0 {
+				bestN := 0
+				for _, a := range under {
+					n := 0
+					for _, w := range strings.FieldsFunc(asciiFold.Replace(Fold(a.Name)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+						if want[w] {
+							n++
+						}
+					}
+					if n > bestN || (n == bestN && n > 0 && a.Code < best.Code) {
+						best, bestN = a, n
+					}
+				}
+			}
+			return PlanResolution{Code: best.Code, InPlan: true}
+		}
+		i := strings.LastIndexByte(p, '.')
+		if i < 0 {
+			break
+		}
+		p = p[:i]
+	}
+	return PlanResolution{Code: code}
+}
+
 // VATSubAccount maps a VAT main account (191 / 391, or a rule's group code)
 // to the plan's leaf sub-account for rate (#319): "191" with 20% becomes
 // "191.01 İNDİRİLECEK KDV %20". It answers only when exactly one leaf under

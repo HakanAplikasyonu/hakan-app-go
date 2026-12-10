@@ -89,3 +89,18 @@ LEFT JOIN account_plan_imports i ON i.organization_id = e.organization_id AND i.
 WHERE e.organization_id = @organization_id AND e.engagement_id = @engagement_id
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT @lim OFFSET @off;
+
+-- name: ListCounterpartyOpeningSettings :many
+-- Cari bulunamazsa açılış yöntemi (#1167): mükellefin 120 / 320 ayarları.
+SELECT * FROM counterparty_opening_settings
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id
+ORDER BY main_code
+LIMIT 2;
+
+-- name: UpsertCounterpartyOpeningSetting :one
+INSERT INTO counterparty_opening_settings (organization_id, engagement_id, main_code, method, prefix, fixed_code, updated_by)
+VALUES (@organization_id, @engagement_id, @main_code, @method, @prefix, @fixed_code, sqlc.narg(updated_by))
+ON CONFLICT (engagement_id, main_code) DO UPDATE
+SET method = EXCLUDED.method, prefix = EXCLUDED.prefix, fixed_code = EXCLUDED.fixed_code, updated_by = EXCLUDED.updated_by
+WHERE counterparty_opening_settings.organization_id = EXCLUDED.organization_id
+RETURNING *;

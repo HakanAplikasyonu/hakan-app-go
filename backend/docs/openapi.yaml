@@ -20138,6 +20138,49 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/account-plan/cari-opening:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [AccountPlan]
+      operationId: getCariOpeningSettings
+      summary: How new cari sub accounts are coded (120 and 320)
+      description: Requires `tenant.account_plan.read` (#1167). Defaults (sequential, no prefix) when unset.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeCariOpeningSettings" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [AccountPlan]
+      operationId: putCariOpeningSettings
+      summary: Set how new cari sub accounts are coded
+      description: Requires `tenant.account_plan.write` (#1167). Replaces both settings; an omitted side goes back to the default.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CariOpeningSettingsInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeCariOpeningSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/account-plan/luca-files:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -23521,7 +23564,7 @@ paths:
       operationId: listOfficeAccountRules
       summary: Office template account code rules
       description: |
-        Requires `tenant.account_rules.read`. Active rules (with `include_retired`, every version). Office template rules are copied to an engagement when it is opened.
+        Requires `tenant.account_rules.read`. Active rules (with `include_retired`, every version). Office rules apply live to every engagement's invoices when no rule of the taxpayer matches (#1167); a copy is also made when an engagement is opened, and a copy the taxpayer edited or removed keeps the office rule out of that engagement.
       security:
         - bearerAuth: []
       parameters:
@@ -36048,9 +36091,54 @@ components:
         name: { type: string }
         counterparty_key: { type: string, description: "VKN / TCKN, or customer:<uuid>" }
         customer_uuid: { type: string, format: uuid }
-        source: { type: string, enum: [generated, memory] }
+        source: { type: string, enum: [generated, memory, fixed], description: "fixed: the taxpayer's fixed account for new caris (#1167), shared, no code of its own" }
         in_plan: { type: boolean, description: The last imported Luca plan has the code }
         created_at: { type: string, format: date-time }
+
+    CariOpening:
+      type: object
+      additionalProperties: false
+      properties:
+        method:
+          type: string
+          enum: [sequential, tax_id, first_letter, fixed]
+          default: sequential
+          description: |
+            How a new cari sub account is coded when the counterparty has none (#1167). `sequential`: the next free code (with no prefix, the plan's own layout, as before). `tax_id`: prefix + VKN / TCKN (a counterparty without one gets the next code). `first_letter`: prefix + the title's first letter (Turkish letters folded: Ç→C, Ş→S, İ→I, Ö→O, Ü→U, Ğ→G) + the next number (`120.10.A.01`). `fixed`: every new cari goes to `fixed_code`.
+        prefix: { type: string, examples: ["120.10"], description: "Numeric code under the main account; empty = the main account" }
+        fixed_code: { type: string, examples: ["120.01.999"], description: "Required for `fixed`" }
+
+    CariOpeningSetting:
+      allOf:
+        - $ref: "#/components/schemas/CariOpening"
+        - type: object
+          required: [main_code, method, prefix, fixed_code, example]
+          properties:
+            main_code: { type: string, enum: ["120", "320"] }
+            example: { type: string, examples: ["120.10.A.01"], description: Code the first counterparty would get with an empty plan }
+            updated_at: { type: string, format: date-time }
+
+    CariOpeningSettings:
+      type: object
+      required: [customer, supplier]
+      properties:
+        customer: { $ref: "#/components/schemas/CariOpeningSetting" }
+        supplier: { $ref: "#/components/schemas/CariOpeningSetting" }
+
+    CariOpeningSettingsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        customer: { $ref: "#/components/schemas/CariOpening" }
+        supplier: { $ref: "#/components/schemas/CariOpening" }
+
+    EnvelopeCariOpeningSettings:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/CariOpeningSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     CariSubaccountInput:
       type: object
@@ -38564,6 +38652,11 @@ components:
         direction: { type: string, enum: [incoming, outgoing] }
         invoice_type: { type: string, examples: [SATIS, IADE] }
         counterparty_tax_id: { type: string, description: VKN or TCKN }
+        counterparty_tax_ids:
+          type: array
+          items: { type: string, pattern: "^[0-9]{10,11}$" }
+          maxItems: 500
+          description: Any of these VKN / TCKN (office preset rules, #1167). Duplicates are dropped.
         counterparty_name_contains: { type: string }
         item_name_contains: { type: array, items: { type: string }, maxItems: 20 }
         line_type: { type: string, enum: [goods, service, fixed_asset_candidate, discount, expense, unknown] }
