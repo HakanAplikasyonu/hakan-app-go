@@ -141,6 +141,7 @@ function ForeignInvoicesPanel({ engagement }: { engagement: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <MonthPicker
               id="foreign-month"
+              stepper
               aria-label={t("office.foreign.month")}
               value={period}
               onChange={(v) => {

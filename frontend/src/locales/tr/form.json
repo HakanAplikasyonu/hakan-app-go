@@ -4,6 +4,8 @@
   "clear_month": "Seçimi kaldır",
   "prev_year": "Önceki yıl",
   "next_year": "Sonraki yıl",
+  "prev_month": "Önceki ay",
+  "next_month": "Sonraki ay",
   "pick_file": "Dosya seçin ya da buraya bırakın",
   "pick_files": "Dosyaları seçin ya da buraya bırakın",
   "remove_file": "{{name}} dosyasını kaldır",

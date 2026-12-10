@@ -4,6 +4,8 @@
   "clear_month": "Clear selection",
   "prev_year": "Previous year",
   "next_year": "Next year",
+  "prev_month": "Previous month",
+  "next_month": "Next month",
   "pick_file": "Choose a file or drop it here",
   "pick_files": "Choose files or drop them here",
   "remove_file": "Remove {{name}}",

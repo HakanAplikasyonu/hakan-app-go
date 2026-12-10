@@ -1,7 +1,13 @@
 "use client";
 
 import { format } from "date-fns";
-import { CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +32,11 @@ export type MonthPickerProps = {
   disabled?: boolean;
   /** Seçimi kaldırma düğmesi (boş değer geçerliyse). */
   clearable?: boolean;
+  /**
+   * Yanında « ve » düğmeleri: bir önceki / sonraki aya tek tıkla geçilir
+   * (dönem seçicilerde, #1167 Faz 5). `min` / `max` dışına çıkmaz.
+   */
+  stepper?: boolean;
   className?: string;
   align?: React.ComponentProps<typeof PopoverContent>["align"];
   "aria-label"?: string;
@@ -49,6 +60,34 @@ export function formatMonthValue(year: number, month: number): string {
   return `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}`;
 }
 
+/** `yyyy-MM` değerini `delta` ay kaydırır; değer geçersizse undefined. */
+export function shiftMonthValue(
+  value: string | undefined,
+  delta: number,
+): string | undefined {
+  const p = parseMonthValue(value);
+  if (!p) return undefined;
+  const total = p.year * 12 + p.month + delta;
+  return formatMonthValue(Math.floor(total / 12), ((total % 12) + 12) % 12);
+}
+
+/**
+ * Bir önceki / sonraki ay: seçim yoksa ya da `min` / `max` dışına
+ * düşüyorsa undefined (düğme pasif).
+ */
+export function monthStep(
+  value: string | undefined,
+  delta: -1 | 1,
+  min?: string,
+  max?: string,
+): string | undefined {
+  const next = shiftMonthValue(value, delta);
+  if (!next) return undefined;
+  if ((min != null && next < min) || (max != null && next > max))
+    return undefined;
+  return next;
+}
+
 /**
  * Ay seçici (Popover + ay ızgarası); native `type="month"` yerine kullanılır.
  * Değer her zaman `yyyy-MM` biçimindedir. Ay adları uygulama diline göre gelir.
@@ -62,6 +101,7 @@ export function MonthPicker({
   placeholder,
   disabled,
   clearable = false,
+  stepper = false,
   className,
   align = "start",
   "aria-label": ariaLabel,
@@ -94,7 +134,7 @@ export function MonthPicker({
       })
     : (placeholder ?? t("form.pick_month"));
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
@@ -176,5 +216,37 @@ export function MonthPicker({
         ) : null}
       </PopoverContent>
     </Popover>
+  );
+  if (!stepper) return picker;
+  const prev = monthStep(value, -1, min, max);
+  const next = monthStep(value, 1, min, max);
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        className="pointer-coarse:size-11"
+        aria-label={t("form.prev_month")}
+        disabled={disabled || !prev}
+        onClick={() => prev && onChange?.(prev)}
+        data-testid={testId ? `${testId}-prev` : "month-step-prev"}
+      >
+        <ChevronsLeft aria-hidden />
+      </Button>
+      {picker}
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        className="pointer-coarse:size-11"
+        aria-label={t("form.next_month")}
+        disabled={disabled || !next}
+        onClick={() => next && onChange?.(next)}
+        data-testid={testId ? `${testId}-next` : "month-step-next"}
+      >
+        <ChevronsRight aria-hidden />
+      </Button>
+    </span>
   );
 }

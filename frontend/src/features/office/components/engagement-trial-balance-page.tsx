@@ -439,6 +439,7 @@ function LiveTrialBalance({ engagement }: { engagement: string }) {
             </Label>
             <MonthPicker
               id="trial-balance-live-period"
+              stepper
               value={period}
               onChange={(v) => setParam("donem", v)}
             />
