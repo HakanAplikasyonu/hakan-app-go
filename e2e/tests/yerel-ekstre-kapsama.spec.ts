@@ -69,7 +69,8 @@ test("ekstre kapsama: geçen ay eksik, öncesi hesap yok; hücre banka sayfasın
       "data-status",
       "no_account",
     );
-    await gridRow.getByRole("link", { name: taxpayer.title }).click();
+    // Ad bağlantısı; hücre bağlantılarının adı "mükellef · ay: durum" (benzersiz).
+    await gridRow.getByRole("link", { name: taxpayer.title, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/engagements/${engagement}/bank`));
   } finally {
     const back = await api.patch("/v1/tenant/settings", {
