@@ -26,6 +26,10 @@ export type ReceiptImportResult =
   components["schemas"]["EnvelopeReceiptImportResult"]["data"];
 export type ZReportPartsSettings =
   components["schemas"]["ZReportPartsSettings"];
+export type ReceiptAccountSettings =
+  components["schemas"]["ReceiptAccountSettings"];
+export type ReceiptAccountSettingsInput =
+  components["schemas"]["ReceiptAccountSettingsInput"];
 export type ReceiptBulkApproveSettings =
   components["schemas"]["ReceiptBulkApproveSettings"];
 export type ReceiptBulkPreview = components["schemas"]["ReceiptBulkPreview"];
@@ -66,6 +70,8 @@ export const receiptKeys = {
     [...base(slug, engagement), "expenses", expense] as const,
   categories: (slug: string, engagement: string) =>
     [...base(slug, engagement), "expense-categories"] as const,
+  accountSettings: (slug: string, engagement: string) =>
+    [...base(slug, engagement), "receipt-account-settings"] as const,
   vehicles: (slug: string, engagement: string) =>
     [...base(slug, engagement), "vehicles"] as const,
   captures: (slug: string, engagement: string, status: string) =>
@@ -340,6 +346,26 @@ export const receiptsService = {
       body: input,
       silent: true,
     });
+  },
+  /** Mükellef fiş hesap ayarları (#1167). */
+  accountSettings(slug: string, engagement: string) {
+    return tenantRequest<ReceiptAccountSettings>(
+      slug,
+      "GET",
+      `${eng(engagement)}/receipt-account-settings`,
+    );
+  },
+  saveAccountSettings(
+    slug: string,
+    engagement: string,
+    input: ReceiptAccountSettingsInput,
+  ) {
+    return tenantRequest<ReceiptAccountSettings>(
+      slug,
+      "PUT",
+      `${eng(engagement)}/receipt-account-settings`,
+      { body: input, silent: true },
+    );
   },
   deleteCategory(slug: string, engagement: string | null, category: string) {
     const path = engagement

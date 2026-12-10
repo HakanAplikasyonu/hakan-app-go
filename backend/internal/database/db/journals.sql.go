@@ -109,7 +109,7 @@ func (q *Queries) GetExportBatch(ctx context.Context, arg GetExportBatchParams) 
 }
 
 const getExportSettings = `-- name: GetExportSettings :one
-SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode FROM export_settings
+SELECT id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts FROM export_settings
 WHERE organization_id = $1 AND engagement_id = $2
 `
 
@@ -132,6 +132,7 @@ func (q *Queries) GetExportSettings(ctx context.Context, arg GetExportSettingsPa
 		&i.UpdatedAt,
 		&i.LucaPullIntegrators,
 		&i.LucaInvoiceLineMode,
+		&i.ReceiptAccounts,
 	)
 	return i, err
 }
@@ -195,6 +196,24 @@ func (q *Queries) GetLucaInvoiceLineMode(ctx context.Context, arg GetLucaInvoice
 	var mode string
 	err := row.Scan(&mode)
 	return mode, err
+}
+
+const getReceiptAccountSettings = `-- name: GetReceiptAccountSettings :one
+SELECT COALESCE((SELECT es.receipt_accounts FROM export_settings es
+                 WHERE es.organization_id = $1 AND es.engagement_id = $2), '{}'::jsonb)::jsonb AS receipt_accounts
+`
+
+type GetReceiptAccountSettingsParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+// Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
+func (q *Queries) GetReceiptAccountSettings(ctx context.Context, arg GetReceiptAccountSettingsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getReceiptAccountSettings, arg.OrganizationID, arg.EngagementID)
+	var receipt_accounts []byte
+	err := row.Scan(&receipt_accounts)
+	return receipt_accounts, err
 }
 
 const insertExportBatch = `-- name: InsertExportBatch :one
@@ -1166,7 +1185,7 @@ ON CONFLICT (engagement_id) DO UPDATE SET
     luca_pull_integrators = EXCLUDED.luca_pull_integrators,
     luca_invoice_line_mode = EXCLUDED.luca_invoice_line_mode,
     updated_by = EXCLUDED.updated_by
-RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode
+RETURNING id, organization_id, engagement_id, invoices_reach_luca_directly, block_on_unknown_account, updated_by, created_at, updated_at, luca_pull_integrators, luca_invoice_line_mode, receipt_accounts
 `
 
 type UpsertExportSettingsParams struct {
@@ -1202,6 +1221,36 @@ func (q *Queries) UpsertExportSettings(ctx context.Context, arg UpsertExportSett
 		&i.UpdatedAt,
 		&i.LucaPullIntegrators,
 		&i.LucaInvoiceLineMode,
+		&i.ReceiptAccounts,
 	)
 	return i, err
+}
+
+const upsertReceiptAccountSettings = `-- name: UpsertReceiptAccountSettings :one
+INSERT INTO export_settings (organization_id, engagement_id, receipt_accounts, updated_by)
+VALUES ($1, $2, $3::jsonb, $4)
+ON CONFLICT (engagement_id) DO UPDATE SET
+    receipt_accounts = EXCLUDED.receipt_accounts,
+    updated_by = EXCLUDED.updated_by
+RETURNING receipt_accounts
+`
+
+type UpsertReceiptAccountSettingsParams struct {
+	OrganizationID  int64       `json:"organization_id"`
+	EngagementID    int64       `json:"engagement_id"`
+	ReceiptAccounts []byte      `json:"receipt_accounts"`
+	UpdatedBy       pgtype.Int8 `json:"updated_by"`
+}
+
+// Yalnız fiş hesap ayarlarını yazar; diğer çıktı ayarları korunur (#1167).
+func (q *Queries) UpsertReceiptAccountSettings(ctx context.Context, arg UpsertReceiptAccountSettingsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, upsertReceiptAccountSettings,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.ReceiptAccounts,
+		arg.UpdatedBy,
+	)
+	var receipt_accounts []byte
+	err := row.Scan(&receipt_accounts)
+	return receipt_accounts, err
 }

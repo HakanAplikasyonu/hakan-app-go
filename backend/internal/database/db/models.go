@@ -1378,6 +1378,7 @@ type ExportSetting struct {
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 	LucaPullIntegrators       []string           `json:"luca_pull_integrators"`
 	LucaInvoiceLineMode       string             `json:"luca_invoice_line_mode"`
+	ReceiptAccounts           []byte             `json:"receipt_accounts"`
 }
 
 type ForeignInvoiceJournalLink struct {

@@ -396,13 +396,19 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 	if err != nil {
 		return nil, nil, err
 	}
+	// Mükellef fiş hesap ayarları (#1167), the Z report's journal draft's.
+	raw, err := s.q.GetReceiptAccountSettings(ctx, db.GetReceiptAccountSettingsParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID})
+	if err != nil {
+		return nil, nil, err
+	}
+	accounts := receiptposting.ParseAccountSettings(raw)
 	var docs []Doc
 	var skipped []Row
 	pos := map[string]string{}
 	for _, r := range rows {
 		z := ZReport{UUID: r.Uuid, ZNumber: r.ZReportNumber, OKC: r.OkcSerialNumber, Currency: r.Currency,
 			Total: repository.Dec(r.TotalAmount), Tax: repository.Dec(r.TaxAmount),
-			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID]}
+			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID], Accounts: accounts}
 		if r.SaleDate.Valid {
 			z.Date = r.SaleDate.Time
 		}

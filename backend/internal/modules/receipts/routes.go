@@ -76,6 +76,10 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("GET "+base+"/expense-categories", read, h.EngagementCategories, eng...)
 	r.Tenant("PUT "+base+"/expense-categories", approve, h.SaveEngagementCategory, eng...)
 	r.Tenant("DELETE "+base+"/expense-categories/{categoryUuid}", approve, h.DeleteEngagementCategory, eng...)
+	// Mükellef fiş hesap ayarları (#1167): kasa, POS, kredi kartı, oran
+	// bazında matrah ve KDV hesapları, fiş açıklaması, gruplama.
+	r.Tenant("GET "+base+"/receipt-account-settings", read, h.AccountSettings, eng...)
+	r.Tenant("PUT "+base+"/receipt-account-settings", approve, h.SaveAccountSettings, eng...)
 	// Z raporları: ÖKC bazında liste, kırılım, süreklilik, onay (#384).
 	r.Tenant("GET "+base+"/retail-sales", read, h.RetailSales, eng...)
 	r.Tenant("POST "+base+"/retail-sales/continuity", write, h.RunZContinuity, eng...)

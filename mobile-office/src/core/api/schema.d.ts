@@ -6194,6 +6194,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/receipt-account-settings": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A taxpayer's receipt account settings
+         * @description Requires `tenant.receipts.read` and engagement access (#1167). Cash,
+         *     POS and credit card accounts, the expense and Z report accounts by
+         *     VAT rate, the description format and the Luca grouping. None saved:
+         *     every field empty (the plan decides).
+         */
+        get: operations["getReceiptAccountSettings"];
+        /**
+         * Save a taxpayer's receipt account settings
+         * @description Requires `tenant.receipts.approve` and engagement access (#1167).
+         *     The body replaces the settings (an omitted field is empty); the
+         *     taxpayer's other export settings are kept. Approvals and Luca files
+         *     made afterwards use them; existing journal drafts keep their
+         *     accounts.
+         */
+        put: operations["saveReceiptAccountSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/expense-categories/{categoryUuid}": {
         parameters: {
             query?: never;
@@ -21832,6 +21871,49 @@ export interface components {
             keywords?: string[];
             /** @default true */
             is_active: boolean;
+        };
+        /** @description Accounts by VAT rate; an omitted or empty rate keeps the plan's account. */
+        ReceiptRateAccounts: {
+            rate_0?: string;
+            rate_1?: string;
+            rate_10?: string;
+            rate_20?: string;
+        };
+        /**
+         * @description A taxpayer's receipt account settings (#1167). Every field is
+         *     optional; an empty one keeps today's account (found in the plan).
+         *     Account codes start with three digits ("100.01", "191.01.020").
+         */
+        ReceiptAccountSettingsInput: {
+            /** @description Kasa (100.x): cash expenses and the Z report's cash part. */
+            cash_account?: string;
+            /** @description POS (108.x): the Z report's card part. */
+            pos_account?: string;
+            /** @description Credit card (309.x / 331.x): expenses paid by card. */
+            card_account?: string;
+            /** @description Expense matrah by rate (1/10/20); used only when the account was not chosen by a person, a rule or the vendor's memory. */
+            expense_base_accounts?: components["schemas"]["ReceiptRateAccounts"];
+            /** @description İndirilecek KDV (191.x) by rate (1/10/20). */
+            expense_vat_accounts?: components["schemas"]["ReceiptRateAccounts"];
+            /** @description Z report sales matrah (600.x) by rate (0/1/10/20). */
+            z_sales_accounts?: components["schemas"]["ReceiptRateAccounts"];
+            /** @description Z report hesaplanan KDV (391.x) by rate (1/10/20). */
+            z_vat_accounts?: components["schemas"]["ReceiptRateAccounts"];
+            /** @description Fiş açıklaması with placeholders ({tur}, {satici}, {kategori}, {belge_no}, {tarih}, {okc}); empty: today's text. */
+            description_format?: string;
+            /** @description At most this many lines in one grouped Luca fiş (0: no limit; else at least 3). */
+            max_lines_per_entry?: number;
+            /** @description The expenses' Luca file puts this many days' fişler into one fiş (0: one fiş per receipt). */
+            group_days?: number;
+        };
+        ReceiptAccountSettings: components["schemas"]["ReceiptAccountSettingsInput"] & {
+            description_placeholders: string[];
+        };
+        EnvelopeReceiptAccountSettings: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ReceiptAccountSettings"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeExpenseCategory: {
             /** @enum {boolean} */
@@ -43293,6 +43375,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeExpenseCategory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getReceiptAccountSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptAccountSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveReceiptAccountSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptAccountSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReceiptAccountSettings"];
                 };
             };
             400: components["responses"]["BadRequest"];

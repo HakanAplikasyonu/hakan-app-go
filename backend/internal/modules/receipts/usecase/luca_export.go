@@ -183,6 +183,11 @@ type lucaExpense struct {
 	KKEGShare   decimal.Decimal
 	KKEGAccount string
 	KKEGVAT     bool
+	// BaseAccounts / VATAccounts / DescriptionFormat: the taxpayer's
+	// receipt account settings (#1167), as the approval's journal draft.
+	BaseAccounts      posting.RateAccounts
+	VATAccounts       posting.RateAccounts
+	DescriptionFormat string
 }
 
 // lucaEntries turns expenses into Luca vouchers with the same lines as the
@@ -218,6 +223,7 @@ func lucaEntriesOf(xs []lucaExpense, plan []engine.PlanAccount) (out []ae.Entry,
 			ExpenseAccount: x.ExpenseAccount, VATAccount: x.VATAccount, PaymentAccount: x.PaymentAccount,
 			VendorName: x.VendorName, ReceiptNumber: x.ReceiptNumber, CategoryName: x.CategoryName, Plan: plan,
 			KKEGShare: x.KKEGShare, KKEGAccount: x.KKEGAccount, KKEGVAT: x.KKEGVAT, ReceiptType: x.ReceiptType,
+			BaseAccounts: x.BaseAccounts, VATAccounts: x.VATAccounts, DescriptionFormat: x.DescriptionFormat,
 		}
 		in.VatLines = bookableRates(x.VatLines, x.Tax)
 		noRate := len(in.VatLines) == 0 && x.TaxRate == nil
@@ -346,6 +352,11 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 		return LucaFile{}, fmt.Errorf("office settings: %w", err)
 	}
 	kkegShare, kkegVAT := posting.PassengerCarRule(org.Settings)
+	// Mükellef fiş hesap ayarları (#1167).
+	st, err := receiptAccounts(ctx, s.q, sc)
+	if err != nil {
+		return LucaFile{}, err
+	}
 	for _, v := range items {
 		e, err := s.q.GetExpenseByUUID(ctx, db.GetExpenseByUUIDParams{TaxpayerID: sc.TaxpayerID, Uuid: v.UUID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -367,7 +378,7 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 			continue
 		}
 		cat, _ := posting.Find(sg.cats, deref(v.CategoryCode))
-		pay, err := s.paymentAccount(ctx, s.q, sc, e, sg.plan)
+		pay, err := s.paymentAccount(ctx, s.q, sc, e, sg.plan, st)
 		if err != nil {
 			return LucaFile{}, err
 		}
@@ -377,6 +388,10 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 			VATAccount: cat.VATAccountCode, PaymentAccount: pay, VendorName: e.VendorName.String,
 			VendorTaxID: e.VendorTaxNumber.String, ReceiptNumber: e.ReceiptNumber.String, CategoryName: cat.Name,
 			VatLines: v.VatLines, ReceiptType: e.ReceiptType,
+			VATAccounts: st.ExpenseVAT, DescriptionFormat: st.DescriptionFormat,
+		}
+		if v.AccountSource != nil && autoAccount(*v.AccountSource) {
+			x.BaseAccounts = st.ExpenseBase
 		}
 		car, err := passengerCar(ctx, s.q, sc.TaxpayerID, e)
 		if err != nil {
@@ -471,9 +486,19 @@ func (s *Service) ExportExpensesLuca(ctx context.Context, sc engagementctx.Scope
 	if in.DryRun {
 		return counts(LucaFile{}), nil
 	}
-	f, err := lucaFile(period, entries, codes)
+	// Günlük gruplama (#1167): the file may put several expenses in one
+	// fiş; the trail below still records every expense with its file.
+	grouped, members := groupLucaEntries(entries, st.GroupDays, st.MaxLines)
+	f, err := lucaFile(period, grouped, codes)
 	if err != nil {
 		return LucaFile{}, err
+	}
+	for id, ids := range members {
+		for _, m := range ids {
+			if file, ok := f.entryFiles[id]; ok {
+				f.entryFiles[m] = file
+			}
+		}
 	}
 	f.EDefterIncomplete = len(ae.EDefterIssues(entries, codes))
 	f = counts(f)
@@ -527,7 +552,7 @@ func bookableRates(lines []VatLine, tax decimal.Decimal) []posting.VatRate {
 	out := make([]posting.VatRate, 0, len(lines))
 	for _, l := range lines {
 		sum = sum.Add(l.Tax)
-		out = append(out, posting.VatRate{Rate: l.Rate, Tax: l.Tax})
+		out = append(out, posting.VatRate{Rate: l.Rate, Tax: l.Tax, Base: l.Base})
 	}
 	if len(out) == 0 || sum.Sub(tax).Abs().GreaterThan(decimal.New(1, -2)) {
 		return nil

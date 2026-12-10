@@ -889,6 +889,8 @@ type Querier interface {
 	GetPrivacyUserByUUID(ctx context.Context, argUuid uuid.UUID) (GetPrivacyUserByUUIDRow, error)
 	// tenant-lint: cross-org the public site is found by its subdomain, before any office context
 	GetPublishedOfficeSite(ctx context.Context, subdomain string) (GetPublishedOfficeSiteRow, error)
+	// Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
+	GetReceiptAccountSettings(ctx context.Context, arg GetReceiptAccountSettingsParams) ([]byte, error)
 	GetReceiptBulkApproval(ctx context.Context, arg GetReceiptBulkApprovalParams) (ReceiptBulkApproval, error)
 	// Masraf ve Z raporu toplu onayı (#780, aday 9): "temiz olanları toplu
 	// onayla". Otomatik onay yok; müşavir önizlemeyi görüp kendisi onaylar.
@@ -2980,6 +2982,8 @@ type Querier interface {
 	// re-enabled on every registration.
 	UpsertPushDevice(ctx context.Context, arg UpsertPushDeviceParams) (PushDevice, error)
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error)
+	// Yalnız fiş hesap ayarlarını yazar; diğer çıktı ayarları korunur (#1167).
+	UpsertReceiptAccountSettings(ctx context.Context, arg UpsertReceiptAccountSettingsParams) ([]byte, error)
 	UpsertReceiptBulkApproveSettings(ctx context.Context, arg UpsertReceiptBulkApproveSettingsParams) (ReceiptBulkApproveSetting, error)
 	UpsertReceiptPosting(ctx context.Context, arg UpsertReceiptPostingParams) (ReceiptPosting, error)
 	UpsertRentWithholding(ctx context.Context, arg UpsertRentWithholdingParams) error

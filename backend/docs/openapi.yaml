@@ -8426,6 +8426,59 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/receipt-account-settings:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Receipts]
+      operationId: getReceiptAccountSettings
+      summary: A taxpayer's receipt account settings
+      description: |
+        Requires `tenant.receipts.read` and engagement access (#1167). Cash,
+        POS and credit card accounts, the expense and Z report accounts by
+        VAT rate, the description format and the Luca grouping. None saved:
+        every field empty (the plan decides).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptAccountSettings" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Receipts]
+      operationId: saveReceiptAccountSettings
+      summary: Save a taxpayer's receipt account settings
+      description: |
+        Requires `tenant.receipts.approve` and engagement access (#1167).
+        The body replaces the settings (an omitted field is empty); the
+        taxpayer's other export settings are kept. Approvals and Luca files
+        made afterwards use them; existing journal drafts keep their
+        accounts.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptAccountSettingsInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeReceiptAccountSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/engagements/{engagementUuid}/expense-categories/{categoryUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -28081,6 +28134,53 @@ components:
           items: { type: string, enum: [okc_receipt, fuel_receipt, expense_voucher, smm, bank_fee, salary, tax_payment, other] }
         keywords: { type: array, maxItems: 30, items: { type: string } }
         is_active: { type: boolean, default: true }
+    ReceiptRateAccounts:
+      type: object
+      description: Accounts by VAT rate; an omitted or empty rate keeps the plan's account.
+      properties:
+        rate_0: { type: string, maxLength: 140 }
+        rate_1: { type: string, maxLength: 140 }
+        rate_10: { type: string, maxLength: 140 }
+        rate_20: { type: string, maxLength: 140 }
+    ReceiptAccountSettingsInput:
+      type: object
+      description: |
+        A taxpayer's receipt account settings (#1167). Every field is
+        optional; an empty one keeps today's account (found in the plan).
+        Account codes start with three digits ("100.01", "191.01.020").
+      properties:
+        cash_account: { type: string, description: "Kasa (100.x): cash expenses and the Z report's cash part." }
+        pos_account: { type: string, description: "POS (108.x): the Z report's card part." }
+        card_account: { type: string, description: "Credit card (309.x / 331.x): expenses paid by card." }
+        expense_base_accounts:
+          allOf: [{ $ref: "#/components/schemas/ReceiptRateAccounts" }]
+          description: Expense matrah by rate (1/10/20); used only when the account was not chosen by a person, a rule or the vendor's memory.
+        expense_vat_accounts:
+          allOf: [{ $ref: "#/components/schemas/ReceiptRateAccounts" }]
+          description: İndirilecek KDV (191.x) by rate (1/10/20).
+        z_sales_accounts:
+          allOf: [{ $ref: "#/components/schemas/ReceiptRateAccounts" }]
+          description: Z report sales matrah (600.x) by rate (0/1/10/20).
+        z_vat_accounts:
+          allOf: [{ $ref: "#/components/schemas/ReceiptRateAccounts" }]
+          description: Z report hesaplanan KDV (391.x) by rate (1/10/20).
+        description_format: { type: string, maxLength: 200, description: "Fiş açıklaması with placeholders ({tur}, {satici}, {kategori}, {belge_no}, {tarih}, {okc}); empty: today's text." }
+        max_lines_per_entry: { type: integer, minimum: 0, maximum: 999, description: "At most this many lines in one grouped Luca fiş (0: no limit; else at least 3)." }
+        group_days: { type: integer, minimum: 0, maximum: 31, description: "The expenses' Luca file puts this many days' fişler into one fiş (0: one fiş per receipt)." }
+    ReceiptAccountSettings:
+      allOf:
+        - $ref: "#/components/schemas/ReceiptAccountSettingsInput"
+        - type: object
+          required: [expense_base_accounts, expense_vat_accounts, z_sales_accounts, z_vat_accounts, description_placeholders]
+          properties:
+            description_placeholders: { type: array, items: { type: string } }
+    EnvelopeReceiptAccountSettings:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/ReceiptAccountSettings" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeExpenseCategory:
       type: object
       required: [success, data, meta]
