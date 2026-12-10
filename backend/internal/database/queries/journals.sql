@@ -19,6 +19,20 @@ RETURNING *;
 SELECT COALESCE((SELECT es.luca_invoice_line_mode FROM export_settings es
                  WHERE es.organization_id = @organization_id AND es.engagement_id = @engagement_id), 'vat_rate')::text AS mode;
 
+-- name: GetReceiptAccountSettings :one
+-- Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
+SELECT COALESCE((SELECT es.receipt_accounts FROM export_settings es
+                 WHERE es.organization_id = @organization_id AND es.engagement_id = @engagement_id), '{}'::jsonb)::jsonb AS receipt_accounts;
+
+-- name: UpsertReceiptAccountSettings :one
+-- Yalnız fiş hesap ayarlarını yazar; diğer çıktı ayarları korunur (#1167).
+INSERT INTO export_settings (organization_id, engagement_id, receipt_accounts, updated_by)
+VALUES (@organization_id, @engagement_id, @receipt_accounts::jsonb, sqlc.narg(updated_by))
+ON CONFLICT (engagement_id) DO UPDATE SET
+    receipt_accounts = EXCLUDED.receipt_accounts,
+    updated_by = EXCLUDED.updated_by
+RETURNING receipt_accounts;
+
 -- name: NextJournalEntryNo :one
 SELECT (COALESCE(MAX(entry_no), 0) + 1)::int AS next_no
 FROM journal_drafts

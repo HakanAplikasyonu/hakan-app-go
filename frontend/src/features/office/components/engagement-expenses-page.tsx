@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   Plus,
   Receipt,
+  Settings2,
   Tags,
   Upload,
   X,
@@ -64,6 +65,7 @@ import { FOCUS_PARAM } from "../lib/related-href";
 import { receiptErrorText } from "../lib/receipt-error";
 import { useLedgerType } from "./ledger-type";
 import { ExpenseCategoriesDialog } from "./expense-categories-dialog";
+import { ReceiptAccountSettingsDialog } from "./receipt-account-settings-dialog";
 import { VehiclesDialog } from "./vehicles-dialog";
 import { ExpenseCreateDialog } from "./expense-create-dialog";
 import { ExpenseLucaDialog } from "./expense-luca-dialog";
@@ -238,6 +240,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
   const category = listState.getParam("category") ?? "";
   const { limit, offset } = listState.params;
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [vehiclesOpen, setVehiclesOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [lucaOpen, setLucaOpen] = useState(false);
@@ -559,6 +562,18 @@ function ExpensesInner({ engagement }: { engagement: string }) {
             <Tags className="size-4" aria-hidden />
             {t("office.expenses.categories")}
           </Button>
+          {!singleEntry ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-md:min-h-11"
+              onClick={() => setAccountsOpen(true)}
+              data-testid="receipt-accounts-open"
+            >
+              <Settings2 className="size-4" aria-hidden />
+              {t("office.receipt_accounts.open")}
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="sm"
@@ -730,6 +745,13 @@ function ExpensesInner({ engagement }: { engagement: string }) {
       <VehiclesDialog
         open={vehiclesOpen}
         onOpenChange={setVehiclesOpen}
+        engagement={engagement}
+        canEdit={canApprove}
+      />
+
+      <ReceiptAccountSettingsDialog
+        open={accountsOpen}
+        onOpenChange={setAccountsOpen}
         engagement={engagement}
         canEdit={canApprove}
       />

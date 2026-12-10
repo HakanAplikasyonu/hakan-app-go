@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
@@ -111,6 +112,23 @@ func (h *Handler) SaveEngagementCategory(w http.ResponseWriter, r *http.Request)
 func (h *Handler) DeleteEngagementCategory(w http.ResponseWriter, r *http.Request) {
 	sc := engagementctx.Must(r.Context())
 	h.deleteCategory(w, r, sc.OrganizationID, sc.ID)
+}
+
+// AccountSettings: GET .../receipt-account-settings (#1167).
+func (h *Handler) AccountSettings(w http.ResponseWriter, r *http.Request) {
+	st, err := h.svc.AccountSettings(r.Context(), engagementctx.Must(r.Context()))
+	replyAny(w, r, st, err)
+}
+
+// SaveAccountSettings: PUT .../receipt-account-settings (#1167); the body
+// replaces the settings (an omitted field is empty: the plan decides).
+func (h *Handler) SaveAccountSettings(w http.ResponseWriter, r *http.Request) {
+	var in posting.AccountSettings
+	if !decode(w, r, &in) {
+		return
+	}
+	st, err := h.svc.SaveAccountSettings(r.Context(), engagementctx.Must(r.Context()), userID(r), in)
+	replyAny(w, r, st, err)
 }
 
 // OfficeCategories: GET /v1/tenant/expense-categories (office template).

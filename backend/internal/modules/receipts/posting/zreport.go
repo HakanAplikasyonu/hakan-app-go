@@ -122,6 +122,11 @@ type ZInput struct {
 	// CardAccount: the 108 leaf the office used last for this ÖKC
 	// (LearnedLeaf, #780 madde 14); empty: matched to the plan by name.
 	CardAccount string
+	// Accounts are the taxpayer's receipt account settings (#1167): the
+	// cash and POS accounts, the sales and VAT accounts by rate and the
+	// description format. An empty field keeps the plan's account (and
+	// CardAccount); a set POS account wins over CardAccount.
+	Accounts AccountSettings
 }
 
 // ErrZBreakdown: the rate lines do not add up to the Z total.
@@ -178,6 +183,9 @@ func ZEntry(in ZInput) (Entry, error) {
 	if in.OKC != "" {
 		desc += " (" + in.OKC + ")"
 	}
+	if f := FormatDescription(in.Accounts.DescriptionFormat, DescFields{Type: "Z raporu", DocNo: in.ZNumber, OKC: in.OKC, Date: in.Date}); f != "" {
+		desc = f
+	}
 	cash, card := in.Total, decimal.Zero
 	if in.Card != nil && in.Card.IsPositive() {
 		card = decimal.Min(*in.Card, in.Total)
@@ -186,12 +194,19 @@ func ZEntry(in ZInput) (Entry, error) {
 		// Only cash given: the rest was collected by card.
 		cash, card = *in.Cash, in.Total.Sub(*in.Cash)
 	}
-	cardAccount := in.CardAccount
+	cardAccount := in.Accounts.POSAccount
+	if cardAccount == "" {
+		cardAccount = in.CardAccount
+	}
 	if cardAccount == "" {
 		cardAccount = ResolveLeaf("108", "pos kredi kartı", in.Plan).Code
 	}
+	cashAccount := in.Accounts.CashAccount
+	if cashAccount == "" {
+		cashAccount = ResolveLeaf("100", "kasa", in.Plan).Code
+	}
 	out := []Line{
-		{Account: ResolveLeaf("100", "kasa", in.Plan).Code, Description: desc + " nakit", Debit: cash, SourceID: in.SourceID},
+		{Account: cashAccount, Description: desc + " nakit", Debit: cash, SourceID: in.SourceID},
 		{Account: cardAccount, Description: desc + " kredi kartı", Debit: card, SourceID: in.SourceID},
 	}
 	for _, l := range lines {
@@ -199,8 +214,14 @@ func ZEntry(in ZInput) (Entry, error) {
 		if !l.Rate.IsNegative() {
 			label = " %" + l.Rate.String()
 		}
-		sales := rateLeaf("600", l.Rate, "perakende satış", in.Plan)
-		vat := rateLeaf("391", l.Rate, "hesaplanan kdv", in.Plan)
+		sales := in.Accounts.ZSales.For(l.Rate)
+		if sales == "" {
+			sales = rateLeaf("600", l.Rate, "perakende satış", in.Plan)
+		}
+		vat := in.Accounts.ZVAT.For(l.Rate)
+		if vat == "" {
+			vat = rateLeaf("391", l.Rate, "hesaplanan kdv", in.Plan)
+		}
 		out = append(out,
 			Line{Account: sales, Description: desc + label + " satış", Credit: l.Base, SourceID: in.SourceID},
 			Line{Account: vat, Description: desc + label + " hesaplanan KDV", Credit: l.Tax, SourceID: in.SourceID})
