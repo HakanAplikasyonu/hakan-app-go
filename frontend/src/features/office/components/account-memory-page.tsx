@@ -52,6 +52,7 @@ import type {
 } from "../services/account-memory.service";
 import type { ReviewSuggestion } from "../services/review.service";
 import { EngagementPicker, useSelectedEngagement } from "./engagement-picker";
+import { CariOpeningPanel } from "./cari-opening-panel";
 import { LucaPlanPanel } from "./luca-plan-panel";
 import { ReceiptRuleCandidatesPanel } from "./receipt-rule-candidates-panel";
 import { Panel } from "./office-ui";
@@ -640,6 +641,7 @@ function AccountMemoryInner() {
       <AutoCodedPanel engagement={engagement} />
       <PlanPanel engagement={engagement} />
       <MissingPanel engagement={engagement} />
+      <CariOpeningPanel engagement={engagement} />
       <LucaPlanPanel engagement={engagement} />
     </div>
   );

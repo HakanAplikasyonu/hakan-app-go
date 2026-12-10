@@ -117,6 +117,8 @@
   "accept_done": "You joined {{name}}.",
   "settings_nav_label": "Settings menu",
   "settings_section_agents": "Desktop agents",
+  "settings_section_account_rules": "Account rules",
+  "settings_section_account_rules_description": "Office-wide preset rules apply to every taxpayer's invoices; a taxpayer's own rule wins.",
   "settings_section_ai": "AI and approval",
   "settings_section_ai_description": "Auto-approval and rule candidate settings apply to every taxpayer of the office.",
   "settings_section_appearance": "Appearance",

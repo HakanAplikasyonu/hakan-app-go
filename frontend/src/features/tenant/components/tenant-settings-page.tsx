@@ -15,6 +15,7 @@ import { routes } from "@/config/routes";
 import { OfficeDpaCard } from "@/features/legal";
 import { AgentsPanel } from "@/features/office/components/agents-page";
 import { AiApprovalSettings } from "@/features/office/components/ai-approval-settings";
+import { OfficePresetRules } from "@/features/office/components/office-preset-rules";
 import {
   usePatchTenantSettings,
   useTenantSettings,
@@ -59,6 +60,7 @@ type SectionId =
   | "support"
   | "sms"
   | "automations"
+  | "account-rules"
   | "ai"
   | "agents"
   | "appearance";
@@ -153,6 +155,7 @@ export function TenantSettingsPage() {
     can(permissions.tenant.review.read) ||
     can(permissions.tenant.accountRules.read);
   const showAgents = can(permissions.tenant.agents.read);
+  const showRules = can(permissions.tenant.accountRules.read);
   const sections: { id: SectionId; label: string }[] = [
     { id: "office", label: t("tenant.settings_section_office") },
     {
@@ -179,6 +182,14 @@ export function TenantSettingsPage() {
     { id: "support", label: t("tenant.settings_section_support") },
     { id: "sms", label: t("tenant.settings_section_sms") },
     { id: "automations", label: t("tenant.settings_section_automations") },
+    ...(showRules
+      ? [
+          {
+            id: "account-rules" as const,
+            label: t("tenant.settings_section_account_rules"),
+          },
+        ]
+      : []),
     ...(showAi
       ? [{ id: "ai" as const, label: t("tenant.settings_section_ai") }]
       : []),
@@ -373,6 +384,20 @@ export function TenantSettingsPage() {
           >
             <AutomationsCard slug={tenant.slug} canWrite={canWrite} />
           </Section>
+          {/* Ofis geneli hazır kurallar (#1167): kurum VKN listesi → gider hesabı. */}
+          {showRules ? (
+            <Section
+              id="account-rules"
+              title={t("tenant.settings_section_account_rules")}
+              description={t(
+                "tenant.settings_section_account_rules_description",
+              )}
+            >
+              <OfficePresetRules
+                canWrite={can(permissions.tenant.accountRules.write)}
+              />
+            </Section>
+          ) : null}
           {showAi ? (
             <Section
               id="ai"
