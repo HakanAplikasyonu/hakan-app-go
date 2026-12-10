@@ -90,7 +90,8 @@ func (Documents) Check(in DocumentInput, cfg map[string]engine.Effective) ([]eng
 	if p, hit := Blacklisted(cfg, in.PartyTaxID); hit {
 		params := map[string]any{"tax_id": p.TaxID}
 		if p.Reason != "" {
-			params["reason"] = p.Reason
+			// variant picks the text that names the reason.
+			params["reason"], params["variant"] = p.Reason, "reason"
 		}
 		if in.PartyName != "" {
 			params["name"] = in.PartyName

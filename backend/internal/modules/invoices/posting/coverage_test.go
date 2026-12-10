@@ -318,3 +318,26 @@ func TestWithholdingText(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestConvertTolerance: the kuruş farkı eşiği (#1167) decides whether the
+// conversion's difference goes to the biggest base or the fiş is refused.
+func TestConvertTolerance(t *testing.T) {
+	run := func(tol string) ([]group, error) {
+		bases := []group{{Amount: d("100")}}
+		others := [][]group{{{Amount: d("20")}}, nil, nil, {{Amount: d("120.30")}}}
+		err := convert(d("1"), d(tol), "USD", false, bases, others)
+		return bases, err
+	}
+	_, err := run("0.10")
+	var r *Refusal
+	if !errors.As(err, &r) || r.Code != ReasonRounding || r.Detail != "0.30" {
+		t.Fatalf("over the tolerance: %v", err)
+	}
+	bases, err := run("0.50")
+	if err != nil || !bases[0].Amount.Equal(d("100.30")) {
+		t.Fatalf("within: %v %v", err, bases[0].Amount)
+	}
+	if !(Input{}).tolerance().Equal(DefaultTolerance) {
+		t.Fatal("default tolerance")
+	}
+}

@@ -213,6 +213,8 @@ type ZReport struct {
 	// Accounts: the taxpayer's receipt account settings (#1167), as the Z
 	// report's journal draft.
 	Accounts receiptposting.AccountSettings
+	// Tolerance: the office's kuruş farkı eşiği (#1167); nil = default.
+	Tolerance *decimal.Decimal
 }
 
 // ZDoc is the fiş of one Z report: the same lines as its journal draft
@@ -231,7 +233,7 @@ func ZDoc(z ZReport, plan []engine.PlanAccount) (Doc, string) {
 	}
 	e, err := receiptposting.ZEntry(receiptposting.ZInput{SourceID: src, Date: z.Date, ZNumber: z.ZNumber, OKC: z.OKC,
 		Total: z.Total, Tax: z.Tax, Cash: z.Cash, Card: z.Card, Lines: z.Lines, Plan: plan, CardAccount: z.CardAccount,
-		Accounts: z.Accounts})
+		Accounts: z.Accounts, Tolerance: z.Tolerance})
 	if errors.Is(err, receiptposting.ErrZBreakdown) {
 		return d, SkipZBreakdown
 	}

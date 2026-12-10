@@ -757,6 +757,7 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
 		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT, ReceiptType: e.ReceiptType,
 		BaseAccounts: baseAccounts, VATAccounts: st.ExpenseVAT, DescriptionFormat: st.DescriptionFormat,
+		Tolerance: RoundingTolerance(ctx, q, sc),
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)

@@ -7739,7 +7739,7 @@ paths:
       operationId: uploadExcelImport
       summary: Upload an Excel / CSV export
       description: |
-        Requires `tenant.excel_imports.write`, `tenant.engagements.read` and engagement access. xlsx or csv (; or , separated, UTF-8 or Windows-1254), max 20 MB / 100000 rows. Analysis runs at once: a matching template (company > tenant > global) maps the columns without AI; otherwise the AI maps a masked sample (columns under 0.80 confidence go to mapping_review); without AI the mapping is manual.
+        Requires `tenant.excel_imports.write`, `tenant.engagements.read` and engagement access. xlsx, xls (Excel 97-2003, #1167) or csv (; or , separated, UTF-8 or Windows-1254), max 20 MB / 100000 rows. Analysis runs at once: a matching template (company > tenant > global) maps the columns without AI; otherwise the AI maps a masked sample (columns under 0.80 confidence go to mapping_review); without AI the mapping is manual.
         Besides invoices, `payroll`, `expenses`, `retail_sales` (Z reports), `bank_transactions` (#395) and `customers` (cari cards, #669) are accepted; for these the owning module's header names are tried before AI, and the module writes the rows on commit (see `GET /v1/tenant/excel-import-data-types` for the fields). For `payroll`, `period` names the payroll month when the file does not.
       security:
         - bearerAuth: []
@@ -9328,7 +9328,7 @@ paths:
       operationId: importEngagementExpenses
       summary: Import expenses from Excel / CSV
       description: |
-        Requires `tenant.receipts.write` and engagement access. .xlsx or .csv
+        Requires `tenant.receipts.write` and engagement access. .xlsx, .xls (Excel 97-2003, #1167) or .csv
         (max 10 MB, 5 000 rows) with the export's columns; Tarih and Toplam
         are required, the header row is found anywhere in the first sheet
         that has one (common aliases accepted: Fiş Tarihi, Firma, Tutar,
@@ -9402,7 +9402,7 @@ paths:
       operationId: importEngagementRetailSales
       summary: Import Z reports from Excel / CSV
       description: |
-        Requires `tenant.receipts.write` and engagement access. .xlsx or .csv
+        Requires `tenant.receipts.write` and engagement access. .xlsx, .xls (Excel 97-2003, #1167) or .csv
         with the export's columns; Tarih and Toplam are required. Rows become
         pending Z reports with the payment and VAT rate breakdown; the
         continuity check of every ÖKC touched runs afterwards. A row with the
@@ -11321,7 +11321,11 @@ paths:
         correctly are refused with a reason (`outcome: refused`, 200):
         `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
         `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
-        `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
+        `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`, `ROUNDING_DIFFERENCE` (the foreign
+        currency conversion misses by more than the office's kuruş farkı eşiği;
+        detail: the difference). The period's bulk booking also leaves out
+        `BLACKLISTED_PARTY` invoices (counterparty on the office's black list;
+        detail: the VKN / TCKN).
 
         Optional body `{"rebuild": true}` (#1167, multi-invoice editor): when
         the invoice already has a draft that was never approved, exported or
@@ -34104,7 +34108,7 @@ components:
         reason:
           type: string
           description: Why it was refused.
-          enum: [NOT_ACTIVE, EXCLUDED, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, SPECIAL_TAX_ACCOUNT_MISSING, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING]
+          enum: [NOT_ACTIVE, EXCLUDED, FOREIGN_CURRENCY, RETURN_INVOICE, WITHHOLDING, EXEMPTION, SPECIAL_TAX, SPECIAL_TAX_ACCOUNT_MISSING, UNSUPPORTED_TYPE, NO_ITEMS, TOTALS_MISMATCH, ITEM_ACCOUNT_MISSING, ROUNDING_DIFFERENCE, BLACKLISTED_PARTY]
         line_no: { type: integer, description: "ITEM_ACCOUNT_MISSING: the line without an account code." }
         detail: { type: string, description: "SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate." }
         group: { $ref: "#/components/schemas/InvoicePostingGroup" }

@@ -5,6 +5,7 @@
 export const warningText: Record<string, string> = {
   ACCOUNT_NOT_IN_TARGET_PLAN: "Hesap kodu hedef hesap planında yok",
   BASE_TOTAL_MISMATCH: "Satır matrahlarının toplamı ({{actual}}) fatura matrahından ({{expected}}) farklı.",
+  BLACKLISTED_PARTY: "Kara listedeki firma: {{tax_id}}",
   BNK_BALANCE_MISMATCH: "Banka bakiyesi hareketlerle tutmuyor",
   BNK_CASH_LIMIT: "Nakit işlem sınırı aşıldı",
   BNK_FEES_NOT_BOOKED: "Banka masrafları kayda alınmamış",
@@ -25,6 +26,7 @@ export const warningText: Record<string, string> = {
   EARCHIVE_REPORT_ERROR: "e-Arşiv raporu hatalı",
   FIXED_ASSET_CANDIDATE: "Demirbaş olabilecek kalem",
   HEADER_ESTIMATE: "Faturada satır yok; KDV kırılımı başlıktan tahmin edildi.",
+  HIGH_AMOUNT: "Yüksek tutar: {{amount}} TL, ofisin sınırı {{limit}} TL; onay ve aktarım öncesi bakın.",
   INT_CONNECTION_FAILED: "{{source}} bağlantısı hata veriyor, veri gelmiyor",
   INT_SYNC_STALE: "{{source}} bağlantısından {{since}} tarihinden beri veri gelmedi",
   INVALID_TAX_ID: "Karşı tarafın VKN/TCKN'si geçersiz: {{value}}.",
@@ -46,6 +48,7 @@ export const warningText: Record<string, string> = {
   REJECTED: "Alıcı faturayı reddetti.",
   RETAIL_ALREADY_INVOICED: "Perakende satış zaten faturalanmış",
   RETURNED: "Fatura iade yanıtı aldı; işleme karar verin.",
+  ROUNDING_DIFFERENCE: "Kuruş farkı eşiği aşıldı: fark {{difference}} TL, eşik {{tolerance}} TL; fiş oluşturulmadı.",
   SGK_EXIT_NOTICE_MISSING: "{{employee}} için {{exit_date}} tarihli çıkış var, işten çıkış bildirgesi kaydı yok (son gün {{due_date}})",
   SGK_NOTICE_DUE_SOON: "{{employee}} için SGK bildirgesinin son günü {{due_date}}",
   SGK_NOTICE_OVERDUE: "{{employee}} için SGK bildirgesinin son günü {{due_date}} geçti; bildirge verildi olarak işaretlenmedi",

@@ -1,6 +1,26 @@
 package sheet
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xls/xlstest"
+)
+
+// #1167: an Excel 97-2003 expense list (.xls) is read like the template.
+func TestReadLegacyXLS(t *testing.T) {
+	data := xlstest.Write(xlstest.Sheet{Name: "Sayfa1", Rows: [][]any{
+		{"Tarih", "Satıcı", "Toplam"},
+		{46310, "Test Market", 350.5},
+	}})
+	got, err := Read("masraf.xls", data, ExpenseColumns)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	d, ok := Date(got[0].Row["date"])
+	if a, aok := Amount(got[0].Row["total"]); !ok || !aok || d.Format("2006-01-02") != "2026-10-15" || a.String() != "350.5" {
+		t.Fatalf("row %+v", got[0].Row)
+	}
+}
 
 func TestWriteReadRoundTrip(t *testing.T) {
 	rows := []Row{
