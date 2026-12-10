@@ -25,6 +25,31 @@ WHERE organization_id = @organization_id
   AND (@include_retired::boolean OR status = 'active')
 ORDER BY role, priority, created_at, version;
 
+-- name: ListEffectiveOfficeAccountRules :many
+-- Ofis geneli kurallar (#1167): engagement_id NULL olan etkin kurallar her
+-- mükellefe canlı uygulanır. Mükellef kuralın güncel sürümünün kopyasını
+-- taşıyorsa kopya yeter (ofis kuralı dönmez); kopyayı değiştirdiyse (sürüm
+-- > 1) ya da kaldırdıysa ofis kuralı o mükellefe uygulanmaz. Ofis kuralı
+-- kopyadan sonra değiştiyse eski kopyanın kimliği stale_copy_ids'te döner,
+-- canlı ofis kuralı onun yerine geçer.
+SELECT t.*,
+       COALESCE((SELECT array_agg(e.id ORDER BY e.id) FROM account_rules e
+                 JOIN account_rules src ON src.id = e.copied_from AND src.organization_id = e.organization_id
+                 WHERE e.organization_id = @organization_id AND e.engagement_id = @engagement_id::bigint
+                   AND e.status = 'active' AND e.version = 1 AND src.rule_key = t.rule_key
+                   AND e.copied_from <> t.id),
+                '{}')::bigint[] AS stale_copy_ids
+FROM account_rules t
+WHERE t.organization_id = @organization_id AND t.engagement_id IS NULL AND t.status = 'active'
+  AND NOT EXISTS (
+      SELECT 1 FROM account_rules e
+      JOIN account_rules src ON src.id = e.copied_from AND src.organization_id = e.organization_id
+      WHERE e.organization_id = @organization_id AND e.engagement_id = @engagement_id::bigint
+        AND src.rule_key = t.rule_key
+        AND (e.version > 1 OR e.status = 'retired' OR e.copied_from = t.id))
+ORDER BY t.role, t.priority, t.created_at
+LIMIT 2000;
+
 -- name: ListAccountRuleVersions :many
 SELECT * FROM account_rules
 WHERE organization_id = @organization_id
@@ -145,11 +170,13 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 
 -- name: EngagementHasAccountMemory :one
 -- Yükleme sonrası otomatik öneri (#319) yalnızca hesap planı ya da etkin
--- kuralı olan mükellefte çalışır.
+-- kuralı olan mükellefte çalışır; ofis geneli etkin kural (#1167) her
+-- mükellefe uygulandığı için o da sayılır.
 SELECT (EXISTS (SELECT 1 FROM account_plan_imports p
                 WHERE p.organization_id = @organization_id AND p.engagement_id = @engagement_id)
      OR EXISTS (SELECT 1 FROM account_rules r
-                WHERE r.organization_id = @organization_id AND r.engagement_id = @engagement_id
+                WHERE r.organization_id = @organization_id
+                  AND (r.engagement_id = @engagement_id OR r.engagement_id IS NULL)
                   AND r.status = 'active'))::boolean AS has_memory;
 
 -- name: GetAccountRuleSettings :one

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/text/encoding/charmap"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountplan/repository"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountplan/usecase"
@@ -260,5 +261,56 @@ func TestNothingNewAndGenerate(t *testing.T) {
 	}
 	if _, err := e.svc.Generate(ctx, e.scope, e.user, GenerateInput{MainCodes: []string{"600"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad main: %v", err)
+	}
+}
+
+// TestAllocateOpeningMethods (#1167): the taxpayer's cari opening setting
+// decides the new code: by first letter under a prefix (120), a fixed
+// account (320); the default stays the sequential code.
+func TestAllocateOpeningMethods(t *testing.T) {
+	e := setup(t, true)
+	ctx := context.Background()
+	got, err := e.svc.OpeningSettings(ctx, e.scope)
+	if err != nil || got.Customer.Method != "sequential" || got.Customer.Prefix != "" || got.Customer.Example != "120.01.001" || got.Supplier.MainCode != "320" {
+		t.Fatalf("defaults = %+v %v", got, err)
+	}
+	if _, err := e.svc.SaveOpeningSettings(ctx, e.scope, e.user, OpeningSettingsInput{
+		Customer: luca.CariOpening{Method: luca.CariFixed, Prefix: "120.10"},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("fixed without a code: %v", err)
+	}
+	got, err = e.svc.SaveOpeningSettings(ctx, e.scope, e.user, OpeningSettingsInput{
+		Customer: luca.CariOpening{Method: luca.CariFirstLetter, Prefix: "120.10"},
+		Supplier: luca.CariOpening{Method: luca.CariFixed, FixedCode: "320.01.999"},
+	})
+	if err != nil || got.Customer.Example != "120.10.A.01" || got.Supplier.FixedCode != "320.01.999" || got.Supplier.UpdatedAt == nil {
+		t.Fatalf("saved = %+v %v", got, err)
+	}
+	a := e.customer(t, "customer", "Çınar Market", "2222222222")
+	b := e.customer(t, "customer", "Ceylan Kırtasiye", "3333333333")
+	sa, created, err := e.svc.Allocate(ctx, e.scope, e.user, AllocateInput{MainCode: "120", CustomerUUID: &a})
+	if err != nil || !created || sa.Code != "120.10.C.01" || sa.ParentCode != "120.10.C" {
+		t.Fatalf("first letter: %+v %v %v", sa, created, err)
+	}
+	sb, _, err := e.svc.Allocate(ctx, e.scope, e.user, AllocateInput{MainCode: "120", CustomerUUID: &b})
+	if err != nil || sb.Code != "120.10.C.02" {
+		t.Fatalf("next of the letter: %+v %v", sb, err)
+	}
+	fa, created, err := e.svc.Allocate(ctx, e.scope, e.user, AllocateInput{MainCode: "320", CustomerUUID: &a})
+	if err != nil || created || fa.Code != "320.01.999" || fa.Source != "fixed" {
+		t.Fatalf("fixed: %+v %v %v", fa, created, err)
+	}
+	fb, _, err := e.svc.Allocate(ctx, e.scope, e.user, AllocateInput{MainCode: "320", CustomerUUID: &b})
+	if err != nil || fb.Code != "320.01.999" {
+		t.Fatalf("fixed is shared: %+v %v", fb, err)
+	}
+	// Back to the default: the next sequential code, as before.
+	if _, err := e.svc.SaveOpeningSettings(ctx, e.scope, e.user, OpeningSettingsInput{}); err != nil {
+		t.Fatal(err)
+	}
+	c := e.customer(t, "customer", "Deniz Ambalaj", "4444444444")
+	sc, _, err := e.svc.Allocate(ctx, e.scope, e.user, AllocateInput{MainCode: "120", CustomerUUID: &c})
+	if err != nil || sc.Code != "120.01.003" {
+		t.Fatalf("default again: %+v %v", sc, err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	reviewusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/review/usecase"
 	"github.com/google/uuid"
@@ -191,6 +192,11 @@ func (s *Service) SuggestInvoice(ctx context.Context, sub Subject, invoiceUUID u
 		}
 		if done[l.ID][FieldAccount] == "" {
 			a := lineAssignment(rules, x, history)
+			if a.RuleID != 0 && a.Tier == 1 {
+				if a, err = s.officeCodeInPlan(ctx, sub, plans, a); err != nil {
+					return nil, err
+				}
+			}
 			v, err := s.submit(ctx, sub, inv, &l, TargetItem, l.ID, FieldAccount, a, cpKey, nil)
 			if err != nil {
 				return nil, err
@@ -328,6 +334,44 @@ func (s *Service) vatSubAccount(ctx context.Context, sub Subject, plans map[stri
 	return a, nil
 }
 
+// confPlanFallback caps an office rule whose code the taxpayer's plan does
+// not have (#1167): the suggestion waits in the review queue instead of
+// being applied.
+var confPlanFallback = decimal.RequireFromString("0.8000")
+
+// officeCodeInPlan checks an office-wide (or template) rule's code against
+// the taxpayer's plan (#1167). The plan's own leaf is proposed when the code
+// is missing (engine.ResolvePlanCode); either way the rationale says so and
+// the confidence drops below auto-apply. With no plan the code stays.
+func (s *Service) officeCodeInPlan(ctx context.Context, sub Subject, plans map[string][]engine.PlanAccount, a engine.Assignment) (engine.Assignment, error) {
+	if len(a.AccountCode) < 3 {
+		return a, nil
+	}
+	main := a.AccountCode[:3]
+	plan, ok := plans[main]
+	if !ok {
+		var err error
+		if plan, err = s.store.PlanUnder(ctx, sub, main); err != nil {
+			return a, err
+		}
+		plans[main] = plan
+	}
+	res := engine.ResolvePlanCode(a.AccountCode, a.RuleName, plan)
+	if res.Exact {
+		return a, nil
+	}
+	if res.InPlan {
+		a.Rationale += fmt.Sprintf("; uyarı: bu mükellefin hesap planında %s yok, yerine %s önerildi", a.AccountCode, res.Code)
+		a.AccountCode = res.Code
+	} else {
+		a.Rationale += fmt.Sprintf("; uyarı: bu mükellefin hesap planında %s yok, muhasebe programında açılması gerekir", a.AccountCode)
+	}
+	if a.Confidence.GreaterThan(confPlanFallback) {
+		a.Confidence = confPlanFallback
+	}
+	return a, nil
+}
+
 var errNoCounterpartyMain = errors.New("accountrules: no cari main account for this invoice direction")
 
 func (s *Service) counterpartyAssignment(ctx context.Context, sub Subject, rules []engine.Rule, inv Invoice) (engine.Assignment, map[string]any, error) {
@@ -371,6 +415,29 @@ func (s *Service) counterpartyAssignment(ctx context.Context, sub Subject, rules
 		return engine.Assignment{Role: engine.RoleCounterparty, AccountCode: p.AccountCode, Confidence: confCariFound,
 			RuleRef:   "global:counterparty_plan_match",
 			Rationale: fmt.Sprintf("Hesap planında %q adlı cari hesap var: %s", p.Name, p.AccountCode)}, extra, nil
+	}
+	// The taxpayer's opening method (#1167); the default keeps the proposal.
+	opening, err := s.store.CariOpening(ctx, sub, main)
+	if err != nil {
+		return a, nil, err
+	}
+	if !opening.IsDefault() {
+		codes := make([]string, 0, len(plan))
+		taken := make(map[string]bool, len(plan))
+		for _, pa := range plan {
+			codes = append(codes, pa.Code)
+			taken[pa.Code] = true
+		}
+		code, _, shared, err := luca.NextCariCode(main, opening, codes, taken, luca.SubaccountLayout{2, 3}, x.CounterpartyTaxID, inv.CustomerName)
+		if err == nil {
+			p.AccountCode = code
+			extra["open_new"] = !taken[code]
+			if shared {
+				return engine.Assignment{Role: engine.RoleCounterparty, AccountCode: code, Confidence: confCariNew,
+					RuleRef:   "global:counterparty_fixed",
+					Rationale: fmt.Sprintf("Yeni cariler bu mükellefte sabit hesaba işlenir: %q için %s", inv.CustomerName, code)}, extra, nil
+			}
+		}
 	}
 	why := fmt.Sprintf("Cari hesap açma önerisi: %q için %s altında %s", inv.CustomerName, main, p.AccountCode)
 	if len(plan) == 0 {
@@ -460,13 +527,38 @@ func (s *Service) activeRules(ctx context.Context, sub Subject) ([]engine.Rule, 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]engine.Rule, 0, len(rows)+len(engine.Defaults))
-	for _, r := range rows {
+	office, shadowed, err := s.store.OfficeRules(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	return mergeRules(rows, office, shadowed), nil
+}
+
+// mergeRules is what the engine matches for one engagement: its own rules
+// (tier 0, and its template copies, tier 1), the office-wide rules it has no
+// current copy of, in place of copies of an older version (tier 1, #1167: a
+// taxpayer rule always wins over an office rule) and the platform defaults
+// (tier 2).
+func mergeRules(own, office []Rule, shadowed []int64) []engine.Rule {
+	skip := make(map[int64]bool, len(shadowed))
+	for _, id := range shadowed {
+		skip[id] = true
+	}
+	out := make([]engine.Rule, 0, len(own)+len(office)+len(engine.Defaults))
+	add := func(r Rule, isOffice bool) {
 		out = append(out, engine.Rule{ID: r.ID, Key: r.Key, Version: r.Version, Role: r.Role, Priority: r.Priority,
 			Name: r.Name, Conditions: r.Conditions, AccountCode: r.AccountCode, Confidence: r.Confidence,
-			Origin: r.Origin, Ref: r.Ref()})
+			Origin: r.Origin, Office: isOffice, Ref: r.Ref()})
 	}
-	return append(out, engine.Defaults...), nil
+	for _, r := range own {
+		if !skip[r.ID] {
+			add(r, false)
+		}
+	}
+	for _, r := range office {
+		add(r, true)
+	}
+	return append(out, engine.Defaults...)
 }
 
 // Candidates returns repeated decisions that no active rule covers yet.
@@ -544,7 +636,15 @@ func coversKey(c engine.Conditions, key string) bool {
 	if strings.HasPrefix(key, "name:") {
 		return c.CounterpartyNameContains != "" && engine.Fold(c.CounterpartyNameContains) == strings.TrimPrefix(key, "name:")
 	}
-	return c.CounterpartyTaxID == key
+	if c.CounterpartyTaxID == key {
+		return true
+	}
+	for _, id := range c.CounterpartyTaxIDs {
+		if id == key {
+			return true
+		}
+	}
+	return false
 }
 
 func counterpartyKey(inv Invoice) string {

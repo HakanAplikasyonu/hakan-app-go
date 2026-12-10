@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -110,6 +111,12 @@ type Candidate struct {
 // Store persists rules and reads the data the engine needs.
 type Store interface {
 	ListRules(ctx context.Context, org, eng int64, includeRetired bool) ([]Rule, error)
+	// OfficeRules are the office-wide rules that apply live to the
+	// engagement (#1167): every active office rule except those the
+	// engagement holds a copy of the current version of, or whose copy it
+	// edited or removed. shadowed are the engagement's unedited copies of an
+	// older version; the live office rule replaces those.
+	OfficeRules(ctx context.Context, s Subject) (rules []Rule, shadowed []int64, err error)
 	Versions(ctx context.Context, org, eng int64, key uuid.UUID) ([]Rule, error)
 	CreateRule(ctx context.Context, org, eng int64, in RuleInput, origin string, userID int64) (Rule, error)
 	// NewVersion retires the active version of key and stores in as the
@@ -125,6 +132,9 @@ type Store interface {
 	// CounterpartyAccount is the cari remembered for a counterparty VKN /
 	// TCKN under mainCode (#319); ok false when none.
 	CounterpartyAccount(ctx context.Context, s Subject, taxID, mainCode string) (code, name string, ok bool, err error)
+	// CariOpening is how a new cari is coded under mainCode (#1167); the
+	// sequential default when the taxpayer has no setting.
+	CariOpening(ctx context.Context, s Subject, mainCode string) (luca.CariOpening, error)
 	Assigned(ctx context.Context, s Subject, targetType string, ids []int64) (map[int64]map[string]string, error)
 	Candidates(ctx context.Context, s Subject, minCount int64, includeAccepts bool) ([]Candidate, error)
 	// RuleSettings is the office's rule candidate setting (#333); the

@@ -709,9 +709,19 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 	cat, _ := posting.Find(sg.cats, p.CategoryCode.String)
 	deductible := e.IsDeductible != "no" && cat.Deductible != "no"
 	vatAccount := cat.VATAccountCode
-	payment, err := s.paymentAccount(ctx, q, sc, e, sg.plan)
+	// Mükellef fiş hesap ayarları (#1167): kasa / kredi kartı, oran bazında
+	// matrah ve KDV hesabı, fiş açıklaması.
+	st, err := receiptAccounts(ctx, q, sc)
 	if err != nil {
 		return err
+	}
+	payment, err := s.paymentAccount(ctx, q, sc, e, sg.plan, st)
+	if err != nil {
+		return err
+	}
+	var baseAccounts posting.RateAccounts
+	if autoAccount(p.AccountSource.String) {
+		baseAccounts = st.ExpenseBase
 	}
 	// KDV oran kırılımı (#780): her oran kendi 191 alt hesabına.
 	vl, err := q.ListExpenseVatLines(ctx, db.ListExpenseVatLinesParams{TaxpayerID: sc.TaxpayerID, Ids: []int64{e.ID}})
@@ -746,6 +756,7 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 		PaymentAccount: payment, VendorName: e.VendorName.String, ReceiptNumber: e.ReceiptNumber.String,
 		CategoryName: cat.Name, Confidence: dec(p.Confidence), Plan: sg.plan, VatLines: rates,
 		KKEGShare: kkegShare, KKEGAccount: kkegAccount, KKEGVAT: kkegVAT, ReceiptType: e.ReceiptType,
+		BaseAccounts: baseAccounts, VATAccounts: st.ExpenseVAT, DescriptionFormat: st.DescriptionFormat,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)
@@ -758,8 +769,12 @@ func (s *Service) postExpense(ctx context.Context, q *db.Queries, sc engagementc
 
 // paymentAccount is the credit account of an expense: the payment method's
 // main account matched to the plan; on credit (320) the vendor's cari from
-// the counterparty memory when known.
-func (s *Service) paymentAccount(ctx context.Context, q *db.Queries, sc engagementctx.Scope, e db.Expense, plan []engine.PlanAccount) (string, error) {
+// the counterparty memory when known. The taxpayer's cash / credit card
+// account (#1167) wins when set.
+func (s *Service) paymentAccount(ctx context.Context, q *db.Queries, sc engagementctx.Scope, e db.Expense, plan []engine.PlanAccount, st posting.AccountSettings) (string, error) {
+	if acc := st.PaymentAccount(e.PaymentMethod.String); acc != "" {
+		return acc, nil
+	}
 	main, hint := posting.PaymentMain(e.PaymentMethod.String)
 	if main == "320" && e.VendorTaxNumber.Valid {
 		c, err := q.GetCounterpartyAccount(ctx, db.GetCounterpartyAccountParams{

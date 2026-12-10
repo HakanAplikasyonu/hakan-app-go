@@ -88,6 +88,19 @@ type ExpenseInput struct {
 	// ReceiptType is expenses.receipt_type; it picks the entry's document
 	// type for the e-Defter (#780: Luca belge türü). Empty: ÖKC fişi.
 	ReceiptType string
+	// BaseAccounts: the taxpayer's gider fişi matrah account by rate
+	// (#1167). The caller sets it only when the expense account was not
+	// chosen by a person, a rule or the vendor's memory. One known rate:
+	// that rate's account; several rates with their bases: one expense line
+	// per rate. Not used with a KKEG share. Empty: ExpenseAccount.
+	BaseAccounts RateAccounts
+	// VATAccounts: the taxpayer's indirilecek KDV account by rate (#1167),
+	// used instead of the plan's rate sub-account when it is under the same
+	// main account as VATAccount. Empty: the plan decides.
+	VATAccounts RateAccounts
+	// DescriptionFormat: the taxpayer's fiş açıklaması (#1167); empty:
+	// "kategori - satıcı - fiş no".
+	DescriptionFormat string
 }
 
 // ExpenseDocumentType is the journal document type of an expense by its
@@ -141,6 +154,9 @@ func PassengerCarRule(settings []byte) (share decimal.Decimal, vat bool) {
 type VatRate struct {
 	Rate decimal.Decimal
 	Tax  decimal.Decimal
+	// Base is the rate's base (excl. VAT) when read; zero: unknown. Used
+	// only to split the expense by rate (BaseAccounts).
+	Base decimal.Decimal
 }
 
 // ExpenseEntry: gider (net) borç, indirilecek KDV borç, ödeme alacak.
@@ -160,7 +176,7 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 	if len(in.VatLines) > 0 {
 		vl := make([]VatRate, len(in.VatLines))
 		for i, l := range in.VatLines {
-			vl[i] = VatRate{Rate: l.Rate, Tax: l.Tax.Round(2)}
+			vl[i] = VatRate{Rate: l.Rate, Tax: l.Tax.Round(2), Base: l.Base.Round(2)}
 		}
 		in.VatLines = vl
 	}
@@ -171,6 +187,11 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 	desc := strings.TrimSpace(strings.Join(nonEmpty(in.CategoryName, in.VendorName, in.ReceiptNumber), " - "))
 	if desc == "" {
 		desc = "Masraf fişi"
+	}
+	header := "Masraf: " + desc
+	if f := FormatDescription(in.DescriptionFormat, DescFields{Type: "Masraf", Vendor: in.VendorName, Category: in.CategoryName,
+		DocNo: in.ReceiptNumber, Date: in.Date}); f != "" {
+		desc, header = f, f
 	}
 	if len(in.VatLines) > 0 {
 		tax = decimal.Zero
@@ -190,7 +211,7 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 		if vat == "" {
 			vat = "191"
 		}
-		lines = append(lines, Line{Account: in.ExpenseAccount, Description: desc, Debit: net, SourceID: in.SourceID, Confidence: in.Confidence})
+		lines = append(lines, expenseLines(in, desc, net)...)
 		for _, l := range in.VatLines {
 			if !l.Tax.IsPositive() {
 				continue
@@ -200,7 +221,10 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 			// alt hesabı yoksa ana hesap kalır ve fiş kontrolü / Luca
 			// çıktısı alt hesap açılmasını ister (Luca grup hesabına kayıt
 			// almaz).
-			acc := rateLeaf(vat, l.Rate, "kdv", in.Plan)
+			acc := rateSetting(in.VATAccounts, l.Rate, vat)
+			if acc == "" {
+				acc = rateLeaf(vat, l.Rate, "kdv", in.Plan)
+			}
 			r := l.Rate
 			lines = append(lines, Line{Account: acc, Description: "İndirilecek KDV " + rateText(&r), Debit: l.Tax, SourceID: in.SourceID, Confidence: in.Confidence})
 		}
@@ -210,7 +234,11 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 			vat = "191"
 		}
 		if in.TaxRate != nil {
-			vat = rateLeaf(vat, *in.TaxRate, "kdv", in.Plan)
+			if acc := rateSetting(in.VATAccounts, *in.TaxRate, vat); acc != "" {
+				vat = acc
+			} else {
+				vat = rateLeaf(vat, *in.TaxRate, "kdv", in.Plan)
+			}
 		} else if in.NoBreakdownNote != "" {
 			// Kırılım yok (#780): with several rate sub-accounts none is
 			// picked (that would choose a rate); the main code stays and
@@ -222,14 +250,104 @@ func ExpenseEntry(in ExpenseInput) (Entry, error) {
 			vat = ResolveLeaf(vat, "kdv", in.Plan).Code
 		}
 		lines = append(lines,
-			Line{Account: in.ExpenseAccount, Description: desc, Debit: net, SourceID: in.SourceID, Confidence: in.Confidence},
+			Line{Account: expenseAccount(in), Description: desc, Debit: net, SourceID: in.SourceID, Confidence: in.Confidence},
 			Line{Account: vat, Description: strings.TrimSpace("İndirilecek KDV " + rateText(in.TaxRate) + " " + in.NoBreakdownNote), Debit: tax, SourceID: in.SourceID, Confidence: in.Confidence})
 	} else {
-		lines = append(lines, Line{Account: in.ExpenseAccount, Description: desc, Debit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
+		lines = append(lines, Line{Account: expenseAccount(in), Description: desc, Debit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
 	}
 	lines = splitKKEG(lines, in)
 	lines = append(lines, Line{Account: in.PaymentAccount, Description: desc, Credit: in.Total, SourceID: in.SourceID, Confidence: in.Confidence})
-	return Entry{Date: in.Date, Description: "Masraf: " + desc, DocumentType: ExpenseDocumentType(in.ReceiptType), DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+	return Entry{Date: in.Date, Description: header, DocumentType: ExpenseDocumentType(in.ReceiptType), DocumentNo: in.ReceiptNumber, Lines: trimLines(lines)}, nil
+}
+
+// expenseAccount is the expense line's account: the BaseAccounts entry of
+// the expense's one known rate (TaxRate, or a breakdown of one rate), else
+// ExpenseAccount.
+func expenseAccount(in ExpenseInput) string {
+	if !in.BaseAccounts.Any() || in.KKEGShare.IsPositive() {
+		return in.ExpenseAccount
+	}
+	var rate *decimal.Decimal
+	switch {
+	case len(in.VatLines) == 1:
+		rate = &in.VatLines[0].Rate
+	case len(in.VatLines) == 0 && in.TaxRate != nil:
+		rate = in.TaxRate
+	}
+	if rate != nil {
+		if acc := in.BaseAccounts.For(*rate); acc != "" {
+			return acc
+		}
+	}
+	return in.ExpenseAccount
+}
+
+// expenseLines are the expense (net) lines of a deductible expense with a
+// breakdown: one line, or with BaseAccounts and several rates whose bases
+// were read, one line per account (the rate's matrah account, else
+// ExpenseAccount). The bases are fitted to net: a difference up to 10
+// kuruş goes to the largest base; a larger one (or a missing base) keeps
+// the single line.
+func expenseLines(in ExpenseInput, desc string, net decimal.Decimal) []Line {
+	single := []Line{{Account: expenseAccount(in), Description: desc, Debit: net, SourceID: in.SourceID, Confidence: in.Confidence}}
+	if !in.BaseAccounts.Any() || in.KKEGShare.IsPositive() || len(in.VatLines) < 2 {
+		return single
+	}
+	var sum decimal.Decimal
+	for _, l := range in.VatLines {
+		if l.Base.IsNegative() || (l.Tax.IsPositive() && !l.Base.IsPositive()) {
+			return single
+		}
+		sum = sum.Add(l.Base)
+	}
+	diff := net.Sub(sum)
+	if diff.Abs().GreaterThan(zTolerance) {
+		return single
+	}
+	type part struct {
+		code string
+		amt  decimal.Decimal
+	}
+	var parts []part
+	at := map[string]int{}
+	for _, l := range in.VatLines {
+		code := in.BaseAccounts.For(l.Rate)
+		if code == "" {
+			code = in.ExpenseAccount
+		}
+		i, ok := at[code]
+		if !ok {
+			i = len(parts)
+			at[code] = i
+			parts = append(parts, part{code: code})
+		}
+		parts[i].amt = parts[i].amt.Add(l.Base)
+	}
+	big := 0
+	for i, p := range parts {
+		if p.amt.GreaterThan(parts[big].amt) {
+			big = i
+		}
+	}
+	parts[big].amt = parts[big].amt.Add(diff)
+	lines := make([]Line, 0, len(parts))
+	for _, p := range parts {
+		lines = append(lines, Line{Account: p.code, Description: desc, Debit: p.amt, SourceID: in.SourceID, Confidence: in.Confidence})
+	}
+	return lines
+}
+
+// PaymentAccount is the taxpayer's account for a payment method (#1167):
+// cash (and an unknown method) the cash account, a credit card the card
+// account; "" when not set or another method.
+func (s AccountSettings) PaymentAccount(method string) string {
+	switch main, _ := PaymentMain(method); main {
+	case "100":
+		return s.CashAccount
+	case "309":
+		return s.CardAccount
+	}
+	return ""
 }
 
 // splitKKEG moves KKEGShare of the expense line (the first line, always the

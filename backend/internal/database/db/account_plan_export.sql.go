@@ -328,6 +328,49 @@ func (q *Queries) ListAccountPlanExports(ctx context.Context, arg ListAccountPla
 	return items, nil
 }
 
+const listCounterpartyOpeningSettings = `-- name: ListCounterpartyOpeningSettings :many
+SELECT organization_id, engagement_id, main_code, method, prefix, fixed_code, updated_by, created_at, updated_at FROM counterparty_opening_settings
+WHERE organization_id = $1 AND engagement_id = $2
+ORDER BY main_code
+LIMIT 2
+`
+
+type ListCounterpartyOpeningSettingsParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+// Cari bulunamazsa açılış yöntemi (#1167): mükellefin 120 / 320 ayarları.
+func (q *Queries) ListCounterpartyOpeningSettings(ctx context.Context, arg ListCounterpartyOpeningSettingsParams) ([]CounterpartyOpeningSetting, error) {
+	rows, err := q.db.Query(ctx, listCounterpartyOpeningSettings, arg.OrganizationID, arg.EngagementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CounterpartyOpeningSetting{}
+	for rows.Next() {
+		var i CounterpartyOpeningSetting
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.MainCode,
+			&i.Method,
+			&i.Prefix,
+			&i.FixedCode,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCustomersByTaxIDs = `-- name: ListCustomersByTaxIDs :many
 SELECT DISTINCT ON (COALESCE(tax_number, identity_number))
        uuid, name, tax_number, identity_number, tax_office, address, district, city, email
@@ -616,4 +659,48 @@ func (q *Queries) RememberGeneratedCounterpartyAccount(ctx context.Context, arg 
 		arg.DecidedBy,
 	)
 	return err
+}
+
+const upsertCounterpartyOpeningSetting = `-- name: UpsertCounterpartyOpeningSetting :one
+INSERT INTO counterparty_opening_settings (organization_id, engagement_id, main_code, method, prefix, fixed_code, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (engagement_id, main_code) DO UPDATE
+SET method = EXCLUDED.method, prefix = EXCLUDED.prefix, fixed_code = EXCLUDED.fixed_code, updated_by = EXCLUDED.updated_by
+WHERE counterparty_opening_settings.organization_id = EXCLUDED.organization_id
+RETURNING organization_id, engagement_id, main_code, method, prefix, fixed_code, updated_by, created_at, updated_at
+`
+
+type UpsertCounterpartyOpeningSettingParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	EngagementID   int64       `json:"engagement_id"`
+	MainCode       string      `json:"main_code"`
+	Method         string      `json:"method"`
+	Prefix         string      `json:"prefix"`
+	FixedCode      string      `json:"fixed_code"`
+	UpdatedBy      pgtype.Int8 `json:"updated_by"`
+}
+
+func (q *Queries) UpsertCounterpartyOpeningSetting(ctx context.Context, arg UpsertCounterpartyOpeningSettingParams) (CounterpartyOpeningSetting, error) {
+	row := q.db.QueryRow(ctx, upsertCounterpartyOpeningSetting,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.MainCode,
+		arg.Method,
+		arg.Prefix,
+		arg.FixedCode,
+		arg.UpdatedBy,
+	)
+	var i CounterpartyOpeningSetting
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.EngagementID,
+		&i.MainCode,
+		&i.Method,
+		&i.Prefix,
+		&i.FixedCode,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

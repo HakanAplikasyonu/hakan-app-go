@@ -870,6 +870,18 @@ type CounterpartyAccount struct {
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CounterpartyOpeningSetting struct {
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	MainCode       string             `json:"main_code"`
+	Method         string             `json:"method"`
+	Prefix         string             `json:"prefix"`
+	FixedCode      string             `json:"fixed_code"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type CounterpartyReconciliation struct {
 	ID                 int64              `json:"id"`
 	Uuid               uuid.UUID          `json:"uuid"`
@@ -1378,6 +1390,7 @@ type ExportSetting struct {
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 	LucaPullIntegrators       []string           `json:"luca_pull_integrators"`
 	LucaInvoiceLineMode       string             `json:"luca_invoice_line_mode"`
+	ReceiptAccounts           []byte             `json:"receipt_accounts"`
 }
 
 type ForeignInvoiceJournalLink struct {
