@@ -170,4 +170,48 @@ test.describe("mükellef sekmeleri", () => {
 
     await scan(page, "mükellef sekmeleri");
   });
+
+  test("Diğer menüsü: klavyeyle seçilen sekme açılır, yenilemede kalır, × ile kapanır", async ({ page }) => {
+    await uiLogin(page, DEMO.owner);
+    await page.goto(officePath(`/engagements/${atlas}`));
+    await expectShell(page);
+    // Seyrek sekme çubukta yok; "Diğer" menüsünde.
+    await expect(tabs(page).getByRole("link", { name: "Defterler", exact: true })).toHaveCount(0);
+
+    // Klavye: menüyü aç, yazarak süz, Enter ile seç.
+    const more = page.getByTestId("engagement-tabs-more");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByTestId("engagement-tabs-menu");
+    await expect(menu).toBeVisible();
+    await page.keyboard.type("defterle");
+    await expect(menu.getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.waitForURL((u) => u.pathname.endsWith(`/engagements/${atlas}/ledgers`));
+    await expect(menu).toBeHidden();
+    const opened = tabs(page).getByRole("link", { name: "Defterler", exact: true });
+    await expect(opened).toHaveAttribute("aria-current", "page");
+
+    // Esc menüyü kapatır, odak düğmeye döner.
+    await more.click();
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("option", { name: "Defterler", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+
+    // Açılan sekme yenilemede ve başka sekmede de çubukta kalır.
+    await page.goto(officePath(`/engagements/${atlas}`));
+    await expectShell(page);
+    await expect(opened).toBeVisible();
+    await expect(opened).not.toHaveAttribute("aria-current", /.+/);
+
+    // × ile kapanır; yenilemede de kapalı.
+    await page.getByRole("button", { name: "Defterler sekmesini kapat" }).click();
+    await expect(opened).toHaveCount(0);
+    await page.reload();
+    await expectShell(page);
+    await expect(tabs(page).getByRole("link").first()).toBeVisible();
+    await expect(opened).toHaveCount(0);
+  });
 });

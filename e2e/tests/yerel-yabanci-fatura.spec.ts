@@ -106,8 +106,8 @@ test.afterAll(async () => {
 test("ofis lisans faturası ekler; brüt, stopaj, KDV2 ve TL karşılığı hesaplanır", async ({ page }) => {
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath(`/engagements/${engagement}/foreign-invoices?period=${period}`));
-  await page.getByTestId("engagement-tabs-more").click();
-  await expect(page.getByTestId("engagement-tabs").getByRole("link", { name: "Yabancı faturalar / KDV2" })).toBeVisible();
+  // "Diğer" sekmesi açıkken çubukta gerçek sekme olarak durur.
+  await expect(page.getByTestId("engagement-tabs").getByRole("link", { name: "Yabancı faturalar / KDV2" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Beyan Luca'da verilir", { exact: false })).toBeVisible();
   await expect(page.getByTestId("foreign-empty")).toBeVisible();
 
@@ -251,5 +251,5 @@ test("ofis ayarı kapalıyken sekme görünmez", async ({ page }) => {
   }
   await page.goto(officePath(`/engagements/${engagement}`));
   await page.getByTestId("engagement-tabs-more").click();
-  await expect(page.getByTestId("engagement-tabs").getByRole("link", { name: "Yabancı faturalar / KDV2" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Yabancı faturalar / KDV2" })).toBeVisible();
 });

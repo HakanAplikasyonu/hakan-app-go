@@ -6,6 +6,8 @@ import type { components } from "@/generated/api";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { keepWithinEngagement } from "../lib/engagement-nav";
+
 export type LateDocument = components["schemas"]["LateDocument"];
 export type LateDocumentList = components["schemas"]["LateDocumentList"];
 export type LateDocumentSummary = components["schemas"]["LateDocumentSummary"];
@@ -41,6 +43,8 @@ export function useLateDocuments(
         query,
       }),
     enabled: enabled && !!engagement,
+    // Dönem değişince dönem notu yanıp sönmez; önceki sonuç kalır.
+    placeholderData: keepWithinEngagement(engagement),
   });
 }
 

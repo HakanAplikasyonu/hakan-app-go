@@ -128,6 +128,9 @@ export function useForeignServiceKinds(enabled = true) {
         "/v1/tenant/foreign-service-kinds",
       ),
     enabled,
+    // Ofis ayarı seyrek değişir (kaydedilince önbellek güncellenir): mükellef
+    // sekmeleri arasında gezerken sekme çubuğu için yeniden istenmez.
+    staleTime: 5 * 60_000,
   });
 }
 
