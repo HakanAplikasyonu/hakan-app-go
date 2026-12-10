@@ -123,6 +123,12 @@ type Match struct {
 	Reason     string
 }
 
+// Confidence of a learned name alias: after one decision, after two or more.
+var (
+	nameAliasHint    = decimal.RequireFromString("0.60")
+	nameAliasLearned = decimal.RequireFromString("0.75")
+)
+
 var matchLabel = map[string]string{MatchIBAN: "IBAN", MatchTaxID: "VKN/TCKN", MatchName: "ad"}
 
 // Resolve finds the alias of a counterparty: a rule before a learned alias,
@@ -143,11 +149,17 @@ func Resolve(ctx context.Context, q *db.Queries, sub Subject, c Counterparty) (*
 	}
 	a := rows[0]
 	conf := decimal.RequireFromString("0.90")
-	if a.MatchType == MatchName {
-		conf = decimal.RequireFromString("0.85")
-	}
 	if a.Accepts+a.Corrections >= 2 {
 		conf = conf.Add(decimal.RequireFromString("0.03"))
+	}
+	// A bank name is a weak key (shortened, shared by firms of a group):
+	// a learned name alias never passes a review threshold, and one
+	// decision is only a hint (#1167). A rule is the office's own word.
+	if a.MatchType == MatchName {
+		conf = nameAliasHint
+		if a.Accepts+a.Corrections >= 2 {
+			conf = nameAliasLearned
+		}
 	}
 	if a.Status == StatusRule {
 		conf = decimal.RequireFromString("0.97")
@@ -186,6 +198,13 @@ type Decision struct {
 func Learn(ctx context.Context, q *db.Queries, sub Subject, c Counterparty, d Decision) error {
 	if !engine.ValidCode(d.AccountCode) {
 		return fmt.Errorf("%w: account code %q", ErrInvalid, d.AccountCode)
+	}
+	// A group account (bare 120 / 320 …) names nobody: remembering it would
+	// propose the bare main account for this firm forever (#1167).
+	if group, _, err := NeedsSubAccount(ctx, q, sub, d.AccountCode); err != nil {
+		return err
+	} else if group {
+		return nil
 	}
 	k := KeysOf(c)
 	dir := pgtype.Text{String: string(c.Direction), Valid: c.Direction != ""}

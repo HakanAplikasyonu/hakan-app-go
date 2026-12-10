@@ -24876,7 +24876,9 @@ export interface components {
              * @description Why the account was proposed (#39 denetim); shown with account_code and account_name
              * @enum {string}
              */
-            reason_code?: "MANUAL" | "ALIAS" | "INVOICE_CARI" | "TAX_ID_CARI" | "KIND_DEFAULT" | "KIND_DEFAULT_PICK_SUB" | "MARKETPLACE" | "OTHER";
+            reason_code?: "MANUAL" | "ALIAS" | "INVOICE_CARI" | "INVOICE_CARI_CONFLICT" | "TAX_ID_CARI" | "KIND_DEFAULT" | "KIND_DEFAULT_PICK_SUB" | "MARKETPLACE" | "OTHER";
+            /** @description account_code is a group (main) account such as a bare 120 / 320; account_name is then its own name and approving is refused (BANK_POSTING_NEEDS_SUB_ACCOUNT) until a sub account is chosen (#1167) */
+            needs_sub_account?: boolean;
             /** Format: uuid */
             suggestion_uuid?: string;
             suggestion_status?: string;
@@ -25190,6 +25192,21 @@ export interface components {
             counterparty_from_description: boolean;
             /** @description The trial-balance account the movement is booked to or proposed for; null when there is none (#565) */
             posting: null | {
+                /** @description Confidence of the proposal, 0–1 (#1167) */
+                confidence: string | null;
+                /** @description Stored Turkish reason of the proposal */
+                reason: string;
+                /**
+                 * @description Why the account was proposed (see BankPosting.reason_code)
+                 * @enum {string}
+                 */
+                reason_code: "MANUAL" | "ALIAS" | "INVOICE_CARI" | "INVOICE_CARI_CONFLICT" | "TAX_ID_CARI" | "KIND_DEFAULT" | "KIND_DEFAULT_PICK_SUB" | "MARKETPLACE" | "OTHER";
+                /** @description The classification's reason, e.g. `kelime MASRAF` for a keyword (#1167) */
+                kind_reason: string | null;
+                /** @enum {string|null} */
+                kind_source: "bank_code" | "mt940_code" | "payment_purpose" | "counterparty" | "keyword" | "company_rule" | "ai" | "manual" | null;
+                /** @description A group account (bare 120 / 320 …): pick a sub account before approving (#1167) */
+                needs_sub_account: boolean;
                 /** @enum {string} */
                 status: "suggested" | "approved" | "drafted";
                 account_code: string;
@@ -25283,6 +25300,11 @@ export interface components {
             invoice_number: string;
             /** Format: date */
             issue_date: string;
+            /**
+             * Format: date
+             * @description Payment due date; candidates are scored and ranked by it (#1167)
+             */
+            due_date: string | null;
             counterparty_name: string | null;
             open_amount: string;
             score: number;

@@ -43,10 +43,11 @@ func TestAliasLearnResolveAndPromote(t *testing.T) {
 	if err != nil || m == nil || m.Alias.AccountCode != "120.01.015" || m.Alias.MatchType != MatchIBAN {
 		t.Fatalf("match %+v err %v", m, err)
 	}
-	// The same payer written differently, without IBAN: found by name.
+	// The same payer written differently, without IBAN: found by name, but
+	// one decision under a bank name is only a hint (#1167).
 	byName := Counterparty{Name: "X YAZILIM TEKNOLOJILERI AS", Direction: banking.DirIn}
 	m, err = Resolve(ctx, f.q, f.sub, byName)
-	if err != nil || m == nil || m.Alias.MatchType != MatchName || m.Confidence.String() != "0.85" {
+	if err != nil || m == nil || m.Alias.MatchType != MatchName || m.Confidence.String() != "0.6" {
 		t.Fatalf("by name %+v err %v", m, err)
 	}
 	// An outgoing payment to the same firm is not this alias (direction).

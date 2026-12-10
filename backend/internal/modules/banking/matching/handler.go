@@ -387,6 +387,8 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request, v any, err error
 		response.NotFound(w, r, "bank transaction not found")
 	case errors.Is(err, ErrNotMatchable):
 		response.Conflict(w, r, "BANK_TRANSACTION_NOT_MATCHABLE", "this movement is neither a collection nor a payment, or it is cancelled")
+	case errors.Is(err, posting.ErrNeedsSubAccount):
+		response.Error(w, r, http.StatusUnprocessableEntity, posting.CodeNeedsSubAccount, "this is a main account; pick one of its sub accounts")
 	case errors.Is(err, ErrInvalidInvoices), errors.Is(err, ErrInvalidLines), errors.Is(err, ErrInvalidPayroll), errors.Is(err, ErrInvalidSgk), errors.Is(err, ErrInvalidFinancial), errors.Is(err, ErrInvalidTransfer), errors.Is(err, posting.ErrInvalid), errors.Is(err, reviewusecase.ErrInvalid):
 		response.Error(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error())
 	case errors.Is(err, ErrTransferLinked):

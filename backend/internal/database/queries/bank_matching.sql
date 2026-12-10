@@ -11,13 +11,23 @@ ORDER BY transaction_date, id;
 -- tarih penceresi içinde ve tutar / karşı taraf / fatura no'dan en az biri
 -- tutuyor. Tutar, hareketin para biriminde: aynı para birimi ise ödenecek,
 -- TRY hesapta dövizli fatura için TRY karşılığı.
+-- Karşı taraf (#1167): VKN/TCKN, IBAN, takma adın carisinin VKN'leri
+-- (alias_tax_ids) ya da unvanın bir kelimesi (name_terms: hareketin
+-- adından ya da adı yoksa açıklamasından, büyük harf ASCII). Ödenen tutar:
+-- banka eşleşmeleri ve kaynağın bu faturaya bağladığı nakit, kredi kartı,
+-- çek ve senet tahsilat / ödemeleri (settled_amount).
 -- name: ListInvoiceMatchCandidates :many
 SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.payment_due_date, i.currency,
        i.customer_id, i.customer_name, i.customer_tax_number, i.customer_identity_number,
        COALESCE(c.bank_accounts, '[]'::jsonb) AS bank_accounts,
        (CASE WHEN i.currency = @currency::text THEN i.payable_amount ELSE i.payable_amount_try END)::numeric AS comparable_amount,
        COALESCE((SELECT sum(m.amount) FROM bank_transaction_matches m
-                 WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount
+                 WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount,
+       COALESCE((SELECT sum(CASE WHEN f.currency = @currency::text THEN f.amount WHEN @currency::text = 'TRY' THEN f.amount_try ELSE 0 END)
+                 FROM source_financial_transactions f
+                 WHERE f.taxpayer_id = i.taxpayer_id AND f.invoice_id = i.id
+                   AND f.direction = (CASE WHEN i.direction = 'outgoing' THEN 'in' ELSE 'out' END)
+                   AND f.payment_method_type IN ('cash', 'credit_card', 'check', 'promissory_note')), 0)::numeric AS settled_amount
 FROM invoices i
 LEFT JOIN customers c ON c.taxpayer_id = i.taxpayer_id AND c.id = i.customer_id
 WHERE i.taxpayer_id = @taxpayer_id
@@ -31,6 +41,10 @@ WHERE i.taxpayer_id = @taxpayer_id
      OR (sqlc.narg(identity_number)::text IS NOT NULL AND i.customer_identity_number = sqlc.narg(identity_number)::text)
      OR i.invoice_number = ANY(@invoice_numbers::text[])
      OR (sqlc.narg(iban)::text IS NOT NULL AND c.bank_accounts @> jsonb_build_array(jsonb_build_object('iban', sqlc.narg(iban)::text)))
+     OR i.customer_tax_number = ANY(@alias_tax_ids::text[])
+     OR i.customer_identity_number = ANY(@alias_tax_ids::text[])
+     OR EXISTS (SELECT 1 FROM unnest(@name_terms::text[]) w
+                WHERE upper(translate(COALESCE(i.customer_name, ''), 'çğıöşüâîûÇĞİÖŞÜÂÎÛ', 'cgiosuaiuCGIOSUAIU')) LIKE '%' || w || '%')
   )
 ORDER BY i.issue_date DESC, i.id
 LIMIT 200;
@@ -120,7 +134,7 @@ ORDER BY i.issue_date, i.id;
 -- dışında da; fatura no, unvan ya da VKN/TCKN ile hareketin yönündeki açık
 -- faturalar. Süzgeçler isteğe bağlıdır: terim, düzenleme tarihi aralığı ve
 -- fatura tutarı aralığı (hareketin para biriminde); boş olan uygulanmaz.
-SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.customer_name,
+SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.payment_due_date, i.customer_name,
        (CASE WHEN i.currency = @currency::text THEN i.payable_amount ELSE i.payable_amount_try END)::numeric AS comparable_amount,
        COALESCE((SELECT sum(m.amount) FROM bank_transaction_matches m
                  WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount

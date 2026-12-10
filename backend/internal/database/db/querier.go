@@ -1511,6 +1511,9 @@ type Querier interface {
 	// Cari bulunamazsa açılış yöntemi (#1167): mükellefin 120 / 320 ayarları.
 	ListCounterpartyOpeningSettings(ctx context.Context, arg ListCounterpartyOpeningSettingsParams) ([]CounterpartyOpeningSetting, error)
 	ListCounterpartyReconciliations(ctx context.Context, arg ListCounterpartyReconciliationsParams) ([]ListCounterpartyReconciliationsRow, error)
+	// Banka eşleştirme (#1167): takma adın gösterdiği cari hesabın VKN/TCKN'leri;
+	// hareketin VKN'si yokken o firmanın faturaları aday olur.
+	ListCounterpartyTaxIDsByAccount(ctx context.Context, arg ListCounterpartyTaxIDsByAccountParams) ([]string, error)
 	ListCurrentLegalDocuments(ctx context.Context, language string) ([]LegalDocument, error)
 	ListCustomerSourceLinks(ctx context.Context, arg ListCustomerSourceLinksParams) ([]CustomerSourceLink, error)
 	// Dosyadaki vergi bilgileri: VKN / TCKN ile cari kartı.
@@ -1714,6 +1717,11 @@ type Querier interface {
 	// tarih penceresi içinde ve tutar / karşı taraf / fatura no'dan en az biri
 	// tutuyor. Tutar, hareketin para biriminde: aynı para birimi ise ödenecek,
 	// TRY hesapta dövizli fatura için TRY karşılığı.
+	// Karşı taraf (#1167): VKN/TCKN, IBAN, takma adın carisinin VKN'leri
+	// (alias_tax_ids) ya da unvanın bir kelimesi (name_terms: hareketin
+	// adından ya da adı yoksa açıklamasından, büyük harf ASCII). Ödenen tutar:
+	// banka eşleşmeleri ve kaynağın bu faturaya bağladığı nakit, kredi kartı,
+	// çek ve senet tahsilat / ödemeleri (settled_amount).
 	ListInvoiceMatchCandidates(ctx context.Context, arg ListInvoiceMatchCandidatesParams) ([]ListInvoiceMatchCandidatesRow, error)
 	ListInvoiceSources(ctx context.Context, arg ListInvoiceSourcesParams) ([]InvoiceSource, error)
 	ListInvoiceTaxSummaries(ctx context.Context, arg ListInvoiceTaxSummariesParams) ([]InvoiceTaxSummary, error)

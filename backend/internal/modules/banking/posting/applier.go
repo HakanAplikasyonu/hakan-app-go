@@ -52,6 +52,14 @@ func (Applier) Apply(ctx context.Context, tx reviewusecase.Tx, sug reviewusecase
 		return nil, fmt.Errorf("bank_account: unsupported target %s", sug.Input.TargetType)
 	}
 	sub := subjectOfSuggestion(sug)
+	// A group account (bare 120 / 320 …) names no customer or supplier: it
+	// is never approved, by hand or by the threshold (#1167).
+	if err := requireLeaf(ctx, q, sub, v.AccountCode); err != nil {
+		if errors.Is(err, ErrNeedsSubAccount) {
+			return nil, fmt.Errorf("%w: %w", reviewusecase.ErrInvalidValue, err)
+		}
+		return nil, err
+	}
 	tid := *sug.Input.TargetID
 	t, err := q.GetBankTransactionForPosting(ctx, db.GetBankTransactionForPostingParams{TaxpayerID: sub.TaxpayerID, ID: pgtype.Int8{Int64: tid, Valid: true}})
 	if err != nil {
@@ -96,7 +104,11 @@ func (Applier) Apply(ctx context.Context, tx reviewusecase.Tx, sug reviewusecase
 	}); err != nil {
 		return nil, fmt.Errorf("approve posting: %w", err)
 	}
-	if !isAutomatic(ctx) {
+	// Accepting the usual account of the movement's type (780 for a fee,
+	// 770 for rent …) says nothing about the counterparty: only a choice,
+	// a correction or an accepted cari / alias teaches the memory (#1167).
+	typeDefault := !correction && found && cur.Source == SourceKindDefault
+	if !isAutomatic(ctx) && !typeDefault {
 		cp := Counterparty{Name: t.CounterpartyName.String, IBAN: t.CounterpartyIban.String,
 			TaxID: t.CounterpartyTaxNumber.String + t.CounterpartyIdentityNumber.String, Direction: banking.Direction(t.DebitCredit)}
 		if !KeysOf(cp).empty() {

@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -158,8 +159,8 @@ func TestControls(t *testing.T) {
 	}
 }
 
-// #710: a same-amount invoice of another company is not suggested; on the
-// movement's screen only related or same-amount candidates are shown.
+// #710: a same-amount invoice of another company is not suggested; #1167:
+// nor listed on the movement's screen (the manual search still finds it).
 func TestUnrelatedNotSuggested(t *testing.T) {
 	m := Movement{Date: on(10), Direction: banking.DirIn, Amount: d("12000"), TaxID: "9100000021"}
 	other := Candidate{ID: 1, IssueDate: on(10), Open: d("12000"), TaxID: "9999999999"} // 40 + 10 = 50
@@ -167,12 +168,122 @@ func TestUnrelatedNotSuggested(t *testing.T) {
 	if dd.Outcome != OutcomeNone {
 		t.Fatalf("amount + date only → none, got %s", dd.Outcome)
 	}
-	if !Relevant(dd.Ranked[0]) || Related(dd.Ranked[0]) {
-		t.Fatalf("same amount: relevant but not related, parts %v", dd.Ranked[0].Parts)
+	if Related(dd.Ranked[0]) {
+		t.Fatalf("same amount only is not related, parts %v", dd.Ranked[0].Parts)
 	}
 	dateOnly := ScoreCandidate(m, Candidate{IssueDate: on(10), Open: d("99")}, opt)
-	if Relevant(dateOnly) {
+	if Related(dateOnly) {
 		t.Fatalf("date window only is not shown, parts %v", dateOnly.Parts)
+	}
+}
+
+// #1167: most Excel / CSV statements have no name column; the invoice
+// party's name in the description is the evidence. Its words admit the
+// invoices in the candidate query whatever their amount (a partial
+// payment), and the whole name must be there for the name part.
+func TestNameInDescription(t *testing.T) {
+	m := Movement{Date: on(20), Direction: banking.DirIn, Amount: d("5000"),
+		Description: "FAST GELEN DENEME YAPI MALZ EKIM ODEMESI"}
+	right := Candidate{ID: 1, IssueDate: on(1), Open: d("12000"), Name: "Deneme Yapı Malzemeleri İnşaat Ltd. Şti."}
+	sameAmount := Candidate{ID: 2, IssueDate: on(20), Open: d("5000"), Name: "Başka Gıda A.Ş."}
+	s := ScoreCandidate(m, right, opt)
+	if _, ok := s.Parts["name"]; !ok || !Related(s) {
+		t.Fatalf("name in description not found: %v", s.Parts)
+	}
+	if Related(ScoreCandidate(m, sameAmount, opt)) {
+		t.Fatal("another firm's same-amount invoice is listed")
+	}
+	terms := NameTerms("", m.Description)
+	if !slices.Contains(terms, "DENEME") || !slices.Contains(terms, "MALZ") || slices.Contains(terms, "ODEMESI") || slices.Contains(terms, "EKIM") {
+		t.Fatalf("name terms %v", terms)
+	}
+	// With a name column its words are the terms.
+	if got := NameTerms("DENEME YAPI LTD", m.Description); len(got) != 2 || got[0] != "DENEME" || got[1] != "YAPI" {
+		t.Fatalf("name column terms %v", got)
+	}
+	for _, c := range []struct {
+		text, name string
+		want       bool
+	}{
+		{"EFT DENEME YAPI MALZ", "Deneme Yapı Malzemeleri Ltd.", true},
+		{"EFT DENEME ODEME", "Deneme Yapı Malzemeleri Ltd.", false}, // part of the name only
+		{"HAVALE AY TEKSTIL", "Ay Ltd. Şti.", false},                // too short to trust
+		{"HAVALE ABC INSAAT", "Abc İnşaat Taahhüt A.Ş.", false},     // three letters
+		{"EFT KORU INSAAT HAKEDIS", "Koru İnşaat Taahhüt Ltd.", true},
+		{"EFT INSAAT HAKEDIS", "Koru İnşaat Taahhüt Ltd.", false}, // the sector word names no firm
+	} {
+		if got := NameInText(c.text, c.name); got != c.want {
+			t.Errorf("%q in %q = %v, want %v", c.name, c.text, got, c.want)
+		}
+	}
+}
+
+// #1167: sector words do not make two firms one.
+func TestSectorWordsIgnored(t *testing.T) {
+	if NamesMatch("YILDIZ INSAAT", "Ay İnşaat Ltd. Şti.") {
+		t.Fatal("shared sector word matched")
+	}
+	if !NamesMatch("KORU INSAAT", "Koru İnşaat Taahhüt Ltd. Şti.") {
+		t.Fatal("same firm with sector words not matched")
+	}
+}
+
+// #1167: the fee allowance is at most 2 % of the invoice: 10 TL short of a
+// 300 TL invoice is a partial payment, 5 TL short of 12 000 an EFT fee.
+func TestFeeAllowanceCapped(t *testing.T) {
+	small := ScoreCandidate(Movement{Date: on(10), Direction: banking.DirIn, Amount: d("290")}, Candidate{IssueDate: on(10), Open: d("300")}, opt)
+	if _, ok := small.Parts["amount_less_fee"]; ok {
+		t.Fatalf("10 short of 300 counted as a fee: %v", small.Parts)
+	}
+	big := ScoreCandidate(Movement{Date: on(10), Direction: banking.DirIn, Amount: d("11995")}, Candidate{IssueDate: on(10), Open: d("12000")}, opt)
+	if _, ok := big.Parts["amount_less_fee"]; !ok {
+		t.Fatalf("5 short of 12000 is a fee: %v", big.Parts)
+	}
+	if got := opt.FeeAllowance(d("300")); !got.Equal(d("6")) {
+		t.Fatalf("allowance %s", got)
+	}
+}
+
+// #1167: the date part follows the due date when the invoice has one: a
+// payment on its due date is on time, however old the invoice; a payment
+// on the issue date of an invoice due in two months is not.
+func TestDateScoreUsesDueDate(t *testing.T) {
+	due := on(30)
+	m := Movement{Date: on(30), Direction: banking.DirOut, Amount: d("1")}
+	if s := ScoreCandidate(m, Candidate{IssueDate: on(1), DueDate: &due, Open: d("9")}, opt); s.Parts["date"] != 10 {
+		t.Fatalf("on due date: %v", s.Parts)
+	}
+	m.Date = on(1)
+	if s := ScoreCandidate(m, Candidate{IssueDate: on(1), DueDate: &due, Open: d("9")}, opt); s.Parts["date"] != 0 {
+		t.Fatalf("issue day of a later due invoice: %v", s.Parts)
+	}
+	// Equal scores: the invoice due first comes first.
+	early, late := on(5), on(25)
+	r := []Score{{Candidate: Candidate{ID: 2, DueDate: &late}}, {Candidate: Candidate{ID: 1, DueDate: &early}}}
+	Rank(r)
+	if r[0].Candidate.ID != 1 {
+		t.Fatalf("rank by due date: %+v", r)
+	}
+}
+
+// #1167: a bulk payment closes invoices of the firm the movement points
+// at, never two invoices of any firm that happen to add up.
+func TestCombinationNeedsEvidence(t *testing.T) {
+	m := Movement{Date: on(25), Direction: banking.DirIn, Amount: d("5000"), Description: "EFT GELEN ODEME"}
+	cands := []Candidate{
+		{ID: 1, Number: "A1", IssueDate: on(1), Open: d("3000"), TaxID: "9100000021", Name: "Deneme Bilişim A.Ş."},
+		{ID: 2, Number: "A2", IssueDate: on(2), Open: d("2000"), TaxID: "9100000021", Name: "Deneme Bilişim A.Ş."},
+	}
+	if dd := Decide(m, cands, opt); dd.Combination {
+		t.Fatalf("combination without evidence: %+v", dd.Picks)
+	}
+	m.Description = "EFT GELEN DENEME BILISIM ODEME"
+	if dd := Decide(m, cands, opt); !dd.Combination || len(dd.Picks) != 2 {
+		t.Fatalf("combination with the name: %s %+v", dd.Outcome, dd.Picks)
+	}
+	m.Description, m.AliasTaxIDs = "EFT GELEN ODEME", []string{"9100000021"}
+	if dd := Decide(m, cands, opt); !dd.Combination {
+		t.Fatalf("combination with the alias memory: %s", dd.Outcome)
 	}
 }
 

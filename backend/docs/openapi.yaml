@@ -31773,7 +31773,13 @@ components:
         reason_code:
           type: string
           description: Why the account was proposed (#39 denetim); shown with account_code and account_name
-          enum: [MANUAL, ALIAS, INVOICE_CARI, TAX_ID_CARI, KIND_DEFAULT, KIND_DEFAULT_PICK_SUB, MARKETPLACE, OTHER]
+          enum: [MANUAL, ALIAS, INVOICE_CARI, INVOICE_CARI_CONFLICT, TAX_ID_CARI, KIND_DEFAULT, KIND_DEFAULT_PICK_SUB, MARKETPLACE, OTHER]
+        needs_sub_account:
+          type: boolean
+          description: >-
+            account_code is a group (main) account such as a bare 120 / 320;
+            account_name is then its own name and approving is refused
+            (BANK_POSTING_NEEDS_SUB_ACCOUNT) until a sub account is chosen (#1167)
         suggestion_uuid: { type: string, format: uuid }
         suggestion_status: { type: string }
         journal_draft_uuid: { type: string, format: uuid }
@@ -32137,8 +32143,20 @@ components:
           oneOf:
             - { type: "null" }
             - type: object
-              required: [status, account_code, account_name, source, journal_draft_uuid, commission_amount, commission_account_code, gross_amount]
+              required: [status, account_code, account_name, source, journal_draft_uuid, commission_amount, commission_account_code, gross_amount,
+                confidence, reason, reason_code, kind_reason, kind_source, needs_sub_account]
               properties:
+                confidence: { type: [string, "null"], description: "Confidence of the proposal, 0–1 (#1167)" }
+                reason: { type: string, description: "Stored Turkish reason of the proposal" }
+                reason_code:
+                  type: string
+                  description: Why the account was proposed (see BankPosting.reason_code)
+                  enum: [MANUAL, ALIAS, INVOICE_CARI, INVOICE_CARI_CONFLICT, TAX_ID_CARI, KIND_DEFAULT, KIND_DEFAULT_PICK_SUB, MARKETPLACE, OTHER]
+                kind_reason: { type: [string, "null"], description: "The classification's reason, e.g. `kelime MASRAF` for a keyword (#1167)" }
+                kind_source:
+                  type: [string, "null"]
+                  enum: [bank_code, mt940_code, payment_purpose, counterparty, keyword, company_rule, ai, manual, null]
+                needs_sub_account: { type: boolean, description: "A group account (bare 120 / 320 …): pick a sub account before approving (#1167)" }
                 status: { type: string, enum: [suggested, approved, drafted] }
                 account_code: { type: string }
                 account_name: { type: string }
@@ -32209,11 +32227,12 @@ components:
         label: { type: string }
     BankMatchCandidate:
       type: object
-      required: [invoice_uuid, invoice_number, issue_date, counterparty_name, open_amount, score, parts]
+      required: [invoice_uuid, invoice_number, issue_date, due_date, counterparty_name, open_amount, score, parts]
       properties:
         invoice_uuid: { type: string, format: uuid }
         invoice_number: { type: string }
         issue_date: { type: string, format: date }
+        due_date: { type: [string, "null"], format: date, description: "Payment due date; candidates are scored and ranked by it (#1167)" }
         counterparty_name: { type: [string, "null"] }
         open_amount: { type: string }
         score: { type: integer }
