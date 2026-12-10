@@ -12,6 +12,7 @@ kenar çubuğunda, mükellef panelinde üst menüdedir.
 | [Masaüstü ajanı](masaustu.md) | Ofis bilgisayarına kurulan ajan: kurulum, klasör izleme, sorun giderme |
 | [WhatsApp Web uzantısı](whatsapp-uzantisi.md) | WhatsApp'tan gelen fiş ve belgeyi tek tıkla kaydetme: kurulum, eşleştirme, gizlilik |
 | [Demo senaryosu](demo-senaryosu.md) | Pilot gösterimi yapan ekip: `make demo` ile kurulum ve ekran ekran Ekim kapanışı; `make demo-big` ile üç ofisli, 24 aylık sunum verisi |
+| [Deneme veri paketi](deneme-veri-paketi.md) | Canlı denemeyi hazırlayan ekip: tek mükellefe bir aylık uydurma fatura, masraf, Z raporu ve banka ekstresi dosyaları; Luca'da denetim listesi |
 
 ## Bakım
 
