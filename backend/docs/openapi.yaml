@@ -39090,6 +39090,12 @@ components:
           description: Any of these VKN / TCKN (office preset rules, #1167). Duplicates are dropped.
         counterparty_name_contains: { type: string }
         item_name_contains: { type: array, items: { type: string }, maxItems: 20 }
+        keyword_field:
+          type: string
+          enum: [item_name, description, note, counterparty_name]
+          description: >-
+            Where item_name_contains is searched (#1167): the line item name (default when absent),
+            the line description, the invoice note(s) or the counterparty name.
         line_type: { type: string, enum: [goods, service, fixed_asset_candidate, discount, expense, unknown] }
         tax_rate: { type: string, examples: ["20"] }
 

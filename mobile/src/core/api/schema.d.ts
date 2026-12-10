@@ -31553,6 +31553,11 @@ export interface components {
             counterparty_tax_ids?: string[];
             counterparty_name_contains?: string;
             item_name_contains?: string[];
+            /**
+             * @description Where item_name_contains is searched (#1167): the line item name (default when absent), the line description, the invoice note(s) or the counterparty name.
+             * @enum {string}
+             */
+            keyword_field?: "item_name" | "description" | "note" | "counterparty_name";
             /** @enum {string} */
             line_type?: "goods" | "service" | "fixed_asset_candidate" | "discount" | "expense" | "unknown";
             /** @example 20 */

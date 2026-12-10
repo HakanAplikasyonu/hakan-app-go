@@ -188,7 +188,8 @@ func (s *Service) SuggestInvoice(ctx context.Context, sub Subject, invoiceUUID u
 	for _, l := range inv.Lines {
 		x := engine.Context{
 			Direction: inv.Direction, InvoiceType: inv.Type, CounterpartyTaxID: firstNonEmpty(inv.TaxNumber, inv.IdentityNumber),
-			CounterpartyName: inv.CustomerName, ItemName: l.Name, LineType: l.LineType, TaxRate: l.TaxRate,
+			CounterpartyName: inv.CustomerName, ItemName: l.Name, LineDescription: l.Description, InvoiceNote: inv.Note,
+			LineType: l.LineType, TaxRate: l.TaxRate,
 		}
 		if done[l.ID][FieldAccount] == "" {
 			a := lineAssignment(rules, x, history)
@@ -383,7 +384,7 @@ var errNoCounterpartyMain = errors.New("accountrules: no cari main account for t
 
 func (s *Service) counterpartyAssignment(ctx context.Context, sub Subject, rules []engine.Rule, inv Invoice) (engine.Assignment, map[string]any, error) {
 	x := engine.Context{Direction: inv.Direction, InvoiceType: inv.Type,
-		CounterpartyTaxID: firstNonEmpty(inv.TaxNumber, inv.IdentityNumber), CounterpartyName: inv.CustomerName}
+		CounterpartyTaxID: firstNonEmpty(inv.TaxNumber, inv.IdentityNumber), CounterpartyName: inv.CustomerName, InvoiceNote: inv.Note}
 	a, _ := engine.Pick(rules, engine.RoleCounterparty, x)
 	// Order (#319): the engagement's own cari rule > the cari the accountant
 	// confirmed for this VKN > an office template rule > the plan account

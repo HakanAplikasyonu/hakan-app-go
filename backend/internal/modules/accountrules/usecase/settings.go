@@ -125,11 +125,15 @@ type PreviewLine struct {
 	CustomerName   string
 	ItemID         int64
 	ItemName       string
-	LineType       string
-	TaxRate        decimal.Decimal
-	LineCode       string // approved account code of the line ("" = none)
-	VATCode        string
-	CustomerCode   string
+	// ItemDescription and Note feed keyword rules on the line description
+	// and the invoice note (#1167).
+	ItemDescription string
+	Note            string
+	LineType        string
+	TaxRate         decimal.Decimal
+	LineCode        string // approved account code of the line ("" = none)
+	VATCode         string
+	CustomerCode    string
 }
 
 // RulePreview is what a rule would have matched (#333): in the last
@@ -184,7 +188,8 @@ func (s *Service) PreviewRule(ctx context.Context, org, eng int64, in RuleInput,
 	counted := map[int64]bool{} // counterparty rules: one decision per invoice
 	for _, l := range lines {
 		x := engine.Context{Direction: l.Direction, InvoiceType: l.InvoiceType,
-			CounterpartyTaxID: firstNonEmpty(l.TaxNumber, l.IdentityNumber), CounterpartyName: l.CustomerName}
+			CounterpartyTaxID: firstNonEmpty(l.TaxNumber, l.IdentityNumber), CounterpartyName: l.CustomerName,
+			InvoiceNote: l.Note}
 		approved := ""
 		switch in.Role {
 		case engine.RoleCounterparty:
@@ -196,10 +201,10 @@ func (s *Service) PreviewRule(ctx context.Context, org, eng int64, in RuleInput,
 			if !l.TaxRate.IsPositive() {
 				continue
 			}
-			x.ItemName, x.LineType, x.TaxRate = l.ItemName, l.LineType, l.TaxRate
+			x.ItemName, x.LineDescription, x.LineType, x.TaxRate = l.ItemName, l.ItemDescription, l.LineType, l.TaxRate
 			approved = l.VATCode
 		default:
-			x.ItemName, x.LineType, x.TaxRate = l.ItemName, l.LineType, l.TaxRate
+			x.ItemName, x.LineDescription, x.LineType, x.TaxRate = l.ItemName, l.ItemDescription, l.LineType, l.TaxRate
 			approved = l.LineCode
 		}
 		if ok, _ := in.Conditions.Match(x); !ok {
