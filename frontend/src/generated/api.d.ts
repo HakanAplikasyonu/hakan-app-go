@@ -5611,7 +5611,7 @@ export interface paths {
         put?: never;
         /**
          * Upload an Excel / CSV export
-         * @description Requires `tenant.excel_imports.write`, `tenant.engagements.read` and engagement access. xlsx or csv (; or , separated, UTF-8 or Windows-1254), max 20 MB / 100000 rows. Analysis runs at once: a matching template (company > tenant > global) maps the columns without AI; otherwise the AI maps a masked sample (columns under 0.80 confidence go to mapping_review); without AI the mapping is manual.
+         * @description Requires `tenant.excel_imports.write`, `tenant.engagements.read` and engagement access. xlsx, xls (Excel 97-2003, #1167) or csv (; or , separated, UTF-8 or Windows-1254), max 20 MB / 100000 rows. Analysis runs at once: a matching template (company > tenant > global) maps the columns without AI; otherwise the AI maps a masked sample (columns under 0.80 confidence go to mapping_review); without AI the mapping is manual.
          *     Besides invoices, `payroll`, `expenses`, `retail_sales` (Z reports), `bank_transactions` (#395) and `customers` (cari cards, #669) are accepted; for these the owning module's header names are tried before AI, and the module writes the rows on commit (see `GET /v1/tenant/excel-import-data-types` for the fields). For `payroll`, `period` names the payroll month when the file does not.
          */
         post: operations["uploadExcelImport"];
@@ -6932,7 +6932,7 @@ export interface paths {
         put?: never;
         /**
          * Import expenses from Excel / CSV
-         * @description Requires `tenant.receipts.write` and engagement access. .xlsx or .csv
+         * @description Requires `tenant.receipts.write` and engagement access. .xlsx, .xls (Excel 97-2003, #1167) or .csv
          *     (max 10 MB, 5 000 rows) with the export's columns; Tarih and Toplam
          *     are required, the header row is found anywhere in the first sheet
          *     that has one (common aliases accepted: Fiş Tarihi, Firma, Tutar,
@@ -7003,7 +7003,7 @@ export interface paths {
         put?: never;
         /**
          * Import Z reports from Excel / CSV
-         * @description Requires `tenant.receipts.write` and engagement access. .xlsx or .csv
+         * @description Requires `tenant.receipts.write` and engagement access. .xlsx, .xls (Excel 97-2003, #1167) or .csv
          *     with the export's columns; Tarih and Toplam are required. Rows become
          *     pending Z reports with the payment and VAT rate breakdown; the
          *     continuity check of every ÖKC touched runs afterwards. A row with the
@@ -8459,7 +8459,11 @@ export interface paths {
          *     correctly are refused with a reason (`outcome: refused`, 200):
          *     `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
          *     `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
-         *     `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
+         *     `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`, `ROUNDING_DIFFERENCE` (the foreign
+         *     currency conversion misses by more than the office's kuruş farkı eşiği;
+         *     detail: the difference). The period's bulk booking also leaves out
+         *     `BLACKLISTED_PARTY` invoices (counterparty on the office's black list;
+         *     detail: the VKN / TCKN).
          *
          *     Optional body `{"rebuild": true}` (#1167, multi-invoice editor): when
          *     the invoice already has a draft that was never approved, exported or
@@ -22153,8 +22157,8 @@ export interface components {
             review_fields: string[];
             /** @description Field checks a pending photo / imported expense fails on its current values; see ReceiptCapture.read_checks. */
             read_checks: ("READ_TAX_ID_INVALID" | "READ_VAT_RATE_NOT_LEGAL" | "READ_DATE_IN_FUTURE")[];
-            /** @description Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen */
-            checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE" | "RECEIPT_NO_BUYER" | "RECEIPT_ALREADY_IN_INVOICES" | "OUT_OF_PERIOD")[];
+            /** @description Open receipt-check warnings of the expense (Fiş yapay zekâ kontrolleri), shown as a badge on the approval screen. HIGH_AMOUNT and BLACKLISTED_PARTY are the office's review checks (#1167: high amount limit, black list). */
+            checks: ("RECEIPT_BUYER_MISMATCH" | "PLATE_NOT_REGISTERED" | "PLATE_UNREADABLE" | "RECEIPT_NO_BUYER" | "RECEIPT_ALREADY_IN_INVOICES" | "OUT_OF_PERIOD" | "HIGH_AMOUNT" | "BLACKLISTED_PARTY")[];
             journal: components["schemas"]["ReceiptJournalRef"] | null;
             /**
              * Format: date-time
@@ -27064,7 +27068,7 @@ export interface components {
              * @description Why it was refused.
              * @enum {string}
              */
-            reason?: "NOT_ACTIVE" | "EXCLUDED" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "SPECIAL_TAX_ACCOUNT_MISSING" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING";
+            reason?: "NOT_ACTIVE" | "EXCLUDED" | "FOREIGN_CURRENCY" | "RETURN_INVOICE" | "WITHHOLDING" | "EXEMPTION" | "SPECIAL_TAX" | "SPECIAL_TAX_ACCOUNT_MISSING" | "UNSUPPORTED_TYPE" | "NO_ITEMS" | "TOTALS_MISMATCH" | "ITEM_ACCOUNT_MISSING" | "ROUNDING_DIFFERENCE" | "BLACKLISTED_PARTY";
             /** @description ITEM_ACCOUNT_MISSING: the line without an account code. */
             line_no?: number;
             /** @description SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate. */

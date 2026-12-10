@@ -43,11 +43,10 @@ type ExcelSummary = {
   errors?: number;
 };
 
-/**
- * iPhone fotoğrafı (HEIC) sunucuda okunmaz; tarayıcı açabiliyorsa (Safari)
- * JPEG'e çevrilir, açamıyorsa null.
- */
-async function heicToJpeg(file: File): Promise<File | null> {
+const jpegName = (file: File) => file.name.replace(/\.hei[cf]$/i, "") + ".jpg";
+
+/** Tarayıcının kendi çözücüsüyle (Safari) HEIC → JPEG; açamazsa null. */
+async function nativeHeicToJpeg(file: File): Promise<File | null> {
   try {
     const bitmap = await createImageBitmap(file);
     const canvas = document.createElement("canvas");
@@ -59,9 +58,30 @@ async function heicToJpeg(file: File): Promise<File | null> {
       canvas.toBlob(res, "image/jpeg", 0.92),
     );
     if (!blob) return null;
-    return new File([blob], file.name.replace(/\.hei[cf]$/i, "") + ".jpg", {
-      type: "image/jpeg",
+    return new File([blob], jpegName(file), { type: "image/jpeg" });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * iPhone fotoğrafı (HEIC) sunucuda okunmaz: önce tarayıcı açmayı dener
+ * (Safari); açamazsa (Chrome, Firefox) çözücü kütüphane yalnız bu anda
+ * yüklenir (#1167) ve JPEG'e çevirir. İkisi de olmazsa null.
+ */
+async function heicToJpeg(file: File): Promise<File | null> {
+  const native = await nativeHeicToJpeg(file);
+  if (native) return native;
+  try {
+    const { default: heic2any } = await import("heic2any");
+    const out = await heic2any({
+      blob: file,
+      toType: "image/jpeg",
+      quality: 0.92,
     });
+    const blob = Array.isArray(out) ? out[0] : out;
+    if (!blob) return null;
+    return new File([blob], jpegName(file), { type: "image/jpeg" });
   } catch {
     return null;
   }

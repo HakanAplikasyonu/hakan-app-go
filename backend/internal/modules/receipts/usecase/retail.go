@@ -685,7 +685,7 @@ func (s *Service) postRetailSale(ctx context.Context, q *db.Queries, sc engageme
 	}
 	in := posting.ZInput{SourceID: "retail_sale:" + r.Uuid.String(), Date: r.SaleDate.Time, ZNumber: r.ZReportNumber.String,
 		OKC: r.OkcSerialNumber.String, Total: dec(r.TotalAmount), Tax: dec(r.TaxAmount), Cash: decPtr(r.CashAmount),
-		Card: decPtr(r.CardAmount), Plan: plan}
+		Card: decPtr(r.CardAmount), Plan: plan, Tolerance: RoundingTolerance(ctx, q, sc)}
 	// Mükellef fiş hesap ayarları (#1167): kasa, POS, oran bazında satış ve
 	// KDV hesabı, fiş açıklaması.
 	if in.Accounts, err = receiptAccounts(ctx, q, sc); err != nil {
@@ -701,7 +701,9 @@ func (s *Service) postRetailSale(ctx context.Context, q *db.Queries, sc engageme
 	}
 	entry, err := posting.ZEntry(in)
 	if errors.Is(err, posting.ErrZBreakdown) {
-		return fmt.Errorf("%w: the VAT breakdown does not add up to the Z total", ErrIncomplete)
+		// The message names the difference and the office's kuruş farkı
+		// eşiği (#1167).
+		return fmt.Errorf("%w: the VAT breakdown does not add up to the Z total: %v", ErrIncomplete, err)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrIncomplete, err)

@@ -1,6 +1,7 @@
 // Package controls runs the accountant's smart checks (issue #31, 06 T3)
 // over one engagement period: FIXED_ASSET_CANDIDATE, UNUSUAL_RECORD_TYPE,
-// UNUSUAL_AMOUNT, NEW_PARTY_HIGH_AMOUNT and OUT_OF_PERIOD, and the Z report ↔
+// UNUSUAL_AMOUNT, NEW_PARTY_HIGH_AMOUNT, OUT_OF_PERIOD, HIGH_AMOUNT and
+// BLACKLISTED_PARTY (#1167), and the Z report ↔
 // bank POS check BNK_POS_VS_SALES (pos.go). It reads invoices and their
 // history from the common model and hands them to the rules (warnings/rules)
 // through the engine, so thresholds come from configuration and re-runs do
@@ -17,6 +18,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 )
@@ -91,6 +93,16 @@ func (r *Runner) Run(ctx context.Context, s engine.Subject, period string) (Resu
 			return res, err
 		}
 		rep, err := engine.Run(ctx, r.engine, s, rules.Amounts{}, in)
+		if err != nil {
+			return res, err
+		}
+		add(&res.Report, rep)
+		// Yüksek tutar ve kara liste (#1167): party_key is the VKN / TCKN
+		// when the invoice has one (else a name, which matches no entry).
+		rep, err = engine.Run(ctx, r.engine, s, rules.Documents{}, rules.DocumentInput{
+			EntityType: catalog.EntityInvoice, EntityID: inv.ID, Period: period,
+			Amount: dec(inv.PayableAmount), PartyTaxID: inv.PartyKey,
+		})
 		if err != nil {
 			return res, err
 		}

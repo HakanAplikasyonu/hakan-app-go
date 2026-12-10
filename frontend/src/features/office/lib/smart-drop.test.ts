@@ -91,7 +91,8 @@ describe("routeFor", () => {
     expect(routeFor("zreports", "heic").route).toBe("z_capture");
     expect(routeFor("zreports", "pdf").route).toBe("z_capture");
     expect(routeFor("zreports", "sheet").route).toBe("z_sheet");
-    expect(routeFor("zreports", "xls").reason).toBe("xls_legacy");
+    expect(routeFor("zreports", "xls").route).toBe("z_sheet");
+    expect(routeFor("expenses", "xls").route).toBe("expense_sheet");
     expect(routeFor("zreports", "xml").reason).toBe("invoice_file");
     expect(routeFor("zreports", "mt940").reason).toBe("bank_file");
   });
@@ -117,7 +118,7 @@ describe("routeFor", () => {
     expect(routeFor("invoices", "pdf").route).toBe("invoice_pdf");
     expect(routeFor("invoices", "image").route).toBe("invoice_capture");
     expect(routeFor("invoices", "sheet").route).toBe("invoice_sheet");
-    expect(routeFor("invoices", "xls").reason).toBe("xls_legacy");
+    expect(routeFor("invoices", "xls").route).toBe("invoice_sheet");
   });
 });
 
@@ -136,10 +137,12 @@ describe("planJobs", () => {
     ]);
     expect(jobs).toHaveLength(12);
     expect(jobs.filter((j) => j.route === "z_capture")).toHaveLength(10);
-    expect(jobs.find((j) => j.route === "z_sheet")?.files[0].file.name).toBe(
-      "liste.xlsx",
-    );
-    expect(jobs.find((j) => j.reason)?.reason).toBe("xls_legacy");
+    expect(
+      jobs
+        .filter((j) => j.route === "z_sheet")
+        .map((j) => j.files[0].file.name),
+    ).toEqual(["liste.xlsx", "eski.xls"]);
+    expect(jobs.some((j) => j.reason)).toBe(false);
   });
 
   it("groups Z photos into parts of one report, at most five", () => {

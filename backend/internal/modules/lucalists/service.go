@@ -22,6 +22,9 @@ import (
 	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
+	warnengine "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
+	warningsrepo "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/rules"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ledger"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
@@ -402,13 +405,16 @@ func (s *Service) zDocs(ctx context.Context, sc engagementctx.Scope, period stri
 		return nil, nil, err
 	}
 	accounts := receiptposting.ParseAccountSettings(raw)
+	// Kuruş farkı eşiği (#1167), as the approval uses it.
+	tol := rules.ResolveRoundingTolerance(ctx, warningsrepo.NewConfig(s.q),
+		warnengine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID})
 	var docs []Doc
 	var skipped []Row
 	pos := map[string]string{}
 	for _, r := range rows {
 		z := ZReport{UUID: r.Uuid, ZNumber: r.ZReportNumber, OKC: r.OkcSerialNumber, Currency: r.Currency,
 			Total: repository.Dec(r.TotalAmount), Tax: repository.Dec(r.TaxAmount),
-			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID], Accounts: accounts}
+			Cash: decPtr(r.CashAmount), Card: decPtr(r.CardAmount), Lines: lines[r.ID], Accounts: accounts, Tolerance: &tol}
 		if r.SaleDate.Valid {
 			z.Date = r.SaleDate.Time
 		}

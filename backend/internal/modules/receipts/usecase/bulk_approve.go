@@ -577,13 +577,14 @@ func (s *Service) zAccounts(ctx context.Context, sc engagementctx.Scope, single 
 	if err != nil {
 		return nil, err
 	}
+	tol := RoundingTolerance(ctx, s.q, sc)
 	return func(r db.ListEngagementRetailSalesRow, lines []VatLine) bool {
 		if !r.SaleDate.Valid || !dec(r.TotalAmount).IsPositive() {
 			return true // reported as incomplete
 		}
 		in := posting.ZInput{SourceID: "retail_sale:" + r.Uuid.String(), Date: r.SaleDate.Time, ZNumber: r.ZReportNumber.String,
 			OKC: r.OkcSerialNumber.String, Total: dec(r.TotalAmount), Tax: dec(r.TaxAmount), Cash: decPtr(r.CashAmount),
-			Card: decPtr(r.CardAmount), Plan: plan}
+			Card: decPtr(r.CardAmount), Plan: plan, Tolerance: tol}
 		for _, l := range lines {
 			in.Lines = append(in.Lines, posting.ZVatLine{Rate: l.Rate, Base: l.Base, Tax: l.Tax})
 		}

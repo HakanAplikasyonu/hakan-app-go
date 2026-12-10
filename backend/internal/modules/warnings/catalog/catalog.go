@@ -124,6 +124,11 @@ var Codes = []Code{
 	// Fatura olarak yüklenen fiş (muhasebecinin talebi). Seed: *_receipt_invoice_checks.up.sql.
 	{"RECEIPT_NO_BUYER", "3.3", []string{EntityExpense}},
 	{"RECEIPT_ALREADY_IN_INVOICES", "3.3", []string{EntityExpense}},
+	// Belge inceleme kontrolleri (#1167, muhasebe ofisi talebi). Seed:
+	// *_document_review_checks.up.sql.
+	{"HIGH_AMOUNT", "3.3", []string{EntityInvoice, EntityExpense}},
+	{"BLACKLISTED_PARTY", "3.3", []string{EntityInvoice, EntityExpense}},
+	{"ROUNDING_DIFFERENCE", "3.3", []string{EntityInvoice, EntityRetailSale, EntityExpense}},
 	// §3.4 Banka (21 §6.3)
 	{"BNK_UNINVOICED_COLLECTION", "3.4", bank},
 	{"BNK_UNDOCUMENTED_PAYMENT", "3.4", bank},

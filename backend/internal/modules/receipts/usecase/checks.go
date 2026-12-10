@@ -46,8 +46,9 @@ const (
 // ReceiptCheckCodes are the codes shown as a badge on an expense.
 // OUT_OF_PERIOD is raised on a captured expense whose month was already
 // closed (locked or its return filed) when it arrived.
+// HIGH_AMOUNT and BLACKLISTED_PARTY are the office's review checks (#1167).
 var ReceiptCheckCodes = []string{CodeBuyerMismatch, CodePlateNotRegistered, CodePlateUnreadable,
-	CodeNoBuyer, CodeAlreadyInInvoices, rules.CodeOutOfPeriod}
+	CodeNoBuyer, CodeAlreadyInInvoices, rules.CodeOutOfPeriod, rules.CodeHighAmount, rules.CodeBlacklisted}
 
 // BuyerMatch compares the buyer printed on a receipt with the taxpayer:
 // "match", "mismatch" or "" (no buyer read, nothing to compare). The tax

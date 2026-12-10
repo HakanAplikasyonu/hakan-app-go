@@ -50,7 +50,7 @@ export type DropRoute =
 
 /** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
 export type UnsupportedReason =
-  "xls_legacy" | "invoice_file" | "bank_file" | "bank_photo" | "unknown";
+  "invoice_file" | "bank_file" | "bank_photo" | "unknown";
 
 export type RouteDecision =
   | { route: DropRoute; reason?: undefined }
@@ -182,10 +182,10 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "heic":
         case "pdf":
           return { route: "z_capture" };
+        // Eski Excel (.xls) da aynı içe aktarmaya gider: sunucu okur (#1167).
         case "sheet":
-          return { route: "z_sheet" };
         case "xls":
-          return { reason: "xls_legacy" };
+          return { route: "z_sheet" };
         case "xml":
         case "zip":
           return { reason: "invoice_file" };
@@ -201,9 +201,8 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "pdf":
           return { route: "expense_capture" };
         case "sheet":
-          return { route: "expense_sheet" };
         case "xls":
-          return { reason: "xls_legacy" };
+          return { route: "expense_sheet" };
         case "xml":
         case "zip":
           return { reason: "invoice_file" };
@@ -220,6 +219,8 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "pdf":
         case "mt940":
           return { route: "bank_statement" };
+        // Ekstre fotoğrafı / taranmış görüntü: hareket okuyan bir yol yok;
+        // taranmış PDF ekstre okuyucuya gider, metni yoksa o söyler.
         case "image":
         case "heic":
           return { reason: "bank_photo" };
@@ -240,9 +241,8 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "heic":
           return { route: "invoice_capture" };
         case "sheet":
-          return { route: "invoice_sheet" };
         case "xls":
-          return { reason: "xls_legacy" };
+          return { route: "invoice_sheet" };
         case "mt940":
           return { reason: "bank_file" };
         default:
