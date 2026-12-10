@@ -35,6 +35,8 @@ const (
 	SkipChanged = "changed"
 	// SkipRefused: the invoice cannot be booked any more (Detail: the code).
 	SkipRefused = "refused"
+	// SkipPeriodLocked: the fiş's period is locked (single invoice rebuild).
+	SkipPeriodLocked = "period_locked"
 )
 
 // RebuildItem is what happens to one invoice fiş.
@@ -97,61 +99,15 @@ func (s *Service) RebuildPeriod(ctx context.Context, sc engagementctx.Scope, per
 	var reps []journals.LineReplacement
 	at := map[int64]int{} // draft id → index in res.Items
 	for _, r := range rows {
-		item := RebuildItem{
-			DraftUUID: r.Uuid.String(), EntryNo: r.EntryNo,
-			InvoiceUUID: r.InvoiceUuid.String(), InvoiceNumber: r.InvoiceNumber,
-		}
-		lines, err := s.q.ListJournalDraftLines(ctx, db.ListJournalDraftLinesParams{
-			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, JournalDraftID: r.ID,
-		})
+		item, rep, err := s.rebuildDraft(ctx, sc, r, mode, period, false)
 		if err != nil {
 			return res, err
 		}
-		item.LinesBefore, item.LinesAfter = len(lines), len(lines)
-		if reason := journals.SkipReason(r.Status, r.ExportedBefore, r.LinesEditedAt.Valid); reason != "" {
-			item.Outcome, item.Reason = RebuildSkipped, reason
-			res.Items = append(res.Items, item)
-			continue
+		if rep != nil {
+			at[r.ID] = len(res.Items)
+			reps = append(reps, *rep)
 		}
-		inv, err := s.Invoice(ctx, sc, r.InvoiceUuid)
-		if errors.Is(err, ErrNotFound) {
-			item.Outcome, item.Reason = RebuildSkipped, SkipRefused
-			res.Items = append(res.Items, item)
-			continue
-		}
-		if err != nil {
-			return res, err
-		}
-		in, err := s.input(ctx, sc, inv)
-		if err != nil {
-			return res, err
-		}
-		in.Mode = mode
-		entry, err := Build(in)
-		var refusal *Refusal
-		if errors.As(err, &refusal) {
-			item.Outcome, item.Reason, item.Detail = RebuildSkipped, SkipRefused, refusal.Code
-			res.Items = append(res.Items, item)
-			continue
-		}
-		if err != nil {
-			return res, fmt.Errorf("posting: rebuild %s: %w", inv.InvoiceNumber, err)
-		}
-		if entry.Date.Format("2006-01") != period || !builtFromInvoice(lines, in) {
-			item.Outcome, item.Reason = RebuildSkipped, SkipChanged
-			res.Items = append(res.Items, item)
-			continue
-		}
-		item.LinesAfter = len(entry.Lines)
-		if sameLines(lines, entry.Lines) {
-			item.Outcome = RebuildUnchanged
-			res.Items = append(res.Items, item)
-			continue
-		}
-		item.Outcome = RebuildRebuilt
-		at[r.ID] = len(res.Items)
 		res.Items = append(res.Items, item)
-		reps = append(reps, journals.LineReplacement{DraftID: r.ID, Lines: draftInput(inv, entry).Lines})
 	}
 	if !dryRun && len(reps) > 0 {
 		skipped, err := s.journals.ReplaceDraftLines(ctx, sc, period, reps)
@@ -174,6 +130,144 @@ func (s *Service) RebuildPeriod(ctx context.Context, sc engagementctx.Scope, per
 		}
 	}
 	return res, nil
+}
+
+// rebuildDraft decides what happens to one invoice fiş and builds its new
+// lines (rep is nil when nothing is written). accountsMayChange: the
+// invoice's approved accounts may differ from the draft's (the
+// multi-invoice editor, #1167); the draft must still look like a build of
+// the invoice (builder descriptions, same totals).
+func (s *Service) rebuildDraft(ctx context.Context, sc engagementctx.Scope, r db.ListInvoiceDraftsForRebuildRow,
+	mode accountingexport.InvoiceLineMode, period string, accountsMayChange bool,
+) (RebuildItem, *journals.LineReplacement, error) {
+	item := RebuildItem{
+		DraftUUID: r.Uuid.String(), EntryNo: r.EntryNo,
+		InvoiceUUID: r.InvoiceUuid.String(), InvoiceNumber: r.InvoiceNumber,
+	}
+	lines, err := s.q.ListJournalDraftLines(ctx, db.ListJournalDraftLinesParams{
+		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, JournalDraftID: r.ID,
+	})
+	if err != nil {
+		return item, nil, err
+	}
+	item.LinesBefore, item.LinesAfter = len(lines), len(lines)
+	if reason := journals.SkipReason(r.Status, r.ExportedBefore, r.LinesEditedAt.Valid); reason != "" {
+		item.Outcome, item.Reason = RebuildSkipped, reason
+		return item, nil, nil
+	}
+	inv, err := s.Invoice(ctx, sc, r.InvoiceUuid)
+	if errors.Is(err, ErrNotFound) {
+		item.Outcome, item.Reason = RebuildSkipped, SkipRefused
+		return item, nil, nil
+	}
+	if err != nil {
+		return item, nil, err
+	}
+	in, err := s.input(ctx, sc, inv)
+	if err != nil {
+		return item, nil, err
+	}
+	in.Mode = mode
+	entry, err := Build(in)
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		item.Outcome, item.Reason, item.Detail = RebuildSkipped, SkipRefused, refusal.Code
+		return item, nil, nil
+	}
+	if err != nil {
+		return item, nil, fmt.Errorf("posting: rebuild %s: %w", inv.InvoiceNumber, err)
+	}
+	built := builtFromInvoice(lines, in)
+	if !built && accountsMayChange {
+		built = builtWithOtherAccounts(lines, in)
+	}
+	if entry.Date.Format("2006-01") != period || !built {
+		item.Outcome, item.Reason = RebuildSkipped, SkipChanged
+		return item, nil, nil
+	}
+	item.LinesAfter = len(entry.Lines)
+	if sameLines(lines, entry.Lines) {
+		item.Outcome = RebuildUnchanged
+		return item, nil, nil
+	}
+	item.Outcome = RebuildRebuilt
+	return item, &journals.LineReplacement{DraftID: r.ID, Lines: draftInput(inv, entry).Lines}, nil
+}
+
+// RebuildInvoice rebuilds one invoice's fiş with its current approved
+// accounts and the taxpayer's line layout (#1167, "Fiş oluştur" in the
+// multi-invoice editor). Like RebuildPeriod it changes only a draft that
+// was never approved, exported or edited by hand; otherwise the item says
+// why it was skipped. found is false when the invoice has no fiş.
+func (s *Service) RebuildInvoice(ctx context.Context, sc engagementctx.Scope, inv db.Invoice, ref DraftRef) (item RebuildItem, found bool, err error) {
+	if locked, err := s.journals.PeriodLocked(ctx, sc, ref.Period); err != nil {
+		return item, false, err
+	} else if locked {
+		return item, false, journals.ErrPeriodLocked
+	}
+	mode, err := s.lineMode(ctx, sc)
+	if err != nil {
+		return item, false, err
+	}
+	rows, err := s.q.ListInvoiceDraftsForRebuild(ctx, db.ListInvoiceDraftsForRebuildParams{
+		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID,
+		Period: ref.Period, MaxRows: MaxRebuildDrafts,
+	})
+	if err != nil {
+		return item, false, err
+	}
+	for _, r := range rows {
+		if r.InvoiceUuid != inv.Uuid || r.Uuid != ref.UUID {
+			continue
+		}
+		item, rep, err := s.rebuildDraft(ctx, sc, r, mode, ref.Period, true)
+		if err != nil || rep == nil {
+			return item, true, err
+		}
+		skipped, err := s.journals.ReplaceDraftLines(ctx, sc, ref.Period, []journals.LineReplacement{*rep})
+		if err != nil {
+			return item, true, err
+		}
+		if reason, ok := skipped[r.ID]; ok {
+			item.Outcome, item.Reason, item.LinesAfter = RebuildSkipped, reason, item.LinesBefore
+		}
+		return item, true, nil
+	}
+	return item, false, nil
+}
+
+// builtWithOtherAccounts: the draft looks like a build of the invoice whose
+// accounts were changed since (every description one the builder writes,
+// the same debit and credit totals). Hand edits since #1160 are marked on
+// the draft and skipped before this check.
+func builtWithOtherAccounts(lines []db.JournalDraftLine, in Input) bool {
+	descs := map[string]bool{}
+	var debit, credit decimal.Decimal
+	for i, m := range accountingexport.InvoiceLineModes {
+		alt := in
+		alt.Mode = m
+		e, err := Build(alt)
+		if err != nil {
+			return false
+		}
+		descs[e.Description] = true
+		for _, l := range e.Lines {
+			descs[l.Description] = true
+			if i == 0 {
+				debit, credit = debit.Add(l.Debit), credit.Add(l.Credit)
+			}
+		}
+	}
+	purchase := in.Invoice.Direction == string(model.DirectionIncoming)
+	descs[vatText(purchase)+" "+in.Invoice.Number] = true
+	var d, c decimal.Decimal
+	for _, l := range lines {
+		if !descs[l.Description] {
+			return false
+		}
+		d, c = d.Add(repository.Dec(l.Debit)), c.Add(repository.Dec(l.Credit))
+	}
+	return len(lines) > 0 && d.Equal(debit) && c.Equal(credit)
 }
 
 // builtFromInvoice reports whether a draft's lines still look like a build

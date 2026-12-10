@@ -48,6 +48,9 @@ type Result struct {
 	Reason string `json:"reason,omitempty"`
 	LineNo int    `json:"line_no,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Rebuild: what happened to the existing draft when the request asked
+	// for a rebuild (#1167); nil otherwise.
+	Rebuild *RebuildItem `json:"rebuild,omitempty"`
 }
 
 // Service books invoices as journal drafts.

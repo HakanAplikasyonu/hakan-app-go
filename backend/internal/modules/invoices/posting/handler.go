@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -138,10 +139,47 @@ func (h *Handler) post(w http.ResponseWriter, r *http.Request) {
 		response.InternalErr(w, r, err, "could not load invoice")
 		return
 	}
+	// Optional body {"rebuild": true} (#1167): an existing draft is rebuilt
+	// with the invoice's current accounts when it is still untouched.
+	var body struct {
+		Rebuild bool `json:"rebuild"`
+	}
+	if r.ContentLength != 0 {
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			response.Error(w, r, http.StatusBadRequest, "INVALID_BODY", "body must be empty or {\"rebuild\": true}")
+			return
+		}
+	}
 	res, err := h.svc.Post(r.Context(), s, p.UserInternal, inv)
 	if err != nil {
 		response.InternalErr(w, r, err, "could not book the invoice")
 		return
+	}
+	if body.Rebuild && res.Outcome == OutcomeExisting && res.Draft != nil {
+		item, found, err := h.svc.RebuildInvoice(r.Context(), s, inv, *res.Draft)
+		switch {
+		case errors.Is(err, journals.ErrPeriodLocked):
+			res.Rebuild = &RebuildItem{
+				DraftUUID: res.Draft.UUID.String(), EntryNo: res.Draft.EntryNo,
+				InvoiceUUID: inv.Uuid.String(), InvoiceNumber: inv.InvoiceNumber,
+				Outcome: RebuildSkipped, Reason: SkipPeriodLocked,
+			}
+		case err != nil:
+			response.InternalErr(w, r, err, "could not rebuild the invoice entry")
+			return
+		case found:
+			res.Rebuild = &item
+			if item.Outcome == RebuildRebuilt && h.audit != nil {
+				actorID := p.UserInternal
+				id := s.UUID
+				h.audit.Record(r.Context(), &actorID, ActionInvoiceEntriesRebuilt, "engagement", &id, map[string]any{
+					"engagement_uuid": s.UUID.String(), "period": res.Draft.Period, "invoice_uuid": inv.Uuid.String(),
+					"draft_uuid": item.DraftUUID, "rebuilt": 1,
+				}, r)
+			}
+		}
 	}
 	status := http.StatusOK
 	if res.Outcome == OutcomeCreated {

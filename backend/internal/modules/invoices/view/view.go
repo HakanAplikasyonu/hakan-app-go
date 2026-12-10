@@ -67,6 +67,12 @@ type Item struct {
 	TaxRate      string `json:"tax_rate"`
 	TaxExclusive string `json:"tax_exclusive_amount"`
 	TaxAmount    string `json:"tax_amount"`
+	// DiscountAmount is the line's allowance total (iskonto); left out when
+	// zero. WithholdingRate (percent, 5/10 → 50) and WithholdingAmount are
+	// the line's KDV tevkifatı; left out when there is none (#1167).
+	DiscountAmount    string `json:"discount_amount,omitempty"`
+	WithholdingRate   string `json:"withholding_rate,omitempty"`
+	WithholdingAmount string `json:"withholding_amount,omitempty"`
 }
 
 // TaxSummaryRow is one KDV rate.
@@ -146,11 +152,19 @@ func LoadDetail(ctx context.Context, q *db.Queries, inv db.Invoice) (Detail, err
 	}
 	out := Detail{Invoice: FromInvoice(inv), Notes: inv.Notes.String, Items: []Item{}, TaxSummary: []TaxSummaryRow{}, Sources: []Source{}}
 	for _, it := range items {
-		out.Items = append(out.Items, Item{
+		row := Item{
 			LineNo: it.LineNo, Name: it.Name, Quantity: repository.Dec(it.Quantity).String(), UnitCode: it.UnitCode.String, UnitName: ublunit.Name(it.UnitCode.String),
 			UnitPrice: repository.Dec(it.UnitPrice).String(), TaxRate: repository.Dec(it.TaxRate).String(),
 			TaxExclusive: Money(it.TaxExclusiveAmount), TaxAmount: Money(it.TotalTaxAmount),
-		})
+		}
+		if !repository.Dec(it.AllowanceTotalAmount).IsZero() {
+			row.DiscountAmount = Money(it.AllowanceTotalAmount)
+		}
+		if !repository.Dec(it.WithholdingAmount).IsZero() {
+			row.WithholdingAmount = Money(it.WithholdingAmount)
+			row.WithholdingRate = repository.Dec(it.WithholdingRate).String()
+		}
+		out.Items = append(out.Items, row)
 	}
 	for _, t := range sums {
 		out.TaxSummary = append(out.TaxSummary, TaxSummaryRow{TaxRate: repository.Dec(t.TaxRate).String(), Base: Money(t.Base), VAT: Money(t.Vat), Withholding: Money(t.Withholding)})
