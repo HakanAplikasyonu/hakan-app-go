@@ -82,12 +82,9 @@ test("iletişim geçmişi: SMS ve e-posta kanıtı, açılmadı → SMS örneği
   await page.setViewportSize({ width: 1440, height: 900 });
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath(`/engagements/${proof!.engagement}`));
-  // İletişim geçmişi sekme çubuğunda "Diğer" altında.
+  // İletişim geçmişi sekme çubuğunda "Diğer" menüsünde.
   await page.getByTestId("engagement-tabs-more").click();
-  await page
-    .getByTestId("engagement-tabs")
-    .getByRole("link", { name: "İletişim geçmişi" })
-    .click();
+  await page.getByRole("option", { name: "İletişim geçmişi" }).click();
   await expect(page).toHaveURL(/\/communications$/);
   const list = page.getByTestId("communications-list");
   await expect(list.getByTestId("communication-item").first()).toBeVisible();

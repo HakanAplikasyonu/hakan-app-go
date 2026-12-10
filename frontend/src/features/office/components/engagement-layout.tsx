@@ -1,11 +1,37 @@
 "use client";
 
-import { ArrowLeft, ChevronDown } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft, ChevronDown, X } from "lucide-react";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Fragment,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { ErrorState } from "@/components/common/error-state";
 import { TacRozeti, type TacDurumu } from "@/components/hakan";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +40,7 @@ import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import { useAuth } from "@/providers/auth-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { ENGAGEMENT_MONTHS } from "../lib/ledger-type";
@@ -26,6 +53,17 @@ import { LedgerBadge, useLedgerType } from "./ledger-type";
 import { useEngagementMatrix } from "../hooks/use-office-data";
 import { useForeignServiceKinds } from "../hooks/use-foreign-invoices";
 import { tabState } from "../lib/engagement-nav";
+import {
+  matchesTab,
+  neighborAfterClose,
+  normalizePinned,
+  pinnedTabsKey,
+  pinTab,
+  readPinned,
+  tabId,
+  unpinTab,
+  writePinned,
+} from "../lib/pinned-tabs";
 import { taxReturnBackHref } from "../lib/related-href";
 import { FocusedRecord } from "./related-records";
 import { LatePeriodNote } from "./late-documents";
@@ -105,181 +143,185 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
   const foreignOn = foreignKinds.data?.enabled === true;
   // Her sekme ana listesinin okuma iznine bağlı (#382, #390, #518 E2):
   // izni olmayan rol sekmeyi görmez, boş ya da hatalı ekrana düşmez.
-  const tabs: (EngagementTab & {
-    permission?: string;
-    balanceOnly?: boolean;
-    singleEntryOnly?: boolean;
-  })[] = [
-    {
-      href: routes.tenant.engagement(slug, engagement),
-      label: t("office.engagement.tab_overview"),
-      exact: true,
-    },
-    {
-      href: routes.tenant.engagementInvoices(slug, engagement),
-      label: t("office.nav_invoices"),
-      permission: Permission.TenantInvoicesRead,
-    },
-    {
-      href: routes.tenant.engagementWarnings(slug, engagement),
-      label: t("office.engagement.tab_warnings"),
-      permission: Permission.TenantWarningsRead,
-    },
-    {
-      href: routes.tenant.engagementReview(slug, engagement),
-      label: t("office.engagement.tab_review"),
-      permission: Permission.TenantReviewRead,
-    },
-    {
-      href: routes.tenant.engagementBank(slug, engagement),
-      label: t("office.engagement.tab_bank"),
-      permission: Permission.TenantBankRead,
-    },
-    // Maaş verisi hassas: izni olmayan (stajyer) sekmeyi görmez (#382).
-    {
-      href: routes.tenant.engagementPayroll(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_payroll"),
-      permission: Permission.TenantPayrollRead,
-    },
-    {
-      href: routes.tenant.engagementEasytrade(slug, engagement),
-      more: true,
-      label: t("sources.easytrade.tab"),
-    },
-    {
-      href: routes.tenant.engagementExpenses(slug, engagement),
-      label: t("office.engagement.tab_expenses"),
-      permission: Permission.TenantReceiptsRead,
-    },
-    {
-      href: routes.tenant.engagementZReports(slug, engagement),
-      label: t("office.engagement.tab_zreports"),
-      permission: Permission.TenantReceiptsRead,
-    },
-    {
-      href: routes.tenant.engagementReconciliation(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_reconciliation"),
-      permission: Permission.TenantReconciliationRead,
-    },
-    // İşletme hesabı: gelir / gider defteri (#780).
-    {
-      href: routes.tenant.engagementOperatingAccount(slug, engagement),
-      label: t("office.engagement.tab_operating_account"),
-      permission: Permission.TenantInvoicesRead,
-      singleEntryOnly: true,
-    },
-    // Mükellef mizanı (#669 E).
-    {
-      href: routes.tenant.engagementTrialBalance(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_trial_balance"),
-      permission: Permission.TenantAccountPlanRead,
-      balanceOnly: true,
-    },
-    {
-      href: routes.tenant.engagementJournals(slug, engagement),
-      label: t("office.engagement.tab_journals"),
-      permission: Permission.TenantJournalsRead,
-      balanceOnly: true,
-    },
-    // Beyannameler mutabakat ve fişlerin hemen ardında: ayın işi bu sırayla
-    // yürür (kayıtlar → mutabakat → beyan).
-    // MUHSGK bordrodan beslenir: izni olmayan (stajyer) sekmeyi görmez (#390).
-    {
-      href: routes.tenant.engagementTaxReturns(slug, engagement),
-      label: t("office.engagement.tab_tax_returns"),
-      permission: Permission.TenantTaxReturnsRead,
-    },
-    {
-      href: routes.tenant.engagementDocuments(slug, engagement),
-      label: t("office.engagement.tab_documents"),
-      permission: Permission.TenantDocumentsRead,
-    },
-    {
-      href: routes.tenant.engagementArchive(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_archive"),
-      permission: Permission.TenantDocumentsRead,
-    },
-    // Defterler (#780): Luca işletme defteri ve e-defter dosyaları.
-    {
-      href: routes.tenant.engagementLedgers(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_ledgers"),
-      permission: Permission.TenantDocumentsRead,
-    },
-    {
-      href: routes.tenant.engagementUpload(slug, engagement),
-      label: t("office.engagement.tab_upload"),
-    },
-    // Genel Excel / CSV içe aktarma (#518 B1).
-    {
-      href: routes.tenant.engagementExcelImports(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_excel"),
-      permission: Permission.TenantExcelImportsRead,
-    },
-    // Geçmiş dönem takibi (#780 C).
-    {
-      href: routes.tenant.engagementLateDocuments(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_late_documents"),
-      permission: Permission.TenantPeriodsRead,
-    },
-    // Yabancı faturalar / KDV2 (#780 A1): ofis ayarından kapatılabilir.
-    ...(foreignOn
-      ? [
-          {
-            href: routes.tenant.engagementForeignInvoices(slug, engagement),
-            more: true,
-            label: t("office.engagement.tab_foreign_invoices"),
-            permission: Permission.TenantTaxReturnsRead,
-          },
-        ]
-      : []),
-    {
-      href: routes.tenant.engagementPetitions(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_petitions"),
-    },
-    {
-      href: routes.tenant.engagementReport(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_report"),
-    },
-    // İletişim geçmişi (#780 D): "bana söylemediniz" diyene gösterilecek kanıt.
-    {
-      href: routes.tenant.engagementCommunications(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_communications"),
-    },
-    // Banka, entegratör ve diğer dış bağlantılar (#518).
-    {
-      href: routes.tenant.engagementConnections(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_connections"),
-    },
-    // KVKK ilgili kişi talepleri (#518 B3).
-    {
-      href: routes.tenant.engagementPrivacy(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_privacy"),
-      permission: Permission.TenantPrivacyRequest,
-    },
-    // SGK borcu yoktur yazısı (#925): mobil ofisteki akışın web karşılığı.
-    {
-      href: routes.tenant.engagementSgk(slug, engagement),
-      more: true,
-      label: t("office.engagement.tab_sgk"),
-      permission: Permission.TenantJournalsRead,
-    },
-  ];
-  return visibleTabs(
-    tabs.filter((x) => (singleEntry ? !x.balanceOnly : !x.singleEntryOnly)),
-    can,
-  );
+  // Liste yalnız girdileri değişince yeniden kurulur (sekme çubuğu, başlık
+  // yolu ve ay kartları her çizimde yeni dizi almasın).
+  return useMemo(() => {
+    const tabs: (EngagementTab & {
+      permission?: string;
+      balanceOnly?: boolean;
+      singleEntryOnly?: boolean;
+    })[] = [
+      {
+        href: routes.tenant.engagement(slug, engagement),
+        label: t("office.engagement.tab_overview"),
+        exact: true,
+      },
+      {
+        href: routes.tenant.engagementInvoices(slug, engagement),
+        label: t("office.nav_invoices"),
+        permission: Permission.TenantInvoicesRead,
+      },
+      {
+        href: routes.tenant.engagementWarnings(slug, engagement),
+        label: t("office.engagement.tab_warnings"),
+        permission: Permission.TenantWarningsRead,
+      },
+      {
+        href: routes.tenant.engagementReview(slug, engagement),
+        label: t("office.engagement.tab_review"),
+        permission: Permission.TenantReviewRead,
+      },
+      {
+        href: routes.tenant.engagementBank(slug, engagement),
+        label: t("office.engagement.tab_bank"),
+        permission: Permission.TenantBankRead,
+      },
+      // Maaş verisi hassas: izni olmayan (stajyer) sekmeyi görmez (#382).
+      {
+        href: routes.tenant.engagementPayroll(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_payroll"),
+        permission: Permission.TenantPayrollRead,
+      },
+      {
+        href: routes.tenant.engagementEasytrade(slug, engagement),
+        more: true,
+        label: t("sources.easytrade.tab"),
+      },
+      {
+        href: routes.tenant.engagementExpenses(slug, engagement),
+        label: t("office.engagement.tab_expenses"),
+        permission: Permission.TenantReceiptsRead,
+      },
+      {
+        href: routes.tenant.engagementZReports(slug, engagement),
+        label: t("office.engagement.tab_zreports"),
+        permission: Permission.TenantReceiptsRead,
+      },
+      {
+        href: routes.tenant.engagementReconciliation(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_reconciliation"),
+        permission: Permission.TenantReconciliationRead,
+      },
+      // İşletme hesabı: gelir / gider defteri (#780).
+      {
+        href: routes.tenant.engagementOperatingAccount(slug, engagement),
+        label: t("office.engagement.tab_operating_account"),
+        permission: Permission.TenantInvoicesRead,
+        singleEntryOnly: true,
+      },
+      // Mükellef mizanı (#669 E).
+      {
+        href: routes.tenant.engagementTrialBalance(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_trial_balance"),
+        permission: Permission.TenantAccountPlanRead,
+        balanceOnly: true,
+      },
+      {
+        href: routes.tenant.engagementJournals(slug, engagement),
+        label: t("office.engagement.tab_journals"),
+        permission: Permission.TenantJournalsRead,
+        balanceOnly: true,
+      },
+      // Beyannameler mutabakat ve fişlerin hemen ardında: ayın işi bu sırayla
+      // yürür (kayıtlar → mutabakat → beyan).
+      // MUHSGK bordrodan beslenir: izni olmayan (stajyer) sekmeyi görmez (#390).
+      {
+        href: routes.tenant.engagementTaxReturns(slug, engagement),
+        label: t("office.engagement.tab_tax_returns"),
+        permission: Permission.TenantTaxReturnsRead,
+      },
+      {
+        href: routes.tenant.engagementDocuments(slug, engagement),
+        label: t("office.engagement.tab_documents"),
+        permission: Permission.TenantDocumentsRead,
+      },
+      {
+        href: routes.tenant.engagementArchive(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_archive"),
+        permission: Permission.TenantDocumentsRead,
+      },
+      // Defterler (#780): Luca işletme defteri ve e-defter dosyaları.
+      {
+        href: routes.tenant.engagementLedgers(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_ledgers"),
+        permission: Permission.TenantDocumentsRead,
+      },
+      {
+        href: routes.tenant.engagementUpload(slug, engagement),
+        label: t("office.engagement.tab_upload"),
+      },
+      // Genel Excel / CSV içe aktarma (#518 B1).
+      {
+        href: routes.tenant.engagementExcelImports(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_excel"),
+        permission: Permission.TenantExcelImportsRead,
+      },
+      // Geçmiş dönem takibi (#780 C).
+      {
+        href: routes.tenant.engagementLateDocuments(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_late_documents"),
+        permission: Permission.TenantPeriodsRead,
+      },
+      // Yabancı faturalar / KDV2 (#780 A1): ofis ayarından kapatılabilir.
+      ...(foreignOn
+        ? [
+            {
+              href: routes.tenant.engagementForeignInvoices(slug, engagement),
+              more: true,
+              label: t("office.engagement.tab_foreign_invoices"),
+              permission: Permission.TenantTaxReturnsRead,
+            },
+          ]
+        : []),
+      {
+        href: routes.tenant.engagementPetitions(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_petitions"),
+      },
+      {
+        href: routes.tenant.engagementReport(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_report"),
+      },
+      // İletişim geçmişi (#780 D): "bana söylemediniz" diyene gösterilecek kanıt.
+      {
+        href: routes.tenant.engagementCommunications(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_communications"),
+      },
+      // Banka, entegratör ve diğer dış bağlantılar (#518).
+      {
+        href: routes.tenant.engagementConnections(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_connections"),
+      },
+      // KVKK ilgili kişi talepleri (#518 B3).
+      {
+        href: routes.tenant.engagementPrivacy(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_privacy"),
+        permission: Permission.TenantPrivacyRequest,
+      },
+      // SGK borcu yoktur yazısı (#925): mobil ofisteki akışın web karşılığı.
+      {
+        href: routes.tenant.engagementSgk(slug, engagement),
+        more: true,
+        label: t("office.engagement.tab_sgk"),
+        permission: Permission.TenantJournalsRead,
+      },
+    ];
+    return visibleTabs(
+      tabs.filter((x) => (singleEntry ? !x.balanceOnly : !x.singleEntryOnly)),
+      can,
+    );
+  }, [t, slug, engagement, can, singleEntry, foreignOn]);
 }
 
 /** Ok tuşları, Home ve End sekmeler arasında odağı taşır. */
@@ -328,77 +370,285 @@ function BackToTaxReturns({ engagement }: { engagement: string }) {
   );
 }
 
-export function EngagementTabs({ engagement }: { engagement: string }) {
+/** Açılmış "Diğer" sekmeleri: kullanıcı başına localStorage, sekmeler arası canlı. */
+const pinnedListeners = new Set<() => void>();
+
+function subscribePinned(cb: () => void) {
+  pinnedListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    pinnedListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+function usePinnedTabs() {
+  const { user } = useAuth();
+  const uid = user?.uuid ?? null;
+  // Ham metin (kararlı değer) okunur; ayrıştırma useMemo'da.
+  const raw = useSyncExternalStore(
+    subscribePinned,
+    () => {
+      try {
+        return window.localStorage.getItem(pinnedTabsKey(uid));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const pinned = useMemo(() => {
+    try {
+      return normalizePinned(raw ? JSON.parse(raw) : []);
+    } catch {
+      return [];
+    }
+  }, [raw]);
+  const update = useCallback(
+    (fn: (list: string[]) => string[]) => {
+      const storage = typeof window === "undefined" ? null : localStorage;
+      writePinned(storage, uid, fn(readPinned(storage, uid)));
+      pinnedListeners.forEach((cb) => cb());
+    },
+    [uid],
+  );
+  return { pinned, update };
+}
+
+/** Sekmeye geçiş sürerken altında ince bir çizgi (yalnız içerik bekler). */
+function TabPending() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      aria-hidden
+      data-testid="engagement-tab-pending"
+      className="bg-brand/60 absolute inset-x-3 bottom-0 h-0.5 animate-pulse rounded-full"
+    />
+  ) : null;
+}
+
+/**
+ * Sekme çubuğu (Luca gibi): sık sekmeler hep çubukta; seyrek olanlar
+ * "Diğer" menüsünde. Menüden seçilen sekme hemen açılır ve çubukta "×" ile
+ * kapanan gerçek bir sekme olarak kalır (en çok PINNED_TABS_MAX, kullanıcı
+ * başına hatırlanır). Dar ekranda çubuk alta kaymaz, yana kayar.
+ */
+export const EngagementTabs = memo(function EngagementTabs({
+  engagement,
+}: {
+  engagement: string;
+}) {
   const { t } = useLocale();
   const pathname = usePathname();
+  const router = useRouter();
   const tabs = useEngagementTabs(engagement);
+  const { pinned, update } = usePinnedTabs();
   const [open, setOpen] = useState(false);
-  // Açık sekme "Diğer"deyse çubukta da görünür: nerede olduğunuz belli olur.
-  const shown = tabs.filter((tab) => !tab.more || tabState(pathname, tab));
-  const more = tabs.filter((tab) => tab.more && !tabState(pathname, tab));
-  const link = (tab: EngagementTab, compact = false) => {
+  const [navigating, startNav] = useTransition();
+  const scroller = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+
+  const overview = tabs[0]?.href ?? "";
+  const idOf = useCallback(
+    (tab: EngagementTab) => tabId(overview, tab.href),
+    [overview],
+  );
+  const moreTabs = tabs.filter((tab) => tab.more);
+  const activeMore = moreTabs.find((tab) => tabState(pathname, tab));
+  const activeMoreId = activeMore ? idOf(activeMore) : null;
+  // Açık sekmeler açılış sırasıyla; adres bir "Diğer" sekmesindeyse o da
+  // (henüz kaydedilmemiş olsa bile) çubukta.
+  const opened = [
+    ...pinned
+      .map((id) => moreTabs.find((tab) => idOf(tab) === id))
+      .filter((tab): tab is EngagementTab => !!tab),
+    ...(activeMore && !pinned.includes(idOf(activeMore)) ? [activeMore] : []),
+  ];
+  const openedIds = new Set(opened.map(idOf));
+  const main = tabs.filter((tab) => !tab.more);
+  const menu = moreTabs.filter((tab) => !openedIds.has(idOf(tab)));
+
+  // Adresle (bağlantı, yenileme) açılan "Diğer" sekmesi de açık kalır.
+  useEffect(() => {
+    if (activeMoreId) update((list) => pinTab(list, activeMoreId));
+  }, [activeMoreId, update]);
+
+  // Dar ekranda etkin sekme görünür alana kayar (sayfa dikey kaymaz).
+  useEffect(() => {
+    const el = scroller.current;
+    const cur = el?.querySelector<HTMLElement>("[aria-current]");
+    if (!el || !cur) return;
+    const left = cur.offsetLeft - el.offsetLeft;
+    if (left < el.scrollLeft) el.scrollLeft = left;
+    else if (left + cur.offsetWidth > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = left + cur.offsetWidth - el.clientWidth;
+  }, [pathname, opened.length]);
+
+  // Üzerine gelince ya da odaklanınca sekme tam önceden yüklenir (yönlendirici
+  // aynı isteği yinelemez; süresi dolan önbellek yeniden doldurulur).
+  const prefetch = useCallback(
+    (href: string | undefined) => {
+      if (href) router.prefetch(href, { kind: "full" });
+    },
+    [router],
+  );
+
+  const select = (tab: EngagementTab) => {
+    setOpen(false);
+    update((list) => pinTab(list, idOf(tab)));
+    startNav(() => router.push(tab.href));
+  };
+
+  const close = (tab: EngagementTab) => {
+    const id = idOf(tab);
+    if (tabState(pathname, tab)) {
+      const next = neighborAfterClose([...openedIds], id);
+      const target = opened.find((x) => idOf(x) === next)?.href ?? overview;
+      startNav(() => router.push(target));
+    }
+    update((list) => unpinTab(list, id));
+    moreButton.current?.focus();
+  };
+
+  const link = (tab: EngagementTab, closable = false) => {
     const state = tabState(pathname, tab);
     return (
       <Link
-        key={tab.href}
         href={tab.href}
         aria-current={state}
-        onClick={() => setOpen(false)}
+        onMouseEnter={() => prefetch(tab.href)}
+        onFocus={() => prefetch(tab.href)}
         className={cn(
-          "focus-visible:ring-ring relative flex min-h-11 items-center px-3 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-          compact
-            ? "text-text-2 hover:text-foreground hover:bg-surface-2 rounded-lg md:min-h-9"
-            : cn(
-                "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full",
-                state
-                  ? "text-foreground after:bg-brand font-semibold"
-                  : "text-text-2 hover:text-foreground",
-              ),
+          "focus-visible:ring-ring relative flex min-h-11 shrink-0 items-center text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+          closable ? "ps-3 pe-1" : "px-3",
+          "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full",
+          state
+            ? "text-foreground after:bg-brand font-semibold"
+            : "text-text-2 hover:text-foreground",
         )}
       >
         {tab.label}
+        <TabPending />
       </Link>
     );
   };
+
   return (
     <nav
       aria-label={t("office.engagement.tabs")}
       onKeyDown={onTabsKeyDown}
-      className="border-line border-b"
+      className="border-line relative border-b"
       data-testid="engagement-tabs"
     >
-      <div className="flex items-center gap-1 overflow-x-auto">
-        {shown.map((tab) => link(tab))}
-        {more.length > 0 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-text-2 min-h-11 shrink-0 gap-1 px-3 font-normal md:min-h-9"
-            aria-expanded={open}
-            aria-controls="engagement-tabs-more"
-            data-testid="engagement-tabs-more"
-            onClick={() => setOpen((x) => !x)}
-          >
-            {t("office.engagement.tabs_more", { count: more.length })}
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                "size-4 transition-transform",
-                open && "rotate-180",
-              )}
-            />
-          </Button>
+      <div className="flex items-center gap-1">
+        <div
+          ref={scroller}
+          className="flex min-w-0 flex-1 [scrollbar-width:thin] items-center gap-1 overflow-x-auto"
+        >
+          {main.map((tab) => (
+            <Fragment key={tab.href}>{link(tab)}</Fragment>
+          ))}
+          {opened.map((tab) => (
+            <span
+              key={tab.href}
+              data-testid="engagement-tab-opened"
+              className="border-line flex shrink-0 items-center border-s"
+            >
+              {link(tab, true)}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-testid="engagement-tab-close"
+                aria-label={t("office.engagement.tab_close", {
+                  label: tab.label,
+                })}
+                onClick={() => close(tab)}
+                className="text-text-3 hover:text-foreground max-md:size-11"
+              >
+                <X aria-hidden className="size-3.5" />
+              </Button>
+            </span>
+          ))}
+        </div>
+        {menu.length > 0 ? (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                ref={moreButton}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-text-2 min-h-11 shrink-0 gap-1 px-3 font-normal md:min-h-9"
+                aria-haspopup="dialog"
+                data-testid="engagement-tabs-more"
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setOpen(true);
+                  }
+                }}
+              >
+                {t("office.engagement.tabs_more", { count: menu.length })}
+                <ChevronDown
+                  aria-hidden
+                  className={cn(
+                    "size-4 transition-transform",
+                    open && "rotate-180",
+                  )}
+                />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="w-64 p-0"
+              data-testid="engagement-tabs-menu"
+              aria-label={t("office.engagement.tabs_more_label")}
+            >
+              <Command
+                label={t("office.engagement.tabs_more_label")}
+                filter={(value, search, keywords) =>
+                  matchesTab(keywords?.[0] ?? value, search) ? 1 : 0
+                }
+                onValueChange={(href) => prefetch(href)}
+              >
+                <CommandInput
+                  placeholder={t("office.engagement.tabs_more_search")}
+                />
+                <CommandList>
+                  <CommandEmpty>
+                    {t("office.engagement.tabs_more_empty")}
+                  </CommandEmpty>
+                  <CommandGroup>
+                    {menu.map((tab) => (
+                      <CommandItem
+                        key={tab.href}
+                        value={tab.href}
+                        keywords={[tab.label]}
+                        onSelect={() => select(tab)}
+                        onMouseEnter={() => prefetch(tab.href)}
+                        className="min-h-11 md:min-h-8"
+                      >
+                        {tab.label}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
         ) : null}
       </div>
-      {open && more.length > 0 ? (
-        <div id="engagement-tabs-more" className="flex flex-wrap gap-1 pb-2">
-          {more.map((tab) => link(tab, true))}
-        </div>
+      {navigating ? (
+        <span
+          aria-hidden
+          data-testid="engagement-tabs-progress"
+          className="bg-brand/60 absolute inset-x-0 -bottom-px h-0.5 animate-pulse"
+        />
       ) : null}
     </nav>
   );
-}
+});
 
 /**
  * Dönem şeridi: son altı dönem, her biri bir taç (veri · onay · aktarım).
@@ -410,7 +660,7 @@ export function EngagementTabs({ engagement }: { engagement: string }) {
  * listeliyordu (şeritte "3 açık uyarı", listede 17). Seçim satırı ne
  * gösterildiğini söyler ve seçim tek tıkla kaldırılır.
  */
-function PeriodStrip({
+const PeriodStrip = memo(function PeriodStrip({
   cells,
   selected,
   onPick,
@@ -517,7 +767,7 @@ function PeriodStrip({
       </ol>
     </section>
   );
-}
+});
 
 /**
  * Mükellef detayının ortak düzeni (#468): başlık (unvan, VKN), sekme çubuğu
@@ -538,9 +788,16 @@ export function EngagementLayout({
   const matrix = useEngagementMatrix(engagement, ENGAGEMENT_MONTHS);
   const row = matrix.data?.items.find((r) => r.engagement_uuid === engagement);
   // Matris yeniden eskiye gelir; şerit soldan sağa eskiden yeniye.
-  const cells = [...(row?.cells ?? [])].sort((a, b) =>
-    a.period.localeCompare(b.period),
+  const data = matrix.data;
+  const cells = useMemo(
+    () =>
+      [
+        ...(data?.items.find((r) => r.engagement_uuid === engagement)?.cells ??
+          []),
+      ].sort((a, b) => a.period.localeCompare(b.period)),
+    [data, engagement],
   );
+  const showAll = useCallback(() => setPeriod(ALL_PERIODS), [setPeriod]);
   const period = (cells.find((c) => c.period === focus) ?? cells.at(-1))
     ?.period;
   const selectedCell = cells.find((c) => c.period === period);
@@ -596,7 +853,7 @@ export function EngagementLayout({
             cells={cells}
             selected={selected}
             onPick={setPeriod}
-            onAll={() => setPeriod(ALL_PERIODS)}
+            onAll={showAll}
           />
         ) : matrix.isLoading ? (
           <Skeleton className="h-24 w-full" />

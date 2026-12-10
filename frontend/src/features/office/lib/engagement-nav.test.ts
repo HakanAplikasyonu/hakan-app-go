@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { carryListParams, tabState } from "./engagement-nav";
+import {
+  carryListParams,
+  keepWithinEngagement,
+  tabState,
+} from "./engagement-nav";
+
+describe("keepWithinEngagement", () => {
+  it("aynı mükellefte önceki veri kalır", () => {
+    const keep = keepWithinEngagement("e1");
+    expect(
+      keep([1], { queryKey: ["tenant", "demo", "e1", "2026-01"] }),
+    ).toEqual([1]);
+  });
+  it("başka mükellefin verisi gösterilmez", () => {
+    const keep = keepWithinEngagement("e2");
+    expect(keep([1], { queryKey: ["tenant", "demo", "e1"] })).toBeUndefined();
+    expect(keep([1], undefined)).toBeUndefined();
+  });
+});
 
 const base = "/t/demo/engagements/e1";
 

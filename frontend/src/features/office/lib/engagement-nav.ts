@@ -41,3 +41,16 @@ export function carryListParams(
   const qs = next.toString();
   return qs ? `?${qs}` : "";
 }
+
+/**
+ * `placeholderData`: dönem ya da süzgeç değişince yeni veri gelene kadar
+ * önceki liste ekranda kalır (iskelet yanıp sönmez). Başka mükellefe
+ * geçilince önceki mükellefin verisi gösterilmez.
+ */
+export function keepWithinEngagement(engagement: string) {
+  return <T>(
+    previous: T | undefined,
+    query: { queryKey: readonly unknown[] } | undefined,
+  ): T | undefined =>
+    query && query.queryKey.includes(engagement) ? previous : undefined;
+}
