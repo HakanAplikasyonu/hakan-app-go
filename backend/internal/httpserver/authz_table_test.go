@@ -749,6 +749,7 @@ var authzTable = map[string]authzClass{
 	"POST /v1/tenant/notifications/read-all":                                                                               azTenantMember,
 	"POST /v1/tenant/notifications/{uuid}/read":                                                                            azTenantMember,
 	"GET /v1/tenant/periods/matrix":                                                                                        azTenantRead,
+	"GET /v1/tenant/deadlines":                                                                                             azTenantRead,
 	"GET /v1/tenant/petition-templates":                                                                                    azTenantRead,
 	"GET /v1/tenant/review/settings":                                                                                       azTenantRead,
 	"GET /v1/tenant/review/threshold-impact":                                                                               azTenantRead,

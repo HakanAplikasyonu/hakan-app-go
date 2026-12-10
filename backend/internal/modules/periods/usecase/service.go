@@ -28,6 +28,11 @@ type Store interface {
 	Decide(ctx context.Context, s Subject, id uuid.UUID, d Decision, userID int64) (ChangeRequest, error)
 	MatrixEngagements(ctx context.Context, f MatrixFilter) ([]MatrixEngagement, int64, error)
 	MatrixCounts(ctx context.Context, organizationID int64, engagementIDs []int64, periods []string) (MatrixCounts, error)
+	// DeadlineEngagements lists the engagements of the deadline list
+	// (visibility and assignee filter applied), at most
+	// MaxDeadlineEngagements.
+	DeadlineEngagements(ctx context.Context, f DeadlineFilter) ([]MatrixEngagement, error)
+	DeadlineRecords(ctx context.Context, organizationID int64, engagementIDs []int64, periods []string) (DeadlineRecords, error)
 }
 
 // Service is the period management use case.
@@ -245,9 +250,12 @@ func (s *Service) Matrix(ctx context.Context, f MatrixFilter, until string, n in
 		return Matrix{}, err
 	}
 	for _, e := range engs {
-		row := MatrixRow{EngagementUUID: e.UUID, TaxpayerUUID: e.TaxpayerUUID, TaxpayerTitle: e.TaxpayerTitle, TaxpayerTaxID: e.TaxpayerTaxID, LedgerType: e.LedgerType, TaxpayerPhone: optText(e.TaxpayerPhone), TaxpayerEmail: optText(e.TaxpayerEmail), ReturnKinds: c.ReturnKinds[e.ID], Cells: make([]Cell, 0, len(periods))}
+		row := MatrixRow{EngagementUUID: e.UUID, TaxpayerUUID: e.TaxpayerUUID, TaxpayerTitle: e.TaxpayerTitle, TaxpayerTaxID: e.TaxpayerTaxID, LedgerType: e.LedgerType, TaxpayerPhone: optText(e.TaxpayerPhone), TaxpayerEmail: optText(e.TaxpayerEmail), ReturnKinds: c.ReturnKinds[e.ID], Assignees: c.Assignees[e.ID], Cells: make([]Cell, 0, len(periods))}
 		if row.ReturnKinds == nil {
 			row.ReturnKinds = []ReturnKind{}
+		}
+		if row.Assignees == nil {
+			row.Assignees = []Assignee{}
 		}
 		for _, p := range periods {
 			k := MatrixKey{EngagementID: e.ID, Period: p}

@@ -34,6 +34,7 @@ func (m Module) Routes(r *module.Router) {
 	}
 	read, lock, decide := rbac.PermTenantPeriodsRead, rbac.PermTenantPeriodsLock, rbac.PermTenantChangeRequestsDecide
 	r.Tenant("GET /v1/tenant/periods/matrix", read, h.Matrix)
+	r.Tenant("GET /v1/tenant/deadlines", read, h.Deadlines)
 	if m.Engagements == nil {
 		return
 	}

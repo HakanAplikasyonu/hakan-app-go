@@ -1501,6 +1501,10 @@ type Querier interface {
 	// Sınıflandırma adım 5 için mükellefin carileri (VKN/TCKN, IBAN, tür).
 	ListCustomersForBankClassification(ctx context.Context, taxpayerID int64) ([]ListCustomersForBankClassificationRow, error)
 	ListDataWarnings(ctx context.Context, arg ListDataWarningsParams) ([]DataWarning, error)
+	// tenant-lint: org-wide ofis beyan takvimi; read_all yoksa engagement_assignments ile süzülür
+	// Beyan takvimi (#1145, denetim 48-49): ofisin açık engagement'ları,
+	// sorumlu süzgeciyle. Üst sınır 5000 mükellef (sunucu sayfalar).
+	ListDeadlineEngagements(ctx context.Context, arg ListDeadlineEngagementsParams) ([]ListDeadlineEngagementsRow, error)
 	ListDesktopAgents(ctx context.Context, organizationID int64) ([]DesktopAgent, error)
 	// tenant-lint: cross-org değişiklik haberi bütün ofisler için tek yerden yayınlanır
 	// Verilen ofislerin kanal adresleri: ofisin kendisi ve bilgisayarları. Az
@@ -2275,6 +2279,8 @@ type Querier interface {
 	// Dönemin kapanışları (OUT_OF_PERIOD): ofisin kilidi ya da verilmiş beyan;
 	// ilk kapanış önce. late_documents taramasıyla aynı kaynaklar.
 	PeriodClosings(ctx context.Context, arg PeriodClosingsParams) ([]PeriodClosingsRow, error)
+	// Satırların sorumluları (#1145, denetim 49): engagement'a atanmış üyeler.
+	PeriodMatrixAssignees(ctx context.Context, arg PeriodMatrixAssigneesParams) ([]PeriodMatrixAssigneesRow, error)
 	// n: engelleyen açık uyarılar; open_warnings: seviyesi ne olursa olsun
 	// açık uyarıların tamamı (#529: mükellef ve dönem bazında açık uyarı sayısı).
 	PeriodMatrixBlockers(ctx context.Context, arg PeriodMatrixBlockersParams) ([]PeriodMatrixBlockersRow, error)

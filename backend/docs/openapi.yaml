@@ -20208,6 +20208,55 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/deadlines:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Periods]
+      operationId: listTenantDeadlines
+      summary: Filing deadlines of every taxpayer in a date window
+      description: |
+        Requires `tenant.periods.read`. Beyan takvimi (#1145): the filing
+        deadlines of the office's active engagements (only assigned ones
+        without `tenant.engagements.read_all`) with a due date in
+        [`from`, `to`], one row per taxpayer × kind × period. Due dates are
+        legal deadlines in Türkiye time, moved to the next working day on a
+        weekend or public holiday (VUK 18): kdv1 / kdv2 the 28th, muhsgk /
+        damga the 26th and babs the last day of the next month; gecici
+        (geçici vergi) the 17th of the second month after a quarter ending
+        in March, June or September. A kind the taxpayer does not file
+        (obligation `no`, inferred from its tax return records) is left out,
+        and so is a passed deadline of unknown obligation. Rows are by due
+        date, taxpayer and kind. At most 5000 engagements are read
+        (`truncated`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: from, in: query, required: false, description: "First due date (default today, Türkiye time).", schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: "Last due date (default from + 30 days); the window spans at most 200 days.", schema: { type: string, format: date } }
+        - name: kind
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/DeadlineKind" }
+        - name: assignee
+          in: query
+          required: false
+          description: "`me` (engagements assigned to the caller), `none` (nobody assigned) or a member's user uuid."
+          schema: { type: string }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: Deadlines
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeDeadlineList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/periods/{period}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -37864,7 +37913,7 @@ components:
 
     PeriodMatrixRow:
       type: object
-      required: [engagement_uuid, taxpayer_uuid, taxpayer_title, taxpayer_tax_id, ledger_type, taxpayer_phone, taxpayer_email, return_kinds, cells]
+      required: [engagement_uuid, taxpayer_uuid, taxpayer_title, taxpayer_tax_id, ledger_type, taxpayer_phone, taxpayer_email, return_kinds, assignees, cells]
       properties:
         engagement_uuid: { type: string, format: uuid }
         taxpayer_uuid: { type: string, format: uuid }
@@ -37877,9 +37926,69 @@ components:
           type: array
           description: "Mükellefin kaydı olan beyan türleri ve her birinin ilk dönemi (#1145). Beyan takvimi yalnız bu türleri izler; kaydı olmayan tür bilinmiyor sayılır, gecikti denmez. Kayıt yoksa boş liste."
           items: { $ref: "#/components/schemas/PeriodMatrixReturnKind" }
+        assignees:
+          type: array
+          description: "Mükellefe atanmış ofis üyeleri (denetim 49); kimse atanmamışsa boş liste."
+          items: { $ref: "#/components/schemas/EngagementAssignee" }
         cells:
           type: array
           items: { $ref: "#/components/schemas/PeriodMatrixCell" }
+
+    EngagementAssignee:
+      type: object
+      required: [user_uuid, name]
+      properties:
+        user_uuid: { type: string, format: uuid }
+        name: { type: string, description: "Ad soyad; boşsa e-posta" }
+
+    DeadlineKind:
+      type: string
+      enum: [kdv1, kdv2, muhsgk, damga, babs, gecici]
+
+    Deadline:
+      type: object
+      required: [engagement_uuid, taxpayer_uuid, taxpayer_title, taxpayer_tax_id, kind, period, due_date, rolled_forward, days_left, status, return_status, payable_amount, obligation, assignees]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        kind: { $ref: "#/components/schemas/DeadlineKind" }
+        period: { $ref: "#/components/schemas/Period" }
+        due_date: { type: string, format: date }
+        rolled_forward: { type: boolean, description: "The deadline fell on a weekend or public holiday and moved to the next working day." }
+        days_left: { type: integer, description: "Calendar days from today (Türkiye) to the due date; negative when it passed." }
+        status: { type: string, enum: [filed, not_filed, unknown], description: "unknown: no obligation data (no record of the kind yet, or geçici vergi)." }
+        return_status: { type: [string, "null"], enum: [draft, prepared, filed, null], description: "Status of the tax return record; null without one." }
+        payable_amount: { type: [string, "null"], description: "Decimal string; null for a draft or without a record.", example: "1250.00" }
+        obligation: { type: string, enum: [yes, unknown], description: "yes: the taxpayer files this kind; unknown: not known yet. Kinds it does not file are left out." }
+        assignees:
+          type: array
+          items: { $ref: "#/components/schemas/EngagementAssignee" }
+
+    EnvelopeDeadlineList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [from, to, today, kinds, items, total, limit, offset, truncated]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            today: { type: string, format: date }
+            kinds:
+              type: array
+              items: { $ref: "#/components/schemas/DeadlineKind" }
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Deadline" }
+            total: { type: integer, format: int64 }
+            limit: { type: integer }
+            offset: { type: integer }
+            truncated: { type: boolean, description: "The office has more engagements than one list reads (5000)." }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     PeriodMatrixReturnKind:
       type: object

@@ -129,6 +129,38 @@ WHERE organization_id = @organization_id AND engagement_id = ANY(@engagement_ids
 GROUP BY engagement_id, kind
 ORDER BY engagement_id, kind;
 
+-- name: PeriodMatrixAssignees :many
+-- Satırların sorumluları (#1145, denetim 49): engagement'a atanmış üyeler.
+SELECT a.engagement_id, u.uuid AS user_uuid, u.name::text AS name, u.surname::text AS surname, u.email::text AS email
+FROM engagement_assignments a
+JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL
+WHERE a.organization_id = @organization_id AND a.engagement_id = ANY(@engagement_ids::bigint[])
+ORDER BY a.engagement_id, a.created_at, a.id;
+
+-- tenant-lint: org-wide ofis beyan takvimi; read_all yoksa engagement_assignments ile süzülür
+-- name: ListDeadlineEngagements :many
+-- Beyan takvimi (#1145, denetim 48-49): ofisin açık engagement'ları,
+-- sorumlu süzgeciyle. Üst sınır 5000 mükellef (sunucu sayfalar).
+SELECT e.id, e.uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, t.tax_id AS taxpayer_tax_id, e.ledger_type
+FROM engagements e
+JOIN taxpayers t ON t.id = e.taxpayer_id
+WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
+  AND (@all_engagements::bool OR e.id IN (
+        SELECT a.engagement_id FROM engagement_assignments a
+        WHERE a.organization_id = @organization_id AND a.user_id = @user_id))
+  -- Sorumlu: hiç atanmamış, belirli bir üye (id) ya da belirli bir üye (uuid).
+  AND (NOT @unassigned::bool OR NOT EXISTS (
+        SELECT 1 FROM engagement_assignments a
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id))
+  AND (@assignee_id::bigint = 0 OR EXISTS (
+        SELECT 1 FROM engagement_assignments a
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND a.user_id = @assignee_id::bigint))
+  AND (@assignee_uuid::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
+        SELECT 1 FROM engagement_assignments a JOIN users u ON u.id = a.user_id
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND u.uuid = @assignee_uuid::uuid))
+ORDER BY t.title, e.id
+LIMIT 5000;
+
 -- name: PeriodMatrixDocumentTasks :many
 -- Mükelleften beklenen (open) ve gelip işlenmeyen (submitted) belgeler.
 SELECT engagement_id, period::text AS period,

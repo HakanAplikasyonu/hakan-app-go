@@ -515,3 +515,116 @@ func TestMatrix(t *testing.T) {
 		t.Fatalf("unassigned matrix: %+v %v", m, err)
 	}
 }
+
+// Beyan takvimi (#1145, denetim 48-49): the deadline list is scoped to the
+// office (and to assigned engagements without read_all), filters by
+// assignee, pages, and the matrix rows carry the assignees.
+func TestDeadlinesDB(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	org := f.sub.OrganizationID
+	svc := usecase.New(New(f.pool)).WithClock(func() time.Time { return time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC) })
+	tp2 := f.d.Taxpayer(t, "legal", ownVKN[:9]+"7")
+	f.d.Engagement(t, org, tp2)
+	// Another office's engagement with records: never listed here.
+	other := f.d.Organization(t)
+	tp3 := f.d.Taxpayer(t, "legal", ownVKN[:9]+"8")
+	eng3 := f.d.Engagement(t, other, tp3)
+	f.d.Member(t, org, f.user, "member")
+	f.d.Assign(t, org, f.sub.EngagementID, f.user)
+	var userUUID, eng1UUID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `SELECT uuid FROM users WHERE id = $1`, f.user).Scan(&userUUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(ctx, `SELECT uuid FROM engagements WHERE id = $1`, f.sub.EngagementID).Scan(&eng1UUID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tax_returns (organization_id, engagement_id, kind, period, status, payable_amount, filed_on, accrual_number, snapshot)
+		VALUES ($1, $2, 'kdv1', '2026-09', 'filed', 10, DATE '2026-10-20', 'T-1', '{}'), ($1, $2, 'muhsgk', '2026-09', 'draft', NULL, NULL, NULL, NULL),
+		       ($3, $4, 'kdv1', '2026-09', 'draft', NULL, NULL, NULL, NULL)`,
+		org, f.sub.EngagementID, other, eng3); err != nil {
+		t.Fatal(err)
+	}
+	list := func(fl usecase.DeadlineFilter) usecase.Deadlines {
+		t.Helper()
+		fl.OrganizationID, fl.From, fl.To = org, "2026-10-01", "2026-11-30"
+		d, err := svc.Deadlines(ctx, fl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	engagements := func(d usecase.Deadlines) map[uuid.UUID]int {
+		out := map[uuid.UUID]int{}
+		for _, r := range d.Items {
+			out[r.EngagementUUID]++
+		}
+		return out
+	}
+	all := list(usecase.DeadlineFilter{AllEngagements: true, Limit: 500})
+	by := engagements(all)
+	if len(by) != 2 || by[eng1UUID] == 0 {
+		t.Fatalf("office rows: %v", by)
+	}
+	var kdv usecase.DeadlineRow
+	for _, r := range all.Items {
+		if r.EngagementUUID == eng1UUID && r.Kind == "kdv1" && r.Period == "2026-09" {
+			kdv = r
+		}
+		if r.EngagementUUID == eng1UUID && r.Kind == "babs" {
+			t.Errorf("a kind the taxpayer does not file is listed: %+v", r)
+		}
+	}
+	if kdv.Status != usecase.DeadlineFiled || kdv.DueDate != "2026-10-28" || len(kdv.Assignees) != 1 || kdv.Assignees[0].UserUUID != userUUID {
+		t.Fatalf("filed row: %+v", kdv)
+	}
+	// Assignee filter: me / a member / nobody.
+	if by := engagements(list(usecase.DeadlineFilter{AllEngagements: true, Assignee: usecase.AssigneeFilter{UserID: f.user}})); len(by) != 1 || by[eng1UUID] == 0 {
+		t.Fatalf("me: %v", by)
+	}
+	if by := engagements(list(usecase.DeadlineFilter{AllEngagements: true, Assignee: usecase.AssigneeFilter{User: userUUID}})); len(by) != 1 || by[eng1UUID] == 0 {
+		t.Fatalf("member: %v", by)
+	}
+	none := list(usecase.DeadlineFilter{AllEngagements: true, Assignee: usecase.AssigneeFilter{Unassigned: true}})
+	if by := engagements(none); len(by) != 1 || by[eng1UUID] != 0 {
+		t.Fatalf("unassigned: %v", by)
+	}
+	for _, r := range none.Items {
+		if len(r.Assignees) != 0 || r.Status != usecase.DeadlineUnknown {
+			t.Fatalf("unassigned row: %+v", r)
+		}
+	}
+	// Without read_all a member sees only assigned engagements.
+	if by := engagements(list(usecase.DeadlineFilter{UserID: f.user})); len(by) != 1 || by[eng1UUID] == 0 {
+		t.Fatalf("member without read_all: %v", by)
+	}
+	// Bounded: one page of one row, the total is kept.
+	one := list(usecase.DeadlineFilter{AllEngagements: true, Limit: 1})
+	if len(one.Items) != 1 || one.Total != all.Total || one.Total < 2 {
+		t.Fatalf("page: %d of %d", len(one.Items), one.Total)
+	}
+	// The other office sees only its own engagement.
+	d, err := svc.Deadlines(ctx, usecase.DeadlineFilter{OrganizationID: other, AllEngagements: true, From: "2026-10-01", To: "2026-11-30"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range d.Items {
+		if r.EngagementUUID == eng1UUID {
+			t.Fatalf("other office sees %+v", r)
+		}
+	}
+	// The matrix rows carry the assignees too.
+	m, err := svc.Matrix(ctx, usecase.MatrixFilter{OrganizationID: org, AllEngagements: true, Limit: 10}, "2026-10", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range m.Items {
+		want := 0
+		if row.EngagementUUID == eng1UUID {
+			want = 1
+		}
+		if len(row.Assignees) != want || (want == 1 && row.Assignees[0].Name == "") {
+			t.Fatalf("matrix assignees of %s: %+v", row.TaxpayerTitle, row.Assignees)
+		}
+	}
+}
