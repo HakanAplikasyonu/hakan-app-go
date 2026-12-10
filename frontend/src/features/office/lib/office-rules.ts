@@ -52,3 +52,30 @@ export function parseTaxIds(text: string): ParsedTaxIds {
   }
   return { ids, invalid, duplicates };
 }
+
+/** Kural anahtar kelimesinin arandığı alan (#1167; backend engine.Keyword*). */
+export const KEYWORD_FIELDS = [
+  "item_name",
+  "description",
+  "note",
+  "counterparty_name",
+] as const;
+export type KeywordField = (typeof KEYWORD_FIELDS)[number];
+
+/** Backend en çok 20 anahtar kelime kabul eder. */
+export const MAX_KEYWORDS = 20;
+
+/** Virgül ya da satır sonuyla ayrılmış anahtar kelimeler (boşlar atılır). */
+export function parseKeywords(text: string): string[] {
+  return text
+    .split(/[,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+/** API'deki alan; yoksa (eski kurallar) kalem adı. */
+export function keywordFieldOf(v: string | undefined): KeywordField {
+  return (KEYWORD_FIELDS as readonly string[]).includes(v ?? "")
+    ? (v as KeywordField)
+    : "item_name";
+}

@@ -29391,6 +29391,8 @@ export interface components {
             items: {
                 line_no: number;
                 name: string;
+                /** @description The line's free-text description; left out when empty (#1167) */
+                description?: string;
                 quantity: string;
                 unit_code?: string;
                 /** @description Turkish name of unit_code (C62 → adet, #378) */

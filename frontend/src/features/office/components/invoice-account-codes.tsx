@@ -1,6 +1,14 @@
 "use client";
 
-import { Check, CheckCheck, Loader2, Pencil, Sparkles, X } from "lucide-react";
+import {
+  Check,
+  CheckCheck,
+  Loader2,
+  Pencil,
+  Sparkles,
+  Wand2,
+  X,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,8 +37,10 @@ import { humanRationale } from "../lib/suggestion-label";
 import { type ReviewSuggestion } from "../services/review.service";
 import { stackSuggestionFilter } from "../hooks/use-invoice-stack";
 import { Panel } from "./office-ui";
+import { type RuleLine, RuleFromLineDialog } from "./rule-from-line-dialog";
 
 const DECIDE_PERMISSION = "tenant.review.decide";
+const RULES_PERMISSION = "tenant.account_rules.write";
 
 /** Eski öneriler (yerine yenisi gelen, geri alınan) gösterilmez. */
 const HIDDEN = new Set(["superseded", "reverted"]);
@@ -50,16 +60,21 @@ export function InvoiceAccountCodes({
   invoice,
   lineCount,
   autoSuggest = true,
+  lines,
 }: {
   engagement: string;
   invoice: string;
   /** Faturanın satır sayısı: satırsız faturada öneri istenmez. */
   lineCount: number;
   autoSuggest?: boolean;
+  /** Faturanın satırları: "Kural yap" satır açıklamasını buradan alır. */
+  lines?: readonly { line_no: number; description?: string }[];
 }) {
   const { t } = useLocale();
   const { can } = usePermission();
   const canDecide = can(DECIDE_PERMISSION);
+  const canRules = can(RULES_PERMISSION);
+  const [ruleFor, setRuleFor] = useState<RuleLine>();
   const query = useReviewSuggestions(
     stackSuggestionFilter(engagement, invoice),
   );
@@ -164,9 +179,35 @@ export function InvoiceAccountCodes({
               planCodes={(plan.data?.items ?? [])
                 .filter((a) => a.is_leaf)
                 .map((a) => ({ code: a.code, name: a.name }))}
+              onMakeRule={
+                canRules
+                  ? (code) => {
+                      const ctx = suggestionContext(s);
+                      setRuleFor({
+                        direction: ctx.direction,
+                        counterpartyTaxId: ctx.counterpartyTaxId,
+                        counterpartyName: ctx.counterparty,
+                        itemName: ctx.itemName,
+                        description: lines?.find(
+                          (l) => String(l.line_no) === ctx.lineNo,
+                        )?.description,
+                        code,
+                      });
+                    }
+                  : undefined
+              }
             />
           ))}
         </ul>
+      ) : null}
+      {ruleFor ? (
+        <RuleFromLineDialog
+          engagement={engagement}
+          line={ruleFor}
+          canOffice={canRules}
+          onClose={() => setRuleFor(undefined)}
+          onSaved={auto.rerun}
+        />
       ) : null}
     </Panel>
   );
@@ -178,12 +219,15 @@ function CodeRow({
   editing,
   onEdit,
   planCodes,
+  onMakeRule,
 }: {
   suggestion: ReviewSuggestion;
   canDecide: boolean;
   editing: boolean;
   onEdit: (on: boolean) => void;
   planCodes: { code: string; name: string }[];
+  /** "Kural yap" (#1167): satırın hesap kodu satırlarında, kodla açılır. */
+  onMakeRule?: (code: string) => void;
 }) {
   const { t } = useLocale();
   const decision = useReviewDecision();
@@ -353,6 +397,20 @@ function CodeRow({
                 </Button>
               ) : null}
             </div>
+          ) : null}
+          {onMakeRule &&
+          s.target_type !== "customer" &&
+          s.target_field === "account_code" &&
+          shown.code ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onMakeRule(shown.code ?? "")}
+              data-testid="invoice-code-make-rule"
+            >
+              <Wand2 className="size-4" />
+              {t("office.invoice_codes.make_rule")}
+            </Button>
           ) : null}
         </>
       )}
