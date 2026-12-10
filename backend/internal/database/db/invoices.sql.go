@@ -31,7 +31,7 @@ func (q *Queries) DeleteInvoiceChildren(ctx context.Context, arg DeleteInvoiceCh
 }
 
 const findInvoicesByETTN = `-- name: FindInvoicesByETTN :many
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND ettn = $2
 ORDER BY id
 `
@@ -127,6 +127,9 @@ func (q *Queries) FindInvoicesByETTN(ctx context.Context, arg FindInvoicesByETTN
 			&i.RealizationRate,
 			&i.RealizationSetBy,
 			&i.RealizationSetAt,
+			&i.VehiclePlate,
+			&i.VehiclePlateSetBy,
+			&i.VehiclePlateSetAt,
 		); err != nil {
 			return nil, err
 		}
@@ -139,7 +142,7 @@ func (q *Queries) FindInvoicesByETTN(ctx context.Context, arg FindInvoicesByETTN
 }
 
 const findInvoicesByPartyNumberDate = `-- name: FindInvoicesByPartyNumberDate :many
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1
   AND invoice_number = $2
   AND issue_date = $3
@@ -247,6 +250,9 @@ func (q *Queries) FindInvoicesByPartyNumberDate(ctx context.Context, arg FindInv
 			&i.RealizationRate,
 			&i.RealizationSetBy,
 			&i.RealizationSetAt,
+			&i.VehiclePlate,
+			&i.VehiclePlateSetBy,
+			&i.VehiclePlateSetAt,
 		); err != nil {
 			return nil, err
 		}
@@ -259,7 +265,7 @@ func (q *Queries) FindInvoicesByPartyNumberDate(ctx context.Context, arg FindInv
 }
 
 const findPossibleDuplicateInvoices = `-- name: FindPossibleDuplicateInvoices :many
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND excluded_at IS NULL
   AND issue_date = $2
   AND direction = $3
@@ -376,6 +382,9 @@ func (q *Queries) FindPossibleDuplicateInvoices(ctx context.Context, arg FindPos
 			&i.RealizationRate,
 			&i.RealizationSetBy,
 			&i.RealizationSetAt,
+			&i.VehiclePlate,
+			&i.VehiclePlateSetBy,
+			&i.VehiclePlateSetAt,
 		); err != nil {
 			return nil, err
 		}
@@ -388,7 +397,7 @@ func (q *Queries) FindPossibleDuplicateInvoices(ctx context.Context, arg FindPos
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND uuid = $2
 `
 
@@ -476,12 +485,15 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice
 		&i.RealizationRate,
 		&i.RealizationSetBy,
 		&i.RealizationSetAt,
+		&i.VehiclePlate,
+		&i.VehiclePlateSetBy,
+		&i.VehiclePlateSetAt,
 	)
 	return i, err
 }
 
 const getInvoiceByID = `-- name: GetInvoiceByID :one
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND id = $2
 `
 
@@ -569,12 +581,15 @@ func (q *Queries) GetInvoiceByID(ctx context.Context, arg GetInvoiceByIDParams) 
 		&i.RealizationRate,
 		&i.RealizationSetBy,
 		&i.RealizationSetAt,
+		&i.VehiclePlate,
+		&i.VehiclePlateSetBy,
+		&i.VehiclePlateSetAt,
 	)
 	return i, err
 }
 
 const getInvoiceBySource = `-- name: GetInvoiceBySource :one
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND source_system = $2 AND source_id = $3
 `
 
@@ -663,6 +678,9 @@ func (q *Queries) GetInvoiceBySource(ctx context.Context, arg GetInvoiceBySource
 		&i.RealizationRate,
 		&i.RealizationSetBy,
 		&i.RealizationSetAt,
+		&i.VehiclePlate,
+		&i.VehiclePlateSetBy,
+		&i.VehiclePlateSetAt,
 	)
 	return i, err
 }
@@ -1121,7 +1139,7 @@ func (q *Queries) ListInvoiceTaxSummaries(ctx context.Context, arg ListInvoiceTa
 }
 
 const listInvoicesByPeriod = `-- name: ListInvoicesByPeriod :many
-SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at FROM invoices
+SELECT id, uuid, taxpayer_id, source_system, source_id, capture_method, ettn, invoice_number, direction, type, invoice_type_code_raw, profile, profile_raw, document_class, status, status_normalized, issue_date, issue_time, payment_due_date, period, customer_id, customer_tax_number, customer_identity_number, customer_name, currency, exchange_rate, line_extension_amount, allowance_total_amount, tax_exclusive_amount, tax_amount, tax_inclusive_amount, withholding_amount, excise_amount, communications_tax_amount, income_tax_withholding_amount, income_tax_withholding_rate, payable_amount, payable_amount_try, global_tax_exemption_code, original_invoice_number, original_invoice_issue_date, order_reference, is_internet_sale, sgk, despatch_id, notes, payment_status, remaining_amount, has_items, tax_summary_source, ubl_attachment_id, raw_payload, content_hash, source_updated_at, deleted_at_source, created_at, updated_at, exchange_rate_set_by, exchange_rate_set_at, vat_deduction_period, vat_deduction_set_by, vat_deduction_set_at, counterparty_tax_id_set_by, counterparty_tax_id_set_at, exchange_rate_source, exchange_rate_date, excluded_at, excluded_by, exclusion_reason, exclusion_note, duplicate_of_invoice_id, realization_date, realization_rate, realization_set_by, realization_set_at, vehicle_plate, vehicle_plate_set_by, vehicle_plate_set_at FROM invoices
 WHERE taxpayer_id = $1 AND period = $2
 ORDER BY issue_date, id
 LIMIT $4 OFFSET $3
@@ -1224,6 +1242,9 @@ func (q *Queries) ListInvoicesByPeriod(ctx context.Context, arg ListInvoicesByPe
 			&i.RealizationRate,
 			&i.RealizationSetBy,
 			&i.RealizationSetAt,
+			&i.VehiclePlate,
+			&i.VehiclePlateSetBy,
+			&i.VehiclePlateSetAt,
 		); err != nil {
 			return nil, err
 		}

@@ -423,6 +423,7 @@ var tenantWrites = map[string]sweepCase{
 	"DELETE /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/exclusion":                                      {},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/vat-deduction-period":                           {},
 	"POST /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/journal-draft":                                    {},
+	"PUT /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/passenger-car":                                     {body: `{"plate":null}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/invoice-postings":                                                        {body: `{"period":"2026-10"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/invoice-postings/rebuild":                                                {body: `{"period":"2026-10","dry_run":true}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/realization":                                       {body: `{"date":"2026-11-05","rate":"36.5"}`},

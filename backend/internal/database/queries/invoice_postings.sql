@@ -1,5 +1,14 @@
 -- Faturadan muhasebe fişi (#669, Oğuz kararı 20.11).
 
+-- name: SetInvoiceVehiclePlate :execrows
+-- Binek otomobil KKEG (#1167): müşavirin faturada seçtiği plaka; '-' binek
+-- değil demektir, NULL seçimi kaldırır (plaka yine faturadan bulunur).
+UPDATE invoices SET
+    vehicle_plate        = sqlc.narg(vehicle_plate)::text,
+    vehicle_plate_set_by = CASE WHEN sqlc.narg(vehicle_plate)::text IS NULL THEN NULL ELSE sqlc.narg(set_by)::bigint END,
+    vehicle_plate_set_at = CASE WHEN sqlc.narg(vehicle_plate)::text IS NULL THEN NULL ELSE NOW() END
+WHERE taxpayer_id = @taxpayer_id AND id = @id;
+
 -- name: InsertInvoiceJournalLink :execrows
 -- Bir iş bir faturadan tek fiş üretir; ikinci istek 0 satır döner.
 INSERT INTO invoice_journal_links (organization_id, engagement_id, taxpayer_id, invoice_id, journal_draft_id, created_by)

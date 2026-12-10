@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/middleware"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/journals"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
@@ -68,6 +69,10 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("POST "+base+"/invoice-postings/rebuild", chain(rbac.PermTenantJournalsWrite, h.rebuild))
 	// Mükellefin fatura vergi hesapları (#1167): ÖTV / ÖİV hesabı ilk
 	// seferde sorulur, sonra hatırlanır; tevkifat, 601, 610.
+	// Binek otomobil KKEG (#1167): faturanın plaka kararı; müşavir plakayı
+	// seçer ya da "binek değil" der.
+	mux.Handle("GET "+base+"/invoices/{invoiceUuid}/passenger-car", chain(rbac.PermTenantInvoicesRead, h.getCar))
+	mux.Handle("PUT "+base+"/invoices/{invoiceUuid}/passenger-car", chain(rbac.PermTenantJournalsWrite, h.putCar))
 	mux.Handle("GET "+base+"/invoice-tax-accounts", chain(rbac.PermTenantInvoicesRead, h.taxAccounts))
 	mux.Handle("PUT "+base+"/invoice-tax-accounts", chain(rbac.PermTenantJournalsWrite, h.saveTaxAccounts))
 }
@@ -266,19 +271,25 @@ func (h *Handler) postPeriod(w http.ResponseWriter, r *http.Request) {
 
 // invoice resolves the path invoice to its internal id.
 func (h *Handler) invoice(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	inv, ok := h.loadInvoice(w, r)
+	return inv.ID, ok
+}
+
+// loadInvoice loads the path invoice; false when it answered already.
+func (h *Handler) loadInvoice(w http.ResponseWriter, r *http.Request) (db.Invoice, bool) {
 	id, err := uuid.Parse(r.PathValue("invoiceUuid"))
 	if err != nil {
 		response.NotFound(w, r, "invoice not found")
-		return 0, false
+		return db.Invoice{}, false
 	}
 	inv, err := h.svc.Invoice(r.Context(), engagementctx.Must(r.Context()), id)
 	if errors.Is(err, ErrNotFound) {
 		response.NotFound(w, r, "invoice not found")
-		return 0, false
+		return db.Invoice{}, false
 	}
 	if err != nil {
 		response.InternalErr(w, r, err, "could not load invoice")
-		return 0, false
+		return db.Invoice{}, false
 	}
-	return inv.ID, true
+	return inv, true
 }
