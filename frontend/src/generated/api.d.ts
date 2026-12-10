@@ -46762,7 +46762,7 @@ export interface operations {
                      */
                     date?: string | null;
                     /**
-                     * @description TL per unit
+                     * @description TL per unit, at most 6 decimals
                      * @example 36.1250
                      */
                     rate?: string | null;

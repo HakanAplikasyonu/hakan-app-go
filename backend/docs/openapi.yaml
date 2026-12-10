@@ -11062,7 +11062,7 @@ paths:
               additionalProperties: false
               properties:
                 date: { type: [string, "null"], format: date, example: "2026-11-05" }
-                rate: { type: [string, "null"], example: "36.1250", description: TL per unit, at most 6 decimals }
+                rate: { type: [string, "null"], example: "36.1250", description: "TL per unit, at most 6 decimals" }
       responses:
         "200":
           description: The invoice after the change
