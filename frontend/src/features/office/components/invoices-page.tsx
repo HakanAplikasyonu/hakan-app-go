@@ -1,6 +1,13 @@
 "use client";
 
-import { FileText, Layers, PanelRightOpen, TriangleAlert } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  FileText,
+  Layers,
+  PanelRightOpen,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
@@ -18,6 +25,7 @@ import {
 } from "@/components/tables";
 import { TacRozeti } from "@/components/hakan";
 import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { appToast } from "@/providers/toast-provider";
@@ -170,14 +178,22 @@ function useInvoiceColumns(engagement: string, period: string | null) {
           const dir = directionOf(inv.direction);
           return (
             <div className="text-xs">
-              <span
+              <Badge
+                data-direction={dir}
                 className={
-                  dir === "sales" ? "text-status-approved" : "text-brand"
+                  dir === "sales"
+                    ? "gap-1 border-transparent bg-emerald-600/15 font-semibold text-emerald-800 dark:text-emerald-300"
+                    : "gap-1 border-transparent bg-sky-600/15 font-semibold text-sky-800 dark:text-sky-300"
                 }
               >
+                {dir === "sales" ? (
+                  <ArrowUpRight aria-hidden className="size-3" />
+                ) : (
+                  <ArrowDownLeft aria-hidden className="size-3" />
+                )}
                 {t(`office.direction_${dir}`)}
-              </span>
-              <div className="text-muted-foreground">
+              </Badge>
+              <div className="text-muted-foreground mt-0.5">
                 {invoiceKindText(inv.type, inv.profile, t)}
               </div>
             </div>
