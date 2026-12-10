@@ -1391,6 +1391,7 @@ type ExportSetting struct {
 	LucaPullIntegrators       []string           `json:"luca_pull_integrators"`
 	LucaInvoiceLineMode       string             `json:"luca_invoice_line_mode"`
 	ReceiptAccounts           []byte             `json:"receipt_accounts"`
+	InvoiceTaxAccounts        []byte             `json:"invoice_tax_accounts"`
 }
 
 type ForeignInvoiceJournalLink struct {
@@ -1600,6 +1601,10 @@ type Invoice struct {
 	ExclusionReason            pgtype.Text        `json:"exclusion_reason"`
 	ExclusionNote              pgtype.Text        `json:"exclusion_note"`
 	DuplicateOfInvoiceID       pgtype.Int8        `json:"duplicate_of_invoice_id"`
+	RealizationDate            pgtype.Date        `json:"realization_date"`
+	RealizationRate            pgtype.Numeric     `json:"realization_rate"`
+	RealizationSetBy           pgtype.Int8        `json:"realization_set_by"`
+	RealizationSetAt           pgtype.Timestamptz `json:"realization_set_at"`
 }
 
 type InvoiceItem struct {

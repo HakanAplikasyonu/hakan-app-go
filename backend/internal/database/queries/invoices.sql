@@ -204,3 +204,13 @@ SELECT i.vat_deduction_set_at, COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.name, u.sur
 FROM invoices i
 LEFT JOIN users u ON u.id = i.vat_deduction_set_by
 WHERE i.taxpayer_id = @taxpayer_id AND i.id = @id AND i.vat_deduction_set_at IS NOT NULL;
+
+-- name: SetInvoiceRealization :execrows
+-- İhracat gerçekleşme (intaç) tarihi ve kuru (#1167): fatura fişi bu tarihe
+-- ve kura göre kesilir; NULL tarih ikisini de temizler.
+UPDATE invoices SET
+    realization_date   = sqlc.narg(realization_date)::date,
+    realization_rate   = CASE WHEN sqlc.narg(realization_date)::date IS NULL THEN NULL ELSE sqlc.narg(realization_rate)::numeric END,
+    realization_set_by = CASE WHEN sqlc.narg(realization_date)::date IS NULL THEN NULL ELSE sqlc.narg(set_by)::bigint END,
+    realization_set_at = CASE WHEN sqlc.narg(realization_date)::date IS NULL THEN NULL ELSE NOW() END
+WHERE taxpayer_id = @taxpayer_id AND id = @id;

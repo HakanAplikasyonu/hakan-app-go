@@ -304,3 +304,18 @@ WHERE c.taxpayer_id = @taxpayer_id AND c.type <> 'employee' AND c.deleted_at_sou
   AND (@q::text = '' OR c.name ILIKE '%' || @q::text || '%')
 ORDER BY c.name, c.id
 LIMIT @lim;
+
+-- name: GetInvoiceTaxAccounts :one
+-- Mükellefin fatura vergi hesapları (#1167, ÖTV / ÖİV, tevkifat, 601, 610);
+-- ayar yoksa boş nesne.
+SELECT COALESCE((SELECT es.invoice_tax_accounts FROM export_settings es
+                 WHERE es.organization_id = @organization_id AND es.engagement_id = @engagement_id), '{}'::jsonb)::jsonb AS invoice_tax_accounts;
+
+-- name: UpsertInvoiceTaxAccounts :one
+-- Yalnız fatura vergi hesaplarını yazar; diğer çıktı ayarları korunur.
+INSERT INTO export_settings (organization_id, engagement_id, invoice_tax_accounts, updated_by)
+VALUES (@organization_id, @engagement_id, @invoice_tax_accounts::jsonb, sqlc.narg(updated_by))
+ON CONFLICT (engagement_id) DO UPDATE SET
+    invoice_tax_accounts = EXCLUDED.invoice_tax_accounts,
+    updated_by = EXCLUDED.updated_by
+RETURNING invoice_tax_accounts;

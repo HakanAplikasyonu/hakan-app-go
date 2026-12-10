@@ -14,6 +14,7 @@ WITH page AS (
       AND (sqlc.narg(period)::text IS NULL OR i.period = sqlc.narg(period) OR i.vat_deduction_period = sqlc.narg(period))
       AND (sqlc.narg(direction)::text IS NULL OR i.direction = sqlc.narg(direction))
       AND (NOT @hide_excluded::bool OR i.excluded_at IS NULL)
+      AND (NOT @carried_over::bool OR (i.realization_date IS NOT NULL AND to_char(i.realization_date, 'YYYY-MM') > i.period))
     ORDER BY i.issue_date DESC, i.id DESC
     LIMIT @lim OFFSET @off
 )
@@ -36,6 +37,7 @@ WITH page AS (
       AND (sqlc.narg(period)::text IS NULL OR i.period = sqlc.narg(period) OR i.vat_deduction_period = sqlc.narg(period))
       AND (sqlc.narg(direction)::text IS NULL OR i.direction = sqlc.narg(direction))
       AND (NOT @hide_excluded::bool OR i.excluded_at IS NULL)
+      AND (NOT @carried_over::bool OR (i.realization_date IS NOT NULL AND to_char(i.realization_date, 'YYYY-MM') > i.period))
     ORDER BY i.issue_date DESC, i.id DESC
     LIMIT @lim
 )
@@ -56,6 +58,7 @@ WITH d AS MATERIALIZED (
       AND (sqlc.narg(period)::text IS NULL OR period = sqlc.narg(period) OR vat_deduction_period = sqlc.narg(period))
       AND (sqlc.narg(direction)::text IS NULL OR direction = sqlc.narg(direction))
       AND (NOT @hide_excluded::bool OR excluded_at IS NULL)
+      AND (NOT @carried_over::bool OR (realization_date IS NOT NULL AND to_char(realization_date, 'YYYY-MM') > period))
     GROUP BY issue_date
 )
 SELECT COALESCE(SUM(d.n), 0)::bigint FROM d

@@ -445,3 +445,39 @@ func (s *Service) InvoiceLineMode(ctx context.Context, scope engagementctx.Scope
 	})
 	return mode, err
 }
+
+// InvoiceTaxAccounts is the taxpayer's stored invoice tax accounts (#1167,
+// export_settings.invoice_tax_accounts, JSON; "{}" when none), read like
+// InvoiceLineMode.
+func (s *Service) InvoiceTaxAccounts(ctx context.Context, scope engagementctx.Scope) ([]byte, error) {
+	var raw []byte
+	err := s.scoped(ctx, func(ctx context.Context) error {
+		var err error
+		raw, err = s.q.GetInvoiceTaxAccounts(ctx, db.GetInvoiceTaxAccountsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
+		return err
+	})
+	return raw, err
+}
+
+// SaveInvoiceTaxAccounts stores the taxpayer's invoice tax accounts (raw:
+// the validated JSON object); the other export settings are kept.
+func (s *Service) SaveInvoiceTaxAccounts(ctx context.Context, scope engagementctx.Scope, actorID int64, raw []byte) ([]byte, error) {
+	var saved []byte
+	err := s.scoped(ctx, func(ctx context.Context) error {
+		var err error
+		saved, err = s.q.UpsertInvoiceTaxAccounts(ctx, db.UpsertInvoiceTaxAccountsParams{
+			OrganizationID: scope.OrganizationID, EngagementID: scope.ID, InvoiceTaxAccounts: raw, UpdatedBy: actor(actorID),
+		})
+		return err
+	})
+	return saved, err
+}
+
+// scoped runs fn in the request's row level security scope: the open
+// transaction when there is one, else its own.
+func (s *Service) scoped(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := dbtx.Tx(ctx); ok {
+		return fn(ctx)
+	}
+	return rls.WithScope(ctx, s.db, rls.FromRequest(ctx), func(ctx context.Context, _ pgx.Tx) error { return fn(ctx) })
+}
