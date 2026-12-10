@@ -291,6 +291,13 @@ func (s *Service) AutoSuggest(ctx context.Context, sub Subject, invoices []uuid.
 	return res, nil
 }
 
+// AwaitingSuggestions is one page of the engagement's invoices that never
+// had an account code suggestion and still miss a line code (#1167), newest
+// first; beforeID 0 starts from the newest.
+func (s *Service) AwaitingSuggestions(ctx context.Context, sub Subject, beforeID int64, limit int32) ([]InvoiceRef, error) {
+	return s.store.AwaitingSuggestions(ctx, sub, beforeID, limit)
+}
+
 // lineAssignment: engagement rule > counterparty history > platform default.
 func lineAssignment(rules []engine.Rule, x engine.Context, history []HistoryRow) engine.Assignment {
 	if a, ok := engine.Pick(rules, engine.RoleLine, x); ok && a.RuleID != 0 {

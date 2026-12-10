@@ -223,3 +223,23 @@ WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
   AND i.issue_date >= @since::date
 ORDER BY i.issue_date DESC, i.id, it.line_no
 LIMIT @lim;
+
+-- name: ListInvoicesAwaitingAccountSuggestions :many
+-- Hesap planı / kural sonrası otomatik öneri (#1167): mükellefin hesap kodu
+-- önerisi hiç olmamış ve kodu eksik satırı olan faturaları, en yeni önce;
+-- @before_id sayfalar (0: baştan), @lim sınırlar.
+SELECT i.id, i.uuid FROM invoices i
+WHERE i.taxpayer_id = @taxpayer_id
+  AND (@before_id::bigint = 0 OR i.id < @before_id::bigint)
+  AND EXISTS (SELECT 1 FROM invoice_items it
+              WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id
+                AND NOT EXISTS (SELECT 1 FROM account_assignments aa
+                                WHERE aa.organization_id = @organization_id AND aa.engagement_id = @engagement_id
+                                  AND aa.target_type = 'invoice_item' AND aa.target_id = it.id
+                                  AND aa.field = 'account_code'))
+  AND NOT EXISTS (SELECT 1 FROM invoice_items it
+                  JOIN suggestions s ON s.organization_id = @organization_id AND s.engagement_id = @engagement_id
+                       AND s.kind = 'account_code' AND s.target_type = 'invoice_item' AND s.target_id = it.id
+                  WHERE it.taxpayer_id = i.taxpayer_id AND it.invoice_id = i.id)
+ORDER BY i.id DESC
+LIMIT @lim;

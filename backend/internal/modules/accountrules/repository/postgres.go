@@ -360,6 +360,21 @@ func (p *Postgres) HasMemory(ctx context.Context, s usecase.Subject) (bool, erro
 	return ok, nil
 }
 
+// AwaitingSuggestions implements usecase.Store.
+func (p *Postgres) AwaitingSuggestions(ctx context.Context, s usecase.Subject, beforeID int64, limit int32) ([]usecase.InvoiceRef, error) {
+	rows, err := p.q.ListInvoicesAwaitingAccountSuggestions(ctx, db.ListInvoicesAwaitingAccountSuggestionsParams{
+		TaxpayerID: s.TaxpayerID, BeforeID: beforeID, OrganizationID: s.OrganizationID, EngagementID: s.EngagementID, Lim: limit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("invoices awaiting suggestions: %w", err)
+	}
+	out := make([]usecase.InvoiceRef, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, usecase.InvoiceRef{ID: r.ID, UUID: r.Uuid})
+	}
+	return out, nil
+}
+
 // RuleSettings implements usecase.Store.
 func (p *Postgres) RuleSettings(ctx context.Context, org int64) (usecase.RuleSettings, error) {
 	row, err := p.q.GetAccountRuleSettings(ctx, org)

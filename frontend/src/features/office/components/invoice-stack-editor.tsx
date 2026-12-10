@@ -72,11 +72,10 @@ import {
   useStackPosting,
   useUnsavedGuard,
 } from "../hooks/use-invoice-stack";
-import {
-  ACCOUNT_CODE_RE,
-  useAccountPlanAccounts,
-  useSuggestInvoiceAccounts,
-} from "../hooks/use-review";
+import { useAutoSuggest } from "../hooks/use-auto-suggest";
+import { ACCOUNT_CODE_RE, useAccountPlanAccounts } from "../hooks/use-review";
+import { isSuggesting, shouldAutoSuggest } from "../lib/auto-suggest";
+import { humanRationale } from "../lib/suggestion-label";
 import { usePlanChecks } from "../hooks/use-review-queue";
 import { directionOf } from "../lib/from-api";
 import {
@@ -335,6 +334,30 @@ export function InvoiceStackEditor({
     for (const list of suggestionLists) if (list) register(list);
   }, [register, suggestionLists]);
 
+  // Hesap önerisi kendiliğinden (#1167): önerisi olmayan, kodsuz satırı olan
+  // her kart için bir kez; kuyruk aynı anda en çok üç istek gönderir.
+  const auto = useAutoSuggest();
+  const { request: requestSuggest, tried: suggestTried } = auto;
+  useEffect(() => {
+    for (const c of cards) {
+      if (!c.detail || !c.suggestions) continue;
+      const missingCodes = postingOf(
+        c.detail,
+        latestFirst(c.suggestions),
+      ).lines.some((l) => !l.code && l.role !== "withholding");
+      if (
+        shouldAutoSuggest({
+          canDecide,
+          loaded: true,
+          suggestionCount: c.suggestions.length,
+          missingCodes,
+          tried: suggestTried(engagement, c.uuid),
+        })
+      )
+        requestSuggest(engagement, c.uuid);
+    }
+  }, [cards, canDecide, engagement, requestSuggest, suggestTried]);
+
   // Kart işaretleri (sayaç, kapatma uyarısı, fiş listesi).
   const badges = new Map<string, CardBadge>();
   for (const c of cards) {
@@ -351,6 +374,7 @@ export function InvoiceStackEditor({
         queue: queue.card(c.uuid),
         suggestionCount: latestFirst(c.suggestions ?? []).length,
         pendingLeft: shown ? pendingLines(shown.lines).length : 0,
+        suggesting: isSuggesting(auto.statusOf(engagement, c.uuid)),
       }),
     );
   }
@@ -832,13 +856,14 @@ const BADGE_CLASS: Record<CardBadge, string> = {
   saving: "bg-brand-tint text-brand-text",
   error: "bg-danger-tint text-danger",
   invalid: "bg-warn-tint text-warn",
+  suggesting: "bg-brand-tint text-brand-text",
   no_suggestions: "bg-surface-3 text-text-2",
   needs_approval: "bg-warn-tint text-warn",
   saved: "bg-ok-tint text-ok",
 };
 
 function BadgeIcon({ badge }: { badge: CardBadge }) {
-  if (badge === "saving" || badge === "loading")
+  if (badge === "saving" || badge === "loading" || badge === "suggesting")
     return <Loader2 className="size-3.5 animate-spin" aria-hidden />;
   if (badge === "saved") return <Check className="size-3.5" aria-hidden />;
   if (badge === "error" || badge === "invalid")
@@ -1308,7 +1333,8 @@ function AccountingPanel({
   const nameOf = (l: PostingLine) =>
     (l.code ? check?.names[l.code] : undefined) ??
     (l.suggestion ? valueName(l.suggestion) : "");
-  const suggest = useSuggestInvoiceAccounts();
+  const auto = useAutoSuggest();
+  const autoStatus = auto.statusOf(engagement, uuid);
   const balanced = posting.diffMinor <= BigInt(1);
   const missing = posting.lines.some(
     (l) => !l.code && l.role !== "withholding",
@@ -1374,8 +1400,20 @@ function AccountingPanel({
             {posting.lines.map((l) => (
               <TableRow key={l.key} className="border-t align-top">
                 <TableCell className="py-1.5 pe-2">
-                  <div className="text-muted-foreground mb-0.5 truncate">
-                    {roleText(l, t)}
+                  <div className="text-muted-foreground mb-0.5 flex items-center gap-1.5">
+                    <span className="truncate">{roleText(l, t)}</span>
+                    {l.suggestion?.status === "pending" && l.code ? (
+                      <span
+                        className="bg-brand-tint text-brand-text inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-px text-[10px] font-medium"
+                        title={
+                          humanRationale(l.suggestion.rationale, t) || undefined
+                        }
+                        data-testid="invoice-stack-suggested"
+                      >
+                        <Sparkles className="size-3" aria-hidden />
+                        {t("office.invoice_stack.suggested")}
+                      </span>
+                    ) : null}
                   </div>
                   {l.suggestion && canDecide ? (
                     <CodeField
@@ -1454,25 +1492,39 @@ function AccountingPanel({
             {t("office.invoice_stack.approve")}
           </Button>
         ) : null}
-        {canDecide && badge === "no_suggestions" ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="w-full"
-            disabled={suggest.isPending}
-            onClick={() => suggest.mutate({ engagement, invoice: uuid })}
+        {isSuggesting(autoStatus) ? (
+          <p
+            role="status"
+            className="text-muted-foreground flex items-center gap-1.5 text-xs"
+            data-testid="invoice-stack-suggesting"
           >
-            <Sparkles className="size-4" aria-hidden />
-            {suggest.isPending
-              ? t("office.invoice_stack.suggesting")
-              : t("office.invoice_stack.suggest")}
-          </Button>
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            {t("office.invoice_stack.suggesting")}
+          </p>
         ) : null}
-        {suggest.isError ? (
+        {autoStatus === "error" ? (
           <p role="alert" className="text-danger text-xs">
             {t("office.invoice_stack.suggest_error")}
           </p>
+        ) : null}
+        {canDecide &&
+        (badge === "no_suggestions" || autoStatus === "error") &&
+        !isSuggesting(autoStatus) ? (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-text-2">
+              {t("office.invoice_stack.no_suggestions_hint")}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="link"
+              className="h-auto px-0 text-xs"
+              onClick={() => auto.request(engagement, uuid, true)}
+              data-testid="invoice-stack-resuggest"
+            >
+              {t("office.invoice_stack.resuggest")}
+            </Button>
+          </div>
         ) : null}
       </div>
     </aside>

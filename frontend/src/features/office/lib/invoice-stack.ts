@@ -252,6 +252,7 @@ export type CardBadge =
   | "saving"
   | "error"
   | "invalid"
+  | "suggesting"
   | "no_suggestions"
   | "needs_approval"
   | "saved";
@@ -261,18 +262,21 @@ export type CardBadge =
  * sunucudaki durum: bekleyen (onaylanmamış) öneri kaldıysa "Onay bekliyor",
  * hiç öneri yoksa "Hesap önerisi yok", hepsi uygulanmışsa "Kaydedildi".
  * `pendingLeft`: bu pencerede karar verilmemiş bekleyen öneri sayısı.
+ * `suggesting`: hesap önerisi kendiliğinden istendi, sonuç bekleniyor (#1167).
  */
 export function cardBadge(input: {
   loaded: boolean;
   queue: CardQueueState;
   suggestionCount: number;
   pendingLeft: number;
+  suggesting?: boolean;
 }): CardBadge {
   if (input.queue.status === "error") return "error";
   if (input.queue.status === "saving") return "saving";
   if (input.queue.status === "invalid") return "invalid";
   if (!input.loaded) return "loading";
-  if (input.suggestionCount === 0) return "no_suggestions";
+  if (input.suggestionCount === 0)
+    return input.suggesting ? "suggesting" : "no_suggestions";
   if (input.pendingLeft > 0) return "needs_approval";
   return "saved";
 }

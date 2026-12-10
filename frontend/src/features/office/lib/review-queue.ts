@@ -16,6 +16,8 @@ export type QueueSuggestion = {
   period?: string | null;
   status: string;
   confidence: string;
+  /** Kural motorunun gerekçesi ("Önerildi" ipucu, #1167). */
+  rationale?: string | null;
   proposed_value: unknown;
   applied_value?: unknown;
   provenance: {
