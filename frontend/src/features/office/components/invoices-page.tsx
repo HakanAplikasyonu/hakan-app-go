@@ -32,6 +32,8 @@ import { appToast } from "@/providers/toast-provider";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
+import { permissions } from "@/config/permissions";
 
 import { useEngagementScope, useInvoiceHref } from "../engagement-scope";
 import { sortEngagementOptions } from "../lib/engagement-options";
@@ -54,6 +56,8 @@ import { InvoiceStackEditor } from "./invoice-stack-editor";
 import { InvoicePostings } from "./invoice-postings";
 import { LucaListExport } from "./luca-list-export";
 import { FilterSelect, Figure } from "./office-ui";
+import { SmartDropZone } from "./smart-drop-zone";
+import { useSmartDropProcessor } from "./smart-drop-routes";
 import { useUrlOfficePeriod } from "../period";
 import { monthText } from "./vat-deduction-period";
 
@@ -290,6 +294,17 @@ function InvoicesInner() {
   // URL'de (#329): geri tuşu ve paylaşılan bağlantı çalışır.
   const listState = useUrlListState({ initialPageSize: PAGE });
   const direction = (listState.getParam("direction") ?? "all") as Dir;
+  // Tek bırakma alanı (#1167): XML / ZIP, PDF, fotoğraf, Excel; Excel'in
+  // türü süzgeçteki yönden (seçiliyse).
+  const { can } = usePermission();
+  const processDrop = useSmartDropProcessor(engagement, {
+    invoiceDataType:
+      direction === "incoming"
+        ? "incoming_invoices"
+        : direction === "outgoing"
+          ? "outgoing_invoices"
+          : undefined,
+  });
   const hideExcluded = listState.getParam("beyan") === "girenler";
   // Sonraki aya devreden (#1167): gerçekleşme ayı belge ayından sonra.
   const carriedOver = listState.getParam("devreden") === "evet";
@@ -440,6 +455,14 @@ function InvoicesInner() {
           </div>
         ) : null}
       </div>
+      {engagement && can(permissions.tenant.invoices.write) ? (
+        <SmartDropZone
+          page="invoices"
+          canUpload
+          hint={t("office.smart_drop.hint_invoices")}
+          process={processDrop}
+        />
+      ) : null}
       <InvoicePostings slug={slug} engagement={engagement} period={focus} />
       <EntityTable<InvoiceRow>
         columns={columns}

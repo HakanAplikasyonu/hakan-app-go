@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, Suspense, useMemo } from "react";
+import { type ReactNode, Suspense, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import { EntityTable, useUrlListState } from "@/components/entity";
@@ -39,6 +39,8 @@ import { tenantRequest } from "@/lib/api/tenant-request";
 import { formatAmount } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
+import { permissions } from "@/config/permissions";
 
 import { useEngagementScope } from "../engagement-scope";
 import { useLedgerType } from "./ledger-type";
@@ -57,7 +59,12 @@ import { BankAccountCards, bankAccountCardsKey } from "./bank-account-cards";
 import { BankAliasPanel } from "./bank-alias-panel";
 import { BankLedgerDifferencePanel } from "./bank-ledger-difference";
 import { BankPostingPanel } from "./bank-posting-panel";
-import { BankStatementUpload } from "./bank-statement-upload";
+import {
+  type BankDropHandle,
+  BankStatementUpload,
+} from "./bank-statement-upload";
+import { SmartDropZone } from "./smart-drop-zone";
+import { useSmartDropProcessor } from "./smart-drop-routes";
 import { LucaBankExportPanel } from "./luca-bank-export-panel";
 import { Money } from "./office-ui";
 import { useFocusHref, useRelatedColumn } from "./related-column";
@@ -277,6 +284,10 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
   const { singleEntry } = useLedgerType(engagement);
   const { t } = useLocale();
   const { slug } = useTenant();
+  const { can } = usePermission();
+  // Bırakma alanı (#1167) ekstreleri yükleyicinin kendi akışına verir.
+  const bankDrop = useRef<BankDropHandle>(null);
+  const processDrop = useSmartDropProcessor(engagement, { bank: bankDrop });
   // Dönem adreste (`?period=`): uyarıdan gelen bağlantı o ayı açar (#710).
   const { period, focus } = useUrlOfficePeriod();
   // Sayfa, sayfa boyutu ve eşleşme süzgeci URL'de (#381).
@@ -434,10 +445,19 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
               engagement={engagement}
               variant="default"
               allowUndo
+              dropHandle={bankDrop}
             />
           </div>
         }
       />
+      {can(permissions.tenant.bank.write) ? (
+        <SmartDropZone
+          page="bank"
+          canUpload
+          hint={t("office.smart_drop.hint_bank")}
+          process={processDrop}
+        />
+      ) : null}
       <EngagementNextWork engagement={engagement} />
       <TabStrip aria-label={t("office.bank.view_label")}>
         {VIEWS.filter(

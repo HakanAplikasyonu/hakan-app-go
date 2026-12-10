@@ -51,7 +51,13 @@ func readSheet(name string, data []byte, cols []sheet.Column) ([]sheet.Parsed, e
 		return nil, fmt.Errorf("%w: file must be 1 byte to 10 MB", ErrInvalid)
 	}
 	rows, err := sheet.Read(name, data, cols)
-	if errors.Is(err, sheet.ErrNoHeader) || errors.Is(err, parse.ErrUnsupported) || errors.Is(err, parse.ErrEmpty) {
+	if errors.Is(err, sheet.ErrNoHeader) {
+		// Kept in the chain: the handler answers SHEET_HEADER_NOT_FOUND and
+		// the office's drop zone sends the file to the common Excel import,
+		// which maps the columns (AI or the accountant).
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	if errors.Is(err, parse.ErrUnsupported) || errors.Is(err, parse.ErrEmpty) {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	if err != nil {

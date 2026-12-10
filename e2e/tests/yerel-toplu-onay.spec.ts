@@ -63,6 +63,8 @@ test("temiz masraflar önizlemeden sonra toplu onaylanır, dışarıda kalan ned
 
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}/expenses?period=${period}`));
+    // Toplu onay bırakma alanının "Diğer yollar"ı altında (#1167).
+    await page.getByTestId("smart-drop-other-ways").click();
     await page.getByTestId("bulk-approve-open-expense").click();
     const dialog = page.getByTestId("bulk-approve-dialog");
     await expect(dialog.getByTestId("bulk-approve-summary")).toContainText("2 belge onaylanacak");

@@ -2,7 +2,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Undo2, Upload } from "lucide-react";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type Ref,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 
 import { BolumSiniri } from "@/components/hakan";
@@ -158,6 +165,24 @@ function writeLast(slug: string, engagement: string, v: LastImport | null) {
   }
 }
 
+/** Bırakma alanından gelen ekstrenin sonucu (#1167). */
+export type BankDropResult =
+  | { state: "done"; inserted: number; already: number; bank: string }
+  /** Hesap seçimi / ekleme ya da kolon eşleme gerekiyor: resume açar. */
+  | { state: "check"; message: string; resume: () => void }
+  | { state: "failed"; message: string };
+
+export type BankDropHandle = {
+  importDropped: (file: File) => Promise<BankDropResult>;
+};
+
+/** Bu hatalarda ekstre, yükleyicinin pencereleriyle tamamlanır. */
+const INTERACTIVE_ERRORS = [
+  "BANK_ACCOUNT_REQUIRED",
+  "UNKNOWN_BANK_ACCOUNT",
+  "STATEMENT_LAYOUT_UNKNOWN",
+];
+
 /** Bu güven ve üstündeki hesap önerileri tek tıkla toplu onaylanabilir. */
 export const HIGH_CONFIDENCE = 0.7;
 
@@ -179,6 +204,7 @@ export function BankStatementUpload({
   size,
   className,
   allowUndo = false,
+  dropHandle,
 }: {
   engagement: string;
   /** Sayfanın birincil eylemiyse "default" (#710: tek birincil eylem). */
@@ -194,6 +220,12 @@ export function BankStatementUpload({
   className?: string;
   /** "Son yüklemeyi geri al" düğmesi (banka sayfası). */
   allowUndo?: boolean;
+  /**
+   * Sayfanın bırakma alanı (#1167) dosyaları bu tutamaktan gönderir: ekstre
+   * doğrudan okunur; hesap seçimi ya da kolon eşleme gerekirse aynı
+   * pencereler "Devam et" ile açılır.
+   */
+  dropHandle?: Ref<BankDropHandle>;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -490,6 +522,45 @@ export function BankStatementUpload({
       setBusy(false);
     }
   };
+
+  // Bırakma alanı (#1167): ekstre doğrudan içe aktarılır (banka ve hesap
+  // dosyadan tanınır); hesap ya da kolon sorusu varsa "Devam et" aynı
+  // pencereleri açar. Sonrası (öneri, geri alma) düğmeyle yüklemeyle aynı.
+  useImperativeHandle(dropHandle, () => ({
+    importDropped: async (f: File): Promise<BankDropResult> => {
+      try {
+        const rep = await bankPostingService.importStatement(
+          slug,
+          engagement,
+          f,
+        );
+        const accounts = accountsOf(rep);
+        const num = (v: unknown) =>
+          Number.isFinite(Number(v)) ? Number(v) : 0;
+        done(rep);
+        return {
+          state: "done",
+          inserted: accounts.reduce((n, a) => n + num(a?.inserted), 0),
+          already: accounts.reduce(
+            (n, a) => n + num(a?.merged) + num(a?.skipped),
+            0,
+          ),
+          bank: rep?.bank_id ? t(`office.bank.banks.${rep.bank_id}`) : "—",
+        };
+      } catch (e) {
+        if (isApiError(e) && INTERACTIVE_ERRORS.includes(e.code))
+          return {
+            state: "check",
+            message: uploadError(e),
+            resume: () => {
+              setFile(f);
+              void open(f);
+            },
+          };
+        return { state: "failed", message: uploadError(e) };
+      }
+    },
+  }));
 
   // Hesap eklendi (AccountForm kaydetti): aynı dosya yeniden okunur; dosyada
   // hesap yoksa yeni hesap seçili gider.

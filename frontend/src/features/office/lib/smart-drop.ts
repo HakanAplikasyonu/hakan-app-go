@@ -1,0 +1,286 @@
+/**
+ * Tek bırakma alanı (#1167): Z raporları, Masraflar, Banka ve Faturalar
+ * sayfalarında ne bırakılırsa (Excel, PDF, fotoğraf, XML / ZIP) türü
+ * dosyanın adından, tarayıcının söylediği türden ve ilk baytlarından
+ * bulunur; her dosya o sayfada zaten var olan yola (fiş okuma, Excel
+ * içe aktarma, ekstre okuyucu, e-Fatura yükleme) gider. Bu dosya saf
+ * mantıktır: tür bulma ve yönlendirme; ağ çağrısı yoktur.
+ */
+
+/** Bırakma alanının bulunduğu sayfa. */
+export type DropPage = "zreports" | "expenses" | "bank" | "invoices";
+
+/** Dosyanın bulunan türü. */
+export type FileKind =
+  /** .xlsx ya da .csv (metin tablo). */
+  | "sheet"
+  /** Eski Excel 97-2003 (.xls). */
+  | "xls"
+  | "pdf"
+  /** JPEG, PNG, WebP, GIF. */
+  | "image"
+  /** iPhone fotoğrafı (HEIC / HEIF). */
+  | "heic"
+  | "xml"
+  | "zip"
+  /** Banka ekstresi MT940 (.sta, .940, .mt940, :61: satırlı metin). */
+  | "mt940"
+  | "unknown";
+
+/** Dosyanın gideceği mevcut yol. */
+export type DropRoute =
+  /** Z raporu fotoğrafı / PDF'i: fiş okuma, tür "Z raporu". */
+  | "z_capture"
+  /** Z raporu Excel / CSV: Z raporu içe aktarma (başlık adlarından). */
+  | "z_sheet"
+  /** Fiş fotoğrafı / PDF'i: fiş okuma. */
+  | "expense_capture"
+  /** Masraf Excel / CSV: masraf içe aktarma (başlık adlarından). */
+  | "expense_sheet"
+  /** Banka ekstresi: ekstre okuyucu (banka kendiliğinden tanınır). */
+  | "bank_statement"
+  /** e-Fatura XML / ZIP: UBL yükleme işi. */
+  | "ubl_upload"
+  /** Fatura PDF'i: önce gömülü UBL, yoksa alış faturası olarak okuma. */
+  | "invoice_pdf"
+  /** Fatura fotoğrafı: alış faturası olarak okuma. */
+  | "invoice_capture"
+  /** Fatura listesi Excel / CSV: ortak Excel içe aktarma. */
+  | "invoice_sheet";
+
+/** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
+export type UnsupportedReason =
+  "xls_legacy" | "invoice_file" | "bank_file" | "bank_photo" | "unknown";
+
+export type RouteDecision =
+  | { route: DropRoute; reason?: undefined }
+  | { route?: undefined; reason: UnsupportedReason };
+
+const EXT_KIND: Record<string, FileKind> = {
+  xlsx: "sheet",
+  xlsm: "sheet",
+  csv: "sheet",
+  xls: "xls",
+  pdf: "pdf",
+  jpg: "image",
+  jpeg: "image",
+  png: "image",
+  webp: "image",
+  gif: "image",
+  heic: "heic",
+  heif: "heic",
+  xml: "xml",
+  zip: "zip",
+  sta: "mt940",
+  "940": "mt940",
+  mt940: "mt940",
+};
+
+/** Dosya adının uzantısı (küçük harf, noktasız); yoksa "". */
+export function extensionOf(name: string): string {
+  const i = name.lastIndexOf(".");
+  return i < 0 || i === name.length - 1 ? "" : name.slice(i + 1).toLowerCase();
+}
+
+function startsWith(head: Uint8Array, bytes: number[], at = 0): boolean {
+  if (head.length < at + bytes.length) return false;
+  return bytes.every((b, i) => head[at + i] === b);
+}
+
+function ascii(head: Uint8Array, from: number, to: number): string {
+  let s = "";
+  for (let i = from; i < Math.min(to, head.length); i++)
+    s += String.fromCharCode(head[i]);
+  return s;
+}
+
+/**
+ * Dosyanın ilk baytlarından tür (hafif koklama). Kesin bir imza yoksa null:
+ * o zaman ad ve tarayıcı türü karar verir. Sıkıştırılmış dosya (PK) .xlsx de
+ * olabilir; onu `detectKind` uzantıyla ayırır.
+ */
+export function sniffKind(head: Uint8Array): FileKind | "zip_container" | null {
+  if (startsWith(head, [0x25, 0x50, 0x44, 0x46])) return "pdf"; // %PDF
+  if (startsWith(head, [0xff, 0xd8, 0xff])) return "image"; // JPEG
+  if (startsWith(head, [0x89, 0x50, 0x4e, 0x47])) return "image"; // PNG
+  if (startsWith(head, [0x47, 0x49, 0x46, 0x38])) return "image"; // GIF8
+  if (
+    startsWith(head, [0x52, 0x49, 0x46, 0x46]) && // RIFF
+    ascii(head, 8, 12) === "WEBP"
+  )
+    return "image";
+  if (ascii(head, 4, 8) === "ftyp") {
+    const brand = ascii(head, 8, 12);
+    if (
+      ["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heis"].includes(brand)
+    )
+      return "heic";
+  }
+  if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0])) return "xls"; // OLE (BIFF)
+  if (startsWith(head, [0x50, 0x4b, 0x03, 0x04])) return "zip_container";
+  // Metin: BOM ve boşluk atlanır; "<" ile başlıyorsa XML.
+  let i = startsWith(head, [0xef, 0xbb, 0xbf]) ? 3 : 0;
+  while (i < head.length && [0x20, 0x09, 0x0d, 0x0a].includes(head[i])) i++;
+  if (i < head.length && head[i] === 0x3c) return "xml";
+  // MT940: ":20:" alanı ve ":61:" hareket satırı.
+  const text = ascii(head, 0, head.length);
+  if (text.includes(":20:") && (text.includes(":61:") || text.includes(":25:")))
+    return "mt940";
+  return null;
+}
+
+/**
+ * Dosyanın türü: önce baytlar, sonra uzantı, en son tarayıcının MIME türü.
+ * `head` dosyanın ilk birkaç yüz baytıdır (boş olabilir).
+ */
+export function detectKind(
+  name: string,
+  mime: string,
+  head: Uint8Array = new Uint8Array(),
+): FileKind {
+  const ext = extensionOf(name);
+  const byExt = EXT_KIND[ext];
+  const sniffed = sniffKind(head);
+  if (sniffed === "zip_container") return byExt === "sheet" ? "sheet" : "zip";
+  if (sniffed) return sniffed;
+  if (ext === "txt") return "sheet";
+  if (byExt) return byExt;
+  const m = mime.toLowerCase();
+  if (m === "image/heic" || m === "image/heif") return "heic";
+  if (m.startsWith("image/")) return "image";
+  if (m === "application/pdf") return "pdf";
+  if (m === "text/csv" || m.includes("spreadsheetml")) return "sheet";
+  if (m === "application/vnd.ms-excel") return "xls";
+  if (m.endsWith("/xml") || m.endsWith("+xml")) return "xml";
+  if (m.includes("zip")) return "zip";
+  return "unknown";
+}
+
+/** Sayfaya göre türün gideceği yol ya da neden okunmadığı. */
+export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
+  switch (page) {
+    case "zreports":
+      switch (kind) {
+        case "image":
+        case "heic":
+        case "pdf":
+          return { route: "z_capture" };
+        case "sheet":
+          return { route: "z_sheet" };
+        case "xls":
+          return { reason: "xls_legacy" };
+        case "xml":
+        case "zip":
+          return { reason: "invoice_file" };
+        case "mt940":
+          return { reason: "bank_file" };
+        default:
+          return { reason: "unknown" };
+      }
+    case "expenses":
+      switch (kind) {
+        case "image":
+        case "heic":
+        case "pdf":
+          return { route: "expense_capture" };
+        case "sheet":
+          return { route: "expense_sheet" };
+        case "xls":
+          return { reason: "xls_legacy" };
+        case "xml":
+        case "zip":
+          return { reason: "invoice_file" };
+        case "mt940":
+          return { reason: "bank_file" };
+        default:
+          return { reason: "unknown" };
+      }
+    case "bank":
+      switch (kind) {
+        // Ekstre okuyucu .xls'i de okur (eski Excel desteği orada var).
+        case "sheet":
+        case "xls":
+        case "pdf":
+        case "mt940":
+          return { route: "bank_statement" };
+        case "image":
+        case "heic":
+          return { reason: "bank_photo" };
+        case "xml":
+        case "zip":
+          return { reason: "invoice_file" };
+        default:
+          return { reason: "unknown" };
+      }
+    case "invoices":
+      switch (kind) {
+        case "xml":
+        case "zip":
+          return { route: "ubl_upload" };
+        case "pdf":
+          return { route: "invoice_pdf" };
+        case "image":
+        case "heic":
+          return { route: "invoice_capture" };
+        case "sheet":
+          return { route: "invoice_sheet" };
+        case "xls":
+          return { reason: "xls_legacy" };
+        case "mt940":
+          return { reason: "bank_file" };
+        default:
+          return { reason: "unknown" };
+      }
+  }
+}
+
+/** Türü bulunmuş bir dosya. */
+export type DetectedFile = { file: File; kind: FileKind };
+
+/** Tek iş: bir yol ve dosyaları (parçalı Z raporunda birden çok fotoğraf). */
+export type DropJob =
+  | { route: DropRoute; files: DetectedFile[]; reason?: undefined }
+  | { route?: undefined; files: DetectedFile[]; reason: UnsupportedReason };
+
+/** Bir Z raporu en çok bu kadar fotoğraftan oluşur (sunucunun sınırı). */
+export const MAX_Z_PART_FILES = 5;
+
+/**
+ * Bırakılan dosyalardan işler. Her dosya kendi işidir; "parçalı Z raporu"
+ * seçiliyse Z sayfasındaki fotoğraflar sırasıyla tek Z raporunun parçaları
+ * olur (en çok 5'erli). PDF parçalı olmaz: tek başına bir belgedir.
+ */
+export function planJobs(
+  page: DropPage,
+  files: DetectedFile[],
+  opts: { zParts?: boolean } = {},
+): DropJob[] {
+  const jobs: DropJob[] = [];
+  const parts: DetectedFile[] = [];
+  for (const f of files) {
+    const d = routeFor(page, f.kind);
+    if (
+      opts.zParts &&
+      d.route === "z_capture" &&
+      (f.kind === "image" || f.kind === "heic")
+    ) {
+      parts.push(f);
+      continue;
+    }
+    jobs.push(
+      d.route
+        ? { route: d.route, files: [f] }
+        : { reason: d.reason, files: [f] },
+    );
+  }
+  for (let i = 0; i < parts.length; i += MAX_Z_PART_FILES)
+    jobs.push({
+      route: "z_capture",
+      files: parts.slice(i, i + MAX_Z_PART_FILES),
+    });
+  return jobs;
+}
+
+/** Bırakma alanının dosya seçicisinde önerilen türler (her şey bırakılabilir). */
+export const DROP_ACCEPT =
+  ".xlsx,.xls,.csv,.txt,.pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.xml,.zip,.sta,.940,.mt940";

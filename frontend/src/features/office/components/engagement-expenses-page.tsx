@@ -84,6 +84,8 @@ import {
   useImportFile,
 } from "./receipts-ui";
 import { UnreadableReceipts } from "./unreadable-receipts";
+import { SmartDropZone } from "./smart-drop-zone";
+import { useSmartDropProcessor } from "./smart-drop-routes";
 import { useRejectReason } from "./reject-reason-dialog";
 import type { ReceiptRejection } from "../lib/reject-reason";
 import { useRelatedColumn } from "./related-column";
@@ -326,6 +328,7 @@ function ExpensesInner({ engagement }: { engagement: string }) {
     (file) => receiptsService.importExpenses(slug, engagement, file),
     refresh,
   );
+  const processDrop = useSmartDropProcessor(engagement, { onRecords: refresh });
 
   const baseColumns = useMemo<ColumnDef<Expense, unknown>[]>(
     () => [
@@ -583,19 +586,6 @@ function ExpensesInner({ engagement }: { engagement: string }) {
             <Car className="size-4" aria-hidden />
             {t("office.expenses.vehicles")}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-md:min-h-11"
-            onClick={() =>
-              void receiptsService
-                .exportExpenses(slug, engagement, filter)
-                .catch(() => toast.error(t("office.receipts.export_failed")))
-            }
-          >
-            <Download className="size-4" aria-hidden />
-            {t("office.receipts.export")}
-          </Button>
           {!singleEntry ? (
             <Button
               variant="outline"
@@ -608,27 +598,54 @@ function ExpensesInner({ engagement }: { engagement: string }) {
               {t("office.expenses.luca")}
             </Button>
           ) : null}
-          {canWrite ? (
+          {imp.input}
+        </div>
+      </div>
+
+      {/* Tek bırakma alanı (#1167): fiş / fatura fotoğrafları, PDF, Excel
+          birlikte; eski yollar "Diğer yollar" altında. */}
+      <SmartDropZone
+        page="expenses"
+        canUpload={canWrite}
+        hint={t("office.smart_drop.hint_expenses")}
+        process={processDrop}
+        onSettled={refresh}
+        otherWays={
+          <>
             <Button
               variant="outline"
               size="sm"
               className="max-md:min-h-11"
-              onClick={imp.open}
-              disabled={imp.pending}
+              onClick={() =>
+                void receiptsService
+                  .exportExpenses(slug, engagement, filter)
+                  .catch(() => toast.error(t("office.receipts.export_failed")))
+              }
             >
-              <Upload className="size-4" aria-hidden />
-              {t("office.receipts.import")}
+              <Download className="size-4" aria-hidden />
+              {t("office.receipts.export")}
             </Button>
-          ) : null}
-          <BulkApproveButton
-            engagement={engagement}
-            kind="expense"
-            period={period ?? ""}
-            onDone={refresh}
-          />
-          {imp.input}
-        </div>
-      </div>
+            {canWrite ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="max-md:min-h-11"
+                onClick={imp.open}
+                disabled={imp.pending}
+              >
+                <Upload className="size-4" aria-hidden />
+                {t("office.receipts.import")}
+              </Button>
+            ) : null}
+            <BulkApproveButton
+              engagement={engagement}
+              kind="expense"
+              period={period ?? ""}
+              onDone={refresh}
+            />
+          </>
+        }
+      />
 
       <BulkApprovalNotice
         engagement={engagement}
