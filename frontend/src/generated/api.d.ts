@@ -15444,6 +15444,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/deadlines": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Filing deadlines of every taxpayer in a date window
+         * @description Requires `tenant.periods.read`. Beyan takvimi (#1145): the filing
+         *     deadlines of the office's active engagements (only assigned ones
+         *     without `tenant.engagements.read_all`) with a due date in
+         *     [`from`, `to`], one row per taxpayer × kind × period. Due dates are
+         *     legal deadlines in Türkiye time, moved to the next working day on a
+         *     weekend or public holiday (VUK 18): kdv1 / kdv2 the 28th, muhsgk /
+         *     damga the 26th and babs the last day of the next month; gecici
+         *     (geçici vergi) the 17th of the second month after a quarter ending
+         *     in March, June or September. A kind the taxpayer does not file
+         *     (obligation `no`, inferred from its tax return records) is left out;
+         *     a deadline of unknown obligation is listed with status `unknown` and
+         *     is never late. Rows are by due date, taxpayer and kind. At most 5000
+         *     engagements are read
+         *     (`truncated`).
+         */
+        get: operations["listTenantDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/periods/{period}": {
         parameters: {
             query?: never;
@@ -30456,7 +30495,75 @@ export interface components {
             taxpayer_email: string | null;
             /** @description Mükellefin kaydı olan beyan türleri ve her birinin ilk dönemi (#1145). Beyan takvimi yalnız bu türleri izler; kaydı olmayan tür bilinmiyor sayılır, gecikti denmez. Kayıt yoksa boş liste. */
             return_kinds: components["schemas"]["PeriodMatrixReturnKind"][];
+            /** @description Mükellefe atanmış ofis üyeleri (denetim 49); kimse atanmamışsa boş liste. */
+            assignees: components["schemas"]["EngagementAssignee"][];
             cells: components["schemas"]["PeriodMatrixCell"][];
+        };
+        EngagementAssignee: {
+            /** Format: uuid */
+            user_uuid: string;
+            /** @description Ad soyad; boşsa e-posta */
+            name: string;
+        };
+        /** @enum {string} */
+        DeadlineKind: "kdv1" | "kdv2" | "muhsgk" | "damga" | "babs" | "gecici";
+        Deadline: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** Format: uuid */
+            taxpayer_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            kind: components["schemas"]["DeadlineKind"];
+            period: components["schemas"]["Period"];
+            /** Format: date */
+            due_date: string;
+            /** @description The deadline fell on a weekend or public holiday and moved to the next working day. */
+            rolled_forward: boolean;
+            /** @description Calendar days from today (Türkiye) to the due date; negative when it passed. */
+            days_left: number;
+            /**
+             * @description unknown: no obligation data (no record of the kind yet, or geçici vergi).
+             * @enum {string}
+             */
+            status: "filed" | "not_filed" | "unknown";
+            /**
+             * @description Status of the tax return record; null without one.
+             * @enum {string|null}
+             */
+            return_status: "draft" | "prepared" | "filed" | null;
+            /**
+             * @description Decimal string; null for a draft or without a record.
+             * @example 1250.00
+             */
+            payable_amount: string | null;
+            /**
+             * @description yes: the taxpayer files this kind; unknown: not known yet. Kinds it does not file are left out.
+             * @enum {string}
+             */
+            obligation: "yes" | "unknown";
+            assignees: components["schemas"]["EngagementAssignee"][];
+        };
+        EnvelopeDeadlineList: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                /** Format: date */
+                today: string;
+                kinds: components["schemas"]["DeadlineKind"][];
+                items: components["schemas"]["Deadline"][];
+                /** Format: int64 */
+                total: number;
+                limit: number;
+                offset: number;
+                /** @description The office has more engagements than one list reads (5000). */
+                truncated: boolean;
+            };
+            meta: components["schemas"]["ResponseMeta"];
         };
         PeriodMatrixReturnKind: {
             /** @enum {string} */
@@ -57222,6 +57329,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopePeriodMatrix"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTenantDeadlines: {
+        parameters: {
+            query?: {
+                /** @description First due date (default today, Türkiye time). */
+                from?: string;
+                /** @description Last due date (default from + 30 days); the window spans at most 200 days. */
+                to?: string;
+                kind?: components["schemas"]["DeadlineKind"];
+                /** @description `me` (engagements assigned to the caller), `none` (nobody assigned) or a member's user uuid. */
+                assignee?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDeadlineList"];
                 };
             };
             400: components["responses"]["BadRequest"];

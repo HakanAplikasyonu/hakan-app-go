@@ -226,8 +226,8 @@ test.describe("beyanname", () => {
     const n = await items.count();
     for (let i = 0; i < Math.min(n, 10); i++) await expect(items.nth(i)).toContainText(DEMO.atlas.title);
 
-    // Tür süzgeci: yalnız seçili beyan.
-    await agenda.getByLabel("Beyan", { exact: true }).selectOption("muhsgk");
+    // Tür çipi: yalnız seçili beyan.
+    await agenda.getByTestId("deadline-agenda-kind-muhsgk").click();
     await expect(page).toHaveURL(/[?&]ckind=muhsgk/);
     const kinds = await items.evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
     expect(kinds.every((k) => k === "muhsgk")).toBe(true);
@@ -241,6 +241,81 @@ test.describe("beyanname", () => {
       await page.waitForURL(
         (u) => u.pathname.endsWith(`/engagements/${engagement}/tax-returns`) && u.searchParams.get("kind") === "muhsgk",
       );
+    }
+  });
+
+  test("beyan takvimi: 30 gün içinde geçici vergi, sorumlu süzgeci (denetim 48-49)", async ({ page }) => {
+    const api = await Api.login(DEMO.owner);
+    const members = await api.json<{ items: { user: { uuid: string; email: string } }[] }>(
+      await api.get(`/v1/tenant/members?q=${encodeURIComponent(DEMO.owner)}`),
+    );
+    const me = members.items.find((m) => m.user.email === DEMO.owner)?.user.uuid ?? "";
+    expect(me, "ofis sahibi").not.toBe("");
+    const before = await api.json<{ items: { user_uuid: string }[] }>(
+      await api.get(`/v1/tenant/engagements/${engagement}/assignments`),
+    );
+    const had = before.items.some((a) => a.user_uuid === me);
+    if (!had) {
+      const res = await api.put(`/v1/tenant/engagements/${engagement}/assignments/${me}`);
+      expect(res.status(), await res.text()).toBeLessThan(300);
+    }
+    try {
+      // Sunucu: Eylül dönemi geçici vergisinin son günü 17 Kasım 2026;
+      // "bana atanmış" süzgeci Atlas'ı verir.
+      type Row = { kind: string; due_date: string; engagement_uuid: string; status: string };
+      const list = await api.json<{ items: Row[] }>(
+        await api.get("/v1/tenant/deadlines?from=2026-11-01&to=2026-11-30&kind=gecici&assignee=me&limit=500"),
+      );
+      const atlas = list.items.find((r) => r.engagement_uuid === engagement);
+      expect(atlas).toMatchObject({ kind: "gecici", due_date: "2026-11-17", status: "unknown" });
+      const unassigned = await api.json<{ items: Row[] }>(
+        await api.get("/v1/tenant/deadlines?from=2026-11-01&to=2026-11-30&kind=gecici&assignee=none&limit=500"),
+      );
+      expect(unassigned.items.some((r) => r.engagement_uuid === engagement)).toBe(false);
+
+      // Ekran: bugün 7 Kasım 2026 iken geçici vergi önümüzdeki 30 günde.
+      await uiLogin(page, DEMO.owner);
+      await page.clock.setFixedTime(new Date("2026-11-07T09:00:00+03:00"));
+      await page.goto(officePath("/tax-returns?view=calendar"));
+      const agenda = page.getByRole("region", { name: "Beyan takvimi" });
+      await expect(agenda).toBeVisible();
+      await agenda.getByTestId("deadline-agenda-kind-gecici").click();
+      await expect(page).toHaveURL(/[?&]ckind=gecici/);
+      const items = agenda.getByTestId("deadline-agenda-item");
+      await expect(items.first()).toBeVisible();
+      const kinds = await items.evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
+      expect(kinds.every((k) => k === "gecici")).toBe(true);
+      await expect(agenda.getByTestId("deadline-agenda-group-later")).toContainText("Geçici vergi");
+      await expect(agenda.getByTestId("deadline-agenda-group-overdue")).toHaveCount(0);
+
+      // Sorumlu süzgeci adreste; "bana" Atlas'ı bırakır, "atanmamış" onu çıkarır.
+      const atlasRows = items.filter({ hasText: DEMO.atlas.title });
+      await expect(atlasRows.first()).toBeVisible();
+      await agenda.getByLabel("Sorumlu").selectOption("me");
+      await expect(page).toHaveURL(/[?&]assignee=me/);
+      await expect(atlasRows.first()).toBeVisible();
+      const mine = await items.count();
+      await agenda.getByLabel("Sorumlu").selectOption("none");
+      await expect(page).toHaveURL(/[?&]assignee=none/);
+      await expect(atlasRows).toHaveCount(0);
+      await agenda.getByLabel("Sorumlu").selectOption("all");
+      await expect(page).not.toHaveURL(/[?&]assignee=/);
+      await expect(atlasRows.first()).toBeVisible();
+      expect(await items.count()).toBeGreaterThanOrEqual(mine);
+
+      // Dönem tablosu aynı süzgeci kullanır.
+      await page.getByTestId("tax-returns-view-table").click();
+      const atlasRow = page.getByRole("row", { name: new RegExp(DEMO.atlas.title) });
+      await expect(atlasRow.first()).toBeVisible();
+      await page.getByLabel("Sorumlu").selectOption("none");
+      await expect(page).toHaveURL(/[?&]assignee=none/);
+      await expect(atlasRow).toHaveCount(0);
+      await page.getByLabel("Sorumlu").selectOption("me");
+      await expect(page).toHaveURL(/[?&]assignee=me/);
+      await expect(atlasRow.first()).toBeVisible();
+    } finally {
+      if (!had) await api.delete(`/v1/tenant/engagements/${engagement}/assignments/${me}`);
+      await api.dispose();
     }
   });
 });

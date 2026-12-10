@@ -28,6 +28,7 @@ import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/providers/auth-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
@@ -38,6 +39,12 @@ import {
   usePeriodText,
   useUrlOfficePeriod,
 } from "../period";
+import {
+  ASSIGNEE_PARAM,
+  assigneeOptions,
+  matchesAssignee,
+  parseAssigneeFilter,
+} from "../lib/assignee-filter";
 import { downloadSheet } from "../lib/download-sheet";
 import { documentCollectionService } from "../services/document-collection.service";
 import {
@@ -407,20 +414,29 @@ export function OfficeTaxReturnsPage() {
       })),
     [matrix.data, period],
   );
+  // Sorumlu süzgeci (denetim 49): takvimle aynı adres değeri.
+  const assignee = parseAssigneeFilter(params.get(ASSIGNEE_PARAM));
+  const { user } = useAuth();
+  const self = user?.uuid ?? null;
+  const members = useMemo(() => assigneeOptions(all), [all]);
+  const scoped = useMemo(
+    () => all.filter((r) => matchesAssignee(r.assignees, assignee, self)),
+    [all, assignee, self],
+  );
   const rows = useMemo(
-    () => queueRows(all, { kind: queueKind, stage, filter }),
-    [all, queueKind, stage, filter],
+    () => queueRows(scoped, { kind: queueKind, stage, filter }),
+    [scoped, queueKind, stage, filter],
   );
   // Aşama sayıları yalnız bu beyanı veren mükelleflerden (#1145).
   const stages = useMemo(
     () =>
       stageCounts(
-        all
+        scoped
           .filter((r) => obligation(r, queueKind, r.cell) !== "no")
           .map((r) => r.cell),
         queueKind,
       ),
-    [all, queueKind],
+    [scoped, queueKind],
   );
 
   /**
@@ -807,6 +823,25 @@ export function OfficeTaxReturnsPage() {
                   value: "blocked",
                   label: t("office.tax_returns.office.filter_blocked"),
                 },
+              ]}
+            />
+            <FilterSelect<string>
+              label={t("office.assignee_filter")}
+              value={assignee}
+              onChange={(v) =>
+                setQuery({ [ASSIGNEE_PARAM]: v === "all" ? null : v })
+              }
+              options={[
+                { value: "all", label: t("office.assignee_all") },
+                { value: "me", label: t("office.assignee_me") },
+                { value: "none", label: t("office.unassigned") },
+                ...members.map((m) => ({ value: m.user_uuid, label: m.name })),
+                ...(assignee !== "all" &&
+                assignee !== "me" &&
+                assignee !== "none" &&
+                !members.some((m) => m.user_uuid === assignee)
+                  ? [{ value: assignee, label: t("office.assignee_other") }]
+                  : []),
               ]}
             />
             <Button

@@ -230,6 +230,33 @@ func (h *Handler) Matrix(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, out)
 }
 
+// Deadlines: GET /v1/tenant/deadlines (#1145, denetim 48-49). The office's
+// filing deadlines with a due date in [from, to] (default: today .. 30 days
+// on), per taxpayer × kind × period. Without tenant.engagements.read_all
+// only assigned engagements are listed; ?assignee= is me, none or a member
+// uuid; ?kind= one kind.
+func (h *Handler) Deadlines(w http.ResponseWriter, r *http.Request) {
+	s := orgctx.Must(r.Context())
+	q := r.URL.Query()
+	limit := intconv.ParseInt32(q.Get("limit"), usecase.DefaultDeadlineLimit, 1, usecase.MaxDeadlineLimit)
+	offset := intconv.ParseInt32(q.Get("offset"), 0, 0, 1_000_000)
+	self := userID(r)
+	assignee, err := usecase.ParseAssignee(q.Get("assignee"), self)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out, err := h.svc.Deadlines(r.Context(), usecase.DeadlineFilter{
+		OrganizationID: s.ID, AllEngagements: s.Has(rbac.PermTenantEngagementsReadAll), UserID: self,
+		Assignee: assignee, From: q.Get("from"), To: q.Get("to"), Kind: q.Get("kind"), Limit: limit, Offset: offset,
+	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, out)
+}
+
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	response.RecordFailure(w, err)
 	switch {

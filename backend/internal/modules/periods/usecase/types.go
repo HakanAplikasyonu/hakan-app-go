@@ -228,6 +228,8 @@ type MatrixCounts struct {
 	// ReturnKinds: per engagement, the return kinds it has any record of
 	// and the first period of each (#1145).
 	ReturnKinds map[int64][]ReturnKind
+	// Assignees: per engagement, the members assigned to it (denetim 49).
+	Assignees map[int64][]Assignee
 }
 
 // ReturnKind is a return kind an engagement has tax return records of
@@ -329,7 +331,10 @@ type MatrixRow struct {
 	// ReturnKinds: kinds the engagement has tax return records of, with the
 	// first period of each (#1145); empty when it has none yet.
 	ReturnKinds []ReturnKind `json:"return_kinds"`
-	Cells       []Cell       `json:"cells"`
+	// Assignees: members assigned to the engagement (denetim 49); empty
+	// when nobody is.
+	Assignees []Assignee `json:"assignees"`
+	Cells     []Cell     `json:"cells"`
 }
 
 // Matrix is the office "command center" view (docs/01 §3).

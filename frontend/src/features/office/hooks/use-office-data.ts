@@ -20,6 +20,7 @@ import {
   officeSummaryService,
 } from "../services/office-summary.service";
 import { dashboardKeys, dashboardService } from "../services/dashboard.service";
+import { deadlineKeys, deadlineService } from "../services/deadlines.service";
 import {
   periodKeys,
   periodService,
@@ -28,6 +29,19 @@ import {
 
 /** Ofis matrisinin tazelik süresi; değiştiren işlemler ayrıca yeniler. */
 const MATRIX_STALE = 2 * 60_000;
+
+/**
+ * Beyan takvimi (#1145, denetim 48): bütün mükelleflerin `from`..`to`
+ * arasındaki beyan son günleri (bütün sayfalar). Süzgeçler istemcide.
+ */
+export function useOfficeDeadlines(range: { from: string; to: string }) {
+  const { slug } = useTenant();
+  return useQuery({
+    queryKey: deadlineKeys.all(slug, range),
+    queryFn: () => deadlineService.listAll(slug, range),
+    staleTime: MATRIX_STALE,
+  });
+}
 
 /**
  * The one office matrix (all pages, the last six months ending at the current

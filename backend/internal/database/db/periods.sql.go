@@ -611,6 +611,83 @@ func (q *Queries) ListChangeRequests(ctx context.Context, arg ListChangeRequests
 	return items, nil
 }
 
+const listDeadlineEngagements = `-- name: ListDeadlineEngagements :many
+SELECT e.id, e.uuid, t.uuid AS taxpayer_uuid, t.title AS taxpayer_title, t.tax_id AS taxpayer_tax_id, e.ledger_type
+FROM engagements e
+JOIN taxpayers t ON t.id = e.taxpayer_id
+WHERE e.organization_id = $1 AND e.ended_at IS NULL
+  AND ($2::bool OR e.id IN (
+        SELECT a.engagement_id FROM engagement_assignments a
+        WHERE a.organization_id = $1 AND a.user_id = $3))
+  -- Sorumlu: hiç atanmamış, belirli bir üye (id) ya da belirli bir üye (uuid).
+  AND (NOT $4::bool OR NOT EXISTS (
+        SELECT 1 FROM engagement_assignments a
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id))
+  AND ($5::bigint = 0 OR EXISTS (
+        SELECT 1 FROM engagement_assignments a
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND a.user_id = $5::bigint))
+  AND ($6::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
+        SELECT 1 FROM engagement_assignments a JOIN users u ON u.id = a.user_id
+        WHERE a.organization_id = e.organization_id AND a.engagement_id = e.id AND u.uuid = $6::uuid))
+ORDER BY t.title, e.id
+LIMIT 5000
+`
+
+type ListDeadlineEngagementsParams struct {
+	OrganizationID int64     `json:"organization_id"`
+	AllEngagements bool      `json:"all_engagements"`
+	UserID         int64     `json:"user_id"`
+	Unassigned     bool      `json:"unassigned"`
+	AssigneeID     int64     `json:"assignee_id"`
+	AssigneeUuid   uuid.UUID `json:"assignee_uuid"`
+}
+
+type ListDeadlineEngagementsRow struct {
+	ID            int64     `json:"id"`
+	Uuid          uuid.UUID `json:"uuid"`
+	TaxpayerUuid  uuid.UUID `json:"taxpayer_uuid"`
+	TaxpayerTitle string    `json:"taxpayer_title"`
+	TaxpayerTaxID string    `json:"taxpayer_tax_id"`
+	LedgerType    string    `json:"ledger_type"`
+}
+
+// tenant-lint: org-wide ofis beyan takvimi; read_all yoksa engagement_assignments ile süzülür
+// Beyan takvimi (#1145, denetim 48-49): ofisin açık engagement'ları,
+// sorumlu süzgeciyle. Üst sınır 5000 mükellef (sunucu sayfalar).
+func (q *Queries) ListDeadlineEngagements(ctx context.Context, arg ListDeadlineEngagementsParams) ([]ListDeadlineEngagementsRow, error) {
+	rows, err := q.db.Query(ctx, listDeadlineEngagements,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+		arg.Unassigned,
+		arg.AssigneeID,
+		arg.AssigneeUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeadlineEngagementsRow{}
+	for rows.Next() {
+		var i ListDeadlineEngagementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.TaxpayerUuid,
+			&i.TaxpayerTitle,
+			&i.TaxpayerTaxID,
+			&i.LedgerType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeriodLockEvents = `-- name: ListPeriodLockEvents :many
 SELECT ev.uuid, ev.period, ev.action, ev.reason, u.uuid AS actor_uuid, ev.created_at
 FROM period_lock_events ev
@@ -772,6 +849,54 @@ func (q *Queries) LockChangeRequest(ctx context.Context, arg LockChangeRequestPa
 		&i.TargetPeriod,
 	)
 	return i, err
+}
+
+const periodMatrixAssignees = `-- name: PeriodMatrixAssignees :many
+SELECT a.engagement_id, u.uuid AS user_uuid, u.name::text AS name, u.surname::text AS surname, u.email::text AS email
+FROM engagement_assignments a
+JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL
+WHERE a.organization_id = $1 AND a.engagement_id = ANY($2::bigint[])
+ORDER BY a.engagement_id, a.created_at, a.id
+`
+
+type PeriodMatrixAssigneesParams struct {
+	OrganizationID int64   `json:"organization_id"`
+	EngagementIds  []int64 `json:"engagement_ids"`
+}
+
+type PeriodMatrixAssigneesRow struct {
+	EngagementID int64     `json:"engagement_id"`
+	UserUuid     uuid.UUID `json:"user_uuid"`
+	Name         string    `json:"name"`
+	Surname      string    `json:"surname"`
+	Email        string    `json:"email"`
+}
+
+// Satırların sorumluları (#1145, denetim 49): engagement'a atanmış üyeler.
+func (q *Queries) PeriodMatrixAssignees(ctx context.Context, arg PeriodMatrixAssigneesParams) ([]PeriodMatrixAssigneesRow, error) {
+	rows, err := q.db.Query(ctx, periodMatrixAssignees, arg.OrganizationID, arg.EngagementIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeriodMatrixAssigneesRow{}
+	for rows.Next() {
+		var i PeriodMatrixAssigneesRow
+		if err := rows.Scan(
+			&i.EngagementID,
+			&i.UserUuid,
+			&i.Name,
+			&i.Surname,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const periodMatrixBlockers = `-- name: PeriodMatrixBlockers :many

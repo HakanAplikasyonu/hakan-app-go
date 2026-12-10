@@ -443,33 +443,14 @@ func (p *Postgres) MatrixCounts(ctx context.Context, organizationID int64, ids [
 	for _, r := range locks {
 		out.Locks[usecase.MatrixKey{EngagementID: r.EngagementID, Period: r.Period}] = r.LockedAt.Time
 	}
-	rets, err := p.q.PeriodMatrixReturns(ctx, db.PeriodMatrixReturnsParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
-	if err != nil {
-		return out, fmt.Errorf("matrix returns: %w", err)
+	if out.Returns, err = p.returns(ctx, organizationID, ids, periods); err != nil {
+		return out, err
 	}
-	for _, r := range rets {
-		k := usecase.MatrixKey{EngagementID: r.EngagementID, Period: r.Period}
-		c := usecase.CellReturn{Kind: r.Kind, Status: r.Status}
-		if r.PayableAmount.Valid {
-			v := invoicerepo.Dec(r.PayableAmount).StringFixed(2)
-			c.PayableAmount = &v
-		}
-		if r.FiledOn.Valid {
-			v := r.FiledOn.Time.Format("2006-01-02")
-			c.FiledOn = &v
-		}
-		if r.PaidOn.Valid {
-			v := r.PaidOn.Time.Format("2006-01-02")
-			c.PaidOn = &v
-		}
-		out.Returns[k] = append(out.Returns[k], c)
+	if out.ReturnKinds, err = p.returnKinds(ctx, organizationID, ids); err != nil {
+		return out, err
 	}
-	kinds, err := p.q.PeriodMatrixReturnKinds(ctx, db.PeriodMatrixReturnKindsParams{OrganizationID: organizationID, EngagementIds: ids})
-	if err != nil {
-		return out, fmt.Errorf("matrix return kinds: %w", err)
-	}
-	for _, r := range kinds {
-		out.ReturnKinds[r.EngagementID] = append(out.ReturnKinds[r.EngagementID], usecase.ReturnKind{Kind: r.Kind, FirstPeriod: r.FirstPeriod})
+	if out.Assignees, err = p.assignees(ctx, organizationID, ids); err != nil {
+		return out, err
 	}
 	docs, err := p.q.PeriodMatrixDocumentTasks(ctx, db.PeriodMatrixDocumentTasksParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
 	if err != nil {
@@ -545,4 +526,87 @@ func optUUID(u pgtype.UUID) *uuid.UUID {
 	}
 	id := uuid.UUID(u.Bytes)
 	return &id
+}
+
+// returns are the tax return records of the engagements in the periods.
+func (p *Postgres) returns(ctx context.Context, organizationID int64, ids []int64, periods []string) (map[usecase.MatrixKey][]usecase.CellReturn, error) {
+	out := map[usecase.MatrixKey][]usecase.CellReturn{}
+	rets, err := p.q.PeriodMatrixReturns(ctx, db.PeriodMatrixReturnsParams{OrganizationID: organizationID, EngagementIds: ids, Periods: periods})
+	if err != nil {
+		return out, fmt.Errorf("matrix returns: %w", err)
+	}
+	for _, r := range rets {
+		k := usecase.MatrixKey{EngagementID: r.EngagementID, Period: r.Period}
+		c := usecase.CellReturn{Kind: r.Kind, Status: r.Status}
+		if r.PayableAmount.Valid {
+			v := invoicerepo.Dec(r.PayableAmount).StringFixed(2)
+			c.PayableAmount = &v
+		}
+		if r.FiledOn.Valid {
+			v := r.FiledOn.Time.Format("2006-01-02")
+			c.FiledOn = &v
+		}
+		if r.PaidOn.Valid {
+			v := r.PaidOn.Time.Format("2006-01-02")
+			c.PaidOn = &v
+		}
+		out[k] = append(out[k], c)
+	}
+	return out, nil
+}
+
+// returnKinds: per engagement, the kinds it has records of (#1145).
+func (p *Postgres) returnKinds(ctx context.Context, organizationID int64, ids []int64) (map[int64][]usecase.ReturnKind, error) {
+	out := map[int64][]usecase.ReturnKind{}
+	kinds, err := p.q.PeriodMatrixReturnKinds(ctx, db.PeriodMatrixReturnKindsParams{OrganizationID: organizationID, EngagementIds: ids})
+	if err != nil {
+		return out, fmt.Errorf("matrix return kinds: %w", err)
+	}
+	for _, r := range kinds {
+		out[r.EngagementID] = append(out[r.EngagementID], usecase.ReturnKind{Kind: r.Kind, FirstPeriod: r.FirstPeriod})
+	}
+	return out, nil
+}
+
+// assignees: per engagement, the members assigned to it (denetim 49).
+func (p *Postgres) assignees(ctx context.Context, organizationID int64, ids []int64) (map[int64][]usecase.Assignee, error) {
+	out := map[int64][]usecase.Assignee{}
+	rows, err := p.q.PeriodMatrixAssignees(ctx, db.PeriodMatrixAssigneesParams{OrganizationID: organizationID, EngagementIds: ids})
+	if err != nil {
+		return out, fmt.Errorf("matrix assignees: %w", err)
+	}
+	for _, r := range rows {
+		out[r.EngagementID] = append(out[r.EngagementID], usecase.Assignee{UserUUID: r.UserUuid, Name: usecase.AssigneeName(r.Name, r.Surname, r.Email)})
+	}
+	return out, nil
+}
+
+// DeadlineEngagements implements usecase.Store.
+func (p *Postgres) DeadlineEngagements(ctx context.Context, f usecase.DeadlineFilter) ([]usecase.MatrixEngagement, error) {
+	rows, err := p.q.ListDeadlineEngagements(ctx, db.ListDeadlineEngagementsParams{
+		OrganizationID: f.OrganizationID, AllEngagements: f.AllEngagements, UserID: f.UserID,
+		Unassigned: f.Assignee.Unassigned, AssigneeID: f.Assignee.UserID, AssigneeUuid: f.Assignee.User,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("deadline engagements: %w", err)
+	}
+	out := make([]usecase.MatrixEngagement, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, usecase.MatrixEngagement{ID: r.ID, UUID: r.Uuid, TaxpayerUUID: r.TaxpayerUuid, TaxpayerTitle: r.TaxpayerTitle, TaxpayerTaxID: r.TaxpayerTaxID, LedgerType: r.LedgerType})
+	}
+	return out, nil
+}
+
+// DeadlineRecords implements usecase.Store.
+func (p *Postgres) DeadlineRecords(ctx context.Context, organizationID int64, ids []int64, periods []string) (usecase.DeadlineRecords, error) {
+	var out usecase.DeadlineRecords
+	var err error
+	if out.Returns, err = p.returns(ctx, organizationID, ids, periods); err != nil {
+		return out, err
+	}
+	if out.ReturnKinds, err = p.returnKinds(ctx, organizationID, ids); err != nil {
+		return out, err
+	}
+	out.Assignees, err = p.assignees(ctx, organizationID, ids)
+	return out, err
 }
