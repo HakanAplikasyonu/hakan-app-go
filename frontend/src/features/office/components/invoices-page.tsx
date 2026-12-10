@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, PanelRightOpen, TriangleAlert } from "lucide-react";
+import { FileText, Layers, PanelRightOpen, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
@@ -19,6 +19,7 @@ import { TacRozeti } from "@/components/hakan";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { appToast } from "@/providers/toast-provider";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
@@ -38,7 +39,9 @@ import {
   EngagementPicker,
   useSelectedEngagement,
 } from "./engagement-picker";
+import { parseStackParam, STACK_MAX, STACK_PARAM } from "../lib/invoice-stack";
 import { InvoiceDrawer } from "./invoice-drawer";
+import { InvoiceStackEditor } from "./invoice-stack-editor";
 import { InvoicePostings } from "./invoice-postings";
 import { LucaListExport } from "./luca-list-export";
 import { FilterSelect, Figure } from "./office-ui";
@@ -276,6 +279,14 @@ function InvoicesInner() {
   const open = listState.getParam("invoice");
   const openInvoice = (uuid: string | null) =>
     listState.setParams({ invoice: uuid }, { resetPage: false });
+  // Çoklu fatura editörü (#1167): seçilenler adreste, yenileyince açık kalır.
+  const stackRaw = listState.getParam(STACK_PARAM);
+  const stack = useMemo(() => parseStackParam(stackRaw), [stackRaw]);
+  const openStack = (ids: string[] | null) =>
+    listState.setParams(
+      { [STACK_PARAM]: ids?.length ? ids.join(",") : null },
+      { resetPage: false },
+    );
 
   const list = useEngagementInvoices(slug, engagement, {
     direction: direction === "all" ? undefined : direction,
@@ -425,12 +436,28 @@ function InvoicesInner() {
         state={listState.tableState}
         rowCount={total}
         pageSizeOptions={[25, 50, 100]}
+        // Seçilen faturalar tek pencerede alt alta açılır (#1167).
+        bulkActions={[
+          {
+            id: "stack",
+            label: t("office.invoice_stack.open_selected"),
+            icon: Layers,
+            showLabel: true,
+            onClick: (selected) => {
+              if (selected.length > STACK_MAX)
+                appToast.info(
+                  t("office.invoice_stack.too_many", { max: STACK_MAX }),
+                );
+              openStack(selected.slice(0, STACK_MAX).map((inv) => inv.uuid));
+            },
+          },
+        ]}
         // Sunucu sıralama ve serbest arama sunmuyor; yalnızca sayfalama.
         features={{
           sorting: false,
           globalFilter: false,
           columnFilters: false,
-          rowSelection: false,
+          rowSelection: !!engagement,
           facetedFilters: false,
           persistKey: "office.invoices.table",
         }}
@@ -445,6 +472,16 @@ function InvoicesInner() {
         taxpayerTitle={selected?.title}
         onClose={() => openInvoice(null)}
       />
+      {engagement && stack.length ? (
+        <InvoiceStackEditor
+          // Mükellef ya da seçim değişince kuyruk baştan kurulur.
+          key={`${engagement}:${stack.join(",")}`}
+          engagement={engagement}
+          invoices={stack}
+          period={focus}
+          onClose={() => openStack(null)}
+        />
+      ) : null}
     </div>
   );
 }

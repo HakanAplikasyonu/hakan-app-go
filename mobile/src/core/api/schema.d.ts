@@ -8454,6 +8454,12 @@ export interface paths {
          *     `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
          *     `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
          *     `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
+         *
+         *     Optional body `{"rebuild": true}` (#1167, multi-invoice editor): when
+         *     the invoice already has a draft that was never approved, exported or
+         *     edited by hand, its lines are rebuilt with the invoice's current
+         *     approved accounts and the taxpayer's line layout (number, date and
+         *     totals stay). `rebuild` in the answer says what happened.
          */
         post: operations["postEngagementInvoiceJournalDraft"];
         delete?: never;
@@ -26990,6 +26996,12 @@ export interface components {
             /** @description SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate. */
             detail?: string;
             group?: components["schemas"]["InvoicePostingGroup"];
+            /**
+             * @description Only when the request asked for `rebuild` and the invoice already
+             *     had a draft (#1167): whether that draft was rebuilt with the
+             *     invoice's current accounts, or why it was left as it is.
+             */
+            rebuild?: components["schemas"]["InvoiceEntryRebuildItem"];
         };
         EnvelopeInvoicePostingResult: {
             /** @enum {boolean} */
@@ -27021,8 +27033,11 @@ export interface components {
             invoice_number: string;
             /** @enum {string} */
             outcome: "rebuilt" | "unchanged" | "skipped";
-            /** @enum {string} */
-            reason?: "approved" | "exported" | "edited" | "changed" | "refused";
+            /**
+             * @description period_locked: only for the single invoice rebuild (#1167)
+             * @enum {string}
+             */
+            reason?: "approved" | "exported" | "edited" | "changed" | "refused" | "period_locked";
             /** @description The refusal code when reason is refused */
             detail?: string;
             lines_before: number;
@@ -29289,6 +29304,12 @@ export interface components {
                 tax_rate: string;
                 tax_exclusive_amount: string;
                 tax_amount: string;
+                /** @description Line discount (iskonto) total; left out when zero (#1167) */
+                discount_amount?: string;
+                /** @description KDV tevkifat rate in percent (5/10 → 50); left out when the line has none (#1167) */
+                withholding_rate?: string;
+                /** @description KDV tevkifat amount of the line; left out when the line has none (#1167) */
+                withholding_amount?: string;
             }[];
             tax_summary: {
                 tax_rate: string;
@@ -47060,7 +47081,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Rebuild an existing untouched draft (#1167) */
+                    rebuild?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description The existing draft, or the reason it was refused */
             200: {

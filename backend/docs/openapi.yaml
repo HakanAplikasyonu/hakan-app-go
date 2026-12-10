@@ -11316,8 +11316,23 @@ paths:
         `NOT_ACTIVE`, `EXCLUDED`, `FOREIGN_CURRENCY`, `RETURN_INVOICE`,
         `WITHHOLDING`, `EXEMPTION`, `SPECIAL_TAX`, `UNSUPPORTED_TYPE`, `NO_ITEMS`,
         `TOTALS_MISMATCH`, `ITEM_ACCOUNT_MISSING`.
+
+        Optional body `{"rebuild": true}` (#1167, multi-invoice editor): when
+        the invoice already has a draft that was never approved, exported or
+        edited by hand, its lines are rebuilt with the invoice's current
+        approved accounts and the taxpayer's line layout (number, date and
+        totals stay). `rebuild` in the answer says what happened.
       security:
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rebuild: { type: boolean, description: "Rebuild an existing untouched draft (#1167)" }
       responses:
         "200":
           description: The existing draft, or the reason it was refused
@@ -34014,6 +34029,13 @@ components:
         line_no: { type: integer, description: "ITEM_ACCOUNT_MISSING: the line without an account code." }
         detail: { type: string, description: "SPECIAL_TAX_ACCOUNT_MISSING: the UBL tax type code (4080 ÖİV, 0071 ÖTV …); FOREIGN_CURRENCY: the currency without a rate." }
         group: { $ref: "#/components/schemas/InvoicePostingGroup" }
+        rebuild:
+          description: |
+            Only when the request asked for `rebuild` and the invoice already
+            had a draft (#1167): whether that draft was rebuilt with the
+            invoice's current accounts, or why it was left as it is.
+          allOf:
+            - $ref: "#/components/schemas/InvoiceEntryRebuildItem"
 
     EnvelopeInvoicePostingResult:
       type: object
@@ -34055,7 +34077,7 @@ components:
         invoice_uuid: { type: string, format: uuid }
         invoice_number: { type: string }
         outcome: { type: string, enum: [rebuilt, unchanged, skipped] }
-        reason: { type: string, enum: [approved, exported, edited, changed, refused] }
+        reason: { type: string, enum: [approved, exported, edited, changed, refused, period_locked], description: "period_locked: only for the single invoice rebuild (#1167)" }
         detail: { type: string, description: "The refusal code when reason is refused" }
         lines_before: { type: integer }
         lines_after: { type: integer }
@@ -36662,6 +36684,9 @@ components:
                   tax_rate: { type: string }
                   tax_exclusive_amount: { type: string }
                   tax_amount: { type: string }
+                  discount_amount: { type: string, description: "Line discount (iskonto) total; left out when zero (#1167)" }
+                  withholding_rate: { type: string, description: "KDV tevkifat rate in percent (5/10 → 50); left out when the line has none (#1167)" }
+                  withholding_amount: { type: string, description: "KDV tevkifat amount of the line; left out when the line has none (#1167)" }
             tax_summary:
               type: array
               items:

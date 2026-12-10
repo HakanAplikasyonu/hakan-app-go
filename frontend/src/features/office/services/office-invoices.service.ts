@@ -279,6 +279,34 @@ export const officeInvoiceService = {
       { body: { period }, silent: true },
     );
   },
+  /**
+   * Tek faturanın fişi (#1167, çoklu fatura editörü): fişi varsa o döner
+   * (`existing`), yoksa taslak fiş kurulur ya da nedeni (`refused`).
+   * `rebuild`: var olan fiş onaylanmadıysa, aktarılmadıysa ve elle
+   * değiştirilmediyse faturanın güncel hesaplarıyla yeniden kurulur.
+   */
+  postInvoice(
+    slug: string,
+    engagement: string,
+    invoice: string,
+    opts: { rebuild?: boolean } = {},
+  ) {
+    return tenantRequest<InvoicePostingResult>(
+      slug,
+      "POST",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/journal-draft`,
+      { body: opts.rebuild ? { rebuild: true } : {}, silent: true },
+    );
+  },
+  /** Faturanın fişi (yoksa `draft: null`). */
+  invoiceDraft(slug: string, engagement: string, invoice: string) {
+    return tenantRequest<{ draft: InvoicePostingResult["draft"] | null }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/invoices/${encodeURIComponent(invoice)}/journal-draft`,
+      { silent: true },
+    );
+  },
   /** The stored UBL-TR XML as text (not JSON, so not through tenantRequest). */
   async ubl(slug: string, engagement: string, invoice: string) {
     const base = apiConfig.baseUrl.replace(/\/$/, "");
