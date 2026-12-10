@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Download, type Page } from "@playwright/test";
 
-import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, uiLogin } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, pickOption, uiLogin } from "./lib";
 
 /**
  * Beyannameler ekranı (#390, #452): KDV1, MUHSGK ve Ba/Bs önizlemesi, kontrol
@@ -218,7 +218,7 @@ test.describe("beyanname", () => {
     await expect(agenda).toBeVisible();
 
     // Bütün durumlar; mükellefe göre arama yalnız onun satırlarını bırakır.
-    await agenda.getByLabel("Durum").selectOption("all");
+    await pickOption(agenda.getByRole("combobox", { name: "Durum", exact: true }), "all");
     await expect(page).toHaveURL(/[?&]cstatus=all/);
     await agenda.getByRole("searchbox", { name: "Mükellef ya da VKN ara" }).fill(DEMO.atlas.title);
     const items = agenda.getByTestId("deadline-agenda-item");
@@ -291,14 +291,14 @@ test.describe("beyanname", () => {
       // Sorumlu süzgeci adreste; "bana" Atlas'ı bırakır, "atanmamış" onu çıkarır.
       const atlasRows = items.filter({ hasText: DEMO.atlas.title });
       await expect(atlasRows.first()).toBeVisible();
-      await agenda.getByLabel("Sorumlu").selectOption("me");
+      await pickOption(agenda.getByRole("combobox", { name: "Sorumlu", exact: true }), "me");
       await expect(page).toHaveURL(/[?&]assignee=me/);
       await expect(atlasRows.first()).toBeVisible();
       const mine = await items.count();
-      await agenda.getByLabel("Sorumlu").selectOption("none");
+      await pickOption(agenda.getByRole("combobox", { name: "Sorumlu", exact: true }), "none");
       await expect(page).toHaveURL(/[?&]assignee=none/);
       await expect(atlasRows).toHaveCount(0);
-      await agenda.getByLabel("Sorumlu").selectOption("all");
+      await pickOption(agenda.getByRole("combobox", { name: "Sorumlu", exact: true }), "all");
       await expect(page).not.toHaveURL(/[?&]assignee=/);
       await expect(atlasRows.first()).toBeVisible();
       expect(await items.count()).toBeGreaterThanOrEqual(mine);
@@ -307,10 +307,10 @@ test.describe("beyanname", () => {
       await page.getByTestId("tax-returns-view-table").click();
       const atlasRow = page.getByRole("row", { name: new RegExp(DEMO.atlas.title) });
       await expect(atlasRow.first()).toBeVisible();
-      await page.getByLabel("Sorumlu").selectOption("none");
+      await pickOption(page.getByRole("combobox", { name: "Sorumlu", exact: true }), "none");
       await expect(page).toHaveURL(/[?&]assignee=none/);
       await expect(atlasRow).toHaveCount(0);
-      await page.getByLabel("Sorumlu").selectOption("me");
+      await pickOption(page.getByRole("combobox", { name: "Sorumlu", exact: true }), "me");
       await expect(page).toHaveURL(/[?&]assignee=me/);
       await expect(atlasRow.first()).toBeVisible();
     } finally {

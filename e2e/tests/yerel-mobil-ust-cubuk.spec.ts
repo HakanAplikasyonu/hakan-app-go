@@ -42,7 +42,15 @@ test("telefonda üst çubuk sade: sayfa adı, üç ikon, altında dönem şeridi
     await expect(bar.getByRole("combobox", { name: "Dönem" }).filter({ visible: true })).toHaveCount(0);
     await period.click();
     await page.getByRole("option").nth(1).click();
-    await expect(period).toContainText(/20\d{2}-\d{2}/);
+    // Ay adıyla gösterilir ("Ekim 2026", #1151); değer yine yyyy-MM. Etiket
+    // dar ekranda kesilmez, sayfa yana taşmaz.
+    const shown = period.locator("[data-period]");
+    await expect(shown).toHaveAttribute("data-period", /^20\d{2}-\d{2}$/);
+    await expect(shown).toHaveText(/^\p{L}+ 20\d{2}$/u);
+    await expect(period).not.toContainText(/20\d{2}-\d{2}/);
+    expect(await shown.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect((await period.boundingBox())!.width).toBeLessThanOrEqual(width);
+    await noOverflow(page);
     await period.click();
     await page.getByRole("option").first().click();
   }
