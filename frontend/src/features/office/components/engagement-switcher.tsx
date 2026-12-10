@@ -11,7 +11,10 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { useEngagementOptions } from "../hooks/use-office-invoices";
-import { sortEngagementOptions } from "../lib/engagement-options";
+import {
+  engagementLabel,
+  sortEngagementOptions,
+} from "../lib/engagement-options";
 import {
   engagementStepKey,
   isTypingTarget,
@@ -123,6 +126,9 @@ export function EngagementSwitcher({
         options={sorted}
         selected={current}
         onSelect={(to) => go(to)}
+        ariaLabel={t("office.switcher.pick", {
+          name: current ? engagementLabel(current) : "",
+        })}
         className="min-w-0 flex-1 max-md:h-11 sm:w-64 sm:flex-none"
       />
       <Hint label={`${t("office.switcher.next")} (Alt + →)`}>

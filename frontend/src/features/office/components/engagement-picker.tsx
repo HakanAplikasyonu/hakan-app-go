@@ -104,12 +104,18 @@ export function EngagementPicker({
   selected,
   onSelect,
   className,
+  ariaLabel,
 }: {
   options: EngagementOption[];
   selected: EngagementOption | null;
   onSelect: (engagement: string) => void;
   /** Düğmenin genişliği (ör. mükellef başlığındaki geçişte dar). */
   className?: string;
+  /**
+   * Erişilebilir ad; verilmezse "Mükellef: …". Mükellef başlığındaki geçiş
+   * kendi adını verir: sayfanın mükellef seçicisiyle karışmasın.
+   */
+  ariaLabel?: string;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -122,7 +128,10 @@ export function EngagementPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label={`${t("office.col_taxpayer")}: ${selected ? label(selected) : ""}`}
+          aria-label={
+            ariaLabel ??
+            `${t("office.col_taxpayer")}: ${selected ? label(selected) : ""}`
+          }
           className={cn(
             "h-9 max-w-full min-w-64 justify-between gap-2 font-normal",
             className,

@@ -3496,6 +3496,7 @@
   "switcher.label": "Mükellefler arasında geçiş",
   "switcher.prev": "Önceki mükellef",
   "switcher.next": "Sonraki mükellef",
+  "switcher.pick": "Başka mükellefe geç: {{name}}",
   "switcher.position": "{{total}} mükellefin {{index}}. sırasındasınız",
   "review_grid.col_document": "Belge",
   "review_grid.col_amount": "Tutar",
