@@ -294,8 +294,9 @@ func days(a, b time.Time) int {
 // Deadlines lists the filing deadlines of the office's taxpayers with a
 // due date in [from, to]: per taxpayer × kind × period the due date, status
 // and obligation. A kind the taxpayer does not file (obligation no) is left
-// out; so is a passed deadline of unknown obligation (nothing to say about
-// it). Rows are by due date, then taxpayer, then kind.
+// out. A deadline of unknown obligation is listed with status unknown even
+// when it passed (the client, with its own today, never calls it late).
+// Rows are by due date, then taxpayer, then kind.
 func (s *Service) Deadlines(ctx context.Context, f DeadlineFilter) (Deadlines, error) {
 	if f.OrganizationID <= 0 {
 		return Deadlines{}, ErrEngagementScoped
@@ -364,7 +365,7 @@ func (s *Service) Deadlines(ctx context.Context, f DeadlineFilter) (Deadlines, e
 			}
 			ob := obligationOf(rec.ReturnKinds[e.ID], sl.kind, sl.period, ret != nil)
 			left := days(today, sl.due)
-			if ob == ObligationNo || (ob == ObligationUnknown && left < 0) {
+			if ob == ObligationNo {
 				continue
 			}
 			row := DeadlineRow{EngagementUUID: e.UUID, TaxpayerUUID: e.TaxpayerUUID, TaxpayerTitle: e.TaxpayerTitle, TaxpayerTaxID: e.TaxpayerTaxID,

@@ -1,17 +1,38 @@
-import type { PeriodMatrix } from "../services/periods.service";
+import type {
+  DeadlineKind,
+  OfficeDeadline,
+} from "../services/deadlines.service";
 import {
-  OFFICE_RETURN_KINDS,
-  obligation,
-  type OfficeReturnKind,
-} from "./tax-return-queue";
+  assigneeNames,
+  matchesAssignee,
+  type AssigneeFilter,
+  type AssigneeRef,
+} from "./assignee-filter";
 
 /**
- * Ofisin beyan takvimi (#1145): bütün mükelleflerin beyan son günleri tek
- * listede. Kaynak ofis matrisi (son altı dönem, sunucunun hesapladığı son
- * günler); burada tarih hesaplanmaz, yalnız gruplanır ve süzülür. Yalnız
- * mükellefin verdiği beyan türleri (`obligation`) izlenir: kaydı olmayan
- * tür için gecikme gösterilmez.
+ * Ofisin beyan takvimi (#1145, denetim 48-49): bütün mükelleflerin beyan
+ * son günleri tek listede. Kaynak `GET /v1/tenant/deadlines`: son günü,
+ * durumu ve yükümlülüğü sunucu hesaplar (aylık beyanlar ve geçici vergi);
+ * burada tarih hesaplanmaz, yalnız gruplanır ve süzülür. Mükellefin
+ * vermediği tür sunucudan gelmez; yükümlülüğü bilinmeyen tür için gecikme
+ * gösterilmez.
  */
+
+/** Takvimdeki beyan türleri, ekrandaki sırayla. */
+export const DEADLINE_KINDS = [
+  "kdv1",
+  "kdv2",
+  "muhsgk",
+  "damga",
+  "babs",
+  "gecici",
+] as const satisfies readonly DeadlineKind[];
+
+/** İleriye bakan pencere (gün). */
+export const AGENDA_WINDOWS = [30, 60, 90] as const;
+export type AgendaWindow = (typeof AGENDA_WINDOWS)[number];
+/** Gecikmiş beyanlar için geriye bakılan gün (pencere en çok 200 gün). */
+export const OVERDUE_LOOKBACK_DAYS = 90;
 
 export type AgendaStatus =
   "filed" | "prepared" | "draft" | "not_started" | "unknown";
@@ -30,7 +51,7 @@ export type AgendaItem = {
   engagement: string;
   taxpayer: string;
   taxId: string;
-  kind: OfficeReturnKind;
+  kind: DeadlineKind;
   period: string;
   /** Son gün (YYYY-MM-DD), sunucudan. */
   due: string;
@@ -40,6 +61,7 @@ export type AgendaItem = {
   /** Son güne kalan gün (bugün 0, geçtiyse eksi), ofis saatiyle. */
   daysLeft: number;
   group: AgendaGroup;
+  assignees: AssigneeRef[];
 };
 
 function dayNumber(date: string): number {
@@ -51,10 +73,35 @@ export function daysBetween(a: string, b: string): number {
   return dayNumber(b) - dayNumber(a);
 }
 
+/** `date` (YYYY-MM-DD) gününe `n` gün ekler. */
+export function addDays(date: string, n: number): string {
+  return new Date((dayNumber(date) + n) * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** Bugünden haftanın son gününe (Pazar) kalan gün; Pazar'sa 0. */
 export function daysToWeekEnd(today: string): number {
   const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0 = Pazar
   return (7 - dow) % 7;
+}
+
+export function parseAgendaWindow(v: string | null): AgendaWindow {
+  return AGENDA_WINDOWS.find((w) => String(w) === v) ?? 30;
+}
+
+/**
+ * Sunucudan istenen pencere: geriye `OVERDUE_LOOKBACK_DAYS` (gecikmiş,
+ * verilmemiş beyanlar), ileriye `days` gün.
+ */
+export function agendaRange(
+  today: string,
+  days: AgendaWindow,
+): { from: string; to: string } {
+  return {
+    from: addDays(today, -OVERDUE_LOOKBACK_DAYS),
+    to: addDays(today, days),
+  };
 }
 
 function groupOf(
@@ -69,70 +116,44 @@ function groupOf(
   return "later";
 }
 
-/** Hücresi olmayan dönem için boş hücre (yalnız `obligation` okur). */
-const EMPTY_CELL = {
-  period: "",
-  returns: [],
-} as unknown as PeriodMatrix["items"][number]["cells"][number];
+function statusOf(d: OfficeDeadline): AgendaStatus {
+  if (d.status === "filed") return "filed";
+  if (d.status === "unknown") return "unknown";
+  if (d.return_status === "prepared" || d.return_status === "draft")
+    return d.return_status;
+  return "not_started";
+}
 
 /**
- * Matrisin bütün (mükellef × dönem × beyan) son günleri. Mükellefin
- * vermediği tür (`no`) yer almaz; yükümlülüğü bilinmeyen tür (`unknown`)
- * yalnız son günü gelmemişse, nötr durumla yer alır (geçmişi için bir şey
- * söylenemez).
+ * Sunucunun satırları takvim satırına: durum, kalan gün ve grup ofis
+ * saatindeki bugüne göre. Yükümlülüğü bilinmeyen, son günü geçmiş satır
+ * (sunucu zaten vermez) yer almaz.
  */
-export function agendaItems(matrix: PeriodMatrix, today: string): AgendaItem[] {
+export function deadlineItems(
+  rows: readonly OfficeDeadline[],
+  today: string,
+): AgendaItem[] {
   const weekEnd = daysToWeekEnd(today);
-  const due = new Map<string, { date: string; rolled: boolean }>();
-  for (const d of matrix.deadlines)
-    due.set(`${d.period}:${d.kind}`, {
-      date: d.due_date,
-      rolled: d.rolled_forward,
-    });
   const out: AgendaItem[] = [];
-  for (const row of matrix.items) {
-    for (const period of matrix.periods) {
-      const cell = row.cells.find((c) => c.period === period);
-      for (const kind of OFFICE_RETURN_KINDS) {
-        const d = due.get(`${period}:${kind}`);
-        if (!d) continue;
-        const ob = obligation(
-          row,
-          kind,
-          cell ?? {
-            ...EMPTY_CELL,
-            period,
-          },
-        );
-        if (ob === "no") continue;
-        const left = daysBetween(today, d.date);
-        const ret = cell?.returns.find((r) => r.kind === kind);
-        let status: AgendaStatus = ret
-          ? (ret.status as AgendaStatus)
-          : "not_started";
-        if (ob === "unknown") {
-          if (left < 0) continue;
-          status = "unknown";
-        }
-        out.push({
-          id: `${row.engagement_uuid}:${kind}:${period}`,
-          engagement: row.engagement_uuid,
-          taxpayer: row.taxpayer_title,
-          taxId: row.taxpayer_tax_id,
-          kind,
-          period,
-          due: d.date,
-          rolled: d.rolled,
-          status,
-          payable:
-            ret?.payable_amount && ret.status !== "draft"
-              ? ret.payable_amount
-              : null,
-          daysLeft: left,
-          group: groupOf(status, left, weekEnd),
-        });
-      }
-    }
+  for (const d of rows) {
+    const status = statusOf(d);
+    const left = daysBetween(today, d.due_date);
+    if (status === "unknown" && left < 0) continue;
+    out.push({
+      id: `${d.engagement_uuid}:${d.kind}:${d.period}`,
+      engagement: d.engagement_uuid,
+      taxpayer: d.taxpayer_title,
+      taxId: d.taxpayer_tax_id,
+      kind: d.kind,
+      period: d.period,
+      due: d.due_date,
+      rolled: d.rolled_forward,
+      status,
+      payable: d.payable_amount ?? null,
+      daysLeft: left,
+      group: groupOf(status, left, weekEnd),
+      assignees: d.assignees ?? [],
+    });
   }
   return out;
 }
@@ -145,7 +166,7 @@ export const AGENDA_STATUS_FILTERS = [
   "all",
 ] as const;
 export type AgendaStatusFilter = (typeof AGENDA_STATUS_FILTERS)[number];
-export type AgendaKindFilter = "all" | OfficeReturnKind;
+export type AgendaKindFilter = "all" | DeadlineKind;
 export const AGENDA_SORTS = ["due", "taxpayer"] as const;
 export type AgendaSort = (typeof AGENDA_SORTS)[number];
 
@@ -154,6 +175,9 @@ export type AgendaQuery = {
   kind: AgendaKindFilter;
   status: AgendaStatusFilter;
   sort: AgendaSort;
+  assignee?: AssigneeFilter;
+  /** Oturumdaki kullanıcının uuid'si ("bana atanmış" için). */
+  self?: string | null;
 };
 
 export function parseAgendaStatus(v: string | null): AgendaStatusFilter {
@@ -161,7 +185,7 @@ export function parseAgendaStatus(v: string | null): AgendaStatusFilter {
 }
 
 export function parseAgendaKind(v: string | null): AgendaKindFilter {
-  return OFFICE_RETURN_KINDS.find((k) => k === v) ?? "all";
+  return DEADLINE_KINDS.find((k) => k === v) ?? "all";
 }
 
 export function parseAgendaSort(v: string | null): AgendaSort {
@@ -192,16 +216,20 @@ function matchesStatus(i: AgendaItem, f: AgendaStatusFilter): boolean {
   }
 }
 
+const kindOrder = (k: DeadlineKind) =>
+  (DEADLINE_KINDS as readonly string[]).indexOf(k);
+
 /** Süzülmüş ve sıralanmış takvim satırları. */
 export function filterAgenda(
   items: AgendaItem[],
   q: AgendaQuery,
 ): AgendaItem[] {
   const needle = fold(q.search.trim());
+  const assignee = q.assignee ?? "all";
   const byDue = (a: AgendaItem, b: AgendaItem) =>
     a.due.localeCompare(b.due) ||
     a.taxpayer.localeCompare(b.taxpayer, "tr") ||
-    OFFICE_RETURN_KINDS.indexOf(a.kind) - OFFICE_RETURN_KINDS.indexOf(b.kind);
+    kindOrder(a.kind) - kindOrder(b.kind);
   const byTaxpayer = (a: AgendaItem, b: AgendaItem) =>
     a.taxpayer.localeCompare(b.taxpayer, "tr") || byDue(a, b);
   return items
@@ -209,6 +237,7 @@ export function filterAgenda(
       (i) =>
         (q.kind === "all" || i.kind === q.kind) &&
         matchesStatus(i, q.status) &&
+        matchesAssignee(i.assignees, assignee, q.self) &&
         (!needle ||
           fold(i.taxpayer).includes(needle) ||
           i.taxId.includes(needle)),
@@ -232,6 +261,18 @@ export function groupAgenda(
   });
 }
 
+/** Türlerin satır sayısı (tür çipleri için), ekrandaki sırayla. */
+export function kindCounts(
+  items: AgendaItem[],
+): { kind: DeadlineKind; count: number }[] {
+  const n = new Map<DeadlineKind, number>();
+  for (const i of items) n.set(i.kind, (n.get(i.kind) ?? 0) + 1);
+  return DEADLINE_KINDS.flatMap((kind) => {
+    const count = n.get(kind);
+    return count ? [{ kind, count }] : [];
+  });
+}
+
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
 /**
@@ -248,6 +289,7 @@ export function agendaSheet(items: AgendaItem[], t: T): (string | number)[][] {
     t("office.tax_returns.calendar.col_days"),
     t("office.tax_returns.calendar.col_status"),
     t("office.tax_returns.office.col_payable"),
+    t("office.tax_returns.calendar.col_assignees"),
   ];
   return [
     head,
@@ -260,6 +302,7 @@ export function agendaSheet(items: AgendaItem[], t: T): (string | number)[][] {
       i.status === "filed" ? "" : i.daysLeft,
       agendaStatusLabel(i, t),
       i.payable ? Number(i.payable) : "",
+      assigneeNames(i.assignees),
     ]),
   ];
 }

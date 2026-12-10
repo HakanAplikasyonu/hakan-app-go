@@ -149,12 +149,19 @@ func TestOfficeDeadlines(t *testing.T) {
 		"Alfa Ticaret gecici 2026-09": {"2026-11-17", DeadlineUnknown, ObligationUnknown, 7},
 		"Alfa Ticaret kdv1 2026-10":   {"2026-11-30", DeadlineNotFiled, ObligationYes, 20},
 		"Alfa Ticaret muhsgk 2026-10": {"2026-11-26", DeadlineNotFiled, ObligationYes, 16},
-		"Beta Yapı gecici 2026-09":    {"2026-11-17", DeadlineUnknown, ObligationUnknown, 7},
-		"Beta Yapı muhsgk 2026-10":    {"2026-11-26", DeadlineUnknown, ObligationUnknown, 16},
-		"Beta Yapı damga 2026-10":     {"2026-11-26", DeadlineUnknown, ObligationUnknown, 16},
-		"Beta Yapı kdv1 2026-10":      {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
-		"Beta Yapı kdv2 2026-10":      {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
-		"Beta Yapı babs 2026-10":      {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
+		// Beta has no record: every kind is unknown, passed ones too
+		// (never late; the client hides them).
+		"Beta Yapı muhsgk 2026-09": {"2026-10-26", DeadlineUnknown, ObligationUnknown, -15},
+		"Beta Yapı damga 2026-09":  {"2026-10-26", DeadlineUnknown, ObligationUnknown, -15},
+		"Beta Yapı kdv1 2026-09":   {"2026-10-28", DeadlineUnknown, ObligationUnknown, -13},
+		"Beta Yapı kdv2 2026-09":   {"2026-10-28", DeadlineUnknown, ObligationUnknown, -13},
+		"Beta Yapı babs 2026-09":   {"2026-11-02", DeadlineUnknown, ObligationUnknown, -8},
+		"Beta Yapı gecici 2026-09": {"2026-11-17", DeadlineUnknown, ObligationUnknown, 7},
+		"Beta Yapı muhsgk 2026-10": {"2026-11-26", DeadlineUnknown, ObligationUnknown, 16},
+		"Beta Yapı damga 2026-10":  {"2026-11-26", DeadlineUnknown, ObligationUnknown, 16},
+		"Beta Yapı kdv1 2026-10":   {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
+		"Beta Yapı kdv2 2026-10":   {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
+		"Beta Yapı babs 2026-10":   {"2026-11-30", DeadlineUnknown, ObligationUnknown, 20},
 	}
 	for k, w := range want {
 		r, ok := got[k]
@@ -167,8 +174,7 @@ func TestOfficeDeadlines(t *testing.T) {
 		}
 	}
 	if len(got) != len(want) {
-		// Alfa does not file kdv2 / damga / babs (no); Beta's passed
-		// deadlines are of unknown obligation: none of them is listed.
+		// Alfa does not file kdv2 / damga / babs (no): not listed.
 		t.Errorf("rows: %d, want %d: %v", len(got), len(want), got)
 	}
 	if r := got["Alfa Ticaret kdv1 2026-09"]; r.PayableAmount == nil || *r.PayableAmount != filed || r.ReturnStatus == nil || *r.ReturnStatus != "filed" {

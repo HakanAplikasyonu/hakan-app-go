@@ -15468,9 +15468,10 @@ export interface paths {
          *     damga the 26th and babs the last day of the next month; gecici
          *     (geçici vergi) the 17th of the second month after a quarter ending
          *     in March, June or September. A kind the taxpayer does not file
-         *     (obligation `no`, inferred from its tax return records) is left out,
-         *     and so is a passed deadline of unknown obligation. Rows are by due
-         *     date, taxpayer and kind. At most 5000 engagements are read
+         *     (obligation `no`, inferred from its tax return records) is left out;
+         *     a deadline of unknown obligation is listed with status `unknown` and
+         *     is never late. Rows are by due date, taxpayer and kind. At most 5000
+         *     engagements are read
          *     (`truncated`).
          */
         get: operations["listTenantDeadlines"];
