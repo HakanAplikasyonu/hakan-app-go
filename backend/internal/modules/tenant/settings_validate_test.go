@@ -16,6 +16,12 @@ func TestValidateSettings(t *testing.T) {
 		{`{"purchase_invoices_auto_request": "on"}`, false},
 		{`{"bank_statement_auto_request": {}}`, false},
 		{`[1]`, false},
+		{`{"fuel_vendor_keywords": ["kuzey enerji", "Örnek Akaryakıt"], "fuel_vendor_tax_ids": ["1234567890", "12345678901"]}`, true},
+		{`{"fuel_vendor_keywords": []}`, true},
+		{`{"fuel_vendor_keywords": "petrol"}`, false},
+		{`{"fuel_vendor_keywords": ["  -- "]}`, false},
+		{`{"fuel_vendor_tax_ids": ["12345"]}`, false},
+		{`{"fuel_vendor_tax_ids": [1234567890]}`, false},
 	}
 	for _, c := range cases {
 		if err := validateSettings([]byte(c.raw)); (err == nil) != c.ok {

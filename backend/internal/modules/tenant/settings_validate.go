@@ -6,6 +6,7 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks/missingdocs"
+	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
 )
 
 // boolSettings are the office settings a scheduled job reads as "true":
@@ -30,5 +31,6 @@ func validateSettings(raw []byte) error {
 			return fmt.Errorf("settings.%s must be true or false", k)
 		}
 	}
-	return nil
+	// The office's fuel station list (#1167): keywords and VKN / TCKN.
+	return receiptposting.ValidateFuelVendorSettings(m)
 }

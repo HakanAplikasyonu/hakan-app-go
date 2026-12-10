@@ -359,13 +359,14 @@ func (s *Service) car(ctx context.Context, sc engagementctx.Scope, inv db.Invoic
 			vehicles = append(vehicles, Vehicle{Plate: v.Plate, PassengerCar: v.PassengerCar})
 		}
 	}
-	c := DecideCar(CarInput{Invoice: in.Invoice, Items: in.Items, Notes: inv.Notes.String, Vehicles: vehicles, Chosen: inv.VehiclePlate.String})
-	if len(c.Lines) == 0 {
-		return c, nil
-	}
 	org, err := s.q.GetOrganizationByID(ctx, sc.OrganizationID)
 	if err != nil {
-		return c, fmt.Errorf("office settings: %w", err)
+		return none, fmt.Errorf("office settings: %w", err)
+	}
+	c := DecideCar(CarInput{Invoice: in.Invoice, Items: in.Items, Notes: inv.Notes.String, Vehicles: vehicles, Chosen: inv.VehiclePlate.String,
+		CounterpartTaxID: firstOf(inv.CustomerTaxNumber.String, inv.CustomerIdentityNumber.String), FuelVendors: receiptposting.FuelVendorsFrom(org.Settings)})
+	if len(c.Lines) == 0 {
+		return c, nil
 	}
 	c.Share, c.VAT = receiptposting.PassengerCarRule(org.Settings)
 	cats, err := s.categories(ctx, sc)

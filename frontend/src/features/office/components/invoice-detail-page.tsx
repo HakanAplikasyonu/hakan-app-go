@@ -279,6 +279,7 @@ function InvoiceDetailInner({ id }: { id: string }) {
               engagement={engagement}
               invoice={id}
               lineCount={d.items.length}
+              lines={d.items}
               autoSuggest={!ledgerLoading}
             />
           )}

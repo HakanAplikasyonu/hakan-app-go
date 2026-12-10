@@ -71,6 +71,10 @@ type CarInput struct {
 	// Chosen is the office's plate choice: "" none, NotPassengerCar, or a
 	// normalized plate.
 	Chosen string
+	// CounterpartTaxID is the seller's VKN / TCKN; FuelVendors the office's
+	// fuel station list over the defaults (zero value: the defaults only).
+	CounterpartTaxID string
+	FuelVendors      receiptposting.FuelVendors
 }
 
 // Car is the passenger car decision of an invoice and, once the loader
@@ -108,11 +112,6 @@ func (c Car) Warning() bool { return c.Status == CarSingle || c.Status == CarCho
 
 // fuelWords mark a fuel line (folded, matched inside the text).
 var fuelWords = []string{"motorin", "benzin", "dizel", "diesel", "kurşunsuz", "akaryakıt", "yakıt", "otogaz", "lpg", "adblue"}
-
-// fuelVendorWords mark a fuel station by its name (folded whole words),
-// the receipts' akaryakıt keywords.
-var fuelVendorWords = map[string]bool{"petrol": true, "petrolleri": true, "opet": true, "shell": true, "aytemiz": true,
-	"akaryakıt": true, "otogaz": true, "total": true, "bp": true, "po": true}
 
 // DecideCar decides whether an invoice is a passenger car's cost and
 // which lines are split. Only a purchase (not a return) with expense lines
@@ -196,7 +195,11 @@ func DecideCar(in CarInput) Car {
 		}
 	}
 	if len(fuel) == 0 {
-		if !fuelVendor(inv.Counterpart) {
+		vendors := in.FuelVendors
+		if vendors.Keywords == nil {
+			vendors = receiptposting.FuelVendorsFrom(nil)
+		}
+		if !vendors.Match(inv.Counterpart, in.CounterpartTaxID) {
 			return c
 		}
 		fuel = expense
@@ -227,17 +230,6 @@ func fuelText(s string) bool {
 	f := engine.Fold(s)
 	for _, w := range fuelWords {
 		if strings.Contains(f, w) {
-			return true
-		}
-	}
-	return false
-}
-
-func fuelVendor(name string) bool {
-	for _, w := range strings.FieldsFunc(engine.Fold(name), func(r rune) bool {
-		return r < 128 && (r < 'a' || r > 'z') && (r < '0' || r > '9')
-	}) {
-		if fuelVendorWords[w] {
 			return true
 		}
 	}
