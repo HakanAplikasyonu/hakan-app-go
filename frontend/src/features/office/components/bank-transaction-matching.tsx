@@ -42,12 +42,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { routes } from "@/config/routes";
+import { isApiError } from "@/lib/api";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { ACCOUNT_CODE_RE, useAccountPlanAccounts } from "../hooks/use-review";
+import {
+  amountOnly,
+  evidenceOf,
+  kindKeyword,
+  lowConfidence,
+  matchLevel,
+} from "../lib/bank-match-level";
 import { FOCUS_PARAM } from "../lib/related-href";
 import { periodLabel } from "../period/period";
 import { payrollKeys, payrollService } from "../services/payroll.service";
@@ -221,7 +229,11 @@ export function BankTransactionMatchingPanel({
       );
     },
     onError: (e) =>
-      toast.error(errText(e, t("office.bank.matching.account_failed"))),
+      toast.error(
+        isApiError(e) && e.code === "BANK_POSTING_NEEDS_SUB_ACCOUNT"
+          ? t("office.bank.matching.account_needs_sub")
+          : errText(e, t("office.bank.matching.account_failed")),
+      ),
   });
   // Ofis içi virman (#710): diğer banka hesabının hareketine tek tıkla bağla.
   const transfer = useMutation({
@@ -324,6 +336,13 @@ export function BankTransactionMatchingPanel({
 
   return (
     <div className="space-y-4" data-testid="bank-transaction-matching">
+      {/* İki adım (#1167): önce fatura bağlanır, sonra mizan hesabı onaylanır. */}
+      <p
+        className="text-text-2 text-sm font-medium"
+        data-testid="bank-matching-guide"
+      >
+        {t("office.bank.matching.guide")}
+      </p>
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-muted-foreground">
@@ -908,6 +927,7 @@ export function BankTransactionMatchingPanel({
       <AccountSection
         engagement={engagement}
         posting={v.posting}
+        kindDetail={v.kind_detail}
         canWrite={canWrite}
         busy={busy}
         onBook={(code, name) => book.mutate({ code, name })}
@@ -1039,12 +1059,14 @@ function HistorySection({
 function AccountSection({
   engagement,
   posting,
+  kindDetail,
   canWrite,
   busy,
   onBook,
 }: {
   engagement: string;
   posting: BankTransactionMatching["posting"];
+  kindDetail: string;
   canWrite: boolean;
   busy: boolean;
   onBook: (code: string, name: string) => void;
@@ -1067,30 +1089,46 @@ function AccountSection({
         {t("office.bank.matching.account_title")}
       </h3>
       {posting ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <Figure className="font-semibold">{posting.account_code}</Figure>
-          <span>{posting.account_name}</span>
-          <Badge
-            variant={posting.status === "suggested" ? "outline" : "default"}
-          >
-            {t(`office.bank.matching.account_status_${posting.status}`)}
-          </Badge>
-          {/* Öneri "onay bekliyor" diyorsa onay burada (#710): yeni müşavir
-              inceleme kuyruğunu aramadan öneriyi tek tıkla onaylar. */}
-          {posting.status === "suggested" && canWrite ? (
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                onBook(posting.account_code, posting.account_name ?? "")
-              }
+        <>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <Figure className="font-semibold">{posting.account_code}</Figure>
+            <span>{posting.account_name}</span>
+            <Badge
+              variant={posting.status === "suggested" ? "outline" : "default"}
             >
-              {t("office.bank.matching.account_approve", {
-                code: posting.account_code,
-              })}
-            </Button>
-          ) : null}
-        </p>
+              {t(`office.bank.matching.account_status_${posting.status}`)}
+            </Badge>
+            {/* Öneri "onay bekliyor" diyorsa onay burada (#710): yeni müşavir
+                inceleme kuyruğunu aramadan öneriyi tek tıkla onaylar. Ana
+                hesap (çıplak 120 / 320) onaylanmaz; alt hesabı seçilir (#1167). */}
+            {posting.status === "suggested" &&
+            canWrite &&
+            !posting.needs_sub_account ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  onBook(posting.account_code, posting.account_name ?? "")
+                }
+              >
+                {t("office.bank.matching.account_approve", {
+                  code: posting.account_code,
+                })}
+              </Button>
+            ) : null}
+            {posting.needs_sub_account && !drafted && canWrite ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setTerm(posting.account_code)}
+              >
+                {t("office.bank.matching.account_pick_sub")}
+              </Button>
+            ) : null}
+          </p>
+          <PostingWhy posting={posting} kindDetail={kindDetail} />
+        </>
       ) : (
         <p className="text-muted-foreground text-sm">
           {t("office.bank.matching.account_none")}
@@ -1407,6 +1445,60 @@ function CommissionSection({
   );
 }
 
+/**
+ * Hesap önerisinin gerekçesi (#1167): neden bu hesap (kod ve adla), güven
+ * (0,70 altı uyarı rengi) ve hareketin türünün nereden geldiği
+ * ("Açıklamada ‘MASRAF’ geçtiği için banka masrafı"). Ana hesap ise alt
+ * hesap seçilmesi istenir.
+ */
+function PostingWhy({
+  posting,
+  kindDetail,
+}: {
+  posting: NonNullable<BankTransactionMatching["posting"]>;
+  kindDetail: string;
+}) {
+  const { t } = useLocale();
+  const vars = { code: posting.account_code, name: posting.account_name };
+  const reason = posting.reason_code
+    ? t(`office.bank.posting.reason_${posting.reason_code}`, vars)
+    : posting.reason;
+  const word = kindKeyword(posting.kind_source, posting.kind_reason);
+  const low = lowConfidence(posting.confidence);
+  return (
+    <div
+      className="text-text-2 space-y-0.5 text-xs"
+      data-testid="bank-posting-why"
+    >
+      {posting.needs_sub_account ? (
+        <p className="text-warn font-medium">
+          {t("office.bank.matching.account_needs_sub")}
+        </p>
+      ) : null}
+      {posting.source !== "manual" && reason ? (
+        <p>
+          {reason}
+          {posting.confidence ? (
+            <span className={cn("ms-1", low ? "text-warn font-medium" : "")}>
+              {t("office.bank.matching.account_confidence", {
+                pct: String(Math.round(Number(posting.confidence) * 100)),
+              })}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      {word ? (
+        <p>
+          {t("office.bank.matching.kind_keyword", {
+            word,
+            kind: t(`office.bank.matching.kind_detail_${kindDetail}`),
+          })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function AccountRow({
   code,
   name,
@@ -1635,15 +1727,29 @@ function CandidateList({
             <Figure>{c.invoice_number}</Figure>
           </Link>
           <span className="text-muted-foreground">
-            {trDate(c.issue_date)} · {c.counterparty_name ?? "—"}
+            {trDate(c.issue_date)}
+            {c.due_date
+              ? ` · ${t("office.bank.matching.due", { date: trDate(c.due_date) })}`
+              : null}{" "}
+            · {c.counterparty_name ?? "—"}
           </span>
           <span className="ms-auto">
             {t("office.bank.matching.open")}{" "}
             <Money value={c.open_amount} currency={currency} />
           </span>
+          {/* Puan yerine düzey (#1167): eşikler eşleştiricinin kararıyla aynı. */}
           {c.score > 0 ? (
-            <Badge variant={c.score >= 80 ? "default" : "outline"}>
-              {t("office.bank.matching.score", { score: String(c.score) })}
+            <Badge
+              variant={
+                matchLevel(c.score) === "strong"
+                  ? "default"
+                  : matchLevel(c.score) === "likely"
+                    ? "secondary"
+                    : "outline"
+              }
+              data-testid="bank-match-level"
+            >
+              {t(`office.bank.matching.level_${matchLevel(c.score)}`)}
             </Badge>
           ) : null}
           <MatchReason parts={c.parts} />
@@ -1653,41 +1759,36 @@ function CandidateList({
   );
 }
 
-/** Score parts in the order they weigh (21 §6.2). */
-const REASONS = [
-  "tax_id",
-  "iban",
-  "invoice_number",
-  "amount_exact",
-  "amount_less_fee",
-  "name",
-  "date",
-] as const;
-const RELATED = ["tax_id", "iban", "invoice_number", "name"];
-
 /**
- * "Neden önerildi" (#710): eşleştiricinin puan parçaları Türkçe cümle
- * olarak görünür. Yalnız tutarı tutan aday ayrıca uyarılır. Elle
+ * "Neden önerildi" (#710, #1167): eşleştiricinin puan parçaları kanıt
+ * etiketleri olarak görünür (VKN, IBAN, cari hafızası, fatura no, unvan,
+ * tutar, vade). Yalnız tutarı tutan aday belirgin biçimde uyarılır. Elle
  * eşleşmede parça yoktur, satır çizilmez.
  */
 function MatchReason({ parts }: { parts: Record<string, number> }) {
   const { t } = useLocale();
-  const keys = REASONS.filter((k) => k in parts);
+  const keys = evidenceOf(parts);
   if (keys.length === 0) return null;
-  const related = keys.some((k) => RELATED.includes(k));
   return (
-    <p className="text-text-2 w-full text-xs" data-testid="bank-match-reason">
-      {t("office.bank.matching.why", {
-        reasons: keys
-          .map((k) => t(`office.bank.matching.reason_${k}`))
-          .join(", "),
-      })}
-      {related ? null : (
-        <span className="text-warn ms-1">
+    <div
+      className="text-text-2 flex w-full flex-wrap items-center gap-1.5 text-xs"
+      data-testid="bank-match-reason"
+    >
+      <span>{t("office.bank.matching.why_label")}</span>
+      {keys.map((k) => (
+        <Badge key={k} variant="outline" className="font-normal">
+          {t(`office.bank.matching.reason_${k}`)}
+        </Badge>
+      ))}
+      {amountOnly(parts) ? (
+        <p
+          role="alert"
+          className="border-warn bg-warn-tint text-foreground w-full rounded-md border px-2 py-1 font-medium"
+        >
           {t("office.bank.matching.why_amount_only")}
-        </span>
-      )}
-    </p>
+        </p>
+      ) : null}
+    </div>
   );
 }
 

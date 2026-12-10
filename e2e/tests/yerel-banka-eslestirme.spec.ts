@@ -16,7 +16,7 @@ import {
  * Excel / CSV dökümünde karşı tarafın VKN'sini ya da IBAN'ını vermez; yalnız
  * açıklamada "GONDEREN: …" yazar. Bu ad karşı taraf olarak okunur, tutarı ve
  * tarihi tutan faturası "Önerildi" olur ve hareketin panelinde nedeniyle
- * (tutar birebir aynı, karşı taraf adı benziyor) görünür. Bozuk PDF ekstre
+ * ("Tutar aynı", "Unvan" etiketleri, #1167) görünür. Bozuk PDF ekstre
  * Türkçe "Bu PDF okunamadı" iletisiyle geri çevrilir.
  *
  * Veri: demo ofisine her koşuda yeni mükellef; Atlas'ın ATL2026000000102
@@ -133,9 +133,9 @@ test("CSV ekstre: açıklamadaki gönderen faturaya öneri olur, panelde nedeniy
   await expect(panel.getByText("Önerildi", { exact: true })).toBeVisible();
   await expect(panel).toContainText("ATL2026000000102");
   const reason = panel.getByTestId("bank-match-reason").first();
-  await expect(reason).toContainText("tutar birebir aynı");
-  await expect(reason).toContainText("karşı taraf adı benziyor");
-  await expect(reason).not.toContainText("Yalnız tutar aynı");
+  await expect(reason).toContainText("Tutar aynı");
+  await expect(reason).toContainText("Unvan");
+  await expect(reason).not.toContainText("yalnız tutar aynı");
 
   // Bozuk PDF: Türkçe ileti, hareket eklenmez.
   await page.goto(officePath(`/engagements/${engagement}/bank`));

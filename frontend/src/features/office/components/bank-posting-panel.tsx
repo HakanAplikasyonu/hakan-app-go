@@ -106,8 +106,14 @@ function reasonText(
   );
 }
 
+/**
+ * Onay bekleyen öneri. Ana hesap (çıplak 120 / 320) tek tıkla ya da toplu
+ * onaylanmaz: önce alt hesabı seçilir (#1167).
+ */
 const pending = (x: BankPosting) =>
-  x.status === "suggested" && x.suggestion_status === "pending";
+  x.status === "suggested" &&
+  x.suggestion_status === "pending" &&
+  !x.needs_sub_account;
 
 /**
  * Banka hareketi → mizan hesabı eşleştirme (#383): eşleşmeyenler, öneriler
@@ -336,6 +342,11 @@ export function BankPostingPanel({
                   {x.account_name}
                 </span>
               </div>
+              {x.needs_sub_account && x.status !== "drafted" ? (
+                <div className="text-warn text-xs font-medium">
+                  {t("office.bank.posting.needs_sub")}
+                </div>
+              ) : null}
               {x.marketplace ? (
                 <div
                   className={cn(
