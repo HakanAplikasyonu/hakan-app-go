@@ -95,6 +95,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func writeErr(w http.ResponseWriter, r *http.Request, err error, what string) {
 	switch {
+	case errors.Is(err, ErrNeedsSubAccount):
+		response.Error(w, r, http.StatusUnprocessableEntity, CodeNeedsSubAccount, "this is a main account; pick one of its sub accounts")
 	case errors.Is(err, ErrInvalid):
 		response.Error(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error())
 	case errors.Is(err, ErrNotFound):

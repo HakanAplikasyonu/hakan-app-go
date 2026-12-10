@@ -17,6 +17,12 @@ type keywordRule struct {
 	ByDir map[Direction]Detail
 	// KindByDir picks the kind by direction (EFEKTIF).
 	KindByDir map[Direction]Kind
+	// Except: the rule does not apply when one of these phrases is in the
+	// text ("KDV DAHIL" is an amount note, not a tax payment).
+	Except []string
+	// NoName: the rule applies only when the bank sent no counterparty
+	// name; a payment to a named firm is that firm's, whatever its note says.
+	NoName bool
 }
 
 // keywordRules: order matters, the first match wins. More specific patterns
@@ -29,16 +35,24 @@ var keywordRules = []keywordRule{
 	{Patterns: []string{"KAR PAYI"}, Dir: DirIn, Kind: KindUcretKomisyonFaiz, Detail: DetailInterestIncome},
 	{Patterns: []string{"FAIZ"}, Dir: DirIn, Kind: KindUcretKomisyonFaiz, Detail: DetailInterestIncome},
 	{Patterns: []string{"KMH FAIZ", "FAIZ", "TEMERRUT"}, Dir: DirOut, Kind: KindUcretKomisyonFaiz, Detail: DetailInterestExpense},
-	{Patterns: []string{"EFT UCRETI", "HAVALE UCRETI", "KOMISYON"}, Kind: KindUcretKomisyonFaiz, Detail: DetailCommission},
-	{Patterns: []string{"MAAS", "UCRET ODEMESI", "PERSONEL"}, Transfer: true, Detail: DetailSalaryPayment},
-	{Patterns: []string{"HESAP ISLETIM", "MASRAF", "UCRET", "KART AIDATI", "SMS UCRETI"}, Kind: KindUcretKomisyonFaiz, Detail: DetailBankFee},
+	// Fees, salaries, rent and insurance are money going out: an incoming
+	// "UCRET", "KIRA" or "SIGORTA" is a customer's payment (a service fee,
+	// rent income, a claim) and is left to the counterparty steps.
+	{Patterns: []string{"EFT UCRETI", "HAVALE UCRETI", "KOMISYON"}, Dir: DirOut, Kind: KindUcretKomisyonFaiz, Detail: DetailCommission},
+	{Patterns: []string{"MAAS", "UCRET ODEMESI", "PERSONEL"}, Dir: DirOut, Transfer: true, Detail: DetailSalaryPayment},
+	{Patterns: []string{"HESAP ISLETIM", "MASRAF", "UCRET", "KART AIDATI", "SMS UCRETI"}, Dir: DirOut, Kind: KindUcretKomisyonFaiz, Detail: DetailBankFee},
 	{Patterns: []string{"POS", "UYE ISYERI", "BLOKE COZUM", "GUN SONU"}, Dir: DirIn, Kind: KindUyeIsyeri, Detail: DetailPOSSettlement},
 	{Patterns: []string{"SGK", "SSK", "SOSYAL GUVENLIK", "PRIM BORCU"}, Kind: KindSGK, Detail: DetailSGKPayment},
-	{Patterns: []string{"VERGI", "GIB", "GELIR IDARESI", "KDV", "MUHTASAR", "GECICI VERGI", "MTV", "DAMGA"}, Kind: KindVergi, Detail: DetailTaxPayment},
-	{Patterns: []string{"KIRA"}, Transfer: true, Detail: DetailRentPayment},
-	{Patterns: []string{"ELEKTRIK", "DOGALGAZ", "SU IDARESI", "ISKI", "ASKI", "IGDAS", "TELEKOM", "TURKCELL", "VODAFONE", "INTERNET"}, Kind: KindKurumFatura, Detail: DetailUtilityPayment},
+	// A tax payment goes out to the tax office, which banks do not name as
+	// a counterparty; "KDV DAHIL" on a firm's payment is an amount note.
+	{Patterns: []string{"VERGI", "GIB", "GELIR IDARESI", "KDV", "MUHTASAR", "GECICI VERGI", "MTV", "DAMGA"}, Dir: DirOut, NoName: true,
+		Except: []string{"KDV DAHIL", "KDV HARIC", "DAHIL", "HARIC"}, Kind: KindVergi, Detail: DetailTaxPayment},
+	{Patterns: []string{"KIRA"}, Dir: DirOut, Transfer: true, Detail: DetailRentPayment},
+	// INTERNET is a channel word ("INTERNET BANKACILIGI", "INTERNET EFT"),
+	// not an internet bill.
+	{Patterns: []string{"ELEKTRIK", "DOGALGAZ", "SU IDARESI", "ISKI", "ASKI", "IGDAS", "TELEKOM", "TURKCELL", "VODAFONE"}, Kind: KindKurumFatura, Detail: DetailUtilityPayment},
 	{Patterns: []string{"HGS", "OGS"}, Kind: KindHGSOGS, Detail: DetailVehicleToll},
-	{Patterns: []string{"SIGORTA", "KASKO", "POLICE"}, Kind: KindSigorta, Detail: DetailInsurancePayment},
+	{Patterns: []string{"SIGORTA", "KASKO", "POLICE"}, Dir: DirOut, Kind: KindSigorta, Detail: DetailInsurancePayment},
 	{Patterns: []string{"KREDI KARTI ODEME", "KK ODEME", "KART BORCU"}, Kind: KindKKOdemesi, Detail: DetailOwnTransfer},
 	{Patterns: []string{"NAKIT AVANS"}, Kind: KindKKNakitAvans, Detail: DetailUnknown},
 	{Patterns: []string{"KREDI TAKSIT", "TAKSIT TAHSIL"}, Kind: KindKrediOdemesi, Detail: DetailLoanPrincipal},
@@ -72,6 +86,16 @@ func wordMatches(word, pattern string, last bool) bool {
 	rest := word[len(pattern):]
 	for _, s := range suffixes {
 		if rest == s {
+			return true
+		}
+	}
+	return false
+}
+
+// anyPhrase reports whether one of the phrases is in words.
+func anyPhrase(words, phrases []string) bool {
+	for _, p := range phrases {
+		if containsPhrase(words, p) {
 			return true
 		}
 	}

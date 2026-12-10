@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -103,6 +102,18 @@ type PostingView struct {
 	CommissionAmount      *string `json:"commission_amount"`
 	CommissionAccountCode *string `json:"commission_account_code"`
 	GrossAmount           *string `json:"gross_amount"`
+	// Why the account was proposed (#1167): the stored Turkish reason, its
+	// code for the screen (posting.ReasonCodeOf), the confidence (0–1) and
+	// the classification's own reason ("kelime MASRAF") and source.
+	Confidence *string `json:"confidence"`
+	Reason     string  `json:"reason"`
+	ReasonCode string  `json:"reason_code"`
+	KindReason *string `json:"kind_reason"`
+	KindSource *string `json:"kind_source"`
+	// NeedsSubAccount: AccountCode is a group account (bare 120 / 320 …);
+	// AccountName is its own name and approving it is refused until a sub
+	// account is chosen.
+	NeedsSubAccount bool `json:"needs_sub_account"`
 }
 
 // MatchedInvoice is an invoice the movement closes (fully or in part).
@@ -124,6 +135,7 @@ type CandidateView struct {
 	InvoiceUUID   uuid.UUID      `json:"invoice_uuid"`
 	InvoiceNumber string         `json:"invoice_number"`
 	IssueDate     string         `json:"issue_date"`
+	DueDate       *string        `json:"due_date"`
 	Counterparty  *string        `json:"counterparty_name"`
 	OpenAmount    string         `json:"open_amount"`
 	Score         int            `json:"score"`
@@ -154,13 +166,22 @@ func (s *Service) candidates(ctx context.Context, q *db.Queries, sub Subject, t 
 	if numbers == nil {
 		numbers = []string{}
 	}
+	aliasTaxIDs, err := s.aliasTaxIDs(ctx, q, sub, t)
+	if err != nil {
+		return m, nil, nil, err
+	}
+	m.AliasTaxIDs = aliasTaxIDs
+	// The fee allowance of the query is the movement's; the score applies
+	// each invoice's own (FeeAllowance of its open amount).
+	tolerance := s.opt.FeeAllowance(m.Amount.Div(decimal.NewFromInt(1).Sub(FeeShare))).Add(cent)
 	rows, err := q.ListInvoiceMatchCandidates(ctx, db.ListInvoiceMatchCandidatesParams{
 		Currency: t.Currency, TaxpayerID: sub.TaxpayerID, Direction: invoiceDirection(m.Direction),
 		DateFrom: pgtype.Date{Time: m.Date.Add(-windowBefore), Valid: true},
 		DateTo:   pgtype.Date{Time: m.Date.Add(windowAfter), Valid: true},
-		Amount:   t.Amount, Tolerance: numeric(s.opt.FeeTolerance.Add(cent)),
+		Amount:   t.Amount, Tolerance: numeric(tolerance),
 		TaxNumber: t.CounterpartyTaxNumber, IdentityNumber: t.CounterpartyIdentityNumber,
 		InvoiceNumbers: numbers, Iban: t.CounterpartyIban,
+		AliasTaxIds: aliasTaxIDs, NameTerms: NameTerms(m.Name, m.Description),
 	})
 	if err != nil {
 		return m, nil, nil, err
@@ -171,7 +192,9 @@ func (s *Service) candidates(ctx context.Context, q *db.Queries, sub Subject, t 
 		byID[r.ID] = r
 		c := Candidate{
 			ID: r.ID, Number: r.InvoiceNumber, IssueDate: r.IssueDate.Time,
-			Open:  dec(r.ComparableAmount).Sub(dec(r.MatchedAmount)),
+			// Open: not yet paid by bank matches nor settled in cash, by
+			// card, cheque or note in the source system (#1167).
+			Open:  dec(r.ComparableAmount).Sub(dec(r.MatchedAmount)).Sub(dec(r.SettledAmount)),
 			TaxID: r.CustomerTaxNumber.String + r.CustomerIdentityNumber.String, Name: r.CustomerName.String,
 		}
 		if r.PaymentDueDate.Valid {
@@ -189,6 +212,31 @@ func (s *Service) candidates(ctx context.Context, q *db.Queries, sub Subject, t 
 		cands = append(cands, c)
 	}
 	return m, cands, byID, nil
+}
+
+// aliasTaxIDs are the VKN / TCKN of the cari the alias memory names for
+// the movement's IBAN or name (#1167): a statement without VKN still finds
+// the invoices of the firm the office booked this payer to before. Without
+// an engagement (tenancy off) there is no memory.
+func (s *Service) aliasTaxIDs(ctx context.Context, q *db.Queries, sub Subject, t db.BankTransaction) ([]string, error) {
+	out := []string{}
+	if sub.OrganizationID == 0 || sub.EngagementID == 0 {
+		return out, nil
+	}
+	psub := posting.Subject{OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, TaxpayerID: sub.TaxpayerID}
+	a, err := posting.Resolve(ctx, q, psub, posting.Counterparty{Name: t.CounterpartyName.String, IBAN: t.CounterpartyIban.String,
+		TaxID: t.CounterpartyTaxNumber.String + t.CounterpartyIdentityNumber.String, Direction: banking.Direction(t.DebitCredit)})
+	// A bare main account (120, 320) names no firm; an old memory may hold one.
+	if err != nil || a == nil || !strings.Contains(a.Alias.AccountCode, ".") {
+		return out, err
+	}
+	ids, err := q.ListCounterpartyTaxIDsByAccount(ctx, db.ListCounterpartyTaxIDsByAccountParams{
+		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, AccountCode: a.Alias.AccountCode,
+	})
+	if err != nil {
+		return out, err
+	}
+	return append(out, ids...), nil
 }
 
 // invoiceDirection: a collection closes a sales invoice, a payment a
@@ -235,7 +283,24 @@ func (s *Service) view(ctx context.Context, q *db.Queries, sub Subject, t db.Ban
 	p, err := q.GetBankPostingView(ctx, db.GetBankPostingViewParams{OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, BankTransactionID: t.ID})
 	switch {
 	case err == nil:
-		v.Posting = &PostingView{Status: p.Status, AccountCode: p.AccountCode, AccountName: p.AccountName, Source: p.Source}
+		v.Posting = &PostingView{Status: p.Status, AccountCode: p.AccountCode, AccountName: p.AccountName, Source: p.Source,
+			Reason: p.Reason, ReasonCode: posting.ReasonCodeFor(p.Source, p.AccountCode, p.Reason, t.Description),
+			KindReason: textPtr(t.KindReason), KindSource: textPtr(t.KindSource)}
+		if p.Confidence.Valid {
+			c := dec(p.Confidence).StringFixed(2)
+			v.Posting.Confidence = &c
+		}
+		if !p.JournalDraftUuid.Valid {
+			psub := posting.Subject{OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, TaxpayerID: sub.TaxpayerID}
+			group, name, err := posting.NeedsSubAccount(ctx, q, psub, p.AccountCode)
+			if err != nil {
+				return v, err
+			}
+			if group {
+				v.Posting.NeedsSubAccount = true
+				v.Posting.AccountName = firstNonEmpty(name, p.AccountName)
+			}
+		}
 		if p.CommissionAmount.Valid && p.CommissionAccountCode.Valid {
 			c := dec(p.CommissionAmount)
 			amt, code, gross := c.StringFixed(2), p.CommissionAccountCode.String, dec(t.Amount).Add(c).StringFixed(2)
@@ -287,25 +352,31 @@ func (s *Service) view(ctx context.Context, q *db.Queries, sub Subject, t db.Ban
 	ranked := make([]Score, 0, len(cands))
 	for _, c := range cands {
 		if c.Open.IsPositive() && !matched[byID[c.ID].Uuid] {
-			if sc := ScoreCandidate(m, c, s.opt); Relevant(sc) {
+			// Only invoices the movement points at (#1167); a same-amount
+			// invoice of another firm is found through the manual search.
+			if sc := ScoreCandidate(m, c, s.opt); Related(sc) {
 				ranked = append(ranked, sc)
 			}
 		}
 	}
-	sort.SliceStable(ranked, func(i, j int) bool {
-		if ranked[i].Total != ranked[j].Total {
-			return ranked[i].Total > ranked[j].Total
-		}
-		return ranked[i].Candidate.IssueDate.Before(ranked[j].Candidate.IssueDate)
-	})
+	Rank(ranked)
 	for _, r := range ranked[:min(len(ranked), maxCandidates)] {
 		row := byID[r.Candidate.ID]
 		v.Candidates = append(v.Candidates, CandidateView{
 			InvoiceUUID: row.Uuid, InvoiceNumber: row.InvoiceNumber, IssueDate: row.IssueDate.Time.Format("2006-01-02"),
+			DueDate:      datePtr(row.PaymentDueDate),
 			Counterparty: textPtr(row.CustomerName), OpenAmount: r.Candidate.Open.StringFixed(2), Score: r.Total, Parts: r.Parts,
 		})
 	}
 	return v, nil
+}
+
+func datePtr(d pgtype.Date) *string {
+	if !d.Valid {
+		return nil
+	}
+	s := d.Time.Format("2006-01-02")
+	return &s
 }
 
 // SearchFilter narrows the manual invoice search (#565). Every field is
@@ -381,6 +452,7 @@ func (s *Service) SearchFiltered(ctx context.Context, sub Subject, id uuid.UUID,
 		}
 		out = append(out, CandidateView{
 			InvoiceUUID: r.Uuid, InvoiceNumber: r.InvoiceNumber, IssueDate: r.IssueDate.Time.Format("2006-01-02"),
+			DueDate:      datePtr(r.PaymentDueDate),
 			Counterparty: textPtr(r.CustomerName), OpenAmount: open.StringFixed(2), Parts: map[string]int{},
 		})
 		if len(out) == maxCandidates {

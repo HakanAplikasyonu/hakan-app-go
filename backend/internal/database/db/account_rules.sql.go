@@ -740,6 +740,41 @@ func (q *Queries) ListActiveEngagementsForRules(ctx context.Context, organizatio
 	return items, nil
 }
 
+const listCounterpartyTaxIDsByAccount = `-- name: ListCounterpartyTaxIDsByAccount :many
+SELECT counterparty_tax_id FROM counterparty_accounts
+WHERE organization_id = $1 AND engagement_id = $2 AND account_code = $3
+ORDER BY counterparty_tax_id
+LIMIT 20
+`
+
+type ListCounterpartyTaxIDsByAccountParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	AccountCode    string `json:"account_code"`
+}
+
+// Banka eşleştirme (#1167): takma adın gösterdiği cari hesabın VKN/TCKN'leri;
+// hareketin VKN'si yokken o firmanın faturaları aday olur.
+func (q *Queries) ListCounterpartyTaxIDsByAccount(ctx context.Context, arg ListCounterpartyTaxIDsByAccountParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCounterpartyTaxIDsByAccount, arg.OrganizationID, arg.EngagementID, arg.AccountCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var counterparty_tax_id string
+		if err := rows.Scan(&counterparty_tax_id); err != nil {
+			return nil, err
+		}
+		items = append(items, counterparty_tax_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEffectiveOfficeAccountRules = `-- name: ListEffectiveOfficeAccountRules :many
 SELECT t.id, t.uuid, t.organization_id, t.engagement_id, t.rule_key, t.version, t.status, t.role, t.priority, t.name, t.conditions, t.account_code, t.confidence, t.origin, t.copied_from, t.created_by, t.created_at, t.retired_at,
        COALESCE((SELECT array_agg(e.id ORDER BY e.id) FROM account_rules e

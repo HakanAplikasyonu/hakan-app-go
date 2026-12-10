@@ -130,6 +130,23 @@ func TestClassifyDocumentExamples(t *testing.T) {
 			KindCek, DetailCustomerCollection, SourceKeyword, 0.80},
 		{"MASKI is not ASKI", Transaction{Direction: DirOut, Description: "MASKI"},
 			KindDiger, DetailUnknown, "", 0},
+		// Keyword false positives (#1167): INTERNET is a channel word; fees,
+		// rent and salaries only go out; "KDV dahil" is an amount note and a
+		// named firm's payment is not a tax payment.
+		{"internet is a channel", Transaction{Direction: DirOut, Description: "INTERNET BANKACILIGI EFT ODEME"},
+			KindEFT, DetailSupplierPayment, SourceKeyword, 0.60},
+		{"incoming ucret is a collection", Transaction{Direction: DirIn, Description: "HAVALE DANISMANLIK UCRETI"},
+			KindHavale, DetailCustomerCollection, SourceKeyword, 0.60},
+		{"incoming kira is a collection", Transaction{Direction: DirIn, Description: "FAST EKIM KIRASI"},
+			KindFAST, DetailCustomerCollection, SourceKeyword, 0.60},
+		{"incoming masraf is not a bank fee", Transaction{Direction: DirIn, Description: "MASRAF IADESI"},
+			KindDiger, DetailUnknown, "", 0},
+		{"kdv dahil is not a tax payment", Transaction{Direction: DirOut, Description: "EFT MAL BEDELI KDV DAHIL"},
+			KindEFT, DetailSupplierPayment, SourceKeyword, 0.60},
+		{"named firm kdv is not a tax payment", Transaction{Direction: DirOut, CounterpartyName: "DENEME BILISIM LTD", Description: "EFT KDV FARKI"},
+			KindEFT, DetailSupplierPayment, SourceKeyword, 0.60},
+		{"incoming vergi is not a tax payment", Transaction{Direction: DirIn, Description: "VERGI IADESI"},
+			KindDiger, DetailUnknown, "", 0},
 		// nothing matches
 		{"unknown", Transaction{Direction: DirOut, Description: "XQZ"},
 			KindDiger, DetailUnknown, "", 0},

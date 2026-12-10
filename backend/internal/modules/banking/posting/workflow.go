@@ -153,7 +153,7 @@ func (w *Workflow) Run(ctx context.Context, sub Subject, period string) (RunResu
 			continue
 		}
 		// The same proposal, not surer than before: leave the pending one.
-		if r.PostingID.Valid && r.PostingAccountCode.String == s.AccountCode && r.PostingSuggestionID.Valid &&
+		if r.PostingID.Valid && r.PostingAccountCode.String == s.AccountCode && (r.PostingSuggestionID.Valid || s.NeedsSubAccount) &&
 			!s.Confidence.GreaterThan(numDecimal(r.PostingConfidence)) {
 			res.Unchanged++
 			continue
@@ -177,6 +177,16 @@ func (w *Workflow) submit(ctx context.Context, q *db.Queries, sub Subject, txnUU
 		AccountCode: s.AccountCode, AccountName: s.AccountName, Confidence: num(s.Confidence), Source: s.Source, Reason: s.Reason,
 	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
+	}
+	// A main account (bare 120 / 320) has nothing to approve: it does not
+	// say whose cari it is. It stays on the movement as a hint ("alt hesap
+	// seçin") but does not enter the review queue, where it would sit at
+	// the top (lowest confidence) with an "Onayla" that can only fail
+	// (#1167). The accountant picks the sub account on the bank screen.
+	if s.NeedsSubAccount {
+		return false, q.SetBankPostingSuggestion(ctx, db.SetBankPostingSuggestionParams{
+			OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, BankTransactionID: m.ID,
+		})
 	}
 	val, _ := json.Marshal(accountValue{AccountCode: s.AccountCode, AccountName: s.AccountName})
 	id := m.ID
@@ -239,6 +249,10 @@ type Item struct {
 	JournalDraftUUID *uuid.UUID `json:"journal_draft_uuid,omitempty"`
 	// Marketplace: the suggestion came from the marketplace table.
 	Marketplace *MarketplaceNote `json:"marketplace,omitempty"`
+	// NeedsSubAccount: AccountCode is a group account (bare 120 / 320 …);
+	// AccountName is then its own name and it cannot be approved until a
+	// sub account is chosen (#1167).
+	NeedsSubAccount bool `json:"needs_sub_account"`
 }
 
 // Summary counts the movements by posting state.
@@ -277,6 +291,7 @@ func (w *Workflow) List(ctx context.Context, sub Subject, period, status string,
 	}
 	p := Page{Items: make([]Item, 0, len(rows)), Limit: limit, Offset: offset,
 		Summary: Summary{Unassigned: sum.Unassigned, Suggested: sum.Suggested, Approved: sum.Approved, Drafted: sum.Drafted, Total: sum.Total}}
+	groups := groupCache{}
 	for _, r := range rows {
 		it := Item{UUID: r.Uuid, Date: r.TransactionDate.Time.Format("2006-01-02"), Direction: r.DebitCredit,
 			Amount: decString(r.Amount, 2), Currency: r.Currency, Description: r.Description, CounterpartyName: r.CounterpartyName.String,
@@ -290,8 +305,17 @@ func (w *Workflow) List(ctx context.Context, sub Subject, period, status string,
 				it.Confidence = &d
 			}
 		}
+		if it.AccountCode != "" && it.Status != "drafted" {
+			group, name, err := groups.check(ctx, q, sub, it.AccountCode)
+			if err != nil {
+				return Page{}, err
+			}
+			if group {
+				it.NeedsSubAccount, it.AccountName = true, firstNonEmpty(name, it.AccountName)
+			}
+		}
 		it.Marketplace = marketplaceNote(it.Source, it.Reason, it.Description, it.AccountCode)
-		it.ReasonCode = ReasonCodeOf(it.Source, it.AccountCode, it.Marketplace != nil)
+		it.ReasonCode = ReasonCodeOf(it.Source, it.AccountCode, it.Reason, it.Marketplace != nil)
 		if r.JournalDraftUuid.Valid {
 			id := uuid.UUID(r.JournalDraftUuid.Bytes)
 			it.JournalDraftUUID, it.Status = &id, "drafted"
@@ -337,6 +361,14 @@ func (w *Workflow) Approve(ctx context.Context, sub Subject, userID int64, txns 
 		} else if err != nil {
 			return res, err
 		}
+		// A group account (bare 120 / 320 …) waits for its sub account
+		// (#1167): bulk approval leaves it in the queue.
+		if group, _, err := NeedsSubAccount(ctx, q, sub, p.AccountCode); err != nil {
+			return res, err
+		} else if group {
+			res.Skipped++
+			continue
+		}
 		if _, err := w.review.Accept(ctx, sub.review(), uuid.UUID(p.SuggestionUuid.Bytes), userID, "banka eşleştirme ekranından onay"); err != nil {
 			return res, err
 		}
@@ -357,6 +389,9 @@ func (w *Workflow) SetAccount(ctx context.Context, sub Subject, userID int64, tx
 		return fmt.Errorf("%w: account_code %q", ErrInvalid, code)
 	}
 	q := w.q()
+	if err := requireLeaf(ctx, q, sub, code); err != nil {
+		return err
+	}
 	t, err := q.GetBankTransactionForPosting(ctx, db.GetBankTransactionForPostingParams{TaxpayerID: sub.TaxpayerID, Uuid: pgtype.UUID{Bytes: txn, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound

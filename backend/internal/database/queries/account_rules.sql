@@ -155,6 +155,14 @@ SELECT account_code, account_name FROM counterparty_accounts
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id
   AND counterparty_tax_id = @counterparty_tax_id AND main_code = @main_code;
 
+-- name: ListCounterpartyTaxIDsByAccount :many
+-- Banka eşleştirme (#1167): takma adın gösterdiği cari hesabın VKN/TCKN'leri;
+-- hareketin VKN'si yokken o firmanın faturaları aday olur.
+SELECT counterparty_tax_id FROM counterparty_accounts
+WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND account_code = @account_code
+ORDER BY counterparty_tax_id
+LIMIT 20;
+
 -- name: UpsertCounterpartyAccount :exec
 INSERT INTO counterparty_accounts (organization_id, engagement_id, taxpayer_id, counterparty_tax_id, main_code,
                                    account_code, account_name, suggestion_id, decided_by)

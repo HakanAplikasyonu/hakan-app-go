@@ -171,6 +171,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 		"BeforeDate": {date("2026-03-20")}, "BeforeID": {kept}, "CursorDate": {date("2027-01-01")}, "CursorID": {int64(1) << 60},
 		"IssueDate": {date("2026-03-20")}, "ExcludeID": {kept}, "ID": {kept}, "PartyKey": {party},
 		"TaxNumber": {text(party)}, "IdentityNumber": {pgtype.Text{}}, "Iban": {pgtype.Text{}}, "InvoiceNumbers": {[]string{}},
+		"AliasTaxIds": {[]string{}}, "NameTerms": {[]string{}},
 		"CustomerTaxNumber": {text(party)}, "CustomerIdentityNumber": {pgtype.Text{}}, "Term": {pgtype.Text{}},
 		"Uuids": {[]uuid.UUID{saleUUID}}, "BankTransactionID": {int64(0)},
 		"Ettn": {""}, "SellerTaxID": {party}, "InvoiceNumber": {"ORN3"}, "InvoiceID": {purchase},

@@ -153,6 +153,9 @@ func (Classifier) Classify(ctx context.Context, txn Transaction, c Context) Clas
 		if r.Dir != "" && r.Dir != dir {
 			continue
 		}
+		if (r.NoName && len(nameWords) > 0) || anyPhrase(words, r.Except) {
+			continue
+		}
 		matched := ""
 		for _, p := range r.Patterns {
 			if containsPhrase(words, p) {

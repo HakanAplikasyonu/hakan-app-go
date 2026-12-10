@@ -8,10 +8,11 @@ import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, unique
  * Banka eşleştirmede "neden önerildi" görünür, alakasız aday çıkmaz (#710).
  *
  * - Aday ve önerilen/otomatik eşleşmelerin puan parçaları API'de gelir;
- *   ekranda Türkçe cümle olarak yazılır ("açıklamada fatura numarası geçiyor,
- *   tutar birebir aynı").
- * - Hiçbir aday yalnız tarih penceresine düştüğü için listelenmez: her aday
- *   karşı tarafla (VKN, IBAN, fatura no, ad) ya da tutarla ilişkilidir.
+ *   ekranda Türkçe kanıt etiketleri olarak yazılır ("Fatura no açıklamada",
+ *   "Tutar aynı", #1167).
+ * - Hiçbir aday yalnız tarih penceresine ya da tutara uyduğu için
+ *   listelenmez: her aday karşı tarafla (VKN, IBAN, cari hafızası, fatura
+ *   no, ad) ilişkilidir (#1167).
  * - Elle eşleşmede neden satırı çizilmez.
  *
  * Veri: demo ofisine her koşuda yeni bir mükellef; Atlas'ın iki satış
@@ -20,7 +21,7 @@ import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, uiLogin, unique
 const run = `${Date.now()}`.slice(-6);
 const taxpayer = { vkn: uniqueVkn(), title: `Banka Neden ${run} A.Ş.` };
 const PERIOD = "2026-10";
-const RELEVANT = ["tax_id", "iban", "invoice_number", "name", "amount_exact", "amount_less_fee"];
+const RELEVANT = ["tax_id", "iban", "alias", "invoice_number", "name"];
 
 type Cand = { invoice_number: string; parts: Record<string, number> };
 type Matching = {
@@ -85,8 +86,8 @@ test("neden önerildi Türkçe görünür; alakasız aday listelenmez (#710)", a
   await expect(panel).toContainText("EFT GELEN ATL2026000000102");
   const reason = panel.getByTestId("bank-match-reason").first();
   await expect(reason).toContainText("Neden önerildi:");
-  await expect(reason).toContainText("açıklamada fatura numarası geçiyor");
-  await expect(reason).toContainText("tutar birebir aynı");
+  await expect(reason).toContainText("Fatura no açıklamada");
+  await expect(reason).toContainText("Tutar aynı");
   // Kod metni (amount_exact, tax_id …) görünmez.
   await expect(panel).not.toContainText("amount_exact");
   await expect(panel).not.toContainText("invoice_number");

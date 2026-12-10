@@ -1048,7 +1048,12 @@ SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.payment_due_date, i.curre
        COALESCE(c.bank_accounts, '[]'::jsonb) AS bank_accounts,
        (CASE WHEN i.currency = $1::text THEN i.payable_amount ELSE i.payable_amount_try END)::numeric AS comparable_amount,
        COALESCE((SELECT sum(m.amount) FROM bank_transaction_matches m
-                 WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount
+                 WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount,
+       COALESCE((SELECT sum(CASE WHEN f.currency = $1::text THEN f.amount WHEN $1::text = 'TRY' THEN f.amount_try ELSE 0 END)
+                 FROM source_financial_transactions f
+                 WHERE f.taxpayer_id = i.taxpayer_id AND f.invoice_id = i.id
+                   AND f.direction = (CASE WHEN i.direction = 'outgoing' THEN 'in' ELSE 'out' END)
+                   AND f.payment_method_type IN ('cash', 'credit_card', 'check', 'promissory_note')), 0)::numeric AS settled_amount
 FROM invoices i
 LEFT JOIN customers c ON c.taxpayer_id = i.taxpayer_id AND c.id = i.customer_id
 WHERE i.taxpayer_id = $2
@@ -1062,6 +1067,10 @@ WHERE i.taxpayer_id = $2
      OR ($9::text IS NOT NULL AND i.customer_identity_number = $9::text)
      OR i.invoice_number = ANY($10::text[])
      OR ($11::text IS NOT NULL AND c.bank_accounts @> jsonb_build_array(jsonb_build_object('iban', $11::text)))
+     OR i.customer_tax_number = ANY($12::text[])
+     OR i.customer_identity_number = ANY($12::text[])
+     OR EXISTS (SELECT 1 FROM unnest($13::text[]) w
+                WHERE upper(translate(COALESCE(i.customer_name, ''), 'çğıöşüâîûÇĞİÖŞÜÂÎÛ', 'cgiosuaiuCGIOSUAIU')) LIKE '%' || w || '%')
   )
 ORDER BY i.issue_date DESC, i.id
 LIMIT 200
@@ -1079,6 +1088,8 @@ type ListInvoiceMatchCandidatesParams struct {
 	IdentityNumber pgtype.Text    `json:"identity_number"`
 	InvoiceNumbers []string       `json:"invoice_numbers"`
 	Iban           pgtype.Text    `json:"iban"`
+	AliasTaxIds    []string       `json:"alias_tax_ids"`
+	NameTerms      []string       `json:"name_terms"`
 }
 
 type ListInvoiceMatchCandidatesRow struct {
@@ -1095,12 +1106,18 @@ type ListInvoiceMatchCandidatesRow struct {
 	BankAccounts           []byte         `json:"bank_accounts"`
 	ComparableAmount       pgtype.Numeric `json:"comparable_amount"`
 	MatchedAmount          pgtype.Numeric `json:"matched_amount"`
+	SettledAmount          pgtype.Numeric `json:"settled_amount"`
 }
 
 // Adaylar: aynı mükellef, aynı yön, aktif, tamamen kapanmamış faturalar;
 // tarih penceresi içinde ve tutar / karşı taraf / fatura no'dan en az biri
 // tutuyor. Tutar, hareketin para biriminde: aynı para birimi ise ödenecek,
 // TRY hesapta dövizli fatura için TRY karşılığı.
+// Karşı taraf (#1167): VKN/TCKN, IBAN, takma adın carisinin VKN'leri
+// (alias_tax_ids) ya da unvanın bir kelimesi (name_terms: hareketin
+// adından ya da adı yoksa açıklamasından, büyük harf ASCII). Ödenen tutar:
+// banka eşleşmeleri ve kaynağın bu faturaya bağladığı nakit, kredi kartı,
+// çek ve senet tahsilat / ödemeleri (settled_amount).
 func (q *Queries) ListInvoiceMatchCandidates(ctx context.Context, arg ListInvoiceMatchCandidatesParams) ([]ListInvoiceMatchCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listInvoiceMatchCandidates,
 		arg.Currency,
@@ -1114,6 +1131,8 @@ func (q *Queries) ListInvoiceMatchCandidates(ctx context.Context, arg ListInvoic
 		arg.IdentityNumber,
 		arg.InvoiceNumbers,
 		arg.Iban,
+		arg.AliasTaxIds,
+		arg.NameTerms,
 	)
 	if err != nil {
 		return nil, err
@@ -1136,6 +1155,7 @@ func (q *Queries) ListInvoiceMatchCandidates(ctx context.Context, arg ListInvoic
 			&i.BankAccounts,
 			&i.ComparableAmount,
 			&i.MatchedAmount,
+			&i.SettledAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -1415,7 +1435,7 @@ func (q *Queries) ListSgkPremiumsForBankMatch(ctx context.Context, arg ListSgkPr
 }
 
 const searchInvoicesForBankMatch = `-- name: SearchInvoicesForBankMatch :many
-SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.customer_name,
+SELECT i.id, i.uuid, i.invoice_number, i.issue_date, i.payment_due_date, i.customer_name,
        (CASE WHEN i.currency = $1::text THEN i.payable_amount ELSE i.payable_amount_try END)::numeric AS comparable_amount,
        COALESCE((SELECT sum(m.amount) FROM bank_transaction_matches m
                  WHERE m.taxpayer_id = i.taxpayer_id AND m.target_type = 'invoice' AND m.target_id = i.id), 0)::numeric AS matched_amount
@@ -1455,6 +1475,7 @@ type SearchInvoicesForBankMatchRow struct {
 	Uuid             uuid.UUID      `json:"uuid"`
 	InvoiceNumber    string         `json:"invoice_number"`
 	IssueDate        pgtype.Date    `json:"issue_date"`
+	PaymentDueDate   pgtype.Date    `json:"payment_due_date"`
 	CustomerName     pgtype.Text    `json:"customer_name"`
 	ComparableAmount pgtype.Numeric `json:"comparable_amount"`
 	MatchedAmount    pgtype.Numeric `json:"matched_amount"`
@@ -1487,6 +1508,7 @@ func (q *Queries) SearchInvoicesForBankMatch(ctx context.Context, arg SearchInvo
 			&i.Uuid,
 			&i.InvoiceNumber,
 			&i.IssueDate,
+			&i.PaymentDueDate,
 			&i.CustomerName,
 			&i.ComparableAmount,
 			&i.MatchedAmount,
