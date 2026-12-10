@@ -301,3 +301,45 @@ func TestResolvePlanCode(t *testing.T) {
 		t.Errorf("no plan = %+v", got)
 	}
 }
+
+// #1167: a rule's keywords can search the line description, the invoice
+// note or the counterparty name instead of the item name; the default stays
+// the item name.
+func TestKeywordField(t *testing.T) {
+	t.Parallel()
+	x := Context{Direction: "incoming", CounterpartyName: "Örnek Lojistik A.Ş.", ItemName: "Hizmet bedeli",
+		LineDescription: "Kargo gönderimi Ekim", InvoiceNote: "Sipariş no 42 · KİRA farkı"}
+	for _, tc := range []struct {
+		field, kw string
+		want      bool
+		reason    string
+	}{
+		{"", "hizmet", true, "item_name~hizmet"},
+		{"", "kargo", false, ""},
+		{KeywordItemName, "hizmet", true, "item_name~hizmet"},
+		{KeywordDescription, "KARGO", true, "description~KARGO"},
+		{KeywordDescription, "hizmet", false, ""},
+		{KeywordNote, "kira", true, "note~kira"},
+		{KeywordCounterparty, "lojistik", true, "counterparty_name~lojistik"},
+	} {
+		c := Conditions{KeywordField: tc.field, ItemNameContains: []string{tc.kw}}
+		if err := c.Validate(); err != nil {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+		ok, why := c.Match(x)
+		if ok != tc.want || (ok && (len(why) != 1 || why[0] != tc.reason)) {
+			t.Errorf("%+v: match = %v %v", tc, ok, why)
+		}
+	}
+	c := Conditions{KeywordField: KeywordItemName}
+	if err := c.Validate(); err != nil || c.KeywordField != "" {
+		t.Fatalf("item_name must normalise to the default: %+v %v", c, err)
+	}
+	if err := (&Conditions{KeywordField: "body"}).Validate(); err == nil {
+		t.Fatal("unknown keyword field must be invalid")
+	}
+	r := Rule{ID: 7, Role: RoleLine, Name: "Kargo", AccountCode: "760", Conditions: Conditions{KeywordField: KeywordNote, ItemNameContains: []string{"kira"}}}
+	if _, why := r.Conditions.Match(x); !strings.Contains(Describe(r, why), "fatura notunda") {
+		t.Fatalf("describe = %q", Describe(r, why))
+	}
+}

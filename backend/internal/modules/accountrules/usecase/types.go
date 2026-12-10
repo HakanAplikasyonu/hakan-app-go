@@ -62,11 +62,13 @@ func (r Rule) Ref() string { return refFor(r.ID, r.Version) }
 
 // InvoiceLine is one invoice item as the engine sees it.
 type InvoiceLine struct {
-	ID       int64
-	LineNo   int
-	Name     string
-	LineType string
-	TaxRate  decimal.Decimal
+	ID     int64
+	LineNo int
+	Name   string
+	// Description: the line's free-text description (#1167 keyword rules).
+	Description string
+	LineType    string
+	TaxRate     decimal.Decimal
 	// Amount: satırın KDV hariç tutarı; incelemede "hangi kalem" sorusu
 	// için (#569).
 	Amount decimal.Decimal
@@ -87,7 +89,9 @@ type Invoice struct {
 	Number    string
 	IssueDate string
 	Total     decimal.Decimal
-	Lines     []InvoiceLine
+	// Note: the invoice note(s) (#1167 keyword rules).
+	Note  string
+	Lines []InvoiceLine
 }
 
 // HistoryRow is a code the counterparty's earlier lines were booked to.

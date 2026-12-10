@@ -232,7 +232,7 @@ func (p *Postgres) Invoice(ctx context.Context, taxpayerID int64, id uuid.UUID) 
 	inv := usecase.Invoice{
 		ID: row.ID, UUID: row.Uuid, Direction: row.Direction, Type: row.Type, Period: row.Period,
 		TaxNumber: row.CustomerTaxNumber.String, IdentityNumber: row.CustomerIdentityNumber.String, CustomerName: row.CustomerName.String,
-		Number: row.InvoiceNumber, Total: fromNumeric(row.PayableAmount),
+		Number: row.InvoiceNumber, Total: fromNumeric(row.PayableAmount), Note: row.Notes,
 	}
 	if row.IssueDate.Valid {
 		inv.IssueDate = row.IssueDate.Time.Format("2006-01-02")
@@ -246,7 +246,7 @@ func (p *Postgres) Invoice(ctx context.Context, taxpayerID int64, id uuid.UUID) 
 		return usecase.Invoice{}, fmt.Errorf("list items: %w", err)
 	}
 	for _, it := range items {
-		inv.Lines = append(inv.Lines, usecase.InvoiceLine{ID: it.ID, LineNo: int(it.LineNo), Name: it.Name, LineType: it.LineType, TaxRate: fromNumeric(it.TaxRate), Amount: fromNumeric(it.LineExtensionAmount)})
+		inv.Lines = append(inv.Lines, usecase.InvoiceLine{ID: it.ID, LineNo: int(it.LineNo), Name: it.Name, Description: it.Description.String, LineType: it.LineType, TaxRate: fromNumeric(it.TaxRate), Amount: fromNumeric(it.LineExtensionAmount)})
 	}
 	return inv, nil
 }
@@ -429,7 +429,8 @@ func (p *Postgres) PreviewLines(ctx context.Context, org, eng int64, since time.
 			EngagementID: r.EngagementID, InvoiceID: r.InvoiceID, InvoiceUUID: r.InvoiceUuid, InvoiceNumber: r.InvoiceNumber,
 			IssueDate: r.IssueDate.Time, Direction: r.Direction, InvoiceType: r.Type, CustomerID: r.CustomerID.Int64,
 			TaxNumber: r.CustomerTaxNumber, IdentityNumber: r.CustomerIdentityNumber, CustomerName: r.CustomerName,
-			ItemID: r.ItemID, ItemName: r.ItemName, LineType: r.LineType, TaxRate: fromNumeric(r.TaxRate),
+			ItemID: r.ItemID, ItemName: r.ItemName, ItemDescription: r.ItemDescription, Note: r.Notes,
+			LineType: r.LineType, TaxRate: fromNumeric(r.TaxRate),
 			LineCode: r.LineCode.String, VATCode: r.VatCode.String, CustomerCode: r.CustomerCode.String,
 		})
 	}

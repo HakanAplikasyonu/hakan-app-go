@@ -49,13 +49,25 @@ type Conditions struct {
 	CounterpartyTaxIDs       []string `json:"counterparty_tax_ids,omitempty"`
 	CounterpartyNameContains string   `json:"counterparty_name_contains,omitempty"`
 	ItemNameContains         []string `json:"item_name_contains,omitempty"` // any of
-	LineType                 string   `json:"line_type,omitempty"`
-	TaxRate                  string   `json:"tax_rate,omitempty"`
+	// KeywordField is where ItemNameContains is searched (#1167): the line
+	// item name (empty, the default), the line description, the invoice
+	// note(s) or the counterparty name.
+	KeywordField string `json:"keyword_field,omitempty"`
+	LineType     string `json:"line_type,omitempty"`
+	TaxRate      string `json:"tax_rate,omitempty"`
 }
 
 var (
 	codeRe  = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöşü]+)*$`)
 	taxIDRe = regexp.MustCompile(`^[0-9]{10,11}$`)
+)
+
+// Keyword fields (Conditions.KeywordField).
+const (
+	KeywordItemName     = "item_name"
+	KeywordDescription  = "description"
+	KeywordNote         = "note"
+	KeywordCounterparty = "counterparty_name"
 )
 
 // MaxTaxIDs bounds the VKN / TCKN list of one rule.
@@ -72,6 +84,13 @@ func (c *Conditions) Validate() error {
 	case "", "incoming", "outgoing":
 	default:
 		return bad("direction must be incoming or outgoing")
+	}
+	switch c.KeywordField {
+	case "", KeywordItemName:
+		c.KeywordField = "" // the default; stored rules keep matching item names
+	case KeywordDescription, KeywordNote, KeywordCounterparty:
+	default:
+		return bad("keyword_field must be item_name, description, note or counterparty_name")
 	}
 	if c.CounterpartyTaxID != "" && !taxIDRe.MatchString(c.CounterpartyTaxID) {
 		return bad("counterparty_tax_id must be a VKN or TCKN")
@@ -137,8 +156,27 @@ type Context struct {
 	CounterpartyTaxID string
 	CounterpartyName  string
 	ItemName          string
-	LineType          string
-	TaxRate           decimal.Decimal
+	// LineDescription: the line's free-text description (UBL Item
+	// Description); InvoiceNote: the invoice note(s), joined.
+	LineDescription string
+	InvoiceNote     string
+	LineType        string
+	TaxRate         decimal.Decimal
+}
+
+// keywordText is the text the rule's keywords are searched in and the
+// reason key reported when one matches.
+func (c Conditions) keywordText(x Context) (text, reason string) {
+	switch c.KeywordField {
+	case KeywordDescription:
+		return x.LineDescription, "description"
+	case KeywordNote:
+		return x.InvoiceNote, "note"
+	case KeywordCounterparty:
+		return x.CounterpartyName, "counterparty_name"
+	default:
+		return x.ItemName, "item_name"
+	}
 }
 
 // Match reports whether c holds for x and which conditions matched.
@@ -182,7 +220,8 @@ func (c Conditions) Match(x Context) (bool, []string) {
 		why = append(why, "counterparty_name~"+c.CounterpartyNameContains)
 	}
 	if len(c.ItemNameContains) > 0 {
-		name, hit := Fold(x.ItemName), ""
+		text, reason := c.keywordText(x)
+		name, hit := Fold(text), ""
 		for _, k := range c.ItemNameContains {
 			if strings.Contains(name, Fold(k)) {
 				hit = k
@@ -192,7 +231,7 @@ func (c Conditions) Match(x Context) (bool, []string) {
 		if hit == "" {
 			return false, nil
 		}
-		why = append(why, "item_name~"+hit)
+		why = append(why, reason+"~"+hit)
 	}
 	if c.LineType != "" {
 		if c.LineType != x.LineType {
@@ -360,6 +399,10 @@ func conditionText(m string) string {
 		return "karşı taraf adında “" + val + "” geçiyorsa"
 	case "item_name":
 		return "satırda “" + val + "” geçiyorsa"
+	case "description":
+		return "satır açıklamasında “" + val + "” geçiyorsa"
+	case "note":
+		return "fatura notunda “" + val + "” geçiyorsa"
 	case "line_type":
 		if t, ok := lineTypeText[val]; ok {
 			return t

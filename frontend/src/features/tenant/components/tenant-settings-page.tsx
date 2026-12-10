@@ -39,6 +39,7 @@ import { BankStatementTrackingSetting } from "@/features/tenant/components/bank-
 import { MonthlyDocAutoRequestSetting } from "@/features/tenant/components/monthly-doc-auto-request-setting";
 import { LucaDocTypesSetting } from "@/features/tenant/components/luca-doc-types-setting";
 import { PassengerCarKKEGSetting } from "@/features/tenant/components/passenger-car-kkeg-setting";
+import { FuelVendorsSetting } from "@/features/tenant/components/fuel-vendors-setting";
 import { DocRequestChannelsSetting } from "@/features/tenant/components/doc-request-channels-setting";
 import { DocRequestTemplatesSetting } from "@/features/tenant/components/doc-request-templates-setting";
 import { OfficialNoticesSetting } from "@/features/tenant/components/official-notices-setting";
@@ -323,6 +324,8 @@ export function TenantSettingsPage() {
             <EinvoiceGapSetting slug={tenant.slug} canWrite={canWrite} />
             {/* Binek otomobil KKEG'si (#780): oran %30, KDV payı kapalı. */}
             <PassengerCarKKEGSetting slug={tenant.slug} canWrite={canWrite} />
+            {/* Akaryakıt istasyonu listesi (#1167): hazır kelimelere ek. */}
+            <FuelVendorsSetting slug={tenant.slug} canWrite={canWrite} />
             <LucaDocTypesSetting slug={tenant.slug} canWrite={canWrite} />
             <DocumentUploadSetting slug={tenant.slug} canWrite={canWrite} />
           </Section>

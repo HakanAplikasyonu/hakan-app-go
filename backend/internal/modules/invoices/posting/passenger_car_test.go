@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
+	receiptposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
 )
 
 // fuelInvoice is a purchase of fuel: one 20% line on 770.01.
@@ -139,6 +140,8 @@ func TestDecideCar(t *testing.T) {
 		notes    string
 		vehicles []Vehicle
 		chosen   string
+		taxID    string
+		settings string
 		status   string
 		plate    string
 		lines    []int
@@ -153,8 +156,15 @@ func TestDecideCar(t *testing.T) {
 			status: CarChoosePlate, lines: []int{1}},
 		{name: "no plate, not fuel: none", items: service, vehicles: one, status: CarNone},
 		{name: "no plate, fuel station vendor: its expense lines", items: service, vehicles: one,
-			inv: func() Invoice { i := inv; i.Counterpart = "Örnek Petrol Ltd."; return i },
+			inv:    func() Invoice { i := inv; i.Counterpart = "Örnek Petrol Ltd."; return i },
 			status: CarSingle, plate: "06TST01", lines: []int{1}},
+		{name: "office fuel keyword: its expense lines", items: service, vehicles: one,
+			inv:      func() Invoice { i := inv; i.Counterpart = "Kuzey Enerji Dağıtım A.Ş."; return i },
+			settings: `{"fuel_vendor_keywords": ["kuzey enerji"]}`, status: CarSingle, plate: "06TST01", lines: []int{1}},
+		{name: "office fuel VKN: its expense lines", items: service, vehicles: one, taxID: "1234567890",
+			settings: `{"fuel_vendor_tax_ids": ["1234567890"]}`, status: CarSingle, plate: "06TST01", lines: []int{1}},
+		{name: "unknown vendor without an office list: none", items: service, vehicles: one, taxID: "1234567890",
+			inv: func() Invoice { i := inv; i.Counterpart = "Kuzey Enerji Dağıtım A.Ş."; return i }, status: CarNone},
 		{name: "no passenger car: none", items: fuel, vehicles: []Vehicle{{Plate: "06TRK03"}}, status: CarNone},
 		{name: "a truck's plate: not split", items: fuel, notes: "PLAKA 06 TRK 03", vehicles: cars,
 			status: CarNotPassenger, plate: "06TRK03", lines: []int{1, 2}},
@@ -179,7 +189,11 @@ func TestDecideCar(t *testing.T) {
 			if c.inv != nil {
 				i = c.inv()
 			}
-			got := DecideCar(CarInput{Invoice: i, Items: c.items, Notes: c.notes, Vehicles: c.vehicles, Chosen: c.chosen})
+			in := CarInput{Invoice: i, Items: c.items, Notes: c.notes, Vehicles: c.vehicles, Chosen: c.chosen, CounterpartTaxID: c.taxID}
+			if c.settings != "" {
+				in.FuelVendors = receiptposting.FuelVendorsFrom([]byte(c.settings))
+			}
+			got := DecideCar(in)
 			if got.Status != c.status || got.Plate != c.plate || !reflect.DeepEqual(got.Lines, c.lines) {
 				t.Fatalf("got %s %q %v, want %s %q %v", got.Status, got.Plate, got.Lines, c.status, c.plate, c.lines)
 			}
