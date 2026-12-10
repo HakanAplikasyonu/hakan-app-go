@@ -297,6 +297,10 @@ func putCell(f *excelize.File, sheet, ref string, c *ae.Cell, money, dateStyle i
 		if err := f.SetCellFloat(sheet, ref, v.InexactFloat64(), -1, 64); err != nil {
 			return err
 		}
+		if c.Format == "" {
+			// A quantity: Excel's general format.
+			return nil
+		}
 		return f.SetCellStyle(sheet, ref, ref, money)
 	case ae.CellDate:
 		t, err := time.Parse(time.DateOnly, c.Value)
@@ -336,7 +340,12 @@ func (d *driver) cell(c ae.Column, e ae.Entry, l ae.Line, codes map[string]strin
 		return sideCell(c, l.Debit, l.Credit)
 	case "credit":
 		return sideCell(c, l.Credit, l.Debit)
-	case "quantity", "exchange_rate", "foreign_amount":
+	case "quantity":
+		if l.Quantity == nil {
+			return nil
+		}
+		return quantityCell(c, *l.Quantity)
+	case "exchange_rate", "foreign_amount":
 		v := map[string]*decimal.Decimal{"quantity": l.Quantity, "exchange_rate": l.ExchangeRate, "foreign_amount": l.ForeignAmount}[c.Key]
 		if v == nil {
 			return nil
@@ -387,6 +396,16 @@ func amountCell(c ae.Column, v decimal.Decimal) *ae.Cell {
 		return &ae.Cell{Kind: ae.CellText, Value: strings.Replace(v.StringFixed(2), ".", c.Decimal, 1)}
 	}
 	return &ae.Cell{Kind: ae.CellNumber, Value: v.String(), Format: moneyFormat}
+}
+
+// quantityCell is Miktar (#1160): a plain number with the decimals it has
+// (2, 2.5, 0.125), not the money format; text with the template's decimal
+// separator when Column.Decimal is set.
+func quantityCell(c ae.Column, v decimal.Decimal) *ae.Cell {
+	if c.Decimal != "" {
+		return &ae.Cell{Kind: ae.CellText, Value: strings.Replace(v.String(), ".", c.Decimal, 1)}
+	}
+	return &ae.Cell{Kind: ae.CellNumber, Value: v.String()}
 }
 
 func fileName(period string, n, total int) string {

@@ -21,6 +21,9 @@ import {
  *
  *   Satış (atlas-01, 01.10.2026): 120 B 492 / 600.01 A 420 / 391 A 72.
  *   Alış (selin-01, 01.10.2026): 153.01 B 420 / 191 B 72 / 320 A 492.
+ *   İki faturada da iki KDV oranı (%20, %10) var: varsayılan "KDV oranına
+ *   göre tek satır" düzeninde (#1160) her oranın matrahı ve KDV'si ayrı
+ *   satırdır (600.01 A 300 + 120 …).
  *   Geç gelen alış (selin-02): KDV'si Kasım'a alınır → fiş 01.11.2026,
  *   Kasım fişi; belge tarihi satırlarda 01.10.2026 kalır.
  *
@@ -166,10 +169,11 @@ test.describe("faturadan fiş (#669)", () => {
       expect(l.document_date?.slice(0, 10)).toBe("2026-10-01");
     }
     expect(sums).toEqual(want);
+    // KDV oranına göre tek satır (#1160): iki oran, iki matrah satırı.
     const main = line.slice(0, 3);
     expect(
       d.items.filter((l) => l.account.startsWith(main)).map((l) => l.account),
-    ).toEqual([line]);
+    ).toEqual([line, line]);
   }
 
   test.beforeAll(async ({ browser }) => {

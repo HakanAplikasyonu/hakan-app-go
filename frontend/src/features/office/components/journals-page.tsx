@@ -112,6 +112,7 @@ import {
   DOUBLE_BOOKING_CODES,
   DoubleBookingReview,
   ExportDocumentsPanel,
+  LucaInvoiceLineModePanel,
   LucaPullSettingsPanel,
 } from "./journal-double-booking";
 import {
@@ -1560,6 +1561,8 @@ function JournalsInner() {
       ) : null}
 
       <ExportDocumentsPanel engagement={engagement} />
+
+      <LucaInvoiceLineModePanel engagement={engagement} />
 
       <LucaPullSettingsPanel engagement={engagement} />
 

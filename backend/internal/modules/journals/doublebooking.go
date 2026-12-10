@@ -44,6 +44,9 @@ var LucaIntegrators = []string{"isnet", "turmob", "gib"}
 // ErrInvalidIntegrator is returned for an unknown integrator in a setting.
 var ErrInvalidIntegrator = errors.New("journals: unknown integrator")
 
+// ErrInvalidLineMode is returned for an unknown luca_invoice_line_mode.
+var ErrInvalidLineMode = errors.New("journals: unknown invoice line mode")
+
 // docRef is one source document behind an entry's lines.
 type docRef struct {
 	// Kind is export_batch_documents.source_kind: invoice, expense (#780,

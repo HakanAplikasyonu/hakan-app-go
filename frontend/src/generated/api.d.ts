@@ -27336,6 +27336,17 @@ export interface components {
             luca_pull_integrators?: ("isnet" | "turmob" | "gib")[] | null;
             /** @description The list in force (own or office) */
             readonly effective_luca_pull_integrators?: string[];
+            /**
+             * @description "Faturaları Luca'ya aktarma düzeni" (#1160): how invoice fişleri
+             *     lay out their base lines. `vat_rate` (default): one line per
+             *     account and VAT rate, Miktar 1. `item`: one line per invoice
+             *     item with its quantity (unit and unit price in the description).
+             *     KDV and cari lines are the same in both. Always returned; on PUT
+             *     omitted keeps the saved value. Applies to fişler built after the
+             *     change and to every Luca list file.
+             * @enum {string}
+             */
+            luca_invoice_line_mode?: "vat_rate" | "item";
         };
         EnvelopeExportDriverList: {
             /** @enum {boolean} */

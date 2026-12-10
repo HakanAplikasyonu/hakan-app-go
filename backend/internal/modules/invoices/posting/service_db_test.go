@@ -141,7 +141,8 @@ func TestPostPurchaseOnce(t *testing.T) {
 		t.Fatalf("post: %+v %v", res, err)
 	}
 	got := e.lines(t, res.Draft.UUID, inv, []lineWant{
-		{"153.01", "1000", "0"}, {"770.01", "500", "0"}, {"191", "250", "0"}, {"320", "0", "1750"},
+		// Every KDV rate on its own row, also on the shared main 191 (#1160).
+		{"153.01", "1000", "0"}, {"770.01", "500", "0"}, {"191", "200", "0"}, {"191", "50", "0"}, {"320", "0", "1750"},
 	})
 	if got.Status != "draft" || got.Period != "2026-10" || !got.Date.Equal(time.Date(2026, 10, 14, 0, 0, 0, 0, time.UTC)) ||
 		got.DocumentType != "invoice_purchase" || got.Origin["invoice_uuid"] != inv.Uuid.String() {

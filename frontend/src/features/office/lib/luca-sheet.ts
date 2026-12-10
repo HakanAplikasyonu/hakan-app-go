@@ -38,14 +38,26 @@ export function sheetDate(value: string): string {
 }
 
 /**
- * What the cell shows: text as is, a number in Turkish format with the
- * 0.00 format's two decimals, a date as dd.mm.yyyy; "" for an empty cell.
+ * A number without a cell format (Miktar, #1160) in Turkish: decimal comma
+ * with the decimals it has, no grouping ("2", "2,5", "0,125").
+ */
+export function plainNumber(value: string): string {
+  if (!/^[-+]?\d+(\.\d+)?$/.test(value.trim())) return value;
+  const [int, frac] = value.trim().split(".");
+  const tail = (frac ?? "").replace(/0+$/, "");
+  return tail ? `${int},${tail}` : (int ?? value);
+}
+
+/**
+ * What the cell shows: text as is, an amount (0.00 format) in Turkish
+ * format with two decimals, a plain number (Miktar) with the decimals it
+ * has, a date as dd.mm.yyyy; "" for an empty cell.
  */
 export function cellText(cell: SheetCell | null | undefined): string {
   if (!cell) return "";
   switch (cell.kind) {
     case "number":
-      return formatAmount(cell.value);
+      return cell.format ? formatAmount(cell.value) : plainNumber(cell.value);
     case "date":
       return sheetDate(cell.value);
   }

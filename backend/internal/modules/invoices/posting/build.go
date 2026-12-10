@@ -18,8 +18,10 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountrules/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ublunit"
 )
 
 // SourceKind is journal_draft_lines.source_kind of invoice lines; the
@@ -73,11 +75,16 @@ type Tax struct {
 
 // Item is one invoice line with its approved account codes.
 type Item struct {
-	LineNo     int
-	Name       string
-	Net        decimal.Decimal // KDV hariç, iskonto sonrası
-	VAT        decimal.Decimal
-	Rate       *decimal.Decimal
+	LineNo int
+	Name   string
+	Net    decimal.Decimal // KDV hariç, iskonto sonrası
+	VAT    decimal.Decimal
+	Rate   *decimal.Decimal
+	// Quantity, Unit (UN/ECE code, C62 …) and UnitPrice of the line: the
+	// "kalem kalem" layout writes them (#1160).
+	Quantity   decimal.Decimal
+	Unit       string
+	UnitPrice  decimal.Decimal
 	Account    string // approved (account_assignments); "" = not decided
 	VATAccount string // approved vat_account_code; "" = 191 / 391 by rate
 	Taxes      []Tax
@@ -117,6 +124,8 @@ type Input struct {
 	// account when a plan is loaded).
 	Cari string
 	Plan []engine.PlanAccount
+	// Mode is the taxpayer's invoice line layout (#1160); "" = vat_rate.
+	Mode accountingexport.InvoiceLineMode
 }
 
 // Line is one journal line.
@@ -125,6 +134,13 @@ type Line struct {
 	Description string
 	Debit       decimal.Decimal
 	Credit      decimal.Decimal
+	// Quantity (Luca: Miktar) of a base line: 1 per VAT rate group, the
+	// item's quantity in the item layout; nil on KDV and cari lines.
+	Quantity *decimal.Decimal
+	// Rate is the KDV rate of a base or KDV line (nil: unknown).
+	Rate *decimal.Decimal
+	// VAT marks a KDV line.
+	VAT bool
 }
 
 // Entry is a balanced journal draft.
@@ -158,32 +174,16 @@ func Build(in Input) (Entry, error) {
 		return Entry{}, err
 	}
 
-	var net, vat decimal.Decimal
-	netBy := map[string]decimal.Decimal{}
-	vatBy := map[string]decimal.Decimal{}
-	var netOrder, vatOrder []string
 	vatMain := "391"
 	if purchase {
 		vatMain = "191"
 	}
+	var net, vat decimal.Decimal
 	for _, it := range in.Items {
 		if strings.TrimSpace(it.Account) == "" {
 			return Entry{}, &Refusal{Code: ReasonItemAccount, LineNo: it.LineNo}
 		}
-		if _, ok := netBy[it.Account]; !ok {
-			netOrder = append(netOrder, it.Account)
-		}
-		netBy[it.Account] = netBy[it.Account].Add(it.Net)
-		net = net.Add(it.Net)
-		if it.VAT.IsZero() {
-			continue
-		}
-		acc := vatAccount(vatMain, it, in.Plan)
-		if _, ok := vatBy[acc]; !ok {
-			vatOrder = append(vatOrder, acc)
-		}
-		vatBy[acc] = vatBy[acc].Add(it.VAT)
-		vat = vat.Add(it.VAT)
+		net, vat = net.Add(it.Net), vat.Add(it.VAT)
 	}
 	total := net.Add(vat)
 	if !net.Round(2).Equal(inv.TaxExclusive.Round(2)) || !vat.Round(2).Equal(inv.Tax.Round(2)) ||
@@ -206,27 +206,27 @@ func Build(in Input) (Entry, error) {
 	}
 	desc := strings.TrimSpace(fmt.Sprintf("%s %s (%s) %s", kind, inv.Number, docDate.Format("02.01.2006"), inv.Counterpart))
 
+	// Base and KDV lines on their side, each side adding up to the
+	// invoice's rounded totals (a penny of rounding goes to the side's
+	// biggest line), so the fiş balances in either mode.
+	side := func(l Line, amount decimal.Decimal) Line {
+		if purchase {
+			l.Debit = amount
+		} else {
+			l.Credit = amount
+		}
+		return l
+	}
+	total = total.Round(2)
+	bases := fitTotal(baseLines(in.Mode, desc, in.Items), net.Round(2))
+	vats := fitTotal(vatLines(vatMain, vatText(purchase), inv.Number, in.Items, in.Plan), total.Sub(net.Round(2)))
+
 	var lines []Line
 	if !purchase {
 		lines = append(lines, Line{Account: cari, Description: desc, Debit: total})
 	}
-	for _, a := range netOrder {
-		l := Line{Account: a, Description: desc}
-		if purchase {
-			l.Debit = netBy[a]
-		} else {
-			l.Credit = netBy[a]
-		}
-		lines = append(lines, l)
-	}
-	for _, a := range vatOrder {
-		l := Line{Account: a, Description: vatText(purchase) + " " + inv.Number}
-		if purchase {
-			l.Debit = vatBy[a]
-		} else {
-			l.Credit = vatBy[a]
-		}
-		lines = append(lines, l)
+	for _, g := range append(bases, vats...) {
+		lines = append(lines, side(g.Line, g.Amount))
 	}
 	if purchase {
 		lines = append(lines, Line{Account: cari, Description: desc, Credit: total})
@@ -355,6 +355,140 @@ func leaf(main string, plan []engine.PlanAccount) string {
 		return found[0]
 	}
 	return main
+}
+
+// group is one line of a side before rounding: the line (account,
+// description, quantity, rate) and its amount.
+type group struct {
+	Line   Line
+	Amount decimal.Decimal
+}
+
+// rateKey groups lines by rate: "20", "10"; "-" when the rate is unknown.
+func rateKey(r *decimal.Decimal) string {
+	if r == nil {
+		return "-"
+	}
+	return r.Round(2).String()
+}
+
+// RateLabel is "KDV %20" ("" when the rate is unknown).
+func RateLabel(r *decimal.Decimal) string {
+	if r == nil {
+		return ""
+	}
+	return "KDV %" + r.Round(2).String()
+}
+
+// baseLines are the base (matrah) lines of the invoice (#1160):
+//
+//   - vat_rate (default): one line per item account and VAT rate, in item
+//     order, quantity 1, "(KDV %20)" after the description;
+//   - item: one line per item with the item's quantity; the item name,
+//     quantity, unit and unit price are the description.
+//
+// Either way the amounts are the items' KDV-exclusive amounts after their
+// discounts, so the lines add up to the invoice's TaxExclusiveAmount.
+func baseLines(mode accountingexport.InvoiceLineMode, desc string, items []Item) []group {
+	var out []group
+	if mode.OrDefault() == accountingexport.InvoiceLinesByItem {
+		for _, it := range items {
+			l := Line{Account: it.Account, Description: itemText(desc, it), Rate: it.Rate}
+			if it.Quantity.IsPositive() {
+				q := it.Quantity
+				l.Quantity = &q
+			}
+			out = append(out, group{Line: l, Amount: it.Net})
+		}
+		return out
+	}
+	idx := map[string]int{}
+	for _, it := range items {
+		k := it.Account + "|" + rateKey(it.Rate)
+		if i, ok := idx[k]; ok {
+			out[i].Amount = out[i].Amount.Add(it.Net)
+			continue
+		}
+		idx[k] = len(out)
+		d := desc
+		if lb := RateLabel(it.Rate); lb != "" {
+			d += " (" + lb + ")"
+		}
+		q := decimal.NewFromInt(1)
+		out = append(out, group{Line: Line{Account: it.Account, Description: d, Quantity: &q, Rate: it.Rate}, Amount: it.Net})
+	}
+	return out
+}
+
+// vatLines are the KDV lines: one per KDV account and rate, in item order
+// (Luca wants every rate on its own row), the same in both layouts.
+func vatLines(main, text, number string, items []Item, plan []engine.PlanAccount) []group {
+	var out []group
+	idx := map[string]int{}
+	for _, it := range items {
+		if it.VAT.IsZero() {
+			continue
+		}
+		acc := vatAccount(main, it, plan)
+		k := acc + "|" + rateKey(it.Rate)
+		if i, ok := idx[k]; ok {
+			out[i].Amount = out[i].Amount.Add(it.VAT)
+			continue
+		}
+		idx[k] = len(out)
+		d := strings.Join(strings.Fields(text+" "+strings.TrimPrefix(RateLabel(it.Rate), "KDV ")+" "+number), " ")
+		out = append(out, group{Line: Line{Account: acc, Description: d, Rate: it.Rate, VAT: true}, Amount: it.VAT})
+	}
+	return out
+}
+
+// fitTotal rounds the amounts to kuruş and gives the rounding difference to
+// the biggest line, so the side adds up to target exactly.
+func fitTotal(gs []group, target decimal.Decimal) []group {
+	var sum decimal.Decimal
+	big := -1
+	for i := range gs {
+		gs[i].Amount = gs[i].Amount.Round(2)
+		sum = sum.Add(gs[i].Amount)
+		if big < 0 || gs[i].Amount.Abs().GreaterThan(gs[big].Amount.Abs()) {
+			big = i
+		}
+	}
+	if diff := target.Sub(sum); big >= 0 && !diff.IsZero() {
+		gs[big].Amount = gs[big].Amount.Add(diff)
+	}
+	return gs
+}
+
+// itemText is an item line's description: "Masa Lambası 2 adet x 150,00"
+// (the name, then quantity, unit and unit price when known); the invoice
+// description when the item has no name.
+func itemText(desc string, it Item) string {
+	name := strings.TrimSpace(it.Name)
+	if name == "" {
+		name = desc
+	}
+	if !it.Quantity.IsPositive() {
+		return name
+	}
+	parts := []string{name, trNumber(it.Quantity, false)}
+	if u := ublunit.Name(it.Unit); u != "" {
+		parts = append(parts, u)
+	}
+	if it.UnitPrice.IsPositive() {
+		parts = append(parts, "x", trNumber(it.UnitPrice, true))
+	}
+	return strings.Join(parts, " ")
+}
+
+// trNumber writes a number the Turkish way: decimal comma; money always
+// with two decimals ("150,00"), a quantity with the decimals it has.
+func trNumber(v decimal.Decimal, money bool) string {
+	s := v.String()
+	if money {
+		s = v.StringFixed(2)
+	}
+	return strings.Replace(s, ".", ",", 1)
 }
 
 func vatText(purchase bool) string {

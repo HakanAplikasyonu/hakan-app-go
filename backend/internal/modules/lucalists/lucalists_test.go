@@ -205,8 +205,9 @@ func TestOutgoingInvoices(t *testing.T) {
 		t.Fatalf("key %q", d.Key)
 	}
 	_, got := fileRows(t, OutgoingInvoices, []Doc{d})
+	// KDV oranına göre tek satır (#1160): iki oran, iki 600.01 satırı.
 	sameRows(t, got, []row{
-		{"1", "120.01.002", "2300.00", ""}, {"1", "600.01", "", "2000.00"},
+		{"1", "120.01.002", "2300.00", ""}, {"1", "600.01", "", "1000.00"}, {"1", "600.01", "", "1000.00"},
 		{"1", "391.01", "", "200.00"}, {"1", "391.02", "", "100.00"},
 	})
 	in := salesInput()
