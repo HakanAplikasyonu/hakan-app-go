@@ -149,4 +149,14 @@ type Store interface {
 	// HasMemory reports whether the engagement has an imported plan or an
 	// active rule (#319: automatic suggestions run only then).
 	HasMemory(ctx context.Context, s Subject) (bool, error)
+	// AwaitingSuggestions lists, newest first, the taxpayer's invoices that
+	// never had an account code suggestion and have a line without a code
+	// (#1167); beforeID pages (0: from the newest), limit bounds.
+	AwaitingSuggestions(ctx context.Context, s Subject, beforeID int64, limit int32) ([]InvoiceRef, error)
+}
+
+// InvoiceRef names an invoice by row id (paging) and UUID.
+type InvoiceRef struct {
+	ID   int64
+	UUID uuid.UUID
 }

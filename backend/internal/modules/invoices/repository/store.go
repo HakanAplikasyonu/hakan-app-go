@@ -146,6 +146,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 			}
 			res.Outcome, res.Written, res.ItemIDs = OutcomeReplaced, true, ids
 			recheckReceipts(ctx, tx, taxpayerID, match.ID, inv)
+			notifyWritten(ctx, taxpayerID, match.Uuid)
 		}
 		if err := upsertSource(ctx, q, taxpayerID, match.ID, inv, priority, rule, ublAttachmentID); err != nil {
 			return SaveResult{}, err
@@ -200,6 +201,7 @@ func SaveInvoiceGuarded(ctx context.Context, tx pgx.Tx, taxpayerID int64, inv mo
 		return SaveResult{}, err
 	}
 	recheckReceipts(ctx, tx, taxpayerID, row.ID, inv)
+	notifyWritten(ctx, taxpayerID, row.Uuid)
 	return res, nil
 }
 

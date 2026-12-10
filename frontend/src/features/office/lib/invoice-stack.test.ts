@@ -252,6 +252,15 @@ describe("kart işareti", () => {
       cardBadge({
         loaded: true,
         queue: idle,
+        suggestionCount: 0,
+        pendingLeft: 0,
+        suggesting: true,
+      }),
+    ).toBe("suggesting");
+    expect(
+      cardBadge({
+        loaded: true,
+        queue: idle,
         suggestionCount: 3,
         pendingLeft: 0,
       }),

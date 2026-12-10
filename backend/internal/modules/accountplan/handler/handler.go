@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,10 +19,20 @@ import (
 const maxJSONBytes = 1 << 20
 
 // Handler serves the account plan routes.
-type Handler struct{ svc *usecase.Service }
+type Handler struct {
+	svc      *usecase.Service
+	imported func(ctx context.Context, s engagementctx.Scope)
+}
 
 // New builds the handler.
 func New(svc *usecase.Service) *Handler { return &Handler{svc: svc} }
+
+// WithImported sets what runs after a plan or trial balance is imported:
+// #1167 suggests the engagement's invoices that never had a suggestion.
+func (h *Handler) WithImported(fn func(ctx context.Context, s engagementctx.Scope)) *Handler {
+	h.imported = fn
+	return h
+}
 
 func subject(r *http.Request) usecase.Subject {
 	s := engagementctx.Must(r.Context())
@@ -54,6 +65,9 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, r, err)
 		return
+	}
+	if h.imported != nil {
+		h.imported(r.Context(), engagementctx.Must(r.Context()))
 	}
 	response.JSON(w, r, http.StatusCreated, res)
 }

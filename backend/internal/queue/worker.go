@@ -77,6 +77,18 @@ type Worker struct {
 }
 
 // NewWorker builds a worker that handles known task types.
+// WithTaskWrap runs every task through wrap, which calls next with the
+// task's (possibly enriched) context and may act after it, e.g. collect the
+// invoices a task saved and start their account suggestions (#1167).
+func (w *Worker) WithTaskWrap(wrap func(ctx context.Context, next func(context.Context) error) error) *Worker {
+	w.mux.Use(func(h asynq.Handler) asynq.Handler {
+		return asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) error {
+			return wrap(ctx, func(ctx context.Context) error { return h.ProcessTask(ctx, t) })
+		})
+	})
+	return w
+}
+
 func NewWorker(cfg config.Config, log *slog.Logger, deliver DeliverNotificationFunc) *Worker {
 	if log == nil {
 		log = slog.Default()
