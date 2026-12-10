@@ -27,7 +27,9 @@ import {
 } from "@/features/tenant/lib/document-review";
 import { isApiError } from "@/lib/api";
 import { formatAmount, parseAmountInput } from "@/lib/decimal";
+import { permissions } from "@/config/permissions";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
 import { appToast } from "@/providers/toast-provider";
 
 /**
@@ -49,6 +51,11 @@ export function DocumentReviewSetting({
 }) {
   const { t } = useLocale();
   const qc = useQueryClient();
+  const { can } = usePermission();
+  // Kaydetme ayar yetkisi ve uyarı kuralı yazma yetkisi ister (sunucu
+  // PUT warning-rules'u tenant.warning_rules.write ile korur); yetkisi
+  // olmayan kartı yalnız okur, düğme görmez.
+  const editable = canWrite && can(permissions.tenant.warnings.rulesWrite);
   const rules = useWarningRules(slug);
   const byCode = (code: string): ApiWarningRule | undefined =>
     rules.data?.items.find((r) => r.code === code);
@@ -69,7 +76,7 @@ export function DocumentReviewSetting({
     onSettled: () =>
       qc.invalidateQueries({ queryKey: warningKeys.rules(slug) }),
   });
-  const busy = !canWrite || save.isPending;
+  const busy = !editable || save.isPending;
 
   const savedLimit = decimalParam(high?.effective.params.amount_limit);
   const savedTolerance =
@@ -161,14 +168,16 @@ export function DocumentReviewSetting({
                 disabled={busy || !ready}
                 onChange={(e) => setLimit(e.target.value)}
               />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !ready}
-                onClick={saveLimit}
-              >
-                {t("common.save")}
-              </Button>
+              {editable ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !ready}
+                  onClick={saveLimit}
+                >
+                  {t("common.save")}
+                </Button>
+              ) : null}
             </div>
             <p className="text-text-3 text-xs">
               {savedLimit
@@ -192,14 +201,16 @@ export function DocumentReviewSetting({
                 disabled={busy || !ready}
                 onChange={(e) => setTolerance(e.target.value)}
               />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !ready}
-                onClick={saveTolerance}
-              >
-                {t("common.save")}
-              </Button>
+              {editable ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !ready}
+                  onClick={saveTolerance}
+                >
+                  {t("common.save")}
+                </Button>
+              ) : null}
             </div>
             <p className="text-text-3 text-xs">
               {t("tenant.doc_review_tolerance_hint")}
@@ -232,49 +243,55 @@ export function DocumentReviewSetting({
                       <span className="text-text-2"> · {p.reason}</span>
                     ) : null}
                   </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() =>
-                      saveParties(parties.filter((x) => x.tax_id !== p.tax_id))
-                    }
-                  >
-                    {t("tenant.doc_review_blacklist_remove")}
-                  </Button>
+                  {editable ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        saveParties(
+                          parties.filter((x) => x.tax_id !== p.tax_id),
+                        )
+                      }
+                    >
+                      {t("tenant.doc_review_blacklist_remove")}
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Input
-              aria-label={t("tenant.doc_review_blacklist_tax_id")}
-              data-testid="doc-review-tax-id"
-              className="w-40"
-              inputMode="numeric"
-              value={taxId}
-              placeholder={t("tenant.doc_review_blacklist_tax_id")}
-              disabled={busy || !ready}
-              onChange={(e) => setTaxId(e.target.value)}
-            />
-            <Input
-              aria-label={t("tenant.doc_review_blacklist_reason")}
-              className="min-w-48 flex-1"
-              value={reason}
-              maxLength={MAX_REASON}
-              placeholder={t("tenant.doc_review_blacklist_reason")}
-              disabled={busy || !ready}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <Button
-              type="button"
-              disabled={busy || !ready || taxId.trim() === ""}
-              onClick={add}
-            >
-              {t("tenant.doc_review_blacklist_add")}
-            </Button>
-          </div>
+          {editable ? (
+            <div className="flex flex-wrap gap-2">
+              <Input
+                aria-label={t("tenant.doc_review_blacklist_tax_id")}
+                data-testid="doc-review-tax-id"
+                className="w-40"
+                inputMode="numeric"
+                value={taxId}
+                placeholder={t("tenant.doc_review_blacklist_tax_id")}
+                disabled={busy || !ready}
+                onChange={(e) => setTaxId(e.target.value)}
+              />
+              <Input
+                aria-label={t("tenant.doc_review_blacklist_reason")}
+                className="min-w-48 flex-1"
+                value={reason}
+                maxLength={MAX_REASON}
+                placeholder={t("tenant.doc_review_blacklist_reason")}
+                disabled={busy || !ready}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <Button
+                type="button"
+                disabled={busy || !ready || taxId.trim() === ""}
+                onClick={add}
+              >
+                {t("tenant.doc_review_blacklist_add")}
+              </Button>
+            </div>
+          ) : null}
         </div>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
