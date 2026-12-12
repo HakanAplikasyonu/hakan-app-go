@@ -198,6 +198,8 @@ export const routes = {
     /** Co-pilot: sıradaki iş akışı ve komut çubuğu (#392). */
     copilot: (slug: string) => `/t/${encodeURIComponent(slug)}/copilot`,
     review: (slug: string) => `/t/${encodeURIComponent(slug)}/review`,
+    /** Yapılacaklar (#1167): öneriler ve uyarılar mükellefe göre. */
+    todo: (slug: string) => `/t/${encodeURIComponent(slug)}/todo`,
     /**
      * Gelen kutusu (#780 b): İnceleme ekranının ikinci görünümü. Sabit
      * adres; `period` (YYYY-MM) ve `type` verilebilir.

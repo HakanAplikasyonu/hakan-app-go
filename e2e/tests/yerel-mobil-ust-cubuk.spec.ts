@@ -23,7 +23,7 @@ test("telefonda üst çubuk sade: sayfa adı, üç ikon, altında dönem şeridi
     await page.goto(officePath("/transfers"));
     const bar = page.getByRole("banner").first();
     const name = bar.locator('[data-slot="breadcrumb-page"]');
-    await expect(name).toHaveText("Programa aktarımlar", { timeout: 30_000 });
+    await expect(name).toHaveText("Aktarımlar", { timeout: 30_000 });
     expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const icons = bar.getByRole("button").filter({ visible: true });
     await expect(icons).toHaveCount(3);

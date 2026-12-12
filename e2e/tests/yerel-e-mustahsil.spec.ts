@@ -176,11 +176,14 @@ test.describe("e-Müstahsil makbuzu (#1167)", () => {
   }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath(`/engagements/${engagement}`));
+    // e-Müstahsil sekmesi "Diğer" menüsünde (#1167).
+    await page.getByTestId("engagement-tabs-more").click();
     await expect(
       page
-        .getByRole("navigation", { name: "Mükellef bölümleri" })
-        .getByRole("link", { name: "e-Müstahsil", exact: true }),
-    ).toHaveAttribute("href", new RegExp(`/engagements/${engagement}/e-mustahsil$`));
+        .getByTestId("engagement-tabs-menu")
+        .getByRole("option", { name: "e-Müstahsil", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.goto(
       officePath(`/engagements/${engagement}/e-mustahsil?period=2026-11`),
     );

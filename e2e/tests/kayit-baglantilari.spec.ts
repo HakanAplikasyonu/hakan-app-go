@@ -81,6 +81,15 @@ test.describe("kayıtlar arası bağlantılar", () => {
   });
 
   const tabs = (page: Page) => page.getByRole("navigation", { name: "Mükellef bölümleri" });
+
+  // Seyrek sekmeler (#1167: Uyarılar, İnceleme, Fişler, Yüklemeler) "Diğer"
+  // menüsünde; açılan sekme çubukta kalır.
+  async function openTab(page: Page, name: string) {
+    const link = tabs(page).getByRole("link", { name, exact: true });
+    if (await link.isVisible()) return link.click();
+    await page.getByTestId("engagement-tabs-more").click();
+    await page.getByTestId("engagement-tabs-menu").getByRole("option", { name, exact: true }).click();
+  }
   const focused = (page: Page) => page.getByTestId("focused-record");
 
   async function expectShell(page: Page, tab: string) {
@@ -159,7 +168,7 @@ test.describe("kayıtlar arası bağlantılar", () => {
     await expect(focused(page)).toBeHidden();
 
     // Fişler sekmesi: fişin satırı → kaynağı olan hareket.
-    await tabs(page).getByRole("link", { name: "Fişler", exact: true }).click();
+    await openTab(page, "Fişler");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/journals`));
     // Fişler tek dönemlik: dönem şeridinden Ekim seçilir.
     await page.getByRole("button", { name: /^Eki 26/ }).click();
@@ -171,7 +180,7 @@ test.describe("kayıtlar arası bağlantılar", () => {
     await expect(focused(page)).toBeHidden();
 
     // Uyarılar sekmesi: uyarı kartından → andığı hareket ve kural.
-    await tabs(page).getByRole("link", { name: "Uyarılar", exact: true }).click();
+    await openTab(page, "Uyarılar");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/warnings`));
     await page.getByRole("link", { name: "İlişkili kayıtlar: Faturası olmayan tahsilat" }).first().click();
     await page.waitForURL((u) => u.searchParams.get("kayit")?.startsWith("warning:") === true);

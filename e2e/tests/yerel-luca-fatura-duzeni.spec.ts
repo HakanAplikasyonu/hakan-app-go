@@ -178,6 +178,8 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
 
     // Fişler sayfasındaki panelden "Kalem kalem".
     await office.goto(officePath(`/engagements/${engagement}/journals?period=${PERIOD}`));
+    // Satır düzeni "Ayarlar ve kurulum" bölümünde (#1167).
+    await office.getByTestId("setup-section-toggle").click();
     await expect(office.getByText("Faturaları Luca'ya aktarma düzeni").first()).toBeVisible();
     await expect(office.getByTestId("luca-line-mode")).toContainText(
       "Kalem kalem (stok tutan firmalar)",

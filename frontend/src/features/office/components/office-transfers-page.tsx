@@ -29,6 +29,8 @@ import type {
 import { TRANSFER_STATUS } from "./journal-transfers-panel";
 import { LucaHelperPanel } from "./luca-helper-panel";
 import { Panel } from "./office-ui";
+import { SetupSection } from "./setup-section";
+import { TransferOverviewTable } from "./transfer-overview-table";
 
 type Translate = (
   key: string,
@@ -123,8 +125,9 @@ function CheckCell({ tr }: { tr: OfficeJournalTransfer }) {
 }
 
 /**
- * `/t/{slug}/transfers` (#574): ofis genelinde muhasebe programına
- * aktarım. Üstte onaylanmış ama programa ulaşmamış fişi olan mükellef ve
+ * `/t/{slug}/transfers` (#574, #1167 Aktarımlar): ofis genelinde muhasebe
+ * programına aktarım. En üstte mükellefler × ay özeti (tür tür Luca
+ * durumu, "Gönder" ay ekranını açar). Sonra onaylanmış ama programa ulaşmamış fişi olan mükellef ve
  * dönemler, altta her çıktının son aktarımı ve aktarılan dönemin mizan
  * durumu. Satır o mükellefin Fişler ekranını, dönemi seçili açar.
  */
@@ -253,6 +256,7 @@ export function OfficeTransfersPage() {
         description={t("office.transfers.description")}
         icon={<ArrowRightLeft className="size-6" />}
       />
+      <TransferOverviewTable />
       <Panel
         title={t("office.transfers.pending_title")}
         description={
@@ -308,8 +312,11 @@ export function OfficeTransfersPage() {
           />
         </div>
       </Panel>
-      {/* Tek tık Luca aktarımı (masaüstü yardımcısı); listelerin altında. */}
-      <LucaHelperPanel />
+      {/* Ayarlar ve kurulum (#1167): tek tık Luca aktarımı (masaüstü
+          yardımcısı) ve Luca'dan kurulum; listelerin altında, kapalı. */}
+      <SetupSection>
+        <LucaHelperPanel />
+      </SetupSection>
     </div>
   );
 }
