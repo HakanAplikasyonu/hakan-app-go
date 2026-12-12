@@ -81,6 +81,7 @@ async function snap(
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         if (hazir) await expect(hazir(page)).toBeVisible({ timeout: 30_000 });
         await settle(page);
+        await page.addStyleTag({ content: HIDE_LIVE });
         // Yumuşak: bir fark sonraki çekimleri durdurmaz; CI bütün farkları
         // (ve -actual görüntülerini) tek koşuda toplar.
         await expect
@@ -94,7 +95,6 @@ async function snap(
               ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
             ],
             maxDiffPixelRatio: 0.01,
-            style: HIDE_LIVE,
           });
       });
     }
@@ -169,6 +169,7 @@ test.describe("@visual görsel regresyon", () => {
       await page.goto(path);
       await expect(ready).toBeVisible({ timeout: 30_000 });
       await settle(page);
+      await page.addStyleTag({ content: HIDE_LIVE });
       await expect.soft(page).toHaveScreenshot(`ust-cubuk-${name}.png`, {
         clip: { x: 0, y: 0, width: 375, height: 110 },
         animations: "disabled",
@@ -178,7 +179,6 @@ test.describe("@visual görsel regresyon", () => {
           ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
         ],
         maxDiffPixelRatio: 0.01,
-        style: HIDE_LIVE,
       });
     };
     const phone = { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" as const };
