@@ -108,3 +108,34 @@ func TestRoundingTolerance(t *testing.T) {
 		t.Fatalf("finding %+v", f)
 	}
 }
+
+func TestZReport(t *testing.T) {
+	cfg := map[string]engine.Effective{
+		CodeHighAmount: {Code: CodeHighAmount, Enabled: true, Params: map[string]any{ParamAmountLimit: "1000"}},
+		CodeRounding:   {Code: CodeRounding, Enabled: true, Params: map[string]any{ParamTolerance: "0.20"}},
+	}
+	diff := decimal.RequireFromString("0.25")
+	in := ZReportInput{EntityID: 3, Period: "2026-11", Total: decimal.RequireFromString("1000.01"), Difference: &diff}
+	high, rounding, err := ZReport(in, cfg)
+	if err != nil || len(high) != 1 || len(rounding) != 1 {
+		t.Fatalf("both %v %v %v", high, rounding, err)
+	}
+	if high[0].Params["limit"] != "1000.00" || rounding[0].Params["difference"] != "0.25" || rounding[0].Params["tolerance"] != "0.20" {
+		t.Fatalf("params %+v %+v", high[0], rounding[0])
+	}
+	// Eşik içinde, tam sınırda ve fark ölçülemiyor: bulgu yok.
+	small := decimal.RequireFromString("0.20")
+	in.Total, in.Difference = decimal.RequireFromString("1000"), &small
+	if high, rounding, _ = ZReport(in, cfg); len(high)+len(rounding) != 0 {
+		t.Fatalf("clean %v %v", high, rounding)
+	}
+	in.Difference = nil
+	if _, rounding, _ = ZReport(in, cfg); len(rounding) != 0 {
+		t.Fatal("no difference")
+	}
+	// Reddedilen rapor: bulgu yok (açık uyarılar kapanır).
+	in.Total, in.Difference, in.Rejected = decimal.RequireFromString("5000"), &diff, true
+	if high, rounding, _ = ZReport(in, cfg); len(high)+len(rounding) != 0 {
+		t.Fatalf("rejected %v %v", high, rounding)
+	}
+}

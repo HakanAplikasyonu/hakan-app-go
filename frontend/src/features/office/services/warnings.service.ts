@@ -51,6 +51,13 @@ export const warningKeys = {
     ] as const,
   rules: (slug: string) =>
     ["tenant", slug.toLowerCase(), "warning-rules"] as const,
+  /** Bir mükellefin (engagement) etkin uyarı kuralları. */
+  engagementRules: (slug: string, engagement: string) =>
+    [
+      ...warningKeys.rules(slug),
+      "engagement",
+      engagement.toLowerCase(),
+    ] as const,
 };
 
 export type WarningDecisionAction = "acknowledge" | "resolve";
@@ -121,6 +128,48 @@ export const warningService = {
         },
         silent: true,
       },
+    );
+  },
+  /** Bir mükellefin kuralları: varsayılan, ofis ve mükellef katmanı. */
+  engagementRules(slug: string, engagement: string) {
+    return tenantRequest<{ items: ApiWarningRule[] }>(
+      slug,
+      "GET",
+      `/v1/tenant/engagements/${encodeURIComponent(engagement)}/warning-rules`,
+    );
+  },
+  /**
+   * Mükellef katmanına bir kodun parametrelerini yaz (#1167: mükellefe özel
+   * yüksek tutar sınırı). `params` mükellef katmanının parametrelerinin
+   * yerine geçer; önem ve aç / kapa korunur.
+   */
+  setEngagementRuleParams(
+    slug: string,
+    engagement: string,
+    rule: ApiWarningRule,
+    params: Record<string, unknown>,
+  ) {
+    return tenantRequest<ApiWarningRule>(
+      slug,
+      "PUT",
+      `/v1/tenant/engagements/${encodeURIComponent(engagement)}/warning-rules/${encodeURIComponent(rule.code)}`,
+      {
+        body: {
+          severity: rule.engagement?.severity ?? null,
+          enabled: rule.engagement?.enabled ?? null,
+          params,
+        },
+        silent: true,
+      },
+    );
+  },
+  /** Mükellef katmanını sil: kod ofisin ayarına döner. */
+  resetEngagementRule(slug: string, engagement: string, code: string) {
+    return tenantRequest<void>(
+      slug,
+      "DELETE",
+      `/v1/tenant/engagements/${encodeURIComponent(engagement)}/warning-rules/${encodeURIComponent(code)}`,
+      { silent: true },
     );
   },
   /** Only an open warning can be decided; `note` is the reason (#529). */

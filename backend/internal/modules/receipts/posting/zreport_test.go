@@ -118,6 +118,27 @@ func TestZEntry(t *testing.T) {
 
 // #780 madde 14: öğrenilen 108 hesabı yalnız planda birden çok 108 yaprağı
 // varken ve hâlâ planda duruyorsa izlenir.
+func TestZBreakdownDifference(t *testing.T) {
+	d := decimal.RequireFromString
+	p := func(s string) *decimal.Decimal { v := d(s); return &v }
+	lines := []ZVatLine{{Rate: d("20"), Base: d("100"), Tax: d("20")}, {Rate: d("10"), Base: d("50"), Tax: d("5")}}
+	if got, ok := ZBreakdownDifference(d("175.30"), nil, nil, lines); !ok || got.String() != "0.3" {
+		t.Fatalf("lines %s %v", got, ok)
+	}
+	if got, ok := ZBreakdownDifference(d("175"), p("150"), p("24"), lines); !ok || got.String() != "1" {
+		t.Fatalf("header %s %v", got, ok)
+	}
+	if got, ok := ZBreakdownDifference(d("175"), p("150"), p("25"), lines); !ok || !got.IsZero() {
+		t.Fatalf("balanced %s %v", got, ok)
+	}
+	if _, ok := ZBreakdownDifference(d("175"), nil, p("25"), nil); ok {
+		t.Fatal("nothing to compare")
+	}
+	if _, ok := ZBreakdownDifference(decimal.Zero, p("1"), p("1"), lines); ok {
+		t.Fatal("no total")
+	}
+}
+
 func TestLearnedLeafAndCardAccount(t *testing.T) {
 	plan := []engine.PlanAccount{
 		{Code: "108.01", Name: "POS AKBANK", IsLeaf: true},

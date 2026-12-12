@@ -5787,5 +5787,20 @@
   "bank.matching.kind_detail_cash_deposit": "nakit yatırma",
   "bank.matching.kind_detail_cash_withdrawal": "nakit çekme",
   "bank.matching.kind_detail_private_or_non_business": "özel harcama",
-  "bank.matching.kind_detail_unknown": "türü belirsiz hareket"
+  "bank.matching.kind_detail_unknown": "türü belirsiz hareket",
+  "zreport_view.checks": "Uyarılar",
+  "zreport_view.check_HIGH_AMOUNT": "Yüksek tutar: genel toplam (KDV dahil) yüksek tutar sınırının üstünde. Sınır mükellefin Ayarlar sekmesinde girildiyse o, yoksa ofisin sınırı geçerli. Rapora bakıp tek başına onaylayın.",
+  "zreport_view.check_ROUNDING_DIFFERENCE": "Kuruş farkı eşiği aşıldı: KDV oranı satırları ya da matrah + KDV toplamı genel toplamı tutmuyor. Bu haliyle onaylanırsa satış fişi oluşmaz; okunan tutarları fotoğrafla karşılaştırın.",
+  "taxpayer_settings.high_amount.title": "Yüksek tutar sınırı",
+  "taxpayer_settings.high_amount.description": "Bu mükellefin fatura, masraf ve Z raporları için ofisin sınırı yerine geçen sınır. Üstündeki belge \"Yüksek tutar\" uyarısı alır ve toplu onaya girmez.",
+  "taxpayer_settings.high_amount.label": "Mükellefe özel sınır (TL)",
+  "taxpayer_settings.high_amount.placeholder": "Boş: ofisin sınırı",
+  "taxpayer_settings.high_amount.office": "Ofisin sınırı: {{amount}} TL",
+  "taxpayer_settings.high_amount.office_off": "Ofiste sınır girilmemiş; kontrol yalnız burada sınır girilirse çalışır.",
+  "taxpayer_settings.high_amount.own": "Bu mükellef için {{amount}} TL geçerli.",
+  "taxpayer_settings.high_amount.inherit": "Mükellefe özel sınır yok; ofisin sınırı geçerli.",
+  "taxpayer_settings.high_amount.invalid": "Sınır sıfırdan büyük bir tutar olmalı (ör. 50.000,00).",
+  "taxpayer_settings.high_amount.saved": "Yüksek tutar sınırı kaydedildi",
+  "taxpayer_settings.high_amount.save_failed": "Yüksek tutar sınırı kaydedilemedi",
+  "taxpayer_settings.high_amount.load_failed": "Uyarı ayarları yüklenemedi."
 }

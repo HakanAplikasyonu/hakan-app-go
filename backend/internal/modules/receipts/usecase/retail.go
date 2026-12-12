@@ -176,8 +176,10 @@ func (s *Service) RetailSales(ctx context.Context, sc engagementctx.Scope, f Ret
 	if err != nil {
 		return RetailPage{}, err
 	}
+	// Kırılım uyuşmazlığı ofisin kuruş farkı eşiğiyle ölçülür (#1167).
+	tol := *RoundingTolerance(ctx, s.q, sc)
 	for _, r := range rows {
-		out.Items = append(out.Items, retailView(r, lines[r.ID]))
+		out.Items = append(out.Items, retailView(r, lines[r.ID], tol))
 	}
 	byID := make(map[int64]*RetailSaleView, len(rows))
 	for i, r := range rows {
@@ -204,7 +206,7 @@ func (s *Service) vatLines(ctx context.Context, taxpayerID int64, ids []int64) (
 	return out, nil
 }
 
-func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleView {
+func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine, tol decimal.Decimal) RetailSaleView {
 	v := RetailSaleView{
 		UUID: r.Uuid, Period: str(r.Period), ZNumber: str(r.ZReportNumber), OKCSerial: str(r.OkcSerialNumber),
 		Subtotal: decPtr(r.SubtotalAmount), TaxAmount: decPtr(r.TaxAmount), Total: decPtr(r.TotalAmount), Currency: r.Currency,
@@ -238,7 +240,7 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 		for _, l := range lines {
 			sum = sum.Add(l.Base).Add(l.Tax)
 		}
-		v.BreakdownMismatch = sum.Sub(*v.Total).Abs().GreaterThan(decimal.RequireFromString("0.10"))
+		v.BreakdownMismatch = sum.Sub(*v.Total).Round(2).Abs().GreaterThan(tol)
 	}
 	v.ReviewFields = retailReviewFields(r, lines)
 	v.ReadChecks = retailReadChecks(v, r)
@@ -352,7 +354,7 @@ func (s *Service) retailByID(ctx context.Context, sc engagementctx.Scope, r db.R
 	if err != nil {
 		return RetailSaleView{}, err
 	}
-	v := retailView(row, lines[r.ID])
+	v := retailView(row, lines[r.ID], *RoundingTolerance(ctx, s.q, sc))
 	if err := s.withCaptures(ctx, sc, []int64{r.ID}, map[int64]*RetailSaleView{r.ID: &v}); err != nil {
 		return RetailSaleView{}, err
 	}
