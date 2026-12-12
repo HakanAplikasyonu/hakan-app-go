@@ -31,7 +31,7 @@ func TestBrandKitAgainstPostgres(t *testing.T) {
 	svc := New(d.Pool)
 
 	v, err := svc.Get(ctx, a)
-	if err != nil || v.Saved || v.Brand.PrimaryColor != Default().PrimaryColor || v.Brand.Name != a.Name {
+	if err != nil || v.Saved || v.PrimaryColor != Default().PrimaryColor || v.Name != a.Name {
 		t.Fatalf("default: %+v %v", v, err)
 	}
 	if pub, err := svc.Public(ctx, a.Slug); err != nil || pub.PrimaryColor != Default().PrimaryColor {
@@ -42,8 +42,8 @@ func TestBrandKitAgainstPostgres(t *testing.T) {
 	in.PrimaryColor = "#0F766E"
 	in.Slogan = "Örnek slogan"
 	in.Phone = "0212 555 00 00"
-	if v, err = svc.Save(ctx, a, user, in); err != nil || !v.Saved || v.Brand.PrimaryColor != "#0f766e" ||
-		v.Brand.ContactLine != "0212 555 00 00" {
+	if v, err = svc.Save(ctx, a, user, in); err != nil || !v.Saved || v.PrimaryColor != "#0f766e" ||
+		v.ContactLine != "0212 555 00 00" {
 		t.Fatalf("save: %+v %v", v, err)
 	}
 	in.PrimaryColor = "mavi"
@@ -52,16 +52,16 @@ func TestBrandKitAgainstPostgres(t *testing.T) {
 	}
 
 	key := LogoObjectKey(a.UUID, VariantDark, "png")
-	if v, err = svc.SetLogo(ctx, a, VariantDark, key); err != nil || v.Brand.LogoDarkURL == nil ||
-		v.Brand.LogoLightURL != nil || v.Brand.AnyLogoKey() != key {
+	if v, err = svc.SetLogo(ctx, a, VariantDark, key); err != nil || v.LogoDarkURL == nil ||
+		v.LogoLightURL != nil || v.AnyLogoKey() != key {
 		t.Fatalf("logo: %+v %v", v, err)
 	}
-	if !strings.Contains(*v.Brand.LogoDarkURL, "/v1/public/brand/"+a.Slug+"/logo?variant=dark") {
-		t.Fatalf("logo url %q", *v.Brand.LogoDarkURL)
+	if !strings.Contains(*v.LogoDarkURL, "/v1/public/brand/"+a.Slug+"/logo?variant=dark") {
+		t.Fatalf("logo url %q", *v.LogoDarkURL)
 	}
 	// Logo first on an office without a kit: a default kit row is made.
 	if v, err := svc.SetLogo(ctx, b, VariantLight, LogoObjectKey(b.UUID, VariantLight, "png")); err != nil ||
-		v.Brand.PrimaryColor != Default().PrimaryColor || v.Brand.LogoLightURL == nil {
+		v.PrimaryColor != Default().PrimaryColor || v.LogoLightURL == nil {
 		t.Fatalf("logo without kit: %+v %v", v, err)
 	}
 
@@ -72,7 +72,7 @@ func TestBrandKitAgainstPostgres(t *testing.T) {
 	if _, err := svc.Public(ctx, "olmayan-ofis"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown slug: %v", err)
 	}
-	if v, err := svc.Get(ctx, b); err != nil || v.Brand.PrimaryColor == "#0f766e" {
+	if v, err := svc.Get(ctx, b); err != nil || v.PrimaryColor == "#0f766e" {
 		t.Fatalf("other office: %+v %v", v, err)
 	}
 }
