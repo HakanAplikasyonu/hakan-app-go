@@ -15,3 +15,7 @@ fa7eb83edcd8a3666873e71dc8d7f245cae26d65:backend/internal/modules/entegrator/edm
 
 # Yanlış alarm: WhatsApp gizlilik sayfasının İngilizce metni ("When pairing…", eşleştirme anlatımı); sır değil. (#894, #968)
 9be05d885a2d18d016ef79040ad8f955b16defe7:frontend/src/locales/en/legal.json:generic-api-key:57
+
+# effort.ts (#1167, efor): localStorage adı "hakan.effort.privacy.v1" (bir kez gösterilen gizlilik bilgisi); sır değil.
+# Dalda sabitin adı artık PRIVACY_NOTICE_STORAGE; bu satır yalnızca geçmişteki commit için.
+95db6fc84a6c505f395d8683fbb87e9b4a567f5e:frontend/src/features/office/lib/effort.ts:generic-api-key:11
