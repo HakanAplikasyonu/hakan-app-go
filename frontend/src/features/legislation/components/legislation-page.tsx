@@ -37,6 +37,7 @@ import type {
   LegislationItem,
 } from "../services/legislation.service";
 import { ApproveDialog } from "./approve-dialog";
+import { PublishedPosts } from "./published-posts";
 import { ShareDialog, useBulkShare } from "./share-dialog";
 
 /**
@@ -91,7 +92,9 @@ function Feed() {
     }
   }, [query.isSuccess, seen]);
 
+  const [view, setView] = useState<"feed" | "published">("feed");
   const choose = (f: LegislationFilter) => {
+    setView("feed");
     setFilter(f);
     setOffset(0);
   };
@@ -104,18 +107,25 @@ function Feed() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <TabStrip aria-label={t("legislation.filter_label")}>
           <TabStripItem
-            selected={filter === "relevant"}
+            selected={view === "feed" && filter === "relevant"}
             onClick={() => choose("relevant")}
             data-testid="legislation-filter-relevant"
           >
             {t("legislation.filter_relevant")}
           </TabStripItem>
           <TabStripItem
-            selected={filter === "all"}
+            selected={view === "feed" && filter === "all"}
             onClick={() => choose("all")}
             data-testid="legislation-filter-all"
           >
             {t("legislation.filter_all")}
+          </TabStripItem>
+          <TabStripItem
+            selected={view === "published"}
+            onClick={() => setView("published")}
+            data-testid="legislation-filter-published"
+          >
+            {t("legislation.filter_published")}
           </TabStripItem>
         </TabStrip>
         {page && page.new_count > 0 ? (
@@ -125,7 +135,9 @@ function Feed() {
         ) : null}
       </div>
 
-      {query.isLoading ? (
+      {view === "published" ? (
+        <PublishedPosts onShare={(post) => setSharing(post)} />
+      ) : query.isLoading ? (
         <Loading />
       ) : query.isError || !page ? (
         <ErrorState

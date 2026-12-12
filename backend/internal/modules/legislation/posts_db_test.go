@@ -84,4 +84,38 @@ func TestLegislationPostsAgainstPostgres(t *testing.T) {
 	if p, err = svc.Post(ctx, a, ref1.UUID); err != nil || p.ShareCount != 2 || p.ViewCount != 1 {
 		t.Fatalf("counts: %+v %v", p, err)
 	}
+
+	// Yayınlananlar: yeniden eskiye, toplamlarla; başka ofis boş görür.
+	arch, err := svc.Posts(ctx, a, 1, 0)
+	if err != nil || arch.Total != 2 || arch.Shares != 3 || arch.Views != 1 || len(arch.Items) != 1 ||
+		arch.Items[0].UUID != ref2.UUID {
+		t.Fatalf("archive: %+v %v", arch, err)
+	}
+	if other, err := svc.Posts(ctx, b, 50, 0); err != nil || other.Total != 0 || len(other.Items) != 0 {
+		t.Fatalf("other archive: %+v %v", other, err)
+	}
+
+	// Düzenle ve geri çek: herkese açık sayfa kapanır, geri alınınca açılır.
+	up, err := svc.UpdatePost(ctx, a, user, ref1.UUID, PostUpdate{Title: " Yeni başlık ", Note: "Yeni not.", Status: "withdrawn"})
+	if err != nil || up.Title != "Yeni başlık" || up.Status != "withdrawn" || up.ShareCount != 2 {
+		t.Fatalf("withdraw: %+v %v", up, err)
+	}
+	if _, err := svc.Public(ctx, a.Slug, ref1.UUID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("withdrawn public: %v", err)
+	}
+	if _, err := svc.UpdatePost(ctx, a, user, ref1.UUID, PostUpdate{Title: "X", Status: "published"}); err != nil {
+		t.Fatal(err)
+	}
+	if pub, err := svc.Public(ctx, a.Slug, ref1.UUID); err != nil || pub.Title != "X" {
+		t.Fatalf("republished: %+v %v", pub, err)
+	}
+	if _, err := svc.UpdatePost(ctx, a, user, ref1.UUID, PostUpdate{Title: "X", Status: "taslak"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad status: %v", err)
+	}
+	if _, err := svc.UpdatePost(ctx, a, user, ref1.UUID, PostUpdate{Title: "", Status: "published"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("empty title: %v", err)
+	}
+	if _, err := svc.UpdatePost(ctx, b, user, ref1.UUID, PostUpdate{Title: "X", Status: "published"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other office update: %v", err)
+	}
 }

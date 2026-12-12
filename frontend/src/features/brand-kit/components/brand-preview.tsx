@@ -7,6 +7,8 @@ import { useLocale } from "@/providers/locale-provider";
 import { fontStack, readableOn } from "../lib/brand";
 import {
   CARD_SIZE,
+  STORY_HEIGHT,
+  type CardFormat,
   drawSquareCard,
   initials,
   loadImage,
@@ -98,9 +100,11 @@ export function LetterheadPreview({ brand }: { brand: PreviewBrand }) {
 export function SquareCardPreview({
   input,
   logoSrc,
+  format = "square",
 }: {
   input: Omit<CardInput, "logo">;
   logoSrc?: string;
+  format?: CardFormat;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
@@ -118,16 +122,22 @@ export function SquareCardPreview({
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
-    drawSquareCard(ctx, { ...input, logo });
-  }, [input, logo]);
+    drawSquareCard(ctx, { ...input, logo }, format);
+  }, [input, logo, format]);
 
   return (
     <canvas
       ref={ref}
       width={CARD_SIZE}
-      height={CARD_SIZE}
-      className="mx-auto aspect-square w-full max-w-[340px] rounded-md shadow-md"
-      data-testid="brand-preview-card"
+      height={format === "story" ? STORY_HEIGHT : CARD_SIZE}
+      className={
+        format === "story"
+          ? "mx-auto aspect-[9/16] w-full max-w-[220px] rounded-md shadow-md"
+          : "mx-auto aspect-square w-full max-w-[340px] rounded-md shadow-md"
+      }
+      data-testid={
+        format === "story" ? "brand-preview-story" : "brand-preview-card"
+      }
       aria-label={input.title}
       role="img"
     />
@@ -170,5 +180,19 @@ export function DarkMarkPreview({ brand }: { brand: PreviewBrand }) {
         {brand.name}
       </span>
     </div>
+  );
+}
+
+/** E-posta imzası önizlemesi: yalıtılmış çerçevede (sayfanın stilleri karışmaz). */
+export function SignaturePreview({ html }: { html: string }) {
+  const { t } = useLocale();
+  return (
+    <iframe
+      title={t("brandkit.signature")}
+      srcDoc={`<!doctype html><html><body style="margin:16px;background:#fff">${html}</body></html>`}
+      sandbox=""
+      className="h-40 w-full rounded-md border bg-white"
+      data-testid="brand-preview-signature"
+    />
   );
 }

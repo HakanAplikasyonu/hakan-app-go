@@ -20306,6 +20306,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/legislation/posts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's approved legislation posts (Yayınlananlar,
+         * @description Requires `tenant.settings.read`. Newest first, with share and view
+         *     counts per post and in total.
+         */
+        get: operations["listLegislationPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/legislation/posts/{postUuid}": {
         parameters: {
             query?: never;
@@ -20331,7 +20358,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit or withdraw a legislation post (#1167)
+         * @description Requires `tenant.settings.write`. Title (1–300), note (at most 3000)
+         *     and status: `withdrawn` closes the public page (`404`), `published`
+         *     opens it again. Counts are kept.
+         */
+        patch: operations["updateLegislationPost"];
         trace?: never;
     };
     "/v1/tenant/legislation/posts/{postUuid}/pdf": {
@@ -34635,6 +34668,28 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["Brand"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LegislationPostPage: {
+            items: components["schemas"]["LegislationPost"][];
+            total: number;
+            /** @description Shares of every post */
+            shares: number;
+            /** @description Public page views of every post */
+            views: number;
+            limit: number;
+            offset: number;
+        };
+        LegislationPostUpdate: {
+            title: string;
+            note: string;
+            /** @enum {string} */
+            status: "published" | "withdrawn";
+        };
+        EnvelopeLegislationPostPage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationPostPage"];
             meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeLegislationPost: {
@@ -66032,6 +66087,39 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listLegislationPosts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of posts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPostPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getLegislationPost: {
         parameters: {
             query?: never;
@@ -66058,6 +66146,43 @@ export interface operations {
                     "application/json": components["schemas"]["EnvelopeLegislationPost"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateLegislationPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegislationPostUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPost"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];

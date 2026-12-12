@@ -21,6 +21,47 @@ func postID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return id, true
 }
 
+// ListPosts: GET /v1/tenant/legislation/posts (Yayınlananlar).
+func (h *Handler) ListPosts(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	limit, offset, ok := pageArgs(w, r)
+	if !ok {
+		return
+	}
+	page, err := h.svc.Posts(r.Context(), orgctx.Must(r.Context()), limit, offset)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, page)
+}
+
+// UpdatePost: PATCH /v1/tenant/legislation/posts/{postUuid}.
+func (h *Handler) UpdatePost(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := postID(w, r)
+	if !ok {
+		return
+	}
+	var in PostUpdate
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		response.BadRequest(w, r, response.CodeValidationError, "Invalid request body")
+		return
+	}
+	p, err := h.svc.UpdatePost(r.Context(), orgctx.Must(r.Context()), actor(r), id, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, p)
+}
+
 // GetPost: GET /v1/tenant/legislation/posts/{postUuid}.
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {

@@ -54,5 +54,17 @@
   "download_letterhead": "Antetli kağıt (PDF)",
   "download_card": "Kare gönderi örneği (PNG)",
   "download_failed": "Dosya hazırlanamadı. Biraz sonra yeniden deneyin.",
-  "load_failed": "Kurumsal kimlik yüklenemedi."
+  "load_failed": "Kurumsal kimlik yüklenemedi.",
+  "preview_story": "Hikâye",
+  "download_story": "Hikâye örneği (PNG)",
+  "signature": "E-posta imzası",
+  "signature_hint": "Adınız ve unvanınız yalnız bu tarayıcıda saklanır; her çalışan kendi imzasını hazırlar. Kopyaladıktan sonra e-posta programınızın imza alanına yapıştırın.",
+  "signature_name": "Ad soyad",
+  "signature_role": "Unvan",
+  "signature_role_placeholder": "Örnek: Serbest Muhasebeci Mali Müşavir",
+  "signature_copy": "İmzayı kopyala",
+  "signature_copy_html": "HTML kodunu kopyala",
+  "signature_copied": "İmza kopyalandı. E-posta programınızın imza alanına yapıştırın.",
+  "signature_html_copied": "HTML kodu kopyalandı.",
+  "copy_failed": "Kopyalanamadı. Tarayıcınız panoya erişime izin vermiyor olabilir."
 }

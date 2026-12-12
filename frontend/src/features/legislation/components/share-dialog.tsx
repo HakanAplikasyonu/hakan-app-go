@@ -107,7 +107,7 @@ function ShareBody({ post }: { post: LegislationPost }) {
   const { t } = useLocale();
   const { slug, organization } = useTenant();
   const kit = useBrandKit();
-  const [busy, setBusy] = useState<"pdf" | "png" | null>(null);
+  const [busy, setBusy] = useState<"pdf" | "square" | "story" | null>(null);
   const url = `${origin()}${publicPostPath(slug, post.uuid)}`;
   const office = kit.data?.name ?? organization.name;
   const text = shareText({ title: post.title, note: post.note, url }, office);
@@ -163,14 +163,14 @@ function ShareBody({ post }: { post: LegislationPost }) {
       setBusy(null);
     }
   };
-  const downloadCard = async () => {
+  const downloadCard = async (format: "square" | "story") => {
     if (!card) return;
-    setBusy("png");
+    setBusy(format);
     try {
       const logo = await loadImage(logoSrc);
       saveBlob(
-        await squareCardBlob({ ...card, logo }),
-        `mevzuat-${post.item.issue_date}.png`,
+        await squareCardBlob({ ...card, logo }, format),
+        `mevzuat-${post.item.issue_date}${format === "story" ? "-hikaye" : ""}.png`,
       );
       count("image");
     } catch {
@@ -270,15 +270,28 @@ function ShareBody({ post }: { post: LegislationPost }) {
           <Button
             variant="outline"
             disabled={busy !== null || !card}
-            onClick={() => void downloadCard()}
+            onClick={() => void downloadCard("square")}
             data-testid="legislation-share-image"
           >
-            {busy === "png" ? (
+            {busy === "square" ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : (
               <Download className="size-4" aria-hidden />
             )}
             {t("legislation.download_image")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy !== null || !card}
+            onClick={() => void downloadCard("story")}
+            data-testid="legislation-share-story"
+          >
+            {busy === "story" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Download className="size-4" aria-hidden />
+            )}
+            {t("legislation.download_story")}
           </Button>
         </div>
         <a

@@ -26127,6 +26127,32 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/legislation/posts:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: listLegislationPosts
+      summary: The office's approved legislation posts (Yayınlananlar, #1167)
+      description: |
+        Requires `tenant.settings.read`. Newest first, with share and view
+        counts per post and in total.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: A page of posts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPostPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/legislation/posts/{postUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -26144,6 +26170,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeLegislationPost" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Tenant]
+      operationId: updateLegislationPost
+      summary: Edit or withdraw a legislation post (#1167)
+      description: |
+        Requires `tenant.settings.write`. Title (1–300), note (at most 3000)
+        and status: `withdrawn` closes the public page (`404`), `published`
+        opens it again. Counts are kept.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegislationPostUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -42389,6 +42441,31 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/Brand" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    LegislationPostPage:
+      type: object
+      required: [items, total, shares, views, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LegislationPost" } }
+        total: { type: integer }
+        shares: { type: integer, description: "Shares of every post" }
+        views: { type: integer, description: "Public page views of every post" }
+        limit: { type: integer }
+        offset: { type: integer }
+    LegislationPostUpdate:
+      type: object
+      required: [title, note, status]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        note: { type: string, maxLength: 3000 }
+        status: { type: string, enum: [published, withdrawn] }
+    EnvelopeLegislationPostPage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPostPage" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeLegislationPost:
       type: object

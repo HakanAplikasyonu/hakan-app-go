@@ -96,14 +96,22 @@ func (q *Queries) CountLegislationPostView(ctx context.Context, id int64) error 
 }
 
 const countLegislationPosts = `-- name: CountLegislationPosts :one
-SELECT count(*) FROM legislation_posts WHERE organization_id = $1
+SELECT count(*) AS total, COALESCE(sum(share_count), 0)::bigint AS shares,
+       COALESCE(sum(view_count), 0)::bigint AS views
+FROM legislation_posts WHERE organization_id = $1
 `
 
-func (q *Queries) CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error) {
+type CountLegislationPostsRow struct {
+	Total  int64 `json:"total"`
+	Shares int64 `json:"shares"`
+	Views  int64 `json:"views"`
+}
+
+func (q *Queries) CountLegislationPosts(ctx context.Context, organizationID int64) (CountLegislationPostsRow, error) {
 	row := q.db.QueryRow(ctx, countLegislationPosts, organizationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountLegislationPostsRow
+	err := row.Scan(&i.Total, &i.Shares, &i.Views)
+	return i, err
 }
 
 const countLegislationSummariesSince = `-- name: CountLegislationSummariesSince :one

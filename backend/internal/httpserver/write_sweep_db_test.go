@@ -392,6 +392,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/legislation/seen":                                                                                     {},
 	"POST /v1/tenant/legislation/items/{itemUuid}/summary":                                                                 {},
 	"POST /v1/tenant/legislation/items/{itemUuid}/approve":                                                                 {body: `{"title":"Tarama","note":""}`},
+	"PATCH /v1/tenant/legislation/posts/{postUuid}":                                                                        {body: `{"title":"Tarama","note":"","status":"published"}`},
 	"POST /v1/tenant/legislation/shares":                                                                                   {body: `{"posts":["00000000-0000-0000-0000-000000000000"],"channel":"copy"}`},
 	"PUT /v1/tenant/brand-kit":                                                                                             {body: `{"primary_color":"#1f4e79","secondary_color":"#e0a526","font":"modern","slogan":"Tarama"}`},
 	"PUT /v1/tenant/brand-kit/logo":                                                                                        {file: "logo", fileName: "logo.png", fileBody: officeReceiptPNG},

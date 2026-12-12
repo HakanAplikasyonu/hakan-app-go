@@ -79,6 +79,15 @@ export const PALETTES: { id: string; primary: string; secondary: string }[] = [
   { id: "zeytin", primary: "#3f6212", secondary: "#facc15" },
 ];
 
+/** "www.ornek.com" → "https://www.ornek.com" (boş kalır boş). */
+export function normalizeWebsite(s: string): string {
+  const t = s.trim();
+  if (!t) return "";
+  return /^https?:\/\//i.test(t)
+    ? t.replace(/^http:/i, "https:")
+    : `https://${t}`;
+}
+
 /** "www.ornek.com" — https:// ve sondaki / olmadan. */
 export function websiteLabel(url: string): string {
   return url.replace(/^https?:\/\//i, "").replace(/\/$/, "");

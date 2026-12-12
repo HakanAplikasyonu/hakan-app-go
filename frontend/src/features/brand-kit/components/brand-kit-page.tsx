@@ -37,13 +37,19 @@ import {
   websiteLabel,
 } from "../lib/brand";
 import { shareText } from "../lib/share-text";
-import { saveBlob, squareCardBlob, loadImage } from "../lib/square-card";
+import {
+  saveBlob,
+  squareCardBlob,
+  loadImage,
+  type CardFormat,
+} from "../lib/square-card";
 import {
   brandKitService,
   type BrandKitInput,
   type BrandKitView,
   type LogoVariant,
 } from "../services/brand-kit.service";
+import { SignatureSection } from "./signature-section";
 import {
   DarkMarkPreview,
   LetterheadPreview,
@@ -118,14 +124,16 @@ export function contactLine(k: BrandKitInput): string {
     .join(" · ");
 }
 
-type PreviewTab = "letterhead" | "card" | "message";
+type PreviewTab = "letterhead" | "card" | "story" | "message";
 
 function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
   const { t } = useLocale();
   const { slug } = useTenant();
   const [draft, setDraft] = useState<BrandKitInput>(() => toInput(view));
   const [tab, setTab] = useState<PreviewTab>("letterhead");
-  const [downloading, setDownloading] = useState<"pdf" | "png" | null>(null);
+  const [downloading, setDownloading] = useState<
+    "pdf" | "square" | "story" | null
+  >(null);
   const save = useSaveBrandKit();
   const upload = useUploadBrandLogo();
   const removeLogo = useDeleteBrandLogo();
@@ -198,13 +206,13 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
       setDownloading(null);
     }
   };
-  const downloadCard = async () => {
-    setDownloading("png");
+  const downloadCard = async (format: CardFormat) => {
+    setDownloading(format);
     try {
       const logo = await loadImage(logoDark ?? logoLight);
       saveBlob(
-        await squareCardBlob({ ...cardInput, logo }),
-        "kare-gonderi.png",
+        await squareCardBlob({ ...cardInput, logo }, format),
+        format === "story" ? "hikaye.png" : "kare-gonderi.png",
       );
     } catch {
       toast.error(t("brandkit.download_failed"));
@@ -401,6 +409,12 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
           </Label>
         </EntitySectionCard>
 
+        <SignatureSection
+          brand={brand}
+          kit={draft}
+          logoUrl={logoLight ?? logoDark}
+        />
+
         {canWrite ? (
           <div className="bg-background/95 sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t py-3 backdrop-blur">
             {dirty ? (
@@ -442,7 +456,7 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
             ) : null}
           </div>
           <TabStrip className="mb-4">
-            {(["letterhead", "card", "message"] as const).map((k) => (
+            {(["letterhead", "card", "story", "message"] as const).map((k) => (
               <TabStripItem
                 key={k}
                 selected={tab === k}
@@ -455,10 +469,11 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
           </TabStrip>
           {tab === "letterhead" ? (
             <LetterheadPreview brand={brand} />
-          ) : tab === "card" ? (
+          ) : tab === "card" || tab === "story" ? (
             <SquareCardPreview
               input={cardInput}
               logoSrc={logoDark ?? logoLight}
+              format={tab === "story" ? "story" : "square"}
             />
           ) : (
             <MessagePreview
@@ -504,15 +519,29 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
               variant="outline"
               size="sm"
               disabled={downloading !== null}
-              onClick={() => void downloadCard()}
+              onClick={() => void downloadCard("square")}
               data-testid="brand-download-card"
             >
-              {downloading === "png" ? (
+              {downloading === "square" ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden />
               ) : (
                 <Download className="size-4" aria-hidden />
               )}
               {t("brandkit.download_card")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={downloading !== null}
+              onClick={() => void downloadCard("story")}
+              data-testid="brand-download-story"
+            >
+              {downloading === "story" ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <Download className="size-4" aria-hidden />
+              )}
+              {t("brandkit.download_story")}
             </Button>
           </div>
         </div>

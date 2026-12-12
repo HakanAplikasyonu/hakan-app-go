@@ -23,6 +23,10 @@ var demoLegislation = []struct {
 	{0, "TEBLİĞLER", "Vergi Usul Kanunu Genel Tebliği (Sıra No: 900): Elektronik Fatura Uygulamaları"},
 	{0, "CUMHURBAŞKANI KARARLARI", "Örnek İlinde Bazı Taşınmazların Kamulaştırılması Hakkında Karar"},
 	{0, "TEBLİĞLER", "Damga Vergisi Kanunu Genel Tebliği (Seri No: 90)"},
+	{2, "TEBLİĞLER", "Gelir Vergisi Genel Tebliği (Seri No: 400)"},
+	{2, "YÖNETMELİKLER", "Asgari Ücret Tespit Komisyonu Çalışma Usul ve Esaslarına İlişkin Yönetmelikte Değişiklik"},
+	{2, "TEBLİĞLER", "Gümrük Genel Tebliği (Gümrük İşlemleri) (Seri No: 90)"},
+	{2, "YÖNETMELİKLER", "Örnek Belediyesi Zabıta Yönetmeliği"},
 }
 
 // seedLegislation writes the demo items.

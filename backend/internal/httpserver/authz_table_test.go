@@ -45,6 +45,8 @@ var authzTable = map[string]authzClass{
 	"DELETE /v1/tenant/site/publish":                                                  azTenantWrite,
 	"PUT /v1/tenant/site/logo":                                                        azTenantWrite,
 	"DELETE /v1/tenant/site/logo":                                                     azTenantWrite,
+	"GET /v1/tenant/legislation/posts":                                                azTenantRead,
+	"PATCH /v1/tenant/legislation/posts/{postUuid}":                                   azTenantWrite,
 	"GET /v1/tenant/legislation/posts/{postUuid}":                                     azTenantRead,
 	"GET /v1/tenant/legislation/posts/{postUuid}/pdf":                                 azTenantRead,
 	"POST /v1/tenant/legislation/shares":                                              azTenantReadAction,

@@ -54,5 +54,17 @@
   "download_letterhead": "Letterhead (PDF)",
   "download_card": "Sample square post (PNG)",
   "download_failed": "The file could not be made. Try again shortly.",
-  "load_failed": "The brand kit could not be loaded."
+  "load_failed": "The brand kit could not be loaded.",
+  "preview_story": "Story",
+  "download_story": "Sample story (PNG)",
+  "signature": "E-mail signature",
+  "signature_hint": "Your name and title are kept in this browser only; each colleague makes their own. After copying, paste it into your e-mail program's signature box.",
+  "signature_name": "Full name",
+  "signature_role": "Title",
+  "signature_role_placeholder": "e.g. Certified Public Accountant",
+  "signature_copy": "Copy signature",
+  "signature_copy_html": "Copy HTML code",
+  "signature_copied": "Signature copied. Paste it into your e-mail program's signature box.",
+  "signature_html_copied": "HTML code copied.",
+  "copy_failed": "Could not copy. Your browser may not allow clipboard access."
 }

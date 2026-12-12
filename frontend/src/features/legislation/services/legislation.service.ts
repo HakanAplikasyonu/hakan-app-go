@@ -9,6 +9,9 @@ export type LegislationPostInput =
   components["schemas"]["LegislationPostInput"];
 export type LegislationPostRef = components["schemas"]["LegislationPostRef"];
 export type LegislationPost = components["schemas"]["LegislationPost"];
+export type LegislationPostPage = components["schemas"]["LegislationPostPage"];
+export type LegislationPostUpdate =
+  components["schemas"]["LegislationPostUpdate"];
 export type PublicLegislationPostView =
   components["schemas"]["PublicLegislationPostView"];
 export type ShareChannel =
@@ -21,6 +24,8 @@ export const legislationKeys = {
   all: (slug: string) => ["tenant", slug.toLowerCase(), "legislation"] as const,
   list: (slug: string, filter: LegislationFilter, offset: number) =>
     [...legislationKeys.all(slug), filter, offset] as const,
+  posts: (slug: string, offset: number) =>
+    [...legislationKeys.all(slug), "posts", offset] as const,
   post: (slug: string, post: string) =>
     [...legislationKeys.all(slug), "post", post] as const,
 };
@@ -46,6 +51,20 @@ export const legislationService = {
       "POST",
       `${BASE}/items/${encodeURIComponent(item)}/summary`,
       { silent: true },
+    );
+  },
+  posts(slug: string, limit: number, offset: number) {
+    return tenantRequest<LegislationPostPage>(slug, "GET", `${BASE}/posts`, {
+      query: { limit, offset },
+      silent: true,
+    });
+  },
+  updatePost(slug: string, post: string, body: LegislationPostUpdate) {
+    return tenantRequest<LegislationPost>(
+      slug,
+      "PATCH",
+      `${BASE}/posts/${encodeURIComponent(post)}`,
+      { body },
     );
   },
   post(slug: string, post: string) {

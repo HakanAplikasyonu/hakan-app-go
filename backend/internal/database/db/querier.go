@@ -249,7 +249,7 @@ type Querier interface {
 	CountLegislationPostShare(ctx context.Context, arg CountLegislationPostShareParams) ([]int64, error)
 	// tenant-lint: cross-org a public page view, counted on the post found above
 	CountLegislationPostView(ctx context.Context, id int64) error
-	CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error)
+	CountLegislationPosts(ctx context.Context, organizationID int64) (CountLegislationPostsRow, error)
 	CountLegislationSummariesSince(ctx context.Context, summarizedAt pgtype.Timestamptz) (int64, error)
 	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
 	// var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise

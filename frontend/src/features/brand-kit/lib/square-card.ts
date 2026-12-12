@@ -1,7 +1,56 @@
 import { canvasFont, readableOn, withAlpha } from "./brand";
 
-/** Kare gönderi (#1167): 1080×1080, ofisin renkleri ve logosuyla. */
+/**
+ * Paylaşım görselleri (#1167): kare gönderi 1080×1080 ve hikâye
+ * 1080×1920, ofisin renkleri ve logosuyla.
+ */
 export const CARD_SIZE = 1080;
+export const STORY_HEIGHT = 1920;
+
+export type CardFormat = "square" | "story";
+
+type Layout = {
+  h: number;
+  mark: number;
+  markTop: number;
+  kindTop: number;
+  kindSize: number;
+  titleMax: number;
+  titleMin: number;
+  titleLines: number;
+  dateSize: number;
+  band: number;
+  footerSize: number;
+};
+
+const LAYOUTS: Record<CardFormat, Layout> = {
+  square: {
+    h: CARD_SIZE,
+    mark: 96,
+    markTop: 88,
+    kindTop: 330,
+    kindSize: 28,
+    titleMax: 68,
+    titleMin: 48,
+    titleLines: 4,
+    dateSize: 32,
+    band: 120,
+    footerSize: 30,
+  },
+  story: {
+    h: STORY_HEIGHT,
+    mark: 120,
+    markTop: 220,
+    kindTop: 720,
+    kindSize: 32,
+    titleMax: 88,
+    titleMin: 60,
+    titleLines: 6,
+    dateSize: 38,
+    band: 240,
+    footerSize: 32,
+  },
+};
 
 export type CardInput = {
   primary: string;
@@ -68,8 +117,11 @@ export function initials(name: string): string {
 export function drawSquareCard(
   ctx: CanvasRenderingContext2D,
   input: CardInput,
+  format: CardFormat = "square",
 ): void {
+  const L = LAYOUTS[format];
   const S = CARD_SIZE;
+  const H = L.h;
   const pad = 88;
   const font = canvasFont(input.font);
   const ink = readableOn(input.primary);
@@ -77,29 +129,34 @@ export function drawSquareCard(
 
   // Zemin: ana renk, sağ üstte ikinci renkten yumuşak bir daire.
   ctx.fillStyle = input.primary;
-  ctx.fillRect(0, 0, S, S);
+  ctx.fillRect(0, 0, S, H);
   const glow = ctx.createRadialGradient(S, 0, 40, S, 0, S * 0.75);
   glow.addColorStop(0, withAlpha(input.secondary, 0.45));
   glow.addColorStop(1, withAlpha(input.secondary, 0));
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, S, S);
+  ctx.fillRect(0, 0, S, H);
 
   // Üst: logo ya da baş harfler, ofis adı.
-  const mark = 96;
+  const mark = L.mark;
+  const markTop = L.markTop;
   if (input.logo && input.logo.naturalWidth > 0) {
     const r = input.logo.naturalWidth / input.logo.naturalHeight;
     const h = mark;
     const w = Math.min(h * r, 360);
-    ctx.drawImage(input.logo, pad, pad, w, w / r);
+    ctx.drawImage(input.logo, pad, markTop, w, w / r);
   } else {
     ctx.fillStyle = input.secondary;
-    roundRect(ctx, pad, pad, mark, mark, 22);
+    roundRect(ctx, pad, markTop, mark, mark, 22);
     ctx.fill();
     ctx.fillStyle = accentInk;
-    ctx.font = `700 40px ${font}`;
+    ctx.font = `700 ${Math.round(mark * 0.42)}px ${font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(initials(input.office), pad + mark / 2, pad + mark / 2 + 2);
+    ctx.fillText(
+      initials(input.office),
+      pad + mark / 2,
+      markTop + mark / 2 + 2,
+    );
     ctx.textAlign = "left";
     ctx.fillStyle = ink;
     ctx.font = `600 34px ${font}`;
@@ -111,58 +168,65 @@ export function drawSquareCard(
         1,
       )[0] ?? "",
       pad + mark + 28,
-      pad + mark / 2 + 2,
+      markTop + mark / 2 + 2,
     );
   }
 
   // Tür etiketi.
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
-  ctx.font = `700 28px ${font}`;
+  ctx.font = `700 ${L.kindSize}px ${font}`;
   const label = input.kind.toLocaleUpperCase("tr-TR");
   const lw = ctx.measureText(label).width + 48;
-  const top = 330;
+  const top = L.kindTop;
+  const pill = L.kindSize * 2;
   ctx.fillStyle = input.secondary;
-  roundRect(ctx, pad, top, lw, 56, 28);
+  roundRect(ctx, pad, top, lw, pill, pill / 2);
   ctx.fill();
   ctx.fillStyle = accentInk;
-  ctx.fillText(label, pad + 24, top + 38);
+  ctx.fillText(label, pad + 24, top + pill * 0.68);
 
   // Başlık.
   ctx.fillStyle = ink;
-  let size = 68;
+  let size = L.titleMax;
   let lines: string[] = [];
-  for (; size >= 48; size -= 4) {
+  for (; size >= L.titleMin; size -= 4) {
     ctx.font = `700 ${size}px ${font}`;
     lines = wrapLines(
       (t) => ctx.measureText(t).width,
       input.title,
       S - pad * 2,
-      5,
+      L.titleLines + 1,
     );
-    if (lines.length <= 4) break;
+    if (lines.length <= L.titleLines) break;
   }
+  lines = lines.slice(0, L.titleLines);
   const lh = size * 1.18;
-  lines.forEach((l, i) => ctx.fillText(l, pad, top + 140 + i * lh));
+  const titleTop = top + pill + size * 1.25;
+  lines.forEach((l, i) => ctx.fillText(l, pad, titleTop + i * lh));
 
   // Tarih.
-  ctx.font = `500 32px ${font}`;
+  ctx.font = `500 ${L.dateSize}px ${font}`;
   ctx.fillStyle = withAlpha(ink, 0.8);
-  ctx.fillText(input.date, pad, top + 140 + lines.length * lh + 36);
+  ctx.fillText(
+    input.date,
+    pad,
+    titleTop + (lines.length - 1) * lh + L.dateSize * 2,
+  );
 
   // Alt bant: iletişim.
-  const band = 120;
+  const band = L.band;
   ctx.fillStyle = withAlpha("#000000", 0.18);
-  ctx.fillRect(0, S - band, S, band);
+  ctx.fillRect(0, H - band, S, band);
   ctx.fillStyle = input.secondary;
-  ctx.fillRect(0, S - band, 16, band);
+  ctx.fillRect(0, H - band, 16, band);
   ctx.fillStyle = ink;
-  ctx.font = `600 30px ${font}`;
+  ctx.font = `600 ${L.footerSize}px ${font}`;
   const footer = input.contact || input.office;
   ctx.fillText(
     wrapLines((t) => ctx.measureText(t).width, footer, S - pad * 2, 1)[0] ?? "",
     pad,
-    S - band / 2 + 10,
+    H - band / 2 + 10,
   );
 }
 
@@ -196,15 +260,18 @@ export function loadImage(
   });
 }
 
-/** 1080×1080 PNG. */
-export async function squareCardBlob(input: CardInput): Promise<Blob> {
+/** 1080×1080 (kare) ya da 1080×1920 (hikâye) PNG. */
+export async function squareCardBlob(
+  input: CardInput,
+  format: CardFormat = "square",
+): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = CARD_SIZE;
-  canvas.height = CARD_SIZE;
+  canvas.height = LAYOUTS[format].h;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   if (document.fonts?.ready) await document.fonts.ready;
-  drawSquareCard(ctx, input);
+  drawSquareCard(ctx, input, format);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error("png"))),

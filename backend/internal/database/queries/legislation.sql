@@ -76,7 +76,9 @@ ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CountLegislationPosts :one
-SELECT count(*) FROM legislation_posts WHERE organization_id = $1;
+SELECT count(*) AS total, COALESCE(sum(share_count), 0)::bigint AS shares,
+       COALESCE(sum(view_count), 0)::bigint AS views
+FROM legislation_posts WHERE organization_id = $1;
 
 -- name: UpdateLegislationPost :one
 UPDATE legislation_posts

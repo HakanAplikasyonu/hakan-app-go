@@ -53,7 +53,9 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST /v1/tenant/legislation/seen", rbac.PermTenantSettingsRead, h.Seen)
 	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/summary", rbac.PermTenantSettingsWrite, h.Summary)
 	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/approve", rbac.PermTenantSettingsWrite, h.Approve)
+	r.Tenant("GET /v1/tenant/legislation/posts", rbac.PermTenantSettingsRead, h.ListPosts)
 	r.Tenant("GET /v1/tenant/legislation/posts/{postUuid}", rbac.PermTenantSettingsRead, h.GetPost)
+	r.Tenant("PATCH /v1/tenant/legislation/posts/{postUuid}", rbac.PermTenantSettingsWrite, h.UpdatePost)
 	r.Tenant("GET /v1/tenant/legislation/posts/{postUuid}/pdf", rbac.PermTenantSettingsRead, h.PostPDF)
 	r.Tenant("POST /v1/tenant/legislation/shares", rbac.PermTenantSettingsRead, h.Share)
 	r.Public("GET /v1/public/legislation/{slug}/{postUuid}", h.PublicPost)
@@ -105,6 +107,30 @@ func itemID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return id, true
 }
 
+// pageArgs reads ?limit (default apiquery.DefaultLimit, capped) and
+// ?offset; a bad value answers 400.
+func pageArgs(w http.ResponseWriter, r *http.Request) (limit, offset int32, ok bool) {
+	q := r.URL.Query()
+	limit = apiquery.DefaultLimit
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			response.BadRequest(w, r, response.CodeValidationError, "limit must be a positive number")
+			return 0, 0, false
+		}
+		limit = int32(min(n, int(apiquery.MaxLimit))) //nolint:gosec // bounded above
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 1_000_000 {
+			response.BadRequest(w, r, response.CodeValidationError, "offset must be between 0 and 1000000")
+			return 0, 0, false
+		}
+		offset = int32(n) //nolint:gosec // bounded above
+	}
+	return limit, offset, true
+}
+
 // List: GET /v1/tenant/legislation?filter=relevant|all&limit&offset.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
@@ -120,21 +146,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, response.CodeValidationError, "filter must be relevant or all")
 		return
 	}
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			response.BadRequest(w, r, response.CodeValidationError, "limit must be a positive number")
-			return
-		}
-		f.Limit = int32(min(n, int(apiquery.MaxLimit))) //nolint:gosec // bounded above
-	}
-	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > 1_000_000 {
-			response.BadRequest(w, r, response.CodeValidationError, "offset must be between 0 and 1000000")
-			return
-		}
-		f.Offset = int32(n) //nolint:gosec // bounded above
+	var ok bool
+	if f.Limit, f.Offset, ok = pageArgs(w, r); !ok {
+		return
 	}
 	page, err := h.svc.List(r.Context(), orgctx.Must(r.Context()), actor(r), f)
 	if err != nil {
