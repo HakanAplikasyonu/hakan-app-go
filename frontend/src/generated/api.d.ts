@@ -6851,6 +6851,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/luca-invoice-groups": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview of the month's grouped invoice fişler (aylık toplu fiş)
+         * @description Requires `tenant.journals.read` (#1167). The grouped fişler the
+         *     period's purchase and sales invoices would go to Luca as with
+         *     `luca_invoice_line_mode: monthly`, whatever the saved setting: one
+         *     fiş per direction + kind (normal, istisna, iade, ihracat,
+         *     tevkifatlı …) + currency, dated the month's last day, lines added
+         *     up per account (and KDV rate) on each side, cari lines one per
+         *     counterparty account, the first invoice number as Evrak No and the
+         *     invoice count and number range in the description. Each invoice is
+         *     checked on its own first: one left out (unbalanced, refused account,
+         *     already in Luca) does not hold back its group. A dry run of the Luca
+         *     transfer: nothing is written, recorded or sent.
+         */
+        get: operations["getLucaInvoiceGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/luca-lists/{list}": {
         parameters: {
             query?: never;
@@ -22211,12 +22249,79 @@ export interface components {
         };
         /** @description What went into a Luca list file (X-Luca-Report header, base64url JSON) */
         LucaListReport: {
+            /** @description Documents that went in */
             exported: number;
+            /** @description Fişler they make; fewer than exported when invoices go as grouped fişler (aylık toplu fiş, #1167) */
+            entries?: number;
             check: components["schemas"]["LucaListReportRow"][];
             skipped: components["schemas"]["LucaListReportRow"][];
             already_exported: components["schemas"]["LucaListReportRow"][];
             /** @description The taxpayer has no account plan loaded: the accounts were not checked */
             plan_unknown?: boolean;
+        };
+        LucaInvoiceGroupLine: {
+            account: string;
+            description: string;
+            /** @description Decimal */
+            debit: string;
+            /** @description Decimal */
+            credit: string;
+            /** @description The account is a fallback to check (ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT) */
+            check?: string;
+        };
+        /** @description One grouped fiş (aylık toplu fiş, */
+        LucaInvoiceGroup: {
+            /** @enum {string} */
+            list: "incoming-invoices" | "outgoing-invoices";
+            /** @description direction|kinds|currency, e.g. outgoing|exempt|EUR */
+            key: string;
+            /** @description e.g. Giden istisna e-faturalar (EUR) */
+            label: string;
+            /**
+             * Format: date
+             * @description The month's last day
+             */
+            date: string;
+            /** @description Fiş Açıklama: month, label, invoice count and number range */
+            description: string;
+            invoices: number;
+            first_no: string;
+            last_no: string;
+            /** @description Decimal */
+            debit: string;
+            /** @description Decimal */
+            credit: string;
+            balanced: boolean;
+            lines: components["schemas"]["LucaInvoiceGroupLine"][];
+        };
+        LucaInvoiceGroupList: {
+            /** @enum {string} */
+            list: "incoming-invoices" | "outgoing-invoices";
+            /** @description Invoices that would go */
+            invoices: number;
+            /** @description Grouped fişler they make */
+            entries: number;
+            skipped: number;
+            check: number;
+            already_exported: number;
+        };
+        LucaInvoiceGroups: {
+            period: string;
+            /**
+             * @description The saved setting
+             * @enum {string}
+             */
+            mode: "vat_rate" | "item" | "monthly";
+            /** Format: date */
+            date: string;
+            groups: components["schemas"]["LucaInvoiceGroup"][];
+            lists: components["schemas"]["LucaInvoiceGroupList"][];
+        };
+        EnvelopeLucaInvoiceGroups: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LucaInvoiceGroups"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         ManualExpenseInput: {
             /** Format: date */
@@ -27166,7 +27271,7 @@ export interface components {
             /** @example 2026-10 */
             period: string;
             /** @enum {string} */
-            mode: "vat_rate" | "item";
+            mode: "vat_rate" | "item" | "monthly";
             dry_run: boolean;
             /** @description Rebuilt (in a dry run: to be rebuilt) */
             rebuilt: number;
@@ -27789,12 +27894,17 @@ export interface components {
              *     lay out their base lines. `vat_rate` (default): one line per
              *     account and VAT rate, Miktar 1. `item`: one line per invoice
              *     item with its quantity (unit and unit price in the description).
-             *     KDV and cari lines are the same in both. Always returned; on PUT
-             *     omitted keeps the saved value. Applies to fişler built after the
-             *     change and to every Luca list file.
+             *     KDV and cari lines are the same in both. `monthly` ("Aylık toplu
+             *     fiş", #1167, opt-in): each invoice's own fiş is laid out as
+             *     `vat_rate`, and the Luca transfer of the invoice lists sends the
+             *     month's invoices as one fiş per group (direction + kind +
+             *     currency) dated the month's last day; see
+             *     `GET .../luca-invoice-groups`. Always returned; on PUT omitted
+             *     keeps the saved value. Applies to fişler built after the change
+             *     and to every Luca list file.
              * @enum {string}
              */
-            luca_invoice_line_mode?: "vat_rate" | "item";
+            luca_invoice_line_mode?: "vat_rate" | "item" | "monthly";
         };
         EnvelopeExportDriverList: {
             /** @enum {boolean} */
@@ -44721,6 +44831,40 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLucaInvoiceGroups: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grouped fişler */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLucaInvoiceGroups"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

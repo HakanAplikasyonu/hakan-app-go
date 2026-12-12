@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
 )
 
@@ -27,9 +28,12 @@ import (
 //     ABC2026000000001 – ABC2026000000012";
 //   - takes the first invoice number as its Evrak No.
 //
-// Every invoice of a group is still recorded on its own for the double
-// export guard (Doc.Members), so a second transfer sends only the invoices
-// that did not go yet, as a new grouped fiş.
+// Every invoice is checked on its own first (balance, Luca's chart, the
+// plan gate): an invoice with a refused account is left out and reported
+// alone, the rest of its group still goes. Every invoice of a group is
+// recorded on its own for the double export guard (Doc.Members), so a
+// second transfer sends only the invoices that did not go yet, as a new
+// grouped fiş.
 
 // groupKeyPrefix marks a grouped fiş's key (the entry ID of the file).
 const groupKeyPrefix = "group:"
@@ -81,6 +85,30 @@ func GroupDocs(period string, docs []Doc) []Doc {
 	sort.Strings(keys)
 	for _, k := range keys {
 		out = append(out, groupDoc(period, end, byKey[k]))
+	}
+	return out
+}
+
+// WithEntryAccounts gives the documents the accounts of their vouchers
+// (kept and entries aligned, as Entries returns them): Luca's chart may
+// have moved a line to another account (a bare 191 to 191.01). Lines
+// Entries dropped (zero) are dropped here too.
+func WithEntryAccounts(kept []Doc, entries []ae.Entry) []Doc {
+	out := make([]Doc, len(kept))
+	for i, d := range kept {
+		var lines []Line
+		for _, l := range d.Lines {
+			l.Debit, l.Credit = l.Debit.Round(2), l.Credit.Round(2)
+			if l.Debit.IsZero() && l.Credit.IsZero() {
+				continue
+			}
+			if i < len(entries) && len(lines) < len(entries[i].Lines) {
+				l.Account = entries[i].Lines[len(lines)].Account
+			}
+			lines = append(lines, l)
+		}
+		d.Lines = lines
+		out[i] = d
 	}
 	return out
 }

@@ -159,11 +159,6 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 			grouped = ae.InvoiceLineMode(m).Grouped()
 		}
 	}
-	if grouped {
-		// Aylık toplu fiş (#1167): after the guard, so a second transfer
-		// groups only the invoices that did not go yet.
-		docs = GroupDocs(period, docs)
-	}
 	entries, kept, check, bad := Entries(docs)
 	planUnknown := false
 	var needs []ae.ChartNeed
@@ -192,6 +187,16 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 			}
 			planUnknown = !known
 		}
+	}
+	if grouped && len(entries) > 0 {
+		// Aylık toplu fiş (#1167): each invoice was checked on its own
+		// (balance, Luca's chart, the plan), so one invoice with a refused
+		// account stays out alone, not its whole group. The groups come
+		// after the guard too: a second transfer groups only the invoices
+		// that did not go yet.
+		var unbalanced []Row
+		entries, kept, _, unbalanced = Entries(GroupDocs(period, WithEntryAccounts(kept, entries)))
+		bad = append(bad, unbalanced...)
 	}
 	// e-Defter (#780): the office's Luca belge türü codes; a voucher with a
 	// missing document field is written and listed for checking.

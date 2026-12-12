@@ -9233,6 +9233,42 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/luca-invoice-groups:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Journals]
+      operationId: getLucaInvoiceGroups
+      summary: Preview of the month's grouped invoice fişler (aylık toplu fiş)
+      description: |
+        Requires `tenant.journals.read` (#1167). The grouped fişler the
+        period's purchase and sales invoices would go to Luca as with
+        `luca_invoice_line_mode: monthly`, whatever the saved setting: one
+        fiş per direction + kind (normal, istisna, iade, ihracat,
+        tevkifatlı …) + currency, dated the month's last day, lines added
+        up per account (and KDV rate) on each side, cari lines one per
+        counterparty account, the first invoice number as Evrak No and the
+        invoice count and number range in the description. Each invoice is
+        checked on its own first: one left out (unbalanced, refused account,
+        already in Luca) does not hold back its group. A dry run of the Luca
+        transfer: nothing is written, recorded or sent.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Grouped fişler
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeLucaInvoiceGroups"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/luca-lists/{list}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -28572,11 +28608,64 @@ components:
       description: What went into a Luca list file (X-Luca-Report header, base64url JSON)
       required: [exported, check, skipped, already_exported]
       properties:
-        exported: { type: integer }
+        exported: { type: integer, description: "Documents that went in" }
+        entries: { type: integer, description: "Fişler they make; fewer than exported when invoices go as grouped fişler (aylık toplu fiş, #1167)" }
         check: { type: array, items: { $ref: "#/components/schemas/LucaListReportRow" } }
         skipped: { type: array, items: { $ref: "#/components/schemas/LucaListReportRow" } }
         already_exported: { type: array, items: { $ref: "#/components/schemas/LucaListReportRow" } }
         plan_unknown: { type: boolean, description: "The taxpayer has no account plan loaded: the accounts were not checked" }
+    LucaInvoiceGroupLine:
+      type: object
+      required: [account, description, debit, credit]
+      properties:
+        account: { type: string }
+        description: { type: string }
+        debit: { type: string, description: "Decimal" }
+        credit: { type: string, description: "Decimal" }
+        check: { type: string, description: "The account is a fallback to check (ITEM_ACCOUNT, COUNTERPARTY_ACCOUNT, VAT_ACCOUNT)" }
+    LucaInvoiceGroup:
+      type: object
+      description: One grouped fiş (aylık toplu fiş, #1167)
+      required: [list, key, label, date, description, invoices, first_no, last_no, debit, credit, balanced, lines]
+      properties:
+        list: { type: string, enum: [incoming-invoices, outgoing-invoices] }
+        key: { type: string, description: "direction|kinds|currency, e.g. outgoing|exempt|EUR" }
+        label: { type: string, description: "e.g. Giden istisna e-faturalar (EUR)" }
+        date: { type: string, format: date, description: The month's last day }
+        description: { type: string, description: "Fiş Açıklama: month, label, invoice count and number range" }
+        invoices: { type: integer }
+        first_no: { type: string }
+        last_no: { type: string }
+        debit: { type: string, description: "Decimal" }
+        credit: { type: string, description: "Decimal" }
+        balanced: { type: boolean }
+        lines: { type: array, items: { $ref: "#/components/schemas/LucaInvoiceGroupLine" } }
+    LucaInvoiceGroupList:
+      type: object
+      required: [list, invoices, entries, skipped, check, already_exported]
+      properties:
+        list: { type: string, enum: [incoming-invoices, outgoing-invoices] }
+        invoices: { type: integer, description: Invoices that would go }
+        entries: { type: integer, description: Grouped fişler they make }
+        skipped: { type: integer }
+        check: { type: integer }
+        already_exported: { type: integer }
+    LucaInvoiceGroups:
+      type: object
+      required: [period, mode, date, groups, lists]
+      properties:
+        period: { type: string }
+        mode: { type: string, enum: [vat_rate, item, monthly], description: The saved setting }
+        date: { type: string, format: date }
+        groups: { type: array, items: { $ref: "#/components/schemas/LucaInvoiceGroup" } }
+        lists: { type: array, items: { $ref: "#/components/schemas/LucaInvoiceGroupList" } }
+    EnvelopeLucaInvoiceGroups:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LucaInvoiceGroups" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     ManualExpenseInput:
       type: object
       required: [expense_date]
@@ -34237,7 +34326,7 @@ components:
       required: [period, mode, dry_run, rebuilt, unchanged, skipped, truncated, items]
       properties:
         period: { type: string, example: "2026-10" }
-        mode: { type: string, enum: [vat_rate, item] }
+        mode: { type: string, enum: [vat_rate, item, monthly] }
         dry_run: { type: boolean }
         rebuilt: { type: integer, description: "Rebuilt (in a dry run: to be rebuilt)" }
         unchanged: { type: integer }
@@ -34928,15 +35017,20 @@ components:
           description: The list in force (own or office)
         luca_invoice_line_mode:
           type: string
-          enum: [vat_rate, item]
+          enum: [vat_rate, item, monthly]
           description: |
             "Faturaları Luca'ya aktarma düzeni" (#1160): how invoice fişleri
             lay out their base lines. `vat_rate` (default): one line per
             account and VAT rate, Miktar 1. `item`: one line per invoice
             item with its quantity (unit and unit price in the description).
-            KDV and cari lines are the same in both. Always returned; on PUT
-            omitted keeps the saved value. Applies to fişler built after the
-            change and to every Luca list file.
+            KDV and cari lines are the same in both. `monthly` ("Aylık toplu
+            fiş", #1167, opt-in): each invoice's own fiş is laid out as
+            `vat_rate`, and the Luca transfer of the invoice lists sends the
+            month's invoices as one fiş per group (direction + kind +
+            currency) dated the month's last day; see
+            `GET .../luca-invoice-groups`. Always returned; on PUT omitted
+            keeps the saved value. Applies to fişler built after the change
+            and to every Luca list file.
 
     EnvelopeExportDriverList:
       type: object
