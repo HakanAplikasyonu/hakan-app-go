@@ -176,6 +176,7 @@ func TestExcludedInvoicesLeaveEveryCalculation(t *testing.T) {
 		"Uuids": {[]uuid.UUID{saleUUID}}, "BankTransactionID": {int64(0)},
 		"Ettn": {""}, "SellerTaxID": {party}, "InvoiceNumber": {"ORN3"}, "InvoiceID": {purchase},
 		"Lim": {int32(100)}, "Off": {int32(0)}, "Cap": {int32(100)},
+		"DocumentClass": {pgtype.Text{}},
 	}
 	names := []string{}
 	for name, body := range invoiceQueries(t) {
