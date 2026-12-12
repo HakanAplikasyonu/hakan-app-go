@@ -8066,6 +8066,13 @@ export interface paths {
          *     Schematron (failure → `UBL_SCHEMATRON_FAIL` warning, invoice kept),
          *     mapping to the common model and duplicate check by ETTN. Poll the job
          *     for its report.
+         *
+         *     An `.xlsx` workbook is read as the GİB portal's e-Müstahsil makbuz
+         *     list (#1167): headers are matched by name (makbuz no, tarih, satıcı,
+         *     TCKN/VKN, ürün, miktar, birim fiyat, brüt, stopaj, SGK / Bağ-Kur,
+         *     borsa / mera fonu / diğer kesintiler, net); rows with the same makbuz
+         *     no are one makbuz, stored like one read from its XML. A bad row is a
+         *     failed report item with its `rows` and a `row_*` error code.
          */
         post: operations["uploadTenantUBLInvoices"];
         delete?: never;
@@ -24825,6 +24832,8 @@ export interface components {
             name: string;
             /** @enum {string} */
             status: "added" | "duplicate" | "failed";
+            /** @description Sheet rows (1-based) of a makbuz read from an e-Müstahsil Excel list (#1167) */
+            rows?: number[];
             /** Format: uuid */
             ettn?: string;
             invoice_number?: string;
@@ -24838,7 +24847,7 @@ export interface components {
             /** @enum {string} */
             match_rule?: "new" | "source" | "ettn" | "number";
             /** @enum {string} */
-            error_code?: "unreadable" | "unsupported_document" | "xsd_invalid" | "PARTY_MISMATCH" | "mapping_failed" | "store_failed";
+            error_code?: "unreadable" | "unsupported_document" | "xsd_invalid" | "PARTY_MISMATCH" | "mapping_failed" | "store_failed" | "list_no_header" | "list_empty" | "row_number_missing" | "row_date_invalid" | "row_producer_id_invalid" | "row_amount_invalid" | "row_gross_missing" | "row_net_negative" | "row_conflict" | "row_cancelled";
             error?: string;
             /** @description Warning codes raised for an added invoice */
             warnings?: string[];

@@ -165,8 +165,11 @@ type Report struct {
 
 // ItemResult is one document of the upload.
 type ItemResult struct {
-	Name          string    `json:"name"`
-	Status        string    `json:"status"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	// Rows are the sheet rows of a makbuz read from an e-Müstahsil Excel
+	// list (#1167); empty for XML.
+	Rows          []int     `json:"rows,omitempty"`
 	ETTN          string    `json:"ettn,omitempty"`
 	InvoiceNumber string    `json:"invoice_number,omitempty"`
 	InvoiceUUID   uuid.UUID `json:"invoice_uuid,omitempty"`
@@ -188,6 +191,10 @@ const (
 	CodePartyMismatch = model.WarnPartyMismatch
 	CodeMapping       = "mapping_failed"
 	CodeStore         = "store_failed"
+	// An .xlsx that is not an e-Müstahsil makbuz list, or has no rows
+	// (#1167). A bad row of a list carries the ublmap.ListRow* code.
+	CodeListHeader = "list_no_header"
+	CodeListEmpty  = "list_empty"
 )
 
 // Upload stores the file and queues the job.
@@ -345,28 +352,65 @@ func (s *Service) run(ctx context.Context, job db.UblUploadJob) (Report, error) 
 	if err != nil {
 		return rep, err
 	}
+	if ublmap.IsWorkbook(data) {
+		// e-Müstahsil makbuz list from the GİB portal (#1167).
+		s.runList(ctx, job, own, data, &rep)
+		return rep, nil
+	}
 	items, err := ublmap.Extract(job.FileName, data, s.limits)
 	if err != nil {
-		rep.Total, rep.Failed = 1, 1
-		rep.Items = append(rep.Items, ItemResult{Name: job.FileName, Status: ItemFailed, ErrorCode: CodeUnreadable, Error: err.Error()})
+		rep.add(ItemResult{Name: job.FileName, Status: ItemFailed, ErrorCode: CodeUnreadable, Error: err.Error()})
 		return rep, nil
 	}
 	for _, it := range items {
-		res := s.processItem(ctx, job, own, it)
-		rep.Total++
-		switch res.Status {
-		case ItemAdded:
-			rep.Added++
-		case ItemDuplicate:
-			rep.Duplicate++
-		case ItemHeld:
-			rep.Held++
-		default:
-			rep.Failed++
-		}
-		rep.Items = append(rep.Items, res)
+		rep.add(s.processItem(ctx, job, own, it))
 	}
 	return rep, nil
+}
+
+// add counts one document of the report.
+func (r *Report) add(res ItemResult) {
+	r.Total++
+	switch res.Status {
+	case ItemAdded:
+		r.Added++
+	case ItemDuplicate:
+		r.Duplicate++
+	case ItemHeld:
+		r.Held++
+	default:
+		r.Failed++
+	}
+	r.Items = append(r.Items, res)
+}
+
+// runList imports an e-Müstahsil makbuz list (.xlsx, #1167): every makbuz
+// is stored like one read from its XML (same mapping, duplicate rules and
+// warnings), without an XML attachment; a bad row is a failed item with
+// its sheet rows and a row error code.
+func (s *Service) runList(ctx context.Context, job db.UblUploadJob, own string, data []byte, rep *Report) {
+	list, err := ublmap.MapMustahsilList(data, ublmap.Options{OwnTaxID: own, SourceSystem: "manual_upload", CaptureMethod: model.CaptureExcelImport})
+	if err != nil {
+		code := CodeUnreadable
+		if errors.Is(err, ublmap.ErrNoListHeader) {
+			code = CodeListHeader
+		}
+		rep.add(ItemResult{Name: job.FileName, Status: ItemFailed, ErrorCode: code, Error: err.Error()})
+		return
+	}
+	if len(list) == 0 {
+		rep.add(ItemResult{Name: job.FileName, Status: ItemFailed, ErrorCode: CodeListEmpty, Error: "the list has no makbuz rows"})
+		return
+	}
+	for _, mk := range list {
+		res := ItemResult{Name: job.FileName, Rows: mk.Rows, InvoiceNumber: mk.Number, Status: ItemFailed}
+		if mk.Result == nil {
+			res.ErrorCode, res.Error = mk.Code, mk.Detail
+			rep.add(res)
+			continue
+		}
+		rep.add(s.save(ctx, job, res, mk.Result.Invoice, nil, mk.Result.Warnings))
+	}
 }
 
 func (s *Service) processItem(ctx context.Context, job db.UblUploadJob, own string, it ublmap.Item) ItemResult {
@@ -431,9 +475,20 @@ func (s *Service) processItem(ctx context.Context, job db.UblUploadJob, own stri
 		warnings = append(warnings, w)
 	}
 
-	saved, warnings, err := s.store1(ctx, job, inv, it.XML, warnings)
+	return s.save(ctx, job, res, inv, it.XML, warnings)
+}
+
+// save stores one mapped invoice (xml nil: none to keep, an Excel list
+// row) and fills its report item.
+func (s *Service) save(ctx context.Context, job db.UblUploadJob, res ItemResult, inv model.Invoice, xml []byte, warnings []model.Warning) ItemResult {
+	if inv.UUID != "" {
+		res.ETTN = inv.UUID
+	}
+	res.InvoiceNumber = inv.InvoiceNumber
+	saved, warnings, err := s.store1(ctx, job, inv, xml, warnings)
 	if err != nil {
-		return fail(CodeStore, err)
+		res.Status, res.ErrorCode, res.Error = ItemFailed, CodeStore, err.Error()
+		return res
 	}
 	res.InvoiceUUID, res.Outcome, res.MatchRule = saved.InvoiceUUID, saved.Outcome, saved.MatchRule
 	res.Status = ItemAdded
@@ -457,17 +512,20 @@ func (s *Service) processItem(ctx context.Context, job db.UblUploadJob, own stri
 
 // store1 keeps the XML as an attachment and writes the invoice and its
 // warnings in one transaction. It returns the warnings actually recorded.
+// A nil xml (a row of an Excel list) stores no attachment.
 func (s *Service) store1(ctx context.Context, job db.UblUploadJob, inv model.Invoice, xml []byte, warnings []model.Warning) (repository.SaveResult, []model.Warning, error) {
 	sum := sha256.Sum256(xml)
 	sha := hex.EncodeToString(sum[:])
 	key := fmt.Sprintf("taxpayers/%d/ubl/%s.xml", job.TaxpayerID, sha)
-	exists, err := s.store.Exists(ctx, key)
-	if err != nil {
-		return repository.SaveResult{}, nil, err
-	}
-	if !exists {
-		if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(xml), Size: int64(len(xml)), Filename: inv.UUID + ".xml", ContentType: "application/xml"}, key); err != nil {
+	if xml != nil {
+		exists, err := s.store.Exists(ctx, key)
+		if err != nil {
 			return repository.SaveResult{}, nil, err
+		}
+		if !exists {
+			if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(xml), Size: int64(len(xml)), Filename: inv.UUID + ".xml", ContentType: "application/xml"}, key); err != nil {
+				return repository.SaveResult{}, nil, err
+			}
 		}
 	}
 	inScope := rls.InScope(ctx)
@@ -484,14 +542,18 @@ func (s *Service) store1(ctx context.Context, job db.UblUploadJob, inv model.Inv
 		}
 	}
 	q := db.New(tx)
-	att, err := q.UpsertAttachment(ctx, db.UpsertAttachmentParams{
-		TaxpayerID: job.TaxpayerID, Kind: "ubl_xml", StorageKey: key, Sha256: sha, SizeBytes: int64(len(xml)),
-		ContentType: repository.Text("application/xml"), FileName: repository.Text(inv.UUID + ".xml"),
-	})
-	if err != nil {
-		return repository.SaveResult{}, nil, err
+	var attID int64
+	if xml != nil {
+		att, err := q.UpsertAttachment(ctx, db.UpsertAttachmentParams{
+			TaxpayerID: job.TaxpayerID, Kind: "ubl_xml", StorageKey: key, Sha256: sha, SizeBytes: int64(len(xml)),
+			ContentType: repository.Text("application/xml"), FileName: repository.Text(inv.UUID + ".xml"),
+		})
+		if err != nil {
+			return repository.SaveResult{}, nil, err
+		}
+		attID = att.ID
 	}
-	saved, err := repository.SaveInvoiceGuarded(ctx, tx, job.TaxpayerID, inv, att.ID, s.guard)
+	saved, err := repository.SaveInvoiceGuarded(ctx, tx, job.TaxpayerID, inv, attID, s.guard)
 	if err != nil {
 		return repository.SaveResult{}, nil, err
 	}
@@ -501,8 +563,10 @@ func (s *Service) store1(ctx context.Context, job db.UblUploadJob, inv model.Inv
 		return saved, nil, tx.Commit(ctx)
 	}
 	// The XML belongs to the invoice even when it only adds a source.
-	if _, err := q.SetAttachmentOwner(ctx, db.SetAttachmentOwnerParams{TaxpayerID: job.TaxpayerID, ID: att.ID, OwnerType: repository.Text("invoice"), OwnerID: pgtype.Int8{Int64: saved.InvoiceID, Valid: true}}); err != nil {
-		return repository.SaveResult{}, nil, err
+	if attID != 0 {
+		if _, err := q.SetAttachmentOwner(ctx, db.SetAttachmentOwnerParams{TaxpayerID: job.TaxpayerID, ID: attID, OwnerType: repository.Text("invoice"), OwnerID: pgtype.Int8{Int64: saved.InvoiceID, Valid: true}}); err != nil {
+			return repository.SaveResult{}, nil, err
+		}
 	}
 	if !saved.Written || saved.Excluded {
 		return saved, nil, tx.Commit(ctx)

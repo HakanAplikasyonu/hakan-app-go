@@ -125,8 +125,8 @@ describe("routeFor", () => {
   it("routes e-Müstahsil files to the UBL upload only", () => {
     for (const k of ["xml", "zip", "pdf"] as const)
       expect(routeFor("mustahsil", k).route).toBe("mustahsil_ubl");
-    expect(routeFor("mustahsil", "sheet").reason).toBe("mustahsil_sheet");
-    expect(routeFor("mustahsil", "xls").reason).toBe("mustahsil_sheet");
+    expect(routeFor("mustahsil", "sheet").route).toBe("mustahsil_list");
+    expect(routeFor("mustahsil", "xls").reason).toBe("mustahsil_xls");
     expect(routeFor("mustahsil", "image").reason).toBe("mustahsil_photo");
     expect(routeFor("mustahsil", "heic").reason).toBe("mustahsil_photo");
     expect(routeFor("mustahsil", "mt940").reason).toBe("bank_file");

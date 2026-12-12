@@ -62,14 +62,20 @@ export type DropRoute =
    * e-Müstahsil makbuzu XML / ZIP ya da XML'i gömülü PDF: aynı UBL yükleme
    * işi; PDF'te XML yoksa fiş okumaya düşmez (makbuz okunmaz).
    */
-  | "mustahsil_ubl";
+  | "mustahsil_ubl"
+  /**
+   * GİB portalının e-Müstahsil makbuz listesi (.xlsx): aynı yükleme işi;
+   * her satır (ya da aynı makbuz no'lu satırlar) bir makbuz olur.
+   */
+  | "mustahsil_list";
 
 /** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
 export type UnsupportedReason =
   | "invoice_file"
   | "bank_file"
-  /** e-Müstahsil sayfasında Excel / fotoğraf: makbuz yalnız XML'den okunur. */
-  | "mustahsil_sheet"
+  /** e-Müstahsil sayfasında eski Excel (.xls): liste yalnız .xlsx okunur. */
+  | "mustahsil_xls"
+  /** e-Müstahsil sayfasında fotoğraf: makbuz fotoğraftan okunmaz. */
   | "mustahsil_photo"
   | "unknown";
 
@@ -276,11 +282,11 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "zip":
         case "pdf":
           return { route: "mustahsil_ubl" };
-        // Makbuz listesi için Excel aktarımı yok: GİB portalından XML
-        // (ya da ZIP) indirilir.
+        // GİB portalının makbuz listesi (.xlsx); CSV'yi sunucu reddeder.
         case "sheet":
+          return { route: "mustahsil_list" };
         case "xls":
-          return { reason: "mustahsil_sheet" };
+          return { reason: "mustahsil_xls" };
         case "image":
         case "heic":
           return { reason: "mustahsil_photo" };

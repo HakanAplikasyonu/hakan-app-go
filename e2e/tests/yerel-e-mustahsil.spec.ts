@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { crc32 } from "node:zlib";
 
 import { expect, test } from "@playwright/test";
 
@@ -59,6 +60,101 @@ function makbuzXml() {
 }
 
 const num = (s: string | undefined) => Number(s ?? 0);
+
+/** Sıkıştırmasız ZIP (yalnız test dosyası için; .xlsx bir ZIP'tir). */
+function storedZip(files: Record<string, string>): Buffer {
+  const parts: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name, "utf8");
+    const data = Buffer.from(text, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    parts.push(local, n, data);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt32LE(crc, 16);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(n.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    central.push(entry, n);
+    offset += local.length + n.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
+const xmlEscape = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Tek sayfalık .xlsx: metinler satır içi, sayılar sayı hücresi. */
+function xlsx(rows: (string | number)[][]) {
+  const sheetRows = rows
+    .map((row, i) => {
+      const cells = row
+        .map((v, j) => {
+          const ref = `${String.fromCharCode(65 + j)}${i + 1}`;
+          return typeof v === "number"
+            ? `<c r="${ref}"><v>${v}</v></c>`
+            : `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(v)}</t></is></c>`;
+        })
+        .join("");
+      return `<row r="${i + 1}">${cells}</row>`;
+    })
+    .join("");
+  const ns = "http://schemas.openxmlformats.org";
+  return storedZip({
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="Makbuzlar" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="${ns}/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`,
+  });
+}
+
+/**
+ * GİB portalının makbuz listesi gibi (uydurma değerler): ilk satır XML'den
+ * yüklenen makbuz (zaten var), ikincisi yeni, üçüncüsünün tarihi bozuk.
+ */
+function makbuzListesi() {
+  return {
+    name: "e-mustahsil-makbuz-listesi.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: xlsx([
+      [
+        "Makbuz No",
+        "Makbuz Tarihi",
+        "Satıcı Adı Soyadı",
+        "Satıcı TCKN/VKN",
+        "Malın Cinsi",
+        "Brüt Tutar",
+        "Gelir Vergisi Stopajı",
+        "Borsa Tescil Ücreti",
+        "Net Ödenen Tutar",
+      ],
+      ["MM12026000000001", "05.11.2026", "Deneme Üretici", "10000000146", "Buğday", 14000, 280, 28, 13692],
+      ["MM12026000000301", "12.11.2026", "Deneme Üretici", "10000000146", "Arpa", 5000, 100, 10, 4890],
+      ["MM12026000000302", "32.11.2026", "Deneme Üretici", "10000000146", "Arpa", 1000, 20, 2, 978],
+    ]),
+  };
+}
 
 test.describe("e-Müstahsil makbuzu (#1167)", () => {
   let api: Api;
@@ -183,5 +279,37 @@ test.describe("e-Müstahsil makbuzu (#1167)", () => {
       "360": [0, 308],
       "320": [0, 13692],
     });
+  });
+
+  test("makbuz listesi Excel'i: yeni makbuz eklenir, olan atlanır, bozuk satır söylenir", async ({
+    page,
+  }) => {
+    await uiLogin(page, DEMO.owner);
+    await page.goto(
+      officePath(`/engagements/${engagement}/e-mustahsil?period=2026-11`),
+    );
+    await expect(page.getByTestId("mustahsil-row")).toHaveCount(1);
+
+    await page.getByTestId("smart-drop-input").setInputFiles(makbuzListesi());
+    const item = page.getByTestId("smart-drop-item").first();
+    await expect(item).toContainText(
+      "1 makbuz eklendi, 1 zaten vardı, 1 makbuz okunamadı",
+      { timeout: 120_000 },
+    );
+    await expect(item).toContainText("Satır 4: tarih okunamadı");
+
+    const row = page.getByTestId("mustahsil-row");
+    await expect(row).toHaveCount(2);
+    const added = row.filter({ hasText: "MM12026000000301" });
+    for (const amount of ["5.000,00", "100,00", "10,00", "4.890,00"])
+      await expect(added).toContainText(amount);
+
+    const list = await api.json<{ items: Invoice[] }>(
+      await api.get(`${base()}/invoices?document_class=mustahsil&limit=10`),
+    );
+    expect(list.items.map((i) => i.invoice_number).sort()).toEqual([
+      "MM12026000000001",
+      "MM12026000000301",
+    ]);
   });
 });

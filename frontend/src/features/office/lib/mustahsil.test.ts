@@ -1,11 +1,54 @@
 import { describe, expect, it } from "vitest";
 
+import tr from "@/locales/tr/office.json";
+
 import {
+  LIST_ERROR_SHOWN,
+  LIST_ERROR_TEXT,
+  listRowErrors,
   makbuzRow,
   makbuzTotals,
   type MakbuzSource,
   withholdingRate,
 } from "./mustahsil";
+
+/** Türkçe metinle t(): "office." önekini atıp {{x}} yerine koyar. */
+const t = (key: string, params: Record<string, string | number> = {}) => {
+  const text = (tr as Record<string, string>)[key.replace(/^office\./, "")];
+  if (text === undefined) throw new Error(`missing ${key}`);
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k]));
+};
+
+describe("e-Müstahsil Excel list errors", () => {
+  it("names the rows and the reason in plain Turkish", () => {
+    const out = listRowErrors(t, [
+      { status: "added", rows: [2] },
+      { status: "failed", rows: [4], error_code: "row_date_invalid" },
+      { status: "failed", rows: [5, 6], error_code: "row_conflict" },
+      { status: "failed", error_code: "list_no_header" },
+      { status: "failed", rows: [9], error_code: "something_new" },
+    ]);
+    expect(out).toEqual([
+      "Satır 4: tarih okunamadı",
+      "Satır 5, 6: aynı makbuz numarası başka bir tarih ya da üreticiyle de geçiyor",
+      tr["mustahsil.list_error.list_no_header"],
+      "Satır 9: okunamadı",
+    ]);
+  });
+
+  it("every code has a Turkish text, the rest are counted", () => {
+    for (const key of Object.values(LIST_ERROR_TEXT))
+      expect(t(key)).not.toBe("");
+    const many = Array.from({ length: LIST_ERROR_SHOWN + 3 }, (_, i) => ({
+      status: "failed",
+      rows: [i + 2],
+      error_code: "row_gross_missing",
+    }));
+    const out = listRowErrors(t, many);
+    expect(out).toHaveLength(LIST_ERROR_SHOWN + 1);
+    expect(out.at(-1)).toBe("ve 3 makbuz daha");
+  });
+});
 
 const base: MakbuzSource = {
   uuid: "u1",
