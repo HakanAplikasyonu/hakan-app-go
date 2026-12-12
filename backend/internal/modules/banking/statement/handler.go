@@ -115,6 +115,7 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	mux.Handle("DELETE "+base+"/{importId}", middleware.Chain(http.HandlerFunc(h.undo), authn, org, write, eng))
 	// WhatsApp'tan gelip kontrol bekleyen ekstreler (#1167).
 	mux.Handle("GET "+base+"/reviews", middleware.Chain(http.HandlerFunc(h.listReviews), authn, org, read, eng))
+	mux.Handle("GET "+base+"/reviews/{reviewUuid}/file", middleware.Chain(http.HandlerFunc(h.reviewFile), authn, org, read, eng))
 	mux.Handle("POST "+base+"/reviews/{reviewUuid}/dismiss", middleware.Chain(http.HandlerFunc(h.dismissReview), authn, org, write, eng))
 	boxes := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/cash-boxes"
 	mux.Handle("GET "+boxes, middleware.Chain(http.HandlerFunc(h.listCashBoxes), authn, org, read, eng))
@@ -481,6 +482,41 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+}
+
+// reviewFile: GET .../bank-statements/reviews/{reviewUuid}/file (#1167):
+// the kept file of a statement that could not be read (reason UNREADABLE),
+// to read it again from the panel. Always a download.
+func (h *Handler) reviewFile(w http.ResponseWriter, r *http.Request) {
+	scope := engagementctx.Must(r.Context())
+	id, err := uuid.Parse(r.PathValue("reviewUuid"))
+	if err != nil {
+		response.NotFound(w, r, "review not found")
+		return
+	}
+	f, err := h.im.ReviewFileOf(r.Context(), scope.OrganizationID, scope.ID, id)
+	if errors.Is(err, ErrReviewNotFound) {
+		response.NotFound(w, r, "review file not found")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "could not read the statement file")
+		return
+	}
+	w.Header().Set("Content-Type", f.ContentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(f.Data)))
+	ext := ".jpg"
+	switch f.ContentType {
+	case "image/png":
+		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
+	case "application/pdf":
+		ext = ".pdf"
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="ekstre`+ext+`"`)
+	_, _ = w.Write(f.Data)
 }
 
 // dismissReview: POST .../bank-statements/reviews/{reviewUuid}/dismiss

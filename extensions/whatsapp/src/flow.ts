@@ -170,6 +170,7 @@ const WAIT_REASONS: Record<string, string> = {
   NO_BALANCE: "bakiye bilgisi yok",
   ROW_ERRORS: "okunamayan satır var",
   NO_ACCOUNT: "hesap bulunamadı",
+  UNREADABLE: "fotoğraf okunamadı",
 };
 
 /** Ekstre sonucu, şerit rozetinde de gösterilir: "12 satır içe aktarıldı". */

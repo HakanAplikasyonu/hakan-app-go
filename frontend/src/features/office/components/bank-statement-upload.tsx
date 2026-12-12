@@ -200,6 +200,11 @@ export type BankDropHandle = {
    * okunan sayfalarla dolu açılır; kaydedilince listeden düşer.
    */
   openReview: (id: string, review: PhotoReview) => void;
+  /**
+   * Okunamayan ekstrenin saklanan dosyası (#1167) yeniden okunur; pencere
+   * açılırsa kaydedilen tablo o bekleyen ekstreyi kapatır.
+   */
+  readReview: (id: string, files: File[]) => Promise<BankDropResult>;
 };
 
 /** Seçilen dosya fotoğraf mı (HEIC dahil). */
@@ -693,6 +698,10 @@ export function BankStatementUpload({
     openReview: (id: string, review: PhotoReview) => {
       reviewOf.current = { id, file: null };
       setPhoto(review);
+    },
+    readReview: async (id: string, files: File[]) => {
+      reviewOf.current = { id, file: null };
+      return readPhotos(files);
     },
     importDropped: async (f: File): Promise<BankDropResult> => {
       try {

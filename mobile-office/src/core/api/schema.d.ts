@@ -15312,6 +15312,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                reviewUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The kept file of a statement that could not be read
+         * @description Requires `tenant.bank.read` (#1167). Only a waiting statement with `has_file` (reason `UNREADABLE`) has one; the panel reads it again with `…/bank-statements/photo-read`. Always a download.
+         */
+        get: operations["getTenantBankStatementReviewFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/dismiss": {
         parameters: {
             query?: never;
@@ -19864,8 +19893,9 @@ export interface paths {
          *       at once (`bank_statement.status: imported`); otherwise nothing is
          *       written and it waits on the Banka page and in the inbox
          *       (`status: pending`, `reason`, `review_uuid`; `uuid` is the review).
-         *       A text file whose balance breaks or whose account is not found
-         *       waits the same way. Photos of the same chat sent within 10 minutes
+         *       A photo that cannot be read at all waits too (`reason:
+         *       UNREADABLE`), with the file kept. A text file whose balance breaks
+         *       or whose account is not found waits the same way. Photos of the same chat sent within 10 minutes
          *       of a waiting statement are its next pages, in arrival order. The
          *       same file again is not read or imported again (`status: replayed`).
          *       `bank_statement.message` is the short Turkish status to show.
@@ -25639,10 +25669,10 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "imported" | "dismissed";
             /**
-             * @description Why it waits
+             * @description Why it waits; UNREADABLE: the photo could not be read at all, its file is kept (has_file)
              * @enum {string}
              */
-            reason: "BALANCE_BREAK" | "NO_BALANCE" | "ROW_ERRORS" | "NO_ACCOUNT";
+            reason: "BALANCE_BREAK" | "NO_BALANCE" | "ROW_ERRORS" | "NO_ACCOUNT" | "UNREADABLE";
             /** @description Movements read when it arrived */
             lines: number;
             page_count: number;
@@ -25650,6 +25680,8 @@ export interface components {
             import_id: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description The unreadable file is kept: GET …/reviews/{reviewUuid}/file */
+            has_file: boolean;
             /** @description The pages and the check, as the review step answers it */
             review: components["schemas"]["BankStatementPhotoReview"] | null;
         };
@@ -31185,7 +31217,7 @@ export interface components {
             description: string;
             /** @description Invoice, receipt or Z report number; the error code of a failed WhatsApp file */
             reference: string | null;
-            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT) */
+            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT, UNREADABLE) */
             detail: string | null;
             /** @description Where the item is handled on the engagement page */
             target: {
@@ -33497,7 +33529,7 @@ export interface components {
              * @description The photo / scanned statement's record (GET …/bank-statements/reviews); null for a text file imported directly.
              */
             review_uuid: string | null;
-            /** @description Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS or NO_ACCOUNT; empty when imported. */
+            /** @description Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT or UNREADABLE (the photo could not be read; it is kept); empty when imported. */
             reason: string;
             /** @description The statement waits for the office (pending, or replayed while it waits). */
             waiting: boolean;
@@ -58006,6 +58038,42 @@ export interface operations {
                         };
                         meta: components["schemas"]["ResponseMeta"];
                     };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getTenantBankStatementReviewFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                reviewUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "application/pdf": string;
                 };
             };
             401: components["responses"]["Unauthenticated"];

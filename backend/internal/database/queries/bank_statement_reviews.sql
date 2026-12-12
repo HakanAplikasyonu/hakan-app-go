@@ -55,3 +55,14 @@ UPDATE bank_statement_reviews
 SET status = @status, import_id = COALESCE(sqlc.narg(import_id), import_id)
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND uuid = @uuid
   AND status = 'pending';
+
+-- name: InsertBankStatementReviewFile :exec
+INSERT INTO bank_statement_review_files (review_id, organization_id, engagement_id, file_name, content_type, data)
+VALUES (@review_id, @organization_id, @engagement_id, @file_name, @content_type, @data);
+
+-- name: GetBankStatementReviewFile :one
+SELECT f.file_name, f.content_type, f.data
+FROM bank_statement_review_files f
+JOIN bank_statement_reviews r ON r.id = f.review_id
+WHERE f.organization_id = @organization_id AND f.engagement_id = @engagement_id AND r.uuid = @uuid;
+

@@ -17,6 +17,7 @@ PDF'in altına dört düğme ekler:
 - **Banka ekstresi olarak kaydet**: PDF, Excel (.xlsx, .xls) ya da CSV banka ekstresi, paneldeki ekstre yüklemesiyle aynı şekilde mükellefin banka hareketlerine aktarılır. Önce hangi banka hesabının ekstresi olduğu sorulur; mükellefin tek hesabı varsa o seçili gelir. Dosyada IBAN varsa hesap dosyadan bulunur. Sonuç bildirimde ve düğmelerin yanında görünür: "12 satır içe aktarıldı". Aynı ekstre ikinci kez gönderilirse yeni satır eklenmez.
   - Kâğıt ekstrenin **fotoğrafı** (JPEG, PNG, WebP) ya da **taranmış PDF** de olur. Sayfalar okunur ve bakiyeler satır satır denetlenir. Bakiyeler tutar ve hesap bulunursa ekstre hemen aktarılır: "Ekstre alındı, 3 hareket aktarıldı". Bakiye tutmuyorsa, bakiye bilgisi yoksa ya da hesap bulunamazsa hiçbir hareket aktarılmaz: "Ekstre alındı, kontrol bekliyor". Ekstre panelde mükellefin Banka sayfasında ve Gelen kutusunda "kontrol bekliyor" olarak görünür; **Kontrol et** ile "Ekstre fotoğrafını kontrol edin" penceresi okunan sayfalarla dolu açılır, düzeltip kaydedersiniz.
   - Aynı sohbetten arka arkaya gönderilen fotoğraflar (bekleyen ekstreden sonraki 10 dakika içinde) aynı ekstrenin sonraki sayfaları sayılır; geliş sırasıyla birleşir.
+  - Fotoğraf hiç okunamazsa da kaybolmaz: "Fotoğraf okunamadı" nedeniyle kontrol bekler; **Kontrol et** saklanan fotoğrafı panelde yeniden okutur.
   - Aynı fotoğraf ikinci kez gönderilirse yeniden okunmaz ve aktarılmaz.
 
 Gider ve Z raporu fotoğraftan okunur. PDF dosyalarda **Belge olarak kaydet**,

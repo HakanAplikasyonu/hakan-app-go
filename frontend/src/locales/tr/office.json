@@ -5883,6 +5883,7 @@
   "bank.review.reason_NO_BALANCE": "Bakiye bilgisi yok",
   "bank.review.reason_ROW_ERRORS": "Okunamayan satır var",
   "bank.review.reason_NO_ACCOUNT": "Hesap bulunamadı",
+  "bank.review.reason_UNREADABLE": "Fotoğraf okunamadı",
   "bank.review.meta": "{{pages}} sayfa · {{date}}",
   "bank.review.open": "Kontrol et",
   "bank.review.dismiss": "Kaldır",

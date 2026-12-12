@@ -56,6 +56,10 @@ const (
 	ReasonNoBalance    = "NO_BALANCE"
 	ReasonRowErrors    = "ROW_ERRORS"
 	ReasonNoAccount    = "NO_ACCOUNT"
+	// ReasonUnreadable: the photo (or scanned PDF) could not be read at all
+	// (no reader, statement AI off, no table). It is kept as it came; the
+	// office reads it again from the panel.
+	ReasonUnreadable = "UNREADABLE"
 )
 
 // IntakeBurst: a photo of the same chat within this many minutes of the
@@ -96,7 +100,10 @@ type PendingReview struct {
 	ImportID  *uuid.UUID   `json:"import_id"`
 	CreatedAt time.Time    `json:"created_at"`
 	Review    *PhotoReview `json:"review"`
-	raw       [][][]string // the read pages
+	// HasFile: the unreadable file is kept (GET …/reviews/{uuid}/file).
+	HasFile bool         `json:"has_file"`
+	raw     [][][]string // the read pages
+	row     int64        // the row id
 }
 
 func reviewOf(r db.BankStatementReview) (PendingReview, error) {
@@ -105,7 +112,9 @@ func reviewOf(r db.BankStatementReview) (PendingReview, error) {
 		return PendingReview{}, fmt.Errorf("statement: review pages: %w", err)
 	}
 	out := PendingReview{UUID: r.Uuid, Source: r.Source, FileName: r.FileName, Status: r.Status, Reason: r.Reason,
-		Lines: int(r.Lines), Pages: len(pages), CreatedAt: r.CreatedAt.Time, raw: pages}
+		Lines: int(r.Lines), Pages: len(pages), CreatedAt: r.CreatedAt.Time, raw: pages, row: r.ID,
+		// An unreadable file is always kept with its row (saveUnreadable).
+		HasFile: r.Reason == ReasonUnreadable}
 	if r.ImportID.Valid {
 		id := uuid.UUID(r.ImportID.Bytes)
 		out.ImportID = &id
@@ -209,6 +218,10 @@ func (im *Importer) Intake(ctx context.Context, req IntakeRequest) (IntakeResult
 	}
 
 	pages, err := im.ReadPhotoPages(ctx, PhotoReadRequest{OrganizationID: req.OrganizationID, TaxpayerID: req.TaxpayerID, Files: [][]byte{req.Data}})
+	if errors.Is(err, ErrPhotoUnreadable) || errors.Is(err, ErrScannedPDF) {
+		// Never lost: the file itself waits for the office.
+		return im.saveUnreadable(ctx, q, req, sha)
+	}
 	if err != nil {
 		return IntakeResult{}, err
 	}
@@ -269,6 +282,55 @@ func (im *Importer) Intake(ctx context.Context, req IntakeRequest) (IntakeResult
 	}
 	res.Status, res.Report = IntakeImported, &rep
 	return res, nil
+}
+
+// saveUnreadable keeps a file that could not be read as a waiting
+// statement without pages, with the file itself.
+func (im *Importer) saveUnreadable(ctx context.Context, q *db.Queries, req IntakeRequest, sha string) (IntakeResult, error) {
+	media := photoMedia(req.Data)
+	if media == "" {
+		media = "application/pdf"
+	}
+	var res IntakeResult
+	err := database.BeginFunc(ctx, im.pool, func(tx pgx.Tx) error {
+		tq := q.WithTx(tx)
+		r, err := im.saveReview(ctx, tq, req, nil, [][][]string{}, []string{sha}, ReviewPending, ReasonUnreadable, 0, nil)
+		if err != nil {
+			return err
+		}
+		if err := tq.InsertBankStatementReviewFile(ctx, db.InsertBankStatementReviewFileParams{
+			ReviewID: r.Review.row, OrganizationID: req.OrganizationID, EngagementID: req.EngagementID,
+			FileName: req.FileName, ContentType: media, Data: req.Data,
+		}); err != nil {
+			return fmt.Errorf("statement: keep file: %w", err)
+		}
+		res = r
+		return nil
+	})
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	res.Status = IntakePending
+	return res, nil
+}
+
+// ReviewFile is a kept unreadable statement file.
+type ReviewFile struct {
+	Name, ContentType string
+	Data              []byte
+}
+
+// ReviewFileOf answers the kept file of a waiting statement.
+func (im *Importer) ReviewFileOf(ctx context.Context, organizationID, engagementID int64, id uuid.UUID) (ReviewFile, error) {
+	f, err := database.QueriesFor(im.pool).GetBankStatementReviewFile(ctx, db.GetBankStatementReviewFileParams{
+		OrganizationID: organizationID, EngagementID: engagementID, Uuid: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReviewFile{}, ErrReviewNotFound
+	}
+	if err != nil {
+		return ReviewFile{}, err
+	}
+	return ReviewFile{Name: f.FileName, ContentType: f.ContentType, Data: f.Data}, nil
 }
 
 func (im *Importer) savePending(ctx context.Context, q *db.Queries, req IntakeRequest, open *db.BankStatementReview, pages [][][]string, shas []string, reason string, lines int) (IntakeResult, error) {

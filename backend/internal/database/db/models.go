@@ -593,6 +593,16 @@ type BankStatementReview struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type BankStatementReviewFile struct {
+	ReviewID       int64              `json:"review_id"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	FileName       string             `json:"file_name"`
+	ContentType    string             `json:"content_type"`
+	Data           []byte             `json:"data"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type BankStatementTemplate struct {
 	ID             int64              `json:"id"`
 	Uuid           uuid.UUID          `json:"uuid"`

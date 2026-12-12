@@ -2,6 +2,7 @@ package statement
 
 import (
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -110,7 +111,19 @@ func TestIntakePhotoStatement(t *testing.T) {
 	if err != nil || res.Status != IntakeImported || res.Review.UUID != first || res.Review.Pages != 2 || f.count(t, f.box) != before+3 {
 		t.Fatalf("second page: %+v %v rows=%d", res, err, f.count(t, f.box)-before)
 	}
-	if f.reviewCount(t, ReviewPending) != 1 || f.reviewCount(t, ReviewImported) != 2 || f.reviewCount(t, ReviewDismissed) != 1 {
+
+	// 6. A photo that cannot be read at all: never lost, it waits with its
+	// file kept.
+	f.im.WithPhotoReader(&fakePhoto{err: errors.New("okunamadı")})
+	res, err = f.im.Intake(ctx, req(intakePhoto(6), ""))
+	if err != nil || res.Status != IntakePending || res.Review.Reason != ReasonUnreadable || !res.Review.HasFile || res.Review.Pages != 0 {
+		t.Fatalf("unreadable: %+v %v", res, err)
+	}
+	kept, err := f.im.ReviewFileOf(ctx, f.org, f.eng, res.Review.UUID)
+	if err != nil || string(kept.Data) != string(intakePhoto(6)) || kept.ContentType != "image/jpeg" {
+		t.Fatalf("kept file: %v %q", err, kept.ContentType)
+	}
+	if f.reviewCount(t, ReviewPending) != 2 || f.reviewCount(t, ReviewImported) != 2 || f.reviewCount(t, ReviewDismissed) != 1 {
 		t.Fatalf("records: pending=%d imported=%d dismissed=%d", f.reviewCount(t, ReviewPending), f.reviewCount(t, ReviewImported), f.reviewCount(t, ReviewDismissed))
 	}
 }

@@ -8,6 +8,9 @@
 --     "Ekstre fotoğrafını kontrol edin" penceresinde düzeltip kaydeder.
 -- Aynı sohbetten kısa aralıkla gelen fotoğraflar bekleyen ekstrenin
 -- sonraki sayfaları olur (geliş sırasıyla).
+-- Okunamayan fotoğraf da kaybolmaz: satır 'pending' (reason UNREADABLE,
+-- sayfa yok) kalır, dosyanın kendisi bank_statement_review_files'ta
+-- saklanır; müşavir panelden yeniden okutur.
 --
 -- Veri silmez; yeni tablo.
 
@@ -47,5 +50,24 @@ CREATE INDEX idx_bank_statement_reviews_sha ON bank_statement_reviews USING GIN 
 CREATE TRIGGER trg_bank_statement_reviews_set_updated_at
     BEFORE UPDATE ON bank_statement_reviews FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- RLS: engagement kapsamlı (geçiş durumunda, ekstre tablolarıyla aynı).
+-- Okunamayan ekstre fotoğrafının kendisi (en çok bir dosya, satırla silinir).
+CREATE TABLE bank_statement_review_files (
+    review_id        BIGINT       PRIMARY KEY REFERENCES bank_statement_reviews (id) ON DELETE CASCADE,
+    organization_id  BIGINT       NOT NULL,
+    engagement_id    BIGINT       NOT NULL,
+    file_name        TEXT         NOT NULL DEFAULT '',
+    content_type     TEXT         NOT NULL,
+    data             BYTEA        NOT NULL,
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_bank_statement_review_files_engagement
+        FOREIGN KEY (organization_id, engagement_id) REFERENCES engagements (organization_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_bank_statement_review_files_size CHECK (octet_length(data) BETWEEN 1 AND 52428800)
+);
+CREATE INDEX idx_bank_statement_review_files_engagement
+    ON bank_statement_review_files (organization_id, engagement_id);
+
+-- RLS: engagement kapsamlı. Yeni tablolar (000290 taxpayer_phones, 000294
+-- …) gibi geçiş durumunda açılır; zorlama (rls_enforce + rls_enforced.txt)
+-- ayrı ve bilinçli bir adımdır.
 SELECT rls_apply_engagement('bank_statement_reviews'::regclass);
+SELECT rls_apply_engagement('bank_statement_review_files'::regclass);

@@ -283,6 +283,21 @@ export const bankPostingService = {
     }>(slug, "GET", `${eng(engagement)}/bank-statements/reviews`);
     return r.items ?? [];
   },
+  /**
+   * Okunamayan ekstre fotoğrafının saklanan dosyası (#1167): panelde
+   * yeniden okunur. Bulunamazsa null.
+   */
+  async statementReviewFile(slug: string, engagement: string, id: string) {
+    const root = apiConfig.baseUrl.replace(/\/$/, "");
+    const response = await fetch(
+      `${root}${eng(engagement)}/bank-statements/reviews/${encodeURIComponent(id)}/file`,
+      { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
+    );
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const ext = blob.type === "application/pdf" ? "pdf" : "jpg";
+    return new File([blob], `ekstre.${ext}`, { type: blob.type });
+  },
   /** Kontrol bekleyen ekstreyi listeden kaldırır (hiçbir şey aktarılmaz). */
   dismissStatementReview(slug: string, engagement: string, id: string) {
     return tenantRequest<void>(

@@ -187,6 +187,32 @@ func (q *Queries) GetBankStatementReview(ctx context.Context, arg GetBankStateme
 	return i, err
 }
 
+const getBankStatementReviewFile = `-- name: GetBankStatementReviewFile :one
+SELECT f.file_name, f.content_type, f.data
+FROM bank_statement_review_files f
+JOIN bank_statement_reviews r ON r.id = f.review_id
+WHERE f.organization_id = $1 AND f.engagement_id = $2 AND r.uuid = $3
+`
+
+type GetBankStatementReviewFileParams struct {
+	OrganizationID int64     `json:"organization_id"`
+	EngagementID   int64     `json:"engagement_id"`
+	Uuid           uuid.UUID `json:"uuid"`
+}
+
+type GetBankStatementReviewFileRow struct {
+	FileName    string `json:"file_name"`
+	ContentType string `json:"content_type"`
+	Data        []byte `json:"data"`
+}
+
+func (q *Queries) GetBankStatementReviewFile(ctx context.Context, arg GetBankStatementReviewFileParams) (GetBankStatementReviewFileRow, error) {
+	row := q.db.QueryRow(ctx, getBankStatementReviewFile, arg.OrganizationID, arg.EngagementID, arg.Uuid)
+	var i GetBankStatementReviewFileRow
+	err := row.Scan(&i.FileName, &i.ContentType, &i.Data)
+	return i, err
+}
+
 const insertBankStatementReview = `-- name: InsertBankStatementReview :one
 INSERT INTO bank_statement_reviews (
     organization_id, engagement_id, taxpayer_id, source, chat_key, file_name, file_sha256,
@@ -251,6 +277,32 @@ func (q *Queries) InsertBankStatementReview(ctx context.Context, arg InsertBankS
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertBankStatementReviewFile = `-- name: InsertBankStatementReviewFile :exec
+INSERT INTO bank_statement_review_files (review_id, organization_id, engagement_id, file_name, content_type, data)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertBankStatementReviewFileParams struct {
+	ReviewID       int64  `json:"review_id"`
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	FileName       string `json:"file_name"`
+	ContentType    string `json:"content_type"`
+	Data           []byte `json:"data"`
+}
+
+func (q *Queries) InsertBankStatementReviewFile(ctx context.Context, arg InsertBankStatementReviewFileParams) error {
+	_, err := q.db.Exec(ctx, insertBankStatementReviewFile,
+		arg.ReviewID,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.FileName,
+		arg.ContentType,
+		arg.Data,
+	)
+	return err
 }
 
 const listBankStatementReviews = `-- name: ListBankStatementReviews :many

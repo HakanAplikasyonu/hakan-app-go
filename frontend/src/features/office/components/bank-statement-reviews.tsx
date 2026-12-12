@@ -75,8 +75,24 @@ export function BankStatementReviews({
   const items = q.data ?? [];
   if (items.length === 0) return null;
 
-  const open = (item: BankStatementReviewItem) => {
-    if (!item.review) {
+  const open = async (item: BankStatementReviewItem) => {
+    if (item.has_file) {
+      // Okunamamıştı: saklanan dosya yeniden okunur.
+      const f = await bankPostingService.statementReviewFile(
+        slug,
+        engagement,
+        item.uuid,
+      );
+      const r = f ? await handle.current?.readReview(item.uuid, [f]) : null;
+      if (!f || r?.state === "failed")
+        toast.error(
+          r?.state === "failed"
+            ? r.message
+            : t("office.bank.review.unreadable"),
+        );
+      return;
+    }
+    if (!item.review || item.review.pages.length === 0) {
       toast.error(t("office.bank.review.unreadable"));
       return;
     }
@@ -116,7 +132,7 @@ export function BankStatementReviews({
                     size="sm"
                     className="max-md:min-h-11"
                     data-testid="bank-statement-review-open"
-                    onClick={() => open(item)}
+                    onClick={() => void open(item)}
                   >
                     {t("office.bank.review.open")}
                   </Button>

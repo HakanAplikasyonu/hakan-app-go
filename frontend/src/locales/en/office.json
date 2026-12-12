@@ -5883,6 +5883,7 @@
   "bank.review.reason_NO_BALANCE": "No balance",
   "bank.review.reason_ROW_ERRORS": "Unreadable rows",
   "bank.review.reason_NO_ACCOUNT": "Account not found",
+  "bank.review.reason_UNREADABLE": "Photo could not be read",
   "bank.review.meta": "{{pages}} pages · {{date}}",
   "bank.review.open": "Check",
   "bank.review.dismiss": "Remove",

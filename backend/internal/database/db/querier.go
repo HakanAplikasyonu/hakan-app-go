@@ -698,6 +698,7 @@ type Querier interface {
 	GetBankPosting(ctx context.Context, arg GetBankPostingParams) (BankTransactionPosting, error)
 	GetBankPostingView(ctx context.Context, arg GetBankPostingViewParams) (GetBankPostingViewRow, error)
 	GetBankStatementReview(ctx context.Context, arg GetBankStatementReviewParams) (BankStatementReview, error)
+	GetBankStatementReviewFile(ctx context.Context, arg GetBankStatementReviewFileParams) (GetBankStatementReviewFileRow, error)
 	GetBankTransaction(ctx context.Context, arg GetBankTransactionParams) (BankTransaction, error)
 	// Tek hareketin ekranı (#528): hareket, eşleşmeleri ve adayları.
 	GetBankTransactionByUUID(ctx context.Context, arg GetBankTransactionByUUIDParams) (BankTransaction, error)
@@ -1090,6 +1091,7 @@ type Querier interface {
 	InsertBankStatementExportItems(ctx context.Context, arg InsertBankStatementExportItemsParams) (int64, error)
 	InsertBankStatementMark(ctx context.Context, arg InsertBankStatementMarkParams) error
 	InsertBankStatementReview(ctx context.Context, arg InsertBankStatementReviewParams) (BankStatementReview, error)
+	InsertBankStatementReviewFile(ctx context.Context, arg InsertBankStatementReviewFileParams) error
 	InsertBankTransaction(ctx context.Context, arg InsertBankTransactionParams) (BankTransaction, error)
 	InsertBankTransactionDocument(ctx context.Context, arg InsertBankTransactionDocumentParams) error
 	InsertBankTransactionMatch(ctx context.Context, arg InsertBankTransactionMatchParams) (BankTransactionMatch, error)

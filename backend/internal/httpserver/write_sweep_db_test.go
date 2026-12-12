@@ -944,7 +944,8 @@ func (e *sweepEnv) param(t *testing.T, name, path string) string {
 		if strings.Contains(path, "/luca-lists/") {
 			return "z-reports"
 		}
-	case "importId":
+	case "importId", "reviewUuid":
+		// Unknown ids answer 404 (never 5xx).
 		return uuid.NewString()
 	case "connectionUuid":
 		if strings.Contains(path, "/einvoice-connections/") {

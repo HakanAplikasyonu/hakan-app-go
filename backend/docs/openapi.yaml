@@ -20059,6 +20059,31 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/file:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: reviewUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Bank]
+      operationId: getTenantBankStatementReviewFile
+      summary: The kept file of a statement that could not be read
+      description: Requires `tenant.bank.read` (#1167). Only a waiting statement with `has_file` (reason `UNREADABLE`) has one; the panel reads it again with `…/bank-statements/photo-read`. Always a download.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The file
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/dismiss:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -25613,8 +25638,9 @@ paths:
           at once (`bank_statement.status: imported`); otherwise nothing is
           written and it waits on the Banka page and in the inbox
           (`status: pending`, `reason`, `review_uuid`; `uuid` is the review).
-          A text file whose balance breaks or whose account is not found
-          waits the same way. Photos of the same chat sent within 10 minutes
+          A photo that cannot be read at all waits too (`reason:
+          UNREADABLE`), with the file kept. A text file whose balance breaks
+          or whose account is not found waits the same way. Photos of the same chat sent within 10 minutes
           of a waiting statement are its next pages, in arrival order. The
           same file again is not read or imported again (`status: replayed`).
           `bank_statement.message` is the short Turkish status to show.
@@ -32605,17 +32631,18 @@ components:
 
     BankStatementReviewItem:
       type: object
-      required: [uuid, source, file_name, status, reason, lines, page_count, import_id, created_at, review]
+      required: [uuid, source, file_name, status, reason, lines, page_count, import_id, created_at, has_file, review]
       properties:
         uuid: { type: string, format: uuid }
         source: { type: string, enum: [whatsapp] }
         file_name: { type: string }
         status: { type: string, enum: [pending, imported, dismissed] }
-        reason: { type: string, enum: [BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT], description: Why it waits }
+        reason: { type: string, enum: [BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT, UNREADABLE], description: "Why it waits; UNREADABLE: the photo could not be read at all, its file is kept (has_file)" }
         lines: { type: integer, description: Movements read when it arrived }
         page_count: { type: integer }
         import_id: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
+        has_file: { type: boolean, description: "The unreadable file is kept: GET …/reviews/{reviewUuid}/file" }
         review:
           description: The pages and the check, as the review step answers it
           oneOf:
@@ -38777,7 +38804,7 @@ components:
         date: { type: [string, "null"], format: date, description: "Document date; arrival date for late documents and WhatsApp files" }
         description: { type: string, description: "Counterparty, vendor or bank description; the file name of a WhatsApp file" }
         reference: { type: [string, "null"], description: "Invoice, receipt or Z report number; the error code of a failed WhatsApp file" }
-        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT)" }
+        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT, UNREADABLE)" }
         target:
           type: object
           required: [tab, id]
@@ -41229,7 +41256,7 @@ components:
       properties:
         status: { type: string, enum: [imported, pending, replayed], description: "imported; pending: waits for a check on the Banka page, nothing written (#1167); replayed: the same file came before, nothing done." }
         review_uuid: { type: [string, "null"], format: uuid, description: "The photo / scanned statement's record (GET …/bank-statements/reviews); null for a text file imported directly." }
-        reason: { type: string, description: "Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS or NO_ACCOUNT; empty when imported." }
+        reason: { type: string, description: "Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT or UNREADABLE (the photo could not be read; it is kept); empty when imported." }
         waiting: { type: boolean, description: "The statement waits for the office (pending, or replayed while it waits)." }
         pages: { type: integer, description: "Pages read (photo / scanned statement)." }
         message: { type: string, description: "Short Turkish status: \"Ekstre alındı, N hareket aktarıldı\" or \"Ekstre alındı, kontrol bekliyor\"." }

@@ -68,16 +68,18 @@ test("CSV ekstre seçilen hesaba aktarılır, tekrarı yeni satır eklemez, tan�
   expect(unknown.status()).toBe(422);
   expect((await unknown.json()).error.code).toBe("STATEMENT_LAYOUT_UNKNOWN");
 
-  // Fotoğraf ekstre (#1167) okunmaya gider; tablo okunamazsa hiçbir şey
-  // yazılmaz ve kontrol bekleyen ekstre de açılmaz.
+  // Fotoğraf ekstre (#1167) okunmaya gider; okunamazsa hiçbir şey
+  // aktarılmaz ama dosya kaybolmaz: kontrol bekleyen ekstre olur.
   const photo = await api.postForm(`${base}/whatsapp/captures`, {
     ...fields,
-    file: { name: "ekstre.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0]) },
+    file: { name: "ekstre.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, Date.now() % 251]) },
   });
-  expect(photo.status()).toBe(422);
-  expect((await photo.json()).error.code).toBe("PHOTO_UNREADABLE");
-  const reviews = await api.json<{ items: unknown[] }>(await api.get(`${base}/bank-statements/reviews`));
-  expect(reviews.items).toEqual([]);
+  expect(photo.status(), await photo.text()).toBe(201);
+  const waiting = (await photo.json()).data.bank_statement as { status: string; reason: string; review_uuid: string; message: string };
+  expect(waiting).toMatchObject({ status: "pending", reason: "UNREADABLE", message: "Ekstre alındı, kontrol bekliyor" });
+  const reviews = await api.json<{ items: { uuid: string; has_file: boolean }[] }>(await api.get(`${base}/bank-statements/reviews`));
+  expect(reviews.items.find((r) => r.uuid === waiting.review_uuid)).toMatchObject({ has_file: true });
+  expect((await api.post(`${base}/bank-statements/reviews/${waiting.review_uuid}/dismiss`, {})).status()).toBe(204);
 
   // Geri alma panelinkiyle aynı.
   const undo = await api.json<{ deleted: number }>(await api.delete(`${base}/bank-statements/${saved.bank_statement.import_id}`));
