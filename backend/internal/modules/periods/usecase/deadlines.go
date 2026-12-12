@@ -413,3 +413,43 @@ func (s *Service) Deadlines(ctx context.Context, f DeadlineFilter) (Deadlines, e
 	out.Items = append(out.Items, rows[lo:hi]...)
 	return out, nil
 }
+
+// e-Defter berat yükleme son günü (#1167).
+//
+// Kural (varsayılan; GİB duyurusuyla doğrulanmadı, araştırma notundan):
+// aylık e-defterin beratları, dönemi izleyen dördüncü ayın 10'una (şahıs,
+// gelir vergisi mükellefi) ya da 14'üne (şirket, kurumlar vergisi
+// mükellefi) kadar GİB'e yüklenir. Ocak 2026 → 10 / 14 Mayıs 2026. 3 aylık
+// yükleyen mükellefte çeyreğin son ayına aynı kural uygulanır (Mart 2026
+// çeyreği → 10 / 14 Temmuz 2026). Son gün hafta sonu ya da resmi tatile
+// denk gelirse ilk iş gününe kayar (VUK 18, workday).
+//
+// GİB süreleri sık uzatır: ofis bir dönemin son gününü elle girer
+// (edefter_deadline_overrides); o zaman bu kural kullanılmaz. Sabitler
+// burada tek yerde; kural değişirse yalnız bunlar değişir.
+const (
+	// EDefterBeratMonthsAfter: son gün dönemin son ayından kaç ay sonra.
+	EDefterBeratMonthsAfter = 4
+	// EDefterBeratDayIndividual: şahıs (gelir vergisi) mükellefinin günü.
+	EDefterBeratDayIndividual = 10
+	// EDefterBeratDayLegal: şirket (kurumlar vergisi) mükellefinin günü.
+	EDefterBeratDayLegal = 14
+)
+
+// EDefterBeratDueDate is the default last day to upload the berat of the
+// e-defter of period (YYYY-MM, the month or the last month of a quarter);
+// legal is a company (kurumlar vergisi mükellefi). rolled tells whether it
+// moved to the next working day.
+func EDefterBeratDueDate(period string, legal bool) (due time.Time, rolled bool, err error) {
+	start, err := taxreturns.ParsePeriod(period)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	day := EDefterBeratDayIndividual
+	if legal {
+		day = EDefterBeratDayLegal
+	}
+	due = time.Date(start.Year(), start.Month()+EDefterBeratMonthsAfter, day, 0, 0, 0, 0, taxreturns.Istanbul)
+	due, rolled = workday.Next(due)
+	return due, rolled, nil
+}

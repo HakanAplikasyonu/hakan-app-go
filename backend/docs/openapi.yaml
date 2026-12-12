@@ -21317,6 +21317,205 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [DocumentArchive]
+      operationId: getEngagementEDefter
+      summary: e-Defter dönem tablosu (#1167)
+      description: |
+        Requires `tenant.documents.read` and engagement access. Per period
+        of `year` (default: the year of the last ended month): yevmiye,
+        kebir, yevmiye beratı and kebir beratı kept or not, the status and
+        the berat deadline. Complete needs yevmiye + both berats (the kebir
+        itself is shown, not required). The deadline is the office's day
+        for the period (GİB extension) or the default rule; the rule is a
+        research note, not verified with GİB, so the office can override
+        it. A berat whose book is not known counts as the yevmiye's.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer, minimum: 2010, maximum: 2100 }
+      responses:
+        "200":
+          description: Periods
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLedgerEDefterView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/import:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [DocumentArchive]
+      operationId: importEngagementEDefter
+      summary: e-Defter dosyalarını içe aktar (#1167)
+      description: |
+        Requires `tenant.documents.write`. The integrator's export: ZIPs
+        (one nested level) and XML / PDF files, at most 100 MB and 300
+        files in all. Each file is read for its kind, period and VKN (XBRL
+        header, else the GİB file name); a file of another taxpayer is
+        refused (`vkn_mismatch`), a file without a period takes `period`
+        or is refused. Files are kept one by one (the same file twice once,
+        `replayed`). HAKAN does not sign or submit the e-defter. The berat
+        warning of the taxpayer is refreshed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  items: { type: string, format: binary }
+                period: { $ref: "#/components/schemas/Period" }
+      responses:
+        "200":
+          description: What happened to each file
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLedgerImportResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "`STORAGE_UNAVAILABLE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/archive:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [DocumentArchive]
+      operationId: getEngagementEDefterArchive
+      summary: Bir yılın e-defter dosyaları ZIP olarak (#1167)
+      description: |
+        Requires `tenant.documents.read`. Every e-defter file (yevmiye,
+        kebir, berat) and other file of `year`, as `YYYY-MM/<yevmiye|kebir|berat|diger>/<file>`.
+        404 when the year has none.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2010, maximum: 2100 }
+      responses:
+        "200":
+          description: ZIP
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "`STORAGE_UNAVAILABLE`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/tenant/e-defter:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [DocumentArchive]
+      operationId: getOfficeEDefter
+      summary: Ofis geneli e-Defter takibi (#1167)
+      description: |
+        Requires `tenant.documents.read`. Every active taxpayer that keeps
+        an e-defter (settings, or an e-defter file kept) × the periods of
+        `year`, with counts and the nearest deadline; taxpayers with an
+        overdue period first. Without `tenant.engagements.read_all` only
+        assigned taxpayers. `only_incomplete=true`: only taxpayers with an
+        incomplete ended period. The office's deadline days and the default
+        rule are returned with it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer, minimum: 2010, maximum: 2100 }
+        - name: only_incomplete
+          in: query
+          required: false
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Taxpayers and periods
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeEDefterOffice" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/e-defter/deadlines/{period}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - name: period
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Period" }
+    put:
+      tags: [DocumentArchive]
+      operationId: putOfficeEDefterDeadline
+      summary: e-Defter berat son gününü ofis için gir (#1167)
+      description: |
+        Requires `tenant.settings.write`. GİB often extends the berat
+        deadline: the office enters the last day of a period (the month,
+        or the last month of a quarter) for every taxpayer. `due_date` null
+        or empty removes it (204) and the default rule applies again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                due_date: { type: [string, "null"], format: date }
+                note: { type: string, maxLength: 300 }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeEDefterDeadlineOverride" }
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -27121,13 +27320,14 @@ components:
         help: { type: string }
     EinvoiceIntegrator:
       type: object
-      required: [id, name, fields, ip_filtered, unverified]
+      required: [id, name, fields, ip_filtered, unverified, ledger_fetch]
       properties:
         id: { type: string }
         name: { type: string }
         fields: { type: array, items: { $ref: "#/components/schemas/EinvoiceIntegratorField" } }
         ip_filtered: { type: boolean }
         unverified: { type: boolean, description: "The adapter has not been checked with the integrator's test user yet (QNB eFinans); the office sees a note" }
+        ledger_fetch: { type: boolean, description: "The integrator can send the e-defter files (yevmiye, kebir, berats) itself (#1167). False for every integrator until its e-defter service is verified." }
     EnvelopeEinvoiceIntegratorList:
       type: object
       required: [success, data, meta]
@@ -38444,6 +38644,7 @@ components:
       additionalProperties: false
       properties:
         period_kind: { $ref: "#/components/schemas/LedgerPeriodKind" }
+        e_defter: { type: boolean, description: "The taxpayer keeps an e-defter (#1167): listed on the office e-Defter page and checked for the berat deadline. Omitted: unchanged." }
     EnvelopeLedgerSettings:
       type: object
       required: [success, data, meta]
@@ -38464,6 +38665,11 @@ components:
         readable: { type: boolean, description: "false: the summary could not be read (the file is stored)" }
         uploaded_by_name: { type: string }
         created_at: { type: string, format: date-time }
+        berat_of: { $ref: "#/components/schemas/LedgerBeratOf" }
+    LedgerBeratOf:
+      type: string
+      enum: [yevmiye, kebir]
+      description: "For a berat: the book it certifies (yevmiye beratı / kebir beratı); absent when not known."
     LedgerPeriod:
       type: object
       required: [period, kinds, files, expected, missing]
@@ -38477,9 +38683,11 @@ components:
         missing: { type: boolean, description: "expected and no book file" }
     LedgerList:
       type: object
-      required: [period_kind, last_completed, items, periods, missing]
+      required: [period_kind, e_defter, fetch_available, last_completed, items, periods, missing]
       properties:
         period_kind: { $ref: "#/components/schemas/LedgerPeriodKind" }
+        e_defter: { type: boolean, description: "The taxpayer keeps an e-defter (settings)" }
+        fetch_available: { type: boolean, description: "An integrator of the taxpayer can send the e-defter files (\"Entegratörden çek\"); false while no integrator supports it" }
         last_completed: { $ref: "#/components/schemas/Period" }
         items:
           type: array
@@ -38554,7 +38762,7 @@ components:
       required: [readable, format]
       properties:
         readable: { type: boolean }
-        format: { type: string, description: "xlsx, xls, csv, xml, zip" }
+        format: { type: string, description: "xlsx, xls, csv, xml, zip, pdf" }
         reason:
           type: string
           enum: [empty, too_large, legacy_xls, unsupported, no_columns, no_entries, bad_xml, bad_zip, no_mizan_header, no_bordro]
@@ -38567,6 +38775,146 @@ components:
         e_defter: { $ref: "#/components/schemas/LedgerEDefterSummary" }
         mizan: { $ref: "#/components/schemas/LedgerMizanSummary" }
         bordro: { $ref: "#/components/schemas/LedgerBordroSummary" }
+        e_defter_meta: { $ref: "#/components/schemas/LedgerEDefterMeta" }
+    LedgerEDefterMeta:
+      type: object
+      description: "What an imported e-defter file says about itself (#1167): from the XBRL header, else from the GİB file name (VKN-YYYYMM-Y|K|YB|KB-NNNNNN)."
+      required: [kind]
+      properties:
+        kind: { $ref: "#/components/schemas/LedgerKind" }
+        berat_of: { $ref: "#/components/schemas/LedgerBeratOf" }
+        tax_id: { type: string, description: VKN / TCKN read from the file }
+        period: { $ref: "#/components/schemas/Period" }
+        period_end: { $ref: "#/components/schemas/Period" }
+        berat_id: { type: string }
+        berat_date: { type: string, format: date, description: "Day GİB signed the berat" }
+    LedgerEDefterPeriod:
+      type: object
+      required: [period, yevmiye, kebir, yevmiye_berat, kebir_berat, status, due_date, due_overridden]
+      properties:
+        period: { $ref: "#/components/schemas/Period" }
+        yevmiye: { type: boolean }
+        kebir: { type: boolean, description: "Shown, not required: since January 2025 only the kebir's berat is uploaded" }
+        yevmiye_berat: { type: boolean }
+        kebir_berat: { type: boolean }
+        status:
+          type: string
+          enum: [complete, berat_waiting, missing, overdue, open, not_expected]
+          description: "complete: yevmiye + yevmiye beratı + kebir beratı (Tamam); berat_waiting: yevmiye kept, a berat not, deadline ahead (Berat bekleniyor); missing: no yevmiye, deadline ahead (Eksik); overdue: something required missing after the deadline; open: the period has not ended; not_expected: before the engagement started, no file"
+        due_date: { type: string, format: date, description: "Last day to upload the berats: the office's day (due_overridden) or the default rule (the 4th month after the period, day 10 for şahıs / 14 for şirket, next working day)" }
+        due_overridden: { type: boolean }
+    LedgerEDefterView:
+      type: object
+      required: [year, period_kind, e_defter, taxpayer_kind, today, periods, retention_years, fetch_available]
+      properties:
+        year: { type: integer }
+        period_kind: { $ref: "#/components/schemas/LedgerPeriodKind" }
+        e_defter: { type: boolean }
+        taxpayer_kind: { type: string, enum: [legal, individual] }
+        today: { type: string, format: date }
+        periods:
+          type: array
+          description: 12 months, or 4 quarters keyed by their last month
+          items: { $ref: "#/components/schemas/LedgerEDefterPeriod" }
+        retention_years: { type: integer, description: "Saklama süresi (10 yıl)" }
+        fetch_available: { type: boolean }
+    EnvelopeLedgerEDefterView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LedgerEDefterView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    LedgerImportFile:
+      type: object
+      required: [file_name, status]
+      properties:
+        file_name: { type: string }
+        status: { type: string, enum: [created, replayed, rejected] }
+        reason:
+          type: string
+          enum: [vkn_mismatch, no_period, future_period, not_edefter, unsupported, too_large, too_many_files, bad_zip]
+        kind: { $ref: "#/components/schemas/LedgerKind" }
+        period: { type: string }
+        berat_of: { $ref: "#/components/schemas/LedgerBeratOf" }
+    LedgerImportResult:
+      type: object
+      required: [files, created, replayed, rejected]
+      properties:
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerImportFile" }
+        created: { type: integer }
+        replayed: { type: integer }
+        rejected: { type: integer }
+    EnvelopeLedgerImportResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LedgerImportResult" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EDefterDeadlineOverride:
+      type: object
+      required: [period, due_date, note]
+      properties:
+        period: { $ref: "#/components/schemas/Period" }
+        due_date: { type: string, format: date }
+        note: { type: string }
+    EnvelopeEDefterDeadlineOverride:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EDefterDeadlineOverride" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EDefterOfficeRow:
+      type: object
+      required: [engagement_uuid, taxpayer_title, taxpayer_tax_id, taxpayer_kind, period_kind, periods, complete, incomplete, overdue, next_due, next_due_period]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        taxpayer_kind: { type: string, enum: [legal, individual] }
+        period_kind: { $ref: "#/components/schemas/LedgerPeriodKind" }
+        periods:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerEDefterPeriod" }
+        complete: { type: integer }
+        incomplete: { type: integer, description: Ended periods that are not complete }
+        overdue: { type: integer }
+        next_due: { type: [string, "null"], format: date, description: "Nearest deadline of an incomplete period that has not passed" }
+        next_due_period: { type: [string, "null"] }
+    EDefterOffice:
+      type: object
+      required: [year, today, items, taxpayers, incomplete, overdue, overrides, retention_years, rule]
+      properties:
+        year: { type: integer }
+        today: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/EDefterOfficeRow" }
+        taxpayers: { type: integer, description: e-defter taxpayers (before the incomplete filter) }
+        incomplete: { type: integer, description: Taxpayers with an incomplete ended period }
+        overdue: { type: integer, description: Taxpayers with an overdue period }
+        overrides:
+          type: array
+          items: { $ref: "#/components/schemas/EDefterDeadlineOverride" }
+        retention_years: { type: integer }
+        rule:
+          type: object
+          required: [months_after, day_individual, day_legal]
+          properties:
+            months_after: { type: integer }
+            day_individual: { type: integer }
+            day_legal: { type: integer }
+    EnvelopeEDefterOffice:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EDefterOffice" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     LedgerMizanLine:
       type: object
       required: [code, name, debit, credit, debit_balance, credit_balance]

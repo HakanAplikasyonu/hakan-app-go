@@ -172,6 +172,8 @@ export const routes = {
       const s = q.toString();
       return `/t/${encodeURIComponent(slug)}/document-collection${s ? `?${s}` : ""}`;
     },
+    /** Ofis geneli e-Defter takibi: mükellef × dönem (#1167). */
+    edefter: (slug: string) => `/t/${encodeURIComponent(slug)}/e-defter`,
     /** e-Tebligat takibi (#955). */
     officialNotices: (slug: string) =>
       `/t/${encodeURIComponent(slug)}/official-notices`,

@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowRightLeft,
+  Archive,
   Bell,
   BookOpenCheck,
   BrainCircuit,
@@ -353,6 +354,14 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "office.nav_tax_returns",
             href: routes.tenant.taxReturns(slug),
             icon: FileCheck2,
+          },
+          {
+            // e-Defter beyan takibi ve saklama (#1167).
+            id: "e-defter",
+            titleKey: "office.edefter.nav",
+            href: routes.tenant.edefter(slug),
+            icon: Archive,
+            permission: permissions.tenant.documents.read,
           },
           {
             id: "invoices",

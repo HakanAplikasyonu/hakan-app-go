@@ -12,6 +12,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const autoResolveOtherEDefterWarnings = `-- name: AutoResolveOtherEDefterWarnings :execrows
+UPDATE data_warnings
+SET status = 'auto_resolved', resolved_at = NOW(), resolved_by = NULL
+WHERE organization_id = $1 AND engagement_id = $2
+  AND producer = 'control:edefter_berat' AND status = 'open'
+  AND NOT (period = ANY($3::text[]))
+`
+
+type AutoResolveOtherEDefterWarningsParams struct {
+	OrganizationID int64    `json:"organization_id"`
+	EngagementID   int64    `json:"engagement_id"`
+	Periods        []string `json:"periods"`
+}
+
+// Bu taramada denetlenmeyen dönemlerin (pencereden çıkan, e-defter işareti
+// kaldırılan) açık berat uyarıları kendiliğinden kapanır.
+func (q *Queries) AutoResolveOtherEDefterWarnings(ctx context.Context, arg AutoResolveOtherEDefterWarningsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, autoResolveOtherEDefterWarnings, arg.OrganizationID, arg.EngagementID, arg.Periods)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteEDefterDeadlineOverride = `-- name: DeleteEDefterDeadlineOverride :execrows
+DELETE FROM edefter_deadline_overrides
+WHERE organization_id = $1 AND period = $2
+`
+
+type DeleteEDefterDeadlineOverrideParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	Period         string `json:"period"`
+}
+
+func (q *Queries) DeleteEDefterDeadlineOverride(ctx context.Context, arg DeleteEDefterDeadlineOverrideParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEDefterDeadlineOverride, arg.OrganizationID, arg.Period)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteLedgerFile = `-- name: DeleteLedgerFile :one
 DELETE FROM ledger_files
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = $3
@@ -32,7 +74,7 @@ func (q *Queries) DeleteLedgerFile(ctx context.Context, arg DeleteLedgerFilePara
 }
 
 const getLedgerFile = `-- name: GetLedgerFile :one
-SELECT id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at FROM ledger_files
+SELECT id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at, berat_of, tax_id FROM ledger_files
 WHERE organization_id = $1 AND engagement_id = $2 AND uuid = $3
 `
 
@@ -61,12 +103,14 @@ func (q *Queries) GetLedgerFile(ctx context.Context, arg GetLedgerFileParams) (L
 		&i.Summary,
 		&i.UploadedBy,
 		&i.CreatedAt,
+		&i.BeratOf,
+		&i.TaxID,
 	)
 	return i, err
 }
 
 const getLedgerFileBySha = `-- name: GetLedgerFileBySha :one
-SELECT id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at FROM ledger_files
+SELECT id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at, berat_of, tax_id FROM ledger_files
 WHERE organization_id = $1 AND engagement_id = $2 AND sha256 = $3
 `
 
@@ -95,12 +139,14 @@ func (q *Queries) GetLedgerFileBySha(ctx context.Context, arg GetLedgerFileBySha
 		&i.Summary,
 		&i.UploadedBy,
 		&i.CreatedAt,
+		&i.BeratOf,
+		&i.TaxID,
 	)
 	return i, err
 }
 
 const getLedgerSettings = `-- name: GetLedgerSettings :one
-SELECT period_kind FROM ledger_settings
+SELECT period_kind, e_defter FROM ledger_settings
 WHERE organization_id = $1 AND engagement_id = $2
 `
 
@@ -109,23 +155,58 @@ type GetLedgerSettingsParams struct {
 	EngagementID   int64 `json:"engagement_id"`
 }
 
-func (q *Queries) GetLedgerSettings(ctx context.Context, arg GetLedgerSettingsParams) (string, error) {
+type GetLedgerSettingsRow struct {
+	PeriodKind string `json:"period_kind"`
+	EDefter    bool   `json:"e_defter"`
+}
+
+func (q *Queries) GetLedgerSettings(ctx context.Context, arg GetLedgerSettingsParams) (GetLedgerSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getLedgerSettings, arg.OrganizationID, arg.EngagementID)
-	var period_kind string
-	err := row.Scan(&period_kind)
-	return period_kind, err
+	var i GetLedgerSettingsRow
+	err := row.Scan(&i.PeriodKind, &i.EDefter)
+	return i, err
+}
+
+const getLedgerTaxpayer = `-- name: GetLedgerTaxpayer :one
+
+SELECT t.tax_id, t.kind, t.title
+FROM engagements e
+JOIN taxpayers t ON t.id = e.taxpayer_id
+WHERE e.organization_id = $1 AND e.id = $2
+`
+
+type GetLedgerTaxpayerParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	EngagementID   int64 `json:"engagement_id"`
+}
+
+type GetLedgerTaxpayerRow struct {
+	TaxID string `json:"tax_id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+}
+
+// e-Defter beyan takibi ve saklama (#1167).
+// Yüklenen e-defter dosyasındaki VKN bu mükellefinki mi; berat son günü
+// şirket / şahıs ayrımına bağlı.
+func (q *Queries) GetLedgerTaxpayer(ctx context.Context, arg GetLedgerTaxpayerParams) (GetLedgerTaxpayerRow, error) {
+	row := q.db.QueryRow(ctx, getLedgerTaxpayer, arg.OrganizationID, arg.EngagementID)
+	var i GetLedgerTaxpayerRow
+	err := row.Scan(&i.TaxID, &i.Kind, &i.Title)
+	return i, err
 }
 
 const insertLedgerFile = `-- name: InsertLedgerFile :one
 INSERT INTO ledger_files (
     organization_id, engagement_id, kind, period, file_name, content_type, storage_key,
-    sha256, size_bytes, readable, summary, uploaded_by
+    sha256, size_bytes, readable, summary, uploaded_by, berat_of, tax_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12::bigint
+    $8, $9, $10, $11, $12::bigint,
+    $13::text, $14::text
 )
 ON CONFLICT (engagement_id, sha256) DO NOTHING
-RETURNING id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at
+RETURNING id, uuid, organization_id, engagement_id, kind, period, file_name, content_type, storage_key, sha256, size_bytes, readable, summary, uploaded_by, created_at, berat_of, tax_id
 `
 
 type InsertLedgerFileParams struct {
@@ -141,6 +222,8 @@ type InsertLedgerFileParams struct {
 	Readable       bool        `json:"readable"`
 	Summary        []byte      `json:"summary"`
 	UploadedBy     pgtype.Int8 `json:"uploaded_by"`
+	BeratOf        pgtype.Text `json:"berat_of"`
+	TaxID          pgtype.Text `json:"tax_id"`
 }
 
 // Aynı dosya (sha256) ikinci kez gelirse satır açılmaz (boş sonuç).
@@ -158,6 +241,8 @@ func (q *Queries) InsertLedgerFile(ctx context.Context, arg InsertLedgerFilePara
 		arg.Readable,
 		arg.Summary,
 		arg.UploadedBy,
+		arg.BeratOf,
+		arg.TaxID,
 	)
 	var i LedgerFile
 	err := row.Scan(
@@ -176,13 +261,282 @@ func (q *Queries) InsertLedgerFile(ctx context.Context, arg InsertLedgerFilePara
 		&i.Summary,
 		&i.UploadedBy,
 		&i.CreatedAt,
+		&i.BeratOf,
+		&i.TaxID,
 	)
 	return i, err
 }
 
+const listEDefterDeadlineOverrides = `-- name: ListEDefterDeadlineOverrides :many
+SELECT period, due_date, note, updated_at
+FROM edefter_deadline_overrides
+WHERE organization_id = $1
+ORDER BY period DESC
+LIMIT 500
+`
+
+type ListEDefterDeadlineOverridesRow struct {
+	Period    string             `json:"period"`
+	DueDate   pgtype.Date        `json:"due_date"`
+	Note      string             `json:"note"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListEDefterDeadlineOverrides(ctx context.Context, organizationID int64) ([]ListEDefterDeadlineOverridesRow, error) {
+	rows, err := q.db.Query(ctx, listEDefterDeadlineOverrides, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEDefterDeadlineOverridesRow{}
+	for rows.Next() {
+		var i ListEDefterDeadlineOverridesRow
+		if err := rows.Scan(
+			&i.Period,
+			&i.DueDate,
+			&i.Note,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEDefterEngagements = `-- name: ListEDefterEngagements :many
+SELECT e.id, e.uuid, e.started_at, t.title AS taxpayer_title, t.tax_id AS taxpayer_tax_id, t.kind AS taxpayer_kind,
+       COALESCE(s.period_kind, 'monthly')::text AS period_kind
+FROM engagements e
+JOIN taxpayers t ON t.id = e.taxpayer_id
+LEFT JOIN ledger_settings s ON s.organization_id = e.organization_id AND s.engagement_id = e.id
+WHERE e.organization_id = $1 AND e.ended_at IS NULL
+  AND ($2::bool OR e.id IN (
+        SELECT a.engagement_id FROM engagement_assignments a
+        WHERE a.organization_id = $1 AND a.user_id = $3))
+  AND (COALESCE(s.e_defter, FALSE) OR EXISTS (
+        SELECT 1 FROM ledger_files f
+        WHERE f.organization_id = e.organization_id AND f.engagement_id = e.id
+          AND f.kind IN ('e_defter_yevmiye', 'e_defter_kebir', 'berat')))
+ORDER BY t.title, e.id
+LIMIT 2000
+`
+
+type ListEDefterEngagementsParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	AllEngagements bool  `json:"all_engagements"`
+	UserID         int64 `json:"user_id"`
+}
+
+type ListEDefterEngagementsRow struct {
+	ID            int64              `json:"id"`
+	Uuid          uuid.UUID          `json:"uuid"`
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	TaxpayerTitle string             `json:"taxpayer_title"`
+	TaxpayerTaxID string             `json:"taxpayer_tax_id"`
+	TaxpayerKind  string             `json:"taxpayer_kind"`
+	PeriodKind    string             `json:"period_kind"`
+}
+
+// tenant-lint: org-wide ofis geneli e-Defter sayfası; read_all yoksa engagement_assignments ile süzülür
+// e-defter tutan (ayarda işaretli ya da e-defter dosyası yüklenmiş) etkin
+// mükellefler.
+func (q *Queries) ListEDefterEngagements(ctx context.Context, arg ListEDefterEngagementsParams) ([]ListEDefterEngagementsRow, error) {
+	rows, err := q.db.Query(ctx, listEDefterEngagements, arg.OrganizationID, arg.AllEngagements, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEDefterEngagementsRow{}
+	for rows.Next() {
+		var i ListEDefterEngagementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.StartedAt,
+			&i.TaxpayerTitle,
+			&i.TaxpayerTaxID,
+			&i.TaxpayerKind,
+			&i.PeriodKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEDefterFiles = `-- name: ListEDefterFiles :many
+SELECT engagement_id, kind, period, berat_of
+FROM ledger_files
+WHERE organization_id = $1 AND engagement_id = ANY($2::bigint[])
+  AND period >= $3 AND period <= $4
+  AND kind IN ('e_defter_yevmiye', 'e_defter_kebir', 'berat')
+`
+
+type ListEDefterFilesParams struct {
+	OrganizationID int64   `json:"organization_id"`
+	EngagementIds  []int64 `json:"engagement_ids"`
+	PeriodFrom     string  `json:"period_from"`
+	PeriodTo       string  `json:"period_to"`
+}
+
+type ListEDefterFilesRow struct {
+	EngagementID int64       `json:"engagement_id"`
+	Kind         string      `json:"kind"`
+	Period       string      `json:"period"`
+	BeratOf      pgtype.Text `json:"berat_of"`
+}
+
+// tenant-lint: org-wide ofis geneli e-Defter sayfası; işler ListEDefterEngagements'tan (atamaya uyar)
+// Verilen işlerin dönem aralığındaki e-defter dosyaları (yalnız tür ve dönem).
+func (q *Queries) ListEDefterFiles(ctx context.Context, arg ListEDefterFilesParams) ([]ListEDefterFilesRow, error) {
+	rows, err := q.db.Query(ctx, listEDefterFiles,
+		arg.OrganizationID,
+		arg.EngagementIds,
+		arg.PeriodFrom,
+		arg.PeriodTo,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEDefterFilesRow{}
+	for rows.Next() {
+		var i ListEDefterFilesRow
+		if err := rows.Scan(
+			&i.EngagementID,
+			&i.Kind,
+			&i.Period,
+			&i.BeratOf,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEDefterWarningSubjects = `-- name: ListEDefterWarningSubjects :many
+SELECT e.organization_id, e.id AS engagement_id, e.taxpayer_id, e.started_at
+FROM engagements e
+LEFT JOIN ledger_settings s ON s.organization_id = e.organization_id AND s.engagement_id = e.id
+WHERE e.status = 'active'
+  AND (COALESCE(s.e_defter, FALSE)
+       OR EXISTS (SELECT 1 FROM ledger_files f
+                  WHERE f.organization_id = e.organization_id AND f.engagement_id = e.id
+                    AND f.kind IN ('e_defter_yevmiye', 'e_defter_kebir', 'berat'))
+       OR EXISTS (SELECT 1 FROM data_warnings w
+                  WHERE w.organization_id = e.organization_id AND w.engagement_id = e.id
+                    AND w.producer = 'control:edefter_berat' AND w.status = 'open'))
+ORDER BY e.organization_id, e.id
+`
+
+type ListEDefterWarningSubjectsRow struct {
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	TaxpayerID     int64              `json:"taxpayer_id"`
+	StartedAt      pgtype.Timestamptz `json:"started_at"`
+}
+
+// tenant-lint: cross-org zamanlanmış iş bütün ofislerin e-defter tutan etkin mükelleflerini tarar (berat son günü uyarısı)
+func (q *Queries) ListEDefterWarningSubjects(ctx context.Context) ([]ListEDefterWarningSubjectsRow, error) {
+	rows, err := q.db.Query(ctx, listEDefterWarningSubjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEDefterWarningSubjectsRow{}
+	for rows.Next() {
+		var i ListEDefterWarningSubjectsRow
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.EngagementID,
+			&i.TaxpayerID,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLedgerArchiveFiles = `-- name: ListLedgerArchiveFiles :many
+SELECT id, kind, period, file_name, storage_key, berat_of
+FROM ledger_files
+WHERE organization_id = $1 AND engagement_id = $2
+  AND period >= $3 AND period <= $4
+  AND kind IN ('e_defter_yevmiye', 'e_defter_kebir', 'berat', 'other')
+ORDER BY period, kind, file_name, id
+LIMIT 2000
+`
+
+type ListLedgerArchiveFilesParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	EngagementID   int64  `json:"engagement_id"`
+	PeriodFrom     string `json:"period_from"`
+	PeriodTo       string `json:"period_to"`
+}
+
+type ListLedgerArchiveFilesRow struct {
+	ID         int64       `json:"id"`
+	Kind       string      `json:"kind"`
+	Period     string      `json:"period"`
+	FileName   string      `json:"file_name"`
+	StorageKey string      `json:"storage_key"`
+	BeratOf    pgtype.Text `json:"berat_of"`
+}
+
+// Bir mükellefin bir yılının e-defter dosyaları ve diğer dosyaları (yılı
+// ZIP olarak indir). Luca dökümleri (işletme, mizan, bordro) girmez.
+func (q *Queries) ListLedgerArchiveFiles(ctx context.Context, arg ListLedgerArchiveFilesParams) ([]ListLedgerArchiveFilesRow, error) {
+	rows, err := q.db.Query(ctx, listLedgerArchiveFiles,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.PeriodFrom,
+		arg.PeriodTo,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLedgerArchiveFilesRow{}
+	for rows.Next() {
+		var i ListLedgerArchiveFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Period,
+			&i.FileName,
+			&i.StorageKey,
+			&i.BeratOf,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLedgerFiles = `-- name: ListLedgerFiles :many
 
-SELECT id, uuid, kind, period, file_name, content_type, size_bytes, readable, uploaded_by, created_at,
+SELECT id, uuid, kind, period, file_name, content_type, size_bytes, readable, uploaded_by, created_at, berat_of, tax_id,
        COALESCE((SELECT btrim(u.name || ' ' || u.surname) FROM users u WHERE u.id = f.uploaded_by), '')::text AS uploaded_by_name
 FROM ledger_files f
 WHERE f.organization_id = $1 AND f.engagement_id = $2
@@ -206,6 +560,8 @@ type ListLedgerFilesRow struct {
 	Readable       bool               `json:"readable"`
 	UploadedBy     pgtype.Int8        `json:"uploaded_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	BeratOf        pgtype.Text        `json:"berat_of"`
+	TaxID          pgtype.Text        `json:"tax_id"`
 	UploadedByName string             `json:"uploaded_by_name"`
 }
 
@@ -232,6 +588,8 @@ func (q *Queries) ListLedgerFiles(ctx context.Context, arg ListLedgerFilesParams
 			&i.Readable,
 			&i.UploadedBy,
 			&i.CreatedAt,
+			&i.BeratOf,
+			&i.TaxID,
 			&i.UploadedByName,
 		); err != nil {
 			return nil, err
@@ -244,30 +602,81 @@ func (q *Queries) ListLedgerFiles(ctx context.Context, arg ListLedgerFilesParams
 	return items, nil
 }
 
+const upsertEDefterDeadlineOverride = `-- name: UpsertEDefterDeadlineOverride :one
+INSERT INTO edefter_deadline_overrides (organization_id, period, due_date, note, updated_by, updated_at)
+VALUES ($1, $2, $3, $4, $5::bigint, NOW())
+ON CONFLICT (organization_id, period) DO UPDATE
+SET due_date = EXCLUDED.due_date, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+RETURNING period, due_date, note, updated_at
+`
+
+type UpsertEDefterDeadlineOverrideParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	Period         string      `json:"period"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Note           string      `json:"note"`
+	UpdatedBy      pgtype.Int8 `json:"updated_by"`
+}
+
+type UpsertEDefterDeadlineOverrideRow struct {
+	Period    string             `json:"period"`
+	DueDate   pgtype.Date        `json:"due_date"`
+	Note      string             `json:"note"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) UpsertEDefterDeadlineOverride(ctx context.Context, arg UpsertEDefterDeadlineOverrideParams) (UpsertEDefterDeadlineOverrideRow, error) {
+	row := q.db.QueryRow(ctx, upsertEDefterDeadlineOverride,
+		arg.OrganizationID,
+		arg.Period,
+		arg.DueDate,
+		arg.Note,
+		arg.UpdatedBy,
+	)
+	var i UpsertEDefterDeadlineOverrideRow
+	err := row.Scan(
+		&i.Period,
+		&i.DueDate,
+		&i.Note,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const upsertLedgerSettings = `-- name: UpsertLedgerSettings :one
-INSERT INTO ledger_settings (organization_id, engagement_id, period_kind, updated_by, updated_at)
-VALUES ($1, $2, $3, $4::bigint, NOW())
+INSERT INTO ledger_settings (organization_id, engagement_id, period_kind, e_defter, updated_by, updated_at)
+VALUES ($1, $2, $3, COALESCE($4::bool, FALSE), $5::bigint, NOW())
 ON CONFLICT (engagement_id) DO UPDATE
-SET period_kind = EXCLUDED.period_kind, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+SET period_kind = EXCLUDED.period_kind,
+    e_defter = COALESCE($4::bool, ledger_settings.e_defter),
+    updated_by = EXCLUDED.updated_by, updated_at = NOW()
 WHERE ledger_settings.organization_id = EXCLUDED.organization_id
-RETURNING period_kind
+RETURNING period_kind, e_defter
 `
 
 type UpsertLedgerSettingsParams struct {
 	OrganizationID int64       `json:"organization_id"`
 	EngagementID   int64       `json:"engagement_id"`
 	PeriodKind     string      `json:"period_kind"`
+	EDefter        pgtype.Bool `json:"e_defter"`
 	UpdatedBy      pgtype.Int8 `json:"updated_by"`
 }
 
-func (q *Queries) UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (string, error) {
+type UpsertLedgerSettingsRow struct {
+	PeriodKind string `json:"period_kind"`
+	EDefter    bool   `json:"e_defter"`
+}
+
+// e_defter boş gelirse (yalnız defter dönemi değişiyor) eski değer kalır.
+func (q *Queries) UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (UpsertLedgerSettingsRow, error) {
 	row := q.db.QueryRow(ctx, upsertLedgerSettings,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.PeriodKind,
+		arg.EDefter,
 		arg.UpdatedBy,
 	)
-	var period_kind string
-	err := row.Scan(&period_kind)
-	return period_kind, err
+	var i UpsertLedgerSettingsRow
+	err := row.Scan(&i.PeriodKind, &i.EDefter)
+	return i, err
 }

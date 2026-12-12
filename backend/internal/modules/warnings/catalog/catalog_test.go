@@ -91,6 +91,8 @@ func TestCatalogMatchesDocAndSeed(t *testing.T) {
 		"Z_NUMBER_GAP": true, "Z_NUMBER_DUPLICATE": true, "Z_DAY_GAP": true,
 		// SGK bildirge süreleri (docs/05, denetim-sgk A2)
 		"SGK_NOTICE_DUE_SOON": true, "SGK_NOTICE_OVERDUE": true, "SGK_EXIT_NOTICE_MISSING": true,
+		// e-Defter berat son günü (#1167)
+		"EDEFTER_BERAT_MISSING": true,
 	}
 	for code, sev := range doc {
 		if _, ok := Lookup(code); !ok {

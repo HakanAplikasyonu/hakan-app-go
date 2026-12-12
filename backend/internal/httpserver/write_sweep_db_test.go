@@ -473,6 +473,10 @@ var tenantWrites = map[string]sweepCase{
 		fields:   map[string]string{"period": "2026-10", "kind": "isletme_defteri"}},
 	"PUT /v1/tenant/engagements/{engagementUuid}/ledgers/settings":        {body: `{"period_kind":"quarterly"}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
+	// e-Defter beyan takibi (#1167): entegratör dökümü ve ofisin berat son günü.
+	"POST /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/import": {file: "files", fileName: "yevmiye.xml",
+		fileBody: `<?xml version="1.0"?><edefter:defter xmlns:edefter="http://www.edefter.gov.tr" xmlns:gl-cor="c"><gl-cor:documentInfo><gl-cor:entriesType>journal</gl-cor:entriesType><gl-cor:periodCoveredStart>2026-10-01</gl-cor:periodCoveredStart></gl-cor:documentInfo><gl-cor:entryHeader><gl-cor:entryDetail><gl-cor:account><gl-cor:accountMainID>100</gl-cor:accountMainID></gl-cor:account><gl-cor:amount>10</gl-cor:amount><gl-cor:debitCreditCode>D</gl-cor:debitCreditCode></gl-cor:entryDetail></gl-cor:entryHeader></edefter:defter>`},
+	"PUT /v1/tenant/e-defter/deadlines/{period}": {body: `{"due_date":"2027-03-31","note":"tarama"}`},
 
 	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
 	"POST /v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates":                        {body: `{"vendor_tax_number":"1234567890","account_code":"770.01","decision":"rejected"}`},

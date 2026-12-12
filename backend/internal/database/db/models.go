@@ -1097,6 +1097,16 @@ type DocumentUploadSetting struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type EdefterDeadlineOverride struct {
+	ID             int64              `json:"id"`
+	OrganizationID int64              `json:"organization_id"`
+	Period         string             `json:"period"`
+	DueDate        pgtype.Date        `json:"due_date"`
+	Note           string             `json:"note"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Employee struct {
 	ID               int64              `json:"id"`
 	Uuid             uuid.UUID          `json:"uuid"`
@@ -1824,6 +1834,8 @@ type LedgerFile struct {
 	Summary        []byte             `json:"summary"`
 	UploadedBy     pgtype.Int8        `json:"uploaded_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	BeratOf        pgtype.Text        `json:"berat_of"`
+	TaxID          pgtype.Text        `json:"tax_id"`
 }
 
 type LedgerSetting struct {
@@ -1833,6 +1845,7 @@ type LedgerSetting struct {
 	PeriodKind     string             `json:"period_kind"`
 	UpdatedBy      pgtype.Int8        `json:"updated_by"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	EDefter        bool               `json:"e_defter"`
 }
 
 type LegalAcceptance struct {
