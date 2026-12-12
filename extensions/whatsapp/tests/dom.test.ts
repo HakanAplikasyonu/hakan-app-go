@@ -59,11 +59,12 @@ describe("chat fixture", () => {
     const bars = document.querySelectorAll(`.${BAR_CLASS}`);
     expect(bars).toHaveLength(4);
     const labels = (i: number) => Array.from(bars[i]!.shadowRoot!.querySelectorAll("button")).map((b) => b.textContent);
-    expect(labels(0)).toEqual(["Gider olarak kaydet", "Z raporu olarak kaydet", "Belge olarak kaydet", "Yabancı fatura olarak kaydet"]);
+    // Fotoğraf: dördü ve banka ekstresi (fotoğraf ekstre, #1167).
+    expect(labels(0)).toEqual(["Gider olarak kaydet", "Z raporu olarak kaydet", "Belge olarak kaydet", "Yabancı fatura olarak kaydet", "Banka ekstresi olarak kaydet"]);
     // PDF: belge, yabancı fatura ve banka ekstresi (#780).
     expect(labels(2)).toEqual(["Belge olarak kaydet", "Yabancı fatura olarak kaydet", "Banka ekstresi olarak kaydet"]);
-    // Fotoğraf taraması (JPG belge): ekstre düğmesi yok.
-    expect(labels(3)).not.toContain("Banka ekstresi olarak kaydet");
+    // Fotoğraf taraması (JPG belge): ekstrenin fotoğrafı da olabilir (#1167).
+    expect(labels(3)).toContain("Banka ekstresi olarak kaydet");
     (bars[0]!.shadowRoot!.querySelector('button[data-target="income"]') as HTMLButtonElement).click();
     expect(onSave).toHaveBeenCalledWith("income", expect.objectContaining({ kind: "image" }));
     // Our own nodes do not turn into media.
