@@ -30,6 +30,8 @@ import { useOpenReceipt } from '@/features/files/receipt';
 import { GapCard, VatSummaryCard } from '@/features/summary/summary-cards';
 import { visibleTabs } from '@/features/documents/tabs';
 import { LucaReportCard } from '@/features/luca/luca-report-card';
+import { LucaMonthCard } from '@/features/luca/luca-month-card';
+import { StatementReviewsCard } from '@/features/bank-statements/statement-reviews-card';
 import { canRemind } from '@/features/doctasks/channels';
 import { statusLabel, statusTone, taskTitle, type TaskStatus } from '@/features/doctasks/format';
 import { RemindAllButton, RemindButton } from '@/features/doctasks/remind-button';
@@ -90,6 +92,9 @@ export default function ClientDetailScreen() {
       {/* Oğuz'un canlı geri bildirimi: seçili ayın KDV hesabı (oran kırılımı, gelen / giden toplamları) ve eksikler. */}
       <VatSummaryCard engagement={engagement} period={monthPeriod} />
       <GapCard engagement={engagement} period={monthPeriod} current={current} />
+
+      {/* #1167: WhatsApp'tan gelip aktarılmayan ekstreler; kontrol web'de, bekleyen yoksa kart görünmez. */}
+      <StatementReviewsCard engagement={engagement} />
 
       <Card>
         <Text variant="heading">İletişim</Text>
@@ -208,6 +213,9 @@ export default function ClientDetailScreen() {
 
       {/* Luca'dan mizan / bordro çek (sözleşme 1.6): istek ofisteki Luca yardımcısına gider; yetkisi olmayana kart görünmez. */}
       <LucaReportCard engagement={engagement} title={ct?.title ?? title ?? ''} />
+
+      {/* Seçili ayın Luca aktarımları, tür tür (#1165): yalnız okunur; aktarım yoksa kart görünmez. */}
+      <LucaMonthCard engagement={engagement} period={monthPeriod} />
 
       {/* Kayıt sekmeleri (Oğuz'un canlı geri bildirimi): gelen / giden faturalar, banka, Z raporları, masraflar; satır belge ayrıntısını açar.
           Belgeler kartının altında: mevcut akışlar kaydırmadan aynı yere ulaşır. */}

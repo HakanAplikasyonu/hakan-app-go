@@ -33,7 +33,27 @@ export function useLucaReportTasks(engagement: string, enabled = true) {
   });
 }
 
-export type StartInput = { kind: ReportKind; period: string; period_start?: string };
+/**
+ * Ayın Luca toplu aktarımları (`GET /v1/tenant/agent-tasks?kind=luca_bulk_export`,
+ * #1165): yalnız okunur. Açık aktarım varken kendini yeniler.
+ */
+export function useLucaMonthTransfers(engagement: string, period: string, enabled = true) {
+  const org = useOrganization();
+  return useQuery({
+    queryKey: ['engagement', org, engagement, 'luca-month', period],
+    queryFn: async () => {
+      const page = await api.get<Schemas['AgentTaskPage']>('/v1/tenant/agent-tasks', {
+        organization: org,
+        query: { kind: 'luca_bulk_export', engagement_uuid: engagement, period, limit: 50 },
+      });
+      return page.items;
+    },
+    enabled: enabled && !!engagement && !!period,
+    refetchInterval: (q) => (q.state.data?.some((t) => isOpen(t.status)) ? POLL_MS * 1.5 : false),
+  });
+}
+
+export type StartInput ={ kind: ReportKind; period: string; period_start?: string };
 
 /** "Luca'dan mizan çek" / "Luca'dan bordro çek": görev ofis bilgisayarına gider. */
 export function useStartLucaReport(engagement: string) {

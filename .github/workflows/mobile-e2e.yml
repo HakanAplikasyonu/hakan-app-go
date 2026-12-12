@@ -96,14 +96,43 @@ jobs:
             || sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
           grep -o 'android:usesCleartextTraffic="[a-z]*"' "$manifest"
 
+      # Gradle düşerse portalın o an yanıt verip vermediği burada görünür
+      # (Gradle'ın "was not found" iletisi ağ hatasını söylemiyor).
+      - name: Eklenti portalı erişimi (tanı)
+        continue-on-error: true
+        run: |
+          base=https://plugins.gradle.org/m2/org/gradle/toolchains
+          for u in \
+            $base/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom \
+            $base/foojay-resolver/1.0.0/foojay-resolver-1.0.0.pom \
+            $base/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar; do
+            curl -sS -o /dev/null -L -w "%{http_code} %{url_effective}\n" -A "Gradle/9.4.1" "$u" || true
+          done
+
       - name: APK (assembleRelease, x86_64)
         working-directory: ${{ matrix.app }}/android
         # Eklenti/bağımlılık indirmesi ağ yüzünden düşebiliyor (plugins.gradle.org;
-        # #300 ikinci koşu): bir kez daha denenir. Derleme hatası iki kez de düşer.
+        # #300 ikinci koşu). 2026-12-12 gece koşusu: @react-native/gradle-plugin'in
+        # settings.gradle.kts'i foojay-resolver-convention 1.0.0'ı ister; eklenti
+        # portalı yarım dakika boyunca yanıt vermedi, iki deneme de düştü (sürüm
+        # portalda duruyor, aynı anda koşan öbür iş onu indirdi). Gradle'ın kendi
+        # indirme yeniden denemesi artırıldı (6 deneme, artan bekleme) ve dıştaki
+        # deneme 3'e çıktı, aralar uzadı. Derleme hatası üç kez de düşer.
         run: |
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --stacktrace \
-            || { echo "::warning::Gradle ilk denemede düştü, yeniden deneniyor"; sleep 20; \
-                 ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --stacktrace; }
+          build() {
+            ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --stacktrace \
+              -Dorg.gradle.internal.repository.max.retries=6 \
+              -Dorg.gradle.internal.repository.initial.backoff=2000 \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000
+          }
+          build && exit 0
+          for wait in 60 180; do
+            echo "::warning::Gradle derlemesi düştü, ${wait} sn sonra yeniden deneniyor"
+            sleep "$wait"
+            build && exit 0
+          done
+          exit 1
 
       - name: Maestro
         run: |
