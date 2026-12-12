@@ -96,6 +96,8 @@ jobs:
             || sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
           grep -o 'android:usesCleartextTraffic="[a-z]*"' "$manifest"
 
+      # Gradle düşerse portalın o an yanıt verip vermediği burada görünür
+      # (Gradle'ın "was not found" iletisi ağ hatasını söylemiyor).
       - name: Eklenti portalı erişimi (tanı)
         continue-on-error: true
         run: |
@@ -125,8 +127,6 @@ jobs:
               -Dorg.gradle.internal.http.socketTimeout=120000
           }
           build && exit 0
-          # Tanı: ikinci denemede ağ hatasının nedeni (--info) görünsün.
-          build --info 2>&1 | grep -iE "foojay|Could not|status code|refused|timed out|Caused by|handshake|certificate" | head -60 || true
           for wait in 60 180; do
             echo "::warning::Gradle derlemesi düştü, ${wait} sn sonra yeniden deneniyor"
             sleep "$wait"
