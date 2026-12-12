@@ -428,6 +428,56 @@ func (q *Queries) ListRetailSalesForContinuity(ctx context.Context, arg ListReta
 	return items, nil
 }
 
+const listRetailSalesForReview = `-- name: ListRetailSalesForReview :many
+SELECT id, period, approval_status, subtotal_amount, tax_amount, total_amount FROM retail_sales
+WHERE taxpayer_id = $1
+  AND COALESCE(okc_serial_number, '') = $2::text
+ORDER BY id
+`
+
+type ListRetailSalesForReviewParams struct {
+	TaxpayerID int64  `json:"taxpayer_id"`
+	Okc        string `json:"okc"`
+}
+
+type ListRetailSalesForReviewRow struct {
+	ID             int64          `json:"id"`
+	Period         pgtype.Text    `json:"period"`
+	ApprovalStatus string         `json:"approval_status"`
+	SubtotalAmount pgtype.Numeric `json:"subtotal_amount"`
+	TaxAmount      pgtype.Numeric `json:"tax_amount"`
+	TotalAmount    pgtype.Numeric `json:"total_amount"`
+}
+
+// Z reports of one ÖKC (” = those without a serial number) for the office's
+// document review checks (#1167: HIGH_AMOUNT, ROUNDING_DIFFERENCE).
+func (q *Queries) ListRetailSalesForReview(ctx context.Context, arg ListRetailSalesForReviewParams) ([]ListRetailSalesForReviewRow, error) {
+	rows, err := q.db.Query(ctx, listRetailSalesForReview, arg.TaxpayerID, arg.Okc)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRetailSalesForReviewRow{}
+	for rows.Next() {
+		var i ListRetailSalesForReviewRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Period,
+			&i.ApprovalStatus,
+			&i.SubtotalAmount,
+			&i.TaxAmount,
+			&i.TotalAmount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openWarningCodesForEntity = `-- name: OpenWarningCodesForEntity :many
 SELECT DISTINCT code FROM data_warnings
 WHERE organization_id = $1 AND engagement_id = $2

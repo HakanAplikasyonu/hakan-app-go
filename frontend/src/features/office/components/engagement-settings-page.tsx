@@ -15,6 +15,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import { CariOpeningPanel } from "./cari-opening-panel";
+import { HighAmountLimitSection } from "./high-amount-limit-section";
 import { InvoiceTaxAccountsSection } from "./invoice-tax-accounts-section";
 import {
   LucaInvoiceLineModePanel,
@@ -39,8 +40,9 @@ export function EngagementSettingsPage({ engagement }: { engagement: string }) {
   const plan = can(Permission.TenantAccountPlanRead);
   const invoices = can(Permission.TenantInvoicesRead);
   const editReceipts = can(Permission.TenantReceiptsApprove);
+  const warnings = can(Permission.TenantWarningsRead);
 
-  if (!receipts && !journals && !plan && !invoices)
+  if (!receipts && !journals && !plan && !invoices && !warnings)
     return (
       <BosDurum
         baslik={t("office.taxpayer_settings.forbidden_title")}
@@ -99,6 +101,23 @@ export function EngagementSettingsPage({ engagement }: { engagement: string }) {
             <InvoiceTaxAccountsSection
               engagement={engagement}
               canEdit={can(Permission.TenantJournalsWrite)}
+            />
+          </div>
+        </Panel>
+      ) : null}
+
+      {warnings ? (
+        <Panel
+          id="high-amount"
+          title={t("office.taxpayer_settings.high_amount.title")}
+          description={t("office.taxpayer_settings.high_amount.description")}
+        >
+          <div className="p-4">
+            {/* Mükellefe özel yüksek tutar sınırı (#1167); yazma uyarı
+                kuralı yetkisiyle (sunucu PUT'u aynı izinle korur). */}
+            <HighAmountLimitSection
+              engagement={engagement}
+              canEdit={can(Permission.TenantWarningRulesWrite)}
             />
           </div>
         </Panel>

@@ -538,8 +538,9 @@ func (s *Service) retailCandidates(ctx context.Context, sc engagementctx.Scope, 
 		return nil, err
 	}
 	out := make([]candidate, 0, len(rows))
+	tol := *RoundingTolerance(ctx, s.q, sc)
 	for _, r := range rows {
-		v := retailView(r, lines[r.ID])
+		v := retailView(r, lines[r.ID], tol)
 		c := base
 		c.HasDate, c.AmountOK = r.SaleDate.Valid, dec(r.TotalAmount).IsPositive()
 		if r.SaleDate.Valid {

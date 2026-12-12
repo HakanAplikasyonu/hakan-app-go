@@ -5812,5 +5812,20 @@
   "bank.matching.kind_detail_cash_deposit": "a cash deposit",
   "bank.matching.kind_detail_cash_withdrawal": "a cash withdrawal",
   "bank.matching.kind_detail_private_or_non_business": "a private expense",
-  "bank.matching.kind_detail_unknown": "an unclassified movement"
+  "bank.matching.kind_detail_unknown": "an unclassified movement",
+  "zreport_view.checks": "Warnings",
+  "zreport_view.check_HIGH_AMOUNT": "High amount: the grand total (VAT included) is above the high amount limit (the taxpayer's own limit from the Settings tab when set, else the office's). Review the report and approve it on its own.",
+  "zreport_view.check_ROUNDING_DIFFERENCE": "Rounding threshold exceeded: the VAT rate lines or subtotal + VAT do not add up to the grand total. Approved as it is, no sales entry is built; compare the amounts with the photo.",
+  "taxpayer_settings.high_amount.title": "High amount limit",
+  "taxpayer_settings.high_amount.description": "Replaces the office's limit for this taxpayer's invoices, expenses and Z reports. A document above it gets the \"High amount\" warning and stays out of bulk approval.",
+  "taxpayer_settings.high_amount.label": "Taxpayer limit (TL)",
+  "taxpayer_settings.high_amount.placeholder": "Empty: the office's limit",
+  "taxpayer_settings.high_amount.office": "Office limit: {{amount}} TL",
+  "taxpayer_settings.high_amount.office_off": "The office has no limit; the check runs only if a limit is set here.",
+  "taxpayer_settings.high_amount.own": "{{amount}} TL applies to this taxpayer.",
+  "taxpayer_settings.high_amount.inherit": "No taxpayer limit; the office's limit applies.",
+  "taxpayer_settings.high_amount.invalid": "The limit must be an amount above zero (e.g. 50,000.00).",
+  "taxpayer_settings.high_amount.saved": "High amount limit saved",
+  "taxpayer_settings.high_amount.save_failed": "High amount limit could not be saved",
+  "taxpayer_settings.high_amount.load_failed": "Warning settings could not be loaded."
 }

@@ -8981,7 +8981,9 @@ paths:
         reports (Z_NUMBER_GAP), the same number on another day
         (Z_NUMBER_DUPLICATE), more than one day without a report (Z_DAY_GAP,
         info: the device may be closed). Rejected reports are left out.
-        Warnings no longer found are resolved. The check also runs after every
+        Warnings no longer found are resolved. The office's review checks
+        (#1167: HIGH_AMOUNT, ROUNDING_DIFFERENCE) run on every report too,
+        those without a serial number included. The check also runs after every
         Z capture and correction.
       security:
         - bearerAuth: []
@@ -28740,12 +28742,12 @@ components:
         approval_status: { type: string, enum: [pending, approved, rejected] }
         ocr_confidence: { type: [string, "null"] }
         has_attachment: { type: boolean }
-        warnings: { type: array, items: { type: string }, description: Open warning codes on the report }
+        warnings: { type: array, items: { type: string }, description: "Open warning codes on the report: the continuity codes and the office's review checks (#1167): HIGH_AMOUNT (grand total above the taxpayer's or else the office's high amount limit) and ROUNDING_DIFFERENCE (the VAT rate lines or subtotal + VAT miss the grand total by more than the kuruş farkı eşiği)" }
         journal:
           oneOf:
             - $ref: "#/components/schemas/ReceiptJournalRef"
             - type: "null"
-        breakdown_mismatch: { type: boolean, description: the rate lines differ from the total by more than 0.10 }
+        breakdown_mismatch: { type: boolean, description: "the rate lines differ from the total by more than the office's kuruş farkı eşiği (ROUNDING_DIFFERENCE tolerance, default 0.10)" }
         review_fields:
           type: array
           description: "Fields to check on a pending photo Z report (#780): date, z_report_number, card_amount, vat_20_tax, ..."
