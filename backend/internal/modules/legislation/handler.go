@@ -1,0 +1,181 @@
+package legislation
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/module"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/apiquery"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
+)
+
+// CodeAlreadyApproved: the office already approved the item.
+const CodeAlreadyApproved = "ALREADY_APPROVED"
+
+// Handler serves the office's Mevzuat page.
+type Handler struct{ svc *Service }
+
+// NewHandler builds the handler; svc may be nil (no database).
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// Module mounts the routes: every member with settings read sees the
+// feed; asking for an AI note and approving is the settings writer's.
+type Module struct{ H *Handler }
+
+// Name implements module.Module.
+func (Module) Name() string { return "legislation" }
+
+// Routes implements module.Module.
+func (m Module) Routes(r *module.Router) {
+	h := m.H
+	if h == nil {
+		h = &Handler{}
+	}
+	r.Tenant("GET /v1/tenant/legislation", rbac.PermTenantSettingsRead, h.List)
+	r.Tenant("POST /v1/tenant/legislation/seen", rbac.PermTenantSettingsRead, h.Seen)
+	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/summary", rbac.PermTenantSettingsWrite, h.Summary)
+	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/approve", rbac.PermTenantSettingsWrite, h.Approve)
+}
+
+var errNoService = errors.New("legislation: no database")
+
+func actor(r *http.Request) int64 {
+	if p, ok := authctx.PrincipalFrom(r.Context()); ok {
+		return p.UserInternal
+	}
+	return 0
+}
+
+func (h *Handler) ready(w http.ResponseWriter, r *http.Request) bool {
+	if h.svc == nil {
+		h.fail(w, r, errNoService)
+		return false
+	}
+	return true
+}
+
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		response.NotFound(w, r, "Mevzuat kaydı bulunamadı.")
+	case errors.Is(err, ErrAlreadyApproved):
+		response.Conflict(w, r, CodeAlreadyApproved, "Bu düzenleme zaten onaylandı.")
+	case errors.Is(err, ErrInvalid):
+		msg := err.Error()
+		if i := strings.Index(msg, ": "); i >= 0 {
+			msg = msg[i+2:]
+		}
+		response.BadRequest(w, r, response.CodeValidationError, msg)
+	default:
+		response.InternalErr(w, r, err, "Mevzuat isteği işlenemedi.")
+	}
+}
+
+func itemID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	id, err := uuid.Parse(r.PathValue("itemUuid"))
+	if err != nil {
+		response.NotFound(w, r, "Mevzuat kaydı bulunamadı.")
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+// List: GET /v1/tenant/legislation?filter=relevant|all&limit&offset.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	f := ListFilter{Limit: apiquery.DefaultLimit}
+	switch q.Get("filter") {
+	case "", "relevant":
+		f.RelevantOnly = true
+	case "all":
+	default:
+		response.BadRequest(w, r, response.CodeValidationError, "filter must be relevant or all")
+		return
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			response.BadRequest(w, r, response.CodeValidationError, "limit must be a positive number")
+			return
+		}
+		f.Limit = int32(min(n, int(apiquery.MaxLimit))) //nolint:gosec // bounded above
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 1_000_000 {
+			response.BadRequest(w, r, response.CodeValidationError, "offset must be between 0 and 1000000")
+			return
+		}
+		f.Offset = int32(n) //nolint:gosec // bounded above
+	}
+	page, err := h.svc.List(r.Context(), orgctx.Must(r.Context()), actor(r), f)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, page)
+}
+
+// Seen: POST /v1/tenant/legislation/seen (the user opened the page).
+func (h *Handler) Seen(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	if err := h.svc.MarkSeen(r.Context(), orgctx.Must(r.Context()), actor(r)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Summary: POST /v1/tenant/legislation/items/{itemUuid}/summary.
+func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Summary(r.Context(), orgctx.Must(r.Context()), actor(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
+// Approve: POST /v1/tenant/legislation/items/{itemUuid}/approve.
+func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	id, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	var in PostInput
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		response.BadRequest(w, r, response.CodeValidationError, "Invalid request body")
+		return
+	}
+	post, err := h.svc.Approve(r.Context(), orgctx.Must(r.Context()), actor(r), id, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusCreated, post)
+}

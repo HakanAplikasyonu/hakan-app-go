@@ -20187,6 +20187,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/legislation": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The legislation feed (Mevzuat,
+         * @description Requires `tenant.settings.read`. Items of the Resmî Gazete daily
+         *     index (platform-wide, fetched by the worker), newest first.
+         *     `filter=relevant` (default) keeps the items tagged for accounting
+         *     offices (tax, social security, e-invoice…), `all` keeps every item.
+         *     `new`: fetched after the caller last opened the page (`POST
+         *     /v1/tenant/legislation/seen`). `post`: this office approved the item.
+         */
+        get: operations["listLegislation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/seen": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The caller opened the Mevzuat page (#1167)
+         * @description Requires `tenant.settings.read`. Items fetched before now are no longer `new` for the caller.
+         */
+        post: operations["markLegislationSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/items/{itemUuid}/summary": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                itemUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The item's short plain-Turkish note (#1167)
+         * @description Requires `tenant.settings.write`. Returns the stored note, or writes
+         *     it with AI (billed to this office, kept for every office) when the
+         *     item is relevant, AI is on (`LEGISLATION_AI_SUMMARY`) and the daily
+         *     platform cap (`LEGISLATION_AI_DAILY_MAX`) is not reached. Otherwise
+         *     `status` says why there is none.
+         */
+        post: operations["legislationItemSummary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/items/{itemUuid}/approve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                itemUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an item for the office's clients (#1167)
+         * @description Requires `tenant.settings.write`. Creates the office's post with its
+         *     own title (1–300 characters) and note (at most 3000). Once per item:
+         *     `409 ALREADY_APPROVED`.
+         */
+        post: operations["approveLegislationItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/automations": {
         parameters: {
             query?: never;
@@ -34104,6 +34223,75 @@ export interface components {
             /** Format: date-time */
             published_at: string;
             logo_url: string | null;
+        };
+        LegislationPostRef: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            status: "published" | "withdrawn";
+        };
+        LegislationItem: {
+            /** Format: uuid */
+            uuid: string;
+            /**
+             * Format: date
+             * @description The Resmî Gazete issue day
+             */
+            issue_date: string;
+            /** @description Published in a mükerrer (extra) issue */
+            repeated: boolean;
+            /** @description e.g. YÜRÜTME VE İDARE BÖLÜMÜ */
+            section: string;
+            /** @description e.g. TEBLİĞLER */
+            kind: string;
+            title: string;
+            /** @description The original text on the Resmî Gazete (https) */
+            url: string;
+            relevant: boolean;
+            tags: string[];
+            /** @description Short plain-Turkish AI note, when written */
+            summary: string | null;
+            /** Format: date-time */
+            fetched_at: string;
+            /** @description Fetched after the caller last opened the page */
+            new: boolean;
+            post: components["schemas"]["LegislationPostRef"] | null;
+        };
+        LegislationPage: {
+            items: components["schemas"]["LegislationItem"][];
+            total: number;
+            new_count: number;
+            /** @description AI notes are available */
+            summaries_on: boolean;
+            limit: number;
+            offset: number;
+        };
+        LegislationSummary: {
+            /** @enum {string} */
+            status: "ready" | "off" | "limit" | "not_relevant" | "failed";
+            summary: string | null;
+        };
+        LegislationPostInput: {
+            title: string;
+            note: string;
+        };
+        EnvelopeLegislationPage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationPage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLegislationSummary: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationSummary"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLegislationPostRef: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationPostRef"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeOfficeSiteView: {
             /** @enum {boolean} */
@@ -65347,6 +65535,137 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLegislation: {
+        parameters: {
+            query?: {
+                filter?: "relevant" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the feed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markLegislationSeen: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    legislationItemSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                itemUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The note or why there is none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationSummary"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    approveLegislationItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                itemUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegislationPostInput"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPostRef"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
