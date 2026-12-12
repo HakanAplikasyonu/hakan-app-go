@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/extract"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/posting"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/zcheck"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/catalog"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
@@ -24,7 +25,7 @@ import (
 )
 
 // ZContinuityProducer is the data_warning producer of the Z continuity check.
-const ZContinuityProducer = "control:z_continuity"
+const ZContinuityProducer = zcheck.ContinuityProducer
 
 // VatLine is one VAT rate of a Z report.
 type VatLine struct {
@@ -539,55 +540,10 @@ func (s *Service) CheckZContinuity(ctx context.Context, sc engagementctx.Scope, 
 }
 
 // checkZDevice runs the continuity check (when okc is a serial number) and
-// the review checks on one ÖKC's Z reports; it returns the ids of the
-// reports with a finding.
+// the review checks on one ÖKC's Z reports (zcheck, shared with the source
+// sync); it returns the ids of the reports with a finding.
 func checkZDevice(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (map[int64]bool, error) {
-	found := map[int64]bool{}
-	if okc != "" {
-		ids, err := checkZContinuity(ctx, q, w, subj, okc)
-		if err != nil {
-			return found, err
-		}
-		for id := range ids {
-			found[id] = true
-		}
-	}
-	ids, err := reviewZReports(ctx, q, w, subj, okc)
-	for id := range ids {
-		found[id] = true
-	}
-	return found, err
-}
-
-// checkZContinuity is the continuity check of one ÖKC (okc trimmed, not
-// empty); it returns the ids of the reports with a finding.
-func checkZContinuity(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (map[int64]bool, error) {
-	rows, err := q.ListRetailSalesForContinuity(ctx, db.ListRetailSalesForContinuityParams{TaxpayerID: subj.TaxpayerID, OkcSerialNumber: text(okc)})
-	if err != nil {
-		return nil, err
-	}
-	days := make([]posting.ZDay, 0, len(rows))
-	for _, r := range rows {
-		days = append(days, posting.ZDay{ID: r.ID, Date: r.SaleDate.Time, Number: r.ZReportNumber.String})
-	}
-	found := posting.Continuity(days, posting.MaxGapDays)
-	out := map[int64]bool{}
-	for _, r := range rows {
-		id := r.ID
-		var findings []engine.Finding
-		for _, f := range found[r.ID] {
-			f.Params["okc_serial_number"] = okc
-			findings = append(findings, engine.Finding{Code: f.Code, Params: f.Params})
-		}
-		if len(findings) > 0 {
-			out[id] = true
-		}
-		if _, err := w.Apply(ctx, subj, ZContinuityProducer,
-			engine.Entity{Type: catalog.EntityRetailSale, ID: &id, Period: r.Period.String}, posting.ZCodes, findings); err != nil {
-			return out, err
-		}
-	}
-	return out, nil
+	return zcheck.Device(ctx, q, w, subj, okc)
 }
 
 // RunZContinuity checks every ÖKC of the taxpayer; it returns the number of
