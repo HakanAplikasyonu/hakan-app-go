@@ -170,13 +170,18 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
         label: t("office.nav_invoices"),
         permission: Permission.TenantInvoicesRead,
       },
+      // Uyarılar, İnceleme ve Yüklemeler (#1167): bilanço defterinde Ay
+      // ekranının "Sorunlu" süzgeci ve yükleme alanı aynı işi görür; sekmeler
+      // "Diğer"de. İşletme defterinde Ay ekranı yok, çubukta kalırlar.
       {
         href: routes.tenant.engagementWarnings(slug, engagement),
+        more: !singleEntry,
         label: t("office.engagement.tab_warnings"),
         permission: Permission.TenantWarningsRead,
       },
       {
         href: routes.tenant.engagementReview(slug, engagement),
+        more: !singleEntry,
         label: t("office.engagement.tab_review"),
         permission: Permission.TenantReviewRead,
       },
@@ -211,6 +216,7 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       // yanında; makbuz "mustahsil" sınıfında alış faturasıdır.
       {
         href: routes.tenant.engagementMustahsil(slug, engagement),
+        more: true,
         label: t("office.engagement.tab_mustahsil"),
         permission: Permission.TenantInvoicesRead,
       },
@@ -235,8 +241,10 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
         permission: Permission.TenantAccountPlanRead,
         balanceOnly: true,
       },
+      // Fişler (#1167): ayın fişleri Ay ekranında; tam liste "Diğer"de.
       {
         href: routes.tenant.engagementJournals(slug, engagement),
+        more: true,
         label: t("office.engagement.tab_journals"),
         permission: Permission.TenantJournalsRead,
         balanceOnly: true,
@@ -269,6 +277,7 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       },
       {
         href: routes.tenant.engagementUpload(slug, engagement),
+        more: !singleEntry,
         label: t("office.engagement.tab_upload"),
       },
       // Genel Excel / CSV içe aktarma (#518 B1).
@@ -472,7 +481,9 @@ export const EngagementTabs = memo(function EngagementTabs({
   const scroller = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
 
-  const overview = tabs[0]?.href ?? "";
+  // Sekme kimliği genel bakış adresine göre (kayıtlı sabitlemeler); Ay
+  // ekranı ilk sekme olsa da taban mükellefin kök adresi.
+  const overview = (tabs[0]?.href ?? "").replace(/\/month$/, "");
   const idOf = useCallback(
     (tab: EngagementTab) => tabId(overview, tab.href),
     [overview],

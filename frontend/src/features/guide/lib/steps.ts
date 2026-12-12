@@ -212,10 +212,10 @@ export const TOUR_STEPS: TourStep[] = [
     bodyKey: "help.guide.tour.copilot",
   },
   {
-    id: "review",
-    target: "review",
-    titleKey: "office.nav_review",
-    bodyKey: "help.guide.tour.review",
+    id: "todo",
+    target: "todo",
+    titleKey: "office.nav_todo",
+    bodyKey: "help.guide.tour.todo",
   },
   {
     id: "taxpayers",
@@ -224,10 +224,10 @@ export const TOUR_STEPS: TourStep[] = [
     bodyKey: "help.guide.tour.taxpayers",
   },
   {
-    id: "journals",
-    target: "journals",
-    titleKey: "office.journals.nav",
-    bodyKey: "help.guide.tour.journals",
+    id: "transfers",
+    target: "transfers",
+    titleKey: "office.transfers.nav",
+    bodyKey: "help.guide.tour.transfers",
   },
   {
     id: "tax-returns",

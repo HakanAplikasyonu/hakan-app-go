@@ -60,6 +60,26 @@ export function useEdefterChecks(slug: string, engagement: string) {
 }
 
 /**
+ * Ofisin bu ayki Luca aktarımları (#1167 Aktarımlar özeti): mükellef
+ * başına tür durumları bundan çıkar; açık aktarım varken 15 sn'de bir.
+ */
+export function useOfficeMonthTransfers(
+  slug: string,
+  period: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...agentTaskKeys.all(slug), "office-month", period],
+    queryFn: () => agentTaskService.listPeriod(slug, period),
+    enabled: enabled && !!period,
+    refetchInterval: (q) =>
+      q.state.data?.items.some((t) => OPEN_TASK_STATUSES.has(t.status))
+        ? 15_000
+        : false,
+  });
+}
+
+/**
  * Mükellefin bu ayki Luca aktarımları: sayfa düğmesi hangi türün gittiğini
  * gösterir; açık aktarım varken 15 sn'de bir yenilenir.
  */
@@ -86,8 +106,11 @@ export function useMonthTransfers(
  */
 export function useLucaPreflight(slug: string, q: LucaPreflightQuery | null) {
   return useQuery({
-    queryKey: q ? agentTaskKeys.preflight(slug, q) : ["tenant", slug.toLowerCase(), "agent-tasks", "preflight"],
-    queryFn: () => agentTaskService.lucaPreflight(slug, q as LucaPreflightQuery),
+    queryKey: q
+      ? agentTaskKeys.preflight(slug, q)
+      : ["tenant", slug.toLowerCase(), "agent-tasks", "preflight"],
+    queryFn: () =>
+      agentTaskService.lucaPreflight(slug, q as LucaPreflightQuery),
     enabled: !!q,
     refetchInterval: 15_000,
   });
