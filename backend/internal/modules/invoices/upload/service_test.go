@@ -270,6 +270,42 @@ func TestUploadWithoutOwnTaxIDFailsJob(t *testing.T) {
 	}
 }
 
+// #1167: an e-Müstahsil makbuzu (UBL-TR CreditNote) is stored as an
+// incoming invoice of class mustahsil: gross, stopaj and net paid; a
+// second upload is a duplicate. Other credit notes stay unsupported.
+func TestUploadMustahsilMakbuzu(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	xml, err := os.ReadFile("testdata/e-mustahsil.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{ItemAdded, ItemDuplicate} {
+		job, err := e.svc.Upload(ctx, e.scope, e.actor, "makbuz.xml", xml)
+		if err != nil || job.Report == nil || len(job.Report.Items) != 1 || job.Report.Items[0].Status != want {
+			t.Fatalf("%d: %v %+v", i, err, job.Report)
+		}
+	}
+	var class, dir, typ, gross, stopaj, net string
+	if err := e.pool.QueryRow(ctx, `SELECT document_class, direction, type, tax_exclusive_amount::text,
+		income_tax_withholding_amount::text, payable_amount::text FROM invoices WHERE taxpayer_id = $1`, e.scope.TaxpayerID).
+		Scan(&class, &dir, &typ, &gross, &stopaj, &net); err != nil {
+		t.Fatal(err)
+	}
+	if class != "mustahsil" || dir != "incoming" || typ != "ALIS" {
+		t.Fatalf("class / direction / type = %s / %s / %s", class, dir, typ)
+	}
+	if !strings.HasPrefix(gross, "14000.00") || !strings.HasPrefix(stopaj, "280.00") || !strings.HasPrefix(net, "13692.00") {
+		t.Fatalf("gross / stopaj / net = %s / %s / %s", gross, stopaj, net)
+	}
+	other := bytes.Replace(xml, []byte("MUSTAHSILMAKBUZ"), []byte("IADE"), 1)
+	other = bytes.Replace(other, []byte("3f2a6b1c-0d4e-4c5f-9a8b-7c6d5e4f3a21"), []byte(uuid.NewString()), 1)
+	job, err := e.svc.Upload(ctx, e.scope, e.actor, "alacak.xml", other)
+	if err != nil || job.Report == nil || len(job.Report.Items) != 1 || job.Report.Items[0].ErrorCode != CodeUnsupported {
+		t.Fatalf("plain credit note: %v %+v", err, job.Report)
+	}
+}
+
 func contains(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {

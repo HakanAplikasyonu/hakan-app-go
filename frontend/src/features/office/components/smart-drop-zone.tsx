@@ -71,6 +71,8 @@ const STATE_LABEL: Record<ItemState, string> = {
 const UNSUPPORTED_TEXT: Record<UnsupportedReason, string> = {
   invoice_file: "office.smart_drop.unsupported_invoice_file",
   bank_file: "office.smart_drop.unsupported_bank_file",
+  mustahsil_sheet: "office.smart_drop.unsupported_mustahsil_sheet",
+  mustahsil_photo: "office.smart_drop.unsupported_mustahsil_photo",
   unknown: "office.smart_drop.unsupported_unknown",
 };
 

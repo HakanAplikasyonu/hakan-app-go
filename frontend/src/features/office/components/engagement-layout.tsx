@@ -199,6 +199,13 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
         label: t("office.engagement.tab_zreports"),
         permission: Permission.TenantReceiptsRead,
       },
+      // e-Müstahsil makbuzları (#1167): Faturalar / Masraflar / Z raporları
+      // yanında; makbuz "mustahsil" sınıfında alış faturasıdır.
+      {
+        href: routes.tenant.engagementMustahsil(slug, engagement),
+        label: t("office.engagement.tab_mustahsil"),
+        permission: Permission.TenantInvoicesRead,
+      },
       {
         href: routes.tenant.engagementReconciliation(slug, engagement),
         more: true,

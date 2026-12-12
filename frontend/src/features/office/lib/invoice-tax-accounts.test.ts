@@ -25,6 +25,7 @@ describe("invoice tax accounts form", () => {
     ]);
     expect(f.export_sales).toBe("601.01");
     expect(f.purchase_withholding).toBe("");
+    expect(f.producer_payment).toBe("");
   });
 
   it("drops empty rows and 'item' on sales when saving", () => {
@@ -37,12 +38,20 @@ describe("invoice tax accounts form", () => {
       purchase_withholding: " 360.01 ",
       export_sales: "",
       sales_return: "610.01",
+      producer_withholding: " 360.02 ",
+      producer_social_security: "",
+      producer_other_deductions: "",
+      producer_payment: "100.01",
     });
     expect(input).toEqual({
       special: { "incoming:4080": "689.01" },
       purchase_withholding: "360.01",
       export_sales: "",
       sales_return: "610.01",
+      producer_withholding: "360.02",
+      producer_social_security: "",
+      producer_other_deductions: "",
+      producer_payment: "100.01",
     });
   });
 

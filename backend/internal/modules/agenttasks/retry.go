@@ -27,7 +27,8 @@ import (
 // took (wholly or partly) stay as they are; a file it did not take waits
 // again and its journal transfer is reopened. Refused (ErrState) for a
 // task that is not a finished export, one closed by the office, one whose
-// period has another open export, or one with nothing left to send.
+// period has another open export of one of its kinds, or one with nothing
+// left to send.
 func (s *Service) Retry(ctx context.Context, sc Scope, id uuid.UUID) (Task, error) {
 	r, err := s.row(ctx, sc, id)
 	if err != nil {
@@ -205,8 +206,8 @@ func (s *Service) OfficeFile(ctx context.Context, sc Scope, id, file uuid.UUID) 
 	return FileRef{Name: f.Name, ContentType: f.ContentType, SHA256: f.Sha256, StorageKey: f.StorageKey, Size: f.Size}, nil
 }
 
-// isUniqueViolation: a concurrent export of the same period took the open
-// slot (uq_agent_tasks_bulk_open).
+// isUniqueViolation: an open export of the same period and kind took the
+// slot (trigger trg_agent_tasks_bulk_open_kinds, migration 000301).
 func isUniqueViolation(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"

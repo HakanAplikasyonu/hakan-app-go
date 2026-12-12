@@ -25,7 +25,7 @@ export const LUCA_KIND_ORDER: readonly LucaKind[] = [
 ];
 
 /** "Luca'ya aktar" düğmesi olan sayfalar. */
-export type LucaPage = "invoices" | "bank" | "expenses" | "z";
+export type LucaPage = "invoices" | "bank" | "expenses" | "z" | "mustahsil";
 
 /** Sayfanın gönderebildiği türler. */
 export const PAGE_KINDS: Record<LucaPage, readonly LucaKind[]> = {
@@ -33,6 +33,9 @@ export const PAGE_KINDS: Record<LucaPage, readonly LucaKind[]> = {
   bank: ["bank"],
   expenses: ["expenses"],
   z: ["z"],
+  // e-Müstahsil makbuzları (#1167) Luca'ya alış faturası fişleriyle gider:
+  // ayrı bir aktarım türü yok, "Alış faturaları" ayın makbuzlarını da taşır.
+  mustahsil: ["incoming_invoices"],
 };
 
 export type KindStore = Pick<Storage, "getItem" | "setItem">;
@@ -168,10 +171,16 @@ export function rememberPageKinds(
   );
 }
 
-/** Ayın aktarımlarından bir türün durumu. */
+/**
+ * Ayın aktarımlarından bir türün durumu: "open" sırada (yardımcı henüz
+ * almadı), "running" yardımcı gönderiyor, "sent" Luca'ya gitti. Sunucu tür
+ * başına tek açık aktarım tutar (göç 000301): ayın faturaları açıkken
+ * bankası gönderilebilir, aynı tür açıkken yeniden gönderilemez.
+ */
 export type KindMonthState =
   | { kind: LucaKind; state: "none" }
   | { kind: LucaKind; state: "open" }
+  | { kind: LucaKind; state: "running" }
   | { kind: LucaKind; state: "sent"; at: string | null };
 
 /** monthKindStates'in okuduğu görev alanları. */
@@ -191,10 +200,17 @@ export type MonthTaskLike = {
 };
 
 const OPEN = new Set(["queued", "claimed", "waiting_user", "running"]);
+const RUNNING = new Set(["claimed", "waiting_user", "running"]);
 const FINISHED = new Set(["done", "partial", "needs_check"]);
 
+/** Türün açık (sırada ya da gönderiliyor) aktarımı var mı. */
+export function isOpenState(s: KindMonthState | undefined) {
+  return s?.state === "open" || s?.state === "running";
+}
+
 /**
- * Sayfa türlerinin bu ayki durumu: açık bir aktarımda varsa "open"; bitmiş
+ * Sayfa türlerinin bu ayki durumu: yardımcı gönderiyorsa "running", sırada
+ * bekliyorsa "open"; bitmiş
  * bir aktarım o türden Luca'ya fiş yüklediyse "sent" (en son ne zaman);
  * yoksa "none". Özeti olmayan eski görevde bitmiş ve türü seçilmişse
  * gönderilmiş sayılır.
@@ -209,6 +225,8 @@ export function monthKindStates(
   );
   return kinds.map((kind): KindMonthState => {
     const mine = month.filter((t) => t.kinds.includes(kind));
+    if (mine.some((t) => RUNNING.has(t.status)))
+      return { kind, state: "running" };
     if (mine.some((t) => OPEN.has(t.status))) return { kind, state: "open" };
     let at: string | null = null;
     let sent = false;

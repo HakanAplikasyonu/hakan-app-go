@@ -8543,7 +8543,8 @@ export interface paths {
          *     active invoice of the entry period that has no draft yet: sales of
          *     the document month, purchases of their KDV deduction month (#640).
          *     Each invoice is booked as in `POST …/invoices/{invoiceUuid}/journal-draft`;
-         *     refused invoices are listed with their reason.
+         *     refused invoices are listed with their reason. With `document_class`
+         *     only that class is booked (the e-Müstahsil page: `mustahsil`, #1167).
          */
         post: operations["postEngagementInvoicePostings"];
         delete?: never;
@@ -8897,8 +8898,10 @@ export interface paths {
          *     `counterparties` are the cari step (the period's invoice
          *     counterparties missing from the counterparty memory); no separate
          *     cari task is opened. The files are built when the agent claims the
-         *     export. A taxpayer whose period
-         *     already has an open export is skipped; `409 EXPORT_OPEN` when all are.
+         *     export. One open export per taxpayer, period and kind: a taxpayer
+         *     whose period already has an open export with one of the chosen kinds
+         *     is skipped; other kinds of the same month go in parallel.
+         *     `409 EXPORT_OPEN` when all taxpayers are skipped.
          *     A taxpayer with no document of the chosen kinds in the period gets no
          *     task; `422 NOTHING_TO_EXPORT_BEFORE` when none of them has one.
          *     The pre-check (`GET .../luca-export/preflight`) runs first: an error
@@ -8937,8 +8940,8 @@ export interface paths {
          *     the period: per kind how many there are, how many go into a file and
          *     why the rest do not; counted by a dry run of the file builder, so
          *     the numbers are the files' numbers; error when none would go). When
-         *     they apply: `open_task` (the period already has an open transfer;
-         *     error, that taxpayer is skipped), `plan` (no account plan loaded:
+         *     they apply: `open_task` (the period already has an open transfer
+         *     of one of the chosen kinds; error, that taxpayer is skipped), `plan` (no account plan loaded:
          *     the account codes cannot be checked) and `new_cari` (invoices whose
          *     counterparty needs a new cari account in Luca). Every row has
          *     `status` ok / warn / error, a TR / EN `message` and the one `action`
@@ -27332,6 +27335,14 @@ export interface components {
             export_sales?: string;
             /** @description 610 account of returns from customers. */
             sales_return?: string;
+            /** @description e-Müstahsil makbuzu (#1167): 360 account of the gelir vergisi stopajı. */
+            producer_withholding?: string;
+            /** @description e-Müstahsil makbuzu: 361 account of the SGK / Bağ-Kur prim kesintisi. */
+            producer_social_security?: string;
+            /** @description e-Müstahsil makbuzu: account of the other deductions (borsa tescil ücreti, mera fonu …); empty = 360. */
+            producer_other_deductions?: string;
+            /** @description e-Müstahsil makbuzu: account of the net paid; empty = the producer's 320 cari (100 / 102 when paid at once). */
+            producer_payment?: string;
         };
         EnvelopeInvoiceTaxAccounts: {
             /** @enum {boolean} */
@@ -29700,6 +29711,13 @@ export interface components {
             status: "draft" | "active" | "cancelled";
             source_system: string;
             capture_method: string;
+            /**
+             * @description invoice, serbest meslek makbuzu (smm), e-Müstahsil makbuzu (mustahsil, #1167) or fiyat farkı.
+             * @enum {string}
+             */
+            document_class?: "invoice" | "smm" | "mustahsil" | "price_difference";
+            /** @description Gelir vergisi stopajı (SMM, müstahsil makbuzu); absent when none. */
+            income_tax_withholding_amount?: string;
         };
         TaxpayerInvoicePage: {
             items: components["schemas"]["TaxpayerInvoice"][];
@@ -46987,6 +47005,8 @@ export interface operations {
             query?: {
                 period?: string;
                 direction?: "outgoing" | "incoming";
+                /** @description Only this document class; the e-Müstahsil page lists its makbuzlar with mustahsil (#1167) */
+                document_class?: "invoice" | "smm" | "mustahsil" | "price_difference";
                 /** @description Leave out the invoices the office excluded from the returns (#546) */
                 hide_excluded?: boolean;
                 /** @description Only the invoices whose realization (intaç) month is after the document month: "sonraki aya devreden" (#1167) */
@@ -47617,6 +47637,8 @@ export interface operations {
                 "application/json": {
                     /** @example 2026-10 */
                     period: string;
+                    /** @enum {string} */
+                    document_class?: "invoice" | "smm" | "mustahsil" | "price_difference";
                 };
             };
         };

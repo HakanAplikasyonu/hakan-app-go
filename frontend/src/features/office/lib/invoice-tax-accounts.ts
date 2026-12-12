@@ -19,19 +19,29 @@ export type SpecialRow = {
   account: string;
 };
 
+/** e-Müstahsil makbuzu hesapları (#1167); boş = hesap planından. */
+export const PRODUCER_FIELDS = [
+  "producer_withholding",
+  "producer_social_security",
+  "producer_other_deductions",
+  "producer_payment",
+] as const;
+
+export type ProducerField = (typeof PRODUCER_FIELDS)[number];
+
 export type TaxAccountsForm = {
   special: SpecialRow[];
   purchase_withholding: string;
   export_sales: string;
   sales_return: string;
-};
+} & Record<ProducerField, string>;
 
 export type TaxAccountsInput = {
   special?: Record<string, string>;
   purchase_withholding?: string;
   export_sales?: string;
   sales_return?: string;
-};
+} & Partial<Record<ProducerField, string>>;
 
 /** "incoming:4080" → yön ve kod; tanınmayan anahtar null. */
 export function parseSpecialKey(
@@ -62,6 +72,10 @@ export function toTaxAccountsForm(v: TaxAccountsInput): TaxAccountsForm {
     purchase_withholding: v.purchase_withholding ?? "",
     export_sales: v.export_sales ?? "",
     sales_return: v.sales_return ?? "",
+    producer_withholding: v.producer_withholding ?? "",
+    producer_social_security: v.producer_social_security ?? "",
+    producer_other_deductions: v.producer_other_deductions ?? "",
+    producer_payment: v.producer_payment ?? "",
   };
 }
 
@@ -83,6 +97,10 @@ export function toTaxAccountsInput(f: TaxAccountsForm): TaxAccountsInput {
     purchase_withholding: f.purchase_withholding.trim(),
     export_sales: f.export_sales.trim(),
     sales_return: f.sales_return.trim(),
+    producer_withholding: f.producer_withholding.trim(),
+    producer_social_security: f.producer_social_security.trim(),
+    producer_other_deductions: f.producer_other_deductions.trim(),
+    producer_payment: f.producer_payment.trim(),
   };
 }
 

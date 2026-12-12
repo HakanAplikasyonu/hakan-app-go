@@ -222,7 +222,7 @@ func TestPostPeriod(t *testing.T) {
 	late := e.invoice(t, "incoming", "ALS2026000000011", "2026-10-20", "2026-11", line{"300", "60", "20", "153.01"})
 	missing := e.invoice(t, "incoming", "ALS2026000000012", "2026-10-21", "", line{"100", "20", "20", ""})
 
-	oct, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-10")
+	oct, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-10", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestPostPeriod(t *testing.T) {
 	}
 	e.lines(t, by[sale.Uuid].Draft.UUID, sale, []lineWant{{"120", "2400", "0"}, {"600.01", "0", "2000"}, {"391", "0", "400"}})
 
-	nov, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-11")
+	nov, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-11", "")
 	if err != nil || len(nov) != 1 || nov[0].InvoiceUUID != late.Uuid || nov[0].Outcome != OutcomeCreated {
 		t.Fatalf("november: %+v %v", nov, err)
 	}
@@ -252,8 +252,44 @@ func TestPostPeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.assign(t, item, "153.02")
-	again, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-10")
+	again, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-10", "")
 	if err != nil || len(again) != 1 || again[0].InvoiceUUID != missing.Uuid || again[0].Outcome != OutcomeCreated {
 		t.Fatalf("second october run: %+v %v", again, err)
+	}
+}
+
+// #1167: the e-Müstahsil page books only the month's makbuzlar: 153 B
+// brüt, 360 A stopaj, 360 A borsa tescil, 320 A net; other purchases wait.
+func TestPostPeriodMustahsilOnly(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	other := e.invoice(t, "incoming", "ALS2026000000021", "2026-11-03", "", line{"100", "20", "20", "153.01"})
+	mm := e.invoice(t, "incoming", "MM12026000000001", "2026-11-05", "", line{"14000", "0", "0", "153.02"})
+	if _, err := e.d.Pool.Exec(ctx, `UPDATE invoices SET document_class = 'mustahsil', income_tax_withholding_amount = 280,
+		payable_amount = 13692, customer_name = 'Deneme Üretici' WHERE id = $1`, mm.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.Pool.Exec(ctx, `UPDATE invoice_items SET income_tax_withholding_amount = 280, tax_breakdowns =
+		'[{"kind":"tax","tax_type_code":"0003","name":"GV STOPAJI","tax_amount":"280.00"},
+		  {"kind":"tax","tax_type_code":"8001","name":"BORSA TESCİL ÜCRETİ","tax_amount":"28.00"}]'::jsonb
+		WHERE invoice_id = $1`, mm.ID); err != nil {
+		t.Fatal(err)
+	}
+	mm, err := e.svc.Invoice(ctx, e.scope, mm.Uuid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.PostPeriod(ctx, e.scope, e.actor, "2026-11", "mustahsil")
+	if err != nil || len(res) != 1 || res[0].InvoiceUUID != mm.Uuid || res[0].Outcome != OutcomeCreated {
+		t.Fatalf("makbuz run: %+v %v", res, err)
+	}
+	if res[0].Group == nil || res[0].Group.Key != "incoming|mustahsil|TRY" {
+		t.Fatalf("group: %+v", res[0].Group)
+	}
+	e.lines(t, res[0].Draft.UUID, mm, []lineWant{
+		{"153.02", "14000", "0"}, {"360", "0", "280"}, {"360", "0", "28"}, {"320", "0", "13692"},
+	})
+	if link, err := e.svc.Link(ctx, e.scope, other.ID); err != nil || link != nil {
+		t.Fatalf("the other purchase was booked: %+v %v", link, err)
 	}
 }

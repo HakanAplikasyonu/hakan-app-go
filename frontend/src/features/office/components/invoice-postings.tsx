@@ -17,6 +17,7 @@ import { usePostInvoices } from "../hooks/use-office-invoices";
 import { relatedHref } from "../lib/related-href";
 import {
   officeInvoiceService,
+  type InvoiceFilter,
   type InvoicePostingBatch,
   type InvoicePostingResult,
 } from "../services/office-invoices.service";
@@ -31,14 +32,20 @@ export function InvoicePostings({
   slug,
   engagement,
   period,
+  documentClass,
+  runKey = "office.invoice_posting.run",
 }: {
   slug: string;
   engagement: string;
   period: string;
+  /** Yalnız bu sınıf fişe işlenir (e-Müstahsil sayfası: "mustahsil"). */
+  documentClass?: InvoiceFilter["document_class"];
+  /** Düğme metni ({{month}} ile). */
+  runKey?: string;
 }) {
   const { t, locale } = useLocale();
   const { can } = usePermission();
-  const post = usePostInvoices(slug, engagement);
+  const post = usePostInvoices(slug, engagement, documentClass);
   const [result, setResult] = useState<InvoicePostingBatch | null>(null);
   if (!engagement || !can(permissions.tenant.journals.write)) return null;
   const month = monthText(period, locale);
@@ -57,7 +64,7 @@ export function InvoicePostings({
         <BookOpenCheck className="size-4" aria-hidden />
         {post.isPending
           ? t("office.invoice_posting.running")
-          : t("office.invoice_posting.run", { month })}
+          : t(runKey, { month })}
       </Button>
       {post.isError ? (
         <p role="alert" className="text-danger text-sm">
