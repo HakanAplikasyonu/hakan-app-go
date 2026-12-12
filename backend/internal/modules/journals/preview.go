@@ -190,6 +190,9 @@ type PreviewSummary struct {
 	Exported int `json:"exported"`
 	// Kinds: vouchers per kind of the whole period (the filter's counts).
 	Kinds map[string]int `json:"kinds"`
+	// KindProblems: vouchers with at least one issue per kind of the whole
+	// period (the month screen's "Masraf 2 · 1 sorunlu").
+	KindProblems map[string]int `json:"kind_problems"`
 }
 
 // Preview is the period's vouchers.
@@ -323,8 +326,10 @@ func assemblePreview(d previewData, f PreviewFilter) Preview {
 	out := Preview{Period: f.Period, HasPlan: d.hasPlan, Limit: f.Limit, Offset: f.Offset,
 		Items: []PreviewEntry{}, Cari: []PreviewCari{}, Truncated: len(d.drafts) >= previewMaxDrafts}
 	out.Summary.Kinds = map[string]int{}
+	out.Summary.KindProblems = map[string]int{}
 	for _, k := range PreviewKinds {
 		out.Summary.Kinds[k] = 0
+		out.Summary.KindProblems[k] = 0
 	}
 	type cariAgg struct {
 		PreviewCari
@@ -474,6 +479,9 @@ func assemblePreview(d previewData, f PreviewFilter) Preview {
 	filtered := all[:0:0]
 	for _, pe := range all {
 		out.Summary.Kinds[pe.Kind]++
+		if len(pe.Issues) > 0 {
+			out.Summary.KindProblems[pe.Kind]++
+		}
 		if f.Kind != "" && pe.Kind != f.Kind {
 			continue
 		}
