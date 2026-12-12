@@ -276,8 +276,20 @@ export async function registerWithToken(
   await page.waitForURL((u) => u.pathname === next);
 }
 
+const issuedVkns = new Set<string>();
+
 /** Her koşuda farklı, kontrol hanesi geçerli bir VKN (9 hane + kontrol). */
 export function uniqueVkn(): string {
+  // Aynı milisaniyede iki çağrı (dosyanın üstünde mükellef ve tedarikçi)
+  // yalnız iki rastgele hanede ayrılır; %1 olasılıkla aynı VKN çıkar ve
+  // alış faturası mükellefin kendi satışı olur. Süreç içinde tekrar verilmez.
+  let vkn = nextVkn();
+  while (issuedVkns.has(vkn)) vkn = nextVkn();
+  issuedVkns.add(vkn);
+  return vkn;
+}
+
+function nextVkn(): string {
   const base = `7${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 100)).padStart(2, "0")}`;
   const d = base.split("").map(Number);
   let sum = 0;

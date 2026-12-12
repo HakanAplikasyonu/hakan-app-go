@@ -38,6 +38,15 @@ const DYNAMIC_TEXT = [
   /(Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) 20\d{2}/,
 ];
 
+/**
+ * Toast'lar ve canlı bildirim kartları zamanlamaya bağlı gelir / gider: hata
+ * durumunda (taklit 500) kaç hata toast'ı yığıldığı sorguların yeniden
+ * denenmesine bağlıdır. Maskelemek yetmez (maskenin boyu yığınla değişir);
+ * çekimde gizlenir.
+ */
+const HIDE_LIVE =
+  "[data-sonner-toaster], [data-testid=notification-live-host] { display: none !important; }";
+
 /** Tema seçimi: providers/theme-provider (app.theme + app.palette). */
 async function applyTheme(page: Page, theme: Theme) {
   const [palette, mode] = theme.split("-");
@@ -72,6 +81,7 @@ async function snap(
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         if (hazir) await expect(hazir(page)).toBeVisible({ timeout: 30_000 });
         await settle(page);
+        await page.addStyleTag({ content: HIDE_LIVE });
         // Yumuşak: bir fark sonraki çekimleri durdurmaz; CI bütün farkları
         // (ve -actual görüntülerini) tek koşuda toplar.
         await expect
@@ -82,8 +92,6 @@ async function snap(
             mask: [
               page.locator("time"),
               page.locator("[data-visual-mask]"),
-              // Toast'lar zamanlamaya bağlı gelir / gider.
-              page.locator("[data-sonner-toast]"),
               ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
             ],
             maxDiffPixelRatio: 0.01,
@@ -161,13 +169,13 @@ test.describe("@visual görsel regresyon", () => {
       await page.goto(path);
       await expect(ready).toBeVisible({ timeout: 30_000 });
       await settle(page);
+      await page.addStyleTag({ content: HIDE_LIVE });
       await expect.soft(page).toHaveScreenshot(`ust-cubuk-${name}.png`, {
         clip: { x: 0, y: 0, width: 375, height: 110 },
         animations: "disabled",
         caret: "hide",
         mask: [
           page.locator("[data-visual-mask]"),
-          page.locator("[data-sonner-toast]"),
           ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
         ],
         maxDiffPixelRatio: 0.01,
