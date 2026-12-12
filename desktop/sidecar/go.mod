@@ -1,6 +1,6 @@
 module github.com/HakanAplikasyonu/hakan-app-go/desktop/sidecar
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/HakanAplikasyonu/hakan-app-go/backend v0.0.0
@@ -10,7 +10,7 @@ require (
 	github.com/furkanmeclis/go-ubltr v0.1.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/text v0.44.0
 )
 
@@ -25,7 +25,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/jpillora/backoff v1.0.0 // indirect
 	github.com/lestrrat-go/helium v0.7.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
