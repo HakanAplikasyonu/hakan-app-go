@@ -5,6 +5,7 @@ import {
   CircleAlert,
   CircleCheck,
   FileSearch,
+  PanelRightOpen,
   Info,
   List,
   Loader2,
@@ -31,6 +32,7 @@ import {
   type ComboboxOption,
 } from "@/components/ui/async-combobox";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -69,6 +71,7 @@ import {
   PANEL_PARAM,
 } from "../lib/account-change";
 import { formatAmount } from "../lib/decimal";
+import { rowState, type RowState } from "../lib/month-workspace";
 import { journalErrorText } from "../lib/journal-error";
 import {
   ACCOUNT_CODE,
@@ -163,6 +166,23 @@ function Issues({ issues }: { issues: PreviewIssue[] }) {
   );
 }
 
+/**
+ * Ay ekranı (#1167): fiş satırında seçim kutusu, ayrıntı düğmesi ve durum
+ * rengi (sorunlu fiş renkli sol kenar, hazır fiş yeşil tik).
+ */
+export type MonthRowProps = {
+  selected: ReadonlySet<string>;
+  onToggle: (entry: PreviewEntry) => void;
+  onOpen: (entry: PreviewEntry) => void;
+};
+
+const STATE_ROW: Record<RowState, string> = {
+  blocked: "border-l-4 border-l-status-blocking bg-danger-tint/50",
+  problem: "border-l-4 border-l-status-warning bg-warn-tint/50",
+  ready: "border-l-4 border-l-status-approved",
+  exported: "border-l-4 border-l-transparent",
+};
+
 const cell = "truncate px-2";
 const num = "px-2 text-right tabular-nums";
 
@@ -174,6 +194,7 @@ function Row({
   canEdit,
   onActivate,
   onFix,
+  month,
 }: {
   row: GridRow;
   index: number;
@@ -181,6 +202,7 @@ function Row({
   canEdit: boolean;
   onActivate: (index: number) => void;
   onFix: (entry: PreviewEntry, line: PreviewLine) => void;
+  month?: MonthRowProps;
 }) {
   const { t, locale } = useLocale();
   const base = cn(
@@ -200,13 +222,33 @@ function Row({
   if (row.type === "entry") {
     const e = row.entry;
     const issues = entryIssues(e);
+    const state = rowState(e);
     return (
       <div
         {...common}
-        className={cn(base, "bg-surface-2 border-line border-t font-medium")}
+        className={cn(
+          base,
+          "bg-surface-2 border-line border-t font-medium",
+          month && STATE_ROW[state],
+        )}
         data-testid="luca-preview-entry"
+        data-state={month ? state : undefined}
+        data-entry={e.uuid}
+        onDoubleClick={month ? () => month.onOpen(e) : undefined}
       >
-        <span role="gridcell" className={cn(cell, "tabular-nums")}>
+        <span
+          role="gridcell"
+          className={cn(cell, "flex items-center gap-1.5 tabular-nums")}
+        >
+          {month ? (
+            <Checkbox
+              checked={month.selected.has(e.uuid)}
+              onCheckedChange={() => month.onToggle(e)}
+              aria-label={t("office.month.select_entry", { no: e.entry_no })}
+              tabIndex={-1}
+              data-testid="month-select-entry"
+            />
+          ) : null}
           {e.entry_no}
         </span>
         <span role="gridcell" className={cn(cell, "tabular-nums")}>
@@ -228,8 +270,34 @@ function Row({
           <StatusPill tone={statusTone[e.status]} className="py-0">
             {t(`office.luca_preview.status.${e.status}`)}
           </StatusPill>
+          {month ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:text-foreground ml-auto size-5"
+              onClick={() => month.onOpen(e)}
+              aria-label={t("office.month.open_entry", { no: e.entry_no })}
+              tabIndex={-1}
+              data-testid="month-open-entry"
+            >
+              <PanelRightOpen className="size-3.5" aria-hidden />
+            </Button>
+          ) : null}
         </span>
-        <span role="gridcell" className="min-w-0 px-2 font-normal">
+        <span
+          role="gridcell"
+          className="flex min-w-0 items-center gap-2 px-2 font-normal"
+        >
+          {month && state === "ready" ? (
+            <span
+              className="text-status-approved inline-flex items-center gap-1 text-[11px]"
+              data-testid="month-entry-ready"
+            >
+              <CircleCheck className="size-3" aria-hidden />
+              {t("office.month.ready")}
+            </span>
+          ) : null}
           <Issues issues={issues} />
         </span>
       </div>
@@ -335,14 +403,17 @@ function Row({
 }
 
 /** Dense, virtualized voucher list with keyboard navigation. */
-function PreviewGrid({
+export function PreviewGrid({
   rows,
   canEdit,
   onFix,
+  month,
 }: {
   rows: GridRow[];
   canEdit: boolean;
   onFix: (entry: PreviewEntry, line: PreviewLine) => void;
+  /** Ay ekranı: seçim ve ayrıntı paneli. */
+  month?: MonthRowProps;
 }) {
   const { t } = useLocale();
   const [active, setActive] = useState(0);
@@ -391,6 +462,17 @@ function PreviewGrid({
       if (row?.type === "line" && canEdit && row.entry.editable) {
         e.preventDefault();
         onFix(row.entry, row.line);
+      } else if (row?.type === "entry" && month) {
+        e.preventDefault();
+        month.onOpen(row.entry);
+      }
+    }
+    // Boşluk: ay ekranında fişi seçer / seçimi kaldırır.
+    if (e.key === " " && month) {
+      const row = rows[current];
+      if (row) {
+        e.preventDefault();
+        month.onToggle(row.entry);
       }
     }
   };
@@ -458,6 +540,7 @@ function PreviewGrid({
               canEdit={canEdit}
               onActivate={setActive}
               onFix={onFix}
+              month={month}
             />
           ))}
         </div>
@@ -466,7 +549,7 @@ function PreviewGrid({
   );
 }
 
-type FixTarget = { entry: PreviewEntry; line: PreviewLine };
+export type FixTarget = { entry: PreviewEntry; line: PreviewLine };
 
 /**
  * Hesap kodu düzeltme: a code from the taxpayer's plan (searched by code or
@@ -474,7 +557,7 @@ type FixTarget = { entry: PreviewEntry; line: PreviewLine };
  * change goes to the voucher drafts (like "Hesabı düzelt"); approved and
  * exported vouchers do not change and nothing is sent to Luca.
  */
-function FixDialog({
+export function FixDialog({
   engagement,
   target,
   entries,
@@ -645,7 +728,7 @@ const cariTone: Record<PreviewCari["status"], StatusTone> = {
 };
 
 /** The period's counterparties: Luca cari code, to be opened, conflicts. */
-function CariPanel({ cari }: { cari: PreviewCari[] }) {
+export function CariPanel({ cari }: { cari: PreviewCari[] }) {
   const { t } = useLocale();
   const counts = cariCounts(cari);
   return (

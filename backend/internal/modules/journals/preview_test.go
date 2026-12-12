@@ -189,6 +189,11 @@ func TestAssemblePreview(t *testing.T) {
 	if p.Summary.Kinds[PreviewPurchaseInvoice] != 1 || p.Summary.Kinds[PreviewExpense] != 1 || p.Summary.Kinds[PreviewBank] != 1 {
 		t.Fatalf("kinds: %+v", p.Summary.Kinds)
 	}
+	// Problem vouchers per kind: the invoice and the expense, not the exported bank voucher.
+	if p.Summary.KindProblems[PreviewPurchaseInvoice] != 1 || p.Summary.KindProblems[PreviewExpense] != 1 ||
+		p.Summary.KindProblems[PreviewBank] != 0 || len(p.Summary.KindProblems) != len(PreviewKinds) {
+		t.Fatalf("kind problems: %+v", p.Summary.KindProblems)
+	}
 	inv := p.Items[0]
 	if inv.Kind != PreviewPurchaseInvoice || inv.LucaDocType != "FT" || !inv.Editable || inv.Counterparty == nil ||
 		inv.Counterparty.Name != "Örnek Tedarik A.Ş." || inv.Counterparty.MainCode != "320" {
@@ -216,7 +221,7 @@ func TestAssemblePreview(t *testing.T) {
 
 	// The kind filter keeps the period's kind counts; problems and paging.
 	p = assemblePreview(d, PreviewFilter{Period: "2026-10", Kind: PreviewBank, Limit: 500})
-	if p.Total != 1 || p.Summary.Entries != 1 || p.Summary.Kinds[PreviewExpense] != 1 {
+	if p.Total != 1 || p.Summary.Entries != 1 || p.Summary.Kinds[PreviewExpense] != 1 || p.Summary.KindProblems[PreviewExpense] != 1 {
 		t.Fatalf("kind filter: %+v", p)
 	}
 	p = assemblePreview(d, PreviewFilter{Period: "2026-10", Problems: true, Limit: 1, Offset: 1})

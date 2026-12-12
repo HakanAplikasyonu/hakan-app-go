@@ -34931,7 +34931,7 @@ components:
 
     JournalPreviewSummary:
       type: object
-      required: [entries, lines, problems, issues, debit, credit, drafts, approved, exported, kinds]
+      required: [entries, lines, problems, issues, debit, credit, drafts, approved, exported, kinds, kind_problems]
       properties:
         entries: { type: integer }
         lines: { type: integer }
@@ -34944,6 +34944,10 @@ components:
         exported: { type: integer }
         kinds:
           type: object
+          additionalProperties: { type: integer }
+        kind_problems:
+          type: object
+          description: Vouchers with at least one issue per kind, of the whole period (like kinds).
           additionalProperties: { type: integer }
 
     JournalPreview:
