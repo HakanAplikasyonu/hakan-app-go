@@ -16361,6 +16361,169 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/ledgers/e-defter": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * e-Defter dönem tablosu (#1167)
+         * @description Requires `tenant.documents.read` and engagement access. Per period
+         *     of `year` (default: the year of the last ended month): yevmiye,
+         *     kebir, yevmiye beratı and kebir beratı kept or not, the status and
+         *     the berat deadline. Complete needs yevmiye + both berats (the kebir
+         *     itself is shown, not required). The deadline is the office's day
+         *     for the period (GİB extension) or the default rule; the rule is a
+         *     research note, not verified with GİB, so the office can override
+         *     it. A berat whose book is not known counts as the yevmiye's.
+         */
+        get: operations["getEngagementEDefter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/import": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * e-Defter dosyalarını içe aktar (#1167)
+         * @description Requires `tenant.documents.write`. The integrator's export: ZIPs
+         *     (one nested level) and XML / PDF files, at most 100 MB and 300
+         *     files in all. Each file is read for its kind, period and VKN (XBRL
+         *     header, else the GİB file name); a file of another taxpayer is
+         *     refused (`vkn_mismatch`), a file without a period takes `period`
+         *     or is refused. Files are kept one by one (the same file twice once,
+         *     `replayed`). HAKAN does not sign or submit the e-defter. The berat
+         *     warning of the taxpayer is refreshed.
+         */
+        post: operations["importEngagementEDefter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/archive": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bir yılın e-defter dosyaları ZIP olarak (#1167)
+         * @description Requires `tenant.documents.read`. Every e-defter file (yevmiye,
+         *     kebir, berat) and other file of `year`, as `YYYY-MM/<yevmiye|kebir|berat|diger>/<file>`.
+         *     404 when the year has none.
+         */
+        get: operations["getEngagementEDefterArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/e-defter": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ofis geneli e-Defter takibi (#1167)
+         * @description Requires `tenant.documents.read`. Every active taxpayer that keeps
+         *     an e-defter (settings, or an e-defter file kept) × the periods of
+         *     `year`, with counts and the nearest deadline; taxpayers with an
+         *     overdue period first. Without `tenant.engagements.read_all` only
+         *     assigned taxpayers. `only_incomplete=true`: only taxpayers with an
+         *     incomplete ended period. The office's deadline days and the default
+         *     rule are returned with it.
+         */
+        get: operations["getOfficeEDefter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/e-defter/deadlines/{period}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * e-Defter berat son gününü ofis için gir (#1167)
+         * @description Requires `tenant.settings.write`. GİB often extends the berat
+         *     deadline: the office enters the last day of a period (the month,
+         *     or the last month of a quarter) for every taxpayer. `due_date` null
+         *     or empty removes it (204) and the default rule applies again.
+         */
+        put: operations["putOfficeEDefterDeadline"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {
         parameters: {
             query?: never;
@@ -21473,6 +21636,8 @@ export interface components {
             ip_filtered: boolean;
             /** @description The adapter has not been checked with the integrator's test user yet (QNB eFinans); the office sees a note */
             unverified: boolean;
+            /** @description The integrator can send the e-defter files (yevmiye, kebir, berats) itself (#1167). False for every integrator until its e-defter service is verified. */
+            ledger_fetch: boolean;
         };
         EnvelopeEinvoiceIntegratorList: {
             /** @enum {boolean} */
@@ -31454,6 +31619,8 @@ export interface components {
         LedgerPeriodKind: "monthly" | "quarterly";
         LedgerSettings: {
             period_kind: components["schemas"]["LedgerPeriodKind"];
+            /** @description The taxpayer keeps an e-defter (#1167): listed on the office e-Defter page and checked for the berat deadline. Omitted: unchanged. */
+            e_defter?: boolean;
         };
         EnvelopeLedgerSettings: {
             /** @enum {boolean} */
@@ -31475,7 +31642,13 @@ export interface components {
             uploaded_by_name: string;
             /** Format: date-time */
             created_at: string;
+            berat_of?: components["schemas"]["LedgerBeratOf"];
         };
+        /**
+         * @description For a berat: the book it certifies (yevmiye beratı / kebir beratı); absent when not known.
+         * @enum {string}
+         */
+        LedgerBeratOf: "yevmiye" | "kebir";
         LedgerPeriod: {
             period: components["schemas"]["Period"];
             kinds: components["schemas"]["LedgerKind"][];
@@ -31487,6 +31660,10 @@ export interface components {
         };
         LedgerList: {
             period_kind: components["schemas"]["LedgerPeriodKind"];
+            /** @description The taxpayer keeps an e-defter (settings) */
+            e_defter: boolean;
+            /** @description An integrator of the taxpayer can send the e-defter files ("Entegratörden çek"); false while no integrator supports it */
+            fetch_available: boolean;
             last_completed: components["schemas"]["Period"];
             items: components["schemas"]["LedgerFile"][];
             periods: components["schemas"]["LedgerPeriod"][];
@@ -31547,7 +31724,7 @@ export interface components {
         };
         LedgerSummary: {
             readable: boolean;
-            /** @description xlsx, xls, csv, xml, zip */
+            /** @description xlsx, xls, csv, xml, zip, pdf */
             format: string;
             /**
              * @description Why the file could not be read (legacy_xls is an Excel 97-2003 .xls file that is damaged or password protected)
@@ -31560,6 +31737,140 @@ export interface components {
             e_defter?: components["schemas"]["LedgerEDefterSummary"];
             mizan?: components["schemas"]["LedgerMizanSummary"];
             bordro?: components["schemas"]["LedgerBordroSummary"];
+            e_defter_meta?: components["schemas"]["LedgerEDefterMeta"];
+        };
+        /** @description What an imported e-defter file says about itself (#1167): from the XBRL header, else from the GİB file name (VKN-YYYYMM-Y|K|YB|KB-NNNNNN). */
+        LedgerEDefterMeta: {
+            kind: components["schemas"]["LedgerKind"];
+            berat_of?: components["schemas"]["LedgerBeratOf"];
+            /** @description VKN / TCKN read from the file */
+            tax_id?: string;
+            period?: components["schemas"]["Period"];
+            period_end?: components["schemas"]["Period"];
+            berat_id?: string;
+            /**
+             * Format: date
+             * @description Day GİB signed the berat
+             */
+            berat_date?: string;
+        };
+        LedgerEDefterPeriod: {
+            period: components["schemas"]["Period"];
+            yevmiye: boolean;
+            /** @description Shown, not required: since January 2025 only the kebir's berat is uploaded */
+            kebir: boolean;
+            yevmiye_berat: boolean;
+            kebir_berat: boolean;
+            /**
+             * @description complete: yevmiye + yevmiye beratı + kebir beratı (Tamam); berat_waiting: yevmiye kept, a berat not, deadline ahead (Berat bekleniyor); missing: no yevmiye, deadline ahead (Eksik); overdue: something required missing after the deadline; open: the period has not ended; not_expected: before the engagement started, no file
+             * @enum {string}
+             */
+            status: "complete" | "berat_waiting" | "missing" | "overdue" | "open" | "not_expected";
+            /**
+             * Format: date
+             * @description Last day to upload the berats: the office's day (due_overridden) or the default rule (the 4th month after the period, day 10 for şahıs / 14 for şirket, next working day)
+             */
+            due_date: string;
+            due_overridden: boolean;
+        };
+        LedgerEDefterView: {
+            year: number;
+            period_kind: components["schemas"]["LedgerPeriodKind"];
+            e_defter: boolean;
+            /** @enum {string} */
+            taxpayer_kind: "legal" | "individual";
+            /** Format: date */
+            today: string;
+            /** @description 12 months, or 4 quarters keyed by their last month */
+            periods: components["schemas"]["LedgerEDefterPeriod"][];
+            /** @description Saklama süresi (10 yıl) */
+            retention_years: number;
+            fetch_available: boolean;
+        };
+        EnvelopeLedgerEDefterView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LedgerEDefterView"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LedgerImportFile: {
+            file_name: string;
+            /** @enum {string} */
+            status: "created" | "replayed" | "rejected";
+            /** @enum {string} */
+            reason?: "vkn_mismatch" | "no_period" | "future_period" | "not_edefter" | "unsupported" | "too_large" | "too_many_files" | "bad_zip";
+            kind?: components["schemas"]["LedgerKind"];
+            period?: string;
+            berat_of?: components["schemas"]["LedgerBeratOf"];
+        };
+        LedgerImportResult: {
+            files: components["schemas"]["LedgerImportFile"][];
+            created: number;
+            replayed: number;
+            rejected: number;
+        };
+        EnvelopeLedgerImportResult: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LedgerImportResult"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EDefterDeadlineOverride: {
+            period: components["schemas"]["Period"];
+            /** Format: date */
+            due_date: string;
+            note: string;
+        };
+        EnvelopeEDefterDeadlineOverride: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EDefterDeadlineOverride"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EDefterOfficeRow: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            /** @enum {string} */
+            taxpayer_kind: "legal" | "individual";
+            period_kind: components["schemas"]["LedgerPeriodKind"];
+            periods: components["schemas"]["LedgerEDefterPeriod"][];
+            complete: number;
+            /** @description Ended periods that are not complete */
+            incomplete: number;
+            overdue: number;
+            /**
+             * Format: date
+             * @description Nearest deadline of an incomplete period that has not passed
+             */
+            next_due: string | null;
+            next_due_period: string | null;
+        };
+        EDefterOffice: {
+            year: number;
+            /** Format: date */
+            today: string;
+            items: components["schemas"]["EDefterOfficeRow"][];
+            /** @description e-defter taxpayers (before the incomplete filter) */
+            taxpayers: number;
+            /** @description Taxpayers with an incomplete ended period */
+            incomplete: number;
+            /** @description Taxpayers with an overdue period */
+            overdue: number;
+            overrides: components["schemas"]["EDefterDeadlineOverride"][];
+            retention_years: number;
+            rule: {
+                months_after: number;
+                day_individual: number;
+                day_legal: number;
+            };
+        };
+        EnvelopeEDefterOffice: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EDefterOffice"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         LedgerMizanLine: {
             code: string;
@@ -60408,6 +60719,214 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementEDefter: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periods */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLedgerEDefterView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    importEngagementEDefter: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                    period?: components["schemas"]["Period"];
+                };
+            };
+        };
+        responses: {
+            /** @description What happened to each file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLedgerImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+            /** @description `STORAGE_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getEngagementEDefterArchive: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+            /** @description `STORAGE_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOfficeEDefter: {
+        parameters: {
+            query?: {
+                year?: number;
+                only_incomplete?: boolean;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taxpayers and periods */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEDefterOffice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putOfficeEDefterDeadline: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    due_date?: string | null;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEDefterDeadlineOverride"];
+                };
+            };
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

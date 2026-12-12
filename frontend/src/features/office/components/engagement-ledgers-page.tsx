@@ -55,6 +55,7 @@ import {
   type LedgerPeriodKind,
   type LedgerSummary,
 } from "../services/ledgers.service";
+import { EngagementEDefterPanel } from "./engagement-edefter-panel";
 import { fileSize } from "./engagement-archive-page";
 import { Panel } from "./office-ui";
 
@@ -134,6 +135,9 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
       ledgersService.saveSettings(slug, engagement, k),
     onSuccess: () => {
       invalidate();
+      void qc.invalidateQueries({
+        queryKey: [...ledgerKeys.all(slug, engagement), "e-defter"],
+      });
       toast.success(t("office.ledgers.settings_saved"));
     },
     onError: () => toast.error(t("office.ledgers.error")),
@@ -222,7 +226,7 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
                   id="ledger-file"
                   file={file}
                   className="sm:w-72"
-                  accept=".xlsx,.xls,.csv,.xml,.zip"
+                  accept=".xlsx,.xls,.csv,.xml,.zip,.pdf"
                   onFiles={([f]) => setFile(f ?? null)}
                 />
               </div>
@@ -258,6 +262,8 @@ export function EngagementLedgersPage({ engagement }: { engagement: string }) {
           ) : null}
         </div>
       </Panel>
+
+      <EngagementEDefterPanel engagement={engagement} periodKind={periodKind} />
 
       <Panel title={t("office.ledgers.help_title")}>
         <ul className="text-muted-foreground list-disc space-y-1 p-4 ps-8 text-sm">

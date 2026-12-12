@@ -73,12 +73,23 @@ export const ledgersService = {
     const payload = await response.json().catch(() => undefined);
     return unwrap<LedgerUpload>({ data: payload, response }, { silent: true });
   },
-  saveSettings(slug: string, engagement: string, kind: LedgerPeriodKind) {
-    return tenantRequest<{ period_kind: LedgerPeriodKind }>(
+  /** `eDefter` verilmezse mükellefin e-defter işareti değişmez (#1167). */
+  saveSettings(
+    slug: string,
+    engagement: string,
+    kind: LedgerPeriodKind,
+    eDefter?: boolean,
+  ) {
+    return tenantRequest<{ period_kind: LedgerPeriodKind; e_defter?: boolean }>(
       slug,
       "PUT",
       `${base(engagement)}/settings`,
-      { body: { period_kind: kind } },
+      {
+        body:
+          eDefter === undefined
+            ? { period_kind: kind }
+            : { period_kind: kind, e_defter: eDefter },
+      },
     );
   },
   remove(slug: string, engagement: string, uuid: string) {

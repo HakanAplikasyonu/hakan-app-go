@@ -906,7 +906,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Tür ve dönem seçerek evrak yükleme (Oğuz'un demo geri bildirimi).
 		docuploads: docuploadsmodule.NewHandler(docuploadsmodule.New(deps.DB, receiptsSvc, ublSvc,
 			archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore))),
-		ledgers: ledgersmodule.NewHandler(ledgersmodule.New(deps.Queries, ledgerStore, log)),
+		ledgers: ledgersmodule.NewHandler(newLedgers(deps.Queries, ledgerStore, log, warningEngine)),
 		// Listelerde "Luca'ya aktar (Excel)" (Oğuz'un geri bildirimi).
 		lucaLists: lucaListsHandler(deps),
 		// Eksik ekstre takibi (Oğuz'un geri bildirimi): eksik ay belge isteği olur.
@@ -1242,4 +1242,24 @@ func officeSiteHandler(deps Deps, cfg config.Config, limiter *ratelimit.Limiter)
 	svc := officesitemodule.New(deps.DB, cfg.Sites.BaseDomain, cfg.Auth.FrontendURL).
 		WithBrand(brandkitmodule.New(deps.DB), legislationmodule.New(deps.DB, nil, nil, legislationmodule.Config{}, nil))
 	return officesitemodule.NewHandler(svc, files).WithLimiter(limiter)
+}
+
+// newLedgers builds the Defterler service: the e-defter berat warnings are
+// refreshed after every change (#1167) and "Entegratörden çek" follows the
+// integrator catalog (entegrator.SupportsLedgerFetch; none yet).
+func newLedgers(q *db.Queries, store ledgersmodule.ObjectStore, log *slog.Logger, e *warningsengine.Engine) *ledgersmodule.Service {
+	svc := ledgersmodule.New(q, store, log)
+	return svc.WithWarnings(ledgersmodule.NewChecker(svc, q, e)).
+		WithFetchSupport(func(ctx context.Context, taxpayerID int64) bool {
+			conns, err := q.ListSourceConnections(ctx, taxpayerID)
+			if err != nil {
+				return false
+			}
+			for _, c := range conns {
+				if c.Status != "disabled" && entegrator.SupportsLedgerFetch(c.SourceSystem) {
+					return true
+				}
+			}
+			return false
+		})
 }

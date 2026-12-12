@@ -37,6 +37,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/foreigninvoices"
 	importusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/imports/usecase"
 	invoiceupload "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/upload"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ledgers"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	logsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/logs/usecase"
 	notifmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications"
@@ -306,6 +307,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		// bütün ofisler (gerekçeli satır güvenliği atlaması).
 		WithSgkNoticeWarnings(systemCount(pool, "warnings: SGK notice deadlines across offices",
 			sgkNoticeWarnings(database.NewQueries(pool)).Sweep)).
+		// e-Defter berat son günü (#1167): bütün ofisler (gerekçeli satır
+		// güvenliği atlaması).
+		WithEDefterWarnings(systemCount(pool, "warnings: e-defter berat deadlines across offices",
+			edefterWarnings(database.NewQueries(pool)).Sweep)).
 		// Fatura risk uyarıları (olağandışı tutar, yeni cariye yüksek tutar,
 		// dönem dışı): son gelen faturaların dönemlerinde müşavir kontrolleri,
 		// bütün ofisler (gerekçeli satır güvenliği atlaması).
@@ -425,6 +430,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		}
 		if err := queue.RegisterSgkNoticeWarningsSchedule(scheduler); err != nil {
 			return fmt.Errorf("sgk_notice_warnings_scheduler_failed: %w", err)
+		}
+		if err := queue.RegisterEDefterWarningsSchedule(scheduler); err != nil {
+			return fmt.Errorf("edefter_warnings_scheduler_failed: %w", err)
 		}
 		if err := queue.RegisterInvoiceControlsSchedule(scheduler); err != nil {
 			return fmt.Errorf("invoice_controls_scheduler_failed: %w", err)
@@ -599,6 +607,13 @@ func connectionWarnings(q *db.Queries) *warningsconnections.Checker {
 // sgkNoticeWarnings builds the SGK notice deadline checker over q.
 func sgkNoticeWarnings(q *db.Queries) *sgknotices.Checker {
 	return sgknotices.NewChecker(q, warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
+}
+
+// edefterWarnings builds the e-defter berat deadline checker over q (the
+// sweep reads rows, it does not touch the object store).
+func edefterWarnings(q *db.Queries) *ledgers.Checker {
+	return ledgers.NewChecker(ledgers.New(q, nil, nil), q,
+		warningsengine.New(warningsrepository.NewWarnings(q), warningsrepository.NewConfig(q)))
 }
 
 // systemCount runs a cross-office sweep in one rls.System transaction; the

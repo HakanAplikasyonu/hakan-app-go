@@ -80,7 +80,7 @@ const (
 // Summary is what the screen shows of one file.
 type Summary struct {
 	Readable bool `json:"readable"`
-	// Format: xlsx, csv, xml, zip, xls.
+	// Format: xlsx, csv, xml, zip, xls, pdf.
 	Format string `json:"format"`
 	// Reason: why it is not readable (Reason* codes); empty when readable.
 	Reason string `json:"reason,omitempty"`
@@ -90,12 +90,17 @@ type Summary struct {
 	EDefter *EDefterSummary `json:"e_defter,omitempty"`
 	Mizan   *MizanSummary   `json:"mizan,omitempty"`
 	Bordro  *BordroSummary  `json:"bordro,omitempty"`
+	// EDefterMeta: what an imported e-defter file says about itself
+	// (taxpayer, period, berat id and day; #1167).
+	EDefterMeta *EDefterMeta `json:"e_defter_meta,omitempty"`
 }
 
 // DetectFormat sniffs the content.
 func DetectFormat(name string, data []byte) string {
 	lower := strings.ToLower(name)
 	switch {
+	case bytes.HasPrefix(data, []byte("%PDF-")):
+		return "pdf"
 	case bytes.HasPrefix(data, []byte{0xD0, 0xCF, 0x11, 0xE0}):
 		return "xls"
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
