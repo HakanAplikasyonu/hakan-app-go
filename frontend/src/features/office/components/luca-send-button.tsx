@@ -17,6 +17,8 @@ import { usePermission } from "@/providers/permission-provider";
 import { useMonthTransfers } from "../hooks/use-agent-tasks";
 import {
   browserStore,
+  isOpenState,
+  LUCA_KIND_ORDER,
   monthKindStates,
   orderKinds,
   PAGE_KINDS,
@@ -41,6 +43,9 @@ import { CariNoticeView, LucaPreflightStep } from "./luca-export-step";
  * seçili ayı için masaüstü yardımcısıyla Luca'ya gönderir. Ön kontrol her
  * türü kendi satırında sayar; daha önce gönderilen belge yeniden gitmez,
  * yalnız yeniler gider. Düğmenin yanında ayın o türü gittiyse yazar.
+ * Her tür ayrı aktarılır: bir türün aktarımı sürerken başka tür gönderilir,
+ * aynı türün açık aktarımı varken o türün kutusu kapalıdır; pencere ayın
+ * bütün türlerinin durumunu (sırada, aktarılıyor, aktarıldı) gösterir.
  * Masaüstü yardımcısı kapalı ofiste ya da yetki yoksa görünmez.
  */
 export function LucaSendButton({
@@ -72,7 +77,9 @@ export function LucaSendButton({
   if (!shown || !period) return null;
 
   const allowed = PAGE_KINDS[page];
-  const states = monthKindStates(month.data?.items ?? [], period, allowed);
+  const monthItems = month.data?.items ?? [];
+  const states = monthKindStates(monthItems, period, allowed);
+  const allStates = monthKindStates(monthItems, period, LUCA_KIND_ORDER);
   const dateText = (at: string | null) =>
     at
       ? new Date(at).toLocaleDateString(
@@ -81,7 +88,18 @@ export function LucaSendButton({
       : "";
 
   const openDialog = () => {
-    setKinds(rememberedPageKinds(browserStore(), slug, page, engagement));
+    const remembered = rememberedPageKinds(
+      browserStore(),
+      slug,
+      page,
+      engagement,
+    );
+    // Açık aktarımı olan tür yeniden seçilmez; hepsi açıksa ön kontrol bunu
+    // kırmızı satırla söyler.
+    const free = remembered.filter(
+      (k) => !isOpenState(states.find((s) => s.kind === k)),
+    );
+    setKinds(free.length ? free : remembered);
     setNotice(null);
     setOpen(true);
   };
@@ -122,37 +140,41 @@ export function LucaSendButton({
               period={period}
               kinds={kinds}
               before={
-                allowed.length > 1 ? (
-                  <FieldSet className="gap-1" data-testid="luca-send-kinds">
-                    <FieldLegend
-                      variant="label"
-                      className="mb-1 text-xs font-normal"
-                    >
-                      {t("office.luca_send.kinds")}
-                    </FieldLegend>
-                    {allowed.map((k) => {
-                      const s = stateOf(k);
-                      return (
-                        <Label
-                          key={k}
-                          className="flex items-center gap-2 text-sm font-normal"
-                        >
-                          <Checkbox
-                            checked={kinds.includes(k)}
-                            onCheckedChange={(v) => toggle(k, v === true)}
-                            data-testid={`luca-send-kind-${k}`}
-                          />
-                          {t(`office.luca_helper.file_${k}`)}
-                          {s && s.state !== "none" ? (
-                            <span className="text-muted-foreground text-xs">
-                              ({stateText(t, s, dateText)})
-                            </span>
-                          ) : null}
-                        </Label>
-                      );
-                    })}
-                  </FieldSet>
-                ) : null
+                <>
+                  <MonthOverview states={allStates} dateText={dateText} />
+                  {allowed.length > 1 ? (
+                    <FieldSet className="gap-1" data-testid="luca-send-kinds">
+                      <FieldLegend
+                        variant="label"
+                        className="mb-1 text-xs font-normal"
+                      >
+                        {t("office.luca_send.kinds")}
+                      </FieldLegend>
+                      {allowed.map((k) => {
+                        const s = stateOf(k);
+                        return (
+                          <Label
+                            key={k}
+                            className="flex items-center gap-2 text-sm font-normal"
+                          >
+                            <Checkbox
+                              checked={kinds.includes(k)}
+                              disabled={isOpenState(s) && !kinds.includes(k)}
+                              onCheckedChange={(v) => toggle(k, v === true)}
+                              data-testid={`luca-send-kind-${k}`}
+                            />
+                            {t(`office.luca_helper.file_${k}`)}
+                            {s && s.state !== "none" ? (
+                              <span className="text-muted-foreground text-xs">
+                                ({stateText(t, s, dateText)})
+                              </span>
+                            ) : null}
+                          </Label>
+                        );
+                      })}
+                    </FieldSet>
+                  ) : null}
+                </>
               }
               backLabel={t("office.luca_send.cancel")}
               onBack={() => setOpen(false)}
@@ -180,6 +202,7 @@ function stateText(
   dateText: (at: string | null) => string,
 ) {
   if (s.state === "open") return t("office.luca_send.state_open");
+  if (s.state === "running") return t("office.luca_send.state_running");
   if (s.state === "sent")
     return s.at
       ? t("office.luca_send.state_sent_at", { date: dateText(s.at) })
@@ -206,7 +229,7 @@ function MonthStates({
         <li
           key={s.kind}
           className={
-            s.state === "open" ? "text-status-review" : "text-status-approved"
+            isOpenState(s) ? "text-status-review" : "text-status-approved"
           }
           data-state={s.state}
         >
@@ -217,5 +240,46 @@ function MonthStates({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Penceredeki ay özeti: ayın her türü sırada mı, aktarılıyor mu, aktarıldı
+ * mı. Türler ayrı aktarıldığı için başka sayfanın türü de burada görünür.
+ */
+function MonthOverview({
+  states,
+  dateText,
+}: {
+  states: KindMonthState[];
+  dateText: (at: string | null) => string;
+}) {
+  const { t } = useLocale();
+  const shown = states.filter((s) => s.state !== "none");
+  if (!shown.length) return null;
+  return (
+    <div className="mb-2 text-xs" data-testid="luca-send-month">
+      <p className="text-muted-foreground mb-1">
+        {t("office.luca_send.month_title")}
+      </p>
+      <ul className="space-y-0.5">
+        {shown.map((s) => (
+          <li
+            key={s.kind}
+            className={
+              isOpenState(s) ? "text-status-review" : "text-status-approved"
+            }
+            data-kind={s.kind}
+            data-state={s.state}
+          >
+            {t(`office.luca_helper.file_${s.kind}`)}:{" "}
+            {stateText(t, s, dateText)}
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground mt-1">
+        {t("office.luca_send.month_hint")}
+      </p>
+    </div>
   );
 }

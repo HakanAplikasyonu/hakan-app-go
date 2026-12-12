@@ -586,7 +586,8 @@ func validFileKind(k string) bool {
 // separate luca_cari_sync task is opened (older helpers get the export
 // only). The request is the approval (one confirmation for the whole list,
 // recorded with who and when). A taxpayer whose period already has an
-// open export, or no document of the chosen kinds, is skipped.
+// open export with one of the chosen kinds, or no document of the chosen
+// kinds, is skipped; other kinds of the same month go in parallel.
 func (s *Service) startExport(ctx context.Context, sc Scope, in ExportInput) (Run, error) {
 	if err := s.lucaEnabled(ctx, sc); err != nil {
 		return Run{}, err
@@ -657,16 +658,28 @@ func (s *Service) startExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 					return err
 				}
 			}
+			// One open export per taxpayer + period + kind (migration
+			// 000301): the bank of the month may go while its invoices are
+			// still open; a chosen kind already in an open export skips the
+			// taxpayer. The lock serialises the check with the insert.
+			if err := q.LockLucaExportPeriod(ctx, db.LockLucaExportPeriodParams{EngagementID: e.ID, Period: period}); err != nil {
+				return err
+			}
+			open, err := q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{
+				OrganizationID: sc.OrganizationID, EngagementID: e.ID, Period: period, Kinds: kinds,
+			})
+			if err != nil {
+				return err
+			}
+			if open {
+				continue
+			}
 			seq++
 			bulk, err := q.InsertBulkAgentTask(ctx, db.InsertBulkAgentTaskParams{
 				OrganizationID: sc.OrganizationID, EngagementID: e.ID, RunUuid: runID, Sequence: seq,
 				Period: pgtype.Text{String: period, Valid: true}, Kinds: kinds, RequestedBy: optInt8(sc.UserID),
 				Auto: in.auto, IncludeExported: in.IncludeExported && !in.auto,
 			})
-			if errors.Is(err, pgx.ErrNoRows) {
-				// The period already has an open export: skip the taxpayer.
-				continue
-			}
 			if err != nil {
 				return err
 			}
