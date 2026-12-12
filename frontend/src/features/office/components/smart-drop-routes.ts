@@ -486,6 +486,18 @@ export function useSmartDropProcessor(
           "incoming_invoices",
           "outgoing_invoices",
         ]);
+      case "mustahsil_ubl": {
+        // e-Müstahsil makbuzu (#1167): XML / ZIP ya da XML'i gömülü PDF;
+        // makbuz fotoğraftan okunmaz, PDF'te XML yoksa söylenir.
+        if (!can(permissions.tenant.invoices.write)) return noPermission();
+        const out = await ubl(first);
+        return out === "no_ubl"
+          ? {
+              state: "unsupported",
+              message: t("office.smart_drop.unsupported_mustahsil_pdf"),
+            }
+          : out;
+      }
     }
   };
 }

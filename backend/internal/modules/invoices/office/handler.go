@@ -370,6 +370,14 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, r, http.StatusBadRequest, "INVALID_DIRECTION", "direction must be outgoing or incoming")
 		return
 	}
+	// Belge sınıfı (#1167): e-Müstahsil sayfası yalnız makbuzları listeler.
+	class := strings.TrimSpace(q.Get("document_class"))
+	switch class {
+	case "", "invoice", "smm", "mustahsil", "price_difference":
+	default:
+		response.Error(w, r, http.StatusBadRequest, "INVALID_DOCUMENT_CLASS", "document_class must be invoice, smm, mustahsil or price_difference")
+		return
+	}
 	var rows []db.ListEngagementInvoicesRow
 	if c := strings.TrimSpace(q.Get("cursor")); c != "" {
 		// Keyset page: offset is ignored; deep pages cost as little as the first.
@@ -382,8 +390,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		after, err := h.q.ListEngagementInvoicesAfter(r.Context(), db.ListEngagementInvoicesAfterParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
 			CursorDate: pgtype.Date{Time: date, Valid: true}, CursorID: id,
-			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded,
-			CarriedOver: carriedOver, Lim: limit,
+			Period: repository.Text(period), Direction: repository.Text(direction), DocumentClass: repository.Text(class),
+			HideExcluded: hideExcluded, CarriedOver: carriedOver, Lim: limit,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -396,8 +404,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		var err error
 		rows, err = h.q.ListEngagementInvoices(r.Context(), db.ListEngagementInvoicesParams{
 			OrganizationID: s.OrganizationID, EngagementID: s.ID, TaxpayerID: s.TaxpayerID,
-			Period: repository.Text(period), Direction: repository.Text(direction), HideExcluded: hideExcluded,
-			CarriedOver: carriedOver, Lim: limit, Off: offset,
+			Period: repository.Text(period), Direction: repository.Text(direction), DocumentClass: repository.Text(class),
+			HideExcluded: hideExcluded, CarriedOver: carriedOver, Lim: limit, Off: offset,
 		})
 		if err != nil {
 			response.InternalErr(w, r, err, "could not list invoices")
@@ -406,7 +414,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	total, err := h.q.CountEngagementInvoices(r.Context(), db.CountEngagementInvoicesParams{
 		TaxpayerID: s.TaxpayerID, EngagementID: s.ID, Period: repository.Text(period), Direction: repository.Text(direction),
-		HideExcluded: hideExcluded, CarriedOver: carriedOver,
+		DocumentClass: repository.Text(class), HideExcluded: hideExcluded, CarriedOver: carriedOver,
 	})
 	if err != nil {
 		response.InternalErr(w, r, err, "could not count invoices")

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2">
+  <ext:UBLExtensions>
+    <ext:UBLExtension>
+      <ext:ExtensionContent><UBLTR xmlns="urn:ubltr:extension"/></ext:ExtensionContent>
+    </ext:UBLExtension>
+  </ext:UBLExtensions>
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>
+  <cbc:ProfileID>EARSIVBELGE</cbc:ProfileID>
+  <cbc:ID>MM12026000000001</cbc:ID>
+  <cbc:CopyIndicator>false</cbc:CopyIndicator>
+  <cbc:UUID>3f2a6b1c-0d4e-4c5f-9a8b-7c6d5e4f3a21</cbc:UUID>
+  <cbc:IssueDate>2026-11-05</cbc:IssueDate>
+  <cbc:IssueTime>10:30:00</cbc:IssueTime>
+  <cbc:CreditNoteTypeCode>MUSTAHSILMAKBUZ</cbc:CreditNoteTypeCode>
+  <cbc:Note>Deneme makbuzu</cbc:Note>
+  <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>
+  <cbc:LineCountNumeric>2</cbc:LineCountNumeric>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification><cbc:ID schemeID="VKN">1288331521</cbc:ID></cac:PartyIdentification>
+      <cac:PartyName><cbc:Name>Deneme Tarım Ticaret A.Ş.</cbc:Name></cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:CitySubdivisionName>Merkez</cbc:CitySubdivisionName>
+        <cbc:CityName>Konya</cbc:CityName>
+        <cac:Country><cbc:Name>Türkiye</cbc:Name></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>Deneme VD</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification><cbc:ID schemeID="TCKN">10000000146</cbc:ID></cac:PartyIdentification>
+      <cac:PostalAddress>
+        <cbc:CitySubdivisionName>Merkez</cbc:CitySubdivisionName>
+        <cbc:CityName>Konya</cbc:CityName>
+        <cac:Country><cbc:Name>Türkiye</cbc:Name></cac:Country>
+      </cac:PostalAddress>
+      <cac:Person>
+        <cbc:FirstName>Deneme</cbc:FirstName>
+        <cbc:FamilyName>Üretici</cbc:FamilyName>
+      </cac:Person>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="TRY">308.00</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="TRY">14000.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="TRY">280.00</cbc:TaxAmount>
+      <cbc:Percent>2</cbc:Percent>
+      <cac:TaxCategory><cac:TaxScheme><cbc:Name>GV STOPAJI</cbc:Name><cbc:TaxTypeCode>0003</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+    </cac:TaxSubtotal>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="TRY">14000.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="TRY">28.00</cbc:TaxAmount>
+      <cbc:Percent>0.2</cbc:Percent>
+      <cac:TaxCategory><cac:TaxScheme><cbc:Name>BORSA TESCİL ÜCRETİ</cbc:Name><cbc:TaxTypeCode>8001</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="TRY">14000.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="TRY">14000.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="TRY">14000.00</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="TRY">13692.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:CreditNoteLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:CreditedQuantity unitCode="KGM">1000</cbc:CreditedQuantity>
+    <cbc:LineExtensionAmount currencyID="TRY">10000.00</cbc:LineExtensionAmount>
+    <cac:TaxTotal>
+      <cbc:TaxAmount currencyID="TRY">220.00</cbc:TaxAmount>
+      <cac:TaxSubtotal>
+        <cbc:TaxableAmount currencyID="TRY">10000.00</cbc:TaxableAmount>
+        <cbc:TaxAmount currencyID="TRY">200.00</cbc:TaxAmount>
+        <cbc:Percent>2</cbc:Percent>
+        <cac:TaxCategory><cac:TaxScheme><cbc:Name>GV STOPAJI</cbc:Name><cbc:TaxTypeCode>0003</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+      </cac:TaxSubtotal>
+      <cac:TaxSubtotal>
+        <cbc:TaxableAmount currencyID="TRY">10000.00</cbc:TaxableAmount>
+        <cbc:TaxAmount currencyID="TRY">20.00</cbc:TaxAmount>
+        <cbc:Percent>0.2</cbc:Percent>
+        <cac:TaxCategory><cac:TaxScheme><cbc:Name>BORSA TESCİL ÜCRETİ</cbc:Name><cbc:TaxTypeCode>8001</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+      </cac:TaxSubtotal>
+    </cac:TaxTotal>
+    <cac:Item><cbc:Name>Buğday</cbc:Name></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="TRY">10.00</cbc:PriceAmount></cac:Price>
+  </cac:CreditNoteLine>
+  <cac:CreditNoteLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:CreditedQuantity unitCode="KGM">500</cbc:CreditedQuantity>
+    <cbc:LineExtensionAmount currencyID="TRY">4000.00</cbc:LineExtensionAmount>
+    <cac:TaxTotal>
+      <cbc:TaxAmount currencyID="TRY">88.00</cbc:TaxAmount>
+      <cac:TaxSubtotal>
+        <cbc:TaxableAmount currencyID="TRY">4000.00</cbc:TaxableAmount>
+        <cbc:TaxAmount currencyID="TRY">80.00</cbc:TaxAmount>
+        <cbc:Percent>2</cbc:Percent>
+        <cac:TaxCategory><cac:TaxScheme><cbc:Name>GV STOPAJI</cbc:Name><cbc:TaxTypeCode>0003</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+      </cac:TaxSubtotal>
+      <cac:TaxSubtotal>
+        <cbc:TaxableAmount currencyID="TRY">4000.00</cbc:TaxableAmount>
+        <cbc:TaxAmount currencyID="TRY">8.00</cbc:TaxAmount>
+        <cbc:Percent>0.2</cbc:Percent>
+        <cac:TaxCategory><cac:TaxScheme><cbc:Name>BORSA TESCİL ÜCRETİ</cbc:Name><cbc:TaxTypeCode>8001</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>
+      </cac:TaxSubtotal>
+    </cac:TaxTotal>
+    <cac:Item><cbc:Name>Arpa</cbc:Name></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="TRY">8.00</cbc:PriceAmount></cac:Price>
+  </cac:CreditNoteLine>
+</CreditNote>

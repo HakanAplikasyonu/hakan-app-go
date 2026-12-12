@@ -10838,6 +10838,7 @@ paths:
       parameters:
         - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
         - { name: direction, in: query, required: false, schema: { type: string, enum: [outgoing, incoming] } }
+        - { name: document_class, in: query, required: false, description: "Only this document class; the e-Müstahsil page lists its makbuzlar with mustahsil (#1167)", schema: { type: string, enum: [invoice, smm, mustahsil, price_difference] } }
         - { name: hide_excluded, in: query, required: false, description: Leave out the invoices the office excluded from the returns (#546), schema: { type: boolean, default: false } }
         - { name: carried_over, in: query, required: false, description: "Only the invoices whose realization (intaç) month is after the document month: \"sonraki aya devreden\" (#1167)", schema: { type: boolean, default: false } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
@@ -11374,7 +11375,8 @@ paths:
         active invoice of the entry period that has no draft yet: sales of
         the document month, purchases of their KDV deduction month (#640).
         Each invoice is booked as in `POST …/invoices/{invoiceUuid}/journal-draft`;
-        refused invoices are listed with their reason.
+        refused invoices are listed with their reason. With `document_class`
+        only that class is booked (the e-Müstahsil page: `mustahsil`, #1167).
       security:
         - bearerAuth: []
       requestBody:
@@ -11387,6 +11389,7 @@ paths:
               required: [period]
               properties:
                 period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-10" }
+                document_class: { type: string, enum: [invoice, smm, mustahsil, price_difference] }
       responses:
         "200":
           description: What happened to each invoice
@@ -34090,6 +34093,10 @@ components:
         purchase_withholding: { type: string, description: "360 account of KDV withheld on purchases." }
         export_sales: { type: string, description: "601 account of export sales." }
         sales_return: { type: string, description: "610 account of returns from customers." }
+        producer_withholding: { type: string, description: "e-Müstahsil makbuzu (#1167): 360 account of the gelir vergisi stopajı." }
+        producer_social_security: { type: string, description: "e-Müstahsil makbuzu: 361 account of the SGK / Bağ-Kur prim kesintisi." }
+        producer_other_deductions: { type: string, description: "e-Müstahsil makbuzu: account of the other deductions (borsa tescil ücreti, mera fonu …); empty = 360." }
+        producer_payment: { type: string, description: "e-Müstahsil makbuzu: account of the net paid; empty = the producer's 320 cari (100 / 102 when paid at once)." }
 
     EnvelopeInvoiceTaxAccounts:
       type: object
@@ -36802,6 +36809,11 @@ components:
         status: { type: string, enum: [draft, active, cancelled] }
         source_system: { type: string }
         capture_method: { type: string }
+        document_class:
+          type: string
+          enum: [invoice, smm, mustahsil, price_difference]
+          description: "invoice, serbest meslek makbuzu (smm), e-Müstahsil makbuzu (mustahsil, #1167) or fiyat farkı."
+        income_tax_withholding_amount: { type: string, description: "Gelir vergisi stopajı (SMM, müstahsil makbuzu); absent when none." }
 
     TaxpayerInvoicePage:
       type: object

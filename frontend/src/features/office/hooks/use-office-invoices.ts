@@ -167,11 +167,15 @@ export function useCreateUBLUploads(slug: string, engagement: string) {
 }
 
 /** Faturadan fiş (#669): dönemin faturaları taslak fişe; Fişler tazelenir. */
-export function usePostInvoices(slug: string, engagement: string) {
+export function usePostInvoices(
+  slug: string,
+  engagement: string,
+  documentClass?: InvoiceFilter["document_class"],
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (period: string) =>
-      officeInvoiceService.postPeriod(slug, engagement, period),
+      officeInvoiceService.postPeriod(slug, engagement, period, documentClass),
     onSettled: () => {
       void qc.invalidateQueries({
         queryKey: [

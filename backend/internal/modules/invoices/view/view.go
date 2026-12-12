@@ -44,6 +44,12 @@ type Invoice struct {
 	Status             string `json:"status"`
 	SourceSystem       string `json:"source_system"`
 	CaptureMethod      string `json:"capture_method"`
+	// DocumentClass: invoice, smm, mustahsil (e-Müstahsil makbuzu, #1167)
+	// or price_difference.
+	DocumentClass string `json:"document_class,omitempty"`
+	// IncomeTaxWithholding: gelir vergisi stopajı (SMM, müstahsil makbuzu);
+	// "" when none.
+	IncomeTaxWithholding string `json:"income_tax_withholding_amount,omitempty"`
 }
 
 // Detail is one invoice with lines, KDV summary and sources.
@@ -103,7 +109,10 @@ func FromInvoice(inv db.Invoice) Invoice {
 		Currency: inv.Currency, TaxExclusive: Money(inv.TaxExclusiveAmount), TaxAmount: Money(inv.TaxAmount),
 		Withholding: Money(inv.WithholdingAmount), Payable: Money(inv.PayableAmount),
 		Status: inv.StatusNormalized, SourceSystem: inv.SourceSystem, CaptureMethod: inv.CaptureMethod,
-		ExchangeRate: rate(inv.ExchangeRate),
+		ExchangeRate: rate(inv.ExchangeRate), DocumentClass: inv.DocumentClass,
+	}
+	if !repository.Dec(inv.IncomeTaxWithholdingAmount).IsZero() {
+		out.IncomeTaxWithholding = Money(inv.IncomeTaxWithholdingAmount)
 	}
 	out.ExchangeRateSource, out.ExchangeRateDate = rateSource(inv, out.ExchangeRate)
 	return out

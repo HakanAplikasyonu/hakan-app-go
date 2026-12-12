@@ -278,6 +278,32 @@ function TaxAccountsEditor({
           onChange={(v) => setForm((f) => ({ ...f, sales_return: v }))}
         />
       </div>
+      <div className="space-y-2" data-testid="producer-tax-accounts">
+        <h3 className="text-sm font-semibold">
+          {t("office.taxpayer_settings.tax_accounts.producer_title")}
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["producer_withholding", "360"],
+              ["producer_social_security", "361"],
+              ["producer_other_deductions", "360"],
+              ["producer_payment", "320"],
+            ] as const
+          ).map(([field, main]) => (
+            <AccountField
+              key={field}
+              engagement={engagement}
+              label={t(`office.taxpayer_settings.tax_accounts.${field}`)}
+              main={main}
+              value={form[field]}
+              disabled={disabled}
+              testId={`tax-accounts-${field}`}
+              onChange={(v) => setForm((f) => ({ ...f, [field]: v }))}
+            />
+          ))}
+        </div>
+      </div>
       <p className="text-text-2 text-xs">
         {t("office.taxpayer_settings.tax_accounts.hint")}
       </p>

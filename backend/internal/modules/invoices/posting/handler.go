@@ -238,6 +238,8 @@ func (h *Handler) postPeriod(w http.ResponseWriter, r *http.Request) {
 	p, _ := authctx.PrincipalFrom(r.Context())
 	var body struct {
 		Period string `json:"period"`
+		// DocumentClass books only that class (e-Müstahsil page: mustahsil).
+		DocumentClass string `json:"document_class"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12))
 	dec.DisallowUnknownFields()
@@ -250,7 +252,12 @@ func (h *Handler) postPeriod(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, r, http.StatusBadRequest, "INVALID_PERIOD", "period must be YYYY-MM")
 		return
 	}
-	items, err := h.svc.PostPeriod(r.Context(), s, p.UserInternal, period)
+	class := strings.TrimSpace(body.DocumentClass)
+	if !validDocumentClass(class) {
+		response.Error(w, r, http.StatusBadRequest, "INVALID_DOCUMENT_CLASS", "document_class must be invoice, smm, mustahsil or price_difference")
+		return
+	}
+	items, err := h.svc.PostPeriod(r.Context(), s, p.UserInternal, period, class)
 	if err != nil {
 		response.InternalErr(w, r, err, "could not book the invoices")
 		return
@@ -267,6 +274,15 @@ func (h *Handler) postPeriod(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, map[string]any{
 		"period": period, "created": created, "refused": refused, "items": items, "groups": Groups(items),
 	})
+}
+
+// validDocumentClass: empty (every class) or one of invoices.document_class.
+func validDocumentClass(c string) bool {
+	switch c {
+	case "", "invoice", "smm", DocumentClassMustahsil, "price_difference":
+		return true
+	}
+	return false
 }
 
 // invoice resolves the path invoice to its internal id.

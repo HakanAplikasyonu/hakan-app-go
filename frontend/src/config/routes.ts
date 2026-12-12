@@ -323,6 +323,9 @@ export const routes = {
     /** Yabancı hizmet faturaları ve KDV2 (#780 A1). */
     engagementForeignInvoices: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/foreign-invoices`,
+    /** e-Müstahsil makbuzları of one engagement (#1167). */
+    engagementMustahsil: (slug: string, engagementUuid: string) =>
+      `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/e-mustahsil`,
     /** Z reports (ÖKC gün sonu) of one engagement (#384). */
     engagementZReports: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/z-reports`,

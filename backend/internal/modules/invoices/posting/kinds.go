@@ -106,6 +106,9 @@ func MainsOf(inv Invoice) Mains {
 // PlanMains are the main accounts whose plan accounts Build may need.
 func PlanMains(inv Invoice) []string {
 	m := MainsOf(inv)
+	if IsMustahsil(inv) {
+		return []string{m.Cari, "360", "361"}
+	}
 	return []string{m.Cari, m.VAT, "360", "601", "610"}
 }
 
@@ -216,6 +219,9 @@ type Group struct {
 // GroupOf groups the invoice by direction, kind and currency. Purchases and
 // sales never share a group.
 func GroupOf(inv Invoice, items []Item) Group {
+	if IsMustahsil(inv) {
+		return Group{Key: "incoming|mustahsil|TRY", Label: "Gelen e-müstahsil makbuzları"}
+	}
 	k := KindOf(inv, items)
 	purchase := inv.Direction == string(model.DirectionIncoming)
 	dir, key := "Giden", "outgoing"
@@ -283,6 +289,16 @@ type TaxAccounts struct {
 	ExportSales string `json:"export_sales,omitempty"`
 	// SalesReturn: the 610 account of returns from customers.
 	SalesReturn string `json:"sales_return,omitempty"`
+	// e-Müstahsil makbuzu (#1167). ProducerWithholding: the 360 account of
+	// the gelir vergisi stopajı; ProducerSocialSecurity: the 361 account of
+	// the SGK / Bağ-Kur prim kesintisi; ProducerOtherDeductions: the account
+	// of the other deductions (borsa tescil ücreti, mera fonu …);
+	// ProducerPayment: the account of the net paid ("" = the producer's
+	// 320 cari; 100 / 102 when paid at once).
+	ProducerWithholding     string `json:"producer_withholding,omitempty"`
+	ProducerSocialSecurity  string `json:"producer_social_security,omitempty"`
+	ProducerOtherDeductions string `json:"producer_other_deductions,omitempty"`
+	ProducerPayment         string `json:"producer_payment,omitempty"`
 }
 
 // ErrTaxAccounts is returned for an invalid invoice tax account setting.
@@ -298,7 +314,9 @@ const MaxSpecialAccounts = 50
 
 // Normalize trims the settings and checks them.
 func (t TaxAccounts) Normalize() (TaxAccounts, error) {
-	for name, v := range map[string]*string{"purchase_withholding": &t.PurchaseWithholding, "export_sales": &t.ExportSales, "sales_return": &t.SalesReturn} {
+	for name, v := range map[string]*string{"purchase_withholding": &t.PurchaseWithholding, "export_sales": &t.ExportSales, "sales_return": &t.SalesReturn,
+		"producer_withholding": &t.ProducerWithholding, "producer_social_security": &t.ProducerSocialSecurity,
+		"producer_other_deductions": &t.ProducerOtherDeductions, "producer_payment": &t.ProducerPayment} {
 		*v = strings.TrimSpace(*v)
 		if *v != "" && !accountCodeRE.MatchString(*v) {
 			return TaxAccounts{}, fmt.Errorf("%w: %s is not an account code", ErrTaxAccounts, name)

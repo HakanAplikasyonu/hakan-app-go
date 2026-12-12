@@ -146,7 +146,9 @@ func (s *Service) Post(ctx context.Context, sc engagementctx.Scope, actorID int6
 
 // PostPeriod books every unbooked active invoice of the entry period: sales
 // of the document month, purchases of their KDV deduction month (#640).
-func (s *Service) PostPeriod(ctx context.Context, sc engagementctx.Scope, actorID int64, period string) ([]Result, error) {
+// A non-empty documentClass books only that class (the e-Müstahsil page
+// books its makbuzlar, #1167).
+func (s *Service) PostPeriod(ctx context.Context, sc engagementctx.Scope, actorID int64, period, documentClass string) ([]Result, error) {
 	rows, err := s.q.ListUnpostedInvoices(ctx, db.ListUnpostedInvoicesParams{
 		TaxpayerID: sc.TaxpayerID, EngagementID: sc.ID, OrganizationID: sc.OrganizationID, Period: period,
 	})
@@ -164,6 +166,9 @@ func (s *Service) PostPeriod(ctx context.Context, sc engagementctx.Scope, actorI
 		inv, err := s.Invoice(ctx, sc, r.Uuid)
 		if err != nil {
 			return out, err
+		}
+		if documentClass != "" && inv.DocumentClass != documentClass {
+			continue
 		}
 		if id := partyTaxID(inv); id != "" {
 			if _, hit := rules.Blacklisted(cfg, id); hit {
@@ -528,6 +533,7 @@ func header(inv db.Invoice) Invoice {
 	out := Invoice{
 		ID: inv.ID, Number: inv.InvoiceNumber, Direction: inv.Direction, Type: inv.Type, Profile: inv.Profile.String, Currency: inv.Currency,
 		Status: inv.StatusNormalized, Excluded: inv.ExcludedAt.Valid, IssueDate: issue, Counterpart: inv.CustomerName.String,
+		DocumentClass: inv.DocumentClass, Net: repository.Dec(inv.PayableAmount),
 		VATDeductionPeriod: inv.VatDeductionPeriod.String,
 		TaxExclusive:       repository.Dec(inv.TaxExclusiveAmount), Tax: repository.Dec(inv.TaxAmount),
 		Payable:     payable(inv),
@@ -573,7 +579,7 @@ func item(r db.ListInvoiceItemsForPostingRow) Item {
 	}
 	for _, t := range breakdowns(r.TaxBreakdowns) {
 		amt, _ := decimal.NewFromString(t.TaxAmount)
-		it.Taxes = append(it.Taxes, Tax{Kind: t.Kind, TypeCode: t.TaxTypeCode, Amount: amt, ExemptionCode: t.ExemptionCode})
+		it.Taxes = append(it.Taxes, Tax{Kind: t.Kind, TypeCode: t.TaxTypeCode, Amount: amt, ExemptionCode: t.ExemptionCode, Name: t.Name})
 	}
 	return it
 }

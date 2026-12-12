@@ -39,6 +39,8 @@ export type InvoiceFilter = {
   hide_excluded?: "true";
   /** Gerçekleşme ayı belge ayından sonra olanlar: sonraki aya devreden (#1167). */
   carried_over?: "true";
+  /** Belge sınıfı: e-Müstahsil sayfası "mustahsil" (#1167). */
+  document_class?: "invoice" | "smm" | "mustahsil" | "price_difference";
   limit: number;
   offset: number;
 };
@@ -322,12 +324,22 @@ export const officeInvoiceService = {
    * Faturadan fiş (#669): dönemin fişi olmayan alış / satış faturaları
    * taslak fişe; satış belge ayında, alış KDV indirim ayında.
    */
-  postPeriod(slug: string, engagement: string, period: string) {
+  postPeriod(
+    slug: string,
+    engagement: string,
+    period: string,
+    documentClass?: InvoiceFilter["document_class"],
+  ) {
     return tenantRequest<InvoicePostingBatch>(
       slug,
       "POST",
       `${eng(engagement)}/invoice-postings`,
-      { body: { period }, silent: true },
+      {
+        body: documentClass
+          ? { period, document_class: documentClass }
+          : { period },
+        silent: true,
+      },
     );
   },
   /**
