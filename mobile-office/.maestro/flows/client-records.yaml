@@ -60,10 +60,30 @@ tags: [smoke]
     timeout: 20000
 - assertVisible:
     id: "review-taxpayer"
+# Kuyruğun başı her zaman hesap kodlu bir öneri değil: #1181'den beri
+# çıplak 120 / 320 banka önerileri kuyruğa girmiyor, başa okuma alanı
+# önerileri (ör. Z raporu kart toplamı) gelebiliyor. Hesap kodlu karta
+# kadar (en çok 5) kart onaylanıp geçilir.
 - extendedWaitUntil:
     visible:
       id: "review-account-code"
     timeout: 15000
+    optional: true
+- repeat:
+    while:
+      notVisible:
+        id: "review-account-code"
+    times: 5
+    commands:
+      - tapOn:
+          id: "review-approve"
+      - extendedWaitUntil:
+          visible:
+            id: "review-account-code"
+          timeout: 10000
+          optional: true
+- assertVisible:
+    id: "review-account-code"
 - takeScreenshot: musavir-onay-mukellef
 - tapOn:
     id: "review-account-edit"
