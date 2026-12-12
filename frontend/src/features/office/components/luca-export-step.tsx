@@ -6,6 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -19,7 +24,9 @@ import {
   useAgentTaskActions,
   useLucaPreflight,
 } from "../hooks/use-agent-tasks";
+import { useJournalSettings } from "../hooks/use-journals";
 import { cariNoticeLine, cariNoticeManyTaxpayers } from "../lib/cari-notice";
+import { isGroupedMode, lineModeOf } from "../lib/luca-line-mode";
 import { lucaApiErrorText } from "../lib/luca-error";
 import {
   canStartExport,
@@ -31,6 +38,10 @@ import type {
   AgentTaskRun,
   LucaCariNotice,
 } from "../services/agent-tasks.service";
+import {
+  LucaInvoiceGroupsPreview,
+  type InvoiceListKind,
+} from "./luca-invoice-groups";
 import { LucaPreflightView } from "./luca-preflight";
 
 /**
@@ -74,6 +85,18 @@ export function LucaPreflightStep({
       : null,
   );
   const pf = kinds.length ? (preflight.data ?? null) : null;
+  // Aylık toplu fiş (#1167): one taxpayer whose invoices go grouped sees
+  // the grouped fişler before "Başlat".
+  const invoiceKinds = kinds.filter(
+    (k): k is InvoiceListKind =>
+      k === "incoming_invoices" || k === "outgoing_invoices",
+  );
+  const single = engagements.length === 1 ? engagements[0]! : "";
+  const settings = useJournalSettings(slug, invoiceKinds.length ? single : "");
+  const grouped =
+    !!single &&
+    invoiceKinds.length > 0 &&
+    isGroupedMode(lineModeOf(settings.data?.luca_invoice_line_mode));
   const startable = !!pf && canStartExport(pf, skipAccepted);
 
   const submit = () =>
@@ -133,6 +156,23 @@ export function LucaPreflightStep({
       ) : (
         <p className="text-muted-foreground text-xs">{t("common.loading")}</p>
       )}
+      {grouped ? (
+        <Collapsible
+          className="rounded-lg border p-2 text-sm"
+          data-testid="luca-preflight-groups"
+        >
+          <CollapsibleTrigger className="cursor-pointer font-medium">
+            {t("office.luca_groups.preflight")}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-2">
+            <LucaInvoiceGroupsPreview
+              engagement={single}
+              period={period}
+              kinds={invoiceKinds}
+            />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
       {offersResend(pf, resend) ? (
         <div className="flex flex-col gap-1 rounded-lg border p-2">
           <Label className="flex items-center gap-2 text-sm font-normal">

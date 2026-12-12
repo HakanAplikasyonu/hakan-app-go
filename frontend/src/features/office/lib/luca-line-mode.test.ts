@@ -4,6 +4,8 @@ import type { components } from "@/generated/api";
 
 import {
   LUCA_INVOICE_LINE_MODES,
+  invoiceGroupsSummary,
+  isGroupedMode,
   lineModeOf,
   rebuildSummary,
   withLineMode,
@@ -13,7 +15,7 @@ type Item = components["schemas"]["InvoiceEntryRebuildItem"];
 
 describe("lineModeOf (#1160)", () => {
   it("lists the default first", () => {
-    expect(LUCA_INVOICE_LINE_MODES).toEqual(["vat_rate", "item"]);
+    expect(LUCA_INVOICE_LINE_MODES).toEqual(["vat_rate", "item", "monthly"]);
   });
 
   it("keeps a known mode and falls back to vat_rate", () => {
@@ -22,6 +24,107 @@ describe("lineModeOf (#1160)", () => {
     expect(lineModeOf(undefined)).toBe("vat_rate");
     expect(lineModeOf(null)).toBe("vat_rate");
     expect(lineModeOf("kalem")).toBe("vat_rate");
+    expect(lineModeOf("monthly")).toBe("monthly");
+  });
+
+  it("only monthly groups the invoices (opt-in, #1167)", () => {
+    expect(isGroupedMode("monthly")).toBe(true);
+    expect(isGroupedMode("vat_rate")).toBe(false);
+    expect(isGroupedMode("item")).toBe(false);
+    expect(isGroupedMode(lineModeOf(undefined))).toBe(false);
+  });
+});
+
+type Group = components["schemas"]["LucaInvoiceGroup"];
+
+function group(
+  list: Group["list"],
+  label: string,
+  invoices: number,
+  balanced = true,
+): Group {
+  return {
+    list,
+    key: label,
+    label,
+    date: "2026-11-30",
+    description: `Kasım 2026 ${label}: ${invoices} fatura`,
+    invoices,
+    first_no: "A1",
+    last_no: "A9",
+    debit: "100.00",
+    credit: balanced ? "100.00" : "90.00",
+    balanced,
+    lines: [],
+  };
+}
+
+describe("invoiceGroupsSummary (#1167)", () => {
+  it("puts purchases first, adds the lists up and checks every group", () => {
+    const s = invoiceGroupsSummary({
+      period: "2026-11",
+      mode: "monthly",
+      date: "2026-11-30",
+      groups: [
+        group("outgoing-invoices", "Giden istisna e-faturalar (EUR)", 3),
+        group("incoming-invoices", "Gelen faturalar", 5),
+        group("outgoing-invoices", "Giden e-faturalar", 7),
+      ],
+      lists: [
+        {
+          list: "incoming-invoices",
+          invoices: 5,
+          entries: 1,
+          skipped: 1,
+          check: 0,
+          already_exported: 2,
+        },
+        {
+          list: "outgoing-invoices",
+          invoices: 10,
+          entries: 2,
+          skipped: 0,
+          check: 1,
+          already_exported: 0,
+        },
+      ],
+    });
+    expect(s.groups.map((g) => g.label)).toEqual([
+      "Gelen faturalar",
+      "Giden e-faturalar",
+      "Giden istisna e-faturalar (EUR)",
+    ]);
+    expect(s).toMatchObject({
+      invoices: 15,
+      entries: 3,
+      skipped: 1,
+      alreadyExported: 2,
+      balanced: true,
+    });
+  });
+
+  it("says when a group does not balance and when there is nothing", () => {
+    const bad = invoiceGroupsSummary({
+      period: "2026-11",
+      mode: "vat_rate",
+      date: "2026-11-30",
+      groups: [group("incoming-invoices", "Gelen faturalar", 1, false)],
+      lists: [],
+    });
+    expect(bad.balanced).toBe(false);
+    const none = invoiceGroupsSummary({
+      period: "2026-11",
+      mode: "vat_rate",
+      date: "2026-11-30",
+      groups: [],
+      lists: [],
+    });
+    expect(none).toMatchObject({
+      invoices: 0,
+      entries: 0,
+      groups: [],
+      balanced: true,
+    });
   });
 });
 

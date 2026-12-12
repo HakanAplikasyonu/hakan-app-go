@@ -5,6 +5,9 @@
  *
  *   vat_rate (default): one line per account and KDV rate, Miktar 1.
  *   item: one line per invoice item with its quantity (stock-keeping firms).
+ *   monthly ("Aylık toplu fiş", #1167, opt-in): each invoice's fiş is laid
+ *     out as vat_rate, and the Luca transfer sends the month's invoices as
+ *     one fiş per group (direction + kind + currency) dated the month end.
  */
 import type { components } from "@/generated/api";
 
@@ -21,7 +24,48 @@ export type RebuildSkipReason = NonNullable<RebuildItem["reason"]>;
 export const LUCA_INVOICE_LINE_MODES: readonly LucaInvoiceLineMode[] = [
   "vat_rate",
   "item",
+  "monthly",
 ];
+
+/** Whether the mode sends the month's invoices as grouped fişler. */
+export function isGroupedMode(mode: LucaInvoiceLineMode): boolean {
+  return mode === "monthly";
+}
+
+type InvoiceGroup = components["schemas"]["LucaInvoiceGroup"];
+type InvoiceGroups = components["schemas"]["LucaInvoiceGroups"];
+
+export type InvoiceGroupsSummary = {
+  /** Invoices that would go, in all. */
+  invoices: number;
+  /** Grouped fişler they make. */
+  entries: number;
+  /** Invoices left out (skipped) and already in Luca. */
+  skipped: number;
+  alreadyExported: number;
+  /** Every grouped fiş balances. */
+  balanced: boolean;
+  /** Purchases first, then sales; each by label. */
+  groups: InvoiceGroup[];
+};
+
+/** What the grouped preview says, for the panel. */
+export function invoiceGroupsSummary(res: InvoiceGroups): InvoiceGroupsSummary {
+  const order = (g: InvoiceGroup) => (g.list === "incoming-invoices" ? 0 : 1);
+  const groups = [...res.groups].sort(
+    (a, b) => order(a) - order(b) || a.label.localeCompare(b.label, "tr"),
+  );
+  const sum = (k: "invoices" | "entries" | "skipped" | "already_exported") =>
+    res.lists.reduce((n, l) => n + l[k], 0);
+  return {
+    invoices: sum("invoices"),
+    entries: sum("entries"),
+    skipped: sum("skipped"),
+    alreadyExported: sum("already_exported"),
+    balanced: groups.every((g) => g.balanced),
+    groups,
+  };
+}
 
 /** The mode of a saved value; anything unknown (or missing) is the default. */
 export function lineModeOf(value: unknown): LucaInvoiceLineMode {
