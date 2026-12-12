@@ -1,6 +1,14 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  Share2,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
@@ -9,6 +17,7 @@ import { Loading } from "@/components/common/loading";
 import { EntityPage } from "@/components/entity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
@@ -28,6 +37,7 @@ import type {
   LegislationItem,
 } from "../services/legislation.service";
 import { ApproveDialog } from "./approve-dialog";
+import { ShareDialog, useBulkShare } from "./share-dialog";
 
 /**
  * `/t/{slug}/mevzuat` (#1167): Resmî Gazete'nin günlük maddeleri, yeniden
@@ -65,6 +75,9 @@ function Feed() {
   const [filter, setFilter] = useState<LegislationFilter>("relevant");
   const [offset, setOffset] = useState(0);
   const [approving, setApproving] = useState<LegislationItem | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const bulk = useBulkShare();
   const query = useLegislation(filter, offset);
   const seen = useMarkLegislationSeen();
   const marked = useRef(false);
@@ -167,6 +180,15 @@ function Feed() {
                     item={it}
                     canWrite={canWrite}
                     onApprove={() => setApproving(it)}
+                    onShare={(post) => setSharing(post)}
+                    selected={!!it.post && selected.includes(it.post.uuid)}
+                    onSelect={(post, on) =>
+                      setSelected((s) =>
+                        on
+                          ? [...s.filter((x) => x !== post), post]
+                          : s.filter((x) => x !== post),
+                      )
+                    }
                   />
                 ))}
               </ul>
@@ -181,12 +203,52 @@ function Feed() {
         </>
       )}
 
+      {selected.length > 0 ? (
+        <div
+          className="bg-card sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 shadow-lg"
+          data-testid="legislation-bulk-bar"
+        >
+          <span className="mr-auto text-sm font-medium">
+            {t("legislation.selected", { count: selected.length })}
+          </span>
+          <Button
+            size="sm"
+            className="bg-[#1f8f4e] text-white hover:bg-[#19773f]"
+            onClick={() => void bulk.whatsapp(selected)}
+          >
+            <MessageCircle className="size-4" aria-hidden />
+            {t("legislation.share_whatsapp")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void bulk.copy(selected)}
+            data-testid="legislation-bulk-copy"
+          >
+            <Copy className="size-4" aria-hidden />
+            {t("legislation.copy_text")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setSelected([])}
+            aria-label={t("legislation.clear_selection")}
+          >
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>
+      ) : null}
+
       {approving ? (
         <ApproveDialog
           item={approving}
           summariesOn={page?.summaries_on ?? false}
           onClose={() => setApproving(null)}
+          onApproved={(post) => setSharing(post)}
         />
+      ) : null}
+      {sharing ? (
+        <ShareDialog post={sharing} onClose={() => setSharing(null)} />
       ) : null}
     </div>
   );
@@ -196,17 +258,33 @@ function Row({
   item,
   canWrite,
   onApprove,
+  onShare,
+  selected,
+  onSelect,
 }: {
   item: LegislationItem;
   canWrite: boolean;
   onApprove: () => void;
+  onShare: (post: string) => void;
+  selected: boolean;
+  onSelect: (post: string, on: boolean) => void;
 }) {
   const { t } = useLocale();
+  const post = item.post?.status === "published" ? item.post : null;
   return (
     <li
       className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-6 sm:px-5"
       data-testid="legislation-item"
     >
+      {post ? (
+        <Checkbox
+          className="mt-1 hidden sm:flex"
+          checked={selected}
+          onCheckedChange={(v) => onSelect(post.uuid, v === true)}
+          aria-label={t("legislation.select", { title: item.title })}
+          data-testid="legislation-select"
+        />
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="text-text-2 flex flex-wrap items-center gap-2 text-xs font-medium tracking-wide uppercase">
           <span>{kindLabel(item.kind) || t("legislation.kind_unknown")}</span>
@@ -254,6 +332,17 @@ function Row({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-2 sm:pt-5">
+        {post ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onShare(post.uuid)}
+            data-testid="legislation-share"
+          >
+            <Share2 className="size-4" aria-hidden />
+            {t("legislation.share")}
+          </Button>
+        ) : null}
         {item.post ? (
           <span
             className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 dark:text-emerald-300"

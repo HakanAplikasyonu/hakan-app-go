@@ -57,8 +57,11 @@ test("mevzuat: ilgili / tümü, onayla ve hazırla", async ({ page }) => {
     /Resmî Gazete/,
   );
   await dialog.getByTestId("legislation-approve-submit").click();
-  await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Düzenleme onaylandı.")).toBeVisible();
+  // Onaydan sonra paylaşım penceresi açılır; kapatılır.
+  await expect(page.getByTestId("legislation-share-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("legislation-approved").first()).toBeVisible();
 
   // Yeniden açınca önceki ziyaretten önceki maddeler yeni değil.

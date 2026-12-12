@@ -11,6 +11,7 @@ import enCommon from "@/locales/en/common.json";
 import enCommunication from "@/locales/en/communication.json";
 import enSite from "@/locales/en/site.json";
 import enLegislation from "@/locales/en/legislation.json";
+import enBrandKit from "@/locales/en/brandkit.json";
 import enDashboard from "@/locales/en/dashboard.json";
 import enEditor from "@/locales/en/editor.json";
 import enEntity from "@/locales/en/entity.json";
@@ -55,6 +56,7 @@ import trCommon from "@/locales/tr/common.json";
 import trCommunication from "@/locales/tr/communication.json";
 import trSite from "@/locales/tr/site.json";
 import trLegislation from "@/locales/tr/legislation.json";
+import trBrandKit from "@/locales/tr/brandkit.json";
 import trDashboard from "@/locales/tr/dashboard.json";
 import trEditor from "@/locales/tr/editor.json";
 import trEntity from "@/locales/tr/entity.json";
@@ -135,6 +137,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     communication: trCommunication,
     site: trSite,
     legislation: trLegislation,
+    brandkit: trBrandKit,
     reports: trReports,
     setup: trSetup,
   },
@@ -181,6 +184,7 @@ const catalogs: Record<AppLocale, Record<string, MessageDictionary>> = {
     communication: enCommunication,
     site: enSite,
     legislation: enLegislation,
+    brandkit: enBrandKit,
     reports: enReports,
     setup: enSetup,
   },

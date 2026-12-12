@@ -26127,6 +26127,262 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/legislation/posts/{postUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Tenant]
+      operationId: getLegislationPost
+      summary: One of the office's approved legislation posts (#1167)
+      description: Requires `tenant.settings.read`. The post with its Resmî Gazete item and share / view counts.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPost" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/posts/{postUuid}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Tenant]
+      operationId: getLegislationPostPdf
+      summary: The post on the office's A4 letterhead (#1167)
+      description: |
+        Requires `tenant.settings.read`. A4 PDF drawn from the brand kit
+        (logo, colors, contact line): kind, title, issue day, the office's
+        note, the link to the full text and, for a published post, the
+        public page link.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/shares:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Tenant]
+      operationId: countLegislationShares
+      summary: Count a share of one or more posts (#1167)
+      description: |
+        Requires `tenant.settings.read`. The office pressed a share button
+        (WhatsApp, copy text, link, PDF, image) for 1–50 of its posts; each
+        post's share count goes up by one. `404`: none of the posts is the
+        office's.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegislationShareInput" }
+      responses:
+        "200":
+          description: Counted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationShareResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/legislation/{slug}/{postUuid}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicLegislationPost
+      summary: A published legislation post's public page (#1167)
+      description: |
+        No session. The office's published post and its brand, found by the
+        office's short name; the view is counted. `404`: unknown, withdrawn,
+        or the office is suspended.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The post and the brand
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopePublicLegislationPostView" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getBrandKit
+      summary: The office's brand kit (Kurumsal kimlik, #1167)
+      description: Requires `tenant.settings.read`. The default kit when none is saved (`saved` false).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The kit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Tenant]
+      operationId: saveBrandKit
+      summary: Save the office's brand kit (#1167)
+      description: |
+        Requires `tenant.settings.write`. Colors are `#rrggbb`; `font` is one
+        of the curated choices; the website is kept as https.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BrandKitInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit/logo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: variant, in: query, required: false, schema: { type: string, enum: [light, dark] }, description: "light (default): for light backgrounds; dark: for dark backgrounds" }
+    put:
+      tags: [Tenant]
+      operationId: uploadBrandKitLogo
+      summary: Upload a brand logo (#1167)
+      description: |
+        Requires `tenant.settings.write`. Multipart field `logo`: PNG, JPEG
+        or WEBP (sniffed, no SVG), at most 2 MiB.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary }
+      responses:
+        "200":
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Tenant]
+      operationId: deleteBrandKitLogo
+      summary: Remove a brand logo (#1167)
+      description: Requires `tenant.settings.write`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit/letterhead:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getBrandKitLetterhead
+      summary: The office's empty A4 letterhead (#1167)
+      description: Requires `tenant.settings.read`. PDF with the logo, name, slogan, brand colors and contact line.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/brand/{slug}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicBrand
+      summary: An office's public brand (#1167)
+      description: "No session. The brand an office's public pages are drawn with. `404`: no such active office."
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The brand
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrand" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/brand/{slug}/logo:
+    get:
+      tags: [Tenant]
+      operationId: getPublicBrandLogo
+      summary: An office's brand logo (#1167)
+      description: No session. The raster logo (PNG, JPEG or WEBP), cached for an hour.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: variant, in: query, required: false, schema: { type: string, enum: [light, dark] } }
+      responses:
+        "200":
+          description: The logo.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/automations:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -42025,6 +42281,135 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/LegislationPostRef" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    BrandKitInput:
+      type: object
+      required: [primary_color, secondary_color]
+      additionalProperties: false
+      properties:
+        primary_color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        secondary_color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        accent_color: { type: [string, "null"], description: "#rrggbb, or null / empty for none" }
+        font: { type: string, enum: [modern, klasik, yumusak, kurumsal] }
+        slogan: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 30 }
+        email: { type: string, maxLength: 254 }
+        website: { type: string, maxLength: 200 }
+        address: { type: string, maxLength: 300 }
+        public_index: { type: boolean, description: "Public post pages may be indexed by search engines" }
+    Brand:
+      type: object
+      required: [primary_color, secondary_color, accent_color, font, slogan, phone, email, website, address, public_index, name, slug, logo_light_url, logo_dark_url, contact_line]
+      properties:
+        primary_color: { type: string }
+        secondary_color: { type: string }
+        accent_color: { type: [string, "null"] }
+        font: { type: string, enum: [modern, klasik, yumusak, kurumsal] }
+        slogan: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        website: { type: string }
+        address: { type: string }
+        public_index: { type: boolean }
+        name: { type: string, description: "The office's name" }
+        slug: { type: string }
+        logo_light_url: { type: [string, "null"], description: "Public logo path under /v1 (for light backgrounds)" }
+        logo_dark_url: { type: [string, "null"], description: "Public logo path under /v1 (for dark backgrounds)" }
+        contact_line: { type: string, description: "Phone · e-mail · website · address" }
+    BrandKitView:
+      allOf:
+        - $ref: "#/components/schemas/Brand"
+        - type: object
+          required: [saved]
+          properties:
+            saved: { type: boolean, description: "false: the office never saved a kit (defaults shown)" }
+    LegislationPostItem:
+      type: object
+      required: [issue_date, repeated, section, kind, title, url, tags]
+      properties:
+        uuid: { type: string, format: uuid }
+        issue_date: { type: string, format: date }
+        repeated: { type: boolean }
+        section: { type: string }
+        kind: { type: string }
+        title: { type: string }
+        url: { type: string }
+        tags: { type: array, items: { type: string } }
+    LegislationPost:
+      type: object
+      required: [uuid, title, note, status, share_count, view_count, created_at, updated_at, item]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        status: { type: string, enum: [published, withdrawn] }
+        share_count: { type: integer }
+        view_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        item: { $ref: "#/components/schemas/LegislationPostItem" }
+    PublicLegislationPost:
+      type: object
+      required: [uuid, title, note, published_at, updated_at, item]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        published_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        item: { $ref: "#/components/schemas/LegislationPostItem" }
+    PublicLegislationPostView:
+      type: object
+      required: [post, brand]
+      properties:
+        post: { $ref: "#/components/schemas/PublicLegislationPost" }
+        brand: { $ref: "#/components/schemas/Brand" }
+    LegislationShareInput:
+      type: object
+      required: [posts, channel]
+      additionalProperties: false
+      properties:
+        posts: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+        channel: { type: string, enum: [whatsapp, copy, link, pdf, image] }
+    LegislationShareResult:
+      type: object
+      required: [counted]
+      properties:
+        counted: { type: integer }
+    EnvelopeBrandKitView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/BrandKitView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeBrand:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/Brand" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationPost:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPost" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopePublicLegislationPostView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/PublicLegislationPostView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationShareResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationShareResult" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeOfficeSiteView:
       type: object

@@ -41,6 +41,15 @@ export function useLegislationSummary() {
   });
 }
 
+export function useLegislationPost(post: string | null) {
+  const { slug } = useTenant();
+  return useQuery({
+    queryKey: legislationKeys.post(slug, post ?? ""),
+    queryFn: () => legislationService.post(slug, post ?? ""),
+    enabled: !!post,
+  });
+}
+
 export function useApproveLegislation() {
   const { slug } = useTenant();
   const qc = useQueryClient();

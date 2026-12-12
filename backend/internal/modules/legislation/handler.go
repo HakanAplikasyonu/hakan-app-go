@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/brandkit"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/module"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
@@ -20,11 +21,20 @@ import (
 // CodeAlreadyApproved: the office already approved the item.
 const CodeAlreadyApproved = "ALREADY_APPROVED"
 
-// Handler serves the office's Mevzuat page.
-type Handler struct{ svc *Service }
+// Handler serves the office's Mevzuat page and the public post page.
+type Handler struct {
+	svc    *Service
+	brands *brandkit.Service
+	files  brandkit.Files
+	// frontend is the app URL (the public post page lives under it).
+	frontend string
+}
 
-// NewHandler builds the handler; svc may be nil (no database).
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+// NewHandler builds the handler; svc may be nil (no database), files nil
+// (outputs without the logo).
+func NewHandler(svc *Service, brands *brandkit.Service, files brandkit.Files, frontend string) *Handler {
+	return &Handler{svc: svc, brands: brands, files: files, frontend: strings.TrimRight(frontend, "/")}
+}
 
 // Module mounts the routes: every member with settings read sees the
 // feed; asking for an AI note and approving is the settings writer's.
@@ -43,6 +53,10 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST /v1/tenant/legislation/seen", rbac.PermTenantSettingsRead, h.Seen)
 	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/summary", rbac.PermTenantSettingsWrite, h.Summary)
 	r.Tenant("POST /v1/tenant/legislation/items/{itemUuid}/approve", rbac.PermTenantSettingsWrite, h.Approve)
+	r.Tenant("GET /v1/tenant/legislation/posts/{postUuid}", rbac.PermTenantSettingsRead, h.GetPost)
+	r.Tenant("GET /v1/tenant/legislation/posts/{postUuid}/pdf", rbac.PermTenantSettingsRead, h.PostPDF)
+	r.Tenant("POST /v1/tenant/legislation/shares", rbac.PermTenantSettingsRead, h.Share)
+	r.Public("GET /v1/public/legislation/{slug}/{postUuid}", h.PublicPost)
 }
 
 var errNoService = errors.New("legislation: no database")
@@ -64,8 +78,10 @@ func (h *Handler) ready(w http.ResponseWriter, r *http.Request) bool {
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, brandkit.ErrNotFound):
 		response.NotFound(w, r, "Mevzuat kaydı bulunamadı.")
+	case errors.Is(err, errNoService):
+		response.InternalErr(w, r, err, "Mevzuat şu an kullanılamıyor.")
 	case errors.Is(err, ErrAlreadyApproved):
 		response.Conflict(w, r, CodeAlreadyApproved, "Bu düzenleme zaten onaylandı.")
 	case errors.Is(err, ErrInvalid):

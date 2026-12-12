@@ -2111,6 +2111,25 @@ type OfficeAutomationSetting struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type OfficeBrandKit struct {
+	OrganizationID int64              `json:"organization_id"`
+	PrimaryColor   string             `json:"primary_color"`
+	SecondaryColor string             `json:"secondary_color"`
+	AccentColor    pgtype.Text        `json:"accent_color"`
+	Font           string             `json:"font"`
+	Slogan         string             `json:"slogan"`
+	Phone          string             `json:"phone"`
+	Email          string             `json:"email"`
+	Website        string             `json:"website"`
+	Address        string             `json:"address"`
+	LogoLightKey   pgtype.Text        `json:"logo_light_key"`
+	LogoDarkKey    pgtype.Text        `json:"logo_dark_key"`
+	PublicIndex    bool               `json:"public_index"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type OfficeDocumentUpload struct {
 	ID                  int64              `json:"id"`
 	Uuid                uuid.UUID          `json:"uuid"`
