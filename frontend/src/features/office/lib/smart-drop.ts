@@ -54,8 +54,7 @@ export type DropRoute =
   | "invoice_sheet";
 
 /** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
-export type UnsupportedReason =
-  "invoice_file" | "bank_file" | "bank_photo" | "unknown";
+export type UnsupportedReason = "invoice_file" | "bank_file" | "unknown";
 
 export type RouteDecision =
   | { route: DropRoute; reason?: undefined }

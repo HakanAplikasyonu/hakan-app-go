@@ -390,7 +390,7 @@ func (s *Service) settingsView(ctx context.Context, scope engagementctx.Scope, r
 // SaveSettings stores the settings.
 func (s *Service) SaveSettings(ctx context.Context, scope engagementctx.Scope, actorID int64, in SettingsInput) (Settings, error) {
 	if in.LucaInvoiceLineMode != nil && !in.LucaInvoiceLineMode.Valid() {
-		return Settings{}, fmt.Errorf("%w: luca_invoice_line_mode must be vat_rate or item", ErrInvalidLineMode)
+		return Settings{}, fmt.Errorf("%w: luca_invoice_line_mode must be vat_rate, item or monthly", ErrInvalidLineMode)
 	}
 	cur, err := s.q.GetExportSettings(ctx, db.GetExportSettingsParams{OrganizationID: scope.OrganizationID, EngagementID: scope.ID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

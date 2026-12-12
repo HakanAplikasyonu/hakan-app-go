@@ -140,6 +140,35 @@ var ErrZBreakdown = errors.New("posting: VAT breakdown does not match the Z tota
 // base when the office set no kuruş farkı eşiği (#1167).
 var DefaultTolerance = decimal.RequireFromString("0.10")
 
+// ZBreakdownDifference is how far a Z report misses its grand total (#1167,
+// kuruş farkı eşiği): the VAT rate lines (base + VAT) and the header totals
+// (subtotal + VAT) each against the total, all rounded to kuruş as ZEntry
+// does; the larger of the two, as a positive amount. ok is false when there
+// is nothing to compare (no positive total, or neither rate lines nor both
+// header amounts).
+func ZBreakdownDifference(total decimal.Decimal, subtotal, tax *decimal.Decimal, lines []ZVatLine) (decimal.Decimal, bool) {
+	total = total.Round(2)
+	if !total.IsPositive() {
+		return decimal.Zero, false
+	}
+	diff, ok := decimal.Zero, false
+	if len(lines) > 0 {
+		var sum decimal.Decimal
+		for _, l := range lines {
+			sum = sum.Add(l.Base.Round(2)).Add(l.Tax.Round(2))
+		}
+		diff, ok = total.Sub(sum).Abs(), true
+	}
+	if subtotal != nil && tax != nil {
+		d := total.Sub(subtotal.Round(2).Add(tax.Round(2))).Abs()
+		if !ok || d.GreaterThan(diff) {
+			diff = d
+		}
+		ok = true
+	}
+	return diff, ok
+}
+
 func tolerance(t *decimal.Decimal) decimal.Decimal {
 	if t != nil {
 		return *t

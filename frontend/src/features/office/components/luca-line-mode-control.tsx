@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, RefreshCw } from "lucide-react";
+import { Layers, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -24,12 +24,14 @@ import {
 import { journalErrorText } from "../lib/journal-error";
 import {
   LUCA_INVOICE_LINE_MODES,
+  isGroupedMode,
   lineModeOf,
   rebuildSummary,
   withLineMode,
   type LucaInvoiceLineMode,
 } from "../lib/luca-line-mode";
 import { periodLabel } from "../period";
+import { LucaInvoiceGroupsPreview } from "./luca-invoice-groups";
 
 /**
  * "Fatura satırları" on the Luca önizleme (#1160): the taxpayer's invoice
@@ -51,7 +53,7 @@ export function LucaLineModeControl({
   /** May rebuild drafts (journals.write). */
   canRebuild: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { slug } = useTenant();
   const settings = useJournalSettings(slug, engagement);
   const { saveSettings } = useJournalActions(slug, engagement);
@@ -60,6 +62,8 @@ export function LucaLineModeControl({
   const [rebuildFor, setRebuildFor] = useState<LucaInvoiceLineMode | null>(
     null,
   );
+  // Aylık toplu fiş önizlemesi (#1167): read only, for every user.
+  const [groupsOpen, setGroupsOpen] = useState(false);
 
   const saved = settings.data;
   const current = lineModeOf(saved?.luca_invoice_line_mode);
@@ -98,30 +102,82 @@ export function LucaLineModeControl({
         aria-labelledby="luca-preview-line-mode-label"
         className="border-line bg-surface-2 flex items-center rounded-md border p-0.5"
       >
-        {LUCA_INVOICE_LINE_MODES.map((m) => (
-          <Button
-            key={m}
-            type="button"
-            role="radio"
-            size="sm"
-            variant={m === current ? "secondary" : "ghost"}
-            className="h-7 px-3 text-xs"
-            aria-checked={m === current}
-            disabled={!canChange || !saved || saveSettings.isPending}
-            onClick={() => choose(m)}
-            data-testid={`luca-preview-line-mode-${m}`}
-          >
-            {saveSettings.isPending &&
-            saveSettings.variables?.luca_invoice_line_mode === m ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            ) : null}
-            {t(`office.luca_preview.line_mode.${m}`)}
-          </Button>
-        ))}
+        {LUCA_INVOICE_LINE_MODES.filter((m) => canChange || m === current).map(
+          (m) => (
+            <Button
+              key={m}
+              type="button"
+              role="radio"
+              size="sm"
+              variant={m === current ? "secondary" : "ghost"}
+              className="h-7 px-3 text-xs"
+              aria-checked={m === current}
+              disabled={!canChange || !saved || saveSettings.isPending}
+              onClick={() => choose(m)}
+              data-testid={`luca-preview-line-mode-${m}`}
+            >
+              {saveSettings.isPending &&
+              saveSettings.variables?.luca_invoice_line_mode === m ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : null}
+              {t(`office.luca_preview.line_mode.${m}`)}
+            </Button>
+          ),
+        )}
       </div>
       <span className="text-muted-foreground">
-        {t("office.luca_preview.line_mode.applies")}
+        {isGroupedMode(current)
+          ? t("office.luca_preview.line_mode.monthly_applies")
+          : t("office.luca_preview.line_mode.applies")}
       </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="h-7 px-2 text-xs"
+        onClick={() => setGroupsOpen(true)}
+        disabled={!period}
+        data-testid="luca-preview-groups"
+      >
+        <Layers className="size-3.5" aria-hidden />
+        {t("office.luca_groups.open")}
+      </Button>
+      {groupsOpen ? (
+        <Dialog open onOpenChange={(open) => !open && setGroupsOpen(false)}>
+          <DialogContent
+            className="sm:max-w-3xl"
+            data-testid="luca-groups-dialog"
+          >
+            <DialogHeader>
+              <DialogTitle>{t("office.luca_groups.title")}</DialogTitle>
+              <DialogDescription>
+                {t("office.luca_groups.description", {
+                  period: periodLabel(period, locale),
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            {isGroupedMode(current) ? null : (
+              <p
+                className="text-status-warning text-xs"
+                data-testid="luca-groups-not-chosen"
+              >
+                {t("office.luca_groups.not_chosen")}
+              </p>
+            )}
+            <LucaInvoiceGroupsPreview engagement={engagement} period={period} />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setGroupsOpen(false)}
+                data-testid="luca-groups-close"
+              >
+                {t("office.luca_groups.close")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {canRebuild ? (
         <Button
           type="button"

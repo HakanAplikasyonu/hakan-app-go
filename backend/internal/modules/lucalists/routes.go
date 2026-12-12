@@ -58,6 +58,29 @@ func (m Module) Routes(r *module.Router) {
 	}
 	base := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/luca-lists/{" + PathParam + "}"
 	r.Tenant("POST "+base, rbac.PermTenantJournalsWrite, h.Export, eng...)
+	// Aylık toplu fiş önizlemesi (#1167): a dry run, nothing is recorded.
+	groups := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/luca-invoice-groups"
+	r.Tenant("GET "+groups, rbac.PermTenantJournalsRead, h.InvoiceGroups, eng...)
+}
+
+// InvoiceGroups: GET .../luca-invoice-groups?period=YYYY-MM — the grouped
+// fişler (aylık toplu fiş, #1167) the period's invoices would go to Luca
+// as, whatever the taxpayer's setting. Nothing is written or sent.
+func (h *Handler) InvoiceGroups(w http.ResponseWriter, r *http.Request) {
+	if h.svc == nil {
+		response.Error(w, r, http.StatusServiceUnavailable, "LUCA_LISTS_UNAVAILABLE", "the Luca list export is not available")
+		return
+	}
+	res, err := h.svc.InvoiceGroups(r.Context(), engagementctx.Must(r.Context()), r.URL.Query().Get("period"))
+	switch {
+	case errors.Is(err, ErrInvalid):
+		response.BadRequest(w, r, response.CodeValidationError, err.Error())
+		return
+	case err != nil:
+		response.InternalErr(w, r, err, "could not build the grouped invoice fişler")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
 }
 
 // maxReportRows bounds each list of the X-Luca-Report header.

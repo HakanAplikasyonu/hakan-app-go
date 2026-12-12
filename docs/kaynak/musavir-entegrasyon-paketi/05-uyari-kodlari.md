@@ -94,9 +94,9 @@ Kuralların neden istendiği ve müşavirin sözü `06`'da. Eşikler ve kelime l
 | `PLATE_UNREADABLE` | `warning` | expense | Akaryakıt fişinde plaka okunamadı; plaka kontrolü yapılamadı | Oğuz'un geri bildirimi (fiş yapay zekâ kontrolleri) |
 | `RECEIPT_NO_BUYER` | `warning` | expense | Masraf olarak yüklenen belge fatura (e-Fatura, e-Arşiv ya da kâğıt) ama alıcısı yok / okunamadı | Muhasebecinin talebi (fiş kontrolleri) |
 | `RECEIPT_ALREADY_IN_INVOICES` | `warning` | expense | Masraf olarak yüklenen e-Fatura mükellefin gelen faturalarında zaten var (aynı ETTN ya da satıcı VKN + fatura no); masraf ikinci kez işlenmesin | Muhasebecinin talebi (fiş kontrolleri) |
-| `HIGH_AMOUNT` | `warning` | invoice, expense | Belge tutarı ofisin (ya da mükellefin) yüksek tutar sınırının üstünde; onay / aktarım öncesi bakılmalı. Sınır boşsa kontrol çalışmaz | Muhasebe ofisi talebi (#1167) |
+| `HIGH_AMOUNT` | `warning` | invoice, expense, retail_sale | Belge (Z raporunda genel toplam) tutarı yüksek tutar sınırının üstünde; sınır mükellefin Ayarlar sekmesinde girildiyse o, yoksa ofisinki geçerli. Onay / aktarım öncesi bakılmalı. Sınır boşsa kontrol çalışmaz | Muhasebe ofisi talebi (#1167) |
 | `BLACKLISTED_PARTY` | `blocker` | invoice, expense | Karşı tarafın VKN / TCKN'si ofisin kara listesinde (ayarlarda, isteğe bağlı gerekçeyle); belge toplu onaya ve toplu fişleştirmeye girmez | Muhasebe ofisi talebi (#1167) |
-| `ROUNDING_DIFFERENCE` | `warning` | invoice, retail_sale, expense | Fiş oluşturulurken kalan kuruş farkı ofisin kuruş farkı eşiğini (varsayılan 0,10 TL) aşıyor; fiş oluşturulmadı | Muhasebe ofisi talebi (#1167) |
+| `ROUNDING_DIFFERENCE` | `warning` | invoice, retail_sale, expense | Fiş oluşturulurken kalan kuruş farkı ofisin kuruş farkı eşiğini (varsayılan 0,10 TL) aşıyor; fiş oluşturulmadı. Z raporunda KDV oranı satırları ya da matrah + KDV toplamı genel toplamı eşikten fazla farkla tutmuyor (onayda fiş oluşmaz) | Muhasebe ofisi talebi (#1167) |
 
 Ödeme türü tutarlılığı (`06` T11) banka kontrolüdür: `BNK_PAYMENT_METHOD_MISMATCH`.
 

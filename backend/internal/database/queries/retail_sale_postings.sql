@@ -97,6 +97,14 @@ WHERE taxpayer_id = @taxpayer_id AND okc_serial_number = @okc_serial_number
   AND approval_status <> 'rejected' AND sale_date IS NOT NULL
 ORDER BY sale_date, id;
 
+-- name: ListRetailSalesForReview :many
+-- Z reports of one ÖKC ('' = those without a serial number) for the office's
+-- document review checks (#1167: HIGH_AMOUNT, ROUNDING_DIFFERENCE).
+SELECT id, period, approval_status, subtotal_amount, tax_amount, total_amount FROM retail_sales
+WHERE taxpayer_id = @taxpayer_id
+  AND COALESCE(okc_serial_number, '') = @okc::text
+ORDER BY id;
+
 -- name: GetRetailSaleByUUID :one
 SELECT * FROM retail_sales WHERE taxpayer_id = @taxpayer_id AND uuid = @uuid;
 

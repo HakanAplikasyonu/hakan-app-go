@@ -126,9 +126,11 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
   }
 
   async function post(invoice: Invoice): Promise<string> {
-    const res = await api.json<{ outcome: string; draft: DraftRef | null; reason?: string }>(
-      await api.post(`${base()}/invoices/${invoice.uuid}/journal-draft`, {}),
-    );
+    const res = await api.json<{
+      outcome: string;
+      draft: DraftRef | null;
+      reason?: string;
+    }>(await api.post(`${base()}/invoices/${invoice.uuid}/journal-draft`, {}));
     expect(res.outcome, JSON.stringify(res)).toBe("created");
     return res.draft!.uuid;
   }
@@ -177,7 +179,9 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
     // Fişler sayfasındaki panelden "Kalem kalem".
     await office.goto(officePath(`/engagements/${engagement}/journals?period=${PERIOD}`));
     await expect(office.getByText("Faturaları Luca'ya aktarma düzeni").first()).toBeVisible();
-    await expect(office.getByTestId("luca-line-mode")).toContainText("Kalem kalem (stok tutan firmalar)");
+    await expect(office.getByTestId("luca-line-mode")).toContainText(
+      "Kalem kalem (stok tutan firmalar)",
+    );
     await expect(office.getByTestId("luca-line-mode-vat_rate")).toBeChecked();
     await office.getByTestId("luca-line-mode-item").click();
     await office.getByTestId("luca-line-mode-save").click();
@@ -190,8 +194,7 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
     const preview = await api.json<{
       items: { uuid: string; lines: { account: string }[] }[];
     }>(await api.get(`${base()}/journal-preview?period=${PERIOD}`));
-    const linesOf = (d: string) =>
-      preview.items.find((e) => e.uuid === d)?.lines.length;
+    const linesOf = (d: string) => preview.items.find((e) => e.uuid === d)?.lines.length;
     expect(linesOf(draftA), JSON.stringify(preview.items)).toBe(3);
     expect(linesOf(draftB)).toBe(4);
 
@@ -254,5 +257,64 @@ test.describe("Luca fatura aktarma düzeni (#1160)", () => {
       "aria-checked",
       "true",
     );
+  });
+
+  test("aylık toplu fiş: üçüncü seçenek, önizlemede ay sonu tarihli tek fiş (#1167)", async () => {
+    test.setTimeout(180_000);
+    await office.goto(officePath(`/engagements/${engagement}/journals/preview?period=${PERIOD}`));
+    const control = office.getByTestId("luca-preview-line-mode");
+    await expect(control).toContainText("Aylık toplu fiş");
+
+    // Seçmeden önce de önizlenir; ayar seçili değil uyarısıyla.
+    await office.getByTestId("luca-preview-groups").click();
+    let dialog = office.getByTestId("luca-groups-dialog");
+    await expect(dialog.getByTestId("luca-groups-not-chosen")).toBeVisible();
+    const summary = dialog.getByTestId("luca-invoice-groups-summary");
+    await expect(summary).toHaveAttribute("data-entries", "1");
+    await expect(summary).toHaveAttribute("data-invoices", "2");
+    await expect(summary).toContainText("31.10.2026");
+    const group = dialog.getByTestId("luca-invoice-group");
+    await expect(group).toHaveCount(1);
+    await expect(group).toHaveAttribute("data-balanced", "true");
+    await expect(group).toContainText("Ekim 2026");
+    await expect(group).toContainText("2 fatura");
+    await expect(group).toContainText(`DZN2026${run}001 – DZN2026${run}002`);
+    await dialog.getByTestId("luca-groups-close").click();
+    await expect(dialog).toBeHidden();
+
+    // Üçüncü seçenek kaydedilir; yeniden kurma penceresi kapatılır.
+    await office.getByTestId("luca-preview-line-mode-monthly").click();
+    await expect.poll(mode).toBe("monthly");
+    const rebuild = office.getByTestId("luca-rebuild-dialog");
+    await expect(rebuild).toBeVisible();
+    await rebuild.getByRole("button", { name: "Vazgeç" }).click();
+    await expect(rebuild).toBeHidden();
+    await expect(control).toContainText("ay sonunda");
+
+    await office.getByTestId("luca-preview-groups").click();
+    dialog = office.getByTestId("luca-groups-dialog");
+    await expect(dialog.getByTestId("luca-invoice-groups-summary")).toHaveAttribute(
+      "data-entries",
+      "1",
+    );
+    await expect(dialog.getByTestId("luca-groups-not-chosen")).toHaveCount(0);
+
+    // Hiçbir şey kaydedilmedi: önizleme sonrası belge hâlâ aktarılmamış.
+    const pv = await api.json<{
+      lists: { list: string; already_exported: number; invoices: number }[];
+    }>(await api.get(`${base()}/luca-invoice-groups?period=${PERIOD}`));
+    const out = pv.lists.find((l) => l.list === "outgoing-invoices");
+    expect(out, JSON.stringify(pv)).toMatchObject({
+      invoices: 2,
+      already_exported: 0,
+    });
+
+    // Varsayılana geri dön (diğer koşular etkilenmesin).
+    const back = await api.put(`${base()}/journal-export-settings`, {
+      invoices_reach_luca_directly: false,
+      block_on_unknown_account: true,
+      luca_invoice_line_mode: "vat_rate",
+    });
+    expect(back.status(), await back.text()).toBeLessThan(300);
   });
 });
