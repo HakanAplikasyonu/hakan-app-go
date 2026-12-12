@@ -6,8 +6,13 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/testdb"
 )
 
@@ -67,16 +72,36 @@ func TestMonthlyGroupsAgainstPostgres(t *testing.T) {
 	invoice("SAT2026000000001", "2026-10-03")
 
 	svc := New(pool)
+	// The routes (and the transfer) run in the request's row level security
+	// transaction: export_settings is enforced, so the setting is read and
+	// written in one, as the scoped routes do.
+	scoped := func(fn func(ctx context.Context, tx pgx.Tx) error) error {
+		c := authctx.WithPrincipal(context.Background(), authctx.Principal{UserInternal: user})
+		c = orgctx.WithScope(c, orgctx.Scope{ID: org, Permissions: []string{rbac.PermTenantEngagementsReadAll}})
+		c = engagementctx.WithScope(c, sc)
+		return rls.WithScope(c, pool, rls.FromRequest(c), fn)
+	}
+	export := func(in Input) (res Result, err error) {
+		e := scoped(func(ctx context.Context, _ pgx.Tx) error {
+			res, err = svc.Export(ctx, sc, user, OutgoingInvoices, in)
+			return nil
+		})
+		must(e)
+		return res, err
+	}
 	// Varsayılan: fatura başına bir fiş (kuru çalışma).
-	res, err := svc.Export(ctx, sc, user, OutgoingInvoices, Input{Period: "2026-10", DryRun: true})
+	res, err := export(Input{Period: "2026-10", DryRun: true})
 	must(err)
 	if res.Report.Exported != 2 || res.Report.Entries != 2 || res.Groups != nil {
 		t.Fatalf("default dry run %+v %+v", res.Report, res.Groups)
 	}
 
 	// Önizleme: ayar seçilmeden de gruplar, kayıt yok.
-	pv, err := svc.InvoiceGroups(ctx, sc, "2026-10")
-	must(err)
+	var pv GroupPreview
+	must(scoped(func(ctx context.Context, _ pgx.Tx) (err error) {
+		pv, err = svc.InvoiceGroups(ctx, sc, "2026-10")
+		return err
+	}))
 	if pv.Mode != "vat_rate" || pv.Date != "2026-10-31" || len(pv.Groups) != 1 {
 		t.Fatalf("preview %+v", pv)
 	}
@@ -89,14 +114,16 @@ func TestMonthlyGroupsAgainstPostgres(t *testing.T) {
 	if recorded != 0 {
 		t.Fatalf("preview recorded %d documents", recorded)
 	}
-	if _, err := svc.InvoiceGroups(ctx, sc, "2026-13"); !errors.Is(err, ErrInvalid) {
+	if err := scoped(func(ctx context.Context, _ pgx.Tx) error { _, err := svc.InvoiceGroups(ctx, sc, "2026-13"); return err }); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad period: %v", err)
 	}
 
 	// Ayar: aylık toplu fiş.
-	_, err = pool.Exec(ctx, `INSERT INTO export_settings (organization_id, engagement_id, luca_invoice_line_mode) VALUES ($1, $2, 'monthly')`, org, eng)
-	must(err)
-	res, err = svc.Export(ctx, sc, user, OutgoingInvoices, Input{Period: "2026-10"})
+	must(scoped(func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO export_settings (organization_id, engagement_id, luca_invoice_line_mode) VALUES ($1, $2, 'monthly')`, org, eng)
+		return err
+	}))
+	res, err = export(Input{Period: "2026-10"})
 	must(err)
 	if res.Report.Exported != 2 || res.Report.Entries != 1 || len(res.Groups) != 1 {
 		t.Fatalf("monthly export %+v", res.Report)
@@ -106,19 +133,22 @@ func TestMonthlyGroupsAgainstPostgres(t *testing.T) {
 		t.Fatalf("recorded %d invoices, want 2", recorded)
 	}
 	// İkinci gönderim: hepsi gitti.
-	if _, err := svc.Export(ctx, sc, user, OutgoingInvoices, Input{Period: "2026-10"}); !errors.Is(err, ErrNothingToExport) {
+	if _, err := export(Input{Period: "2026-10"}); !errors.Is(err, ErrNothingToExport) {
 		t.Fatalf("second export: %v", err)
 	}
 	// Yeni fatura yeni toplu fişle, yalnız kendisi.
 	invoice("SAT2026000000003", "2026-10-20")
-	res, err = svc.Export(ctx, sc, user, OutgoingInvoices, Input{Period: "2026-10"})
+	res, err = export(Input{Period: "2026-10"})
 	must(err)
 	if res.Report.Exported != 1 || res.Report.Entries != 1 || len(res.Report.AlreadyExported) != 2 ||
 		res.Groups[0].FirstNo != "SAT2026000000003" || res.Groups[0].Date != "2026-10-31" {
 		t.Fatalf("third export %+v %+v", res.Report, res.Groups)
 	}
 	// Bad mode values stay refused by the database.
-	if _, err := pool.Exec(ctx, `UPDATE export_settings SET luca_invoice_line_mode = 'weekly' WHERE engagement_id = $1`, eng); err == nil {
+	if err := scoped(func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE export_settings SET luca_invoice_line_mode = 'weekly' WHERE engagement_id = $1`, eng)
+		return err
+	}); err == nil {
 		t.Fatal("unknown mode stored")
 	}
 }
