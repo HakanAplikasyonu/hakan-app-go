@@ -238,6 +238,22 @@ export const routes = {
     /** İletişim: toplu SMS / e-posta ve mükellef grupları (#780). */
     communication: (slug: string) =>
       `/t/${encodeURIComponent(slug)}/communication`,
+    /**
+     * Ay ekranı (#1167): mükellefin seçili ayı tek ekranda (Luca
+     * önizlemesi, sorunlar, yükleme, aktarım). `opts.problems` "Sorunlu"
+     * süzgecini açar.
+     */
+    engagementMonth: (
+      slug: string,
+      engagementUuid: string,
+      opts: { period?: string; problems?: boolean } = {},
+    ) => {
+      const q = new URLSearchParams();
+      if (opts.period) q.set("period", opts.period);
+      if (opts.problems) q.set("sorunlu", "1");
+      const qs = q.toString();
+      return `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/month${qs ? `?${qs}` : ""}`;
+    },
     /** Documents + history consents of one engagement (issue #8). */
     engagementDocuments: (slug: string, engagementUuid: string) =>
       `/t/${encodeURIComponent(slug)}/engagements/${encodeURIComponent(engagementUuid)}/documents`,

@@ -25,6 +25,7 @@ import {
   rememberedPageKinds,
   rememberPageKinds,
   type KindMonthState,
+  type LucaKind,
   type LucaPage,
 } from "../lib/luca-kinds";
 import { usePeriodText } from "../period";
@@ -52,10 +53,21 @@ export function LucaSendButton({
   engagement,
   period,
   page,
+  presetKinds,
+  hideStates = false,
+  label,
 }: {
   engagement: string;
   period: string;
   page: LucaPage;
+  /**
+   * Ay ekranı (#1167): seçili fişlerin ya da sekmenin türleri; boşsa son
+   * seçim. Pencerede yine değiştirilebilir.
+   */
+  presetKinds?: readonly LucaKind[];
+  /** Durumları ekran kendisi gösteriyorsa düğmenin altında yazılmaz. */
+  hideStates?: boolean;
+  label?: string;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
@@ -88,12 +100,10 @@ export function LucaSendButton({
       : "";
 
   const openDialog = () => {
-    const remembered = rememberedPageKinds(
-      browserStore(),
-      slug,
-      page,
-      engagement,
-    );
+    const preset = presetKinds?.length ? orderKinds(presetKinds, allowed) : [];
+    const remembered = preset.length
+      ? preset
+      : rememberedPageKinds(browserStore(), slug, page, engagement);
     // Açık aktarımı olan tür yeniden seçilmez; hepsi açıksa ön kontrol bunu
     // kırmızı satırla söyler.
     const free = remembered.filter(
@@ -123,9 +133,11 @@ export function LucaSendButton({
         data-testid={`luca-send-${page}`}
       >
         <Upload className="size-4" aria-hidden />
-        {t("office.luca_send.button")}
+        {label ?? t("office.luca_send.button")}
       </Button>
-      <MonthStates states={states} dateText={dateText} page={page} />
+      {hideStates ? null : (
+        <MonthStates states={states} dateText={dateText} page={page} />
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
           {notice ? (
@@ -148,7 +160,11 @@ export function LucaSendButton({
                         variant="label"
                         className="mb-1 text-xs font-normal"
                       >
-                        {t("office.luca_send.kinds")}
+                        {t(
+                          page === "month"
+                            ? "office.luca_send.kinds_month"
+                            : "office.luca_send.kinds",
+                        )}
                       </FieldLegend>
                       {allowed.map((k) => {
                         const s = stateOf(k);
