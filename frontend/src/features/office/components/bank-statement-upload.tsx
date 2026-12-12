@@ -195,6 +195,16 @@ export type BankDropHandle = {
    * taranmış PDF'i (#1167): okunur ve kontrol penceresi açılır.
    */
   reviewPhotos: (files: File[]) => Promise<BankDropResult>;
+  /**
+   * WhatsApp'tan gelip kontrol bekleyen ekstre (#1167): kontrol penceresi
+   * okunan sayfalarla dolu açılır; kaydedilince listeden düşer.
+   */
+  openReview: (id: string, review: PhotoReview) => void;
+  /**
+   * Okunamayan ekstrenin saklanan dosyası (#1167) yeniden okunur; pencere
+   * açılırsa kaydedilen tablo o bekleyen ekstreyi kapatır.
+   */
+  readReview: (id: string, files: File[]) => Promise<BankDropResult>;
 };
 
 /** Seçilen dosya fotoğraf mı (HEIC dahil). */
@@ -294,6 +304,9 @@ export function BankStatementUpload({
   const [undoOpen, setUndoOpen] = useState(false);
   // Fotoğraf / taranmış ekstrenin kontrol penceresi (#1167).
   const [photo, setPhoto] = useState<PhotoReview | null>(null);
+  // Pencere kontrol bekleyen bir ekstreyi açtıysa onun kimliği; kaydedilen
+  // tablo dosyası (file) ona bağlanır, başka dosyanın yüklemesine gitmez.
+  const reviewOf = useRef<{ id: string; file: File | null } | null>(null);
   const boxes = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "cash-boxes", engagement],
     queryFn: () => bankPostingService.cashBoxes(slug, engagement),
@@ -349,6 +362,8 @@ export function BankStatementUpload({
       "bank-account-cards",
       "bank-balance-check",
       "cash-boxes",
+      // Kaydedilen ekstre kontrol bekleyenlerden düşer (#1167).
+      "bank-statement-reviews",
     ])
       void qc.invalidateQueries({
         queryKey: ["tenant", slug.toLowerCase(), k, engagement],
@@ -514,6 +529,10 @@ export function BankStatementUpload({
     o?: BankStatementOverrides,
     cashBox = box,
   ) => {
+    const review =
+      reviewOf.current && reviewOf.current.file === f
+        ? reviewOf.current.id
+        : undefined;
     done(
       await bankPostingService.importStatement(
         slug,
@@ -522,8 +541,11 @@ export function BankStatementUpload({
         o,
         false,
         cashBox || undefined,
+        false,
+        review,
       ),
     );
+    if (review) reviewOf.current = null;
   };
 
   const open = async (f: File, cashBox = "") => {
@@ -629,6 +651,7 @@ export function BankStatementUpload({
 
   const confirmPhotos = async (pages: string[][][]) => {
     const f = photoTableFile(pages);
+    if (reviewOf.current) reviewOf.current.file = f;
     setPhoto(null);
     setFile(f);
     await open(f);
@@ -637,6 +660,7 @@ export function BankStatementUpload({
   // Dosya seçiciden gelen dosyalar: fotoğraflar tek ekstrenin sayfalarıdır
   // (ad sırasıyla, HEIC JPEG'e çevrilir); değilse ilk dosya olağan yoldan.
   const pick = async (list: File[]) => {
+    reviewOf.current = null;
     const kinds = await Promise.all(list.map(photoKind));
     const photos = list
       .map((file, i) => ({ file, kind: kinds[i] }))
@@ -667,7 +691,18 @@ export function BankStatementUpload({
   // dosyadan tanınır); hesap ya da kolon sorusu varsa "Devam et" aynı
   // pencereleri açar. Sonrası (öneri, geri alma) düğmeyle yüklemeyle aynı.
   useImperativeHandle(dropHandle, () => ({
-    reviewPhotos: readPhotos,
+    reviewPhotos: async (files: File[]) => {
+      reviewOf.current = null;
+      return readPhotos(files);
+    },
+    openReview: (id: string, review: PhotoReview) => {
+      reviewOf.current = { id, file: null };
+      setPhoto(review);
+    },
+    readReview: async (id: string, files: File[]) => {
+      reviewOf.current = { id, file: null };
+      return readPhotos(files);
+    },
     importDropped: async (f: File): Promise<BankDropResult> => {
       try {
         const rep = await bankPostingService.importStatement(
@@ -945,7 +980,10 @@ export function BankStatementUpload({
           busy={busy}
           onRecheck={recheckPhotos}
           onConfirm={(pages) => void confirmPhotos(pages)}
-          onCancel={() => setPhoto(null)}
+          onCancel={() => {
+            reviewOf.current = null;
+            setPhoto(null);
+          }}
         />
       ) : null}
 

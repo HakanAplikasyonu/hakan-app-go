@@ -164,10 +164,26 @@ export function resultMessage(c: Capture): string {
   }
 }
 
+/** Bekleme nedenleri (#1167). */
+const WAIT_REASONS: Record<string, string> = {
+  BALANCE_BREAK: "bakiye tutmuyor",
+  NO_BALANCE: "bakiye bilgisi yok",
+  ROW_ERRORS: "okunamayan satır var",
+  NO_ACCOUNT: "hesap bulunamadı",
+  UNREADABLE: "fotoğraf okunamadı",
+};
+
 /** Ekstre sonucu, şerit rozetinde de gösterilir: "12 satır içe aktarıldı". */
 export function statementSummary(c: Capture): string {
   const s = c.bank_statement;
   if (!s) return "ekstre içe aktarıldı.";
+  // #1167: fotoğraf ekstresi bakiyesi tutmadığı ya da hesabı bulunamadığı
+  // için aktarılmadı; ofis Banka sayfasında düzeltip kaydeder.
+  if (s.status === "pending" || s.waiting) {
+    const why = s.reason && WAIT_REASONS[s.reason] ? ` (${WAIT_REASONS[s.reason]})` : "";
+    return `ekstre alındı, kontrol bekliyor${why}. Hiçbir hareket aktarılmadı; panelde Banka sayfasından düzeltip kaydedin.`;
+  }
+  if (s.status === "replayed" && s.lines === 0) return "bu ekstre daha önce alındı.";
   if (s.lines === 0) return "ekstrede hareket yok.";
   if (s.inserted === 0) return `yeni satır yok, ${s.lines} satırın hepsi zaten kayıtlı.`;
   let out = `${s.inserted} satır içe aktarıldı.`;

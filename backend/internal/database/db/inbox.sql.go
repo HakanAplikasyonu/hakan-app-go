@@ -51,7 +51,9 @@ SELECT
      WHERE ld.status = 'pending')::bigint AS late_document,
     (SELECT count(*) FROM eng JOIN whatsapp_captures c ON c.organization_id = eng.organization_id AND c.engagement_id = eng.id
      WHERE c.handled_at IS NULL
-       AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))::bigint AS whatsapp_file
+       AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))::bigint AS whatsapp_file,
+    (SELECT count(*) FROM eng JOIN bank_statement_reviews r ON r.organization_id = eng.organization_id AND r.engagement_id = eng.id
+     WHERE r.status = 'pending')::bigint AS bank_statement_review
 `
 
 type CountInboxItemsParams struct {
@@ -63,13 +65,14 @@ type CountInboxItemsParams struct {
 }
 
 type CountInboxItemsRow struct {
-	Invoice         int64 `json:"invoice"`
-	BankTransaction int64 `json:"bank_transaction"`
-	Expense         int64 `json:"expense"`
-	RetailSale      int64 `json:"retail_sale"`
-	ForeignInvoice  int64 `json:"foreign_invoice"`
-	LateDocument    int64 `json:"late_document"`
-	WhatsappFile    int64 `json:"whatsapp_file"`
+	Invoice             int64 `json:"invoice"`
+	BankTransaction     int64 `json:"bank_transaction"`
+	Expense             int64 `json:"expense"`
+	RetailSale          int64 `json:"retail_sale"`
+	ForeignInvoice      int64 `json:"foreign_invoice"`
+	LateDocument        int64 `json:"late_document"`
+	WhatsappFile        int64 `json:"whatsapp_file"`
+	BankStatementReview int64 `json:"bank_statement_review"`
 }
 
 // tenant-lint: org-wide ofisin gelen kutusu sayaçları; read_all yoksa yalnız atanan işler (engagement_assignments)
@@ -90,6 +93,7 @@ func (q *Queries) CountInboxItems(ctx context.Context, arg CountInboxItemsParams
 		&i.ForeignInvoice,
 		&i.LateDocument,
 		&i.WhatsappFile,
+		&i.BankStatementReview,
 	)
 	return i, err
 }
@@ -227,6 +231,23 @@ wa AS (
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT $9
 ),
+bsr AS (
+    -- WhatsApp'tan gelip kontrol bekleyen ekstre (#1167): bakiye tutmadı,
+    -- bakiye yok ya da hesap bulunamadı; hiçbir hareket yazılmadı. Dönemden
+    -- bağımsız: Banka sayfasında kaydedilene ya da kaldırılana kadar.
+    SELECT 'bank_statement_review'::text AS item_type, r.id AS item_id, r.uuid AS item_uuid,
+           eng.uuid AS engagement_uuid, eng.title AS taxpayer_title,
+           ''::text AS amount, 'TRY'::text AS currency,
+           to_char(r.created_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')::text AS item_date,
+           r.file_name::text AS description, ''::text AS reference,
+           r.reason::text AS detail
+    FROM eng
+    JOIN bank_statement_reviews r ON r.organization_id = eng.organization_id AND r.engagement_id = eng.id
+    WHERE $7::text IN ('', 'bank_statement_review')
+      AND r.status = 'pending'
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT $9
+),
 items AS (
     SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM inv
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM bank
@@ -235,6 +256,7 @@ items AS (
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM fx
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM late
     UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM wa
+    UNION ALL SELECT item_type, item_id, item_uuid, engagement_uuid, taxpayer_title, amount, currency, item_date, description, reference, detail FROM bsr
 )
 SELECT items.item_type::text AS item_type, items.item_id::bigint AS item_id, items.item_uuid::uuid AS item_uuid,
        items.engagement_uuid::uuid AS engagement_uuid, items.taxpayer_title::text AS taxpayer_title,
@@ -275,7 +297,8 @@ type ListInboxItemsRow struct {
 // listede. AI önerisi olmayan ve fişi kesilmemiş faturalar, eşleşmemiş banka
 // hareketleri, onay bekleyen masraf fişleri ve Z raporları, mükelleften
 // gelen ve işlenmemiş yabancı hizmet faturaları, karar bekleyen geç
-// belgeler, WhatsApp'tan gelip bekleyen dosyalar. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
+// belgeler, WhatsApp'tan gelip bekleyen dosyalar ve kontrol bekleyen
+// ekstreler (#1167). Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
 // @lim / @off ile sayfalanır. Görünürlük: read_all yoksa yalnız atanan
 // mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 // tenant-lint: org-wide ofisin gelen kutusu; read_all yoksa yalnız atanan işler (engagement_assignments)

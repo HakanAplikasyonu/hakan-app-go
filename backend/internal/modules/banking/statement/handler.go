@@ -113,6 +113,10 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// Fotoğraf / taranmış ekstre (#1167): sayfalar okunur, kontrol için döner.
 	mux.Handle("POST "+base+"/photo-read", middleware.Chain(http.HandlerFunc(h.photoRead), authn, org, write, eng))
 	mux.Handle("DELETE "+base+"/{importId}", middleware.Chain(http.HandlerFunc(h.undo), authn, org, write, eng))
+	// WhatsApp'tan gelip kontrol bekleyen ekstreler (#1167).
+	mux.Handle("GET "+base+"/reviews", middleware.Chain(http.HandlerFunc(h.listReviews), authn, org, read, eng))
+	mux.Handle("GET "+base+"/reviews/{reviewUuid}/file", middleware.Chain(http.HandlerFunc(h.reviewFile), authn, org, read, eng))
+	mux.Handle("POST "+base+"/reviews/{reviewUuid}/dismiss", middleware.Chain(http.HandlerFunc(h.dismissReview), authn, org, write, eng))
 	boxes := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/cash-boxes"
 	mux.Handle("GET "+boxes, middleware.Chain(http.HandlerFunc(h.listCashBoxes), authn, org, read, eng))
 	mux.Handle("POST "+boxes, middleware.Chain(http.HandlerFunc(h.createCashBox), authn, org, write, eng))
@@ -197,10 +201,32 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		req.CashBoxID = box.ID
 	}
+	// review_uuid (#1167): the import saves a statement that waited for
+	// the office; it stops waiting once the import is kept.
+	var review *uuid.UUID
+	if v := r.FormValue("review_uuid"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			response.BadRequest(w, r, response.CodeValidationError, "review_uuid is not a uuid")
+			return
+		}
+		review = &id
+	}
 	rep, err := h.im.Import(r.Context(), req)
 	if err != nil {
 		writeError(w, r, err, h.trackingOn(r.Context(), scope.OrganizationID))
 		return
+	}
+	if review != nil && !req.Preview {
+		// Best effort: the import is committed; a review left open is
+		// dismissed by hand.
+		_ = database.BestEffort(r.Context(), "bank_statement_review_close", func(ctx context.Context) error {
+			err := h.im.CloseReview(ctx, scope.OrganizationID, scope.ID, *review, ReviewImported, &rep.ImportID)
+			if errors.Is(err, ErrReviewNotFound) {
+				return nil
+			}
+			return err
+		})
 	}
 	status := http.StatusCreated
 	if req.Preview {
@@ -443,4 +469,73 @@ func (h *Handler) photoRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, rev)
+}
+
+// listReviews: GET .../bank-statements/reviews (#1167): the statements that
+// arrived (WhatsApp) and wait for the office, each with its read pages and
+// the check of the review step.
+func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
+	scope := engagementctx.Must(r.Context())
+	items, err := h.im.PendingReviews(r.Context(), scope.OrganizationID, scope.ID)
+	if err != nil {
+		response.InternalErr(w, r, err, "could not list the statements to check")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+}
+
+// reviewFile: GET .../bank-statements/reviews/{reviewUuid}/file (#1167):
+// the kept file of a statement that could not be read (reason UNREADABLE),
+// to read it again from the panel. Always a download.
+func (h *Handler) reviewFile(w http.ResponseWriter, r *http.Request) {
+	scope := engagementctx.Must(r.Context())
+	id, err := uuid.Parse(r.PathValue("reviewUuid"))
+	if err != nil {
+		response.NotFound(w, r, "review not found")
+		return
+	}
+	f, err := h.im.ReviewFileOf(r.Context(), scope.OrganizationID, scope.ID, id)
+	if errors.Is(err, ErrReviewNotFound) {
+		response.NotFound(w, r, "review file not found")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "could not read the statement file")
+		return
+	}
+	w.Header().Set("Content-Type", f.ContentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(f.Data)))
+	ext := ".jpg"
+	switch f.ContentType {
+	case "image/png":
+		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
+	case "application/pdf":
+		ext = ".pdf"
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="ekstre`+ext+`"`)
+	_, _ = w.Write(f.Data)
+}
+
+// dismissReview: POST .../bank-statements/reviews/{reviewUuid}/dismiss
+// (#1167): the office drops a waiting statement; nothing was imported.
+func (h *Handler) dismissReview(w http.ResponseWriter, r *http.Request) {
+	scope := engagementctx.Must(r.Context())
+	id, err := uuid.Parse(r.PathValue("reviewUuid"))
+	if err != nil {
+		response.NotFound(w, r, "review not found")
+		return
+	}
+	err = h.im.CloseReview(r.Context(), scope.OrganizationID, scope.ID, id, ReviewDismissed, nil)
+	if errors.Is(err, ErrReviewNotFound) {
+		response.NotFound(w, r, "review not found")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "could not dismiss the statement")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

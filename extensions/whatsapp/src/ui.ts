@@ -31,13 +31,14 @@ button.primary { background: #2448FF; border-color: #2448FF; color: #fff; }
 `;
 
 /**
- * Medyaya göre düğmeler. Görsel: dördü. PDF: belge, yabancı fatura, banka
- * ekstresi. Excel / CSV: yalnızca banka ekstresi (#780).
+ * Medyaya göre düğmeler. Görsel: dördü ve banka ekstresi (fotoğraf ekstre,
+ * #1167). PDF: belge, yabancı fatura, banka ekstresi. Excel / CSV: yalnızca
+ * banka ekstresi (#780).
  */
 export function targetsFor(item: Pick<MediaItem, "receiptable" | "statement" | "sheet">): Target[] {
   if (item.sheet) return ["bank_statement"];
   const base: Target[] = item.receiptable ? ["expense", "income", "document", "foreign_invoice"] : ["document", "foreign_invoice"];
-  return item.statement ? [...base, "bank_statement"] : base;
+  return item.statement || item.receiptable ? [...base, "bank_statement"] : base;
 }
 
 export interface BarHandlers {

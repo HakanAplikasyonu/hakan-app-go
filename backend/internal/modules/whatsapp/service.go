@@ -126,9 +126,11 @@ type ForeignIntake interface {
 	Submit(ctx context.Context, sub foreigninvoices.Subject, taxpayerID int64, f foreigninvoices.IntakeInput) (foreigninvoices.IntakeResult, error)
 }
 
-// StatementImporter is the bank statement import of the panel (#780).
+// StatementImporter is the bank statement import of the panel (#780):
+// Intake imports a trusted statement at once and keeps the rest waiting for
+// the office (#1167).
 type StatementImporter interface {
-	Import(ctx context.Context, req statement.Request) (statement.Report, error)
+	Intake(ctx context.Context, req statement.IntakeRequest) (statement.IntakeResult, error)
 }
 
 // StatementError wraps an error of the statement import; the handler answers
@@ -189,7 +191,11 @@ func New(pool database.Pool, receipts ReceiptCapturer, tasks TaskUploader, store
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{q: database.QueriesFor(pool), receipts: receipts, tasks: tasks, store: store, log: log}
+	var q *db.Queries
+	if pool != nil {
+		q = database.QueriesFor(pool)
+	}
+	return &Service{q: q, receipts: receipts, tasks: tasks, store: store, log: log}
 }
 
 // Taxpayer is a taxpayer the chat can be linked to.
@@ -410,6 +416,24 @@ type Capture struct {
 
 // BankStatementResult sums up a statement saved from WhatsApp.
 type BankStatementResult struct {
+	// Status (#1167): imported, pending (waits on the Banka page,
+	// "kontrol bekliyor"; nothing written) or replayed (the same file came
+	// before; nothing done).
+	Status string `json:"status"`
+	// ReviewUUID: the photo / scanned statement's record (pending or
+	// imported); null for a text file imported directly.
+	ReviewUUID *uuid.UUID `json:"review_uuid"`
+	// Reason of a waiting statement: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS
+	// or NO_ACCOUNT.
+	Reason string `json:"reason"`
+	// Waiting: the statement waits for the office (pending, or replayed
+	// while it waits).
+	Waiting bool `json:"waiting"`
+	// Pages: the pages read (photo / scanned statement).
+	Pages int `json:"pages"`
+	// Message: the short Turkish status ("Ekstre alındı, 3 hareket
+	// aktarıldı" / "Ekstre alındı, kontrol bekliyor").
+	Message  string    `json:"message"`
 	ImportID uuid.UUID `json:"import_id"`
 	Format   string    `json:"format"`
 	BankID   string    `json:"bank_id"`
@@ -449,7 +473,7 @@ func (s *Service) Capture(ctx context.Context, sc engagementctx.Scope, userID in
 		return Capture{}, fmt.Errorf("%w: cash_box_uuid is only for bank statements", ErrInvalid)
 	}
 	if in.Target == TargetBankStatement {
-		return s.captureStatement(ctx, sc, in)
+		return s.captureStatement(ctx, sc, userID, in)
 	}
 	var chat pgtype.Text
 	if strings.TrimSpace(in.ChatKey) != "" {
@@ -601,7 +625,13 @@ func (s *Service) process(ctx context.Context, sc engagementctx.Scope, userID in
 // same parsers, the office's saved layouts and the same account matching.
 // An unknown layout is refused (STATEMENT_LAYOUT_UNKNOWN); the office then
 // imports it from the panel, where the columns are mapped once.
-func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, in CaptureInput) (Capture, error) {
+//
+// A photo or a scanned PDF (#1167) is read and checked like the panel's
+// review step: when every balance adds up and the account is found it is
+// imported at once; else nothing is written and it waits on the Banka page
+// ("kontrol bekliyor"). Photos of the same chat sent one after the other
+// are the pages of one statement, in arrival order.
+func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, userID int64, in CaptureInput) (Capture, error) {
 	if s.stmts == nil {
 		return Capture{}, errors.New("whatsapp: bank statements are not configured")
 	}
@@ -613,14 +643,19 @@ func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, 
 			return Capture{}, fmt.Errorf("%w: chat_key", ErrInvalid)
 		}
 	}
-	if _, kind, _, ok := sniff(in.Data); ok && kind == "image" {
-		return Capture{}, fmt.Errorf("%w: a bank statement must be a PDF, Excel or CSV file", ErrInvalid)
+	chat := ""
+	if strings.TrimSpace(in.ChatKey) != "" {
+		chat, _ = NormalizeChatKey(in.ChatKey)
+	}
+	if ct, _, _, ok := sniff(in.Data); ok && ct == "image/heic" {
+		// HEIC: the panel converts it in the browser; here it cannot be read.
+		return Capture{}, fmt.Errorf("%w: a statement photo must be JPEG, PNG or WebP", ErrInvalid)
 	}
 	name := cleanName(in.FileName, "")
-	req := statement.Request{
+	req := statement.IntakeRequest{Request: statement.Request{
 		TaxpayerID: sc.TaxpayerID, OrganizationID: sc.OrganizationID, EngagementID: sc.ID,
 		FileName: name, Data: in.Data,
-	}
+	}, Source: statement.SourceWhatsApp, ChatKey: chat, UserID: userID}
 	if in.CashBoxUUID != nil {
 		box, err := s.q.GetCashBoxByUUID(ctx, db.GetCashBoxByUUIDParams{TaxpayerID: sc.TaxpayerID, Uuid: *in.CashBoxUUID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -631,10 +666,32 @@ func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, 
 		}
 		req.CashBoxID = box.ID
 	}
-	rep, err := s.stmts.Import(ctx, req)
+	got, err := s.stmts.Intake(ctx, req)
 	if err != nil {
 		return Capture{}, &StatementError{Err: err}
 	}
+	who := Taxpayer{EngagementUUID: sc.UUID, TaxpayerUUID: sc.TaxpayerUUID}
+	if s.q != nil {
+		if tp, err := s.q.GetTaxpayerByID(ctx, sc.TaxpayerID); err == nil {
+			who.Title, who.TaxID = tp.Title, tp.TaxID
+		}
+	}
+	if got.Report == nil {
+		// Waiting for the office, or the same file again: nothing written.
+		res := reviewResult(got)
+		s.log.Info("whatsapp_capture", "organization_id", sc.OrganizationID, "engagement", sc.UUID, "target", in.Target,
+			"size", len(in.Data), "status", res.Status, "reason", res.Reason)
+		var id uuid.UUID
+		if got.Review != nil {
+			id = got.Review.UUID
+		}
+		return Capture{
+			UUID: id, Target: TargetBankStatement, FileName: name, ContentType: statementContentType(statement.FormatPhoto),
+			SizeBytes: int64(len(in.Data)), Taxpayer: who, CreatedAt: time.Now().UTC(),
+			Replayed: got.Status == statement.IntakeReplayed, BankStatement: res,
+		}, nil
+	}
+	rep := *got.Report
 	if s.arrived != nil {
 		// Best effort, as in the panel: the import is kept either way.
 		_ = database.BestEffort(ctx, "whatsapp_statement_close_requests", func(ctx context.Context) error {
@@ -646,12 +703,17 @@ func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, 
 		s.bankFollow.AfterImport(ctx, sc, statement.ImportPeriods(rep))
 	}
 	res := statementResult(rep)
+	if got.Review != nil {
+		id := got.Review.UUID
+		res.ReviewUUID = &id
+	}
+	if res.replayed() {
+		// Every movement was already there: the same statement again.
+		res.Status = statement.IntakeReplayed
+	}
+	res.Message = statementMessage(res)
 	s.log.Info("whatsapp_capture", "organization_id", sc.OrganizationID, "engagement", sc.UUID, "target", in.Target,
 		"size", len(in.Data), "format", rep.Format, "inserted", res.Inserted)
-	who := Taxpayer{EngagementUUID: sc.UUID, TaxpayerUUID: sc.TaxpayerUUID}
-	if tp, err := s.q.GetTaxpayerByID(ctx, sc.TaxpayerID); err == nil {
-		who.Title, who.TaxID = tp.Title, tp.TaxID
-	}
 	return Capture{
 		UUID: rep.ImportID, Target: TargetBankStatement, FileName: name, ContentType: statementContentType(rep.Format),
 		SizeBytes: int64(len(in.Data)), Taxpayer: who, CreatedAt: time.Now().UTC(),
@@ -662,7 +724,7 @@ func (s *Service) captureStatement(ctx context.Context, sc engagementctx.Scope, 
 
 // statementResult sums the import report up over its account blocks.
 func statementResult(rep statement.Report) *BankStatementResult {
-	res := &BankStatementResult{ImportID: rep.ImportID, Format: rep.Format, BankID: rep.BankID, Accounts: len(rep.Accounts)}
+	res := &BankStatementResult{Status: statement.IntakeImported, ImportID: rep.ImportID, Format: rep.Format, BankID: rep.BankID, Accounts: len(rep.Accounts)}
 	for _, a := range rep.Accounts {
 		res.Lines += a.Lines
 		res.Inserted += a.Inserted
@@ -678,6 +740,35 @@ func statementResult(rep statement.Report) *BankStatementResult {
 	return res
 }
 
+// reviewResult: a statement that waits for the office, or the same file
+// sent again (its first outcome).
+func reviewResult(got statement.IntakeResult) *BankStatementResult {
+	res := &BankStatementResult{Status: got.Status, Format: statement.FormatPhoto}
+	if r := got.Review; r != nil {
+		id := r.UUID
+		res.ReviewUUID, res.Reason, res.Lines, res.Pages = &id, r.Reason, r.Lines, r.Pages
+		if r.ImportID != nil {
+			res.ImportID = *r.ImportID
+		}
+		// Sent again while it waits: still waiting.
+		res.Waiting = r.Status == statement.ReviewPending
+	}
+	res.Message = statementMessage(res)
+	return res
+}
+
+// statementMessage is the short Turkish status the extension shows (and
+// the office may pass on to the sender).
+func statementMessage(r *BankStatementResult) string {
+	switch {
+	case r.Status == statement.IntakePending || r.Waiting:
+		return "Ekstre alındı, kontrol bekliyor"
+	case r.Status == statement.IntakeReplayed:
+		return "Ekstre daha önce alındı"
+	}
+	return fmt.Sprintf("Ekstre alındı, %d hareket aktarıldı", r.Inserted)
+}
+
 // replayed: every movement of the file was already there (sent again).
 func (r *BankStatementResult) replayed() bool {
 	return r.Inserted == 0 && r.Lines > 0 && r.Skipped+r.Merged >= r.Lines
@@ -691,6 +782,8 @@ func statementContentType(format string) string {
 		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	case "csv":
 		return "text/csv"
+	case statement.FormatPhoto:
+		return "image/jpeg"
 	}
 	return "text/plain"
 }

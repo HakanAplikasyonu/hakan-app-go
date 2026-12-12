@@ -2,7 +2,8 @@
 -- listede. AI önerisi olmayan ve fişi kesilmemiş faturalar, eşleşmemiş banka
 -- hareketleri, onay bekleyen masraf fişleri ve Z raporları, mükelleften
 -- gelen ve işlenmemiş yabancı hizmet faturaları, karar bekleyen geç
--- belgeler, WhatsApp'tan gelip bekleyen dosyalar. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
+-- belgeler, WhatsApp'tan gelip bekleyen dosyalar ve kontrol bekleyen
+-- ekstreler (#1167). Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
 -- @lim / @off ile sayfalanır. Görünürlük: read_all yoksa yalnız atanan
 -- mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 
@@ -139,6 +140,23 @@ wa AS (
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT @cap
 ),
+bsr AS (
+    -- WhatsApp'tan gelip kontrol bekleyen ekstre (#1167): bakiye tutmadı,
+    -- bakiye yok ya da hesap bulunamadı; hiçbir hareket yazılmadı. Dönemden
+    -- bağımsız: Banka sayfasında kaydedilene ya da kaldırılana kadar.
+    SELECT 'bank_statement_review'::text AS item_type, r.id AS item_id, r.uuid AS item_uuid,
+           eng.uuid AS engagement_uuid, eng.title AS taxpayer_title,
+           ''::text AS amount, 'TRY'::text AS currency,
+           to_char(r.created_at AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')::text AS item_date,
+           r.file_name::text AS description, ''::text AS reference,
+           r.reason::text AS detail
+    FROM eng
+    JOIN bank_statement_reviews r ON r.organization_id = eng.organization_id AND r.engagement_id = eng.id
+    WHERE @item_type::text IN ('', 'bank_statement_review')
+      AND r.status = 'pending'
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT @cap
+),
 items AS (
     SELECT * FROM inv
     UNION ALL SELECT * FROM bank
@@ -147,6 +165,7 @@ items AS (
     UNION ALL SELECT * FROM fx
     UNION ALL SELECT * FROM late
     UNION ALL SELECT * FROM wa
+    UNION ALL SELECT * FROM bsr
 )
 SELECT items.item_type::text AS item_type, items.item_id::bigint AS item_id, items.item_uuid::uuid AS item_uuid,
        items.engagement_uuid::uuid AS engagement_uuid, items.taxpayer_title::text AS taxpayer_title,
@@ -196,4 +215,6 @@ SELECT
      WHERE ld.status = 'pending')::bigint AS late_document,
     (SELECT count(*) FROM eng JOIN whatsapp_captures c ON c.organization_id = eng.organization_id AND c.engagement_id = eng.id
      WHERE c.handled_at IS NULL
-       AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))::bigint AS whatsapp_file;
+       AND (c.status <> 'saved' OR (c.target = 'document' AND c.document_task_id IS NULL)))::bigint AS whatsapp_file,
+    (SELECT count(*) FROM eng JOIN bank_statement_reviews r ON r.organization_id = eng.organization_id AND r.engagement_id = eng.id
+     WHERE r.status = 'pending')::bigint AS bank_statement_review;

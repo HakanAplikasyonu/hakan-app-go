@@ -14,9 +14,9 @@ test('türler API sözleşmesindeki InboxItem.type ile aynı', () => {
   assert.deepEqual([...inboxTypes].sort(), e);
 });
 
-test('yedi tür Türkçe ve sıralı', () => {
-  assert.equal(inboxTypes.length, 7);
-  assert.deepEqual(inboxTypes.map(typeLabel), ['Fatura', 'Banka hareketi', 'Masraf fişi', 'Z raporu', 'Yabancı fatura', 'Geç belge', 'WhatsApp dosyası']);
+test('sekiz tür Türkçe ve sıralı', () => {
+  assert.equal(inboxTypes.length, 8);
+  assert.deepEqual(inboxTypes.map(typeLabel), ['Fatura', 'Banka hareketi', 'Masraf fişi', 'Z raporu', 'Yabancı fatura', 'Geç belge', 'WhatsApp dosyası', 'Kontrol bekleyen ekstre']);
   assert.equal(typeLabel('bilinmeyen'), 'Kayıt');
 });
 

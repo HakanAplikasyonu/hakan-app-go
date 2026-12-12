@@ -84,9 +84,30 @@ func TestWhatsAppBankStatement(t *testing.T) {
 	if code, bad := save("baska.csv", "Gün;Metin;Para\n01.11.2026;X;5,00\n", fields); code != http.StatusUnprocessableEntity || bad.code != "STATEMENT_LAYOUT_UNKNOWN" {
 		t.Fatalf("unknown layout: %d %q", code, bad.code)
 	}
-	// A photo is not a statement.
-	if code, _ := save("ekstre.png", pngOf(0xe1), fields); code != http.StatusBadRequest {
-		t.Fatalf("photo: %d", code)
+	// A statement photo (#1167) that cannot be read (no reader here) is
+	// never lost: nothing is imported, it waits for a check with the file
+	// kept; the same photo again does not add a second one.
+	photo := pngOf(0xe1)
+	code, ph := save("ekstre.png", photo, fields)
+	if code != http.StatusCreated || ph.BankStatement == nil || ph.BankStatement.Status != "pending" ||
+		ph.BankStatement.Reason != "UNREADABLE" || ph.BankStatement.ReviewUUID == "" || ph.BankStatement.Inserted != 0 {
+		t.Fatalf("photo: %d %+v %+v", code, ph, ph.BankStatement)
+	}
+	if code, again := save("ekstre.png", photo, fields); code != http.StatusOK || !again.Replayed || again.BankStatement == nil ||
+		again.BankStatement.ReviewUUID != ph.BankStatement.ReviewUUID {
+		t.Fatalf("photo again: %d %+v", code, again)
+	}
+	rec = e.do(t, http.MethodGet, base+"/bank-statements/reviews", sweepCase{}, false)
+	if rec.Code != http.StatusOK || strings.Count(rec.Body.String(), `"reason":"UNREADABLE"`) != 1 || !strings.Contains(rec.Body.String(), `"has_file":true`) {
+		t.Fatalf("reviews: %d %s", rec.Code, rec.Body)
+	}
+	rec = e.do(t, http.MethodGet, base+"/bank-statements/reviews/"+ph.BankStatement.ReviewUUID+"/file", sweepCase{}, false)
+	if rec.Code != http.StatusOK || rec.Body.String() != photo || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("kept file: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	rec = e.do(t, http.MethodPost, base+"/bank-statements/reviews/"+ph.BankStatement.ReviewUUID+"/dismiss", sweepCase{}, false)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("dismiss: %d %s", rec.Code, rec.Body)
 	}
 
 	// The import can be undone from the panel like any other.
@@ -103,10 +124,13 @@ type waStatementCapture struct {
 		Title string `json:"title"`
 	} `json:"taxpayer"`
 	BankStatement *struct {
-		ImportID string `json:"import_id"`
-		Format   string `json:"format"`
-		Lines    int    `json:"lines"`
-		Inserted int    `json:"inserted"`
+		ImportID   string `json:"import_id"`
+		Format     string `json:"format"`
+		Lines      int    `json:"lines"`
+		Inserted   int    `json:"inserted"`
+		Status     string `json:"status"`
+		Reason     string `json:"reason"`
+		ReviewUUID string `json:"review_uuid"`
 	} `json:"bank_statement"`
 	code string
 }

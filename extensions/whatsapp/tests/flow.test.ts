@@ -294,5 +294,12 @@ describe("bank statement (#780)", () => {
     expect(statementSummary(c({ inserted: 0, skipped: 3 }, true))).toBe("yeni satır yok, 3 satırın hepsi zaten kayıtlı.");
     expect(statementSummary(c({ gaps: true }))).toMatch(/Bakiye tutarsızlığı/);
     expect(statementSummary(c({ lines: 0, inserted: 0 }))).toBe("ekstrede hareket yok.");
+    // #1167: fotoğraf ekstresi bakiyesi tutmadı; hiçbir şey aktarılmadı.
+    expect(statementSummary(c({ status: "pending", reason: "BALANCE_BREAK", lines: 4, inserted: 0 }))).toBe(
+      "ekstre alındı, kontrol bekliyor (bakiye tutmuyor). Hiçbir hareket aktarılmadı; panelde Banka sayfasından düzeltip kaydedin.",
+    );
+    expect(statementSummary(c({ status: "replayed", waiting: true, inserted: 0 }, true))).toMatch(/^ekstre alındı, kontrol bekliyor\./);
+    expect(statementSummary(c({ status: "replayed", lines: 0, inserted: 0 }, true))).toBe("bu ekstre daha önce alındı.");
+    expect(statementSummary(c({ status: "replayed", lines: 3, inserted: 0, skipped: 3 }, true))).toBe("yeni satır yok, 3 satırın hepsi zaten kayıtlı.");
   });
 });

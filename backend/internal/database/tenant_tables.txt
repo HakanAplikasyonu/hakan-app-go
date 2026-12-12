@@ -132,3 +132,5 @@ receipt_bulk_approvals engagement
 receipt_rule_decisions engagement
 office_sites
 taxpayer_phones
+bank_statement_reviews engagement
+bank_statement_review_files engagement

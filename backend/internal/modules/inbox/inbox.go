@@ -16,7 +16,11 @@
 //   - whatsapp_file: a file saved from WhatsApp that waits for the office
 //     (#780 audit 55-57): a document that answers no task, a capture whose
 //     processing failed or one to be entered by hand. Whatever the period,
-//     until it is handled, tied to a request or processed on a retry.
+//     until it is handled, tied to a request or processed on a retry;
+//   - bank_statement_review: a statement photo (or scanned / text statement)
+//     sent from WhatsApp that was not imported because its balances do not
+//     add up or its account was not found (#1167). Whatever the period,
+//     until it is saved or dismissed on the Banka page.
 //
 // Every list is bounded: each kind is capped in SQL and the merged list is
 // paged. Nothing is written here; each row deep-links to the screen where it
@@ -45,10 +49,12 @@ const (
 	TypeForeignInvoice  = "foreign_invoice"
 	TypeLateDocument    = "late_document"
 	TypeWhatsAppFile    = "whatsapp_file"
+	// TypeBankStatementReview: a statement that waits for the office (#1167).
+	TypeBankStatementReview = "bank_statement_review"
 )
 
 // Types lists every type in display order.
-var Types = []string{TypeInvoice, TypeBankTransaction, TypeExpense, TypeRetailSale, TypeForeignInvoice, TypeLateDocument, TypeWhatsAppFile}
+var Types = []string{TypeInvoice, TypeBankTransaction, TypeExpense, TypeRetailSale, TypeForeignInvoice, TypeLateDocument, TypeWhatsAppFile, TypeBankStatementReview}
 
 // Paging bounds.
 const (
@@ -84,6 +90,8 @@ var tabs = map[string]string{
 	TypeLateDocument:    "late-documents",
 	// The office's WhatsApp page, filtered to the taxpayer's waiting files.
 	TypeWhatsAppFile: "whatsapp",
+	// The Banka tab, where the statement opens in the review dialog.
+	TypeBankStatementReview: "bank",
 }
 
 // Approvable reports whether a type has a one-click approve endpoint.
@@ -109,7 +117,8 @@ type Item struct {
 	// Detail: invoice direction (incoming / outgoing), bank side (A / B),
 	// expense receipt type, foreign invoice source, late document
 	// "<document_type>:<period>", WhatsApp file "<reason>:<target>" (reason:
-	// unfiled, failed or manual).
+	// unfiled, failed or manual), statement review its reason (BALANCE_BREAK,
+	// NO_BALANCE, ROW_ERRORS, NO_ACCOUNT).
 	Detail     *string `json:"detail"`
 	Target     Target  `json:"target"`
 	CanApprove bool    `json:"can_approve"`
@@ -124,7 +133,9 @@ type Counts struct {
 	ForeignInvoice  int64 `json:"foreign_invoice"`
 	LateDocument    int64 `json:"late_document"`
 	WhatsAppFile    int64 `json:"whatsapp_file"`
-	Total           int64 `json:"total"`
+	// BankStatementReview: statements waiting for the office (#1167).
+	BankStatementReview int64 `json:"bank_statement_review"`
+	Total               int64 `json:"total"`
 }
 
 // List is the answer.
@@ -244,14 +255,16 @@ func (s *Service) List(ctx context.Context, f Filter) (List, error) {
 
 func toCounts(c db.CountInboxItemsRow) Counts {
 	return Counts{
-		Invoice:         c.Invoice,
-		BankTransaction: c.BankTransaction,
-		Expense:         c.Expense,
-		RetailSale:      c.RetailSale,
-		ForeignInvoice:  c.ForeignInvoice,
-		LateDocument:    c.LateDocument,
-		WhatsAppFile:    c.WhatsappFile,
-		Total:           c.Invoice + c.BankTransaction + c.Expense + c.RetailSale + c.ForeignInvoice + c.LateDocument + c.WhatsappFile,
+		Invoice:             c.Invoice,
+		BankTransaction:     c.BankTransaction,
+		Expense:             c.Expense,
+		RetailSale:          c.RetailSale,
+		ForeignInvoice:      c.ForeignInvoice,
+		LateDocument:        c.LateDocument,
+		WhatsAppFile:        c.WhatsappFile,
+		BankStatementReview: c.BankStatementReview,
+		Total: c.Invoice + c.BankTransaction + c.Expense + c.RetailSale + c.ForeignInvoice + c.LateDocument + c.WhatsappFile +
+			c.BankStatementReview,
 	}
 }
 

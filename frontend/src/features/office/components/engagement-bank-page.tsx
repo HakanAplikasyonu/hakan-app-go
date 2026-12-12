@@ -64,6 +64,7 @@ import {
   type BankDropHandle,
   BankStatementUpload,
 } from "./bank-statement-upload";
+import { BankStatementReviews } from "./bank-statement-reviews";
 import { SmartDropZone } from "./smart-drop-zone";
 import { useSmartDropProcessor } from "./smart-drop-routes";
 import { LucaBankExportPanel } from "./luca-bank-export-panel";
@@ -443,7 +444,11 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
               lists={["bank-transactions"]}
             />
             {/* Luca'ya aktar (#1165): ayın banka hareketleri yardımcıyla. */}
-            <LucaSendButton engagement={engagement} period={focus} page="bank" />
+            <LucaSendButton
+              engagement={engagement}
+              period={focus}
+              page="bank"
+            />
             <BankStatementUpload
               engagement={engagement}
               variant="default"
@@ -453,6 +458,8 @@ function EngagementBankInner({ engagement }: { engagement: string }) {
           </div>
         }
       />
+      {/* WhatsApp'tan gelip kontrol bekleyen ekstreler (#1167). */}
+      <BankStatementReviews engagement={engagement} handle={bankDrop} />
       {can(permissions.tenant.bank.write) ? (
         <SmartDropZone
           page="bank"

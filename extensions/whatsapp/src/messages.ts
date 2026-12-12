@@ -51,6 +51,14 @@ export interface CashBox {
 
 /** Ekstre içe aktarımının özeti (yalnızca bank_statement). */
 export interface BankStatementResult {
+  /** #1167: imported, pending (kontrol bekliyor, hiçbir şey yazılmadı) ya da replayed. */
+  status?: "imported" | "pending" | "replayed";
+  /** Bekleme nedeni: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT. */
+  reason?: string;
+  /** Ekstre ofiste kontrol bekliyor (aynı dosya yeniden gönderildiyse de). */
+  waiting?: boolean;
+  /** Sunucunun kısa Türkçe durumu ("Ekstre alındı, 3 hareket aktarıldı"). */
+  message?: string;
   import_id: string;
   format: string;
   bank_id: string;
