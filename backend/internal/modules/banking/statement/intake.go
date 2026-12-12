@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -285,10 +286,12 @@ func (im *Importer) saveReview(ctx context.Context, q *db.Queries, req IntakeReq
 	if importID != nil {
 		imp = pgtype.UUID{Bytes: *importID, Valid: true}
 	}
+	// Lines: at most MaxPhotoPages × maxPhotoRows; clamped for the column.
+	n32 := int32(min(max(lines, 0), math.MaxInt32)) //nolint:gosec // clamped above
 	var row db.BankStatementReview
 	if open != nil {
 		row, err = q.UpdateBankStatementReview(ctx, db.UpdateBankStatementReviewParams{
-			FileSha256: shas, Pages: raw, Status: status, Reason: reason, Lines: int32(lines), ImportID: imp,
+			FileSha256: shas, Pages: raw, Status: status, Reason: reason, Lines: n32, ImportID: imp,
 			OrganizationID: req.OrganizationID, EngagementID: req.EngagementID, ID: open.ID})
 	} else {
 		var chat pgtype.Text
@@ -302,7 +305,7 @@ func (im *Importer) saveReview(ctx context.Context, q *db.Queries, req IntakeReq
 		row, err = q.InsertBankStatementReview(ctx, db.InsertBankStatementReviewParams{
 			OrganizationID: req.OrganizationID, EngagementID: req.EngagementID, TaxpayerID: req.TaxpayerID,
 			Source: req.Source, ChatKey: chat, FileName: req.FileName, FileSha256: shas, Pages: raw,
-			Status: status, Reason: reason, Lines: int32(lines), ImportID: imp, CreatedBy: by})
+			Status: status, Reason: reason, Lines: n32, ImportID: imp, CreatedBy: by})
 	}
 	if err != nil {
 		return IntakeResult{}, fmt.Errorf("statement: save review: %w", err)
