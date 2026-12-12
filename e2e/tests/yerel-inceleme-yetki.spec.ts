@@ -1,6 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-import { Api, DEMO, mailToken, officePath, registerWithToken, uiLogin } from "./lib";
+import {
+  addConsentedTaxpayer,
+  Api,
+  DEMO,
+  deriveUbl,
+  mailToken,
+  officePath,
+  registerWithToken,
+  uiLogin,
+  uniqueVkn,
+  waitForUploads,
+} from "./lib";
 
 /**
  * İnceleme kuyruğu karar yetkisi (#569): "Kod yetkiye bağlıysa yetkisi
@@ -12,28 +23,45 @@ import { Api, DEMO, mailToken, officePath, registerWithToken, uiLogin } from "./
  * da kararı 403 ile reddeder; öneri bekler durumda kalır. Sahip aynı ekranda
  * düğmeleri görür.
  *
- * Veri: demo ofisinin bekleyen hesap kodu önerileri. Demo'daki "Stajyer"
- * (stajyer@) unvanlı bir personeldir ve karar verebilir; bu yüzden her koşuda
- * stajyer rolüyle yeni bir kullanıcı davet edilir ve önerinin mükellefine
- * atanır. Dosya karar vermez, öneriyi değiştirmez.
+ * Veri: demo ofisine her koşuda yeni bir mükellef; Atlas'ın satış faturası
+ * (atlas-01) ona türetilir ve hesap kodu önerisi istenir. Demo seed hesap
+ * kodu önerisi üretmez; ortak kuyruğa güvenmek CI payında boş kuyruk
+ * demekti. Demo'daki "Stajyer" (stajyer@) unvanlı bir personeldir ve karar
+ * verebilir; bu yüzden stajyer rolüyle yeni bir kullanıcı davet edilir ve
+ * bu mükellefe atanır. Dosya karar vermez, öneriyi değiştirmez.
  */
 const run = `${Date.now()}`.slice(-7);
+const taxpayer = { vkn: uniqueVkn(), title: `Stajyer Kuyruk ${run} A.Ş.` };
 const internEmail = `stajyer-${run}@example.com`;
 const password = "Stajyer-e2e-123!";
 const NOTE = "Bu kuyruğu yalnızca görebilirsiniz.";
 
 type Suggestion = { uuid: string; engagement_uuid: string; status: string };
 
-test("stajyer kuyruğu görür, karar veremez; nedeni yazılır", async ({ page }) => {
-  test.setTimeout(180_000);
+test("stajyer kuyruğu görür, karar veremez; nedeni yazılır", async ({ browser, page }) => {
+  test.setTimeout(300_000);
   const owner = await Api.login(DEMO.owner);
+  const engagement = await addConsentedTaxpayer(browser, owner, taxpayer, "stajyer");
+  const base = `/v1/tenant/engagements/${engagement}`;
+  const up = await owner.upload(`${base}/ubl-uploads`, deriveUbl("atlas-01-temel-satis.xml", taxpayer.vkn, taxpayer.title));
+  expect(up.status(), await up.text()).toBeLessThan(300);
+  await waitForUploads(owner, engagement, 1);
+  const invoice = (await owner.json<{ items: { uuid: string }[] }>(await owner.get(`${base}/invoices?limit=5`))).items[0];
+  expect(invoice, "türetilen fatura").toBeTruthy();
+  const asked = await owner.post(`${base}/invoices/${invoice.uuid}/account-suggestions`, {});
+  expect(asked.status(), await asked.text()).toBeLessThan(300);
+
+  // Sahip: bu mükellefin bekleyen önerisi. Stajyer: ofis kuyruğu; yalnız
+  // atandığı bu mükellefi görür.
+  const own = await owner.json<{ items: Suggestion[]; total: number }>(
+    await owner.get(`${base}/suggestions?status=pending&kind=account_code&limit=1`),
+  );
+  expect(own.total, "yeni mükellefin bekleyen hesap kodu önerisi").toBeGreaterThan(0);
+  const s = { ...own.items[0], engagement_uuid: engagement };
   const pending = async (api: Api) =>
     api.json<{ items: Suggestion[]; total: number }>(
       await api.get("/v1/tenant/review/suggestions?status=pending&kind=account_code&limit=1"),
     );
-  const first = await pending(owner);
-  expect(first.total, "demo ofisinde bekleyen hesap kodu önerisi").toBeGreaterThan(0);
-  const s = first.items[0];
 
   // Stajyer rolüyle davet, kayıt ve önerinin mükellefine atama.
   const invited = await owner.post("/v1/tenant/invitations", { email: internEmail, role_key: "intern" });
