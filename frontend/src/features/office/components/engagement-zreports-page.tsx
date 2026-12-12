@@ -63,6 +63,7 @@ import {
   ImportResultNote,
   isFreshCapture,
   LIVE_REFRESH_MS,
+  receiptCheckLabel,
   ReviewFlag,
   SummaryCards,
   useImportFile,
@@ -88,6 +89,9 @@ const warningClass: Record<string, string> = {
   Z_NUMBER_GAP: "bg-warn-tint text-warn",
   Z_NUMBER_DUPLICATE: "bg-warn-tint text-warn",
   Z_DAY_GAP: "bg-surface-3 text-text-2",
+  // Belge kontrolleri (#1167): yüksek tutar, kuruş farkı eşiği aşıldı.
+  HIGH_AMOUNT: "bg-danger-tint text-danger",
+  ROUNDING_DIFFERENCE: "bg-danger-tint text-danger",
 };
 
 /**
@@ -346,12 +350,14 @@ function ZReportsInner({ engagement }: { engagement: string }) {
               {row.original.warnings.map((w) => (
                 <span
                   key={w}
+                  data-testid={`zreport-warning-${w}`}
                   className={cn(
                     "rounded px-1.5 py-0.5 text-[11px]",
                     warningClass[w] ?? "bg-surface-3",
                   )}
                 >
-                  {t(`office.warning.${w}`)}
+                  {/* Parametreli metinler (yüksek tutar, kuruş farkı) kısa adla. */}
+                  {receiptCheckLabel(t, w)}
                 </span>
               ))}
             </div>

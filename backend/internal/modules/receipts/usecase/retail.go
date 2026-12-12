@@ -176,8 +176,10 @@ func (s *Service) RetailSales(ctx context.Context, sc engagementctx.Scope, f Ret
 	if err != nil {
 		return RetailPage{}, err
 	}
+	// Kırılım uyuşmazlığı ofisin kuruş farkı eşiğiyle ölçülür (#1167).
+	tol := *RoundingTolerance(ctx, s.q, sc)
 	for _, r := range rows {
-		out.Items = append(out.Items, retailView(r, lines[r.ID]))
+		out.Items = append(out.Items, retailView(r, lines[r.ID], tol))
 	}
 	byID := make(map[int64]*RetailSaleView, len(rows))
 	for i, r := range rows {
@@ -204,7 +206,7 @@ func (s *Service) vatLines(ctx context.Context, taxpayerID int64, ids []int64) (
 	return out, nil
 }
 
-func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleView {
+func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine, tol decimal.Decimal) RetailSaleView {
 	v := RetailSaleView{
 		UUID: r.Uuid, Period: str(r.Period), ZNumber: str(r.ZReportNumber), OKCSerial: str(r.OkcSerialNumber),
 		Subtotal: decPtr(r.SubtotalAmount), TaxAmount: decPtr(r.TaxAmount), Total: decPtr(r.TotalAmount), Currency: r.Currency,
@@ -238,7 +240,7 @@ func retailView(r db.ListEngagementRetailSalesRow, lines []VatLine) RetailSaleVi
 		for _, l := range lines {
 			sum = sum.Add(l.Base).Add(l.Tax)
 		}
-		v.BreakdownMismatch = sum.Sub(*v.Total).Abs().GreaterThan(decimal.RequireFromString("0.10"))
+		v.BreakdownMismatch = sum.Sub(*v.Total).Round(2).Abs().GreaterThan(tol)
 	}
 	v.ReviewFields = retailReviewFields(r, lines)
 	v.ReadChecks = retailReadChecks(v, r)
@@ -352,7 +354,7 @@ func (s *Service) retailByID(ctx context.Context, sc engagementctx.Scope, r db.R
 	if err != nil {
 		return RetailSaleView{}, err
 	}
-	v := retailView(row, lines[r.ID])
+	v := retailView(row, lines[r.ID], *RoundingTolerance(ctx, s.q, sc))
 	if err := s.withCaptures(ctx, sc, []int64{r.ID}, map[int64]*RetailSaleView{r.ID: &v}); err != nil {
 		return RetailSaleView{}, err
 	}
@@ -515,35 +517,61 @@ func storeZBreakdown(ctx context.Context, q *db.Queries, taxpayerID, saleID int6
 
 // CheckZContinuity runs the Z number / day continuity check on every Z
 // report of one ÖKC and records Z_NUMBER_GAP, Z_NUMBER_DUPLICATE and
-// Z_DAY_GAP. It only adds information: failures are logged, never returned.
-// It returns how many reports have a finding.
+// Z_DAY_GAP, then the office's review checks (#1167: HIGH_AMOUNT and
+// ROUNDING_DIFFERENCE, which also run on the reports without a serial
+// number, okc ""). It only adds information: failures are logged, never
+// returned. It returns how many reports have a finding.
 func (s *Service) CheckZContinuity(ctx context.Context, sc engagementctx.Scope, okc string) int {
 	okc = strings.TrimSpace(okc)
-	if okc == "" || s.warnings == nil {
+	if s.warnings == nil || s.q == nil {
 		return 0
 	}
-	n := 0
+	subj := engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}
+	found := map[int64]bool{}
 	_ = database.BestEffort(ctx, "receipt_z_continuity", func(ctx context.Context) error {
-		var err error
-		n, err = checkZContinuity(ctx, s.q, s.warnings, engine.Subject{OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID}, okc)
+		ids, err := checkZDevice(ctx, s.q, s.warnings, subj, okc)
+		for id := range ids {
+			found[id] = true
+		}
 		return err
 	})
-	return n
+	return len(found)
 }
 
-// checkZContinuity is CheckZContinuity's work for one ÖKC (okc trimmed, not
-// empty); it returns the number of reports with a finding.
-func checkZContinuity(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (int, error) {
+// checkZDevice runs the continuity check (when okc is a serial number) and
+// the review checks on one ÖKC's Z reports; it returns the ids of the
+// reports with a finding.
+func checkZDevice(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (map[int64]bool, error) {
+	found := map[int64]bool{}
+	if okc != "" {
+		ids, err := checkZContinuity(ctx, q, w, subj, okc)
+		if err != nil {
+			return found, err
+		}
+		for id := range ids {
+			found[id] = true
+		}
+	}
+	ids, err := reviewZReports(ctx, q, w, subj, okc)
+	for id := range ids {
+		found[id] = true
+	}
+	return found, err
+}
+
+// checkZContinuity is the continuity check of one ÖKC (okc trimmed, not
+// empty); it returns the ids of the reports with a finding.
+func checkZContinuity(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject, okc string) (map[int64]bool, error) {
 	rows, err := q.ListRetailSalesForContinuity(ctx, db.ListRetailSalesForContinuityParams{TaxpayerID: subj.TaxpayerID, OkcSerialNumber: text(okc)})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	days := make([]posting.ZDay, 0, len(rows))
 	for _, r := range rows {
 		days = append(days, posting.ZDay{ID: r.ID, Date: r.SaleDate.Time, Number: r.ZReportNumber.String})
 	}
 	found := posting.Continuity(days, posting.MaxGapDays)
-	n := 0
+	out := map[int64]bool{}
 	for _, r := range rows {
 		id := r.ID
 		var findings []engine.Finding
@@ -552,14 +580,14 @@ func checkZContinuity(ctx context.Context, q *db.Queries, w WarningEngine, subj 
 			findings = append(findings, engine.Finding{Code: f.Code, Params: f.Params})
 		}
 		if len(findings) > 0 {
-			n++
+			out[id] = true
 		}
 		if _, err := w.Apply(ctx, subj, ZContinuityProducer,
 			engine.Entity{Type: catalog.EntityRetailSale, ID: &id, Period: r.Period.String}, posting.ZCodes, findings); err != nil {
-			return n, err
+			return out, err
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // RunZContinuity checks every ÖKC of the taxpayer; it returns the number of

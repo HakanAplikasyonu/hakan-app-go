@@ -280,6 +280,24 @@ export function useJournalSettings(slug: string, engagement: string) {
 }
 
 /**
+ * Aylık toplu fiş önizlemesi (#1167): the period's grouped invoice fişler,
+ * read when the preview is opened.
+ */
+export function useLucaInvoiceGroups(
+  slug: string,
+  engagement: string,
+  period: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: journalKeys.invoiceGroups(slug, engagement, period),
+    queryFn: () => journalService.invoiceGroups(slug, engagement, period),
+    enabled: enabled && !!engagement && !!period,
+    staleTime: 0,
+  });
+}
+
+/**
  * What rebuilding the period's invoice fişleri would do (#1160): the dry
  * run behind the confirmation, fresh each time it opens (mode in the key).
  */

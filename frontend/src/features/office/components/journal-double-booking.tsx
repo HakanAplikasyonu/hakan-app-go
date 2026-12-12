@@ -356,31 +356,38 @@ export function LucaInvoiceLineModePanel({
         <p className="text-muted-foreground text-xs">
           {t("office.journals.line_mode.applies")}
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={
-            !canWrite ||
-            draft === null ||
-            draft === current ||
-            saveSettings.isPending
-          }
-          onClick={() =>
-            saved &&
-            draft &&
-            saveSettings.mutate(withLineMode(saved, draft), {
-              onSuccess: () => setDraft(null),
-            })
-          }
-          data-testid="luca-line-mode-save"
-        >
-          {saveSettings.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Save className="size-4" />
-          )}
-          {t("office.journals.line_mode.save")}
-        </Button>
+        {value === "monthly" ? (
+          <p
+            className="text-muted-foreground text-xs"
+            data-testid="luca-line-mode-monthly-note"
+          >
+            {t("office.journals.line_mode.monthly_note")}
+          </p>
+        ) : null}
+        {canWrite ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={
+              draft === null || draft === current || saveSettings.isPending
+            }
+            onClick={() =>
+              saved &&
+              draft &&
+              saveSettings.mutate(withLineMode(saved, draft), {
+                onSuccess: () => setDraft(null),
+              })
+            }
+            data-testid="luca-line-mode-save"
+          >
+            {saveSettings.isPending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Save className="size-4" />
+            )}
+            {t("office.journals.line_mode.save")}
+          </Button>
+        ) : null}
         {saveSettings.error ? (
           <p className="text-status-blocking text-xs">
             {t("office.journals.pull.save_error")}

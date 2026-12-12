@@ -78,14 +78,12 @@ func (Documents) Check(in DocumentInput, cfg map[string]engine.Effective) ([]eng
 		Entity: engine.Entity{Type: in.EntityType, ID: &id, Period: in.Period},
 		Owned:  []string{CodeHighAmount, CodeBlacklisted},
 	}
-	limit, ok, err := paramDecimal(cfg, CodeHighAmount, ParamAmountLimit)
+	high, err := highAmount(cfg, in.Amount)
 	if err != nil {
 		return nil, err
 	}
-	if ok && limit.IsPositive() && in.Amount.Abs().GreaterThan(limit) {
-		o.Findings = append(o.Findings, engine.Finding{Code: CodeHighAmount, Params: map[string]any{
-			"amount": money(in.Amount.Abs()), "limit": money(limit),
-		}})
+	if high != nil {
+		o.Findings = append(o.Findings, *high)
 	}
 	if p, hit := Blacklisted(cfg, in.PartyTaxID); hit {
 		params := map[string]any{"tax_id": p.TaxID}
@@ -99,6 +97,62 @@ func (Documents) Check(in DocumentInput, cfg map[string]engine.Effective) ([]eng
 		o.Findings = append(o.Findings, engine.Finding{Code: CodeBlacklisted, Params: params})
 	}
 	return []engine.Outcome{o}, nil
+}
+
+// highAmount is the HIGH_AMOUNT finding of an amount above the effective
+// amount_limit (the taxpayer's limit when the engagement layer sets one,
+// else the office's); nil when under it or no limit is set.
+func highAmount(cfg map[string]engine.Effective, amount decimal.Decimal) (*engine.Finding, error) {
+	limit, ok, err := paramDecimal(cfg, CodeHighAmount, ParamAmountLimit)
+	if err != nil || !ok || !limit.IsPositive() || !amount.Abs().GreaterThan(limit) {
+		return nil, err
+	}
+	return &engine.Finding{Code: CodeHighAmount, Params: map[string]any{
+		"amount": money(amount.Abs()), "limit": money(limit),
+	}}, nil
+}
+
+// ZReportInput is one Z report for the review checks (#1167).
+type ZReportInput struct {
+	EntityID int64
+	Period   string
+	// Rejected: a rejected report gets no review warning (open ones resolve).
+	Rejected bool
+	Total    decimal.Decimal
+	// Difference is how far the VAT rate lines / header totals miss the
+	// grand total (posting.ZBreakdownDifference); nil: nothing to compare.
+	Difference *decimal.Decimal
+}
+
+// ZReportCodes are the review codes a Z report gets, by producer: the high
+// amount limit (DocumentProducer) and the kuruş farkı eşiği
+// (RoundingProducer). There is no counterparty, so no black list check.
+var (
+	ZReportHighCodes     = []string{CodeHighAmount}
+	ZReportRoundingCodes = []string{CodeRounding}
+)
+
+// ZReport checks a Z report: HIGH_AMOUNT when its grand total is above the
+// limit, ROUNDING_DIFFERENCE when its rate lines or header totals miss the
+// grand total by more than the kuruş farkı eşiği (the approval would refuse
+// the fiş). cfg holds HIGH_AMOUNT and ROUNDING_DIFFERENCE.
+func ZReport(in ZReportInput, cfg map[string]engine.Effective) (high, rounding []engine.Finding, err error) {
+	if in.Rejected {
+		return nil, nil, nil
+	}
+	f, err := highAmount(cfg, in.Total)
+	if err != nil {
+		return nil, nil, err
+	}
+	if f != nil {
+		high = append(high, *f)
+	}
+	if in.Difference != nil {
+		if tol := RoundingTolerance(cfg); in.Difference.Abs().GreaterThan(tol) {
+			rounding = append(rounding, RoundingFinding(*in.Difference, tol))
+		}
+	}
+	return high, rounding, nil
 }
 
 // Party is one black list entry.

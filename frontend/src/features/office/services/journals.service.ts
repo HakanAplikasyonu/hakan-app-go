@@ -32,6 +32,8 @@ export type JournalExportSettings =
 export type OfficeJournalExportSettings =
   components["schemas"]["OfficeJournalExportSettings"];
 export type ExportIssue = components["schemas"]["ExportIssue"];
+export type LucaInvoiceGroups = components["schemas"]["LucaInvoiceGroups"];
+export type LucaInvoiceGroup = components["schemas"]["LucaInvoiceGroup"];
 export type JournalPreviewPage = components["schemas"]["JournalPreview"];
 export type JournalLineRef = components["schemas"]["JournalLineRef"];
 export type JournalPreviewSheet = components["schemas"]["JournalPreviewSheet"];
@@ -91,6 +93,9 @@ export const journalKeys = {
     [...base(slug, engagement), "journals", "documents", q, batch] as const,
   settings: (slug: string, engagement: string) =>
     [...base(slug, engagement), "journals", "settings"] as const,
+  /** Aylık toplu fiş önizlemesi (#1167). */
+  invoiceGroups: (slug: string, engagement: string, period: string) =>
+    [...base(slug, engagement), "journals", "invoice-groups", period] as const,
   officeSettings: (slug: string) =>
     ["tenant", slug.toLowerCase(), "journal-export-settings"] as const,
   /** Ofis geneli aktarım görünümü (#574). */
@@ -398,6 +403,17 @@ export const journalService = {
       slug,
       "GET",
       `${eng(engagement)}/journal-export-settings`,
+    );
+  },
+  /**
+   * Aylık toplu fiş önizlemesi (#1167): the grouped fişler the period's
+   * invoices would go to Luca as. A dry run; nothing is recorded or sent.
+   */
+  invoiceGroups(slug: string, engagement: string, period: string) {
+    return tenantRequest<LucaInvoiceGroups>(
+      slug,
+      "GET",
+      `${eng(engagement)}/luca-invoice-groups?period=${encodeURIComponent(period)}`,
     );
   },
   /** Saves the taxpayer's export settings; `luca_pull_integrators: null`

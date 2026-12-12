@@ -249,12 +249,12 @@ func applyHeldRetailSale(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, co
 	if err != nil || !ok {
 		return ok, err
 	}
-	if okc := strings.TrimSpace(h.Params.OkcSerialNumber.String); okc != "" {
-		afterApply(ctx, tx, cr, "receipt_z_continuity", func(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject) error {
-			_, err := checkZContinuity(ctx, q, w, subj, okc)
-			return err
-		})
-	}
+	// Continuity and the review checks (#1167: high amount, kuruş farkı).
+	okc := strings.TrimSpace(h.Params.OkcSerialNumber.String)
+	afterApply(ctx, tx, cr, "receipt_z_continuity", func(ctx context.Context, q *db.Queries, w WarningEngine, subj engine.Subject) error {
+		_, err := checkZDevice(ctx, q, w, subj, okc)
+		return err
+	})
 	return true, nil
 }
 

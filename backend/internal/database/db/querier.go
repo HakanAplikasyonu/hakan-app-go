@@ -1965,6 +1965,9 @@ type Querier interface {
 	ListRetailSaleDevices(ctx context.Context, taxpayerID int64) ([]ListRetailSaleDevicesRow, error)
 	ListRetailSaleVatLines(ctx context.Context, arg ListRetailSaleVatLinesParams) ([]ListRetailSaleVatLinesRow, error)
 	ListRetailSalesForContinuity(ctx context.Context, arg ListRetailSalesForContinuityParams) ([]ListRetailSalesForContinuityRow, error)
+	// Z reports of one ÖKC ('' = those without a serial number) for the office's
+	// document review checks (#1167: HIGH_AMOUNT, ROUNDING_DIFFERENCE).
+	ListRetailSalesForReview(ctx context.Context, arg ListRetailSalesForReviewParams) ([]ListRetailSalesForReviewRow, error)
 	// Ofis satırları ve, engagement verilirse, onun satırları.
 	ListReviewSettings(ctx context.Context, arg ListReviewSettingsParams) ([]ListReviewSettingsRow, error)
 	ListRolePermissionSlugsByRoleUUID(ctx context.Context, argUuid uuid.UUID) ([]string, error)

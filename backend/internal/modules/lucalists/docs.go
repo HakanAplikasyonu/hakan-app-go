@@ -104,17 +104,19 @@ func InvoiceDoc(key string, id uuid.UUID, taxID string, in invoiceposting.Input,
 	d.No, d.Date, d.DocDate = e.DocumentNo, e.Date, e.DocumentDate
 	d.Description, d.DocumentType = e.Description, e.DocumentType
 	d.SourceKind, d.SourceID = invoiceposting.SourceKind, e.SourceID
+	d.Group, d.Party = e.Group, inv.Counterpart
 	for _, l := range e.Lines {
 		c := checks[l.Account]
 		if c == "" && l.Account == vatMain {
 			c = CheckVATAccount
 		}
 		desc := l.Description
-		if lb := invoiceposting.RateLabel(l.Rate); l.VAT && lb != "" {
+		lb := invoiceposting.RateLabel(l.Rate)
+		if l.VAT && lb != "" {
 			// Every rate is its own KDV row (Build splits them): "KDV %20".
 			desc = lb
 		}
-		d.Lines = append(d.Lines, Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit, Quantity: l.Quantity, Check: c})
+		d.Lines = append(d.Lines, Line{Account: l.Account, Description: desc, Debit: l.Debit, Credit: l.Credit, Quantity: l.Quantity, Check: c, Rate: lb})
 	}
 	return d, ""
 }

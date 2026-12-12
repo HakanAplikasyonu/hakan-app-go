@@ -25,6 +25,7 @@ import {
 } from "../services/receipts.service";
 import { warningKeys } from "../services/warnings.service";
 import { Figure, Money } from "./office-ui";
+import { receiptCheckLabel } from "./receipts-ui";
 import { ReviewReceiptImage } from "./review-receipt-image";
 import { useRejectReason } from "./reject-reason-dialog";
 import type { ReceiptRejection } from "../lib/reject-reason";
@@ -191,6 +192,7 @@ function ZReportBody({
           )}
         </dd>
       </dl>
+      {x.warnings.length ? <ZReportChecks codes={x.warnings} /> : null}
       {capture && partCount > 1 ? (
         <section className="space-y-2" data-testid="zreport-parts">
           <h5 className="text-text-2 text-xs font-semibold">
@@ -289,5 +291,39 @@ function ZReportBody({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Belge kontrolleri (#1167): açıklaması olan uyarılar. */
+const REVIEW_HINTS = new Set(["HIGH_AMOUNT", "ROUNDING_DIFFERENCE"]);
+
+/**
+ * Z raporunun açık uyarıları (süreklilik, yüksek tutar, kuruş farkı eşiği),
+ * masrafın "Uyarılar" bölümü gibi. Yüksek tutar ve kuruş farkı için ne
+ * yapılacağı altta yazar; uyarı açıkken rapor toplu onaya girmez.
+ */
+function ZReportChecks({ codes }: { codes: string[] }) {
+  const { t } = useLocale();
+  const hints = codes.filter((c) => REVIEW_HINTS.has(c));
+  return (
+    <div className="space-y-1" data-testid="zreport-quick-view-checks">
+      <p className="text-text-3 text-xs">{t("office.zreport_view.checks")}</p>
+      <div className="flex flex-wrap gap-1">
+        {codes.map((code) => (
+          <span
+            key={code}
+            data-testid={`zreport-check-${code}`}
+            className="bg-danger-tint text-danger inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
+          >
+            {receiptCheckLabel(t, code)}
+          </span>
+        ))}
+      </div>
+      {hints.map((code) => (
+        <p key={code} className="text-text-2 text-xs">
+          {t(`office.zreport_view.check_${code}`)}
+        </p>
+      ))}
+    </div>
   );
 }

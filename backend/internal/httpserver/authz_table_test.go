@@ -717,6 +717,7 @@ var authzTable = map[string]authzClass{
 	"POST /v1/tenant/engagements/{engagementUuid}/retail-sales/bulk-approve":                                               azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals":                                                   azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/receipt-bulk-approvals/{bulkApprovalUuid}/undo":                          azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/luca-invoice-groups":                                                      azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/luca-lists/{list}":                                                       azTenantWrite,
 	"GET /v1/tenant/engagements/{engagementUuid}/expenses/export":                                                          azTenantRead,
 	"POST /v1/tenant/engagements/{engagementUuid}/expenses/import":                                                         azTenantWrite,

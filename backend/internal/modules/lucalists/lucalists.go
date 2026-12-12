@@ -34,6 +34,7 @@ import (
 
 	ae "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/accountingexport/luca"
+	invoiceposting "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/posting"
 )
 
 // List is one of the taxpayer's lists.
@@ -199,6 +200,9 @@ type Line struct {
 	// Quantity is Luca's Miktar (invoice base lines, #1160); nil = empty.
 	Quantity *decimal.Decimal
 	Check    string
+	// Rate is the KDV rate label of an invoice's base or KDV line ("KDV
+	// %20", "" = none); grouped fişler add lines up per rate (#1167).
+	Rate string
 }
 
 // Doc is one document of a list, ready for its fiş.
@@ -216,6 +220,22 @@ type Doc struct {
 	SourceKind   string // journal line source kind (invoice, bank_transaction, receipt)
 	SourceID     string
 	Lines        []Line
+	// Group is an invoice's direction, kind and currency group (#1167);
+	// Party its counterparty's name.
+	Group invoiceposting.Group
+	Party string
+	// Members are the invoices of a grouped fiş (aylık toplu fiş, #1167),
+	// by number; each one is recorded for the double export guard.
+	Members []Doc
+}
+
+// Docs are the documents the fiş stands for: a grouped fiş's members, else
+// the document itself.
+func (d Doc) Docs() []Doc {
+	if len(d.Members) > 0 {
+		return d.Members
+	}
+	return []Doc{d}
 }
 
 // Row is one document in the report shown after the download.
@@ -231,7 +251,11 @@ type Row struct {
 
 // Report says what went into the file and what did not.
 type Report struct {
+	// Exported: the documents that went in.
 	Exported int `json:"exported"`
+	// Entries: the fişler they make; fewer than Exported when the invoices
+	// go as grouped fişler (aylık toplu fiş, #1167).
+	Entries int `json:"entries,omitempty"`
 	// Check: lines written with a fallback account ("kontrol edin").
 	Check []Row `json:"check"`
 	// Skipped: documents left out (unbalanced, foreign currency …).
@@ -246,6 +270,10 @@ type Report struct {
 
 func rowOf(d Doc, reason, account string) Row {
 	no := d.No
+	if n := len(d.Members); n > 1 && d.Members[0].No != d.Members[n-1].No {
+		// A grouped fiş: its invoices' number range.
+		no = d.Members[0].No + " – " + d.Members[n-1].No
+	}
 	if no == "" {
 		// A bank movement has no document number: its description.
 		no = d.Description

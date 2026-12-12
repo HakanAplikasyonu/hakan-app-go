@@ -125,8 +125,9 @@ var Codes = []Code{
 	{"RECEIPT_NO_BUYER", "3.3", []string{EntityExpense}},
 	{"RECEIPT_ALREADY_IN_INVOICES", "3.3", []string{EntityExpense}},
 	// Belge inceleme kontrolleri (#1167, muhasebe ofisi talebi). Seed:
-	// *_document_review_checks.up.sql.
-	{"HIGH_AMOUNT", "3.3", []string{EntityInvoice, EntityExpense}},
+	// *_document_review_checks.up.sql. Z raporu: yüksek tutar ve kuruş
+	// farkı (kırılım genel toplamı tutmuyor); kara liste yok (karşı taraf yok).
+	{"HIGH_AMOUNT", "3.3", []string{EntityInvoice, EntityExpense, EntityRetailSale}},
 	{"BLACKLISTED_PARTY", "3.3", []string{EntityInvoice, EntityExpense}},
 	{"ROUNDING_DIFFERENCE", "3.3", []string{EntityInvoice, EntityRetailSale, EntityExpense}},
 	// §3.4 Banka (21 §6.3)
