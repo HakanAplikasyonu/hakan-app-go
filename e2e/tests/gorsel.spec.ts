@@ -38,6 +38,15 @@ const DYNAMIC_TEXT = [
   /(Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) 20\d{2}/,
 ];
 
+/**
+ * Toast'lar ve canlı bildirim kartları zamanlamaya bağlı gelir / gider: hata
+ * durumunda (taklit 500) kaç hata toast'ı yığıldığı sorguların yeniden
+ * denenmesine bağlıdır. Maskelemek yetmez (maskenin boyu yığınla değişir);
+ * çekimde gizlenir.
+ */
+const HIDE_LIVE =
+  "[data-sonner-toaster], [data-testid=notification-live-host] { display: none !important; }";
+
 /** Tema seçimi: providers/theme-provider (app.theme + app.palette). */
 async function applyTheme(page: Page, theme: Theme) {
   const [palette, mode] = theme.split("-");
@@ -82,11 +91,10 @@ async function snap(
             mask: [
               page.locator("time"),
               page.locator("[data-visual-mask]"),
-              // Toast'lar zamanlamaya bağlı gelir / gider.
-              page.locator("[data-sonner-toast]"),
               ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
             ],
             maxDiffPixelRatio: 0.01,
+            style: HIDE_LIVE,
           });
       });
     }
@@ -167,10 +175,10 @@ test.describe("@visual görsel regresyon", () => {
         caret: "hide",
         mask: [
           page.locator("[data-visual-mask]"),
-          page.locator("[data-sonner-toast]"),
           ...DYNAMIC_TEXT.map((re) => page.getByText(re)),
         ],
         maxDiffPixelRatio: 0.01,
+        style: HIDE_LIVE,
       });
     };
     const phone = { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" as const };
