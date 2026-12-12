@@ -52,6 +52,10 @@ type Input struct {
 	// have is left out (ACCOUNT_NOT_OPEN_IN_LUCA) unless this is a DryRun,
 	// which counts the accounts in Result.Needs as opened.
 	Chart *ae.Chart `json:"-"`
+	// Groups sends an invoice list as grouped fişler (aylık toplu fiş,
+	// #1167) whatever the taxpayer's setting: the preview of the groups
+	// asks for them before the setting is chosen.
+	Groups bool `json:"-"`
 }
 
 // Result is the file and what went into it.
@@ -63,6 +67,9 @@ type Result struct {
 	// Needs: the accounts the documents post on that Luca's chart does not
 	// have (Input.Chart), parents first.
 	Needs []ae.ChartNeed
+	// Groups: the grouped fişler of an invoice list (aylık toplu fiş,
+	// #1167), in file order; nil when the list goes one fiş per invoice.
+	Groups []GroupView
 }
 
 // Service builds the list files.
@@ -142,6 +149,21 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		return Result{}, err
 	}
 	docs, confirmed, left := Guard(docs, prior, in.ConfirmDocuments, in.IncludeExported)
+	grouped := false
+	if list == IncomingInvoices || list == OutgoingInvoices {
+		if grouped = in.Groups; !grouped {
+			m, err := s.q.GetLucaInvoiceLineMode(ctx, db.GetLucaInvoiceLineModeParams{OrganizationID: sc.OrganizationID, EngagementID: sc.ID})
+			if err != nil {
+				return Result{}, err
+			}
+			grouped = ae.InvoiceLineMode(m).Grouped()
+		}
+	}
+	if grouped {
+		// Aylık toplu fiş (#1167): after the guard, so a second transfer
+		// groups only the invoices that did not go yet.
+		docs = GroupDocs(period, docs)
+	}
 	entries, kept, check, bad := Entries(docs)
 	planUnknown := false
 	var needs []ae.ChartNeed
@@ -201,42 +223,51 @@ func (s *Service) Export(ctx context.Context, sc engagementctx.Scope, userID int
 		}
 		return Result{Report: rep, Needs: needs}, ae.NothingToExport(ErrNothingToExport, len(left), at)
 	}
+	rep.Exported, rep.Entries = 0, len(entries)
+	var views []GroupView
+	for _, k := range kept {
+		rep.Exported += len(k.Docs())
+		if grouped && len(k.Members) > 0 {
+			views = append(views, viewOf(list, k))
+		}
+	}
 	if in.DryRun {
-		rep.Exported = len(entries)
-		return Result{Report: rep, Needs: needs}, nil
+		return Result{Report: rep, Needs: needs, Groups: views}, nil
 	}
 	f, err := WriteFile(list, period, entries, codes)
 	if err != nil {
 		return Result{}, err
 	}
-	rep.Exported = len(entries)
-	res := Result{File: f, Report: rep, Export: uuid.New()}
+	res := Result{File: f, Report: rep, Export: uuid.New(), Groups: views}
 	tx, err := database.Begin(ctx, s.pool)
 	if err != nil {
 		return Result{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	for _, d := range kept {
-		codes := []string{}
-		if confirmed[d.Key] {
-			codes = []string{ae.IssueDocumentAlreadyExported}
-		}
-		file := f.EntryFiles[d.Key]
+	for _, k := range kept {
+		file := f.EntryFiles[k.Key]
 		if file == "" {
 			file = f.Name
 		}
-		date := pgtype.Date{}
-		if !d.DocDate.IsZero() {
-			date = pgtype.Date{Time: d.DocDate, Valid: true}
-		}
-		if err := q.InsertLucaListExportDocument(ctx, db.InsertLucaListExportDocumentParams{
-			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, ExportUuid: res.Export, Driver: luca.Name, Period: period,
-			FileName: file, DocumentKey: d.Key, SourceKind: list.SourceKind(), SourceUuid: d.UUID,
-			DocumentNo: pgtype.Text{String: d.No, Valid: d.No != ""}, DocumentDate: date,
-			ConfirmedCodes: codes, ExportedBy: pgtype.Int8{Int64: userID, Valid: userID > 0},
-		}); err != nil {
-			return Result{}, err
+		// A grouped fiş records each of its invoices (#1167).
+		for _, d := range k.Docs() {
+			codes := []string{}
+			if confirmed[d.Key] {
+				codes = []string{ae.IssueDocumentAlreadyExported}
+			}
+			date := pgtype.Date{}
+			if !d.DocDate.IsZero() {
+				date = pgtype.Date{Time: d.DocDate, Valid: true}
+			}
+			if err := q.InsertLucaListExportDocument(ctx, db.InsertLucaListExportDocumentParams{
+				OrganizationID: sc.OrganizationID, EngagementID: sc.ID, ExportUuid: res.Export, Driver: luca.Name, Period: period,
+				FileName: file, DocumentKey: d.Key, SourceKind: list.SourceKind(), SourceUuid: d.UUID,
+				DocumentNo: pgtype.Text{String: d.No, Valid: d.No != ""}, DocumentDate: date,
+				ConfirmedCodes: codes, ExportedBy: pgtype.Int8{Int64: userID, Valid: userID > 0},
+			}); err != nil {
+				return Result{}, err
+			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

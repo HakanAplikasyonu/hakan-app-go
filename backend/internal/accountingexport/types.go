@@ -100,14 +100,36 @@ const (
 	// per invoice item with its quantity; unit and unit price go into the
 	// line description (the fiş template has no such columns).
 	InvoiceLinesByItem InvoiceLineMode = "item"
+	// InvoiceLinesMonthly ("Aylık toplu fiş", #1167): every invoice's own
+	// fiş keeps the vat_rate layout, and the Luca transfer sends the
+	// month's invoices as one fiş per group (direction + kind + currency)
+	// dated the last day of the month.
+	InvoiceLinesMonthly InvoiceLineMode = "monthly"
 )
 
-// InvoiceLineModes lists the valid modes, the default first.
+// InvoiceLineModes lists the layouts of one invoice's fiş, the default
+// first. The monthly setting is not a layout of its own (Layout).
 var InvoiceLineModes = []InvoiceLineMode{InvoiceLinesByVATRate, InvoiceLinesByItem}
+
+// InvoiceLineSettings lists the values the setting takes, in screen order.
+var InvoiceLineSettings = []InvoiceLineMode{InvoiceLinesByVATRate, InvoiceLinesByItem, InvoiceLinesMonthly}
 
 // Valid reports whether m is a known mode.
 func (m InvoiceLineMode) Valid() bool {
-	return m == InvoiceLinesByVATRate || m == InvoiceLinesByItem
+	return m == InvoiceLinesByVATRate || m == InvoiceLinesByItem || m == InvoiceLinesMonthly
+}
+
+// Grouped reports whether the Luca transfer sends the month's invoices as
+// grouped fişler (InvoiceLinesMonthly).
+func (m InvoiceLineMode) Grouped() bool { return m == InvoiceLinesMonthly }
+
+// Layout is the layout of one invoice's fiş: the monthly setting lays each
+// invoice out by VAT rate before the groups add them up.
+func (m InvoiceLineMode) Layout() InvoiceLineMode {
+	if m == InvoiceLinesByItem {
+		return m
+	}
+	return InvoiceLinesByVATRate
 }
 
 // OrDefault is m, or the default (vat_rate) when m is not a known mode.
