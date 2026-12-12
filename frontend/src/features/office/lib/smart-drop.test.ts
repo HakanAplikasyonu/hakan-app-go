@@ -120,6 +120,17 @@ describe("routeFor", () => {
     expect(routeFor("invoices", "sheet").route).toBe("invoice_sheet");
     expect(routeFor("invoices", "xls").route).toBe("invoice_sheet");
   });
+
+  it("routes e-Müstahsil files to the UBL upload only", () => {
+    for (const k of ["xml", "zip", "pdf"] as const)
+      expect(routeFor("mustahsil", k).route).toBe("mustahsil_ubl");
+    expect(routeFor("mustahsil", "sheet").reason).toBe("mustahsil_sheet");
+    expect(routeFor("mustahsil", "xls").reason).toBe("mustahsil_sheet");
+    expect(routeFor("mustahsil", "image").reason).toBe("mustahsil_photo");
+    expect(routeFor("mustahsil", "heic").reason).toBe("mustahsil_photo");
+    expect(routeFor("mustahsil", "mt940").reason).toBe("bank_file");
+    expect(routeFor("mustahsil", "unknown").reason).toBe("unknown");
+  });
 });
 
 describe("planJobs", () => {

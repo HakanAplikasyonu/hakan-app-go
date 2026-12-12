@@ -8,7 +8,13 @@
  */
 
 /** Bırakma alanının bulunduğu sayfa. */
-export type DropPage = "zreports" | "expenses" | "bank" | "invoices";
+export type DropPage =
+  | "zreports"
+  | "expenses"
+  | "bank"
+  | "invoices"
+  /** e-Müstahsil makbuzları (#1167). */
+  | "mustahsil";
 
 /** Dosyanın bulunan türü. */
 export type FileKind =
@@ -46,11 +52,22 @@ export type DropRoute =
   /** Fatura fotoğrafı: alış faturası olarak okuma. */
   | "invoice_capture"
   /** Fatura listesi Excel / CSV: ortak Excel içe aktarma. */
-  | "invoice_sheet";
+  | "invoice_sheet"
+  /**
+   * e-Müstahsil makbuzu XML / ZIP ya da XML'i gömülü PDF: aynı UBL yükleme
+   * işi; PDF'te XML yoksa fiş okumaya düşmez (makbuz okunmaz).
+   */
+  | "mustahsil_ubl";
 
 /** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
 export type UnsupportedReason =
-  "invoice_file" | "bank_file" | "bank_photo" | "unknown";
+  | "invoice_file"
+  | "bank_file"
+  | "bank_photo"
+  /** e-Müstahsil sayfasında Excel / fotoğraf: makbuz yalnız XML'den okunur. */
+  | "mustahsil_sheet"
+  | "mustahsil_photo"
+  | "unknown";
 
 export type RouteDecision =
   | { route: DropRoute; reason?: undefined }
@@ -243,6 +260,25 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "sheet":
         case "xls":
           return { route: "invoice_sheet" };
+        case "mt940":
+          return { reason: "bank_file" };
+        default:
+          return { reason: "unknown" };
+      }
+    case "mustahsil":
+      switch (kind) {
+        case "xml":
+        case "zip":
+        case "pdf":
+          return { route: "mustahsil_ubl" };
+        // Makbuz listesi için Excel aktarımı yok: GİB portalından XML
+        // (ya da ZIP) indirilir.
+        case "sheet":
+        case "xls":
+          return { reason: "mustahsil_sheet" };
+        case "image":
+        case "heic":
+          return { reason: "mustahsil_photo" };
         case "mt940":
           return { reason: "bank_file" };
         default:

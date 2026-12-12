@@ -378,13 +378,25 @@ func (s *Service) processItem(ctx context.Context, job db.UblUploadJob, own stri
 	if it.Err != nil {
 		return fail(CodeUnreadable, it.Err)
 	}
-	if it.Kind != ubltr.KindInvoice {
+	// e-Müstahsil makbuzu (#1167) is a CreditNote; other credit notes and
+	// documents are not imported.
+	if it.Kind != ubltr.KindInvoice && it.Kind != ubltr.KindCreditNote {
 		return fail(CodeUnsupported, fmt.Errorf("document kind %s is not imported", it.Kind))
 	}
 	if err := s.validator.XSD(ctx, it.XML); err != nil {
 		return fail(CodeXSD, summarize(err))
 	}
-	mapped, err := ublmap.MapXML(it.XML, ublmap.Options{OwnTaxID: own, SourceSystem: "manual_upload", CaptureMethod: model.CaptureUBLUpload})
+	opt := ublmap.Options{OwnTaxID: own, SourceSystem: "manual_upload", CaptureMethod: model.CaptureUBLUpload}
+	var mapped *ublmap.Result
+	var err error
+	if it.Kind == ubltr.KindCreditNote {
+		mapped, err = ublmap.MapMustahsilXML(it.XML, opt)
+		if errors.Is(err, ublmap.ErrNotMustahsil) {
+			return fail(CodeUnsupported, err)
+		}
+	} else {
+		mapped, err = ublmap.MapXML(it.XML, opt)
+	}
 	var pm *ublmap.PartyMismatchError
 	if errors.As(err, &pm) {
 		return fail(CodePartyMismatch, errors.New("own VKN/TCKN is not on the invoice"))
@@ -402,7 +414,13 @@ func (s *Service) processItem(ctx context.Context, job db.UblUploadJob, own stri
 		docType = ubltr.TypeEArchive
 	}
 	warnings := mapped.Warnings
-	if err := s.validator.Schematron(ctx, it.XML, docType); err != nil {
+	// GİB publishes no Schematron for the e-Müstahsil CreditNote: only
+	// invoices are checked.
+	var serr error
+	if it.Kind == ubltr.KindInvoice {
+		serr = s.validator.Schematron(ctx, it.XML, docType)
+	}
+	if err := serr; err != nil {
 		w := model.Warning{Code: model.WarnUBLSchematronFail, EntityType: model.EntityInvoice, Params: map[string]any{"type": docType}}
 		if vs := ubltr.Violations(err); len(vs) > 0 {
 			w.Params["count"] = len(vs)

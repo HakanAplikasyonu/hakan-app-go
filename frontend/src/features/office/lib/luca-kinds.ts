@@ -25,7 +25,7 @@ export const LUCA_KIND_ORDER: readonly LucaKind[] = [
 ];
 
 /** "Luca'ya aktar" düğmesi olan sayfalar. */
-export type LucaPage = "invoices" | "bank" | "expenses" | "z";
+export type LucaPage = "invoices" | "bank" | "expenses" | "z" | "mustahsil";
 
 /** Sayfanın gönderebildiği türler. */
 export const PAGE_KINDS: Record<LucaPage, readonly LucaKind[]> = {
@@ -33,6 +33,9 @@ export const PAGE_KINDS: Record<LucaPage, readonly LucaKind[]> = {
   bank: ["bank"],
   expenses: ["expenses"],
   z: ["z"],
+  // e-Müstahsil makbuzları (#1167) Luca'ya alış faturası fişleriyle gider:
+  // ayrı bir aktarım türü yok, "Alış faturaları" ayın makbuzlarını da taşır.
+  mustahsil: ["incoming_invoices"],
 };
 
 export type KindStore = Pick<Storage, "getItem" | "setItem">;
