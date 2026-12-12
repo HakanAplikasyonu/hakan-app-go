@@ -105,10 +105,11 @@ describe("routeFor", () => {
     expect(routeFor("expenses", "unknown").reason).toBe("unknown");
   });
 
-  it("routes bank statements and refuses photos", () => {
+  it("routes bank statements and their photos", () => {
     for (const k of ["sheet", "xls", "pdf", "mt940"] as const)
       expect(routeFor("bank", k).route).toBe("bank_statement");
-    expect(routeFor("bank", "image").reason).toBe("bank_photo");
+    expect(routeFor("bank", "image").route).toBe("bank_photo");
+    expect(routeFor("bank", "heic").route).toBe("bank_photo");
     expect(routeFor("bank", "xml").reason).toBe("invoice_file");
   });
 
@@ -162,6 +163,25 @@ describe("planJobs", () => {
       "z5.jpg",
     ]);
     expect(jobs[2].files.map((f) => f.file.name)).toEqual(["z6.jpg", "z7.jpg"]);
+  });
+
+  it("joins bank photos into one statement in name order", () => {
+    const jobs = planJobs("bank", [
+      { file: file("sayfa10.jpg", "image/jpeg"), kind: "image" },
+      { file: file("ekstre.xlsx"), kind: "sheet" },
+      { file: file("sayfa2.heic"), kind: "heic" },
+      { file: file("sayfa1.jpg", "image/jpeg"), kind: "image" },
+    ]);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0].route).toBe("bank_statement");
+    expect(jobs[1].route).toBe("bank_photo");
+    expect(jobs[1].files.map((f) => f.file.name)).toEqual([
+      "sayfa1.jpg",
+      "sayfa2.heic",
+      "sayfa10.jpg",
+    ]);
+    const many = planJobs("bank", photos(12));
+    expect(many.map((j) => j.files.length)).toEqual([10, 2]);
   });
 
   it("ignores the parts option on other pages", () => {

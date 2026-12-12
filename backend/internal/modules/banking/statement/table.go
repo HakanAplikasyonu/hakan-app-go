@@ -82,8 +82,11 @@ func readTable(format string, data []byte, tpls []Template) ([][]string, error) 
 // statementFromRows reads the movements of a cell table (PDF keeps its
 // capture method and running-balance checks).
 func statementFromRows(rows [][]string, format string, tpls []Template) (Statement, error) {
+	if format == FormatPhoto {
+		return photoStatement(rows, nil, format, tpls)
+	}
 	st, err := ParseTabularWith(rows, format, tpls)
-	if err != nil || (format != "pdf" && format != FormatPhoto) {
+	if err != nil || format != "pdf" {
 		return st, err
 	}
 	for i := range st.Lines {
@@ -93,7 +96,8 @@ func statementFromRows(rows [][]string, format string, tpls []Template) (Stateme
 		return st, fmt.Errorf("%w: no balance column", ErrPDFBalance)
 	}
 	if g := CheckRunning(st.Lines); g != nil {
-		return st, fmt.Errorf("%w: %s", ErrPDFBalance, g.Reason)
+		l := st.Lines[g.AfterSequence]
+		return st, &BalanceBreakError{Gap: *g, Line: &l, Row: lineRow(l)}
 	}
 	return st, nil
 }

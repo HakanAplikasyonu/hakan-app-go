@@ -94,6 +94,10 @@ type Request struct {
 	// confirmation first, #1130). Without it they are held in change
 	// requests and the rest is written.
 	RefuseLocked bool
+	// ReviewScanned: a scanned PDF is not read here; the import stops with
+	// ErrScannedNeedsReview so the screen reads it with the review step
+	// (#1167).
+	ReviewScanned bool
 }
 
 // LockedRowsError: the file has new movements of a locked period and the
@@ -178,7 +182,15 @@ func (im *Importer) Import(ctx context.Context, req Request) (Report, error) {
 	}
 	var sts []Statement
 	format := Detect(req.FileName, req.Data)
-	if media := photoMedia(req.Data); media != "" {
+	if doc, ok := photoTableOf(req.Data); ok {
+		// Fotoğraf / taranmış ekstrenin kontrol edilmiş tablosu (#1167):
+		// fotoğraflar yeniden okunmaz; bakiyeler tutmazsa hiçbir hareket
+		// aktarılmaz.
+		format = FormatPhoto
+		var st Statement
+		st, err = photoTableStatement(doc, tpls)
+		sts = []Statement{st}
+	} else if media := photoMedia(req.Data); media != "" {
 		// Kâğıt ekstrenin fotoğrafı (#780 madde 5): AI tabloyu yazar, satır
 		// satır bakiye tutmazsa hiçbir hareket aktarılmaz.
 		format = FormatPhoto
@@ -189,7 +201,9 @@ func (im *Importer) Import(ctx context.Context, req Request) (Report, error) {
 		sts = []Statement{st}
 	} else {
 		sts, format, err = ParseWith(req.FileName, req.Data, tpls)
-		if errors.Is(err, ErrScannedPDF) {
+		if errors.Is(err, ErrScannedPDF) && req.ReviewScanned {
+			err = ErrScannedNeedsReview
+		} else if errors.Is(err, ErrScannedPDF) {
 			// Taranmış PDF ekstre: sayfalar görsele çevrilip fotoğraf gibi
 			// okunur; bakiye zinciri aynı kuralla denetlenir.
 			sts, err = im.readScanned(ctx, req, tpls)

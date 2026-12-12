@@ -57,7 +57,21 @@ import {
   type PreviewDecision,
 } from "./bank-statement-preview";
 import { BankStatementSummary } from "./bank-statement-summary";
+import { BankStatementPhotoReview } from "./bank-statement-photo-review";
+import { heicToJpeg } from "./smart-drop-routes";
 import { accountsOf, periodsOf } from "../lib/bank-statement";
+import {
+  balanceBreakOf,
+  photoTableFile,
+  trAmount,
+  trDate,
+} from "../lib/bank-photo";
+import {
+  byNaturalName,
+  detectKind,
+  MAX_BANK_PHOTO_PAGES,
+} from "../lib/smart-drop";
+import type { BankStatementPhotoReview as PhotoReview } from "../services/bank-posting.service";
 import { bankFromIban, formatIban } from "./iban";
 
 /** Backend hata kodları: Türkçe ileti (ham İngilizce ileti gösterilmez). */
@@ -77,6 +91,8 @@ const UPLOAD_ERRORS = [
   "STATEMENT_INVALID_ROW",
   "UPLOAD_TOO_LARGE",
   "FILE_UNREADABLE",
+  "PHOTO_UNREADABLE",
+  "TOO_MANY_FILES",
 ] as const;
 
 /** Dosyanın söylediği, listede olmayan hesap: "Listeye ekle" ön dolgusu. */
@@ -174,7 +190,18 @@ export type BankDropResult =
 
 export type BankDropHandle = {
   importDropped: (file: File) => Promise<BankDropResult>;
+  /**
+   * Ekstrenin fotoğrafları (sayfa sırasıyla, JPEG / PNG / WebP) ya da
+   * taranmış PDF'i (#1167): okunur ve kontrol penceresi açılır.
+   */
+  reviewPhotos: (files: File[]) => Promise<BankDropResult>;
 };
+
+/** Seçilen dosya fotoğraf mı (HEIC dahil). */
+async function photoKind(f: File) {
+  const head = new Uint8Array(await f.slice(0, 64).arrayBuffer());
+  return detectKind(f.name, f.type, head);
+}
 
 /** Bu hatalarda ekstre, yükleyicinin pencereleriyle tamamlanır. */
 const INTERACTIVE_ERRORS = [
@@ -265,6 +292,8 @@ export function BankStatementUpload({
   );
   const last = useMemo(() => parseLast(lastRaw), [lastRaw]);
   const [undoOpen, setUndoOpen] = useState(false);
+  // Fotoğraf / taranmış ekstrenin kontrol penceresi (#1167).
+  const [photo, setPhoto] = useState<PhotoReview | null>(null);
   const boxes = useQuery({
     queryKey: ["tenant", slug.toLowerCase(), "cash-boxes", engagement],
     queryFn: () => bankPostingService.cashBoxes(slug, engagement),
@@ -283,6 +312,26 @@ export function BankStatementUpload({
     if (code === "HTTP_413") code = "UPLOAD_TOO_LARGE";
     if (code === "HTTP_502" || code === "HTTP_504")
       return t("office.bank.upload.error_network");
+    // Bakiyenin bozulduğu satır (#1167): hangi sayfa / satır, beklenen ve
+    // okunan bakiye. Hiçbir hareket aktarılmamıştır.
+    const br =
+      isApiError(e) && code === "STATEMENT_BALANCE_MISMATCH"
+        ? balanceBreakOf(e.details)
+        : null;
+    if (br && br.row > 0)
+      return t(
+        br.page > 0
+          ? "office.bank.upload.balance_break_page"
+          : "office.bank.upload.balance_break",
+        {
+          page: br.page,
+          row: br.row,
+          date: trDate(br.date),
+          amount: trAmount(br.amount),
+          expected: trAmount(br.expected),
+          actual: trAmount(br.actual),
+        },
+      );
     return (UPLOAD_ERRORS as readonly string[]).includes(code)
       ? t(`office.bank.upload.error_${code}`)
       : t("office.bank.upload.failed");
@@ -490,13 +539,26 @@ export function BankStatementUpload({
           undefined,
           true,
           cashBox || undefined,
+          true,
         );
         if (dry?.format === "mt940") {
           // Önce özet (#31 denetim): müşavir görür, "Yükle" ile aktarır.
           setSummary({ file: f, report: dry, box: cashBox });
           return;
         }
+        if (dry?.format === "photo") {
+          // Fotoğraf ekstresinin satırları kontrol penceresinde görüldü
+          // (#1167): hesap da bulununca doğrudan aktarılır.
+          await importFile(f, undefined, cashBox);
+          return;
+        }
       } catch (e) {
+        // Taranmış PDF (#1167): sayfalar okunur, kontrol penceresi açılır.
+        if (isApiError(e) && e.code === "SCANNED_PDF_REVIEW") {
+          const r = await readPhotos([f]);
+          if (r.state === "failed") toast.error(r.message);
+          return;
+        }
         const s = canWrite ? suggestionOf(e) : null;
         // Dosyada hesap yok: hesap seçimi istenir (#780); listede uyan
         // hesap yoksa "Hesap ekle" (banka biliniyorsa dolu gelir).
@@ -523,16 +585,99 @@ export function BankStatementUpload({
     }
   };
 
+  // Fotoğraf / taranmış ekstre (#1167): sayfalar okunur, kontrol penceresi
+  // açılır; kaydetme o pencereden olağan yüklemeye (hesap seçimi, eşleşme)
+  // gider.
+  const readPhotos = async (files: File[]): Promise<BankDropResult> => {
+    setBusy(true);
+    try {
+      const rev = await bankPostingService.readStatementPhotos(
+        slug,
+        engagement,
+        files,
+      );
+      setPhoto(rev);
+      return {
+        state: "check",
+        message: rev.balanced
+          ? t("office.bank.photo.read_done", {
+              count: rev.lines,
+              pages: rev.pages.length,
+            })
+          : t("office.bank.photo.read_check", { count: rev.lines }),
+        resume: () => setPhoto(rev),
+      };
+    } catch (e) {
+      return { state: "failed", message: uploadError(e) };
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const recheckPhotos = async (pages: string[][][]) => {
+    try {
+      return await bankPostingService.recheckStatementPhotos(
+        slug,
+        engagement,
+        pages,
+      );
+    } catch (e) {
+      toast.error(uploadError(e));
+      return null;
+    }
+  };
+
+  const confirmPhotos = async (pages: string[][][]) => {
+    const f = photoTableFile(pages);
+    setPhoto(null);
+    setFile(f);
+    await open(f);
+  };
+
+  // Dosya seçiciden gelen dosyalar: fotoğraflar tek ekstrenin sayfalarıdır
+  // (ad sırasıyla, HEIC JPEG'e çevrilir); değilse ilk dosya olağan yoldan.
+  const pick = async (list: File[]) => {
+    const kinds = await Promise.all(list.map(photoKind));
+    const photos = list
+      .map((file, i) => ({ file, kind: kinds[i] }))
+      .filter((x) => x.kind === "image" || x.kind === "heic");
+    if (photos.length === 0) {
+      setFile(list[0]);
+      void open(list[0]);
+      return;
+    }
+    if (photos.length > MAX_BANK_PHOTO_PAGES) {
+      toast.error(t("office.bank.upload.error_TOO_MANY_FILES"));
+      return;
+    }
+    const files: File[] = [];
+    for (const x of byNaturalName(photos)) {
+      const f = x.kind === "heic" ? await heicToJpeg(x.file) : x.file;
+      if (!f) {
+        toast.error(t("office.smart_drop.unsupported_heic"));
+        return;
+      }
+      files.push(f);
+    }
+    const r = await readPhotos(files);
+    if (r.state === "failed") toast.error(r.message);
+  };
+
   // Bırakma alanı (#1167): ekstre doğrudan içe aktarılır (banka ve hesap
   // dosyadan tanınır); hesap ya da kolon sorusu varsa "Devam et" aynı
   // pencereleri açar. Sonrası (öneri, geri alma) düğmeyle yüklemeyle aynı.
   useImperativeHandle(dropHandle, () => ({
+    reviewPhotos: readPhotos,
     importDropped: async (f: File): Promise<BankDropResult> => {
       try {
         const rep = await bankPostingService.importStatement(
           slug,
           engagement,
           f,
+          undefined,
+          false,
+          undefined,
+          true,
         );
         const accounts = accountsOf(rep);
         const num = (v: unknown) =>
@@ -548,6 +693,9 @@ export function BankStatementUpload({
           bank: rep?.bank_id ? t(`office.bank.banks.${rep.bank_id}`) : "—",
         };
       } catch (e) {
+        // Taranmış PDF: sayfaları okunur ve kontrol penceresi açılır.
+        if (isApiError(e) && e.code === "SCANNED_PDF_REVIEW")
+          return readPhotos([f]);
         if (isApiError(e) && INTERACTIVE_ERRORS.includes(e.code))
           return {
             state: "check",
@@ -625,14 +773,14 @@ export function BankStatementUpload({
         ref={input}
         type="file"
         className="sr-only"
-        accept=".xlsx,.xls,.csv,.txt,.pdf,.sta,.940,.mt940"
+        accept=".xlsx,.xls,.csv,.txt,.pdf,.sta,.940,.mt940,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        multiple
         aria-label={t("office.bank.upload.button")}
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const list = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (!f) return;
-          setFile(f);
-          void open(f);
+          if (list.length === 0) return;
+          void pick(list);
         }}
       />
       <Button
@@ -788,6 +936,17 @@ export function BankStatementUpload({
             onConfirm={(d) => void confirm(d)}
           />
         </BolumSiniri>
+      ) : null}
+
+      {photo ? (
+        <BankStatementPhotoReview
+          key={`${photo.pages.length}-${photo.lines}-${photo.from ?? ""}-${photo.total_in}-${photo.total_out}`}
+          review={photo}
+          busy={busy}
+          onRecheck={recheckPhotos}
+          onConfirm={(pages) => void confirmPhotos(pages)}
+          onCancel={() => setPhoto(null)}
+        />
       ) : null}
 
       <Dialog

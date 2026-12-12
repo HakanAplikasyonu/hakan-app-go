@@ -18634,6 +18634,9 @@ paths:
               properties:
                 file: { type: string, format: binary }
                 cash_box_uuid: { type: string, format: uuid }
+                review_scanned:
+                  type: boolean
+                  description: A scanned PDF is not read here but answered with `SCANNED_PDF_REVIEW` (read it with `…/bank-statements/photo-read`)
                 overrides:
                   type: string
                   description: 'JSON {"columns":[{"header","field"}],"skip_rows":[int],"edits":[{"row","column","value"}]}'
@@ -18667,7 +18670,8 @@ paths:
         "422":
           description: |
             `UNKNOWN_BANK_ACCOUNT`, `BANK_ACCOUNT_REQUIRED`, `STATEMENT_UNREADABLE`, `STATEMENT_INVALID_ROW`,
-            `STATEMENT_BALANCE_MISMATCH` (text PDF or photo), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF),
+            `STATEMENT_BALANCE_MISMATCH` (text PDF, photo or reviewed photo table; details with code `BALANCE_BREAK` name the row:
+            fields `check`, `expected`, `actual`, `page`, `row`, `date`, `amount`, `direction`), `SCANNED_PDF`, `SCANNED_PDF_REVIEW`, `PDF_UNREADABLE` (damaged or encrypted PDF),
             `PHOTO_UNREADABLE` (a JPEG / PNG / WebP photo of a paper statement the AI could not read into a table; a photo is read
             only when every line's running balance adds up) or `STATEMENT_LAYOUT_UNKNOWN`
             (no template and no known header names; analyse the file with
@@ -19921,6 +19925,81 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422":
           description: "`INVALID_CASH_BOX` (name, bank_id, iban, currency or bank_branch_code; the field is in `details`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/bank-statements/photo-read:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Bank]
+      operationId: readTenantBankStatementPhotos
+      summary: Read the photos (or a scanned PDF) of a bank statement for review
+      description: |
+        Requires `tenant.bank.write` (#1167). Nothing is written. Send either
+        `file` (1-10 JPEG / PNG / WebP photos of one statement in page order,
+        or one scanned PDF whose first five pages are read) or `pages` (JSON,
+        the reviewed pages, to check them again without reading the photos).
+        Every page is read into its own table with the AI statement reader
+        (images are redacted first); the pages are joined in order, the
+        opening ("Devreden") and closing balance rows become the statement's
+        balances and the running balance is checked from the opening balance
+        through every movement to the closing balance. A break is not an
+        error: `issue` names the page and row at which it fails. To import,
+        upload the reviewed pages as the statement file to `POST
+        …/bank-statements`: a JSON document
+        `{"kind":"bank_statement_photo_table","pages":[[[cell]]]}`; that
+        import refuses a table whose balances do not add up
+        (`STATEMENT_BALANCE_MISMATCH` with details code `BALANCE_BREAK`).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: array
+                  items: { type: string, format: binary }
+                pages:
+                  type: string
+                  description: JSON [[[cell]]], the reviewed pages
+      responses:
+        "200":
+          description: The pages read and the balance check
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: "#/components/schemas/BankStatementPhotoReview" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: Photos too large (`UPLOAD_TOO_LARGE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415":
+          description: Not photos or a PDF (`UNSUPPORTED_FILE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: |
+            `PHOTO_UNREADABLE` (no AI reader, statement AI turned off, or no
+            movement table in the photos) or `SCANNED_PDF` (the PDF pages
+            could not be turned into images)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -31617,7 +31696,7 @@ components:
       required: [import_id, format, preview, accounts]
       properties:
         import_id: { type: string, format: uuid }
-        format: { type: string, enum: [mt940, excel, csv, pdf] }
+        format: { type: string, enum: [mt940, excel, csv, pdf, photo], description: "photo: a statement photo or its reviewed table (#1167)" }
         encoding: { type: string }
         preview: { type: boolean }
         bank_id: { type: string, description: "Bank of the file (template, IBAN or bank name); empty for MT940 or when unknown" }
@@ -32393,6 +32472,53 @@ components:
               type: array
               items: { $ref: "#/components/schemas/BankLedgerAccount" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    BankStatementPhotoReview:
+      type: object
+      required: [pages, lines, total_in, total_out, has_balance, balanced]
+      properties:
+        pages:
+          type: array
+          description: Each page's table as read, in page order (header row first; an account row may come before it)
+          items:
+            type: array
+            items:
+              type: array
+              items: { type: string }
+        lines: { type: integer, description: Movements read }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        total_in: { type: string }
+        total_out: { type: string }
+        opening_balance: { type: string }
+        closing_balance: { type: string }
+        iban: { type: string, description: The account IBAN found above the table }
+        bank_id: { type: string }
+        has_balance: { type: boolean, description: A running balance or an opening and closing balance was read }
+        balanced: { type: boolean, description: Every balance adds up; only then can the table be imported }
+        issue:
+          type: object
+          description: Where the balance check fails
+          required: [code, page, row]
+          properties:
+            code: { type: string, enum: [RUNNING_BALANCE_BREAK, CLOSING_MISMATCH, NO_BALANCE] }
+            page: { type: integer, description: 1-based page; 0 when unknown }
+            row: { type: integer, description: 1-based row of that page; 0 when unknown }
+            date: { type: string, format: date }
+            description: { type: string }
+            amount: { type: string }
+            direction: { type: string }
+            expected: { type: string }
+            actual: { type: string }
+        row_errors:
+          type: array
+          items:
+            type: object
+            required: [page, row, reason]
+            properties:
+              page: { type: integer }
+              row: { type: integer }
+              reason: { type: string }
 
     EnvelopeBankStatementReport:
       type: object
