@@ -883,4 +883,10 @@ var authzTable = map[string]authzClass{
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}":      azTenantRead,
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}/file": azTenantRead,
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}":   azTenantWrite,
+	// e-Defter beyan takibi ve saklama (#1167).
+	"GET /v1/tenant/e-defter":                                              azTenantRead,
+	"PUT /v1/tenant/e-defter/deadlines/{period}":                           azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter":         azTenantRead,
+	"POST /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/import": azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/e-defter/archive": azTenantRead,
 }
