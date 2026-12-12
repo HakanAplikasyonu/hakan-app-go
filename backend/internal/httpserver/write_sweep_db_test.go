@@ -881,6 +881,7 @@ var paramQueries = map[string]string{
 	"changeUuid":          `SELECT uuid::text FROM journal_account_changes WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"draftUuid":           `SELECT uuid::text FROM journal_drafts WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"batchUuid":           `SELECT uuid::text FROM export_batches WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"postUuid":            `SELECT uuid::text FROM legislation_posts WHERE organization_id = $1 AND $2 > 0 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"agentTaskUuid":       `SELECT uuid::text FROM agent_tasks WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"sgkWorkplaceUuid":    `SELECT uuid::text FROM sgk_workplaces WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"sgkCaptchaUuid":      `SELECT uuid::text FROM sgk_captcha_challenges WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
