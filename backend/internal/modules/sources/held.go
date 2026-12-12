@@ -15,6 +15,8 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/zcheck"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/warnings/engine"
 )
 
 // Appliers of the change requests a sync opens for expenses, Z reports and
@@ -210,7 +212,13 @@ func applyHeldZReport(ctx context.Context, tx pgx.Tx, cr db.ChangeRequest, conte
 		return false, fmt.Errorf("held z report: %w", err)
 	}
 	_, changed, err := writeZReport(ctx, db.New(tx), cr.TaxpayerID, h)
-	return changed, err
+	if err != nil || !changed {
+		return changed, err
+	}
+	// The Z checks of the receipt flow (#1167), for the office that applied it.
+	zcheck.RecheckFor(ctx, tx, engine.Subject{OrganizationID: cr.OrganizationID, EngagementID: cr.EngagementID, TaxpayerID: cr.TaxpayerID},
+		[]string{h.Record.OKCSerialNumber})
+	return true, nil
 }
 
 // writeFinancial upserts one source financial transaction.

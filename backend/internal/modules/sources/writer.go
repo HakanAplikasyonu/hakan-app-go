@@ -19,6 +19,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/repository"
 	periodsrepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/periods/repository"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/zcheck"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -258,7 +259,8 @@ const ExcludedLockedRejected = "locked_period_rejected"
 // duplicate rules (01 §6), expenses by their source key. A record of a
 // locked period is not written: it becomes a change request (02 §3.4, #1053
 // invoices, #1130 expenses, Z reports and financial transactions) and is
-// counted in the report's *Held.
+// counted in the report's *Held. The Z reports written go through the
+// receipt flow's Z checks (receipts/zcheck).
 func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSystem string, b Batch) (Report, error) {
 	rep := Report{Excluded: b.Excluded}
 	if rep.Excluded == nil {
@@ -342,6 +344,7 @@ func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSyst
 			}
 			recordResult(&rep, out, inserted, &rep.FinancialCreated, &rep.FinancialUpdated, &rep.FinancialUnchanged, &rep.FinancialHeld)
 		}
+		var zOKCs []string
 		for _, z := range b.ZReports {
 			raw, err := json.Marshal(z.Raw)
 			if err != nil {
@@ -368,7 +371,13 @@ func Write(ctx context.Context, pool *pgxpool.Pool, taxpayerID int64, sourceSyst
 				return err
 			}
 			recordResult(&rep, out, inserted, &rep.ZReportsCreated, &rep.ZReportsUpdated, &rep.ZReportsUnchanged, &rep.ZReportsHeld)
+			if out.Written {
+				zOKCs = append(zOKCs, z.OKCSerialNumber)
+			}
 		}
+		// The checks a Z report gets wherever it comes from (#1167):
+		// continuity of its ÖKC, high amount and kuruş farkı.
+		zcheck.Recheck(ctx, tx, taxpayerID, zOKCs)
 		return nil
 	})
 	return rep, err
