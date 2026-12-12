@@ -473,6 +473,14 @@ var tenantWrites = map[string]sweepCase{
 		fields:   map[string]string{"period": "2026-10", "kind": "isletme_defteri"}},
 	"PUT /v1/tenant/engagements/{engagementUuid}/ledgers/settings":        {body: `{"period_kind":"quarterly"}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}": {last: true},
+	// Efor / adam-saat (#1167): süre ölçer, düzeltme, maliyet ve ücret.
+	"PUT /v1/tenant/effort/rates/{userUuid}":                                    {body: `{"amount":"850,50"}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/heartbeat":             {body: `{"actions":3}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/start":           {body: `{"category":"gorusme","note":"tarama"}`},
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/stop":            {},
+	"PUT /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}":    {body: `{"category":"diger","note":"tarama","started_at":"2026-01-05T09:00:00Z","minutes":30}`},
+	"DELETE /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}": {late: true},
+	"PUT /v1/tenant/engagements/{engagementUuid}/effort/fee":                    {body: `{"amount":"5000"}`},
 
 	// Masraf / Z toplu onayı (#780): önizlemeden sonra değişmiş belge 409; ayar.
 	"POST /v1/tenant/engagements/{engagementUuid}/receipt-rule-candidates":                        {body: `{"vendor_tax_number":"1234567890","account_code":"770.01","decision":"rejected"}`},
@@ -887,6 +895,7 @@ var paramQueries = map[string]string{
 	"lateDocumentUuid":    `SELECT uuid::text FROM late_documents WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"foreignInvoiceUuid":  `SELECT uuid::text FROM foreign_service_invoices WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"ledgerUuid":          `SELECT uuid::text FROM ledger_files WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
+	"entryUuid":           `SELECT uuid::text FROM effort_sessions WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 AND source = 'manual' AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 1`,
 	"taskUuid":            `SELECT uuid::text FROM document_tasks WHERE organization_id = $1 AND engagement_id = $2 AND $3 > 0 ORDER BY id DESC LIMIT 1`,
 	"employeeUuid":        `SELECT uuid::text FROM employees WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,
 	"runUuid":             `SELECT uuid::text FROM payroll_runs WHERE taxpayer_id = $3 AND $1 > 0 AND $2 > 0 ORDER BY id DESC LIMIT 1`,

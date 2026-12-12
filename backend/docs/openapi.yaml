@@ -118,6 +118,8 @@ tags:
 
   - name: AccountPlan
     description: Target account plan (Luca hesap planı / mizan import, ACCOUNT_NOT_IN_TARGET_PLAN check)
+  - name: Effort
+    description: Efor / adam-saat ölçümü (mükellef başına harcanan süre, maliyet, puantaj, #1167)
   - name: Periods
     description: Dönem yönetimi (hazırlık durumu, dönem kilidi, kilitli döneme gelen değişiklik talepleri, mükellef × dönem matrisi)
   - name: DocumentTasks
@@ -5339,6 +5341,123 @@ paths:
                 $ref: "#/components/schemas/EnvelopeLateDocumentSummary"
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/effort/report:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Effort]
+      operationId: getEffortReport
+      summary: Monthly effort report per taxpayer and staff member
+      description: |
+        Requires `tenant.engagements.read` (#1167). Hours per taxpayer
+        (automatic and manual), per staff member, per category, the
+        difficulty score (taxpayer hours ÷ the month's average hours per
+        taxpayer) and the per-staff timesheet (puantaj, seconds per day).
+        Callers without `tenant.members.write` see only their own time and
+        no money; owners and admins see everyone, cost (hours × hourly
+        cost), the monthly fee and the margin. `month` is YYYY-MM (default
+        the current month, Europe/Istanbul).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortReport"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/effort/report/export:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Effort]
+      operationId: exportEffortReport
+      summary: Monthly effort report as Excel
+      description: |
+        Requires `tenant.engagements.read` (#1167). The report of
+        `GET /v1/tenant/effort/report` as .xlsx: sheet "Mükellefler" and
+        sheet "Puantaj" (hours per staff member per day). Money columns only
+        for owners and admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+      responses:
+        "200":
+          description: Excel file
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/effort/rates:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Effort]
+      operationId: listEffortRates
+      summary: Staff members and their hourly cost
+      description: Requires `tenant.members.write` (owners and admins, #1167).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Staff
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortRateList"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/effort/rates/{userUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - name: userUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Effort]
+      operationId: putEffortRate
+      summary: Set or clear a staff member's hourly cost
+      description: |
+        Requires `tenant.members.write` (#1167). `amount` in TL ("850" or
+        "850,50"); null or empty clears it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortAmountInput"
+      responses:
+        "200":
+          description: Staff member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortRate"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/bank-statement-gaps:
     parameters:
@@ -21201,6 +21320,217 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/effort:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Effort]
+      operationId: getEngagementEffort
+      summary: The caller's time on the taxpayer
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        The caller's running stopwatch (anywhere in the office; `here` when
+        it runs on this taxpayer), the last 50 finished entries on this
+        taxpayer and this month's total.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Effort view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortView"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/heartbeat:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Effort]
+      operationId: postEngagementEffortHeartbeat
+      summary: Record about 30 seconds of activity on the taxpayer
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        Sent by the browser about every 30 seconds while the page is visible
+        and the user was active in the last two minutes. Folded into the
+        current automatic session (a gap over two minutes starts a new one);
+        adds the seconds since the session's last update (at most 45).
+        `actions`: user actions since the previous beat (at most 500 count).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortHeartbeatInput"
+      responses:
+        "200":
+          description: Session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortBeat"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/timer/start:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Effort]
+      operationId: startEngagementEffortTimer
+      summary: Start the caller's stopwatch on the taxpayer
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        One stopwatch per person: one running elsewhere is stopped first.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortTimerInput"
+      responses:
+        "201":
+          description: Running stopwatch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortTimer"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/timer/stop:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Effort]
+      operationId: stopEngagementEffortTimer
+      summary: Stop the caller's stopwatch
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        Stops the caller's stopwatch wherever it runs; 404 when none runs.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Finished entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortEntry"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - name: entryUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Effort]
+      operationId: putEngagementEffortEntry
+      summary: Correct one of the caller's manual entries
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        Only the caller's own finished manual entries.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortEntryInput"
+      responses:
+        "200":
+          description: Entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortEntry"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Effort]
+      operationId: deleteEngagementEffortEntry
+      summary: Delete one of the caller's manual entries
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        Only the caller's own finished manual entries.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/fee:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Effort]
+      operationId: getEngagementEffortFee
+      summary: The taxpayer's monthly fee
+      description: Requires `tenant.members.write` (owners and admins) and engagement access (#1167).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Fee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortFee"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Effort]
+      operationId: putEngagementEffortFee
+      summary: Set or clear the taxpayer's monthly fee
+      description: |
+        Requires `tenant.members.write` (owners and admins) and engagement
+        access (#1167). `amount` in TL; null or empty clears it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortAmountInput"
+      responses:
+        "200":
+          description: Fee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortFee"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/engagements/{engagementUuid}/ledgers:
@@ -38793,6 +39123,242 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/LateDocumentSummaryRow" }
+
+    EffortCategory:
+      type: string
+      enum: [gorusme, danismanlik, beyanname, diger]
+      description: Manual entry category (Görüşme, Danışmanlık, Beyanname, Diğer).
+
+    EffortEntry:
+      type: object
+      required: [uuid, source, category, note, started_at, ended_at, active_seconds, actions]
+      properties:
+        uuid: { type: string, format: uuid }
+        source: { type: string, enum: [auto, manual] }
+        category:
+          oneOf:
+            - $ref: "#/components/schemas/EffortCategory"
+            - type: "null"
+        note: { type: string }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        active_seconds: { type: integer }
+        actions: { type: integer }
+
+    EffortTimer:
+      type: object
+      required: [uuid, category, note, started_at, engagement_uuid, taxpayer_title, here]
+      properties:
+        uuid: { type: string, format: uuid }
+        category: { type: string }
+        note: { type: string }
+        started_at: { type: string, format: date-time }
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        here: { type: boolean, description: The stopwatch runs on this taxpayer. }
+
+    EffortView:
+      type: object
+      required: [timer, entries, month_seconds, categories, heartbeat_seconds, idle_seconds]
+      properties:
+        timer:
+          oneOf:
+            - $ref: "#/components/schemas/EffortTimer"
+            - type: "null"
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/EffortEntry" }
+        month_seconds: { type: integer }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/EffortCategory" }
+        heartbeat_seconds: { type: integer }
+        idle_seconds: { type: integer }
+
+    EffortBeat:
+      type: object
+      required: [session_uuid, started_at, active_seconds]
+      properties:
+        session_uuid: { type: string, format: uuid }
+        started_at: { type: string, format: date-time }
+        active_seconds: { type: integer }
+
+    EffortHeartbeatInput:
+      type: object
+      additionalProperties: false
+      properties:
+        actions: { type: integer, minimum: 0 }
+
+    EffortTimerInput:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category: { $ref: "#/components/schemas/EffortCategory" }
+        note: { type: string, maxLength: 500 }
+
+    EffortEntryInput:
+      type: object
+      additionalProperties: false
+      required: [category, started_at, minutes]
+      properties:
+        category: { $ref: "#/components/schemas/EffortCategory" }
+        note: { type: string, maxLength: 500 }
+        started_at: { type: string, format: date-time }
+        minutes: { type: integer, minimum: 1, maximum: 1440 }
+
+    EffortAmountInput:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: { type: [string, "null"], description: "TL amount; null or empty clears it" }
+
+    EffortFee:
+      type: object
+      properties:
+        monthly_fee: { type: [string, "null"] }
+
+    EffortRate:
+      type: object
+      required: [user_uuid, name, role, hourly_cost]
+      properties:
+        user_uuid: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string }
+        hourly_cost: { type: [string, "null"] }
+
+    EffortRateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/EffortRate" }
+
+    EffortStaffHours:
+      type: object
+      required: [user_uuid, name, seconds]
+      properties:
+        user_uuid: { type: string, format: uuid }
+        name: { type: string }
+        seconds: { type: integer }
+        cost: { type: string, description: Owners and admins only. }
+
+    EffortReportRow:
+      type: object
+      required: [engagement_uuid, taxpayer_title, taxpayer_tax_id, seconds, auto_seconds, manual_seconds, actions, by_category, by_staff, difficulty]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        taxpayer_tax_id: { type: string }
+        seconds: { type: integer }
+        auto_seconds: { type: integer }
+        manual_seconds: { type: integer }
+        actions: { type: integer }
+        by_category:
+          type: object
+          additionalProperties: { type: integer }
+        by_staff:
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/EffortStaffHours" }
+        difficulty: { type: number, description: "Taxpayer seconds ÷ the month's average seconds per taxpayer (1 = average)." }
+        cost: { type: string }
+        cost_missing: { type: boolean }
+        fee: { type: string }
+        margin: { type: string }
+
+    EffortTimesheet:
+      type: object
+      required: [user_uuid, name, days, seconds]
+      properties:
+        user_uuid: { type: string, format: uuid }
+        name: { type: string }
+        days:
+          type: array
+          items: { type: integer }
+        seconds: { type: integer }
+        cost: { type: string }
+
+    EffortReport:
+      type: object
+      required: [month, manager, rows, staff, seconds, average_seconds]
+      properties:
+        month: { type: string }
+        manager: { type: boolean }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/EffortReportRow" }
+        staff:
+          type: array
+          items: { $ref: "#/components/schemas/EffortTimesheet" }
+        seconds: { type: integer }
+        average_seconds: { type: integer }
+        cost: { type: string }
+        fee: { type: string }
+
+    EnvelopeEffortView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortBeat:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortBeat" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortTimer:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortTimer" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortEntry:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortEntry" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortFee:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortFee" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortRate:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortRate" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortRateList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortRateList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortReport:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortReport" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeLateDocument:
       type: object

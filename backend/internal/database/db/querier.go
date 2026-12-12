@@ -409,6 +409,9 @@ type Querier interface {
 	DeleteBulkApprovalJournalDrafts(ctx context.Context, arg DeleteBulkApprovalJournalDraftsParams) (int64, error)
 	// Kararı geri alınan eşleme unutulur.
 	DeleteCounterpartyAccountBySuggestion(ctx context.Context, arg DeleteCounterpartyAccountBySuggestionParams) (int64, error)
+	DeleteEffortEntry(ctx context.Context, arg DeleteEffortEntryParams) (int64, error)
+	DeleteEffortFee(ctx context.Context, arg DeleteEffortFeeParams) error
+	DeleteEffortRate(ctx context.Context, arg DeleteEffortRateParams) error
 	DeleteEmployeeNationalID(ctx context.Context, arg DeleteEmployeeNationalIDParams) error
 	// Satırı olmayan cari görevi kalmaz.
 	DeleteEmptyCariAgentTask(ctx context.Context, arg DeleteEmptyCariAgentTaskParams) error
@@ -542,6 +545,11 @@ type Querier interface {
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
 	ExportBankTransactions(ctx context.Context, arg ExportBankTransactionsParams) ([]ExportBankTransactionsRow, error)
+	// Efor / adam-saat ölçümü (#1167).
+	// Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse uzatılır.
+	// Eklenen saniye son haberden bu yana geçen süredir (en çok max_credit):
+	// aynı işte iki sekme açık olsa da süre iki kez sayılmaz.
+	ExtendEffortSession(ctx context.Context, arg ExtendEffortSessionParams) (ExtendEffortSessionRow, error)
 	ExtensionExists(ctx context.Context, extname string) (bool, error)
 	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin okuması takılan fişlerini okunamayan yapar (#780)
 	// Arka plan okuması bitmeden kalan (sunucu yeniden başladı, okuma
@@ -748,6 +756,7 @@ type Querier interface {
 	GetDocumentTaskUploadFile(ctx context.Context, arg GetDocumentTaskUploadFileParams) (GetDocumentTaskUploadFileRow, error)
 	// Evrak yüklemede tür ve dönem seçimi ofis ayarı; satırı yoksa açık.
 	GetDocumentUploadSettings(ctx context.Context, organizationID int64) (DocumentUploadSetting, error)
+	GetEffortFee(ctx context.Context, arg GetEffortFeeParams) (pgtype.Numeric, error)
 	GetEmployeeByDigest(ctx context.Context, arg GetEmployeeByDigestParams) (Employee, error)
 	GetEmployeeByUUID(ctx context.Context, arg GetEmployeeByUUIDParams) (Employee, error)
 	GetEngagementAlertNames(ctx context.Context, arg GetEngagementAlertNamesParams) (GetEngagementAlertNamesRow, error)
@@ -934,6 +943,8 @@ type Querier interface {
 	GetRoleByID(ctx context.Context, id int64) (Role, error)
 	GetRoleBySlug(ctx context.Context, slug string) (Role, error)
 	GetRoleByUUID(ctx context.Context, argUuid uuid.UUID) (Role, error)
+	// tenant-lint: org-wide çalışanın kendi süre ölçeri; başka bir mükellefte de çalışıyor olabilir
+	GetRunningEffortTimer(ctx context.Context, arg GetRunningEffortTimerParams) (GetRunningEffortTimerRow, error)
 	GetSGKCaptchaOfTask(ctx context.Context, arg GetSGKCaptchaOfTaskParams) (GetSGKCaptchaOfTaskRow, error)
 	GetSGKDebtTask(ctx context.Context, arg GetSGKDebtTaskParams) (GetSGKDebtTaskRow, error)
 	// tenant-lint: org-wide işyeri uuid ile; read_all yoksa engagement_assignments ile süzülür
@@ -1115,6 +1126,7 @@ type Querier interface {
 	// Luca'da e-Defter uyumu kontrolü (salt okuma): açan kişi onaylamış sayılır.
 	// Aynı mükellef + ayın açık kontrolü varsa satır dönmez (409).
 	InsertEdefterAgentTask(ctx context.Context, arg InsertEdefterAgentTaskParams) (AgentTask, error)
+	InsertEffortSession(ctx context.Context, arg InsertEffortSessionParams) (InsertEffortSessionRow, error)
 	InsertEmployee(ctx context.Context, arg InsertEmployeeParams) (Employee, error)
 	InsertExcelImportRow(ctx context.Context, arg InsertExcelImportRowParams) error
 	InsertExpenseDraft(ctx context.Context, arg InsertExpenseDraftParams) (Expense, error)
@@ -1597,6 +1609,15 @@ type Querier interface {
 	// kopyadan sonra değiştiyse eski kopyanın kimliği stale_copy_ids'te döner,
 	// canlı ofis kuralı onun yerine geçer.
 	ListEffectiveOfficeAccountRules(ctx context.Context, arg ListEffectiveOfficeAccountRulesParams) ([]ListEffectiveOfficeAccountRulesRow, error)
+	// Rapordaki işlerin mükellef bilgisi.
+	ListEffortEngagements(ctx context.Context, arg ListEffortEngagementsParams) ([]ListEffortEngagementsRow, error)
+	// tenant-lint: org-wide ofis geneli efor raporu; ücretleri yalnız yönetici görür
+	ListEffortFees(ctx context.Context, organizationID int64) ([]ListEffortFeesRow, error)
+	// tenant-lint: org-wide ofis geneli efor raporu; yönetici olmayan yalnız kendi kayıtlarını görür
+	// Ayın bitmiş oturumları; iş, çalışan, gün (İstanbul), kaynak ve kategoriye göre.
+	ListEffortMonth(ctx context.Context, arg ListEffortMonthParams) ([]ListEffortMonthRow, error)
+	// Ofis çalışanları ve saatlik maliyetleri.
+	ListEffortStaff(ctx context.Context, organizationID int64) ([]ListEffortStaffRow, error)
 	// Personel, bordro ve SGK primleri (#382). Bütün tablolar mükellef
 	// kapsamlı (taxpayer_tables.txt).
 	// status: active (çıkışı yok ya da bugünden sonra), exited, NULL = hepsi.
@@ -1831,6 +1852,7 @@ type Querier interface {
 	// tahsilatı hareketleri ve bu üreticinin hâlâ açık uyarısı olan hareketler
 	// (sınıflandırma değiştiyse uyarı kapanabilsin diye).
 	ListMissingDocumentCandidates(ctx context.Context, arg ListMissingDocumentCandidatesParams) ([]ListMissingDocumentCandidatesRow, error)
+	ListMyEffortEntries(ctx context.Context, arg ListMyEffortEntriesParams) ([]ListMyEffortEntriesRow, error)
 	// Email rows stay out of the inbox: their bodies carry one-time codes and
 	// invitation links that must only reach the mailbox, not the account holder.
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]Notification, error)
@@ -2764,8 +2786,12 @@ type Querier interface {
 	SoftDeleteOrganization(ctx context.Context, argUuid uuid.UUID) (Organization, error)
 	StartSyncRun(ctx context.Context, arg StartSyncRunParams) (SyncRun, error)
 	StepBulkSend(ctx context.Context, arg StepBulkSendParams) error
+	// tenant-lint: org-wide çalışanın kendi süre ölçeri hangi mükellefte çalışıyorsa durur
+	StopEffortTimer(ctx context.Context, arg StopEffortTimerParams) (StopEffortTimerRow, error)
 	// tenant-lint: org-wide ilk eşlemede öneri: WhatsApp'a açık telefonlarından biri sohbet numarası olan mükellefler (#1145)
 	SuggestWhatsAppTaxpayers(ctx context.Context, arg SuggestWhatsAppTaxpayersParams) ([]SuggestWhatsAppTaxpayersRow, error)
+	// Çalışanın bu işte ayın toplamı (saniye).
+	SumMyEffortMonth(ctx context.Context, arg SumMyEffortMonthParams) (int64, error)
 	// Aynı süzgeçle sayı, giriş (A, alacak) / çıkış (B, borç) toplamı ve eşleşme
 	// durumları.
 	SummarizeBankTransactions(ctx context.Context, arg SummarizeBankTransactionsParams) (SummarizeBankTransactionsRow, error)
@@ -2905,6 +2931,8 @@ type Querier interface {
 	// Onaylanan hesap kodu, henüz onaylanmamış yevmiye taslaklarında aynı
 	// kaynağa (ör. invoice_item:<id>) bağlı satırlara yazılır (issue #239).
 	UpdateDraftJournalLinesAccount(ctx context.Context, arg UpdateDraftJournalLinesAccountParams) (int64, error)
+	// Yalnız çalışanın kendi, bitmiş, elle tutulmuş kaydı.
+	UpdateEffortEntry(ctx context.Context, arg UpdateEffortEntryParams) (UpdateEffortEntryRow, error)
 	UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) (Employee, error)
 	// UpdateEngagementTaxpayerContact: ofis mükellefin iletişim telefonunu ve
 	// e-postasını yazar (#780, Oğuz: "ne mailini görebiliyorum ne de telefon
@@ -2982,6 +3010,8 @@ type Querier interface {
 	UpsertDesktopAgent(ctx context.Context, arg UpsertDesktopAgentParams) (DesktopAgent, error)
 	UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDesktopHelperSettingsParams) (DesktopHelperSetting, error)
 	UpsertDocumentUploadSettings(ctx context.Context, arg UpsertDocumentUploadSettingsParams) (DocumentUploadSetting, error)
+	UpsertEffortFee(ctx context.Context, arg UpsertEffortFeeParams) error
+	UpsertEffortRate(ctx context.Context, arg UpsertEffortRateParams) error
 	// SGK hizmet listesi (APHB / MUHSGK hizmet bildirimi). Tablolar mükellef
 	// kapsamlı (taxpayer_tables.txt). Tam TCKN yalnızca mühürlü (sealed) durur.
 	UpsertEmployeeNationalID(ctx context.Context, arg UpsertEmployeeNationalIDParams) error

@@ -29,6 +29,7 @@ import (
 	copilotmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/copilot"
 	doctasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks"
 	docuploadsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/docuploads"
+	effortmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/effort"
 	excelimportmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport"
 	excelimporthandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/handler"
 	exchangeratesmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/exchangerates"
@@ -114,6 +115,8 @@ type moduleHandlers struct {
 	related *relatedmodule.Handler
 	// latedocs: geç gelen belge ve geçmiş dönem takibi (#780 C).
 	latedocs *latedocsmodule.Handler
+	// effort: efor / adam-saat ölçümü (#1167).
+	effort *effortmodule.Handler
 	// foreigninvoices: yabancı hizmet faturaları ve KDV2 (#780 A1).
 	foreigninvoices *foreigninvoicesmodule.Handler
 	// inbox: Gelen kutusu, onay bekleyen her şey tek listede (#780 b).
@@ -174,6 +177,7 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		whatsappmodule.Module{H: h.whatsapp, Engagements: h.engagements, Scope: h.rlsScope},
 		relatedmodule.Module{H: h.related, Engagements: h.engagements, Scope: h.rlsScope},
 		latedocsmodule.Module{H: h.latedocs, Engagements: h.engagements, Scope: h.rlsScope},
+		effortmodule.Module{H: h.effort, Engagements: h.engagements, Scope: h.rlsScope},
 		foreigninvoicesmodule.Module{H: h.foreigninvoices, Engagements: h.engagements, Scope: h.rlsScope, Taxpayers: h.taxpayers},
 		inboxmodule.Module{H: h.inbox},
 		exchangeratesmodule.Module{H: h.exchangerates, Scope: h.rlsScope},
