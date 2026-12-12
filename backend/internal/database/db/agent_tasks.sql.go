@@ -1482,8 +1482,6 @@ INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, sequenc
                          requested_by, approved_by, approved_at, auto, include_exported)
 VALUES ($1, $2, 'luca_bulk_export', $3, $4, $5, $6,
         $7, $7, NOW(), $8, $9)
-ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
-DO NOTHING
 RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at, hidden_at, hidden_by, auto, include_exported, luca_accounts
 `
 
@@ -2578,6 +2576,23 @@ func (q *Queries) ListUntakenAgentTasks(ctx context.Context, staleBefore pgtype.
 	return items, nil
 }
 
+const lockLucaExportPeriod = `-- name: LockLucaExportPeriod :exec
+SELECT pg_advisory_xact_lock(hashtextextended(format('agent_tasks_bulk_open:%s:%s', $1::bigint, $2::text), 0))
+`
+
+type LockLucaExportPeriodParams struct {
+	EngagementID int64  `json:"engagement_id"`
+	Period       string `json:"period"`
+}
+
+// Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+// yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
+// kilidi alır.
+func (q *Queries) LockLucaExportPeriod(ctx context.Context, arg LockLucaExportPeriodParams) error {
+	_, err := q.db.Exec(ctx, lockLucaExportPeriod, arg.EngagementID, arg.Period)
+	return err
+}
+
 const lucaExportCandidateCounts = `-- name: LucaExportCandidateCounts :one
 SELECT
     (SELECT COUNT(*) FROM bank_transactions t
@@ -2921,7 +2936,8 @@ WHERE x.organization_id = $1 AND x.engagement_id = $2 AND x.id = $3
         SELECT 1 FROM agent_tasks o
         WHERE o.organization_id = x.organization_id AND o.engagement_id = x.engagement_id AND o.id <> x.id
           AND o.kind = 'luca_bulk_export' AND o.period = x.period
-          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running'))
+          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running')
+          AND o.kinds && x.kinds)
 RETURNING id, uuid, organization_id, engagement_id, kind, run_uuid, sequence, period, kinds, status, progress, server_report, error_code, error_message, resolution, requested_by, approved_by, approved_at, resolved_by, agent_id, claimed_at, finished_at, created_at, updated_at, period_start, agent_document_id, result_uuid, edefter_result, manual_completed_by, manual_completed_at, hidden_at, hidden_by, auto, include_exported, luca_accounts
 `
 
@@ -2932,8 +2948,9 @@ type RequeueAgentTaskParams struct {
 }
 
 // "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
-// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
+// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+// claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
+// üstlenişte üretir).
 func (q *Queries) RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error) {
 	row := q.db.QueryRow(ctx, requeueAgentTask, arg.OrganizationID, arg.EngagementID, arg.ID)
 	var i AgentTask

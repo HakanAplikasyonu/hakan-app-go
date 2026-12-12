@@ -28,15 +28,16 @@ type rowFn func(key, status, action string, m LocalText) PreflightCheck
 func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEngagementsRow, period string,
 	kinds []string, skipInvoices, includeExported bool, codes map[string]string, row rowFn) ([]PreflightCheck, int, error) {
 	var out []PreflightCheck
-	// Açık aktarım: aynı mükellef + dönem için ikinci görev açılmaz.
-	open, err := s.q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID, Period: period})
+	// Açık aktarım: aynı mükellef + dönem + tür için ikinci görev açılmaz;
+	// başka türün açık aktarımı engel değildir (göç 000302).
+	open, err := s.q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID, Period: period, Kinds: kinds})
 	if err != nil {
 		return nil, 0, err
 	}
 	if open {
 		out = append(out, row(CheckOpenTask, CheckError, "", LocalText{
-			TR: "Bu mükellefin bu dönem için açık bir aktarımı var; o bitmeden yenisi açılmaz. Programa aktarımlar listesinden izleyin ya da iptal edin.",
-			EN: "This taxpayer already has an open transfer for the period; a new one does not start until it ends. Follow or cancel it in the transfers list.",
+			TR: "Bu mükellefin bu dönem için seçilen türlerden birinde açık bir aktarımı var; o bitmeden aynı tür yeniden gönderilmez. Başka türleri seçebilir ya da Programa aktarımlar listesinden izleyip iptal edebilirsiniz.",
+			EN: "This taxpayer already has an open transfer of one of the chosen kinds for the period; the same kind does not go again until it ends. Choose other kinds, or follow or cancel it in the transfers list.",
 		}))
 	}
 

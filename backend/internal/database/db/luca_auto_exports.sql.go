@@ -130,18 +130,26 @@ SELECT EXISTS (
   WHERE x.organization_id = $1 AND x.engagement_id = $2
     AND x.kind = 'luca_bulk_export' AND x.period = $3::text
     AND x.status IN ('queued', 'claimed', 'waiting_user', 'running')
+    AND x.kinds && $4::text[]
 )::bool AS open
 `
 
 type HasOpenLucaExportParams struct {
-	OrganizationID int64  `json:"organization_id"`
-	EngagementID   int64  `json:"engagement_id"`
-	Period         string `json:"period"`
+	OrganizationID int64    `json:"organization_id"`
+	EngagementID   int64    `json:"engagement_id"`
+	Period         string   `json:"period"`
+	Kinds          []string `json:"kinds"`
 }
 
-// Mükellef + dönemin açık aktarımı var mı (tek açık görev kuralı).
+// Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
+// başına tek açık görev kuralı, göç 000302).
 func (q *Queries) HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasOpenLucaExport, arg.OrganizationID, arg.EngagementID, arg.Period)
+	row := q.db.QueryRow(ctx, hasOpenLucaExport,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.Period,
+		arg.Kinds,
+	)
 	var open bool
 	err := row.Scan(&open)
 	return open, err

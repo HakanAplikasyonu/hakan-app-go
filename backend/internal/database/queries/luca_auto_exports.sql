@@ -65,12 +65,14 @@ SET todo = sqlc.narg(todo), todo_action = sqlc.narg(todo_action), checked_at = N
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id;
 
 -- name: HasOpenLucaExport :one
--- Mükellef + dönemin açık aktarımı var mı (tek açık görev kuralı).
+-- Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
+-- başına tek açık görev kuralı, göç 000302).
 SELECT EXISTS (
   SELECT 1 FROM agent_tasks x
   WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id
     AND x.kind = 'luca_bulk_export' AND x.period = @period::text
     AND x.status IN ('queued', 'claimed', 'waiting_user', 'running')
+    AND x.kinds && @kinds::text[]
 )::bool AS open;
 
 -- name: HasNewLucaExportDocuments :one

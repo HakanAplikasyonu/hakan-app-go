@@ -1036,7 +1036,8 @@ type Querier interface {
 	// aktarım sayılmaz. Aynı belgenin ikinci kez yüklenmemesini aktarıldı işareti
 	// sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
 	HasNewLucaExportDocuments(ctx context.Context, arg HasNewLucaExportDocumentsParams) (bool, error)
-	// Mükellef + dönemin açık aktarımı var mı (tek açık görev kuralı).
+	// Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
+	// başına tek açık görev kuralı, göç 000302).
 	HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error)
 	HasPendingOwnerOrganizationInvitationForEmail(ctx context.Context, arg HasPendingOwnerOrganizationInvitationForEmailParams) (bool, error)
 	// Önceki durumu da döner: offline → online geçişi kayda değer.
@@ -2171,6 +2172,10 @@ type Querier interface {
 	// Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
 	// onaylanan ya da elle düzenlenen fiş atlanır.
 	LockJournalDraftsForRebuild(ctx context.Context, arg LockJournalDraftsForRebuildParams) ([]LockJournalDraftsForRebuildRow, error)
+	// Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+	// yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
+	// kilidi alır.
+	LockLucaExportPeriod(ctx context.Context, arg LockLucaExportPeriodParams) error
 	// tenant-lint: cross-org onay işlemi, token ile bulunan satır kilitlenir
 	LockOnboardingRequest(ctx context.Context, id int64) (TaxpayerOnboardingRequest, error)
 	LockOrganizationRow(ctx context.Context, id int64) (Organization, error)
@@ -2465,8 +2470,9 @@ type Querier interface {
 	// Rapor başlığı ve gönderim adresi.
 	ReportTaxpayer(ctx context.Context, taxpayerID int64) (ReportTaxpayerRow, error)
 	// "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-	// aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
-	// yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
+	// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+	// claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
+	// üstlenişte üretir).
 	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)
 	// Bekleyen belge yeniden indirilmeye uygun olur (#1130): ETTN'nin açık ya da
 	// onaylanmış fatura talebi yok (reddedildi ya da hiç açılmadı) ve dönemi

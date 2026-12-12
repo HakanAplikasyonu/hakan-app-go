@@ -235,7 +235,7 @@ func (s *Service) autoExportEngagement(ctx context.Context, a db.ListLucaAutoExp
 	todo, action := "", ""
 	for _, period := range autoPeriods(now) {
 		open, err := s.q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{
-			OrganizationID: a.OrganizationID, EngagementID: a.EngagementID, Period: period,
+			OrganizationID: a.OrganizationID, EngagementID: a.EngagementID, Period: period, Kinds: FileKinds,
 		})
 		if err != nil {
 			return opened, err

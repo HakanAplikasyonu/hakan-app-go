@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isOpenState,
   monthKindStates,
   orderKinds,
   readKinds,
@@ -135,7 +136,36 @@ describe("monthKindStates", () => {
       "2026-11",
       ["incoming_invoices"],
     );
-    expect(got).toEqual([{ kind: "incoming_invoices", state: "open" }]);
+    expect(got).toEqual([{ kind: "incoming_invoices", state: "running" }]);
+  });
+
+  it("tells a queued transfer from a running one, per kind", () => {
+    const got = monthKindStates(
+      [
+        task({ kinds: ["bank"], status: "queued", finished_at: null }),
+        task({
+          kinds: ["incoming_invoices", "outgoing_invoices"],
+          status: "waiting_user",
+          finished_at: null,
+          summary: [],
+        }),
+        task({ kinds: ["z"] }),
+      ],
+      "2026-11",
+      ["bank", "z", "incoming_invoices", "outgoing_invoices", "expenses"],
+    );
+    expect(got).toEqual([
+      { kind: "bank", state: "open" },
+      { kind: "z", state: "none" },
+      { kind: "incoming_invoices", state: "running" },
+      { kind: "outgoing_invoices", state: "running" },
+      { kind: "expenses", state: "none" },
+    ]);
+    expect(got.filter(isOpenState).map((s) => s.kind)).toEqual([
+      "bank",
+      "incoming_invoices",
+      "outgoing_invoices",
+    ]);
   });
 
   it("ignores other months, cancelled and empty transfers", () => {

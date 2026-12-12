@@ -28,9 +28,13 @@ INSERT INTO agent_tasks (organization_id, engagement_id, kind, run_uuid, sequenc
                          requested_by, approved_by, approved_at, auto, include_exported)
 VALUES (@organization_id, @engagement_id, 'luca_bulk_export', @run_uuid, @sequence, @period, @kinds,
         @requested_by, @requested_by, NOW(), @auto, @include_exported)
-ON CONFLICT (engagement_id, period) WHERE kind = 'luca_bulk_export' AND status IN ('queued', 'claimed', 'waiting_user', 'running')
-DO NOTHING
 RETURNING *;
+
+-- name: LockLucaExportPeriod :exec
+-- Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+-- yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
+-- kilidi alır.
+SELECT pg_advisory_xact_lock(hashtextextended(format('agent_tasks_bulk_open:%s:%s', @engagement_id::bigint, @period::text), 0));
 
 -- name: InsertReportAgentTask :one
 -- Luca'dan mizan / bordro çekme (sözleşme 1.6): açan kişi onaylamış sayılır.
@@ -331,8 +335,9 @@ RETURNING *;
 
 -- name: RequeueAgentTask :one
 -- "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
--- aynı dönemin açık başka aktarımı varsa girmez. claimed_at kalır: dosyalar
--- yeniden üretilmez (Claim yalnız ilk üstlenişte üretir).
+-- aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+-- claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
+-- üstlenişte üretir).
 UPDATE agent_tasks x
 SET status = 'queued', agent_id = NULL, finished_at = NULL, progress = NULL,
     error_code = NULL, error_message = NULL
@@ -342,7 +347,8 @@ WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id 
         SELECT 1 FROM agent_tasks o
         WHERE o.organization_id = x.organization_id AND o.engagement_id = x.engagement_id AND o.id <> x.id
           AND o.kind = 'luca_bulk_export' AND o.period = x.period
-          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running'))
+          AND o.status IN ('queued', 'claimed', 'waiting_user', 'running')
+          AND o.kinds && x.kinds)
 RETURNING *;
 
 -- name: ResetAgentTaskFilesForRetry :many
