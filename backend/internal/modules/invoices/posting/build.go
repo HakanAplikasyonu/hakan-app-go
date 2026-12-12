@@ -24,8 +24,12 @@
 //	ÖTV / ÖİV ve diğer özel vergiler: mükellefin seçtiği hesaba (ya da
 //	  satırın kendi hesabına); hesap seçilmemişse "hesap seçilmeli".
 //
-// What it still cannot book (stopaj, özel matrah, SGK) is refused with a
-// reason: never a silently wrong entry.
+// e-Müstahsil makbuzu (document class mustahsil, mustahsil.go): 153 / 7xx
+// B brüt, 360 A stopaj, 361 / 360 A diğer kesintiler, 320 (ya da 100 /
+// 102) A net.
+//
+// What it still cannot book (stopaj on an invoice, özel matrah, SGK) is
+// refused with a reason: never a silently wrong entry.
 package posting
 
 import (
@@ -108,6 +112,9 @@ type Tax struct {
 	TypeCode      string
 	Amount        decimal.Decimal
 	ExemptionCode string
+	// Name is the tax scheme's name on the document (a makbuz deduction's
+	// description: "BORSA TESCİL ÜCRETİ").
+	Name string
 }
 
 // Item is one invoice line with its approved account codes.
@@ -152,6 +159,11 @@ type Invoice struct {
 	Excluded    bool   // left out of the returns (#546)
 	IssueDate   time.Time
 	Counterpart string
+	// DocumentClass is invoices.document_class: invoice, smm, mustahsil …
+	DocumentClass string
+	// Net is the amount paid (payable_amount): a makbuz's net to the
+	// producer after the deductions.
+	Net decimal.Decimal
 	// VATDeductionPeriod: the month a purchase's KDV is deducted in
 	// (#640); "" = the document month.
 	VATDeductionPeriod string
@@ -260,6 +272,9 @@ func Build(in Input) (Entry, error) {
 	purchase := inv.Direction == string(model.DirectionIncoming)
 	if !purchase && inv.Direction != string(model.DirectionOutgoing) {
 		return Entry{}, refuse(ReasonUnsupportedType, inv.Direction)
+	}
+	if IsMustahsil(inv) {
+		return buildMustahsil(in)
 	}
 	if err := supported(in); err != nil {
 		return Entry{}, err

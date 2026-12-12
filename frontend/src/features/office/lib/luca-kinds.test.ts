@@ -104,6 +104,20 @@ describe("remembered kinds", () => {
     ]);
     expect(rememberedKinds(s, "ofis", ["e1"], DEFAULT)).toEqual([...DEFAULT]);
   });
+
+  it("sends the e-Müstahsil makbuzlar with the purchase invoices", () => {
+    const s = memoryStore();
+    expect(rememberedPageKinds(s, "ofis", "mustahsil", "e1")).toEqual([
+      "incoming_invoices",
+    ]);
+    rememberPageKinds(s, "ofis", "mustahsil", "e1", [
+      "outgoing_invoices",
+      "incoming_invoices",
+    ]);
+    expect(rememberedPageKinds(s, "ofis", "mustahsil", "e1")).toEqual([
+      "incoming_invoices",
+    ]);
+  });
 });
 
 describe("monthKindStates", () => {
