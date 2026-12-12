@@ -96,6 +96,17 @@ jobs:
             || sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
           grep -o 'android:usesCleartextTraffic="[a-z]*"' "$manifest"
 
+      - name: Eklenti portalı erişimi (tanı)
+        continue-on-error: true
+        run: |
+          base=https://plugins.gradle.org/m2/org/gradle/toolchains
+          for u in \
+            $base/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom \
+            $base/foojay-resolver/1.0.0/foojay-resolver-1.0.0.pom \
+            $base/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar; do
+            curl -sS -o /dev/null -L -w "%{http_code} %{url_effective}\n" -A "Gradle/9.4.1" "$u" || true
+          done
+
       - name: APK (assembleRelease, x86_64)
         working-directory: ${{ matrix.app }}/android
         # Eklenti/bağımlılık indirmesi ağ yüzünden düşebiliyor (plugins.gradle.org;
@@ -114,6 +125,8 @@ jobs:
               -Dorg.gradle.internal.http.socketTimeout=120000
           }
           build && exit 0
+          # Tanı: ikinci denemede ağ hatasının nedeni (--info) görünsün.
+          build --info 2>&1 | grep -iE "foojay|Could not|status code|refused|timed out|Caused by|handshake|certificate" | head -60 || true
           for wait in 60 180; do
             echo "::warning::Gradle derlemesi düştü, ${wait} sn sonra yeniden deneniyor"
             sleep "$wait"
