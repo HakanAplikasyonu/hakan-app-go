@@ -273,3 +273,36 @@ func TestMonthlySetting(t *testing.T) {
 		t.Fatal("default must stay one fiş per invoice")
 	}
 }
+
+// A grouped fiş's key and UUID come from its invoices: the same invoices
+// give the same key; a later transfer of the same month and group with
+// other invoices gets another key and UUID (no clash in the file or the
+// export records).
+func TestGroupKeyFollowsMembers(t *testing.T) {
+	out := model.DirectionOutgoing
+	first := groupDocs(t,
+		groupInvoice("SAT2026000000001", out, model.TypeSatis, "TRY", "100", "120.01", 2),
+		groupInvoice("SAT2026000000002", out, model.TypeSatis, "TRY", "200", "120.02", 5),
+	)
+	later := groupDocs(t, groupInvoice("SAT2026000000003", out, model.TypeSatis, "TRY", "300", "120.01", 20))
+	a := GroupDocs("2026-11", first)
+	b := GroupDocs("2026-11", later)
+	if len(a) != 1 || len(b) != 1 || a[0].Group.Key != b[0].Group.Key {
+		t.Fatalf("groups %+v / %+v", a, b)
+	}
+	if a[0].Key == b[0].Key || a[0].UUID == b[0].UUID {
+		t.Fatalf("disjoint transfers share a key %q / %s", a[0].Key, a[0].UUID)
+	}
+	if !strings.HasPrefix(a[0].Key, "group:2026-11:"+a[0].Group.Key+":") || len(a[0].Key) != len("group:2026-11:"+a[0].Group.Key+":")+8 {
+		t.Errorf("key %q", a[0].Key)
+	}
+	// The same invoices, in another order: the same key and UUID.
+	again := GroupDocs("2026-11", []Doc{first[1], first[0]})
+	if again[0].Key != a[0].Key || again[0].UUID != a[0].UUID {
+		t.Fatalf("same members, other key %q / %q", again[0].Key, a[0].Key)
+	}
+	// Another month: another key.
+	if GroupDocs("2026-12", first)[0].Key == a[0].Key {
+		t.Fatal("period not in the key")
+	}
+}

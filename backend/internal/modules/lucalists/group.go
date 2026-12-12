@@ -1,6 +1,8 @@
 package lucalists
 
 import (
+	"crypto/sha1" //nolint:gosec // a stable short id, not a security hash
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -113,6 +115,22 @@ func WithEntryAccounts(kept []Doc, entries []ae.Entry) []Doc {
 	return out
 }
 
+// GroupKey is a grouped fiş's key (its entry ID in the file):
+// "group:<period>:<group key>:<hash>", the hash the first 8 hex digits of
+// the SHA-1 of its members' sorted document keys. The same invoices give
+// the same key; a later transfer of the same month and group (invoices
+// that came after the first one) gets another key, so the two fişler never
+// share an entry ID, a file entry or a UUID.
+func GroupKey(period, group string, members []Doc) string {
+	keys := make([]string, 0, len(members))
+	for _, m := range members {
+		keys = append(keys, m.Key)
+	}
+	sort.Strings(keys)
+	sum := sha1.Sum([]byte(strings.Join(keys, "\n")))
+	return groupKeyPrefix + period + ":" + group + ":" + hex.EncodeToString(sum[:])[:8]
+}
+
 // lineKey adds lines up: the same account, side, KDV rate and check.
 type lineKey struct {
 	account string
@@ -131,7 +149,7 @@ func groupDoc(period string, end time.Time, members []Doc) Doc {
 		return ms[i].Key < ms[j].Key
 	})
 	g := ms[0].Group
-	key := groupKeyPrefix + period + ":" + g.Key
+	key := GroupKey(period, g.Key, ms)
 	d := Doc{
 		Key: key, UUID: uuid.NewSHA1(groupNamespace, []byte(key)), No: ms[0].No,
 		Date: end, DocDate: end, DocumentType: ms[0].DocumentType,
