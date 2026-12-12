@@ -27739,6 +27739,10 @@ export interface components {
             kinds: {
                 [key: string]: number;
             };
+            /** @description Vouchers with at least one issue per kind, of the whole period (like kinds). */
+            kind_problems: {
+                [key: string]: number;
+            };
         };
         JournalPreview: {
             period: string;

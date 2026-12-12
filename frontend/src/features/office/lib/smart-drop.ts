@@ -14,7 +14,14 @@ export type DropPage =
   | "bank"
   | "invoices"
   /** e-Müstahsil makbuzları (#1167). */
-  | "mustahsil";
+  | "mustahsil"
+  /**
+   * Mükellefin ay ekranı (#1167): her tür bırakılır; XML / ZIP e-Fatura
+   * (e-Müstahsil makbuzu da) yüklemesine, Excel / MT940 ekstre okuyucuya,
+   * fotoğraf fiş okumaya, PDF önce gömülü e-Faturaya sonra fiş okumaya
+   * gider. Türü başka olan dosya için ekranda tür seçilir.
+   */
+  | "month";
 
 /** Dosyanın bulunan türü. */
 export type FileKind =
@@ -292,6 +299,25 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
           return { reason: "mustahsil_photo" };
         case "mt940":
           return { reason: "bank_file" };
+        default:
+          return { reason: "unknown" };
+      }
+    case "month":
+      switch (kind) {
+        case "xml":
+        case "zip":
+          return { route: "ubl_upload" };
+        // Ayın Excel'i çoğunlukla banka ekstresidir; masraf, Z ya da
+        // e-Müstahsil listesi için ekranda tür seçilir.
+        case "sheet":
+        case "xls":
+        case "mt940":
+          return { route: "bank_statement" };
+        case "pdf":
+          return { route: "invoice_pdf" };
+        case "image":
+        case "heic":
+          return { route: "expense_capture" };
         default:
           return { reason: "unknown" };
       }
