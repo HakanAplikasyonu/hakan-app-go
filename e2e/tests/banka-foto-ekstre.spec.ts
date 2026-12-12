@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addConsentedTaxpayer, Api, DEMO, officePath, pickOption, uiLogin, uniqueVkn } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
 
 /**
  * #1167 Fotoğraf ekstre: banka sayfasının bırakma alanına bir ekstrenin iki
@@ -10,7 +10,7 @@ import { addConsentedTaxpayer, Api, DEMO, officePath, pickOption, uiLogin, uniqu
  * denetimi ve kayıt gerçek sunucudan geçer: bakiye tutmadan kaydet kapalıdır,
  * hücre düzeltilince bakiye tutar, hesap seçilir, hareketler aktarılır.
  *
- * Veri: her koşuda yeni bir mükellef ve IBAN'sız bir banka hesabı; tutarlar
+ * Veri: her koşuda yeni bir mükellef ve IBAN'sız bir banka hesabı (yalnız banka seçili); tutarlar
  * ve açıklamalar uydurmadır.
  */
 test.describe.configure({ mode: "serial" });
@@ -75,7 +75,7 @@ test.describe("#1167 fotoğraf ekstre", () => {
     api = await Api.login(DEMO.owner);
     engagement = await addConsentedTaxpayer(browser, api, taxpayer, "fotoekstre");
     await api.json(
-      await api.post(`/v1/tenant/engagements/${engagement}/cash-boxes`, { name: ACCOUNT, currency: "TRY" }),
+      await api.post(`/v1/tenant/engagements/${engagement}/cash-boxes`, { name: ACCOUNT, bank_id: "ziraat", currency: "TRY" }),
     );
   });
 
@@ -123,7 +123,8 @@ test.describe("#1167 fotoğraf ekstre", () => {
     // Fotoğrafta hesap yok: hesap seçilir, aynı tablo aktarılır.
     const pick = page.getByTestId("bank-statement-account");
     await expect(pick).toBeVisible();
-    await pickOption(pick.getByRole("combobox", { name: "Banka hesabı" }), { label: ACCOUNT });
+    await pick.getByRole("combobox", { name: "Banka hesabı" }).click();
+    await page.getByRole("option", { name: new RegExp(ACCOUNT) }).click();
     await pick.getByRole("button", { name: "Devam et" }).click();
     await expect(page.getByText(/3 yeni hareket eklendi/)).toBeVisible();
 
