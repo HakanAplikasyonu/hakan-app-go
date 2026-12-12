@@ -82,5 +82,8 @@
   "edit_title": "Edit post",
   "edit_description": "Changes show on the post page right away; links already sent stay the same.",
   "post_saved": "Post saved.",
-  "download_story": "Story (PNG)"
+  "download_story": "Story (PNG)",
+  "public_list_title": "Legislation updates",
+  "public_list_description": "Legislation notes prepared by {{office}} for its clients.",
+  "public_list_empty": "Nothing shared yet."
 }

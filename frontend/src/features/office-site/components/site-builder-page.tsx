@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Check,
   ExternalLink,
   Eye,
   EyeOff,
@@ -8,7 +9,9 @@ import {
   ImageUp,
   Plus,
   Save,
+  SwatchBook,
 } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
@@ -27,6 +30,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
+import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
+import { useBrandKit } from "@/features/brand-kit/hooks/use-brand-kit";
+import { publicPostPath } from "@/features/brand-kit/lib/share-text";
+import { useLegislationPosts } from "@/features/legislation/hooks/use-legislation";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
@@ -42,18 +49,28 @@ import {
   useOfficeSite,
   usePublishOfficeSite,
   useSaveOfficeSite,
+  useSiteApplications,
+  useSiteImageSrcs,
   useUnpublishOfficeSite,
   useUploadOfficeSiteLogo,
 } from "../hooks/use-office-site";
-import { BLOCK_KINDS, move, newBlock } from "../lib/blocks";
+import {
+  BLOCK_KINDS,
+  move,
+  newBlock,
+  SITE_TEMPLATES,
+  siteTheme,
+} from "../lib/blocks";
 import type {
   BlockKind,
   OfficeSite,
   OfficeSiteBlock,
   OfficeSiteView,
+  PublicLegislationPostRef,
 } from "../services/office-site.service";
+import { ApplicationsSection } from "./applications-section";
 import { BlockEditor, ItemButtons } from "./block-editor";
-import { SiteView } from "./site-view";
+import { SiteView, type SiteViewData } from "./site-view";
 
 /**
  * `/t/{slug}/site` (O1): ofisin web sitesi. Solda site ayarları ve blok
@@ -67,6 +84,9 @@ export function SiteBuilderPage() {
   const { can } = usePermission();
   const canWrite = can(permissions.tenant.settings.write);
   const query = useOfficeSite();
+  const [tab, setTab] = useState<"site" | "applications">("site");
+  const applications = useSiteApplications(0);
+  const fresh = applications.data?.new ?? 0;
 
   return (
     <EntityPage
@@ -82,7 +102,30 @@ export function SiteBuilderPage() {
         { label: t("site.title") },
       ]}
     >
-      {query.isLoading ? (
+      <TabStrip aria-label={t("site.tabs_label")} className="mb-4">
+        <TabStripItem
+          selected={tab === "site"}
+          onClick={() => setTab("site")}
+          data-testid="site-tab-site"
+        >
+          {t("site.tab_site")}
+        </TabStripItem>
+        <TabStripItem
+          selected={tab === "applications"}
+          onClick={() => setTab("applications")}
+          data-testid="site-tab-applications"
+        >
+          {t("site.tab_applications")}
+          {fresh > 0 ? (
+            <Badge className="ml-1.5" data-testid="site-applications-new">
+              {fresh}
+            </Badge>
+          ) : null}
+        </TabStripItem>
+      </TabStrip>
+      {tab === "applications" ? (
+        <ApplicationsSection canWrite={canWrite} />
+      ) : query.isLoading ? (
         <Loading />
       ) : query.isError || !query.data ? (
         <ErrorState
@@ -111,6 +154,8 @@ function Builder({
   const unpublish = useUnpublishOfficeSite();
   const upload = useUploadOfficeSiteLogo();
   const removeLogo = useDeleteOfficeSiteLogo();
+  const kit = useBrandKit();
+  const posts = useLegislationPosts(0);
 
   // Sunucudaki görünüm değişince (kayıt, yayın) taslak ondan yeniden
   // kurulur; kaydedilmemiş düzenleme varken dokunulmaz.
@@ -141,7 +186,33 @@ function Builder({
   };
   const setBlocks = (blocks: OfficeSiteBlock[]) => edit({ ...draft, blocks });
   const block = draft.blocks.find((b) => b.id === selected);
-  const logoSrc = resolveLogoSrc(view.logo_url);
+  const brand = kit.data?.saved ? kit.data : null;
+  const siteLogo = resolveLogoSrc(view.logo_url);
+  // Sitenin logosu yoksa kurumsal kimliğin logosu kullanılır.
+  const logoSrc =
+    siteLogo ?? resolveLogoSrc(brand?.logo_light_url ?? brand?.logo_dark_url);
+  const images = useSiteImageSrcs(
+    draft.blocks.map((b) => b.image ?? "").filter(Boolean),
+  );
+  const legislation: PublicLegislationPostRef[] = (posts.data?.items ?? [])
+    .filter((p) => p.status === "published")
+    .slice(0, 5)
+    .map((p) => ({
+      uuid: p.uuid,
+      title: p.title,
+      note: p.note,
+      kind: p.item.kind,
+      issue_date: p.item.issue_date,
+      published_at: p.created_at,
+      path: publicPostPath(tenant.slug, p.uuid),
+    }));
+  const previewData: SiteViewData = {
+    brand,
+    legislation,
+    slug: tenant.slug,
+    images,
+  };
+  const theme = siteTheme(draft, brand);
 
   const doSave = async () => {
     const v = await save.mutateAsync({ subdomain, draft });
@@ -273,35 +344,123 @@ function Builder({
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="site-color">{t("site.color")}</Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="site-color-swatch"
-                    type="color"
-                    aria-label={t("site.color")}
-                    className="h-9 w-14 p-1"
-                    value={draft.color}
-                    disabled={busy}
-                    onChange={(e) => edit({ ...draft, color: e.target.value })}
-                  />
-                  <Input
-                    id="site-color"
-                    className="w-32 font-mono"
-                    value={draft.color}
-                    maxLength={7}
-                    disabled={busy}
-                    onChange={(e) => edit({ ...draft, color: e.target.value })}
-                  />
+                <Label>{t("site.template")}</Label>
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="radiogroup"
+                  aria-label={t("site.template")}
+                >
+                  {SITE_TEMPLATES.map((tpl) => {
+                    const on = (draft.template ?? "klasik") === tpl;
+                    return (
+                      <Button
+                        key={tpl}
+                        variant="outline"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={busy}
+                        className={cn(
+                          "h-auto flex-col items-stretch gap-1.5 p-2 text-left",
+                          on && "border-brand ring-brand ring-1",
+                        )}
+                        onClick={() => edit({ ...draft, template: tpl })}
+                        data-testid={`site-template-${tpl}`}
+                      >
+                        <TemplateThumb
+                          template={tpl}
+                          primary={theme.primary}
+                          secondary={theme.secondary}
+                        />
+                        <span className="flex items-center gap-1 text-xs font-medium">
+                          {on ? (
+                            <Check className="size-3.5" aria-hidden />
+                          ) : null}
+                          {t(`site.template_${tpl}`)}
+                        </span>
+                      </Button>
+                    );
+                  })}
                 </div>
+                <p className="text-text-3 text-xs">
+                  {t(`site.template_${draft.template ?? "klasik"}_hint`)}
+                </p>
               </div>
+              {brand ? (
+                <div
+                  className="bg-brand-tint flex items-start gap-3 rounded-md p-3 text-sm"
+                  data-testid="site-brand-notice"
+                >
+                  <span
+                    className="mt-0.5 flex shrink-0 overflow-hidden rounded"
+                    aria-hidden
+                  >
+                    <span
+                      className="size-4"
+                      style={{ background: brand.primary_color }}
+                    />
+                    <span
+                      className="size-4"
+                      style={{ background: brand.secondary_color }}
+                    />
+                  </span>
+                  <span>
+                    {t("site.brand_used")}{" "}
+                    <Link
+                      href={routes.tenant.brandKit(tenant.slug)}
+                      className="text-brand-text underline"
+                    >
+                      {t("site.brand_edit")}
+                    </Link>
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="site-color">{t("site.color")}</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="site-color-swatch"
+                      type="color"
+                      aria-label={t("site.color")}
+                      className="h-9 w-14 p-1"
+                      value={draft.color}
+                      disabled={busy}
+                      onChange={(e) =>
+                        edit({ ...draft, color: e.target.value })
+                      }
+                    />
+                    <Input
+                      id="site-color"
+                      className="w-32 font-mono"
+                      value={draft.color}
+                      maxLength={7}
+                      disabled={busy}
+                      onChange={(e) =>
+                        edit({ ...draft, color: e.target.value })
+                      }
+                    />
+                  </div>
+                  <p className="text-text-3 flex items-center gap-1 text-xs">
+                    <SwatchBook className="size-3.5" aria-hidden />
+                    <span>
+                      {t("site.brand_hint")}{" "}
+                      <Link
+                        href={routes.tenant.brandKit(tenant.slug)}
+                        className="text-brand-text underline"
+                      >
+                        {t("site.brand_open")}
+                      </Link>
+                    </span>
+                  </p>
+                </div>
+              )}
               <div className="flex flex-col gap-1.5">
                 <Label>{t("site.logo")}</Label>
                 <div className="flex flex-wrap items-center gap-2">
-                  {logoSrc ? (
+                  {siteLogo ? (
                     // Önizleme küçük; logo yayından bağımsız sunulur.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={logoSrc}
+                      src={siteLogo}
                       alt={t("site.logo")}
                       className="h-10 w-auto rounded border object-contain"
                     />
@@ -329,10 +488,10 @@ function Builder({
                       onClick={() => file.current?.click()}
                     >
                       <ImageUp className="size-4" aria-hidden />
-                      {logoSrc ? t("site.logo_change") : t("site.logo_upload")}
+                      {siteLogo ? t("site.logo_change") : t("site.logo_upload")}
                     </Button>
                   </Hint>
-                  {logoSrc ? (
+                  {siteLogo ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -343,7 +502,11 @@ function Builder({
                     </Button>
                   ) : null}
                 </div>
-                <p className="text-text-3 text-xs">{t("site.logo_hint")}</p>
+                <p className="text-text-3 text-xs">
+                  {brand && !siteLogo
+                    ? t("site.logo_brand_hint")
+                    : t("site.logo_hint")}
+                </p>
               </div>
               <Label className="flex items-start gap-3 text-sm leading-normal font-normal">
                 <Switch
@@ -488,10 +651,89 @@ function Builder({
               site={draft}
               name={tenant.organization.name}
               logoSrc={logoSrc}
+              data={previewData}
             />
           </div>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Şablonun küçük çizimi: markanın renkleriyle üst bant ve bölümler. */
+function TemplateThumb({
+  template,
+  primary,
+  secondary,
+}: {
+  template: string;
+  primary: string;
+  secondary: string;
+}) {
+  const bar = (w: string, c = "#d1d5db") => (
+    <span
+      className="block h-1 rounded-full"
+      style={{ width: w, background: c }}
+    />
+  );
+  if (template === "sade") {
+    return (
+      <span
+        className="flex h-14 flex-col gap-1 rounded border bg-white p-1.5"
+        aria-hidden
+      >
+        {bar("70%", primary)}
+        {bar("50%")}
+        <span className="mt-auto flex flex-col gap-1">
+          {bar("90%")}
+          {bar("80%")}
+        </span>
+      </span>
+    );
+  }
+  if (template === "modern") {
+    return (
+      <span
+        className="flex h-14 flex-col overflow-hidden rounded border bg-white"
+        aria-hidden
+      >
+        <span
+          className="flex flex-1 items-center gap-1 p-1.5"
+          style={{ background: primary }}
+        >
+          <span className="flex flex-1 flex-col gap-1">
+            {bar("80%", "#ffffff")}
+            {bar("50%", secondary)}
+          </span>
+          <span className="h-6 w-6 rounded" style={{ background: secondary }} />
+        </span>
+        <span className="flex gap-1 p-1">
+          <span
+            className="h-2 flex-1 rounded-sm border-t-2"
+            style={{ borderColor: primary }}
+          />
+          <span
+            className="h-2 flex-1 rounded-sm border-t-2"
+            style={{ borderColor: primary }}
+          />
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="flex h-14 flex-col overflow-hidden rounded border bg-white"
+      aria-hidden
+    >
+      <span className="h-2 border-b bg-white" />
+      <span
+        className="flex flex-1 flex-col justify-center gap-1 p-1.5"
+        style={{ background: primary }}
+      >
+        {bar("70%", "#ffffff")}
+        {bar("40%", "#ffffff")}
+      </span>
+      <span className="h-1" style={{ background: secondary }} />
+    </span>
   );
 }

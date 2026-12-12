@@ -82,5 +82,8 @@
   "edit_title": "Paylaşımı düzenle",
   "edit_description": "Değişiklik paylaşım sayfasına hemen yansır; gönderilmiş bağlantılar aynı kalır.",
   "post_saved": "Paylaşım kaydedildi.",
-  "download_story": "Hikâye (PNG)"
+  "download_story": "Hikâye (PNG)",
+  "public_list_title": "Mevzuat gündemi",
+  "public_list_description": "{{office}} tarafından müşterileri için hazırlanan mevzuat notları.",
+  "public_list_empty": "Henüz paylaşım yok."
 }

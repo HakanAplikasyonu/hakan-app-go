@@ -12,6 +12,8 @@ export type LegislationPost = components["schemas"]["LegislationPost"];
 export type LegislationPostPage = components["schemas"]["LegislationPostPage"];
 export type LegislationPostUpdate =
   components["schemas"]["LegislationPostUpdate"];
+export type PublicLegislationList =
+  components["schemas"]["PublicLegislationList"];
 export type PublicLegislationPostView =
   components["schemas"]["PublicLegislationPostView"];
 export type ShareChannel =

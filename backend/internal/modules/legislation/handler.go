@@ -58,6 +58,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("PATCH /v1/tenant/legislation/posts/{postUuid}", rbac.PermTenantSettingsWrite, h.UpdatePost)
 	r.Tenant("GET /v1/tenant/legislation/posts/{postUuid}/pdf", rbac.PermTenantSettingsRead, h.PostPDF)
 	r.Tenant("POST /v1/tenant/legislation/shares", rbac.PermTenantSettingsRead, h.Share)
+	r.Public("GET /v1/public/legislation/{slug}", h.PublicList)
 	r.Public("GET /v1/public/legislation/{slug}/{postUuid}", h.PublicPost)
 }
 

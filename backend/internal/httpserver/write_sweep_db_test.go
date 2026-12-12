@@ -389,6 +389,8 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/site/publish":                                                                                         {late: true},
 	"PUT /v1/tenant/site/logo":                                                                                             {late: true, file: "logo", fileName: "logo.png", fileBody: officeReceiptPNG},
 	"DELETE /v1/tenant/site/logo":                                                                                          {last: true},
+	"POST /v1/tenant/site/images":                                                                                          {file: "image", fileName: "banner.png", fileBody: officeReceiptPNG},
+	"PATCH /v1/tenant/site/applications/{applicationUuid}":                                                                 {body: `{"status":"contacted"}`},
 	"POST /v1/tenant/legislation/seen":                                                                                     {},
 	"POST /v1/tenant/legislation/items/{itemUuid}/summary":                                                                 {},
 	"POST /v1/tenant/legislation/items/{itemUuid}/approve":                                                                 {body: `{"title":"Tarama","note":""}`},

@@ -258,6 +258,7 @@ type Querier interface {
 	CountNotificationsForUser(ctx context.Context, arg CountNotificationsForUserParams) (int64, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi sayımı; ListOfficeReportDeliveries ile aynı süzgeç
 	CountOfficeReportDeliveries(ctx context.Context, arg CountOfficeReportDeliveriesParams) (int64, error)
+	CountOfficeSiteApplications(ctx context.Context, organizationID int64) (CountOfficeSiteApplicationsRow, error)
 	CountOfficeSmsMessagesSince(ctx context.Context, arg CountOfficeSmsMessagesSinceParams) (int64, error)
 	CountOnboardingRequestsByOrg(ctx context.Context, organizationID int64) (int64, error)
 	// Hazırlık: dönemin açık engelleyici uyarıları. Dönemsiz fatura uyarıları
@@ -354,6 +355,10 @@ type Querier interface {
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
 	CreateOTPCode(ctx context.Context, arg CreateOTPCodeParams) (OtpCode, error)
+	// tenant-lint: cross-org the visitor's application goes to the office of the published site
+	CreateOfficeSiteApplication(ctx context.Context, arg CreateOfficeSiteApplicationParams) (uuid.UUID, error)
+	// Ofis sitesi görselleri ve "Mükellefimiz olun" başvuruları (#1167).
+	CreateOfficeSiteImage(ctx context.Context, arg CreateOfficeSiteImageParams) (uuid.UUID, error)
 	// Mükellef ekleme talepleri (issue #7). Ofis tarafındaki sorgular
 	// taxpayers tablosuna dokunmaz (D1b: varlık sızıntısı yasağı).
 	CreateOnboardingRequest(ctx context.Context, arg CreateOnboardingRequestParams) (TaxpayerOnboardingRequest, error)
@@ -874,6 +879,7 @@ type Querier interface {
 	GetOfficeExportSettings(ctx context.Context, organizationID int64) (OfficeExportSetting, error)
 	// Ofis web sitesi (O1).
 	GetOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
+	GetOfficeSiteImage(ctx context.Context, arg GetOfficeSiteImageParams) (GetOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public logo is found by the site's subdomain
 	GetOfficeSiteLogoBySubdomain(ctx context.Context, subdomain string) (pgtype.Text, error)
 	// İletişim merkezi (#780 A): ofis NetGSM ayarı ve giden SMS / e-posta kaydı.
@@ -921,6 +927,8 @@ type Querier interface {
 	GetPublicLegislationPost(ctx context.Context, arg GetPublicLegislationPostParams) (GetPublicLegislationPostRow, error)
 	// tenant-lint: cross-org the public brand (post page, site, logo) is found by the office slug, before any office context
 	GetPublicOfficeBrandKit(ctx context.Context, slug string) (GetPublicOfficeBrandKitRow, error)
+	// tenant-lint: cross-org a published site's image is found by the site's subdomain
+	GetPublicOfficeSiteImage(ctx context.Context, arg GetPublicOfficeSiteImageParams) (GetPublicOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public site is found by its subdomain, before any office context
 	GetPublishedOfficeSite(ctx context.Context, subdomain string) (GetPublishedOfficeSiteRow, error)
 	// Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
@@ -1884,6 +1892,7 @@ type Querier interface {
 	ListOfficePendingTransfers(ctx context.Context, arg ListOfficePendingTransfersParams) ([]ListOfficePendingTransfersRow, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi; read_all yoksa engagement_assignments ile süzülür
 	ListOfficeReportDeliveries(ctx context.Context, arg ListOfficeReportDeliveriesParams) ([]ListOfficeReportDeliveriesRow, error)
+	ListOfficeSiteApplications(ctx context.Context, arg ListOfficeSiteApplicationsParams) ([]ListOfficeSiteApplicationsRow, error)
 	ListOfficeSmsMessages(ctx context.Context, arg ListOfficeSmsMessagesParams) ([]ListOfficeSmsMessagesRow, error)
 	// Ofis genelindeki son nöbetçi olayları ("Son KDV uyarıları", #780 B),
 	// yeniden eskiye. all_engagements yoksa yalnız kullanıcıya atanmış
@@ -2744,6 +2753,7 @@ type Querier interface {
 	SetMissingInvoiceExchangeRate(ctx context.Context, arg SetMissingInvoiceExchangeRateParams) (int64, error)
 	SetOfficeBrandKitLogoDark(ctx context.Context, arg SetOfficeBrandKitLogoDarkParams) (OfficeBrandKit, error)
 	SetOfficeBrandKitLogoLight(ctx context.Context, arg SetOfficeBrandKitLogoLightParams) (OfficeBrandKit, error)
+	SetOfficeSiteApplicationStatus(ctx context.Context, arg SetOfficeSiteApplicationStatusParams) (SetOfficeSiteApplicationStatusRow, error)
 	SetOfficeSiteLogo(ctx context.Context, arg SetOfficeSiteLogoParams) (OfficeSite, error)
 	SetOfficeSmsTestResult(ctx context.Context, arg SetOfficeSmsTestResultParams) (OfficeSmsSetting, error)
 	SetOfficialNoticeAttachment(ctx context.Context, arg SetOfficialNoticeAttachmentParams) (int64, error)

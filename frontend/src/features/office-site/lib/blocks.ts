@@ -1,6 +1,15 @@
+import type { Brand } from "@/features/brand-kit/services/brand-kit.service";
+import {
+  fontStack,
+  isHexColor,
+  withAlpha,
+} from "@/features/brand-kit/lib/brand";
+
 import type {
   BlockKind,
+  OfficeSite,
   OfficeSiteBlock,
+  SiteTemplate,
 } from "../services/office-site.service";
 
 /** Blok türleri, sitedeki varsayılan sırayla (backend officesite.Kinds). */
@@ -10,8 +19,19 @@ export const BLOCK_KINDS: BlockKind[] = [
   "services",
   "team",
   "announcements",
+  "legislation",
+  "articles",
+  "signup",
   "contact",
 ];
+
+/** Site şablonları (backend officesite.Templates); hepsi markanın renkleriyle. */
+export const SITE_TEMPLATES: SiteTemplate[] = ["klasik", "modern", "sade"];
+
+/** Görsel alabilen bloklar. */
+export function hasImage(kind: BlockKind) {
+  return kind === "banner" || kind === "about";
+}
 
 /** Bölümün sayfa içi bağlantısı (#iletisim …): üst banttaki düğme buraya gider. */
 export const SECTION_ANCHOR: Record<BlockKind, string> = {
@@ -20,12 +40,25 @@ export const SECTION_ANCHOR: Record<BlockKind, string> = {
   services: "hizmetler",
   team: "ekip",
   announcements: "duyurular",
+  legislation: "mevzuat",
+  articles: "yazilar",
+  signup: "basvuru",
   contact: "iletisim",
 };
 
 /** Listeli bloklar (hizmet, ekip, duyuru). */
 export function hasItems(kind: BlockKind) {
-  return kind === "services" || kind === "team" || kind === "announcements";
+  return (
+    kind === "services" ||
+    kind === "team" ||
+    kind === "announcements" ||
+    kind === "articles"
+  );
+}
+
+/** Tarihli öğeler (duyuru, yazı). */
+export function hasDate(kind: BlockKind) {
+  return kind === "announcements" || kind === "articles";
 }
 
 /** Yeni blok: türün boş alanları ve listede olmayan bir kimlik. */
@@ -40,8 +73,14 @@ export function newBlock(
   const block: OfficeSiteBlock = { id, kind, hidden: false, title };
   if (kind === "contact") block.contact = {};
   if (hasItems(kind)) block.items = [];
+  if (kind === "signup") block.text = defaultConsent;
   return block;
 }
+
+/** "Mükellefimiz olun" bloğunun varsayılan aydınlatma notu (backend DefaultConsent). */
+export const defaultConsent =
+  "Bilgileriniz yalnız sizinle iletişime geçmek için kullanılır ve üçüncü kişilerle paylaşılmaz. " +
+  "Ayrıntılı bilgi için bize ulaşabilirsiniz.";
 
 /** i'deki öğeyi bir yukarı (-1) ya da aşağı (+1) taşır; sınırda aynısı. */
 export function move<T>(list: T[], i: number, dir: -1 | 1): T[] {
@@ -99,4 +138,49 @@ export function safeHref(href: string | undefined): string | undefined {
   if (/^#[a-z0-9-]{1,40}$/.test(href)) return href;
   if (/^(https:\/\/|tel:|mailto:)/i.test(href)) return href;
   return undefined;
+}
+
+/** Sitenin görünümü: kurumsal kimlik kayıtlıysa onun renkleri ve yazı tipi. */
+export type SiteTheme = {
+  template: SiteTemplate;
+  primary: string;
+  onPrimary: string;
+  secondary: string;
+  /** Açık zemin tonu (bölüm arka planları). */
+  tint: string;
+  font: string;
+  slogan?: string;
+};
+
+export function siteTheme(site: OfficeSite, brand?: Brand | null): SiteTheme {
+  const primary =
+    brand && isHexColor(brand.primary_color)
+      ? brand.primary_color
+      : isHexColor(site.color)
+        ? site.color
+        : "#1f6f5c";
+  const secondary =
+    brand && isHexColor(brand.secondary_color)
+      ? brand.secondary_color
+      : withAlpha(primary, 0.08);
+  return {
+    template: site.template ?? "klasik",
+    primary,
+    onPrimary: textOn(primary),
+    secondary,
+    tint: withAlpha(primary, 0.06),
+    font: fontStack(brand?.font ?? "modern"),
+    slogan: brand?.slogan || undefined,
+  };
+}
+
+/** Tarih (YYYY-AA-GG) → "3 Aralık 2026". */
+export function longDate(iso: string, locale: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(locale === "en" ? "en-GB" : "tr-TR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }

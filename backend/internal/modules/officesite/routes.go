@@ -27,4 +27,11 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("DELETE /v1/tenant/site/logo", rbac.PermTenantSettingsWrite, h.DeleteLogo)
 	r.Public("GET /v1/public/sites/{subdomain}", h.Public)
 	r.Public("GET /v1/public/sites/{subdomain}/logo", h.PublicLogo)
+	// Site images, "Mükellefimiz olun" applications (#1167).
+	r.Tenant("POST /v1/tenant/site/images", rbac.PermTenantSettingsWrite, h.UploadImage)
+	r.Tenant("GET /v1/tenant/site/images/{imageUuid}", rbac.PermTenantSettingsRead, h.TenantImage)
+	r.Tenant("GET /v1/tenant/site/applications", rbac.PermTenantSettingsRead, h.Applications)
+	r.Tenant("PATCH /v1/tenant/site/applications/{applicationUuid}", rbac.PermTenantSettingsWrite, h.ApplicationStatus)
+	r.Public("GET /v1/public/sites/{subdomain}/images/{imageUuid}", h.PublicImage)
+	r.Public("POST /v1/public/sites/{subdomain}/applications", h.Apply)
 }

@@ -167,7 +167,15 @@ func (s *Service) SetLogo(ctx context.Context, org orgctx.Scope, variant, key st
 // Public returns an active office's brand by its slug, anonymous (the
 // default kit when the office never saved one).
 func (s *Service) Public(ctx context.Context, slug string) (Brand, error) {
+	b, _, err := s.PublicKit(ctx, slug)
+	return b, err
+}
+
+// PublicKit is Public plus whether the office saved its kit (a site uses
+// the kit only then, #1167).
+func (s *Service) PublicKit(ctx context.Context, slug string) (Brand, bool, error) {
 	var out Brand
+	saved := false
 	err := rls.System(ctx, s.pool, "brandkit: public brand by office slug", func(ctx context.Context, _ pgx.Tx) error {
 		row, err := s.q.GetPublicOfficeBrandKit(ctx, slug)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -185,7 +193,8 @@ func (s *Service) Public(ctx context.Context, slug string) (Brand, error) {
 			Slogan: row.Slogan.String, Phone: row.Phone.String, Email: row.Email.String, Website: row.Website.String,
 			Address: row.Address.String, LogoLightKey: row.LogoLightKey, LogoDarkKey: row.LogoDarkKey,
 			PublicIndex: row.PublicIndex.Bool, UpdatedAt: row.UpdatedAt}, row.OrganizationName, row.OrganizationSlug)
+		saved = true
 		return nil
 	})
-	return out, err
+	return out, saved, err
 }

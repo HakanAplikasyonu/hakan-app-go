@@ -2179,6 +2179,33 @@ type OfficeSite struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type OfficeSiteApplication struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	Name           string             `json:"name"`
+	Phone          string             `json:"phone"`
+	Email          string             `json:"email"`
+	Company        string             `json:"company"`
+	Message        string             `json:"message"`
+	ConsentAt      pgtype.Timestamptz `json:"consent_at"`
+	Status         string             `json:"status"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OfficeSiteImage struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	ObjectKey      string             `json:"object_key"`
+	ContentType    string             `json:"content_type"`
+	ByteSize       int64              `json:"byte_size"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type OfficeSmsSetting struct {
 	OrganizationID  int64              `json:"organization_id"`
 	Enabled         bool               `json:"enabled"`
