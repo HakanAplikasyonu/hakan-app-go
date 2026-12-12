@@ -10,7 +10,14 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,6 +55,9 @@ type Item = {
   state: ItemState;
   outcome?: DropOutcome;
 };
+
+/** Sayfanın kendi bırakma yüzeyi (ay ekranı) dosyaları buraya verir. */
+export type SmartDropHandle = { take: (files: File[]) => void };
 
 /** Aynı anda okunan dosya (AI okuması uzun sürer; sunucu da sınırlar). */
 const PARALLEL = 2;
@@ -116,6 +126,8 @@ export function SmartDropZone({
   zParts = false,
   otherWays,
   onSettled,
+  compact = false,
+  handle,
 }: {
   page: DropPage;
   /** Yükleme yetkisi yoksa yalnız "Diğer yollar" görünür. */
@@ -131,6 +143,10 @@ export function SmartDropZone({
   otherWays?: ReactNode;
   /** Bir bırakmanın bütün dosyaları bitince. */
   onSettled?: () => void;
+  /** Tek satırlık alan (ay ekranı, #1167): sonuçlar altında kısa liste. */
+  compact?: boolean;
+  /** Sayfa genelinde bırakılan dosyalar için tutamak. */
+  handle?: Ref<SmartDropHandle>;
 }) {
   const { t } = useLocale();
   const id = useId();
@@ -193,6 +209,8 @@ export function SmartDropZone({
     if (queue.length) onSettled?.();
   };
 
+  useImperativeHandle(handle, () => ({ take: (files) => void take(files) }));
+
   const busy = items.some((x) => x.state === "reading");
   const counts = {
     done: items.filter((x) => x.state === "done").length,
@@ -205,13 +223,21 @@ export function SmartDropZone({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="bg-surface border-line space-y-3 rounded-xl border p-4"
+      className={cn(
+        "bg-surface border-line rounded-xl border",
+        compact ? "space-y-2 p-2" : "space-y-3 p-4",
+      )}
       data-testid="smart-drop"
     >
       {canUpload ? (
         <div
           data-dragging={dragging || undefined}
-          className="border-line data-dragging:border-brand data-dragging:bg-brand-tint/40 flex flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors"
+          className={cn(
+            "border-line data-dragging:border-brand data-dragging:bg-brand-tint/40 flex rounded-lg border-2 border-dashed transition-colors",
+            compact
+              ? "flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-left"
+              : "flex-col items-center gap-2 px-4 py-6 text-center",
+          )}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -224,11 +250,26 @@ export function SmartDropZone({
           }}
           data-testid="smart-drop-area"
         >
-          <FileUp className="text-text-3 size-7" aria-hidden />
+          <FileUp
+            className={cn("text-text-3", compact ? "size-5" : "size-7")}
+            aria-hidden
+          />
           <h3 id={`${id}-title`} className="text-sm font-semibold">
             {t("office.smart_drop.title")}
           </h3>
-          <p className="text-text-2 max-w-xl text-sm">{hint}</p>
+          <p
+            className={cn(
+              "text-text-2 text-sm",
+              compact ? "min-w-0 flex-1 text-xs" : "max-w-xl",
+            )}
+          >
+            {hint}
+          </p>
+          {compact && options ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {options}
+            </div>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -260,7 +301,7 @@ export function SmartDropZone({
         </h3>
       )}
 
-      {canUpload && options ? (
+      {canUpload && options && !compact ? (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {options}
         </div>
@@ -288,7 +329,10 @@ export function SmartDropZone({
             ) : null}
           </div>
           <ul
-            className="divide-line border-line divide-y rounded-lg border"
+            className={cn(
+              "divide-line border-line divide-y rounded-lg border",
+              compact && "max-h-48 overflow-auto",
+            )}
             data-testid="smart-drop-list"
           >
             {items.map((x) => (

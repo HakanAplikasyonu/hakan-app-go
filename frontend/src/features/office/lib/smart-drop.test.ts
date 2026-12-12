@@ -201,3 +201,30 @@ describe("planJobs", () => {
     expect(jobs.every((j) => j.route === "expense_capture")).toBe(true);
   });
 });
+
+describe("routeFor month", () => {
+  it("sends each kind of the month screen to its existing path", () => {
+    expect(routeFor("month", "xml")).toEqual({ route: "ubl_upload" });
+    expect(routeFor("month", "zip")).toEqual({ route: "ubl_upload" });
+    expect(routeFor("month", "sheet")).toEqual({ route: "bank_statement" });
+    expect(routeFor("month", "xls")).toEqual({ route: "bank_statement" });
+    expect(routeFor("month", "mt940")).toEqual({ route: "bank_statement" });
+    expect(routeFor("month", "pdf")).toEqual({ route: "invoice_pdf" });
+    expect(routeFor("month", "image")).toEqual({ route: "expense_capture" });
+    expect(routeFor("month", "heic")).toEqual({ route: "expense_capture" });
+    expect(routeFor("month", "unknown")).toEqual({ reason: "unknown" });
+  });
+
+  it("plans one job per file on the month screen", () => {
+    const jobs = planJobs("month", [
+      { file: file("a.xml"), kind: "xml" },
+      { file: file("b.jpg"), kind: "image" },
+      { file: file("c.jpg"), kind: "image" },
+    ]);
+    expect(jobs.map((j) => j.route)).toEqual([
+      "ubl_upload",
+      "expense_capture",
+      "expense_capture",
+    ]);
+  });
+});
