@@ -156,10 +156,10 @@ loop:
 	switch {
 	case berat || byName.Kind == KindBerat:
 		out.Kind = KindBerat
-		switch {
-		case entriesType == "journal":
+		switch entriesType {
+		case "journal":
 			out.BeratOf = BeratOfYevmiye
-		case entriesType == "ledger":
+		case "ledger":
 			out.BeratOf = BeratOfKebir
 		default:
 			out.BeratOf = byName.BeratOf
