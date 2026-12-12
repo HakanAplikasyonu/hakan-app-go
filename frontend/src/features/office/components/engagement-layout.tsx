@@ -152,6 +152,14 @@ export function useEngagementTabs(engagement: string): EngagementTab[] {
       balanceOnly?: boolean;
       singleEntryOnly?: boolean;
     })[] = [
+      // Ay ekranı (#1167): ayın fişleri, sorunları, yükleme ve aktarım tek
+      // ekranda; mükellefin ilk sekmesi.
+      {
+        href: routes.tenant.engagementMonth(slug, engagement),
+        label: t("office.engagement.tab_month"),
+        permission: Permission.TenantJournalsRead,
+        balanceOnly: true,
+      },
       {
         href: routes.tenant.engagement(slug, engagement),
         label: t("office.engagement.tab_overview"),
