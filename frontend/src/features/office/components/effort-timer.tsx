@@ -25,7 +25,7 @@ import {
   clockLabel,
   durationLabel,
   HEARTBEAT_MS,
-  PRIVACY_KEY,
+  PRIVACY_NOTICE_STORAGE,
   shouldBeat,
 } from "../lib/effort";
 import {
@@ -95,7 +95,7 @@ let privacySeenFallback = false;
 
 function privacySeen(): boolean {
   try {
-    return window.localStorage.getItem(PRIVACY_KEY) === "1";
+    return window.localStorage.getItem(PRIVACY_NOTICE_STORAGE) === "1";
   } catch {
     return privacySeenFallback;
   }
@@ -127,7 +127,7 @@ export function EffortPrivacyNote() {
         variant="outline"
         onClick={() => {
           try {
-            window.localStorage.setItem(PRIVACY_KEY, "1");
+            window.localStorage.setItem(PRIVACY_NOTICE_STORAGE, "1");
           } catch {
             // Tarayıcı saklamaya izin vermiyorsa yalnız bu sayfada kapanır.
             privacySeenFallback = true;

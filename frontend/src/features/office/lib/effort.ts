@@ -8,7 +8,7 @@ export const HEARTBEAT_MS = 30_000;
 /** Son işlemden bu kadar sonra çalışan "boşta" sayılır (IdleSeconds). */
 export const IDLE_MS = 120_000;
 /** Bir kez gösterilen gizlilik bilgisi (tarayıcıda saklanır). */
-export const PRIVACY_KEY = "hakan.effort.privacy.v1";
+export const PRIVACY_NOTICE_STORAGE = "hakan.effort.privacy.v1";
 
 /** Haber gitsin mi: sayfa görünür ve son 2 dakikada işlem var. */
 export function shouldBeat(
