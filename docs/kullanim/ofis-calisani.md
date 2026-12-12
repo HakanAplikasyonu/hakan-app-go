@@ -23,11 +23,27 @@ saklanır.
 1. **Sıradaki iş:** her mükellefin dönem kapanışında sıradaki adımını görün
    ve tek tıkla (onayınızla) çalıştırın.
 2. **Genel bakış / Komuta merkezi:** işi geride olan mükellefleri görün.
-3. **e-Fatura yükle:** gelen e-Fatura / e-Arşiv dosyalarını yükleyin.
-4. **İnceleme kuyruğu:** hesap kodu önerilerini karara bağlayın.
-5. **Uyarılar:** kontrollerin bulduğu sorunları kapatın.
-6. **Fişler ve aktarım:** fişi onaylayın, Luca / Zirve dosyasını indirin
-   (yetkiniz varsa).
+3. **Yapılacaklar:** onay bekleyen öneriler ve açık uyarılar mükellef
+   mükellef. Satıra tıklayınca mükellefin **Ay** ekranı sorunlu fişlerle
+   açılır.
+4. **Ay ekranı:** dosyaları bırakın, sorunlu fişleri düzeltin, onaylayın.
+5. **Aktarımlar:** mükelleflerin ayı tür tür; **Gönder** Ay ekranını açar,
+   oradan Luca'ya aktarırsınız.
+
+Kenar menü sadeleşti: **İnceleme kuyruğu** ve **Uyarılar** Yapılacaklar
+ekranının başındaki bağlantılarla, **Fişler ve aktarım** ve **e-Fatura
+yükle** mükellefin Ay ekranından açılır; eski adresler aynen çalışır.
+Mükellef sekmelerinde Ay ilk sırada; Uyarılar, İnceleme, Fişler, Yüklemeler
+ve e-Müstahsil gibi arada bir açılanlar **Diğer** menüsündedir (işletme
+defterli mükellefte Uyarılar, İnceleme ve Yüklemeler çubukta kalır).
+
+## Yapılacaklar
+
+Seçili ayda her mükellefin bekleyen işi tek satırda: onay bekleyen öneri,
+açık uyarı, engelleyici uyarı, işlenmemiş kayıt (banka, masraf, Z raporu) ve
+eksik belge. Engelleyici uyarısı olan mükellef en üsttedir. Sayıya tıklayınca
+o mükellefin İnceleme ya da Uyarılar ekranı, satıra tıklayınca Ay ekranı
+**Sorunlu** süzgeciyle açılır. Yalnız iş olan mükellefler listelenir.
 
 ## Ay ekranı
 

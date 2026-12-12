@@ -53,6 +53,15 @@ test.describe("mükellef sekmeleri", () => {
 
   const tabs = (page: Page) => page.getByRole("navigation", { name: "Mükellef bölümleri" });
 
+  // Seyrek sekmeler (#1167: Uyarılar, İnceleme, Fişler, Yüklemeler) "Diğer"
+  // menüsünde; açılan sekme çubukta kalır.
+  async function openTab(page: Page, name: string) {
+    const link = tabs(page).getByRole("link", { name, exact: true });
+    if (await link.isVisible()) return link.click();
+    await page.getByTestId("engagement-tabs-more").click();
+    await page.getByTestId("engagement-tabs-menu").getByRole("option", { name, exact: true }).click();
+  }
+
   async function expectShell(page: Page, title: string = DEMO.atlas.title) {
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(tabs(page)).toBeVisible();
@@ -111,7 +120,7 @@ test.describe("mükellef sekmeleri", () => {
     await expect(page.getByRole("combobox", { name: /^Mükellef:/ })).toHaveCount(0);
 
     // Yüklemeler: bu mükellefin işleri; "Faturalar" bağlantısı sekmede kalır.
-    await tabs(page).getByRole("link", { name: "Yüklemeler" }).click();
+    await openTab(page, "Yüklemeler");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/upload`));
     await expectShell(page, taxpayer.title);
     await expect(page.getByRole("combobox", { name: /^Mükellef:/ })).toHaveCount(0);
@@ -120,14 +129,14 @@ test.describe("mükellef sekmeleri", () => {
     await expectShell(page, taxpayer.title);
 
     // İnceleme: kuyruk bu mükellefe süzülü, sekme çubuğu yerinde.
-    await tabs(page).getByRole("link", { name: "İnceleme" }).click();
+    await openTab(page, "İnceleme");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/review`));
     await expectShell(page, taxpayer.title);
     await expect(page.getByRole("heading", { level: 2, name: "İnceleme kuyruğu" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: /^Mükellef:/ })).toHaveCount(0);
 
     // Fişler: yevmiye taslakları bu mükellefin.
-    await tabs(page).getByRole("link", { name: "Fişler" }).click();
+    await openTab(page, "Fişler");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/journals`));
     await expectShell(page, taxpayer.title);
     await expect(page.getByRole("heading", { level: 2, name: "Fişler ve aktarım" })).toBeVisible();

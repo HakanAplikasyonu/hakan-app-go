@@ -2,7 +2,6 @@ import {
   Activity,
   ArrowRightLeft,
   Bell,
-  BookOpenCheck,
   BrainCircuit,
   ChartColumn,
   LifeBuoy,
@@ -14,7 +13,6 @@ import {
   FileCheck2,
   FileText,
   FolderInput,
-  TriangleAlert,
   Building2,
   UserPlus,
   UsersRound,
@@ -323,16 +321,12 @@ export function tenantNav(slug: string): NavCatalog {
             permission: permissions.tenant.docTasks.read,
           },
           {
-            id: "review",
-            titleKey: "office.nav_review",
-            href: routes.tenant.review(slug),
+            // Yapılacaklar (#1167): onay bekleyen öneriler ve açık uyarılar
+            // mükellef mükellef; İnceleme kuyruğu ve Uyarılar oradan açılır.
+            id: "todo",
+            titleKey: "office.nav_todo",
+            href: routes.tenant.todo(slug),
             icon: ClipboardCheck,
-          },
-          {
-            id: "warnings",
-            titleKey: "office.nav_warnings",
-            href: routes.tenant.warnings(slug),
-            icon: TriangleAlert,
           },
         ],
       },
@@ -374,24 +368,13 @@ export function tenantNav(slug: string): NavCatalog {
             permission: permissions.tenant.accountPlan.read,
           },
           {
-            id: "journals",
-            titleKey: "office.journals.nav",
-            href: routes.tenant.journals(slug),
-            icon: BookOpenCheck,
-            permission: permissions.tenant.journals.read,
-          },
-          {
+            // Aktarımlar (#1167): mükelleflerin ayı tür tür; fişler ve
+            // e-Fatura yükleme mükellefin Ay ekranında (eski adresler açık).
             id: "transfers",
             titleKey: "office.transfers.nav",
             href: routes.tenant.transfers(slug),
             icon: ArrowRightLeft,
             permission: permissions.tenant.journals.read,
-          },
-          {
-            id: "upload",
-            titleKey: "office.nav_upload",
-            href: routes.tenant.upload(slug),
-            icon: Upload,
           },
         ],
       },

@@ -357,6 +357,8 @@ async function shot(page: Page, name: string) {
 
 async function openTransfers(page: Page) {
   await page.goto(officePath("/transfers"));
+  // Luca yardımcısı "Ayarlar ve kurulum" bölümünde (#1167).
+  await page.getByTestId("setup-section-toggle").click();
   await expect(page.getByTestId("luca-helper-start")).toBeEnabled();
 }
 

@@ -74,8 +74,17 @@ export function OfficeBreadcrumb({
         exact: i.href === home,
       })),
     );
-    return matchByPath(pathname, items);
-  }, [catalog, pathname, home]);
+    // Menüden kalkan ama adresi açık sayfalar (#1167): İnceleme kuyruğu ve
+    // Uyarılar Yapılacaklar ekranından, Fişler ve e-Fatura yükle mükellefin
+    // Ay ekranından açılır; kırıntıda kendi adları görünür.
+    const hidden = [
+      { href: routes.tenant.review(slug), titleKey: "office.nav_review" },
+      { href: routes.tenant.warnings(slug), titleKey: "office.nav_warnings" },
+      { href: routes.tenant.journals(slug), titleKey: "office.journals.nav" },
+      { href: routes.tenant.upload(slug), titleKey: "office.nav_upload" },
+    ].map((i) => ({ ...i, exact: false }));
+    return matchByPath(pathname, [...items, ...hidden]);
+  }, [catalog, pathname, home, slug]);
   // Profil menüde değil; ekmek kırıntısında "Profil" görünsün (#890 C).
   const profile = routes.tenant.profile(slug);
   const onProfile = pathname === profile || pathname.startsWith(`${profile}/`);
