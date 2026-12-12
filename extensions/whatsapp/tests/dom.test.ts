@@ -185,8 +185,8 @@ describe("viewer fixture", () => {
 });
 
 describe("bank statement (#780)", () => {
-  it("targetsFor: PDF, Excel and CSV get the statement action, photos do not", () => {
-    expect(targetsFor({ receiptable: true, statement: false, sheet: false })).toEqual(["expense", "income", "document", "foreign_invoice"]);
+  it("targetsFor: photos, PDF, Excel and CSV get the statement action", () => {
+    expect(targetsFor({ receiptable: true, statement: false, sheet: false })).toEqual(["expense", "income", "document", "foreign_invoice", "bank_statement"]);
     expect(targetsFor({ receiptable: false, statement: true, sheet: false })).toEqual(["document", "foreign_invoice", "bank_statement"]);
     expect(targetsFor({ receiptable: false, statement: true, sheet: true })).toEqual(["bank_statement"]);
   });

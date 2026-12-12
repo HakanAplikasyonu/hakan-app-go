@@ -57,6 +57,7 @@ const TYPE_TONE: Record<InboxType, StatusTone> = {
   foreign_invoice: "info",
   late_document: "danger",
   whatsapp_file: "warn",
+  bank_statement_review: "danger",
 };
 
 const TYPE_LABEL: Record<InboxType, string> = {
@@ -67,6 +68,7 @@ const TYPE_LABEL: Record<InboxType, string> = {
   foreign_invoice: "office.inbox.type_foreign_invoice",
   late_document: "office.inbox.type_late_document",
   whatsapp_file: "office.inbox.type_whatsapp_file",
+  bank_statement_review: "office.inbox.type_bank_statement_review",
 };
 
 type TypeFilter = "all" | InboxType;

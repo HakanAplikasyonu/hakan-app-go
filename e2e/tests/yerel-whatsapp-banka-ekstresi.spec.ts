@@ -68,12 +68,16 @@ test("CSV ekstre seçilen hesaba aktarılır, tekrarı yeni satır eklemez, tan�
   expect(unknown.status()).toBe(422);
   expect((await unknown.json()).error.code).toBe("STATEMENT_LAYOUT_UNKNOWN");
 
-  // Fotoğraf ekstre değildir.
+  // Fotoğraf ekstre (#1167) okunmaya gider; tablo okunamazsa hiçbir şey
+  // yazılmaz ve kontrol bekleyen ekstre de açılmaz.
   const photo = await api.postForm(`${base}/whatsapp/captures`, {
     ...fields,
     file: { name: "ekstre.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0]) },
   });
-  expect(photo.status()).toBe(400);
+  expect(photo.status()).toBe(422);
+  expect((await photo.json()).error.code).toBe("PHOTO_UNREADABLE");
+  const reviews = await api.json<{ items: unknown[] }>(await api.get(`${base}/bank-statements/reviews`));
+  expect(reviews.items).toEqual([]);
 
   // Geri alma panelinkiyle aynı.
   const undo = await api.json<{ deleted: number }>(await api.delete(`${base}/bank-statements/${saved.bank_statement.import_id}`));

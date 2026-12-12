@@ -29,6 +29,7 @@ export const INBOX_TYPES: readonly InboxType[] = [
   "foreign_invoice",
   "late_document",
   "whatsapp_file",
+  "bank_statement_review",
 ];
 
 export type InboxQuery = {

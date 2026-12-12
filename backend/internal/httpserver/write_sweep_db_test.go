@@ -347,6 +347,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-statement-status/requests":                                          {body: `{"due_days":5}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/bank-statement-status/marks":                                             {body: `{"cash_box_uuid":"00000000-0000-0000-0000-000000000000","period":"2026-10","received":true}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/bank-statements/{importId}":                                            {},
+	"POST /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/dismiss":                            {},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/imports":                                                    {file: "file", fileName: "plan.csv", fileBody: "Hesap Kodu;Hesap Adı\n100;KASA\n"},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/check":                                                      {body: `{}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/account-plan/missing-template":                                           {body: `{}`},

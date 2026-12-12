@@ -573,6 +573,26 @@ type BankStatementMark struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type BankStatementReview struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	TaxpayerID     int64              `json:"taxpayer_id"`
+	Source         string             `json:"source"`
+	ChatKey        pgtype.Text        `json:"chat_key"`
+	FileName       string             `json:"file_name"`
+	FileSha256     []string           `json:"file_sha256"`
+	Pages          []byte             `json:"pages"`
+	Status         string             `json:"status"`
+	Reason         string             `json:"reason"`
+	Lines          int32              `json:"lines"`
+	ImportID       pgtype.UUID        `json:"import_id"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type BankStatementTemplate struct {
 	ID             int64              `json:"id"`
 	Uuid           uuid.UUID          `json:"uuid"`

@@ -3767,8 +3767,10 @@ export interface paths {
          *     awaiting approval, foreign service invoices the taxpayer sent that
          *     are still drafts, late documents awaiting a decision and WhatsApp files
          *     waiting for the office (`whatsapp_file`: a document that answers no
-         *     task, a failed or a manual capture), the last two
-         *     regardless of period. `period` defaults to the current month
+         *     task, a failed or a manual capture) and bank statements sent from
+         *     WhatsApp that wait for a check (`bank_statement_review`, #1167:
+         *     their balances do not add up or their account was not found; nothing
+         *     was imported), the last three regardless of period. `period` defaults to the current month
          *     (Europe/Istanbul). `engagement` narrows to one taxpayer. Each type is
          *     capped in SQL and the merged list is paged with `limit` / `offset`;
          *     pass `next_cursor` back as `cursor` (null on the last page). Counts
@@ -15272,6 +15274,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/bank-statements/reviews": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bank statements that wait for a check
+         * @description Requires `tenant.bank.read` (#1167). Statements sent from WhatsApp
+         *     (photos, scanned or text statements) that were not imported because
+         *     their balances do not add up, carry no balance or name no known
+         *     account. Nothing of them was written. Newest first, at most 50. Each
+         *     carries its read pages and the check of the review step (`review`),
+         *     to open the "Ekstre fotoğrafını kontrol edin" dialog prefilled. To
+         *     save one, upload the reviewed pages to `POST …/bank-statements` with
+         *     `review_uuid`; to drop it, `POST …/reviews/{reviewUuid}/dismiss`.
+         */
+        get: operations["listTenantBankStatementReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/dismiss": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                reviewUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drop a statement that waits for a check
+         * @description Requires `tenant.bank.write` (#1167). Nothing was imported from it; it leaves the list and the inbox. The same file sent again is read again.
+         */
+        post: operations["dismissTenantBankStatementReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/bank-statements/{importId}": {
         parameters: {
             query?: never;
@@ -19787,9 +19853,19 @@ export interface paths {
          *       (undo with `DELETE …/bank-statements/{importId}`); the same file
          *       again imports nothing (`replayed: true`, still `201`). Errors keep
          *       the import's codes, e.g. `422 STATEMENT_LAYOUT_UNKNOWN` (columns
-         *       not known: import it once from the panel), `422
-         *       BANK_ACCOUNT_REQUIRED`, `422 UNKNOWN_BANK_ACCOUNT`, `415
-         *       UNSUPPORTED_FILE`; a photo answers `400`.
+         *       not known: import it once from the panel), `415 UNSUPPORTED_FILE`;
+         *       a HEIC photo answers `400`.
+         *       A JPEG / PNG / WebP photo or a scanned PDF (#1167) is read and
+         *       checked like the panel's review step (`…/bank-statements/photo-read`).
+         *       When every balance adds up and the account is found it is imported
+         *       at once (`bank_statement.status: imported`); otherwise nothing is
+         *       written and it waits on the Banka page and in the inbox
+         *       (`status: pending`, `reason`, `review_uuid`; `uuid` is the review).
+         *       A text file whose balance breaks or whose account is not found
+         *       waits the same way. Photos of the same chat sent within 10 minutes
+         *       of a waiting statement are its next pages, in arrival order. The
+         *       same file again is not read or imported again (`status: replayed`).
+         *       `bank_statement.message` is the short Turkish status to show.
          *
          *     The same file saved again to the same target answers `200` with the
          *     first save (`replayed: true`), without a second AI read.
@@ -25551,6 +25627,29 @@ export interface components {
                 reason: string;
             }[];
         };
+        BankStatementReviewItem: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            source: "whatsapp";
+            file_name: string;
+            /** @enum {string} */
+            status: "pending" | "imported" | "dismissed";
+            /**
+             * @description Why it waits
+             * @enum {string}
+             */
+            reason: "BALANCE_BREAK" | "NO_BALANCE" | "ROW_ERRORS" | "NO_ACCOUNT";
+            /** @description Movements read when it arrived */
+            lines: number;
+            page_count: number;
+            /** Format: uuid */
+            import_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The pages and the check, as the review step answers it */
+            review: components["schemas"]["BankStatementPhotoReview"] | null;
+        };
         EnvelopeBankStatementReport: {
             /** @enum {boolean} */
             success: true;
@@ -31050,7 +31149,7 @@ export interface components {
         };
         InboxItem: {
             /** @enum {string} */
-            type: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file";
+            type: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file" | "bank_statement_review";
             /** Format: uuid */
             uuid: string;
             /** Format: uuid */
@@ -31068,7 +31167,7 @@ export interface components {
             description: string;
             /** @description Invoice, receipt or Z report number; the error code of a failed WhatsApp file */
             reference: string | null;
-            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, or reason:target of a WhatsApp file (reason: unfiled, failed, manual) */
+            /** @description Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT) */
             detail: string | null;
             /** @description Where the item is handled on the engagement page */
             target: {
@@ -31101,6 +31200,11 @@ export interface components {
              * @description WhatsApp files waiting for the office, whatever the period
              */
             whatsapp_file: number;
+            /**
+             * Format: int64
+             * @description Bank statements sent from WhatsApp that wait for a check (#1167), whatever the period
+             */
+            bank_statement_review: number;
             /** Format: int64 */
             total: number;
         };
@@ -33366,11 +33470,29 @@ export interface components {
         };
         WhatsAppBankStatementResult: {
             /**
+             * @description imported; pending: waits for a check on the Banka page, nothing written (#1167); replayed: the same file came before, nothing done.
+             * @enum {string}
+             */
+            status: "imported" | "pending" | "replayed";
+            /**
              * Format: uuid
-             * @description The statement import (undo with DELETE …/bank-statements/{importId}).
+             * @description The photo / scanned statement's record (GET …/bank-statements/reviews); null for a text file imported directly.
+             */
+            review_uuid: string | null;
+            /** @description Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS or NO_ACCOUNT; empty when imported. */
+            reason: string;
+            /** @description The statement waits for the office (pending, or replayed while it waits). */
+            waiting: boolean;
+            /** @description Pages read (photo / scanned statement). */
+            pages: number;
+            /** @description Short Turkish status: "Ekstre alındı, N hareket aktarıldı" or "Ekstre alındı, kontrol bekliyor". */
+            message: string;
+            /**
+             * Format: uuid
+             * @description The statement import (undo with DELETE …/bank-statements/{importId}); zero when nothing was imported.
              */
             import_id: string;
-            /** @description pdf, excel, csv or mt940. */
+            /** @description pdf, excel, csv, mt940 or photo. */
             format: string;
             /** @description The bank that read the file; empty when unknown. */
             bank_id: string;
@@ -40075,7 +40197,7 @@ export interface operations {
         parameters: {
             query?: {
                 period?: string;
-                type?: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file";
+                type?: "invoice" | "bank_transaction" | "expense" | "retail_sale" | "foreign_invoice" | "late_document" | "whatsapp_file" | "bank_statement_review";
                 engagement?: string;
                 limit?: number;
                 offset?: number;
@@ -56212,6 +56334,11 @@ export interface operations {
                     file: string;
                     /** Format: uuid */
                     cash_box_uuid?: string;
+                    /**
+                     * Format: uuid
+                     * @description The statement waiting for a check (GET …/bank-statements/reviews, #1167) these reviewed pages save; it stops waiting once the import is kept.
+                     */
+                    review_uuid?: string;
                     /** @description A scanned PDF is not read here but answered with `SCANNED_PDF_REVIEW` (read it with `…/bank-statements/photo-read`) */
                     review_scanned?: boolean;
                     /** @description JSON {"columns":[{"header","field"}],"skip_rows":[int],"edits":[{"row","column","value"}]} */
@@ -57822,6 +57949,77 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTenantBankStatementReviews: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The waiting statements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: {
+                            items: components["schemas"]["BankStatementReviewItem"][];
+                            total: number;
+                        };
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    dismissTenantBankStatementReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                reviewUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dropped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

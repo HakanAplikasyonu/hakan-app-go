@@ -146,6 +146,8 @@ type Querier interface {
 	// Birincil işaretini kaldırır (yeni birincil yazılmadan önce; kısmi tekil
 	// dizin aynı anda iki birincile izin vermez).
 	ClearTaxpayerPrimaryPhone(ctx context.Context, arg ClearTaxpayerPrimaryPhoneParams) error
+	// Müşavir düzeltip kaydetti (imported) ya da kaldırdı (dismissed).
+	CloseBankStatementReview(ctx context.Context, arg CloseBankStatementReviewParams) (int64, error)
 	// İstenen belge başka yoldan geldi (ekstre içe aktarıldı, o ayın hareketleri
 	// var): aynı başlıklı açık ya da gönderilmiş istek tamamlanır, mükellefe
 	// hatırlatma gitmez.
@@ -263,6 +265,7 @@ type Querier interface {
 	CountOutboxByStatus(ctx context.Context, status string) (int64, error)
 	// Aktarımın cari adımında henüz Luca'da bulunmamış / açılmamış cariler.
 	CountPendingAgentTaskCounterparties(ctx context.Context, arg CountPendingAgentTaskCounterpartiesParams) (int64, error)
+	CountPendingBankStatementReviews(ctx context.Context, arg CountPendingBankStatementReviewsParams) (int64, error)
 	CountPendingOrganizationInvitations(ctx context.Context, organizationID int64) (int64, error)
 	// tenant-lint: org-wide ofis dönem matrisi sayımı; ListPeriodMatrixEngagements ile aynı süzgeç
 	CountPeriodMatrixEngagements(ctx context.Context, arg CountPeriodMatrixEngagementsParams) (int64, error)
@@ -570,6 +573,9 @@ type Querier interface {
 	// Bir hareketin anahtarlarına uyan takma adlar: kural önce, sonra IBAN >
 	// VKN/TCKN > ad, yön tutan önce.
 	FindBankCounterpartyAliases(ctx context.Context, arg FindBankCounterpartyAliasesParams) ([]BankCounterpartyAlias, error)
+	// WhatsApp'tan gelen fotoğraf / taranmış ekstreler (#1167).
+	// Aynı dosya daha önce geldi mi (kaldırılanlar hariç).
+	FindBankStatementReviewBySHA(ctx context.Context, arg FindBankStatementReviewBySHAParams) (BankStatementReview, error)
 	// 21 §5 kural 2: aynı hesap + tarih + yön + tutar + işlem sonrası bakiye.
 	FindBankTransactionByBalance(ctx context.Context, arg FindBankTransactionByBalanceParams) (BankTransaction, error)
 	FindBankTransactionBySource(ctx context.Context, arg FindBankTransactionBySourceParams) (int64, error)
@@ -607,6 +613,9 @@ type Querier interface {
 	FindInvoicesByETTN(ctx context.Context, arg FindInvoicesByETTNParams) ([]Invoice, error)
 	// 01 §6 kural 2: karşı taraf VKN/TCKN + fatura no + tarih.
 	FindInvoicesByPartyNumberDate(ctx context.Context, arg FindInvoicesByPartyNumberDateParams) ([]Invoice, error)
+	// Aynı sohbetten az önce gelen ve kontrol bekleyen ekstre: yeni fotoğraf
+	// onun sonraki sayfasıdır.
+	FindOpenBankStatementReviewForChat(ctx context.Context, arg FindOpenBankStatementReviewForChatParams) (BankStatementReview, error)
 	// Aynı içerik ikinci kez gelirse açık talep tekrar kullanılır.
 	FindOpenChangeRequestByHash(ctx context.Context, arg FindOpenChangeRequestByHashParams) (ChangeRequest, error)
 	// 01 §6 kural 3: karşı taraf + tarih + ödenecek tutar (±tolerans). Beyan
@@ -688,6 +697,7 @@ type Querier interface {
 	GetBankCounterpartyAliasByKey(ctx context.Context, arg GetBankCounterpartyAliasByKeyParams) (BankCounterpartyAlias, error)
 	GetBankPosting(ctx context.Context, arg GetBankPostingParams) (BankTransactionPosting, error)
 	GetBankPostingView(ctx context.Context, arg GetBankPostingViewParams) (GetBankPostingViewRow, error)
+	GetBankStatementReview(ctx context.Context, arg GetBankStatementReviewParams) (BankStatementReview, error)
 	GetBankTransaction(ctx context.Context, arg GetBankTransactionParams) (BankTransaction, error)
 	// Tek hareketin ekranı (#528): hareket, eşleşmeleri ve adayları.
 	GetBankTransactionByUUID(ctx context.Context, arg GetBankTransactionByUUIDParams) (BankTransaction, error)
@@ -1078,6 +1088,7 @@ type Querier interface {
 	// Dosyaya giren hareketler. items: [{"id": 1, "previous": 0}, ...]
 	InsertBankStatementExportItems(ctx context.Context, arg InsertBankStatementExportItemsParams) (int64, error)
 	InsertBankStatementMark(ctx context.Context, arg InsertBankStatementMarkParams) error
+	InsertBankStatementReview(ctx context.Context, arg InsertBankStatementReviewParams) (BankStatementReview, error)
 	InsertBankTransaction(ctx context.Context, arg InsertBankTransactionParams) (BankTransaction, error)
 	InsertBankTransactionDocument(ctx context.Context, arg InsertBankTransactionDocumentParams) error
 	InsertBankTransactionMatch(ctx context.Context, arg InsertBankTransactionMatchParams) (BankTransactionMatch, error)
@@ -1442,6 +1453,7 @@ type Querier interface {
 	// same_kind: mükellefin aynı banka ve para birimindeki hesap sayısı (istek
 	// başlığı ayırt edilsin); taxpayer_missing: mükellefin toplam eksiği.
 	ListBankStatementGaps(ctx context.Context, arg ListBankStatementGapsParams) ([]ListBankStatementGapsRow, error)
+	ListBankStatementReviews(ctx context.Context, arg ListBankStatementReviewsParams) ([]BankStatementReview, error)
 	// Banka ekstresi şablonları (issue #383): ofisin kaydettiği başlık
 	// düzenleri. Başlangıç şablonları kodda (banking/statement/templates.go).
 	ListBankStatementTemplates(ctx context.Context, organizationID int64) ([]BankStatementTemplate, error)
@@ -1697,7 +1709,8 @@ type Querier interface {
 	// listede. AI önerisi olmayan ve fişi kesilmemiş faturalar, eşleşmemiş banka
 	// hareketleri, onay bekleyen masraf fişleri ve Z raporları, mükelleften
 	// gelen ve işlenmemiş yabancı hizmet faturaları, karar bekleyen geç
-	// belgeler, WhatsApp'tan gelip bekleyen dosyalar. Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
+	// belgeler, WhatsApp'tan gelip bekleyen dosyalar ve kontrol bekleyen
+	// ekstreler (#1167). Her tür kendi içinde @cap ile sınırlıdır; birleşik liste
 	// @lim / @off ile sayfalanır. Görünürlük: read_all yoksa yalnız atanan
 	// mükellefler; belge görünürlüğü ofis değişiminde engagement_document_visible.
 	// tenant-lint: org-wide ofisin gelen kutusu; read_all yoksa yalnız atanan işler (engagement_assignments)
@@ -2875,6 +2888,7 @@ type Querier interface {
 	UpdateAutomationRule(ctx context.Context, arg UpdateAutomationRuleParams) (AutomationRule, error)
 	UpdateBankConnectionSetup(ctx context.Context, arg UpdateBankConnectionSetupParams) (SourceConnection, error)
 	UpdateBankCounterpartyAlias(ctx context.Context, arg UpdateBankCounterpartyAliasParams) (BankCounterpartyAlias, error)
+	UpdateBankStatementReview(ctx context.Context, arg UpdateBankStatementReviewParams) (BankStatementReview, error)
 	// Müşavirin hesap düzenlemesi (#780): ad, banka, şube, IBAN, para birimi,
 	// kullanımda / pasif. Alanlar Go tarafında mevcut satırla birleştirilir.
 	UpdateCashBox(ctx context.Context, arg UpdateCashBoxParams) (CashBox, error)

@@ -24,6 +24,9 @@ export type BankStatementAnalysis =
   components["schemas"]["BankStatementAnalysis"];
 export type BankStatementPhotoReview =
   components["schemas"]["BankStatementPhotoReview"];
+/** WhatsApp'tan gelip kontrol bekleyen ekstre (#1167). */
+export type BankStatementReviewItem =
+  components["schemas"]["BankStatementReviewItem"];
 export type BankStatementPreviewRow =
   components["schemas"]["BankStatementPreviewRow"];
 /** Tablo önizlemesinde müşavirin kararları (içe aktarmaya gider). */
@@ -239,11 +242,16 @@ export const bankPostingService = {
      * kontrol penceresinde okunur (#1167).
      */
     reviewScanned = false,
+    /**
+     * Kontrol bekleyen ekstre (#1167): kaydedilince listeden düşer.
+     */
+    reviewUuid?: string,
   ) {
     const fields: Record<string, string> = {};
     if (overrides) fields.overrides = JSON.stringify(overrides);
     if (cashBox) fields.cash_box_uuid = cashBox;
     if (reviewScanned) fields.review_scanned = "true";
+    if (reviewUuid) fields.review_uuid = reviewUuid;
     return upload<BankStatementReport>(
       slug,
       `${eng(engagement)}/bank-statements${preview ? "?preview=true" : ""}`,
@@ -261,6 +269,26 @@ export const bankPostingService = {
       slug,
       `${eng(engagement)}/bank-statements/photo-read`,
       files,
+    );
+  },
+  /**
+   * WhatsApp'tan gelip kontrol bekleyen ekstreler (#1167): bakiyesi
+   * tutmayan, bakiyesi olmayan ya da hesabı bulunamayan; hiçbir hareketi
+   * aktarılmamış. Her biri okunan sayfalarla ve denetimle gelir.
+   */
+  async statementReviews(slug: string, engagement: string) {
+    const r = await tenantRequest<{
+      items: BankStatementReviewItem[];
+      total: number;
+    }>(slug, "GET", `${eng(engagement)}/bank-statements/reviews`);
+    return r.items ?? [];
+  },
+  /** Kontrol bekleyen ekstreyi listeden kaldırır (hiçbir şey aktarılmaz). */
+  dismissStatementReview(slug: string, engagement: string, id: string) {
+    return tenantRequest<void>(
+      slug,
+      "POST",
+      `${eng(engagement)}/bank-statements/reviews/${encodeURIComponent(id)}/dismiss`,
     );
   },
   /** Düzeltilen sayfaları fotoğrafları yeniden okumadan denetler. */

@@ -16,12 +16,13 @@ import (
 
 // boundedLists ignore limit; each is bounded by its domain.
 var boundedLists = map[string]string{
+	"GET /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews":     "statements of one taxpayer that wait for the office (#1167): at most 50 (MaxPendingReviews), capped in SQL",
 	"GET /v1/tenant/engagements/{engagementUuid}/phones":                      "phone numbers of one taxpayer (#1145): at most 20 per office (MaxTaxpayerPhones), capped in SQL (LIMIT 50)",
 	"GET /v1/tenant/engagements/{engagementUuid}/document-tasks/missing":      "missing documents of one taxpayer for one month (#780): one row per document kind / bank account",
 	"GET /v1/tenant/engagements/{engagementUuid}/late-documents":              "late documents of one taxpayer (#780 C), capped in SQL",
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers":                     "uploaded books of one taxpayer, a few per period (#780), capped in SQL (LIMIT 500)",
 	"GET /v1/tenant/late-documents/summary":                                   "one row per taxpayer with late documents (#780 C), capped in SQL",
-	"GET /v1/tenant/inbox":                                                    "Gelen kutusu (#780 b): honours limit (max 200), each of the six types capped in SQL (limit + offset, offset at most 2000)",
+	"GET /v1/tenant/inbox":                                                    "Gelen kutusu (#780 b): honours limit (max 200), each type capped in SQL (limit + offset, offset at most 2000)",
 	"GET /v1/tenant/engagements/{engagementUuid}/foreign-invoices":            "foreign service invoices of one taxpayer and month (#780 A1), capped in SQL (LIMIT 500)",
 	"GET /v1/tenant/agent-documents":                                          "files from the desktop agent (#780 e), paged (limit at most 200)",
 	"GET /v1/tenant/luca-companies/matches":                                   "Luca firma eşleştirme: one row per active taxpayer of the office, capped in SQL (LIMIT 2000)",

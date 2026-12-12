@@ -5419,8 +5419,10 @@ paths:
         awaiting approval, foreign service invoices the taxpayer sent that
         are still drafts, late documents awaiting a decision and WhatsApp files
         waiting for the office (`whatsapp_file`: a document that answers no
-        task, a failed or a manual capture), the last two
-        regardless of period. `period` defaults to the current month
+        task, a failed or a manual capture) and bank statements sent from
+        WhatsApp that wait for a check (`bank_statement_review`, #1167:
+        their balances do not add up or their account was not found; nothing
+        was imported), the last three regardless of period. `period` defaults to the current month
         (Europe/Istanbul). `engagement` narrows to one taxpayer. Each type is
         capped in SQL and the merged list is paged with `limit` / `offset`;
         pass `next_cursor` back as `cursor` (null on the last page). Counts
@@ -5431,7 +5433,7 @@ paths:
         - bearerAuth: []
       parameters:
         - { name: period, in: query, required: false, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
-        - { name: type, in: query, required: false, schema: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file] } }
+        - { name: type, in: query, required: false, schema: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file, bank_statement_review] } }
         - { name: engagement, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 2000, default: 0 } }
@@ -18634,6 +18636,10 @@ paths:
               properties:
                 file: { type: string, format: binary }
                 cash_box_uuid: { type: string, format: uuid }
+                review_uuid:
+                  type: string
+                  format: uuid
+                  description: "The statement waiting for a check (GET …/bank-statements/reviews, #1167) these reviewed pages save; it stops waiting once the import is kept."
                 review_scanned:
                   type: boolean
                   description: A scanned PDF is not read here but answered with `SCANNED_PDF_REVIEW` (read it with `…/bank-statements/photo-read`)
@@ -20003,6 +20009,68 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    get:
+      tags: [Bank]
+      operationId: listTenantBankStatementReviews
+      summary: Bank statements that wait for a check
+      description: |
+        Requires `tenant.bank.read` (#1167). Statements sent from WhatsApp
+        (photos, scanned or text statements) that were not imported because
+        their balances do not add up, carry no balance or name no known
+        account. Nothing of them was written. Newest first, at most 50. Each
+        carries its read pages and the check of the review step (`review`),
+        to open the "Ekstre fotoğrafını kontrol edin" dialog prefilled. To
+        save one, upload the reviewed pages to `POST …/bank-statements` with
+        `review_uuid`; to drop it, `POST …/reviews/{reviewUuid}/dismiss`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The waiting statements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [items, total]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: "#/components/schemas/BankStatementReviewItem" }
+                      total: { type: integer }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/engagements/{engagementUuid}/bank-statements/reviews/{reviewUuid}/dismiss:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: reviewUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Bank]
+      operationId: dismissTenantBankStatementReview
+      summary: Drop a statement that waits for a check
+      description: Requires `tenant.bank.write` (#1167). Nothing was imported from it; it leaves the list and the inbox. The same file sent again is read again.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Dropped }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/engagements/{engagementUuid}/bank-statements/{importId}:
@@ -25532,9 +25600,19 @@ paths:
           (undo with `DELETE …/bank-statements/{importId}`); the same file
           again imports nothing (`replayed: true`, still `201`). Errors keep
           the import's codes, e.g. `422 STATEMENT_LAYOUT_UNKNOWN` (columns
-          not known: import it once from the panel), `422
-          BANK_ACCOUNT_REQUIRED`, `422 UNKNOWN_BANK_ACCOUNT`, `415
-          UNSUPPORTED_FILE`; a photo answers `400`.
+          not known: import it once from the panel), `415 UNSUPPORTED_FILE`;
+          a HEIC photo answers `400`.
+          A JPEG / PNG / WebP photo or a scanned PDF (#1167) is read and
+          checked like the panel's review step (`…/bank-statements/photo-read`).
+          When every balance adds up and the account is found it is imported
+          at once (`bank_statement.status: imported`); otherwise nothing is
+          written and it waits on the Banka page and in the inbox
+          (`status: pending`, `reason`, `review_uuid`; `uuid` is the review).
+          A text file whose balance breaks or whose account is not found
+          waits the same way. Photos of the same chat sent within 10 minutes
+          of a waiting statement are its next pages, in arrival order. The
+          same file again is not read or imported again (`status: replayed`).
+          `bank_statement.message` is the short Turkish status to show.
 
         The same file saved again to the same target answers `200` with the
         first save (`replayed: true`), without a second AI read.
@@ -32520,6 +32598,25 @@ components:
               row: { type: integer }
               reason: { type: string }
 
+    BankStatementReviewItem:
+      type: object
+      required: [uuid, source, file_name, status, reason, lines, page_count, import_id, created_at, review]
+      properties:
+        uuid: { type: string, format: uuid }
+        source: { type: string, enum: [whatsapp] }
+        file_name: { type: string }
+        status: { type: string, enum: [pending, imported, dismissed] }
+        reason: { type: string, enum: [BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT], description: Why it waits }
+        lines: { type: integer, description: Movements read when it arrived }
+        page_count: { type: integer }
+        import_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        review:
+          description: The pages and the check, as the review step answers it
+          oneOf:
+            - $ref: "#/components/schemas/BankStatementPhotoReview"
+            - type: "null"
+
     EnvelopeBankStatementReport:
       type: object
       required: [success, data, meta]
@@ -38657,7 +38754,7 @@ components:
       type: object
       required: [type, uuid, engagement_uuid, taxpayer_title, amount, currency, date, description, reference, detail, target, can_approve]
       properties:
-        type: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file] }
+        type: { type: string, enum: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file, bank_statement_review] }
         uuid: { type: string, format: uuid }
         engagement_uuid: { type: string, format: uuid }
         taxpayer_title: { type: string }
@@ -38666,7 +38763,7 @@ components:
         date: { type: [string, "null"], format: date, description: "Document date; arrival date for late documents and WhatsApp files" }
         description: { type: string, description: "Counterparty, vendor or bank description; the file name of a WhatsApp file" }
         reference: { type: [string, "null"], description: "Invoice, receipt or Z report number; the error code of a failed WhatsApp file" }
-        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, or reason:target of a WhatsApp file (reason: unfiled, failed, manual)" }
+        detail: { type: [string, "null"], description: "Invoice direction, bank side (A/B), receipt type, foreign invoice source, document_type:period of a late document, reason:target of a WhatsApp file (reason: unfiled, failed, manual), or the reason a statement waits (BALANCE_BREAK, NO_BALANCE, ROW_ERRORS, NO_ACCOUNT)" }
         target:
           type: object
           required: [tab, id]
@@ -38678,7 +38775,7 @@ components:
 
     InboxCounts:
       type: object
-      required: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file, total]
+      required: [invoice, bank_transaction, expense, retail_sale, foreign_invoice, late_document, whatsapp_file, bank_statement_review, total]
       properties:
         invoice: { type: integer, format: int64 }
         bank_transaction: { type: integer, format: int64 }
@@ -38687,6 +38784,7 @@ components:
         foreign_invoice: { type: integer, format: int64 }
         late_document: { type: integer, format: int64 }
         whatsapp_file: { type: integer, format: int64, description: "WhatsApp files waiting for the office, whatever the period" }
+        bank_statement_review: { type: integer, format: int64, description: "Bank statements sent from WhatsApp that wait for a check (#1167), whatever the period" }
         total: { type: integer, format: int64 }
 
     InboxList:
@@ -41113,10 +41211,16 @@ components:
 
     WhatsAppBankStatementResult:
       type: object
-      required: [import_id, format, bank_id, accounts, lines, inserted, merged, skipped, possible_duplicates, gaps, held]
+      required: [status, review_uuid, reason, waiting, pages, message, import_id, format, bank_id, accounts, lines, inserted, merged, skipped, possible_duplicates, gaps, held]
       properties:
-        import_id: { type: string, format: uuid, description: "The statement import (undo with DELETE …/bank-statements/{importId})." }
-        format: { type: string, description: "pdf, excel, csv or mt940." }
+        status: { type: string, enum: [imported, pending, replayed], description: "imported; pending: waits for a check on the Banka page, nothing written (#1167); replayed: the same file came before, nothing done." }
+        review_uuid: { type: [string, "null"], format: uuid, description: "The photo / scanned statement's record (GET …/bank-statements/reviews); null for a text file imported directly." }
+        reason: { type: string, description: "Why it waits: BALANCE_BREAK, NO_BALANCE, ROW_ERRORS or NO_ACCOUNT; empty when imported." }
+        waiting: { type: boolean, description: "The statement waits for the office (pending, or replayed while it waits)." }
+        pages: { type: integer, description: "Pages read (photo / scanned statement)." }
+        message: { type: string, description: "Short Turkish status: \"Ekstre alındı, N hareket aktarıldı\" or \"Ekstre alındı, kontrol bekliyor\"." }
+        import_id: { type: string, format: uuid, description: "The statement import (undo with DELETE …/bank-statements/{importId}); zero when nothing was imported." }
+        format: { type: string, description: "pdf, excel, csv, mt940 or photo." }
         bank_id: { type: string, description: "The bank that read the file; empty when unknown." }
         accounts: { type: integer, description: "Account blocks in the file." }
         lines: { type: integer }
