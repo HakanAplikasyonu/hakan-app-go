@@ -32,6 +32,9 @@ export function useShellCounts(): ShellCounts {
   const items: ShellCounts["items"] = {};
   if (d?.review) items.review = d.review.pending;
   if (d?.warnings) items.warnings = d.warnings.blocker;
+  // Yapılacaklar (#1167): bekleyen öneri + açık engelleyici uyarı.
+  if (d?.review || d?.warnings)
+    items.todo = (d?.review?.pending ?? 0) + (d?.warnings?.blocker ?? 0);
   if (directory.list.length) items.taxpayers = directory.list.length;
 
   const list = agents.data?.items;

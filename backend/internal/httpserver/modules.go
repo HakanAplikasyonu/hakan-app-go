@@ -3,6 +3,7 @@ package httpserver
 import (
 	automationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
 	communicationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
+	legislationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
 	officesitemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesite"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officialnotices"
@@ -132,6 +133,8 @@ type moduleHandlers struct {
 	agentTasks *agenttasksmodule.Handler
 	// officesite: ofis web sitesi (O1).
 	officesite *officesitemodule.Handler
+	// legislation: Mevzuat akışı (#1167).
+	legislation *legislationmodule.Handler
 	// engagements resolves {engagementUuid} for engagement-scoped module routes.
 	engagements engagementctx.Resolver
 	// rlsScope is rls.Middleware for modules whose tables are enforced.
@@ -183,5 +186,6 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		bankcoverage.Module{H: h.bankCoverage, Engagements: h.engagements},
 		agenttasksmodule.Module{H: h.agentTasks, Scope: h.rlsScope},
 		officesitemodule.Module{H: h.officesite},
+		legislationmodule.Module{H: h.legislation},
 	}
 }

@@ -109,6 +109,7 @@ import {
   EngagementPicker,
   useSelectedEngagement,
 } from "./engagement-picker";
+import { SetupSection } from "./setup-section";
 import {
   DOUBLE_BOOKING_CODES,
   DoubleBookingReview,
@@ -1449,10 +1450,6 @@ function JournalsInner() {
         ) : null}
       </div>
 
-      {/* Faturaları Luca'ya aktarma düzeni (#1160): alış ve satış
-          faturalarının fiş satırları; sayfanın başında görünür. */}
-      {engagement ? <LucaInvoiceLineModePanel engagement={engagement} /> : null}
-
       {/* Mükellef değişince yarım fiş öbür mükellefe taşınmaz (#573). */}
       <NewDraft key={engagement} engagement={engagement} />
 
@@ -1581,13 +1578,18 @@ function JournalsInner() {
         </Panel>
       ) : null}
 
-      <ExportDocumentsPanel engagement={engagement} />
-
-      <LucaPullSettingsPanel engagement={engagement} />
-
       <JournalTransfersPanel engagement={engagement} />
 
-      <EdefterCheckPanel engagement={engagement} period={period} />
+      {/* Ayarlar ve kurulum (#1167): fatura satır düzeni (#1160), aktarım
+          belgeleri, Luca'dan çekme ayarları ve e-Defter kontrolü. */}
+      <SetupSection>
+        {engagement ? (
+          <LucaInvoiceLineModePanel engagement={engagement} />
+        ) : null}
+        <ExportDocumentsPanel engagement={engagement} />
+        <LucaPullSettingsPanel engagement={engagement} />
+        <EdefterCheckPanel engagement={engagement} period={period} />
+      </SetupSection>
     </div>
   );
 }

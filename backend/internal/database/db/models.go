@@ -1881,6 +1881,46 @@ type LegalDocument struct {
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 }
 
+type LegislationItem struct {
+	ID           int64              `json:"id"`
+	Uuid         uuid.UUID          `json:"uuid"`
+	IssueDate    pgtype.Date        `json:"issue_date"`
+	Repeated     bool               `json:"repeated"`
+	Position     int32              `json:"position"`
+	Section      string             `json:"section"`
+	Kind         string             `json:"kind"`
+	Title        string             `json:"title"`
+	Url          string             `json:"url"`
+	Relevant     bool               `json:"relevant"`
+	Tags         []string           `json:"tags"`
+	Summary      pgtype.Text        `json:"summary"`
+	SummarizedAt pgtype.Timestamptz `json:"summarized_at"`
+	Source       string             `json:"source"`
+	FetchedAt    pgtype.Timestamptz `json:"fetched_at"`
+}
+
+type LegislationPost struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	ItemID         int64              `json:"item_id"`
+	Title          string             `json:"title"`
+	Note           string             `json:"note"`
+	Status         string             `json:"status"`
+	ShareCount     int32              `json:"share_count"`
+	ViewCount      int32              `json:"view_count"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LegislationRead struct {
+	OrganizationID int64              `json:"organization_id"`
+	UserID         int64              `json:"user_id"`
+	SeenAt         pgtype.Timestamptz `json:"seen_at"`
+}
+
 type LogPurgeRule struct {
 	ID               int64              `json:"id"`
 	Uuid             uuid.UUID          `json:"uuid"`

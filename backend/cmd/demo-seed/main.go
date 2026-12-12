@@ -389,6 +389,10 @@ func seed(ctx context.Context, pool *pgxpool.Pool, pass, clickfixWidgetID string
 	if err := seedExchangeRates(ctx, pool, time.Now()); err != nil {
 		return fmt.Errorf("exchange rates: %w", err)
 	}
+	// Mevzuat akışı (#1167): dün ve bugünün uydurma Resmî Gazete maddeleri.
+	if err := seedLegislation(ctx, pool, time.Now()); err != nil {
+		return fmt.Errorf("legislation: %w", err)
+	}
 	// Ay sonu kapanış zinciri (#780): mükellefler farklı adımlarda dursun.
 	if err := seedCloseChain(ctx, pool, org.ID); err != nil {
 		return fmt.Errorf("close chain: %w", err)

@@ -5,7 +5,8 @@ import { DEMO, officePath, uiLogin } from "./lib";
 /**
  * "Yemeğe çıktı" ne? (#710): menüdeki "Yevmiye ve çıktı" yanlış okunuyordu.
  * Ekranın adı "Fişler ve aktarım"; başlığın altında ne işe yaradığı sade
- * Türkçe yazar. Eski ad hiçbir yerde görünmez.
+ * Türkçe yazar. Eski ad hiçbir yerde görünmez. Menüde artık "Aktarımlar"
+ * var (#1167); Fişler ekranının adresi açık, kırıntıda adı yazar.
  *
  * Veri: demo ofisi; yalnız okur.
  */
@@ -15,8 +16,8 @@ test("menü ve sayfa: Fişler ve aktarım, ne işe yaradığı yazar (#710)", as
   await page.setViewportSize({ width: 1440, height: 900 });
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath());
-  const link = page.getByRole("link", { name: "Fişler ve aktarım" }).first();
-  await expect(link).toHaveAttribute("href", /\/journals/);
+  const link = page.getByRole("link", { name: "Aktarımlar", exact: true }).first();
+  await expect(link).toHaveAttribute("href", /\/transfers$/);
   await expect(page.getByText("Yevmiye ve çıktı")).toHaveCount(0);
 
   await page.goto(officePath("/journals"));

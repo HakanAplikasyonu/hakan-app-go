@@ -135,3 +135,5 @@ taxpayer_phones
 bank_statement_reviews engagement
 bank_statement_review_files engagement
 edefter_deadline_overrides
+legislation_posts
+legislation_reads

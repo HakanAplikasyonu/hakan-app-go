@@ -26220,6 +26220,112 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/legislation:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: listLegislation
+      summary: The legislation feed (Mevzuat, #1167)
+      description: |
+        Requires `tenant.settings.read`. Items of the Resmî Gazete daily
+        index (platform-wide, fetched by the worker), newest first.
+        `filter=relevant` (default) keeps the items tagged for accounting
+        offices (tax, social security, e-invoice…), `all` keeps every item.
+        `new`: fetched after the caller last opened the page (`POST
+        /v1/tenant/legislation/seen`). `post`: this office approved the item.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [relevant, all] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: A page of the feed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/seen:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Tenant]
+      operationId: markLegislationSeen
+      summary: The caller opened the Mevzuat page (#1167)
+      description: Requires `tenant.settings.read`. Items fetched before now are no longer `new` for the caller.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Recorded }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/items/{itemUuid}/summary:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: itemUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Tenant]
+      operationId: legislationItemSummary
+      summary: The item's short plain-Turkish note (#1167)
+      description: |
+        Requires `tenant.settings.write`. Returns the stored note, or writes
+        it with AI (billed to this office, kept for every office) when the
+        item is relevant, AI is on (`LEGISLATION_AI_SUMMARY`) and the daily
+        platform cap (`LEGISLATION_AI_DAILY_MAX`) is not reached. Otherwise
+        `status` says why there is none.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The note or why there is none
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationSummary" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/items/{itemUuid}/approve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: itemUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Tenant]
+      operationId: approveLegislationItem
+      summary: Approve an item for the office's clients (#1167)
+      description: |
+        Requires `tenant.settings.write`. Creates the office's post with its
+        own title (1–300 characters) and note (at most 3000). Once per item:
+        `409 ALREADY_APPROVED`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegislationPostInput" }
+      responses:
+        "201":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPostRef" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/automations:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -42202,6 +42308,76 @@ components:
         site: { $ref: "#/components/schemas/OfficeSite" }
         published_at: { type: string, format: date-time }
         logo_url: { type: [string, "null"] }
+    LegislationPostRef:
+      type: object
+      required: [uuid, status]
+      properties:
+        uuid: { type: string, format: uuid }
+        status: { type: string, enum: [published, withdrawn] }
+    LegislationItem:
+      type: object
+      required: [uuid, issue_date, repeated, section, kind, title, url, relevant, tags, summary, fetched_at, new, post]
+      properties:
+        uuid: { type: string, format: uuid }
+        issue_date: { type: string, format: date, description: "The Resmî Gazete issue day" }
+        repeated: { type: boolean, description: "Published in a mükerrer (extra) issue" }
+        section: { type: string, description: "e.g. YÜRÜTME VE İDARE BÖLÜMÜ" }
+        kind: { type: string, description: "e.g. TEBLİĞLER" }
+        title: { type: string }
+        url: { type: string, description: "The original text on the Resmî Gazete (https)" }
+        relevant: { type: boolean }
+        tags: { type: array, items: { type: string } }
+        summary: { type: [string, "null"], description: "Short plain-Turkish AI note, when written" }
+        fetched_at: { type: string, format: date-time }
+        new: { type: boolean, description: "Fetched after the caller last opened the page" }
+        post:
+          oneOf:
+            - $ref: "#/components/schemas/LegislationPostRef"
+            - type: "null"
+    LegislationPage:
+      type: object
+      required: [items, total, new_count, summaries_on, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LegislationItem" } }
+        total: { type: integer }
+        new_count: { type: integer }
+        summaries_on: { type: boolean, description: "AI notes are available" }
+        limit: { type: integer }
+        offset: { type: integer }
+    LegislationSummary:
+      type: object
+      required: [status, summary]
+      properties:
+        status: { type: string, enum: [ready, "off", limit, not_relevant, failed] }
+        summary: { type: [string, "null"] }
+    LegislationPostInput:
+      type: object
+      required: [title, note]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        note: { type: string, maxLength: 3000 }
+    EnvelopeLegislationPage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationSummary:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationSummary" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationPostRef:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPostRef" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeOfficeSiteView:
       type: object
       required: [success, data, meta]

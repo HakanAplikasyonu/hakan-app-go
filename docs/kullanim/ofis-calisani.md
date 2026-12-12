@@ -23,11 +23,58 @@ saklanır.
 1. **Sıradaki iş:** her mükellefin dönem kapanışında sıradaki adımını görün
    ve tek tıkla (onayınızla) çalıştırın.
 2. **Genel bakış / Komuta merkezi:** işi geride olan mükellefleri görün.
-3. **e-Fatura yükle:** gelen e-Fatura / e-Arşiv dosyalarını yükleyin.
-4. **İnceleme kuyruğu:** hesap kodu önerilerini karara bağlayın.
-5. **Uyarılar:** kontrollerin bulduğu sorunları kapatın.
-6. **Fişler ve aktarım:** fişi onaylayın, Luca / Zirve dosyasını indirin
-   (yetkiniz varsa).
+3. **Yapılacaklar:** onay bekleyen öneriler ve açık uyarılar mükellef
+   mükellef. Satıra tıklayınca mükellefin **Ay** ekranı sorunlu fişlerle
+   açılır.
+4. **Ay ekranı:** dosyaları bırakın, sorunlu fişleri düzeltin, onaylayın.
+5. **Aktarımlar:** mükelleflerin ayı tür tür; **Gönder** Ay ekranını açar,
+   oradan Luca'ya aktarırsınız.
+
+Kenar menü sadeleşti: **İnceleme kuyruğu** ve **Uyarılar** Yapılacaklar
+ekranının başındaki bağlantılarla, **Fişler ve aktarım** ve **e-Fatura
+yükle** mükellefin Ay ekranından açılır; eski adresler aynen çalışır.
+Mükellef sekmelerinde Ay ilk sırada; Uyarılar, İnceleme, Fişler, Yüklemeler
+ve e-Müstahsil gibi arada bir açılanlar **Diğer** menüsündedir (işletme
+defterli mükellefte Uyarılar, İnceleme ve Yüklemeler çubukta kalır).
+
+## Yapılacaklar
+
+Seçili ayda her mükellefin bekleyen işi tek satırda: onay bekleyen öneri,
+açık uyarı, engelleyici uyarı, işlenmemiş kayıt (banka, masraf, Z raporu) ve
+eksik belge. Engelleyici uyarısı olan mükellef en üsttedir. Sayıya tıklayınca
+o mükellefin İnceleme ya da Uyarılar ekranı, satıra tıklayınca Ay ekranı
+**Sorunlu** süzgeciyle açılır. Yalnız iş olan mükellefler listelenir.
+
+## Ay ekranı
+
+Mükellefin ilk sekmesi **Ay**, seçtiğiniz ayın bütün işini tek ekranda
+toplar:
+
+- **Ay seçimi:** üstteki oklarla önceki / sonraki aya geçin.
+- **Tür sekmeleri:** Tümü, Alış faturası, Satış faturası, Masraf, Z raporu,
+  Banka ve Diğer. Her sekme kaç fiş olduğunu ve kaçının sorunlu olduğunu
+  yazar (ör. "Masraf 2 · 1 sorunlu"); sekmelerin toplamı Tümü'ye eşittir.
+  Türün bu ay Luca'ya gidip gitmediği de sekmede görünür ("Luca: sırada",
+  "Luca: aktarılıyor", "Luca'ya aktarıldı").
+- **Sorunlu:** yalnız sorunlu fişleri gösterir. Sorunlu fişin solu renklidir
+  (kırmızı: onaylanamaz, sarı: bakılmalı); sorunsuz fiş yeşil tikle "Hazır"
+  yazar.
+- **Fişin ayrıntısı:** satırdaki panel düğmesi, çift tık ya da Enter fişi
+  sağda açar: sorunun açıklaması, satırlar (**Hesabı değiştir**), **Fişi
+  onayla** ve kaynak belge. Masrafta onay / ret, banka hareketinde
+  eşleştirme, faturada PDF doğrudan bu panelde yapılır.
+- **Dosya bırakma:** ekranın herhangi bir yerine dosya bırakın. XML / ZIP
+  e-Fatura yüklemesine, Excel ve MT940 banka ekstresine, fotoğraf fiş
+  okumaya, PDF önce e-Faturaya sonra fiş okumaya gider. Masraf, Z raporu ya
+  da e-Müstahsil listesi için önce **Tür** seçin. Her dosyanın sonucu alanın
+  altında kısaca yazar.
+- **Şimdi çek:** mükellefin entegratör bağlantısı varsa son çekme zamanı
+  yazar; **Şimdi çek** faturaları ekrandan çıkmadan çeker.
+- **Luca'ya aktar:** fişleri kutularından seçin ya da bir türün sekmesini
+  açın; düğme o türleri seçili getirir. Aktarım her tür için ayrıdır ve
+  önce ön kontrol yapılır. Masaüstü yardımcısı kapalıysa **Fişler ve
+  aktarım** ile Excel indirilir.
+- **Excel görünümü:** fişleri Luca'nın fiş Excel'indeki gibi gösterir.
 
 ## Ay ekranı
 

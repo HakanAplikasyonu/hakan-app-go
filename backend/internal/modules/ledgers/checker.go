@@ -15,7 +15,7 @@ import (
 const Producer = "control:edefter_berat"
 
 // CodeBeratMissing: the berats of a period were not kept by its deadline
-// (seed 000303_edefter_archive).
+// (seed 000310_edefter_archive).
 const CodeBeratMissing = "EDEFTER_BERAT_MISSING"
 
 // CheckQueries is the db subset the checker uses besides Queries.
