@@ -34,6 +34,8 @@ ENV_FILE="$DIR/e2e.env"
   echo "QUEUE_ENABLED=true"
   echo "QUEUE_WORKER_INPROCESS=true"
   echo "NEXT_PUBLIC_REALTIME_ENABLED=true"
+  # Mevzuat akışı (#1167): testler ağa çıkmaz; maddeler demo seed'den.
+  echo "LEGISLATION_FETCH=false"
 } > "$ENV_FILE"
 
 # Makefile'daki load_env ile aynı: değerler olduğu gibi alınır (boşluklu

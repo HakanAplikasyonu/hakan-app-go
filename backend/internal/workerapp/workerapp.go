@@ -37,6 +37,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/foreigninvoices"
 	importusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/imports/usecase"
 	invoiceupload "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/upload"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	logsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/logs/usecase"
 	notifmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/providers"
@@ -199,6 +200,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 	entegratorSvc := entegrator.New(pool, vault, store, entegrator.Config{HTTP: egressHTTP}, log).
 		// Kilitli döneme çekilen belge yazılmaz, değişiklik talebine düşer (#1053).
 		WithPeriodGuard(periodsrepository.NewRecurringGuard())
+	// Mevzuat akışı (#1167): Resmî Gazete fihristi egress istemcisiyle
+	// (EGRESS_PROXY_HOSTS'ta www.resmigazete.gov.tr) çekilir; AI notu
+	// burada yazılmaz (ofis istediğinde, ofisin hesabına).
+	var legislationFetch func(ctx context.Context) (int, error)
+	if cfg.Legislation.Fetch {
+		legislationFetch = legislation.New(pool, legislation.Client{HTTP: egressHTTP, BaseURL: cfg.Legislation.BaseURL},
+			nil, legislation.Config{BaseURL: cfg.Legislation.BaseURL}, log).Fetch
+	}
 	ratesSvc := exchangerates.New(database.QueriesFor(pool), exchangerates.Client{HTTP: egressHTTP})
 	// Zamanlanmış Easytrade senkronu (#385): kasa yoksa tarama boş döner.
 	easytradeSvc := easytrade.NewService(pool, vault, cfg.Easytrade.BaseURL, nil).
@@ -358,6 +367,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		// (gerekçeli satır güvenliği atlaması). Ağ yoksa uyarı günlüğü kalır.
 		WithExchangeRates(ratesSvc.Fetch,
 			systemCount(pool, "exchange rates: fill invoice rates across offices", ratesSvc.FillAll)).
+		WithLegislation(legislationFetch).
 		WithLogPurge(logsSvc.ApplyDueRules).
 		WithMobilePush(notifSvc.SendMobilePush, notifSvc.ProcessPushReceipts).
 		WithSearch(
@@ -439,6 +449,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool
 		}
 		if err := queue.RegisterExchangeRatesSchedule(scheduler); err != nil {
 			return fmt.Errorf("exchange_rates_scheduler_failed: %w", err)
+		}
+		if err := queue.RegisterLegislationSchedule(scheduler); err != nil {
+			return fmt.Errorf("legislation_scheduler_failed: %w", err)
 		}
 		if err := queue.RegisterEgressCheckSchedule(scheduler, egressCfg.Normalize().CheckInterval); err != nil {
 			return fmt.Errorf("egress_check_scheduler_failed: %w", err)

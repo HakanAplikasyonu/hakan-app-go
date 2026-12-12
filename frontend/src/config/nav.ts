@@ -10,6 +10,7 @@ import {
   MessageCircle,
   MessageSquareText,
   MonitorSmartphone,
+  Newspaper,
   ClipboardCheck,
   Compass,
   FileCheck2,
@@ -484,6 +485,14 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "tenant.nav_settings",
             href: routes.tenant.settings(slug),
             icon: Settings2,
+            permission: permissions.tenant.settings.read,
+          },
+          {
+            // Mevzuat akışı (#1167): Resmî Gazete maddeleri.
+            id: "legislation",
+            titleKey: "legislation.nav",
+            href: routes.tenant.legislation(slug),
+            icon: Newspaper,
             permission: permissions.tenant.settings.read,
           },
           {
