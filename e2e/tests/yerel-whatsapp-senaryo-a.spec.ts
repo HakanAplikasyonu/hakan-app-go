@@ -1,7 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
-import { badgeOf, downloadExtension, fakeWhatsApp, launchWithExtension, pairInPopup } from "./whatsapp-chrome";
+import {
+  badgeOf,
+  downloadExtension,
+  exclusiveExtensionPairing,
+  fakeWhatsApp,
+  launchWithExtension,
+  pairInPopup,
+} from "./whatsapp-chrome";
 
 /**
  * Senaryo A (#780), gerçek Chrome + uzantı, sahte WhatsApp Web:
@@ -66,7 +73,9 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
 
   const ext = await downloadExtension(request);
   const ctx = await launchWithExtension(ext);
+  let release = async () => {};
   try {
+    release = await exclusiveExtensionPairing(office);
     // 1. Kurulum: algılama ve eşleştirme.
     const panel = await ctx.newPage();
     await uiLogin(panel, DEMO.owner);
@@ -162,6 +171,7 @@ test("Senaryo A: kur, eşleştir, telefondan bul, rozet, onay, yeniden kayıt uy
     await expect(picker).toHaveCount(0);
   } finally {
     await ctx.close();
+    await release();
     await office.put(contacts(atlas), { phone: before.atlas });
     // Uzantının eklediği numara listeden çıkar; birincil numara eskisine döner.
     const added = await office.json<{ items: PhoneRow[] }>(await office.get(phones(selin)));

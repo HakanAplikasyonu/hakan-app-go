@@ -5,6 +5,8 @@ import { inflateRawSync } from "node:zlib";
 
 import { type APIRequestContext, type BrowserContext, chromium, expect, type Page } from "@playwright/test";
 
+import { type Api, lockOfficeSetting } from "./lib";
+
 /**
  * Gerçek Chrome'da WhatsApp uzantısı (#780): paneldeki zip indirilir, açılır
  * ve `--load-extension` ile yüklenir. WhatsApp Web yerine uzantının fixture
@@ -106,4 +108,44 @@ export async function pairInPopup(ctx: BrowserContext, code: string): Promise<Pa
   await pop.getByRole("button", { name: "Eşleştir", exact: true }).click();
   await expect(pop.getByText("Bağlandı ✓")).toBeVisible();
   return pop;
+}
+
+/** Panelin uzantı oturumunu tanıdığı işaret (whatsapp-setup.ts, EXTENSION_SESSION_MARK). */
+const EXTENSION_SESSION_MARK = "WhatsApp Web uzantısı";
+
+/**
+ * Hesabın uzantı oturumlarını kapatır. Panel "Bağlandı" durumunu hesabın
+ * oturum listesinden okur: başka bir dosyanın eşleştirdiği uzantı oturumu
+ * açık kalırsa eşleştirme öncesi durum "Bekleniyor" olmaz.
+ */
+export async function revokeExtensionSessions(api: Api): Promise<void> {
+  const list = await api.json<{ items: { uuid: string; user_agent: string | null }[] }>(
+    await api.get("/v1/auth/sessions"),
+  );
+  for (const s of list.items.filter((x) => (x.user_agent ?? "").includes(EXTENSION_SESSION_MARK))) {
+    const res = await api.delete(`/v1/auth/sessions/${s.uuid}`);
+    expect(res.ok(), `uzantı oturumu kapatılamadı: ${res.status()}`).toBeTruthy();
+  }
+}
+
+/**
+ * Sahibin hesabında uzantı eşleştiren dosyalar sırayla çalışır (worker'lar
+ * arası kilit); başta ve sonda uzantı oturumları kapatılır. Dönen işlev
+ * temizler ve kilidi bırakır; `finally` içinde çağırın.
+ */
+export async function exclusiveExtensionPairing(owner: Api): Promise<() => Promise<void>> {
+  const unlock = await lockOfficeSetting("whatsapp-extension");
+  try {
+    await revokeExtensionSessions(owner);
+  } catch (e) {
+    unlock();
+    throw e;
+  }
+  return async () => {
+    try {
+      await revokeExtensionSessions(owner);
+    } finally {
+      unlock();
+    }
+  };
 }

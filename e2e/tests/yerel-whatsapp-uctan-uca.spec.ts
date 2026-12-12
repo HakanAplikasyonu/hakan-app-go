@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { DEMO, officePath, uiLogin } from "./lib";
-import { downloadExtension, fakeWhatsApp, launchWithExtension, pairInPopup } from "./whatsapp-chrome";
+import { Api, DEMO, officePath, uiLogin } from "./lib";
+import {
+  downloadExtension,
+  exclusiveExtensionPairing,
+  fakeWhatsApp,
+  launchWithExtension,
+  pairInPopup,
+} from "./whatsapp-chrome";
 
 /**
  * WhatsApp uzantısı gerçek Chrome'da uçtan uca (#780): panelden indir → zip'i
@@ -12,12 +18,19 @@ import { downloadExtension, fakeWhatsApp, launchWithExtension, pairInPopup } fro
  * Veri: demo ofisi; Selin Yılmaz'a bir WhatsApp belge kaydı ekler (sohbet
  * eşlemesi kaydedilmez). Uzantının sunucu adresi pakete gömülüdür
  * (scripts/e2e-up.sh, WHATSAPP_API_URL=http://127.0.0.1:8080).
+ *
+ * Panelin bağlantı durumu hesabın oturum listesinden okunur; Senaryo A da
+ * aynı hesapta eşleştirir. İki dosya kilitle sırayla çalışır, başta ve sonda
+ * uzantı oturumları kapatılır (exclusiveExtensionPairing).
  */
 test("uzantı: indir, yükle, algıla, eşleştir, WhatsApp'tan kaydet", async ({ request }) => {
   test.setTimeout(240_000);
+  const owner = await Api.login(DEMO.owner);
   const ext = await downloadExtension(request);
   const ctx = await launchWithExtension(ext);
+  let release = async () => {};
   try {
+    release = await exclusiveExtensionPairing(owner);
     const panel = await ctx.newPage();
     await uiLogin(panel, DEMO.owner);
     await panel.goto(officePath("/whatsapp"));
@@ -64,5 +77,7 @@ test("uzantı: indir, yükle, algıla, eşleştir, WhatsApp'tan kaydet", async (
     ).toBeVisible();
   } finally {
     await ctx.close();
+    await release();
+    await owner.dispose();
   }
 });
