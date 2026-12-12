@@ -362,11 +362,11 @@ func (in *PostInput) normalize() error {
 	in.Note = strings.TrimSpace(strings.ReplaceAll(in.Note, "\r\n", "\n"))
 	switch {
 	case in.Title == "":
-		return fmt.Errorf("%w: Başlık boş olamaz.", ErrInvalid)
+		return fmt.Errorf("%w: Başlık boş olamaz", ErrInvalid)
 	case utf8.RuneCountInString(in.Title) > MaxTitle:
-		return fmt.Errorf("%w: Başlık en fazla %d karakter olabilir.", ErrInvalid, MaxTitle)
+		return fmt.Errorf("%w: Başlık en fazla %d karakter olabilir", ErrInvalid, MaxTitle)
 	case utf8.RuneCountInString(in.Note) > MaxNote:
-		return fmt.Errorf("%w: Not en fazla %d karakter olabilir.", ErrInvalid, MaxNote)
+		return fmt.Errorf("%w: Not en fazla %d karakter olabilir", ErrInvalid, MaxNote)
 	}
 	return nil
 }

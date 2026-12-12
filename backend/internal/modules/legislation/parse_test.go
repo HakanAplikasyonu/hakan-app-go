@@ -115,10 +115,10 @@ func TestClientIndex(t *testing.T) {
 		if !strings.HasPrefix(r.UserAgent(), "Mozilla/5.0 (compatible; MevzuatAkisi") {
 			t.Errorf("user agent %q", r.UserAgent())
 		}
-		switch {
-		case r.URL.Path == "/fihrist":
+		switch r.URL.Path {
+		case "/fihrist":
 			http.Redirect(w, r, "/", http.StatusFound) // mükerrer yok
-		case r.URL.Path == "/" || r.URL.Path == "/11.12.2026":
+		case "/", "/11.12.2026":
 			_, _ = w.Write(page)
 		default:
 			http.NotFound(w, r)

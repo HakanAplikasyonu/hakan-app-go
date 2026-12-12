@@ -73,7 +73,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		if i := strings.Index(msg, ": "); i >= 0 {
 			msg = msg[i+2:]
 		}
-		response.BadRequest(w, r, response.CodeValidationError, msg)
+		// Hata metinleri noktasız (Go kuralı); kullanıcıya cümle olarak.
+		response.BadRequest(w, r, response.CodeValidationError, msg+".")
 	default:
 		response.InternalErr(w, r, err, "Mevzuat isteği işlenemedi.")
 	}
