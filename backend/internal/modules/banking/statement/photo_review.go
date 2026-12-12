@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/shopspring/decimal"
 
@@ -140,7 +141,7 @@ func rowBalance(row []string, cols map[column]int) (decimal.Decimal, bool) {
 	}
 	for i := len(row) - 1; i >= 0; i-- {
 		c := strings.TrimSpace(row[i])
-		if c == "" || !strings.ContainsAny(c, "0123456789") {
+		if c == "" || strings.IndexFunc(c, unicode.IsDigit) < 0 {
 			continue
 		}
 		if _, _, err := parseDate(c); err == nil {

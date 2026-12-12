@@ -24702,8 +24702,11 @@ export interface components {
         BankStatementReport: {
             /** Format: uuid */
             import_id: string;
-            /** @enum {string} */
-            format: "mt940" | "excel" | "csv" | "pdf";
+            /**
+             * @description photo: a statement photo or its reviewed table (#1167)
+             * @enum {string}
+             */
+            format: "mt940" | "excel" | "csv" | "pdf" | "photo";
             encoding?: string;
             preview: boolean;
             /** @description Bank of the file (template, IBAN or bank name); empty for MT940 or when unknown */

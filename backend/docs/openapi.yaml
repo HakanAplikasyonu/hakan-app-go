@@ -31605,7 +31605,7 @@ components:
       required: [import_id, format, preview, accounts]
       properties:
         import_id: { type: string, format: uuid }
-        format: { type: string, enum: [mt940, excel, csv, pdf] }
+        format: { type: string, enum: [mt940, excel, csv, pdf, photo], description: "photo: a statement photo or its reviewed table (#1167)" }
         encoding: { type: string }
         preview: { type: boolean }
         bank_id: { type: string, description: "Bank of the file (template, IBAN or bank name); empty for MT940 or when unknown" }

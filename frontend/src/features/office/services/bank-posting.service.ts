@@ -22,6 +22,8 @@ export type BankAliasCandidate =
 export type BankStatementReport = components["schemas"]["BankStatementReport"];
 export type BankStatementAnalysis =
   components["schemas"]["BankStatementAnalysis"];
+export type BankStatementPhotoReview =
+  components["schemas"]["BankStatementPhotoReview"];
 export type BankStatementPreviewRow =
   components["schemas"]["BankStatementPreviewRow"];
 /** Tablo önizlemesinde müşavirin kararları (içe aktarmaya gider). */
@@ -47,12 +49,13 @@ const eng = (engagement: string) =>
 async function upload<T>(
   slug: string,
   path: string,
-  file: File,
+  file: File | File[],
   fields: Record<string, string> = {},
 ): Promise<T> {
   const base = apiConfig.baseUrl.replace(/\/$/, "");
   const form = new FormData();
-  form.append("file", file);
+  for (const f of Array.isArray(file) ? file : [file])
+    form.append("file", f, f.name);
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   const response = await fetch(`${base}${path}`, {
     method: "POST",
@@ -231,15 +234,46 @@ export const bankPostingService = {
     preview = false,
     /** Dosya hesap taşımıyorsa müşavirin seçtiği hesap (#780). */
     cashBox?: string,
+    /**
+     * Taranmış PDF doğrudan okunmaz; SCANNED_PDF_REVIEW döner ve sayfalar
+     * kontrol penceresinde okunur (#1167).
+     */
+    reviewScanned = false,
   ) {
     const fields: Record<string, string> = {};
     if (overrides) fields.overrides = JSON.stringify(overrides);
     if (cashBox) fields.cash_box_uuid = cashBox;
+    if (reviewScanned) fields.review_scanned = "true";
     return upload<BankStatementReport>(
       slug,
       `${eng(engagement)}/bank-statements${preview ? "?preview=true" : ""}`,
       file,
       fields,
+    );
+  },
+  /**
+   * Ekstrenin fotoğraflarını (sayfa sırasıyla) ya da taranmış PDF'ini okur
+   * (#1167); hiçbir şey yazılmaz. Sayfalar, özet ve bakiyenin bozulduğu
+   * satır döner.
+   */
+  readStatementPhotos(slug: string, engagement: string, files: File[]) {
+    return upload<BankStatementPhotoReview>(
+      slug,
+      `${eng(engagement)}/bank-statements/photo-read`,
+      files,
+    );
+  },
+  /** Düzeltilen sayfaları fotoğrafları yeniden okumadan denetler. */
+  recheckStatementPhotos(
+    slug: string,
+    engagement: string,
+    pages: string[][][],
+  ) {
+    return upload<BankStatementPhotoReview>(
+      slug,
+      `${eng(engagement)}/bank-statements/photo-read`,
+      [],
+      { pages: JSON.stringify(pages) },
     );
   },
   /**
