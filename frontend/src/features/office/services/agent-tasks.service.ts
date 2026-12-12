@@ -69,9 +69,8 @@ export const AGENT_FILE_KINDS: AgentTaskFileKind[] = [
  * (journals) seçilmeden gitmez, müşavir işaretlerse gider (sunucunun
  * varsayılanıyla aynı).
  */
-export const DEFAULT_AGENT_FILE_KINDS: AgentTaskFileKind[] = AGENT_FILE_KINDS.filter(
-  (k) => k !== "journals",
-);
+export const DEFAULT_AGENT_FILE_KINDS: AgentTaskFileKind[] =
+  AGENT_FILE_KINDS.filter((k) => k !== "journals");
 
 /** Masaüstü yardımcısının henüz bitirmediği durumlar. */
 export const OPEN_TASK_STATUSES = new Set<AgentTaskStatus>([
@@ -150,6 +149,16 @@ export const agentTaskService = {
       query: { limit: 100 },
     });
   },
+  /**
+   * Ofisin bir aydaki "Luca'ya aktar" görevleri, bütün mükellefler (#1167
+   * Aktarımlar özeti); en çok 200 (sunucunun sayfa sınırı).
+   */
+  listPeriod(slug: string, period: string) {
+    return tenantRequest<AgentTaskPage>(slug, "GET", root, {
+      query: { kind: "luca_bulk_export", period, limit: 200 },
+      silent: true,
+    });
+  },
   /** Mükellefin bir aydaki "Luca'ya aktar" görevleri (en yenisi önce). */
   listMonth(slug: string, engagement: string, period: string) {
     return tenantRequest<AgentTaskPage>(slug, "GET", root, {
@@ -186,15 +195,20 @@ export const agentTaskService = {
    * mükellef başına firma, belge türü, belge sayısı. Görev oluşturmaz.
    */
   lucaPreflight(slug: string, q: LucaPreflightQuery) {
-    return tenantRequest<LucaPreflight>(slug, "GET", `${root}/luca-export/preflight`, {
-      query: {
-        period: q.period,
-        engagement_uuid: q.engagements.join(","),
-        kinds: q.kinds.join(","),
-        include_exported: q.includeExported ? "true" : undefined,
+    return tenantRequest<LucaPreflight>(
+      slug,
+      "GET",
+      `${root}/luca-export/preflight`,
+      {
+        query: {
+          period: q.period,
+          engagement_uuid: q.engagements.join(","),
+          kinds: q.kinds.join(","),
+          include_exported: q.includeExported ? "true" : undefined,
+        },
+        silent: true,
       },
-      silent: true,
-    });
+    );
   },
   startLucaExport(slug: string, input: LucaExportInput) {
     return tenantRequest<AgentTaskRun>(slug, "POST", `${root}/luca-export`, {
@@ -253,7 +267,11 @@ export const agentTaskService = {
    * mükellefte kapalı): askı nedeni ve "Yapılacak: …".
    */
   lucaAutoExports(slug: string) {
-    return tenantRequest<LucaAutoExports>(slug, "GET", "/v1/tenant/luca-auto-exports");
+    return tenantRequest<LucaAutoExports>(
+      slug,
+      "GET",
+      "/v1/tenant/luca-auto-exports",
+    );
   },
   /** Otomatik aktarımı açar / kapatır (yalnız yönetici); açmak askıyı kaldırır. */
   setLucaAutoExport(slug: string, engagement: string, enabled: boolean) {
@@ -274,7 +292,11 @@ export const agentTaskService = {
   },
   /** "Elle tamamlandı": dosyalar Luca'ya elle yüklendi; bir daha gönderilmez. */
   manualComplete(slug: string, id: string) {
-    return tenantRequest<AgentTask>(slug, "POST", `${task(id)}/manual-complete`);
+    return tenantRequest<AgentTask>(
+      slug,
+      "POST",
+      `${task(id)}/manual-complete`,
+    );
   },
   /** Bekleyen aktarımın dosyalarını elle yükleme için hazırlar. */
   prepareManual(slug: string, id: string) {

@@ -243,6 +243,11 @@ type Querier interface {
 	CountInvoiceBankMatches(ctx context.Context, arg CountInvoiceBankMatchesParams) (int64, error)
 	CountJournalDrafts(ctx context.Context, arg CountJournalDraftsParams) (int64, error)
 	CountLateDocumentsByStatus(ctx context.Context, arg CountLateDocumentsByStatusParams) ([]CountLateDocumentsByStatusRow, error)
+	CountLegislationItems(ctx context.Context, relevantOnly bool) (int64, error)
+	CountLegislationItemsOn(ctx context.Context, issueDate pgtype.Date) (int64, error)
+	CountLegislationItemsSince(ctx context.Context, arg CountLegislationItemsSinceParams) (int64, error)
+	CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error)
+	CountLegislationSummariesSince(ctx context.Context, summarizedAt pgtype.Timestamptz) (int64, error)
 	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
 	// var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise
 	// kesinlikle aktarılacak belge yoktur ve görev açılmaz.
@@ -341,6 +346,7 @@ type Querier interface {
 	CreateForeignInvoiceIntake(ctx context.Context, arg CreateForeignInvoiceIntakeParams) (ForeignServiceInvoice, error)
 	CreateHistoryShare(ctx context.Context, arg CreateHistoryShareParams) (CreateHistoryShareRow, error)
 	CreateImportJob(ctx context.Context, arg CreateImportJobParams) (ImportJob, error)
+	CreateLegislationPost(ctx context.Context, arg CreateLegislationPostParams) (int64, error)
 	CreateLogPurgeRule(ctx context.Context, arg CreateLogPurgeRuleParams) (LogPurgeRule, error)
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
@@ -834,6 +840,10 @@ type Querier interface {
 	GetLedgerSettings(ctx context.Context, arg GetLedgerSettingsParams) (string, error)
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
+	GetLegislationItem(ctx context.Context, argUuid uuid.UUID) (LegislationItem, error)
+	GetLegislationPost(ctx context.Context, arg GetLegislationPostParams) (GetLegislationPostRow, error)
+	GetLegislationPostByItem(ctx context.Context, arg GetLegislationPostByItemParams) (uuid.UUID, error)
+	GetLegislationSeenAt(ctx context.Context, arg GetLegislationSeenAtParams) (pgtype.Timestamptz, error)
 	GetLogPurgeRuleByUUID(ctx context.Context, argUuid uuid.UUID) (LogPurgeRule, error)
 	GetLucaAutoExport(ctx context.Context, arg GetLucaAutoExportParams) (LucaAutoExport, error)
 	// Durma kuralı: ayar son açıldıktan sonra açılan otomatik aktarım "Kontrol
@@ -1171,6 +1181,9 @@ type Querier interface {
 	InsertLegalAcceptance(ctx context.Context, arg InsertLegalAcceptanceParams) (LegalAcceptance, error)
 	// Sürüm numarası türün ve dilin en büyük sürümünün bir fazlası.
 	InsertLegalDocumentDraft(ctx context.Context, arg InsertLegalDocumentDraftParams) (LegalDocument, error)
+	// Mevzuat akışı (#1167). legislation_items herkese ortaktır (ofissiz);
+	// legislation_posts ve legislation_reads ofis tablolarıdır.
+	InsertLegislationItem(ctx context.Context, arg InsertLegislationItemParams) (int64, error)
 	// Luca'ya aktar (Excel) listelerinden giden belge (Oğuz'un geri bildirimi):
 	// gelen / giden fatura, banka hareketi, Z raporu.
 	InsertLucaListExportDocument(ctx context.Context, arg InsertLucaListExportDocumentParams) error
@@ -1801,6 +1814,8 @@ type Querier interface {
 	// Bir işin yüklenen defterleri, yeni dönem önce. Özet JSON'u yok (tek
 	// dosya ucunda).
 	ListLedgerFiles(ctx context.Context, arg ListLedgerFilesParams) ([]ListLedgerFilesRow, error)
+	ListLegislationItems(ctx context.Context, arg ListLegislationItemsParams) ([]ListLegislationItemsRow, error)
+	ListLegislationPosts(ctx context.Context, arg ListLegislationPostsParams) ([]ListLegislationPostsRow, error)
 	// Aynı programa canlı (geri alınmamış) bir çıktıda gitmiş belgeler. Masraf
 	// (#780) Masraflar ekranının Luca dosyasıyla da gitmiş olabilir
 	// (expense_export_documents): batch_uuid o çıktının uuid'si, fiş no 0.
@@ -2276,6 +2291,7 @@ type Querier interface {
 	MarkJournalAccountChangeApplied(ctx context.Context, arg MarkJournalAccountChangeAppliedParams) error
 	MarkJournalAccountChangeUndone(ctx context.Context, arg MarkJournalAccountChangeUndoneParams) error
 	MarkJournalDraftExported(ctx context.Context, arg MarkJournalDraftExportedParams) (int64, error)
+	MarkLegislationSeen(ctx context.Context, arg MarkLegislationSeenParams) error
 	MarkLogPurgeRuleRun(ctx context.Context, arg MarkLogPurgeRuleRunParams) (LogPurgeRule, error)
 	// tenant-lint: cross-org ek bağlantısı, oturumsuz, track_token benzersiz
 	MarkMailDownloadedByToken(ctx context.Context, trackToken uuid.UUID) (int64, error)
@@ -2717,6 +2733,7 @@ type Querier interface {
 	// düzeltilir; yalnız taslakta.
 	// Fiş elle düzenlendi olarak işaretlenir (#1160).
 	SetJournalDraftLineDescription(ctx context.Context, arg SetJournalDraftLineDescriptionParams) (int64, error)
+	SetLegislationItemSummary(ctx context.Context, arg SetLegislationItemSummaryParams) error
 	// Ayarı ofis yöneticisi açar ya da kapatır. Açmak askıyı ve "Yapılacak"
 	// notunu temizler; askıya alma kuralı bu andan sonraki görevlere bakar.
 	SetLucaAutoExport(ctx context.Context, arg SetLucaAutoExportParams) (LucaAutoExport, error)
@@ -2949,6 +2966,7 @@ type Querier interface {
 	UpdateImportJobFileKey(ctx context.Context, arg UpdateImportJobFileKeyParams) (ImportJob, error)
 	UpdateImportJobMapping(ctx context.Context, arg UpdateImportJobMappingParams) (ImportJob, error)
 	UpdateImportJobPreview(ctx context.Context, arg UpdateImportJobPreviewParams) (ImportJob, error)
+	UpdateLegislationPost(ctx context.Context, arg UpdateLegislationPostParams) (int64, error)
 	UpdateLogPurgeRule(ctx context.Context, arg UpdateLogPurgeRuleParams) (LogPurgeRule, error)
 	UpdateOAuthAccountRefreshToken(ctx context.Context, arg UpdateOAuthAccountRefreshTokenParams) error
 	UpdateOAuthProviderSettings(ctx context.Context, arg UpdateOAuthProviderSettingsParams) (OauthProviderSetting, error)

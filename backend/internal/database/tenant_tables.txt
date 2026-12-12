@@ -137,3 +137,5 @@ bank_statement_review_files engagement
 effort_sessions engagement
 effort_rates
 effort_fees engagement
+legislation_posts
+legislation_reads

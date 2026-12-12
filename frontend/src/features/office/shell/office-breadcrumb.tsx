@@ -27,6 +27,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { tenantHiddenPages } from "@/config/nav";
 import { routes } from "@/config/routes";
 import type { NavCatalog } from "@/features/nav-engine";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -74,8 +75,18 @@ export function OfficeBreadcrumb({
         exact: i.href === home,
       })),
     );
-    return matchByPath(pathname, items);
-  }, [catalog, pathname, home]);
+    // Menüden kalkan ama adresi açık sayfalar (#1167): İnceleme kuyruğu ve
+    // Uyarılar Yapılacaklar ekranından, Fişler ve e-Fatura yükle mükellefin
+    // Ay ekranından açılır; kırıntıda kendi adları görünür.
+    const hidden = tenantHiddenPages(slug).groups.flatMap((g) =>
+      g.items.map((i) => ({
+        href: i.href,
+        titleKey: i.titleKey,
+        exact: false,
+      })),
+    );
+    return matchByPath(pathname, [...items, ...hidden]);
+  }, [catalog, pathname, home, slug]);
   // Profil menüde değil; ekmek kırıntısında "Profil" görünsün (#890 C).
   const profile = routes.tenant.profile(slug);
   const onProfile = pathname === profile || pathname.startsWith(`${profile}/`);

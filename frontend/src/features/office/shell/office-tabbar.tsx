@@ -38,10 +38,10 @@ export function OfficeTabbar({ counts }: { counts: ShellCounts }) {
       label: t("office.shell.tab_home"),
     },
     {
-      id: "review",
-      href: routes.tenant.review(slug),
+      id: "todo",
+      href: routes.tenant.todo(slug),
       icon: ClipboardCheck,
-      label: t("office.shell.tab_review"),
+      label: t("office.shell.tab_todo"),
     },
     {
       id: "taxpayers",

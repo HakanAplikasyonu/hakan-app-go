@@ -55,14 +55,18 @@ test.describe("Ofis geneli bekleyen aktarımlar (#574)", () => {
   test("bekleyen satır görünür ve mükellefin aktarım ekranını açar", async ({ page }) => {
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath("/transfers"));
-    await expect(page.getByRole("heading", { name: "Programa aktarımlar", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Aktarımlar", level: 1 })).toBeVisible();
 
     // Bekleyenler tablosunda unvanla ara: başka dosyaların mükellefleri de
     // listede olabilir.
     await page.getByPlaceholder("Tabloda ara…").first().fill(taxpayer.title);
-    const row = page.getByRole("row").filter({ hasText: taxpayer.title });
+    // Üstteki ay özetinde de mükellefin satırı var; bekleyenler satırı
+    // dönemiyle ayırt edilir.
+    const row = page
+      .getByRole("row")
+      .filter({ hasText: taxpayer.title })
+      .filter({ hasText: "Ekim 2026" });
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("Ekim 2026");
     await expect(row).toContainText("1 onaylı fiş çıktı bekliyor");
     // Ham kod görünmez: dönem metinle yazılır.
     await expect(row).not.toContainText(PERIOD);

@@ -426,8 +426,9 @@ dosya iki kez yüklenince fişleri iki kez keser; bu kural bunu önler.
 
 ### e-Defter uyumu kontrolü (Luca)
 
-Mükellefin **Fişler ve aktarım** ekranının altındaki **e-Defter uyumu
-(Luca)** bölümünde **e-Defter uyumu kontrol et** düğmesi seçili ay için
+Mükellefin **Fişler ve aktarım** ekranının altında, **Ayarlar ve kurulum**
+bölümündeki **e-Defter uyumu
+(Luca)** kartında **e-Defter uyumu kontrol et** düğmesi seçili ay için
 ofis bilgisayarındaki Luca yardımcısına bir kontrol gönderir. Yardımcı
 Luca'da mükellefin firmasını doğrular ve e-Defter'e uyumsuz fişleri sayar;
 ekran haritasında varsa mükerrer kayıt denetiminin sonucunu da okur. Yalnızca
@@ -481,8 +482,13 @@ Luca ekranı değişmişse yardımcı hiçbir şeye tıklamadan durur; dosyalar�
 
 ### Ofis genelinde aktarımlar
 
-Kenar çubuğundaki **Programa aktarımlar** sayfası bütün mükellefleri tek
-yerde gösterir:
+Kenar çubuğundaki **Aktarımlar** sayfası bütün mükellefleri tek yerde
+gösterir:
+
+- **Ay özeti:** mükellefler × seçili ay; alış, satış, masraf, Z raporu ve
+  banka için Luca durumu (**Gönderilmedi**, **Sırada**, **Aktarılıyor**,
+  **Aktarıldı**). **Gönder** mükellefin Ay ekranını açar; seçip Luca'ya
+  orada aktarırsınız.
 
 - **Aktarılmayı bekleyenler:** onaylanmış ama programa ulaşmamış fişi olan
   mükellef ve dönemler; kaç fişin çıktı beklediği, aktarımda olduğu ya da
@@ -493,6 +499,11 @@ yerde gösterir:
 
 Satıra tıklayınca mükellefin Fişler ekranı o dönemle açılır. Atanmadığınız
 mükellefler listede yer almaz (bütün mükellefleri görme izni yoksa).
+
+Luca yardımcısı ve Luca'dan kurulum sayfanın altındaki **Ayarlar ve
+kurulum** bölümündedir (kapalı gelir, tıklayınca açılır). Mükellefin Fişler
+ekranında da fatura satır düzeni, aktarım belgeleri, Luca'dan çekme
+ayarları ve e-Defter kontrolü aynı adlı bölümdedir.
 
 ## 8. Dönem durumu
 

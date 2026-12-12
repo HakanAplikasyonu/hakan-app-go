@@ -100,6 +100,7 @@ import (
 	ledgersmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ledgers"
 	legalhandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legal/handler"
 	legalusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legal/usecase"
+	legislationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	logshandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/logs/handler"
 	logsusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/logs/usecase"
 	lucalistsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/lucalists"
@@ -915,8 +916,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
 			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
 		officesite: officeSiteHandler(deps, cfg),
-		rlsScope:   rlsScope,
-		taxpayers:  taxpayerResolver,
+		// Mevzuat akışı (#1167): çekme worker'da; burada liste, AI notu, onay.
+		legislation: legislationHandler(deps, cfg, aiSvc, log),
+		rlsScope:    rlsScope,
+		taxpayers:   taxpayerResolver,
 	})...); err != nil {
 		return nil, fmt.Errorf("httpserver: %w", err)
 	}
@@ -1194,6 +1197,17 @@ func bankEnv(e config.BankAPIEndpoints, env string) [2]string {
 		return [2]string{e.TestURL, e.TestTokenURL}
 	}
 	return [2]string{e.ProductionURL, e.ProductionTokenURL}
+}
+
+// legislationHandler: the office's Mevzuat page (#1167); fetching runs in
+// the worker.
+func legislationHandler(deps Deps, cfg config.Config, ai legislationmodule.Summarizer, log *slog.Logger) *legislationmodule.Handler {
+	if deps.DB == nil {
+		return legislationmodule.NewHandler(nil)
+	}
+	return legislationmodule.NewHandler(legislationmodule.New(deps.DB, nil, ai, legislationmodule.Config{
+		BaseURL: cfg.Legislation.BaseURL, AISummary: cfg.Legislation.AISummary, AIDailyMax: cfg.Legislation.AIDailyMax,
+	}, log))
 }
 
 // officeSiteHandler: the office's public web site (O1).

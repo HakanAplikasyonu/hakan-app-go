@@ -15,6 +15,7 @@ Issue #45, D4. İşNet gibi entegratörler yalnızca allowlist'teki IP'lerden ge
 | `EGRESS_EXPECTED_IPS` | Allowlist'teki IP'ler (virgülle). |
 | IP denetimi | Her `EGRESS_CHECK_INTERVAL`'de (varsayılan 15 dk) `EGRESS_IP_CHECK_URL`'ye entegratör çağrılarıyla **aynı istemciyle** gider. IP beklenenlerden biri değilse görev düşer: hata günlüğü ve Sentry (alarm). Son sonuç Redis'te, `GET /v1/platform/egress` gösterir; iki aralık boyunca denetim yoksa `stale: true`. |
 | TCMB döviz kurları (#780) | Worker'ın `app:exchange_rates:fetch` işi `www.tcmb.gov.tr/kurlar` adresine aynı egress istemcisiyle gider; üretimde `EGRESS_PROXY_HOSTS` varsayılanında `www.tcmb.gov.tr` var, vekil izin verir. Ağ yoksa iş uyarı günlüğü bırakır, uygulama çalışmaya devam eder. |
+| Resmî Gazete fihristi (#1167) | Worker'ın `app:legislation:fetch` işi `www.resmigazete.gov.tr` adresine aynı egress istemcisiyle gider; sabit IP gerekmez, host `EGRESS_PROXY_HOSTS`'ta değilse doğrudan çıkar. Ağ yoksa iş uyarı günlüğü bırakır; Mevzuat sayfası saklanan maddelerle çalışır. `LEGISLATION_FETCH=false` çekmeyi kapatır. |
 | `entegrator.Config.HTTP` | Entegratör istemcisinin taşıyıcısı; fixed-egress worker'ında egress istemcisi verilir. Adaptör dosyalarına dokunulmadı. |
 
 ## Üretimde açmak

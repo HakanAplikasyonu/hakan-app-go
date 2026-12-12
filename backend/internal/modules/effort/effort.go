@@ -33,7 +33,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 )
 
-// Sources (000304 chk_effort_sessions_source).
+// Sources (000311 chk_effort_sessions_source).
 const (
 	SourceAuto   = "auto"
 	SourceManual = "manual"
@@ -49,13 +49,13 @@ const (
 	MaxCredit = 45
 	// MaxActions bounds the action count of one beat.
 	MaxActions = 500
-	// MaxNote is the note length limit (000304 chk_effort_sessions_note).
+	// MaxNote is the note length limit (000311 chk_effort_sessions_note).
 	MaxNote = 500
 	// MaxEntryMinutes bounds one manual entry (one day).
 	MaxEntryMinutes = 24 * 60
 )
 
-// Manual entry categories (000304 chk_effort_sessions_category).
+// Manual entry categories (000311 chk_effort_sessions_category).
 const (
 	CategoryMeeting   = "gorusme"
 	CategoryAdvice    = "danismanlik"

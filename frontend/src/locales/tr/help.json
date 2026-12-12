@@ -88,5 +88,7 @@
   "guide.tour.journals": "Onaylı fişlerden Luca / Zirve dosyası buradan çıkar.",
   "guide.tour.tax_returns": "Beyannamelerin durumunu buradan takip edersiniz. Sistem beyannameyi kendisi vermez.",
   "guide.tour.agents": "Ofis bilgisayarındaki masaüstü ajanları: klasördeki dosyaları yükler, Luca'ya aktarır.",
-  "guide.tour.guide": "Bu turu ve bütün adımları Rehber sayfasında bulursunuz. Turu oradan yeniden başlatabilirsiniz."
+  "guide.tour.guide": "Bu turu ve bütün adımları Rehber sayfasında bulursunuz. Turu oradan yeniden başlatabilirsiniz.",
+  "guide.tour.todo": "Onay bekleyen öneriler ve açık uyarılar mükellef mükellef burada; satır mükellefin Ay ekranını sorunlu fişlerle açar.",
+  "guide.tour.transfers": "Mükelleflerin ayı tür tür: Luca'ya ne gitti, ne sırada. Gönder, mükellefin Ay ekranını açar."
 }

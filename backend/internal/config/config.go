@@ -46,6 +46,8 @@ type Config struct {
 	Privacy    PrivacyConfig
 	RateLimit  RateLimitConfig
 	Sites      SitesConfig
+	// Legislation: Mevzuat akışı (#1167).
+	Legislation LegislationConfig
 }
 
 // RateRule is a fixed window: at most Limit requests per Window.
@@ -253,6 +255,19 @@ type SitesConfig struct {
 	// BaseDomain: a site lives at https://<subdomain>.<BaseDomain>
 	// (SITE_BASE_DOMAIN). Empty: <PUBLIC_FRONTEND_URL>/site/<subdomain>.
 	BaseDomain string
+}
+
+// LegislationConfig is the legislation feed (Mevzuat akışı, #1167).
+type LegislationConfig struct {
+	// Fetch: the worker reads the Resmî Gazete index (LEGISLATION_FETCH).
+	Fetch bool
+	// BaseURL: the Resmî Gazete site (LEGISLATION_BASE_URL).
+	BaseURL string
+	// AISummary: short AI notes for relevant items (LEGISLATION_AI_SUMMARY).
+	AISummary bool
+	// AIDailyMax: at most this many AI notes a day, platform-wide
+	// (LEGISLATION_AI_DAILY_MAX; 0 turns them off).
+	AIDailyMax int
 }
 
 // AuthConfig holds NextAuth adapter integration settings.
@@ -581,6 +596,12 @@ func Load() (Config, error) {
 			TokenTTL:  getDuration("CENTRIFUGO_TOKEN_TTL", time.Hour),
 		},
 		Sites: SitesConfig{BaseDomain: getEnv("SITE_BASE_DOMAIN", "")},
+		Legislation: LegislationConfig{
+			Fetch:      getBool("LEGISLATION_FETCH", true),
+			BaseURL:    getEnv("LEGISLATION_BASE_URL", "https://www.resmigazete.gov.tr"),
+			AISummary:  getBool("LEGISLATION_AI_SUMMARY", true),
+			AIDailyMax: getInt("LEGISLATION_AI_DAILY_MAX", 40),
+		},
 		Auth: AuthConfig{
 			AdapterSecret: getEnv("AUTH_ADAPTER_SECRET", defaultAdapterSecret),
 			WebAuthnRPID:  getEnv("AUTH_WEBAUTHN_RP_ID", hostOf(frontendURL, "localhost")),

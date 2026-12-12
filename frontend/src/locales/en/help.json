@@ -88,5 +88,7 @@
   "guide.tour.journals": "The Luca / Zirve file is produced here from approved entries.",
   "guide.tour.tax_returns": "Track the status of tax returns here. The system does not file them itself.",
   "guide.tour.agents": "Desktop agents on office computers: they upload files from a folder and transfer to Luca.",
-  "guide.tour.guide": "You will find this tour and all steps on the Guide page. You can restart the tour there."
+  "guide.tour.guide": "You will find this tour and all steps on the Guide page. You can restart the tour there.",
+  "guide.tour.todo": "Suggestions awaiting approval and open warnings, taxpayer by taxpayer; a row opens the taxpayer's month screen with the problem entries.",
+  "guide.tour.transfers": "Each taxpayer's month kind by kind: what went to Luca and what is queued. Send opens the taxpayer's month screen."
 }
