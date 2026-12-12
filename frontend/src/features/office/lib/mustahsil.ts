@@ -112,3 +112,57 @@ export function withholdingRate(r: MakbuzRow): string | null {
   const s = fromMinor(hundredths);
   return s.replace(/\.?0+$/, "");
 }
+
+/** Excel listesinin (#1167) bir makbuzunun yükleme sonucu (rapor öğesi). */
+export type ListItem = {
+  status: string;
+  rows?: number[] | null;
+  error_code?: string;
+};
+
+/** Sunucunun liste / satır hata kodlarının metinleri. */
+export const LIST_ERROR_TEXT: Record<string, string> = {
+  list_no_header: "office.mustahsil.list_error.list_no_header",
+  list_empty: "office.mustahsil.list_error.list_empty",
+  row_number_missing: "office.mustahsil.list_error.row_number_missing",
+  row_date_invalid: "office.mustahsil.list_error.row_date_invalid",
+  row_producer_id_invalid:
+    "office.mustahsil.list_error.row_producer_id_invalid",
+  row_amount_invalid: "office.mustahsil.list_error.row_amount_invalid",
+  row_gross_missing: "office.mustahsil.list_error.row_gross_missing",
+  row_net_negative: "office.mustahsil.list_error.row_net_negative",
+  row_conflict: "office.mustahsil.list_error.row_conflict",
+  row_cancelled: "office.mustahsil.list_error.row_cancelled",
+};
+
+/** Rapordaki hatalı makbuzlardan kaçı tek tek yazılır. */
+export const LIST_ERROR_SHOWN = 5;
+
+/**
+ * Excel listesinin okunamayan makbuzları, satır numaralarıyla düz Türkçe
+ * ("Satır 4: tarih okunamadı"). En çok LIST_ERROR_SHOWN tane; fazlası
+ * "ve 3 makbuz daha" olarak.
+ */
+export function listRowErrors(
+  t: (key: string, params?: Record<string, string | number>) => string,
+  items: ListItem[],
+): string[] {
+  const bad = items.filter((i) => i.status === "failed");
+  const out = bad.slice(0, LIST_ERROR_SHOWN).map((i) => {
+    const code = i.error_code ?? "";
+    const message = t(
+      code in LIST_ERROR_TEXT
+        ? LIST_ERROR_TEXT[code]
+        : "office.mustahsil.list_error.other",
+    );
+    const rows = i.rows ?? [];
+    return rows.length > 0
+      ? t("office.mustahsil.list_row", { rows: rows.join(", "), message })
+      : message;
+  });
+  if (bad.length > LIST_ERROR_SHOWN)
+    out.push(
+      t("office.mustahsil.list_more", { count: bad.length - LIST_ERROR_SHOWN }),
+    );
+  return out;
+}

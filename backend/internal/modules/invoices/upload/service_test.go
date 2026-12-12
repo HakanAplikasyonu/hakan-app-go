@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jung-kurt/gofpdf/v2"
+	"github.com/xuri/excelize/v2"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
@@ -303,6 +304,90 @@ func TestUploadMustahsilMakbuzu(t *testing.T) {
 	job, err := e.svc.Upload(ctx, e.scope, e.actor, "alacak.xml", other)
 	if err != nil || job.Report == nil || len(job.Report.Items) != 1 || job.Report.Items[0].ErrorCode != CodeUnsupported {
 		t.Fatalf("plain credit note: %v %+v", err, job.Report)
+	}
+}
+
+// mustahsilList builds a synthetic GİB portal e-Müstahsil list (.xlsx).
+func mustahsilList(t *testing.T, rows [][]any) []byte {
+	t.Helper()
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	sheet := f.GetSheetName(0)
+	for i := range rows {
+		cell, _ := excelize.CoordinatesToCellName(1, i+1)
+		if err := f.SetSheetRow(sheet, cell, &rows[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// #1167: the GİB portal's Excel list of e-Müstahsil makbuzları goes
+// through the same job: each makbuz is stored like one read from its XML
+// (no XML attachment), a makbuz already uploaded as XML is a duplicate,
+// a bad row is a failed item with its row, and the same list again adds
+// nothing.
+func TestUploadMustahsilList(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	xml, err := os.ReadFile("testdata/e-mustahsil.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job, err := e.svc.Upload(ctx, e.scope, e.actor, "makbuz.xml", xml); err != nil || job.Report == nil || job.Report.Added != 1 {
+		t.Fatalf("xml: %v %+v", err, job.Report)
+	}
+	list := mustahsilList(t, [][]any{
+		{"Makbuz No", "Makbuz Tarihi", "Satıcı Adı Soyadı", "Satıcı TCKN/VKN", "Malın Cinsi", "Brüt Tutar",
+			"Gelir Vergisi Stopajı", "Borsa Tescil Ücreti", "Net Ödenen Tutar"},
+		{"MM12026000000001", "05.11.2026", "Deneme Üretici", "10000000146", "Buğday", 14000, 280, 28, 13692},
+		{"MM12026000000201", "06.11.2026", "Deneme Üretici", "10000000146", "Arpa", 5000, 100, 10, 4890},
+		{"MM12026000000202", "32.11.2026", "Deneme Üretici", "10000000146", "Arpa", 1000, 20, 2, 978},
+	})
+	for i, want := range []struct{ added, duplicate, failed int }{{1, 1, 1}, {0, 2, 1}} {
+		job, err := e.svc.Upload(ctx, e.scope, e.actor, "makbuzlar.xlsx", list)
+		if err != nil || job.Status != "done" || job.Report == nil {
+			t.Fatalf("%d: %v %+v", i, err, job)
+		}
+		r := job.Report
+		if r.Total != 3 || r.Added != want.added || r.Duplicate != want.duplicate || r.Failed != want.failed {
+			t.Fatalf("%d: report %+v", i, r)
+		}
+		for _, it := range r.Items {
+			if it.Status != ItemFailed {
+				continue
+			}
+			if it.ErrorCode != "row_date_invalid" || len(it.Rows) != 1 || it.Rows[0] != 4 || it.InvoiceNumber != "MM12026000000202" {
+				t.Fatalf("%d: failed item %+v", i, it)
+			}
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM invoices WHERE taxpayer_id = $1 AND document_class = 'mustahsil'`); n != 2 {
+		t.Fatalf("makbuzlar = %d, want 2", n)
+	}
+	var capture, gross, stopaj, net string
+	if err := e.pool.QueryRow(ctx, `SELECT capture_method, tax_exclusive_amount::text, income_tax_withholding_amount::text,
+		payable_amount::text FROM invoices WHERE taxpayer_id = $1 AND invoice_number = 'MM12026000000201'`, e.scope.TaxpayerID).
+		Scan(&capture, &gross, &stopaj, &net); err != nil {
+		t.Fatal(err)
+	}
+	if capture != "excel_import" || !strings.HasPrefix(gross, "5000.00") || !strings.HasPrefix(stopaj, "100.00") || !strings.HasPrefix(net, "4890.00") {
+		t.Fatalf("capture / gross / stopaj / net = %s / %s / %s / %s", capture, gross, stopaj, net)
+	}
+	// Only the XML is kept as an attachment.
+	if n := e.count(t, `SELECT count(*) FROM attachments WHERE taxpayer_id = $1 AND kind = 'ubl_xml'`); n != 1 {
+		t.Fatalf("attachments = %d", n)
+	}
+
+	// Another workbook is not a makbuz list.
+	other := mustahsilList(t, [][]any{{"Hesap Kodu", "Hesap Adı", "Borç"}, {"100", "Kasa", 1000}})
+	job, err := e.svc.Upload(ctx, e.scope, e.actor, "mizan.xlsx", other)
+	if err != nil || job.Report == nil || len(job.Report.Items) != 1 || job.Report.Items[0].ErrorCode != CodeListHeader {
+		t.Fatalf("not a list: %v %+v", err, job.Report)
 	}
 }
 

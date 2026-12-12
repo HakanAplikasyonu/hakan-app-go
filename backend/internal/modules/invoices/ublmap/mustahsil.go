@@ -82,17 +82,8 @@ func MapMustahsil(cn *creditnote.CreditNote, raw []byte, opt Options) (*Result, 
 	if !IsMustahsil(typeCode, profile) {
 		return nil, ErrNotMustahsil
 	}
-	// The mapper's party reader and warnings work on any document.
-	m := &mapper{res: &Result{}}
+	m := newMustahsil(opt, model.CaptureUBLUpload, typeCode, profile)
 	out := &m.res.Invoice
-	out.SourceSystem = firstNonEmpty(opt.SourceSystem, "manual_upload")
-	out.CaptureMethod = firstNonEmpty(opt.CaptureMethod, model.CaptureUBLUpload)
-	out.DocumentClass = DocumentClassMustahsil
-	out.RawPayload = map[string]any{"document": "e-mustahsil"}
-	out.Direction = model.DirectionIncoming
-	out.Type = model.TypeAlis
-	out.TypeCodeRaw = firstNonEmpty(typeCode, MustahsilTypeCode)
-	out.ProfileRaw = profile
 
 	ettn, err := uuid.Parse(strings.TrimSpace(cn.UUID.Value))
 	if err != nil {
@@ -188,6 +179,36 @@ func MapMustahsil(cn *creditnote.CreditNote, raw []byte, opt Options) (*Result, 
 	if net.IsZero() {
 		net = gross.Sub(deductions)
 	}
+	m.mustahsilTotals(gross, net, stopaj, deductions, lineGross)
+	if raw != nil {
+		sum := sha256.Sum256(raw)
+		out.ContentHash = hex.EncodeToString(sum[:])
+	}
+	return m.res, nil
+}
+
+// newMustahsil starts a makbuz with the fields every e-Müstahsil makbuzu
+// has, whether read from its XML or from the GİB portal's Excel list. The
+// mapper's party reader and warnings work on any document.
+func newMustahsil(opt Options, capture, typeCode, profile string) *mapper {
+	m := &mapper{res: &Result{}}
+	out := &m.res.Invoice
+	out.SourceSystem = firstNonEmpty(opt.SourceSystem, "manual_upload")
+	out.CaptureMethod = firstNonEmpty(opt.CaptureMethod, capture)
+	out.DocumentClass = DocumentClassMustahsil
+	out.RawPayload = map[string]any{"document": "e-mustahsil"}
+	out.Direction = model.DirectionIncoming
+	out.Type = model.TypeAlis
+	out.TypeCodeRaw = firstNonEmpty(typeCode, MustahsilTypeCode)
+	out.ProfileRaw = profile
+	return m
+}
+
+// mustahsilTotals sets a makbuz's amounts (no KDV: the gross is both the
+// base and the total) and checks that the lines add up to the gross and
+// the deductions to gross − net.
+func (m *mapper) mustahsilTotals(gross, net, stopaj, deductions, lineGross decimal.Decimal) {
+	out := &m.res.Invoice
 	out.Amounts.LineExtensionAmount = gross
 	out.Amounts.TaxExclusiveAmount = gross
 	out.Amounts.TaxInclusiveAmount = gross
@@ -200,19 +221,12 @@ func MapMustahsil(cn *creditnote.CreditNote, raw []byte, opt Options) (*Result, 
 	if !out.HasItems {
 		out.TaxSummarySource = model.TaxSummaryFromHeaderEstimate
 	}
-
-	// Checks: the lines add up to the gross, the deductions to gross − net.
 	if out.HasItems && exceeds(lineGross, gross) {
 		m.warn(model.WarnBaseTotalMismatch, map[string]any{"expected": gross.StringFixed(2), "actual": lineGross.StringFixed(2)})
 	}
 	if exceeds(gross.Sub(deductions), net) {
 		m.warn(model.WarnPayableMismatch, map[string]any{"expected": net.StringFixed(2), "actual": gross.Sub(deductions).StringFixed(2)})
 	}
-	if raw != nil {
-		sum := sha256.Sum256(raw)
-		out.ContentHash = hex.EncodeToString(sum[:])
-	}
-	return m.res, nil
 }
 
 func mustahsilLine(idx int, l cac.CreditNoteLineType) model.InvoiceItem {

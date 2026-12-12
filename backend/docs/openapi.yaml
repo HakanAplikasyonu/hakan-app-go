@@ -10781,6 +10781,13 @@ paths:
         Schematron (failure → `UBL_SCHEMATRON_FAIL` warning, invoice kept),
         mapping to the common model and duplicate check by ETTN. Poll the job
         for its report.
+
+        An `.xlsx` workbook is read as the GİB portal's e-Müstahsil makbuz
+        list (#1167): headers are matched by name (makbuz no, tarih, satıcı,
+        TCKN/VKN, ürün, miktar, birim fiyat, brüt, stopaj, SGK / Bağ-Kur,
+        borsa / mera fonu / diğer kesintiler, net); rows with the same makbuz
+        no are one makbuz, stored like one read from its XML. A bad row is a
+        failed report item with its `rows` and a `row_*` error code.
       security:
         - bearerAuth: []
       requestBody:
@@ -31715,6 +31722,10 @@ components:
       properties:
         name: { type: string, description: File name (inside the ZIP) }
         status: { type: string, enum: [added, duplicate, failed] }
+        rows:
+          type: array
+          items: { type: integer }
+          description: Sheet rows (1-based) of a makbuz read from an e-Müstahsil Excel list (#1167)
         ettn: { type: string, format: uuid }
         invoice_number: { type: string }
         invoice_uuid: { type: string, format: uuid }
@@ -31725,7 +31736,23 @@ components:
         match_rule: { type: string, enum: [new, source, ettn, number] }
         error_code:
           type: string
-          enum: [unreadable, unsupported_document, xsd_invalid, PARTY_MISMATCH, mapping_failed, store_failed]
+          enum:
+            - unreadable
+            - unsupported_document
+            - xsd_invalid
+            - PARTY_MISMATCH
+            - mapping_failed
+            - store_failed
+            - list_no_header
+            - list_empty
+            - row_number_missing
+            - row_date_invalid
+            - row_producer_id_invalid
+            - row_amount_invalid
+            - row_gross_missing
+            - row_net_negative
+            - row_conflict
+            - row_cancelled
         error: { type: string }
         warnings: { type: array, items: { type: string }, description: Warning codes raised for an added invoice }
 

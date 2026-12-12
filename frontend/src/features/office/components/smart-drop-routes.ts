@@ -10,6 +10,7 @@ import { isApiError } from "@/lib/api";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
+import { listRowErrors } from "../lib/mustahsil";
 import type { DetectedFile, DropRoute } from "../lib/smart-drop";
 import {
   type ExcelDataTypeKey,
@@ -156,6 +157,28 @@ function ublOutcome(t: T, job: UBLUploadJob): DropOutcome {
     state: "check",
     message: t("office.smart_drop.ubl_partial", { added, duplicate, failed }),
     detail: bad.slice(0, 3).join(", ") || undefined,
+  };
+}
+
+/**
+ * e-Müstahsil Excel listesinin (#1167) sonucu: eklenen / zaten olan makbuz
+ * sayısı; okunamayan satırlar numaralarıyla ve nedenleriyle.
+ */
+function listOutcome(t: T, job: UBLUploadJob): DropOutcome {
+  if (job.status !== "done") return ublOutcome(t, job);
+  const added = job.report?.added ?? 0;
+  const duplicate = job.report?.duplicate ?? 0;
+  const failed = job.report?.failed ?? 0;
+  if (failed === 0)
+    return {
+      state: "done",
+      message: t("office.mustahsil.list_done", { added, duplicate }),
+    };
+  const errors = listRowErrors(t, job.report?.items ?? []);
+  return {
+    state: added + duplicate > 0 ? "check" : "failed",
+    message: t("office.mustahsil.list_partial", { added, duplicate, failed }),
+    detail: errors.join(" · ") || undefined,
   };
 }
 
@@ -381,9 +404,12 @@ export function useSmartDropProcessor(
     [can, noPermission, t, slug, engagement, onRecords, excelImport, fail],
   );
 
-  /** e-Fatura XML / ZIP (ya da UBL gömülü PDF): iş bitene kadar beklenir. */
+  /**
+   * e-Fatura XML / ZIP (ya da UBL gömülü PDF): iş bitene kadar beklenir.
+   * list: e-Müstahsil Excel listesi (#1167), sonuç satır satır.
+   */
   const ubl = useCallback(
-    async (file: File): Promise<DropOutcome | "no_ubl"> => {
+    async (file: File, list = false): Promise<DropOutcome | "no_ubl"> => {
       let job: UBLUploadJob;
       try {
         job = await smartDropService.createUBLUpload(slug, engagement, file);
@@ -412,7 +438,7 @@ export function useSmartDropProcessor(
         ],
       });
       onRecords?.();
-      return ublOutcome(t, job);
+      return list ? listOutcome(t, job) : ublOutcome(t, job);
     },
     [slug, engagement, fail, qc, onRecords, t],
   );
@@ -531,6 +557,17 @@ export function useSmartDropProcessor(
           ? {
               state: "unsupported",
               message: t("office.smart_drop.unsupported_mustahsil_pdf"),
+            }
+          : out;
+      }
+      case "mustahsil_list": {
+        // GİB portalının makbuz listesi (.xlsx); CSV sunucuda okunmaz.
+        if (!can(permissions.tenant.invoices.write)) return noPermission();
+        const out = await ubl(first, true);
+        return out === "no_ubl"
+          ? {
+              state: "unsupported",
+              message: t("office.smart_drop.unsupported_mustahsil_sheet"),
             }
           : out;
       }
