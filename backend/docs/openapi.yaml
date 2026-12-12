@@ -23424,6 +23424,55 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/public/sites/{subdomain}/images/{imageUuid}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicOfficeSiteImage
+      summary: A published office site's image (#1167)
+      description: No session. A banner or block image of a published site, cached for a day.
+      security: []
+      parameters:
+        - { name: subdomain, in: path, required: true, schema: { type: string } }
+        - { name: imageUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/sites/{subdomain}/applications:
+    post:
+      tags: [Tenant]
+      operationId: applyToOfficeSite
+      summary: Send a "Mükellefimiz olun" application (#1167)
+      description: |
+        No session. The visitor's name and phone or e-mail reach the office
+        of the published site; `consent` (the KVKK notice) is required.
+        `website` is a honeypot: when filled the request is answered `202`
+        and nothing is stored. Limited per visitor address and per site
+        (`429`). `404`: no such published site.
+      security: []
+      parameters:
+        - { name: subdomain, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficeSiteApplyInput" }
+      responses:
+        "202": { description: Received }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/public/mail/{token}/open:
     get:
       tags: [Tenant]
@@ -25971,6 +26020,122 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/site/images:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Tenant]
+      operationId: uploadOfficeSiteImage
+      summary: Upload a site image (#1167)
+      description: |
+        Requires `tenant.settings.write`. Multipart field `image`: PNG, JPEG
+        or WEBP (sniffed, no SVG), at most 5 MiB. A banner or "Hakkımızda"
+        block refers to it by `uuid`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary }
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteImage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/site/images/{imageUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: imageUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Tenant]
+      operationId: getOfficeSiteImage
+      summary: One of the office's site images (#1167)
+      description: Requires `tenant.settings.read`. For the panel preview, published or not.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/site/applications:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: listOfficeSiteApplications
+      summary: The site's "Mükellefimiz olun" applications (#1167)
+      description: Requires `tenant.settings.read`. Newest first, with the total and the count of new ones.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: The applications
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteApplicationPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/site/applications/{applicationUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: applicationUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Tenant]
+      operationId: setOfficeSiteApplicationStatus
+      summary: Mark an application new, contacted or closed (#1167)
+      description: Requires `tenant.settings.write`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [new, contacted, closed] }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeOfficeSiteApplication" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/site/logo:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -26125,6 +26290,338 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/posts:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: listLegislationPosts
+      summary: The office's approved legislation posts (Yayınlananlar, #1167)
+      description: |
+        Requires `tenant.settings.read`. Newest first, with share and view
+        counts per post and in total.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: A page of posts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPostPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/posts/{postUuid}:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Tenant]
+      operationId: getLegislationPost
+      summary: One of the office's approved legislation posts (#1167)
+      description: Requires `tenant.settings.read`. The post with its Resmî Gazete item and share / view counts.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPost" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Tenant]
+      operationId: updateLegislationPost
+      summary: Edit or withdraw a legislation post (#1167)
+      description: |
+        Requires `tenant.settings.write`. Title (1–300), note (at most 3000)
+        and status: `withdrawn` closes the public page (`404`), `published`
+        opens it again. Counts are kept.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegislationPostUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/posts/{postUuid}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Tenant]
+      operationId: getLegislationPostPdf
+      summary: The post on the office's A4 letterhead (#1167)
+      description: |
+        Requires `tenant.settings.read`. A4 PDF drawn from the brand kit
+        (logo, colors, contact line): kind, title, issue day, the office's
+        note, the link to the full text and, for a published post, the
+        public page link.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/legislation/shares:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Tenant]
+      operationId: countLegislationShares
+      summary: Count a share of one or more posts (#1167)
+      description: |
+        Requires `tenant.settings.read`. The office pressed a share button
+        (WhatsApp, copy text, link, PDF, image) for 1–50 of its posts; each
+        post's share count goes up by one. `404`: none of the posts is the
+        office's.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegislationShareInput" }
+      responses:
+        "200":
+          description: Counted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeLegislationShareResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/legislation/{slug}:
+    get:
+      tags: [Tenant]
+      operationId: listPublicLegislationPosts
+      summary: An office's published legislation posts (#1167)
+      description: |
+        No session. The office's published posts, newest first, and its
+        brand, found by the office's short name. `limit` defaults to and is
+        capped at 50. `404`: unknown or suspended office. Cached for a
+        minute.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        "200":
+          description: The posts and the brand
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopePublicLegislationList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/legislation/{slug}/{postUuid}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicLegislationPost
+      summary: A published legislation post's public page (#1167)
+      description: |
+        No session. The office's published post and its brand, found by the
+        office's short name; the view is counted. `404`: unknown, withdrawn,
+        or the office is suspended.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: postUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The post and the brand
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopePublicLegislationPostView" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getBrandKit
+      summary: The office's brand kit (Kurumsal kimlik, #1167)
+      description: Requires `tenant.settings.read`. The default kit when none is saved (`saved` false).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The kit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Tenant]
+      operationId: saveBrandKit
+      summary: Save the office's brand kit (#1167)
+      description: |
+        Requires `tenant.settings.write`. Colors are `#rrggbb`; `font` is one
+        of the curated choices; the website is kept as https.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BrandKitInput" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit/logo:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: variant, in: query, required: false, schema: { type: string, enum: [light, dark] }, description: "light (default): for light backgrounds; dark: for dark backgrounds" }
+    put:
+      tags: [Tenant]
+      operationId: uploadBrandKitLogo
+      summary: Upload a brand logo (#1167)
+      description: |
+        Requires `tenant.settings.write`. Multipart field `logo`: PNG, JPEG
+        or WEBP (sniffed, no SVG), at most 2 MiB.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary }
+      responses:
+        "200":
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Tenant]
+      operationId: deleteBrandKitLogo
+      summary: Remove a brand logo (#1167)
+      description: Requires `tenant.settings.write`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrandKitView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/brand-kit/letterhead:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Tenant]
+      operationId: getBrandKitLetterhead
+      summary: The office's empty A4 letterhead (#1167)
+      description: Requires `tenant.settings.read`. PDF with the logo, name, slogan, brand colors and contact line.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/brand/{slug}:
+    get:
+      tags: [Tenant]
+      operationId: getPublicBrand
+      summary: An office's public brand (#1167)
+      description: "No session. The brand an office's public pages are drawn with. `404`: no such active office."
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The brand
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeBrand" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/public/brand/{slug}/logo:
+    get:
+      tags: [Tenant]
+      operationId: getPublicBrandLogo
+      summary: An office's brand logo (#1167)
+      description: No session. The raster logo (PNG, JPEG or WEBP), cached for an hour.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: variant, in: query, required: false, schema: { type: string, enum: [light, dark] } }
+      responses:
+        "200":
+          description: The logo.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /v1/tenant/automations:
@@ -41890,7 +42387,7 @@ components:
       properties:
         title: { type: string, maxLength: 120, description: "Service, team member's name or announcement" }
         text: { type: string, maxLength: 1000, description: "Description, team member's role or announcement text" }
-        date: { type: string, description: "Announcements only, YYYY-MM-DD", example: "2026-12-03" }
+        date: { type: string, description: "Announcements and articles only, YYYY-MM-DD", example: "2026-12-03" }
     OfficeSiteContact:
       type: object
       properties:
@@ -41904,17 +42401,20 @@ components:
       required: [id, kind, hidden, title]
       description: |
         One section of the page. Fields by kind: banner (subtitle,
-        button_label, button_url), about (text), services / team /
-        announcements (items), contact (contact). Plain text only.
+        button_label, button_url, image), about (text, image), services /
+        team / announcements / articles (items), legislation (subtitle; the
+        posts come with the public site), signup (subtitle, text: the
+        consent notice), contact (contact). Plain text only.
       properties:
         id: { type: string, pattern: "^[A-Za-z0-9_-]{1,40}$" }
-        kind: { type: string, enum: [banner, about, services, team, announcements, contact] }
+        kind: { type: string, enum: [banner, about, services, team, announcements, legislation, articles, signup, contact] }
         hidden: { type: boolean }
         title: { type: string, maxLength: 120 }
         subtitle: { type: string, maxLength: 240 }
         text: { type: string, maxLength: 4000 }
         button_label: { type: string, maxLength: 40 }
         button_url: { type: string, description: "https, tel:, mailto: or an anchor such as #iletisim" }
+        image: { type: string, format: uuid, description: "An uploaded site image (banner, about)" }
         items:
           type: array
           maxItems: 20
@@ -41928,6 +42428,7 @@ components:
         description: { type: string, maxLength: 240, description: "Search-engine description" }
         color: { type: string, pattern: "^#[0-9a-fA-F]{6}$", example: "#1f6f5c" }
         index: { type: boolean, description: "Let search engines list the site" }
+        template: { type: string, enum: [klasik, modern, sade], description: "Page design; empty means klasik" }
         blocks:
           type: array
           maxItems: 30
@@ -41953,13 +42454,81 @@ components:
         draft: { $ref: "#/components/schemas/OfficeSite" }
     PublicOfficeSite:
       type: object
-      required: [subdomain, name, site, published_at, logo_url]
+      required: [subdomain, name, site, published_at, logo_url, slug, brand, legislation]
       properties:
         subdomain: { type: string }
         name: { type: string, description: "The office's name" }
         site: { $ref: "#/components/schemas/OfficeSite" }
         published_at: { type: string, format: date-time }
         logo_url: { type: [string, "null"] }
+        slug: { type: string, description: "The office's short name (its legislation pages)" }
+        brand:
+          description: The office's brand kit; null when not available
+          oneOf:
+            - { $ref: "#/components/schemas/Brand" }
+            - { type: "null" }
+        legislation:
+          type: array
+          description: The latest published legislation posts (when the site has a Mevzuat block)
+          items: { $ref: "#/components/schemas/PublicLegislationPostRef" }
+    OfficeSiteImage:
+      type: object
+      required: [uuid, url]
+      properties:
+        uuid: { type: string, format: uuid }
+        url: { type: string, description: "The panel preview path under /v1" }
+    OfficeSiteApplyInput:
+      type: object
+      required: [name, consent]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 30, description: "Phone or e-mail is required" }
+        email: { type: string, maxLength: 254 }
+        company: { type: string, maxLength: 160 }
+        message: { type: string, maxLength: 2000 }
+        consent: { type: boolean, description: "The visitor accepted the KVKK notice" }
+        website: { type: string, description: "Honeypot; leave empty" }
+    OfficeSiteApplication:
+      type: object
+      required: [uuid, name, phone, email, company, message, status, consent_at, created_at, updated_at]
+      properties:
+        uuid: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        company: { type: string }
+        message: { type: string }
+        status: { type: string, enum: [new, contacted, closed] }
+        consent_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OfficeSiteApplicationPage:
+      type: object
+      required: [items, total, new, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OfficeSiteApplication" } }
+        total: { type: integer }
+        new: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    PublicLegislationPostRef:
+      type: object
+      required: [uuid, title, note, kind, issue_date, published_at, path]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        kind: { type: string }
+        issue_date: { type: string, format: date }
+        published_at: { type: string, format: date-time }
+        path: { type: string, description: "The post's public page under the app" }
+    PublicLegislationList:
+      type: object
+      required: [items, brand]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PublicLegislationPostRef" } }
+        brand: { $ref: "#/components/schemas/Brand" }
     LegislationPostRef:
       type: object
       required: [uuid, status]
@@ -42029,6 +42598,188 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/LegislationPostRef" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    BrandKitInput:
+      type: object
+      required: [primary_color, secondary_color]
+      additionalProperties: false
+      properties:
+        primary_color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        secondary_color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        accent_color: { type: [string, "null"], description: "#rrggbb, or null / empty for none" }
+        font: { type: string, enum: [modern, klasik, yumusak, kurumsal] }
+        slogan: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 30 }
+        email: { type: string, maxLength: 254 }
+        website: { type: string, maxLength: 200 }
+        address: { type: string, maxLength: 300 }
+        public_index: { type: boolean, description: "Public post pages may be indexed by search engines" }
+    Brand:
+      type: object
+      required: [primary_color, secondary_color, accent_color, font, slogan, phone, email, website, address, public_index, name, slug, logo_light_url, logo_dark_url, contact_line]
+      properties:
+        primary_color: { type: string }
+        secondary_color: { type: string }
+        accent_color: { type: [string, "null"] }
+        font: { type: string, enum: [modern, klasik, yumusak, kurumsal] }
+        slogan: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        website: { type: string }
+        address: { type: string }
+        public_index: { type: boolean }
+        name: { type: string, description: "The office's name" }
+        slug: { type: string }
+        logo_light_url: { type: [string, "null"], description: "Public logo path under /v1 (for light backgrounds)" }
+        logo_dark_url: { type: [string, "null"], description: "Public logo path under /v1 (for dark backgrounds)" }
+        contact_line: { type: string, description: "Phone · e-mail · website · address" }
+    BrandKitView:
+      allOf:
+        - $ref: "#/components/schemas/Brand"
+        - type: object
+          required: [saved]
+          properties:
+            saved: { type: boolean, description: "false: the office never saved a kit (defaults shown)" }
+    LegislationPostItem:
+      type: object
+      required: [issue_date, repeated, section, kind, title, url, tags]
+      properties:
+        uuid: { type: string, format: uuid }
+        issue_date: { type: string, format: date }
+        repeated: { type: boolean }
+        section: { type: string }
+        kind: { type: string }
+        title: { type: string }
+        url: { type: string }
+        tags: { type: array, items: { type: string } }
+    LegislationPost:
+      type: object
+      required: [uuid, title, note, status, share_count, view_count, created_at, updated_at, item]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        status: { type: string, enum: [published, withdrawn] }
+        share_count: { type: integer }
+        view_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        item: { $ref: "#/components/schemas/LegislationPostItem" }
+    PublicLegislationPost:
+      type: object
+      required: [uuid, title, note, published_at, updated_at, item]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        published_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        item: { $ref: "#/components/schemas/LegislationPostItem" }
+    PublicLegislationPostView:
+      type: object
+      required: [post, brand]
+      properties:
+        post: { $ref: "#/components/schemas/PublicLegislationPost" }
+        brand: { $ref: "#/components/schemas/Brand" }
+    LegislationShareInput:
+      type: object
+      required: [posts, channel]
+      additionalProperties: false
+      properties:
+        posts: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+        channel: { type: string, enum: [whatsapp, copy, link, pdf, image] }
+    LegislationShareResult:
+      type: object
+      required: [counted]
+      properties:
+        counted: { type: integer }
+    EnvelopeBrandKitView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/BrandKitView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeBrand:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/Brand" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    LegislationPostPage:
+      type: object
+      required: [items, total, shares, views, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LegislationPost" } }
+        total: { type: integer }
+        shares: { type: integer, description: "Shares of every post" }
+        views: { type: integer, description: "Public page views of every post" }
+        limit: { type: integer }
+        offset: { type: integer }
+    LegislationPostUpdate:
+      type: object
+      required: [title, note, status]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        note: { type: string, maxLength: 3000 }
+        status: { type: string, enum: [published, withdrawn] }
+    EnvelopeLegislationPostPage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPostPage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationPost:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationPost" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeOfficeSiteImage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficeSiteImage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeOfficeSiteApplication:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficeSiteApplication" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeOfficeSiteApplicationPage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/OfficeSiteApplicationPage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopePublicLegislationList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/PublicLegislationList" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopePublicLegislationPostView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/PublicLegislationPostView" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeLegislationShareResult:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/LegislationShareResult" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
     EnvelopeOfficeSiteView:
       type: object

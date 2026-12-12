@@ -18003,6 +18003,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/sites/{subdomain}/images/{imageUuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A published office site's image (#1167)
+         * @description No session. A banner or block image of a published site, cached for a day.
+         */
+        get: operations["getPublicOfficeSiteImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sites/{subdomain}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a "Mükellefimiz olun" application (#1167)
+         * @description No session. The visitor's name and phone or e-mail reach the office
+         *     of the published site; `consent` (the KVKK notice) is required.
+         *     `website` is a honeypot: when filled the request is answered `202`
+         *     and nothing is stored. Limited per visitor address and per site
+         *     (`429`). `404`: no such published site.
+         */
+        post: operations["applyToOfficeSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/mail/{token}/open": {
         parameters: {
             query?: never;
@@ -20156,6 +20200,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/site/images": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a site image (#1167)
+         * @description Requires `tenant.settings.write`. Multipart field `image`: PNG, JPEG
+         *     or WEBP (sniffed, no SVG), at most 5 MiB. A banner or "Hakkımızda"
+         *     block refers to it by `uuid`.
+         */
+        post: operations["uploadOfficeSiteImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site/images/{imageUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                imageUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One of the office's site images (#1167)
+         * @description Requires `tenant.settings.read`. For the panel preview, published or not.
+         */
+        get: operations["getOfficeSiteImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site/applications": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The site's "Mükellefimiz olun" applications (#1167)
+         * @description Requires `tenant.settings.read`. Newest first, with the total and the count of new ones.
+         */
+        get: operations["listOfficeSiteApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/site/applications/{applicationUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                applicationUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark an application new, contacted or closed (#1167)
+         * @description Requires `tenant.settings.write`.
+         */
+        patch: operations["setOfficeSiteApplicationStatus"];
+        trace?: never;
+    };
     "/v1/tenant/site/logo": {
         parameters: {
             query?: never;
@@ -20300,6 +20454,303 @@ export interface paths {
          *     `409 ALREADY_APPROVED`.
          */
         post: operations["approveLegislationItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/posts": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's approved legislation posts (Yayınlananlar,
+         * @description Requires `tenant.settings.read`. Newest first, with share and view
+         *     counts per post and in total.
+         */
+        get: operations["listLegislationPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/posts/{postUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One of the office's approved legislation posts (#1167)
+         * @description Requires `tenant.settings.read`. The post with its Resmî Gazete item and share / view counts.
+         */
+        get: operations["getLegislationPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit or withdraw a legislation post (#1167)
+         * @description Requires `tenant.settings.write`. Title (1–300), note (at most 3000)
+         *     and status: `withdrawn` closes the public page (`404`), `published`
+         *     opens it again. Counts are kept.
+         */
+        patch: operations["updateLegislationPost"];
+        trace?: never;
+    };
+    "/v1/tenant/legislation/posts/{postUuid}/pdf": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The post on the office's A4 letterhead (#1167)
+         * @description Requires `tenant.settings.read`. A4 PDF drawn from the brand kit
+         *     (logo, colors, contact line): kind, title, issue day, the office's
+         *     note, the link to the full text and, for a published post, the
+         *     public page link.
+         */
+        get: operations["getLegislationPostPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/legislation/shares": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a share of one or more posts (#1167)
+         * @description Requires `tenant.settings.read`. The office pressed a share button
+         *     (WhatsApp, copy text, link, PDF, image) for 1–50 of its posts; each
+         *     post's share count goes up by one. `404`: none of the posts is the
+         *     office's.
+         */
+        post: operations["countLegislationShares"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/legislation/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An office's published legislation posts (#1167)
+         * @description No session. The office's published posts, newest first, and its
+         *     brand, found by the office's short name. `limit` defaults to and is
+         *     capped at 50. `404`: unknown or suspended office. Cached for a
+         *     minute.
+         */
+        get: operations["listPublicLegislationPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/legislation/{slug}/{postUuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A published legislation post's public page (#1167)
+         * @description No session. The office's published post and its brand, found by the
+         *     office's short name; the view is counted. `404`: unknown, withdrawn,
+         *     or the office is suspended.
+         */
+        get: operations["getPublicLegislationPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/brand-kit": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's brand kit (Kurumsal kimlik,
+         * @description Requires `tenant.settings.read`. The default kit when none is saved (`saved` false).
+         */
+        get: operations["getBrandKit"];
+        /**
+         * Save the office's brand kit (#1167)
+         * @description Requires `tenant.settings.write`. Colors are `#rrggbb`; `font` is one
+         *     of the curated choices; the website is kept as https.
+         */
+        put: operations["saveBrandKit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/brand-kit/logo": {
+        parameters: {
+            query?: {
+                /** @description light (default): for light backgrounds; dark: for dark backgrounds */
+                variant?: "light" | "dark";
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a brand logo (#1167)
+         * @description Requires `tenant.settings.write`. Multipart field `logo`: PNG, JPEG
+         *     or WEBP (sniffed, no SVG), at most 2 MiB.
+         */
+        put: operations["uploadBrandKitLogo"];
+        post?: never;
+        /**
+         * Remove a brand logo (#1167)
+         * @description Requires `tenant.settings.write`.
+         */
+        delete: operations["deleteBrandKitLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/brand-kit/letterhead": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office's empty A4 letterhead (#1167)
+         * @description Requires `tenant.settings.read`. PDF with the logo, name, slogan, brand colors and contact line.
+         */
+        get: operations["getBrandKitLetterhead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/brand/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An office's public brand (#1167)
+         * @description No session. The brand an office's public pages are drawn with. `404`: no such active office.
+         */
+        get: operations["getPublicBrand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/brand/{slug}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An office's brand logo (#1167)
+         * @description No session. The raster logo (PNG, JPEG or WEBP), cached for an hour.
+         */
+        get: operations["getPublicBrandLogo"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -34152,7 +34603,7 @@ export interface components {
             /** @description Description, team member's role or announcement text */
             text?: string;
             /**
-             * @description Announcements only, YYYY-MM-DD
+             * @description Announcements and articles only, YYYY-MM-DD
              * @example 2026-12-03
              */
             date?: string;
@@ -34173,13 +34624,15 @@ export interface components {
         };
         /**
          * @description One section of the page. Fields by kind: banner (subtitle,
-         *     button_label, button_url), about (text), services / team /
-         *     announcements (items), contact (contact). Plain text only.
+         *     button_label, button_url, image), about (text, image), services /
+         *     team / announcements / articles (items), legislation (subtitle; the
+         *     posts come with the public site), signup (subtitle, text: the
+         *     consent notice), contact (contact). Plain text only.
          */
         OfficeSiteBlock: {
             id: string;
             /** @enum {string} */
-            kind: "banner" | "about" | "services" | "team" | "announcements" | "contact";
+            kind: "banner" | "about" | "services" | "team" | "announcements" | "legislation" | "articles" | "signup" | "contact";
             hidden: boolean;
             title: string;
             subtitle?: string;
@@ -34187,6 +34640,11 @@ export interface components {
             button_label?: string;
             /** @description https, tel:, mailto: or an anchor such as #iletisim */
             button_url?: string;
+            /**
+             * Format: uuid
+             * @description An uploaded site image (banner, about)
+             */
+            image?: string;
             items?: components["schemas"]["OfficeSiteItem"][];
             contact?: components["schemas"]["OfficeSiteContact"];
         };
@@ -34198,6 +34656,11 @@ export interface components {
             color: string;
             /** @description Let search engines list the site */
             index: boolean;
+            /**
+             * @description Page design; empty means klasik
+             * @enum {string}
+             */
+            template?: "klasik" | "modern" | "sade";
             blocks: components["schemas"]["OfficeSiteBlock"][];
         };
         OfficeSiteView: {
@@ -34227,6 +34690,71 @@ export interface components {
             /** Format: date-time */
             published_at: string;
             logo_url: string | null;
+            /** @description The office's short name (its legislation pages) */
+            slug: string;
+            /** @description The office's brand kit; null when not available */
+            brand: components["schemas"]["Brand"] | null;
+            /** @description The latest published legislation posts (when the site has a Mevzuat block) */
+            legislation: components["schemas"]["PublicLegislationPostRef"][];
+        };
+        OfficeSiteImage: {
+            /** Format: uuid */
+            uuid: string;
+            /** @description The panel preview path under /v1 */
+            url: string;
+        };
+        OfficeSiteApplyInput: {
+            name: string;
+            /** @description Phone or e-mail is required */
+            phone?: string;
+            email?: string;
+            company?: string;
+            message?: string;
+            /** @description The visitor accepted the KVKK notice */
+            consent: boolean;
+            /** @description Honeypot; leave empty */
+            website?: string;
+        };
+        OfficeSiteApplication: {
+            /** Format: uuid */
+            uuid: string;
+            name: string;
+            phone: string;
+            email: string;
+            company: string;
+            message: string;
+            /** @enum {string} */
+            status: "new" | "contacted" | "closed";
+            /** Format: date-time */
+            consent_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        OfficeSiteApplicationPage: {
+            items: components["schemas"]["OfficeSiteApplication"][];
+            total: number;
+            new: number;
+            limit: number;
+            offset: number;
+        };
+        PublicLegislationPostRef: {
+            /** Format: uuid */
+            uuid: string;
+            title: string;
+            note: string;
+            kind: string;
+            /** Format: date */
+            issue_date: string;
+            /** Format: date-time */
+            published_at: string;
+            /** @description The post's public page under the app */
+            path: string;
+        };
+        PublicLegislationList: {
+            items: components["schemas"]["PublicLegislationPostRef"][];
+            brand: components["schemas"]["Brand"];
         };
         LegislationPostRef: {
             /** Format: uuid */
@@ -34295,6 +34823,173 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["LegislationPostRef"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        BrandKitInput: {
+            primary_color: string;
+            secondary_color: string;
+            /** @description #rrggbb, or null / empty for none */
+            accent_color?: string | null;
+            /** @enum {string} */
+            font?: "modern" | "klasik" | "yumusak" | "kurumsal";
+            slogan?: string;
+            phone?: string;
+            email?: string;
+            website?: string;
+            address?: string;
+            /** @description Public post pages may be indexed by search engines */
+            public_index?: boolean;
+        };
+        Brand: {
+            primary_color: string;
+            secondary_color: string;
+            accent_color: string | null;
+            /** @enum {string} */
+            font: "modern" | "klasik" | "yumusak" | "kurumsal";
+            slogan: string;
+            phone: string;
+            email: string;
+            website: string;
+            address: string;
+            public_index: boolean;
+            /** @description The office's name */
+            name: string;
+            slug: string;
+            /** @description Public logo path under /v1 (for light backgrounds) */
+            logo_light_url: string | null;
+            /** @description Public logo path under /v1 (for dark backgrounds) */
+            logo_dark_url: string | null;
+            /** @description Phone · e-mail · website · address */
+            contact_line: string;
+        };
+        BrandKitView: components["schemas"]["Brand"] & {
+            /** @description false: the office never saved a kit (defaults shown) */
+            saved: boolean;
+        };
+        LegislationPostItem: {
+            /** Format: uuid */
+            uuid?: string;
+            /** Format: date */
+            issue_date: string;
+            repeated: boolean;
+            section: string;
+            kind: string;
+            title: string;
+            url: string;
+            tags: string[];
+        };
+        LegislationPost: {
+            /** Format: uuid */
+            uuid: string;
+            title: string;
+            note: string;
+            /** @enum {string} */
+            status: "published" | "withdrawn";
+            share_count: number;
+            view_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            item: components["schemas"]["LegislationPostItem"];
+        };
+        PublicLegislationPost: {
+            /** Format: uuid */
+            uuid: string;
+            title: string;
+            note: string;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            item: components["schemas"]["LegislationPostItem"];
+        };
+        PublicLegislationPostView: {
+            post: components["schemas"]["PublicLegislationPost"];
+            brand: components["schemas"]["Brand"];
+        };
+        LegislationShareInput: {
+            posts: string[];
+            /** @enum {string} */
+            channel: "whatsapp" | "copy" | "link" | "pdf" | "image";
+        };
+        LegislationShareResult: {
+            counted: number;
+        };
+        EnvelopeBrandKitView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["BrandKitView"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeBrand: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["Brand"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        LegislationPostPage: {
+            items: components["schemas"]["LegislationPost"][];
+            total: number;
+            /** @description Shares of every post */
+            shares: number;
+            /** @description Public page views of every post */
+            views: number;
+            limit: number;
+            offset: number;
+        };
+        LegislationPostUpdate: {
+            title: string;
+            note: string;
+            /** @enum {string} */
+            status: "published" | "withdrawn";
+        };
+        EnvelopeLegislationPostPage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationPostPage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLegislationPost: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationPost"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeOfficeSiteImage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficeSiteImage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeOfficeSiteApplication: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficeSiteApplication"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeOfficeSiteApplicationPage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["OfficeSiteApplicationPage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopePublicLegislationList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["PublicLegislationList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopePublicLegislationPostView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["PublicLegislationPostView"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeLegislationShareResult: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["LegislationShareResult"];
             meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeOfficeSiteView: {
@@ -62368,6 +63063,61 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getPublicOfficeSiteImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subdomain: string;
+                imageUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    applyToOfficeSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subdomain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficeSiteApplyInput"];
+            };
+        };
+        responses: {
+            /** @description Received */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getMailOpenPixel: {
         parameters: {
             query?: never;
@@ -65475,6 +66225,150 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    uploadOfficeSiteImage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteImage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOfficeSiteImage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                imageUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOfficeSiteApplications: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteApplicationPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setOfficeSiteApplicationStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                applicationUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "new" | "contacted" | "closed";
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeOfficeSiteApplication"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     uploadOfficeSiteLogo: {
         parameters: {
             query?: never;
@@ -65671,6 +66565,444 @@ export interface operations {
             403: components["responses"]["TenantForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLegislationPosts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of posts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPostPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLegislationPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPost"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateLegislationPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegislationPostUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationPost"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getLegislationPostPdf: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    countLegislationShares: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegislationShareInput"];
+            };
+        };
+        responses: {
+            /** @description Counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLegislationShareResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listPublicLegislationPosts: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The posts and the brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePublicLegislationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublicLegislationPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                postUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post and the brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePublicLegislationPostView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBrandKit: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBrandKitView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveBrandKit: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandKitInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBrandKitView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    uploadBrandKitLogo: {
+        parameters: {
+            query?: {
+                /** @description light (default): for light backgrounds; dark: for dark backgrounds */
+                variant?: "light" | "dark";
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    logo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBrandKitView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteBrandKitLogo: {
+        parameters: {
+            query?: {
+                /** @description light (default): for light backgrounds; dark: for dark backgrounds */
+                variant?: "light" | "dark";
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBrandKitView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBrandKitLetterhead: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublicBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBrand"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublicBrandLogo: {
+        parameters: {
+            query?: {
+                variant?: "light" | "dark";
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

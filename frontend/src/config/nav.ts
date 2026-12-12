@@ -11,6 +11,7 @@ import {
   MessageSquareText,
   MonitorSmartphone,
   Newspaper,
+  SwatchBook,
   ClipboardCheck,
   Compass,
   FileCheck2,
@@ -493,6 +494,14 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "legislation.nav",
             href: routes.tenant.legislation(slug),
             icon: Newspaper,
+            permission: permissions.tenant.settings.read,
+          },
+          {
+            // Kurumsal kimlik (#1167): logo, renkler, antetli kağıt.
+            id: "brand-kit",
+            titleKey: "brandkit.nav",
+            href: routes.tenant.brandKit(slug),
+            icon: SwatchBook,
             permission: permissions.tenant.settings.read,
           },
           {

@@ -76,10 +76,43 @@ ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CountLegislationPosts :one
-SELECT count(*) FROM legislation_posts WHERE organization_id = $1;
+SELECT count(*) AS total, COALESCE(sum(share_count), 0)::bigint AS shares,
+       COALESCE(sum(view_count), 0)::bigint AS views
+FROM legislation_posts WHERE organization_id = $1;
 
 -- name: UpdateLegislationPost :one
 UPDATE legislation_posts
 SET title = $3, note = $4, status = $5, updated_by = sqlc.narg(updated_by)
 WHERE organization_id = $1 AND uuid = $2
 RETURNING id;
+
+-- name: CountLegislationPostShare :many
+UPDATE legislation_posts SET share_count = share_count + sqlc.arg(n)::integer
+WHERE organization_id = $1 AND uuid = ANY(sqlc.arg(uuids)::uuid[])
+RETURNING id;
+
+-- tenant-lint: cross-org the public post page is found by the office slug and the post id, before any office context
+-- name: GetPublicLegislationPost :one
+SELECT p.id, p.uuid, p.organization_id, p.title, p.note, p.created_at, p.updated_at,
+       i.issue_date, i.repeated, i.section, i.kind, i.title AS item_title, i.url, i.tags,
+       o.name AS organization_name, o.slug AS organization_slug
+FROM legislation_posts p
+JOIN legislation_items i ON i.id = p.item_id
+JOIN organizations o ON o.id = p.organization_id
+WHERE o.slug = $1 AND p.uuid = $2 AND p.status = 'published'
+  AND o.deleted_at IS NULL AND o.status = 'active';
+
+-- tenant-lint: cross-org a public page view, counted on the post found above
+-- name: CountLegislationPostView :exec
+UPDATE legislation_posts SET view_count = view_count + 1 WHERE id = $1;
+
+-- tenant-lint: cross-org the office's public post list, found by the office slug
+-- name: ListPublicLegislationPosts :many
+SELECT p.uuid, p.title, p.note, p.created_at, i.issue_date, i.kind, i.url
+FROM legislation_posts p
+JOIN legislation_items i ON i.id = p.item_id
+JOIN organizations o ON o.id = p.organization_id
+WHERE o.slug = $1 AND p.status = 'published'
+  AND o.deleted_at IS NULL AND o.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT sqlc.arg(lim);

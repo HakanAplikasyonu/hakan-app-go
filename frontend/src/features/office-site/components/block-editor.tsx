@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageUp, Plus, Trash2 } from "lucide-react";
+import { useRef } from "react";
 
 import { DatePicker } from "@/components/ui/date-picker";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/providers/locale-provider";
 
-import { hasItems, move, SECTION_ANCHOR } from "../lib/blocks";
+import { useSiteImageSrcs, useUploadSiteImage } from "../hooks/use-office-site";
+import {
+  defaultConsent,
+  hasDate,
+  hasImage,
+  hasItems,
+  move,
+  SECTION_ANCHOR,
+} from "../lib/blocks";
 import type {
   OfficeSiteBlock,
   OfficeSiteContact,
@@ -81,6 +90,60 @@ export function BlockEditor({
           </div>
         </>
       ) : null}
+      {block.kind === "legislation" || block.kind === "signup" ? (
+        <Field id={id("subtitle")} label={t("site.field.subtitle")}>
+          <Input
+            id={id("subtitle")}
+            value={block.subtitle ?? ""}
+            maxLength={240}
+            disabled={disabled}
+            onChange={(e) => set({ subtitle: e.target.value })}
+          />
+        </Field>
+      ) : null}
+      {block.kind === "legislation" ? (
+        <p className="text-text-3 text-sm">
+          {t("site.field.legislation_hint")}
+        </p>
+      ) : null}
+      {block.kind === "signup" ? (
+        <>
+          <Field
+            id={id("consent")}
+            label={t("site.field.consent")}
+            hint={t("site.field.consent_hint")}
+          >
+            <Textarea
+              id={id("consent")}
+              value={block.text ?? ""}
+              maxLength={4000}
+              rows={4}
+              disabled={disabled}
+              onChange={(e) => set({ text: e.target.value })}
+            />
+          </Field>
+          {!block.text?.trim() ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={disabled}
+              onClick={() => set({ text: defaultConsent })}
+            >
+              {t("site.field.consent_default")}
+            </Button>
+          ) : null}
+          <p className="text-text-3 text-sm">{t("site.field.signup_hint")}</p>
+        </>
+      ) : null}
+      {hasImage(block.kind) ? (
+        <ImageField
+          id={id("image")}
+          image={block.image}
+          disabled={disabled}
+          onChange={(image) => set({ image })}
+        />
+      ) : null}
       {block.kind === "about" ? (
         <Field
           id={id("text")}
@@ -116,6 +179,79 @@ export function BlockEditor({
   );
 }
 
+/** Blok görseli: yükle, değiştir, kaldır (üst bant ve "Hakkımızda"). */
+function ImageField({
+  id,
+  image,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  image?: string;
+  disabled: boolean;
+  onChange: (image: string | undefined) => void;
+}) {
+  const { t } = useLocale();
+  const upload = useUploadSiteImage();
+  const file = useRef<HTMLInputElement>(null);
+  const srcs = useSiteImageSrcs(image ? [image] : []);
+  const src = image ? srcs[image] : undefined;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="site-image-field">
+      <Label htmlFor={id}>{t("site.field.image")}</Label>
+      {src ? (
+        // Önizleme: nesne adresi (ofis başlığıyla indirilmiş görsel).
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={t("site.field.image")}
+          className="aspect-[16/9] w-full max-w-sm rounded-md border object-cover"
+          data-testid="site-image-preview"
+        />
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <input
+          ref={file}
+          id={id}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) upload.mutate(f, { onSuccess: (img) => onChange(img.uuid) });
+          }}
+          data-testid="site-image-input"
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled || upload.isPending}
+          onClick={() => file.current?.click()}
+        >
+          <ImageUp className="size-4" aria-hidden />
+          {upload.isPending
+            ? t("site.field.image_uploading")
+            : image
+              ? t("site.field.image_change")
+              : t("site.field.image_upload")}
+        </Button>
+        {image ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange(undefined)}
+          >
+            {t("site.field.image_remove")}
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-text-3 text-xs">{t("site.field.image_hint")}</p>
+    </div>
+  );
+}
+
 function Field({
   id,
   label,
@@ -147,7 +283,7 @@ function ItemsEditor({
 }) {
   const { t } = useLocale();
   const items = block.items ?? [];
-  const k = block.kind as "services" | "team" | "announcements";
+  const k = block.kind as "services" | "team" | "announcements" | "articles";
   const update = (i: number, patch: Partial<OfficeSiteItem>) =>
     onChange(items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
   return (
@@ -180,7 +316,7 @@ function ItemsEditor({
                 onRemove={() => onChange(items.filter((_, j) => j !== i))}
               />
             </div>
-            {k === "announcements" ? (
+            {hasDate(block.kind) ? (
               <Field id={`${id}-date`} label={t("site.item.date")}>
                 <DatePicker
                   id={`${id}-date`}

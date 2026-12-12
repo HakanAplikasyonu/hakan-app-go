@@ -62,6 +62,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/webservice/vakifbank"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/billing"
 	bookkeepingmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bookkeeping"
+	brandkitmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/brandkit"
 	bulkmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bulk"
 	bulkhandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bulk/handler"
 	bulkusecase "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/bulk/usecase"
@@ -186,6 +187,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx/orgcache"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/outbox"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ratelimit"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/searchengine"
@@ -913,11 +915,13 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Luca'dan mizan / bordro çekme: dosya ajan belgeleri içe aktarmasıyla okunur.
 		agentTasks: agentTasksHandler(deps.DB, deps.Storage, receiptsSvc, agentTaskReports{docs: agentDocsSvc, notifier: notifSvc, frontendURL: cfg.Auth.FrontendURL, log: log}).
 			WithAudit(activityRec).WithSGK(notifSvc, archivemodule.New(database.Ambient{Pool: deps.DB}, archiveStore), cfg.Auth.FrontendURL, log),
-		officesite: officeSiteHandler(deps, cfg),
+		officesite: officeSiteHandler(deps, cfg, limiter),
 		// Mevzuat akışı (#1167): çekme worker'da; burada liste, AI notu, onay.
 		legislation: legislationHandler(deps, cfg, aiSvc, log),
-		rlsScope:    rlsScope,
-		taxpayers:   taxpayerResolver,
+		// Kurumsal kimlik seti (#1167).
+		brandKit:  brandKitHandler(deps),
+		rlsScope:  rlsScope,
+		taxpayers: taxpayerResolver,
 	})...); err != nil {
 		return nil, fmt.Errorf("httpserver: %w", err)
 	}
@@ -1201,15 +1205,33 @@ func bankEnv(e config.BankAPIEndpoints, env string) [2]string {
 // the worker.
 func legislationHandler(deps Deps, cfg config.Config, ai legislationmodule.Summarizer, log *slog.Logger) *legislationmodule.Handler {
 	if deps.DB == nil {
-		return legislationmodule.NewHandler(nil)
+		return legislationmodule.NewHandler(nil, nil, nil, "")
+	}
+	var files brandkitmodule.Files
+	if deps.Storage != nil {
+		files = deps.Storage
 	}
 	return legislationmodule.NewHandler(legislationmodule.New(deps.DB, nil, ai, legislationmodule.Config{
 		BaseURL: cfg.Legislation.BaseURL, AISummary: cfg.Legislation.AISummary, AIDailyMax: cfg.Legislation.AIDailyMax,
-	}, log))
+	}, log), brandkitmodule.New(deps.DB), files, cfg.Auth.FrontendURL)
+}
+
+// brandKitHandler: the office's brand kit (Kurumsal kimlik, #1167).
+func brandKitHandler(deps Deps) *brandkitmodule.Handler {
+	if deps.DB == nil {
+		return brandkitmodule.NewHandler(nil, nil)
+	}
+	var files brandkitmodule.Files
+	if deps.Storage != nil {
+		files = deps.Storage
+	}
+	return brandkitmodule.NewHandler(brandkitmodule.New(deps.DB), files)
 }
 
 // officeSiteHandler: the office's public web site (O1).
-func officeSiteHandler(deps Deps, cfg config.Config) *officesitemodule.Handler {
+// The site carries the brand kit and the latest legislation posts, and
+// takes "Mükellefimiz olun" applications (#1167).
+func officeSiteHandler(deps Deps, cfg config.Config, limiter *ratelimit.Limiter) *officesitemodule.Handler {
 	if deps.DB == nil {
 		return officesitemodule.NewHandler(nil, nil)
 	}
@@ -1217,5 +1239,7 @@ func officeSiteHandler(deps Deps, cfg config.Config) *officesitemodule.Handler {
 	if deps.Storage != nil {
 		files = deps.Storage
 	}
-	return officesitemodule.NewHandler(officesitemodule.New(deps.DB, cfg.Sites.BaseDomain, cfg.Auth.FrontendURL), files)
+	svc := officesitemodule.New(deps.DB, cfg.Sites.BaseDomain, cfg.Auth.FrontendURL).
+		WithBrand(brandkitmodule.New(deps.DB), legislationmodule.New(deps.DB, nil, nil, legislationmodule.Config{}, nil))
+	return officesitemodule.NewHandler(svc, files).WithLimiter(limiter)
 }

@@ -246,7 +246,10 @@ type Querier interface {
 	CountLegislationItems(ctx context.Context, relevantOnly bool) (int64, error)
 	CountLegislationItemsOn(ctx context.Context, issueDate pgtype.Date) (int64, error)
 	CountLegislationItemsSince(ctx context.Context, arg CountLegislationItemsSinceParams) (int64, error)
-	CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error)
+	CountLegislationPostShare(ctx context.Context, arg CountLegislationPostShareParams) ([]int64, error)
+	// tenant-lint: cross-org a public page view, counted on the post found above
+	CountLegislationPostView(ctx context.Context, id int64) error
+	CountLegislationPosts(ctx context.Context, organizationID int64) (CountLegislationPostsRow, error)
 	CountLegislationSummariesSince(ctx context.Context, summarizedAt pgtype.Timestamptz) (int64, error)
 	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
 	// var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise
@@ -255,6 +258,7 @@ type Querier interface {
 	CountNotificationsForUser(ctx context.Context, arg CountNotificationsForUserParams) (int64, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi sayımı; ListOfficeReportDeliveries ile aynı süzgeç
 	CountOfficeReportDeliveries(ctx context.Context, arg CountOfficeReportDeliveriesParams) (int64, error)
+	CountOfficeSiteApplications(ctx context.Context, organizationID int64) (CountOfficeSiteApplicationsRow, error)
 	CountOfficeSmsMessagesSince(ctx context.Context, arg CountOfficeSmsMessagesSinceParams) (int64, error)
 	CountOnboardingRequestsByOrg(ctx context.Context, organizationID int64) (int64, error)
 	// Hazırlık: dönemin açık engelleyici uyarıları. Dönemsiz fatura uyarıları
@@ -351,6 +355,10 @@ type Querier interface {
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
 	CreateOTPCode(ctx context.Context, arg CreateOTPCodeParams) (OtpCode, error)
+	// tenant-lint: cross-org the visitor's application goes to the office of the published site
+	CreateOfficeSiteApplication(ctx context.Context, arg CreateOfficeSiteApplicationParams) (uuid.UUID, error)
+	// Ofis sitesi görselleri ve "Mükellefimiz olun" başvuruları (#1167).
+	CreateOfficeSiteImage(ctx context.Context, arg CreateOfficeSiteImageParams) (uuid.UUID, error)
 	// Mükellef ekleme talepleri (issue #7). Ofis tarafındaki sorgular
 	// taxpayers tablosuna dokunmaz (D1b: varlık sızıntısı yasağı).
 	CreateOnboardingRequest(ctx context.Context, arg CreateOnboardingRequestParams) (TaxpayerOnboardingRequest, error)
@@ -864,11 +872,14 @@ type Querier interface {
 	GetOAuthProviderSettings(ctx context.Context, provider string) (OauthProviderSetting, error)
 	// İletişim merkezi (#780 C): otomasyon kuralları, çalışmaları ve geçmişi.
 	GetOfficeAutomationSettings(ctx context.Context, organizationID int64) (OfficeAutomationSetting, error)
+	// Kurumsal kimlik seti (#1167).
+	GetOfficeBrandKit(ctx context.Context, organizationID int64) (OfficeBrandKit, error)
 	// Çift kayıt koruması (#466): Luca çekim ayarları, fiş satırlarının kaynak
 	// belgeleri ve belge → dosya izi.
 	GetOfficeExportSettings(ctx context.Context, organizationID int64) (OfficeExportSetting, error)
 	// Ofis web sitesi (O1).
 	GetOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
+	GetOfficeSiteImage(ctx context.Context, arg GetOfficeSiteImageParams) (GetOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public logo is found by the site's subdomain
 	GetOfficeSiteLogoBySubdomain(ctx context.Context, subdomain string) (pgtype.Text, error)
 	// İletişim merkezi (#780 A): ofis NetGSM ayarı ve giden SMS / e-posta kaydı.
@@ -912,6 +923,12 @@ type Querier interface {
 	GetPrivacyRequest(ctx context.Context, arg GetPrivacyRequestParams) (PrivacyRequest, error)
 	GetPrivacyUser(ctx context.Context, id int64) (GetPrivacyUserRow, error)
 	GetPrivacyUserByUUID(ctx context.Context, argUuid uuid.UUID) (GetPrivacyUserByUUIDRow, error)
+	// tenant-lint: cross-org the public post page is found by the office slug and the post id, before any office context
+	GetPublicLegislationPost(ctx context.Context, arg GetPublicLegislationPostParams) (GetPublicLegislationPostRow, error)
+	// tenant-lint: cross-org the public brand (post page, site, logo) is found by the office slug, before any office context
+	GetPublicOfficeBrandKit(ctx context.Context, slug string) (GetPublicOfficeBrandKitRow, error)
+	// tenant-lint: cross-org a published site's image is found by the site's subdomain
+	GetPublicOfficeSiteImage(ctx context.Context, arg GetPublicOfficeSiteImageParams) (GetPublicOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public site is found by its subdomain, before any office context
 	GetPublishedOfficeSite(ctx context.Context, subdomain string) (GetPublishedOfficeSiteRow, error)
 	// Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
@@ -1875,6 +1892,7 @@ type Querier interface {
 	ListOfficePendingTransfers(ctx context.Context, arg ListOfficePendingTransfersParams) ([]ListOfficePendingTransfersRow, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi; read_all yoksa engagement_assignments ile süzülür
 	ListOfficeReportDeliveries(ctx context.Context, arg ListOfficeReportDeliveriesParams) ([]ListOfficeReportDeliveriesRow, error)
+	ListOfficeSiteApplications(ctx context.Context, arg ListOfficeSiteApplicationsParams) ([]ListOfficeSiteApplicationsRow, error)
 	ListOfficeSmsMessages(ctx context.Context, arg ListOfficeSmsMessagesParams) ([]ListOfficeSmsMessagesRow, error)
 	// Ofis genelindeki son nöbetçi olayları ("Son KDV uyarıları", #780 B),
 	// yeniden eskiye. all_engagements yoksa yalnız kullanıcıya atanmış
@@ -1967,6 +1985,8 @@ type Querier interface {
 	ListPrivacyRequests(ctx context.Context, arg ListPrivacyRequestsParams) ([]PrivacyRequest, error)
 	ListPrivacySessions(ctx context.Context, userID int64) ([]ListPrivacySessionsRow, error)
 	ListPrivacyTaxpayerMembers(ctx context.Context, taxpayerID int64) ([]ListPrivacyTaxpayerMembersRow, error)
+	// tenant-lint: cross-org the office's public post list, found by the office slug
+	ListPublicLegislationPosts(ctx context.Context, arg ListPublicLegislationPostsParams) ([]ListPublicLegislationPostsRow, error)
 	ListPushSubscriptionsByUser(ctx context.Context, userID int64) ([]PushSubscription, error)
 	// Ekrandaki "son toplu onaylar" (geri al düğmesiyle).
 	ListReceiptBulkApprovals(ctx context.Context, arg ListReceiptBulkApprovalsParams) ([]ReceiptBulkApproval, error)
@@ -2608,6 +2628,7 @@ type Querier interface {
 	// verilmezse ofisin bütün aktif engagement'ları (ofis şablon kuralı).
 	// tenant-lint: org-wide engagement verilmezse ofisin bütün aktif engagement'ları; organization_id ile sınırlı
 	RulePreviewLines(ctx context.Context, arg RulePreviewLinesParams) ([]RulePreviewLinesRow, error)
+	SaveOfficeBrandKit(ctx context.Context, arg SaveOfficeBrandKitParams) (OfficeBrandKit, error)
 	SaveOfficeSiteDraft(ctx context.Context, arg SaveOfficeSiteDraftParams) (OfficeSite, error)
 	// Geç gelen belge ve geçmiş dönem takibi (#780 C).
 	// Kapanmış dönemlere (kilit ya da verilmiş beyan) kapanıştan sonra gelen
@@ -2730,6 +2751,9 @@ type Querier interface {
 	// değiştirilebilir; elle girilen kur bir daha otomatikle ezilmez. Kaynakta
 	// kuru olan ya da TL faturaya dokunulmaz.
 	SetMissingInvoiceExchangeRate(ctx context.Context, arg SetMissingInvoiceExchangeRateParams) (int64, error)
+	SetOfficeBrandKitLogoDark(ctx context.Context, arg SetOfficeBrandKitLogoDarkParams) (OfficeBrandKit, error)
+	SetOfficeBrandKitLogoLight(ctx context.Context, arg SetOfficeBrandKitLogoLightParams) (OfficeBrandKit, error)
+	SetOfficeSiteApplicationStatus(ctx context.Context, arg SetOfficeSiteApplicationStatusParams) (SetOfficeSiteApplicationStatusRow, error)
 	SetOfficeSiteLogo(ctx context.Context, arg SetOfficeSiteLogoParams) (OfficeSite, error)
 	SetOfficeSmsTestResult(ctx context.Context, arg SetOfficeSmsTestResultParams) (OfficeSmsSetting, error)
 	SetOfficialNoticeAttachment(ctx context.Context, arg SetOfficialNoticeAttachmentParams) (int64, error)

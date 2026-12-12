@@ -36,7 +36,7 @@ SELECT EXISTS (
 -- tenant-lint: cross-org the public site is found by its subdomain, before any office context
 -- name: GetPublishedOfficeSite :one
 SELECT s.organization_id, s.subdomain, s.published, s.published_at, s.logo_object_key, s.updated_at,
-       o.name AS organization_name
+       o.name AS organization_name, o.slug AS organization_slug
 FROM office_sites s
 JOIN organizations o ON o.id = s.organization_id
 WHERE s.subdomain = $1

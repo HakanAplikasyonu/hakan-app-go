@@ -10,6 +10,7 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ratelimit"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
 )
@@ -25,6 +26,8 @@ type Files interface {
 type Handler struct {
 	svc   *Service
 	files Files
+	// limiter caps the public application form; nil: no limit.
+	limiter *ratelimit.Limiter
 }
 
 // NewHandler builds the handler; files may be nil (no logo upload).

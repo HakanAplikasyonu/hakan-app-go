@@ -2,13 +2,20 @@ import { expect, test } from "@playwright/test";
 
 import { DEMO, officePath, uiLogin } from "./lib";
 
+/** 1×1 saydam PNG (üst bant görseli; ağa çıkılmaz). */
+const PNG_1X1 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 /**
  * Ofis web sitesi (O1): sahip panelde siteyi düzenler, önizler, yayınlar;
  * site /site/<alt alan> adresinde oturumsuz açılır. Gizli blok görünmez,
  * yayınlanmamış düzenleme siteye geçmez.
  *
- * Veri: demo ofisinin kendi sitesi (office_sites); başka dosyanın verisine
- * dokunmaz.
+ * #1167: şablon, üst bant görseli, Yazılar ve Mevzuat blokları,
+ * "Mükellefimiz olun" formu (KVKK onayı) ve paneldeki Başvurular.
+ *
+ * Veri: demo ofisinin kendi sitesi (office_sites) ve sitesine gelen
+ * başvurular; başka dosyanın verisine dokunmaz.
  */
 test.describe.serial("ofis web sitesi", () => {
   const sub = DEMO.org;
@@ -82,6 +89,100 @@ test.describe.serial("ofis web sitesi", () => {
       visitor.getByRole("heading", { level: 1, name: title, exact: true }),
     ).toBeVisible();
     await visitor.close();
+  });
+
+  test("şablon, görsel, yazı, mevzuat, başvuru formu (#1167)", async ({
+    page,
+    browser,
+  }) => {
+    const run = Date.now().toString().slice(-6);
+    const visitorName = `Ziyaretçi ${run}`;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await uiLogin(page, DEMO.owner);
+    await page.goto(officePath("/site"));
+
+    // Modern şablon; üst banda görsel (1×1 PNG, ağa çıkmadan).
+    await page.getByTestId("site-template-modern").click();
+    await page.getByTestId("site-block-banner").click();
+    await page.getByTestId("site-image-input").setInputFiles({
+      name: "banner.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(PNG_1X1, "base64"),
+    });
+    await expect(page.getByTestId("site-image-preview")).toBeVisible();
+
+    // Yazılar bloğu: varsayılanda gizli; göster (yeniden denemede zaten
+    // görünür) ve bir yazı ekle.
+    await page.getByTestId("site-block-articles").click();
+    const show = page
+      .getByTestId("site-blocks")
+      .locator("li", { has: page.getByTestId("site-block-articles") })
+      .getByRole("button", { name: "Göster" });
+    if (await show.count()) await show.click();
+    await page.getByTestId("site-add-item").click();
+    await page
+      .getByLabel("Yazı başlığı")
+      .fill(`Yıl sonu hatırlatmaları ${run}`);
+    await page.getByLabel("Yazı", { exact: true }).fill("Kısa bir not.");
+
+    await page.getByTestId("site-publish").click();
+    await expect(page.getByTestId("site-status")).toContainText("Yayında");
+
+    // Oturumsuz ziyaretçi: şablon, görsel, yazı, mevzuat bloğu, form.
+    const visitor = await browser.newPage();
+    await visitor.goto(`/site/${sub}`);
+    await expect(visitor.getByTestId("office-site")).toHaveAttribute(
+      "data-template",
+      "modern",
+    );
+    const banner = visitor.getByTestId("office-site-banner").locator("img");
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveJSProperty("naturalWidth", 1);
+    await expect(visitor.getByTestId("office-site-articles")).toContainText(
+      `Yıl sonu hatırlatmaları ${run}`,
+    );
+    await expect(visitor.getByTestId("office-site-legislation")).toBeVisible();
+    await expect(
+      visitor.locator('meta[property="og:image"]').first(),
+    ).toHaveAttribute("content", /opengraph-image/);
+
+    const form = visitor.getByTestId("site-signup-form");
+    await form.getByLabel("Ad soyad").fill(visitorName);
+    await form.getByLabel("E-posta").fill(`ziyaretci-${run}@example.com`);
+    // Onay olmadan gönderilmez.
+    await visitor.getByTestId("site-signup-submit").click();
+    await expect(visitor.getByTestId("site-signup-error")).toContainText(
+      "aydınlatma",
+    );
+    await visitor.getByTestId("site-signup-consent").click();
+    await visitor.getByTestId("site-signup-submit").click();
+    await expect(visitor.getByTestId("site-signup-sent")).toBeVisible();
+
+    // "Tümü": ofisin mevzuat sayfası oturumsuz açılır.
+    const list = await visitor.goto(`/mevzuat/${DEMO.org}`);
+    expect(list?.status()).toBe(200);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "Mevzuat gündemi" }),
+    ).toBeVisible();
+    await visitor.close();
+
+    // Başvurular sekmesi: yeni başvuru görünür, "Arandı" işaretlenir.
+    await page.reload();
+    await page.getByTestId("site-tab-applications").click();
+    const row = page
+      .getByTestId("site-application")
+      .filter({ hasText: visitorName });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Yeni");
+    await row.getByRole("combobox").click();
+    await page.getByRole("option", { name: "Arandı" }).click();
+    await expect(row.getByRole("combobox")).toContainText("Arandı");
+
+    // Sonraki koşular için klasik şablona dön.
+    await page.getByTestId("site-tab-site").click();
+    await page.getByTestId("site-template-klasik").click();
+    await page.getByTestId("site-publish").click();
+    await expect(page.getByTestId("site-status")).toContainText("Yayında");
   });
 
   test("bilinmeyen site 404", async ({ page }) => {

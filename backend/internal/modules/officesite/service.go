@@ -15,6 +15,8 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/brandkit"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 )
@@ -37,6 +39,10 @@ type Service struct {
 	// /site/<subdomain> path under frontend.
 	base     string
 	frontend string
+	// brands / posts: the brand kit and legislation posts on the public
+	// site (#1167); nil leaves them out.
+	brands *brandkit.Service
+	posts  *legislation.Service
 }
 
 // New builds the service. base is the site domain, frontend the app URL.
@@ -67,6 +73,13 @@ type Public struct {
 	Site        Site      `json:"site"`
 	PublishedAt time.Time `json:"published_at"`
 	LogoURL     *string   `json:"logo_url"`
+	// Slug is the office's short name (its legislation pages, #1167).
+	Slug string `json:"slug"`
+	// Brand is the office's brand kit (colors, font, logos); nil when not
+	// available.
+	Brand *brandkit.Brand `json:"brand"`
+	// Legislation: the latest published posts for the Mevzuat block.
+	Legislation []legislation.PublicPostRef `json:"legislation"`
 }
 
 // SiteURL is where a subdomain's site is live.
@@ -234,10 +247,15 @@ func (s *Service) Published(ctx context.Context, subdomain string) (Public, erro
 		}
 		site.Blocks = visible
 		out = Public{Subdomain: row.Subdomain, Name: row.OrganizationName, Site: site, PublishedAt: row.PublishedAt.Time,
-			LogoURL: logoURL(row.Subdomain, row.LogoObjectKey, row.UpdatedAt.Time)}
+			LogoURL: logoURL(row.Subdomain, row.LogoObjectKey, row.UpdatedAt.Time), Slug: row.OrganizationSlug,
+			Legislation: []legislation.PublicPostRef{}}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	s.enrich(ctx, &out)
+	return out, nil
 }
 
 // PublicLogo is the storage key of a subdomain's site logo.
