@@ -56,7 +56,7 @@ func (im *Importer) readScanned(ctx context.Context, req Request, tpls []Templat
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrScannedPDF, err)
 	}
-	var rows [][]string
+	var tables [][][]string
 	for i, img := range pages {
 		// The image goes through the AI module's image redaction
 		// (AI_IMAGE_REDACTION) like a statement photo.
@@ -64,23 +64,12 @@ func (im *Importer) readScanned(ctx context.Context, req Request, tpls []Templat
 		if err != nil {
 			return nil, fmt.Errorf("%w: page %d: %v", ErrScannedPDF, i+1, err)
 		}
-		rows = joinPages(rows, t)
+		tables = append(tables, t)
 	}
-	st, err := statementFromRows(rows, "pdf", tpls)
+	rows, origins := joinPhotoPages(tables, "pdf", tpls)
+	st, err := photoStatement(rows, origins, "pdf", tpls)
 	if err != nil {
 		return nil, err
 	}
 	return []Statement{st}, nil
-}
-
-// joinPages appends a page's table to the rows read so far; every page
-// starts with its header row, kept only for the first page.
-func joinPages(rows, page [][]string) [][]string {
-	if len(rows) == 0 {
-		return page
-	}
-	if len(page) > 0 {
-		page = page[1:]
-	}
-	return append(rows, page...)
 }

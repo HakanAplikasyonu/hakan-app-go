@@ -110,6 +110,8 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	write := middleware.RequireTenantPermission(rbac.PermTenantBankWrite)
 	base := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/bank-statements"
 	mux.Handle("POST "+base, middleware.Chain(http.HandlerFunc(h.upload), authn, org, write, eng))
+	// Fotoğraf / taranmış ekstre (#1167): sayfalar okunur, kontrol için döner.
+	mux.Handle("POST "+base+"/photo-read", middleware.Chain(http.HandlerFunc(h.photoRead), authn, org, write, eng))
 	mux.Handle("DELETE "+base+"/{importId}", middleware.Chain(http.HandlerFunc(h.undo), authn, org, write, eng))
 	boxes := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}/cash-boxes"
 	mux.Handle("GET "+boxes, middleware.Chain(http.HandlerFunc(h.listCashBoxes), authn, org, read, eng))
@@ -164,6 +166,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		FileName: header.Filename, Data: data,
 	}
 	req.Preview, _ = strconv.ParseBool(r.URL.Query().Get("preview"))
+	req.ReviewScanned, _ = strconv.ParseBool(r.FormValue("review_scanned"))
 	// Önizlemede müşavirin kararı (#669 ekstre): kolon eşlemesi, dışarıda
 	// bırakılan satırlar, düzeltilen hücreler.
 	if v := r.FormValue("overrides"); v != "" {
@@ -312,8 +315,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, suggest bool)
 	case errors.Is(err, ErrLayoutUnknown):
 		response.Error(w, r, http.StatusUnprocessableEntity, "STATEMENT_LAYOUT_UNKNOWN",
 			"the columns of this file are not known; analyse it with POST /v1/tenant/bank-statement-templates/analyze and save a template")
+	case errors.Is(err, ErrScannedNeedsReview):
+		response.Error(w, r, http.StatusUnprocessableEntity, "SCANNED_PDF_REVIEW", "the PDF is scanned; read it with POST .../bank-statements/photo-read and send the reviewed table")
 	case errors.Is(err, ErrPDFBalance):
-		response.Error(w, r, http.StatusUnprocessableEntity, "STATEMENT_BALANCE_MISMATCH", err.Error())
+		response.ErrorWithDetails(w, r, http.StatusUnprocessableEntity, "STATEMENT_BALANCE_MISMATCH", err.Error(), balanceDetails(err))
 	case errors.Is(err, ErrPhotoUnreadable):
 		response.Error(w, r, http.StatusUnprocessableEntity, "PHOTO_UNREADABLE", "the statement photo could not be read; upload the bank's PDF, Excel or CSV")
 	case errors.Is(err, banking.ErrInvalidTransaction):
@@ -333,4 +338,109 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, suggest bool)
 func writePeriodLocked(w http.ResponseWriter, r *http.Request, period string) {
 	response.ErrorWithDetails(w, r, http.StatusConflict, "PERIOD_LOCKED", "the period "+period+" is locked",
 		[]response.Detail{{Field: "period", Message: period, Code: "PERIOD_LOCKED"}})
+}
+
+// balanceDetails names the movement at which the balance breaks (#1167):
+// details with code BALANCE_BREAK, field row / page / date / amount /
+// direction / expected / actual, the value in message. The description is
+// left out (it may name a person).
+func balanceDetails(err error) []response.Detail {
+	var be *BalanceBreakError
+	if !errors.As(err, &be) {
+		return nil
+	}
+	kv := [][2]string{{"check", be.Gap.Code}, {"expected", be.Gap.Expected.StringFixed(2)}, {"actual", be.Gap.Actual.StringFixed(2)}}
+	row := be.Row
+	if be.Origin != nil {
+		row = be.Origin.Row
+		kv = append(kv, [2]string{"page", strconv.Itoa(be.Origin.Page)})
+	}
+	if row > 0 {
+		kv = append(kv, [2]string{"row", strconv.Itoa(row)})
+	}
+	if be.Line != nil {
+		kv = append(kv, [2]string{"date", be.Line.TransactionDate.Format("2006-01-02")},
+			[2]string{"amount", be.Line.Amount}, [2]string{"direction", string(be.Line.Direction)})
+	}
+	out := make([]response.Detail, len(kv))
+	for i, p := range kv {
+		out[i] = response.Detail{Field: p[0], Message: p[1], Code: "BALANCE_BREAK"}
+	}
+	return out
+}
+
+// MaxPhotoBodyBytes bounds a photo-read request: up to MaxPhotoPages phone
+// photos.
+const MaxPhotoBodyBytes = 40 << 20
+
+// photoRead: POST .../bank-statements/photo-read (#1167). Multipart "file"
+// (1-10 photos of one statement in page order, or one scanned PDF) is read
+// page by page; or "pages" (JSON, the reviewed pages) is only checked
+// again. Nothing is written; the answer is the review (pages, summary and
+// the row at which the balance breaks).
+func (h *Handler) photoRead(w http.ResponseWriter, r *http.Request) {
+	scope := engagementctx.Must(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, MaxPhotoBodyBytes)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		response.Error(w, r, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "the photos are too large or the form is invalid")
+		return
+	}
+	tpls, err := h.im.PhotoTemplates(r.Context(), scope.OrganizationID)
+	if err != nil {
+		response.InternalErr(w, r, err, "could not read the statement photos")
+		return
+	}
+	var pages [][][]string
+	if v := r.FormValue("pages"); v != "" {
+		if err := json.Unmarshal([]byte(v), &pages); err != nil {
+			response.BadRequest(w, r, "INVALID_OVERRIDES", "pages must be JSON [[[cell]]]")
+			return
+		}
+	} else {
+		var files [][]byte
+		if r.MultipartForm != nil {
+			for _, fh := range r.MultipartForm.File["file"] {
+				if fh.Size > MaxFileBytes {
+					response.Error(w, r, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "a photo is too large")
+					return
+				}
+				f, err := fh.Open()
+				if err != nil {
+					response.Error(w, r, http.StatusBadRequest, "FILE_UNREADABLE", "could not read the file")
+					return
+				}
+				data, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+				_ = f.Close()
+				if err != nil || len(data) == 0 {
+					response.Error(w, r, http.StatusBadRequest, "FILE_UNREADABLE", "could not read the file")
+					return
+				}
+				files = append(files, data)
+			}
+		}
+		if len(files) == 0 {
+			response.Error(w, r, http.StatusBadRequest, "FILE_REQUIRED", "multipart field \"file\" is required")
+			return
+		}
+		if len(files) > MaxPhotoPages {
+			response.BadRequest(w, r, "TOO_MANY_FILES", "send at most "+strconv.Itoa(MaxPhotoPages)+" photos of one statement")
+			return
+		}
+		pages, err = h.im.ReadPhotoPages(r.Context(), PhotoReadRequest{
+			OrganizationID: scope.OrganizationID, TaxpayerID: scope.TaxpayerID, Files: files})
+		if err != nil {
+			writeError(w, r, err, false)
+			return
+		}
+	}
+	rev, err := ReviewPhotoPages(pages, tpls)
+	if errors.Is(err, ErrInvalidOverrides) {
+		response.BadRequest(w, r, "INVALID_OVERRIDES", err.Error())
+		return
+	}
+	if err != nil {
+		response.Error(w, r, http.StatusUnprocessableEntity, "PHOTO_UNREADABLE", "no movement table was found in the photos; take them again or upload the bank's PDF, Excel or CSV")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, rev)
 }
