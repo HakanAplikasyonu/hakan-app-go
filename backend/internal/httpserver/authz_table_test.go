@@ -883,4 +883,19 @@ var authzTable = map[string]authzClass{
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}":      azTenantRead,
 	"GET /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}/file": azTenantRead,
 	"DELETE /v1/tenant/engagements/{engagementUuid}/ledgers/{ledgerUuid}":   azTenantWrite,
+	// Efor / adam-saat (#1167): süre haberi, süre ölçer ve kendi kayıtları
+	// her çalışanın kendi süresidir (okuma izniyle); maliyet ve ücret yalnız
+	// sahip / yönetici (tenant.members.write).
+	"GET /v1/tenant/effort/report":                                              azTenantRead,
+	"GET /v1/tenant/effort/report/export":                                       azTenantRead,
+	"GET /v1/tenant/effort/rates":                                               azTenantReadPriv,
+	"PUT /v1/tenant/effort/rates/{userUuid}":                                    azTenantWrite,
+	"GET /v1/tenant/engagements/{engagementUuid}/effort":                        azTenantRead,
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/heartbeat":             azTenantMember,
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/start":           azTenantMember,
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/stop":            azTenantMember,
+	"PUT /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}":    azTenantMember,
+	"DELETE /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}": azTenantMember,
+	"GET /v1/tenant/engagements/{engagementUuid}/effort/fee":                    azTenantReadPriv,
+	"PUT /v1/tenant/engagements/{engagementUuid}/effort/fee":                    azTenantWrite,
 }

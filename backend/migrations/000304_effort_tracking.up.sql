@@ -45,6 +45,8 @@ CREATE TABLE effort_sessions (
 
 -- Rapor: ayın oturumları; mükellef ekranı: çalışanın son kayıtları.
 CREATE INDEX idx_effort_sessions_month ON effort_sessions (organization_id, started_at);
+-- İş silinince oturumlar (FK) ve iş sayfası.
+CREATE INDEX idx_effort_sessions_engagement ON effort_sessions (organization_id, engagement_id, started_at DESC);
 CREATE INDEX idx_effort_sessions_user
     ON effort_sessions (organization_id, user_id, engagement_id, source, ended_at DESC);
 -- Bir çalışanın ofiste aynı anda tek çalışan süre ölçeri olur.
