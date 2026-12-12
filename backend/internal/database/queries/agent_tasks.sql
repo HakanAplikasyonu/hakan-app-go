@@ -31,7 +31,7 @@ VALUES (@organization_id, @engagement_id, 'luca_bulk_export', @run_uuid, @sequen
 RETURNING *;
 
 -- name: LockLucaExportPeriod :exec
--- Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+-- Mükellef + dönemin aktarım kilidi (göç 000301): açık aktarım denetimi ile
 -- yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
 -- kilidi alır.
 SELECT pg_advisory_xact_lock(hashtextextended(format('agent_tasks_bulk_open:%s:%s', @engagement_id::bigint, @period::text), 0));
@@ -335,7 +335,7 @@ RETURNING *;
 
 -- name: RequeueAgentTask :one
 -- "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
--- aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+-- aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000301).
 -- claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
 -- üstlenişte üretir).
 UPDATE agent_tasks x

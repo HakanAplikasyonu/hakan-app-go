@@ -66,7 +66,7 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id;
 
 -- name: HasOpenLucaExport :one
 -- Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
--- başına tek açık görev kuralı, göç 000302).
+-- başına tek açık görev kuralı, göç 000301).
 SELECT EXISTS (
   SELECT 1 FROM agent_tasks x
   WHERE x.organization_id = @organization_id AND x.engagement_id = @engagement_id

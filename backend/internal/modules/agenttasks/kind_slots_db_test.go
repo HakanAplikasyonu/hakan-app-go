@@ -14,7 +14,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 )
 
-// Tür başına tek açık aktarım (göç 000302): ayın faturaları açıkken bankası
+// Tür başına tek açık aktarım (göç 000301): ayın faturaları açıkken bankası
 // gidebilir; aynı tür açıkken ikinci kez açılmaz.
 func TestExportKindsRunInParallel(t *testing.T) {
 	e := setup(t)

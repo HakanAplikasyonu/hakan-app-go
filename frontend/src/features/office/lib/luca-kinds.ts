@@ -171,7 +171,7 @@ export function rememberPageKinds(
 /**
  * Ayın aktarımlarından bir türün durumu: "open" sırada (yardımcı henüz
  * almadı), "running" yardımcı gönderiyor, "sent" Luca'ya gitti. Sunucu tür
- * başına tek açık aktarım tutar (göç 000302): ayın faturaları açıkken
+ * başına tek açık aktarım tutar (göç 000301): ayın faturaları açıkken
  * bankası gönderilebilir, aynı tür açıkken yeniden gönderilemez.
  */
 export type KindMonthState =

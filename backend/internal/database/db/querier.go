@@ -1037,7 +1037,7 @@ type Querier interface {
 	// sağlar; bu sorgu yalnız boşuna görev açılmasını önler.
 	HasNewLucaExportDocuments(ctx context.Context, arg HasNewLucaExportDocumentsParams) (bool, error)
 	// Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
-	// başına tek açık görev kuralı, göç 000302).
+	// başına tek açık görev kuralı, göç 000301).
 	HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error)
 	HasPendingOwnerOrganizationInvitationForEmail(ctx context.Context, arg HasPendingOwnerOrganizationInvitationForEmailParams) (bool, error)
 	// Önceki durumu da döner: offline → online geçişi kayda değer.
@@ -2172,7 +2172,7 @@ type Querier interface {
 	// Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
 	// onaylanan ya da elle düzenlenen fiş atlanır.
 	LockJournalDraftsForRebuild(ctx context.Context, arg LockJournalDraftsForRebuildParams) ([]LockJournalDraftsForRebuildRow, error)
-	// Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+	// Mükellef + dönemin aktarım kilidi (göç 000301): açık aktarım denetimi ile
 	// yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
 	// kilidi alır.
 	LockLucaExportPeriod(ctx context.Context, arg LockLucaExportPeriodParams) error
@@ -2470,7 +2470,7 @@ type Querier interface {
 	// Rapor başlığı ve gönderim adresi.
 	ReportTaxpayer(ctx context.Context, taxpayerID int64) (ReportTaxpayerRow, error)
 	// "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-	// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+	// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000301).
 	// claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
 	// üstlenişte üretir).
 	RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error)

@@ -29,7 +29,7 @@ func (s *Service) countChecks(ctx context.Context, sc Scope, e db.ListHelperEnga
 	kinds []string, skipInvoices, includeExported bool, codes map[string]string, row rowFn) ([]PreflightCheck, int, error) {
 	var out []PreflightCheck
 	// Açık aktarım: aynı mükellef + dönem + tür için ikinci görev açılmaz;
-	// başka türün açık aktarımı engel değildir (göç 000302).
+	// başka türün açık aktarımı engel değildir (göç 000301).
 	open, err := s.q.HasOpenLucaExport(ctx, db.HasOpenLucaExportParams{OrganizationID: sc.OrganizationID, EngagementID: e.ID, Period: period, Kinds: kinds})
 	if err != nil {
 		return nil, 0, err

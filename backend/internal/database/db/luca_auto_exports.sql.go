@@ -142,7 +142,7 @@ type HasOpenLucaExportParams struct {
 }
 
 // Mükellef + dönemin bu türlerden birini içeren açık aktarımı var mı (tür
-// başına tek açık görev kuralı, göç 000302).
+// başına tek açık görev kuralı, göç 000301).
 func (q *Queries) HasOpenLucaExport(ctx context.Context, arg HasOpenLucaExportParams) (bool, error) {
 	row := q.db.QueryRow(ctx, hasOpenLucaExport,
 		arg.OrganizationID,

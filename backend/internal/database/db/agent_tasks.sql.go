@@ -2585,7 +2585,7 @@ type LockLucaExportPeriodParams struct {
 	Period       string `json:"period"`
 }
 
-// Mükellef + dönemin aktarım kilidi (göç 000302): açık aktarım denetimi ile
+// Mükellef + dönemin aktarım kilidi (göç 000301): açık aktarım denetimi ile
 // yeni görev aynı işlemde bu kilidin arkasında yapılır; tetikleyici de aynı
 // kilidi alır.
 func (q *Queries) LockLucaExportPeriod(ctx context.Context, arg LockLucaExportPeriodParams) error {
@@ -2948,7 +2948,7 @@ type RequeueAgentTaskParams struct {
 }
 
 // "Tekrar dene" (göç 000265): biten aktarım görevi yeniden sıraya girer;
-// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000302).
+// aynı dönemin aynı türü içeren açık başka aktarımı varsa girmez (000301).
 // claimed_at kalır: dosyalar yeniden üretilmez (Claim yalnız ilk
 // üstlenişte üretir).
 func (q *Queries) RequeueAgentTask(ctx context.Context, arg RequeueAgentTaskParams) (AgentTask, error) {

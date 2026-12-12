@@ -659,7 +659,7 @@ func (s *Service) startExport(ctx context.Context, sc Scope, in ExportInput) (Ru
 				}
 			}
 			// One open export per taxpayer + period + kind (migration
-			// 000302): the bank of the month may go while its invoices are
+			// 000301): the bank of the month may go while its invoices are
 			// still open; a chosen kind already in an open export skips the
 			// taxpayer. The lock serialises the check with the insert.
 			if err := q.LockLucaExportPeriod(ctx, db.LockLucaExportPeriodParams{EngagementID: e.ID, Period: period}); err != nil {

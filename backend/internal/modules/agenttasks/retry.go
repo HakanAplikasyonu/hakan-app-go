@@ -207,7 +207,7 @@ func (s *Service) OfficeFile(ctx context.Context, sc Scope, id, file uuid.UUID) 
 }
 
 // isUniqueViolation: an open export of the same period and kind took the
-// slot (trigger trg_agent_tasks_bulk_open_kinds, migration 000302).
+// slot (trigger trg_agent_tasks_bulk_open_kinds, migration 000301).
 func isUniqueViolation(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"
