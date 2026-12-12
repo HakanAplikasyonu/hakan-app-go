@@ -69,7 +69,7 @@ async function nativeHeicToJpeg(file: File): Promise<File | null> {
  * (Safari); açamazsa (Chrome, Firefox) çözücü kütüphane yalnız bu anda
  * yüklenir (#1167) ve JPEG'e çevirir. İkisi de olmazsa null.
  */
-async function heicToJpeg(file: File): Promise<File | null> {
+export async function heicToJpeg(file: File): Promise<File | null> {
   const native = await nativeHeicToJpeg(file);
   if (native) return native;
   try {
@@ -443,6 +443,40 @@ export function useSmartDropProcessor(
     return { state: "failed", message: r.message };
   };
 
+  /**
+   * Ekstrenin fotoğrafları (#1167): HEIC önce JPEG'e çevrilir; sayfalar
+   * okunur ve kontrol penceresi açılır. Kaydetme o pencereden yapılır.
+   */
+  const statementPhotos = async (
+    files: DetectedFile[],
+  ): Promise<DropOutcome> => {
+    const h = bank?.current;
+    if (!h || !can(permissions.tenant.bank.write)) return noPermission();
+    const list: File[] = [];
+    for (const f of files) {
+      if (f.kind !== "heic") {
+        list.push(f.file);
+        continue;
+      }
+      const jpeg = await heicToJpeg(f.file);
+      if (!jpeg)
+        return {
+          state: "unsupported",
+          message: t("office.smart_drop.unsupported_heic"),
+        };
+      list.push(jpeg);
+    }
+    const r = await h.reviewPhotos(list);
+    if (r.state === "check")
+      return {
+        state: "check",
+        message: r.message,
+        action: { label: t("office.smart_drop.continue"), run: r.resume },
+      };
+    if (r.state === "failed") return { state: "failed", message: r.message };
+    return { state: "done", message: t("office.bank.photo.saved") };
+  };
+
   // Bırakma anında çağrılır; kimliğinin her çizimde değişmesi sorun değil.
   return async (
     route: DropRoute,
@@ -460,6 +494,8 @@ export function useSmartDropProcessor(
         return sheet(first, "expenses");
       case "bank_statement":
         return statement(first);
+      case "bank_photo":
+        return statementPhotos(files);
       case "ubl_upload": {
         if (!can(permissions.tenant.invoices.write)) return noPermission();
         const out = await ubl(first);

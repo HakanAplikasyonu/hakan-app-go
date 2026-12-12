@@ -86,7 +86,7 @@ func TestReadScannedFallsBack(t *testing.T) {
 	if _, err := (&Importer{}).readScanned(context.Background(), Request{Data: []byte("%PDF")}, nil); !errors.Is(err, ErrScannedPDF) {
 		t.Fatalf("no reader: %v", err)
 	}
-	if got := joinPages([][]string{{"h"}, {"a"}}, [][]string{{"h"}, {"b"}}); len(got) != 3 || got[2][0] != "b" {
+	if got, _ := joinPhotoPages([][][]string{{{"h"}, {"a"}}, {{"h"}, {"b"}}}, FormatPhoto, nil); len(got) != 3 || got[2][0] != "b" {
 		t.Fatalf("join %v", got)
 	}
 }

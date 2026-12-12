@@ -39,6 +39,11 @@ export type DropRoute =
   | "expense_sheet"
   /** Banka ekstresi: ekstre okuyucu (banka kendiliğinden tanınır). */
   | "bank_statement"
+  /**
+   * Ekstrenin fotoğrafları (sayfaları, #1167): okunur, satırlar ve bakiye
+   * denetimi kaydetmeden önce gösterilir.
+   */
+  | "bank_photo"
   /** e-Fatura XML / ZIP: UBL yükleme işi. */
   | "ubl_upload"
   /** Fatura PDF'i: önce gömülü UBL, yoksa alış faturası olarak okuma. */
@@ -49,8 +54,7 @@ export type DropRoute =
   | "invoice_sheet";
 
 /** Dosyanın neden okunmadığı (i18n: office.smart_drop.unsupported_*). */
-export type UnsupportedReason =
-  "invoice_file" | "bank_file" | "bank_photo" | "unknown";
+export type UnsupportedReason = "invoice_file" | "bank_file" | "unknown";
 
 export type RouteDecision =
   | { route: DropRoute; reason?: undefined }
@@ -219,11 +223,12 @@ export function routeFor(page: DropPage, kind: FileKind): RouteDecision {
         case "pdf":
         case "mt940":
           return { route: "bank_statement" };
-        // Ekstre fotoğrafı / taranmış görüntü: hareket okuyan bir yol yok;
-        // taranmış PDF ekstre okuyucuya gider, metni yoksa o söyler.
+        // Ekstre fotoğrafı (#1167): sayfalar okunur, kontrol penceresinde
+        // gösterilir; taranmış PDF ekstre okuyucuya gider, metni yoksa
+        // aynı kontrol penceresine geçer.
         case "image":
         case "heic":
-          return { reason: "bank_photo" };
+          return { route: "bank_photo" };
         case "xml":
         case "zip":
           return { reason: "invoice_file" };
@@ -262,10 +267,25 @@ export type DropJob =
 /** Bir Z raporu en çok bu kadar fotoğraftan oluşur (sunucunun sınırı). */
 export const MAX_Z_PART_FILES = 5;
 
+/** Bir ekstre en çok bu kadar fotoğraftan (sayfadan) oluşur (sunucu sınırı). */
+export const MAX_BANK_PHOTO_PAGES = 10;
+
+/**
+ * Dosya adlarının doğal sırası: "sayfa2" "sayfa10"dan önce gelir. Telefonun
+ * verdiği adlar (IMG_0012, IMG_0013) çekim sırasıdır; ekstre sayfaları bu
+ * sırayla birleşir.
+ */
+export function byNaturalName<T extends { file: File }>(list: T[]): T[] {
+  const coll = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
+  return [...list].sort((a, b) => coll.compare(a.file.name, b.file.name));
+}
+
 /**
  * Bırakılan dosyalardan işler. Her dosya kendi işidir; "parçalı Z raporu"
  * seçiliyse Z sayfasındaki fotoğraflar sırasıyla tek Z raporunun parçaları
- * olur (en çok 5'erli). PDF parçalı olmaz: tek başına bir belgedir.
+ * olur (en çok 5'erli). PDF parçalı olmaz: tek başına bir belgedir. Banka
+ * sayfasındaki fotoğraflar ad sırasıyla tek ekstrenin sayfalarıdır (en çok
+ * 10'arlı).
  */
 export function planJobs(
   page: DropPage,
@@ -274,8 +294,15 @@ export function planJobs(
 ): DropJob[] {
   const jobs: DropJob[] = [];
   const parts: DetectedFile[] = [];
+  const bankPages: DetectedFile[] = [];
   for (const f of files) {
     const d = routeFor(page, f.kind);
+    // Banka sayfasında birlikte bırakılan fotoğraflar tek ekstrenin
+    // sayfalarıdır (#1167).
+    if (d.route === "bank_photo") {
+      bankPages.push(f);
+      continue;
+    }
     if (
       opts.zParts &&
       d.route === "z_capture" &&
@@ -294,6 +321,12 @@ export function planJobs(
     jobs.push({
       route: "z_capture",
       files: parts.slice(i, i + MAX_Z_PART_FILES),
+    });
+  const pages = byNaturalName(bankPages);
+  for (let i = 0; i < pages.length; i += MAX_BANK_PHOTO_PAGES)
+    jobs.push({
+      route: "bank_photo",
+      files: pages.slice(i, i + MAX_BANK_PHOTO_PAGES),
     });
   return jobs;
 }

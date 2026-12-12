@@ -15230,6 +15230,48 @@ export interface paths {
         patch: operations["renameTenantCashBox"];
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/bank-statements/photo-read": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the photos (or a scanned PDF) of a bank statement for review
+         * @description Requires `tenant.bank.write` (#1167). Nothing is written. Send either
+         *     `file` (1-10 JPEG / PNG / WebP photos of one statement in page order,
+         *     or one scanned PDF whose first five pages are read) or `pages` (JSON,
+         *     the reviewed pages, to check them again without reading the photos).
+         *     Every page is read into its own table with the AI statement reader
+         *     (images are redacted first); the pages are joined in order, the
+         *     opening ("Devreden") and closing balance rows become the statement's
+         *     balances and the running balance is checked from the opening balance
+         *     through every movement to the closing balance. A break is not an
+         *     error: `issue` names the page and row at which it fails. To import,
+         *     upload the reviewed pages as the statement file to `POST
+         *     …/bank-statements`: a JSON document
+         *     `{"kind":"bank_statement_photo_table","pages":[[[cell]]]}`; that
+         *     import refuses a table whose balances do not add up
+         *     (`STATEMENT_BALANCE_MISMATCH` with details code `BALANCE_BREAK`).
+         */
+        post: operations["readTenantBankStatementPhotos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/bank-statements/{importId}": {
         parameters: {
             query?: never;
@@ -24767,8 +24809,11 @@ export interface components {
         BankStatementReport: {
             /** Format: uuid */
             import_id: string;
-            /** @enum {string} */
-            format: "mt940" | "excel" | "csv" | "pdf";
+            /**
+             * @description photo: a statement photo or its reviewed table (#1167)
+             * @enum {string}
+             */
+            format: "mt940" | "excel" | "csv" | "pdf" | "photo";
             encoding?: string;
             preview: boolean;
             /** @description Bank of the file (template, IBAN or bank name); empty for MT940 or when unknown */
@@ -25463,6 +25508,48 @@ export interface components {
                 items: components["schemas"]["BankLedgerAccount"][];
             };
             meta: components["schemas"]["ResponseMeta"];
+        };
+        BankStatementPhotoReview: {
+            /** @description Each page's table as read, in page order (header row first; an account row may come before it) */
+            pages: string[][][];
+            /** @description Movements read */
+            lines: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            total_in: string;
+            total_out: string;
+            opening_balance?: string;
+            closing_balance?: string;
+            /** @description The account IBAN found above the table */
+            iban?: string;
+            bank_id?: string;
+            /** @description A running balance or an opening and closing balance was read */
+            has_balance: boolean;
+            /** @description Every balance adds up; only then can the table be imported */
+            balanced: boolean;
+            /** @description Where the balance check fails */
+            issue?: {
+                /** @enum {string} */
+                code: "RUNNING_BALANCE_BREAK" | "CLOSING_MISMATCH" | "NO_BALANCE";
+                /** @description 1-based page; 0 when unknown */
+                page: number;
+                /** @description 1-based row of that page; 0 when unknown */
+                row: number;
+                /** Format: date */
+                date?: string;
+                description?: string;
+                amount?: string;
+                direction?: string;
+                expected?: string;
+                actual?: string;
+            };
+            row_errors?: {
+                page: number;
+                row: number;
+                reason: string;
+            }[];
         };
         EnvelopeBankStatementReport: {
             /** @enum {boolean} */
@@ -56125,6 +56212,8 @@ export interface operations {
                     file: string;
                     /** Format: uuid */
                     cash_box_uuid?: string;
+                    /** @description A scanned PDF is not read here but answered with `SCANNED_PDF_REVIEW` (read it with `…/bank-statements/photo-read`) */
+                    review_scanned?: boolean;
                     /** @description JSON {"columns":[{"header","field"}],"skip_rows":[int],"edits":[{"row","column","value"}]} */
                     overrides?: string;
                 };
@@ -56173,7 +56262,8 @@ export interface operations {
             };
             /**
              * @description `UNKNOWN_BANK_ACCOUNT`, `BANK_ACCOUNT_REQUIRED`, `STATEMENT_UNREADABLE`, `STATEMENT_INVALID_ROW`,
-             *     `STATEMENT_BALANCE_MISMATCH` (text PDF or photo), `SCANNED_PDF`, `PDF_UNREADABLE` (damaged or encrypted PDF),
+             *     `STATEMENT_BALANCE_MISMATCH` (text PDF, photo or reviewed photo table; details with code `BALANCE_BREAK` name the row:
+             *     fields `check`, `expected`, `actual`, `page`, `row`, `date`, `amount`, `direction`), `SCANNED_PDF`, `SCANNED_PDF_REVIEW`, `PDF_UNREADABLE` (damaged or encrypted PDF),
              *     `PHOTO_UNREADABLE` (a JPEG / PNG / WebP photo of a paper statement the AI could not read into a table; a photo is read
              *     only when every line's running balance adds up) or `STATEMENT_LAYOUT_UNKNOWN`
              *     (no template and no known header names; analyse the file with
@@ -57647,6 +57737,83 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             /** @description `INVALID_CASH_BOX` (name, bank_id, iban, currency or bank_branch_code; the field is in `details`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    readTenantBankStatementPhotos: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file?: string[];
+                    /** @description JSON [[[cell]]], the reviewed pages */
+                    pages?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pages read and the balance check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: components["schemas"]["BankStatementPhotoReview"];
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Photos too large (`UPLOAD_TOO_LARGE`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not photos or a PDF (`UNSUPPORTED_FILE`) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description `PHOTO_UNREADABLE` (no AI reader, statement AI turned off, or no
+             *     movement table in the photos) or `SCANNED_PDF` (the PDF pages
+             *     could not be turned into images)
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
