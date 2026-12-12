@@ -90,8 +90,8 @@ func NewAIPhotoReader(ai Completer) *AIPhotoReader { return &AIPhotoReader{ai: a
 const PurposePhoto = "bank_statement_photo"
 
 const photoPrompt = `Bir Türk bankasının kâğıt hesap ekstresinin fotoğrafındaki hareket tablosunu aynen yazarsın. Yalnızca görselde yazanı aktar; hesap yapma, satır ekleme, düzeltme. Yalnızca şu JSON nesnesini döndür:
-{"rows":[["<başlık 1>","<başlık 2>",...],["<hücre>",...],...]}
-İlk satır tablonun başlık satırıdır (ör. "Tarih", "Açıklama", "Tutar", "Bakiye" ya da "Borç", "Alacak"); sonra her hareket bir satır, hücreler başlık sırasıyla ve ekstrede yazıldığı gibi (tarih "GG.AA.YYYY", tutarlar "1.250,40" ya da "-1.250,40"). Bakiye sütunu varsa mutlaka yaz. Devreden / önceki bakiye satırını da yaz. Okuyamadığın hücreyi boş bırak. Siyahla kapatılmış alanlar için verilen belirteçleri aynen yaz.`
+{"account":"<hesap IBAN'ı ya da hesap numarası>","rows":[["<başlık 1>","<başlık 2>",...],["<hücre>",...],...]}
+account: ekstrenin üst kısmında yazan hesabın IBAN'ı (ya da hesap numarası); görünmüyorsa "" yaz. İlk satır tablonun başlık satırıdır (ör. "Tarih", "Açıklama", "Tutar", "Bakiye" ya da "Borç", "Alacak"); sonra her hareket bir satır, hücreler başlık sırasıyla ve ekstrede yazıldığı gibi (tarih "GG.AA.YYYY", tutarlar "1.250,40" ya da "-1.250,40"). Bakiye sütunu varsa mutlaka yaz. Devreden / önceki bakiye satırını ve kapanış / dönem sonu bakiyesi satırını da tablodaki yeriyle yaz. Okuyamadığın hücreyi boş bırak. Siyahla kapatılmış alanlar için verilen belirteçleri aynen yaz.`
 
 // ReadTable implements PhotoReader.
 func (r *AIPhotoReader) ReadTable(ctx context.Context, in PhotoRequest) ([][]string, error) {
@@ -124,7 +124,8 @@ func parsePhotoAnswer(text string) ([][]string, error) {
 		return nil, errors.New("answer has no JSON object")
 	}
 	var ans struct {
-		Rows [][]any `json:"rows"`
+		Account any     `json:"account"`
+		Rows    [][]any `json:"rows"`
 	}
 	if err := json.Unmarshal([]byte(text[i:j+1]), &ans); err != nil {
 		return nil, fmt.Errorf("invalid JSON: %v", err)
@@ -132,7 +133,14 @@ func parsePhotoAnswer(text string) ([][]string, error) {
 	if len(ans.Rows) < 2 || len(ans.Rows) > maxPhotoRows {
 		return nil, fmt.Errorf("%d rows", len(ans.Rows))
 	}
-	out := make([][]string, 0, len(ans.Rows))
+	out := make([][]string, 0, len(ans.Rows)+1)
+	// The account (#1167) goes above the header row, where the table
+	// parser looks for the statement's IBAN.
+	if ans.Account != nil {
+		if a := strings.TrimSpace(fmt.Sprint(ans.Account)); a != "" && len(a) <= 64 {
+			out = append(out, []string{"Hesap", a})
+		}
+	}
 	for _, row := range ans.Rows {
 		cells := make([]string, len(row))
 		for k, c := range row {
