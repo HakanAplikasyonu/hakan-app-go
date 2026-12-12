@@ -84,7 +84,11 @@ tags: [smoke]
     commands:
       - tapOn:
           id: "capture-close"
-- assertVisible: "Merhaba.*"
+# Kamera kapanınca ana sayfa yavaş emülatörde birkaç saniye sonra gelir
+# (2026-12-12 koşusu): beklenir, hemen bakılmaz.
+- extendedWaitUntil:
+    visible: "Merhaba.*"
+    timeout: 15000
 # Ana sayfadan Gönderdiklerim.
 - tapOn:
     id: "home-gonderdiklerim"
