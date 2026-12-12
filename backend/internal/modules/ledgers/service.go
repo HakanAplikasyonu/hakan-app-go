@@ -65,8 +65,15 @@ type Queries interface {
 	GetLedgerFileBySha(ctx context.Context, arg db.GetLedgerFileByShaParams) (db.LedgerFile, error)
 	InsertLedgerFile(ctx context.Context, arg db.InsertLedgerFileParams) (db.LedgerFile, error)
 	DeleteLedgerFile(ctx context.Context, arg db.DeleteLedgerFileParams) (string, error)
-	GetLedgerSettings(ctx context.Context, arg db.GetLedgerSettingsParams) (string, error)
-	UpsertLedgerSettings(ctx context.Context, arg db.UpsertLedgerSettingsParams) (string, error)
+	GetLedgerSettings(ctx context.Context, arg db.GetLedgerSettingsParams) (db.GetLedgerSettingsRow, error)
+	UpsertLedgerSettings(ctx context.Context, arg db.UpsertLedgerSettingsParams) (db.UpsertLedgerSettingsRow, error)
+	GetLedgerTaxpayer(ctx context.Context, arg db.GetLedgerTaxpayerParams) (db.GetLedgerTaxpayerRow, error)
+	ListLedgerArchiveFiles(ctx context.Context, arg db.ListLedgerArchiveFilesParams) ([]db.ListLedgerArchiveFilesRow, error)
+	ListEDefterEngagements(ctx context.Context, arg db.ListEDefterEngagementsParams) ([]db.ListEDefterEngagementsRow, error)
+	ListEDefterFiles(ctx context.Context, arg db.ListEDefterFilesParams) ([]db.ListEDefterFilesRow, error)
+	ListEDefterDeadlineOverrides(ctx context.Context, organizationID int64) ([]db.ListEDefterDeadlineOverridesRow, error)
+	UpsertEDefterDeadlineOverride(ctx context.Context, arg db.UpsertEDefterDeadlineOverrideParams) (db.UpsertEDefterDeadlineOverrideRow, error)
+	DeleteEDefterDeadlineOverride(ctx context.Context, arg db.DeleteEDefterDeadlineOverrideParams) (int64, error)
 }
 
 // ObjectStore is the object storage subset.
@@ -82,7 +89,22 @@ type Service struct {
 	store ObjectStore
 	log   *slog.Logger
 	now   func() time.Time
+	// fetch: whether one of the taxpayer's integrators can send the
+	// e-defter files itself (LedgerFetcher); nil: none can.
+	fetch func(ctx context.Context, taxpayerID int64) bool
+	// afterChange: refreshes the berat warnings of the engagement after an
+	// upload or a delete (best effort); nil: only the worker sweep does.
+	afterChange func(ctx context.Context, sub Subject)
 }
+
+// WithFetchSupport sets the "Entegratörden çek" check.
+func (s *Service) WithFetchSupport(fn func(ctx context.Context, taxpayerID int64) bool) *Service {
+	s.fetch = fn
+	return s
+}
+
+// WithClock overrides the clock (tests).
+func (s *Service) WithClock(now func() time.Time) *Service { s.now = now; return s }
 
 // New builds the service; store nil answers uploads and downloads with
 // ErrStorageMissing (503 STORAGE_UNAVAILABLE).
@@ -95,8 +117,8 @@ func New(q Queries, store ObjectStore, log *slog.Logger) *Service {
 
 // Subject is one engagement.
 type Subject struct {
-	OrganizationID, EngagementID int64
-	StartedAt                    time.Time
+	OrganizationID, EngagementID, TaxpayerID int64
+	StartedAt                                time.Time
 }
 
 // Item is one uploaded file.
@@ -110,6 +132,9 @@ type Item struct {
 	Readable       bool      `json:"readable"`
 	UploadedByName string    `json:"uploaded_by_name"`
 	CreatedAt      time.Time `json:"created_at"`
+	// BeratOf: yevmiye or kebir for a berat (#1167), empty otherwise or
+	// when not known.
+	BeratOf string `json:"berat_of,omitempty"`
 }
 
 // Detail is a file with its summary.
@@ -133,16 +158,23 @@ type PeriodRow struct {
 
 // List is the Defterler screen.
 type List struct {
-	PeriodKind    string      `json:"period_kind"`
-	LastCompleted string      `json:"last_completed"`
-	Items         []Item      `json:"items"`
-	Periods       []PeriodRow `json:"periods"`
-	Missing       []string    `json:"missing"`
+	PeriodKind string `json:"period_kind"`
+	// EDefter: the taxpayer keeps an e-defter (Ayarlar) (#1167).
+	EDefter bool `json:"e_defter"`
+	// FetchAvailable: an integrator of the taxpayer can send the e-defter
+	// files ("Entegratörden çek"); false while no integrator supports it.
+	FetchAvailable bool        `json:"fetch_available"`
+	LastCompleted  string      `json:"last_completed"`
+	Items          []Item      `json:"items"`
+	Periods        []PeriodRow `json:"periods"`
+	Missing        []string    `json:"missing"`
 }
 
 // Settings is the Defter dönemi of an engagement.
 type Settings struct {
 	PeriodKind string `json:"period_kind"`
+	// EDefter: nil keeps the current value.
+	EDefter *bool `json:"e_defter,omitempty"`
 }
 
 // UploadInput is one file.
@@ -288,37 +320,49 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-func (s *Service) periodKind(ctx context.Context, sub Subject) (string, error) {
+func (s *Service) settings(ctx context.Context, sub Subject) (db.GetLedgerSettingsRow, error) {
 	k, err := s.q.GetLedgerSettings(ctx, db.GetLedgerSettingsParams{OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return PeriodMonthly, nil
+		return db.GetLedgerSettingsRow{PeriodKind: PeriodMonthly}, nil
 	case err != nil:
-		return "", fmt.Errorf("ledgers: settings: %w", err)
+		return db.GetLedgerSettingsRow{}, fmt.Errorf("ledgers: settings: %w", err)
 	}
 	return k, nil
 }
 
-// List answers the Defterler screen.
-func (s *Service) List(ctx context.Context, sub Subject) (List, error) {
-	kind, err := s.periodKind(ctx, sub)
-	if err != nil {
-		return List{}, err
-	}
+func (s *Service) items(ctx context.Context, sub Subject) ([]Item, error) {
 	rows, err := s.q.ListLedgerFiles(ctx, db.ListLedgerFilesParams{OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID})
 	if err != nil {
-		return List{}, fmt.Errorf("ledgers: list: %w", err)
+		return nil, fmt.Errorf("ledgers: list: %w", err)
 	}
 	items := make([]Item, 0, len(rows))
 	for _, r := range rows {
 		items = append(items, Item{
 			UUID: r.Uuid, Kind: r.Kind, Period: r.Period, FileName: r.FileName, ContentType: r.ContentType,
 			SizeBytes: r.SizeBytes, Readable: r.Readable, UploadedByName: r.UploadedByName, CreatedAt: r.CreatedAt.Time,
+			BeratOf: r.BeratOf.String,
 		})
+	}
+	return items, nil
+}
+
+// List answers the Defterler screen.
+func (s *Service) List(ctx context.Context, sub Subject) (List, error) {
+	set, err := s.settings(ctx, sub)
+	if err != nil {
+		return List{}, err
+	}
+	kind := set.PeriodKind
+	items, err := s.items(ctx, sub)
+	if err != nil {
+		return List{}, err
 	}
 	now := s.now()
 	periods, missing := BuildPeriods(kind, ExpectedPeriods(kind, startOf(sub.StartedAt, items), now), items)
-	return List{PeriodKind: kind, LastCompleted: LastCompleted(now), Items: items, Periods: periods, Missing: missing}, nil
+	fetch := s.fetch != nil && sub.TaxpayerID > 0 && s.fetch(ctx, sub.TaxpayerID)
+	return List{PeriodKind: kind, EDefter: set.EDefter, FetchAvailable: fetch, LastCompleted: LastCompleted(now),
+		Items: items, Periods: periods, Missing: missing}, nil
 }
 
 // SaveSettings sets the Defter dönemi.
@@ -326,20 +370,26 @@ func (s *Service) SaveSettings(ctx context.Context, sub Subject, in Settings, us
 	if in.PeriodKind != PeriodMonthly && in.PeriodKind != PeriodQuarterly {
 		return Settings{}, fmt.Errorf("%w: period_kind must be monthly or quarterly", ErrInvalid)
 	}
+	ed := pgtype.Bool{}
+	if in.EDefter != nil {
+		ed = pgtype.Bool{Bool: *in.EDefter, Valid: true}
+	}
 	k, err := s.q.UpsertLedgerSettings(ctx, db.UpsertLedgerSettingsParams{
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, PeriodKind: in.PeriodKind,
-		UpdatedBy: pgtype.Int8{Int64: userID, Valid: userID > 0},
+		EDefter: ed, UpdatedBy: pgtype.Int8{Int64: userID, Valid: userID > 0},
 	})
 	if err != nil {
 		return Settings{}, fmt.Errorf("ledgers: save settings: %w", err)
 	}
-	return Settings{PeriodKind: k}, nil
+	s.changed(ctx, sub)
+	return Settings{PeriodKind: k.PeriodKind, EDefter: &k.EDefter}, nil
 }
 
 func detail(f db.LedgerFile, by string) Detail {
 	d := Detail{Item: Item{
 		UUID: f.Uuid, Kind: f.Kind, Period: f.Period, FileName: f.FileName, ContentType: f.ContentType,
 		SizeBytes: f.SizeBytes, Readable: f.Readable, UploadedByName: by, CreatedAt: f.CreatedAt.Time,
+		BeratOf: f.BeratOf.String,
 	}}
 	if len(f.Summary) > 0 {
 		_ = json.Unmarshal(f.Summary, &d.Summary)
@@ -365,6 +415,7 @@ var formats = map[string]struct{ ext, contentType string }{
 	"csv":  {".csv", "text/csv"},
 	"xml":  {".xml", "application/xml"},
 	"zip":  {".zip", "application/zip"},
+	"pdf":  {".pdf", "application/pdf"},
 }
 
 func cleanFileName(name, ext string) string {
@@ -392,14 +443,41 @@ func (s *Service) Upload(ctx context.Context, sub Subject, in UploadInput) (Uplo
 	if !periodq.Valid(in.Period) {
 		return UploadResult{}, fmt.Errorf("%w: period must be YYYY-MM", ErrInvalid)
 	}
-	if cur := monthOf(s.now().In(istanbul())).Format("2006-01"); in.Period > cur {
-		return UploadResult{}, fmt.Errorf("%w: period is in the future", ErrInvalid)
-	}
 	if in.Kind != "" && !parse.ValidKind(in.Kind) {
 		return UploadResult{}, fmt.Errorf("%w: unknown kind", ErrInvalid)
 	}
 	if len(in.Data) == 0 || len(in.Data) > parse.MaxBytes {
 		return UploadResult{}, fmt.Errorf("%w: the file is empty or larger than 20 MB", ErrInvalid)
+	}
+	kind := in.Kind
+	if kind == "" {
+		kind = parse.DetectKind(in.FileName, in.Data)
+	}
+	f := fileInput{FileName: in.FileName, Data: in.Data, Period: in.Period, Kind: kind, UserID: in.UserID}
+	if kind == parse.KindBerat && parse.DetectFormat(in.FileName, in.Data) == "xml" {
+		f.BeratOf = parse.ReadEDefterMeta(in.FileName, in.Data).BeratOf
+	}
+	out, err := s.storeFile(ctx, sub, f)
+	if err == nil && !out.Replayed {
+		s.changed(ctx, sub)
+	}
+	return out, err
+}
+
+// fileInput is one file to store, its kind decided.
+type fileInput struct {
+	FileName, Period, Kind, BeratOf, TaxID string
+	Data                                   []byte
+	UserID                                 int64
+	// Meta: what an e-defter file says about itself, kept in the summary.
+	Meta *parse.EDefterMeta
+}
+
+// storeFile stores a file and its summary; the same file (sha256) twice
+// answers the first row (Replayed).
+func (s *Service) storeFile(ctx context.Context, sub Subject, in fileInput) (UploadResult, error) {
+	if cur := monthOf(s.now().In(istanbul())).Format("2006-01"); in.Period > cur {
+		return UploadResult{}, fmt.Errorf("%w: period is in the future", ErrInvalid)
 	}
 	f, ok := formats[parse.DetectFormat(in.FileName, in.Data)]
 	if !ok {
@@ -415,11 +493,8 @@ func (s *Service) Upload(ctx context.Context, sub Subject, in UploadInput) (Uplo
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return UploadResult{}, fmt.Errorf("ledgers: lookup: %w", err)
 	}
-	kind := in.Kind
-	if kind == "" {
-		kind = parse.DetectKind(in.FileName, in.Data)
-	}
-	summary := parse.Summarize(kind, in.FileName, in.Data)
+	summary := parse.Summarize(in.Kind, in.FileName, in.Data)
+	summary.EDefterMeta = in.Meta
 	raw, err := json.Marshal(summary)
 	if err != nil {
 		return UploadResult{}, fmt.Errorf("ledgers: summary: %w", err)
@@ -429,10 +504,15 @@ func (s *Service) Upload(ctx context.Context, sub Subject, in UploadInput) (Uplo
 	if err := s.store.Upload(ctx, storage.File{Body: bytes.NewReader(in.Data), Size: int64(len(in.Data)), ContentType: f.contentType, Filename: name}, key); err != nil {
 		return UploadResult{}, fmt.Errorf("ledgers: store file: %w", err)
 	}
+	beratOf := pgtype.Text{}
+	if in.Kind == parse.KindBerat && (in.BeratOf == parse.BeratOfYevmiye || in.BeratOf == parse.BeratOfKebir) {
+		beratOf = pgtype.Text{String: in.BeratOf, Valid: true}
+	}
 	row, err := s.q.InsertLedgerFile(ctx, db.InsertLedgerFileParams{
-		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, Kind: kind, Period: in.Period,
+		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, Kind: in.Kind, Period: in.Period,
 		FileName: name, ContentType: f.contentType, StorageKey: key, Sha256: sha, SizeBytes: int64(len(in.Data)),
 		Readable: summary.Readable, Summary: raw, UploadedBy: pgtype.Int8{Int64: in.UserID, Valid: in.UserID > 0},
+		BeratOf: beratOf, TaxID: pgtype.Text{String: in.TaxID, Valid: taxIDRe.MatchString(in.TaxID)},
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A parallel upload of the same file won.
@@ -446,6 +526,13 @@ func (s *Service) Upload(ctx context.Context, sub Subject, in UploadInput) (Uplo
 		return UploadResult{}, fmt.Errorf("ledgers: insert: %w", err)
 	}
 	return UploadResult{Item: detail(row, "")}, nil
+}
+
+// changed refreshes the berat warnings after a change (best effort).
+func (s *Service) changed(ctx context.Context, sub Subject) {
+	if s.afterChange != nil {
+		s.afterChange(ctx, sub)
+	}
 }
 
 // Delete removes a file (the row, then the object, best effort).
@@ -462,6 +549,7 @@ func (s *Service) Delete(ctx context.Context, sub Subject, id uuid.UUID) error {
 			s.log.WarnContext(ctx, "ledgers: delete object", "key", key, "error", err)
 		}
 	}
+	s.changed(ctx, sub)
 	return nil
 }
 

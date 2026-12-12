@@ -53,15 +53,65 @@ func (q *Queries) CountLegislationItemsSince(ctx context.Context, arg CountLegis
 	return count, err
 }
 
-const countLegislationPosts = `-- name: CountLegislationPosts :one
-SELECT count(*) FROM legislation_posts WHERE organization_id = $1
+const countLegislationPostShare = `-- name: CountLegislationPostShare :many
+UPDATE legislation_posts SET share_count = share_count + $2::integer
+WHERE organization_id = $1 AND uuid = ANY($3::uuid[])
+RETURNING id
 `
 
-func (q *Queries) CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error) {
+type CountLegislationPostShareParams struct {
+	OrganizationID int64       `json:"organization_id"`
+	N              int32       `json:"n"`
+	Uuids          []uuid.UUID `json:"uuids"`
+}
+
+func (q *Queries) CountLegislationPostShare(ctx context.Context, arg CountLegislationPostShareParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, countLegislationPostShare, arg.OrganizationID, arg.N, arg.Uuids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countLegislationPostView = `-- name: CountLegislationPostView :exec
+UPDATE legislation_posts SET view_count = view_count + 1 WHERE id = $1
+`
+
+// tenant-lint: cross-org a public page view, counted on the post found above
+func (q *Queries) CountLegislationPostView(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, countLegislationPostView, id)
+	return err
+}
+
+const countLegislationPosts = `-- name: CountLegislationPosts :one
+SELECT count(*) AS total, COALESCE(sum(share_count), 0)::bigint AS shares,
+       COALESCE(sum(view_count), 0)::bigint AS views
+FROM legislation_posts WHERE organization_id = $1
+`
+
+type CountLegislationPostsRow struct {
+	Total  int64 `json:"total"`
+	Shares int64 `json:"shares"`
+	Views  int64 `json:"views"`
+}
+
+func (q *Queries) CountLegislationPosts(ctx context.Context, organizationID int64) (CountLegislationPostsRow, error) {
 	row := q.db.QueryRow(ctx, countLegislationPosts, organizationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountLegislationPostsRow
+	err := row.Scan(&i.Total, &i.Shares, &i.Views)
+	return i, err
 }
 
 const countLegislationSummariesSince = `-- name: CountLegislationSummariesSince :one
@@ -224,6 +274,66 @@ func (q *Queries) GetLegislationSeenAt(ctx context.Context, arg GetLegislationSe
 	var seen_at pgtype.Timestamptz
 	err := row.Scan(&seen_at)
 	return seen_at, err
+}
+
+const getPublicLegislationPost = `-- name: GetPublicLegislationPost :one
+SELECT p.id, p.uuid, p.organization_id, p.title, p.note, p.created_at, p.updated_at,
+       i.issue_date, i.repeated, i.section, i.kind, i.title AS item_title, i.url, i.tags,
+       o.name AS organization_name, o.slug AS organization_slug
+FROM legislation_posts p
+JOIN legislation_items i ON i.id = p.item_id
+JOIN organizations o ON o.id = p.organization_id
+WHERE o.slug = $1 AND p.uuid = $2 AND p.status = 'published'
+  AND o.deleted_at IS NULL AND o.status = 'active'
+`
+
+type GetPublicLegislationPostParams struct {
+	Slug string    `json:"slug"`
+	Uuid uuid.UUID `json:"uuid"`
+}
+
+type GetPublicLegislationPostRow struct {
+	ID               int64              `json:"id"`
+	Uuid             uuid.UUID          `json:"uuid"`
+	OrganizationID   int64              `json:"organization_id"`
+	Title            string             `json:"title"`
+	Note             string             `json:"note"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	IssueDate        pgtype.Date        `json:"issue_date"`
+	Repeated         bool               `json:"repeated"`
+	Section          string             `json:"section"`
+	Kind             string             `json:"kind"`
+	ItemTitle        string             `json:"item_title"`
+	Url              string             `json:"url"`
+	Tags             []string           `json:"tags"`
+	OrganizationName string             `json:"organization_name"`
+	OrganizationSlug string             `json:"organization_slug"`
+}
+
+// tenant-lint: cross-org the public post page is found by the office slug and the post id, before any office context
+func (q *Queries) GetPublicLegislationPost(ctx context.Context, arg GetPublicLegislationPostParams) (GetPublicLegislationPostRow, error) {
+	row := q.db.QueryRow(ctx, getPublicLegislationPost, arg.Slug, arg.Uuid)
+	var i GetPublicLegislationPostRow
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.Title,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IssueDate,
+		&i.Repeated,
+		&i.Section,
+		&i.Kind,
+		&i.ItemTitle,
+		&i.Url,
+		&i.Tags,
+		&i.OrganizationName,
+		&i.OrganizationSlug,
+	)
+	return i, err
 }
 
 const insertLegislationItem = `-- name: InsertLegislationItem :one
@@ -413,6 +523,61 @@ func (q *Queries) ListLegislationPosts(ctx context.Context, arg ListLegislationP
 			&i.Url,
 			&i.Tags,
 			&i.Summary,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicLegislationPosts = `-- name: ListPublicLegislationPosts :many
+SELECT p.uuid, p.title, p.note, p.created_at, i.issue_date, i.kind, i.url
+FROM legislation_posts p
+JOIN legislation_items i ON i.id = p.item_id
+JOIN organizations o ON o.id = p.organization_id
+WHERE o.slug = $1 AND p.status = 'published'
+  AND o.deleted_at IS NULL AND o.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $2
+`
+
+type ListPublicLegislationPostsParams struct {
+	Slug string `json:"slug"`
+	Lim  int32  `json:"lim"`
+}
+
+type ListPublicLegislationPostsRow struct {
+	Uuid      uuid.UUID          `json:"uuid"`
+	Title     string             `json:"title"`
+	Note      string             `json:"note"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	IssueDate pgtype.Date        `json:"issue_date"`
+	Kind      string             `json:"kind"`
+	Url       string             `json:"url"`
+}
+
+// tenant-lint: cross-org the office's public post list, found by the office slug
+func (q *Queries) ListPublicLegislationPosts(ctx context.Context, arg ListPublicLegislationPostsParams) ([]ListPublicLegislationPostsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicLegislationPosts, arg.Slug, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicLegislationPostsRow{}
+	for rows.Next() {
+		var i ListPublicLegislationPostsRow
+		if err := rows.Scan(
+			&i.Uuid,
+			&i.Title,
+			&i.Note,
+			&i.CreatedAt,
+			&i.IssueDate,
+			&i.Kind,
+			&i.Url,
 		); err != nil {
 			return nil, err
 		}

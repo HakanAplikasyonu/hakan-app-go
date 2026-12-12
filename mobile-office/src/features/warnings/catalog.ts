@@ -24,6 +24,7 @@ export const warningText: Record<string, string> = {
   DELIVERY_ERROR: "GİB / sistem hatası: fatura geçerli olmayabilir.",
   DOC_KIND_MISMATCH: "Belge türü uyuşmuyor",
   EARCHIVE_REPORT_ERROR: "e-Arşiv raporu hatalı",
+  EDEFTER_BERAT_MISSING: "{{period}} döneminin e-Defter beratı son gün {{due_date}} geçtiği hâlde saklanmadı",
   FIXED_ASSET_CANDIDATE: "Demirbaş olabilecek kalem",
   HEADER_ESTIMATE: "Faturada satır yok; KDV kırılımı başlıktan tahmin edildi.",
   HIGH_AMOUNT: "Yüksek tutar: {{amount}} TL, ofisin sınırı {{limit}} TL; onay ve aktarım öncesi bakın.",

@@ -29,10 +29,28 @@ const (
 	KindTeam          = "team"
 	KindAnnouncements = "announcements"
 	KindContact       = "contact"
+	// KindArticles: the office's own articles (Yazılar, #1167).
+	KindArticles = "articles"
+	// KindLegislation: the office's latest approved legislation posts
+	// (filled in when the site is served, #1167).
+	KindLegislation = "legislation"
+	// KindSignup: the "Mükellefimiz olun" form (#1167).
+	KindSignup = "signup"
 )
 
 // Kinds lists the block kinds in their default order.
-var Kinds = []string{KindBanner, KindAbout, KindServices, KindTeam, KindAnnouncements, KindContact}
+var Kinds = []string{KindBanner, KindAbout, KindServices, KindTeam, KindAnnouncements, KindLegislation,
+	KindArticles, KindSignup, KindContact}
+
+// Templates are the page designs; every one uses the office's brand kit.
+var Templates = []string{TemplateClassic, TemplateModern, TemplatePlain}
+
+// Template keys.
+const (
+	TemplateClassic = "klasik"
+	TemplateModern  = "modern"
+	TemplatePlain   = "sade"
+)
 
 // Limits.
 const (
@@ -57,29 +75,36 @@ type Site struct {
 	// Color is the brand color, #rrggbb.
 	Color string `json:"color"`
 	// Index lets search engines list the site.
-	Index  bool    `json:"index"`
-	Blocks []Block `json:"blocks"`
+	Index bool `json:"index"`
+	// Template is the page design (klasik, modern, sade; #1167).
+	Template string  `json:"template"`
+	Blocks   []Block `json:"blocks"`
 }
 
 // Block is one section of the page. Which fields a kind uses:
 //
-//	banner         title, subtitle, button_label, button_url
-//	about          title, text
+//	banner         title, subtitle, button_label, button_url, image
+//	about          title, text, image
 //	services       title, items (title, text)
 //	team           title, items (title = name, text = role)
 //	announcements  title, items (title, text, date)
+//	articles       title, items (title, text, date)
+//	legislation    title, subtitle
+//	signup         title, subtitle, text (the consent notice)
 //	contact        title, contact
 type Block struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Hidden      bool     `json:"hidden"`
-	Title       string   `json:"title"`
-	Subtitle    string   `json:"subtitle,omitempty"`
-	Text        string   `json:"text,omitempty"`
-	ButtonLabel string   `json:"button_label,omitempty"`
-	ButtonURL   string   `json:"button_url,omitempty"`
-	Items       []Item   `json:"items,omitempty"`
-	Contact     *Contact `json:"contact,omitempty"`
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Hidden      bool   `json:"hidden"`
+	Title       string `json:"title"`
+	Subtitle    string `json:"subtitle,omitempty"`
+	Text        string `json:"text,omitempty"`
+	ButtonLabel string `json:"button_label,omitempty"`
+	ButtonURL   string `json:"button_url,omitempty"`
+	// Image is an uploaded site image's uuid (banner, about).
+	Image   string   `json:"image,omitempty"`
+	Items   []Item   `json:"items,omitempty"`
+	Contact *Contact `json:"contact,omitempty"`
 }
 
 // Item is a service, a team member or an announcement.
@@ -103,7 +128,7 @@ type Contact struct {
 // name and short placeholder texts the office replaces.
 func Default(name string) Site {
 	return Site{
-		Title: clip(name, maxTitle), Color: DefaultColor, Index: true,
+		Title: clip(name, maxTitle), Color: DefaultColor, Index: true, Template: TemplateClassic,
 		Blocks: []Block{
 			{ID: "banner", Kind: KindBanner, Title: clip(name, maxTitle), Subtitle: "Mali müşavirlik ve muhasebe hizmetleri",
 				ButtonLabel: "Bize ulaşın", ButtonURL: "#iletisim"},
@@ -115,6 +140,11 @@ func Default(name string) Site {
 			}},
 			{ID: "team", Kind: KindTeam, Title: "Ekibimiz", Hidden: true},
 			{ID: "announcements", Kind: KindAnnouncements, Title: "Duyurular", Hidden: true},
+			{ID: "legislation", Kind: KindLegislation, Title: "Mevzuat gündemi",
+				Subtitle: "Resmî Gazete'den sizi ilgilendiren düzenlemeler, kısa notlarımızla."},
+			{ID: "articles", Kind: KindArticles, Title: "Yazılar", Hidden: true},
+			{ID: "signup", Kind: KindSignup, Title: "Mükellefimiz olun",
+				Subtitle: "Bilgilerinizi bırakın, sizi arayalım.", Text: DefaultConsent},
 			{ID: "contact", Kind: KindContact, Title: "İletişim", Contact: &Contact{}},
 		},
 	}
@@ -122,6 +152,7 @@ func Default(name string) Site {
 
 var (
 	blockID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+	imageID   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	colorRe   = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 	dateRe    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	phoneRe   = regexp.MustCompile(`^\+?[0-9 ()-]{7,20}$`)
@@ -209,6 +240,14 @@ func (s *Site) Normalize() error {
 	if s.Color == "" {
 		s.Color = DefaultColor
 	}
+	s.Template = strings.TrimSpace(s.Template)
+	switch s.Template {
+	case "":
+		s.Template = TemplateClassic
+	case TemplateClassic, TemplateModern, TemplatePlain:
+	default:
+		return invalid("Bilinmeyen site şablonu: %q.", s.Template)
+	}
 	if !colorRe.MatchString(s.Color) {
 		return invalid("Renk #rrggbb biçiminde olmalı.")
 	}
@@ -238,6 +277,7 @@ func (b *Block) normalize() error {
 	b.Text = strings.TrimSpace(b.Text)
 	b.ButtonLabel = strings.TrimSpace(b.ButtonLabel)
 	b.ButtonURL = strings.TrimSpace(b.ButtonURL)
+	b.Image = strings.ToLower(strings.TrimSpace(b.Image))
 	name := kindName[b.Kind]
 	if name == "" {
 		return invalid("Bilinmeyen blok türü: %q.", b.Kind)
@@ -249,7 +289,7 @@ func (b *Block) normalize() error {
 	uses := func(field string) bool { return strings.Contains(kindFields[b.Kind], field) }
 	for field, v := range map[string]bool{
 		"subtitle": b.Subtitle != "", "text": b.Text != "", "button": b.ButtonLabel != "" || b.ButtonURL != "",
-		"items": len(b.Items) > 0, "contact": b.Contact != nil,
+		"items": len(b.Items) > 0, "contact": b.Contact != nil, "image": b.Image != "",
 	} {
 		if v && !uses(field) {
 			return invalid("%s bloğunda %s alanı kullanılmaz.", name, field)
@@ -263,6 +303,9 @@ func (b *Block) normalize() error {
 	}
 	if err := textLen("Düğme metni", b.ButtonLabel, maxLabel); err != nil {
 		return err
+	}
+	if b.Image != "" && !imageID.MatchString(b.Image) {
+		return invalid("Görsel kimliği geçersiz.")
 	}
 	if (b.ButtonLabel == "") != (b.ButtonURL == "") {
 		return invalid("Düğmenin hem metni hem bağlantısı olmalı.")
@@ -287,8 +330,8 @@ func (b *Block) normalize() error {
 		if err := textLen(name+" öğe metni", it.Text, maxItemText); err != nil {
 			return err
 		}
-		if it.Date != "" && (b.Kind != KindAnnouncements || !dateRe.MatchString(it.Date)) {
-			return invalid("Tarih yalnız duyurularda ve YYYY-AA-GG biçiminde olur.")
+		if it.Date != "" && ((b.Kind != KindAnnouncements && b.Kind != KindArticles) || !dateRe.MatchString(it.Date)) {
+			return invalid("Tarih yalnız duyuru ve yazılarda, YYYY-AA-GG biçiminde olur.")
 		}
 	}
 	if b.Contact != nil {
@@ -299,13 +342,20 @@ func (b *Block) normalize() error {
 
 var kindName = map[string]string{
 	KindBanner: "Üst bant", KindAbout: "Hakkımızda", KindServices: "Hizmetler", KindTeam: "Ekip",
-	KindAnnouncements: "Duyurular", KindContact: "İletişim",
+	KindAnnouncements: "Duyurular", KindContact: "İletişim", KindArticles: "Yazılar", KindLegislation: "Mevzuat",
+	KindSignup: "Mükellefimiz olun",
 }
 
 var kindFields = map[string]string{
-	KindBanner: "subtitle button", KindAbout: "text", KindServices: "items", KindTeam: "items",
-	KindAnnouncements: "items", KindContact: "contact",
+	KindBanner: "subtitle button image", KindAbout: "text image", KindServices: "items", KindTeam: "items",
+	KindAnnouncements: "items", KindContact: "contact", KindArticles: "items", KindLegislation: "subtitle",
+	KindSignup: "subtitle text",
 }
+
+// DefaultConsent is the signup form's short consent notice; the office
+// edits it (its own KVKK text).
+const DefaultConsent = "Bilgileriniz yalnız sizinle iletişime geçmek için kullanılır ve üçüncü kişilerle paylaşılmaz. " +
+	"Ayrıntılı bilgi için bize ulaşabilirsiniz."
 
 func (c *Contact) normalize() error {
 	c.Address, c.Phone, c.Email = strings.TrimSpace(c.Address), strings.TrimSpace(c.Phone), strings.TrimSpace(c.Email)

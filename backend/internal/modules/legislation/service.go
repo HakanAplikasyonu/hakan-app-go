@@ -68,12 +68,13 @@ type Config struct {
 
 // Service fetches the feed and serves it to offices.
 type Service struct {
-	q   *db.Queries
-	src Source
-	ai  Summarizer
-	cfg Config
-	log *slog.Logger
-	now func() time.Time
+	pool database.Pool
+	q    *db.Queries
+	src  Source
+	ai   Summarizer
+	cfg  Config
+	log  *slog.Logger
+	now  func() time.Time
 }
 
 // New builds the service; src and ai may be nil (no fetching, no notes).
@@ -84,7 +85,7 @@ func New(pool database.Pool, src Source, ai Summarizer, cfg Config, log *slog.Lo
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{q: database.QueriesFor(pool), src: src, ai: ai, cfg: cfg, log: log, now: time.Now}
+	return &Service{pool: pool, q: database.QueriesFor(pool), src: src, ai: ai, cfg: cfg, log: log, now: time.Now}
 }
 
 func day(t time.Time) time.Time {

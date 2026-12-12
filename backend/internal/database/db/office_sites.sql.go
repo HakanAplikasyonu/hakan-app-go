@@ -53,7 +53,7 @@ func (q *Queries) GetOfficeSiteLogoBySubdomain(ctx context.Context, subdomain st
 
 const getPublishedOfficeSite = `-- name: GetPublishedOfficeSite :one
 SELECT s.organization_id, s.subdomain, s.published, s.published_at, s.logo_object_key, s.updated_at,
-       o.name AS organization_name
+       o.name AS organization_name, o.slug AS organization_slug
 FROM office_sites s
 JOIN organizations o ON o.id = s.organization_id
 WHERE s.subdomain = $1
@@ -70,6 +70,7 @@ type GetPublishedOfficeSiteRow struct {
 	LogoObjectKey    pgtype.Text        `json:"logo_object_key"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	OrganizationName string             `json:"organization_name"`
+	OrganizationSlug string             `json:"organization_slug"`
 }
 
 // tenant-lint: cross-org the public site is found by its subdomain, before any office context
@@ -84,6 +85,7 @@ func (q *Queries) GetPublishedOfficeSite(ctx context.Context, subdomain string) 
 		&i.LogoObjectKey,
 		&i.UpdatedAt,
 		&i.OrganizationName,
+		&i.OrganizationSlug,
 	)
 	return i, err
 }

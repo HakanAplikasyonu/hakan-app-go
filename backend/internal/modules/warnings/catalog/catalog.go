@@ -163,6 +163,8 @@ var Codes = []Code{
 	{"SGK_NOTICE_DUE_SOON", "05", []string{EntitySgkNotice}},
 	{"SGK_NOTICE_OVERDUE", "05", []string{EntitySgkNotice}},
 	{"SGK_EXIT_NOTICE_MISSING", "05", []string{EntityEmployee}},
+	// e-Defter beratı son günde yüklenmemiş (#1167). Seed: *_edefter_archive.up.sql.
+	{"EDEFTER_BERAT_MISSING", "3.2", []string{EntityPeriod}},
 }
 
 var bank = []string{EntityBankTransaction, EntityPeriod}

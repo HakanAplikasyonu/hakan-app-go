@@ -40,10 +40,13 @@ export function ApproveDialog({
   item,
   summariesOn,
   onClose,
+  onApproved,
 }: {
   item: LegislationItem;
   summariesOn: boolean;
   onClose: () => void;
+  /** Onaydan sonra paylaşım penceresi açılır. */
+  onApproved?: (post: string) => void;
 }) {
   const { t, locale } = useLocale();
   const approve = useApproveLegislation();
@@ -85,12 +88,13 @@ export function ApproveDialog({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!titleOk || !noteOk) return;
-    await approve.mutateAsync({
+    const ref = await approve.mutateAsync({
       item: item.uuid,
       body: { title: title.trim(), note: note.trim() },
     });
     toast.success(t("legislation.approved_toast"));
     onClose();
+    onApproved?.(ref.uuid);
   };
 
   return (

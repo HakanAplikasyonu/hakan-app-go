@@ -1097,6 +1097,16 @@ type DocumentUploadSetting struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type EdefterDeadlineOverride struct {
+	ID             int64              `json:"id"`
+	OrganizationID int64              `json:"organization_id"`
+	Period         string             `json:"period"`
+	DueDate        pgtype.Date        `json:"due_date"`
+	Note           string             `json:"note"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type EffortFee struct {
 	OrganizationID int64              `json:"organization_id"`
 	EngagementID   int64              `json:"engagement_id"`
@@ -1857,6 +1867,8 @@ type LedgerFile struct {
 	Summary        []byte             `json:"summary"`
 	UploadedBy     pgtype.Int8        `json:"uploaded_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	BeratOf        pgtype.Text        `json:"berat_of"`
+	TaxID          pgtype.Text        `json:"tax_id"`
 }
 
 type LedgerSetting struct {
@@ -1866,6 +1878,7 @@ type LedgerSetting struct {
 	PeriodKind     string             `json:"period_kind"`
 	UpdatedBy      pgtype.Int8        `json:"updated_by"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	EDefter        bool               `json:"e_defter"`
 }
 
 type LegalAcceptance struct {
@@ -2144,6 +2157,25 @@ type OfficeAutomationSetting struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
+type OfficeBrandKit struct {
+	OrganizationID int64              `json:"organization_id"`
+	PrimaryColor   string             `json:"primary_color"`
+	SecondaryColor string             `json:"secondary_color"`
+	AccentColor    pgtype.Text        `json:"accent_color"`
+	Font           string             `json:"font"`
+	Slogan         string             `json:"slogan"`
+	Phone          string             `json:"phone"`
+	Email          string             `json:"email"`
+	Website        string             `json:"website"`
+	Address        string             `json:"address"`
+	LogoLightKey   pgtype.Text        `json:"logo_light_key"`
+	LogoDarkKey    pgtype.Text        `json:"logo_dark_key"`
+	PublicIndex    bool               `json:"public_index"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type OfficeDocumentUpload struct {
 	ID                  int64              `json:"id"`
 	Uuid                uuid.UUID          `json:"uuid"`
@@ -2191,6 +2223,33 @@ type OfficeSite struct {
 	UpdatedBy      pgtype.Int8        `json:"updated_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OfficeSiteApplication struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	Name           string             `json:"name"`
+	Phone          string             `json:"phone"`
+	Email          string             `json:"email"`
+	Company        string             `json:"company"`
+	Message        string             `json:"message"`
+	ConsentAt      pgtype.Timestamptz `json:"consent_at"`
+	Status         string             `json:"status"`
+	UpdatedBy      pgtype.Int8        `json:"updated_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OfficeSiteImage struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	ObjectKey      string             `json:"object_key"`
+	ContentType    string             `json:"content_type"`
+	ByteSize       int64              `json:"byte_size"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type OfficeSmsSetting struct {

@@ -78,6 +78,9 @@ type Querier interface {
 	// Bağlantı uyarısı içinde bulunulan aya yazılır. Önceki aylarda açık kalanlar
 	// ve artık bulunmayan bağlantılarınkiler kendiliğinden kapanır.
 	AutoResolveOtherConnectionWarnings(ctx context.Context, arg AutoResolveOtherConnectionWarningsParams) (int64, error)
+	// Bu taramada denetlenmeyen dönemlerin (pencereden çıkan, e-defter işareti
+	// kaldırılan) açık berat uyarıları kendiliğinden kapanır.
+	AutoResolveOtherEDefterWarnings(ctx context.Context, arg AutoResolveOtherEDefterWarningsParams) (int64, error)
 	// Bu taramada bulgusu olmayan bildirge / personel uyarıları kendiliğinden
 	// kapanır (bildirge verildi, çıkış kaydı açıldı, çıkış tarihi silindi).
 	AutoResolveOtherSgkNoticeWarnings(ctx context.Context, arg AutoResolveOtherSgkNoticeWarningsParams) (int64, error)
@@ -246,7 +249,10 @@ type Querier interface {
 	CountLegislationItems(ctx context.Context, relevantOnly bool) (int64, error)
 	CountLegislationItemsOn(ctx context.Context, issueDate pgtype.Date) (int64, error)
 	CountLegislationItemsSince(ctx context.Context, arg CountLegislationItemsSinceParams) (int64, error)
-	CountLegislationPosts(ctx context.Context, organizationID int64) (int64, error)
+	CountLegislationPostShare(ctx context.Context, arg CountLegislationPostShareParams) ([]int64, error)
+	// tenant-lint: cross-org a public page view, counted on the post found above
+	CountLegislationPostView(ctx context.Context, id int64) error
+	CountLegislationPosts(ctx context.Context, organizationID int64) (CountLegislationPostsRow, error)
 	CountLegislationSummariesSince(ctx context.Context, summarizedAt pgtype.Timestamptz) (int64, error)
 	// "Luca'ya aktar" öncesi: dönemde seçilen türlerden aktarılabilecek belge
 	// var mı. Sayım gevşektir (daha önce aktarılanlar da sayılır); 0 ise
@@ -255,6 +261,7 @@ type Querier interface {
 	CountNotificationsForUser(ctx context.Context, arg CountNotificationsForUserParams) (int64, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi sayımı; ListOfficeReportDeliveries ile aynı süzgeç
 	CountOfficeReportDeliveries(ctx context.Context, arg CountOfficeReportDeliveriesParams) (int64, error)
+	CountOfficeSiteApplications(ctx context.Context, organizationID int64) (CountOfficeSiteApplicationsRow, error)
 	CountOfficeSmsMessagesSince(ctx context.Context, arg CountOfficeSmsMessagesSinceParams) (int64, error)
 	CountOnboardingRequestsByOrg(ctx context.Context, organizationID int64) (int64, error)
 	// Hazırlık: dönemin açık engelleyici uyarıları. Dönemsiz fatura uyarıları
@@ -351,6 +358,10 @@ type Querier interface {
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
 	CreateOTPCode(ctx context.Context, arg CreateOTPCodeParams) (OtpCode, error)
+	// tenant-lint: cross-org the visitor's application goes to the office of the published site
+	CreateOfficeSiteApplication(ctx context.Context, arg CreateOfficeSiteApplicationParams) (uuid.UUID, error)
+	// Ofis sitesi görselleri ve "Mükellefimiz olun" başvuruları (#1167).
+	CreateOfficeSiteImage(ctx context.Context, arg CreateOfficeSiteImageParams) (uuid.UUID, error)
 	// Mükellef ekleme talepleri (issue #7). Ofis tarafındaki sorgular
 	// taxpayers tablosuna dokunmaz (D1b: varlık sızıntısı yasağı).
 	CreateOnboardingRequest(ctx context.Context, arg CreateOnboardingRequestParams) (TaxpayerOnboardingRequest, error)
@@ -415,6 +426,7 @@ type Querier interface {
 	DeleteBulkApprovalJournalDrafts(ctx context.Context, arg DeleteBulkApprovalJournalDraftsParams) (int64, error)
 	// Kararı geri alınan eşleme unutulur.
 	DeleteCounterpartyAccountBySuggestion(ctx context.Context, arg DeleteCounterpartyAccountBySuggestionParams) (int64, error)
+	DeleteEDefterDeadlineOverride(ctx context.Context, arg DeleteEDefterDeadlineOverrideParams) (int64, error)
 	DeleteEffortEntry(ctx context.Context, arg DeleteEffortEntryParams) (int64, error)
 	DeleteEffortFee(ctx context.Context, arg DeleteEffortFeeParams) error
 	DeleteEffortRate(ctx context.Context, arg DeleteEffortRateParams) error
@@ -837,7 +849,11 @@ type Querier interface {
 	GetLatestDataWarning(ctx context.Context, arg GetLatestDataWarningParams) (DataWarning, error)
 	GetLedgerFile(ctx context.Context, arg GetLedgerFileParams) (LedgerFile, error)
 	GetLedgerFileBySha(ctx context.Context, arg GetLedgerFileByShaParams) (LedgerFile, error)
-	GetLedgerSettings(ctx context.Context, arg GetLedgerSettingsParams) (string, error)
+	GetLedgerSettings(ctx context.Context, arg GetLedgerSettingsParams) (GetLedgerSettingsRow, error)
+	// e-Defter beyan takibi ve saklama (#1167).
+	// Yüklenen e-defter dosyasındaki VKN bu mükellefinki mi; berat son günü
+	// şirket / şahıs ayrımına bağlı.
+	GetLedgerTaxpayer(ctx context.Context, arg GetLedgerTaxpayerParams) (GetLedgerTaxpayerRow, error)
 	GetLegalDocumentByUUID(ctx context.Context, argUuid uuid.UUID) (LegalDocument, error)
 	GetLegalDocumentVersion(ctx context.Context, arg GetLegalDocumentVersionParams) (LegalDocument, error)
 	GetLegislationItem(ctx context.Context, argUuid uuid.UUID) (LegislationItem, error)
@@ -873,11 +889,14 @@ type Querier interface {
 	GetOAuthProviderSettings(ctx context.Context, provider string) (OauthProviderSetting, error)
 	// İletişim merkezi (#780 C): otomasyon kuralları, çalışmaları ve geçmişi.
 	GetOfficeAutomationSettings(ctx context.Context, organizationID int64) (OfficeAutomationSetting, error)
+	// Kurumsal kimlik seti (#1167).
+	GetOfficeBrandKit(ctx context.Context, organizationID int64) (OfficeBrandKit, error)
 	// Çift kayıt koruması (#466): Luca çekim ayarları, fiş satırlarının kaynak
 	// belgeleri ve belge → dosya izi.
 	GetOfficeExportSettings(ctx context.Context, organizationID int64) (OfficeExportSetting, error)
 	// Ofis web sitesi (O1).
 	GetOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
+	GetOfficeSiteImage(ctx context.Context, arg GetOfficeSiteImageParams) (GetOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public logo is found by the site's subdomain
 	GetOfficeSiteLogoBySubdomain(ctx context.Context, subdomain string) (pgtype.Text, error)
 	// İletişim merkezi (#780 A): ofis NetGSM ayarı ve giden SMS / e-posta kaydı.
@@ -921,6 +940,12 @@ type Querier interface {
 	GetPrivacyRequest(ctx context.Context, arg GetPrivacyRequestParams) (PrivacyRequest, error)
 	GetPrivacyUser(ctx context.Context, id int64) (GetPrivacyUserRow, error)
 	GetPrivacyUserByUUID(ctx context.Context, argUuid uuid.UUID) (GetPrivacyUserByUUIDRow, error)
+	// tenant-lint: cross-org the public post page is found by the office slug and the post id, before any office context
+	GetPublicLegislationPost(ctx context.Context, arg GetPublicLegislationPostParams) (GetPublicLegislationPostRow, error)
+	// tenant-lint: cross-org the public brand (post page, site, logo) is found by the office slug, before any office context
+	GetPublicOfficeBrandKit(ctx context.Context, slug string) (GetPublicOfficeBrandKitRow, error)
+	// tenant-lint: cross-org a published site's image is found by the site's subdomain
+	GetPublicOfficeSiteImage(ctx context.Context, arg GetPublicOfficeSiteImageParams) (GetPublicOfficeSiteImageRow, error)
 	// tenant-lint: cross-org the public site is found by its subdomain, before any office context
 	GetPublishedOfficeSite(ctx context.Context, subdomain string) (GetPublishedOfficeSiteRow, error)
 	// Mükellefin fiş hesap ayarları (#1167); ayar yoksa boş nesne.
@@ -1615,6 +1640,16 @@ type Querier interface {
 	// Mükerrer faturanın aslı olabilecek faturalar (#546): aynı yön ve karşı
 	// taraf; aynı tarih ve tutar, aynı numara ya da aynı ETTN. En benzer önce.
 	ListDuplicateCandidates(ctx context.Context, arg ListDuplicateCandidatesParams) ([]ListDuplicateCandidatesRow, error)
+	ListEDefterDeadlineOverrides(ctx context.Context, organizationID int64) ([]ListEDefterDeadlineOverridesRow, error)
+	// tenant-lint: org-wide ofis geneli e-Defter sayfası; read_all yoksa engagement_assignments ile süzülür
+	// e-defter tutan (ayarda işaretli ya da e-defter dosyası yüklenmiş) etkin
+	// mükellefler.
+	ListEDefterEngagements(ctx context.Context, arg ListEDefterEngagementsParams) ([]ListEDefterEngagementsRow, error)
+	// tenant-lint: org-wide ofis geneli e-Defter sayfası; işler ListEDefterEngagements'tan (atamaya uyar)
+	// Verilen işlerin dönem aralığındaki e-defter dosyaları (yalnız tür ve dönem).
+	ListEDefterFiles(ctx context.Context, arg ListEDefterFilesParams) ([]ListEDefterFilesRow, error)
+	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin e-defter tutan etkin mükelleflerini tarar (berat son günü uyarısı)
+	ListEDefterWarningSubjects(ctx context.Context) ([]ListEDefterWarningSubjectsRow, error)
 	// Ofis geneli kurallar (#1167): engagement_id NULL olan etkin kurallar her
 	// mükellefe canlı uygulanır. Mükellef kuralın güncel sürümünün kopyasını
 	// taşıyorsa kopya yeter (ofis kuralı dönmez); kopyayı değiştirdiyse (sürüm
@@ -1810,6 +1845,9 @@ type Querier interface {
 	ListJournalPreviewLines(ctx context.Context, arg ListJournalPreviewLinesParams) ([]JournalDraftLine, error)
 	// Mükellefin geç gelen belgeleri; bekleyenler önce, yeni dönem önce.
 	ListLateDocuments(ctx context.Context, arg ListLateDocumentsParams) ([]ListLateDocumentsRow, error)
+	// Bir mükellefin bir yılının e-defter dosyaları ve diğer dosyaları (yılı
+	// ZIP olarak indir). Luca dökümleri (işletme, mizan, bordro) girmez.
+	ListLedgerArchiveFiles(ctx context.Context, arg ListLedgerArchiveFilesParams) ([]ListLedgerArchiveFilesRow, error)
 	// Mükellef defterleri (#780): işletme defteri ve e-defter dosyaları.
 	// Bir işin yüklenen defterleri, yeni dönem önce. Özet JSON'u yok (tek
 	// dosya ucunda).
@@ -1897,6 +1935,7 @@ type Querier interface {
 	ListOfficePendingTransfers(ctx context.Context, arg ListOfficePendingTransfersParams) ([]ListOfficePendingTransfersRow, error)
 	// tenant-lint: org-wide ofis gönderim geçmişi; read_all yoksa engagement_assignments ile süzülür
 	ListOfficeReportDeliveries(ctx context.Context, arg ListOfficeReportDeliveriesParams) ([]ListOfficeReportDeliveriesRow, error)
+	ListOfficeSiteApplications(ctx context.Context, arg ListOfficeSiteApplicationsParams) ([]ListOfficeSiteApplicationsRow, error)
 	ListOfficeSmsMessages(ctx context.Context, arg ListOfficeSmsMessagesParams) ([]ListOfficeSmsMessagesRow, error)
 	// Ofis genelindeki son nöbetçi olayları ("Son KDV uyarıları", #780 B),
 	// yeniden eskiye. all_engagements yoksa yalnız kullanıcıya atanmış
@@ -1989,6 +2028,8 @@ type Querier interface {
 	ListPrivacyRequests(ctx context.Context, arg ListPrivacyRequestsParams) ([]PrivacyRequest, error)
 	ListPrivacySessions(ctx context.Context, userID int64) ([]ListPrivacySessionsRow, error)
 	ListPrivacyTaxpayerMembers(ctx context.Context, taxpayerID int64) ([]ListPrivacyTaxpayerMembersRow, error)
+	// tenant-lint: cross-org the office's public post list, found by the office slug
+	ListPublicLegislationPosts(ctx context.Context, arg ListPublicLegislationPostsParams) ([]ListPublicLegislationPostsRow, error)
 	ListPushSubscriptionsByUser(ctx context.Context, userID int64) ([]PushSubscription, error)
 	// Ekrandaki "son toplu onaylar" (geri al düğmesiyle).
 	ListReceiptBulkApprovals(ctx context.Context, arg ListReceiptBulkApprovalsParams) ([]ReceiptBulkApproval, error)
@@ -2630,6 +2671,7 @@ type Querier interface {
 	// verilmezse ofisin bütün aktif engagement'ları (ofis şablon kuralı).
 	// tenant-lint: org-wide engagement verilmezse ofisin bütün aktif engagement'ları; organization_id ile sınırlı
 	RulePreviewLines(ctx context.Context, arg RulePreviewLinesParams) ([]RulePreviewLinesRow, error)
+	SaveOfficeBrandKit(ctx context.Context, arg SaveOfficeBrandKitParams) (OfficeBrandKit, error)
 	SaveOfficeSiteDraft(ctx context.Context, arg SaveOfficeSiteDraftParams) (OfficeSite, error)
 	// Geç gelen belge ve geçmiş dönem takibi (#780 C).
 	// Kapanmış dönemlere (kilit ya da verilmiş beyan) kapanıştan sonra gelen
@@ -2752,6 +2794,9 @@ type Querier interface {
 	// değiştirilebilir; elle girilen kur bir daha otomatikle ezilmez. Kaynakta
 	// kuru olan ya da TL faturaya dokunulmaz.
 	SetMissingInvoiceExchangeRate(ctx context.Context, arg SetMissingInvoiceExchangeRateParams) (int64, error)
+	SetOfficeBrandKitLogoDark(ctx context.Context, arg SetOfficeBrandKitLogoDarkParams) (OfficeBrandKit, error)
+	SetOfficeBrandKitLogoLight(ctx context.Context, arg SetOfficeBrandKitLogoLightParams) (OfficeBrandKit, error)
+	SetOfficeSiteApplicationStatus(ctx context.Context, arg SetOfficeSiteApplicationStatusParams) (SetOfficeSiteApplicationStatusRow, error)
 	SetOfficeSiteLogo(ctx context.Context, arg SetOfficeSiteLogoParams) (OfficeSite, error)
 	SetOfficeSmsTestResult(ctx context.Context, arg SetOfficeSmsTestResultParams) (OfficeSmsSetting, error)
 	SetOfficialNoticeAttachment(ctx context.Context, arg SetOfficialNoticeAttachmentParams) (int64, error)
@@ -3028,6 +3073,7 @@ type Querier interface {
 	UpsertDesktopAgent(ctx context.Context, arg UpsertDesktopAgentParams) (DesktopAgent, error)
 	UpsertDesktopHelperSettings(ctx context.Context, arg UpsertDesktopHelperSettingsParams) (DesktopHelperSetting, error)
 	UpsertDocumentUploadSettings(ctx context.Context, arg UpsertDocumentUploadSettingsParams) (DocumentUploadSetting, error)
+	UpsertEDefterDeadlineOverride(ctx context.Context, arg UpsertEDefterDeadlineOverrideParams) (UpsertEDefterDeadlineOverrideRow, error)
 	UpsertEffortFee(ctx context.Context, arg UpsertEffortFeeParams) error
 	UpsertEffortRate(ctx context.Context, arg UpsertEffortRateParams) error
 	// SGK hizmet listesi (APHB / MUHSGK hizmet bildirimi). Tablolar mükellef
@@ -3063,7 +3109,8 @@ type Querier interface {
 	UpsertInvoiceSource(ctx context.Context, arg UpsertInvoiceSourceParams) (InvoiceSource, error)
 	// Yalnız fatura vergi hesaplarını yazar; diğer çıktı ayarları korunur.
 	UpsertInvoiceTaxAccounts(ctx context.Context, arg UpsertInvoiceTaxAccountsParams) ([]byte, error)
-	UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (string, error)
+	// e_defter boş gelirse (yalnız defter dönemi değişiyor) eski değer kalır.
+	UpsertLedgerSettings(ctx context.Context, arg UpsertLedgerSettingsParams) (UpsertLedgerSettingsRow, error)
 	// rows: [{"code","name","is_leaf"}, ...]
 	UpsertLucaChartAccounts(ctx context.Context, arg UpsertLucaChartAccountsParams) (int64, error)
 	UpsertLucaChartClass(ctx context.Context, arg UpsertLucaChartClassParams) error

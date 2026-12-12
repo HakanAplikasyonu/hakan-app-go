@@ -155,6 +155,8 @@ export const routes = {
     site: (slug: string) => `/t/${encodeURIComponent(slug)}/site`,
     /** Mevzuat akışı: Resmî Gazete maddeleri, onayla ve hazırla (#1167). */
     legislation: (slug: string) => `/t/${encodeURIComponent(slug)}/mevzuat`,
+    brandKit: (slug: string) =>
+      `/t/${encodeURIComponent(slug)}/kurumsal-kimlik`,
     /** Office setup wizard (issue #273). */
     setup: (slug: string) => `/t/${encodeURIComponent(slug)}/setup`,
     taxpayers: (slug: string) => `/t/${encodeURIComponent(slug)}/taxpayers`,
@@ -174,6 +176,8 @@ export const routes = {
       const s = q.toString();
       return `/t/${encodeURIComponent(slug)}/document-collection${s ? `?${s}` : ""}`;
     },
+    /** Ofis geneli e-Defter takibi: mükellef × dönem (#1167). */
+    edefter: (slug: string) => `/t/${encodeURIComponent(slug)}/e-defter`,
     /** e-Tebligat takibi (#955). */
     officialNotices: (slug: string) =>
       `/t/${encodeURIComponent(slug)}/official-notices`,

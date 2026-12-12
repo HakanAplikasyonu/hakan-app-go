@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	automationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/automation"
+	brandkitmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/brandkit"
 	communicationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/communication"
 	legislationmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/legislation"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/officesetup"
@@ -138,6 +139,8 @@ type moduleHandlers struct {
 	officesite *officesitemodule.Handler
 	// legislation: Mevzuat akışı (#1167).
 	legislation *legislationmodule.Handler
+	// brandKit: Kurumsal kimlik seti (#1167).
+	brandKit *brandkitmodule.Handler
 	// engagements resolves {engagementUuid} for engagement-scoped module routes.
 	engagements engagementctx.Resolver
 	// rlsScope is rls.Middleware for modules whose tables are enforced.
@@ -191,5 +194,6 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		agenttasksmodule.Module{H: h.agentTasks, Scope: h.rlsScope},
 		officesitemodule.Module{H: h.officesite},
 		legislationmodule.Module{H: h.legislation},
+		brandkitmodule.Module{H: h.brandKit},
 	}
 }

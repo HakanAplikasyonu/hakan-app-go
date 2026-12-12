@@ -90,6 +90,27 @@ function SgkNoticesLink({ warning }: { warning: ApiDataWarning }) {
   );
 }
 
+/**
+ * e-Defter berat uyarısı (EDEFTER_BERAT_MISSING, #1167): dosyalar mükellefin
+ * Defterler sayfasındaki e-Defter bölümüne yüklenince uyarı kapanır.
+ */
+export const EDEFTER_CODE = "EDEFTER_BERAT_MISSING";
+
+function EDefterLink({ warning }: { warning: ApiDataWarning }) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  return (
+    <Button asChild size="sm" className="min-h-11 md:min-h-8">
+      <Link
+        href={`${routes.tenant.engagementLedgers(slug, warning.engagement_uuid)}#e-defter`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {t("office.warning_edefter.action")}
+      </Link>
+    </Button>
+  );
+}
+
 export const MIN_NOTE = 3;
 export const MAX_NOTE = 500;
 
@@ -268,6 +289,8 @@ export function ApiWarningActions({
       <ConnectionLink warning={warning} />
     ) : SGK_NOTICE_ENTITIES.has(warning.entity_type) ? (
       <SgkNoticesLink warning={warning} />
+    ) : warning.code === EDEFTER_CODE ? (
+      <EDefterLink warning={warning} />
     ) : null;
   if (warning.status !== "open")
     return <WarningDecisionInfo warning={warning} />;

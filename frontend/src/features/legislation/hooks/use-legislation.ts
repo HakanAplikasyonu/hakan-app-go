@@ -14,6 +14,7 @@ import {
   legislationService,
   type LegislationFilter,
   type LegislationPostInput,
+  type LegislationPostUpdate,
 } from "../services/legislation.service";
 
 export const PAGE_SIZE = 30;
@@ -38,6 +39,35 @@ export function useLegislationSummary() {
   const { slug } = useTenant();
   return useAppMutation({
     mutationFn: (item: string) => legislationService.summary(slug, item),
+  });
+}
+
+export function useLegislationPosts(offset: number) {
+  const { slug } = useTenant();
+  return useQuery({
+    queryKey: legislationKeys.posts(slug, offset),
+    queryFn: () => legislationService.posts(slug, PAGE_SIZE, offset),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useUpdateLegislationPost() {
+  const { slug } = useTenant();
+  const qc = useQueryClient();
+  return useAppMutation({
+    mutationFn: (v: { post: string; body: LegislationPostUpdate }) =>
+      legislationService.updatePost(slug, v.post, v.body),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: legislationKeys.all(slug) }),
+  });
+}
+
+export function useLegislationPost(post: string | null) {
+  const { slug } = useTenant();
+  return useQuery({
+    queryKey: legislationKeys.post(slug, post ?? ""),
+    queryFn: () => legislationService.post(slug, post ?? ""),
+    enabled: !!post,
   });
 }
 

@@ -53,6 +53,9 @@ type IntegratorInfo struct {
 	// integrator's test system (its operations are partly guesses); the
 	// office sees a "not verified with a test user" note (QNB eFinans).
 	Unverified bool `json:"unverified"`
+	// LedgerFetch: the integrator can send the e-defter files (yevmiye,
+	// kebir, berats) itself (LedgerFetcher, #1167). None can yet.
+	LedgerFetch bool `json:"ledger_fetch"`
 }
 
 var (
@@ -91,6 +94,9 @@ var (
 // Catalog lists the integrators the office can connect, by name.
 func Catalog() []IntegratorInfo {
 	out := append([]IntegratorInfo(nil), catalogAll...)
+	for i := range out {
+		_, out[i].LedgerFetch = ledgerFetchers[out[i].ID]
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
