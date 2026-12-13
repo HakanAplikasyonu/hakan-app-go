@@ -17481,6 +17481,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeEasytradeConnection" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -17556,6 +17557,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeEasytradeConnectionTest" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -17941,6 +17943,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/EnvelopeKolayBiConnect" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }

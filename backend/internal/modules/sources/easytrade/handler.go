@@ -19,7 +19,10 @@ import (
 )
 
 // Handler serves /v1/tenant/engagements/{engagementUuid}/easytrade-connections.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc     *Service
+	limiter RateLimiter
+}
 
 // NewHandler builds the handler.
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -70,6 +73,9 @@ func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
 		return
 	}
+	if !h.allowTry(w, r) {
+		return
+	}
 	c, err := h.svc.Connect(r.Context(), tp(r), in.Email, in.Password, in.CompanyID)
 	if err != nil {
 		writeErr(w, r, err)
@@ -88,6 +94,9 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil {
 		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
+		return
+	}
+	if !h.allowTry(w, r) {
 		return
 	}
 	res, err := h.svc.Test(r.Context(), in.Email, in.Password, in.CompanyID)
