@@ -71,8 +71,8 @@ export default function GonderdiklerimScreen() {
       ListHeaderComponent={
         <View style={{ gap: 4, paddingBottom: 4 }}>
           <Text variant="caption" tone="muted">
-            {server.office ? `Müşavir ofisiniz: ${server.office}. ` : ''}
-            {online ? 'Aşağı çekince yenilenir.' : 'Bağlantı yok; telefondakiler bağlanınca gönderilecek.'}
+            {server.office ? `Müşaviriniz: ${server.office} · ` : ''}
+            {online ? 'Yenilemek için aşağı çekin.' : 'Bağlantı yok; bağlanınca gönderilecek.'}
           </Text>
           {server.isError && online ? (
             <Text variant="caption" tone="danger">

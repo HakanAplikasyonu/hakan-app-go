@@ -86,8 +86,7 @@ export default function EkstreGonderScreen() {
           <RefreshControl refreshing={accounts.isRefetching} onRefresh={() => void accounts.refetch()} tintColor={c.brandText} />
         }>
         <Text style={[metin.sm, { color: c.text2 }]}>
-          Bankanızın internet şubesinden ya da uygulamasından indirdiğiniz ekstreyi (PDF ya da Excel) buradan gönderin. Hareketler
-          ofisinize hemen aktarılır; WhatsApp&apos;tan ayrıca göndermeniz gerekmez.
+          Bankadan indirdiğiniz ekstreyi (PDF ya da Excel) gönderin; hareketler ofisinize hemen aktarılır.
         </Text>
 
         {accounts.isLoading ? (

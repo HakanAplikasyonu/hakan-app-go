@@ -1,12 +1,25 @@
-# Çıkış: giriş ekranına döner.
+# Çıkış: panodaki baş harfler Profil ve ayarlar'ı açar; Çıkış yap giriş
+# ekranına döner.
 appId: app.hakan.office
 name: signout
 tags: [smoke]
 ---
 - launchApp
+- extendedWaitUntil:
+    visible:
+      id: "open-settings"
+    timeout: 20000
+- tapOn:
+    id: "open-settings"
+- assertVisible: "Görünüm"
+- takeScreenshot: musavir-ayarlar
 - scrollUntilVisible:
-    element: "Çıkış yap"
-- tapOn: "Çıkış yap"
+    element:
+      id: "sign-out"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "sign-out"
 - extendedWaitUntil:
     visible: "Giriş yap"
     timeout: 15000

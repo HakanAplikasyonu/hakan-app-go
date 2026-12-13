@@ -97,8 +97,7 @@ export default function YabanciFaturaScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={c.brandText} />}>
         <Text style={[metin.sm, { color: c.text2 }]}>
-          Google Ads, Meta, AWS, yurt dışı yazılım lisansı gibi yurt dışından aldığınız hizmetlerin faturalarını buradan gönderin. Bu
-          faturalar için KDV&apos;yi (KDV2) mali müşaviriniz sizin adınıza beyan eder; fatura eksik kalırsa beyan eksik olur.
+          Yurt dışından aldığınız hizmetlerin (reklam, bulut, yazılım) faturalarını gönderin; KDV2 beyanı için gerekir.
         </Text>
 
         {list.isLoading ? (

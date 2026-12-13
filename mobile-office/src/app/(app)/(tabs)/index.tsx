@@ -1,22 +1,19 @@
 import { KristalYukleyici, TacRozeti, type TacDurumu } from '@hakan/mobile-core/hakan';
 import { Ikon } from '@hakan/mobile-core/ui/ikon';
 import { yerlesim } from '@hakan/mobile-core/ui/layout';
-import { GorunumAyari, Hap, Kart, KesikKose, metin, Satir } from '@hakan/mobile-core/ui/parcalar';
+import { Hap, Kart, KesikKose, metin, Satir } from '@hakan/mobile-core/ui/parcalar';
 import { useTheme } from '@hakan/mobile-core/ui/theme';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Notice } from '@/components/ui';
 import { errorMessage } from '@/core/api/envelope';
 import { useAuth } from '@/core/auth/auth-provider';
-import { env } from '@/core/config/env';
 import { enablePush, getPushPermission, type PushPermission } from '@/core/push/push';
 import { initials } from '@/features/clients/format';
-import { helpGuideUrl } from '@/features/support/help';
-import { providerWidgetId } from '@/features/support/use-support';
-import { useDashboard, usePeriodCrown, type DashboardUpload } from '@/features/dashboard/api';
+import { useDashboard, usePeriodCrown } from '@/features/dashboard/api';
 import {
   clock,
   countLabel,
@@ -24,35 +21,53 @@ import {
   declarationPeriod,
   dueText,
   greeting,
+  groupUploads,
   periodCrown,
-  uploadKindLabel,
-  type UploadKind,
+  type UploadGroup,
 } from '@/features/dashboard/format';
+import { useEDefterWarnings } from '@/features/edefter/api';
+import { warningSummary } from '@/features/edefter/format';
 import { useInbox } from '@/features/inbox/api';
 import { badge } from '@/features/inbox/format';
+import { useLegislation } from '@/features/legislation/api';
 import { queueEta } from '@/features/review/format';
 import { useVatAlerts } from '@/features/vat-alerts/api';
 import { recentCount } from '@/features/vat-alerts/format';
+import { periodLabel } from '@/features/warnings/format';
 
 /**
  * Pano (MusavirMobil · 1): dönem tacı, birincil kart olarak onay kuyruğu
- * (tahmini süreyle), üç sayaç ve bugün gelen yüklemeler.
+ * (tahmini süreyle), üç sayaç, iş listeleri (gelen kutusu, sıradaki iş, KDV,
+ * e-Defter, mevzuat) ve bugün gelen yüklemeler (mükellefe göre). Görünüm,
+ * yardım ve çıkış Profil ve ayarlar ekranında (sağ üstteki baş harfler).
  */
 export default function HomeScreen() {
-  const { me, office, offices, switchOffice, signOut, can } = useAuth();
-  const helpUrl = helpGuideUrl(env.helpUrl, office?.role);
+  const { me, office, can } = useAuth();
   const { colors: c } = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const genis = yerlesim(width) !== 'telefon';
   const q = useDashboard();
   const d = q.data;
+  // Ofis dönemi: beyan dönemi (önceki ay); gelen kutusu ve sıradaki iş de bunu kullanır.
   const period = declarationPeriod();
+  const periodName = periodLabel(period) ?? period;
   const crown = usePeriodCrown(period, can('tenant.periods.read'));
   const vatAlerts = useVatAlerts(50, can('tenant.vat.read'));
   const vatRecent = vatAlerts.data ? recentCount(vatAlerts.data.items, new Date()) : 0;
   const inbox = useInbox(null, can('tenant.review.read'), 1);
   const inboxTotal = inbox.data?.counts.total ?? 0;
+  const legislation = useLegislation(can('tenant.settings.read'), 1);
+  const legislationNew = legislation.data?.new_count ?? 0;
+  const eDefter = useEDefterWarnings(can('tenant.documents.read'));
+  const eDefterSummary = warningSummary(eDefter.data);
+  const uploadGroups = d ? groupUploads(d.uploads.recent) : [];
+  const refresh = () => {
+    void q.refetch();
+    if (can('tenant.review.read')) void inbox.refetch();
+    if (can('tenant.settings.read')) void legislation.refetch();
+    if (can('tenant.documents.read')) void eDefter.refetch();
+  };
   const [push, setPush] = useState<PushPermission | null>(null);
   useEffect(() => {
     getPushPermission()
@@ -69,7 +84,7 @@ export default function HomeScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={['top', 'left', 'right']}>
       <ScrollView
         contentContainerStyle={[styles.body, genis ? styles.bodyWide : null]}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={c.brandText} />}>
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={refresh} tintColor={c.brandText} />}>
         <View style={styles.hd}>
           <View style={{ flex: 1 }}>
             <Text style={[metin.sm, { color: c.text3 }]}>{greeting()}</Text>
@@ -77,9 +92,15 @@ export default function HomeScreen() {
               {me?.user.name || office?.organization.name}
             </Text>
           </View>
-          <View style={[styles.av, { backgroundColor: c.text }]} accessibilityLabel={office?.organization.name}>
+          <Pressable
+            testID="open-settings"
+            accessibilityRole="button"
+            accessibilityLabel={`Profil ve ayarlar: ${office?.organization.name ?? ''}`}
+            hitSlop={8}
+            onPress={() => router.push('/ayarlar')}
+            style={({ pressed }) => [styles.av, { backgroundColor: c.text, opacity: pressed ? 0.8 : 1 }]}>
             <Text style={[styles.avText, { color: c.bg }]}>{initials(office?.organization.name ?? '')}</Text>
-          </View>
+          </Pressable>
         </View>
 
         {push === 'undetermined' ? (
@@ -109,11 +130,11 @@ export default function HomeScreen() {
               <View
                 testID="period-crown"
                 accessible
-                accessibilityLabel={tac ? `${period} dönemi: ${total} mükellefin ${tac.ready} tanesi beyana hazır, ${dueText(daysUntilVatDue())}` : `${period} dönemi`}
+                accessibilityLabel={tac ? `${periodName} dönemi: ${total} mükellefin ${tac.ready} tanesi beyana hazır, ${dueText(daysUntilVatDue())}` : `${periodName} dönemi`}
                 style={[styles.crown, { backgroundColor: c.surface, borderColor: c.line }]}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={[metin.cap, { color: c.text3 }]}>
-                    {period}
+                    {periodName}
                     {total ? ` · ${total} mükellef` : ''}
                   </Text>
                   <Text style={[metin.kpi, { fontSize: 34, lineHeight: 40, color: c.text }]}>
@@ -176,8 +197,8 @@ export default function HomeScreen() {
                     ilk
                     sol={<Ikon ad="gorev" renk={c.text2} />}
                     baslik="Gelen kutusu"
-                    alt="Fatura, banka, masraf, Z, yabancı fatura ve geç belge"
-                    accessibilityLabel={`Gelen kutusu${inboxTotal ? `: ${inboxTotal} bekleyen iş` : ''}`}
+                    alt={`${periodName} · onay bekleyen belgeler`}
+                    accessibilityLabel={`Gelen kutusu, ${periodName}${inboxTotal ? `: ${inboxTotal} bekleyen iş` : ''}`}
                     sag={
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         {badge(inboxTotal) ? <Hap testID="inbox-count" metin={badge(inboxTotal) ?? ''} ton="brand" /> : null}
@@ -197,7 +218,7 @@ export default function HomeScreen() {
                     ilk
                     sol={<Ikon ad="gorev" renk={c.text2} />}
                     baslik="Sıradaki iş"
-                    alt="Dönem kapanışında mükelleflerin sıradaki adımı"
+                    alt={`${periodName} · mükelleflerin sıradaki adımı`}
                     sag={<Ikon ad="ileri" renk={c.text3} />}
                     onPress={() => router.push('/siradaki-is')}
                   />
@@ -212,7 +233,7 @@ export default function HomeScreen() {
                     ilk
                     sol={<Ikon ad="uyari" renk={c.text2} />}
                     baslik="KDV uyarıları"
-                    alt="Eşiği aşan ya da KDV durumu değişen mükellefler"
+                    alt="Eşiği aşan ya da durumu değişen mükellefler"
                     accessibilityLabel={`KDV uyarıları${vatRecent ? `: son 7 günde ${vatRecent} uyarı` : ''}`}
                     sag={
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -224,16 +245,62 @@ export default function HomeScreen() {
                   />
                 </Kart>
               ) : null}
+
+              {/* e-Defter (#1167): eksik ya da süresi geçmiş berat; yalnız uyarı varsa. */}
+              {eDefterSummary && eDefter.data ? (
+                <Kart>
+                  <Satir
+                    testID="open-edefter"
+                    ilk
+                    sol={<Ikon ad="uyari" renk={eDefter.data.overdue ? c.danger : c.text2} />}
+                    baslik="e-Defter beratları"
+                    alt={eDefterSummary}
+                    accessibilityLabel={`e-Defter beratları: ${eDefterSummary}`}
+                    sag={
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Hap
+                          testID="edefter-count"
+                          metin={badge(eDefter.data.incomplete) ?? ''}
+                          ton={eDefter.data.overdue ? 'danger' : 'warn'}
+                        />
+                        <Ikon ad="ileri" renk={c.text3} />
+                      </View>
+                    }
+                    onPress={() => router.push('/e-defter')}
+                  />
+                </Kart>
+              ) : null}
+
+              {/* Mevzuat (#1167): Resmî Gazete; onayla ve müşterilere gönder. */}
+              {can('tenant.settings.read') ? (
+                <Kart>
+                  <Satir
+                    testID="open-legislation"
+                    ilk
+                    sol={<Ikon ad="klasor" renk={c.text2} />}
+                    baslik="Mevzuat"
+                    alt="Resmî Gazete · onayla, WhatsApp'tan gönder"
+                    accessibilityLabel={`Mevzuat${legislationNew ? `: ${legislationNew} yeni düzenleme` : ''}`}
+                    sag={
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {badge(legislationNew) ? <Hap testID="legislation-count" metin={badge(legislationNew) ?? ''} ton="brand" /> : null}
+                        <Ikon ad="ileri" renk={c.text3} />
+                      </View>
+                    }
+                    onPress={() => router.push('/mevzuat')}
+                  />
+                </Kart>
+              ) : null}
             </View>
 
             <Kart style={genis ? { flex: 1 } : undefined}>
               <Text accessibilityRole="header" style={[metin.sm, styles.cardHead, { color: c.text }]}>
                 Bugün gelen yüklemeler
               </Text>
-              {d.uploads.recent.length === 0 ? (
+              {uploadGroups.length === 0 ? (
                 <Text style={[metin.xs, { color: c.text3, paddingHorizontal: 14, paddingBottom: 14 }]}>Bugün henüz yükleme yok.</Text>
               ) : (
-                d.uploads.recent.map((u) => <UploadRow key={`${u.kind}-${u.uuid}`} upload={u} />)
+                uploadGroups.map((g) => <UploadRow key={g.engagement_uuid} group={g} />)
               )}
               {d.uploads.total > d.uploads.recent.length ? (
                 <Text style={[metin.xs, { color: c.text3, padding: 14 }]}>
@@ -244,16 +311,6 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        <View style={{ height: 8 }} />
-        <Kart style={{ padding: 16 }}>
-          <GorunumAyari />
-        </Kart>
-        {/* Destek (#387): yazılım sağlayıcısının ClickFix widget'ı tanımlıysa. */}
-        {/* Yardım (#522): rolün kılavuzu, web yardım merkezinde. */}
-        {helpUrl ? <Button testID="open-help" title="Yardım" variant="secondary" onPress={() => void Linking.openURL(helpUrl).catch(() => {})} /> : null}
-        {providerWidgetId ? <Button title="Destek" variant="secondary" onPress={() => router.push('/destek')} /> : null}
-        {offices.length > 1 ? <Button title="Ofis değiştir" variant="secondary" onPress={switchOffice} /> : null}
-        <Button title="Çıkış yap" variant="ghost" onPress={signOut} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -297,18 +354,19 @@ function Stat({
   );
 }
 
-function UploadRow({ upload }: { upload: DashboardUpload }) {
+/** Bir mükellefin bugünkü yüklemeleri tek satırda: "5 fiş · 06:41" (saat en yenisi). */
+function UploadRow({ group }: { group: UploadGroup }) {
   const router = useRouter();
-  const kind = uploadKindLabel[upload.kind as UploadKind] ?? upload.kind;
+  const at = clock(group.latest);
   return (
     <Satir
       testID="upload-row"
       sol={<TacRozeti durum="yuklendi" />}
-      baslik={upload.taxpayer_title}
-      alt={`${kind} · ${clock(upload.created_at)}`}
-      accessibilityLabel={`${upload.taxpayer_title}, ${kind}, ${clock(upload.created_at)}`}
+      baslik={group.taxpayer_title}
+      alt={`${group.summary} · ${at}`}
+      accessibilityLabel={`${group.taxpayer_title}, ${group.summary}, son yükleme ${at}`}
       onPress={() =>
-        router.push({ pathname: '/clients/[engagement]', params: { engagement: upload.engagement_uuid, title: upload.taxpayer_title } })
+        router.push({ pathname: '/clients/[engagement]', params: { engagement: group.engagement_uuid, title: group.taxpayer_title } })
       }
     />
   );

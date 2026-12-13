@@ -130,7 +130,7 @@ export default function HomeScreen() {
             <Text style={[metin.xs, { color: c.text3 }]}>
               {summary.waiting + summary.blocked + summary.failed > 0
                 ? `${summary.waiting + summary.blocked + summary.failed} gönderi telefonda bekliyor. Durumuna bakın.`
-                : 'Gönderdiğiniz fişler müşavirinize ulaştı mı, onaylandı mı, buradan bakın.'}
+                : 'Fişleriniz ulaştı mı, onaylandı mı?'}
             </Text>
           </View>
           <Ikon ad="sag" boyut={16} renk={c.text3} />

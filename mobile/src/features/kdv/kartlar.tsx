@@ -39,7 +39,7 @@ function VatBody({ data }: { data: VatSales }) {
   return (
     <View style={{ gap: 8 }}>
       <Text style={[metin.xs, { color: c.text3 }]}>
-        {ayAdi(data.period)} · kesilen ve gelen faturalardan anlık tahmin. Kesin tutarı müşaviriniz beyanla belirler.
+        {ayAdi(data.period)} · faturalardan tahmin; kesin tutar beyanda.
       </Text>
       <View style={styles.satir}>
         <Text style={[metin.sm, { color: c.text2, flex: 1 }]}>{sonuc.etiket}</Text>

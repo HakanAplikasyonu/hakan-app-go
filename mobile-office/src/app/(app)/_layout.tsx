@@ -33,6 +33,9 @@ export default function AppLayout() {
       <Stack.Screen name="kdv-uyarilari" options={{ headerShown: true, title: 'KDV uyarıları' }} />
       <Stack.Screen name="gelen-kutusu" options={{ headerShown: true, title: 'Gelen kutusu' }} />
       <Stack.Screen name="mukellef-ekle" options={{ headerShown: true, title: 'Mükellef ekle' }} />
+      <Stack.Screen name="mevzuat" options={{ headerShown: true, title: 'Mevzuat' }} />
+      <Stack.Screen name="e-defter" options={{ headerShown: true, title: 'e-Defter' }} />
+      <Stack.Screen name="ayarlar" options={{ headerShown: true, title: 'Profil ve ayarlar' }} />
     </Stack>
   );
 }

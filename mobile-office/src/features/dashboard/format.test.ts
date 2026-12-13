@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clock, countLabel, daysUntilVatDue, declarationPeriod, dueText, greeting, periodCrown } from './format.ts';
+import { clock, countLabel, daysUntilVatDue, declarationPeriod, dueText, greeting, groupUploads, periodCrown } from './format.ts';
 
 test('clock shows Istanbul time', () => {
   assert.equal(clock('2026-11-16T11:05:00Z'), '14:05');
@@ -45,4 +45,26 @@ test('period crown counts ready cells of the period', () => {
   ];
   assert.deepEqual(periodCrown(rows, '2026-10'), { ready: 1, total: 2 });
   assert.deepEqual(periodCrown([], '2026-10'), { ready: 0, total: 0 });
+});
+
+test('groupUploads: one row per taxpayer, newest first, kinds counted', () => {
+  const u = (kind: string, engagement: string, title: string, at: string) => ({
+    kind,
+    engagement_uuid: engagement,
+    taxpayer_title: title,
+    created_at: at,
+  });
+  const groups = groupUploads([
+    u('receipt', 'a', 'Örnek Gıda', '2026-12-13T03:41:00Z'),
+    u('receipt', 'a', 'Örnek Gıda', '2026-12-13T03:40:00Z'),
+    u('invoice', 'b', 'Deneme Ltd.', '2026-12-13T05:00:00Z'),
+    u('invoice', 'a', 'Örnek Gıda', '2026-12-13T03:10:00Z'),
+    u('receipt', 'a', 'Örnek Gıda', '2026-12-13T03:00:00Z'),
+  ]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0], { engagement_uuid: 'b', taxpayer_title: 'Deneme Ltd.', count: 1, summary: '1 e-Fatura', latest: '2026-12-13T05:00:00Z' });
+  assert.equal(groups[1].summary, '3 fiş, 1 e-Fatura');
+  assert.equal(groups[1].count, 4);
+  assert.equal(clock(groups[1].latest), '06:41');
+  assert.deepEqual(groupUploads([]), []);
 });
