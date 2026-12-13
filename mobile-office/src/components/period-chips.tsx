@@ -19,7 +19,7 @@ export function PeriodChips({
 }) {
   const c = useColors();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.row} accessibilityRole="tablist">
       {periods.map((p) => {
         const on = p.key === selected;
         return (
@@ -42,6 +42,7 @@ export function PeriodChips({
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 8, paddingVertical: 2 },
-  chip: { minHeight: 36, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
+  // alignItems: dikey esnemeyi önler (çip daireye dönüyordu, mobil denetim #1167).
+  row: { gap: 8, paddingVertical: 2, alignItems: 'center' },
+  chip: { minHeight: 44, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
 });

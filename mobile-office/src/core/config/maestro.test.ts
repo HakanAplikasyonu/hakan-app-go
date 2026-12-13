@@ -29,6 +29,7 @@ const ORDER = [
   'client-documents',
   'client-month',
   'client-records',
+  'month-records',
   'copilot',
   'legislation',
   'offline',
@@ -106,6 +107,9 @@ test('the ids the flows tap exist in the screens', () => {
     src('../features/month/record-tabs.tsx'),
     src('../features/accounts/account-picker.tsx'),
     src('../components/load-error.tsx'),
+    src('(app)/kayitlar/[engagement].tsx'),
+    src('(app)/kayit.tsx'),
+    src('../features/records/parts.tsx'),
   ].join('\n');
   // Sabit testID ("x" ya da 'x') ya da önekle kurulan testID (`x-${...}`, testIDOnek="x").
   const has = (id: string) => {

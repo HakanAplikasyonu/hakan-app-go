@@ -10,8 +10,8 @@
  *   /t/{slug}/warnings[?engagement={eng}]       → /warnings
  *   /t/{slug}/review                            → /review
  *   /t/{slug}/review?view=inbox                 → /gelen-kutusu
- *   /t/{slug}/engagements/{eng}/review?view=inbox → /gelen-kutusu (mükellef fişi, #780)
- *   /t/{slug}/engagements/{eng}/expenses        → /clients/{eng}
+ *   /t/{slug}/engagements/{eng}/review?view=inbox[&period=] → /kayitlar/{eng} (mükellef fişi, #780 / #1167)
+ *   /t/{slug}/engagements/{eng}/expenses        → /kayitlar/{eng} (okunamayan fiş)
  *   /t/{slug}/engagements/{eng}/trial-balance   → /belgeler/{eng}?tab=mizan (Luca'dan mizan)
  *   /t/{slug}/engagements/{eng}/payroll         → /belgeler/{eng}?tab=payroll (Luca'dan bordro)
  *   /t/{slug}/sgk-borcu-yoktur/{task}?engagement={eng} → /sgk/{task}?engagement={eng}
@@ -71,8 +71,16 @@ function app(parts: string[], query: URLSearchParams): Omit<LinkTarget, 'office'
   // (/engagements/{eng}/review?view=inbox) ya da okunamayan fişler için
   // Masraflar'a (/engagements/{eng}/expenses) gider.
   if (head === 'engagements' && id && UUID.test(id) && rest.length === 1) {
-    if (rest[0] === 'review' && query.get('view') === 'inbox') return { route: '/gelen-kutusu' };
-    if (rest[0] === 'review' || rest[0] === 'expenses') return { route: '/clients/[engagement]', params: { engagement: lower(id) } };
+    // Mobil denetim (#1167): mükellef fişi bildirimi o mükellefin ayın
+    // kayıtlarını açar (yeni fiş "Yeni" işaretli başta; okunamayan fişler
+    // listenin üstünde). Dönem verilmişse o ay.
+    if ((rest[0] === 'review' && query.get('view') === 'inbox') || rest[0] === 'expenses') {
+      const period = query.get('period');
+      const params: Record<string, string> = { engagement: lower(id) };
+      if (period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)) params.period = period;
+      return { route: '/kayitlar/[engagement]', params };
+    }
+    if (rest[0] === 'review') return { route: '/clients/[engagement]', params: { engagement: lower(id) } };
     // Luca'dan mizan / bordro çekme bildirimi (sözleşme 1.6): mükellefin
     // Belgeler ekranında mizan ya da bordro sekmesi.
     if (rest[0] === 'trial-balance') return { route: '/belgeler/[engagement]', params: { engagement: lower(id), tab: 'mizan' } };

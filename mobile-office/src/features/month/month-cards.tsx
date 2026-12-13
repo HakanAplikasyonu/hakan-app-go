@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { PeriodChips } from '@/components/period-chips';
-import { Text } from '@/components/ui';
+import { Button, Text } from '@/components/ui';
 import { useAuth } from '@/core/auth/auth-provider';
 import { useColors } from '@/core/theme';
 import { periodLabel } from '@/features/warnings/format';
@@ -93,6 +93,12 @@ export function MonthCards({
           />
         ))}
       </View>
+      {/* #1167: web'deki "Kayıtlar" görünümü: türlere göre kayıtlar, hesap kodu, durum, uyarı; onay ve toplu işlem. */}
+      <Button
+        testID="month-records-open"
+        title={`${periodLabel(period)} kayıtlarını incele`}
+        onPress={() => router.push({ pathname: '/kayitlar/[engagement]', params: { engagement, period, title } })}
+      />
     </View>
   );
 }

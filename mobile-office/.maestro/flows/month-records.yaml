@@ -1,0 +1,79 @@
+# Ayın kayıtları (#1167, web'deki ay ekranının "Kayıtlar" görünümü): demo
+# mükellefi Atlas Gıda'nın ayrıntısından "kayıtlarını incele" açılır; tür
+# sekmeleri, hesap kodu / güven, durum ve kısa uyarıyla satırlar görünür.
+# Basılı tutunca seçim çubuğu (toplu onay, kod, işaret) çıkar, vazgeçilir.
+# İlk kayıt açılır (fotoğraf, kod, satırlar); onaylanabilir ilk kayda
+# "Sonraki" ile gidilir ve onaylanır. Akış kayıt sayısına bakmaz.
+appId: app.hakan.office
+name: month-records
+tags: [smoke]
+---
+- launchApp
+- tapOn:
+    id: "tab-clients"
+- tapOn:
+    id: "clients-search"
+- inputText: "Atlas"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "client-row"
+    timeout: 20000
+- tapOn:
+    id: "client-row"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "month-card-invoices"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "month-records-open"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "month-records-open"
+- extendedWaitUntil:
+    visible:
+      id: "record-row"
+    timeout: 30000
+- assertVisible:
+    id: "records-tab-all"
+- takeScreenshot: musavir-ay-kayitlar
+- longPressOn:
+    id: "record-row"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "records-selection-bar"
+    timeout: 10000
+- takeScreenshot: musavir-ay-kayitlar-secim
+- tapOn:
+    id: "records-select-cancel"
+- tapOn:
+    id: "record-row"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "record-actions"
+    timeout: 20000
+- takeScreenshot: musavir-kayit-ayrinti
+# Onaylı, kodsuz ya da engelli kayıtta "Onayla" kapalıdır: onaylanabilir
+# ilk kayda kadar (en çok 12) "Sonraki".
+- repeat:
+    while:
+      notVisible:
+        id: "record-approve"
+        enabled: true
+    times: 12
+    commands:
+      - tapOn:
+          id: "record-next"
+      - waitForAnimationToEnd
+- tapOn:
+    id: "record-approve"
+    enabled: true
+- extendedWaitUntil:
+    visible: ".*onaylandı.*"
+    timeout: 30000
+- takeScreenshot: musavir-kayit-onaylandi
