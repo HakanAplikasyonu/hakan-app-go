@@ -172,8 +172,10 @@ func (f fixture) unreadable(t *testing.T, org, eng, tp int64) {
 	t.Helper()
 	ctx := context.Background()
 	var att int64
+	// sha256 is unique per taxpayer: each photo gets its own.
+	n := strconv.FormatInt(testdb.Next(), 10)
 	if err := f.d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
-		VALUES ($1, 'image', $2, repeat('d', 64), 8, 'image/jpeg') RETURNING id`, tp, "dash-unreadable-"+strconv.FormatInt(testdb.Next(), 10)).Scan(&att); err != nil {
+		VALUES ($1, 'image', $2, encode(sha256(convert_to($2, 'UTF8')), 'hex'), 8, 'image/jpeg') RETURNING id`, tp, "dash-unreadable-"+n).Scan(&att); err != nil {
 		t.Fatalf("attachment: %v", err)
 	}
 	if _, err := f.d.Pool.Exec(ctx, `INSERT INTO receipt_captures (organization_id, engagement_id, taxpayer_id, attachment_id, media_type, status, created_at)
