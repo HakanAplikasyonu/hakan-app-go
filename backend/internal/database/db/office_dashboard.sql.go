@@ -12,6 +12,92 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const officeDashboardAttention = `-- name: OfficeDashboardAttention :many
+WITH visible AS (
+    SELECT e.id, e.uuid, e.taxpayer_id FROM engagements e
+    WHERE e.organization_id = $2 AND e.ended_at IS NULL
+      AND ($3::bool OR e.id IN (
+            SELECT a.engagement_id FROM engagement_assignments a
+            WHERE a.organization_id = $2 AND a.user_id = $4))
+), issues AS (
+    SELECT 'unreadable_receipt'::text AS kind, r.engagement_id, count(*)::bigint AS n,
+           max(r.created_at)::timestamptz AS latest
+    FROM receipt_captures r
+    WHERE r.organization_id = $2 AND r.engagement_id IN (SELECT id FROM visible)
+      AND r.status = 'failed'
+    GROUP BY r.engagement_id
+    UNION ALL
+    SELECT 'failed_transfer'::text, x.engagement_id, count(*)::bigint, max(x.created_at)::timestamptz
+    FROM (
+        SELECT DISTINCT ON (tr.export_batch_id) tr.engagement_id, tr.status, tr.created_at
+        FROM accounting_transfers tr
+        WHERE tr.organization_id = $2 AND tr.engagement_id IN (SELECT id FROM visible)
+          AND tr.created_at >= $5::timestamptz
+        ORDER BY tr.export_batch_id, tr.created_at DESC, tr.id DESC
+    ) x
+    WHERE x.status = 'failed'
+    GROUP BY x.engagement_id
+)
+SELECT i.kind, v.uuid AS engagement_uuid, tp.title AS taxpayer_title, i.n AS item_count, i.latest
+FROM issues i
+JOIN visible v ON v.id = i.engagement_id
+JOIN taxpayers tp ON tp.id = v.taxpayer_id
+ORDER BY i.kind, i.n DESC, tp.title
+LIMIT $1
+`
+
+type OfficeDashboardAttentionParams struct {
+	Lim            int32              `json:"lim"`
+	OrganizationID int64              `json:"organization_id"`
+	AllEngagements bool               `json:"all_engagements"`
+	UserID         int64              `json:"user_id"`
+	TransfersSince pgtype.Timestamptz `json:"transfers_since"`
+}
+
+type OfficeDashboardAttentionRow struct {
+	Kind           string             `json:"kind"`
+	EngagementUuid uuid.UUID          `json:"engagement_uuid"`
+	TaxpayerTitle  string             `json:"taxpayer_title"`
+	ItemCount      int64              `json:"item_count"`
+	Latest         pgtype.Timestamptz `json:"latest"`
+}
+
+// Ana sayfanın "Bugün" listesi (#1167 UX): okunamayan fiş fotoğrafları
+// (status 'failed', ofis kapatmadı) ve son aktarımı başarısız olan çıktılar
+// (her çıktının yalnız son aktarımı sayılır), mükellef başına.
+// tenant-lint: org-wide ofis panosu dikkat listesi; read_all yoksa engagement_assignments ile süzülür
+func (q *Queries) OfficeDashboardAttention(ctx context.Context, arg OfficeDashboardAttentionParams) ([]OfficeDashboardAttentionRow, error) {
+	rows, err := q.db.Query(ctx, officeDashboardAttention,
+		arg.Lim,
+		arg.OrganizationID,
+		arg.AllEngagements,
+		arg.UserID,
+		arg.TransfersSince,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OfficeDashboardAttentionRow{}
+	for rows.Next() {
+		var i OfficeDashboardAttentionRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.EngagementUuid,
+			&i.TaxpayerTitle,
+			&i.ItemCount,
+			&i.Latest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const officeDashboardCounts = `-- name: OfficeDashboardCounts :one
 
 WITH visible AS (

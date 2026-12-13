@@ -75,3 +75,40 @@ JOIN visible v ON v.id = x.engagement_id
 JOIN taxpayers tp ON tp.id = v.taxpayer_id
 ORDER BY x.created_at DESC, x.uuid
 LIMIT @lim;
+
+-- Ana sayfanın "Bugün" listesi (#1167 UX): okunamayan fiş fotoğrafları
+-- (status 'failed', ofis kapatmadı) ve son aktarımı başarısız olan çıktılar
+-- (her çıktının yalnız son aktarımı sayılır), mükellef başına.
+-- tenant-lint: org-wide ofis panosu dikkat listesi; read_all yoksa engagement_assignments ile süzülür
+-- name: OfficeDashboardAttention :many
+WITH visible AS (
+    SELECT e.id, e.uuid, e.taxpayer_id FROM engagements e
+    WHERE e.organization_id = @organization_id AND e.ended_at IS NULL
+      AND (@all_engagements::bool OR e.id IN (
+            SELECT a.engagement_id FROM engagement_assignments a
+            WHERE a.organization_id = @organization_id AND a.user_id = @user_id))
+), issues AS (
+    SELECT 'unreadable_receipt'::text AS kind, r.engagement_id, count(*)::bigint AS n,
+           max(r.created_at)::timestamptz AS latest
+    FROM receipt_captures r
+    WHERE r.organization_id = @organization_id AND r.engagement_id IN (SELECT id FROM visible)
+      AND r.status = 'failed'
+    GROUP BY r.engagement_id
+    UNION ALL
+    SELECT 'failed_transfer'::text, x.engagement_id, count(*)::bigint, max(x.created_at)::timestamptz
+    FROM (
+        SELECT DISTINCT ON (tr.export_batch_id) tr.engagement_id, tr.status, tr.created_at
+        FROM accounting_transfers tr
+        WHERE tr.organization_id = @organization_id AND tr.engagement_id IN (SELECT id FROM visible)
+          AND tr.created_at >= @transfers_since::timestamptz
+        ORDER BY tr.export_batch_id, tr.created_at DESC, tr.id DESC
+    ) x
+    WHERE x.status = 'failed'
+    GROUP BY x.engagement_id
+)
+SELECT i.kind, v.uuid AS engagement_uuid, tp.title AS taxpayer_title, i.n AS item_count, i.latest
+FROM issues i
+JOIN visible v ON v.id = i.engagement_id
+JOIN taxpayers tp ON tp.id = v.taxpayer_id
+ORDER BY i.kind, i.n DESC, tp.title
+LIMIT @lim;

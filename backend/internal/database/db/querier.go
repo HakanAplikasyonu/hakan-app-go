@@ -2415,6 +2415,11 @@ type Querier interface {
 	MaskPrivacyInvitations(ctx context.Context, arg MaskPrivacyInvitationsParams) (int64, error)
 	MaskPrivacyOnboardingContacts(ctx context.Context, arg MaskPrivacyOnboardingContactsParams) (int64, error)
 	NextJournalEntryNo(ctx context.Context, arg NextJournalEntryNoParams) (int32, error)
+	// Ana sayfanın "Bugün" listesi (#1167 UX): okunamayan fiş fotoğrafları
+	// (status 'failed', ofis kapatmadı) ve son aktarımı başarısız olan çıktılar
+	// (her çıktının yalnız son aktarımı sayılır), mükellef başına.
+	// tenant-lint: org-wide ofis panosu dikkat listesi; read_all yoksa engagement_assignments ile süzülür
+	OfficeDashboardAttention(ctx context.Context, arg OfficeDashboardAttentionParams) ([]OfficeDashboardAttentionRow, error)
 	// Müşavir mobil ana panosu (issue #237). Ofis çapında sayılar; read_all
 	// izni olmayan üye yalnızca atandığı engagement'ları görür. İstek RLS
 	// kapsamında (issue #166) çalışır, süzgeç burada da açıkça yazılır.
