@@ -120,8 +120,8 @@ import {
   type FixTarget,
 } from "./luca-preview-page";
 import { LucaSendButton } from "./luca-send-button";
-import { LucaSheetView } from "./luca-sheet-view";
 import { MonthRecordsView } from "./month-records-view";
+import { MonthSheetView } from "./month-sheet-view";
 import { Figure } from "./office-ui";
 import { useSmartDropProcessor } from "./smart-drop-routes";
 import { SmartDropZone, type SmartDropHandle } from "./smart-drop-zone";
@@ -1219,17 +1219,19 @@ function MonthInner({ engagement }: { engagement: string }) {
         <Skeleton className="h-96 w-full" />
       ) : preview.isError ? (
         <EmptyState title={t("office.api.load_error")} />
+      ) : excel ? (
+        <MonthSheetView
+          engagement={engagement}
+          period={period}
+          kind={tab}
+          entries={entries}
+          canEdit={canEdit}
+          onRecords={() => setParam(VIEW_PARAM, null)}
+        />
       ) : !entries.length ? (
         <EmptyState
           title={t("office.month.empty", { count: 0 })}
           description={t("office.month.empty_hint")}
-        />
-      ) : excel ? (
-        <LucaSheetView
-          engagement={engagement}
-          period={period}
-          kind={tab}
-          canEdit={canEdit}
         />
       ) : (
         <>
