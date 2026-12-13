@@ -223,7 +223,7 @@ test.describe("efor / adam-saat (#1167)", () => {
       await expect(note).toHaveCount(0);
     }
 
-    await timer.getByRole("button", { name: "Sürelerim" }).click();
+    await timer.getByRole("button", { name: "Sürelerim", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Sürelerim" })).toContainText(
       `danışmanlık ${run}`,
     );
@@ -233,15 +233,15 @@ test.describe("efor / adam-saat (#1167)", () => {
     await page.keyboard.press("Escape");
 
     // HAKAN dışındaki iş: tarih, süre, not.
-    await timer.getByRole("button", { name: "Süre ekle" }).click();
+    await timer.getByRole("button", { name: "Süre ekle", exact: true }).click();
     const add = page.getByRole("dialog", { name: "Süre ekle" });
-    await add.getByLabel("Saat").fill("0");
-    await add.getByLabel("Dakika").fill("20");
+    await add.getByLabel("Saat", { exact: true }).fill("0");
+    await add.getByLabel("Dakika", { exact: true }).fill("20");
     await add.getByLabel("Not").fill(`telefon ${run}`);
     await add.getByRole("button", { name: "Süre ekle" }).click();
     await expect(page.getByText("Süre eklendi: 20 dk")).toBeVisible();
 
-    await timer.getByRole("button", { name: "Süre başlat" }).click();
+    await timer.getByRole("button", { name: "Süre başlat", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Süre başlat" });
     await dialog.getByLabel("Not").fill(`ekran ${run}`);
     await dialog.getByRole("button", { name: "Süre başlat" }).click();
