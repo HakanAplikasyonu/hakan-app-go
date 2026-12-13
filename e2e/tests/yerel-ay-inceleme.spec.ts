@@ -108,7 +108,8 @@ test.afterAll(async () => {
 
 test("kayıtlar varsayılan görünüm; kart sayıları listeyle aynı", async () => {
   await office.goto(monthUrl());
-  await expect(office.getByTestId("month-view-records")).toHaveAttribute("aria-pressed", "true");
+  await expect(office.getByTestId("month-edit-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(office.getByTestId("month-records-list")).toBeVisible();
   await expect(office.getByTestId("month-records")).toBeVisible();
 
   for (const kind of ["sales_invoice", "z_report", "bank"] as const) {

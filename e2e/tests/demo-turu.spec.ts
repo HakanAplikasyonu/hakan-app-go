@@ -192,11 +192,22 @@ for (const width of [1440, 390]) {
       await page.goto(eng(`/month?period=${DEMO_PERIOD}`));
       await settle(page);
       const row = page.getByTestId("month-record").first();
-      await row.click();
+      // Kayıt hücresine tıklanır (kod hücresi hesap aramasını açar).
+      await row.getByRole("gridcell").nth(2).click();
       await expect(page.getByTestId("month-record-sheet")).toBeVisible();
       await shot(page, state, width, "08-ay-kayit-paneli");
       await page.keyboard.press("Escape");
     });
+    // Tek çalışma alanı: satırın fişi yerinde açılır; düzenleme modu tablo.
+    await step("08b-ay-fis-acik", async () => {
+      state.screen = "08b-ay-fis-acik";
+      await page.goto(eng(`/month?period=${DEMO_PERIOD}`));
+      await settle(page);
+      await page.getByTestId("month-record-expand").first().click();
+      await expect(page.getByTestId("month-record-voucher").first()).toBeVisible();
+      await shot(page, state, width, "08b-ay-fis-acik");
+    });
+    await go("08c-ay-duzenleme-modu", eng(`/month?period=${DEMO_PERIOD}&duzen=1`));
     await go("09-ay-kayitlar-kasim", eng(`/month?period=2026-11`));
     await go("10-faturalar", eng("/invoices"));
     await go("11-masraflar", eng("/expenses"));

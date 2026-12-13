@@ -224,7 +224,7 @@ test("belgesiz masraf nedenini yazar; onaylı fişin kodu tek tıkla açılır v
   await shot("3-kod-degisti-onaylandi.png");
 });
 
-test("Excel görünümü karışık ayda ve her tür sekmesinde hata vermeden açılır", async () => {
+test("düzenleme modu (eski Excel adresi) karışık ayda ve her tür sekmesinde hata vermeden açılır", async () => {
   test.setTimeout(120_000);
   const atlas = await engagementOf(api, DEMO.atlas.title);
   const errors = () =>
@@ -245,8 +245,10 @@ test("Excel görünümü karışık ayda ve her tür sekmesinde hata vermeden a�
       await office.goto(
         officePath(`/engagements/${eng}/month?period=${period}&view=excel${kind ? `&tur=${kind}` : ""}`),
       );
+      // Eski Excel adresi düzenleme moduna yönlenir: tablo, türün boş
+      // durumu ya da ayın boş durumu (hata değil).
       const ready = office.locator(
-        '[data-testid="luca-sheet-grid"], [data-testid="luca-sheet"], [data-testid="month-sheet-pending"], [data-testid="luca-sheet-error"], [data-testid="month-sheet-error"], [data-testid="month-preview-error"]',
+        '[data-testid="month-edit-grid"], [data-testid="month-records"], [data-testid="month-kind-empty"], [data-testid="month-empty"], [data-testid="month-preview-error"]',
       );
       await expect(ready.first()).toBeVisible({ timeout: 30_000 });
       await expect(errors(), `${period} ${kind || "tümü"}`).toHaveCount(0);
@@ -254,8 +256,7 @@ test("Excel görünümü karışık ayda ve her tür sekmesinde hata vermeden a�
   }
   expect(failed).toEqual([]);
   await office.goto(officePath(`/engagements/${atlas}/month?period=2026-11&view=excel`));
-  await expect(
-    office.locator('[data-testid="luca-sheet"], [data-testid="month-sheet-pending"]').first(),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(office).toHaveURL(/duzen=1/);
+  await expect(office.getByTestId("month-edit-grid")).toBeVisible({ timeout: 30_000 });
   await shot("4-excel-atlas-kasim.png");
 });
