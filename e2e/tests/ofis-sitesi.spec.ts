@@ -14,8 +14,9 @@ const PNG_1X1 =
  * #1167: şablon, üst bant görseli, Yazılar ve Mevzuat blokları,
  * "Mükellefimiz olun" formu (KVKK onayı) ve paneldeki Başvurular.
  *
- * Veri: demo ofisinin kendi sitesi (office_sites) ve sitesine gelen
- * başvurular; başka dosyanın verisine dokunmaz.
+ * Veri: demo ofisinin kendi sitesi (office_sites; demo seed yayında,
+ * iki yazıyla kurar) ve sitesine gelen başvurular; başka dosyanın verisine
+ * dokunmaz.
  */
 test.describe.serial("ofis web sitesi", () => {
   const sub = DEMO.org;
@@ -28,9 +29,9 @@ test.describe.serial("ofis web sitesi", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Web sitesi" }),
     ).toBeVisible();
-    await expect(page.getByTestId("site-status")).toContainText(
-      "Yayında değil",
-    );
+    // Demo seed siteyi yayınlar (yazılar ve mevzuat dolu); test kendi
+    // başlığıyla yeniden yayınlar.
+    await expect(page.getByTestId("site-status")).toBeVisible();
 
     // Site başlığı (tarayıcı sekmesi), üst bant başlığı ve iletişim telefonu.
     await page.getByLabel("Site başlığı").fill(title);
@@ -119,11 +120,16 @@ test.describe.serial("ofis web sitesi", () => {
       .locator("li", { has: page.getByTestId("site-block-articles") })
       .getByRole("button", { name: "Göster" });
     if (await show.count()) await show.click();
+    // Demo seed'in iki yazısı var: yeni yazı en sonda.
     await page.getByTestId("site-add-item").click();
     await page
       .getByLabel("Yazı başlığı")
+      .last()
       .fill(`Yıl sonu hatırlatmaları ${run}`);
-    await page.getByLabel("Yazı", { exact: true }).fill("Kısa bir not.");
+    await page
+      .getByLabel("Yazı", { exact: true })
+      .last()
+      .fill("Kısa bir not.");
 
     await page.getByTestId("site-publish").click();
     await expect(page.getByTestId("site-status")).toContainText("Yayında");
