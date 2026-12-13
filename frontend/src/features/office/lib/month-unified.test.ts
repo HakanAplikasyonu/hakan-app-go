@@ -10,6 +10,7 @@ import {
   entryMap,
   fixedByCode,
   legacyViewQuery,
+  recordCodeLines,
   voucherState,
 } from "./month-unified";
 
@@ -239,5 +240,54 @@ describe("fixedByCode", () => {
     expect(fixedByCode("unknown_account")).toBe(true);
     expect(fixedByCode("NEEDS_SUB_ACCOUNT")).toBe(true);
     expect(fixedByCode("unbalanced")).toBe(false);
+  });
+});
+
+describe("recordCodeLines", () => {
+  // İki KDV oranlı masraf fişi: iki gider satırı, iki KDV, bir cari.
+  const expense = [
+    { line_no: 1, account: "770.01" },
+    { line_no: 2, account: "191.01", role: "vat" },
+    { line_no: 3, account: "770.01" },
+    { line_no: 4, account: "191.01", role: "vat" },
+    { line_no: 5, account: "320.01.A1", role: "cari" },
+  ];
+
+  it("changes every line that carries the record code, not only line 1", () => {
+    expect(recordCodeLines(expense, "770.01")).toEqual([1, 3]);
+  });
+
+  it("never touches VAT or cari lines", () => {
+    expect(recordCodeLines(expense, "191.01")).toEqual([1]);
+    expect(recordCodeLines(expense, "320.01.A1")).toEqual([1]);
+  });
+
+  it("keeps lines on other accounts (payroll) as they are", () => {
+    const payroll = [
+      { line_no: 1, account: "770.03" },
+      { line_no: 2, account: "335.01" },
+      { line_no: 3, account: "360.01" },
+    ];
+    expect(recordCodeLines(payroll, "770.03")).toEqual([1]);
+  });
+
+  it("falls back to the first posting line when the code is not found", () => {
+    const cariFirst = [
+      { line_no: 1, account: "120.01", role: "cari" },
+      { line_no: 2, account: "" },
+      { line_no: 3, account: "391.01", role: "vat" },
+    ];
+    expect(recordCodeLines(cariFirst, "")).toEqual([2]);
+    expect(recordCodeLines(cariFirst, "600.01")).toEqual([2]);
+    expect(recordCodeLines([], "770")).toEqual([]);
+  });
+
+  it("works on draft lines that carry no role", () => {
+    const draft = [
+      { line_no: 1, account: "740.01" },
+      { line_no: 2, account: "740.01" },
+      { line_no: 3, account: "100.01" },
+    ];
+    expect(recordCodeLines(draft, " 740.01 ")).toEqual([1, 2]);
   });
 });

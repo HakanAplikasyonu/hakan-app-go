@@ -16,6 +16,7 @@ import {
   liveLineCode,
   type MonthRecord,
 } from "../lib/month-records";
+import { recordCodeLines } from "../lib/month-unified";
 import { correctedAccountValue } from "./use-review";
 import { bankPostingService } from "../services/bank-posting.service";
 import { journalService } from "../services/journals.service";
@@ -25,6 +26,9 @@ import { reviewService } from "../services/review.service";
 import { warningService } from "../services/warnings.service";
 
 type Page<T> = { items: T[]; total?: number | string };
+
+/** KDV hesapları (191 / 391 ve alt hesapları): kayıt kodu değişiminde dokunulmaz. */
+const VAT_ACCOUNT = /^(191|391)(\.|$)/;
 
 /** Bir listenin bütün sayfaları (ayın kayıtları birkaç yüzü geçmez). */
 async function all<T>(
@@ -114,6 +118,21 @@ export function useMonthRecords(
       ),
     enabled: on && can(permissions.tenant.receipts.read),
   });
+  // Okunamayan fotoğraflar: taslağı yok, ayda "Okunamadı" kaydı olur.
+  const unreadable = useQuery({
+    queryKey: key("unreadable"),
+    queryFn: () =>
+      all(
+        (limit, offset) =>
+          receiptsService.failedCaptures(slug, engagement, {
+            period,
+            limit,
+            offset,
+          }),
+        100,
+      ),
+    enabled: on && can(permissions.tenant.receipts.read),
+  });
   const retail = useQuery({
     queryKey: key("retail"),
     queryFn: () =>
@@ -154,13 +173,22 @@ export function useMonthRecords(
     enabled: on && can(permissions.tenant.warnings.read),
   });
 
-  const parts = [invoices, suggestions, expenses, retail, bank, warnings];
+  const parts = [
+    invoices,
+    suggestions,
+    expenses,
+    unreadable,
+    retail,
+    bank,
+    warnings,
+  ];
   const records = useMemo(
     () =>
       buildMonthRecords({
         invoices: invoices.data,
         suggestions: suggestions.data,
         expenses: expenses.data,
+        unreadable: unreadable.data,
         retailSales: retail.data,
         bank: bank.data,
         warnings: warnings.data,
@@ -170,6 +198,7 @@ export function useMonthRecords(
       invoices.data,
       suggestions.data,
       expenses.data,
+      unreadable.data,
       retail.data,
       bank.data,
       warnings.data,
@@ -414,11 +443,22 @@ export function useMonthRecordActions(engagement: string, period: string) {
           );
           return;
         case "journal_draft": {
+          // Kaydın kodunu taşıyan bütün satırlar değişir (yalnız 1. satır
+          // değil); KDV ve cari satırlarına dokunulmaz.
           const entry = r.draft?.uuid ?? r.uuid;
+          const detail = await journalService.draft(slug, engagement, entry);
+          const lines = recordCodeLines(
+            (detail.items ?? []).map((l) => ({
+              ...l,
+              role: VAT_ACCOUNT.test(l.account) ? "vat" : undefined,
+            })),
+            r.code,
+          );
+          if (!lines.length) throw new Error("no line to code");
           await journalService.setLineAccounts(
             slug,
             engagement,
-            [{ draft: entry, line_no: 1 }],
+            lines.map((line_no) => ({ draft: entry, line_no })),
             code,
             true,
           );
