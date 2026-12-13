@@ -91,3 +91,46 @@ func TestAnonymousTokens(t *testing.T) {
 		t.Fatal("empty channel must fail")
 	}
 }
+
+// Subscription tokens stay short-lived even with a long connection TTL, so a
+// refresh (which re-checks the channel permission) happens within minutes.
+func TestSubscriptionTokenIsShortLived(t *testing.T) {
+	t.Parallel()
+	issuer, err := realtime.NewTokenIssuer(config.CentrifugoConfig{
+		Enabled: true, TokenHMAC: "unit-test-hmac-secret", TokenTTL: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := uuid.New().String()
+	before := time.Now()
+	_, connExp, err := issuer.ConnectionToken(uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if connExp.Sub(before) < 59*time.Minute {
+		t.Fatalf("connection token ttl changed: %v", connExp.Sub(before))
+	}
+	_, subExp, err := issuer.SubscriptionToken(uid, "org:"+uuid.New().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := subExp.Sub(before); d > realtime.MaxSubscriptionTTL+time.Second || d < realtime.MaxSubscriptionTTL-time.Minute {
+		t.Fatalf("subscription token ttl = %v, want about %v", d, realtime.MaxSubscriptionTTL)
+	}
+
+	// A configured TTL below the cap is kept.
+	short, err := realtime.NewTokenIssuer(config.CentrifugoConfig{
+		Enabled: true, TokenHMAC: "unit-test-hmac-secret", TokenTTL: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, subExp, err = short.SubscriptionToken(uid, "user:"+uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := subExp.Sub(before); d > time.Minute+time.Second {
+		t.Fatalf("short ttl not kept: %v", d)
+	}
+}
