@@ -548,18 +548,29 @@ var accountRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöş
 // An approved expense whose journal is still a draft takes a new account too
 // (#1167, the month screen's code box): the posting and the draft's expense
 // lines (the debit lines on the old account) change together; the category
-// stays. An approved expense without a draft, or with an approved / exported
-// one, is refused (ErrState).
+// stays. An approved expense that has no journal at all and did not go to
+// Luca with the Masraflar screen's file takes a new account the same way
+// (only the posting changes; nothing was booked). An approved expense with
+// an approved / exported journal, or one already sent to Luca, is refused
+// (ErrState): the journal's approval is taken back first.
 func (s *Service) SetExpensePosting(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, in PostingInput) (ExpenseView, error) {
 	r, err := s.expenseRow(ctx, sc, id)
 	if err != nil {
 		return ExpenseView{}, err
 	}
 	approvedDraft := r.ApprovalStatus == "approved" && r.JournalUuid.Valid && r.JournalStatus.String == "draft"
-	if r.ApprovalStatus != "pending" && !approvedDraft {
+	approvedUnbooked := false
+	if r.ApprovalStatus == "approved" && !r.JournalUuid.Valid {
+		marks, err := s.liveExports(ctx, sc, []string{journals.ExpenseDocumentKey(r.Uuid)})
+		if err != nil {
+			return ExpenseView{}, err
+		}
+		approvedUnbooked = len(marks) == 0
+	}
+	if r.ApprovalStatus != "pending" && !approvedDraft && !approvedUnbooked {
 		return ExpenseView{}, ErrState
 	}
-	if approvedDraft && (in.AccountCode == nil || in.CategoryCode != nil) {
+	if (approvedDraft || approvedUnbooked) && (in.AccountCode == nil || in.CategoryCode != nil) {
 		return ExpenseView{}, ErrState
 	}
 	sg, err := s.suggester(ctx, sc)

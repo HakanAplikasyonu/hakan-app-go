@@ -207,4 +207,14 @@ func TestExpensePostingAgainstPostgres(t *testing.T) {
 	if _, err := svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{AccountCode: &acc}); err != ErrState {
 		t.Fatalf("account after the draft was approved: %v", err)
 	}
+	// Onaylı ama fişi hiç olmayan (Luca'ya da gitmemiş) masrafın hesabı
+	// değişir: yalnız kayıt (#1167, ay ekranında kilitli kod kalmasın).
+	_, err = pool.Exec(ctx, `UPDATE receipt_postings SET journal_draft_id = NULL
+		WHERE target_type = 'expense' AND target_id = (SELECT id FROM expenses WHERE uuid = $1)`, x.UUID)
+	must(err)
+	v, err = svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{AccountCode: &acc})
+	must(err)
+	if *v.AccountCode != acc || v.ApprovalStatus != "approved" || v.Journal != nil {
+		t.Fatalf("approved expense without a journal %+v", v)
+	}
 }

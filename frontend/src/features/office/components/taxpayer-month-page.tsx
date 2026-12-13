@@ -114,6 +114,7 @@ import {
   agentTaskService,
 } from "../services/agent-tasks.service";
 import type { RelatedRecord } from "../services/related.service";
+import { LoadErrorState } from "./load-error-state";
 import { AccountChangePanel } from "./account-change-panel";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import {
@@ -1383,7 +1384,11 @@ function MonthInner({ engagement }: { engagement: string }) {
       ) : preview.isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : preview.isError ? (
-        <EmptyState title={t("office.api.load_error")} />
+        <LoadErrorState
+          error={preview.error}
+          onRetry={() => void preview.refetch()}
+          testId="month-preview-error"
+        />
       ) : excel ? (
         <MonthSheetView
           engagement={engagement}

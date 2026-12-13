@@ -102,8 +102,18 @@ export type MonthRecord = {
   draft: RecordDraft | null;
   /** Fişin fotoğrafı: yakalamanın uuid'i (Z raporu). */
   receipt: string | null;
-  /** Masrafın belgesi var (fotoğraf ya da PDF). */
+  /**
+   * Masrafın belgesi var (fotoğraf, PDF ya da e-belge XML'i) ya da ön
+   * muhasebe programında fişi var (istenince indirilir).
+   */
   hasFile: boolean;
+  /** Belge saklanmamış, ön muhasebe programından istenince indirilir. */
+  fileRemote?: boolean;
+  /**
+   * Masrafın / Z raporunun nereden geldiği (capture_method: ocr, api,
+   * excel_import, manual …): belgesi yoksa nedeni buradan yazılır.
+   */
+  origin?: string;
   /** Masraf / Z raporu onaylı (fişi taslakta kalmış olabilir). */
   sourceApproved: boolean;
 };
@@ -458,7 +468,11 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         status,
         draft,
         receipt: null,
-        hasFile: e.has_attachment,
+        // Ön muhasebe programının fişi (Easytrade): saklanmamış olsa da
+        // istenince programdan indirilir.
+        hasFile: e.has_attachment || e.receipt_read != null,
+        fileRemote: !e.has_attachment && e.receipt_read != null,
+        origin: e.capture_method,
         sourceApproved: e.approval_status === "approved",
         checks: [...(e.checks ?? []), ...(e.read_checks ?? [])],
       }),
@@ -513,6 +527,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         draft,
         receipt: z.receipt_uuid ?? null,
         hasFile: z.has_attachment,
+        origin: z.capture_method,
         sourceApproved: z.approval_status === "approved",
         checks: [
           ...(z.warnings ?? []),
@@ -732,7 +747,9 @@ export function canChangeCode(r: MonthRecord) {
       // Önerisi olmayan fatura da kodlanır: öneriler istenir, düzeltilir.
       return r.status !== "approved";
     case "expense":
-      return r.status !== "approved";
+      // Onaylı ama fişi hiç kurulmamış masrafın hesabı da değişir (yalnız
+      // kayıt); fişi onaylanmışsa önce onayı geri alınır.
+      return r.status !== "approved" || !r.draft;
     case "bank_transaction":
       return r.status !== "approved";
     case "journal_draft":
@@ -760,6 +777,8 @@ export function codeEditable(r: MonthRecord, perms: readonly string[]) {
 /**
  * Kodun neden değiştirilemediği (kutu salt okunur gösterilirken altında
  * yazar): onaylı / aktarılmış kayıt, kodu ayardan gelen kayıt ya da yetki.
+ * Onaylı kayıtta fişin onayı geri alınabiliyorsa (`canUnapproveForCode`)
+ * kutunun altında tek tıkla açma düğmesi çıkar.
  */
 export function codeLockReason(
   r: MonthRecord,
@@ -772,6 +791,20 @@ export function codeLockReason(
   if (r.source === "retail_sale" || r.codeOrigin === "setting")
     return "setting";
   return null;
+}
+
+/**
+ * Kodu kilitli onaylı kaydın fişinin onayı geri alınırsa kod değişebilir:
+ * masraf ve kaynağı listede olmayan fiş; fiş onaylı (aktarılmamış).
+ */
+export function canUnapproveForCode(
+  r: Pick<MonthRecord, "source" | "status" | "draft">,
+) {
+  return (
+    r.status === "approved" &&
+    (r.source === "expense" || r.source === "journal_draft") &&
+    r.draft?.status === "approved"
+  );
 }
 
 /** Kaydın kod değişiminde düzeltilecek fatura önerileri: satır hesapları. */

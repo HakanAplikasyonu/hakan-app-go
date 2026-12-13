@@ -8,6 +8,7 @@ import {
   CircleAlert,
   Flag,
   Loader2,
+  LockOpen,
   RotateCcw,
   Search,
   X,
@@ -52,6 +53,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { useUnsavedGuard } from "../hooks/use-invoice-stack";
 import { useMonthRecordActions } from "../hooks/use-month-records";
 import { ACCOUNT_CODE_RE } from "../hooks/use-review";
+import { actionErrorText } from "../lib/action-errors";
 import { formatAmount } from "../lib/decimal";
 import {
   searchCards,
@@ -66,6 +68,7 @@ import { dateText, type PreviewEntry } from "../lib/luca-preview";
 import {
   blocking,
   canApprove,
+  canUnapproveForCode,
   codeEditable,
   codeLockReason,
   type MonthRecord,
@@ -84,7 +87,11 @@ import {
   useInvoiceStackCards,
   type SearchState,
 } from "./invoice-stack-editor";
-import { DocumentViewer, recordDocument } from "./month-record-document";
+import {
+  DocumentViewer,
+  MissingDocument,
+  recordDocument,
+} from "./month-record-document";
 import {
   Amount,
   CodeBadge,
@@ -240,7 +247,7 @@ export function MonthStackEditor({
             retries.current.set(key, again);
             setStates((s) => ({
               ...s,
-              [key]: { status: "error", reason: errText(err) },
+              [key]: { status: "error", reason: actionErrorText(t, err) },
             }));
             return false;
           },
@@ -248,7 +255,7 @@ export function MonthStackEditor({
       inflight.current.set(key, p);
       return p;
     },
-    [],
+    [t],
   );
 
   const saveCode = useCallback(
@@ -260,7 +267,8 @@ export function MonthStackEditor({
           r.key,
           async () => {
             const res = await actions.setCode([r], code, name);
-            if (res.failed) throw new Error(res.reason || "failed");
+            if (res.failed)
+              throw res.error ?? new Error(res.reason || "failed");
           },
           go,
         );
@@ -297,7 +305,8 @@ export function MonthStackEditor({
           key,
           async () => {
             const res = await actions.approve([eff]);
-            if (res.failed) throw new Error(res.reason || "failed");
+            if (res.failed)
+              throw res.error ?? new Error(res.reason || "failed");
             setApprovedHere((s) => new Set(s).add(key));
           },
           go,
@@ -347,6 +356,13 @@ export function MonthStackEditor({
     [actions, canApproveAny, inv.queue, settled, t, track],
   );
 
+  /** Onaylı kaydın fişinin onayı geri alınır: kod yeniden yazılabilir. */
+  const unlock = useCallback(
+    (r: MonthRecord) =>
+      actions.unapproveForCode(r, t("office.month_stack.code_unlock_reason")),
+    [actions, t],
+  );
+
   // --- Tümünü onayla (gruplar hâlinde; liste sonunda bir kez yenilenir) ---
   const bankApproved = useRef(false);
   const approveOutcome = useCallback(
@@ -366,7 +382,7 @@ export function MonthStackEditor({
         try {
           await actions.postInvoice(cur.uuid);
         } catch (err) {
-          return { ok: false, reason: errText(err) };
+          return { ok: false, reason: actionErrorText(t, err) };
         }
         setApprovedHere((s) => new Set(s).add(key));
         return { ok: true };
@@ -387,7 +403,7 @@ export function MonthStackEditor({
       try {
         await actions.approveQuiet(eff);
       } catch (err) {
-        return { ok: false, reason: errText(err) };
+        return { ok: false, reason: actionErrorText(t, err) };
       }
       if (eff.source === "bank_transaction") bankApproved.current = true;
       setApprovedHere((s) => new Set(s).add(key));
@@ -846,6 +862,8 @@ export function MonthStackEditor({
                       active={i === active}
                       codeEditable={codeEditable(r, perms)}
                       codeLock={codeLockReason(r, perms)}
+                      canUnlock={canApproveAny && canUnapproveForCode(r)}
+                      onUnlock={unlock}
                       canApproveAny={canApproveAny}
                       search={search}
                       onActivate={setActive}
@@ -904,13 +922,6 @@ export function MonthStackEditor({
       </AlertDialog>
     </Dialog>
   );
-}
-
-/** Hatanın kısa metni (sunucunun iletisi). */
-function errText(err: unknown) {
-  return err && typeof err === "object" && "message" in err
-    ? String((err as { message: unknown }).message ?? "")
-    : "";
 }
 
 /** Fatura kartında onayın durumu: sürüyor ya da hata (sebebi ve tekrar dene). */
@@ -1005,6 +1016,9 @@ type RecordCardProps = {
   active: boolean;
   codeEditable: boolean;
   codeLock: CodeLock;
+  /** Kod kilitli ama fişin onayı geri alınabilir (tek tıkla açılır). */
+  canUnlock: boolean;
+  onUnlock: (r: MonthRecord) => Promise<void>;
   canApproveAny: boolean;
   search: SearchState;
   onActivate: (index: number) => void;
@@ -1026,6 +1040,8 @@ const RecordCard = memo(function RecordCard({
   active,
   codeEditable,
   codeLock,
+  canUnlock,
+  onUnlock,
   canApproveAny,
   search,
   onActivate,
@@ -1038,8 +1054,12 @@ const RecordCard = memo(function RecordCard({
     <Hl text={text} card={r.key} field={field} search={search} />
   );
   const docRef = recordDocument(r);
+  // Masraf ve Z kartında belge sütunu hep var: belgesi yoksa nedeni yazar
+  // (elle girildi, Excel'den geldi, program fiş göndermedi).
   const doc = docRef ? (
-    <DocumentViewer engagement={engagement} doc={docRef} />
+    <DocumentViewer engagement={engagement} doc={docRef} origin={r.origin} />
+  ) : r.source === "expense" || r.source === "retail_sale" ? (
+    <MissingDocument origin={r.origin} />
   ) : null;
   const approvable =
     canApproveAny && r.status !== "approved" && r.status !== "transferred";
@@ -1193,6 +1213,8 @@ const RecordCard = memo(function RecordCard({
             localCode={localCode}
             editable={codeEditable}
             lock={codeLock}
+            canUnlock={canUnlock}
+            onUnlock={onUnlock}
             saving={state?.status === "saving"}
             search={search}
             onCode={onCode}
@@ -1210,6 +1232,8 @@ function CodeBox({
   localCode,
   editable,
   lock,
+  canUnlock,
+  onUnlock,
   saving,
   search,
   onCode,
@@ -1220,6 +1244,8 @@ function CodeBox({
   editable: boolean;
   /** Kod salt okunursa sebebi (altında yazar). */
   lock: CodeLock;
+  canUnlock: boolean;
+  onUnlock: (r: MonthRecord) => Promise<void>;
   saving: boolean;
   search: SearchState;
   onCode: (r: MonthRecord, code: string, name?: string) => void;
@@ -1229,6 +1255,15 @@ function CodeBox({
   const [draft, setDraft] = useState(shown);
   const [base, setBase] = useState(shown);
   const [picking, setPicking] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
+  const unlock = () => {
+    setUnlocking(true);
+    setUnlockError("");
+    onUnlock(r)
+      .catch((err: unknown) => setUnlockError(actionErrorText(t, err)))
+      .finally(() => setUnlocking(false));
+  };
   // Sunucudaki kod değişince kutu güncellenir (yazılmakta olan değer korunur).
   if (shown !== base) {
     setBase(shown);
@@ -1313,7 +1348,40 @@ function CodeBox({
               data-testid="month-stack-code-locked"
               data-reason={lock}
             >
-              {t(`office.month_stack.code_locked_${lock}`)}
+              {canUnlock
+                ? t("office.month_stack.code_unlock_hint")
+                : t(`office.month_stack.code_locked_${lock}`)}
+            </p>
+          ) : null}
+          {canUnlock ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={unlocking}
+              onClick={unlock}
+              data-testid="month-stack-code-unlock"
+            >
+              {unlocking ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <LockOpen className="size-3.5" aria-hidden />
+              )}
+              {unlocking
+                ? t("office.month_stack.code_unlocking")
+                : t("office.month_stack.code_unlock")}
+            </Button>
+          ) : null}
+          {unlockError ? (
+            <p
+              role="alert"
+              className="text-danger text-xs"
+              data-testid="month-stack-code-unlock-error"
+            >
+              {t("office.month_stack.code_unlock_failed", {
+                reason: unlockError,
+              })}
             </p>
           ) : null}
         </>

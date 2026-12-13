@@ -12,6 +12,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { useMonthRecords } from "../hooks/use-month-records";
 import type { PreviewEntry, PreviewKind } from "../lib/luca-preview";
 import { InvoicePostings } from "./invoice-postings";
+import { LoadErrorState } from "./load-error-state";
 import { LucaSheetView } from "./luca-sheet-view";
 
 /**
@@ -65,7 +66,11 @@ export function MonthSheetView({
     );
   if (!entries.length && !pending.length)
     return monthRecords.isError ? (
-      <EmptyState title={t("office.api.load_error")} />
+      <LoadErrorState
+        error={monthRecords.error}
+        onRetry={monthRecords.refetch}
+        testId="month-sheet-error"
+      />
     ) : (
       <EmptyState
         title={t("office.month.empty", { count: 0 })}

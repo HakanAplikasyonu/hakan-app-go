@@ -782,7 +782,11 @@ type Querier interface {
 	GetEngagementContactForMessage(ctx context.Context, arg GetEngagementContactForMessageParams) (GetEngagementContactForMessageRow, error)
 	// Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
 	// programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
-	// RLS ayrıca korur.
+	// RLS ayrıca korur. Masrafın kendi dosyası yoksa onu doğuran fiş
+	// yakalamasının fotoğrafı; ikisi de yoksa belge sütunları boş döner (masraf
+	// var, belgesi yok): ekran nedenini kaynağından (source_system,
+	// capture_method) yazar, ön muhasebe programının fişi istenince indirilir
+	// (ocr_fields'teki fiş anahtarı, attachments.source_url ile karşılaştırılır).
 	GetEngagementExpenseFile(ctx context.Context, arg GetEngagementExpenseFileParams) (GetEngagementExpenseFileRow, error)
 	GetEngagementInvoice(ctx context.Context, arg GetEngagementInvoiceParams) (Invoice, error)
 	// Defter türü ve işletme hesabı (#780). İşletme defteri ve serbest meslek
@@ -2850,6 +2854,11 @@ type Querier interface {
 	SetSourceConnectionSchedule(ctx context.Context, arg SetSourceConnectionScheduleParams) (SourceConnection, error)
 	SetSourceConnectionState(ctx context.Context, arg SetSourceConnectionStateParams) (SourceConnection, error)
 	SetSourceConnectionStatus(ctx context.Context, arg SetSourceConnectionStatusParams) (int64, error)
+	// Ön muhasebe programından gelen masrafın fişi (#1167 ay ekranı) ilk
+	// açılışta programdan indirilip saklanır; sonraki açılışlar saklanandan.
+	// Yalnız program masrafı (capture_method 'api'); fotoğraf masrafının dosyası
+	// değişmez.
+	SetSourceExpenseAttachment(ctx context.Context, arg SetSourceExpenseAttachmentParams) (int64, error)
 	// Okuma sonucu yalnız aynı fiş hâlâ bekliyorsa yazılır (arada senkron fişi
 	// değiştirdiyse ya da masraf onaylandıysa yazılmaz).
 	SetSourceReceiptRead(ctx context.Context, arg SetSourceReceiptReadParams) (int64, error)

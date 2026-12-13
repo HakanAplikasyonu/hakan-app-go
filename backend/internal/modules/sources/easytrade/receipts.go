@@ -327,3 +327,43 @@ func num(n pgtype.Numeric) decimal.Decimal {
 	}
 	return decimal.NewFromBigInt(n.Int, n.Exp)
 }
+
+// ErrNoReceipt: the Easytrade expense has no receipt image (or the image
+// is not one the screen can show).
+var ErrNoReceipt = errors.New("easytrade: expense has no receipt image")
+
+// ExpenseReceipt downloads the receipt image of one Easytrade expense for
+// the office's month screen (#1167, "Seçilenleri aç"): a fresh detail (the
+// stored URL's signature expires), then the image with the read pass's
+// limits. The caller keeps the image, so Easytrade is asked again only when
+// the receipt changes. ErrNotFound: the taxpayer has no Easytrade
+// connection; ErrBadState / ErrNoVault: the connection cannot call
+// Easytrade now.
+func (s *Service) ExpenseReceipt(ctx context.Context, taxpayerID int64, sourceID string) ([]byte, string, error) {
+	conn, err := s.q.GetSourceConnectionBySystem(ctx, db.GetSourceConnectionBySystemParams{TaxpayerID: taxpayerID, SourceSystem: SourceSystem})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	_, c, err := s.client(ctx, taxpayerID, conn.Uuid)
+	if err != nil {
+		return nil, "", err
+	}
+	var d struct {
+		Data obj `json:"data"`
+	}
+	if err := c.get(ctx, "/company/expenses/"+url.PathEscape(sourceID), nil, &d); err != nil {
+		return nil, "", err
+	}
+	u := ReceiptURL(d.Data)
+	if u == "" {
+		return nil, "", ErrNoReceipt
+	}
+	img, media, err := s.downloadReceipt(ctx, u)
+	if errors.Is(err, errReceiptRejected) {
+		return nil, "", fmt.Errorf("%w: %w", ErrNoReceipt, err)
+	}
+	return img, media, err
+}

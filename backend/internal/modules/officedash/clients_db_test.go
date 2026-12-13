@@ -241,12 +241,30 @@ func TestExpenseFile(t *testing.T) {
 	if w := e.engagement(t, e.h.ExpenseFile, 1, map[string]string{"expenseUuid": pdf.String()}); w.Code != http.StatusNotFound {
 		t.Fatalf("cross-taxpayer expense file = %d", w.Code)
 	}
-	// No document, or a document that is not an image / PDF: 404.
-	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("", "", "").String()}); w.Code != http.StatusNotFound {
-		t.Fatalf("expense without a document = %d", w.Code)
+	// No document: 404 DOCUMENT_NONE.
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("", "", "").String()}); w.Code != http.StatusNotFound ||
+		!bytes.Contains(w.Body.Bytes(), []byte(CodeNoDocument)) {
+		t.Fatalf("expense without a document = %d %s", w.Code, w.Body)
 	}
-	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("expense-xml", "application/xml", "ubl_xml").String()}); w.Code != http.StatusNotFound {
-		t.Fatalf("xml document = %d", w.Code)
+	// An e-document's XML is served for the screen to draw (#1167).
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("expense-xml", "application/xml", "ubl_xml").String()}); w.Code != http.StatusOK ||
+		w.Header().Get("Content-Type") != "application/xml" {
+		t.Fatalf("xml document = %d %s", w.Code, w.Header())
+	}
+	// No file of its own: the photo of the capture that made it.
+	noFile := expense("", "", "")
+	var capAtt int64
+	if err := e.d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
+		VALUES ($1, 'image', 'receipt-key', md5('cap') || md5('cap'), 8, 'image/jpeg') RETURNING id`, e.tps[0]).Scan(&capAtt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.Pool.Exec(ctx, `INSERT INTO receipt_captures (organization_id, engagement_id, taxpayer_id, attachment_id, media_type, status, expense_id)
+		SELECT $1, $2, $3, $4, 'image/jpeg', 'draft', id FROM expenses WHERE taxpayer_id = $3 AND uuid = $5`, e.org, e.engs[0], e.tps[0], capAtt, noFile); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": noFile.String()}); w.Code != http.StatusOK ||
+		w.Body.String() != "JPEGDATA" || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("capture photo = %d %s", w.Code, w.Header())
 	}
 	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": "x"}); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad uuid = %d", w.Code)
