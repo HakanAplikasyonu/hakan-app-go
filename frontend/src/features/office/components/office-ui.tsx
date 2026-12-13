@@ -186,6 +186,47 @@ export function Panel({
   );
 }
 
+/**
+ * Özet kartı: küçük başlık, büyük değer ve isteğe bağlı alt satır. Sayfa
+ * başındaki özet satırı yerine yan yana kartlar (efor gibi).
+ */
+export function StatTile({
+  label,
+  value,
+  hint,
+  tone,
+  testId,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: "ok" | "danger";
+  testId?: string;
+}) {
+  return (
+    <div
+      className="bg-card text-card-foreground flex min-w-0 flex-col gap-1 rounded-xl border px-4 py-3"
+      data-testid={testId}
+    >
+      <span className="text-muted-foreground truncate text-xs font-medium">
+        {label}
+      </span>
+      <span
+        className={cn(
+          "figure truncate text-xl font-semibold tracking-tight",
+          tone === "ok" && "text-ok",
+          tone === "danger" && "text-danger",
+        )}
+      >
+        {value}
+      </span>
+      {hint ? (
+        <span className="text-muted-foreground truncate text-xs">{hint}</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function FilterSelect<T extends string>({
   label,
   value,

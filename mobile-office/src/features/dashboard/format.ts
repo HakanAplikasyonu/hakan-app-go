@@ -66,3 +66,52 @@ export function periodCrown(rows: readonly { cells: readonly { period: string; r
 export function dueText(days: number): string {
   return days <= 0 ? 'bugün son gün' : `${days} gün kaldı`;
 }
+
+/** Sayı ile birlikte kısa tür adı: "5 fiş", "1 e-Fatura". */
+const uploadKindCount: Record<UploadKind, string> = {
+  receipt: 'fiş',
+  invoice: 'e-Fatura',
+  document: 'görev belgesi',
+};
+
+type UploadLike = { kind: string; engagement_uuid: string; taxpayer_title: string; created_at: string };
+
+export type UploadGroup = {
+  engagement_uuid: string;
+  taxpayer_title: string;
+  /** Toplam yükleme. */
+  count: number;
+  /** "5 fiş", "2 fiş, 1 e-Fatura". */
+  summary: string;
+  /** En yeni yüklemenin saati (ISO). */
+  latest: string;
+};
+
+/**
+ * Bugün gelen yüklemeler mükellefe göre (#1167 mobil turu): aynı mükellefin
+ * art arda beş fişi tek satır olur ("Atlas Gıda · 5 fiş · 06:41"). Sıra en
+ * yeni yüklemeye göre; türler sabit sırada (fiş, e-Fatura, görev belgesi).
+ */
+export function groupUploads(uploads: readonly UploadLike[]): UploadGroup[] {
+  const byEngagement = new Map<string, { title: string; latest: string; kinds: Map<string, number>; count: number }>();
+  for (const u of uploads) {
+    const g = byEngagement.get(u.engagement_uuid) ?? { title: u.taxpayer_title, latest: u.created_at, kinds: new Map(), count: 0 };
+    g.count++;
+    g.kinds.set(u.kind, (g.kinds.get(u.kind) ?? 0) + 1);
+    if (Date.parse(u.created_at) > Date.parse(g.latest)) g.latest = u.created_at;
+    byEngagement.set(u.engagement_uuid, g);
+  }
+  const order = Object.keys(uploadKindCount);
+  const groups: UploadGroup[] = [];
+  for (const [engagement_uuid, g] of byEngagement) {
+    const kinds = [...g.kinds.entries()].sort(([a], [b]) => rank(order, a) - rank(order, b));
+    const summary = kinds.map(([k, n]) => `${n} ${uploadKindCount[k as UploadKind] ?? 'belge'}`).join(', ');
+    groups.push({ engagement_uuid, taxpayer_title: g.title, count: g.count, summary, latest: g.latest });
+  }
+  return groups.sort((a, b) => Date.parse(b.latest) - Date.parse(a.latest));
+}
+
+function rank(order: readonly string[], k: string): number {
+  const i = order.indexOf(k);
+  return i < 0 ? order.length : i;
+}

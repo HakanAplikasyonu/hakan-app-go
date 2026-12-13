@@ -20,10 +20,18 @@ export function SetupSection({
   children,
   defaultOpen = false,
   className,
+  title,
+  hint,
+  testId = "setup-section",
 }: {
   children: React.ReactNode;
   defaultOpen?: boolean;
   className?: string;
+  /** Başlık (varsayılan "Ayarlar ve kurulum"). */
+  title?: React.ReactNode;
+  /** Başlığın altındaki kısa satır. */
+  hint?: React.ReactNode;
+  testId?: string;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(defaultOpen);
@@ -32,17 +40,17 @@ export function SetupSection({
       open={open}
       onOpenChange={setOpen}
       className={cn("rounded-lg border", className)}
-      data-testid="setup-section"
+      data-testid={testId}
     >
       <CollapsibleTrigger
         className="hover:bg-muted/50 flex w-full cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-medium"
-        data-testid="setup-section-toggle"
+        data-testid={`${testId}-toggle`}
       >
         <Settings2 className="text-muted-foreground size-4" aria-hidden />
         <span className="flex-1">
-          {t("office.setup_section.title")}
+          {title ?? t("office.setup_section.title")}
           <span className="text-muted-foreground block text-xs font-normal">
-            {t("office.setup_section.hint")}
+            {hint ?? t("office.setup_section.hint")}
           </span>
         </span>
         <ChevronDown

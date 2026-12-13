@@ -70,6 +70,8 @@ import type {
 } from "../services/office-site.service";
 import { ApplicationsSection } from "./applications-section";
 import { BlockEditor, ItemButtons } from "./block-editor";
+import { LivePreview } from "./live-preview";
+import { siteAddress } from "../lib/site-address";
 import { SiteView, type SiteViewData } from "./site-view";
 
 /**
@@ -205,6 +207,12 @@ function Builder({
     images,
   };
   const theme = siteTheme(draft, brand);
+  const address = siteAddress(
+    view.url,
+    view.subdomain,
+    subdomain,
+    typeof window === "undefined" ? undefined : window.location.origin,
+  );
 
   const doSave = async () => {
     const v = await save.mutateAsync({ subdomain, draft });
@@ -290,8 +298,16 @@ function Builder({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div
+        className={cn(
+          "grid items-start gap-4",
+          // lg: solda ayarlar ve bloklar, sağda seçili blok. xl: solda
+          // bloklar, seçili blok ve ayarlar; sağda canlı önizleme.
+          "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:[grid-template-areas:'settings_editor'_'blocks_editor']",
+          "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:[grid-template-areas:'blocks_preview'_'editor_preview'_'settings_preview']",
+        )}
+      >
+        <div className="min-w-0 lg:[grid-area:settings]">
           <EntitySectionCard title={t("site.settings")}>
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
@@ -308,7 +324,13 @@ function Builder({
                   data-testid="site-subdomain"
                 />
                 <p className="text-text-3 text-xs">
-                  {t("site.subdomain_hint", { url: view.url })}
+                  {t("site.subdomain_hint")}{" "}
+                  <span
+                    className="text-text-2 font-mono break-all"
+                    data-testid="site-address"
+                  >
+                    {address}
+                  </span>
                 </p>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -515,7 +537,9 @@ function Builder({
               </Label>
             </div>
           </EntitySectionCard>
+        </div>
 
+        <div className="min-w-0 lg:[grid-area:blocks]">
           <EntitySectionCard title={t("site.blocks")}>
             <ul className="flex flex-col gap-1" data-testid="site-blocks">
               {draft.blocks.map((b, i) => (
@@ -612,22 +636,35 @@ function Builder({
           </EntitySectionCard>
         </div>
 
-        <EntitySectionCard
-          title={block ? t(`site.kind.${block.kind}`) : t("site.pick_block")}
-        >
-          {block ? (
-            <BlockEditor
-              key={block.id}
-              block={block}
-              disabled={busy}
-              onChange={(nb) =>
-                setBlocks(draft.blocks.map((x) => (x.id === nb.id ? nb : x)))
-              }
+        <div className="min-w-0 lg:[grid-area:editor]">
+          <EntitySectionCard
+            title={block ? t(`site.kind.${block.kind}`) : t("site.pick_block")}
+          >
+            {block ? (
+              <BlockEditor
+                key={block.id}
+                block={block}
+                disabled={busy}
+                onChange={(nb) =>
+                  setBlocks(draft.blocks.map((x) => (x.id === nb.id ? nb : x)))
+                }
+              />
+            ) : (
+              <p className="text-text-3 text-sm">{t("site.pick_block_hint")}</p>
+            )}
+          </EntitySectionCard>
+        </div>
+
+        <div className="sticky top-4 hidden h-[calc(100vh-6rem)] min-w-0 flex-col xl:flex xl:[grid-area:preview]">
+          <LivePreview url={address} onPick={(id) => setSelected(id)}>
+            <SiteView
+              site={draft}
+              name={tenant.organization.name}
+              logoSrc={logoSrc}
+              data={previewData}
             />
-          ) : (
-            <p className="text-text-3 text-sm">{t("site.pick_block_hint")}</p>
-          )}
-        </EntitySectionCard>
+          </LivePreview>
+        </div>
       </div>
 
       <Dialog open={preview} onOpenChange={setPreview}>

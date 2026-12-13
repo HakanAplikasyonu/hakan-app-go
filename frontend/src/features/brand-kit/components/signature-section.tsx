@@ -85,6 +85,17 @@ export function SignatureSection({
     [person, brand, kit, logoUrl],
   );
   const html = signatureHtml(input);
+  // Ad ve unvan boşken önizleme örnek bir adla görünür (kopyalanan imza
+  // girilen bilgileri kullanır).
+  const previewHtml = useMemo(
+    () =>
+      signatureHtml({
+        ...input,
+        person: input.person.trim() || t("brandkit.signature_sample_name"),
+        role: input.role.trim() || t("brandkit.signature_sample_role"),
+      }),
+    [input, t],
+  );
 
   const copyRich = async () => {
     try {
@@ -124,6 +135,7 @@ export function SignatureSection({
             id="signature-name"
             value={person.name}
             maxLength={80}
+            placeholder={t("brandkit.signature_sample_name")}
             onChange={(e) => update({ name: e.target.value })}
             data-testid="signature-name"
           />
@@ -140,7 +152,7 @@ export function SignatureSection({
         </div>
       </div>
       <div className="mt-4">
-        <SignaturePreview html={html} />
+        <SignaturePreview html={previewHtml} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button

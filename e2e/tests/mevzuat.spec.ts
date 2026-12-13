@@ -9,7 +9,8 @@ import { DEMO, officePath, uiLogin } from "./lib";
  *
  * Veri: demo seed'in uydurma maddeleri (cmd/demo-seed/legislation.go, kaynak
  * "demo"); ağa çıkılmaz (e2e-up.sh: LEGISLATION_FETCH=false). Onaylanmamış
- * ilk ilgili madde onaylanır.
+ * ilk ilgili madde onaylanır. Başlığa tıklayınca yan panelde antetli
+ * önizleme açılır; özgün metin ayrı bağlantıyla Resmî Gazete'de açılır.
  */
 test("mevzuat: ilgili / tümü, onayla ve hazırla", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -19,22 +20,38 @@ test("mevzuat: ilgili / tümü, onayla ve hazırla", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Mevzuat" }),
   ).toBeVisible();
 
-  const kdv = page.getByRole("link", {
+  const kdv = page.getByRole("button", {
     name: /Katma Değer Vergisi Genel Uygulama Tebliğinde Değişiklik/,
   });
-  const unrelated = page.getByRole("link", {
+  const unrelated = page.getByRole("button", {
     name: /Örnek Üniversitesi Önlisans ve Lisans/,
   });
   await expect(kdv).toBeVisible();
-  await expect(kdv).toHaveAttribute(
+  const kdvRow = page.getByTestId("legislation-item").filter({ has: kdv });
+  const original = kdvRow.getByRole("link", { name: "Resmî Gazete'de aç" });
+  await expect(original).toHaveAttribute(
     "href",
     /^https:\/\/www\.resmigazete\.gov\.tr\//,
   );
-  await expect(kdv).toHaveAttribute("target", "_blank");
+  await expect(original).toHaveAttribute("target", "_blank");
   await expect(unrelated).toHaveCount(0);
+  await expect(kdvRow).toContainText("KDV");
+  // Kısa özet ya da kimi ilgilendirdiği satırı.
   await expect(
-    page.getByTestId("legislation-item").filter({ has: kdv }),
-  ).toContainText("KDV");
+    kdvRow
+      .getByTestId("legislation-summary")
+      .or(kdvRow.getByTestId("legislation-audience")),
+  ).toBeVisible();
+
+  // Başlığa tıklayınca antetli önizleme yan panelde açılır.
+  await kdv.click();
+  const preview = page.getByTestId("legislation-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview.getByTestId("brand-preview-letterhead")).toContainText(
+    /Katma Değer Vergisi|Resmî Gazete/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
 
   await page.getByTestId("legislation-filter-all").click();
   await expect(unrelated).toBeVisible();

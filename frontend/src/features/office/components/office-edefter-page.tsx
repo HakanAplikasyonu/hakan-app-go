@@ -6,13 +6,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
-import { StatusPill } from "@/components/tables";
+import { statusToneClass } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
-import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -26,20 +25,49 @@ import {
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
 import {
+  chipTone,
   dayLabel,
   daysBetween,
+  LEGEND_STATUSES,
   missingParts,
   shortPeriod,
-  statusTone,
-  yearOptions,
+  type EDefterPeriod,
 } from "../lib/edefter";
+import { useOfficePeriod } from "../period";
 import { periodLabel } from "../period/period";
 import { edefterKeys, edefterService } from "../services/edefter.service";
 import { Panel } from "./office-ui";
+import { SetupSection } from "./setup-section";
+
+/** Lejant: dört durumun renkli örneği ve adı. */
+function Legend() {
+  const { t } = useLocale();
+  return (
+    <ul
+      className="text-text-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
+      aria-label={t("office.edefter.legend")}
+      data-testid="edefter-legend"
+    >
+      {LEGEND_STATUSES.map((s) => (
+        <li key={s} className="flex items-center gap-1.5">
+          <span
+            className={cn(
+              "inline-block size-3 rounded-sm border border-current/20",
+              statusToneClass[chipTone(s)],
+            )}
+            aria-hidden
+          />
+          {t(`office.edefter.status_${s}`)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
  * Ofis geneli e-Defter takibi (#1167): e-defter tutan mükellefler × yılın
@@ -52,8 +80,10 @@ export function OfficeEDefterPage() {
   const { can } = usePermission();
   const qc = useQueryClient();
   const canSettings = can(permissions.tenant.settings.write);
-  const thisYear = new Date().getFullYear();
-  const [year, setYear] = useState(0);
+  // Yıl üst çubuktaki ofis döneminden gelir (tek kaynak); "Tüm dönemler"de
+  // beyan döneminin yılı.
+  const { focus } = useOfficePeriod();
+  const year = Number(focus.slice(0, 4));
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   const [ovPeriod, setOvPeriod] = useState("");
   const [ovDue, setOvDue] = useState("");
@@ -64,7 +94,15 @@ export function OfficeEDefterPage() {
     queryFn: () => edefterService.office(slug, year, onlyIncomplete),
   });
   const data = q.data;
-  const shownYear = year || data?.year || thisYear;
+  const chipTitle = (p: EDefterPeriod) => {
+    const parts =
+      p.status !== "open" && p.status !== "not_expected" ? missingParts(p) : [];
+    return `${periodLabel(p.period, locale)}: ${t(`office.edefter.status_${p.status}`)}${
+      parts.length > 0
+        ? ` (${parts.map((m) => t(`office.edefter.part_${m}`)).join(", ")})`
+        : ""
+    }`;
+  };
 
   const setDeadline = useMutation({
     mutationFn: (v: { period: string; due: string | null; note?: string }) =>
@@ -83,52 +121,41 @@ export function OfficeEDefterPage() {
       <Panel
         title={t("office.edefter.title")}
         description={t("office.edefter.description")}
+        details={`${t("office.edefter.rule", {
+          months: data?.rule.months_after ?? 4,
+          individual: data?.rule.day_individual ?? 10,
+          legal: data?.rule.day_legal ?? 14,
+        })} ${t("office.edefter.help_retention", {
+          years: data?.retention_years ?? 10,
+        })}`}
         actions={
-          <div className="flex flex-wrap items-center gap-3">
-            <SelectField
-              id="edefter-office-year"
-              size="sm"
-              aria-label={t("office.edefter.year")}
-              value={String(shownYear)}
-              onValueChange={(v) => setYear(Number(v))}
-              options={yearOptions(thisYear).map((y) => ({
-                value: String(y),
-                label: String(y),
-              }))}
+          <div className="flex items-center gap-2">
+            <Switch
+              id="edefter-only-incomplete"
+              checked={onlyIncomplete}
+              onCheckedChange={(v) => setOnlyIncomplete(v)}
             />
-            <div className="flex items-center gap-2">
-              <Switch
-                id="edefter-only-incomplete"
-                checked={onlyIncomplete}
-                onCheckedChange={(v) => setOnlyIncomplete(v)}
-              />
-              <Label htmlFor="edefter-only-incomplete" className="text-sm">
-                {t("office.edefter.only_incomplete")}
-              </Label>
-            </div>
+            <Label htmlFor="edefter-only-incomplete" className="text-sm">
+              {t("office.edefter.only_incomplete")}
+            </Label>
           </div>
         }
       >
-        <div className="space-y-2 p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-sm">
           {data ? (
             <p data-testid="edefter-office-counts">
+              <span className="font-semibold tabular-nums">{year}</span>
+              {" · "}
               {t("office.edefter.counts", {
                 taxpayers: data.taxpayers,
                 incomplete: data.incomplete,
                 overdue: data.overdue,
               })}
             </p>
-          ) : null}
-          <p className="text-muted-foreground text-xs">
-            {t("office.edefter.rule", {
-              months: data?.rule.months_after ?? 4,
-              individual: data?.rule.day_individual ?? 10,
-              legal: data?.rule.day_legal ?? 14,
-            })}{" "}
-            {t("office.edefter.help_retention", {
-              years: data?.retention_years ?? 10,
-            })}
-          </p>
+          ) : (
+            <span />
+          )}
+          <Legend />
         </div>
       </Panel>
 
@@ -179,30 +206,35 @@ export function OfficeEDefterPage() {
                     </span>
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
+                    <ul
+                      className="flex min-w-60 flex-wrap gap-1"
+                      aria-label={t("office.edefter.col_periods")}
+                    >
                       {row.periods.map((p) => (
-                        <span
+                        <li
                           key={p.period}
-                          title={`${periodLabel(p.period, locale)}: ${t(`office.edefter.status_${p.status}`)}${
-                            missingParts(p).length > 0 &&
-                            p.status !== "open" &&
-                            p.status !== "not_expected"
-                              ? ` (${missingParts(p)
-                                  .map((m) => t(`office.edefter.part_${m}`))
-                                  .join(", ")})`
-                              : ""
-                          }`}
+                          title={chipTitle(p)}
+                          aria-label={chipTitle(p)}
+                          aria-current={p.period === focus ? "date" : undefined}
+                          data-status={p.status}
+                          className={cn(
+                            "inline-flex min-w-10 justify-center rounded-md border border-current/15 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
+                            statusToneClass[chipTone(p.status)],
+                            p.status === "open" &&
+                              "border-line bg-surface border-dashed",
+                            p.status === "not_expected" && "opacity-60",
+                            p.period === focus &&
+                              "ring-ring ring-2 ring-offset-1",
+                          )}
                         >
-                          <StatusPill tone={statusTone(p.status)}>
-                            {shortPeriod(
-                              p.period,
-                              row.period_kind === "quarterly",
-                              locale,
-                            )}
-                          </StatusPill>
-                        </span>
+                          {shortPeriod(
+                            p.period,
+                            row.period_kind === "quarterly",
+                            locale,
+                          )}
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </TableCell>
                   <TableCell className="text-end align-top tabular-nums">
                     {row.incomplete}
@@ -235,11 +267,27 @@ export function OfficeEDefterPage() {
         </Panel>
       )}
 
-      <Panel
-        title={t("office.edefter.overrides_title")}
-        description={t("office.edefter.overrides_description")}
+      <SetupSection
+        className="bg-card"
+        testId="edefter-settings"
+        title={t("office.edefter.settings")}
+        hint={
+          data && data.overrides.length > 0
+            ? t("office.edefter.settings_hint_overrides", {
+                count: data.overrides.length,
+              })
+            : t("office.edefter.settings_hint")
+        }
       >
-        <div className="space-y-4 p-4">
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold">
+              {t("office.edefter.overrides_title")}
+            </h3>
+            <p className="text-muted-foreground text-xs">
+              {t("office.edefter.overrides_description")}
+            </p>
+          </div>
           {canSettings ? (
             <form
               className="flex flex-wrap items-end gap-3"
@@ -325,7 +373,7 @@ export function OfficeEDefterPage() {
             </p>
           )}
         </div>
-      </Panel>
+      </SetupSection>
     </div>
   );
 }

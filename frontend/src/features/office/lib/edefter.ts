@@ -26,6 +26,34 @@ export function statusTone(status: EDefterStatus): StatusTone {
   }
 }
 
+/**
+ * Ofis e-Defter ızgarasındaki dolu ay çipinin rengi (lejantla aynı): tamam
+ * yeşil, berat bekleniyor mavi, eksik sarı, süresi geçti kırmızı. Süren ve
+ * takip dışı dönemler sade kalır.
+ */
+export function chipTone(status: EDefterStatus): StatusTone {
+  switch (status) {
+    case "complete":
+      return "ok";
+    case "berat_waiting":
+      return "info";
+    case "missing":
+      return "warn";
+    case "overdue":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
+/** Lejantta sırasıyla gösterilen durumlar. */
+export const LEGEND_STATUSES = [
+  "complete",
+  "missing",
+  "berat_waiting",
+  "overdue",
+] as const satisfies readonly EDefterStatus[];
+
 /** Dönem bitti ve tamam değil (eksik sayılır). */
 export function isIncomplete(p: Pick<EDefterPeriod, "status">): boolean {
   return (

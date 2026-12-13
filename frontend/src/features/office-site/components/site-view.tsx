@@ -161,13 +161,16 @@ export function SiteView({
       </header>
       <main>
         {blocks.map((b, i) => (
-          <Block
-            key={b.id}
-            block={b}
-            theme={theme}
-            data={data}
-            tinted={!plain && i % 2 === 1}
-          />
+          // Düzenleyicideki canlı önizleme tıklanan bloğu bununla bulur;
+          // `contents` düzeni değiştirmez.
+          <div key={b.id} className="contents" data-site-block={b.id}>
+            <Block
+              block={b}
+              theme={theme}
+              data={data}
+              tinted={!plain && i % 2 === 1}
+            />
+          </div>
         ))}
       </main>
       <footer

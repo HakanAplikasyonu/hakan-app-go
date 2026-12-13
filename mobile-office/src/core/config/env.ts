@@ -5,6 +5,8 @@
  *   EXPO_PUBLIC_API_URL=https://api.example.com   Go API origin, without /v1
  *   EXPO_PUBLIC_APP_ENV=development|preview|production
  *   EXPO_PUBLIC_HELP_URL=https://…/yardim       web yardım merkezi (#522); boş: Yardım düğmesi gizlenir
+ *   EXPO_PUBLIC_WEB_URL=https://app.example.com  ofis paneli; mevzuat paylaşım bağlantısı (#1167).
+ *                                                 Boş: API adresinden (`api.` → `app.`)
  *   EXPO_PUBLIC_SENTRY_DSN=https://…@…/…         çökme raporu (#241); boş: Sentry kapalı
  *   EXPO_PUBLIC_CLICKFIX_WIDGET_ID=…              destek (#387): ofis → yazılım sağlayıcısı
  *                                                 ClickFix widget'ı; boş: destek ekranı yok
@@ -14,6 +16,7 @@
  * production build without an https URL.
  */
 import { safeLink } from './safe-link';
+import { resolveWebUrl } from './web-url';
 
 export type AppEnv = 'development' | 'preview' | 'production';
 
@@ -26,8 +29,11 @@ export const appEnv: AppEnv =
       ? 'development'
       : 'preview';
 
+const apiUrl = (process.env.EXPO_PUBLIC_API_URL?.trim() || 'http://localhost:8080').replace(/\/$/, '');
+
 export const env = {
-  apiUrl: (process.env.EXPO_PUBLIC_API_URL?.trim() || 'http://localhost:8080').replace(/\/$/, ''),
+  apiUrl,
+  webUrl: resolveWebUrl(process.env.EXPO_PUBLIC_WEB_URL, apiUrl),
   requestTimeoutMs: 20000,
   helpUrl: safeLink(process.env.EXPO_PUBLIC_HELP_URL).replace(/\/$/, ''),
   sentryDsn: safeLink(process.env.EXPO_PUBLIC_SENTRY_DSN),

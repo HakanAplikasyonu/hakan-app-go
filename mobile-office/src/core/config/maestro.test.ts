@@ -30,6 +30,7 @@ const ORDER = [
   'client-month',
   'client-records',
   'copilot',
+  'legislation',
   'offline',
   'signout',
 ];
@@ -96,6 +97,10 @@ test('the ids the flows tap exist in the screens', () => {
     src('../features/archive/document-list.tsx'),
     src('../features/files/file-row.tsx'),
     src('(app)/siradaki-is.tsx'),
+    src('(app)/mevzuat.tsx'),
+    src('(app)/e-defter.tsx'),
+    src('(app)/ayarlar.tsx'),
+    src('../features/legislation/approve-sheet.tsx'),
     src('../features/copilot/next-work.tsx'),
     src('../features/month/month-cards.tsx'),
     src('../features/month/record-tabs.tsx'),
