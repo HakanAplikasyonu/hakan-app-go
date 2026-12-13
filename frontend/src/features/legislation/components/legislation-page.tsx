@@ -326,11 +326,11 @@ function Row({
             </Badge>
           ) : null}
         </div>
-        <div className="flex items-start gap-1.5">
+        <div className="flex min-w-0 items-start gap-1.5">
           <Button
             variant="ghost"
             onClick={onPreview}
-            className="text-foreground hover:text-brand-text h-auto justify-start rounded-sm p-0 text-left text-[15px] leading-snug font-semibold whitespace-normal hover:bg-transparent max-md:min-h-0"
+            className="text-foreground hover:text-brand-text h-auto min-w-0 shrink justify-start rounded-sm p-0 text-left text-[15px] leading-snug font-semibold break-words whitespace-normal hover:bg-transparent max-md:min-h-0"
             data-testid="legislation-preview-open"
           >
             {item.title}

@@ -207,7 +207,7 @@ export function OfficeEDefterPage() {
                   </TableCell>
                   <TableCell>
                     <ul
-                      className="flex flex-wrap gap-1"
+                      className="flex min-w-60 flex-wrap gap-1"
                       aria-label={t("office.edefter.col_periods")}
                     >
                       {row.periods.map((p) => (
