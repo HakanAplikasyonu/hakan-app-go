@@ -65,6 +65,24 @@ func TestCheckRedirectPolicy(t *testing.T) {
 	}
 }
 
+type failingDoer struct{ err error }
+
+func (f failingDoer) Do(*http.Request) (*http.Response, error) { return nil, f.err }
+
+// The stored status (shown on the platform page) carries a fixed text; the
+// cause stays in the returned error for the log and the alarm.
+func TestCheckStatusHidesCause(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("proxyconnect tcp: dial tcp 10.0.0.9:3128: connect: connection refused")
+	st, err := Check(t.Context(), failingDoer{cause}, Config{CheckURL: "http://ip-check.invalid/"}, time.Now())
+	if !errors.Is(err, ErrCheck) || !strings.Contains(err.Error(), "10.0.0.9") {
+		t.Fatalf("returned error must keep the cause: %v", err)
+	}
+	if st.Error != ErrCheck.Error() || strings.Contains(st.Error, "10.0.0.9") {
+		t.Fatalf("status error %q", st.Error)
+	}
+}
+
 // End to end through the client: a same-host redirect is followed; a
 // redirect to another (loopback) host name is refused before any request
 // reaches it.

@@ -108,7 +108,12 @@ func (s *Service) Execute(ctx context.Context, actorID int64, in ExecuteInput) (
 	}
 	targets, err := adapter.ResolveTargets(ctx, in.Action, in.Target)
 	if err != nil {
-		return ExecuteResult{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+		if errors.Is(err, bulkengine.ErrInvalidTarget) {
+			return ExecuteResult{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+		}
+		// A database error: a generic 500 with the request id, the cause
+		// in the server log.
+		return ExecuteResult{}, fmt.Errorf("bulk: resolve targets: %w", err)
 	}
 	if len(targets) == 0 {
 		return ExecuteResult{}, fmt.Errorf("%w: no targets resolved", ErrInvalidRequest)
@@ -173,19 +178,19 @@ func (s *Service) ProcessBulk(ctx context.Context, jobID int64) error {
 	ctx = orgctx.WithOrganizationID(ctx, job.OrganizationID)
 	def, adapter, err := s.registry.ActionDef(job.Resource, job.Action)
 	if err != nil {
-		return s.failBulk(ctx, jobID, err.Error())
+		return s.failBulk(ctx, jobID, err)
 	}
 	var target bulkengine.BulkTarget
 	if err := json.Unmarshal(job.TargetJson, &target); err != nil {
-		return s.failBulk(ctx, jobID, err.Error())
+		return s.failBulk(ctx, jobID, err)
 	}
 	targets, err := adapter.ResolveTargets(ctx, job.Action, target)
 	if err != nil {
-		return s.failBulk(ctx, jobID, err.Error())
+		return s.failBulk(ctx, jobID, err)
 	}
 	summary, err := s.applyTargets(ctx, jobID, adapter, def, job.Action, targets)
 	if err != nil {
-		return s.failBulk(ctx, jobID, err.Error())
+		return s.failBulk(ctx, jobID, err)
 	}
 	resultJSON, _ := json.Marshal(summary)
 	var rollbackUntil pgtype.Timestamptz
@@ -342,11 +347,18 @@ func (s *Service) applyTargets(
 	return summary, nil
 }
 
-func (s *Service) failBulk(ctx context.Context, jobID int64, msg string) error {
+// failBulk marks the job failed. The job, its notification and the audit
+// row carry a fixed text; the cause goes to the server log (and is returned
+// to the queue worker).
+func (s *Service) failBulk(ctx context.Context, jobID int64, cause error) error {
 	job, err := s.q.GetBulkJobByID(ctx, jobID)
 	if err != nil {
 		return err
 	}
+	if s.log != nil {
+		s.log.ErrorContext(ctx, "bulk_job_failed", "job_id", jobID, "error", cause)
+	}
+	msg := i18n.JobFailed(i18n.Normalize(job.Locale))
 	if _, err := s.q.MarkBulkJobFailed(ctx, db.MarkBulkJobFailedParams{ID: jobID, Error: pgtype.Text{String: msg, Valid: true}}); err != nil {
 		return err
 	}

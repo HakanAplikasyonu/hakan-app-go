@@ -145,17 +145,17 @@ func (s *Service) ProcessExport(ctx context.Context, jobID int64) error {
 	ctx = orgctx.WithOrganizationID(ctx, job.OrganizationID)
 	adapter, err := s.registry.Get(job.Resource)
 	if err != nil {
-		return s.fail(ctx, jobID, err.Error())
+		return s.fail(ctx, jobID, err)
 	}
 	var query ioengine.ExportQuery
 	_ = json.Unmarshal(job.QueryJson, &query)
 	ds, err := adapter.Export(ctx, query, i18n.Normalize(job.Locale))
 	if err != nil {
-		return s.fail(ctx, jobID, err.Error())
+		return s.fail(ctx, jobID, err)
 	}
 	settings, err := s.q.GetAppSettings(ctx)
 	if err != nil {
-		return s.fail(ctx, jobID, err.Error())
+		return s.fail(ctx, jobID, err)
 	}
 	lh, err := ioengine.LoadLetterheadLogo(ctx, s.storage, settings)
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Service) ProcessExport(ctx context.Context, jobID int64) error {
 	title := ioengine.ExportTitle(job.Locale, job.Resource)
 	data, err := ioengine.EncodeExport(ioengine.ExportFormat(job.Format), ds, job.Locale, &lh, title)
 	if err != nil {
-		return s.fail(ctx, jobID, err.Error())
+		return s.fail(ctx, jobID, err)
 	}
 	ext := ioengine.FileExtForExport(ioengine.ExportFormat(job.Format))
 	key := storage.ExportObjectKey(job.Uuid.String(), ext)
@@ -175,7 +175,7 @@ func (s *Service) ProcessExport(ctx context.Context, jobID int64) error {
 		ContentType: ioengine.ContentTypeForExport(ioengine.ExportFormat(job.Format)),
 		Filename:    filename,
 	}, key); err != nil {
-		return s.fail(ctx, jobID, err.Error())
+		return s.fail(ctx, jobID, err)
 	}
 	completed, err := s.q.MarkExportJobCompleted(ctx, db.MarkExportJobCompletedParams{
 		ID: jobID, FileKey: pgtype.Text{String: key, Valid: true}, RowCount: intconv.Int32(len(ds.Rows)),
@@ -202,9 +202,18 @@ func (s *Service) ProcessExport(ctx context.Context, jobID int64) error {
 	return nil
 }
 
-func (s *Service) fail(ctx context.Context, jobID int64, msg string) error {
+// fail marks the job failed with a fixed text; the cause is logged and
+// returned to the queue worker.
+func (s *Service) fail(ctx context.Context, jobID int64, cause error) error {
+	if s.log != nil {
+		s.log.ErrorContext(ctx, "export_job_failed", "job_id", jobID, "error", cause)
+	}
+	msg := i18n.JobFailed(i18n.LocaleTR)
+	if job, err := s.q.GetExportJobByID(ctx, jobID); err == nil {
+		msg = i18n.JobFailed(i18n.Normalize(job.Locale))
+	}
 	_, _ = s.q.MarkExportJobFailed(ctx, db.MarkExportJobFailedParams{ID: jobID, Error: pgtype.Text{String: msg, Valid: true}})
-	return errors.New(msg)
+	return cause
 }
 
 // GetJob returns a job if actor may access it.

@@ -269,7 +269,10 @@ func Check(ctx context.Context, hc Doer, cfg Config, now time.Time) (Status, err
 	}
 	ip, err := publicIP(ctx, hc, cfg.CheckURL)
 	if err != nil {
-		st.Error = err.Error()
+		// The stored status is shown on the platform page: a fixed text.
+		// The cause (transport or proxy error) is in the returned error,
+		// which the checker logs and reports.
+		st.Error = ErrCheck.Error()
 		return st, fmt.Errorf("%w: %v", ErrCheck, err)
 	}
 	st.ObservedIP = ip

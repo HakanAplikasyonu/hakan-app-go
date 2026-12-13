@@ -221,11 +221,11 @@ func (s *Service) ProcessImport(ctx context.Context, jobID int64) error {
 	ctx = orgctx.WithOrganizationID(ctx, job.OrganizationID)
 	adapter, err := s.registry.Get(job.Resource)
 	if err != nil {
-		return s.failImport(ctx, jobID, err.Error())
+		return s.failImport(ctx, jobID, err)
 	}
 	rows, mapping, defaults, err := s.loadMappedRows(ctx, job)
 	if err != nil {
-		return s.failImport(ctx, jobID, err.Error())
+		return s.failImport(ctx, jobID, err)
 	}
 	created, updated, failed := 0, 0, 0
 	var applyErrs []ioengine.RowError
@@ -233,7 +233,10 @@ func (s *Service) ProcessImport(ctx context.Context, jobID int64) error {
 		res, err := adapter.ApplyRow(ctx, row, defaults)
 		if err != nil {
 			failed++
-			applyErrs = append(applyErrs, ioengine.RowError{Index: i + 1, Error: err.Error()})
+			if s.log != nil {
+				s.log.ErrorContext(ctx, "import_row_failed", "job_id", jobID, "row", i+1, "error", err)
+			}
+			applyErrs = append(applyErrs, ioengine.RowError{Index: i + 1, Error: ioengine.RowSaveFailed})
 			continue
 		}
 		if !res.OK {
@@ -429,9 +432,18 @@ func (s *Service) getOwned(ctx context.Context, jobUUID uuid.UUID, actorID int64
 	return row, nil
 }
 
-func (s *Service) failImport(ctx context.Context, jobID int64, msg string) error {
+// failImport marks the job failed with a fixed text; the cause is logged
+// and returned to the queue worker.
+func (s *Service) failImport(ctx context.Context, jobID int64, cause error) error {
+	if s.log != nil {
+		s.log.ErrorContext(ctx, "import_job_failed", "job_id", jobID, "error", cause)
+	}
+	msg := i18n.JobFailed(i18n.LocaleTR)
+	if job, err := s.q.GetImportJobByID(ctx, jobID); err == nil {
+		msg = i18n.JobFailed(i18n.Normalize(job.Locale))
+	}
 	_, _ = s.q.MarkImportJobFailed(ctx, db.MarkImportJobFailedParams{ID: jobID, Error: pgtype.Text{String: msg, Valid: true}})
-	return errors.New(msg)
+	return cause
 }
 
 func mapImportJob(row db.ImportJob) ImportJobView {
