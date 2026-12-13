@@ -135,7 +135,8 @@ export function reasonLabel(t: T, r: MonthRecord) {
 /** Satırın rengi: engelleyen kırmızı, uyarılı sarı. */
 function rowTone(r: MonthRecord) {
   if (blocking(r)) return "bg-danger-tint/50 border-l-status-blocking";
-  if (r.warnings.length || r.flag)
+  // Bilgi düzeyindeki uyarı satırda yazar ama satırı boyamaz.
+  if (r.warnings.some((w) => w.severity !== "info") || r.flag)
     return "bg-warn-tint/50 border-l-status-warning";
   return "border-l-transparent";
 }

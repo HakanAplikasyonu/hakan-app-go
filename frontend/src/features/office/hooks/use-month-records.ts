@@ -12,6 +12,7 @@ import {
   buildMonthRecords,
   canApprove,
   lineSuggestions,
+  liveLineCode,
   type MonthRecord,
 } from "../lib/month-records";
 import { correctedAccountValue } from "./use-review";
@@ -321,15 +322,31 @@ export function useMonthRecordActions(engagement: string, period: string) {
   const setCodeOne = useCallback(
     async (r: MonthRecord, code: string, name?: string) => {
       switch (r.source) {
-        case "invoice":
-          for (const s of lineSuggestions(r)) {
-            if (s.target_field === "vat_account_code") continue;
+        case "invoice": {
+          let lines = lineSuggestions(r);
+          if (!lines.length) {
+            // Önerisi olmayan fatura: fatura detayındaki gibi öneriler
+            // istenir (kodu olmayan her satıra bir öneri), sonra düzeltilir.
+            await reviewService.suggestInvoice(slug, engagement, r.uuid);
+            const page = await reviewService.list(slug, {
+              engagement,
+              invoice: r.uuid,
+              status: "all",
+              kind: "account_code",
+              limit: 100,
+              offset: 0,
+            });
+            lines = page.items.filter(liveLineCode);
+          }
+          if (!lines.length) throw new Error("no line to code");
+          for (const s of lines) {
             await reviewService.decide(slug, engagement, s.uuid, "correct", {
               reason: "Ay ekranında hesap kodu değiştirildi",
               value: correctedAccountValue(s.proposed_value, code, name),
             });
           }
           return;
+        }
         case "expense":
           await receiptsService.setPosting(slug, engagement, r.uuid, {
             account_code: code,

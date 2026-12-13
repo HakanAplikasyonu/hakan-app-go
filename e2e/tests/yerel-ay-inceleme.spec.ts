@@ -50,15 +50,18 @@ test.beforeAll(async ({ browser }) => {
   api = await Api.login(DEMO.owner);
   engagement = await addConsentedTaxpayer(browser, api, taxpayer, "ayinc");
 
-  // İki satış faturası ve hesap kodu önerileri.
-  for (const f of ["atlas-02-ticari-satis.xml", "atlas-07-earsiv-satis.xml"]) {
+  // İki satış faturası (hesap kodu önerileriyle) ve önerisi istenmemiş bir
+  // alış faturası.
+  for (const f of ["atlas-02-ticari-satis.xml", "atlas-07-earsiv-satis.xml", "atlas-05-iade-alis.xml"]) {
     const up = await api.upload(`${base()}/ubl-uploads`, deriveUbl(f, taxpayer.vkn, taxpayer.title));
     expect(up.status(), await up.text()).toBeLessThan(300);
   }
-  await waitForUploads(api, engagement, 2);
-  const invoices = await api.json<{ items: { uuid: string }[] }>(await api.get(`${base()}/invoices?limit=10`));
-  expect(invoices.items).toHaveLength(2);
-  for (const inv of invoices.items) {
+  await waitForUploads(api, engagement, 3);
+  const invoices = await api.json<{ items: { uuid: string; direction: string }[] }>(
+    await api.get(`${base()}/invoices?limit=10`),
+  );
+  expect(invoices.items).toHaveLength(3);
+  for (const inv of invoices.items.filter((i) => i.direction === "outgoing")) {
     const res = await api.post(`${base()}/invoices/${inv.uuid}/account-suggestions`, {});
     expect(res.status(), await res.text()).toBeLessThan(500);
   }
@@ -144,6 +147,20 @@ test("satış faturalarının hepsi seçilir, kodları görünür; öneriler top
   await office.getByRole("alertdialog").getByRole("button", { name: "Onayla" }).click();
   await expect(office.getByText(/kayıt onaylandı/)).toBeVisible({ timeout: 30_000 });
   for (const r of await rows().all()) await expect(r).toHaveAttribute("data-status", "approved", { timeout: 30_000 });
+});
+
+test("önerisi olmayan alış faturası satırda hesap aramasıyla kodlanır", async () => {
+  await office.goto(monthUrl("&tur=purchase_invoice"));
+  await expect(rows()).toHaveCount(1);
+  const r = rows().first();
+  await r.getByTestId("month-record-code-edit").click();
+  const search = office.getByPlaceholder("Hesap kodu ya da adı…");
+  await search.fill("770.01");
+  await expect(office.getByRole("option", { name: "770.01" }).first()).toBeVisible();
+  await search.press("Enter");
+  await expect(office.getByText(/kodu 770\.01 oldu/)).toBeVisible({ timeout: 30_000 });
+  await expect(r).toHaveAttribute("data-code", "770.01", { timeout: 30_000 });
+  await expect(r).toHaveAttribute("data-status", "suggested");
 });
 
 test("Z raporu yan panelde incelenir: uyarı satırda ve panelde, önceki / sonraki", async () => {

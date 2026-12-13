@@ -372,13 +372,9 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
     }
     const status = draftStatus(
       draft,
-      pending.length
-        ? "suggested"
-        : !code
-          ? "needs_code"
-          : origin === "assigned" && list.length && draft?.status !== "draft"
-            ? "approved"
-            : "suggested",
+      // Onaylı = fişi onaylı (draftStatus); kodları kararlı ama fişi
+      // kurulmamış ya da taslak fatura onay bekler (onay fişi kurar).
+      code ? "suggested" : "needs_code",
     );
     out.push(
       finish({
@@ -733,7 +729,8 @@ export function canChangeCode(r: MonthRecord) {
   if (r.status === "transferred") return false;
   switch (r.source) {
     case "invoice":
-      return r.suggestions.some(isLineCode) || r.suggestions.length > 0;
+      // Önerisi olmayan fatura da kodlanır: öneriler istenir, düzeltilir.
+      return r.status !== "approved";
     case "expense":
       return r.status !== "approved";
     case "bank_transaction":
@@ -746,9 +743,13 @@ export function canChangeCode(r: MonthRecord) {
 }
 
 /** Kaydın kod değişiminde düzeltilecek fatura önerileri: satır hesapları. */
-export function lineSuggestions(r: MonthRecord) {
-  const lines = r.suggestions.filter(isLineCode);
-  return lines.length ? lines : r.suggestions;
+export function lineSuggestions(r: Pick<MonthRecord, "suggestions">) {
+  return r.suggestions.filter(isLineCode);
+}
+
+/** Canlı (karar verilebilir) satır hesabı önerisi. */
+export function liveLineCode(s: ReviewSuggestion) {
+  return isLineCode(s) && LIVE.has(s.status);
 }
 
 /** "İncelemeye işaretle" uyarısının varlık türü (fiş satırı işaretlenmez). */
