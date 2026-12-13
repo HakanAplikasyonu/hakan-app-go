@@ -4,15 +4,15 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  addNewTaxpayer,
   Api,
-  consentTokenFor,
   DEMO,
   engagementOf,
   exportProgram,
   officePath,
   pickTaxpayer,
-  registerWithToken,
   uiLogin,
+  uniqueVkn,
   waitForUploads,
   openNewEntry,
 } from "./lib";
@@ -79,38 +79,21 @@ test("oturum uçları: realtime ve KVKK onayı 403 vermiyor", async () => {
   }
 });
 
-test("mükellef ekleme: onay e-postası, kayıt ve onay", async ({ browser }) => {
+test("mükellef ekleme: yeni VKN onaysız hemen eklenir", async () => {
   const email = `e2e-${Date.now()}@deneme.local`;
+  const taxpayer = { vkn: uniqueVkn(), title: `Deneme Yapı ${Date.now()} Ltd. Şti.` };
   await office.goto(officePath("/taxpayer-requests"));
-  await office.locator('input[name="tax_id"]').fill("1234567890");
-  await office.locator('input[name="title"]').fill("Deneme Yapı Ltd. Şti.");
-  await office.locator('input[name="contact_email"]').fill(email);
-  await office.getByRole("button", { name: "Onay iste" }).click();
-  await expect(office.getByText(email).first()).toBeVisible();
+  await addNewTaxpayer(office, taxpayer, email);
+  await office.getByTestId("taxpayer-added").getByRole("link", { name: "Mükellefi aç" }).click();
+  await office.waitForURL(/\/engagements\/[0-9a-f-]{36}/);
+  await expect(office.getByText(taxpayer.title).first()).toBeVisible();
 
-  const token = await consentTokenFor(email);
-  const owner = await (await browser.newContext()).newPage();
-  try {
-    await registerWithToken(owner, token, `/consent/${token}`, {
-      name: "Deneme",
-      surname: "Sahibi",
-      password: "E2e-Parola-123!",
-    });
-    // Aydınlatma metni onayı işaretlenmeden "Onayla" kapalı kalır.
-    await expect(owner.getByRole("checkbox").first()).toBeVisible();
-    for (const box of await owner.getByRole("checkbox").all()) await box.check();
-    await expect(owner.getByRole("button", { name: "Onayla" })).toBeEnabled();
-    await owner.getByRole("button", { name: "Onayla" }).click();
-    await owner.waitForURL(/\/m\/[0-9a-f-]{36}/);
-    await expect(owner.getByText("Deneme Yapı Ltd. Şti.").first()).toBeVisible();
-  } finally {
-    await owner.context().close();
-  }
-
-  const reqs = await api.json<{ items: { contact_email: string; status: string }[] }>(
+  const reqs = await api.json<{ items: { contact_email: string; status: string; engagement_uuid: string | null }[] }>(
     await api.get("/v1/tenant/taxpayer-requests"),
   );
-  expect(reqs.items.find((r) => r.contact_email === email)?.status).toBe("approved");
+  const req = reqs.items.find((r) => r.contact_email === email);
+  expect(req?.status).toBe("approved");
+  expect(req?.engagement_uuid).toBeTruthy();
 });
 
 test("UBL yükle: Atlas'ın 7 faturası sunucuda işleniyor", async () => {

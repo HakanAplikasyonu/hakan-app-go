@@ -5,13 +5,12 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  addNewTaxpayer,
   Api,
-  consentTokenFor,
   DEMO,
   engagementOf,
   officePath,
   pickTaxpayer,
-  registerWithToken,
   uiLogin,
   uniqueEmail,
   uniqueVkn,
@@ -129,25 +128,9 @@ test.afterAll(async () => {
   await office?.context().close();
 });
 
-test("yeni mükellef: Oğuz Gıda onay verir", async ({ browser }) => {
+test("yeni mükellef: Oğuz Gıda hemen eklenir", async () => {
   await office.goto(officePath("/taxpayer-requests"));
-  await office.locator('input[name="tax_id"]').fill(taxpayer.vkn);
-  await office.locator('input[name="title"]').fill(taxpayer.title);
-  await office.locator('input[name="contact_email"]').fill(contact);
-  await office.getByRole("button", { name: "Onay iste" }).click();
-  await expect(office.getByText(contact).first()).toBeVisible();
-
-  const token = await consentTokenFor(contact);
-  const tp = await (await browser.newContext()).newPage();
-  try {
-    await registerWithToken(tp, token, `/consent/${token}`, { name: "Oğuz", surname: "Mükellef", password: "E2e-Parola-123!" });
-    await expect(tp.getByRole("checkbox").first()).toBeVisible();
-    for (const box of await tp.getByRole("checkbox").all()) await box.check();
-    await tp.getByRole("button", { name: "Onayla" }).click();
-    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
-  } finally {
-    await tp.context().close();
-  }
+  await addNewTaxpayer(office, taxpayer, contact);
   const api = await Api.login(DEMO.owner);
   try {
     engagement = await engagementOf(api, taxpayer.title);

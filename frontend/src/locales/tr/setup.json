@@ -47,7 +47,7 @@
   "invites_description": "Yüklediğiniz listedeki geçerli satırlar mükellefleriniz arasına eklenir. Platformda zaten kayıtlı olan mükelleflere onay e-postası gider; onaylayınca eklenirler.",
   "invites_no_import": "Henüz bir mükellef listesi yüklenmedi. Mükellefleri eklemek için önce \"Mükellef listesi\" adımında bir dosya yükleyin.",
   "invites_pending": "{{valid}} mükellef eklenecek",
-  "invites_send": "Mükellefleri ekle",
+  "invites_send": "Listedeki mükellefleri ekle",
   "invites_result": "{{added}} mükellef eklendi, {{requested}} mükellefin onayı bekleniyor, {{skipped}} atlandı, {{failed}} başarısız",
   "invites_failed_title": "Başarısız satırlar",
   "invites_col_error": "Hata",

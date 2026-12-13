@@ -38,7 +38,7 @@ test.describe("mükellef sekmeleri", () => {
     try {
       atlas = await engagementOf(api, DEMO.atlas.title);
 
-      // Yeni mükellef: onay iste → mükellef kaydolup onaylar.
+      // Yeni mükellef: hemen eklenir, sahibi davetle kaydolur.
       engagement = await addConsentedTaxpayer(browser, api, taxpayer, "sekme");
 
       for (const f of UBL) {

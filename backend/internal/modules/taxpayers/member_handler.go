@@ -18,10 +18,13 @@ import (
 )
 
 // Rate limits for the invitation endpoints (per 15 minutes).
-const (
-	limitWindow        = 15 * time.Minute
-	limitInvitesPerOrg = 50
-)
+const limitWindow = 15 * time.Minute
+
+// limitInvitesPerOrg caps an office's mükellef app invitations.
+// RATE_LIMIT_TAXPAYER_INVITE_LIMIT overrides it: the e2e suite invites the
+// owner of every new taxpayer it adds to the demo office (#1167,
+// scripts/e2e-up.sh).
+var limitInvitesPerOrg = envLimit("RATE_LIMIT_TAXPAYER_INVITE_LIMIT", 50)
 
 // limitPreviewPerIP caps invitation and consent link previews per IP.
 // RATE_LIMIT_TAXPAYER_PREVIEW_LIMIT overrides it: every consented taxpayer

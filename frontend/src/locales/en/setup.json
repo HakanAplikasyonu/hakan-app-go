@@ -47,7 +47,7 @@
   "invites_description": "Each valid row of the uploaded list is added to your taxpayers. Taxpayers already registered on the platform get an approval e-mail and are added once they approve.",
   "invites_no_import": "No taxpayer list has been uploaded yet. Upload a file in the \"Taxpayer list\" step to add taxpayers.",
   "invites_pending": "{{valid}} taxpayers will be added",
-  "invites_send": "Add taxpayers",
+  "invites_send": "Add the listed taxpayers",
   "invites_result": "{{added}} taxpayers added, {{requested}} waiting for approval, {{skipped}} skipped, {{failed}} failed",
   "invites_failed_title": "Failed rows",
   "invites_col_error": "Error",
