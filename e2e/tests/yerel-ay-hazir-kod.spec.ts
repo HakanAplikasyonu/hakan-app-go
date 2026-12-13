@@ -146,7 +146,9 @@ test("Seçilenleri aç: kartın kodu seçilenlerin hepsine uygulanır, Geri al e
   await expect.poll(async () => [await codeOf(b), await codeOf(c)], { timeout: 30_000 }).toEqual(["770.02", "770.02"]);
 
   // Geri al: her kayıt önceki koduna döner.
-  await office.locator("[data-sonner-toast]").getByRole("button", { name: "Geri al" }).click();
+  // Geri al kartta (pencere açıkken bildirimdeki düğmeye tıklanamaz).
+  await expect(card.getByTestId("month-stack-code-applied")).toContainText("2 kayda yazıldı");
+  await card.getByTestId("month-stack-code-apply-undo").click();
   await expect.poll(async () => [await codeOf(b), await codeOf(c)], { timeout: 30_000 }).toEqual(["760.01", "770.01"]);
   expect(await codeOf(a)).toBe("770.02");
 
