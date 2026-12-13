@@ -51,7 +51,7 @@ func loginServer(t *testing.T, status int, body string) (*loginFake, *httptest.S
 }
 
 func TestLogin401BadCredentialsWithMessage(t *testing.T) {
-	_, srv := loginServer(t, http.StatusUnauthorized, `{"message":"E-posta veya şifre hatalı."}`)
+	_, srv := loginServer(t, http.StatusUnauthorized, `{"message":"Kimlik doğrulanamadı (iç kod 17)."}`)
 	_, err := SignIn(context.Background(), srv.URL, srv.Client(), "a@b.c", "secret")
 	if !errors.Is(err, ErrBadLogin) || errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("err = %v, want ErrBadLogin", err)
@@ -65,7 +65,7 @@ func TestLogin401BadCredentialsWithMessage(t *testing.T) {
 		t.Fatalf("host/status = %q %d, want %q 401", le.Host, le.Status, host)
 	}
 	// Easytrade's own words are never shown, only a fixed text.
-	want := "Easytrade (" + host + ") 401: E-posta ya da şifre kabul edilmedi."
+	want := "Easytrade (" + host + ") 401: E-posta veya şifre hatalı."
 	if got := le.UserMessage(); got != want {
 		t.Fatalf("message = %q, want %q", got, want)
 	}
@@ -243,7 +243,7 @@ func TestLoginErrResponse(t *testing.T) {
 		if got["EASYTRADE_HOST"] != host || got["EASYTRADE_STATUS"] != strconv.Itoa(c.status) {
 			t.Errorf("%d: details %v", c.status, got)
 		}
-		for _, raw := range []string{"hatalı.", "geçersiz.", "karakter", "kanal için"} {
+		for _, raw := range []string{"geçersiz.", "karakter", "kanal için"} {
 			if strings.Contains(rec.Body.String(), raw) {
 				t.Errorf("%d: Easytrade's text %q reached the response: %s", c.status, raw, rec.Body.String())
 			}

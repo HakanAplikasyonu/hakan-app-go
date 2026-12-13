@@ -122,7 +122,7 @@ firmayı söylemezse `EASYTRADE_COMPANY_UNKNOWN`). Giriş 401 →
 `EASYTRADE_BAD_CREDENTIALS`, 422 → `EASYTRADE_INVALID_INPUT`; mesaj
 sabit bir Türkçe metindir (Easytrade'in kendi metni yalnız günlüğe yazılır),
 sunucu (yalnız host) ve HTTP durumuyla: "Easytrade (pro.easytradetr.com)
-401: E-posta ya da şifre kabul edilmedi.", 422'de `errors` nesnesinin ilk
+401: E-posta veya şifre hatalı.", 422'de `errors` nesnesinin ilk
 alanının adı ("Şifre: Easytrade bu değeri kabul etmedi …"). `details`: `EASYTRADE_HOST`,
 `EASYTRADE_STATUS`, `EASYTRADE_FIELD`. Günlüğe host, durum, Easytrade
 mesajı ve e-postanın yalnız alan adı yazılır; şifre ve e-posta asla.

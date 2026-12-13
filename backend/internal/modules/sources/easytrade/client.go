@@ -212,11 +212,11 @@ func (e *LoginError) SafeReason() string {
 	case e.Status == http.StatusForbidden:
 		return "Bu Easytrade kullanıcısının bu kanaldan giriş yetkisi yok."
 	}
-	return "E-posta ya da şifre kabul edilmedi."
+	return "E-posta veya şifre hatalı."
 }
 
 // UserMessage is the Turkish text shown on screen:
-// "Easytrade (pro.easytradetr.com) 401: E-posta ya da şifre kabul edilmedi."
+// "Easytrade (pro.easytradetr.com) 401: E-posta veya şifre hatalı."
 // It names the server (host only) and the HTTP status; the reason is
 // SafeReason, never Easytrade's answer.
 func (e *LoginError) UserMessage() string {
