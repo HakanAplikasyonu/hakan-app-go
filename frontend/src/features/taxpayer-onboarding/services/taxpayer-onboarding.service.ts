@@ -42,9 +42,10 @@ export const onboardingKeys = {
 };
 
 /**
- * Office side (`/v1/tenant/taxpayer-requests`). Adding a mükellef always
- * answers the same way (D1b): the UI must not branch on anything but the
- * request it sent.
+ * Office side (`/v1/tenant/taxpayer-requests`). Adding a tax id new to the
+ * platform answers `added` (the mükellef is the office's client at once);
+ * a tax id already on the platform answers `consent_requested` (the
+ * mükellef must approve). Nothing else about the tax id is told (D1b).
  */
 export const officeTaxpayerRequestService = {
   list(slug: string, page: { limit: number; offset: number }) {

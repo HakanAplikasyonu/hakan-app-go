@@ -37,10 +37,17 @@ export function useCreateTaxpayerRequest(slug: string) {
   return useAppMutation({
     mutationFn: (body: CreateTaxpayerRequestBody) =>
       officeTaxpayerRequestService.create(slug, body),
-    onSuccess: () =>
+    onSuccess: (out) => {
       void queryClient.invalidateQueries({
         queryKey: onboardingKeys.officeRequestsAll(slug),
-      }),
+      });
+      // A new tax id is added at once: the office's taxpayer lists change.
+      if (out.status === "added") {
+        void queryClient.invalidateQueries({
+          queryKey: ["tenant", slug.toLowerCase(), "engagements"],
+        });
+      }
+    },
   });
 }
 

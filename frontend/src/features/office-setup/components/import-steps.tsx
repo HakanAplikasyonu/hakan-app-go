@@ -414,7 +414,7 @@ function useFailedColumns(batch: TaxpayerImport) {
 function SendOutcome({ batch }: { batch: TaxpayerImport }) {
   const { t } = useLocale();
   const outcome = batch.outcome ?? [];
-  const count = (status: "requested" | "skipped" | "failed") =>
+  const count = (status: TaxpayerImportOutcome["status"]) =>
     outcome.filter((o) => o.status === status).length;
   const failed = outcome.filter((o) => o.status === "failed");
   const columns = useFailedColumns(batch);
@@ -422,6 +422,7 @@ function SendOutcome({ batch }: { batch: TaxpayerImport }) {
     <div className="space-y-3">
       <p className="text-sm font-medium" data-testid="setup-invites-result">
         {t("setup.invites_result", {
+          added: count("added"),
           requested: count("requested"),
           skipped: count("skipped"),
           failed: count("failed"),

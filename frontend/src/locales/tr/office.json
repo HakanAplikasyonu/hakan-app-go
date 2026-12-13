@@ -5154,7 +5154,7 @@
   "luca_onboarding.download_add": "Eklenecek firmaları indir ({{count}})",
   "luca_onboarding.download_selected": "Seçilenleri indir",
   "luca_onboarding.open_setup": "Mükellef listesi yükle",
-  "luca_onboarding.add_hint": "{{add}} firma HAKAN'da mükellefiniz değil: listeyi indirip e-posta sütununu doldurun ve kurulum sihirbazındaki mükellef listesi adımından yükleyin; mükellefe onay e-postası gider, onaylayınca mükellef açılır. {{manual}} firmanın VKN/TCKN'si Luca listesinde yok; bu firmaları elle ekleyin.",
+  "luca_onboarding.add_hint": "{{add}} firma HAKAN'da mükellefiniz değil: listeyi indirip e-posta sütununu doldurun ve kurulum sihirbazındaki mükellef listesi adımından yükleyin; platformda kayıtlı olmayanlar hemen eklenir, zaten kayıtlı olanlara onay e-postası gider. {{manual}} firmanın VKN/TCKN'si Luca listesinde yok; bu firmaları elle ekleyin.",
   "luca_onboarding.firms_empty": "Bağlanmamış Luca firması yok.",
   "luca_onboarding.unlinked_taxpayers": "{{count}} mükellefin Luca firması seçilmedi; hesap planı yalnız bağlı mükellefler için çekilir.",
   "luca_onboarding.progress": "{{read}}/{{total}} mükellefin hesap planı okundu",

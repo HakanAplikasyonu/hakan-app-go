@@ -1,7 +1,8 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { FileScan, MailCheck, Send } from "lucide-react";
+import { CircleCheck, FileScan, MailCheck, Send } from "lucide-react";
+import Link from "next/link";
 import { Suspense, useMemo, useRef, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { z } from "zod";
@@ -95,11 +96,7 @@ const CERT_ERROR_KEYS: Record<string, string> = {
  * fields go into the form. Nothing is saved; the office checks the fields
  * marked "Kontrol et" and sends the form itself.
  */
-function CertificateFill({
-  onRead,
-}: {
-  onRead: (checks: CertChecks) => void;
-}) {
+function CertificateFill({ onRead }: { onRead: (checks: CertChecks) => void }) {
   const { t } = useLocale();
   const { slug } = useTenant();
   const settings = useTenantSettings(slug);
@@ -202,17 +199,22 @@ function CertificateFill({
   );
 }
 
+/** What the last add answered: added at once, or the mükellef must approve. */
+type AddResult =
+  | { kind: "added"; title: string; engagementUuid: string | null }
+  | { kind: "consent"; email: string };
+
 /**
- * "Mükellef ekle" form. Whatever the API knows about the tax id, the answer
- * is the same (D1b), so the form shows one fixed confirmation and never
- * reads anything from the response but success.
+ * "Mükellef ekle" form. A tax id new to the platform is added at once and
+ * the form offers its page; one already on the platform needs the
+ * mükellef's approval, and the form says so plainly.
  */
 function AddTaxpayerForm() {
   const { t } = useLocale();
   const { slug } = useTenant();
   const create = useCreateTaxpayerRequest(slug);
   const [formKey, setFormKey] = useState(0);
-  const [sent, setSent] = useState(false);
+  const [result, setResult] = useState<AddResult | null>(null);
   const [checks, setChecks] = useState<CertChecks>({});
   const schema = useMemo(
     () =>
@@ -247,12 +249,30 @@ function AddTaxpayerForm() {
 
   return (
     <div className="space-y-4">
-      {sent ? (
-        <Alert role="status">
+      {result?.kind === "added" ? (
+        <Alert role="status" data-testid="taxpayer-added">
+          <CircleCheck className="size-4" />
+          <AlertTitle>{t("onboarding.added_title")}</AlertTitle>
+          <AlertDescription>
+            <p>{t("onboarding.added_description", { name: result.title })}</p>
+            {result.engagementUuid ? (
+              <Button asChild size="sm" variant="outline" className="mt-2">
+                <Link
+                  href={routes.tenant.engagement(slug, result.engagementUuid)}
+                >
+                  {t("onboarding.added_open")}
+                </Link>
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {result?.kind === "consent" ? (
+        <Alert role="status" data-testid="taxpayer-consent-requested">
           <MailCheck className="size-4" />
           <AlertTitle>{t("onboarding.sent_title")}</AlertTitle>
           <AlertDescription>
-            {t("onboarding.sent_description")}
+            {t("onboarding.sent_description", { email: result.email })}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -270,8 +290,8 @@ function AddTaxpayerForm() {
           contact_email: "",
         }}
         onSubmit={async (values: FormValues) => {
-          setSent(false);
-          await create.mutateAsync({
+          setResult(null);
+          const out = await create.mutateAsync({
             kind: values.kind,
             tax_id: normalizeTaxId(values.tax_id),
             title: values.title.trim(),
@@ -280,7 +300,15 @@ function AddTaxpayerForm() {
             activity_code: values.activity_code.trim(),
             contact_email: values.contact_email.trim(),
           });
-          setSent(true);
+          setResult(
+            out.status === "added"
+              ? {
+                  kind: "added",
+                  title: out.request.title,
+                  engagementUuid: out.request.engagement_uuid ?? null,
+                }
+              : { kind: "consent", email: out.request.contact_email },
+          );
           setChecks({});
           setFormKey((k) => k + 1);
         }}
@@ -416,6 +444,7 @@ function CancelRequestButton({ request }: { request: TaxpayerRequest }) {
 
 function useRequestColumns(canWrite: boolean) {
   const { t } = useLocale();
+  const { slug } = useTenant();
   return useMemo<ColumnDef<TaxpayerRequest, unknown>[]>(
     () => [
       createColumn<TaxpayerRequest>({
@@ -425,7 +454,22 @@ function useRequestColumns(canWrite: boolean) {
         gridPrimary: true,
         cell: ({ row }) => (
           <>
-            <div className="font-medium">{row.original.title}</div>
+            <div className="font-medium">
+              {row.original.status === "approved" &&
+              row.original.engagement_uuid ? (
+                <Link
+                  className="hover:underline"
+                  href={routes.tenant.engagement(
+                    slug,
+                    row.original.engagement_uuid,
+                  )}
+                >
+                  {row.original.title}
+                </Link>
+              ) : (
+                row.original.title
+              )}
+            </div>
             <div className="text-muted-foreground text-xs">
               {t(KIND_LABEL_KEYS[row.original.kind])}
               {" · "}
@@ -471,7 +515,7 @@ function useRequestColumns(canWrite: boolean) {
           ) : null,
       }),
     ],
-    [canWrite, t],
+    [canWrite, slug, t],
   );
 }
 
