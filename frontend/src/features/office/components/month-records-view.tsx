@@ -1126,6 +1126,10 @@ export function MonthRecordsView({
                       }
                       onFocus={() => setActive(r.key)}
                       onClick={(e: MouseEvent) => {
+                        // Satırın açılır pencereleri (kod seçici) React
+                        // ağacında satırın içinde ama DOM'da dışında:
+                        // oradaki tıklama paneli açmaz.
+                        if (!e.currentTarget.contains(e.target as Node)) return;
                         if (
                           (e.target as HTMLElement).closest(
                             "button, a, [role=checkbox]",

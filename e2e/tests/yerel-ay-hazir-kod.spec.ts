@@ -97,6 +97,8 @@ test("masraf sekmesi yalnız masraf; kod satırda hazır listeden, Tab sıradaki
   await expect(picker.locator('[data-testid="code-picker-quick-item"][data-code="600.01"]')).toHaveCount(0);
   await picker.locator('[data-testid="code-picker-group"] [data-code="770.02"]').click();
   await expect(row(a)).toHaveAttribute("data-code", "770.02", { timeout: 30_000 });
+  // Seçicideki tıklama satırın yan panelini açmaz.
+  await expect(office.getByTestId("month-record-sheet")).toHaveCount(0);
 
   // Klavye: satırda C seçiciyi açar; yazınca planda arar; Tab kaydedip
   // sıradaki kaydın seçicisini açar.

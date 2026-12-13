@@ -620,6 +620,8 @@ export function MonthEditGrid({
                           "outline-primary z-[2] outline-2 -outline-offset-2",
                       )}
                       onMouseDown={(e) => {
+                        // Kod seçicinin (portal) tıklaması hücreye düşmez.
+                        if (!e.currentTarget.contains(e.target as Node)) return;
                         if (isEditing) return;
                         e.preventDefault();
                         if (editing) commit(null);
