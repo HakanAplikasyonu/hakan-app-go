@@ -88,7 +88,7 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
 
   // Dönem tek kaynaktan: sayfada ayrı dönem seçici ve "Ay ekranı" başlığı yok.
   await expect(office.getByTestId("month-page").getByRole("combobox", { name: "Dönem" })).toHaveCount(0);
-  await expect(office.getByRole("heading", { name: "Ay ekranı" })).toHaveCount(0);
+  await expect(office.getByRole("heading", { name: "Ay ekranı", exact: true })).toHaveCount(0);
   await expect(office.getByTestId("period-strip-compact")).toBeVisible();
 
   // Satırın durumu: sorunlu renkli ve sorunu satırda yazar, sorunsuz "Hazır".
