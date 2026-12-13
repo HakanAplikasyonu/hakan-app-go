@@ -456,7 +456,7 @@ function useTaxpayerColumns(
         labelKey: "office.taxpayers.col_signals",
         accessorFn: (r) => attentionScore(r.signals),
         enableSorting: false,
-        meta: { cellClassName: "min-w-48" },
+        meta: { cellClassName: "min-w-64" },
         cell: ({ row }) => <SignalChips s={row.original.signals} />,
       }),
       createColumn<TaxpayerRow>({
