@@ -81,10 +81,13 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
   const bank = office.getByTestId("month-tab-bank");
   await expect(bank).toContainText("Banka 1");
   await expect(bank).toContainText("Sorun yok");
-  // Bütün türler sabit sırada, fişi olmayan tür 0 der.
+  // Bütün türler görünür: fişi olanlar sabit sırada önde, fişi olmayan
+  // türler sonda, soluk ve 0 der.
   const kinds = office.getByTestId("month-tabs").getByRole("tab");
-  await expect(kinds).toHaveText([/^Tümü/, /^Alış/, /^Satış/, /^Masraf/, /^Z raporu/, /^Banka/, /^Diğer/]);
+  await expect(kinds).toHaveText([/^Tümü/, /^Masraf/, /^Banka/, /^Alış/, /^Satış/, /^Z raporu/, /^Diğer/]);
   await expect(office.getByTestId("month-tab-sales_invoice")).toHaveAttribute("data-total", "0");
+  await expect(office.getByTestId("month-tab-sales_invoice")).toHaveAttribute("data-empty", "true");
+  await expect(office.getByTestId("month-tab-bank")).not.toHaveAttribute("data-empty", /.*/);
   await expect(office.getByTestId("month-tab-sales_invoice")).toContainText("Kayıt yok");
 
   // Dönem tek kaynaktan: sayfada ayrı dönem seçici ve "Ay ekranı" başlığı yok.
@@ -100,8 +103,10 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
   await expect(entryRow(drafts["masraf-temiz"])).toHaveAttribute("data-state", "ready");
   await expect(entryRow(drafts["masraf-temiz"]).getByTestId("month-entry-ready")).toBeVisible();
 
-  // Sorunlu süzgeci: yalnız sorunlu fiş; adreste kalır.
-  await office.getByTestId("month-tab-problems").click();
+  // Sorunlu süzgeci (aramanın yanında, sayısı seçili türden): yalnız
+  // sorunlu fiş; adreste kalır.
+  await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("data-count", "1");
+  await office.getByTestId("month-attention-filter").click();
   await expect(office).toHaveURL(/sorunlu=1/);
   await expect(office.getByTestId("luca-preview-entry")).toHaveCount(1);
   await expect(entryRow(drafts["masraf-sorunlu"])).toBeVisible();
@@ -112,10 +117,17 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
   await expect(office.getByTestId("luca-preview-entry")).toHaveCount(0);
   await expect(office.getByText("Bu türde sorunlu fiş yok.")).toBeVisible();
 
+  // Fişi olmayan tür: boş ekran o türün yükleme eylemini önerir.
+  await office.getByTestId("month-tab-z_report").click();
+  await expect(office.getByTestId("month-kind-empty")).toHaveAttribute("data-kind", "z_report");
+  await expect(office.getByTestId("month-kind-empty-upload")).toHaveText("Z raporu yükle");
+  await office.getByTestId("month-tab-bank").click();
+
   // Yenileyince süzgeç yerinde; süzgeç kapanınca banka fişi görünür.
   await office.reload();
-  await expect(office.getByTestId("month-tab-problems")).toHaveAttribute("aria-pressed", "true");
-  await office.getByTestId("month-tab-problems").click();
+  await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("aria-pressed", "true");
+  await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("data-count", "0");
+  await office.getByTestId("month-attention-filter").click();
   await expect(office.getByTestId("luca-preview-entry")).toHaveCount(1);
   await expect(entryRow(drafts.banka)).toBeVisible();
 });
@@ -227,6 +239,49 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
 
   await office.unroute(/\/api\/v1\/tenant\/desktop-helper-settings(\?|$)/);
   await office.unroute(/\/api\/v1\/tenant\/agent-tasks(\?|$)/);
+});
+
+test("tek araç satırı: görünüm, Yükle, asıl eylem ve ⋯; kalıcı bırakma satırı yok", async () => {
+  await office.goto(monthUrl());
+  const bar = office.getByTestId("month-actions");
+  await expect(bar).toHaveCount(1);
+  await expect(bar.getByTestId("month-view-records")).toBeVisible();
+  await expect(bar.getByTestId("month-upload")).toBeVisible();
+  await expect(bar.getByTestId("month-more")).toBeVisible();
+  // Ekstre yükleme "Yükle"nin içinde; ayrı düğme, bırakma satırı ve sarı
+  // dikkat şeridi yok.
+  await expect(bar.getByRole("button", { name: "Ekstre yükle" })).toBeHidden();
+  await expect(office.getByTestId("smart-drop-area")).toHaveCount(0);
+  await expect(office.getByTestId("month-attention")).toHaveCount(0);
+  await expect(office.getByTestId("month-tab-problems")).toHaveCount(0);
+  // Ay ekranında "… dönemine süzüldü · temizle" notu yok (dönem üst çubukta).
+  await expect(office.getByTestId("period-filter-note")).toHaveCount(0);
+
+  // Yükle: türü otomatik bulan seçici ve türüyle yükleme.
+  await bar.getByTestId("month-upload").click();
+  await expect(office.getByTestId("month-upload-auto")).toBeVisible();
+  await expect(office.getByTestId("month-upload-bank")).toHaveText("Banka ekstresi");
+  await office.keyboard.press("Escape");
+
+  // ⋯: toplu hesap değişikliği ve ayarlar.
+  await bar.getByTestId("month-more").click();
+  const menu = office.getByTestId("month-more-menu");
+  await expect(menu.getByTestId("month-account-change")).toBeVisible();
+  await menu.getByTestId("month-settings-toggle").click();
+  await expect(office.getByTestId("month-settings")).toBeVisible();
+
+  // Sürüklerken bütün sayfa bırakma alanı: "Bırakın" örtüsü.
+  const dt = await office.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(["x"], "fatura.xml", { type: "text/xml" }));
+    return d;
+  });
+  await office.dispatchEvent('[data-testid="month-page"]', "dragover", { dataTransfer: dt });
+  const overlay = office.getByTestId("month-drop-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("Dosyaları bırakın");
+  await overlay.dispatchEvent("dragleave", { dataTransfer: dt });
+  await expect(overlay).toHaveCount(0);
 });
 
 test("ekrana bırakılan e-Fatura XML'i yükleme yoluna gider", async () => {

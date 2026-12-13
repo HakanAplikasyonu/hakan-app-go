@@ -25,10 +25,14 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
-import { StatusPill } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   Sheet,
   SheetContent,
@@ -57,9 +61,9 @@ import {
   canApprove,
   canChangeCode,
   filterRecords,
+  lowConfidence,
   needsAttention,
   rangeKeys,
-  RECORD_FILTERS,
   type MonthRecord,
   type RecordFilter,
 } from "../lib/month-records";
@@ -73,9 +77,10 @@ import {
   Amount,
   CodeBadge,
   reasonLabel,
+  RecordStatusBadge,
   severityClass,
-  STATUS_TONE,
   warningLabel,
+  warningShort,
 } from "./month-record-parts";
 import { MonthStackEditor } from "./month-stack-editor";
 import { CodePicker } from "./review-code-picker";
@@ -84,8 +89,10 @@ import { ZReportQuickView } from "./zreport-quick-view";
 /** Ekranda bir kerede çizilen satır ("Daha fazla" ile artar). */
 const ROW_PAGE = 300;
 
-/** Satırın rengi: engelleyen kırmızı, uyarılı sarı. */
+/** Satırın rengi: engelleyen kırmızı, uyarılı sarı; aktarılan soluk. */
 function rowTone(r: MonthRecord) {
+  if (r.status === "transferred")
+    return "border-l-transparent text-muted-foreground [&_.font-medium]:font-normal";
   if (blocking(r)) return "bg-danger-tint/50 border-l-status-blocking";
   // Bilgi düzeyindeki uyarı satırda yazar ama satırı boyamaz.
   if (r.warnings.some((w) => w.severity !== "info") || r.flag)
@@ -166,6 +173,64 @@ function CodeCell({
   );
 }
 
+/**
+ * Satırdaki uyarı (#1167 UX): ilk uyarının kısa adı ve "+N"; bütün
+ * uyarıların tam metni ipucunda (yan panelde de).
+ */
+function WarningCell({ r }: { r: MonthRecord }) {
+  const { t, locale } = useLocale();
+  const first = r.warnings[0];
+  const more = r.warnings.length - 1 + (first && r.flag ? 1 : 0);
+  const full = [
+    ...(r.flag ? [t("office.month_records.flagged")] : []),
+    ...r.warnings.map((w) => warningLabel(t, w, locale)),
+  ];
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            "inline-flex max-w-full min-w-0 items-center gap-1 text-xs",
+            first ? severityClass(first) : "text-status-warning",
+          )}
+          tabIndex={0}
+          aria-label={full.join(". ")}
+          data-testid="month-record-warning"
+          data-codes={r.warnings
+            .map((w) => (w.kind === "issue" ? w.issue.code : w.code))
+            .join(" ")}
+        >
+          {first ? (
+            <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+          ) : (
+            <Flag className="size-3.5 shrink-0" aria-hidden />
+          )}
+          <span className="truncate" data-testid="month-record-warning-short">
+            {first
+              ? warningShort(t, first)
+              : t("office.month_records.short.REVIEW_FLAGGED")}
+          </span>
+          {more > 0 ? (
+            <span
+              className="bg-surface-3 text-text-2 shrink-0 rounded px-1 text-[10px] font-medium tabular-nums"
+              data-testid="month-record-warning-more"
+            >
+              {t("office.month_records.more_short", { count: more })}
+            </span>
+          ) : null}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="left" className="max-w-sm">
+        <ul className="space-y-0.5" data-testid="month-record-warning-full">
+          {full.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** Kaydın tam görünümü: belge, kod, uyarılar, satırlar, onay, gezinme. */
 function RecordSheet({
   engagement,
@@ -240,9 +305,7 @@ function RecordSheet({
                 >
                   {r.number || "—"}
                 </span>
-                <StatusPill tone={STATUS_TONE[r.status]} className="py-0">
-                  {t(`office.month_records.status.${r.status}`)}
-                </StatusPill>
+                <RecordStatusBadge status={r.status} />
               </SheetTitle>
               <SheetDescription className="flex flex-wrap gap-x-3">
                 <span>{dateText(r.date ?? undefined, locale) || "—"}</span>
@@ -534,6 +597,8 @@ export type MonthRecordsViewProps = {
   period: string;
   kind: PreviewKind | "";
   attention: boolean;
+  /** "Dikkat isteyenler" süzgecini aç / kapat (adres parametresi). */
+  onAttention: (on: boolean) => void;
   filter: Exclude<RecordFilter, "" | "attention"> | "";
   onFilter: (f: Exclude<RecordFilter, "" | "attention"> | "") => void;
   records: readonly MonthRecord[];
@@ -554,6 +619,7 @@ export function MonthRecordsView({
   period,
   kind,
   attention,
+  onAttention,
   filter,
   onFilter,
   records,
@@ -591,6 +657,16 @@ export function MonthRecordsView({
     [records, kind, filter, attention, search],
   );
   const visible = shown.slice(0, limit);
+  // Süzgeç sayıları seçili türden (Tümü'de bütün kayıtlar): kartın
+  // "N dikkat" sayısıyla aynı.
+  const counts = useMemo(() => {
+    const ofKind = kind ? records.filter((r) => r.kind === kind) : records;
+    return {
+      attention: ofKind.filter(needsAttention).length,
+      low: ofKind.filter(lowConfidence).length,
+      warnings: ofKind.filter((r) => r.warnings.length > 0 || !!r.flag).length,
+    };
+  }, [records, kind]);
   const picked = shown.filter((r) => selected.has(r.key));
   const openIndex = openKey ? shown.findIndex((r) => r.key === openKey) : -1;
   const openRecord = openIndex >= 0 ? shown[openIndex] : null;
@@ -799,7 +875,24 @@ export function MonthRecordsView({
           aria-label={t("office.month_records.filters_label")}
           className="flex flex-wrap items-center gap-1"
         >
-          {RECORD_FILTERS.filter((f) => f !== "attention").map((f) => {
+          <Button
+            type="button"
+            size="sm"
+            variant={attention ? "secondary" : "ghost"}
+            className={cn(
+              "h-7 px-2 text-xs",
+              attention && "bg-warn-tint text-warn hover:bg-warn-tint",
+            )}
+            aria-pressed={attention}
+            onClick={() => onAttention(!attention)}
+            data-testid="month-attention-filter"
+            data-count={counts.attention}
+          >
+            <CircleAlert className="size-3.5" aria-hidden />
+            {t("office.month_records.attention_filter")}
+            <span className="tabular-nums">{counts.attention}</span>
+          </Button>
+          {(["low", "warnings"] as const).map((f) => {
             const on = filter === f;
             return (
               <Button
@@ -809,10 +902,14 @@ export function MonthRecordsView({
                 variant={on ? "secondary" : "ghost"}
                 className="h-7 px-2 text-xs"
                 aria-pressed={on}
-                onClick={() => onFilter(on ? "" : (f as "low" | "warnings"))}
+                onClick={() => onFilter(on ? "" : f)}
                 data-testid={`month-records-filter-${f}`}
+                data-count={counts[f]}
               >
                 {t(`office.month_records.filter_${f}`)}
+                <span className="text-muted-foreground tabular-nums">
+                  {counts[f]}
+                </span>
               </Button>
             );
           })}
@@ -888,7 +985,6 @@ export function MonthRecordsView({
             <div className="divide-line divide-y">
               {visible.map((r, i) => {
                 const on = selected.has(r.key);
-                const first = r.warnings[0];
                 return (
                   <div
                     key={r.key}
@@ -991,52 +1087,14 @@ export function MonthRecordsView({
                       />
                     </span>
                     <span role="gridcell" className="max-lg:text-right">
-                      <StatusPill
-                        tone={STATUS_TONE[r.status]}
-                        className="py-0 text-[11px]"
-                        data-testid="month-record-status"
-                      >
-                        {t(`office.month_records.status.${r.status}`)}
-                      </StatusPill>
+                      <RecordStatusBadge status={r.status} />
                     </span>
                     <span
                       role="gridcell"
                       className="min-w-0 max-lg:col-span-2 max-lg:col-start-2"
                     >
-                      {first || r.flag ? (
-                        <span
-                          className={cn(
-                            "flex min-w-0 items-start gap-1 text-xs",
-                            first
-                              ? severityClass(first)
-                              : "text-status-warning",
-                          )}
-                          data-testid="month-record-warning"
-                          title={r.warnings
-                            .map((w) => warningLabel(t, w, locale))
-                            .join("\n")}
-                        >
-                          <span
-                            className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-current/15 text-[10px] font-bold"
-                            aria-hidden
-                          >
-                            !
-                          </span>
-                          <span className="line-clamp-2">
-                            {first
-                              ? warningLabel(t, first, locale)
-                              : t("office.month_records.flagged")}
-                            {r.warnings.length > 1
-                              ? ` ${t("office.month.more_issues", { count: r.warnings.length - 1 })}`
-                              : ""}
-                          </span>
-                          {r.flag && first ? (
-                            <Flag
-                              className="text-status-warning mt-0.5 size-3 shrink-0"
-                              aria-label={t("office.month_records.flagged")}
-                            />
-                          ) : null}
-                        </span>
+                      {r.warnings.length || r.flag ? (
+                        <WarningCell r={r} />
                       ) : null}
                     </span>
                   </div>
@@ -1073,18 +1131,7 @@ export function MonthRecordsView({
           <span className="text-sm font-medium" data-testid="month-selected">
             {t("office.month_records.selected", { count: picked.length })}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={() => setSelected(new Set())}
-            data-testid="month-clear-selection"
-          >
-            <X className="size-3.5" aria-hidden />
-            {t("office.month.clear_selection")}
-          </Button>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -1096,19 +1143,21 @@ export function MonthRecordsView({
               <Layers className="size-4" aria-hidden />
               {t("office.month_stack.open_selected")}
             </Button>
-            {canFlag ? (
+            {canApproveAny ? (
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={busy}
-                onClick={() => void flag(picked)}
-                data-testid="month-records-flag"
+                onClick={() => void approve(picked, true)}
+                data-testid="month-records-approve"
               >
-                <Flag className="size-4" aria-hidden />
-                {picked.every((r) => r.flag)
-                  ? t("office.month_records.unflag")
-                  : t("office.month_records.flag")}
+                {busy ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Check className="size-4" />
+                )}
+                {t("office.month_records.approve")}
               </Button>
             ) : null}
             {canEditCode ? (
@@ -1134,23 +1183,33 @@ export function MonthRecordsView({
                 </Button>
               </CodePicker>
             ) : null}
-            {canApproveAny ? (
+            {canFlag ? (
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={busy}
-                onClick={() => void approve(picked, true)}
-                data-testid="month-records-approve"
+                onClick={() => void flag(picked)}
+                data-testid="month-records-flag"
               >
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Check className="size-4" />
-                )}
-                {t("office.month_records.approve_suggestions")}
+                <Flag className="size-4" aria-hidden />
+                {picked.every((r) => r.flag)
+                  ? t("office.month_records.unflag")
+                  : t("office.month_records.flag")}
               </Button>
             ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setSelected(new Set())}
+              data-testid="month-clear-selection"
+            >
+              <X className="size-4" aria-hidden />
+              {t("office.month.clear_selection")}
+            </Button>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {sendBar(sendKinds)}
           </div>
         </div>

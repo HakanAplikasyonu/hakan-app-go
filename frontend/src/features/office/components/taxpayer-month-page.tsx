@@ -3,12 +3,15 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   CircleCheck,
   ExternalLink,
+  FileUp,
   List,
   ListChecks,
   Loader2,
+  MoreHorizontal,
   RefreshCw,
   Replace,
   Settings2,
@@ -25,14 +28,22 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type ReactNode,
 } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -177,9 +188,10 @@ function transferText(
 /**
  * "Son çekme · Şimdi çek" (#1167): mükellefin e-Fatura entegratör
  * bağlantısı varsa ekrandan çıkmadan faturalar çekilir (mevcut eşitleme
- * ucu). Bağlantı yoksa görünmez.
+ * ucu). Bağlantı yoksa `available` yanlıştır; düğme "⋯" menüsünde ve boş
+ * fatura türünde görünür.
  */
-function SyncControl({ engagement }: { engagement: string }) {
+function useEinvoiceSync(engagement: string) {
   const { t } = useLocale();
   const { permissions: perms } = useTenant();
   const date = useDate();
@@ -187,13 +199,11 @@ function SyncControl({ engagement }: { engagement: string }) {
   const active = (connections.data?.items ?? []).filter(
     (c) => c.state !== "draft" && c.state !== "disabled",
   );
-  if (!active.length) return null;
   const last = active
     .map((c) => c.last_success_at ?? "")
     .filter(Boolean)
     .sort()
     .at(-1);
-  const canSync = perms.includes(permissions.tenant.engagements.write);
   const run = async () => {
     try {
       for (const c of active) await sync.mutateAsync(c.uuid);
@@ -202,48 +212,23 @@ function SyncControl({ engagement }: { engagement: string }) {
       toast.error(t("office.month.sync_failed"));
     }
   };
-  return (
-    <span
-      className="text-muted-foreground inline-flex items-center gap-2 text-xs"
-      data-testid="month-sync"
-    >
-      {last
-        ? t("office.month.sync_last", { date: date(last) })
-        : t("office.month.sync_never")}
-      {canSync ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 px-2 text-xs"
-          disabled={sync.isPending}
-          onClick={() => void run()}
-          data-testid="month-sync-now"
-        >
-          {sync.isPending ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <RefreshCw className="size-3.5" aria-hidden />
-          )}
-          {t("office.month.sync_now")}
-        </Button>
-      ) : null}
-    </span>
-  );
+  return {
+    available: active.length > 0,
+    canSync: perms.includes(permissions.tenant.engagements.write),
+    pending: sync.isPending,
+    lastText: last
+      ? t("office.month.sync_last", { date: date(last) })
+      : t("office.month.sync_never"),
+    run,
+  };
 }
 
 /**
  * Henüz fişe dönmemiş işler: onay bekleyen öneriler ve açık uyarılar
- * (sayı, tek satırlık sorgu). Her biri kendi ekranını bu ayla açar.
+ * (sayı, tek satırlık sorgu). "⋯" menüsünde, her biri kendi ekranını bu
+ * ayla açar; kayıtların kendi uyarıları listede.
  */
-function AttentionStrip({
-  engagement,
-  period,
-}: {
-  engagement: string;
-  period: string;
-}) {
-  const { t } = useLocale();
+function useAttentionLinks(engagement: string, period: string) {
   const { slug, permissions: perms } = useTenant();
   const canReview = perms.includes(permissions.tenant.review.read);
   const canWarnings = perms.includes(permissions.tenant.warnings.read);
@@ -258,35 +243,92 @@ function AttentionStrip({
     engagement,
     canWarnings,
   );
-  const pending = review.data?.total ?? 0;
-  const open = Number(warnings.data?.total ?? 0);
-  if (!pending && !open) return null;
   const q = `?period=${encodeURIComponent(period)}`;
+  return {
+    pending: review.data?.total ?? 0,
+    open: Number(warnings.data?.total ?? 0),
+    reviewHref: `${routes.tenant.engagementReview(slug, engagement)}${q}`,
+    warningsHref: `${routes.tenant.engagementWarnings(slug, engagement)}${q}`,
+  };
+}
+
+/** Türü boş ayda o türün yükleme / çekme eylemi (#1167 UX). */
+const KIND_UPLOAD: Partial<Record<PreviewKind, DropChoice>> = {
+  purchase_invoice: "invoices",
+  sales_invoice: "invoices",
+  expense: "expenses",
+  z_report: "zreports",
+  bank: "bank",
+};
+
+function KindEmpty({
+  kind,
+  canUpload,
+  onPick,
+  sync,
+}: {
+  kind: PreviewKind;
+  canUpload: boolean;
+  onPick: (c: DropChoice) => void;
+  sync: ReturnType<typeof useEinvoiceSync>;
+}) {
+  const { t } = useLocale();
+  const choice = KIND_UPLOAD[kind];
+  const invoice = kind === "purchase_invoice" || kind === "sales_invoice";
+  const actions: ReactNode[] = [];
+  if (canUpload && choice)
+    actions.push(
+      <Button
+        key="upload"
+        type="button"
+        size="sm"
+        onClick={() => onPick(choice)}
+        data-testid="month-kind-empty-upload"
+      >
+        <Upload className="size-4" aria-hidden />
+        {t(`office.month.upload_${choice}`)}
+      </Button>,
+    );
+  if (invoice && sync.available && sync.canSync)
+    actions.push(
+      <Button
+        key="sync"
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={sync.pending}
+        onClick={() => void sync.run()}
+        data-testid="month-kind-empty-sync"
+      >
+        {sync.pending ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+        ) : (
+          <RefreshCw className="size-4" aria-hidden />
+        )}
+        {t("office.month.sync_einvoice")}
+      </Button>,
+    );
   return (
-    <div
-      className="border-line bg-warn-tint/40 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-sm"
-      data-testid="month-attention"
-    >
-      <CircleAlert className="text-status-warning size-4" aria-hidden />
-      {pending ? (
-        <Link
-          href={`${routes.tenant.engagementReview(slug, engagement)}${q}`}
-          className="hover:underline"
-          data-testid="month-attention-review"
-        >
-          {t("office.month.attention_review", { count: pending })}
-        </Link>
-      ) : null}
-      {open ? (
-        <Link
-          href={`${routes.tenant.engagementWarnings(slug, engagement)}${q}`}
-          className="hover:underline"
-          data-testid="month-attention-warnings"
-        >
-          {t("office.month.attention_warnings", { count: open })}
-        </Link>
-      ) : null}
-    </div>
+    <EmptyState
+      className="border-line rounded-lg border"
+      title={t("office.month.kind_empty", {
+        kind: t(`office.month.kind_short.${kind}`),
+      })}
+      description={
+        actions.length ? t("office.month.kind_empty_hint") : undefined
+      }
+      action={
+        actions.length ? (
+          <div
+            className="flex flex-wrap justify-center gap-2"
+            data-testid="month-kind-empty"
+            data-kind={kind}
+          >
+            {actions}
+          </div>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -559,9 +601,9 @@ function EntrySheet({
 }
 
 const STATUS_TONE: Record<PreviewEntry["status"], StatusTone> = {
-  draft: "neutral",
+  draft: "info",
   approved: "ok",
-  exported: "info",
+  exported: "neutral",
 };
 
 /** Kartın durum rengi: sorunlu fiş renkli zemin ve solda şerit. */
@@ -707,6 +749,10 @@ function MonthInner({ engagement }: { engagement: string }) {
   const canEdit = perms.includes(permissions.tenant.journals.write);
   const canApprove = perms.includes(permissions.tenant.journals.approve);
   const canExport = perms.includes(permissions.tenant.journals.export);
+  const canUpload =
+    perms.includes(permissions.tenant.invoices.write) ||
+    perms.includes(permissions.tenant.receipts.write) ||
+    perms.includes(permissions.tenant.bank.write);
 
   // Adres: tür, sorunlu, Excel görünümü (yenileyince ve bağlantıyla kalır).
   const setParam = (key: string, value: string | null) => {
@@ -738,7 +784,6 @@ function MonthInner({ engagement }: { engagement: string }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [openUuid, setOpenUuid] = useState<string | null>(null);
   const [fix, setFix] = useState<FixTarget | null>(null);
-  const [choice, setChoice] = useState<DropChoice>("auto");
   const [dragging, setDragging] = useState(false);
   const [approving, setApproving] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -804,6 +849,17 @@ function MonthInner({ engagement }: { engagement: string }) {
   const pickedEntries = entries.filter((e) => selected.has(e.uuid));
   const all = tabs[0];
   const current = tabs.find((x) => x.tab === tab) ?? all;
+  // Kartlar: Tümü başta, kaydı olan türler sabit sırada, boş türler sonda.
+  const orderedTabs = useMemo(
+    () => [
+      ...tabs.filter((x) => !x.tab || x.total > 0),
+      ...tabs.filter((x) => x.tab && x.total === 0),
+    ],
+    [tabs],
+  );
+  const sync = useEinvoiceSync(engagement);
+  const links = useAttentionLinks(engagement, period);
+  const pickFiles = (c: DropChoice) => dropRef.current?.pick(dropPageOf(c));
 
   const toggle = useCallback((e: PreviewEntry) => {
     setSelected((prev) => {
@@ -873,9 +929,12 @@ function MonthInner({ engagement }: { engagement: string }) {
     clearSelection();
   };
 
-  // Sayfanın her yerine dosya bırakılabilir (alanın kendisi de alır).
+  // Sürüklerken bütün sayfa bırakma alanıdır: üstteki örtü dosyaları alır
+  // ve türüne göre yollar (kalıcı bırakma satırı yok, #1167 UX).
+  const hasFiles = (e: DragEvent) =>
+    Array.from(e.dataTransfer?.types ?? []).includes("Files");
   const onDragOver = (e: DragEvent) => {
-    if (!e.dataTransfer.types.includes("Files")) return;
+    if (!canUpload || !hasFiles(e)) return;
     e.preventDefault();
     if (!dragging) setDragging(true);
   };
@@ -885,11 +944,6 @@ function MonthInner({ engagement }: { engagement: string }) {
     e.preventDefault();
     dropRef.current?.take(Array.from(e.dataTransfer.files));
   };
-
-  const canUpload =
-    perms.includes(permissions.tenant.invoices.write) ||
-    perms.includes(permissions.tenant.receipts.write) ||
-    perms.includes(permissions.tenant.bank.write);
 
   const settingsId = "month-settings";
   const sendLabel = (kinds: readonly LucaKind[]) =>
@@ -903,94 +957,141 @@ function MonthInner({ engagement }: { engagement: string }) {
 
   return (
     <div
-      className={cn(
-        "relative space-y-3",
-        pickedEntries.length && "pb-20",
-        dragging && "outline-brand rounded-lg outline-2 outline-dashed",
-      )}
+      className={cn("relative space-y-3", pickedEntries.length && "pb-20")}
+      onDragEnter={onDragOver}
       onDragOver={onDragOver}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
-      }}
       onDrop={onDrop}
       data-testid="month-page"
     >
-      {/* Araç satırı: görünüm, entegratörden çekme, yükleme, ayarlar ve
-          asıl eylem (Luca'ya aktar). Dönem üst çubukta (tek kaynak). */}
-      <div
-        className="flex flex-wrap items-center gap-2"
-        data-testid="month-actions"
-      >
+      {/* Sürüklerken bütün sayfa: "Bırakın" örtüsü. */}
+      {dragging ? (
+        <div
+          className="bg-brand-tint/50 fixed inset-0 z-50 flex items-center justify-center p-6 backdrop-blur-[1px]"
+          onDragOver={(e) => e.preventDefault()}
+          onDragLeave={(e) => {
+            const to = e.relatedTarget as Node | null;
+            if (!to || !e.currentTarget.contains(to)) setDragging(false);
+          }}
+          data-testid="month-drop-overlay"
+        >
+          <div className="border-brand bg-background pointer-events-none flex max-w-md flex-col items-center gap-2 rounded-xl border-2 border-dashed px-8 py-6 text-center shadow-lg">
+            <FileUp className="text-brand size-8" aria-hidden />
+            <p className="text-lg font-semibold">
+              {t("office.month.drop_overlay")}
+            </p>
+            <p className="text-muted-foreground text-sm">
+              {t("office.month.drop_overlay_hint")}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Tek araç satırı: solda görünüm; sağda Yükle, asıl eylem (Fişler ve
+          aktarım / Luca'ya aktar) ve "⋯" (toplu hesap değişikliği, ayarlar,
+          entegratörden çekme, öneri ve uyarı ekranları). Dönem üst çubukta. */}
+      <div className="flex items-center gap-2" data-testid="month-actions">
         <div
           role="group"
           aria-label={t("office.luca_sheet.view_label")}
-          className="border-line bg-surface-2 flex items-center rounded-md border p-0.5"
+          className="border-line bg-surface-2 flex shrink-0 items-center rounded-md border p-0.5"
         >
-          {VIEWS.map((v) => (
-            <Button
-              key={v}
-              type="button"
-              size="sm"
-              variant={v === view ? "secondary" : "ghost"}
-              className="h-7 px-3 text-xs"
-              aria-pressed={v === view}
-              onClick={() => {
-                setParam(VIEW_PARAM, VIEW_VALUE[v]);
-                clearSelection();
-              }}
-              data-testid={`month-view-${v}`}
-            >
-              {v === "excel" ? (
-                <SheetIcon className="size-3.5" aria-hidden />
-              ) : v === "list" ? (
-                <List className="size-3.5" aria-hidden />
-              ) : (
-                <ListChecks className="size-3.5" aria-hidden />
-              )}
-              {v === "records"
+          {VIEWS.map((v) => {
+            const label =
+              v === "records"
                 ? t("office.month_records.view")
                 : v === "list"
                   ? t("office.month_records.view_entries")
-                  : t(`office.luca_sheet.view_${v}`)}
-            </Button>
-          ))}
+                  : t(`office.luca_sheet.view_${v}`);
+            return (
+              <Button
+                key={v}
+                type="button"
+                size="sm"
+                variant={v === view ? "secondary" : "ghost"}
+                className="h-7 px-3 text-xs max-sm:px-2"
+                aria-pressed={v === view}
+                aria-label={label}
+                onClick={() => {
+                  setParam(VIEW_PARAM, VIEW_VALUE[v]);
+                  clearSelection();
+                }}
+                data-testid={`month-view-${v}`}
+              >
+                {v === "excel" ? (
+                  <SheetIcon className="size-3.5" aria-hidden />
+                ) : v === "list" ? (
+                  <List className="size-3.5" aria-hidden />
+                ) : (
+                  <ListChecks className="size-3.5" aria-hidden />
+                )}
+                <span className="max-sm:sr-only">{label}</span>
+              </Button>
+            );
+          })}
         </div>
-        <SyncControl engagement={engagement} />
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           {perms.includes(permissions.tenant.bank.write) ? (
+            // Ekstrenin pencereleri (hesap seçimi, kolon eşleme, geri al);
+            // ekstre "Yükle"den ya da bırakılarak gelir.
             <BankStatementUpload
               engagement={engagement}
               variant="outline"
               size="sm"
               allowUndo
+              hideTrigger
               dropHandle={bankDrop}
               onImported={refresh}
             />
           ) : null}
-          {canEdit ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setParam(PANEL_PARAM, ACCOUNT_CHANGE_PANEL)}
-              data-testid="month-account-change"
-            >
-              <Replace className="size-4" aria-hidden />
-              {t("office.account_change.open")}
-            </Button>
+          {canUpload ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={t("office.month.upload")}
+                  data-testid="month-upload"
+                >
+                  <Upload className="size-4" aria-hidden />
+                  <span className="max-sm:sr-only">
+                    {t("office.month.upload")}
+                  </span>
+                  <ChevronDown className="size-3.5 max-sm:hidden" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="w-72"
+                data-testid="month-upload-menu"
+              >
+                <DropdownMenuItem
+                  onSelect={() => pickFiles("auto")}
+                  data-testid="month-upload-auto"
+                >
+                  <FileUp className="size-4" aria-hidden />
+                  {t("office.month.upload_pick")}
+                </DropdownMenuItem>
+                <p className="text-muted-foreground px-2 pb-1.5 text-xs">
+                  {t("office.month.drop_hint_auto")}
+                </p>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                  {t("office.month.upload_as")}
+                </DropdownMenuLabel>
+                {DROP_CHOICES.filter((c) => c !== "auto").map((c) => (
+                  <DropdownMenuItem
+                    key={c}
+                    onSelect={() => pickFiles(c)}
+                    title={t(`office.month.drop_hint_${c}`)}
+                    data-testid={`month-upload-${c}`}
+                  >
+                    {t(`office.month.drop_${c}`)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant={settingsOpen ? "secondary" : "ghost"}
-            aria-expanded={settingsOpen}
-            aria-controls={settingsId}
-            onClick={() => setSettingsOpen((o) => !o)}
-            data-testid="month-settings-toggle"
-          >
-            <Settings2 className="size-4" aria-hidden />
-            {t("office.month.settings")}
-          </Button>
           {pickedEntries.length ? null : lucaOn ? (
             <LucaSendButton
               engagement={engagement}
@@ -1002,12 +1103,110 @@ function MonthInner({ engagement }: { engagement: string }) {
               label={sendLabel(sendKinds)}
             />
           ) : (
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" className="max-sm:hidden">
               <Link href={journalsHref} data-testid="month-to-journals">
                 {t("office.month.to_journals")}
               </Link>
             </Button>
           )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="px-2"
+                aria-label={t("office.month.more")}
+                data-testid="month-more"
+              >
+                <MoreHorizontal className="size-4" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-64"
+              data-testid="month-more-menu"
+            >
+              {!lucaOn && !pickedEntries.length ? (
+                <DropdownMenuItem asChild className="sm:hidden">
+                  <Link href={journalsHref}>
+                    {t("office.month.to_journals")}
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {canEdit ? (
+                <DropdownMenuItem
+                  onSelect={() => setParam(PANEL_PARAM, ACCOUNT_CHANGE_PANEL)}
+                  data-testid="month-account-change"
+                >
+                  <Replace className="size-4" aria-hidden />
+                  {t("office.account_change.open")}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={() => setSettingsOpen((o) => !o)}
+                aria-expanded={settingsOpen}
+                aria-controls={settingsId}
+                data-testid="month-settings-toggle"
+              >
+                <Settings2 className="size-4" aria-hidden />
+                {t("office.month.settings")}
+              </DropdownMenuItem>
+              {sync.available ? (
+                <DropdownMenuItem
+                  disabled={!sync.canSync || sync.pending}
+                  onSelect={() => void sync.run()}
+                  className="items-start"
+                  data-testid="month-sync-now"
+                >
+                  {sync.pending ? (
+                    <Loader2
+                      className="mt-0.5 size-4 animate-spin"
+                      aria-hidden
+                    />
+                  ) : (
+                    <RefreshCw className="mt-0.5 size-4" aria-hidden />
+                  )}
+                  <span className="flex flex-col">
+                    {t("office.month.sync_now")}
+                    <span
+                      className="text-muted-foreground text-xs"
+                      data-testid="month-sync"
+                    >
+                      {sync.lastText}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              ) : null}
+              {links.pending || links.open ? <DropdownMenuSeparator /> : null}
+              {links.pending ? (
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={links.reviewHref}
+                    data-testid="month-attention-review"
+                  >
+                    <CircleAlert className="size-4" aria-hidden />
+                    {t("office.month.attention_review", {
+                      count: links.pending,
+                    })}
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {links.open ? (
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={links.warningsHref}
+                    data-testid="month-attention-warnings"
+                  >
+                    <CircleAlert className="size-4" aria-hidden />
+                    {t("office.month.attention_warnings", {
+                      count: links.open,
+                    })}
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -1028,146 +1227,102 @@ function MonthInner({ engagement }: { engagement: string }) {
         </div>
       ) : null}
 
+      {/* Dosyalar "Yükle"den seçilir ya da sayfaya bırakılır; burada yalnız
+          sonuçlar görünür. */}
       {canUpload ? (
         <SmartDropZone
-          compact
+          bare
           handle={dropRef}
-          page={dropPageOf(choice)}
+          page={dropPageOf("auto")}
           canUpload
-          hint={t(`office.month.drop_hint_${choice}`)}
+          hint={t("office.month.drop_hint_auto")}
           process={processDrop}
           onSettled={refresh}
-          options={
-            <SelectField
-              aria-label={t("office.month.drop_kind_label")}
-              size="sm"
-              className="h-7 w-auto gap-1 text-xs max-md:h-11"
-              value={choice}
-              onValueChange={(v) => setChoice(v as DropChoice)}
-              options={DROP_CHOICES.map((c) => ({
-                value: c,
-                label: t(`office.month.drop_${c}`),
-              }))}
-              data-testid="month-drop-kind"
-            />
-          }
         />
       ) : null}
 
-      <AttentionStrip engagement={engagement} period={period} />
-
-      {/* Tür kartları: her tür her zaman, sabit sırada; fiş sayısı, sorunlu
-          sayısı ve Luca aktarımı. */}
-      <div className="flex flex-wrap items-stretch gap-1.5">
-        <div
-          role="tablist"
-          aria-label={t("office.month.kinds_label")}
-          className="flex flex-wrap items-stretch gap-1.5"
-          data-testid="month-tabs"
-        >
-          {tabs.map((x) => {
-            const on = x.tab === tab;
-            const st = x.tab ? stateOf(x.tab) : undefined;
-            const sent = transferText(t, st, date);
-            return (
-              <Button
-                key={x.tab || "all"}
-                type="button"
-                variant="ghost"
-                role="tab"
-                aria-selected={on}
-                onClick={() => {
-                  setParam(MONTH_KIND_PARAM, x.tab || null);
-                  clearSelection();
-                }}
+      {/* Tür kartları: Tümü başta, kaydı olan türler, boş türler sonda ve
+          soluk; kayıt sayısı, dikkat isteyen sayısı ve Luca aktarımı. Telefonda
+          yatay kayar. */}
+      <div
+        role="tablist"
+        aria-label={t("office.month.kinds_label")}
+        className="-mx-1 flex items-stretch gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible"
+        data-testid="month-tabs"
+      >
+        {orderedTabs.map((x) => {
+          const on = x.tab === tab;
+          const st = x.tab ? stateOf(x.tab) : undefined;
+          const sent = transferText(t, st, date);
+          const empty = !!x.tab && !x.total;
+          return (
+            <Button
+              key={x.tab || "all"}
+              type="button"
+              variant="ghost"
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                setParam(MONTH_KIND_PARAM, x.tab || null);
+                clearSelection();
+              }}
+              className={cn(
+                "border-line flex h-auto min-w-24 shrink-0 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
+                on
+                  ? "border-brand bg-brand-tint/50"
+                  : "bg-surface hover:bg-surface-2",
+                empty &&
+                  !on &&
+                  "text-muted-foreground border-dashed opacity-70",
+              )}
+              data-testid={`month-tab-${x.tab || "all"}`}
+              data-total={x.total}
+              data-problems={x.problems}
+              data-empty={empty || undefined}
+            >
+              <span className="font-medium">
+                {x.tab
+                  ? t(`office.month.kind_short.${x.tab}`)
+                  : t("office.month.tab_all")}{" "}
+                <Figure>{x.total}</Figure>
+              </span>
+              <span
                 className={cn(
-                  "border-line flex h-auto min-w-24 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
-                  on
-                    ? "border-brand bg-brand-tint/50"
-                    : "bg-surface hover:bg-surface-2",
-                  !x.total && !on && "text-muted-foreground",
+                  "text-xs",
+                  x.problems
+                    ? "text-status-warning"
+                    : x.total
+                      ? "text-status-approved"
+                      : "text-muted-foreground",
                 )}
-                data-testid={`month-tab-${x.tab || "all"}`}
-                data-total={x.total}
-                data-problems={x.problems}
               >
-                <span className="font-medium">
-                  {x.tab
-                    ? t(`office.month.kind_short.${x.tab}`)
-                    : t("office.month.tab_all")}{" "}
-                  <Figure>{x.total}</Figure>
-                </span>
+                {x.problems
+                  ? recordsView
+                    ? t("office.month_records.tab_attention", {
+                        count: x.problems,
+                      })
+                    : t("office.month.tab_problems", { count: x.problems })
+                  : x.total
+                    ? t("office.month.tab_clean")
+                    : t("office.month.tab_empty")}
+              </span>
+              {sent ? (
                 <span
                   className={cn(
-                    "text-xs",
-                    x.problems
-                      ? "text-status-warning"
-                      : x.total
-                        ? "text-status-approved"
-                        : "text-muted-foreground",
+                    "text-[11px]",
+                    isOpenState(st)
+                      ? "text-status-review"
+                      : "text-muted-foreground",
                   )}
+                  data-testid={`month-tab-transfer-${x.tab}`}
+                  data-state={st?.state}
                 >
-                  {x.problems
-                    ? recordsView
-                      ? t("office.month_records.tab_attention", {
-                          count: x.problems,
-                        })
-                      : t("office.month.tab_problems", { count: x.problems })
-                    : x.total
-                      ? t("office.month.tab_clean")
-                      : t("office.month.tab_empty")}
+                  {sent}
                 </span>
-                {sent ? (
-                  <span
-                    className={cn(
-                      "text-[11px]",
-                      isOpenState(st)
-                        ? "text-status-review"
-                        : "text-muted-foreground",
-                    )}
-                    data-testid={`month-tab-transfer-${x.tab}`}
-                    data-state={st?.state}
-                  >
-                    {sent}
-                  </span>
-                ) : null}
-              </Button>
-            );
-          })}
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={problemsOnly}
-          onClick={() =>
-            setParam(MONTH_PROBLEMS_PARAM, problemsOnly ? null : "1")
-          }
-          className={cn(
-            "flex h-auto min-w-24 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
-            problemsOnly
-              ? "border-status-warning bg-warn-tint/60"
-              : "border-line bg-surface hover:bg-surface-2",
-          )}
-          data-testid="month-tab-problems"
-          data-problems={current.problems}
-        >
-          <span className="text-status-warning inline-flex items-center gap-1 font-medium">
-            <CircleAlert className="size-3.5" aria-hidden />
-            {recordsView
-              ? t("office.month_records.attention_filter")
-              : t("office.month.problems_filter")}{" "}
-            <Figure>{current.problems}</Figure>
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {recordsView
-              ? problemsOnly
-                ? t("office.month_records.attention_on")
-                : t("office.month_records.attention_off")
-              : problemsOnly
-                ? t("office.month.problems_on")
-                : t("office.month.problems_off")}
-          </span>
-        </Button>
+              ) : null}
+            </Button>
+          );
+        })}
       </div>
 
       {recordsView ? (
@@ -1175,10 +1330,17 @@ function MonthInner({ engagement }: { engagement: string }) {
           <Skeleton className="h-96 w-full" />
         ) : preview.isError && monthRecords.isError ? (
           <EmptyState title={t("office.api.load_error")} />
-        ) : !records.length ? (
+        ) : !records.length && !tab ? (
           <EmptyState
             title={t("office.month.empty", { count: 0 })}
             description={t("office.month.empty_hint")}
+          />
+        ) : tab && !current.total ? (
+          <KindEmpty
+            kind={tab}
+            canUpload={canUpload}
+            onPick={pickFiles}
+            sync={sync}
           />
         ) : (
           <MonthRecordsView
@@ -1187,6 +1349,9 @@ function MonthInner({ engagement }: { engagement: string }) {
             period={period}
             kind={tab}
             attention={problemsOnly}
+            onAttention={(on) =>
+              setParam(MONTH_PROBLEMS_PARAM, on ? "1" : null)
+            }
             filter={recordFilter}
             onFilter={(f) => setParam(RECORD_FILTER_PARAM, f || null)}
             records={records}
@@ -1228,10 +1393,17 @@ function MonthInner({ engagement }: { engagement: string }) {
           canEdit={canEdit}
           onRecords={() => setParam(VIEW_PARAM, null)}
         />
-      ) : !entries.length ? (
+      ) : !entries.length && !tab ? (
         <EmptyState
           title={t("office.month.empty", { count: 0 })}
           description={t("office.month.empty_hint")}
+        />
+      ) : tab && !current.total ? (
+        <KindEmpty
+          kind={tab}
+          canUpload={canUpload}
+          onPick={pickFiles}
+          sync={sync}
         />
       ) : (
         <>
@@ -1244,6 +1416,25 @@ function MonthInner({ engagement }: { engagement: string }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            <Button
+              type="button"
+              size="sm"
+              variant={problemsOnly ? "secondary" : "ghost"}
+              className={cn(
+                "h-7 px-2 text-xs",
+                problemsOnly && "bg-warn-tint text-warn hover:bg-warn-tint",
+              )}
+              aria-pressed={problemsOnly}
+              onClick={() =>
+                setParam(MONTH_PROBLEMS_PARAM, problemsOnly ? null : "1")
+              }
+              data-testid="month-attention-filter"
+              data-count={current.problems}
+            >
+              <CircleAlert className="size-3.5" aria-hidden />
+              {t("office.month.problems_filter")}
+              <span className="tabular-nums">{current.problems}</span>
+            </Button>
             <span
               className="text-muted-foreground text-xs"
               data-testid="month-shown"
