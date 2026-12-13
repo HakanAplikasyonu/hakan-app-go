@@ -57,3 +57,39 @@ func TestPurchaseInvoicePDFAgainstPostgres(t *testing.T) {
 		t.Fatal("PDF accepted as a part")
 	}
 }
+
+// Mobil denetim (#1167): mükellef "Akaryakıt" seçip çeker, model düz fiş
+// okur; masraf yine akaryakıt fişi olur (receipt_type = fuel_receipt) ve
+// ofisin ayında masraf olarak görünür.
+func TestFuelHintWinsOverPlainReceiptAgainstPostgres(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.Open(t).Pool
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var org, tp, eng, user int64
+	tag := time.Now().Format("150405.000000")
+	must(pool.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ($1, 'R') RETURNING id`, "fuel-"+tag).Scan(&org))
+	must(pool.QueryRow(ctx, `INSERT INTO taxpayers (kind, tax_id, title) VALUES ('legal', '4730074556', 'T') RETURNING id`).Scan(&tp))
+	must(pool.QueryRow(ctx, `INSERT INTO engagements (organization_id, taxpayer_id) VALUES ($1, $2) RETURNING id`, org, tp).Scan(&eng))
+	must(pool.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, surname) VALUES ($1, 'x', 'A', 'B') RETURNING id`, tag+"@example.test").Scan(&user))
+
+	answer := `{"kind":"expense_receipt","kind_confidence":0.6,"fields":{"date":{"value":"12.11.2026","confidence":0.95},"vendor_name":{"value":"Örnek Petrol","confidence":0.9},"total_amount":{"value":"1200,00","confidence":0.95},"tax_amount":{"value":"200,00","confidence":0.95},"tax_rate":{"value":"20","confidence":0.9}}}`
+	q := db.New(pool)
+	svc := New(pool, nopStore{}, &fakeReader{answer: answer}, nil, engine.New(warnrepo.NewWarnings(q), warnrepo.NewConfig(q)), nil)
+	sc := engagementctx.Scope{ID: eng, OrganizationID: org, TaxpayerID: tp}
+
+	v, err := svc.Capture(ctx, sc, user, "fis.png", png("fuel-"+tag), extract.KindFuel)
+	must(err)
+	if v.Draft == nil || v.Draft.Type != "expense" {
+		t.Fatalf("view %+v", v)
+	}
+	var receiptType, period string
+	must(pool.QueryRow(ctx, `SELECT receipt_type, period FROM expenses WHERE uuid = $1`, v.Draft.UUID).Scan(&receiptType, &period))
+	if receiptType != "fuel_receipt" || period != "2026-11" {
+		t.Fatalf("receipt_type %s period %s", receiptType, period)
+	}
+}
