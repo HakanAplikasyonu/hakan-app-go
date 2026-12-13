@@ -214,9 +214,10 @@ test.describe("asistan", () => {
     await unknown.getByRole("button", { name: "Yok say" }).click();
     await expect(unknown).toHaveAttribute("data-state", "dismissed");
 
-    // Aynı ekstre yeniden: yazılmaz, "zaten yüklenmiş" ve bağlantısı.
+    // Aynı ekstre yeniden (başka adla): yazılmaz; kart ilk yüklemeyi
+    // gösterir, "zaten yüklenmiş" der ve bağlantısını verir.
     await drawer.getByTestId("asistan-file-input").setInputFiles({ ...sta, name: "ekstre-tekrar.sta" });
-    const dup = fileCard(drawer, "ekstre-tekrar.sta");
+    const dup = drawer.locator('[data-testid="asistan-file"][data-state="duplicate"]');
     await expect(dup).toHaveAttribute("data-state", "duplicate", { timeout: 30_000 });
     await expect(dup).toContainText("zaten yüklenmiş");
     await expect(dup.getByRole("link")).toHaveCount(1);
