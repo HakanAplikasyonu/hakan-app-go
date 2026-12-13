@@ -41,10 +41,19 @@ tags: [smoke]
 # Canlı kamera açıldıysa: vizöre dokununca kamera odaklanır (çekmez); Z
 # raporunda deklanşörle çekilen fotoğraf birikir ve "Gönder" çıkar; çekim
 # olmazsa ekranda Türkçe hata yazılır.
+# Kamera düğümü görünür olsa da kamera hazır olmayabilir ya da birazdan
+# "kamera açılamadı" durumuna düşebilir; o anda deklanşör telefonun kendi kamerasını açar
+# (emülatörde kamera yok: sistem kamerası çöker ve uygulamayı da kapatır).
+# Çekim yalnız uygulama içi kamera hazır olduğunu bildirince denenir.
+- extendedWaitUntil:
+    visible:
+      id: "capture-camera-ready"
+    timeout: 5000
+    optional: true
 - runFlow:
     when:
       visible:
-        id: "capture-camera"
+        id: "capture-camera-ready"
     commands:
       - tapOn:
           id: "capture-kind-z_report"
