@@ -237,8 +237,12 @@ func bankClassified(name string, data []byte, nameIDs []string) (Classified, boo
 	for _, st := range sts {
 		lines += len(st.Lines)
 		for _, l := range st.Lines {
-			if l.BookedAt.After(last) {
-				last = l.BookedAt
+			at := l.BookedAt
+			if at.IsZero() {
+				at = l.TransactionDate // MT940 gives the entry date only
+			}
+			if at.After(last) {
+				last = at
 			}
 		}
 	}
