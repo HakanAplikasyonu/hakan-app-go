@@ -1,15 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { StatusPill } from "@/components/tables";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/number-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -24,11 +24,14 @@ import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
 import {
+  amountChanges,
+  amountDraft,
   currentMonth,
   difficultyTone,
   durationLabel,
-  hours,
   moneyLabel,
+  monthTitle,
+  shiftMonth,
 } from "../lib/effort";
 import {
   effortKeys,
@@ -36,56 +39,50 @@ import {
   type EffortRate,
   type EffortReportRow,
 } from "../services/effort.service";
-import { useOfficePeriod } from "../period";
 import { Panel, StatTile } from "./office-ui";
 
-function AmountCell({
-  id,
-  label,
-  value,
-  onSave,
+/**
+ * Tutar tablosunun altındaki tek "Kaydet": değişen satır sayısı yazılır,
+ * okunamayan tutar varsa kaydedilmez.
+ */
+function SaveBar({
+  changes,
+  invalid,
   busy,
-  saveLabel,
+  testId,
 }: {
-  saveLabel: string;
-  id: string;
-  label: string;
-  value: string | null | undefined;
-  onSave: (v: string | null) => void;
+  changes: number;
+  invalid: number;
   busy: boolean;
+  testId: string;
 }) {
-  const [text, setText] = useState(value ?? "");
+  const { t } = useLocale();
   return (
-    <form
-      className="flex items-center gap-1"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(text.trim() === "" ? null : text.trim());
-      }}
-    >
-      <Input
-        id={id}
-        aria-label={label}
-        className="h-8 w-28 text-end"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+    <div className="flex items-center justify-end gap-3 border-t px-4 py-3">
+      {invalid > 0 ? (
+        <span className="text-danger text-xs" role="alert">
+          {t("office.effort.amount_invalid")}
+        </span>
+      ) : changes > 0 ? (
+        <span className="text-muted-foreground text-xs">
+          {t("office.effort.rates_changed", { count: changes })}
+        </span>
+      ) : null}
       <Button
         type="submit"
         size="sm"
-        variant="ghost"
-        disabled={busy || text === (value ?? "")}
+        disabled={busy || changes === 0 || invalid > 0}
+        data-testid={testId}
       >
-        {saveLabel}
+        {t("office.effort.save")}
       </Button>
-    </form>
+    </div>
   );
 }
 
 /**
  * Saatlik maliyetler tek tabloda; değişenler tek "Kaydet" ile kaydedilir.
- * Boş bırakılan tutar maliyeti kaldırır.
+ * Tutar Türkçe yazılır ("15.000,00"); boş bırakılan tutar maliyeti kaldırır.
  */
 function RatesTable({
   items,
@@ -94,23 +91,23 @@ function RatesTable({
 }: {
   items: EffortRate[];
   busy: boolean;
-  onSave: (changes: { user: string; amount: string | null }[]) => void;
+  onSave: (changes: { id: string; amount: string | null }[]) => void;
 }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState<Record<string, string>>(() =>
-    Object.fromEntries(items.map((r) => [r.user_uuid, r.hourly_cost ?? ""])),
+    Object.fromEntries(
+      items.map((r) => [r.user_uuid, amountDraft(r.hourly_cost)]),
+    ),
   );
-  const changes = items
-    .filter((r) => (draft[r.user_uuid] ?? "").trim() !== (r.hourly_cost ?? ""))
-    .map((r) => {
-      const v = (draft[r.user_uuid] ?? "").trim();
-      return { user: r.user_uuid, amount: v === "" ? null : v };
-    });
+  const { changes, invalid } = amountChanges(
+    Object.fromEntries(items.map((r) => [r.user_uuid, r.hourly_cost])),
+    draft,
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (changes.length > 0) onSave(changes);
+        if (changes.length > 0 && invalid.length === 0) onSave(changes);
       }}
     >
       <Table
@@ -130,15 +127,14 @@ function RatesTable({
             <TableRow key={r.user_uuid}>
               <TableCell className="font-medium">{r.name}</TableCell>
               <TableCell className="text-end">
-                <Input
+                <MoneyInput
                   id={`effort-rate-${r.user_uuid}`}
                   aria-label={t("office.effort.rate_label", { name: r.name })}
                   className="ms-auto h-8 w-32 text-end"
-                  inputMode="decimal"
                   placeholder="0,00"
                   value={draft[r.user_uuid] ?? ""}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, [r.user_uuid]: e.target.value }))
+                  onValueChange={(v) =>
+                    setDraft((d) => ({ ...d, [r.user_uuid]: v }))
                   }
                 />
               </TableCell>
@@ -146,22 +142,58 @@ function RatesTable({
           ))}
         </TableBody>
       </Table>
-      <div className="flex items-center justify-end gap-3 border-t px-4 py-3">
-        {changes.length > 0 ? (
-          <span className="text-muted-foreground text-xs">
-            {t("office.effort.rates_changed", { count: changes.length })}
-          </span>
-        ) : null}
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || changes.length === 0}
-          data-testid="effort-rates-save"
-        >
-          {t("office.effort.save")}
-        </Button>
-      </div>
+      <SaveBar
+        changes={changes.length}
+        invalid={invalid.length}
+        busy={busy}
+        testId="effort-rates-save"
+      />
     </form>
+  );
+}
+
+/** Ay seçici: önceki / sonraki takvim ayı; gelecek ay seçilmez. */
+function MonthStepper({
+  month,
+  onChange,
+}: {
+  month: string;
+  onChange: (m: string) => void;
+}) {
+  const { t, locale } = useLocale();
+  const now = currentMonth();
+  return (
+    <div
+      className="flex items-center gap-1"
+      role="group"
+      aria-label={t("office.effort.month_label")}
+    >
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-8"
+        aria-label={t("office.effort.month_prev")}
+        onClick={() => onChange(shiftMonth(month, -1))}
+      >
+        <ChevronLeft className="size-4" aria-hidden />
+      </Button>
+      <span
+        className="min-w-28 text-center text-sm font-medium"
+        data-testid="effort-month"
+      >
+        {monthTitle(month, locale)}
+      </span>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-8"
+        aria-label={t("office.effort.month_next")}
+        disabled={month >= now}
+        onClick={() => onChange(shiftMonth(month, 1))}
+      >
+        <ChevronRight className="size-4" aria-hidden />
+      </Button>
+    </div>
   );
 }
 
@@ -175,9 +207,12 @@ export function OfficeEffortPage() {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
   const qc = useQueryClient();
-  // Ay, üst çubuktaki ofis dönemi (tek kaynak); "Tüm dönemler"de bu ay.
-  const { period } = useOfficePeriod();
-  const month = period ?? currentMonth();
+  // Ay, işin yapıldığı takvim ayıdır (İstanbul), ofis dönemi (beyan
+  // dönemi) değil: Aralık'ta yapılan Kasım işi Aralık'ın eforudur. Üst
+  // çubuktaki dönem seçici bu sayfada yok; "Tüm dönemler" ayları
+  // karıştırmaz. Açılışta bu ay.
+  const [month, setMonth] = useState(currentMonth);
+  const [feeDraft, setFeeDraft] = useState<Record<string, string>>({});
 
   const q = useQuery({
     queryKey: effortKeys.report(slug, month),
@@ -193,19 +228,26 @@ export function OfficeEffortPage() {
 
   const refresh = () =>
     void qc.invalidateQueries({ queryKey: effortKeys.all(slug) });
-  const setFee = useMutation({
-    mutationFn: (v: { engagement: string; amount: string | null }) =>
-      effortService.setFee(slug, v.engagement, v.amount),
+  const setFees = useMutation({
+    mutationFn: async (changes: { id: string; amount: string | null }[]) => {
+      for (const c of changes) {
+        await effortService.setFee(slug, c.id, c.amount);
+      }
+    },
     onSuccess: () => {
+      setFeeDraft({});
       refresh();
       toast.success(t("office.effort.fee_saved"));
     },
-    onError: () => toast.error(t("office.effort.amount_error")),
+    onError: () => {
+      refresh();
+      toast.error(t("office.effort.amount_error"));
+    },
   });
   const setRates = useMutation({
-    mutationFn: async (changes: { user: string; amount: string | null }[]) => {
+    mutationFn: async (changes: { id: string; amount: string | null }[]) => {
       for (const c of changes) {
-        await effortService.setRate(slug, c.user, c.amount);
+        await effortService.setRate(slug, c.id, c.amount);
       }
     },
     onSuccess: () => {
@@ -223,12 +265,13 @@ export function OfficeEffortPage() {
   });
 
   const numberLocale = locale === "tr" ? "tr-TR" : "en-GB";
-  // Kâr = toplam ücret − toplam maliyet (ikisi de varsa).
-  const margin = useMemo(() => {
-    if (!data?.cost || !data.fee) return null;
-    const v = Number(data.fee) - Number(data.cost);
-    return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
-  }, [data?.cost, data?.fee]);
+  // Kâr = ücreti girilmiş mükelleflerin ücreti − maliyeti (sunucu, kuruşa
+  // yalnız sonda yuvarlar).
+  const margin = data?.margin ? Number(data.margin) : null;
+  const feeOriginal = Object.fromEntries(
+    (data?.rows ?? []).map((r) => [r.engagement_uuid, r.fee]),
+  );
+  const fees = amountChanges(feeOriginal, feeDraft);
 
   const staffLine = (r: EffortReportRow) =>
     (r.by_staff ?? [])
@@ -246,15 +289,24 @@ export function OfficeEffortPage() {
         }
         details={t("office.effort.difficulty_help")}
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={exportX.isPending}
-            onClick={() => exportX.mutate()}
-          >
-            <Download className="size-4" aria-hidden />
-            {t("office.effort.export")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthStepper
+              month={month}
+              onChange={(m) => {
+                setFeeDraft({});
+                setMonth(m);
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={exportX.isPending}
+              onClick={() => exportX.mutate()}
+            >
+              <Download className="size-4" aria-hidden />
+              {t("office.effort.export")}
+            </Button>
+          </div>
         }
       >
         {data ? (
@@ -292,7 +344,7 @@ export function OfficeEffortPage() {
                   value={
                     margin === null
                       ? "—"
-                      : `${moneyLabel(String(margin), locale)} TL`
+                      : `${moneyLabel(data.margin, locale)} TL`
                   }
                   tone={
                     margin === null ? undefined : margin < 0 ? "danger" : "ok"
@@ -319,108 +371,127 @@ export function OfficeEffortPage() {
       ) : (
         <>
           <Panel title={t("office.effort.by_taxpayer")}>
-            <Table
-              aria-label={t("office.effort.by_taxpayer")}
-              data-testid="effort-table"
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (fees.changes.length > 0 && fees.invalid.length === 0)
+                  setFees.mutate(fees.changes);
+              }}
             >
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("office.effort.col_taxpayer")}</TableHead>
-                  <TableHead className="text-end">
-                    {t("office.effort.col_hours")}
-                  </TableHead>
-                  <TableHead>{t("office.effort.col_staff")}</TableHead>
-                  <TableHead className="text-end">
-                    {t("office.effort.col_difficulty")}
-                  </TableHead>
-                  {manager ? (
-                    <>
-                      <TableHead className="text-end">
-                        {t("office.effort.col_cost")}
-                      </TableHead>
-                      <TableHead>{t("office.effort.col_fee")}</TableHead>
-                      <TableHead className="text-end">
-                        {t("office.effort.col_margin")}
-                      </TableHead>
-                    </>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.rows.map((r) => (
-                  <TableRow key={r.engagement_uuid}>
-                    <TableCell className="align-top">
-                      <Link
-                        className="font-medium hover:underline"
-                        href={routes.tenant.engagement(slug, r.engagement_uuid)}
-                      >
-                        {r.taxpayer_title}
-                      </Link>
-                      <span className="text-muted-foreground block text-xs">
-                        {t("office.effort.split", {
-                          auto: durationLabel(r.auto_seconds, locale),
-                          manual: durationLabel(r.manual_seconds, locale),
-                        })}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-end align-top tabular-nums">
-                      {hours(r.seconds).toLocaleString(
-                        locale === "tr" ? "tr-TR" : "en-GB",
-                      )}
-                    </TableCell>
-                    <TableCell className="align-top text-sm">
-                      {staffLine(r)}
-                    </TableCell>
-                    <TableCell className="text-end align-top">
-                      <StatusPill tone={difficultyTone(r.difficulty)}>
-                        {r.difficulty.toLocaleString(
-                          locale === "tr" ? "tr-TR" : "en-GB",
-                        )}
-                      </StatusPill>
-                    </TableCell>
+              <Table
+                aria-label={t("office.effort.by_taxpayer")}
+                data-testid="effort-table"
+              >
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("office.effort.col_taxpayer")}</TableHead>
+                    <TableHead className="text-end">
+                      {t("office.effort.col_hours")}
+                    </TableHead>
+                    <TableHead>{t("office.effort.col_staff")}</TableHead>
+                    <TableHead className="text-end">
+                      {t("office.effort.col_difficulty")}
+                    </TableHead>
                     {manager ? (
                       <>
-                        <TableCell className="text-end align-top tabular-nums">
-                          {moneyLabel(r.cost, locale)}
-                          {r.cost_missing ? (
-                            <span className="text-muted-foreground block text-xs">
-                              {t("office.effort.cost_missing")}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="align-top">
-                          <AmountCell
-                            key={`${r.engagement_uuid}-${r.fee ?? ""}`}
-                            saveLabel={t("office.effort.save")}
-                            id={`effort-fee-${r.engagement_uuid}`}
-                            label={t("office.effort.fee_label", {
-                              title: r.taxpayer_title,
-                            })}
-                            value={r.fee}
-                            busy={setFee.isPending}
-                            onSave={(amount) =>
-                              setFee.mutate({
-                                engagement: r.engagement_uuid,
-                                amount,
-                              })
-                            }
-                          />
-                        </TableCell>
-                        <TableCell
-                          className={`text-end align-top tabular-nums ${
-                            r.margin && Number(r.margin) < 0
-                              ? "text-danger"
-                              : ""
-                          }`}
-                        >
-                          {moneyLabel(r.margin, locale)}
-                        </TableCell>
+                        <TableHead className="text-end">
+                          {t("office.effort.col_cost")}
+                        </TableHead>
+                        <TableHead>{t("office.effort.col_fee")}</TableHead>
+                        <TableHead className="text-end">
+                          {t("office.effort.col_margin")}
+                        </TableHead>
                       </>
                     ) : null}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {data.rows.map((r) => (
+                    <TableRow key={r.engagement_uuid}>
+                      <TableCell className="align-top">
+                        <Link
+                          className="font-medium hover:underline"
+                          href={routes.tenant.engagement(
+                            slug,
+                            r.engagement_uuid,
+                          )}
+                        >
+                          {r.taxpayer_title}
+                        </Link>
+                        <span className="text-muted-foreground block text-xs">
+                          {t("office.effort.split", {
+                            auto: durationLabel(r.auto_seconds, locale),
+                            manual: durationLabel(r.manual_seconds, locale),
+                          })}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-end align-top whitespace-nowrap tabular-nums">
+                        {durationLabel(r.seconds, locale)}
+                      </TableCell>
+                      <TableCell className="align-top text-sm">
+                        {staffLine(r)}
+                      </TableCell>
+                      <TableCell className="text-end align-top">
+                        <StatusPill tone={difficultyTone(r.difficulty)}>
+                          {r.difficulty.toLocaleString(
+                            locale === "tr" ? "tr-TR" : "en-GB",
+                          )}
+                        </StatusPill>
+                      </TableCell>
+                      {manager ? (
+                        <>
+                          <TableCell className="text-end align-top tabular-nums">
+                            {moneyLabel(r.cost, locale)}
+                            {r.cost_missing ? (
+                              <span className="text-muted-foreground block text-xs">
+                                {t("office.effort.cost_missing")}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="align-top">
+                            <MoneyInput
+                              id={`effort-fee-${r.engagement_uuid}`}
+                              aria-label={t("office.effort.fee_label", {
+                                title: r.taxpayer_title,
+                              })}
+                              className="h-8 w-32 text-end"
+                              placeholder="0,00"
+                              value={
+                                feeDraft[r.engagement_uuid] ??
+                                amountDraft(r.fee)
+                              }
+                              onValueChange={(v) =>
+                                setFeeDraft((d) => ({
+                                  ...d,
+                                  [r.engagement_uuid]: v,
+                                }))
+                              }
+                            />
+                          </TableCell>
+                          <TableCell
+                            className={`text-end align-top tabular-nums ${
+                              r.margin && Number(r.margin) < 0
+                                ? "text-danger"
+                                : ""
+                            }`}
+                          >
+                            {moneyLabel(r.margin, locale)}
+                          </TableCell>
+                        </>
+                      ) : null}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {manager ? (
+                <SaveBar
+                  changes={fees.changes.length}
+                  invalid={fees.invalid.length}
+                  busy={setFees.isPending}
+                  testId="effort-fees-save"
+                />
+              ) : null}
+            </form>
           </Panel>
 
           <Panel
@@ -453,13 +524,13 @@ export function OfficeEffortPage() {
                     {s.days.map((v, i) => (
                       <TableCell
                         key={i}
-                        className="px-1 text-center text-xs tabular-nums"
+                        className="px-1 text-center text-xs leading-tight tabular-nums"
                       >
-                        {v > 0 ? hours(v).toFixed(1) : ""}
+                        {v > 0 ? durationLabel(v, locale) : ""}
                       </TableCell>
                     ))}
-                    <TableCell className="text-end tabular-nums">
-                      {hours(s.seconds)}
+                    <TableCell className="text-end whitespace-nowrap tabular-nums">
+                      {durationLabel(s.seconds, locale)}
                     </TableCell>
                   </TableRow>
                 ))}

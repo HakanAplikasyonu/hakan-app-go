@@ -1,20 +1,33 @@
 -- Efor / adam-saat ölçümü (#1167).
 
+-- name: LockEffortUser :exec
+-- Çalışanın haberleri ve süre ölçeri sırayla işlenir: aynı anda gelen iki
+-- sekmenin haberi süreyi iki kez yazamaz.
+SELECT pg_advisory_xact_lock(hashtextextended(format('effort_user:%s:%s', @organization_id::bigint, @user_id::bigint), 0));
+
+-- tenant-lint: org-wide çalışanın ofisteki son sayılmış anı; süre mükellefler arasında bölüşülür, iki kez sayılmaz
+-- name: LastEffortCredit :one
+-- Çalışanın ofiste (hangi mükellef olursa olsun) son sayılan anı: bitmiş
+-- oturumlarının en geç bitişi. Yeni haber yalnız bu andan sonrasını sayar.
+SELECT MAX(ended_at)::timestamptz AS last
+FROM effort_sessions
+WHERE organization_id = @organization_id AND user_id = @user_id
+  AND ended_at IS NOT NULL AND ended_at >= sqlc.arg(since)::timestamptz;
+
 -- name: ExtendEffortSession :one
--- Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse uzatılır.
--- Eklenen saniye son haberden bu yana geçen süredir (en çok max_credit):
--- aynı işte iki sekme açık olsa da süre iki kez sayılmaz.
+-- Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse ve aynı
+-- gün (İstanbul) başladıysa uzatılır; eklenen saniyeyi (credit) servis
+-- hesaplar. Bitiş geri gitmez (sunucular arası saat farkı).
 UPDATE effort_sessions
-SET ended_at = sqlc.arg(now)::timestamptz,
-    active_seconds = LEAST(86400, active_seconds + LEAST(sqlc.arg(max_credit)::int,
-        GREATEST(0, EXTRACT(EPOCH FROM (sqlc.arg(now)::timestamptz - ended_at))::int))),
+SET ended_at = GREATEST(ended_at, sqlc.arg(now)::timestamptz),
+    active_seconds = LEAST(86400, active_seconds + sqlc.arg(credit)::int),
     actions = actions + sqlc.arg(actions)::int
 WHERE id = (
     SELECT s.id FROM effort_sessions s
     WHERE s.organization_id = @organization_id AND s.engagement_id = @engagement_id
       AND s.user_id = @user_id AND s.source = 'auto'
       AND s.ended_at >= sqlc.arg(now)::timestamptz - make_interval(secs => sqlc.arg(idle_seconds)::int)
-      AND s.ended_at <= sqlc.arg(now)::timestamptz
+      AND s.started_at >= sqlc.arg(day_start)::timestamptz
     ORDER BY s.ended_at DESC
     LIMIT 1)
   AND organization_id = @organization_id AND engagement_id = @engagement_id
@@ -37,8 +50,10 @@ WHERE s.organization_id = @organization_id AND s.user_id = @user_id AND s.ended_
 
 -- tenant-lint: org-wide çalışanın kendi süre ölçeri hangi mükellefte çalışıyorsa durur
 -- name: StopEffortTimer :one
+-- Bir kayıt en çok 24 saattir: unutulan süre ölçerin bitişi de 24. saatte
+-- kalır (gün dağılımı ve aktif saniye tutarlı).
 UPDATE effort_sessions
-SET ended_at = GREATEST(sqlc.arg(now)::timestamptz, started_at),
+SET ended_at = LEAST(GREATEST(sqlc.arg(now)::timestamptz, started_at), started_at + INTERVAL '1 day'),
     active_seconds = LEAST(86400, GREATEST(0, EXTRACT(EPOCH FROM (sqlc.arg(now)::timestamptz - started_at))::int))
 WHERE organization_id = @organization_id AND user_id = @user_id AND ended_at IS NULL
 RETURNING uuid, engagement_id, started_at, ended_at, active_seconds;
@@ -51,12 +66,15 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 ORDER BY started_at DESC
 LIMIT 50;
 
--- name: SumMyEffortMonth :one
--- Çalışanın bu işte ayın toplamı (saniye).
-SELECT COALESCE(SUM(active_seconds), 0)::bigint AS seconds
+-- name: ListMyEffortMonth :many
+-- Çalışanın bu işte ayla kesişen bitmiş kayıtları; gün ve ay sınırında
+-- bölme servisde (İstanbul günü).
+SELECT started_at, ended_at, active_seconds
 FROM effort_sessions
 WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND user_id = @user_id
-  AND started_at >= @month_from AND started_at < @month_to AND ended_at IS NOT NULL;
+  AND ended_at IS NOT NULL
+  AND started_at < @month_to AND started_at >= sqlc.arg(month_from)::timestamptz - INTERVAL '2 days'
+  AND ended_at >= sqlc.arg(month_from)::timestamptz;
 
 -- name: UpdateEffortEntry :one
 -- Yalnız çalışanın kendi, bitmiş, elle tutulmuş kaydı.
@@ -74,18 +92,17 @@ WHERE organization_id = @organization_id AND engagement_id = @engagement_id AND 
 
 -- tenant-lint: org-wide ofis geneli efor raporu; yönetici olmayan yalnız kendi kayıtlarını görür
 -- name: ListEffortMonth :many
--- Ayın bitmiş oturumları; iş, çalışan, gün (İstanbul), kaynak ve kategoriye göre.
-SELECT s.engagement_id, s.user_id,
-       (s.started_at AT TIME ZONE 'Europe/Istanbul')::date AS day,
-       s.source, COALESCE(s.category, '')::text AS category,
-       SUM(s.active_seconds)::bigint AS seconds, SUM(s.actions)::bigint AS actions
+-- Ayla kesişen bitmiş kayıtlar. Gece yarısını ya da ay sonunu aşan kayıt
+-- servisde İstanbul günlerine bölünür; ayın dışındaki parça sayılmaz.
+SELECT s.engagement_id, s.user_id, s.source, COALESCE(s.category, '')::text AS category,
+       s.started_at, s.ended_at, s.active_seconds, s.actions
 FROM effort_sessions s
 WHERE s.organization_id = @organization_id
-  AND s.started_at >= @month_from AND s.started_at < @month_to
   AND s.ended_at IS NOT NULL
+  AND s.started_at < @month_to AND s.started_at >= sqlc.arg(month_from)::timestamptz - INTERVAL '2 days'
+  AND s.ended_at >= sqlc.arg(month_from)::timestamptz
   AND (sqlc.arg(all_users)::bool OR s.user_id = @user_id)
-GROUP BY s.engagement_id, s.user_id, day, s.source, category
-ORDER BY s.engagement_id, s.user_id, day;
+ORDER BY s.engagement_id, s.user_id, s.started_at;
 
 -- name: ListEffortEngagements :many
 -- Rapordaki işlerin mükellef bilgisi.

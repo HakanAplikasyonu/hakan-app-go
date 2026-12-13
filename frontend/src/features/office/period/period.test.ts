@@ -8,6 +8,7 @@ describe("pageUsesPeriod", () => {
     expect(pageUsesPeriod("/t/demo/kurumsal-kimlik")).toBe(false);
     expect(pageUsesPeriod("/t/demo/site")).toBe(false);
     expect(pageUsesPeriod("/t/demo/site/posts")).toBe(false);
+    expect(pageUsesPeriod("/t/demo/effort")).toBe(false);
   });
 
   it("keeps it everywhere else", () => {

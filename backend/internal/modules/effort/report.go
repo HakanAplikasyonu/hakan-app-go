@@ -45,9 +45,117 @@ func num(d decimal.Decimal) pgtype.Numeric {
 	return pgtype.Numeric{Int: d.Coefficient(), Exp: d.Exponent(), Valid: true}
 }
 
+// money is the display form of an amount: rounded to kuruş only here, the
+// sums before it are exact.
 func money(d decimal.Decimal) *string {
 	v := d.StringFixed(2)
 	return &v
+}
+
+// Piece is the part of an entry on one Istanbul day.
+type Piece struct {
+	// Day is the Istanbul midnight of the day.
+	Day     time.Time
+	Seconds int64
+}
+
+// DayPieces splits an entry [start, end] holding active seconds over the
+// Istanbul days it touches, in proportion to the wall-clock time on each
+// day. The pieces add up to active exactly (largest remainder). An entry
+// with no length is all on its start day.
+func DayPieces(start, end time.Time, active int64) []Piece {
+	first := DayStart(start)
+	if !end.After(start) || !end.After(first.AddDate(0, 0, 1)) {
+		return []Piece{{Day: first, Seconds: active}}
+	}
+	var days []time.Time
+	var walls []int64
+	for d := first; d.Before(end); d = d.AddDate(0, 0, 1) {
+		next := d.AddDate(0, 0, 1)
+		from, to := start, end
+		if d.After(from) {
+			from = d
+		}
+		if next.Before(to) {
+			to = next
+		}
+		days = append(days, d)
+		walls = append(walls, int64(to.Sub(from)/time.Second))
+	}
+	parts := Apportion(active, walls)
+	out := make([]Piece, 0, len(days))
+	for i, d := range days {
+		out = append(out, Piece{Day: d, Seconds: parts[i]})
+	}
+	return out
+}
+
+// Apportion splits total over weights so that the parts add up to total
+// exactly (largest remainder; ties go to the earlier part).
+func Apportion(total int64, weights []int64) []int64 {
+	out := make([]int64, len(weights))
+	var sum int64
+	for _, w := range weights {
+		if w > 0 {
+			sum += w
+		}
+	}
+	if len(weights) == 0 {
+		return out
+	}
+	if sum == 0 {
+		out[0] = total
+		return out
+	}
+	type rem struct {
+		i int
+		r int64
+	}
+	rems := make([]rem, 0, len(weights))
+	var given int64
+	for i, w := range weights {
+		if w <= 0 {
+			continue
+		}
+		out[i] = total * w / sum
+		given += out[i]
+		rems = append(rems, rem{i, total * w % sum})
+	}
+	sort.SliceStable(rems, func(a, b int) bool { return rems[a].r > rems[b].r })
+	for k := 0; given < total && k < len(rems); k++ {
+		out[rems[k].i]++
+		given++
+	}
+	return out
+}
+
+// Duration is the one way time is written for people: "7 sa 33 dk",
+// "45 dk", "0 dk" (rounded to the nearest minute). The same rule as the
+// browser (durationLabel); the Excel cells use the number format
+// DurationNumFmt for the same text.
+func Duration(seconds int64) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	mins := (seconds + 30) / 60
+	h, m := mins/60, mins%60
+	if h == 0 {
+		return fmt.Sprintf("%d dk", m)
+	}
+	return fmt.Sprintf("%d sa %02d dk", h, m)
+}
+
+// DurationNumFmt shows an Excel time value (days) as "7 sa 33 dk"; the cell
+// stays a number, so sums and filters still work.
+const DurationNumFmt = `[h] "sa" mm "dk"`
+
+// excelDuration is the Excel time value of seconds, rounded to the minute
+// like Duration.
+func excelDuration(seconds int64) float64 {
+	if seconds < 0 {
+		seconds = 0
+	}
+	return float64((seconds+30)/60) / (24 * 60)
 }
 
 // Person is one staff member.
@@ -67,8 +175,8 @@ type Engagement struct {
 	TaxID string
 }
 
-// Cell is one aggregated row of effort (engagement, user, day, source,
-// category).
+// Cell is the effort of one (engagement, user, Istanbul day, source,
+// category): an entry or its piece on one day.
 type Cell struct {
 	EngagementID int64
 	UserID       int64
@@ -128,12 +236,17 @@ type Report struct {
 	AverageSeconds int64       `json:"average_seconds"`
 	Cost           *string     `json:"cost,omitempty"`
 	Fee            *string     `json:"fee,omitempty"`
+	// Margin = Fee − Cost over the rows with a fee (owners and admins).
+	Margin *string `json:"margin,omitempty"`
+	// From, To: the Istanbul month [From, To) the report covers.
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
 }
 
 // BuildReport aggregates the month's cells. manager adds the money.
 func BuildReport(month string, from time.Time, cells []Cell, engs map[int64]Engagement, people map[int64]Person, fees map[int64]decimal.Decimal, manager bool) Report {
 	days := from.AddDate(0, 1, -1).Day()
-	out := Report{Month: month, Manager: manager, Rows: []ReportRow{}, Staff: []Timesheet{}}
+	out := Report{Month: month, Manager: manager, Rows: []ReportRow{}, Staff: []Timesheet{}, From: from, To: from.AddDate(0, 1, 0)}
 	type key struct{ e, u int64 }
 	rows := map[int64]*ReportRow{}
 	staffOn := map[key]int64{}
@@ -166,23 +279,27 @@ func BuildReport(month string, from time.Time, cells []Cell, engs map[int64]Enga
 			sh = &Timesheet{UserUUID: id, Name: n, Days: make([]int64, days)}
 			sheets[c.UserID] = sh
 		}
-		if d := c.Day.Day(); d >= 1 && d <= days {
+		if d := c.Day.In(Istanbul).Day(); d >= 1 && d <= days {
 			sh.Days[d-1] += c.Seconds
 		}
 		sh.Seconds += c.Seconds
 		out.Seconds += c.Seconds
 	}
+	// Cost = seconds × hourly cost ÷ 3600, kept exact (no rounding per
+	// person or per taxpayer); money() rounds for display only.
 	hourCost := func(userID int64, secs int64) (decimal.Decimal, bool) {
 		p, ok := people[userID]
 		if !ok || p.HourlyCost == nil {
 			return decimal.Zero, false
 		}
-		return p.HourlyCost.Mul(decimal.NewFromInt(secs)).Div(decimal.NewFromInt(3600)).Round(2), true
+		return p.HourlyCost.Mul(decimal.NewFromInt(secs)).DivRound(decimal.NewFromInt(3600), 8), true
 	}
-	if len(rows) > 0 {
-		out.AverageSeconds = out.Seconds / int64(len(rows))
+	n := int64(len(rows))
+	if n > 0 {
+		out.AverageSeconds = (out.Seconds + n/2) / n
 	}
-	totalCost, totalFee := decimal.Zero, decimal.Zero
+	totalCost, totalFee, totalFeeCost := decimal.Zero, decimal.Zero, decimal.Zero
+	hasFee := false
 	for eid, r := range rows {
 		cost := decimal.Zero
 		for k, secs := range staffOn {
@@ -207,9 +324,7 @@ func BuildReport(month string, from time.Time, cells []Cell, engs map[int64]Enga
 			}
 			return r.ByStaff[i].Name < r.ByStaff[j].Name
 		})
-		if out.AverageSeconds > 0 {
-			r.Difficulty = math.Round(float64(r.Seconds)/float64(out.AverageSeconds)*10) / 10
-		}
+		r.Difficulty = Difficulty(r.Seconds, out.Seconds, n)
 		if manager {
 			r.Cost = money(cost)
 			totalCost = totalCost.Add(cost)
@@ -217,6 +332,8 @@ func BuildReport(month string, from time.Time, cells []Cell, engs map[int64]Enga
 				r.Fee = money(fee)
 				r.Margin = money(fee.Sub(cost))
 				totalFee = totalFee.Add(fee)
+				totalFeeCost = totalFeeCost.Add(cost)
+				hasFee = true
 			}
 		}
 		out.Rows = append(out.Rows, *r)
@@ -238,6 +355,48 @@ func BuildReport(month string, from time.Time, cells []Cell, engs map[int64]Enga
 	if manager {
 		out.Cost = money(totalCost)
 		out.Fee = money(totalFee)
+		if hasFee {
+			out.Margin = money(totalFee.Sub(totalFeeCost))
+		}
+	}
+	return out
+}
+
+// Difficulty is a taxpayer's seconds ÷ the month's average seconds per
+// taxpayer (total ÷ taxpayers), from the exact seconds, one decimal.
+func Difficulty(seconds, total, taxpayers int64) float64 {
+	if total <= 0 || taxpayers <= 0 {
+		return 0
+	}
+	return math.Round(float64(seconds)*float64(taxpayers)/float64(total)*10) / 10
+}
+
+// Session is one finished entry as stored.
+type Session struct {
+	EngagementID, UserID int64
+	Source, Category     string
+	StartedAt, EndedAt   time.Time
+	Seconds, Actions     int64
+}
+
+// MonthCells are the pieces of s on the days of the month [from, to): a
+// piece on a day outside the month belongs to the other month's report.
+func MonthCells(from, to time.Time, s Session) []Cell {
+	pieces := DayPieces(s.StartedAt, s.EndedAt, s.Seconds)
+	weights := make([]int64, len(pieces))
+	for i, p := range pieces {
+		weights[i] = p.Seconds
+	}
+	actions := Apportion(s.Actions, weights)
+	var out []Cell
+	for i, p := range pieces {
+		if p.Day.Before(from) || !p.Day.Before(to) || (p.Seconds == 0 && actions[i] == 0 && len(pieces) > 1) {
+			continue
+		}
+		out = append(out, Cell{
+			EngagementID: s.EngagementID, UserID: s.UserID, Day: p.Day, Source: s.Source,
+			Category: s.Category, Seconds: p.Seconds, Actions: actions[i],
+		})
 	}
 	return out
 }
@@ -286,10 +445,15 @@ func (s *Service) Report(ctx context.Context, c Caller, month string) (Report, e
 	ids := []int64{}
 	seen := map[int64]bool{}
 	for _, r := range rows {
-		cells = append(cells, Cell{
-			EngagementID: r.EngagementID, UserID: r.UserID, Day: r.Day.Time, Source: r.Source,
-			Category: r.Category, Seconds: r.Seconds, Actions: r.Actions,
+		in := MonthCells(from, to, Session{
+			EngagementID: r.EngagementID, UserID: r.UserID, Source: r.Source, Category: r.Category,
+			StartedAt: r.StartedAt.Time, EndedAt: r.EndedAt.Time,
+			Seconds: int64(r.ActiveSeconds), Actions: int64(r.Actions),
 		})
+		if len(in) == 0 {
+			continue
+		}
+		cells = append(cells, in...)
 		if !seen[r.EngagementID] {
 			seen[r.EngagementID] = true
 			ids = append(ids, r.EngagementID)
@@ -324,7 +488,9 @@ func (s *Service) Report(ctx context.Context, c Caller, month string) (Report, e
 	return BuildReport(month, from, cells, engs, people, fees, c.Manager), nil
 }
 
-func hours(secs int64) float64 { return math.Round(float64(secs)/36) / 100 }
+// decimalHours is seconds as decimal hours, two places ("Saat (ondalık)"
+// column only; people read "7 sa 33 dk").
+func decimalHours(secs int64) float64 { return math.Round(float64(secs)/36) / 100 }
 
 func moneyFloat(s *string) any {
 	if s == nil {
@@ -338,13 +504,24 @@ func moneyFloat(s *string) any {
 	return f
 }
 
+// durationCell marks a value written as a duration ("7 sa 33 dk").
+type durationCell int64
+
+// decimalCell marks a two-decimal number (money, decimal hours).
+type decimalCell float64
+
 // Excel writes the report as .xlsx: "Mükellefler" (per taxpayer) and
-// "Puantaj" (per staff member per day, hours).
+// "Puantaj" (per staff member per day). Times are written as "7 sa 33 dk"
+// (an Excel time value with that number format, so it still sums); the
+// "Saat (ondalık)" column has the same total as decimal hours (7,55 =
+// 7 sa 33 dk) for formulas.
 func Excel(r Report) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 	bold, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Color: []string{"EEF2F6"}, Pattern: 1}})
 	twoDec, _ := f.NewStyle(&excelize.Style{NumFmt: 4})
+	numFmt := DurationNumFmt
+	dur, _ := f.NewStyle(&excelize.Style{CustomNumFmt: &numFmt})
 	write := func(sheet string, header []string, rows [][]any, widths []float64) {
 		for i, h := range header {
 			cell, _ := excelize.CoordinatesToCellName(i+1, 1)
@@ -360,9 +537,21 @@ func Excel(r Report) ([]byte, error) {
 		for ri, row := range rows {
 			for ci, v := range row {
 				cell, _ := excelize.CoordinatesToCellName(ci+1, ri+2)
-				_ = f.SetCellValue(sheet, cell, v)
-				if _, ok := v.(float64); ok {
+				switch x := v.(type) {
+				case durationCell:
+					if x == 0 {
+						continue
+					}
+					_ = f.SetCellValue(sheet, cell, excelDuration(int64(x)))
+					_ = f.SetCellStyle(sheet, cell, cell, dur)
+				case decimalCell:
+					_ = f.SetCellValue(sheet, cell, float64(x))
 					_ = f.SetCellStyle(sheet, cell, cell, twoDec)
+				case float64:
+					_ = f.SetCellValue(sheet, cell, x)
+					_ = f.SetCellStyle(sheet, cell, cell, twoDec)
+				default:
+					_ = f.SetCellValue(sheet, cell, v)
 				}
 			}
 		}
@@ -371,23 +560,24 @@ func Excel(r Report) ([]byte, error) {
 	if err := f.SetSheetName("Sheet1", first); err != nil {
 		return nil, err
 	}
-	header := []string{"Mükellef", "VKN / TCKN", "Saat", "Otomatik saat", "Elle saat", "Zorluk", "Çalışanlar"}
+	header := []string{"Mükellef", "VKN / TCKN", "Süre", "Saat (ondalık)", "Otomatik", "Elle", "Zorluk", "Çalışanlar"}
 	if r.Manager {
-		header = append(header, "Maliyet", "Aylık ücret", "Kâr")
+		header = append(header, "Maliyet (TL)", "Aylık ücret (TL)", "Kâr (TL)")
 	}
 	rows := make([][]any, 0, len(r.Rows))
 	for _, x := range r.Rows {
 		names := make([]string, 0, len(x.ByStaff))
 		for _, s := range x.ByStaff {
-			names = append(names, fmt.Sprintf("%s (%.2f sa)", s.Name, hours(s.Seconds)))
+			names = append(names, fmt.Sprintf("%s (%s)", s.Name, Duration(s.Seconds)))
 		}
-		row := []any{x.TaxpayerTitle, x.TaxpayerTaxID, hours(x.Seconds), hours(x.AutoSeconds), hours(x.ManualSeconds), x.Difficulty, strings.Join(names, ", ")}
+		row := []any{x.TaxpayerTitle, x.TaxpayerTaxID, durationCell(x.Seconds), decimalCell(decimalHours(x.Seconds)),
+			durationCell(x.AutoSeconds), durationCell(x.ManualSeconds), x.Difficulty, strings.Join(names, ", ")}
 		if r.Manager {
 			row = append(row, moneyFloat(x.Cost), moneyFloat(x.Fee), moneyFloat(x.Margin))
 		}
 		rows = append(rows, row)
 	}
-	write(first, header, rows, []float64{36, 14, 10, 12, 10, 8, 48, 12, 12, 12})
+	write(first, header, rows, []float64{36, 14, 12, 14, 12, 12, 8, 48, 14, 16, 12})
 
 	const second = "Puantaj"
 	if _, err := f.NewSheet(second); err != nil {
@@ -403,21 +593,21 @@ func Excel(r Report) ([]byte, error) {
 	widths := []float64{28}
 	for d := 1; d <= days; d++ {
 		ph = append(ph, fmt.Sprintf("%d", d))
-		widths = append(widths, 6)
+		widths = append(widths, 11)
 	}
-	ph = append(ph, "Toplam saat")
-	widths = append(widths, 12)
+	ph = append(ph, "Toplam", "Saat (ondalık)")
+	widths = append(widths, 12, 14)
 	if r.Manager {
-		ph = append(ph, "Maliyet")
-		widths = append(widths, 12)
+		ph = append(ph, "Maliyet (TL)")
+		widths = append(widths, 14)
 	}
 	prow := make([][]any, 0, len(r.Staff))
 	for _, s := range r.Staff {
 		row := []any{s.Name}
 		for _, v := range s.Days {
-			row = append(row, hours(v))
+			row = append(row, durationCell(v))
 		}
-		row = append(row, hours(s.Seconds))
+		row = append(row, durationCell(s.Seconds), decimalCell(decimalHours(s.Seconds)))
 		if r.Manager {
 			row = append(row, moneyFloat(s.Cost))
 		}
@@ -460,19 +650,41 @@ func (s *Service) Rates(ctx context.Context, c Caller) ([]StaffRate, error) {
 	return out, nil
 }
 
-// ParseAmount parses a non-negative TL amount ("1250.50" or "1.250,50").
-// Empty or nil means "not set".
+var (
+	// groupedRe: Turkish thousands groups without decimals ("15.000",
+	// "1.250.000").
+	groupedRe = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{3})+$`)
+	// trRe: Turkish with a decimal comma ("15000,5", "15.000,50").
+	trRe = regexp.MustCompile(`^([0-9]{1,3}(\.[0-9]{3})+|[0-9]+),[0-9]{1,2}$`)
+	// plainRe: digits with an optional dot decimal ("15000", "15000.50"),
+	// the form the browser sends.
+	plainRe = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,2})?$`)
+)
+
+// ParseAmount parses a non-negative TL amount, at most two decimals. Turkish
+// forms: "15000", "15.000" (fifteen thousand), "15.000,50", "15000,50";
+// the browser's form "15000.50". "1.5" is 1,50 (a dot with one or two
+// digits after it is a decimal point); "1.234,5.6" and "1,234" are refused.
+// Spaces, "TL" and "₺" are ignored. Empty or nil means "not set".
 func ParseAmount(v *string, max decimal.Decimal) (*decimal.Decimal, error) {
-	if v == nil || strings.TrimSpace(*v) == "" {
+	if v == nil {
 		return nil, nil
 	}
-	s := strings.TrimSpace(*v)
-	if strings.Contains(s, ",") {
+	s := strings.NewReplacer(" ", "", "\u00a0", "", "TL", "", "tl", "", "₺", "").Replace(strings.TrimSpace(*v))
+	if s == "" {
+		return nil, nil
+	}
+	switch {
+	case groupedRe.MatchString(s):
 		s = strings.ReplaceAll(s, ".", "")
-		s = strings.ReplaceAll(s, ",", ".")
+	case trRe.MatchString(s):
+		s = strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", ".")
+	case plainRe.MatchString(s):
+	default:
+		return nil, ErrInvalid
 	}
 	d, err := decimal.NewFromString(s)
-	if err != nil || d.IsNegative() || d.GreaterThanOrEqual(max) || d.Exponent() < -2 {
+	if err != nil || d.IsNegative() || d.GreaterThanOrEqual(max) {
 		return nil, ErrInvalid
 	}
 	return &d, nil

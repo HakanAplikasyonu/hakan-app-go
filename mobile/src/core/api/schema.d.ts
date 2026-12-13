@@ -3694,12 +3694,16 @@ export interface paths {
          * Monthly effort report per taxpayer and staff member
          * @description Requires `tenant.engagements.read` (#1167). Hours per taxpayer
          *     (automatic and manual), per staff member, per category, the
-         *     difficulty score (taxpayer hours ÷ the month's average hours per
+         *     difficulty score (taxpayer seconds ÷ the month's average seconds per
          *     taxpayer) and the per-staff timesheet (puantaj, seconds per day).
          *     Callers without `tenant.members.write` see only their own time and
-         *     no money; owners and admins see everyone, cost (hours × hourly
-         *     cost), the monthly fee and the margin. `month` is YYYY-MM (default
-         *     the current month, Europe/Istanbul).
+         *     no money; owners and admins see everyone, cost (Σ staff seconds ÷
+         *     3600 × hourly cost, rounded to kuruş only at the end), the monthly
+         *     fee and the margin (fee − cost). `month` is the calendar month the
+         *     work was done in, YYYY-MM (default the current month,
+         *     Europe/Istanbul). An entry that crosses midnight or a month end is
+         *     split over the Istanbul days it touches; only the part inside the
+         *     month counts.
          */
         get: operations["getEffortReport"];
         put?: never;
@@ -3727,10 +3731,40 @@ export interface paths {
          * Monthly effort report as Excel
          * @description Requires `tenant.engagements.read` (#1167). The report of
          *     `GET /v1/tenant/effort/report` as .xlsx: sheet "Mükellefler" and
-         *     sheet "Puantaj" (hours per staff member per day). Money columns only
-         *     for owners and admins.
+         *     sheet "Puantaj" (time per staff member per day). Times are Excel
+         *     time values shown as "7 sa 33 dk"; the "Saat (ondalık)" column has
+         *     the same total in decimal hours. Money columns only for owners and
+         *     admins.
          */
         get: operations["exportEffortReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/effort/timer": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's running stopwatch anywhere in the office
+         * @description Requires `tenant.engagements.read` (#1167). The office header shows
+         *     it on every page with the elapsed time; `timer` is null when none
+         *     runs. `here` is always false.
+         */
+        get: operations["getEffortTimer"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3783,8 +3817,9 @@ export interface paths {
         get?: never;
         /**
          * Set or clear a staff member's hourly cost
-         * @description Requires `tenant.members.write` (#1167). `amount` in TL ("850" or
-         *     "850,50"); null or empty clears it.
+         * @description Requires `tenant.members.write` (#1167). `amount` in TL, at most two
+         *     decimals: "15000", "15.000", "15.000,50", "15000,50" or "15000.50";
+         *     null or empty clears it.
          */
         put: operations["putEffortRate"];
         post?: never;
@@ -16483,8 +16518,12 @@ export interface paths {
          * @description Requires `tenant.engagements.read` and engagement access (#1167).
          *     Sent by the browser about every 30 seconds while the page is visible
          *     and the user was active in the last two minutes. Folded into the
-         *     current automatic session (a gap over two minutes starts a new one);
-         *     adds the seconds since the session's last update (at most 45).
+         *     current automatic session (a gap over two minutes or midnight,
+         *     Europe/Istanbul, starts a new one). A person's time is counted once:
+         *     the beat adds the seconds since the person's last counted moment on
+         *     any taxpayer (at most 35; 30 after a gap), so two tabs or two
+         *     taxpayers side by side share the time. While the person's stopwatch
+         *     runs the beat adds nothing (`timer_running`).
          *     `actions`: user actions since the previous beat (at most 500 count).
          */
         post: operations["postEngagementEffortHeartbeat"];
@@ -16546,6 +16585,37 @@ export interface paths {
          *     Stops the caller's stopwatch wherever it runs; 404 when none runs.
          */
         post: operations["stopEngagementEffortTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/entries": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a manual entry for work done outside HAKAN
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     A finished manual entry of the caller (a phone call, work in Luca):
+         *     start, duration in minutes (1–1440), category and note. It must not
+         *     end in the future.
+         */
+        post: operations["postEngagementEffortEntry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -32483,11 +32553,21 @@ export interface components {
             idle_seconds: number;
         };
         EffortBeat: {
-            /** Format: uuid */
-            session_uuid: string;
+            /**
+             * Format: uuid
+             * @description Null when the beat added nothing (a stopwatch runs, or another tab already counted this moment).
+             */
+            session_uuid: string | null;
             /** Format: date-time */
-            started_at: string;
+            started_at: string | null;
             active_seconds: number;
+            /** @description Seconds this beat added. */
+            credited_seconds: number;
+            /** @description The caller's stopwatch runs; automatic time is paused. */
+            timer_running: boolean;
+        };
+        EffortTimerView: {
+            timer: components["schemas"]["EffortTimer"] | null;
         };
         EffortHeartbeatInput: {
             actions?: number;
@@ -32565,6 +32645,18 @@ export interface components {
             average_seconds: number;
             cost?: string;
             fee?: string;
+            /** @description Σ fee − Σ cost over the taxpayers with a fee (owners and admins). */
+            margin?: string;
+            /**
+             * Format: date-time
+             * @description Start of the month (Europe/Istanbul).
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Start of the next month (exclusive).
+             */
+            to: string;
         };
         EnvelopeEffortView: {
             /** @enum {boolean} */
@@ -32582,6 +32674,12 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["EffortTimer"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortTimerView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortTimerView"];
             meta: components["schemas"]["ResponseMeta"];
         };
         EnvelopeEffortEntry: {
@@ -41984,6 +42082,35 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEffortTimer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running stopwatch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortTimerView"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             500: components["responses"]["InternalError"];
@@ -61424,6 +61551,42 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    postEngagementEffortEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Entry */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

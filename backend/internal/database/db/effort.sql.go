@@ -67,18 +67,16 @@ func (q *Queries) DeleteEffortRate(ctx context.Context, arg DeleteEffortRatePara
 }
 
 const extendEffortSession = `-- name: ExtendEffortSession :one
-
 UPDATE effort_sessions
-SET ended_at = $1::timestamptz,
-    active_seconds = LEAST(86400, active_seconds + LEAST($2::int,
-        GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - ended_at))::int))),
+SET ended_at = GREATEST(ended_at, $1::timestamptz),
+    active_seconds = LEAST(86400, active_seconds + $2::int),
     actions = actions + $3::int
 WHERE id = (
     SELECT s.id FROM effort_sessions s
     WHERE s.organization_id = $4 AND s.engagement_id = $5
       AND s.user_id = $6 AND s.source = 'auto'
       AND s.ended_at >= $1::timestamptz - make_interval(secs => $7::int)
-      AND s.ended_at <= $1::timestamptz
+      AND s.started_at >= $8::timestamptz
     ORDER BY s.ended_at DESC
     LIMIT 1)
   AND organization_id = $4 AND engagement_id = $5
@@ -87,12 +85,13 @@ RETURNING uuid, started_at, ended_at, active_seconds
 
 type ExtendEffortSessionParams struct {
 	Now            pgtype.Timestamptz `json:"now"`
-	MaxCredit      int32              `json:"max_credit"`
+	Credit         int32              `json:"credit"`
 	Actions        int32              `json:"actions"`
 	OrganizationID int64              `json:"organization_id"`
 	EngagementID   int64              `json:"engagement_id"`
 	UserID         int64              `json:"user_id"`
 	IdleSeconds    int32              `json:"idle_seconds"`
+	DayStart       pgtype.Timestamptz `json:"day_start"`
 }
 
 type ExtendEffortSessionRow struct {
@@ -102,19 +101,19 @@ type ExtendEffortSessionRow struct {
 	ActiveSeconds int32              `json:"active_seconds"`
 }
 
-// Efor / adam-saat ölçümü (#1167).
-// Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse uzatılır.
-// Eklenen saniye son haberden bu yana geçen süredir (en çok max_credit):
-// aynı işte iki sekme açık olsa da süre iki kez sayılmaz.
+// Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse ve aynı
+// gün (İstanbul) başladıysa uzatılır; eklenen saniyeyi (credit) servis
+// hesaplar. Bitiş geri gitmez (sunucular arası saat farkı).
 func (q *Queries) ExtendEffortSession(ctx context.Context, arg ExtendEffortSessionParams) (ExtendEffortSessionRow, error) {
 	row := q.db.QueryRow(ctx, extendEffortSession,
 		arg.Now,
-		arg.MaxCredit,
+		arg.Credit,
 		arg.Actions,
 		arg.OrganizationID,
 		arg.EngagementID,
 		arg.UserID,
 		arg.IdleSeconds,
+		arg.DayStart,
 	)
 	var i ExtendEffortSessionRow
 	err := row.Scan(
@@ -241,6 +240,29 @@ func (q *Queries) InsertEffortSession(ctx context.Context, arg InsertEffortSessi
 	return i, err
 }
 
+const lastEffortCredit = `-- name: LastEffortCredit :one
+SELECT MAX(ended_at)::timestamptz AS last
+FROM effort_sessions
+WHERE organization_id = $1 AND user_id = $2
+  AND ended_at IS NOT NULL AND ended_at >= $3::timestamptz
+`
+
+type LastEffortCreditParams struct {
+	OrganizationID int64              `json:"organization_id"`
+	UserID         int64              `json:"user_id"`
+	Since          pgtype.Timestamptz `json:"since"`
+}
+
+// tenant-lint: org-wide çalışanın ofisteki son sayılmış anı; süre mükellefler arasında bölüşülür, iki kez sayılmaz
+// Çalışanın ofiste (hangi mükellef olursa olsun) son sayılan anı: bitmiş
+// oturumlarının en geç bitişi. Yeni haber yalnız bu andan sonrasını sayar.
+func (q *Queries) LastEffortCredit(ctx context.Context, arg LastEffortCreditParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lastEffortCredit, arg.OrganizationID, arg.UserID, arg.Since)
+	var last pgtype.Timestamptz
+	err := row.Scan(&last)
+	return last, err
+}
+
 const listEffortEngagements = `-- name: ListEffortEngagements :many
 SELECT e.id, e.uuid, t.title AS taxpayer_title, t.tax_id AS taxpayer_tax_id
 FROM engagements e
@@ -319,44 +341,44 @@ func (q *Queries) ListEffortFees(ctx context.Context, organizationID int64) ([]L
 }
 
 const listEffortMonth = `-- name: ListEffortMonth :many
-SELECT s.engagement_id, s.user_id,
-       (s.started_at AT TIME ZONE 'Europe/Istanbul')::date AS day,
-       s.source, COALESCE(s.category, '')::text AS category,
-       SUM(s.active_seconds)::bigint AS seconds, SUM(s.actions)::bigint AS actions
+SELECT s.engagement_id, s.user_id, s.source, COALESCE(s.category, '')::text AS category,
+       s.started_at, s.ended_at, s.active_seconds, s.actions
 FROM effort_sessions s
 WHERE s.organization_id = $1
-  AND s.started_at >= $2 AND s.started_at < $3
   AND s.ended_at IS NOT NULL
+  AND s.started_at < $2 AND s.started_at >= $3::timestamptz - INTERVAL '2 days'
+  AND s.ended_at >= $3::timestamptz
   AND ($4::bool OR s.user_id = $5)
-GROUP BY s.engagement_id, s.user_id, day, s.source, category
-ORDER BY s.engagement_id, s.user_id, day
+ORDER BY s.engagement_id, s.user_id, s.started_at
 `
 
 type ListEffortMonthParams struct {
 	OrganizationID int64              `json:"organization_id"`
-	MonthFrom      pgtype.Timestamptz `json:"month_from"`
 	MonthTo        pgtype.Timestamptz `json:"month_to"`
+	MonthFrom      pgtype.Timestamptz `json:"month_from"`
 	AllUsers       bool               `json:"all_users"`
 	UserID         int64              `json:"user_id"`
 }
 
 type ListEffortMonthRow struct {
-	EngagementID int64       `json:"engagement_id"`
-	UserID       int64       `json:"user_id"`
-	Day          pgtype.Date `json:"day"`
-	Source       string      `json:"source"`
-	Category     string      `json:"category"`
-	Seconds      int64       `json:"seconds"`
-	Actions      int64       `json:"actions"`
+	EngagementID  int64              `json:"engagement_id"`
+	UserID        int64              `json:"user_id"`
+	Source        string             `json:"source"`
+	Category      string             `json:"category"`
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	EndedAt       pgtype.Timestamptz `json:"ended_at"`
+	ActiveSeconds int32              `json:"active_seconds"`
+	Actions       int32              `json:"actions"`
 }
 
 // tenant-lint: org-wide ofis geneli efor raporu; yönetici olmayan yalnız kendi kayıtlarını görür
-// Ayın bitmiş oturumları; iş, çalışan, gün (İstanbul), kaynak ve kategoriye göre.
+// Ayla kesişen bitmiş kayıtlar. Gece yarısını ya da ay sonunu aşan kayıt
+// servisde İstanbul günlerine bölünür; ayın dışındaki parça sayılmaz.
 func (q *Queries) ListEffortMonth(ctx context.Context, arg ListEffortMonthParams) ([]ListEffortMonthRow, error) {
 	rows, err := q.db.Query(ctx, listEffortMonth,
 		arg.OrganizationID,
-		arg.MonthFrom,
 		arg.MonthTo,
+		arg.MonthFrom,
 		arg.AllUsers,
 		arg.UserID,
 	)
@@ -370,10 +392,11 @@ func (q *Queries) ListEffortMonth(ctx context.Context, arg ListEffortMonthParams
 		if err := rows.Scan(
 			&i.EngagementID,
 			&i.UserID,
-			&i.Day,
 			&i.Source,
 			&i.Category,
-			&i.Seconds,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.ActiveSeconds,
 			&i.Actions,
 		); err != nil {
 			return nil, err
@@ -490,9 +513,78 @@ func (q *Queries) ListMyEffortEntries(ctx context.Context, arg ListMyEffortEntri
 	return items, nil
 }
 
+const listMyEffortMonth = `-- name: ListMyEffortMonth :many
+SELECT started_at, ended_at, active_seconds
+FROM effort_sessions
+WHERE organization_id = $1 AND engagement_id = $2 AND user_id = $3
+  AND ended_at IS NOT NULL
+  AND started_at < $4 AND started_at >= $5::timestamptz - INTERVAL '2 days'
+  AND ended_at >= $5::timestamptz
+`
+
+type ListMyEffortMonthParams struct {
+	OrganizationID int64              `json:"organization_id"`
+	EngagementID   int64              `json:"engagement_id"`
+	UserID         int64              `json:"user_id"`
+	MonthTo        pgtype.Timestamptz `json:"month_to"`
+	MonthFrom      pgtype.Timestamptz `json:"month_from"`
+}
+
+type ListMyEffortMonthRow struct {
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	EndedAt       pgtype.Timestamptz `json:"ended_at"`
+	ActiveSeconds int32              `json:"active_seconds"`
+}
+
+// Çalışanın bu işte ayla kesişen bitmiş kayıtları; gün ve ay sınırında
+// bölme servisde (İstanbul günü).
+func (q *Queries) ListMyEffortMonth(ctx context.Context, arg ListMyEffortMonthParams) ([]ListMyEffortMonthRow, error) {
+	rows, err := q.db.Query(ctx, listMyEffortMonth,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.UserID,
+		arg.MonthTo,
+		arg.MonthFrom,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyEffortMonthRow{}
+	for rows.Next() {
+		var i ListMyEffortMonthRow
+		if err := rows.Scan(&i.StartedAt, &i.EndedAt, &i.ActiveSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEffortUser = `-- name: LockEffortUser :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended(format('effort_user:%s:%s', $1::bigint, $2::bigint), 0))
+`
+
+type LockEffortUserParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	UserID         int64 `json:"user_id"`
+}
+
+// Efor / adam-saat ölçümü (#1167).
+// Çalışanın haberleri ve süre ölçeri sırayla işlenir: aynı anda gelen iki
+// sekmenin haberi süreyi iki kez yazamaz.
+func (q *Queries) LockEffortUser(ctx context.Context, arg LockEffortUserParams) error {
+	_, err := q.db.Exec(ctx, lockEffortUser, arg.OrganizationID, arg.UserID)
+	return err
+}
+
 const stopEffortTimer = `-- name: StopEffortTimer :one
 UPDATE effort_sessions
-SET ended_at = GREATEST($1::timestamptz, started_at),
+SET ended_at = LEAST(GREATEST($1::timestamptz, started_at), started_at + INTERVAL '1 day'),
     active_seconds = LEAST(86400, GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - started_at))::int))
 WHERE organization_id = $2 AND user_id = $3 AND ended_at IS NULL
 RETURNING uuid, engagement_id, started_at, ended_at, active_seconds
@@ -513,6 +605,8 @@ type StopEffortTimerRow struct {
 }
 
 // tenant-lint: org-wide çalışanın kendi süre ölçeri hangi mükellefte çalışıyorsa durur
+// Bir kayıt en çok 24 saattir: unutulan süre ölçerin bitişi de 24. saatte
+// kalır (gün dağılımı ve aktif saniye tutarlı).
 func (q *Queries) StopEffortTimer(ctx context.Context, arg StopEffortTimerParams) (StopEffortTimerRow, error) {
 	row := q.db.QueryRow(ctx, stopEffortTimer, arg.Now, arg.OrganizationID, arg.UserID)
 	var i StopEffortTimerRow
@@ -524,35 +618,6 @@ func (q *Queries) StopEffortTimer(ctx context.Context, arg StopEffortTimerParams
 		&i.ActiveSeconds,
 	)
 	return i, err
-}
-
-const sumMyEffortMonth = `-- name: SumMyEffortMonth :one
-SELECT COALESCE(SUM(active_seconds), 0)::bigint AS seconds
-FROM effort_sessions
-WHERE organization_id = $1 AND engagement_id = $2 AND user_id = $3
-  AND started_at >= $4 AND started_at < $5 AND ended_at IS NOT NULL
-`
-
-type SumMyEffortMonthParams struct {
-	OrganizationID int64              `json:"organization_id"`
-	EngagementID   int64              `json:"engagement_id"`
-	UserID         int64              `json:"user_id"`
-	MonthFrom      pgtype.Timestamptz `json:"month_from"`
-	MonthTo        pgtype.Timestamptz `json:"month_to"`
-}
-
-// Çalışanın bu işte ayın toplamı (saniye).
-func (q *Queries) SumMyEffortMonth(ctx context.Context, arg SumMyEffortMonthParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumMyEffortMonth,
-		arg.OrganizationID,
-		arg.EngagementID,
-		arg.UserID,
-		arg.MonthFrom,
-		arg.MonthTo,
-	)
-	var seconds int64
-	err := row.Scan(&seconds)
-	return seconds, err
 }
 
 const updateEffortEntry = `-- name: UpdateEffortEntry :one

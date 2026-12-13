@@ -56,13 +56,17 @@ func TestEffortDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b3.Session != b1.Session || b3.ActiveSeconds != 90 {
+		if b1.Session == nil || b3.Session == nil || *b3.Session != *b1.Session || b3.ActiveSeconds != 90 {
 			t.Fatalf("one session of 90 s: %+v %+v", b1, b3)
 		}
 		// A second tab 5 s later adds only 5 s.
 		tick(5)
-		if b, _ := svc.Heartbeat(ctx, subA, 0); b.ActiveSeconds != 95 {
+		if b, _ := svc.Heartbeat(ctx, subA, 0); b.ActiveSeconds != 95 || b.Credited != 5 {
 			t.Fatalf("second tab: %+v", b)
+		}
+		// A tab in the same second adds nothing.
+		if b, _ := svc.Heartbeat(ctx, subA, 0); b.ActiveSeconds != 95 || b.Credited != 0 {
+			t.Fatalf("same second: %+v", b)
 		}
 		// Idle for 5 minutes: a new session.
 		tick(300)
@@ -70,8 +74,15 @@ func TestEffortDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b5.Session == b1.Session || b5.ActiveSeconds != HeartbeatSeconds {
+		if b5.Session == nil || *b5.Session == *b1.Session || b5.ActiveSeconds != HeartbeatSeconds {
 			t.Fatalf("new session after the gap: %+v", b5)
+		}
+		// Taxpayer B open side by side, 10 s later: B gets those 10 s, not
+		// another interval.
+		tick(10)
+		subB := Subject{OrganizationID: org, EngagementID: engB, UserID: staff}
+		if b, err := svc.Heartbeat(ctx, subB, 0); err != nil || b.Credited != 10 || b.ActiveSeconds != 10 {
+			t.Fatalf("second taxpayer: %+v %v", b, err)
 		}
 
 		// Stopwatch: start, start again (the first one stops), stop.
@@ -82,8 +93,14 @@ func TestEffortDB(t *testing.T) {
 		if err != nil || tm == nil || !tm.Here || tm.Note != "müşteri görüşmesi" {
 			t.Fatalf("start: %+v %v", tm, err)
 		}
-		tick(600)
-		subB := Subject{OrganizationID: org, EngagementID: engB, UserID: staff}
+		// While the stopwatch runs, heartbeats on any taxpayer add nothing.
+		tick(30)
+		for _, sub := range []Subject{subA, subB} {
+			if b, err := svc.Heartbeat(ctx, sub, 1); err != nil || !b.TimerRunning || b.Credited != 0 {
+				t.Fatalf("beat during the stopwatch: %+v %v", b, err)
+			}
+		}
+		tick(570)
 		if _, err := svc.Start(ctx, subB, uuid.Nil, TimerInput{Category: CategoryTaxReturn}); err != nil {
 			t.Fatal(err)
 		}
@@ -179,7 +196,7 @@ func TestEffortDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if mine.Manager || mine.Cost != nil || len(mine.Staff) != 1 || mine.Seconds != 95+30+2700+1200 {
+		if mine.Manager || mine.Cost != nil || len(mine.Staff) != 1 || mine.Seconds != 95+30+10+2700+1200 {
 			t.Fatalf("staff report: %+v", mine)
 		}
 		// Boss report: everyone, cost, fee, margin.
@@ -203,8 +220,87 @@ func TestEffortDB(t *testing.T) {
 		if rowA.ByCategory[CategoryAdvice] != 2700 || rowA.ByCategory[CategoryOther] != 1800 {
 			t.Fatalf("row A categories: %+v", rowA.ByCategory)
 		}
+		if *all.Margin != "2529.17" {
+			t.Fatalf("total margin: %v", *all.Margin)
+		}
 		if april, err := svc.Report(ctx, bossCaller, "2026-04"); err != nil || len(april.Rows) != 0 {
 			t.Fatalf("april: %+v %v", april, err)
+		}
+
+		// Work done outside HAKAN: an entry with a date, a duration and a
+		// note; not in the future.
+		added, err := svc.AddEntry(ctx, subB, EntryInput{Category: CategoryOther, Note: "Luca'da fiş girişi", StartedAt: clock.Add(-26 * time.Hour), Minutes: 90})
+		if err != nil || added.ActiveSeconds != 5400 || added.Source != SourceManual {
+			t.Fatalf("add entry: %+v %v", added, err)
+		}
+		if _, err := svc.AddEntry(ctx, subB, EntryInput{Category: CategoryOther, StartedAt: clock, Minutes: 30}); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("future entry added: %v", err)
+		}
+		if tm, err := svc.CurrentTimer(ctx, staffCaller); err != nil || tm != nil {
+			t.Fatalf("no timer: %+v %v", tm, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestEffortDBBoundaries (#1167): automatic sessions do not run past
+// midnight (Istanbul) and every entry is split over the days and months it
+// touches.
+func TestEffortDBBoundaries(t *testing.T) {
+	d := testdb.Open(t)
+	ctx := context.Background()
+	org := d.Organization(t)
+	eng := d.Engagement(t, org, d.Taxpayer(t, "legal", "9000030403"))
+	boss := d.User(t)
+	d.Member(t, org, boss, "owner")
+
+	clock := time.Date(2026, 3, 31, 23, 59, 30, 0, Istanbul)
+	svc := New(database.NewQueries(d.Pool)).WithClock(func() time.Time { return clock })
+	sub := Subject{OrganizationID: org, EngagementID: eng, UserID: boss}
+	c := Caller{OrganizationID: org, UserID: boss, Manager: true}
+
+	if err := rls.System(ctx, d.Pool, "test: effort boundaries", func(ctx context.Context, tx pgx.Tx) error {
+		for _, at := range []time.Duration{0, 30, 60, 90} {
+			clock = time.Date(2026, 3, 31, 23, 59, 30, 0, Istanbul).Add(at * time.Second)
+			if _, err := svc.Heartbeat(ctx, sub, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The stopwatch from 23:30 on 30 April to 00:30 on 1 May.
+		clock = time.Date(2026, 4, 30, 23, 30, 0, 0, Istanbul)
+		if _, err := svc.Start(ctx, sub, uuid.Nil, TimerInput{Category: CategoryMeeting}); err != nil {
+			t.Fatal(err)
+		}
+		clock = clock.Add(time.Hour)
+		if _, err := svc.Stop(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]int64{"2026-03": 60, "2026-04": 60 + 1800, "2026-05": 1800}
+		for month, secs := range want {
+			r, err := svc.Report(ctx, c, month)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Seconds != secs {
+				t.Errorf("%s: %d s, want %d", month, r.Seconds, secs)
+			}
+		}
+		apr, err := svc.Report(ctx, c, "2026-04")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(apr.Staff) != 1 || apr.Staff[0].Days[0] != 60 || apr.Staff[0].Days[29] != 1800 {
+			t.Errorf("april puantaj: %+v", apr.Staff)
+		}
+		// The view counts this month's part only (clock is in May).
+		var engUUID uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT uuid FROM engagements WHERE id = $1`, eng).Scan(&engUUID); err != nil {
+			t.Fatal(err)
+		}
+		if v, err := svc.View(ctx, sub, engUUID); err != nil || v.MonthSeconds != 1800 {
+			t.Errorf("view month: %+v %v", v.MonthSeconds, err)
 		}
 		return nil
 	}); err != nil {

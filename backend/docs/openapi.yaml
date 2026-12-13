@@ -5352,12 +5352,16 @@ paths:
       description: |
         Requires `tenant.engagements.read` (#1167). Hours per taxpayer
         (automatic and manual), per staff member, per category, the
-        difficulty score (taxpayer hours ÷ the month's average hours per
+        difficulty score (taxpayer seconds ÷ the month's average seconds per
         taxpayer) and the per-staff timesheet (puantaj, seconds per day).
         Callers without `tenant.members.write` see only their own time and
-        no money; owners and admins see everyone, cost (hours × hourly
-        cost), the monthly fee and the margin. `month` is YYYY-MM (default
-        the current month, Europe/Istanbul).
+        no money; owners and admins see everyone, cost (Σ staff seconds ÷
+        3600 × hourly cost, rounded to kuruş only at the end), the monthly
+        fee and the margin (fee − cost). `month` is the calendar month the
+        work was done in, YYYY-MM (default the current month,
+        Europe/Istanbul). An entry that crosses midnight or a month end is
+        split over the Istanbul days it touches; only the part inside the
+        month counts.
       security:
         - bearerAuth: []
       parameters:
@@ -5386,8 +5390,10 @@ paths:
       description: |
         Requires `tenant.engagements.read` (#1167). The report of
         `GET /v1/tenant/effort/report` as .xlsx: sheet "Mükellefler" and
-        sheet "Puantaj" (hours per staff member per day). Money columns only
-        for owners and admins.
+        sheet "Puantaj" (time per staff member per day). Times are Excel
+        time values shown as "7 sa 33 dk"; the "Saat (ondalık)" column has
+        the same total in decimal hours. Money columns only for owners and
+        admins.
       security:
         - bearerAuth: []
       parameters:
@@ -5402,6 +5408,29 @@ paths:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/effort/timer:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Effort]
+      operationId: getEffortTimer
+      summary: The caller's running stopwatch anywhere in the office
+      description: |
+        Requires `tenant.engagements.read` (#1167). The office header shows
+        it on every page with the elapsed time; `timer` is null when none
+        runs. `here` is always false.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Running stopwatch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortTimerView"
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -5437,8 +5466,9 @@ paths:
       operationId: putEffortRate
       summary: Set or clear a staff member's hourly cost
       description: |
-        Requires `tenant.members.write` (#1167). `amount` in TL ("850" or
-        "850,50"); null or empty clears it.
+        Requires `tenant.members.write` (#1167). `amount` in TL, at most two
+        decimals: "15000", "15.000", "15.000,50", "15000,50" or "15000.50";
+        null or empty clears it.
       security:
         - bearerAuth: []
       requestBody:
@@ -21390,8 +21420,12 @@ paths:
         Requires `tenant.engagements.read` and engagement access (#1167).
         Sent by the browser about every 30 seconds while the page is visible
         and the user was active in the last two minutes. Folded into the
-        current automatic session (a gap over two minutes starts a new one);
-        adds the seconds since the session's last update (at most 45).
+        current automatic session (a gap over two minutes or midnight,
+        Europe/Istanbul, starts a new one). A person's time is counted once:
+        the beat adds the seconds since the person's last counted moment on
+        any taxpayer (at most 35; 30 after a gap), so two tabs or two
+        taxpayers side by side share the time. While the person's stopwatch
+        runs the beat adds nothing (`timer_running`).
         `actions`: user actions since the previous beat (at most 500 count).
       security:
         - bearerAuth: []
@@ -21463,6 +21497,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/EnvelopeEffortEntry"
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/effort/entries:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Effort]
+      operationId: postEngagementEffortEntry
+      summary: Add a manual entry for work done outside HAKAN
+      description: |
+        Requires `tenant.engagements.read` and engagement access (#1167).
+        A finished manual entry of the caller (a phone call, work in Luca):
+        start, duration in minutes (1–1440), category and note. It must not
+        end in the future.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EffortEntryInput"
+      responses:
+        "201":
+          description: Entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeEffortEntry"
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -40191,11 +40257,25 @@ components:
 
     EffortBeat:
       type: object
-      required: [session_uuid, started_at, active_seconds]
+      required: [session_uuid, started_at, active_seconds, credited_seconds, timer_running]
       properties:
-        session_uuid: { type: string, format: uuid }
-        started_at: { type: string, format: date-time }
+        session_uuid:
+          type: [string, "null"]
+          format: uuid
+          description: Null when the beat added nothing (a stopwatch runs, or another tab already counted this moment).
+        started_at: { type: [string, "null"], format: date-time }
         active_seconds: { type: integer }
+        credited_seconds: { type: integer, description: Seconds this beat added. }
+        timer_running: { type: boolean, description: The caller's stopwatch runs; automatic time is paused. }
+
+    EffortTimerView:
+      type: object
+      required: [timer]
+      properties:
+        timer:
+          oneOf:
+            - $ref: "#/components/schemas/EffortTimer"
+            - type: "null"
 
     EffortHeartbeatInput:
       type: object
@@ -40295,7 +40375,7 @@ components:
 
     EffortReport:
       type: object
-      required: [month, manager, rows, staff, seconds, average_seconds]
+      required: [month, manager, rows, staff, seconds, average_seconds, from, to]
       properties:
         month: { type: string }
         manager: { type: boolean }
@@ -40309,6 +40389,9 @@ components:
         average_seconds: { type: integer }
         cost: { type: string }
         fee: { type: string }
+        margin: { type: string, description: "Σ fee − Σ cost over the taxpayers with a fee (owners and admins)." }
+        from: { type: string, format: date-time, description: "Start of the month (Europe/Istanbul)." }
+        to: { type: string, format: date-time, description: "Start of the next month (exclusive)." }
 
     EnvelopeEffortView:
       type: object
@@ -40332,6 +40415,14 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/EffortTimer" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    EnvelopeEffortTimerView:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/EffortTimerView" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     EnvelopeEffortEntry:

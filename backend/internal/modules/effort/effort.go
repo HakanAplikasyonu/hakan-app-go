@@ -5,13 +5,23 @@
 //   - automatic: while an engagement page is visible and the user was active
 //     in the last two minutes the browser sends a heartbeat about every 30
 //     seconds. Heartbeats are folded into one row per working session
-//     (effort_sessions, source 'auto'): each one moves the session's end and
-//     adds the seconds since the previous one (at most MaxCredit), a gap
-//     longer than IdleSeconds starts a new session. Two tabs on the same
-//     taxpayer do not double the time because the credit is the time since
-//     the session's last update;
+//     (effort_sessions, source 'auto'), see Credit for the exact rule. In
+//     short: a person's time is counted once. A beat adds only the seconds
+//     since the person's last counted moment anywhere in the office (at most
+//     MaxCredit), so two tabs on one taxpayer or two taxpayers open side by
+//     side share the time instead of doubling it; a gap longer than
+//     IdleSeconds (a sleeping laptop, a coffee break) starts a new session
+//     and adds one interval only; an automatic session never runs past
+//     midnight (Istanbul), the next beat starts a new one;
 //   - manual: the "Süre başlat / durdur" stopwatch in the taxpayer header,
-//     with a category and a note. Users fix their own manual entries.
+//     with a category and a note, and entries added afterwards ("Süre ekle")
+//     for work done outside HAKAN. While the stopwatch runs, heartbeats add
+//     nothing: the stopwatch is the person's time. Users fix their own
+//     manual entries.
+//
+// The report splits every entry over the Istanbul days it touches (a
+// stopwatch from 23:30 to 00:30 is half on each day, and half in each month
+// at a month end); seconds are summed exactly and only rounded for display.
 //
 // The monthly report (report.go) adds hours per taxpayer and per staff
 // member, cost (hourly cost per staff member), the taxpayer's monthly fee,
@@ -44,9 +54,12 @@ const (
 const (
 	HeartbeatSeconds = 30
 	IdleSeconds      = 120
-	// MaxCredit bounds the seconds one beat adds (a late beat after a
-	// sleeping laptop wakes up does not add the whole gap).
-	MaxCredit = 45
+	// MaxCredit bounds the seconds one beat adds: one interval plus a
+	// little network jitter. A beat after a skipped one (the page was
+	// hidden or the user idle at the previous tick) stands for one interval,
+	// not the whole gap; a late beat after a sleeping laptop wakes up does
+	// not add the gap either.
+	MaxCredit = HeartbeatSeconds + 5
 	// MaxActions bounds the action count of one beat.
 	MaxActions = 500
 	// MaxNote is the note length limit (000311 chk_effort_sessions_note).
@@ -85,12 +98,14 @@ var Istanbul = func() *time.Location {
 
 // Queries is the persistence the service needs.
 type Queries interface {
+	LockEffortUser(ctx context.Context, arg db.LockEffortUserParams) error
+	LastEffortCredit(ctx context.Context, arg db.LastEffortCreditParams) (pgtype.Timestamptz, error)
 	ExtendEffortSession(ctx context.Context, arg db.ExtendEffortSessionParams) (db.ExtendEffortSessionRow, error)
 	InsertEffortSession(ctx context.Context, arg db.InsertEffortSessionParams) (db.InsertEffortSessionRow, error)
 	GetRunningEffortTimer(ctx context.Context, arg db.GetRunningEffortTimerParams) (db.GetRunningEffortTimerRow, error)
 	StopEffortTimer(ctx context.Context, arg db.StopEffortTimerParams) (db.StopEffortTimerRow, error)
 	ListMyEffortEntries(ctx context.Context, arg db.ListMyEffortEntriesParams) ([]db.ListMyEffortEntriesRow, error)
-	SumMyEffortMonth(ctx context.Context, arg db.SumMyEffortMonthParams) (int64, error)
+	ListMyEffortMonth(ctx context.Context, arg db.ListMyEffortMonthParams) ([]db.ListMyEffortMonthRow, error)
 	UpdateEffortEntry(ctx context.Context, arg db.UpdateEffortEntryParams) (db.UpdateEffortEntryRow, error)
 	DeleteEffortEntry(ctx context.Context, arg db.DeleteEffortEntryParams) (int64, error)
 	ListEffortMonth(ctx context.Context, arg db.ListEffortMonthParams) ([]db.ListEffortMonthRow, error)
@@ -156,14 +171,45 @@ func textPtr(t pgtype.Text) *string {
 
 // BeatResult is the session a heartbeat landed in.
 type BeatResult struct {
-	Session       uuid.UUID `json:"session_uuid"`
-	StartedAt     time.Time `json:"started_at"`
-	ActiveSeconds int       `json:"active_seconds"`
+	// Session is empty when the beat added nothing to a session (a
+	// stopwatch runs, or another tab already counted this moment).
+	Session       *uuid.UUID `json:"session_uuid"`
+	StartedAt     *time.Time `json:"started_at"`
+	ActiveSeconds int        `json:"active_seconds"`
+	// Credited: seconds this beat added.
+	Credited int `json:"credited_seconds"`
+	// TimerRunning: the caller's stopwatch runs, automatic time is paused.
+	TimerRunning bool `json:"timer_running"`
+}
+
+// Credit is the seconds one heartbeat at now adds, given last, the
+// person's last counted moment in the office within IdleSeconds (zero when
+// none): the time since last, at most MaxCredit; with no recent counted
+// moment the beat stands for one interval (HeartbeatSeconds).
+func Credit(now, last time.Time) int {
+	if last.IsZero() || now.Sub(last) > IdleSeconds*time.Second {
+		return HeartbeatSeconds
+	}
+	d := int(now.Sub(last) / time.Second)
+	if d < 0 {
+		return 0
+	}
+	if d > MaxCredit {
+		return MaxCredit
+	}
+	return d
+}
+
+// DayStart is the Istanbul midnight that starts t's day.
+func DayStart(t time.Time) time.Time {
+	l := t.In(Istanbul)
+	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, Istanbul)
 }
 
 // Heartbeat records that the user worked on the engagement for about the
 // last HeartbeatSeconds, with actions user actions (clicks, keys) since the
-// previous beat.
+// previous beat. The person's time is counted once: see Credit. While the
+// person's stopwatch runs nothing is added.
 func (s *Service) Heartbeat(ctx context.Context, sub Subject, actions int) (BeatResult, error) {
 	if sub.UserID == 0 {
 		return BeatResult{}, ErrInvalid
@@ -175,28 +221,54 @@ func (s *Service) Heartbeat(ctx context.Context, sub Subject, actions int) (Beat
 		actions = MaxActions
 	}
 	now := s.now().UTC().Truncate(time.Second)
+	if err := s.q.LockEffortUser(ctx, db.LockEffortUserParams{OrganizationID: sub.OrganizationID, UserID: sub.UserID}); err != nil {
+		return BeatResult{}, err
+	}
+	if _, err := s.q.GetRunningEffortTimer(ctx, db.GetRunningEffortTimerParams{OrganizationID: sub.OrganizationID, UserID: sub.UserID}); err == nil {
+		return BeatResult{TimerRunning: true}, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return BeatResult{}, err
+	}
+	last, err := s.q.LastEffortCredit(ctx, db.LastEffortCreditParams{
+		OrganizationID: sub.OrganizationID, UserID: sub.UserID,
+		Since: ts(now.Add(-IdleSeconds * time.Second)),
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return BeatResult{}, err
+	}
+	var lastAt time.Time
+	if last.Valid {
+		lastAt = last.Time
+	}
+	credit := Credit(now, lastAt)
 	row, err := s.q.ExtendEffortSession(ctx, db.ExtendEffortSessionParams{
-		Now: ts(now), MaxCredit: MaxCredit, Actions: int32(actions),
+		Now: ts(now), Credit: int32(credit), Actions: int32(actions),
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
-		IdleSeconds: IdleSeconds,
+		IdleSeconds: IdleSeconds, DayStart: ts(DayStart(now)),
 	})
 	if err == nil {
-		return BeatResult{Session: row.Uuid, StartedAt: row.StartedAt.Time, ActiveSeconds: int(row.ActiveSeconds)}, nil
+		id, at := row.Uuid, row.StartedAt.Time
+		return BeatResult{Session: &id, StartedAt: &at, ActiveSeconds: int(row.ActiveSeconds), Credited: credit}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return BeatResult{}, err
 	}
-	// New session: the beat stands for the interval before it.
-	start := now.Add(-HeartbeatSeconds * time.Second)
+	if credit == 0 {
+		// Another tab or taxpayer already counted this moment.
+		return BeatResult{}, nil
+	}
+	// New session: the beat stands for the credited seconds before it.
+	start := now.Add(-time.Duration(credit) * time.Second)
 	ins, err := s.q.InsertEffortSession(ctx, db.InsertEffortSessionParams{
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
 		Source: SourceAuto, StartedAt: ts(start), EndedAt: ts(now),
-		ActiveSeconds: HeartbeatSeconds, Actions: int32(actions),
+		ActiveSeconds: int32(credit), Actions: int32(actions),
 	})
 	if err != nil {
 		return BeatResult{}, err
 	}
-	return BeatResult{Session: ins.Uuid, StartedAt: ins.StartedAt.Time, ActiveSeconds: int(ins.ActiveSeconds)}, nil
+	id, at := ins.Uuid, ins.StartedAt.Time
+	return BeatResult{Session: &id, StartedAt: &at, ActiveSeconds: int(ins.ActiveSeconds), Credited: credit}, nil
 }
 
 // Entry is one finished session of the caller.
@@ -254,6 +326,12 @@ func (s *Service) timer(ctx context.Context, sub Subject, engagement uuid.UUID) 
 	}, nil
 }
 
+// CurrentTimer returns the caller's running stopwatch anywhere in the office
+// (nil when none): the office header shows it on every page.
+func (s *Service) CurrentTimer(ctx context.Context, c Caller) (*Timer, error) {
+	return s.timer(ctx, Subject{OrganizationID: c.OrganizationID, UserID: c.UserID}, uuid.Nil)
+}
+
 // View returns the caller's timer, recent entries and month total on the
 // engagement.
 func (s *Service) View(ctx context.Context, sub Subject, engagement uuid.UUID) (View, error) {
@@ -268,12 +346,20 @@ func (s *Service) View(ctx context.Context, sub Subject, engagement uuid.UUID) (
 		return View{}, err
 	}
 	from, to := MonthBounds(s.now())
-	sum, err := s.q.SumMyEffortMonth(ctx, db.SumMyEffortMonthParams{
+	month, err := s.q.ListMyEffortMonth(ctx, db.ListMyEffortMonthParams{
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
 		MonthFrom: ts(from), MonthTo: ts(to),
 	})
 	if err != nil {
 		return View{}, err
+	}
+	var sum int64
+	for _, r := range month {
+		for _, p := range DayPieces(r.StartedAt.Time, r.EndedAt.Time, int64(r.ActiveSeconds)) {
+			if !p.Day.Before(from) && p.Day.Before(to) {
+				sum += p.Seconds
+			}
+		}
 	}
 	out := View{
 		Timer: t, Entries: make([]Entry, 0, len(rows)), MonthSeconds: sum, Categories: Categories,
@@ -343,7 +429,7 @@ func (s *Service) Stop(ctx context.Context, sub Subject) (Entry, error) {
 	}, nil
 }
 
-// EntryInput corrects one manual entry.
+// EntryInput adds or corrects one manual entry.
 type EntryInput struct {
 	Category  string    `json:"category"`
 	Note      string    `json:"note"`
@@ -351,19 +437,52 @@ type EntryInput struct {
 	Minutes   int       `json:"minutes"`
 }
 
-// UpdateEntry corrects one of the caller's finished manual entries.
-func (s *Service) UpdateEntry(ctx context.Context, sub Subject, id uuid.UUID, in EntryInput) (Entry, error) {
+func (s *Service) checkEntry(in EntryInput) (start, end time.Time, note string, err error) {
 	if !ValidCategory(in.Category) || in.Minutes < 1 || in.Minutes > MaxEntryMinutes || in.StartedAt.IsZero() {
+		return start, end, "", ErrInvalid
+	}
+	note, err = cleanNote(in.Note)
+	if err != nil {
+		return start, end, "", err
+	}
+	start = in.StartedAt.UTC().Truncate(time.Second)
+	end = start.Add(time.Duration(in.Minutes) * time.Minute)
+	if end.After(s.now().Add(time.Minute)) {
+		return start, end, "", ErrInvalid
+	}
+	return start, end, note, nil
+}
+
+// AddEntry adds a finished manual entry for work done outside HAKAN (a
+// phone call, work in Luca): a date, a duration and a note.
+func (s *Service) AddEntry(ctx context.Context, sub Subject, in EntryInput) (Entry, error) {
+	if sub.UserID == 0 {
 		return Entry{}, ErrInvalid
 	}
-	note, err := cleanNote(in.Note)
+	start, end, note, err := s.checkEntry(in)
 	if err != nil {
 		return Entry{}, err
 	}
-	start := in.StartedAt.UTC().Truncate(time.Second)
-	end := start.Add(time.Duration(in.Minutes) * time.Minute)
-	if end.After(s.now().Add(time.Minute)) {
-		return Entry{}, ErrInvalid
+	row, err := s.q.InsertEffortSession(ctx, db.InsertEffortSessionParams{
+		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
+		Source: SourceManual, Category: pgtype.Text{String: in.Category, Valid: true}, Note: note,
+		StartedAt: ts(start), EndedAt: ts(end), ActiveSeconds: int32(in.Minutes * 60),
+	})
+	if err != nil {
+		return Entry{}, err
+	}
+	return Entry{
+		UUID: row.Uuid, Source: row.Source, Category: textPtr(row.Category), Note: row.Note,
+		StartedAt: row.StartedAt.Time, EndedAt: timePtr(row.EndedAt),
+		ActiveSeconds: int(row.ActiveSeconds), Actions: int(row.Actions),
+	}, nil
+}
+
+// UpdateEntry corrects one of the caller's finished manual entries.
+func (s *Service) UpdateEntry(ctx context.Context, sub Subject, id uuid.UUID, in EntryInput) (Entry, error) {
+	start, end, note, err := s.checkEntry(in)
+	if err != nil {
+		return Entry{}, err
 	}
 	row, err := s.q.UpdateEffortEntry(ctx, db.UpdateEffortEntryParams{
 		Category: pgtype.Text{String: in.Category, Valid: true}, Note: note,

@@ -133,9 +133,16 @@ export function monthName(period: string, locale: string) {
 
 /**
  * Dönemle ilgisi olmayan ofis sayfaları (#1167 UX): Mevzuat, Kurumsal kimlik
- * ve Web sitesi. Üst çubuk bunlarda dönem seçiciyi göstermez.
+ * ve Web sitesi. Efor da: süre işin yapıldığı takvim ayına sayılır, beyan
+ * dönemine değil; sayfanın kendi ay seçicisi var. Üst çubuk bunlarda dönem
+ * seçiciyi göstermez.
  */
-const PERIODLESS_PAGES = new Set(["mevzuat", "kurumsal-kimlik", "site"]);
+const PERIODLESS_PAGES = new Set([
+  "mevzuat",
+  "kurumsal-kimlik",
+  "site",
+  "effort",
+]);
 
 /** Ofis sayfası dönem seçiciyi kullanıyor mu (`/t/{slug}/{sayfa}/…`). */
 export function pageUsesPeriod(pathname: string): boolean {
