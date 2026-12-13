@@ -6561,7 +6561,7 @@
   "asistan.empty_body": "Z reports, expense receipts, bank statements, e-invoices, ZIPs… I recognise each one and file it under the right client and month. I answer your questions too.",
   "asistan.drop_here": "Drop to file them",
   "asistan.attach": "Add files",
-  "asistan.placeholder": "Ask something or drop files…",
+  "asistan.placeholder": "Ask or drop files…",
   "asistan.input_label": "Message to the assistant",
   "asistan.send": "Send",
   "asistan.thinking": "Thinking…",
