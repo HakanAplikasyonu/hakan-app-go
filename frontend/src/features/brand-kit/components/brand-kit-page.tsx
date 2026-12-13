@@ -237,41 +237,64 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
 
         <EntitySectionCard title={t("brandkit.colors")}>
           <div className="flex flex-col gap-4">
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={t("brandkit.palettes")}
-            >
-              {PALETTES.map((p) => {
-                const on =
-                  draft.primary_color.toLowerCase() === p.primary &&
-                  draft.secondary_color.toLowerCase() === p.secondary;
-                return (
-                  <Button
-                    key={p.id}
-                    variant="ghost"
-                    disabled={disabled}
-                    aria-pressed={on}
-                    aria-label={t(`brandkit.palette_${p.id}`)}
-                    onClick={() =>
-                      set({
-                        primary_color: p.primary,
-                        secondary_color: p.secondary,
-                      })
-                    }
-                    className={cn(
-                      "flex h-9 gap-0 overflow-hidden rounded-md border-2 p-0 transition",
-                      on
-                        ? "border-foreground"
-                        : "hover:border-border border-transparent",
-                    )}
-                    data-testid={`brand-palette-${p.id}`}
-                  >
-                    <span className="w-7" style={{ background: p.primary }} />
-                    <span className="w-4" style={{ background: p.secondary }} />
-                  </Button>
-                );
-              })}
+            <div className="flex flex-col gap-2">
+              <span className="text-text-2 text-xs font-medium">
+                {t("brandkit.palettes")}
+              </span>
+              <div
+                className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                role="group"
+                aria-label={t("brandkit.palettes")}
+              >
+                {PALETTES.map((p) => {
+                  const on =
+                    draft.primary_color.toLowerCase() === p.primary &&
+                    draft.secondary_color.toLowerCase() === p.secondary;
+                  return (
+                    <Button
+                      key={p.id}
+                      variant="ghost"
+                      disabled={disabled}
+                      aria-pressed={on}
+                      onClick={() =>
+                        set({
+                          primary_color: p.primary,
+                          secondary_color: p.secondary,
+                        })
+                      }
+                      className={cn(
+                        "h-auto flex-col items-stretch gap-1.5 rounded-lg border p-1.5 text-left font-normal whitespace-normal",
+                        on
+                          ? "border-brand ring-brand/30 ring-2"
+                          : "hover:bg-muted/50",
+                      )}
+                      data-testid={`brand-palette-${p.id}`}
+                    >
+                      <span className="flex h-8 w-full overflow-hidden rounded-md">
+                        <span
+                          className="h-full flex-[3]"
+                          style={{ background: p.primary }}
+                        />
+                        <span
+                          className="h-full flex-1"
+                          style={{ background: p.secondary }}
+                        />
+                      </span>
+                      <span className="flex items-center gap-1 px-0.5 text-xs">
+                        {on ? (
+                          <Check
+                            className="text-brand-text size-3.5 shrink-0"
+                            aria-hidden
+                          />
+                        ) : null}
+                        <span className="truncate">
+                          {t(`brandkit.palette_${p.id}`)}
+                        </span>
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <ColorField
@@ -407,9 +430,18 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
         />
 
         {canWrite ? (
-          <div className="bg-background/95 sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t py-3 backdrop-blur">
+          <div
+            className={cn(
+              "flex items-center justify-end gap-3",
+              // Değişiklik varken kart gibi yüzer (gölgeli, kenarlı); yoksa
+              // formun sonunda durur ve içeriğin üstüne binmez.
+              dirty &&
+                "bg-card sticky bottom-4 z-10 rounded-xl border px-4 py-3 shadow-lg",
+            )}
+            data-testid="brand-save-bar"
+          >
             {dirty ? (
-              <span className="text-text-3 text-xs">
+              <span className="text-text-2 mr-auto text-sm font-medium">
                 {t("brandkit.unsaved")}
               </span>
             ) : null}

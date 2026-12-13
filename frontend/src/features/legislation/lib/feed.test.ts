@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { LegislationItem } from "../services/legislation.service";
-import { formatIssueDate, groupByIssue, kindLabel } from "./feed";
+import { audienceKeys, formatIssueDate, groupByIssue, kindLabel } from "./feed";
 
 function item(over: Partial<LegislationItem>): LegislationItem {
   return {
@@ -51,5 +51,21 @@ describe("mevzuat akışı", () => {
       "Cumhurbaşkanı kararları",
     );
     expect(kindLabel("")).toBe("");
+  });
+});
+
+describe("audienceKeys", () => {
+  it("etiketlerden kimi ilgilendirdiği, tekrarsız ve sınırlı", () => {
+    expect(audienceKeys(["KDV", "e-Fatura"])).toEqual(["vat", "einvoice"]);
+    expect(audienceKeys(["SGK", "Asgari ücret", "Muhasebe", "KDV"])).toEqual([
+      "employers",
+      "payroll",
+      "accountants",
+    ]);
+  });
+  it("genel etiket yalnız başkası yoksa", () => {
+    expect(audienceKeys(["Vergi"])).toEqual(["taxpayers"]);
+    expect(audienceKeys(["Vergi", "e-Fatura"])).toEqual(["einvoice"]);
+    expect(audienceKeys([])).toEqual([]);
   });
 });

@@ -35,6 +35,7 @@ import type {
   LegislationItem,
 } from "../services/legislation.service";
 import { ApproveDialog } from "./approve-dialog";
+import { LegislationPreview, useAudienceLine } from "./legislation-preview";
 import { PublishedPosts } from "./published-posts";
 import { ShareDialog, useBulkShare } from "./share-dialog";
 
@@ -67,6 +68,7 @@ function Feed() {
   const [offset, setOffset] = useState(0);
   const [approving, setApproving] = useState<LegislationItem | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<LegislationItem | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const bulk = useBulkShare();
   const query = useLegislation(filter, offset);
@@ -182,6 +184,7 @@ function Feed() {
                     item={it}
                     canWrite={canWrite}
                     onApprove={() => setApproving(it)}
+                    onPreview={() => setPreviewing(it)}
                     onShare={(post) => setSharing(post)}
                     selected={!!it.post && selected.includes(it.post.uuid)}
                     onSelect={(post, on) =>
@@ -241,6 +244,24 @@ function Feed() {
         </div>
       ) : null}
 
+      <LegislationPreview
+        item={
+          previewing
+            ? (page?.items.find((x) => x.uuid === previewing.uuid) ??
+              previewing)
+            : null
+        }
+        canWrite={canWrite}
+        onClose={() => setPreviewing(null)}
+        onApprove={(it) => {
+          setPreviewing(null);
+          setApproving(it);
+        }}
+        onShare={(post) => {
+          setPreviewing(null);
+          setSharing(post);
+        }}
+      />
       {approving ? (
         <ApproveDialog
           item={approving}
@@ -260,6 +281,7 @@ function Row({
   item,
   canWrite,
   onApprove,
+  onPreview,
   onShare,
   selected,
   onSelect,
@@ -267,16 +289,24 @@ function Row({
   item: LegislationItem;
   canWrite: boolean;
   onApprove: () => void;
+  onPreview: () => void;
   onShare: (post: string) => void;
   selected: boolean;
   onSelect: (post: string, on: boolean) => void;
 }) {
   const { t } = useLocale();
+  const audience = useAudienceLine()(item.tags);
   const post = item.post?.status === "published" ? item.post : null;
   return (
     <li
-      className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-6 sm:px-5"
+      className="hover:bg-muted/40 flex cursor-pointer flex-col gap-3 px-4 py-4 transition-colors sm:flex-row sm:items-start sm:gap-6 sm:px-5"
       data-testid="legislation-item"
+      onClick={(e) => {
+        // Satırın boş yerine tıklayınca önizleme; düğme ve bağlantılar kendi işini yapar.
+        if ((e.target as HTMLElement).closest("a,button,[role=checkbox]"))
+          return;
+        onPreview();
+      }}
     >
       {post ? (
         <Checkbox
@@ -296,25 +326,39 @@ function Row({
             </Badge>
           ) : null}
         </div>
-        <a
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group text-foreground hover:text-brand-text inline-flex items-start gap-1.5 text-[15px] leading-snug font-semibold"
-        >
-          <span>{item.title}</span>
-          <ExternalLink
-            className="text-text-2 mt-0.5 size-3.5 shrink-0 opacity-70 group-hover:opacity-100"
+        <div className="flex min-w-0 items-start gap-1.5">
+          <Button
+            variant="ghost"
+            onClick={onPreview}
+            className="text-foreground hover:text-brand-text h-auto min-w-0 shrink justify-start rounded-sm p-0 text-left text-[15px] leading-snug font-semibold break-words whitespace-normal hover:bg-transparent max-md:min-h-0"
+            data-testid="legislation-preview-open"
+          >
+            {item.title}
+          </Button>
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-text-2 hover:text-brand-text mt-0.5 shrink-0 rounded-sm opacity-70 hover:opacity-100"
             aria-label={t("legislation.open_original")}
-          />
-        </a>
+          >
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </div>
         {item.summary ? (
-          <p className="text-text-2 flex gap-1.5 text-sm leading-relaxed">
+          <p
+            className="text-text-2 flex gap-1.5 text-sm leading-relaxed"
+            data-testid="legislation-summary"
+          >
             <Sparkles
               className="text-brand-text mt-0.5 size-3.5 shrink-0"
               aria-hidden
             />
-            <span>{item.summary}</span>
+            <span className="line-clamp-2">{item.summary}</span>
+          </p>
+        ) : audience ? (
+          <p className="text-text-2 text-sm" data-testid="legislation-audience">
+            {audience}
           </p>
         ) : null}
         {item.tags.length > 0 ? (
@@ -356,7 +400,7 @@ function Row({
         ) : canWrite ? (
           <Button
             size="sm"
-            variant={item.relevant ? "default" : "outline"}
+            variant="outline"
             onClick={onApprove}
             data-testid="legislation-approve"
           >
