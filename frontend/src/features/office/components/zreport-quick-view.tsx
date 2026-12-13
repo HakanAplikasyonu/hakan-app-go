@@ -46,10 +46,13 @@ export function ZReportQuickView({
   engagement,
   sale,
   onChanged,
+  hideActions = false,
 }: {
   engagement: string;
   sale: string;
   onChanged?: () => void;
+  /** Onay / ret düğmeleri gizli (çoklu kayıt editörü kendi onayını taşır). */
+  hideActions?: boolean;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -72,6 +75,7 @@ export function ZReportQuickView({
       engagement={engagement}
       sale={q.data}
       onChanged={onChanged}
+      hideActions={hideActions}
     />
   );
 }
@@ -80,10 +84,12 @@ function ZReportBody({
   engagement,
   sale: x,
   onChanged,
+  hideActions,
 }: {
   engagement: string;
   sale: RetailSale;
   onChanged?: () => void;
+  hideActions?: boolean;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -264,7 +270,7 @@ function ZReportBody({
           </div>
         ) : null}
       </form>
-      {pending && can(permissions.tenant.receipts.approve) ? (
+      {pending && !hideActions && can(permissions.tenant.receipts.approve) ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"

@@ -38,10 +38,13 @@ export function ExpenseQuickView({
   engagement,
   expense,
   onChanged,
+  hideActions = false,
 }: {
   engagement: string;
   expense: string;
   onChanged?: () => void;
+  /** Onay / ret düğmeleri gizli (çoklu kayıt editörü kendi onayını taşır). */
+  hideActions?: boolean;
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
@@ -172,7 +175,7 @@ export function ExpenseQuickView({
           <ReceiptChecks codes={x.checks} />
         </div>
       ) : null}
-      {pending && can(permissions.tenant.receipts.approve) ? (
+      {pending && !hideActions && can(permissions.tenant.receipts.approve) ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"

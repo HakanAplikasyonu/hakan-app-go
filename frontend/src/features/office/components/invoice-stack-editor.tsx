@@ -113,9 +113,9 @@ const DECIDE_PERMISSION = "tenant.review.decide";
 /** Kapanmış öneri sayılmaz (yerine yenisi gelen, geri alınan, reddedilen). */
 const CLOSED = new Set(["superseded", "reverted", "rejected"]);
 
-type Party = { title: string; taxId: string };
+export type Party = { title: string; taxId: string };
 
-type CardData = {
+export type CardData = {
   uuid: string;
   detail?: OfficeInvoiceDetail;
   detailError: boolean;
@@ -190,7 +190,7 @@ function parties(
 }
 
 /** Kartta aranan alanlar, ekrandaki sırayla. */
-function searchFieldsOf(
+export function searchFieldsOf(
   detail: OfficeInvoiceDetail,
   self: Party,
 ): SearchField[] {
@@ -208,10 +208,10 @@ function searchFieldsOf(
   return out;
 }
 
-type SearchState = { query: string; current: SearchMatch | null };
+export type SearchState = { query: string; current: SearchMatch | null };
 
 /** Aranan metni işaretler; geçerli eşleşme ayrıca vurgulanır. */
-function Hl({
+export function Hl({
   text,
   card,
   field,
@@ -263,24 +263,18 @@ function Hl({
  * arasında gezinir, Ctrl/Cmd+S kartı onaylayıp kaydeder. Altta "Fiş
  * oluştur" kaydedilen faturaların fişlerini kurar.
  */
-export function InvoiceStackEditor({
-  engagement,
-  invoices,
-  period,
-  onClose,
-}: {
-  engagement: string;
-  invoices: readonly string[];
-  /** Liste ekranının dönemi: Luca önizlemesi bu dönemle açılır. */
-  period: string;
-  onClose: () => void;
-}) {
-  const { t } = useLocale();
+/**
+ * Çoklu fatura editörünün kartları (#1167): faturalar, önerileri, kayıt
+ * kuyruğu, kart işaretleri ve "onayla ve kaydet". Fatura editörü ve ay
+ * ekranının çoklu kayıt editörü aynı kartları kullanır.
+ */
+export function useInvoiceStackCards(
+  engagement: string,
+  invoices: readonly string[],
+) {
   const { slug } = useTenant();
   const { can } = usePermission();
-  const scope = useEngagementScope();
   const canDecide = can(DECIDE_PERMISSION);
-  const canPost = can(permissions.tenant.journals.write);
   const { queue, register, rememberName } = useInvoiceStackSave(engagement);
 
   const taxpayer = useQuery({
@@ -383,6 +377,73 @@ export function InvoiceStackEditor({
   const notApproved = [...badges.values()].filter(
     (b) => b === "needs_approval",
   ).length;
+
+  // --- Kart kaydı ---
+  const cardsRef = useRef(cards);
+  useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+  const approveCard = useCallback(
+    (uuid: string) => {
+      const c = cardsRef.current.find((x) => x.uuid === uuid);
+      if (!c?.detail || !canDecide) return;
+      const shown = postingOf(
+        c.detail,
+        withLocal(queue, uuid, latestFirst(c.suggestions ?? [])),
+      );
+      for (const l of pendingLines(shown.lines))
+        queue.edit(uuid, l.suggestion!.uuid, { kind: "accept" });
+      queue.retry(uuid);
+    },
+    [canDecide, queue],
+  );
+
+  return {
+    self,
+    cards,
+    badges,
+    queue,
+    register,
+    rememberName,
+    approveCard,
+    canDecide,
+    savedCount,
+    unsaved,
+    notApproved,
+    failed: [...badges.values()].filter((b) => b === "error").length,
+  };
+}
+
+export function InvoiceStackEditor({
+  engagement,
+  invoices,
+  period,
+  onClose,
+}: {
+  engagement: string;
+  invoices: readonly string[];
+  /** Liste ekranının dönemi: Luca önizlemesi bu dönemle açılır. */
+  period: string;
+  onClose: () => void;
+}) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const { can } = usePermission();
+  const scope = useEngagementScope();
+  const canPost = can(permissions.tenant.journals.write);
+  const {
+    self,
+    cards,
+    badges,
+    queue,
+    rememberName,
+    approveCard,
+    canDecide,
+    savedCount,
+    unsaved,
+    notApproved,
+    failed,
+  } = useInvoiceStackCards(engagement, invoices);
   useUnsavedGuard(unsaved.length > 0);
 
   // --- Arama ---
@@ -449,26 +510,6 @@ export function InvoiceStackEditor({
     };
     tick();
   }, [current]);
-
-  // --- Kart kaydı ---
-  const cardsRef = useRef(cards);
-  useEffect(() => {
-    cardsRef.current = cards;
-  }, [cards]);
-  const approveCard = useCallback(
-    (uuid: string) => {
-      const c = cardsRef.current.find((x) => x.uuid === uuid);
-      if (!c?.detail || !canDecide) return;
-      const shown = postingOf(
-        c.detail,
-        withLocal(queue, uuid, latestFirst(c.suggestions ?? [])),
-      );
-      for (const l of pendingLines(shown.lines))
-        queue.edit(uuid, l.suggestion!.uuid, { kind: "accept" });
-      queue.retry(uuid);
-    },
-    [canDecide, queue],
-  );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement;
@@ -616,7 +657,7 @@ export function InvoiceStackEditor({
             saved={savedCount}
             total={invoices.length}
             unsaved={unsaved.length}
-            failed={[...badges.values()].filter((b) => b === "error").length}
+            failed={failed}
             onRetry={() => queue.retry()}
           />
           <Button
@@ -753,25 +794,28 @@ function combineSuggestions(
   return rs.map((r) => r.data?.items);
 }
 
-const cardDomId = (uuid: string) => `fatura-karti-${uuid}`;
-const draftKey = (slug: string, engagement: string, invoice: string) =>
+export const cardDomId = (uuid: string) => `fatura-karti-${uuid}`;
+export const draftKey = (slug: string, engagement: string, invoice: string) =>
   [
     ...officeInvoiceKeys.invoice(slug, engagement, invoice),
     "journal-draft",
   ] as const;
 
-function SaveCounter({
+export function SaveCounter({
   saved,
   total,
   unsaved,
   failed,
   onRetry,
+  ns = "office.invoice_stack",
 }: {
   saved: number;
   total: number;
   unsaved: number;
   failed: number;
   onRetry: () => void;
+  /** Metinlerin ad alanı (ay ekranının çoklu kayıt editörü kendi metinleri). */
+  ns?: string;
 }) {
   const { t } = useLocale();
   return (
@@ -786,9 +830,9 @@ function SaveCounter({
           saved === total ? "bg-ok-tint text-ok" : "bg-surface-3 text-text-2",
         )}
       >
-        {t("office.invoice_stack.counter", { saved, total })}
+        {t(`${ns}.counter`, { saved, total })}
         {unsaved && !failed
-          ? ` · ${t("office.invoice_stack.counter_saving", { count: unsaved })}`
+          ? ` · ${t(`${ns}.counter_saving`, { count: unsaved })}`
           : ""}
       </span>
       {failed ? (
@@ -800,7 +844,7 @@ function SaveCounter({
           onClick={onRetry}
         >
           <RotateCcw className="size-3.5" aria-hidden />
-          {t("office.invoice_stack.retry_all", { count: failed })}
+          {t(`${ns}.retry_all`, { count: failed })}
         </Button>
       ) : null}
     </div>
@@ -811,7 +855,7 @@ function SaveCounter({
  * Kart görünüme yaklaşınca çizilir ve çizili kalır (50 faturada pencere
  * akıcı kalır; çizilmiş kartın yazısı kaydırınca kaybolmaz).
  */
-function LazyCard({
+export function LazyCard({
   root,
   force,
   children,
@@ -851,7 +895,7 @@ function LazyCard({
 
 // --- Kart ---------------------------------------------------------------
 
-const BADGE_CLASS: Record<CardBadge, string> = {
+export const BADGE_CLASS: Record<CardBadge, string> = {
   loading: "bg-surface-3 text-text-2",
   saving: "bg-brand-tint text-brand-text",
   error: "bg-danger-tint text-danger",
@@ -862,7 +906,7 @@ const BADGE_CLASS: Record<CardBadge, string> = {
   saved: "bg-ok-tint text-ok",
 };
 
-function BadgeIcon({ badge }: { badge: CardBadge }) {
+export function BadgeIcon({ badge }: { badge: CardBadge }) {
   if (badge === "saving" || badge === "loading" || badge === "suggesting")
     return <Loader2 className="size-3.5 animate-spin" aria-hidden />;
   if (badge === "saved") return <Check className="size-3.5" aria-hidden />;
@@ -889,7 +933,7 @@ type StackCardProps = {
   rememberName: (code: string, name: string) => void;
 };
 
-const StackCard = memo(function StackCard({
+export const StackCard = memo(function StackCard({
   index,
   total,
   engagement,
@@ -1687,7 +1731,7 @@ function FieldStatusIcon({
 
 // --- Fiş sonucu ---------------------------------------------------------
 
-function StackPostingResult({
+export function StackPostingResult({
   rows,
   failed,
   running,
