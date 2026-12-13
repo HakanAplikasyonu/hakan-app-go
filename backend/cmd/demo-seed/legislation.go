@@ -51,7 +51,7 @@ var demoLegislation = []struct {
 
 // demoLegislationURL is the link of the i-th demo item on day.
 func demoLegislationURL(day time.Time, i int) string {
-	return legislation.DefaultBaseURL + "/" + day.Format("02.01.2006") + "#demo-" + string(rune('a'+i))
+	return legislation.DefaultBaseURL + "/" + day.Format("02.01.2006") + "#demo-" + "abcdefghijklmnopqrstuvwxyz"[i:i+1]
 }
 
 func legislationToday(now time.Time) time.Time {
