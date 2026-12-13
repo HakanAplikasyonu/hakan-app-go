@@ -55,7 +55,9 @@ import { ACCOUNT_CODE_RE } from "../hooks/use-review";
 import { formatAmount } from "../lib/decimal";
 import {
   searchCards,
+  STACK_PAGE_SIZE,
   stackKey,
+  stepCard,
   stepMatch,
   type CardBadge,
   type SearchField,
@@ -64,7 +66,8 @@ import { dateText, type PreviewEntry } from "../lib/luca-preview";
 import {
   blocking,
   canApprove,
-  canChangeCode,
+  codeEditable,
+  codeLockReason,
   type MonthRecord,
 } from "../lib/month-records";
 import { receiptKeys, receiptsService } from "../services/receipts.service";
@@ -91,7 +94,18 @@ import {
   warningLabel,
 } from "./month-record-parts";
 import { CodePicker } from "./review-code-picker";
+import {
+  ApproveAllButtons,
+  StackIssueList,
+  StackPager,
+  useApproveAll,
+  useStackPaging,
+  type ApproveOutcome,
+  type IssueItem,
+} from "./stack-paging";
 import { ZReportQuickView } from "./zreport-quick-view";
+
+type CodeLock = ReturnType<typeof codeLockReason>;
 
 /** Kartın kendi kimliği: fatura kartı faturanın uuid'i, öbürleri kaydın anahtarı. */
 const cardIdOf = (r: Pick<MonthRecord, "source" | "uuid" | "key">) =>
@@ -142,7 +156,6 @@ export function MonthStackEditor({
 }) {
   const { t } = useLocale();
   const { permissions: perms } = useTenant();
-  const canEditCode = perms.includes(permissions.tenant.journals.write);
   const canApproveAny = perms.includes(permissions.tenant.journals.approve);
   const actions = useMonthRecordActions(engagement, period);
 
@@ -162,6 +175,10 @@ export function MonthStackEditor({
   useEffect(() => {
     listRef.current = list;
   }, [list]);
+  const indexOf = useMemo(
+    () => new Map(opened.map((r, i) => [r.key, i])),
+    [opened],
+  );
   const [invoiceIds] = useState(() =>
     opened.filter((r) => r.source === "invoice").map((r) => r.uuid),
   );
@@ -170,7 +187,23 @@ export function MonthStackEditor({
     return (r: MonthRecord) => (r.draft ? (m.get(r.draft.uuid) ?? null) : null);
   }, [entries]);
 
-  const inv = useInvoiceStackCards(engagement, invoiceIds);
+  // --- Sayfalar: kartların verisi yalnız açık / sonraki / gezilen sayfada ---
+  const domIdAt = useCallback(
+    (i: number) => (opened[i] ? recordDomId(opened[i]) : undefined),
+    [opened],
+  );
+  const paging = useStackPaging(opened, domIdAt);
+  const loadInvoiceIds = useMemo(
+    () =>
+      paging.loadItems.filter((r) => r.source === "invoice").map((r) => r.uuid),
+    [paging.loadItems],
+  );
+  const loadedInvoices = useMemo(
+    () => new Set(loadInvoiceIds),
+    [loadInvoiceIds],
+  );
+
+  const inv = useInvoiceStackCards(engagement, invoiceIds, loadInvoiceIds);
   const invCard = useMemo(
     () => new Map(inv.cards.map((c) => [c.uuid, c])),
     [inv.cards],
@@ -205,11 +238,10 @@ export function MonthStackEditor({
           },
           (err: unknown) => {
             retries.current.set(key, again);
-            const reason =
-              err && typeof err === "object" && "message" in err
-                ? String((err as { message: unknown }).message ?? "")
-                : "";
-            setStates((s) => ({ ...s, [key]: { status: "error", reason } }));
+            setStates((s) => ({
+              ...s,
+              [key]: { status: "error", reason: errText(err) },
+            }));
             return false;
           },
         );
@@ -237,17 +269,20 @@ export function MonthStackEditor({
     [actions, track],
   );
 
+  /** Bu pencerede kodu verilmiş kayıt öneri gibi onaylanır. */
+  const effective = (cur: MonthRecord): MonthRecord => {
+    const local = codesRef.current[cur.key];
+    return local && cur.status === "needs_code"
+      ? { ...cur, code: local, status: "suggested" }
+      : cur;
+  };
+
   const approveRecord = useCallback(
     async (key: string) => {
       await inflight.current.get(key)?.catch(() => {});
       const cur = listRef.current.find((x) => x.key === key);
       if (!cur || cur.source === "invoice") return;
-      // Bu pencerede kodu verilmiş kayıt öneri gibi onaylanır.
-      const local = codesRef.current[key];
-      const eff: MonthRecord =
-        local && cur.status === "needs_code"
-          ? { ...cur, code: local, status: "suggested" }
-          : cur;
+      const eff = effective(cur);
       if (!canApprove(eff)) {
         if (eff.status !== "approved" && eff.status !== "transferred")
           toast.info(
@@ -272,21 +307,6 @@ export function MonthStackEditor({
     [actions, t, track],
   );
 
-  /** Kuyrukta kartın kaydı bitene kadar bekler. */
-  const settled = useCallback(
-    (card: string) =>
-      new Promise<void>((resolve) => {
-        const q = inv.queue;
-        if (!q.card(card).inFlight) return resolve();
-        const off = q.subscribe(() => {
-          if (q.card(card).inFlight) return;
-          off();
-          resolve();
-        });
-      }),
-    [inv.queue],
-  );
-
   /**
    * Fatura kartının onayı listedeki onayla aynı: öneriler kabul edilir
    * (kartın kuyruğu), fiş kurulur ve onaylanır. Engelleyen sorunlu fiş
@@ -296,6 +316,7 @@ export function MonthStackEditor({
   useEffect(() => {
     approveInvoiceRef.current = inv.approveCard;
   }, [inv.approveCard]);
+  const { settled } = inv;
   const approveInvoice = useCallback(
     (uuid: string) => {
       const r = listRef.current.find(
@@ -326,7 +347,67 @@ export function MonthStackEditor({
     [actions, canApproveAny, inv.queue, settled, t, track],
   );
 
-  // --- Kart işaretleri ve sayaç ---
+  // --- Tümünü onayla (gruplar hâlinde; liste sonunda bir kez yenilenir) ---
+  const bankApproved = useRef(false);
+  const approveOutcome = useCallback(
+    async (key: string): Promise<ApproveOutcome> => {
+      const cur = listRef.current.find((x) => x.key === key);
+      if (!cur) return { ok: false, reason: "" };
+      if (
+        approvedHere.has(key) ||
+        cur.status === "approved" ||
+        cur.status === "transferred"
+      )
+        return { ok: true };
+      await inflight.current.get(key)?.catch(() => {});
+      if (cur.source === "invoice") {
+        const res = await inv.approveCardAsync(cur.uuid);
+        if (!res.ok || !canApproveAny) return res;
+        try {
+          await actions.postInvoice(cur.uuid);
+        } catch (err) {
+          return { ok: false, reason: errText(err) };
+        }
+        setApprovedHere((s) => new Set(s).add(key));
+        return { ok: true };
+      }
+      if (!canApproveAny)
+        return {
+          ok: false,
+          reason: t("office.stack_pages.reason_no_permission"),
+        };
+      const eff = effective(cur);
+      if (!canApprove(eff))
+        return {
+          ok: false,
+          reason: blocking(eff)
+            ? t("office.month_stack.approve_blocked")
+            : t("office.month_stack.approve_needs_code"),
+        };
+      try {
+        await actions.approveQuiet(eff);
+      } catch (err) {
+        return { ok: false, reason: errText(err) };
+      }
+      if (eff.source === "bank_transaction") bankApproved.current = true;
+      setApprovedHere((s) => new Set(s).add(key));
+      return { ok: true };
+    },
+    // `effective` codesRef'i okur (sabit).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [actions, approvedHere, canApproveAny, inv.approveCardAsync, t],
+  );
+  const finishApproveAll = useCallback(() => {
+    const bank = bankApproved.current;
+    bankApproved.current = false;
+    void (async () => {
+      if (bank) await actions.approveBankDrafts().catch(() => {});
+      await actions.refresh();
+    })();
+  }, [actions]);
+  const approveAll = useApproveAll(approveOutcome, finishApproveAll);
+
+  // --- Kart işaretleri ve sayaç (bütün seçimde) ---
   const badgeOf = (r: MonthRecord): CardBadge => {
     if (r.source === "invoice") {
       const st = states[r.key];
@@ -340,6 +421,9 @@ export function MonthStackEditor({
         return "saved";
       // Öneriler kabul edildi ama fiş onaylanmadı: onay bekler.
       const b = inv.badges.get(r.uuid) ?? "loading";
+      // Sayfası açılmamış fatura: listedeki durumuyla onay bekler.
+      if (b === "loading" && !loadedInvoices.has(r.uuid))
+        return "needs_approval";
       return b === "saved" ? "needs_approval" : b;
     }
     return recordBadge(r, states[r.key], approvedHere.has(r.key));
@@ -361,27 +445,68 @@ export function MonthStackEditor({
     for (const fn of [...retries.current.values()]) fn();
   };
 
-  // --- Arama ---
+  const labelOf = (r: MonthRecord) =>
+    `${t(`office.month.kind_short.${r.kind}`)} ${r.number || "—"}`;
+  const failedItems: IssueItem[] = list.flatMap((r, i) => {
+    const st = states[r.key];
+    if (st?.status === "error")
+      return [
+        {
+          id: r.key,
+          label: labelOf(r),
+          reason: st.reason || t("office.stack_pages.reason_not_saved"),
+        },
+      ];
+    if (badges[i] === "error")
+      return [
+        {
+          id: r.key,
+          label: labelOf(r),
+          reason: t("office.stack_pages.reason_not_saved"),
+        },
+      ];
+    return [];
+  });
+  const byKey = useMemo(() => new Map(list.map((r) => [r.key, r])), [list]);
+  const blockedItems: IssueItem[] = approveAll.blocked.map((b) => {
+    const r = byKey.get(b.id);
+    return {
+      id: b.id,
+      label: r ? labelOf(r) : b.id,
+      reason: b.reason || t("office.journals.action_error"),
+    };
+  });
+
+  // --- Arama (bütün seçimde: yüklenmemiş faturada listedeki bilgiyle) ---
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const fieldsByCard = useMemo(
     () =>
-      list.flatMap((r) => {
+      list.map((r) => {
         if (r.source === "invoice") {
           const d = invCard.get(r.uuid)?.detail;
-          return d
-            ? [{ card: r.uuid, fields: searchFieldsOf(d, inv.self) }]
-            : [];
+          if (d) return { card: r.uuid, fields: searchFieldsOf(d, inv.self) };
+          return {
+            card: r.uuid,
+            fields: [
+              { id: "no", text: r.number },
+              { id: "party", text: r.party },
+            ],
+          };
         }
         const fields: SearchField[] = [
           { id: "no", text: r.number },
           { id: "party", text: r.party },
           { id: "desc", text: r.description },
-          { id: "code", text: r.code },
+          { id: "code", text: codes[r.key] ?? r.code },
         ];
-        return [{ card: r.key, fields }];
+        return { card: r.key, fields };
       }),
-    [list, invCard, inv.self],
+    [list, invCard, inv.self, codes],
+  );
+  const cardIndex = useMemo(
+    () => new Map(opened.map((r, i) => [cardIdOf(r), i])),
+    [opened],
   );
   const matches = useMemo(
     () => searchCards(fieldsByCard, deferred),
@@ -399,25 +524,36 @@ export function MonthStackEditor({
   const [active, setActive] = useState(0);
   const [forced, setForced] = useState<ReadonlySet<string>>(new Set());
   const scroller = useRef<HTMLDivElement>(null);
-  const goTo = useCallback(
-    (index: number) => {
-      const i = Math.max(0, Math.min(opened.length - 1, index));
-      setActive(i);
-      const r = opened[i];
-      if (!r) return;
-      const el = document.getElementById(recordDomId(r));
-      el?.scrollIntoView({ block: "start", behavior: "smooth" });
-      el?.focus({ preventScroll: true });
-    },
-    [opened],
-  );
+  /** Karta gider: başka sayfadaysa o sayfa açılır. */
+  const goTo = (index: number, focus = true) => {
+    const i = Math.max(0, Math.min(opened.length - 1, index));
+    const samePage = paging.pageOf(i) === paging.page;
+    if (!samePage) paging.showPage(paging.pageOf(i));
+    setActive(i);
+    paging.reveal(i, focus, samePage);
+  };
+  const showPage = (p: number) => {
+    const next = paging.showPage(p);
+    const first = next * STACK_PAGE_SIZE;
+    setActive(first);
+    paging.reveal(first, false);
+  };
+  const jumpTo = (key: string) => {
+    const i = indexOf.get(key);
+    if (i === undefined) return;
+    const id = cardIdOf(opened[i]!);
+    setForced((s) => (s.has(id) ? s : new Set(s).add(id)));
+    goTo(i);
+  };
   const step = (back: boolean) => {
     const next = stepMatch(matchIndex, matches.length, back);
     setNav({ query: deferred, index: next });
     const m = matches[next];
     if (!m) return;
     setForced((s) => (s.has(m.card) ? s : new Set(s).add(m.card)));
-    setActive(opened.findIndex((r) => cardIdOf(r) === m.card));
+    const i = cardIndex.get(m.card) ?? 0;
+    if (paging.pageOf(i) !== paging.page) paging.showPage(paging.pageOf(i));
+    setActive(i);
   };
   useEffect(() => {
     if (!current) return;
@@ -425,7 +561,7 @@ export function MonthStackEditor({
     const tick = () => {
       const el = scroller.current?.querySelector("[data-match-current]");
       if (el) el.scrollIntoView({ block: "center" });
-      else if (tries++ < 10) requestAnimationFrame(tick);
+      else if (tries++ < 40) requestAnimationFrame(tick);
     };
     tick();
   }, [current]);
@@ -442,6 +578,8 @@ export function MonthStackEditor({
     const inField =
       target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.getAttribute("role") === "combobox" ||
       target.isContentEditable;
     // Açılır listedeyken (hesap arama) tuşlar listenin.
     if (target.closest("[cmdk-root], [role=listbox]")) return;
@@ -461,12 +599,13 @@ export function MonthStackEditor({
       requestAnimationFrame(approveActive);
       return;
     }
-    goTo(active + (action === "next" ? 1 : -1));
+    goTo(stepCard(active, opened.length, action === "prev"));
   };
 
   // --- Kapatma ---
   const [confirmClose, setConfirmClose] = useState(false);
   const close = () => {
+    approveAll.stop();
     void actions.refresh();
     onClose();
   };
@@ -482,6 +621,9 @@ export function MonthStackEditor({
       else close();
     });
   };
+
+  const pageKeys = opened.slice(paging.start, paging.end).map((r) => r.key);
+  const allKeys = useMemo(() => opened.map((r) => r.key), [opened]);
 
   return (
     <Dialog
@@ -507,6 +649,12 @@ export function MonthStackEditor({
               {t("office.month_stack.keys_hint")}
             </DialogDescription>
           </div>
+          <StackPager
+            page={paging.page}
+            pages={paging.pages}
+            onPage={showPage}
+            testId="month-stack-pager"
+          />
           <div className="relative ms-auto flex items-center gap-1.5">
             <Search
               className="text-muted-foreground pointer-events-none absolute start-2 size-4"
@@ -564,6 +712,14 @@ export function MonthStackEditor({
               <ChevronDown className="size-4" aria-hidden />
             </Button>
           </div>
+          {canApproveAny || inv.canDecide ? (
+            <ApproveAllButtons
+              run={approveAll}
+              pageIds={pageKeys}
+              allIds={allKeys}
+              testId="month-stack-approve-all"
+            />
+          ) : null}
           <div data-testid="month-stack-counter" data-saved={savedCount}>
             <SaveCounter
               ns="office.month_stack"
@@ -586,13 +742,45 @@ export function MonthStackEditor({
           </Button>
         </header>
 
+        <StackIssueList
+          title={t("office.stack_pages.failed_title", {
+            count: failedItems.length,
+          })}
+          items={failedItems}
+          onJump={jumpTo}
+          testId="month-stack-failed"
+        />
+        <StackIssueList
+          title={t("office.stack_pages.blocked_title", {
+            count: blockedItems.length,
+          })}
+          summary={
+            approveAll.finished
+              ? approveAll.stopped
+                ? t("office.stack_pages.stopped", {
+                    done: approveAll.done,
+                    total: approveAll.total,
+                  })
+                : t("office.stack_pages.finished", {
+                    ok: approveAll.ok,
+                    blocked: approveAll.blocked.length,
+                  })
+              : undefined
+          }
+          items={blockedItems}
+          onJump={jumpTo}
+          onDismiss={approveAll.finished ? approveAll.reset : undefined}
+          testId="month-stack-blocked"
+        />
+
         <div
           ref={scroller}
           className="bg-surface-2 flex-1 overflow-y-auto px-3 py-4 md:px-6"
           data-testid="month-stack-scroller"
         >
           <ol className="mx-auto flex max-w-[1500px] flex-col gap-5">
-            {list.map((r, i) => {
+            {list.slice(paging.start, paging.end).map((r, k) => {
+              const i = paging.start + k;
               const id = cardIdOf(r);
               const force = forced.has(id) || i === active;
               if (r.source === "invoice") {
@@ -656,7 +844,8 @@ export function MonthStackEditor({
                       state={states[r.key]}
                       localCode={codes[r.key]}
                       active={i === active}
-                      canEditCode={canEditCode}
+                      codeEditable={codeEditable(r, perms)}
+                      codeLock={codeLockReason(r, perms)}
                       canApproveAny={canApproveAny}
                       search={search}
                       onActivate={setActive}
@@ -669,6 +858,14 @@ export function MonthStackEditor({
               );
             })}
           </ol>
+          <div className="mx-auto mt-4 flex max-w-[1500px] justify-center">
+            <StackPager
+              page={paging.page}
+              pages={paging.pages}
+              onPage={showPage}
+              testId="month-stack-pager-bottom"
+            />
+          </div>
         </div>
       </DialogContent>
 
@@ -707,6 +904,13 @@ export function MonthStackEditor({
       </AlertDialog>
     </Dialog>
   );
+}
+
+/** Hatanın kısa metni (sunucunun iletisi). */
+function errText(err: unknown) {
+  return err && typeof err === "object" && "message" in err
+    ? String((err as { message: unknown }).message ?? "")
+    : "";
 }
 
 /** Fatura kartında onayın durumu: sürüyor ya da hata (sebebi ve tekrar dene). */
@@ -799,7 +1003,8 @@ type RecordCardProps = {
   state: CardState | undefined;
   localCode: string | undefined;
   active: boolean;
-  canEditCode: boolean;
+  codeEditable: boolean;
+  codeLock: CodeLock;
   canApproveAny: boolean;
   search: SearchState;
   onActivate: (index: number) => void;
@@ -819,7 +1024,8 @@ const RecordCard = memo(function RecordCard({
   state,
   localCode,
   active,
-  canEditCode,
+  codeEditable,
+  codeLock,
   canApproveAny,
   search,
   onActivate,
@@ -993,7 +1199,8 @@ const RecordCard = memo(function RecordCard({
             engagement={engagement}
             r={r}
             localCode={localCode}
-            editable={canEditCode && canChangeCode(r)}
+            editable={codeEditable}
+            lock={codeLock}
             saving={state?.status === "saving"}
             search={search}
             onCode={onCode}
@@ -1010,6 +1217,7 @@ function CodeBox({
   r,
   localCode,
   editable,
+  lock,
   saving,
   search,
   onCode,
@@ -1018,6 +1226,8 @@ function CodeBox({
   r: MonthRecord;
   localCode: string | undefined;
   editable: boolean;
+  /** Kod salt okunursa sebebi (altında yazar). */
+  lock: CodeLock;
   saving: boolean;
   search: SearchState;
   onCode: (r: MonthRecord, code: string, name?: string) => void;
@@ -1093,17 +1303,28 @@ function CodeBox({
           ) : null}
         </div>
       ) : (
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          {shown ? (
-            <span className="font-mono" data-testid="month-stack-code-value">
-              <Hl text={shown} card={r.key} field="code" search={search} />
-            </span>
-          ) : r.codeOrigin === "setting" ? null : (
-            <span className="text-status-warning">
-              {t("office.month_records.no_code")}
-            </span>
-          )}
-        </p>
+        <>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {shown ? (
+              <span className="font-mono" data-testid="month-stack-code-value">
+                <Hl text={shown} card={r.key} field="code" search={search} />
+              </span>
+            ) : r.codeOrigin === "setting" ? null : (
+              <span className="text-status-warning">
+                {t("office.month_records.no_code")}
+              </span>
+            )}
+          </p>
+          {lock && lock !== "setting" ? (
+            <p
+              className="text-muted-foreground text-xs"
+              data-testid="month-stack-code-locked"
+              data-reason={lock}
+            >
+              {t(`office.month_stack.code_locked_${lock}`)}
+            </p>
+          ) : null}
+        </>
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {r.codeName && shown === r.code ? <span>{r.codeName}</span> : null}

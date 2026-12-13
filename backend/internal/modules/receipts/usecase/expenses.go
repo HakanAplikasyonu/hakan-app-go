@@ -544,12 +544,22 @@ var accountRe = regexp.MustCompile(`^[0-9]{3}(\.[0-9A-Za-zÇĞİÖŞÜçğıöş
 // expense. A category without an account takes the category's account
 // (matched to the plan); a typed account is "manual". An expense of a locked
 // period is refused (*PeriodLockedError, #1130).
+//
+// An approved expense whose journal is still a draft takes a new account too
+// (#1167, the month screen's code box): the posting and the draft's expense
+// lines (the debit lines on the old account) change together; the category
+// stays. An approved expense without a draft, or with an approved / exported
+// one, is refused (ErrState).
 func (s *Service) SetExpensePosting(ctx context.Context, sc engagementctx.Scope, id uuid.UUID, userID int64, in PostingInput) (ExpenseView, error) {
 	r, err := s.expenseRow(ctx, sc, id)
 	if err != nil {
 		return ExpenseView{}, err
 	}
-	if r.ApprovalStatus != "pending" {
+	approvedDraft := r.ApprovalStatus == "approved" && r.JournalUuid.Valid && r.JournalStatus.String == "draft"
+	if r.ApprovalStatus != "pending" && !approvedDraft {
+		return ExpenseView{}, ErrState
+	}
+	if approvedDraft && (in.AccountCode == nil || in.CategoryCode != nil) {
 		return ExpenseView{}, ErrState
 	}
 	sg, err := s.suggester(ctx, sc)
@@ -584,17 +594,71 @@ func (s *Service) SetExpensePosting(ctx context.Context, sc engagementctx.Scope,
 	if err := checkOpenPeriods(ctx, tx, sc.TaxpayerID, r.Period.String); err != nil {
 		return ExpenseView{}, err
 	}
-	if _, err := s.q.WithTx(tx).UpsertReceiptPosting(ctx, db.UpsertReceiptPostingParams{
+	q := s.q.WithTx(tx)
+	p, err := q.UpsertReceiptPosting(ctx, db.UpsertReceiptPostingParams{
 		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, TaxpayerID: sc.TaxpayerID, TargetType: TargetExpense, TargetID: r.ID,
 		CategoryCode: text(cat), AccountCode: text(account), AccountSource: text(source), Confidence: optNum(conf, account != ""),
 		DecidedBy: optID(userID),
-	}); err != nil {
+	})
+	if err != nil {
 		return ExpenseView{}, err
+	}
+	if approvedDraft && p.JournalDraftID.Valid {
+		if err := retargetExpenseLines(ctx, q, sc, p.JournalDraftID.Int64, r.AccountCode.String, account); err != nil {
+			return ExpenseView{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ExpenseView{}, err
 	}
 	return s.Expense(ctx, sc, id)
+}
+
+// retargetExpenseLines moves the expense lines of an approved expense's
+// draft to the new account: the debit lines on the old account; when none
+// is on it (the account came from the taxpayer's rate settings), the debit
+// lines that are neither VAT (191) nor KKEG (689). Only a draft changes
+// (the query checks); no line to change is ErrState.
+func retargetExpenseLines(ctx context.Context, q *db.Queries, sc engagementctx.Scope, draftID int64, oldAccount, account string) error {
+	if oldAccount == account {
+		return nil
+	}
+	lines, err := q.ListJournalDraftLines(ctx, db.ListJournalDraftLinesParams{
+		OrganizationID: sc.OrganizationID, EngagementID: sc.ID, JournalDraftID: draftID,
+	})
+	if err != nil {
+		return err
+	}
+	var on, other []int32
+	for _, l := range lines {
+		if !dec(l.Debit).IsPositive() {
+			continue
+		}
+		switch {
+		case oldAccount != "" && l.AccountCode == oldAccount:
+			on = append(on, l.LineNo)
+		case !strings.HasPrefix(l.AccountCode, "191") && !strings.HasPrefix(l.AccountCode, "689"):
+			other = append(other, l.LineNo)
+		}
+	}
+	if len(on) == 0 {
+		on = other
+	}
+	if len(on) == 0 {
+		return ErrState
+	}
+	for _, no := range on {
+		n, err := q.SetJournalDraftLineAccount(ctx, db.SetJournalDraftLineAccountParams{
+			OrganizationID: sc.OrganizationID, EngagementID: sc.ID, AccountCode: account, DraftID: draftID, LineNo: no,
+		})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrState
+		}
+	}
+	return nil
 }
 
 // ErrIncomplete: the expense cannot be booked (no date or amount).

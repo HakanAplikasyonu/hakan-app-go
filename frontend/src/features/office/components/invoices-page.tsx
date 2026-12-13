@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo } from "react";
+import { Suspense, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { EmptyState } from "@/components/common/empty-state";
@@ -42,7 +42,10 @@ import {
   useEngagementOptions,
   useFirstEngagementWithInvoices,
 } from "../hooks/use-office-invoices";
-import type { OfficeInvoice } from "../services/office-invoices.service";
+import {
+  officeInvoiceService,
+  type OfficeInvoice,
+} from "../services/office-invoices.service";
 import { directionOf } from "../lib/from-api";
 import { invoiceKindText } from "../lib/ubl-codes";
 import {
@@ -50,9 +53,13 @@ import {
   EngagementPicker,
   useSelectedEngagement,
 } from "./engagement-picker";
-import { parseStackParam, STACK_MAX, STACK_PARAM } from "../lib/invoice-stack";
+import {
+  parseStackParam,
+  STACK_PARAM,
+  STACK_URL_MAX,
+} from "../lib/invoice-stack";
 import { InvoiceDrawer } from "./invoice-drawer";
-import { InvoiceStackEditor } from "./invoice-stack-editor";
+import { InvoiceStackEditor, type StackListRow } from "./invoice-stack-editor";
 import { InvoicePostings } from "./invoice-postings";
 import { LucaListExport } from "./luca-list-export";
 import { LucaSendButton } from "./luca-send-button";
@@ -64,6 +71,8 @@ import { monthText } from "./vat-deduction-period";
 
 type Dir = "all" | "outgoing" | "incoming";
 const PAGE = 50;
+/** "Listedeki tümünü aç": faturalar sunucudan bu boyutta sayfalarla alınır. */
+const ALL_PAGE = 200;
 
 // Tint token'ları (dört temada 4.5:1; saydam karışım seçili satırda yetmiyordu).
 const stateClass: Record<string, string> = {
@@ -312,14 +321,55 @@ function InvoicesInner() {
   const open = listState.getParam("invoice");
   const openInvoice = (uuid: string | null) =>
     listState.setParams({ invoice: uuid }, { resetPage: false });
-  // Çoklu fatura editörü (#1167): seçilenler adreste, yenileyince açık kalır.
+  // Çoklu fatura editörü (#1167): küçük seçim adreste (yenileyince açık
+  // kalır); büyük seçim (yüzlerce fatura) adresi uzatmasın diye pencerede.
   const stackRaw = listState.getParam(STACK_PARAM);
-  const stack = useMemo(() => parseStackParam(stackRaw), [stackRaw]);
-  const openStack = (ids: string[] | null) =>
+  const urlStack = useMemo(() => parseStackParam(stackRaw), [stackRaw]);
+  const [bigStack, setBigStack] = useState<readonly string[] | null>(null);
+  const [stackRows, setStackRows] = useState<Map<string, StackListRow>>(
+    () => new Map(),
+  );
+  const stack = bigStack ?? urlStack;
+  const openStack = (
+    ids: readonly string[] | null,
+    picked: readonly OfficeInvoice[] = [],
+  ) => {
+    setStackRows(new Map(picked.map((inv) => [inv.uuid, inv])));
+    const big = !!ids && ids.length > STACK_URL_MAX;
+    setBigStack(big ? ids : null);
     listState.setParams(
-      { [STACK_PARAM]: ids?.length ? ids.join(",") : null },
+      { [STACK_PARAM]: ids?.length && !big ? ids.join(",") : null },
       { resetPage: false },
     );
+  };
+  // "Listedeki tümünü aç": süzgeçteki bütün faturalar sayfa sayfa alınır.
+  const [loadingAll, setLoadingAll] = useState(false);
+  const openAll = async () => {
+    setLoadingAll(true);
+    try {
+      const all: OfficeInvoice[] = [];
+      for (let offset = 0; offset < 100_000; offset += ALL_PAGE) {
+        const p = await officeInvoiceService.invoices(slug, engagement, {
+          direction: direction === "all" ? undefined : direction,
+          period,
+          hide_excluded: hideExcluded ? "true" : undefined,
+          carried_over: carriedOver ? "true" : undefined,
+          limit: ALL_PAGE,
+          offset,
+        });
+        all.push(...p.items);
+        if (p.items.length < ALL_PAGE || all.length >= p.total) break;
+      }
+      openStack(
+        all.map((inv) => inv.uuid),
+        all,
+      );
+    } catch {
+      appToast.error(t("office.api.load_error"));
+    } finally {
+      setLoadingAll(false);
+    }
+  };
 
   const list = useEngagementInvoices(slug, engagement, {
     direction: direction === "all" ? undefined : direction,
@@ -458,7 +508,11 @@ function InvoicesInner() {
         {/* Luca'ya aktar (#1165): ayın alış / satış faturaları yardımcıyla. */}
         {engagement ? (
           <div className="flex items-end">
-            <LucaSendButton engagement={engagement} period={focus} page="invoices" />
+            <LucaSendButton
+              engagement={engagement}
+              period={focus}
+              page="invoices"
+            />
           </div>
         ) : null}
       </div>
@@ -491,14 +545,28 @@ function InvoicesInner() {
             label: t("office.invoice_stack.open_selected"),
             icon: Layers,
             showLabel: true,
-            onClick: (selected) => {
-              if (selected.length > STACK_MAX)
-                appToast.info(
-                  t("office.invoice_stack.too_many", { max: STACK_MAX }),
-                );
-              openStack(selected.slice(0, STACK_MAX).map((inv) => inv.uuid));
-            },
+            onClick: (selected) =>
+              openStack(
+                selected.map((inv) => inv.uuid),
+                selected,
+              ),
           },
+          // Seçim tablonun sayfasıyla sınırlı: süzgeçteki bütün faturalar
+          // (yüzlerce) tek pencerede, sayfa sayfa açılır.
+          ...(total > rows.length
+            ? [
+                {
+                  id: "stack-all",
+                  label: loadingAll
+                    ? t("office.invoice_stack.opening_all")
+                    : t("office.invoice_stack.open_all", { count: total }),
+                  icon: Layers,
+                  showLabel: true,
+                  disabled: loadingAll,
+                  onClick: () => void openAll(),
+                },
+              ]
+            : []),
         ]}
         // Sunucu sıralama ve serbest arama sunmuyor; yalnızca sayfalama.
         features={{
@@ -526,6 +594,7 @@ function InvoicesInner() {
           key={`${engagement}:${stack.join(",")}`}
           engagement={engagement}
           invoices={stack}
+          rows={stackRows}
           period={focus}
           onClose={() => openStack(null)}
         />
