@@ -476,7 +476,11 @@ function ExpensesInner({ engagement }: { engagement: string }) {
                 onClick={() => decide.mutate({ uuid: x.uuid, approve: true })}
               >
                 <Check className="size-4" aria-hidden />
-                {t("office.receipts.approve")}
+                {/* 1440 genişlikte tablonun sağı kesiliyor, "Ona…" kalıyordu:
+                    geniş ekran dışında yalnız simge (ad ekran okuyucuda). */}
+                <span className="max-2xl:sr-only">
+                  {t("office.receipts.approve")}
+                </span>
               </Button>
               <Button
                 size="sm"

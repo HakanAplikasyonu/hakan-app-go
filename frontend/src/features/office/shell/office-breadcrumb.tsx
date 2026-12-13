@@ -145,12 +145,17 @@ function EngagementCrumbs({ engagement }: { engagement: string }) {
           page={subPath ? (tab?.label ?? "") : t("office.nav_taxpayers")}
         />
       </BreadcrumbItem>
-      <BreadcrumbItem>
+      {/* min-w-20: düğme en az 24 (6rem) geniş, -mx-2 ile 20'ye sığar; li
+          daha çok daralınca düğme ayraçların ve dönemin üstüne taşıyordu. */}
+      <BreadcrumbItem className="min-w-20">
         <TaxpayerSwitcher engagement={engagement} />
       </BreadcrumbItem>
-      <BreadcrumbSeparator className="hidden md:list-item" />
+      {/* Dönem halkası yalnız geniş ekranda: hemen yanındaki Dönem seçici
+          aynı ayı gösteriyor; 1440'ta sığmayınca sayfa adı seçicinin
+          üstüne taşıyordu. */}
+      <BreadcrumbSeparator className="hidden 2xl:list-item" />
       <BreadcrumbItem
-        className="text-text-2 hidden shrink-0 md:inline-flex"
+        className="text-text-2 hidden shrink-0 2xl:inline-flex"
         data-testid="crumb-period"
       >
         {periodText(focus)}

@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { useLocale } from "@/providers/locale-provider";
 
 import { formatAmount } from "../lib/decimal";
+import { invoiceKindText } from "../lib/ubl-codes";
 import type { Invoice } from "../types";
 
 function esc(s: string) {
@@ -53,7 +54,7 @@ function renderFallback(inv: Invoice, labels: Record<string, string>): string {
   const taxes = inv.taxes
     .map(
       (t) =>
-        `<tr><td>${esc(t.code)} %${esc(t.percent)}</td><td class="n">${formatAmount(t.amount)}</td></tr>`,
+        `<tr><td>${esc(t.code === "0015" ? "KDV" : t.code)} %${esc(t.percent)}</td><td class="n">${formatAmount(t.amount)}</td></tr>`,
     )
     .join("");
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -64,7 +65,7 @@ function renderFallback(inv: Invoice, labels: Record<string, string>): string {
   .g{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px} .muted{color:#62748e;font-size:12px}
   </style></head><body>
   <div class="muted">${esc(labels.fallback)}</div>
-  <h1>${esc(inv.profile)} · ${esc(inv.typeCode)}</h1>
+  <h1>${esc(labels.kind)}</h1>
   <div class="m">${esc(inv.number)} · ${esc(inv.issueDate)}</div>
   <div class="m muted">ETTN ${esc(inv.ettn)}</div>
   <div class="g"><div><div class="muted">${esc(labels.counterparty)}</div><b>${esc(inv.counterparty.title)}</b><div class="m">${esc(inv.counterparty.taxId)}</div></div></div>
@@ -94,6 +95,7 @@ export function InvoicePreview({ invoice }: { invoice: Invoice }) {
         price: t("office.col_unit_price"),
         total: t("office.col_line_total"),
         payable: t("office.col_payable"),
+        kind: invoiceKindText(invoice.typeCode, invoice.profile, t),
       }),
       source: "fallback" as const,
     };
