@@ -793,6 +793,10 @@ type Querier interface {
 	GetEngagementLedgerType(ctx context.Context, arg GetEngagementLedgerTypeParams) (string, error)
 	GetEngagementReceiptImage(ctx context.Context, arg GetEngagementReceiptImageParams) (GetEngagementReceiptImageRow, error)
 	GetEngagementReceiptPartImage(ctx context.Context, arg GetEngagementReceiptPartImageParams) (GetEngagementReceiptPartImageRow, error)
+	// Z raporunun belgesi (#1167 ay ekranı): fiş fotoğrafı akışı dışında
+	// (ön muhasebe programı, dosya yükleme) gelen Z'nin dosyası. Z mükellefindir
+	// (taxpayer_id); RLS ayrıca korur.
+	GetEngagementRetailSaleFile(ctx context.Context, arg GetEngagementRetailSaleFileParams) (GetEngagementRetailSaleFileRow, error)
 	GetEngagementTaxpayerContact(ctx context.Context, arg GetEngagementTaxpayerContactParams) (GetEngagementTaxpayerContactRow, error)
 	GetEngagementUUIDByID(ctx context.Context, arg GetEngagementUUIDByIDParams) (uuid.UUID, error)
 	GetEntegratorDocument(ctx context.Context, arg GetEntegratorDocumentParams) (EntegratorDocument, error)

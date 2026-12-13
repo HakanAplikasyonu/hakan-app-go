@@ -253,6 +253,44 @@ func TestExpenseFile(t *testing.T) {
 	}
 }
 
+// The Z report's own document (#1167): a Z that did not come from a receipt
+// photo shows the file it was sent with, through its taxpayer's engagement only.
+func TestRetailSaleFile(t *testing.T) {
+	e := setupClients(t)
+	ctx := context.Background()
+	sale := func(key, contentType, kind string) uuid.UUID {
+		t.Helper()
+		var att int64
+		var id uuid.UUID
+		if key != "" {
+			if err := e.d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
+				VALUES ($1, $2, $3, md5($3 || 'z') || md5($3 || 'z'), 8, $4) RETURNING id`, e.tps[0], kind, key, contentType).Scan(&att); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := e.d.Pool.QueryRow(ctx, `INSERT INTO retail_sales (taxpayer_id, source_system, source_id, capture_method, sale_date, period, total_amount, attachment_id)
+			VALUES ($1, 'test', gen_random_uuid()::text, 'manual', '2026-10-10', '2026-10', 100, NULLIF($2, 0)) RETURNING uuid`,
+			e.tps[0], att).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	pdf := sale("expense-key", "application/pdf", "pdf")
+	w := e.engagement(t, e.h.RetailSaleFile, 0, map[string]string{"retailSaleUuid": pdf.String()})
+	if w.Code != http.StatusOK || w.Body.String() != "%PDF-1.4" || w.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatalf("z file %d %q %s", w.Code, w.Body, w.Header())
+	}
+	if w := e.engagement(t, e.h.RetailSaleFile, 1, map[string]string{"retailSaleUuid": pdf.String()}); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-taxpayer z file = %d", w.Code)
+	}
+	if w := e.engagement(t, e.h.RetailSaleFile, 0, map[string]string{"retailSaleUuid": sale("", "", "").String()}); w.Code != http.StatusNotFound {
+		t.Fatalf("z without a document = %d", w.Code)
+	}
+	if w := e.engagement(t, e.h.RetailSaleFile, 0, map[string]string{"retailSaleUuid": "x"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad uuid = %d", w.Code)
+	}
+}
+
 func TestClientCursorRoundTrip(t *testing.T) {
 	c := encodeClientCursor("Atlas | Gıda", 42)
 	title, id, err := decodeClientCursor(c)

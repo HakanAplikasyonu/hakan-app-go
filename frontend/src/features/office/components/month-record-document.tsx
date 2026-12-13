@@ -19,19 +19,23 @@ import { useLocale } from "@/providers/locale-provider";
 
 import { receiptImageQuery } from "./review-receipt-image";
 
-/** Masrafın belgesi (fotoğraf ya da PDF), oturumlu uçtan blob adresi. */
-async function fetchExpenseFile(
+/**
+ * Masrafın ya da Z'nin kendi belgesi (fotoğraf ya da PDF), oturumlu uçtan
+ * blob adresi.
+ */
+async function fetchRecordFile(
   slug: string,
   engagement: string,
-  expense: string,
+  path: "expenses" | "retail-sales",
+  uuid: string,
 ): Promise<{ url: string; pdf: boolean } | null> {
   const base = apiConfig.baseUrl.replace(/\/$/, "");
   const response = await fetch(
-    `${base}/v1/tenant/engagements/${encodeURIComponent(engagement)}/expenses/${encodeURIComponent(expense)}/file`,
+    `${base}/v1/tenant/engagements/${encodeURIComponent(engagement)}/${path}/${encodeURIComponent(uuid)}/file`,
     { credentials: "include", headers: { [ORGANIZATION_HEADER]: slug } },
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`expense file ${response.status}`);
+  if (!response.ok) throw new Error(`record file ${response.status}`);
   const blob = await response.blob();
   return {
     url: URL.createObjectURL(blob),
@@ -52,21 +56,59 @@ export function expenseFileQuery(
       engagement,
       expense,
     ],
-    queryFn: () => fetchExpenseFile(slug, engagement, expense),
+    queryFn: () => fetchRecordFile(slug, engagement, "expenses", expense),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+function retailSaleFileQuery(slug: string, engagement: string, sale: string) {
+  return queryOptions({
+    queryKey: [
+      "tenant",
+      slug.toLowerCase(),
+      "retail-sale-file",
+      engagement,
+      sale,
+    ],
+    queryFn: () => fetchRecordFile(slug, engagement, "retail-sales", sale),
     staleTime: 5 * 60_000,
     retry: false,
   });
 }
 
 export type DocumentRef =
-  { kind: "expense"; uuid: string } | { kind: "receipt"; uuid: string };
+  | { kind: "expense"; uuid: string }
+  | { kind: "retail_sale"; uuid: string }
+  | { kind: "receipt"; uuid: string };
+
+/**
+ * Kaydın gösterilecek belgesi: masrafın dosyası, Z'nin fiş fotoğrafı (yoksa
+ * kendi dosyası). Belgesi olmayan kayıt null.
+ */
+export function recordDocument(r: {
+  source: string;
+  uuid: string;
+  hasFile: boolean;
+  receipt: string | null;
+}): DocumentRef | null {
+  if (r.source === "expense")
+    return r.hasFile ? { kind: "expense", uuid: r.uuid } : null;
+  if (r.source === "retail_sale") {
+    if (r.receipt) return { kind: "receipt", uuid: r.receipt };
+    return r.hasFile ? { kind: "retail_sale", uuid: r.uuid } : null;
+  }
+  return null;
+}
 
 function useDocument(engagement: string, doc: DocumentRef, enabled = true) {
   const { slug } = useTenant();
   const q =
     doc.kind === "expense"
       ? expenseFileQuery(slug, engagement, doc.uuid)
-      : receiptImageQuery(slug, engagement, doc.uuid, 1);
+      : doc.kind === "retail_sale"
+        ? retailSaleFileQuery(slug, engagement, doc.uuid)
+        : receiptImageQuery(slug, engagement, doc.uuid, 1);
   return useQuery({
     queryKey: q.queryKey as unknown[],
     queryFn: q.queryFn as () => Promise<{ url: string; pdf: boolean } | null>,

@@ -91,3 +91,12 @@ SELECT a.storage_key, a.content_type, a.size_bytes
 FROM expenses e
 JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = e.attachment_id
 WHERE e.taxpayer_id = @taxpayer_id AND e.uuid = @expense_uuid;
+
+-- name: GetEngagementRetailSaleFile :one
+-- Z raporunun belgesi (#1167 ay ekranı): fiş fotoğrafı akışı dışında
+-- (ön muhasebe programı, dosya yükleme) gelen Z'nin dosyası. Z mükellefindir
+-- (taxpayer_id); RLS ayrıca korur.
+SELECT a.storage_key, a.content_type, a.size_bytes
+FROM retail_sales s
+JOIN attachments a ON a.taxpayer_id = s.taxpayer_id AND a.id = s.attachment_id
+WHERE s.taxpayer_id = @taxpayer_id AND s.uuid = @retail_sale_uuid;

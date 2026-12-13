@@ -512,7 +512,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         status,
         draft,
         receipt: z.receipt_uuid ?? null,
-        hasFile: false,
+        hasFile: z.has_attachment,
         sourceApproved: z.approval_status === "approved",
         checks: [
           ...(z.warnings ?? []),

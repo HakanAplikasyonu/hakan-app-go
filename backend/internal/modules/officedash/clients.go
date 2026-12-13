@@ -37,6 +37,7 @@ type ClientQueries interface {
 	GetEngagementReceiptImage(ctx context.Context, arg db.GetEngagementReceiptImageParams) (db.GetEngagementReceiptImageRow, error)
 	GetEngagementReceiptPartImage(ctx context.Context, arg db.GetEngagementReceiptPartImageParams) (db.GetEngagementReceiptPartImageRow, error)
 	GetEngagementExpenseFile(ctx context.Context, arg db.GetEngagementExpenseFileParams) (db.GetEngagementExpenseFileRow, error)
+	GetEngagementRetailSaleFile(ctx context.Context, arg db.GetEngagementRetailSaleFileParams) (db.GetEngagementRetailSaleFileRow, error)
 }
 
 // Downloader reads stored objects (storage.Driver).
@@ -299,6 +300,30 @@ func (h *ClientsHandler) ExpenseFile(w http.ResponseWriter, r *http.Request) {
 	row, err := h.Q.GetEngagementExpenseFile(ctx, db.GetEngagementExpenseFileParams{TaxpayerID: e.TaxpayerID, ExpenseUuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		response.NotFound(w, r, "Expense has no document")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "Could not load the document")
+		return
+	}
+	h.serveFile(w, r, row.StorageKey, row.ContentType.String, true)
+}
+
+// RetailSaleFile: GET /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/file.
+// The Z report's own document (#1167, the month screen) when it did not come
+// from a receipt photo (those use the receipt image): the file a
+// pre-accounting program sent or an upload; images and PDF only.
+func (h *ClientsHandler) RetailSaleFile(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	e := engagementctx.Must(ctx)
+	id, err := uuid.Parse(r.PathValue("retailSaleUuid"))
+	if err != nil {
+		response.BadRequest(w, r, response.CodeValidationError, "retailSaleUuid is invalid")
+		return
+	}
+	row, err := h.Q.GetEngagementRetailSaleFile(ctx, db.GetEngagementRetailSaleFileParams{TaxpayerID: e.TaxpayerID, RetailSaleUuid: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		response.NotFound(w, r, "Z report has no document")
 		return
 	}
 	if err != nil {
