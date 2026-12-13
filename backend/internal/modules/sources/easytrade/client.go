@@ -73,8 +73,8 @@ var (
 )
 
 // HTTPError is a non-2xx answer not covered by the sentinels above; it
-// matches ErrUpstream. Host (host only) and Message (Easytrade's
-// "message") are shown to the user.
+// matches ErrUpstream. Host (host only) is shown to the user; Message
+// (Easytrade's "message") is only logged, the user sees a fixed text.
 type HTTPError struct {
 	Method, Path string
 	Status       int
@@ -182,7 +182,8 @@ func FieldLabel(field string) string {
 }
 
 // Reason is what Easytrade said: on 422 "<field>: <text>", else its
-// message; empty when Easytrade said nothing usable.
+// message; empty when Easytrade said nothing usable. For logs only: the
+// user sees SafeReason.
 func (e *LoginError) Reason() string {
 	switch {
 	case e.Status == http.StatusUnprocessableEntity && e.FieldMessage != "":
@@ -193,20 +194,33 @@ func (e *LoginError) Reason() string {
 	return e.Message
 }
 
-// UserMessage is the Turkish text shown on screen:
-// "Easytrade (pro.easytradetr.com) 401: E-posta veya şifre hatalı."
-func (e *LoginError) UserMessage() string {
-	reason := e.Reason()
-	if reason == "" {
-		switch e.Status {
-		case http.StatusUnprocessableEntity:
-			reason = "Gönderilen giriş bilgileri geçersiz."
-		case http.StatusForbidden:
-			reason = "Bu Easytrade kullanıcısının bu kanaldan giriş yetkisi yok."
-		default:
-			reason = "E-posta ya da şifre kabul edilmedi."
+// SafeReason is the fixed Turkish text of the refusal, never Easytrade's own
+// words (those can carry anything and are only logged, see Reason): on a 422
+// "<field>: …", else the text of the status.
+func (e *LoginError) SafeReason() string {
+	switch {
+	case e.Status == http.StatusUnprocessableEntity && e.Field != "":
+		label, ok := fieldLabels[e.Field]
+		if !ok {
+			label = "Giriş bilgisi"
 		}
+		return label + ": Easytrade bu değeri kabul etmedi (biçim veya uzunluk hatalı)."
+	case e.Status == http.StatusUnprocessableEntity:
+		return "Gönderilen giriş bilgileri geçersiz."
+	case errors.Is(e, ErrLicense):
+		return "Easytrade lisansınızın süresi dolmuş."
+	case e.Status == http.StatusForbidden:
+		return "Bu Easytrade kullanıcısının bu kanaldan giriş yetkisi yok."
 	}
+	return "E-posta ya da şifre kabul edilmedi."
+}
+
+// UserMessage is the Turkish text shown on screen:
+// "Easytrade (pro.easytradetr.com) 401: E-posta ya da şifre kabul edilmedi."
+// It names the server (host only) and the HTTP status; the reason is
+// SafeReason, never Easytrade's answer.
+func (e *LoginError) UserMessage() string {
+	reason := e.SafeReason()
 	host := e.Host
 	if host == "" {
 		host = "?"

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -284,10 +285,11 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// upstreamErr writes an error that carries what Easytrade answered and
-// reports whether err was one. The message is Turkish and names the server
-// (host only) and its HTTP status, e.g. "Easytrade (pro.easytradetr.com)
-// 401: E-posta veya şifre hatalı."; details carry the parts: code
+// upstreamErr writes an error for what Easytrade answered and reports
+// whether err was one. The message is a fixed Turkish text (Easytrade's own
+// words are only logged) and names the server (host only) and its HTTP
+// status, e.g. "Easytrade (pro.easytradetr.com) 401: E-posta ya da şifre
+// kabul edilmedi."; details carry the parts: code
 // EASYTRADE_HOST (message = host), EASYTRADE_STATUS (message = HTTP status,
 // absent when there was no answer) and, on a 422, EASYTRADE_FIELD (field =
 // Easytrade's field name, message = "<Turkish name>: <text>").
@@ -333,19 +335,18 @@ func upstreamErr(w http.ResponseWriter, r *http.Request, err error) bool {
 			code = "EASYTRADE_FORBIDDEN"
 		}
 		if le.Field != "" && le.FieldMessage != "" {
-			field = &response.Detail{Field: le.Field, Message: le.Reason(), Code: "EASYTRADE_FIELD"}
+			field = &response.Detail{Field: le.Field, Message: le.SafeReason(), Code: "EASYTRADE_FIELD"}
 		}
+		logUpstream(r, "login", le.Status, le.Reason())
 	case errors.As(err, &he):
 		host, status = he.Host, he.Status
 		httpStatus, code = http.StatusBadGateway, "EASYTRADE_UNAVAILABLE"
-		reason = he.Message
+		// Easytrade's own text goes to the log only.
+		logUpstream(r, he.Path, he.Status, he.Message)
+		reason = "Easytrade hata döndürdü; zamanlanmış senkron yeniden dener."
 		if he.Path == "/auth/login" {
 			httpStatus, code = http.StatusUnprocessableEntity, "EASYTRADE_LOGIN_REJECTED"
-			if reason == "" {
-				reason = "Easytrade giriş isteğini reddetti."
-			}
-		} else if reason == "" {
-			reason = "Easytrade hata döndürdü; zamanlanmış senkron yeniden dener."
+			reason = "Easytrade giriş isteğini reddetti."
 		}
 		prefix = fmt.Sprintf("Easytrade (%s) %d: ", orUnknown(host), status)
 	case errors.As(err, &be):
@@ -375,6 +376,19 @@ func upstreamErr(w http.ResponseWriter, r *http.Request, err error) bool {
 	}
 	response.ErrorWithDetails(w, r, httpStatus, code, prefix+reason, details)
 	return true
+}
+
+// logUpstream keeps what Easytrade answered in the server log (scrubbed by
+// the log handler), never in the response.
+func logUpstream(r *http.Request, path string, status int, message string) {
+	if message == "" {
+		return
+	}
+	if len(message) > 500 {
+		message = message[:500]
+	}
+	slog.Default().WarnContext(r.Context(), "easytrade_upstream_error",
+		"path", path, "status", status, "easytrade_message", message)
 }
 
 func orUnknown(host string) string {
