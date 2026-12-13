@@ -84,7 +84,7 @@ export function LegislationPage() {
 }
 
 function Feed() {
-  const { t, locale } = useLocale();
+  const { t, tp, locale } = useLocale();
   const { can } = usePermission();
   const canWrite = can(permissions.tenant.settings.write);
   const [filter, setFilter] = useState<LegislationFilter>("relevant");
@@ -260,7 +260,7 @@ function Feed() {
                 aria-live="polite"
                 data-testid="legislation-result-count"
               >
-                {t("legislation.result_count", { count: page.total })}
+                {tp("legislation.result_count", page.total)}
               </p>
               {filtered ? (
                 <Button
@@ -355,9 +355,7 @@ function Feed() {
                         </Badge>
                       ) : null}
                       <span className="text-text-3 ml-auto text-xs tabular-nums">
-                        {t("legislation.result_count", {
-                          count: g.items.length,
-                        })}
+                        {tp("legislation.result_count", g.items.length)}
                       </span>
                     </h2>
                     <ul className="bg-card divide-line border-line divide-y overflow-hidden rounded-xl border">
@@ -402,7 +400,7 @@ function Feed() {
           data-testid="legislation-bulk-bar"
         >
           <span className="mr-auto text-sm font-medium">
-            {t("legislation.selected", { count: selected.length })}
+            {tp("legislation.selected", selected.length)}
           </span>
           <Button
             size="sm"
@@ -521,7 +519,14 @@ function Row({
           aria-label={t("legislation.select", { title: item.title })}
           data-testid="legislation-select"
         />
-      ) : null}
+      ) : (
+        // Seçilemeyen satır da aynı sütunu ayırır; böylece tüm satırlar hizalı.
+        <span
+          aria-hidden
+          className="mt-1 hidden size-4 shrink-0 sm:block"
+          data-testid="legislation-select-spacer"
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-text-2 font-semibold tracking-wide uppercase">
@@ -537,8 +542,12 @@ function Row({
               {t("legislation.importance_high")}
             </Badge>
           ) : null}
-          {item.new ? (
-            <span className="bg-brand-tint text-brand-text rounded-md px-2 py-0.5 font-medium">
+          {/* Onaylanan / yayımlanan madde artık "Yeni" değildir: yanında durum yazar. */}
+          {item.new && !item.post ? (
+            <span
+              className="bg-brand-tint text-brand-text rounded-md px-2 py-0.5 font-medium"
+              data-testid="legislation-new"
+            >
               {t("legislation.new")}
             </span>
           ) : null}
