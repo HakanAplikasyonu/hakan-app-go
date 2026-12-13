@@ -23,6 +23,7 @@ import {
   UsersRound,
   Cpu,
   Download,
+  Ellipsis,
   HardDrive,
   KeyRound,
   LayoutDashboard,
@@ -332,8 +333,11 @@ export function tenantHiddenPages(slug: string): NavCatalog {
 export function tenantNav(slug: string): NavCatalog {
   return defineNav({
     id: "tenant",
-    // Arayüz v1 (#326, docs/tasarim/tuval/OfisNav.dc.html): Bugün / Kayıtlar /
-    // Ofis. Sayaçlar ofis kabuğunda (features/office/shell) eklenir.
+    // Arayüz v1 (#326, docs/tasarim/tuval/OfisNav.dc.html). #1167 UX: dört
+    // bölüm; günlük iş önce, seyrek kullanılan ekranlar "Diğer" altında
+    // (kapalı başlar, içindeki sayfa açıkken açılır). Bütün adresler
+    // yerinde; ⌘K paleti hepsini bulur. Rehber turunun işaret ettiği
+    // öğeler (data-tour) "Diğer"e girmez. Sayaçlar ofis kabuğunda eklenir.
     groups: [
       {
         id: "today",
@@ -355,6 +359,14 @@ export function tenantNav(slug: string): NavCatalog {
             icon: Sparkles,
           },
           {
+            // Yapılacaklar (#1167): onay bekleyen öneriler ve açık uyarılar
+            // mükellef mükellef; İnceleme kuyruğu ve Uyarılar oradan açılır.
+            id: "todo",
+            titleKey: "office.nav_todo",
+            href: routes.tenant.todo(slug),
+            icon: ClipboardCheck,
+          },
+          {
             // Ay başı belge toplama (#780).
             id: "document-collection",
             titleKey: "office.collection.nav",
@@ -369,14 +381,6 @@ export function tenantNav(slug: string): NavCatalog {
             href: routes.tenant.officialNotices(slug),
             icon: MailWarning,
             permission: permissions.tenant.docTasks.read,
-          },
-          {
-            // Yapılacaklar (#1167): onay bekleyen öneriler ve açık uyarılar
-            // mükellef mükellef; İnceleme kuyruğu ve Uyarılar oradan açılır.
-            id: "todo",
-            titleKey: "office.nav_todo",
-            href: routes.tenant.todo(slug),
-            icon: ClipboardCheck,
           },
         ],
       },
@@ -393,43 +397,23 @@ export function tenantNav(slug: string): NavCatalog {
             icon: Building2,
           },
           {
+            id: "taxpayer-requests",
+            titleKey: "onboarding.nav_title",
+            href: routes.tenant.taxpayerRequests(slug),
+            icon: UserPlus,
+            permission: permissions.tenant.engagements.read,
+          },
+          {
             id: "tax-returns",
             titleKey: "office.nav_tax_returns",
             href: routes.tenant.taxReturns(slug),
             icon: FileCheck2,
           },
           {
-            // e-Defter beyan takibi ve saklama (#1167).
-            id: "e-defter",
-            titleKey: "office.edefter.nav",
-            href: routes.tenant.edefter(slug),
-            icon: Archive,
-            permission: permissions.tenant.documents.read,
-          },
-          {
             id: "invoices",
             titleKey: "office.nav_invoices",
             href: routes.tenant.invoices(slug),
             icon: FileText,
-          },
-          {
-            id: "reports",
-            titleKey: "office.nav_reports",
-            href: routes.tenant.reports(slug),
-            icon: ChartColumn,
-          },
-          {
-            id: "effort",
-            titleKey: "office.effort.nav",
-            href: routes.tenant.effort(slug),
-            icon: Timer,
-          },
-          {
-            id: "account-plan",
-            titleKey: "office.memory.nav",
-            href: routes.tenant.accountPlan(slug),
-            icon: BrainCircuit,
-            permission: permissions.tenant.accountPlan.read,
           },
           {
             // Aktarımlar (#1167): mükelleflerin ayı tür tür; fişler ve
@@ -440,6 +424,20 @@ export function tenantNav(slug: string): NavCatalog {
             icon: ArrowRightLeft,
             permission: permissions.tenant.journals.read,
           },
+          {
+            // e-Defter beyan takibi ve saklama (#1167).
+            id: "e-defter",
+            titleKey: "office.edefter.nav",
+            href: routes.tenant.edefter(slug),
+            icon: Archive,
+            permission: permissions.tenant.documents.read,
+          },
+          {
+            id: "reports",
+            titleKey: "office.nav_reports",
+            href: routes.tenant.reports(slug),
+            icon: ChartColumn,
+          },
         ],
       },
       {
@@ -448,26 +446,6 @@ export function tenantNav(slug: string): NavCatalog {
         icon: Building2,
         collapsible: false,
         items: [
-          {
-            id: "command",
-            titleKey: "office.nav_command",
-            href: routes.tenant.command(slug),
-            icon: Waypoints,
-          },
-          {
-            id: "taxpayer-requests",
-            titleKey: "onboarding.nav_title",
-            href: routes.tenant.taxpayerRequests(slug),
-            icon: UserPlus,
-            permission: permissions.tenant.engagements.read,
-          },
-          {
-            id: "agents",
-            titleKey: "office.agents.nav",
-            href: routes.tenant.agents(slug),
-            icon: MonitorSmartphone,
-            permission: permissions.tenant.agents.read,
-          },
           {
             // İletişim: toplu SMS / e-posta ve mükellef grupları (#780).
             id: "communication",
@@ -484,6 +462,13 @@ export function tenantNav(slug: string): NavCatalog {
             permission: permissions.tenant.receipts.read,
           },
           {
+            id: "agents",
+            titleKey: "office.agents.nav",
+            href: routes.tenant.agents(slug),
+            icon: MonitorSmartphone,
+            permission: permissions.tenant.agents.read,
+          },
+          {
             id: "members",
             titleKey: "tenant.nav_members",
             href: routes.tenant.members(slug),
@@ -491,18 +476,60 @@ export function tenantNav(slug: string): NavCatalog {
             permission: permissions.tenant.members.read,
           },
           {
-            id: "roles",
-            titleKey: "tenant.nav_roles",
-            href: routes.tenant.roles(slug),
-            icon: Shield,
-            permission: permissions.tenant.roles.read,
-          },
-          {
             id: "settings",
             titleKey: "tenant.nav_settings",
             href: routes.tenant.settings(slug),
             icon: Settings2,
             permission: permissions.tenant.settings.read,
+          },
+          {
+            // Kullanım kılavuzları (#274): rolün kılavuzuna gider (#522).
+            id: "help",
+            titleKey: "help.nav",
+            href: routes.help.mine(),
+            icon: LifeBuoy,
+          },
+          {
+            // Rehber: ilk kurulum ve her ayın adımları, adım adım tur.
+            id: "guide",
+            titleKey: "help.guide.nav",
+            href: routes.tenant.guide(slug),
+            icon: Compass,
+          },
+        ],
+      },
+      {
+        id: "more",
+        labelKey: "office.shell.group_more",
+        icon: Ellipsis,
+        collapsible: true,
+        defaultOpen: false,
+        items: [
+          {
+            id: "command",
+            titleKey: "office.nav_command",
+            href: routes.tenant.command(slug),
+            icon: Waypoints,
+          },
+          {
+            id: "effort",
+            titleKey: "office.effort.nav",
+            href: routes.tenant.effort(slug),
+            icon: Timer,
+          },
+          {
+            id: "account-plan",
+            titleKey: "office.memory.nav",
+            href: routes.tenant.accountPlan(slug),
+            icon: BrainCircuit,
+            permission: permissions.tenant.accountPlan.read,
+          },
+          {
+            id: "roles",
+            titleKey: "tenant.nav_roles",
+            href: routes.tenant.roles(slug),
+            icon: Shield,
+            permission: permissions.tenant.roles.read,
           },
           {
             // Mevzuat akışı (#1167): Resmî Gazete maddeleri.
@@ -527,20 +554,6 @@ export function tenantNav(slug: string): NavCatalog {
             href: routes.tenant.site(slug),
             icon: Globe,
             permission: permissions.tenant.settings.read,
-          },
-          {
-            // Kullanım kılavuzları (#274): rolün kılavuzuna gider (#522).
-            id: "help",
-            titleKey: "help.nav",
-            href: routes.help.mine(),
-            icon: LifeBuoy,
-          },
-          {
-            // Rehber: ilk kurulum ve her ayın adımları, adım adım tur.
-            id: "guide",
-            titleKey: "help.guide.nav",
-            href: routes.tenant.guide(slug),
-            icon: Compass,
           },
         ],
       },

@@ -22,9 +22,13 @@ export type ReviewTaxpayerCount = {
  * mükellefin bekleyen öneri sayısı, çok olan önce. `total` kuyruğun
  * toplamıyla aynıdır. Karar verilince `reviewKeys.all` ile tazelenir.
  */
-export function useReviewTaxpayers(filter: { kind?: string; period?: string }) {
+export function useReviewTaxpayers(
+  filter: { kind?: string; period?: string },
+  enabled = true,
+) {
   const { slug } = useTenant();
   return useQuery({
+    enabled,
     queryKey: [...reviewKeys.all(slug), "taxpayers", filter],
     queryFn: () =>
       tenantRequest<{ items: ReviewTaxpayerCount[]; total: number }>(

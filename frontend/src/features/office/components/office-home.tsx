@@ -1,7 +1,6 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -10,7 +9,6 @@ import { useMemo } from "react";
 import { DonemTaci, TacRozeti } from "@/components/hakan";
 import type { TacDurumu } from "@/components/hakan";
 import { DataTable, createColumn } from "@/components/tables";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Permission } from "@/config/permissions";
 import { routes } from "@/config/routes";
@@ -29,7 +27,6 @@ import {
 import { cellAt, sortByProgress } from "../lib/command";
 import { feedHref } from "../lib/feed-href";
 import { BankCoverageGrid } from "./bank-coverage-grid";
-import { DocumentCollectionBanner } from "./document-collection";
 import { MissingStatementsPanel } from "./missing-statements";
 import { greetingKey } from "../lib/greeting";
 import {
@@ -47,53 +44,9 @@ import type {
 } from "../services/periods.service";
 import { OfflineAgentsCard } from "./agents-page";
 import { Figure, Money, Panel } from "./office-ui";
+import { TodayPriorities } from "./today-priorities";
 
 const LIST_LIMIT = 8;
-
-function Kpi({
-  label,
-  value,
-  sub,
-  href,
-  danger,
-}: {
-  label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  href?: string;
-  danger?: boolean;
-}) {
-  const body = (
-    <>
-      <span className="text-text-2 flex items-center justify-between text-sm">
-        {label}
-        {href ? (
-          <ArrowRight
-            className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100"
-            aria-hidden
-          />
-        ) : null}
-      </span>
-      <Figure
-        className={`font-display text-3xl font-bold ${danger ? "text-danger" : ""}`}
-      >
-        {value}
-      </Figure>
-      {sub ? <span className="text-text-2 text-xs">{sub}</span> : null}
-    </>
-  );
-  const cls =
-    "bg-card group flex flex-col gap-1 rounded-lg border p-4 transition-colors";
-  return href ? (
-    <Link href={href} className={`${cls} hover:border-line-strong`}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
-
-const dash = <span className="text-muted-foreground">—</span>;
 
 /** Mükellefin dönem hücresi → taç durumu (README "Üç taraf, bir taç"). */
 function cellCrown(c: PeriodMatrixCell | undefined): TacDurumu {
@@ -256,14 +209,11 @@ function FeedItem({ u, slug }: { u: OfficeDashboardUpload; slug: string }) {
 }
 
 /**
- * Genel bakış (#326, OfisPano): selamlama ve KDV son günü, dönem tacı, KPI'lar,
- * işi geride olan mükellefler, KDV tahmini ve "Bugün olanlar". Dönem üst
- * çubuktaki seçiciden; "Tüm dönemler"de beyan dönemi (önceki ay).
- */
-/**
- * Office home. `notices` (e.g. the setup reminder) and the offline agents
- * line sit below the period status and counters (#710): the day's work
- * comes first, housekeeping after.
+ * Genel bakış (#326, OfisPano; #1167 UX): selamlama ve KDV son günü, "Bugün"
+ * listesi (günün işleri, sayılar yalnız orada), dönem durumu, işi geride
+ * olan mükellefler, KDV tahmini, "Bugün olanlar" ve en altta ekstre işleri.
+ * Dönem üst çubuktaki seçiciden. `notices` (kurulum hatırlatması) ve
+ * çevrimdışı ajan satırı dönem durumunun altında (#710).
  */
 export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
   const { t, locale } = useLocale();
@@ -329,8 +279,6 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
   }).format(new Date());
   const firstName = user?.name?.trim().split(/\s+/)[0] ?? "";
   const month = monthName(focus, locale);
-  // Engelleyiciler: uyarılar yalnız engelleyici süzgeciyle açılır (#562).
-  const blockersHref = `${routes.tenant.warnings(slug)}?severity=blocker`;
 
   return (
     <div className="space-y-5">
@@ -377,6 +325,15 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
         </div>
       </div>
 
+      {/* Bugün (#1167 UX): günün işleri tek sıralı listede; sayılar
+          ana sayfada yalnız burada yazar. */}
+      <TodayPriorities
+        dashboard={d}
+        dashboardLoading={dashboard.isLoading}
+        rows={rows}
+        period={focus}
+      />
+
       {matrix.isLoading ? (
         <Skeleton className="h-64 w-full rounded-lg" />
       ) : (
@@ -417,79 +374,8 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
           ]
             .filter(Boolean)
             .join(" ")}
-          eylemler={
-            <>
-              <Button
-                asChild
-                className="bg-brand text-on-brand hover:bg-brand/90 h-11"
-              >
-                <Link href={routes.tenant.review(slug)}>
-                  {t("office.home.start_queue", {
-                    count: d?.review?.pending ?? 0,
-                  })}
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="h-11">
-                <Link href={blockersHref}>{t("office.home.see_blockers")}</Link>
-              </Button>
-            </>
-          }
         />
       )}
-
-      {/* Ay başı belge toplama (#780): istenmemiş eksik belgeler. */}
-      <DocumentCollectionBanner rows={rows} period={focus} />
-
-      {/* Eksik ekstreler (Oğuz'un geri bildirimi): hesap + ay yapılacakları. */}
-      <MissingStatementsPanel />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label={t("office.stat_review")}
-          value={d?.review ? d.review.pending : dash}
-          href={routes.tenant.review(slug)}
-        />
-        <Kpi
-          label={t("office.stat_blockers")}
-          value={d?.warnings ? d.warnings.blocker : dash}
-          sub={
-            d?.warnings
-              ? t("office.home.kpi_warnings_sub", {
-                  warning: d.warnings.warning,
-                  info: d.warnings.info,
-                })
-              : undefined
-          }
-          href={blockersHref}
-          danger={!!d?.warnings?.blocker}
-        />
-        <Kpi
-          label={t("office.home.kpi_tasks")}
-          value={d?.doc_tasks ? d.doc_tasks.open : dash}
-          sub={
-            d?.doc_tasks?.overdue
-              ? t("office.home.kpi_tasks_overdue", {
-                  count: d.doc_tasks.overdue,
-                })
-              : undefined
-          }
-          href={`${routes.tenant.copilot(slug)}?adim=documents`}
-        />
-        <Kpi
-          label={t("office.home.kpi_today")}
-          value={d ? d.uploads.total : dash}
-          sub={
-            d
-              ? t("office.home.kpi_today_sub", {
-                  invoices: d.uploads.invoices,
-                  receipts: d.uploads.receipts,
-                  documents: d.uploads.documents,
-                })
-              : undefined
-          }
-          href={routes.tenant.upload(slug)}
-        />
-      </div>
 
       <OfflineAgentsCard />
       {notices}
@@ -592,9 +478,25 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
           </section>
 
           <section className="bg-card rounded-lg border p-4">
-            <h2 className="mb-3 text-base font-semibold">
-              {t("office.home.feed_title")}
-            </h2>
+            <div className="mb-3 flex flex-col gap-0.5">
+              <h2 className="text-base font-semibold">
+                {t("office.home.feed_title")}
+              </h2>
+              {d ? (
+                <Link
+                  href={routes.tenant.upload(slug)}
+                  data-testid="home-today-uploads"
+                  className="text-text-2 hover:text-foreground text-xs hover:underline"
+                >
+                  {t("office.home.feed_total", {
+                    total: d.uploads.total,
+                    invoices: d.uploads.invoices,
+                    receipts: d.uploads.receipts,
+                    documents: d.uploads.documents,
+                  })}
+                </Link>
+              ) : null}
+            </div>
             {dashboard.isLoading ? (
               <Skeleton className="h-24 w-full" />
             ) : d?.uploads.recent.length ? (
@@ -612,7 +514,9 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
         </div>
       </div>
 
-      {/* Ekstre kapsama (#1145): mükellef × son altı kapanmış ay. */}
+      {/* Ekstre işleri en altta (#1167 UX): eksik ekstreler (hesap + ay,
+          tek tıkla iste) ve kapsama (mükellef × son altı kapanmış ay). */}
+      <MissingStatementsPanel />
       <BankCoverageGrid />
     </div>
   );

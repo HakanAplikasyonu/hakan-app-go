@@ -2,11 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import {
-  DataTable,
-  type DataTableBulkAction,
-  type DataTableProps,
-} from "@/components/tables";
+import { DataTable, type DataTableProps } from "@/components/tables";
 import { ErrorState } from "@/components/common/error-state";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -21,7 +17,7 @@ type EntityTableProps<TData> = Omit<
   onRetry?: () => void;
   emptyTitle?: string;
   emptyDescription?: string;
-  bulkActions?: DataTableBulkAction<TData>[];
+  bulkActions?: DataTableProps<TData>["bulkActions"];
   toolbarExtra?: ReactNode;
 };
 

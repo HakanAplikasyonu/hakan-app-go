@@ -5,7 +5,10 @@
  * listeye döner; her satır tek tıkla işin yapıldığı ekrana gider. Saf
  * modül; ekran today-priorities.tsx.
  */
+import { routes } from "@/config/routes";
+
 import type { AgendaItem } from "./deadline-agenda";
+import { taxReturnHref } from "./related-href";
 
 export type PriorityTone = "danger" | "warn" | "info";
 
@@ -31,6 +34,8 @@ export type Priority = {
   taxpayers: PriorityTaxpayer[];
   /** Bütün mükellef sayısı (taxpayers kısaltılmış olabilir). */
   taxpayerCount: number;
+  /** Tek beyan söz konusuysa türü ve dönemi (doğrudan beyana gidilir). */
+  only?: { kind: string; period: string };
 };
 
 export type AttentionRow = {
@@ -64,6 +69,8 @@ export type PriorityInput = {
   deadlines: readonly AgendaItem[];
   /** Panonun dikkat listesi. */
   attention: readonly AttentionRow[];
+  /** Onay bekleyenler mükellef mükellef (yüklenmediyse boş). */
+  reviewTaxpayers?: readonly { engagement_uuid: string; total: number }[];
 };
 
 /** "Yakında" sayılan son gün aralığı (gün). */
@@ -126,18 +133,35 @@ export function todayPriorities(input: PriorityInput): Priority[] {
     tone: PriorityTone,
     count: number,
     counts: Map<string, { title: string; n: number }> = new Map(),
+    only?: { kind: string; period: string },
   ) => {
     if (count <= 0) return;
-    out.push({ kind, tone, count, ...topTaxpayers(counts) });
+    out.push({
+      kind,
+      tone,
+      count,
+      ...topTaxpayers(counts),
+      ...(only ? { only } : {}),
+    });
   };
+  const one = (xs: readonly AgendaItem[]) =>
+    xs.length === 1 ? { kind: xs[0].kind, period: xs[0].period } : undefined;
 
   const open = openDeadlines(input.deadlines);
   const overdue = open.filter((i) => i.daysLeft < 0);
   const soon = open.filter((i) => i.daysLeft >= 0 && i.daysLeft <= SOON_DAYS);
   const asTally = (xs: readonly AgendaItem[]) =>
-    tally(xs.map((i) => ({ engagement: i.engagement, title: i.taxpayer, n: 1 })));
-  push("deadline_overdue", "danger", overdue.length, asTally(overdue));
-  push("deadline_soon", "warn", soon.length, asTally(soon));
+    tally(
+      xs.map((i) => ({ engagement: i.engagement, title: i.taxpayer, n: 1 })),
+    );
+  push(
+    "deadline_overdue",
+    "danger",
+    overdue.length,
+    asTally(overdue),
+    one(overdue),
+  );
+  push("deadline_soon", "warn", soon.length, asTally(soon), one(soon));
 
   if (input.blockers !== null) {
     push(
@@ -170,7 +194,25 @@ export function todayPriorities(input: PriorityInput): Priority[] {
     tally(missing),
   );
 
-  if (input.review !== null) push("review", "warn", input.review);
+  if (input.review !== null) {
+    const titles = new Map(
+      input.rows.map((r) => [r.engagement_uuid, r.taxpayer_title]),
+    );
+    push(
+      "review",
+      "warn",
+      input.review,
+      tally(
+        (input.reviewTaxpayers ?? [])
+          .filter((r) => r.total > 0 && titles.has(r.engagement_uuid))
+          .map((r) => ({
+            engagement: r.engagement_uuid,
+            title: titles.get(r.engagement_uuid) ?? "",
+            n: r.total,
+          })),
+      ),
+    );
+  }
   if (input.overdueRequests !== null)
     push("overdue_requests", "warn", input.overdueRequests);
 
@@ -200,4 +242,72 @@ export function todayPriorities(input: PriorityInput): Priority[] {
 /** Kaç iş acil (kırmızı). */
 export function urgentCount(list: readonly Priority[]): number {
   return list.filter((p) => p.tone === "danger").length;
+}
+
+/**
+ * Satırın tek düğmesi nereye gider: iş tek mükellefteyse onun tam yeri
+ * (ay ekranı süzgeçli, beyanı, kuyruğu); birden çok mükellefteyse ofis
+ * genelindeki liste. Ofis listesi olmayan iş (okunamayan fiş) en çok işi
+ * olan mükellefle başlar.
+ */
+export function priorityHref(
+  p: Priority,
+  slug: string,
+  period: string,
+): string {
+  const single = p.taxpayerCount === 1 ? p.taxpayers[0]?.engagement : undefined;
+  const top = p.taxpayers[0]?.engagement;
+  const t = routes.tenant;
+  switch (p.kind) {
+    case "deadline_overdue":
+    case "deadline_soon": {
+      if (single && p.only)
+        return taxReturnHref(slug, single, p.only.kind, p.only.period);
+      const status = p.kind === "deadline_overdue" ? "late" : "open";
+      const q = new URLSearchParams({ view: "calendar", cstatus: status });
+      if (single) q.set("q", p.taxpayers[0].title);
+      return `${t.taxReturns(slug)}?${q.toString()}`;
+    }
+    case "blockers":
+      return single
+        ? t.engagementMonth(slug, single, { period, problems: true })
+        : `${t.warnings(slug)}?severity=blocker`;
+    case "failed_transfer":
+      return single
+        ? t.engagementMonth(slug, single, { period })
+        : t.transfers(slug);
+    case "review":
+      return single ? t.engagementReview(slug, single) : t.review(slug);
+    case "missing_docs":
+      return t.documentCollection(slug, period, single);
+    case "overdue_requests":
+      return t.lateDocuments(slug);
+    case "unreadable_receipt":
+      return top ? t.engagementExpenses(slug, top) : t.home(slug);
+  }
+}
+
+/** Mükellef adının bağlantısı: o mükellefte bu işin yapıldığı yer. */
+export function taxpayerHref(
+  kind: PriorityKind,
+  engagement: string,
+  slug: string,
+  period: string,
+): string {
+  const t = routes.tenant;
+  switch (kind) {
+    case "deadline_overdue":
+    case "deadline_soon":
+      return t.engagementTaxReturns(slug, engagement);
+    case "blockers":
+      return t.engagementMonth(slug, engagement, { period, problems: true });
+    case "review":
+      return t.engagementReview(slug, engagement);
+    case "missing_docs":
+      return t.documentCollection(slug, period, engagement);
+    case "unreadable_receipt":
+      return t.engagementExpenses(slug, engagement);
+    default:
+      return t.engagementMonth(slug, engagement, { period });
+  }
 }

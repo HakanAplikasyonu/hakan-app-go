@@ -54,7 +54,9 @@ test.afterAll(async () => {
 test("ofis girişi: genel bakış API'den yükleniyor", async () => {
   await uiLogin(office, DEMO.owner);
   await office.goto(officePath());
-  await expect(office.getByText("İnceleme bekleyen öneri")).toBeVisible();
+  // "Bugün" listesi panodan gelir (#1167 UX: sayılar ana sayfada yalnız orada).
+  await expect(office.getByTestId("today-priorities")).toBeVisible();
+  await expect(office.getByRole("heading", { name: "Bugün", exact: true })).toBeVisible();
   await expect(office.getByText("Demo verisi")).toHaveCount(0);
   // Genel bakıştaki "işi geride olan mükellefler" listesi yalnızca ilk 8
   // mükellefi gösterir; öbür senaryolar koşu sırasında yeni mükellef
