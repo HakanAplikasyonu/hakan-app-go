@@ -20,7 +20,8 @@ import (
 // fihristine gider. Tekrar çalıştırmada çoğalmaz.
 //
 // İlgili maddelerin kısa notu (AI özeti yerine elle yazılmış, summary) da
-// yazılır; summarized_at boş kalır, AI günlük sınırından düşmez. Ofis üç
+// AI notunun biçiminde ("Kimi ilgilendirir / Ne değişti / Ne yapmalı"
+// satırları) yazılır; demo maddesinin notu her çalıştırmada yenilenir; summarized_at boş kalır, AI günlük sınırından düşmez. Ofis üç
 // maddeyi kendi başlığı ve notuyla onaylamış (yayında): Mevzuat sayfasında
 // "Yayınlananlar" ve web sitesinin Mevzuat bloğu boş görünmez.
 
@@ -31,22 +32,24 @@ var demoLegislation = []struct {
 	summary string
 }{
 	{1, "TEBLİĞLER", "Katma Değer Vergisi Genel Uygulama Tebliğinde Değişiklik Yapılmasına Dair Tebliğ (Seri No: 90)",
-		"KDV iade başvurularında istenen belgeler sadeleştirildi. İade alan mükellefler bir sonraki başvuruda yeni listeye bakmalı."},
+		"Kimi ilgilendirir: KDV iadesi alan mükellefler.\nNe değişti: İade başvurularında istenen belgeler sadeleştirildi.\nNe yapmalı: Bir sonraki iade başvurusunda yeni belge listesini mali müşavirinizle gözden geçirin."},
 	{1, "YÖNETMELİKLER", "Örnek Üniversitesi Önlisans ve Lisans Eğitim-Öğretim Yönetmeliği", ""},
 	{1, "YÖNETMELİKLER", "Sosyal Sigorta İşlemleri Yönetmeliğinde Değişiklik Yapılmasına Dair Yönetmelik",
-		"İşe giriş ve işten çıkış bildirgelerinin süreleri netleştirildi. Personel çalıştıran işverenler bildirgeleri geciktirmemeli."},
+		"Kimi ilgilendirir: Personel çalıştıran işverenler.\nNe değişti: İşe giriş ve işten çıkış bildirgelerinin süreleri netleştirildi.\nNe yapmalı: Yeni başlayan ya da ayrılan çalışanı mali müşavirinize gecikmeden bildirin."},
 	{0, "TEBLİĞLER", "Vergi Usul Kanunu Genel Tebliği (Sıra No: 900): Elektronik Fatura Uygulamaları",
-		"e-Fatura ve e-Arşiv'e geçiş sınırları güncellendi. Cirosu sınırı geçen mükellefler geçiş tarihine kadar entegratör seçmeli."},
+		"Kimi ilgilendirir: Cirosu e-Fatura sınırına yaklaşan işletmeler.\nNe değişti: e-Fatura ve e-Arşiv'e geçiş sınırları güncellendi.\nNe yapmalı: Geçiş zorunluluğunuzu kontrol edin, gerekiyorsa geçiş tarihine kadar entegratör seçin."},
 	{0, "CUMHURBAŞKANI KARARLARI", "Örnek İlinde Bazı Taşınmazların Kamulaştırılması Hakkında Karar", ""},
 	{0, "TEBLİĞLER", "Damga Vergisi Kanunu Genel Tebliği (Seri No: 90)",
-		"Sözleşme ve kâğıtlarda damga vergisinin hesaplanması ve ödenmesi açıklandı. Kira ve hizmet sözleşmesi imzalayanları ilgilendirir."},
+		"Kimi ilgilendirir: Kira ve hizmet sözleşmesi imzalayanlar.\nNe değişti: Sözleşme ve kâğıtlarda damga vergisinin hesaplanması ve ödenmesi açıklandı.\nNe yapmalı: Yeni imzalayacağınız sözleşmeleri imzadan önce mali müşavirinize gösterin."},
 	{2, "TEBLİĞLER", "Gelir Vergisi Genel Tebliği (Seri No: 400)",
-		"Gelir vergisi tarifesi ve istisna tutarları yeni yıl için güncellendi. Kira geliri ve ücret geliri olanların beyanını etkiler."},
+		"Kimi ilgilendirir: Kira ya da ücret geliri olanlar.\nNe değişti: Gelir vergisi tarifesi ve istisna tutarları yeni yıl için güncellendi.\nNe yapmalı: Yıllık beyan öncesi gelir belgelerinizi mali müşavirinize iletin."},
 	{2, "YÖNETMELİKLER", "Asgari Ücret Tespit Komisyonu Çalışma Usul ve Esaslarına İlişkin Yönetmelikte Değişiklik",
-		"Asgari ücret komisyonunun toplanma ve karar usulü değişti. Ücret tutarı ayrıca ilan edilecek."},
+		"Kimi ilgilendirir: Asgari ücretle personel çalıştıran işverenler.\nNe değişti: Asgari ücret komisyonunun toplanma ve karar usulü değişti.\nNe yapmalı: Yeni tutar ilan edilince bordrolarınızın güncellenmesini planlayın."},
 	{2, "TEBLİĞLER", "Gümrük Genel Tebliği (Gümrük İşlemleri) (Seri No: 90)",
-		"İthalat ve ihracatta gümrük beyannamesi işlemleri sadeleştirildi. Dış ticaret yapan mükellefleri ilgilendirir."},
+		"Kimi ilgilendirir: İthalat ve ihracat yapan işletmeler.\nNe değişti: Gümrük beyannamesi işlemleri sadeleştirildi.\nNe yapmalı: Gümrük müşavirinizle yeni işlem adımlarını konuşun."},
 	{2, "YÖNETMELİKLER", "Örnek Belediyesi Zabıta Yönetmeliği", ""},
+	{3, "YÖNETMELİKLER", "Ticaret Sicili Yönetmeliğinde Değişiklik Yapılmasına Dair Yönetmelik",
+		"Kimi ilgilendirir: Şirket ortakları ve tacirler.\nNe değişti: Ticaret siciline tescil ve ilan işlemleri güncellendi.\nNe yapmalı: Ortaklık ya da adres değişikliği planlıyorsanız mali müşavirinize danışın."},
 }
 
 // demoLegislationURL is the link of the i-th demo item on day.
@@ -80,7 +83,7 @@ func seedLegislation(ctx context.Context, pool *pgxpool.Pool, now time.Time) err
 		}
 		day := today.AddDate(0, 0, -d.daysAgo)
 		if _, err := pool.Exec(ctx, `UPDATE legislation_items SET summary = $3
-			WHERE issue_date = $1 AND url = $2 AND relevant AND summary IS NULL`,
+			WHERE issue_date = $1 AND url = $2 AND relevant AND (summary IS NULL OR source = 'demo')`,
 			day, demoLegislationURL(day, i), d.summary); err != nil {
 			return fmt.Errorf("legislation summary: %w", err)
 		}

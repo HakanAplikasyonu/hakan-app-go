@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -132,19 +134,57 @@ func pageArgs(w http.ResponseWriter, r *http.Request) (limit, offset int32, ok b
 	return limit, offset, true
 }
 
-// List: GET /v1/tenant/legislation?filter=relevant|all&limit&offset.
-func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	if !h.ready(w, r) {
-		return
-	}
-	q := r.URL.Query()
-	f := ListFilter{Limit: apiquery.DefaultLimit}
+// maxSearch caps the search text (runes).
+const maxSearch = 100
+
+// filterFromQuery reads the feed's filter (without limit and offset); msg
+// is the validation error.
+func filterFromQuery(q url.Values) (f ListFilter, msg string) {
+	f.Limit = apiquery.DefaultLimit
 	switch q.Get("filter") {
 	case "", "relevant":
 		f.RelevantOnly = true
 	case "all":
 	default:
-		response.BadRequest(w, r, response.CodeValidationError, "filter must be relevant or all")
+		return f, "filter must be relevant or all"
+	}
+	f.Search = clip(strings.TrimSpace(q.Get("q")), maxSearch)
+	if c := q.Get("category"); c != "" {
+		if _, ok := Categories[c]; !ok {
+			return f, "unknown category"
+		}
+		f.Category = c
+	}
+	f.Status = q.Get("status")
+	if !Statuses[f.Status] {
+		return f, "status must be new, pending, approved or published"
+	}
+	for _, d := range []struct {
+		key string
+		to  *time.Time
+	}{{"from", &f.From}, {"to", &f.To}} {
+		if v := q.Get(d.key); v != "" {
+			t, err := time.Parse("2006-01-02", v)
+			if err != nil {
+				return f, d.key + " must be YYYY-MM-DD"
+			}
+			*d.to = t
+		}
+	}
+	if !f.From.IsZero() && !f.To.IsZero() && f.To.Before(f.From) {
+		return f, "to must not be before from"
+	}
+	return f, ""
+}
+
+// List: GET /v1/tenant/legislation?filter=relevant|all&q&category&status&from&to&limit&offset.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	f, msg := filterFromQuery(r.URL.Query())
+	if msg != "" {
+		response.BadRequest(w, r, response.CodeValidationError, msg)
 		return
 	}
 	var ok bool

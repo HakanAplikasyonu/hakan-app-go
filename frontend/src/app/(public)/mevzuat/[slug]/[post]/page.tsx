@@ -41,5 +41,5 @@ export default async function LegislationPostRoute({ params }: PageProps) {
   const { slug, post } = await params;
   const view = await publicPost(slug, post);
   if (!view) notFound();
-  return <PublicPostPage view={view} />;
+  return <PublicPostPage view={view} officeSlug={slug} />;
 }

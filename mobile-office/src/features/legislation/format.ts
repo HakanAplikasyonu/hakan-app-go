@@ -24,9 +24,34 @@ export const MAX_NOTE = 3000;
 
 const CLOSING = "Düzenlemenin tam metni Resmî Gazete'de. İşletmenizi nasıl etkilediğini birlikte değerlendirmek için bize ulaşabilirsiniz.";
 
+const SUMMARY_ORDER = ['ne değişti', 'kimi ilgilendirir', 'ne yapmalı'];
+
+/**
+ * Kısa not düz metin olarak. Yeni notlar "Kimi ilgilendirir: …", "Ne
+ * değişti: …", "Ne yapmalı: …" satırlarıdır; bunlar ne değişti, kimi
+ * ilgilendirir, ne yapmalı sırasıyla cümlelere çevrilir (ofis panelindeki
+ * summaryAsNote ile aynı). Eski tek paragraflık not olduğu gibi kalır.
+ */
+export function summaryText(summary: string | null | undefined): string {
+  const text = (summary ?? '').trim();
+  const found = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const i = line.indexOf(':');
+    if (i < 0) continue;
+    const label = line.slice(0, i).trim().toLocaleLowerCase('tr-TR');
+    const body = line.slice(i + 1).trim();
+    if (SUMMARY_ORDER.includes(label) && body && !found.has(label)) found.set(label, body);
+  }
+  if (found.size < 2) return text.replace(/\s+/g, ' ');
+  return SUMMARY_ORDER.filter((l) => found.has(l))
+    .map((l) => found.get(l) ?? '')
+    .map((s) => (/[.!?…]$/.test(s) ? s : `${s}.`))
+    .join(' ');
+}
+
 /** Onay formunun hazır notu: maddenin kısa notu varsa o, yoksa hazır cümle. */
 export function defaultNote(item: { issue_date: string; summary: string | null }): string {
-  if (item.summary?.trim()) return `${item.summary.trim()}\n\n${CLOSING}`;
+  if (item.summary?.trim()) return `${summaryText(item.summary)}\n\n${CLOSING}`;
   return `Bu düzenleme ${issueDateLabel(item.issue_date)} tarihli Resmî Gazete'de yayımlandı. İşletmenizi nasıl etkilediğini birlikte değerlendirmek için bize ulaşabilirsiniz.`;
 }
 

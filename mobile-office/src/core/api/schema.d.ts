@@ -21045,6 +21045,11 @@ export interface paths {
          *     offices (tax, social security, e-invoice…), `all` keeps every item.
          *     `new`: fetched after the caller last opened the page (`POST
          *     /v1/tenant/legislation/seen`). `post`: this office approved the item.
+         *     `q` searches the title and the short note; `category` keeps items
+         *     with any tag of the category (vergi, kdv, sgk, ebelge, ticaret,
+         *     muhasebe); `from`/`to` bound the issue date (inclusive); `status`
+         *     keeps the caller's new items, the office's pending (not approved),
+         *     approved or published ones. `total` counts the filtered items.
          */
         get: operations["listLegislation"];
         put?: never;
@@ -35872,7 +35877,7 @@ export interface components {
             url: string;
             relevant: boolean;
             tags: string[];
-            /** @description Short plain-Turkish AI note, when written */
+            /** @description Short plain-Turkish AI note, when written: the newline-separated lines "Kimi ilgilendirir: …", "Ne değişti: …", "Ne yapmalı: …" (at least two of them) or one paragraph (older notes). */
             summary: string | null;
             /** Format: date-time */
             fetched_at: string;
@@ -68374,6 +68379,11 @@ export interface operations {
         parameters: {
             query?: {
                 filter?: "relevant" | "all";
+                q?: string;
+                category?: "vergi" | "kdv" | "sgk" | "ebelge" | "ticaret" | "muhasebe";
+                status?: "new" | "pending" | "approved" | "published";
+                from?: string;
+                to?: string;
                 limit?: number;
                 offset?: number;
             };

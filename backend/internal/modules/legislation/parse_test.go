@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"strings"
@@ -98,6 +99,7 @@ func TestTags(t *testing.T) {
 		"Hazine ve Maliye Bakanlığı Tebliği":                                  {"Hazine ve Maliye"},
 		"Maliyet Hesaplama Esasları Hakkında Yönetmelik":                      nil,
 		"Kamu Kurumları Arasında Taşınır Devri":                               nil,
+		"Türk Ticaret Kanunu Kapsamında Anonim Şirketlerin Genel Kurulları":   {"Ticaret"},
 		"Spor Kulüpleri Hakkında Yönetmelik (eprim ile ilgisi olmayan metin)": nil,
 	}
 	for title, want := range cases {
@@ -148,5 +150,46 @@ func TestClientIndex(t *testing.T) {
 func TestTidySummary(t *testing.T) {
 	if got := tidySummary("  **Not:** <b>KDV</b>\n\n oranları   hakkında.  "); got != "Not: KDV oranları hakkında." {
 		t.Fatalf("tidy: %q", got)
+	}
+	// The three labeled lines are kept (any order in, fixed order out;
+	// bullets, bold and extra lines dropped).
+	reply := "Tabii, işte not:\n\n- **Ne değişti:** KDV iade  belgeleri sadeleşti.\n" +
+		"* Kimi ilgilendirir: KDV iadesi alan mükellefler.\n" +
+		"NE YAPMALI: Sonraki başvuruda yeni listeye bakın.\nNe değişti: tekrar"
+	want := "Kimi ilgilendirir: KDV iadesi alan mükellefler.\nNe değişti: KDV iade belgeleri sadeleşti.\n" +
+		"Ne yapmalı: Sonraki başvuruda yeni listeye bakın."
+	if got := tidySummary(reply); got != want {
+		t.Fatalf("structured: %q", got)
+	}
+	// One label alone is not a structure: one paragraph.
+	if got := tidySummary("Ne değişti: KDV.\nBaşka bir cümle."); got != "Ne değişti: KDV. Başka bir cümle." {
+		t.Fatalf("single label: %q", got)
+	}
+	// Each line is clipped.
+	if got := tidySummary("Kimi ilgilendirir: " + strings.Repeat("a", 400) + "\nNe değişti: b"); len([]rune(got)) > 300 {
+		t.Fatalf("clip: %d", len([]rune(got)))
+	}
+}
+
+func TestFilterFromQuery(t *testing.T) {
+	f, msg := filterFromQuery(url.Values{"q": {"  kdv iade "}, "category": {"sgk"}, "status": {"pending"},
+		"from": {"2026-12-01"}, "to": {"2026-12-11"}, "filter": {"all"}})
+	if msg != "" || f.RelevantOnly || f.Search != "kdv iade" || f.Category != "sgk" || f.Status != "pending" ||
+		f.From.Format("2006-01-02") != "2026-12-01" || f.To.Day() != 11 {
+		t.Fatalf("filter: %+v %q", f, msg)
+	}
+	if f, msg := filterFromQuery(url.Values{}); msg != "" || !f.RelevantOnly || f.Status != "" || !f.From.IsZero() {
+		t.Fatalf("default: %+v %q", f, msg)
+	}
+	for _, bad := range []url.Values{
+		{"filter": {"x"}}, {"category": {"yok"}}, {"status": {"read"}}, {"from": {"11.12.2026"}},
+		{"from": {"2026-12-11"}, "to": {"2026-12-01"}},
+	} {
+		if _, msg := filterFromQuery(bad); msg == "" {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	if got := likePattern(" 100%_a\\b "); got != `100\%\_a\\b` {
+		t.Fatalf("likePattern: %q", got)
 	}
 }

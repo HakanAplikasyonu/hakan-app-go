@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, Mail, Phone, Globe } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Globe, Mail, Phone } from "lucide-react";
+import Link from "next/link";
 
 import {
   fontStack,
@@ -20,7 +21,14 @@ import type { PublicLegislationPostView } from "../services/legislation.service"
  * `/mevzuat/{ofis}/{paylaşım}` (#1167): ofisin markasıyla bülten görünümü.
  * Oturumsuz; mükellef WhatsApp'tan gelen bağlantıyla açar.
  */
-export function PublicPostPage({ view }: { view: PublicLegislationPostView }) {
+export function PublicPostPage({
+  view,
+  officeSlug,
+}: {
+  view: PublicLegislationPostView;
+  /** Verilirse üstte ofisin tüm mevzuat notlarına dönüş bağlantısı. */
+  officeSlug?: string;
+}) {
   const { t } = useLocale();
   const { post, brand } = view;
   const primary = brand.primary_color;
@@ -72,42 +80,69 @@ export function PublicPostPage({ view }: { view: PublicLegislationPostView }) {
         <div className="h-1" style={{ background: secondary }} />
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-8 sm:py-12">
-        <article className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-black/5 sm:p-10">
-          <span
-            className="inline-flex rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase"
-            style={{ background: secondary, color: readableOn(secondary) }}
+      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-5 sm:py-12">
+        {officeSlug ? (
+          <Link
+            href={`/mevzuat/${encodeURIComponent(officeSlug)}`}
+            className="mb-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+            style={{ color: primary }}
+            data-testid="public-legislation-back"
           >
-            {kindTitle(post.item.kind)}
-          </span>
-          <h1 className="mt-4 text-2xl leading-tight font-bold sm:text-3xl">
+            <ArrowLeft className="size-4" aria-hidden />
+            {t("legislation.public_back")}
+          </Link>
+        ) : null}
+        <article className="rounded-2xl bg-white px-5 py-7 shadow-sm ring-1 ring-black/5 sm:px-12 sm:py-12">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span
+              className="inline-flex rounded-full px-3 py-1 text-[11px] font-bold tracking-wider uppercase"
+              style={{ background: secondary, color: readableOn(secondary) }}
+            >
+              {kindTitle(post.item.kind)}
+            </span>
+            <span className="text-sm text-gray-500">
+              {t("legislation.public_meta", {
+                date: turkishDate(post.item.issue_date),
+              })}
+              {post.item.repeated ? ` · ${t("legislation.repeated")}` : ""}
+            </span>
+          </div>
+          <h1 className="mt-5 text-[26px] leading-[1.2] font-bold tracking-tight text-balance text-gray-950 sm:text-[34px]">
             {post.title}
           </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            {t("legislation.public_meta", {
-              date: turkishDate(post.item.issue_date),
-            })}
-            {post.item.repeated ? ` · ${t("legislation.repeated")}` : ""}
-          </p>
+          <div
+            className="mt-5 h-1 w-12 rounded-full"
+            style={{ background: primary }}
+            aria-hidden
+          />
 
           {paragraphs.length > 0 ? (
-            <div
-              className="mt-6 space-y-3 border-l-4 py-1 pl-5 text-[15px] leading-relaxed text-gray-800"
-              style={{ borderColor: primary }}
-            >
+            <div className="mt-7 max-w-[65ch] space-y-4 text-[16px] leading-[1.75] text-gray-800 sm:text-[17px]">
               {paragraphs.map((p, i) => (
-                <p key={i} className="whitespace-pre-line">
+                <p
+                  key={i}
+                  className={
+                    i === 0 && paragraphs.length > 1
+                      ? "text-[17px] whitespace-pre-line text-gray-900 sm:text-[19px]"
+                      : "whitespace-pre-line"
+                  }
+                >
                   {p}
                 </p>
               ))}
             </div>
           ) : null}
 
-          <div className="mt-8 rounded-xl bg-gray-50 p-4">
-            <p className="text-xs font-semibold text-gray-500 uppercase">
+          <div
+            className="mt-9 rounded-xl border-l-4 bg-gray-50 p-5"
+            style={{ borderColor: primary }}
+          >
+            <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase">
               {t("legislation.public_regulation")}
             </p>
-            <p className="mt-1 text-sm text-gray-800">{post.item.title}</p>
+            <p className="mt-1.5 text-[15px] leading-snug text-gray-800">
+              {post.item.title}
+            </p>
             <a
               href={post.item.url}
               target="_blank"

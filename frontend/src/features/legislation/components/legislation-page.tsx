@@ -4,23 +4,30 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Flag,
   MessageCircle,
+  Search,
   Share2,
   Sparkles,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
-import { Loading } from "@/components/common/loading";
 import { EntityPage } from "@/components/entity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FilterChip } from "@/components/ui/filter-chip";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { permissions } from "@/config/permissions";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
+import { useDebounce } from "@/hooks/use-debounce";
+import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
@@ -29,7 +36,22 @@ import {
   useLegislation,
   useMarkLegislationSeen,
 } from "../hooks/use-legislation";
-import { formatIssueDate, groupByIssue, kindLabel } from "../lib/feed";
+import {
+  CATEGORIES,
+  DATE_RANGES,
+  STATUSES,
+  formatIssueDate,
+  groupByIssue,
+  importance,
+  istanbulToday,
+  kindLabel,
+  rangeFrom,
+  relativeDay,
+  summaryLead,
+  type Category,
+  type DateRange,
+  type Status,
+} from "../lib/feed";
 import type {
   LegislationFilter,
   LegislationItem,
@@ -40,11 +62,12 @@ import { PublishedPosts } from "./published-posts";
 import { ShareDialog, useBulkShare } from "./share-dialog";
 
 /**
- * `/t/{slug}/mevzuat` (#1167): Resmî Gazete'nin günlük maddeleri, yeniden
- * eskiye ve sayı sayı. Varsayılan "İlgili": vergi, SGK, e-belge gibi
- * ofisi ilgilendiren maddeler. "Yeni" rozeti kullanıcının son ziyaretinden
- * sonra gelenlerde; sayfa açılınca ziyaret kaydedilir (rozetler bu
- * ziyarette kalır, sonrakinde kalkar).
+ * `/t/{slug}/mevzuat` (#1167): Resmî Gazete'nin günlük maddeleri, gün gün
+ * (Bugün, Dün, …). Varsayılan "İlgili": vergi, SGK, e-belge gibi ofisi
+ * ilgilendiren maddeler. Arama, konu çipleri (Vergi, KDV, SGK…), durum
+ * (okunmamış / onay bekleyen / onaylanan / yayında) ve tarih süzgeçleri
+ * sunucuda uygulanır. "Yeni" rozeti kullanıcının son ziyaretinden sonra
+ * gelenlerde; sayfa açılınca ziyaret kaydedilir.
  */
 export function LegislationPage() {
   const { t } = useLocale();
@@ -65,13 +88,27 @@ function Feed() {
   const { can } = usePermission();
   const canWrite = can(permissions.tenant.settings.write);
   const [filter, setFilter] = useState<LegislationFilter>("relevant");
-  const [offset, setOffset] = useState(0);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<Category | "">("");
+  const [status, setStatus] = useState<Status | "">("");
+  const [range, setRange] = useState<DateRange | "">("");
   const [approving, setApproving] = useState<LegislationItem | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<LegislationItem | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const bulk = useBulkShare();
-  const query = useLegislation(filter, offset);
+  const q = useDebounce(search.trim(), 300);
+  const today = useMemo(() => istanbulToday(), []);
+  const listQuery = useMemo(
+    () => ({ filter, q, category, status, from: rangeFrom(range, today) }),
+    [filter, q, category, status, range, today],
+  );
+  // Sayfa konumu süzgece bağlı: süzgeç değişince ilk sayfaya dönülür.
+  const key = JSON.stringify(listQuery);
+  const [paging, setPaging] = useState({ key, offset: 0 });
+  const offset = paging.key === key ? paging.offset : 0;
+  const setOffset = (o: number) => setPaging({ key, offset: o });
+  const query = useLegislation(listQuery, offset);
   const seen = useMarkLegislationSeen();
   const marked = useRef(false);
 
@@ -88,7 +125,13 @@ function Feed() {
   const choose = (f: LegislationFilter) => {
     setView("feed");
     setFilter(f);
-    setOffset(0);
+  };
+  const filtered = !!(q || category || status || range);
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("");
+    setStatus("");
+    setRange("");
   };
 
   const page = query.data;
@@ -129,82 +172,227 @@ function Feed() {
 
       {view === "published" ? (
         <PublishedPosts onShare={(post) => setSharing(post)} />
-      ) : query.isLoading ? (
-        <Loading />
-      ) : query.isError || !page ? (
-        <ErrorState
-          title={t("legislation.load_failed")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : page.items.length === 0 ? (
-        <EmptyState
-          title={
-            filter === "relevant"
-              ? t("legislation.empty_relevant_title")
-              : t("legislation.empty_title")
-          }
-          description={
-            filter === "relevant"
-              ? t("legislation.empty_relevant")
-              : t("legislation.empty")
-          }
-          action={
-            filter === "relevant" ? (
-              <Button variant="outline" onClick={() => choose("all")}>
-                {t("legislation.show_all")}
-              </Button>
-            ) : undefined
-          }
-        />
       ) : (
         <>
-          {groups.map((g) => (
-            <section
-              key={`${g.date}-${g.repeated}`}
-              aria-labelledby={`issue-${g.date}-${g.repeated}`}
-              className="flex flex-col gap-2"
+          <div
+            className="bg-card border-line flex flex-col gap-3 rounded-xl border p-3 sm:p-4"
+            data-testid="legislation-toolbar"
+          >
+            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="text-text-3 pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("legislation.search_placeholder")}
+                  aria-label={t("legislation.search_label")}
+                  maxLength={100}
+                  className="pl-9"
+                  data-testid="legislation-search"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2 md:flex">
+                <SelectField
+                  value={status}
+                  onValueChange={(v) => setStatus(v as Status | "")}
+                  options={[
+                    { value: "", label: t("legislation.state_any") },
+                    ...STATUSES.map((s) => ({
+                      value: s,
+                      label: t(`legislation.state_${s}`),
+                    })),
+                  ]}
+                  aria-label={t("legislation.state_label")}
+                  className="w-full md:w-44"
+                  data-testid="legislation-status"
+                />
+                <SelectField
+                  value={range}
+                  onValueChange={(v) => setRange(v as DateRange | "")}
+                  options={[
+                    { value: "", label: t("legislation.range_any") },
+                    ...DATE_RANGES.map((r) => ({
+                      value: r,
+                      label: t(`legislation.range_${r}`),
+                    })),
+                  ]}
+                  aria-label={t("legislation.range_label")}
+                  className="w-full md:w-40"
+                  data-testid="legislation-range"
+                />
+              </div>
+            </div>
+            <div
+              role="group"
+              aria-label={t("legislation.category_label")}
+              className="-mx-1 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-1 pb-0.5"
             >
-              <h2
-                id={`issue-${g.date}-${g.repeated}`}
-                className="text-text-2 flex items-center gap-2 text-sm font-semibold"
+              <FilterChip
+                pressed={category === ""}
+                onPressedChange={() => setCategory("")}
+                className="shrink-0 rounded-full px-3.5"
+                data-testid="legislation-category-all"
               >
-                <span className="text-foreground">
-                  {formatIssueDate(g.date, locale)}
-                </span>
-                <span aria-hidden>·</span>
-                <span>{t("legislation.gazette")}</span>
-                {g.repeated ? (
-                  <Badge variant="secondary">{t("legislation.repeated")}</Badge>
-                ) : null}
-              </h2>
-              <ul className="bg-card divide-line border-line divide-y overflow-hidden rounded-xl border">
-                {g.items.map((it) => (
-                  <Row
-                    key={it.uuid}
-                    item={it}
-                    canWrite={canWrite}
-                    onApprove={() => setApproving(it)}
-                    onPreview={() => setPreviewing(it)}
-                    onShare={(post) => setSharing(post)}
-                    selected={!!it.post && selected.includes(it.post.uuid)}
-                    onSelect={(post, on) =>
-                      setSelected((s) =>
-                        on
-                          ? [...s.filter((x) => x !== post), post]
-                          : s.filter((x) => x !== post),
-                      )
-                    }
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-          <Pager
-            offset={offset}
-            count={page.items.length}
-            total={page.total}
-            onChange={setOffset}
-          />
+                {t("legislation.category_all")}
+              </FilterChip>
+              {CATEGORIES.map((c) => (
+                <FilterChip
+                  key={c}
+                  pressed={category === c}
+                  onPressedChange={(on) => setCategory(on ? c : "")}
+                  className="shrink-0 rounded-full px-3.5"
+                  data-testid={`legislation-category-${c}`}
+                >
+                  {t(`legislation.category_${c}`)}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+
+          {page ? (
+            <div className="-mt-1 flex items-center justify-between gap-3 text-sm">
+              <p
+                className="text-text-2"
+                aria-live="polite"
+                data-testid="legislation-result-count"
+              >
+                {t("legislation.result_count", { count: page.total })}
+              </p>
+              {filtered ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearFilters}
+                  data-testid="legislation-clear-filters"
+                >
+                  <X className="size-4" aria-hidden />
+                  {t("legislation.clear_filters")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {query.isLoading ? (
+            <FeedSkeleton />
+          ) : query.isError || !page ? (
+            <ErrorState
+              title={t("legislation.load_failed")}
+              onRetry={() => void query.refetch()}
+            />
+          ) : page.items.length === 0 ? (
+            filtered ? (
+              <EmptyState
+                title={t("legislation.empty_filtered_title")}
+                description={t("legislation.empty_filtered")}
+                action={
+                  <Button variant="outline" onClick={clearFilters}>
+                    {t("legislation.clear_filters")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={
+                  filter === "relevant"
+                    ? t("legislation.empty_relevant_title")
+                    : t("legislation.empty_title")
+                }
+                description={
+                  filter === "relevant"
+                    ? t("legislation.empty_relevant")
+                    : t("legislation.empty")
+                }
+                action={
+                  filter === "relevant" ? (
+                    <Button variant="outline" onClick={() => choose("all")}>
+                      {t("legislation.show_all")}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )
+          ) : (
+            <div
+              className={cn(
+                "flex flex-col gap-6 transition-opacity",
+                query.isPlaceholderData && "opacity-60",
+              )}
+            >
+              {groups.map((g) => {
+                const id = `issue-${g.date}-${g.repeated}`;
+                const rel = relativeDay(g.date, today);
+                return (
+                  <section
+                    key={id}
+                    aria-labelledby={id}
+                    className="flex flex-col gap-2.5"
+                    data-testid="legislation-day"
+                  >
+                    <h2
+                      id={id}
+                      className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-1"
+                    >
+                      <span className="font-display text-foreground text-base font-bold">
+                        {rel
+                          ? t(`legislation.${rel}`)
+                          : formatIssueDate(g.date, locale)}
+                      </span>
+                      {rel ? (
+                        <span className="text-text-2 text-sm">
+                          {formatIssueDate(g.date, locale)}
+                        </span>
+                      ) : null}
+                      <span className="text-text-3 text-xs">
+                        · {t("legislation.gazette")}
+                      </span>
+                      {g.repeated ? (
+                        <Badge variant="secondary">
+                          {t("legislation.repeated")}
+                        </Badge>
+                      ) : null}
+                      <span className="text-text-3 ml-auto text-xs tabular-nums">
+                        {t("legislation.result_count", {
+                          count: g.items.length,
+                        })}
+                      </span>
+                    </h2>
+                    <ul className="bg-card divide-line border-line divide-y overflow-hidden rounded-xl border">
+                      {g.items.map((it) => (
+                        <Row
+                          key={it.uuid}
+                          item={it}
+                          canWrite={canWrite}
+                          onApprove={() => setApproving(it)}
+                          onPreview={() => setPreviewing(it)}
+                          onShare={(post) => setSharing(post)}
+                          selected={
+                            !!it.post && selected.includes(it.post.uuid)
+                          }
+                          onSelect={(post, on) =>
+                            setSelected((s) =>
+                              on
+                                ? [...s.filter((x) => x !== post), post]
+                                : s.filter((x) => x !== post),
+                            )
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+              <Pager
+                offset={offset}
+                count={page.items.length}
+                total={page.total}
+                onChange={setOffset}
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -252,6 +440,7 @@ function Feed() {
             : null
         }
         canWrite={canWrite}
+        summariesOn={page?.summaries_on ?? false}
         onClose={() => setPreviewing(null)}
         onApprove={(it) => {
           setPreviewing(null);
@@ -277,6 +466,12 @@ function Feed() {
   );
 }
 
+const IMPORTANCE_BAR = {
+  high: "bg-amber-500",
+  medium: "bg-brand/45",
+  low: "bg-transparent",
+} as const;
+
 function Row({
   item,
   canWrite,
@@ -297,17 +492,27 @@ function Row({
   const { t } = useLocale();
   const audience = useAudienceLine()(item.tags);
   const post = item.post?.status === "published" ? item.post : null;
+  const level = importance(item.tags, item.kind);
+  const lead = summaryLead(item.summary);
   return (
     <li
-      className="hover:bg-muted/40 flex cursor-pointer flex-col gap-3 px-4 py-4 transition-colors sm:flex-row sm:items-start sm:gap-6 sm:px-5"
+      className="hover:bg-surface-2/60 relative flex cursor-pointer flex-col gap-3 py-4 pr-4 pl-5 transition-colors sm:flex-row sm:items-start sm:gap-5 sm:pr-5 sm:pl-6"
       data-testid="legislation-item"
+      data-importance={level}
       onClick={(e) => {
-        // Satırın boş yerine tıklayınca önizleme; düğme ve bağlantılar kendi işini yapar.
+        // Satırın boş yerine tıklayınca okuma görünümü; düğme ve bağlantılar kendi işini yapar.
         if ((e.target as HTMLElement).closest("a,button,[role=checkbox]"))
           return;
         onPreview();
       }}
     >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-3 left-0 w-1 rounded-r-full",
+          IMPORTANCE_BAR[level],
+        )}
+      />
       {post ? (
         <Checkbox
           className="mt-1 hidden sm:flex"
@@ -318,12 +523,24 @@ function Row({
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="text-text-2 flex flex-wrap items-center gap-2 text-xs font-medium tracking-wide uppercase">
-          <span>{kindLabel(item.kind) || t("legislation.kind_unknown")}</span>
-          {item.new ? (
-            <Badge variant="warning" className="normal-case">
-              {t("legislation.new")}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-text-2 font-semibold tracking-wide uppercase">
+            {kindLabel(item.kind) || t("legislation.kind_unknown")}
+          </span>
+          {level === "high" ? (
+            <Badge
+              variant="warning"
+              className="gap-1"
+              data-testid="legislation-priority"
+            >
+              <Flag className="size-3" aria-hidden />
+              {t("legislation.importance_high")}
             </Badge>
+          ) : null}
+          {item.new ? (
+            <span className="bg-brand-tint text-brand-text rounded-md px-2 py-0.5 font-medium">
+              {t("legislation.new")}
+            </span>
           ) : null}
         </div>
         <div className="flex min-w-0 items-start gap-1.5">
@@ -345,16 +562,16 @@ function Row({
             <ExternalLink className="size-3.5" aria-hidden />
           </a>
         </div>
-        {item.summary ? (
+        {lead ? (
           <p
             className="text-text-2 flex gap-1.5 text-sm leading-relaxed"
             data-testid="legislation-summary"
           >
             <Sparkles
-              className="text-brand-text mt-0.5 size-3.5 shrink-0"
+              className="text-brand-text mt-1 size-3.5 shrink-0"
               aria-hidden
             />
-            <span className="line-clamp-2">{item.summary}</span>
+            <span className="line-clamp-2">{lead}</span>
           </p>
         ) : audience ? (
           <p className="text-text-2 text-sm" data-testid="legislation-audience">
@@ -377,25 +594,16 @@ function Row({
           </ul>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-2 sm:pt-5">
-        {post ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onShare(post.uuid)}
-            data-testid="legislation-share"
-          >
-            <Share2 className="size-4" aria-hidden />
-            {t("legislation.share")}
-          </Button>
-        ) : null}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:pt-5">
         {item.post ? (
           <span
             className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 dark:text-emerald-300"
             data-testid="legislation-approved"
           >
             <CheckCircle2 className="size-4" aria-hidden />
-            {t("legislation.approved")}
+            {post
+              ? t("legislation.status_published")
+              : t("legislation.approved")}
           </span>
         ) : canWrite ? (
           <Button
@@ -407,8 +615,37 @@ function Row({
             {t("legislation.approve")}
           </Button>
         ) : null}
+        {post ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onShare(post.uuid)}
+            data-testid="legislation-share"
+          >
+            <Share2 className="size-4" aria-hidden />
+            {t("legislation.share")}
+          </Button>
+        ) : null}
       </div>
     </li>
+  );
+}
+
+/** Yüklenirken akışın iskeleti: bir gün başlığı ve üç satır. */
+function FeedSkeleton() {
+  return (
+    <div className="flex flex-col gap-2.5" aria-hidden>
+      <Skeleton className="h-5 w-48" />
+      <div className="border-line divide-line divide-y overflow-hidden rounded-xl border">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex flex-col gap-2 px-5 py-4">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-3 w-3/5" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -246,7 +246,7 @@ type Querier interface {
 	CountInvoiceBankMatches(ctx context.Context, arg CountInvoiceBankMatchesParams) (int64, error)
 	CountJournalDrafts(ctx context.Context, arg CountJournalDraftsParams) (int64, error)
 	CountLateDocumentsByStatus(ctx context.Context, arg CountLateDocumentsByStatusParams) ([]CountLateDocumentsByStatusRow, error)
-	CountLegislationItems(ctx context.Context, relevantOnly bool) (int64, error)
+	CountLegislationItems(ctx context.Context, arg CountLegislationItemsParams) (int64, error)
 	CountLegislationItemsOn(ctx context.Context, issueDate pgtype.Date) (int64, error)
 	CountLegislationItemsSince(ctx context.Context, arg CountLegislationItemsSinceParams) (int64, error)
 	CountLegislationPostShare(ctx context.Context, arg CountLegislationPostShareParams) ([]int64, error)

@@ -22,7 +22,7 @@ import {
   useApproveLegislation,
   useLegislationSummary,
 } from "../hooks/use-legislation";
-import { formatIssueDate } from "../lib/feed";
+import { formatIssueDate, summaryAsNote } from "../lib/feed";
 import type {
   LegislationItem,
   LegislationSummary,
@@ -53,7 +53,8 @@ export function ApproveDialog({
   const summary = useLegislationSummary();
   const date = formatIssueDate(item.issue_date, locale);
   const fallback = t("legislation.note_default", { date });
-  const withSummary = (s: string) => `${s}\n\n${t("legislation.note_closing")}`;
+  const withSummary = (s: string) =>
+    `${summaryAsNote(s)}\n\n${t("legislation.note_closing")}`;
 
   const [title, setTitle] = useState(item.title.slice(0, MAX_TITLE));
   const [note, setNote] = useState(

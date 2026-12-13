@@ -142,4 +142,30 @@ func TestLegislationAgainstPostgres(t *testing.T) {
 	if err != nil || page.Items[3].Post == nil || page.Items[3].Post.UUID != post.UUID || page.Items[3].Summary == nil {
 		t.Fatalf("listed approval: %+v %v", page.Items[3], err)
 	}
+
+	// Süzgeçler (ilgili maddeler içinde): arama, kategori, tarih, durum;
+	// toplam süzülmüş sayıdır.
+	day12 := day11.AddDate(0, 0, 1)
+	for name, c := range map[string]struct {
+		f    ListFilter
+		want int64
+	}{
+		"search":         {ListFilter{Search: "katma"}, 1},
+		"search like":    {ListFilter{Search: "%"}, 0},
+		"category":       {ListFilter{Category: "ticaret"}, 2},
+		"category vergi": {ListFilter{Category: "vergi"}, 2},
+		"approved":       {ListFilter{Status: "approved"}, 1},
+		"published":      {ListFilter{Status: "published"}, 1},
+		"pending":        {ListFilter{Status: "pending"}, 5},
+		"new after seen": {ListFilter{Status: "new"}, 0},
+		"from":           {ListFilter{From: day12}, 0},
+		"to":             {ListFilter{To: day11}, 6},
+		"combined":       {ListFilter{Category: "vergi", Status: "pending", From: day11, To: day11}, 1},
+	} {
+		c.f.RelevantOnly, c.f.Limit = true, 50
+		got, err := svc.List(ctx, a, user, c.f)
+		if err != nil || got.Total != c.want || int64(len(got.Items)) != c.want {
+			t.Errorf("%s: total %d, %d items, want %d (%v)", name, got.Total, len(got.Items), c.want, err)
+		}
+	}
 }
