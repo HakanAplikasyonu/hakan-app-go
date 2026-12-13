@@ -6307,7 +6307,6 @@
   "month_records.no_code": "No code",
   "month_records.more_codes": "+{{count}} codes",
   "month_records.edit_code": "Change account code",
-  "month_records.edit_code_of": "Account code of {{record}}",
   "month_records.pick_code": "Pick code",
   "month_records.filters_more": "Filter",
   "month_records.keys_hint": "↑↓ row · Space select · Shift+click range · Enter open · A approve",

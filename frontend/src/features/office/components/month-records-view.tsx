@@ -201,12 +201,10 @@ function CodeCell({
           e.stopPropagation();
           onOpenChange(true);
         }}
-        aria-label={t("office.month_records.edit_code_of", {
-          record: r.number || r.party || t(`office.month.kind_short.${r.kind}`),
-        })}
         data-testid="month-record-code-edit"
       >
         {body}
+        <span className="sr-only">{t("office.month_records.edit_code")}</span>
         <ChevronDown
           className="text-muted-foreground size-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-focus-visible:opacity-100"
           aria-hidden
@@ -908,7 +906,8 @@ export function MonthRecordsView({
         return;
       case "c":
       case "C":
-        if (!cur || !canEditCode(cur) || busy) return;
+        if (!cur || !canEditCode(cur) || (busy && selected.has(cur.key)))
+          return;
         e.preventDefault();
         setCodeOpen(cur.key);
         return;

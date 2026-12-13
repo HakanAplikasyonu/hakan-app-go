@@ -6307,7 +6307,6 @@
   "month_records.no_code": "Kod yok",
   "month_records.more_codes": "+{{count}} kod",
   "month_records.edit_code": "Hesap kodunu değiştir",
-  "month_records.edit_code_of": "{{record}} hesap kodu",
   "month_records.pick_code": "Kod seç",
   "month_records.filters_more": "Süz",
   "month_records.keys_hint": "↑↓ satır · Boşluk seç · Shift+tık aralık · Enter aç · A onayla",

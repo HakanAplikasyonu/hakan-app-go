@@ -100,9 +100,12 @@ test("masraf sekmesi yalnız masraf; kod satırda hazır listeden, Tab sıradaki
 
   // Klavye: satırda C seçiciyi açar; yazınca planda arar; Tab kaydedip
   // sıradaki kaydın seçicisini açar.
-  await row(b).focus();
-  await office.keyboard.press("c");
-  await expect(picker).toBeVisible();
+  await expect(picker).toHaveCount(0);
+  await expect(async () => {
+    await row(b).focus();
+    await office.keyboard.press("c");
+    await expect(picker).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   // Son kullanılan kod en üstte.
   await expect(picker.getByTestId("code-picker-quick-item").first()).toHaveAttribute("data-code", "770.02");
   await office.keyboard.type("760.01");
