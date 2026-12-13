@@ -1141,7 +1141,9 @@ export function MonthRecordsView({
               data-testid="month-records-open-selected"
             >
               <Layers className="size-4" aria-hidden />
-              {t("office.month_stack.open_selected")}
+              <span className="max-sm:sr-only">
+                {t("office.month_stack.open_selected")}
+              </span>
             </Button>
             {canApproveAny ? (
               <Button
@@ -1157,7 +1159,9 @@ export function MonthRecordsView({
                 ) : (
                   <Check className="size-4" />
                 )}
-                {t("office.month_records.approve")}
+                <span className="max-sm:sr-only">
+                  {t("office.month_records.approve")}
+                </span>
               </Button>
             ) : null}
             {canEditCode ? (
@@ -1179,7 +1183,9 @@ export function MonthRecordsView({
                   data-testid="month-records-change-code"
                 >
                   <Replace className="size-4" aria-hidden />
-                  {t("office.month_records.change_code")}
+                  <span className="max-sm:sr-only">
+                    {t("office.month_records.change_code")}
+                  </span>
                 </Button>
               </CodePicker>
             ) : null}
@@ -1193,9 +1199,11 @@ export function MonthRecordsView({
                 data-testid="month-records-flag"
               >
                 <Flag className="size-4" aria-hidden />
-                {picked.every((r) => r.flag)
-                  ? t("office.month_records.unflag")
-                  : t("office.month_records.flag")}
+                <span className="max-sm:sr-only">
+                  {picked.every((r) => r.flag)
+                    ? t("office.month_records.unflag")
+                    : t("office.month_records.flag")}
+                </span>
               </Button>
             ) : null}
             <Button
@@ -1206,7 +1214,9 @@ export function MonthRecordsView({
               data-testid="month-clear-selection"
             >
               <X className="size-4" aria-hidden />
-              {t("office.month.clear_selection")}
+              <span className="max-sm:sr-only">
+                {t("office.month.clear_selection")}
+              </span>
             </Button>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
