@@ -4,14 +4,16 @@ import path from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { Api, DEMO, deriveUbl, engagementOf, officePath, setOfficePeriod, uiLogin } from "./lib";
+import { addConsentedTaxpayer, Api, DEMO, deriveUbl, officePath, setOfficePeriod, uiLogin, uniqueVkn } from "./lib";
 
 /**
  * HAKAN Asistan (#1167): tek sohbete karışık dosya bırakılır; her dosya
  * tanınır ve doğru mükellefin doğru ayına kaydedilir. Yapay zekâ anahtarı
  * yok (CI): yanıtlar kurallarla verilir.
  *
- * Veri: demo ofisi, Atlas Gıda, başka testlerin kullanmadığı Mart 2025.
+ * Veri: demo ofisinde bu dosyanın eklediği yeni bir mükellef (kendi banka
+ * hesabıyla), Mart 2025. Demo mükelleflerine (Atlas) dokunulmaz: duman
+ * testi Atlas'ın UBL yüklemelerini sayar.
  * Fotoğrafın ayı okunan tarihten gelir (CI'de okuma yok, başlıkta ay yok).
  * Her koşu benzersiz dosya üretir (fotoğrafa rastgele kuyruk, ekstreye
  * benzersiz referans, e-faturaya yeni ETTN); tekrar koşu "zaten yüklü" olmaz.
@@ -23,21 +25,30 @@ import { Api, DEMO, deriveUbl, engagementOf, officePath, setOfficePeriod, uiLogi
 test.describe.configure({ mode: "serial" });
 
 const PERIOD = "2025-03";
-const IBAN = "TR760001000519786457841326";
 const OUT = path.resolve(__dirname, "..", "demo-luca", "asistan");
 const PHOTO = readFileSync(path.resolve(__dirname, "..", "..", "frontend", "public", "yardim", "img", "mukellef-fisler.jpg"));
 
 type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
-let atlas = "";
-const run = `${Date.now()}`.slice(-7);
+let eng = "";
+const run = `${Date.now()}`.slice(-6);
+const taxpayer = { vkn: uniqueVkn(), title: `Kardelen Gıda ${run} Ticaret A.Ş.` };
+const SHORT = `Kardelen Gıda ${run}`;
+
+/** Geçerli denetim haneli rastgele bir TR IBAN'ı (Ziraat banka kodu). */
+function iban(): string {
+  const bban = "000100" + Array.from({ length: 16 }, () => Math.floor(Math.random() * 10)).join("");
+  const check = 98n - (BigInt(bban + "292700") % 97n);
+  return `TR${check.toString().padStart(2, "0")}${bban}`;
+}
+const IBAN = iban();
 
 /** Gerçek bir JPEG; sona eklenen rastgele bayt onu her koşuda yeni kılar. */
 function photo(name: string): FilePayload {
   return { name, mimeType: "image/jpeg", buffer: Buffer.concat([PHOTO, Buffer.from(randomUUID())]) };
 }
 
-/** Atlas'ın demo IBAN'ına Mart 2025 MT940 ekstresi (benzersiz referans). */
+/** Mükellefin IBAN'ına Mart 2025 MT940 ekstresi (benzersiz referans). */
 function statement(): FilePayload {
   const ref = randomUUID().slice(0, 8).toUpperCase();
   const amount = (1000 + Math.floor(Math.random() * 9000)).toString();
@@ -54,9 +65,9 @@ function statement(): FilePayload {
   return { name: `ekstre-${ref}.sta`, mimeType: "text/plain", buffer: Buffer.from(body, "utf8") };
 }
 
-/** Atlas'ın satış e-faturası, yeni ETTN ile Mart 2025 tarihli. */
+/** Mükellefin satış e-faturası (demo UBL'inden), yeni ETTN ile Mart 2025 tarihli. */
 function eInvoice(): FilePayload {
-  const f = deriveUbl("atlas-01-temel-satis.xml", DEMO.atlas.taxId, DEMO.atlas.title);
+  const f = deriveUbl("atlas-01-temel-satis.xml", taxpayer.vkn, taxpayer.title);
   const xml = f.buffer.toString("utf8").split("2026-10-").join(`${PERIOD}-`);
   return { ...f, name: `efatura-${run}.xml`, buffer: Buffer.from(xml, "utf8") };
 }
@@ -129,13 +140,13 @@ function batch(sta: FilePayload = statement()): FilePayload[] {
   ];
 }
 
-const monthUrl = () => officePath(`/engagements/${atlas}/month?period=${PERIOD}`);
+const monthUrl = () => officePath(`/engagements/${eng}/month?period=${PERIOD}`);
 
 async function openDrawer(page: Page): Promise<Locator> {
   // Telefonda üst çubukta düğme yok (üç ikon kuralı): kısayol aynı çekmeceyi açar.
   const button = page.getByTestId("asistan-open");
   if (await button.isVisible()) await button.click();
-  else await page.keyboard.press("Control+j");
+  else await page.keyboard.press("Control+i");
   const drawer = page.getByTestId("asistan-drawer");
   await expect(drawer).toBeVisible();
   return drawer;
@@ -163,10 +174,16 @@ async function dropBatch(scope: Locator, sta?: FilePayload) {
   await expect(scope.getByTestId("asistan-answer").filter({ hasText: "tanınmadı" })).toBeVisible({ timeout: 20_000 });
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(240_000);
   const api = await Api.login(DEMO.owner);
-  atlas = await engagementOf(api, DEMO.atlas.title);
-  await api.dispose();
+  try {
+    eng = await addConsentedTaxpayer(browser, api, taxpayer, "asistan");
+    const box = await api.post(`/v1/tenant/engagements/${eng}/cash-boxes`, { iban: IBAN, name: "Ziraat TL" });
+    expect(box.status(), await box.text()).toBeLessThan(300);
+  } finally {
+    await api.dispose();
+  }
 });
 
 test.describe("asistan", () => {
@@ -175,18 +192,18 @@ test.describe("asistan", () => {
     await uiLogin(page, DEMO.owner);
     await page.goto(monthUrl());
     const drawer = await openDrawer(page);
-    await expect(drawer.getByText(/Atlas Gıda · Mart 2025/)).toBeVisible();
+    await expect(drawer.getByText(`${SHORT} · Mart 2025`)).toBeVisible();
     await freshChat(drawer);
     const sta = statement();
     await dropBatch(drawer, sta);
 
-    await expect(fileCard(drawer, "z-raporu.jpg")).toContainText("Z raporu · Atlas Gıda");
-    await expect(fileCard(drawer, "masraf-fisi.jpg")).toContainText("Masraf fişi · Atlas Gıda");
-    await expect(fileCard(drawer, "akaryakit-fisi.jpg")).toContainText("Akaryakıt fişi · Atlas Gıda");
-    await expect(fileCard(drawer, sta.name)).toContainText("Banka ekstresi · Atlas Gıda · Mart 2025");
-    await expect(fileCard(drawer, `efatura-${run}.xml`)).toContainText("e-Fatura · Atlas Gıda · Mart 2025");
+    await expect(fileCard(drawer, "z-raporu.jpg")).toContainText(`Z raporu · ${SHORT}`);
+    await expect(fileCard(drawer, "masraf-fisi.jpg")).toContainText(`Masraf fişi · ${SHORT}`);
+    await expect(fileCard(drawer, "akaryakit-fisi.jpg")).toContainText(`Akaryakıt fişi · ${SHORT}`);
+    await expect(fileCard(drawer, sta.name)).toContainText(`Banka ekstresi · ${SHORT} · Mart 2025`);
+    await expect(fileCard(drawer, `efatura-${run}.xml`)).toContainText(`e-Fatura · ${SHORT} · Mart 2025`);
     await expect(fileCard(drawer, `efatura-${run}.xml`)).toHaveAttribute("data-state", "imported");
-    await expect(fileCard(drawer, `zip-fatura-${run}.xml`)).toContainText("e-Fatura · Atlas Gıda");
+    await expect(fileCard(drawer, `zip-fatura-${run}.xml`)).toContainText(`e-Fatura · ${SHORT}`);
     // Her kaydedilen kartın tek bir sonraki adımı var.
     await expect(fileCard(drawer, "z-raporu.jpg").getByRole("link")).toHaveCount(1);
 
@@ -206,7 +223,7 @@ test.describe("asistan", () => {
 
     // Karttaki bağlantı ay ekranına götürür.
     await fileCard(drawer, sta.name).getByRole("link").click();
-    await expect(page).toHaveURL(new RegExp(`/engagements/${atlas}/`));
+    await expect(page).toHaveURL(new RegExp(`/engagements/${eng}/`));
   });
 
   test("eşleşmeyen dosya: tür ve mükellef sorulur", async ({ page }) => {
@@ -225,8 +242,8 @@ test.describe("asistan", () => {
     await expect(card.getByText("Bu dosya ne?")).toBeVisible();
     await card.getByRole("button", { name: "Masraf fişi" }).click();
     await expect(card.getByText("Hangi mükellefin?")).toBeVisible();
-    await card.getByRole("textbox", { name: "Mükellef ara" }).fill("Atlas");
-    await card.getByRole("button", { name: /Atlas Gıda/ }).first().click();
+    await card.getByRole("textbox", { name: "Mükellef ara" }).fill(SHORT);
+    await card.getByRole("button", { name: new RegExp(SHORT) }).first().click();
     const month = card.getByText("Hangi ay?");
     if (await month.isVisible().catch(() => false)) {
       await card.getByRole("button", { name: "Ay" }).click();
@@ -234,14 +251,14 @@ test.describe("asistan", () => {
       await card.getByRole("button", { name: "Bu aya kaydet" }).click();
     }
     await expect(card).toHaveAttribute("data-state", "imported", { timeout: 30_000 });
-    await expect(card).toContainText("Masraf fişi · Atlas Gıda");
+    await expect(card).toContainText(`Masraf fişi · ${SHORT}`);
   });
 
   test("onay kartı: onaylanmadan hiçbir şey değişmez", async ({ page }) => {
     test.setTimeout(120_000);
     const api = await Api.login(DEMO.owner);
     for (let i = 0; i < 2; i++) {
-      const res = await api.post(`/v1/tenant/engagements/${atlas}/expenses`, {
+      const res = await api.post(`/v1/tenant/engagements/${eng}/expenses`, {
         expense_date: `${PERIOD}-1${i}`,
         vendor_name: `Asistan Tedarikci ${run} ${i}`,
         receipt_number: `AS${run}${i}`,
@@ -255,7 +272,7 @@ test.describe("asistan", () => {
 
     await uiLogin(page, DEMO.owner);
     await page.goto(monthUrl());
-    await page.keyboard.press("Control+j");
+    await page.keyboard.press("Control+i");
     const drawer = page.getByTestId("asistan-drawer");
     await expect(drawer).toBeVisible();
     await freshChat(drawer);
@@ -313,7 +330,7 @@ for (const width of [1440, 390]) {
       const input = drawer.getByRole("textbox", { name: "Asistana mesaj" });
       await input.fill("Bu ayın durumu ne?");
       await input.press("Enter");
-      await expect(drawer.getByTestId("asistan-answer").last()).toContainText(/Atlas/, { timeout: 30_000 });
+      await expect(drawer.getByTestId("asistan-answer").last()).toContainText(SHORT, { timeout: 30_000 });
       await shot(page, `04-yanit-${tag}`);
 
       await page.goto(officePath("/copilot"));

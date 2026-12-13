@@ -6551,7 +6551,7 @@
   "month_stack.load_forbidden": "You cannot view this screen; ask your office admin for access.",
   "asistan.title": "HAKAN Assistant",
   "asistan.open": "Assistant",
-  "asistan.open_hint": "Open the assistant (⌘J)",
+  "asistan.open_hint": "Open the assistant (⌘I)",
   "asistan.subtitle": "Drop the files, I will put them in place.",
   "asistan.new_chat": "New chat",
   "asistan.expand": "Open full screen",

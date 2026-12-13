@@ -60,7 +60,7 @@ func TestClassifyChat(t *testing.T) {
 		receiptKind string
 		period      string
 	}{
-		{"fatura.xml", ubl, KindEInvoice, "", ""},
+		{"fatura.xml", ubl, KindEInvoice, "", "2026-10"},
 		{"ekstre.sta", []byte(chatMT940), KindBankStatement, "", "2025-03"},
 		{"z_raporu_0412.jpg", jpeg, KindReceipt, "z_report", ""},
 		{"akaryakit-fisi.jpg", jpeg, KindReceipt, "fuel_receipt", ""},

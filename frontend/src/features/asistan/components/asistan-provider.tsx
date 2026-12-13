@@ -44,7 +44,7 @@ const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * HAKAN Asistan everywhere in the office app (#1167): a right-side drawer
- * (⌘J / Ctrl+J, or the top bar button) that knows the taxpayer and month of
+ * (⌘I / Ctrl+I, or the top bar button) that knows the taxpayer and month of
  * the open page. The chat state lives here, so closing and reopening keeps
  * uploads running. /copilot shows the same chat full screen.
  */
@@ -91,7 +91,7 @@ export function AsistanProvider({ children }: { children: ReactNode }) {
         (e.metaKey || e.ctrlKey) &&
         !e.altKey &&
         !e.shiftKey &&
-        e.key.toLowerCase() === "j"
+        e.key.toLowerCase() === "i"
       ) {
         e.preventDefault();
         if (fullPage) {
@@ -149,7 +149,7 @@ export function useOptionalAsistan() {
   return useContext(AsistanContext);
 }
 
-/** The top bar button (⌘J). */
+/** The top bar button (⌘I; ⌘J is the taxpayer palette). */
 export function AsistanButton({ className }: { className?: string }) {
   const { t } = useLocale();
   const asistan = useOptionalAsistan();
@@ -160,7 +160,7 @@ export function AsistanButton({ className }: { className?: string }) {
         variant="outline"
         onClick={asistan.open}
         className={cn("gap-1.5 pointer-coarse:h-11", className)}
-        aria-keyshortcuts="Meta+J Control+J"
+        aria-keyshortcuts="Meta+I Control+I"
         data-testid="asistan-open"
       >
         <Sparkles className="text-brand-text size-4" aria-hidden />

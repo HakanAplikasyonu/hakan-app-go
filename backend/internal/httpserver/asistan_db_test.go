@@ -94,7 +94,18 @@ func TestAsistanRoutesFilesIntoIntakes(t *testing.T) {
 		t.Fatalf("duplicate card = %+v", again)
 	}
 
-	// MT940 bank statement: no VKN inside, the chat's taxpayer is used.
+	// MT940 bank statement: no VKN inside, the chat's taxpayer is used. The
+	// statement's account is Atlas's bank account (as in the demo office).
+	const iban = "TR760001000519786457841326"
+	if err := rls.System(context.Background(), e.d.Pool, "test: asistan bank account", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO cash_boxes (taxpayer_id, type, name, iban, currency)
+			SELECT taxpayer_id, 'bank_account', 'Ziraat TL', $2, 'TRY' FROM engagements WHERE uuid = $1::uuid
+			AND NOT EXISTS (SELECT 1 FROM cash_boxes cb JOIN engagements en ON en.taxpayer_id = cb.taxpayer_id
+				WHERE en.uuid = $1::uuid AND cb.iban = $2)`, atlas, iban)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	ref := strings.ToUpper(uuid.NewString()[:8])
 	sta := ":20:ASISTANDB\n:25:TR760001000519786457841326\n:60F:C250301TRY1000,00\n" +
 		":61:2503050305C250,00NTRFNONREF//A" + ref + "\n:86:EFT GELEN ASISTAN " + ref + "\n:62F:C250305TRY1250,00\n"

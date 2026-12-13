@@ -75,7 +75,7 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
             <SupportButton className="hidden sm:inline-flex" />
             <NotificationInbox />
           </div>
-          {/* HAKAN Asistan (#1167): dosya bırak, soru sor (⌘J). Telefonda üst çubuk üç ikonda kalır (#928); asistan Co-pilot sayfasında tam ekran. */}
+          {/* HAKAN Asistan (#1167): dosya bırak, soru sor (⌘I). Telefonda üst çubuk üç ikonda kalır (#928); asistan Co-pilot sayfasında tam ekran. */}
           <AsistanButton className="shrink-0 max-md:hidden" />
           <Separator
             orientation="vertical"

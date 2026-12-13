@@ -160,7 +160,7 @@ func Unzip(data []byte) ([]ArchiveEntry, error) {
 var (
 	ublRootRe   = regexp.MustCompile(`<(?:[A-Za-z0-9_]+:)?(Invoice|CreditNote|DespatchAdvice|ApplicationResponse|StandardBusinessDocument)[\s>]`)
 	ublIDRe     = regexp.MustCompile(`schemeID="(?:VKN|TCKN)"[^>]*>\s*([0-9]{10,11})\s*<`)
-	ublIssueRe  = regexp.MustCompile(`<(?:[A-Za-z0-9_]+:)?IssueDate>\s*([0-9]{4})-([0-9]{2})-[0-9]{2}`)
+	ublIssueRe  = regexp.MustCompile(`<(?:[A-Za-z0-9_]+:)?IssueDate\b[^>]*>\s*([0-9]{4})-([0-9]{2})-[0-9]{2}`)
 	ublProfRe   = regexp.MustCompile(`<(?:[A-Za-z0-9_]+:)?ProfileID>\s*([A-Z]+)`)
 	monthNameRe = regexp.MustCompile(`^(20[0-9]{2})-(0[1-9]|1[0-2])$`)
 )

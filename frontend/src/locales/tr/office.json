@@ -6551,7 +6551,7 @@
   "month_stack.load_forbidden": "Bu ekranı görme yetkiniz yok; ofis yöneticinizden yetki isteyin.",
   "asistan.title": "HAKAN Asistan",
   "asistan.open": "Asistan",
-  "asistan.open_hint": "Asistanı aç (⌘J)",
+  "asistan.open_hint": "Asistanı aç (⌘I)",
   "asistan.subtitle": "Dosyaları bırakın, yerine ben koyayım.",
   "asistan.new_chat": "Yeni sohbet",
   "asistan.expand": "Tam ekran aç",
