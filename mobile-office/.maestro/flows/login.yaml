@@ -20,7 +20,8 @@ tags: [smoke]
 - inputText: ${MAESTRO_PASSWORD}
 - hideKeyboard
 - tapOn: "Giriş yap"
+# Pano başındaki selamlama; liste kartları uzadıkça "Bugün gelen yüklemeler" ekranın altında kalır.
 - extendedWaitUntil:
     visible:
-      text: "Ofis seçin|Bugün gelen yüklemeler"
+      text: "Ofis seçin|Günaydın|İyi günler|İyi akşamlar|İyi geceler"
     timeout: 20000

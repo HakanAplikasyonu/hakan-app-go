@@ -14,7 +14,7 @@ tags: [smoke]
     visible:
       id: "message-row"
     timeout: 20000
-- assertVisible: "Mali müşavirinizin size gönderdiği.*"
+- assertVisible: "Müşavirinizin gönderdiği SMS.*"
 - takeScreenshot: mukellef-mesajlar
 - tapOn:
     id: "message-row"
