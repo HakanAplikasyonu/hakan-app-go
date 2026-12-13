@@ -1,6 +1,13 @@
 import { decode, encode } from "next-auth/jwt";
 import { cookies } from "next/headers";
 
+import {
+  SESSION_MARKER_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+  sessionMarkerValid,
+} from "@/lib/auth/remember";
+import { revokeApiSession } from "@/lib/server/session-revoke";
+
 const SESSION_COOKIE_BASES = [
   "authjs.session-token",
   "__Secure-authjs.session-token",
@@ -24,7 +31,7 @@ export function sessionCookieName() {
     : "authjs.session-token";
 }
 
-function sessionCookieOptions() {
+export function sessionCookieOptions() {
   return {
     httpOnly: true,
     secure: usesSecureCookies(),
@@ -45,7 +52,32 @@ async function expireSessionCookies() {
   }
 }
 
+/**
+ * The session JWT, or null when there is none or it belongs to a
+ * not-remembered sign-in whose browser was closed (its session-only marker
+ * cookie is gone): such a session is signed out and its API session revoked.
+ */
 async function readSessionToken() {
+  const token = await decodeSessionToken();
+  if (!token) return null;
+  const jar = await cookies();
+  const marker = token.sessionMarker as string | undefined;
+  if (!sessionMarkerValid(marker, jar.get(SESSION_MARKER_COOKIE)?.value)) {
+    await revokeApiSession(
+      token.accessToken as string | undefined,
+      token.refreshToken as string | undefined,
+    );
+    try {
+      await expireSessionCookies();
+    } catch {
+      // Read-only cookie store (server component): the next route clears it.
+    }
+    return null;
+  }
+  return token;
+}
+
+async function decodeSessionToken() {
   const jar = await cookies();
   const name = sessionCookieName();
   const raw = jar.get(name)?.value;
@@ -104,7 +136,11 @@ export async function persistApiTokens(input: {
   }
 
   const existing = await readSessionToken();
-  const maxAge = input.expiresIn ?? 15 * 60;
+  // The cookie carries the refresh token too, so it lives as long as the
+  // NextAuth session (not the 15-minute access token): otherwise a session
+  // whose last request rotated the tokens was lost 15 minutes after the
+  // browser closed, "Beni hatırla" or not.
+  const maxAge = SESSION_MAX_AGE_SECONDS;
   const name = sessionCookieName();
   const payload = await encode({
     token: {
@@ -114,6 +150,7 @@ export async function persistApiTokens(input: {
       accessToken: input.accessToken,
       refreshToken: input.refreshToken,
       impersonatorUuid: input.impersonatorUuid ?? undefined,
+      ...(input.expiresIn ? { expiresIn: input.expiresIn } : {}),
     },
     secret: process.env.AUTH_SECRET,
     salt: name,

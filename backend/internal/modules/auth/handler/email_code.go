@@ -85,6 +85,8 @@ func (h *Handler) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		// Invitation sign-up: an unknown invited address gets its account.
 		InvitationToken string `json:"invitation_token"`
+		// Remember ("Beni hatırla"): the longer refresh lifetime.
+		Remember bool `json:"remember"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
@@ -102,9 +104,9 @@ func (h *Handler) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 		err    error
 	)
 	if strings.TrimSpace(in.InvitationToken) != "" {
-		tokens, err = h.uc.VerifyInvitedLoginCode(r.Context(), in.Email, in.Code, in.TOTPCode, in.InvitationToken, sessionMeta(r))
+		tokens, err = h.uc.VerifyInvitedLoginCode(r.Context(), in.Email, in.Code, in.TOTPCode, in.InvitationToken, rememberMeta(r, in.Remember))
 	} else {
-		tokens, err = h.uc.VerifyLoginCode(r.Context(), in.Email, in.Code, in.TOTPCode, sessionMeta(r))
+		tokens, err = h.uc.VerifyLoginCode(r.Context(), in.Email, in.Code, in.TOTPCode, rememberMeta(r, in.Remember))
 	}
 	if err != nil {
 		writeUsecaseError(w, r, err)

@@ -35,7 +35,10 @@ type Manager struct {
 	accessSecret []byte
 	accessTTL    time.Duration
 	refreshTTL   time.Duration
-	now          func() time.Time
+	// rememberTTL is the refresh lifetime of a "Beni hatırla" sign-in;
+	// zero falls back to refreshTTL.
+	rememberTTL time.Duration
+	now         func() time.Time
 }
 
 // NewManager creates a token manager from a non-empty access signing secret.
@@ -59,6 +62,23 @@ func (m *Manager) AccessTTL() time.Duration { return m.accessTTL }
 
 // RefreshTTL returns the configured opaque refresh token lifetime.
 func (m *Manager) RefreshTTL() time.Duration { return m.refreshTTL }
+
+// SetRefreshRememberTTL sets the refresh lifetime of a remembered sign-in
+// ("Beni hatırla"). A non-positive value keeps the default lifetime.
+func (m *Manager) SetRefreshRememberTTL(ttl time.Duration) {
+	if ttl > 0 {
+		m.rememberTTL = ttl
+	}
+}
+
+// RefreshTTLFor returns the refresh lifetime of a sign-in: the remember
+// lifetime when the user asked to be remembered, otherwise RefreshTTL.
+func (m *Manager) RefreshTTLFor(remember bool) time.Duration {
+	if remember && m.rememberTTL > 0 {
+		return m.rememberTTL
+	}
+	return m.refreshTTL
+}
 
 // IssueAccess creates a short-lived access token.
 func (m *Manager) IssueAccess(in AccessInput) (string, time.Time, error) {

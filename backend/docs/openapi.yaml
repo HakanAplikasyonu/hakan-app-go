@@ -31807,6 +31807,13 @@ components:
           type: string
           description: Authenticator or recovery code when 2FA is enabled
           maxLength: 32
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL
+            (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps
+            that lifetime. Optional; absent means the default lifetime.
 
     TOTPCodeRequest:
       type: object
@@ -32249,6 +32256,13 @@ components:
           type: string
           description: Token from an organization invitation email (for the invited address only)
           maxLength: 128
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL
+            (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps
+            that lifetime. Optional; absent means the default lifetime.
 
     NativeOAuthRequest:
       type: object
@@ -38964,6 +38978,13 @@ components:
         session_id: { type: string }
         browser_secret: { type: string }
         exchange_token: { type: string }
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL
+            (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps
+            that lifetime. Optional; absent means the default lifetime.
 
     QRLoginExchanged:
       allOf:

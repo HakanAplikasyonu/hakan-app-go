@@ -315,6 +315,9 @@ type JWTConfig struct {
 	RefreshSecret string
 	AccessTTL     time.Duration
 	RefreshTTL    time.Duration
+	// RefreshRememberTTL is the refresh lifetime of a "Beni hatırla" sign-in
+	// (zero: same as RefreshTTL).
+	RefreshRememberTTL time.Duration
 }
 
 type AppConfig struct {
@@ -617,10 +620,11 @@ func Load() (Config, error) {
 			QRTrustGeoHeaders:     getBool("AUTH_QR_TRUST_GEO_HEADERS", false),
 		},
 		JWT: JWTConfig{
-			AccessSecret:  getEnv("JWT_ACCESS_SECRET", defaultJWTAccessSecret),
-			RefreshSecret: getEnv("JWT_REFRESH_SECRET", defaultJWTRefreshSecret),
-			AccessTTL:     getDuration("JWT_ACCESS_TTL", 15*time.Minute),
-			RefreshTTL:    getDuration("JWT_REFRESH_TTL", 168*time.Hour),
+			AccessSecret:       getEnv("JWT_ACCESS_SECRET", defaultJWTAccessSecret),
+			RefreshSecret:      getEnv("JWT_REFRESH_SECRET", defaultJWTRefreshSecret),
+			AccessTTL:          getDuration("JWT_ACCESS_TTL", 15*time.Minute),
+			RefreshTTL:         getDuration("JWT_REFRESH_TTL", 168*time.Hour),
+			RefreshRememberTTL: getDuration("JWT_REFRESH_REMEMBER_TTL", 720*time.Hour),
 		},
 		Log: LogConfig{
 			Level:  getEnv("LOG_LEVEL", "debug"),
@@ -748,7 +752,7 @@ func (c Config) validate() error {
 	if c.Queue.Concurrency <= 0 {
 		return fmt.Errorf("config: QUEUE_CONCURRENCY must be positive")
 	}
-	if c.JWT.AccessTTL <= 0 || c.JWT.RefreshTTL <= 0 {
+	if c.JWT.AccessTTL <= 0 || c.JWT.RefreshTTL <= 0 || c.JWT.RefreshRememberTTL < 0 {
 		return fmt.Errorf("config: JWT TTLs must be positive")
 	}
 	if err := c.secretGuard(); err != nil {

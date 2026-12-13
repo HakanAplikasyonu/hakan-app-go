@@ -1,8 +1,9 @@
 -- name: CreateRefreshToken :one
 -- session_uuid: a new one at sign-in, the session's own on rotation (#323).
 -- parent_session_uuid: the desktop session that opened this web session (#1035).
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid, parent_session_uuid)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+-- remember: "Beni hatırla" sign-in, kept on rotation (longer refresh lifetime).
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid, parent_session_uuid, remember)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: GetValidRefreshTokenByHash :one

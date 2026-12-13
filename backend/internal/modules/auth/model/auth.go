@@ -207,6 +207,8 @@ type RefreshSession struct {
 	// ParentSession is the desktop session that opened this web session
 	// (zero: none) (#1035).
 	ParentSession uuid.UUID
+	// Remember: a "Beni hatırla" sign-in; rotations keep the longer lifetime.
+	Remember bool
 	// UserAgent is the device label stored with the token (browser UA or
 	// a label such as "HAKAN WhatsApp Web uzantısı · Ofis").
 	UserAgent string
@@ -233,6 +235,9 @@ type SessionMeta struct {
 	SessionUUID uuid.UUID
 	// ParentSession: the desktop session this web session ends with (#1035).
 	ParentSession uuid.UUID
+	// Remember asks for the longer refresh lifetime ("Beni hatırla"); a
+	// rotation carries the session's own value.
+	Remember bool
 }
 
 // SessionSwitch tells clients which identity the issued tokens represent.

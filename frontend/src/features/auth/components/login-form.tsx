@@ -6,7 +6,13 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { signIn as signInPasskey } from "next-auth/webauthn";
 import { useQuery } from "@tanstack/react-query";
 import { Fingerprint, Mail, QrCode, ShieldCheck } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { brand } from "@/config/brand";
 import { AppleIcon } from "@/components/icons/apple-icon";
@@ -15,7 +21,15 @@ import { GitHubIcon } from "@/components/icons/github-icon";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { AppForm, AppInput, AppPassword } from "@/components/forms";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { routes } from "@/config/routes";
 import {
@@ -30,6 +44,13 @@ import {
   type CredentialSignInResult,
 } from "@/lib/auth/credentials-errors";
 import { withNextPath } from "@/lib/auth/next-path";
+import {
+  forgetRememberedEmail,
+  readRememberedEmail,
+  saveRememberedEmail,
+  subscribeRememberedEmail,
+  writeRememberPreference,
+} from "@/lib/auth/remember";
 import { defaultHomeForUser, postLoginTarget } from "@/lib/auth/types";
 import { useAuth } from "@/providers/auth-provider";
 import { useLocale } from "@/providers/locale-provider";
@@ -83,6 +104,24 @@ export function LoginForm() {
   const [emailCodeStep, setEmailCodeStep] = useState<EmailCodeStep>("off");
   const [emailCodeEmail, setEmailCodeEmail] = useState("");
   const [qrStep, setQrStep] = useState(false);
+  // "Beni hatırla": ticked by default. The choice reaches every sign-in
+  // method through a preference cookie (lib/auth/remember).
+  const [remember, setRemember] = useState(true);
+  // Remembered e-mail of this device (localStorage); null while rendering
+  // on the server.
+  const rememberedEmail = useSyncExternalStore(
+    subscribeRememberedEmail,
+    readRememberedEmail,
+    () => null,
+  );
+
+  useEffect(() => {
+    writeRememberPreference(remember);
+  }, [remember]);
+
+  const forgetEmail = () => {
+    forgetRememberedEmail();
+  };
 
   const { data: appConfig } = useQuery({
     queryKey: ["app", "config", locale],
@@ -123,6 +162,9 @@ export function LoginForm() {
       setFormError(t("auth.login.error"));
       return false;
     }
+    // Only the e-mail is kept, never the password.
+    if (remember) saveRememberedEmail(user.email);
+    else forgetRememberedEmail();
     const home = defaultHomeForUser(user);
     if (home === routes.errors.forbidden) {
       setFormError(t("errors.role_mismatch"));
@@ -168,6 +210,7 @@ export function LoginForm() {
       credentials.kind === "password"
         ? { password: credentials.password }
         : { code: credentials.code };
+    writeRememberPreference(remember);
     const result = (await signIn(provider, {
       email: credentials.email,
       ...secret,
@@ -293,6 +336,7 @@ export function LoginForm() {
       if (sessionStatus === "authenticated") {
         await signOut({ redirect: false });
       }
+      writeRememberPreference(remember);
       const result = await signInPasskey("passkey", {
         action: "authenticate",
         redirect: false,
@@ -321,6 +365,7 @@ export function LoginForm() {
       if (sessionStatus === "authenticated") {
         await signOut({ redirect: false });
       }
+      writeRememberPreference(remember);
       await signIn(provider, {
         redirect: true,
         // Dönüşte giriş sayfası kullanıcıyı kendi kabuğuna yollar (#890).
@@ -333,6 +378,26 @@ export function LoginForm() {
   };
 
   const authPending = pending || passkeyPending || oauthPending !== null;
+
+  const rememberField = (
+    <Field orientation="horizontal" className="items-start">
+      <Checkbox
+        id="login-remember"
+        checked={remember}
+        onCheckedChange={(value) => setRemember(value === true)}
+        disabled={authPending}
+        data-testid="login-remember"
+      />
+      <FieldContent>
+        <FieldLabel htmlFor="login-remember" className="font-normal">
+          {t("auth.login.remember_me")}
+        </FieldLabel>
+        <FieldDescription className="text-xs">
+          {t("auth.login.remember_me_hint")}
+        </FieldDescription>
+      </FieldContent>
+    </Field>
+  );
 
   const oauthButtons: {
     id: OAuthId;
@@ -474,7 +539,7 @@ export function LoginForm() {
           <AppForm
             key="email-code-email"
             schema={emailCodeEmailSchema}
-            defaultValues={{ email: emailCodeEmail }}
+            defaultValues={{ email: emailCodeEmail || rememberedEmail || "" }}
             onSubmit={onEmailCodeRequest}
           >
             <FieldGroup>
@@ -604,8 +669,11 @@ export function LoginForm() {
             )}
 
             <AppForm
+              // Remount to prefill once the remembered e-mail is read (after
+              // hydration); without one the form is never remounted.
+              key={rememberedEmail ? `remembered:${rememberedEmail}` : "blank"}
               schema={schema}
-              defaultValues={{ email: "", password: "" }}
+              defaultValues={{ email: rememberedEmail ?? "", password: "" }}
               onSubmit={onSubmit}
             >
               <FieldGroup>
@@ -622,6 +690,18 @@ export function LoginForm() {
                   autoComplete="email"
                   placeholder={t("auth.placeholders.email")}
                 />
+                {rememberedEmail ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="text-muted-foreground -mt-4 h-auto self-start px-0 text-xs"
+                    onClick={forgetEmail}
+                    data-testid="login-not-you"
+                  >
+                    {t("auth.login.not_you")}
+                  </Button>
+                ) : null}
                 <AppPassword
                   name="password"
                   label={t("auth.login.password")}
@@ -637,6 +717,8 @@ export function LoginForm() {
                   }
                 />
 
+                {rememberField}
+
                 <Field>
                   <Button type="submit" disabled={authPending}>
                     {pending
@@ -647,11 +729,16 @@ export function LoginForm() {
               </FieldGroup>
             </AppForm>
           </>
-        ) : displayError ? (
-          <Field data-invalid={true}>
-            <FieldError>{displayError}</FieldError>
-          </Field>
-        ) : null}
+        ) : (
+          <>
+            {displayError ? (
+              <Field data-invalid={true}>
+                <FieldError>{displayError}</FieldError>
+              </Field>
+            ) : null}
+            {rememberField}
+          </>
+        )}
 
         <div className="flex items-center gap-3">
           <Separator className="flex-1" />

@@ -14,9 +14,9 @@ import (
 )
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid, parent_session_uuid)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, ip_address, impersonator_user_id, session_uuid, parent_session_uuid, remember)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid, remember
 `
 
 type CreateRefreshTokenParams struct {
@@ -28,10 +28,12 @@ type CreateRefreshTokenParams struct {
 	ImpersonatorUserID pgtype.Int8        `json:"impersonator_user_id"`
 	SessionUuid        uuid.UUID          `json:"session_uuid"`
 	ParentSessionUuid  pgtype.UUID        `json:"parent_session_uuid"`
+	Remember           bool               `json:"remember"`
 }
 
 // session_uuid: a new one at sign-in, the session's own on rotation (#323).
 // parent_session_uuid: the desktop session that opened this web session (#1035).
+// remember: "Beni hatırla" sign-in, kept on rotation (longer refresh lifetime).
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, createRefreshToken,
 		arg.UserID,
@@ -42,6 +44,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		arg.ImpersonatorUserID,
 		arg.SessionUuid,
 		arg.ParentSessionUuid,
+		arg.Remember,
 	)
 	var i RefreshToken
 	err := row.Scan(
@@ -58,6 +61,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		&i.SessionUuid,
 		&i.EndedAt,
 		&i.ParentSessionUuid,
+		&i.Remember,
 	)
 	return i, err
 }
@@ -79,7 +83,7 @@ func (q *Queries) EndRefreshSessionByHash(ctx context.Context, tokenHash string)
 }
 
 const getRecentlyRotatedRefreshTokenByHash = `-- name: GetRecentlyRotatedRefreshTokenByHash :one
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid, remember
 FROM refresh_tokens t
 WHERE t.token_hash = $1
   AND t.revoked_at IS NOT NULL
@@ -116,12 +120,13 @@ func (q *Queries) GetRecentlyRotatedRefreshTokenByHash(ctx context.Context, arg 
 		&i.SessionUuid,
 		&i.EndedAt,
 		&i.ParentSessionUuid,
+		&i.Remember,
 	)
 	return i, err
 }
 
 const getValidRefreshTokenByHash = `-- name: GetValidRefreshTokenByHash :one
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid, remember
 FROM refresh_tokens t
 WHERE t.token_hash = $1
   AND t.revoked_at IS NULL
@@ -149,12 +154,13 @@ func (q *Queries) GetValidRefreshTokenByHash(ctx context.Context, tokenHash stri
 		&i.SessionUuid,
 		&i.EndedAt,
 		&i.ParentSessionUuid,
+		&i.Remember,
 	)
 	return i, err
 }
 
 const listActiveRefreshTokensByUserID = `-- name: ListActiveRefreshTokensByUserID :many
-SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid
+SELECT id, uuid, user_id, token_hash, expires_at, revoked_at, user_agent, ip_address, impersonator_user_id, created_at, session_uuid, ended_at, parent_session_uuid, remember
 FROM refresh_tokens t
 WHERE t.user_id = $1
   AND t.revoked_at IS NULL
@@ -188,6 +194,7 @@ func (q *Queries) ListActiveRefreshTokensByUserID(ctx context.Context, userID in
 			&i.SessionUuid,
 			&i.EndedAt,
 			&i.ParentSessionUuid,
+			&i.Remember,
 		); err != nil {
 			return nil, err
 		}

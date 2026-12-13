@@ -372,6 +372,7 @@ type Querier interface {
 	CreatePetition(ctx context.Context, arg CreatePetitionParams) (Petition, error)
 	// session_uuid: a new one at sign-in, the session's own on rotation (#323).
 	// parent_session_uuid: the desktop session that opened this web session (#1035).
+	// remember: "Beni hatırla" sign-in, kept on rotation (longer refresh lifetime).
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateSourceConnection(ctx context.Context, arg CreateSourceConnectionParams) (SourceConnection, error)
