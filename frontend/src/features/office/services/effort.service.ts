@@ -87,10 +87,12 @@ export const effortService = {
   },
   /** Çalışanın ofisteki çalışan süre ölçeri (üst çubukta her sayfada). */
   timer(slug: string) {
+    // Her sayfada sessizce: hata üst çubukta bildirim çıkarmaz.
     return tenantRequest<{ timer: EffortTimer | null }>(
       slug,
       "GET",
       "/v1/tenant/effort/timer",
+      { silent: true },
     );
   },
   updateEntry(
