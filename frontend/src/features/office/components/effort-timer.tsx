@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Info, Play, Square } from "lucide-react";
+import { History, Info, Play, Plus, Square } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
@@ -25,6 +26,7 @@ import { useLocale } from "@/providers/locale-provider";
 import {
   clockLabel,
   durationLabel,
+  entryMinutes,
   HEARTBEAT_MS,
   PRIVACY_NOTICE_STORAGE,
   shouldBeat,
@@ -47,6 +49,8 @@ const CATEGORIES: EffortCategory[] = [
  * Otomatik süre (#1167): mükellef sayfası görünürken ve çalışan son 2
  * dakikada tıkladıysa / yazdıysa ~30 sn'de bir sunucuya haber verilir.
  * Tıklama ve tuş sayısı birlikte gider; sayfanın içeriği gönderilmez.
+ * Sunucu kişinin süresini bir kez sayar: iki sekme ya da yan yana iki
+ * mükellef süreyi paylaşır, süre ölçer çalışırken haber süre eklemez.
  */
 export function useEffortHeartbeat(engagement: string) {
   const { slug } = useTenant();
@@ -147,7 +151,7 @@ export function EffortPrivacyNote() {
   );
 }
 
-function useNow(active: boolean) {
+export function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
@@ -157,10 +161,181 @@ function useNow(active: boolean) {
   return now;
 }
 
-function toLocalInput(iso: string): string {
+function toLocalInput(iso: string | number): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Süre alanları: saat ve dakika ayrı, "1 sa 30 dk" gibi okunur. */
+function DurationFields({
+  id,
+  hours,
+  minutes,
+  onHours,
+  onMinutes,
+}: {
+  id: string;
+  hours: string;
+  minutes: string;
+  onHours: (v: string) => void;
+  onMinutes: (v: string) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <FieldSet className="gap-1">
+      <FieldLegend variant="label" className="mb-0">
+        {t("office.effort.duration")}
+      </FieldLegend>
+      <div className="flex items-center gap-2">
+        <NumberInput
+          id={`${id}-hours`}
+          aria-label={t("office.effort.duration_hours")}
+          className="w-16 text-end"
+          value={hours}
+          onChange={(e) => onHours(e.target.value)}
+        />
+        <span className="text-muted-foreground text-sm">sa</span>
+        <NumberInput
+          id={`${id}-minutes`}
+          aria-label={t("office.effort.duration_minutes")}
+          className="w-16 text-end"
+          value={minutes}
+          onChange={(e) => onMinutes(e.target.value)}
+        />
+        <span className="text-muted-foreground text-sm">dk</span>
+      </div>
+    </FieldSet>
+  );
+}
+
+const CategoryField = ({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: EffortCategory;
+  onChange: (v: EffortCategory) => void;
+}) => {
+  const { t } = useLocale();
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{t("office.effort.category")}</Label>
+      <SelectField
+        id={id}
+        value={value}
+        onValueChange={(v) => onChange(v as EffortCategory)}
+        options={CATEGORIES.map((c) => ({
+          value: c,
+          label: t(`office.effort.cat_${c}`),
+        }))}
+      />
+    </div>
+  );
+};
+
+/**
+ * "Süre ekle" (#1167): HAKAN dışında yapılan iş (telefon, Luca'da fiş
+ * girişi) otomatik tutulamaz; tarih, başlangıç, süre ve notla elle eklenir.
+ */
+function AddEntryDialog({
+  engagement,
+  open,
+  onOpenChange,
+}: {
+  engagement: string;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const { t } = useLocale();
+  const { slug } = useTenant();
+  const qc = useQueryClient();
+  const [category, setCategory] = useState<EffortCategory>("diger");
+  const [note, setNote] = useState("");
+  const [start, setStart] = useState(() =>
+    toLocalInput(Date.now() - 30 * 60_000),
+  );
+  const [hours, setHours] = useState("0");
+  const [minutes, setMinutes] = useState("30");
+  const mins = entryMinutes(hours, minutes);
+  const save = useMutation({
+    mutationFn: () =>
+      effortService.addEntry(slug, engagement, {
+        category,
+        note,
+        started_at: new Date(start).toISOString(),
+        minutes: mins ?? 0,
+      }),
+    onSuccess: (e) => {
+      void qc.invalidateQueries({ queryKey: effortKeys.all(slug) });
+      toast.success(
+        t("office.effort.entry_added", {
+          time: durationLabel(e.active_seconds),
+        }),
+      );
+      setNote("");
+      onOpenChange(false);
+    },
+    onError: () => toast.error(t("office.effort.entry_error")),
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("office.effort.add_title")}</DialogTitle>
+          <DialogDescription>
+            {t("office.effort.add_description")}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="effort-add-start">
+              {t("office.effort.start_at")}
+            </Label>
+            <Input
+              id="effort-add-start"
+              type="datetime-local"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </div>
+          <DurationFields
+            id="effort-add"
+            hours={hours}
+            minutes={minutes}
+            onHours={setHours}
+            onMinutes={setMinutes}
+          />
+          <CategoryField
+            id="effort-add-category"
+            value={category}
+            onChange={setCategory}
+          />
+          <div className="space-y-1">
+            <Label htmlFor="effort-add-note">{t("office.effort.note")}</Label>
+            <Input
+              id="effort-add-note"
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            disabled={save.isPending || mins === null || !start}
+            onClick={() => save.mutate()}
+          >
+            {t("office.effort.add")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function EntryEditor({
@@ -180,11 +355,11 @@ function EntryEditor({
   );
   const [note, setNote] = useState(entry.note);
   const [start, setStart] = useState(toLocalInput(entry.started_at));
-  const [minutes, setMinutes] = useState(
-    String(Math.max(1, Math.round(entry.active_seconds / 60))),
-  );
-  const mins = Number(minutes);
-  const validMinutes = Number.isInteger(mins) && mins >= 1 && mins <= 1440;
+  const total = Math.max(1, Math.round(entry.active_seconds / 60));
+  const [hours, setHours] = useState(String(Math.floor(total / 60)));
+  const [minutes, setMinutes] = useState(String(total % 60));
+  const mins = entryMinutes(hours, minutes);
+  const validMinutes = mins !== null;
   const done = () => {
     void qc.invalidateQueries({ queryKey: effortKeys.all(slug) });
     onDone();
@@ -195,7 +370,7 @@ function EntryEditor({
         category,
         note,
         started_at: new Date(start).toISOString(),
-        minutes: mins,
+        minutes: mins ?? 0,
       }),
     onSuccess: () => {
       toast.success(t("office.effort.entry_saved"));
@@ -216,30 +391,18 @@ function EntryEditor({
       data-testid="effort-entry-editor"
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor="effort-edit-category">
-            {t("office.effort.category")}
-          </Label>
-          <SelectField
-            id="effort-edit-category"
-            value={category}
-            onValueChange={(v) => setCategory(v as EffortCategory)}
-            options={CATEGORIES.map((c) => ({
-              value: c,
-              label: t(`office.effort.cat_${c}`),
-            }))}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="effort-edit-minutes">
-            {t("office.effort.minutes")}
-          </Label>
-          <NumberInput
-            id="effort-edit-minutes"
-            value={minutes}
-            onChange={(e) => setMinutes(e.target.value)}
-          />
-        </div>
+        <CategoryField
+          id="effort-edit-category"
+          value={category}
+          onChange={setCategory}
+        />
+        <DurationFields
+          id="effort-edit"
+          hours={hours}
+          minutes={minutes}
+          onHours={setHours}
+          onMinutes={setMinutes}
+        />
         <div className="space-y-1">
           <Label htmlFor="effort-edit-start">
             {t("office.effort.start_at")}
@@ -287,9 +450,12 @@ function EntryEditor({
 
 /**
  * Mükellef başlığındaki "Süre başlat / durdur" (#1167): görüşme,
- * danışmanlık gibi ekran dışı işin süresi. Kişi başına tek süre ölçer;
- * başka mükellefte çalışan durur. "Sürelerim" kendi kayıtlarını gösterir,
- * elle tutulanlar düzeltilir.
+ * danışmanlık, Luca'da çalışma gibi otomatik tutulamayan işin süresi. Kişi
+ * başına tek süre ölçer; başka mükellefte çalışan durur. Süre ölçer
+ * çalışırken otomatik süre tutulmaz (iki kez sayılmaz); çalışan süre üst
+ * çubukta her sayfada görünür. "Süre ekle" geçmiş bir işi tarih, süre ve
+ * notla ekler. "Sürelerim" kendi kayıtlarını gösterir, elle tutulanlar
+ * düzeltilir.
  */
 export function EffortTimer({ engagement }: { engagement: string }) {
   const { t, locale } = useLocale();
@@ -297,6 +463,7 @@ export function EffortTimer({ engagement }: { engagement: string }) {
   const qc = useQueryClient();
   const [startOpen, setStartOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [category, setCategory] = useState<EffortCategory>("gorusme");
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -340,7 +507,7 @@ export function EffortTimer({ engagement }: { engagement: string }) {
       {timer ? (
         <>
           <span
-            className="bg-surface-2 rounded-md px-2 py-1 font-mono text-sm tabular-nums"
+            className="bg-brand/10 text-brand flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-sm font-medium tabular-nums"
             aria-live="off"
             data-testid="effort-clock"
             title={
@@ -351,6 +518,10 @@ export function EffortTimer({ engagement }: { engagement: string }) {
                   })
             }
           >
+            <span
+              className="bg-brand size-2 animate-pulse rounded-full"
+              aria-hidden
+            />
             {clockLabel(timer.started_at, now)}
           </span>
           <Button
@@ -366,7 +537,6 @@ export function EffortTimer({ engagement }: { engagement: string }) {
       ) : (
         <Button
           size="sm"
-          variant="outline"
           disabled={!view.data}
           onClick={() => setStartOpen(true)}
         >
@@ -376,12 +546,29 @@ export function EffortTimer({ engagement }: { engagement: string }) {
       )}
       <Button
         size="sm"
+        variant="outline"
+        disabled={!view.data}
+        onClick={() => setAddOpen(true)}
+      >
+        <Plus className="size-4" aria-hidden />
+        {t("office.effort.add")}
+      </Button>
+      <Button
+        size="sm"
         variant="ghost"
         aria-label={t("office.effort.my_entries")}
         onClick={() => setListOpen(true)}
       >
         <History className="size-4" aria-hidden />
       </Button>
+      <InfoHint side="bottom">{t("office.effort.timer_rule")}</InfoHint>
+      {addOpen ? (
+        <AddEntryDialog
+          engagement={engagement}
+          open={addOpen}
+          onOpenChange={setAddOpen}
+        />
+      ) : null}
 
       <Dialog open={startOpen} onOpenChange={setStartOpen}>
         <DialogContent>
@@ -392,20 +579,11 @@ export function EffortTimer({ engagement }: { engagement: string }) {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="effort-category">
-                {t("office.effort.category")}
-              </Label>
-              <SelectField
-                id="effort-category"
-                value={category}
-                onValueChange={(v) => setCategory(v as EffortCategory)}
-                options={CATEGORIES.map((c) => ({
-                  value: c,
-                  label: t(`office.effort.cat_${c}`),
-                }))}
-              />
-            </div>
+            <CategoryField
+              id="effort-category"
+              value={category}
+              onChange={setCategory}
+            />
             <div className="space-y-1">
               <Label htmlFor="effort-note">{t("office.effort.note")}</Label>
               <Input

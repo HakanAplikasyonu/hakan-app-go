@@ -14,6 +14,7 @@ import { SearchTrigger } from "@/features/search-engine";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
+import { EffortHeaderTimer } from "../components/effort-header-timer";
 import { pageUsesPeriod, PeriodFilterNote, PeriodPicker } from "../period";
 import { OfficeBreadcrumb } from "./office-breadcrumb";
 import { OfficeUserMenu } from "./office-user-menu";
@@ -51,6 +52,9 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
               />
             ) : null}
           </div>
+
+          {/* Çalışan süre ölçer her sayfada (#1167). */}
+          <EffortHeaderTimer />
 
           <SearchTrigger className="hidden w-64 shrink-0 lg:flex" />
           <SearchTrigger

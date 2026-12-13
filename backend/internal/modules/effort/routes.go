@@ -49,6 +49,7 @@ func (m Module) Routes(r *module.Router) {
 	}
 	r.Tenant("GET /v1/tenant/effort/report", rbac.PermTenantEngagementsRead, h.Report)
 	r.Tenant("GET /v1/tenant/effort/report/export", rbac.PermTenantEngagementsRead, h.Export)
+	r.Tenant("GET /v1/tenant/effort/timer", rbac.PermTenantEngagementsRead, h.Timer)
 	r.Tenant("GET /v1/tenant/effort/rates", ManagerPermission, h.Rates)
 	r.Tenant("PUT /v1/tenant/effort/rates/{userUuid}", ManagerPermission, h.PutRate)
 	if m.Engagements == nil {
@@ -66,6 +67,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST "+base+"/heartbeat", rbac.PermTenantEngagementsRead, h.Heartbeat, eng...)
 	r.Tenant("POST "+base+"/timer/start", rbac.PermTenantEngagementsRead, h.Start, eng...)
 	r.Tenant("POST "+base+"/timer/stop", rbac.PermTenantEngagementsRead, h.Stop, eng...)
+	r.Tenant("POST "+base+"/entries", rbac.PermTenantEngagementsRead, h.PostEntry, eng...)
 	r.Tenant("PUT "+base+"/entries/{entryUuid}", rbac.PermTenantEngagementsRead, h.PutEntry, eng...)
 	r.Tenant("DELETE "+base+"/entries/{entryUuid}", rbac.PermTenantEngagementsRead, h.DeleteEntry, eng...)
 	r.Tenant("GET "+base+"/fee", ManagerPermission, h.GetFee, eng...)
@@ -170,6 +172,36 @@ func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, out)
+}
+
+// PostEntry: POST .../effort/entries (work done outside HAKAN).
+func (h *Handler) PostEntry(w http.ResponseWriter, r *http.Request) {
+	var in EntryInput
+	if !decode(w, r, &in) {
+		return
+	}
+	sub, _ := subject(r)
+	out, err := h.svc.AddEntry(r.Context(), sub, in)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusCreated, out)
+}
+
+// TimerView is the caller's running stopwatch, if any.
+type TimerView struct {
+	Timer *Timer `json:"timer"`
+}
+
+// Timer: GET /v1/tenant/effort/timer (the office header on every page).
+func (h *Handler) Timer(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.CurrentTimer(r.Context(), caller(r))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, TimerView{Timer: t})
 }
 
 // PutEntry: PUT .../effort/entries/{entryUuid}.

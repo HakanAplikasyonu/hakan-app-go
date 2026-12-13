@@ -488,6 +488,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/effort/heartbeat":             {body: `{"actions":3}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/start":           {body: `{"category":"gorusme","note":"tarama"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/effort/timer/stop":            {},
+	"POST /v1/tenant/engagements/{engagementUuid}/effort/entries":               {body: `{"category":"diger","note":"tarama","started_at":"2026-01-05T09:00:00Z","minutes":30}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}":    {body: `{"category":"diger","note":"tarama","started_at":"2026-01-05T09:00:00Z","minutes":30}`},
 	"DELETE /v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}": {late: true},
 	"PUT /v1/tenant/engagements/{engagementUuid}/effort/fee":                    {body: `{"amount":"5000"}`},

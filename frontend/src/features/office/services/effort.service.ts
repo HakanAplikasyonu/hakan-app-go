@@ -28,6 +28,15 @@ export const effortKeys = {
     ["tenant", slug.toLowerCase(), "effort", "report", month] as const,
   rates: (slug: string) =>
     ["tenant", slug.toLowerCase(), "effort", "rates"] as const,
+  timer: (slug: string) =>
+    ["tenant", slug.toLowerCase(), "effort", "timer"] as const,
+};
+
+export type EffortEntryBody = {
+  category: EffortCategory;
+  note: string;
+  started_at: string;
+  minutes: number;
 };
 
 /**
@@ -67,16 +76,30 @@ export const effortService = {
       { body: {} },
     );
   },
+  /** Ekran dışı iş (görüşme, Luca'da çalışma): tarih, süre, not. */
+  addEntry(slug: string, engagement: string, body: EffortEntryBody) {
+    return tenantRequest<EffortEntry>(
+      slug,
+      "POST",
+      `${base(engagement)}/entries`,
+      { body },
+    );
+  },
+  /** Çalışanın ofisteki çalışan süre ölçeri (üst çubukta her sayfada). */
+  timer(slug: string) {
+    // Her sayfada sessizce: hata üst çubukta bildirim çıkarmaz.
+    return tenantRequest<{ timer: EffortTimer | null }>(
+      slug,
+      "GET",
+      "/v1/tenant/effort/timer",
+      { silent: true },
+    );
+  },
   updateEntry(
     slug: string,
     engagement: string,
     entry: string,
-    body: {
-      category: EffortCategory;
-      note: string;
-      started_at: string;
-      minutes: number;
-    },
+    body: EffortEntryBody,
   ) {
     return tenantRequest<EffortEntry>(
       slug,

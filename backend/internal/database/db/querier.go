@@ -563,10 +563,9 @@ type Querier interface {
 	// Banka hareketleri Excel dışa aktarımı (#395): listeyle aynı süzgeç, ekstre
 	// kolonları ve hesabın IBAN'ı; eskiden yeniye.
 	ExportBankTransactions(ctx context.Context, arg ExportBankTransactionsParams) ([]ExportBankTransactionsRow, error)
-	// Efor / adam-saat ölçümü (#1167).
-	// Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse uzatılır.
-	// Eklenen saniye son haberden bu yana geçen süredir (en çok max_credit):
-	// aynı işte iki sekme açık olsa da süre iki kez sayılmaz.
+	// Çalışanın bu işteki son otomatik oturumu boşluk sınırı içindeyse ve aynı
+	// gün (İstanbul) başladıysa uzatılır; eklenen saniyeyi (credit) servis
+	// hesaplar. Bitiş geri gitmez (sunucular arası saat farkı).
 	ExtendEffortSession(ctx context.Context, arg ExtendEffortSessionParams) (ExtendEffortSessionRow, error)
 	ExtensionExists(ctx context.Context, extname string) (bool, error)
 	// tenant-lint: cross-org zamanlanmış iş bütün ofislerin okuması takılan fişlerini okunamayan yapar (#780)
@@ -1322,6 +1321,10 @@ type Querier interface {
 	JournalDraftTotals(ctx context.Context, arg JournalDraftTotalsParams) (JournalDraftTotalsRow, error)
 	// Hesap planı yüklenmemiş mükellefte kod denetlenmez.
 	JournalPreviewHasPlan(ctx context.Context, arg JournalPreviewHasPlanParams) (bool, error)
+	// tenant-lint: org-wide çalışanın ofisteki son sayılmış anı; süre mükellefler arasında bölüşülür, iki kez sayılmaz
+	// Çalışanın ofiste (hangi mükellef olursa olsun) son sayılan anı: bitmiş
+	// oturumlarının en geç bitişi. Yeni haber yalnız bu andan sonrasını sayar.
+	LastEffortCredit(ctx context.Context, arg LastEffortCreditParams) (pgtype.Timestamptz, error)
 	// Fiş ve Z raporu mizan hafızası (#780 madde 14): the account of the most
 	// recent receipt journal line under main_code (108 POS, 102 / 309 / 100
 	// payment) of this taxpayer, optionally of one ÖKC. Draft lines are
@@ -1662,7 +1665,8 @@ type Querier interface {
 	// tenant-lint: org-wide ofis geneli efor raporu; ücretleri yalnız yönetici görür
 	ListEffortFees(ctx context.Context, organizationID int64) ([]ListEffortFeesRow, error)
 	// tenant-lint: org-wide ofis geneli efor raporu; yönetici olmayan yalnız kendi kayıtlarını görür
-	// Ayın bitmiş oturumları; iş, çalışan, gün (İstanbul), kaynak ve kategoriye göre.
+	// Ayla kesişen bitmiş kayıtlar. Gece yarısını ya da ay sonunu aşan kayıt
+	// servisde İstanbul günlerine bölünür; ayın dışındaki parça sayılmaz.
 	ListEffortMonth(ctx context.Context, arg ListEffortMonthParams) ([]ListEffortMonthRow, error)
 	// Ofis çalışanları ve saatlik maliyetleri.
 	ListEffortStaff(ctx context.Context, organizationID int64) ([]ListEffortStaffRow, error)
@@ -1906,6 +1910,9 @@ type Querier interface {
 	// (sınıflandırma değiştiyse uyarı kapanabilsin diye).
 	ListMissingDocumentCandidates(ctx context.Context, arg ListMissingDocumentCandidatesParams) ([]ListMissingDocumentCandidatesRow, error)
 	ListMyEffortEntries(ctx context.Context, arg ListMyEffortEntriesParams) ([]ListMyEffortEntriesRow, error)
+	// Çalışanın bu işte ayla kesişen bitmiş kayıtları; gün ve ay sınırında
+	// bölme servisde (İstanbul günü).
+	ListMyEffortMonth(ctx context.Context, arg ListMyEffortMonthParams) ([]ListMyEffortMonthRow, error)
 	// Email rows stay out of the inbox: their bodies carry one-time codes and
 	// invitation links that must only reach the mailbox, not the account holder.
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]Notification, error)
@@ -2267,6 +2274,10 @@ type Querier interface {
 	LiveTrialBalanceTotals(ctx context.Context, arg LiveTrialBalanceTotalsParams) ([]LiveTrialBalanceTotalsRow, error)
 	// Karar: talebi satır kilidiyle okur (eşzamanlı iki karar tek sonuç verir).
 	LockChangeRequest(ctx context.Context, arg LockChangeRequestParams) (ChangeRequest, error)
+	// Efor / adam-saat ölçümü (#1167).
+	// Çalışanın haberleri ve süre ölçeri sırayla işlenir: aynı anda gelen iki
+	// sekmenin haberi süreyi iki kez yazamaz.
+	LockEffortUser(ctx context.Context, arg LockEffortUserParams) error
 	// Yeniden kurulacak fişler kilitlenir ve durumları yeniden okunur: arada
 	// onaylanan ya da elle düzenlenen fiş atlanır.
 	LockJournalDraftsForRebuild(ctx context.Context, arg LockJournalDraftsForRebuildParams) ([]LockJournalDraftsForRebuildRow, error)
@@ -2854,11 +2865,11 @@ type Querier interface {
 	StartSyncRun(ctx context.Context, arg StartSyncRunParams) (SyncRun, error)
 	StepBulkSend(ctx context.Context, arg StepBulkSendParams) error
 	// tenant-lint: org-wide çalışanın kendi süre ölçeri hangi mükellefte çalışıyorsa durur
+	// Bir kayıt en çok 24 saattir: unutulan süre ölçerin bitişi de 24. saatte
+	// kalır (gün dağılımı ve aktif saniye tutarlı).
 	StopEffortTimer(ctx context.Context, arg StopEffortTimerParams) (StopEffortTimerRow, error)
 	// tenant-lint: org-wide ilk eşlemede öneri: WhatsApp'a açık telefonlarından biri sohbet numarası olan mükellefler (#1145)
 	SuggestWhatsAppTaxpayers(ctx context.Context, arg SuggestWhatsAppTaxpayersParams) ([]SuggestWhatsAppTaxpayersRow, error)
-	// Çalışanın bu işte ayın toplamı (saniye).
-	SumMyEffortMonth(ctx context.Context, arg SumMyEffortMonthParams) (int64, error)
 	// Aynı süzgeçle sayı, giriş (A, alacak) / çıkış (B, borç) toplamı ve eşleşme
 	// durumları.
 	SummarizeBankTransactions(ctx context.Context, arg SummarizeBankTransactionsParams) (SummarizeBankTransactionsRow, error)
