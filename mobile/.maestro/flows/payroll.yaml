@@ -29,10 +29,12 @@ tags: [smoke]
 - setAirplaneMode: enabled
 - tapOn:
     id: "open-payroll"
+# Uçak modunda açık kalan bağlantı sessizce asılabiliyor; istemci 20 sn
+# zaman aşımını bir kez yeniden dener (~41 sn), bu yüzden 60 sn beklenir.
 - extendedWaitUntil:
     visible:
       id: "payroll-retry"
-    timeout: 30000
+    timeout: 60000
 - assertVisible: "Bordro belgeleri alınamadı"
 - assertNotVisible: "Henüz bordro belgesi yok"
 - takeScreenshot: mukellef-bordro-cevrimdisi
