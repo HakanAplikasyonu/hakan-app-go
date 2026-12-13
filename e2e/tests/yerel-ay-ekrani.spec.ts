@@ -83,10 +83,12 @@ test("sekmeler kayıt ve dikkat sayısını gösterir; Dikkat isteyenler süzgec
   const bank = office.getByTestId("month-tab-bank");
   await expect(bank).toContainText("Banka 1");
   await expect(bank).toContainText("Sorun yok");
-  // Bütün türler görünür: kaydı olanlar sabit sırada önde, kaydı olmayan
-  // türler sonda, soluk ve 0 der.
+  // Bütün türler tek satırda, sabit sırada (sekme yerinden kaymaz); kaydı
+  // olmayan tür soluk ve 0 der. Sayı bir kez yazar; dikkat sarı noktadır
+  // (adı ekran okuyucuda).
   const kinds = office.getByTestId("month-tabs").getByRole("tab");
-  await expect(kinds).toHaveText([/^Tümü/, /^Masraf/, /^Banka/, /^Alış/, /^Satış/, /^Z raporu/, /^Diğer/]);
+  await expect(kinds).toHaveText([/^Tümü/, /^Alış/, /^Satış/, /^Masraf/, /^Z raporu/, /^Banka/, /^Diğer/]);
+  await expect(office.getByTestId("month-actions").getByTestId("month-tabs")).toBeVisible();
   await expect(office.getByTestId("month-tab-sales_invoice")).toHaveAttribute("data-total", "0");
   await expect(office.getByTestId("month-tab-sales_invoice")).toHaveAttribute("data-empty", "true");
   await expect(office.getByTestId("month-tab-bank")).not.toHaveAttribute("data-empty", /.*/);
@@ -276,15 +278,19 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
   await office.unroute(/\/api\/v1\/tenant\/agent-tasks(\?|$)/);
 });
 
-test("tek araç satırı: düzenleme modu, Luca Excel'i, Yükle, asıl eylem ve ⋯; kalıcı bırakma satırı yok", async () => {
+test("tek araç satırı: türler, Yükle, asıl eylem ve ⋯; Liste | Düzenle listenin üstünde", async () => {
   await office.goto(monthUrl());
   const bar = office.getByTestId("month-actions");
   await expect(bar).toHaveCount(1);
   // Ayrı Kayıtlar / Fişler / Excel görünümleri yok: tek liste ve düzenleme modu.
   await expect(bar.getByTestId("month-view-records")).toHaveCount(0);
   await expect(bar.getByTestId("month-view-excel")).toHaveCount(0);
-  await expect(bar.getByTestId("month-edit-toggle")).toHaveAttribute("aria-pressed", "false");
-  await expect(bar.getByTestId("month-excel-download")).toBeVisible();
+  // Görünüm seçimi listenin araç satırında: Liste seçili.
+  const view = office.getByTestId("month-records").getByTestId("month-view");
+  await expect(view.getByTestId("month-view-list")).toHaveAttribute("aria-pressed", "true");
+  await expect(view.getByTestId("month-edit-toggle")).toHaveAttribute("aria-pressed", "false");
+  // Luca Excel'i ⋯ menüsünde.
+  await expect(bar.getByTestId("month-excel-download")).toHaveCount(0);
   await expect(bar.getByTestId("month-upload")).toBeVisible();
   await expect(bar.getByTestId("month-more")).toBeVisible();
   // Ekstre yükleme "Yükle"nin içinde; ayrı düğme, bırakma satırı ve sarı
@@ -305,6 +311,7 @@ test("tek araç satırı: düzenleme modu, Luca Excel'i, Yükle, asıl eylem ve 
   // ⋯: toplu hesap değişikliği ve ayarlar.
   await bar.getByTestId("month-more").click();
   const menu = office.getByTestId("month-more-menu");
+  await expect(menu.getByTestId("month-excel-download")).toContainText("Luca Excel'i indir");
   await expect(menu.getByTestId("month-account-change")).toBeVisible();
   await menu.getByTestId("month-settings-toggle").click();
   await expect(office.getByTestId("month-settings")).toBeVisible();

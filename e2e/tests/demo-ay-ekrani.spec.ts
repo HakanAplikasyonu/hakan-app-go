@@ -82,9 +82,17 @@ for (const width of [1280, 1440, 1920, 390]) {
       }
     }
 
-    // "Seçilenleri aç": masraf sekmesinde ilk üç kayıt.
+    // Satırda kod: seçici hazır gider hesaplarıyla açılır.
     await page.goto(month("&tur=expense"));
     await settle(page);
+    const edit = page.getByTestId("month-record-code-edit").first();
+    if (await edit.count()) {
+      await edit.click();
+      await shot(page, width, "satir-kod", false);
+      await page.keyboard.press("Escape");
+    }
+
+    // "Seçilenleri aç": masraf sekmesinde ilk üç kayıt.
     const rows = page.getByTestId("month-record");
     const n = Math.min(3, await rows.count());
     for (let i = 0; i < n; i++) await rows.nth(i).getByTestId("month-record-select").click();

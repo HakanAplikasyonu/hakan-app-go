@@ -43,10 +43,14 @@ import { CodePicker } from "./review-code-picker";
 /** Satır yüksekliği (px); sabit, yalnız görünen satırlar çizilir. */
 const ROW_H = 34;
 
-/** Sütun genişlikleri: kayıt ve hesap adı genişler, öbürleri sabit. */
+/**
+ * Sütun genişlikleri: kayıt ve hesap adı genişler, öbürleri sabit. En dar
+ * hâli (~880 px) 1280 px ekranda kenar çubuğuyla birlikte sığar: tablo
+ * yana kaymaz; uzun ad kısalır, tamamı ipucunda (#1167 UX).
+ */
 const TEMPLATE =
-  "2.5rem 5.5rem minmax(15rem,1fr) 7.5rem minmax(10rem,0.7fr) 7rem 7rem 3.5rem 9.5rem";
-const MIN_WIDTH = 1040;
+  "2.25rem 5rem minmax(10rem,1fr) 7rem minmax(7rem,0.6fr) 6.5rem 6.5rem 3rem 8rem";
+const MIN_WIDTH = 880;
 
 const navKeys: Record<string, MoveKey> = {
   ArrowUp: "ArrowUp",
@@ -361,7 +365,12 @@ export function MonthEditGrid({
           );
         case "record":
           return (
-            <span className="flex min-w-0 items-baseline gap-1.5">
+            <span
+              className="flex min-w-0 items-baseline gap-1.5"
+              title={[rec.party, rec.description, rec.number]
+                .filter(Boolean)
+                .join(" · ")}
+            >
               <span className="text-muted-foreground shrink-0 text-[11px]">
                 {t(`office.month.kind_short.${rec.kind}`)}
               </span>
@@ -394,7 +403,10 @@ export function MonthEditGrid({
           );
         case "account_name":
           return (
-            <span className="text-muted-foreground truncate">
+            <span
+              className="text-muted-foreground truncate"
+              title={rec.codeName || undefined}
+            >
               {rec.codeName}
             </span>
           );
@@ -440,6 +452,7 @@ export function MonthEditGrid({
         return (
           <span
             className="text-text-2 truncate pl-4"
+            title={shown ?? l.description ?? undefined}
             data-testid="month-edit-line-description"
           >
             {shown ?? l.description}
@@ -453,7 +466,10 @@ export function MonthEditGrid({
         );
       case "account_name":
         return (
-          <span className="text-muted-foreground truncate">
+          <span
+            className="text-muted-foreground truncate"
+            title={shown ? undefined : (l.account_name ?? undefined)}
+          >
             {shown ? "" : l.account_name}
           </span>
         );
@@ -658,6 +674,7 @@ export function MonthEditGrid({
                               ? row.record.code
                               : row.line.account
                           }
+                          kind={row.record.kind}
                           open
                           initialQuery={picking.query}
                           onOpenChange={(o) => {

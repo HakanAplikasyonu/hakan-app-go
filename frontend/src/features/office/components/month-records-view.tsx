@@ -8,8 +8,8 @@ import {
   CircleAlert,
   Flag,
   Layers,
+  ListFilter,
   Loader2,
-  Pencil,
   Replace,
   X,
 } from "lucide-react";
@@ -29,6 +29,12 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Tooltip,
@@ -113,20 +119,32 @@ function rowTone(r: MonthRecord) {
   return "border-l-transparent";
 }
 
-/** Hesap kodu hücresi: kod, adı, rozet; tıklanınca hesap arama açılır. */
+/**
+ * Hesap kodu hücresi (#1167 UX): kod doğrudan satırda girilir. Tıklayınca
+ * (ya da satırda C) seçici açılır: önerilen kod, son kullanılanlar ve
+ * türün hesapları hazır; yazınca planda arar, Enter kaydeder, Tab kaydedip
+ * sıradaki kaydın koduna geçer. Kodu olmayan kayıtta kutu "Kod seç" der.
+ */
 function CodeCell({
   r,
   engagement,
   editable,
+  open,
+  onOpenChange,
   onPick,
+  onNext,
 }: {
   r: MonthRecord;
   engagement: string;
   editable: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onPick: (r: MonthRecord, code: string, name?: string) => void;
+  /** Tab: sıradaki kaydın kodu. */
+  onNext: () => void;
 }) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(false);
+  const missing = !r.code && r.codeOrigin !== "setting";
   const body = (
     <span className="flex min-w-0 flex-col items-start">
       <span className="flex items-center gap-1.5">
@@ -134,11 +152,13 @@ function CodeCell({
           <span className="font-mono text-xs" data-testid="month-record-code">
             {r.code}
           </span>
-        ) : r.codeOrigin === "setting" ? null : (
+        ) : missing ? (
           <span className="text-status-warning text-xs">
-            {t("office.month_records.no_code")}
+            {editable
+              ? t("office.month_records.pick_code")
+              : t("office.month_records.no_code")}
           </span>
-        )}
+        ) : null}
         {r.codeCount > 1 ? (
           <span className="text-muted-foreground text-[10px]">
             {t("office.month_records.more_codes", { count: r.codeCount - 1 })}
@@ -158,27 +178,37 @@ function CodeCell({
     <CodePicker
       engagement={engagement}
       current={r.code}
+      kind={r.kind}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       onPick={(code, name) => {
-        setOpen(false);
-        onPick(r, code, name);
+        onOpenChange(false);
+        if (code !== r.code) onPick(r, code, name);
       }}
+      onTab={onNext}
     >
       <Button
         type="button"
         variant="ghost"
-        className="group hover:bg-surface-2 -mx-1 h-auto max-w-full justify-start gap-1 px-1 py-0.5 text-left font-normal"
+        className={cn(
+          "group -mx-1.5 h-auto w-full max-w-full justify-between gap-1 rounded-md border px-1.5 py-1 text-left font-normal",
+          missing
+            ? "border-status-warning/50 hover:border-status-warning border-dashed"
+            : "hover:border-line hover:bg-surface-2 border-transparent",
+          open && "border-brand bg-surface-2",
+        )}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen(true);
+          onOpenChange(true);
         }}
+        aria-label={t("office.month_records.edit_code_of", {
+          record: r.number || r.party || t(`office.month.kind_short.${r.kind}`),
+        })}
         data-testid="month-record-code-edit"
       >
         {body}
-        <span className="sr-only">{t("office.month_records.edit_code")}</span>
-        <Pencil
-          className="text-muted-foreground size-3 shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+        <ChevronDown
+          className="text-muted-foreground size-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-focus-visible:opacity-100"
           aria-hidden
         />
       </Button>
@@ -620,6 +650,8 @@ export type MonthRecordsViewProps = {
   sendBar: (kinds: readonly PreviewKind[]) => ReactNode;
   /** Liste ya da düzenleme modu (elektronik tablo). */
   mode?: "list" | "edit";
+  /** Liste | Düzenle seçimi (araç satırının sağında). */
+  viewToggle?: ReactNode;
 };
 
 /**
@@ -642,6 +674,7 @@ export function MonthRecordsView({
   loading,
   sendBar,
   mode = "list",
+  viewToggle,
 }: MonthRecordsViewProps) {
   const { t, locale } = useLocale();
   // Düzenleme modu tablosu geniş ekran içindir (sütunlar ~1040 px); dar
@@ -668,6 +701,8 @@ export function MonthRecordsView({
   const [anchor, setAnchor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bulkPick, setBulkPick] = useState(false);
+  /** Kod seçicisi açık satır (satırda doğrudan kod girişi). */
+  const [codeOpen, setCodeOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(ROW_PAGE);
   /** "Seçilenleri aç": çoklu kayıt editöründe açılan kayıtlar. */
   const [stack, setStack] = useState<readonly string[] | null>(null);
@@ -871,6 +906,12 @@ export function MonthRecordsView({
         e.preventDefault();
         setOpenKey(cur.key);
         return;
+      case "c":
+      case "C":
+        if (!cur || !canEditCode(cur) || busy) return;
+        e.preventDefault();
+        setCodeOpen(cur.key);
+        return;
       case "a":
       case "A":
         if (!canApproveAny) return;
@@ -901,6 +942,7 @@ export function MonthRecordsView({
 
   return (
     <div className="space-y-2" data-testid="month-records">
+      {/* Listenin araçları: arama, dikkat süzgeci, ek süzgeçler ve görünüm. */}
       <div className="flex flex-wrap items-center gap-2">
         <Input
           type="search"
@@ -921,7 +963,7 @@ export function MonthRecordsView({
             size="sm"
             variant={attention ? "secondary" : "ghost"}
             className={cn(
-              "h-7 px-2 text-xs",
+              "h-8 px-2 text-xs",
               attention && "bg-warn-tint text-warn hover:bg-warn-tint",
             )}
             aria-pressed={attention}
@@ -933,38 +975,61 @@ export function MonthRecordsView({
             {t("office.month_records.attention_filter")}
             <span className="tabular-nums">{counts.attention}</span>
           </Button>
-          {(["low", "warnings"] as const).map((f) => {
-            const on = filter === f;
-            return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
-                key={f}
                 type="button"
                 size="sm"
-                variant={on ? "secondary" : "ghost"}
-                className="h-7 px-2 text-xs"
-                aria-pressed={on}
-                onClick={() => onFilter(on ? "" : f)}
-                data-testid={`month-records-filter-${f}`}
-                data-count={counts[f]}
+                variant={filter ? "secondary" : "ghost"}
+                className="h-8 px-2 text-xs"
+                data-testid="month-records-filters"
               >
-                {t(`office.month_records.filter_${f}`)}
-                <span className="text-muted-foreground tabular-nums">
-                  {counts[f]}
-                </span>
+                <ListFilter className="size-3.5" aria-hidden />
+                {filter
+                  ? t(`office.month_records.filter_${filter}`)
+                  : t("office.month_records.filters_more")}
+                <ChevronDown className="size-3" aria-hidden />
               </Button>
-            );
-          })}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              {(["low", "warnings"] as const).map((f) => (
+                <DropdownMenuCheckboxItem
+                  key={f}
+                  checked={filter === f}
+                  onCheckedChange={(on) => onFilter(on ? f : "")}
+                  aria-pressed={filter === f}
+                  data-testid={`month-records-filter-${f}`}
+                  data-count={counts[f]}
+                >
+                  <span className="flex-1">
+                    {t(`office.month_records.filter_${f}`)}
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {counts[f]}
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
+        {/* Sayı yalnız süzülünce görünür (sekmede zaten yazıyor). */}
         <span
-          className="text-muted-foreground ml-auto text-xs"
+          className={cn(
+            "text-muted-foreground text-xs",
+            !(search || attention || filter) && "sr-only",
+          )}
           data-testid="month-records-shown"
           data-shown={shown.length}
+          role="status"
         >
           {t("office.month_records.shown", {
             shown: shown.length,
-            total: records.length,
+            total: kind
+              ? records.filter((r) => r.kind === kind).length
+              : records.length,
           })}
         </span>
+        {viewToggle ? <div className="ml-auto">{viewToggle}</div> : null}
       </div>
 
       {mode === "edit" && narrow ? (
@@ -1014,7 +1079,7 @@ export function MonthRecordsView({
           >
             <div
               role="row"
-              className="border-line bg-surface-2 text-muted-foreground grid grid-cols-[3.25rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_7.5rem_minmax(0,14rem)] items-center gap-2 border-b px-2 py-1.5 text-xs max-lg:hidden"
+              className="border-line bg-surface-2 text-muted-foreground grid grid-cols-[3.25rem_5.5rem_minmax(12rem,1fr)_6.5rem_minmax(8.5rem,11rem)_6.5rem_minmax(0,11rem)] items-center gap-2 border-b px-2 py-1.5 text-xs max-lg:hidden"
             >
               <span role="columnheader" className="flex items-center">
                 <Checkbox
@@ -1072,7 +1137,7 @@ export function MonthRecordsView({
                         else setOpenKey(r.key);
                       }}
                       className={cn(
-                        "grid cursor-pointer grid-cols-[3.25rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_7.5rem_minmax(0,14rem)] items-center gap-2 border-l-4 px-2 py-1.5 outline-none max-lg:grid-cols-[3.25rem_minmax(0,1fr)_auto] max-lg:gap-y-1",
+                        "grid cursor-pointer grid-cols-[3.25rem_5.5rem_minmax(12rem,1fr)_6.5rem_minmax(8.5rem,11rem)_6.5rem_minmax(0,11rem)] items-center gap-2 border-l-4 px-2 py-1.5 outline-none max-lg:grid-cols-[3.25rem_minmax(0,1fr)_auto] max-lg:gap-y-1",
                         rowTone(r),
                         on && "bg-brand-tint/40",
                         "hover:bg-surface-2/70 focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset",
@@ -1183,10 +1248,22 @@ export function MonthRecordsView({
                         <CodeCell
                           r={r}
                           engagement={engagement}
-                          editable={canEditCode(r) && !busy}
+                          editable={canEditCode(r) && !(busy && on)}
+                          open={codeOpen === r.key}
+                          onOpenChange={(o) => {
+                            setCodeOpen(o ? r.key : null);
+                            if (!o) setActive(r.key);
+                          }}
                           onPick={(rec, code, name) =>
                             void setCode([rec], code, name)
                           }
+                          onNext={() => {
+                            const next = shown
+                              .slice(i + 1)
+                              .find((x) => canEditCode(x));
+                            setCodeOpen(next?.key ?? null);
+                            if (next) setActive(next.key);
+                          }}
                         />
                       </span>
                       <span

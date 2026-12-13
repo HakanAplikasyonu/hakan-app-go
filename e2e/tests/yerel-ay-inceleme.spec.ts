@@ -148,12 +148,22 @@ test("dikkat süzgeci aramanın yanında; sayısı seçili türden, kartla aynı
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "false");
 
-  // Kaydı olmayan tür sonda ve soluk; boş ekranı o türün yüklemesini önerir.
-  const empties = await office
+  // Türler sabit sırada; kaydı olmayan tür soluk ve 0 der, boş ekranı o
+  // türün yüklemesini önerir.
+  const order = await office
     .getByTestId("month-tabs")
     .getByRole("tab")
-    .evaluateAll((els) => els.map((e) => e.hasAttribute("data-empty")));
-  expect(empties).toEqual([...empties].sort((a, b) => Number(a) - Number(b)));
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
+  expect(order).toEqual([
+    "month-tab-all",
+    "month-tab-purchase_invoice",
+    "month-tab-sales_invoice",
+    "month-tab-expense",
+    "month-tab-z_report",
+    "month-tab-bank",
+    "month-tab-other",
+  ]);
+  await expect(office.getByTestId("month-tab-expense")).toHaveAttribute("data-empty", "true");
   await office.getByTestId("month-tab-expense").click();
   await expect(office.getByTestId("month-kind-empty")).toHaveAttribute("data-kind", "expense");
   await expect(office.getByTestId("month-kind-empty-upload")).toHaveText("Fiş / masraf yükle");
@@ -258,11 +268,15 @@ test("banka hareketi: uyarı satırda; panelde eşleştirme, klavye ile onay", a
     await expect(w.getByTestId("month-record-warning")).toHaveAttribute("aria-label", /Faturası olmayan tahsilat/);
   }
 
-  // Süzgeç: uyarılı kayıtlar; adreste kalır.
+  // Süzgeç ("Süz" menüsünde): uyarılı kayıtlar; adreste kalır.
+  await office.getByTestId("month-records-filters").click();
   await office.getByTestId("month-records-filter-warnings").click();
   await expect(office).toHaveURL(/suz=warnings/);
+  await expect(office.getByTestId("month-records-filters")).toHaveText(/Uyarılı/);
   for (const r of await rows().all()) await expect(r.getByTestId("month-record-warning")).toBeVisible();
+  await office.getByTestId("month-records-filters").click();
   await office.getByTestId("month-records-filter-warnings").click();
+  await expect(office).not.toHaveURL(/suz=warnings/);
 
   // Önerili bir hareket: Enter panel, panelde eşleştirme; A onaylar.
   const suggested = rows()
