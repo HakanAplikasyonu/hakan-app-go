@@ -15,8 +15,16 @@ const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
 type TokenIssuer struct {
 	secret []byte
 	ttl    time.Duration
+	subTTL time.Duration
 	wsURL  string
 }
+
+// MaxSubscriptionTTL caps the lifetime of a channel subscription token.
+// Clients refresh it through POST /v1/realtime/subscription-token, which
+// checks the channel permission again (office membership, role). A member
+// removed from an office, or whose role no longer allows the channel, stops
+// receiving its events at the latest when the current token expires.
+const MaxSubscriptionTTL = 5 * time.Minute
 
 // NewTokenIssuer creates a JWT issuer from Centrifugo config.
 // Returns (nil, nil) when Centrifugo is disabled.
@@ -34,6 +42,7 @@ func NewTokenIssuer(cfg config.CentrifugoConfig) (*TokenIssuer, error) {
 	return &TokenIssuer{
 		secret: []byte(cfg.TokenHMAC),
 		ttl:    ttl,
+		subTTL: min(ttl, MaxSubscriptionTTL),
 		wsURL:  cfg.WSURL,
 	}, nil
 }
@@ -74,7 +83,8 @@ func (i *TokenIssuer) ConnectionToken(userUUID string) (string, time.Time, error
 	return signed, exp, nil
 }
 
-// SubscriptionToken issues a channel subscription JWT.
+// SubscriptionToken issues a channel subscription JWT. It lives at most
+// MaxSubscriptionTTL so the permission is checked again on every refresh.
 func (i *TokenIssuer) SubscriptionToken(userUUID, channel string) (string, time.Time, error) {
 	if i == nil {
 		return "", time.Time{}, fmt.Errorf("realtime: token issuer disabled")
@@ -86,7 +96,7 @@ func (i *TokenIssuer) SubscriptionToken(userUUID, channel string) (string, time.
 		return "", time.Time{}, fmt.Errorf("realtime: channel is required")
 	}
 	now := time.Now().UTC()
-	exp := now.Add(i.ttl)
+	exp := now.Add(i.subTTL)
 	claims := jwt.MapClaims{
 		"sub":     userUUID,
 		"channel": channel,

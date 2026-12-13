@@ -211,9 +211,60 @@ func fatal(err error) bool {
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
+// errJSON stores a failure: "message" is the raw error (server-side only,
+// for support) and "code" its stable kind, which the API turns into a fixed
+// Turkish text (runErrorText).
 func errJSON(err error) []byte {
-	b, _ := json.Marshal(map[string]string{"message": err.Error()})
+	b, _ := json.Marshal(map[string]string{"message": err.Error(), "code": runErrorCode(err)})
 	return b
+}
+
+// runErrorCode is the stable kind of a run or window failure.
+func runErrorCode(err error) string {
+	var be *BadResponseError
+	switch {
+	case errors.Is(err, ErrLicense):
+		return "license"
+	case errors.Is(err, ErrAuth), errors.Is(err, ErrBranchesDenied):
+		return "auth"
+	case errors.Is(err, ErrNoBranch):
+		return "no_branch"
+	case errors.Is(err, ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, ErrUnreachable):
+		return "unreachable"
+	case errors.As(err, &be), errors.Is(err, ErrBadResponse):
+		return "bad_response"
+	case errors.Is(err, ErrUpstream):
+		return "upstream"
+	case errors.Is(err, errAllFailed):
+		return "all_failed"
+	}
+	return "failed"
+}
+
+// runErrorText is the Turkish text the office sees for a stored failure;
+// rows written before codes existed get the generic text.
+func runErrorText(code string) string {
+	switch code {
+	case "license":
+		return "Mükellefin Easytrade lisansı bitmiş. Senkron durduruldu."
+	case "auth":
+		return "Easytrade oturumu geçersiz. Bağlantıyı yeniden kurun."
+	case "no_branch":
+		return "Firmanın Easytrade'de etkin şubesi yok."
+	case "timeout":
+		return "Easytrade zamanında yanıt vermedi; zamanlanmış senkron yeniden dener."
+	case "unreachable":
+		return "Easytrade'e ulaşılamadı; zamanlanmış senkron yeniden dener."
+	case "bad_response":
+		return "Easytrade'in yanıtı okunamadı; zamanlanmış senkron yeniden dener."
+	case "upstream":
+		return "Easytrade hata döndürdü; zamanlanmış senkron yeniden dener."
+	case "all_failed":
+		return "Senkronun hiçbir dönemi alınamadı; zamanlanmış senkron yeniden dener."
+	}
+	return "Senkron tamamlanamadı; zamanlanmış senkron yeniden dener."
 }
 
 // run reads [from, to] month window by month window and item by item,
@@ -492,10 +543,12 @@ func runView(r db.SyncRun) Run {
 		out.FinishedAt = &t
 	}
 	var e struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
-	if len(r.Error) > 0 && json.Unmarshal(r.Error, &e) == nil {
-		out.Error = e.Message
+	// The stored message is the raw error; the office sees its fixed text.
+	if len(r.Error) > 0 && json.Unmarshal(r.Error, &e) == nil && (e.Code != "" || e.Message != "") {
+		out.Error = runErrorText(e.Code)
 	}
 	return out
 }

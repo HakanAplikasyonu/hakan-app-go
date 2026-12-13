@@ -89,6 +89,14 @@ type RowPreview struct {
 	Data  map[string]any `json:"data"`
 }
 
+// RowSaveFailed is the row error shown when saving a row failed for an
+// internal (database) reason; the cause goes to the server log only.
+// RowAlreadyExists is shown for a unique-key conflict.
+const (
+	RowSaveFailed    = "could not be saved"
+	RowAlreadyExists = "already exists"
+)
+
 type RowError struct {
 	Index int    `json:"index"`
 	Field string `json:"field,omitempty"`

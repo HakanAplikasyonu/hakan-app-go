@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -15,8 +17,21 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+// rowSaveError is the row error shown for a failed insert: a unique-key
+// conflict says so, anything else is a fixed text and the database error
+// goes to the server log only.
+func rowSaveError(ctx context.Context, err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return ioengine.RowAlreadyExists
+	}
+	slog.Default().ErrorContext(ctx, "import_row_save_failed", "error", err)
+	return ioengine.RowSaveFailed
+}
 
 const ResourceUsers = "platform.users"
 
@@ -117,7 +132,7 @@ func (a *UsersAdapter) ApplyRow(ctx context.Context, row map[string]any, default
 		Email: email, PasswordHash: hash, Name: name, Surname: surname, Status: status,
 	})
 	if err != nil {
-		return ioengine.RowResult{OK: false, Error: err.Error()}, nil
+		return ioengine.RowResult{OK: false, Error: rowSaveError(ctx, err)}, nil
 	}
 	_ = a.q.UpdateUserLocale(ctx, db.UpdateUserLocaleParams{ID: created.ID, Locale: locale})
 	roleSlugs := parseSlugs(strVal(row, "role_slugs"))
@@ -238,7 +253,7 @@ func (a *RolesAdapter) ApplyRow(ctx context.Context, row map[string]any, _ map[s
 	}
 	created, err := a.q.CreateRole(ctx, db.CreateRoleParams{Name: name, Slug: slugVal, Description: desc})
 	if err != nil {
-		return ioengine.RowResult{OK: false, Error: err.Error()}, nil
+		return ioengine.RowResult{OK: false, Error: rowSaveError(ctx, err)}, nil
 	}
 	for _, p := range parseSlugs(strVal(row, "permission_slugs")) {
 		perm, err := a.q.GetPermissionBySlug(ctx, p)

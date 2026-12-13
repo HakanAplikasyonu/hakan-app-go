@@ -484,8 +484,9 @@ type organizationResolver interface {
 
 // isActiveMember reports whether the user may act in the organization right
 // now. Without tenancy (no lister) org channels are refused. Authorization is
-// checked at subscribe time only: removing a member does not drop a live
-// subscription (Centrifugo tokens are short-lived).
+// checked when a subscription token is issued or refreshed: tokens live at
+// most realtime.MaxSubscriptionTTL, and removing a member also drops the live
+// org:{uuid} subscription (organizations usecase RemoveMember).
 func (u *AuthUseCase) isActiveMember(ctx context.Context, userUUID, orgUUID uuid.UUID) (bool, error) {
 	_, ok := u.memberScope(ctx, userUUID, orgUUID)
 	return ok, nil

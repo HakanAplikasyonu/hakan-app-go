@@ -46,7 +46,7 @@ func (a *UsersAdapter) ResolveTargets(ctx context.Context, _ string, target bulk
 		return uniqueNonEmpty(target.IDs)
 	}
 	if target.Scope != "query" {
-		return nil, fmt.Errorf("invalid target scope")
+		return nil, fmt.Errorf("%w: invalid target scope", bulkengine.ErrInvalidTarget)
 	}
 	rows, err := a.q.ListUserUUIDsForBulk(ctx, db.ListUserUUIDsForBulkParams{
 		Q: textArg(target.Query["q"]), Status: textArg(target.Query["status"]),
@@ -211,7 +211,7 @@ func (a *RolesAdapter) ResolveTargets(ctx context.Context, _ string, target bulk
 		return uniqueNonEmpty(target.IDs)
 	}
 	if target.Scope != "query" {
-		return nil, fmt.Errorf("invalid target scope")
+		return nil, fmt.Errorf("%w: invalid target scope", bulkengine.ErrInvalidTarget)
 	}
 	rows, err := a.q.ListRoleUUIDsForBulk(ctx, textArg(target.Query["q"]))
 	if err != nil {
@@ -314,7 +314,7 @@ func uniqueNonEmpty(ids []string) ([]string, error) {
 		out = append(out, id)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no target ids")
+		return nil, fmt.Errorf("%w: no target ids", bulkengine.ErrInvalidTarget)
 	}
 	return out, nil
 }

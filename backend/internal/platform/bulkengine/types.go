@@ -1,6 +1,14 @@
 package bulkengine
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrInvalidTarget marks a ResolveTargets error caused by the request (bad
+// scope, no ids). Any other error is internal (database) and is never shown
+// to the caller.
+var ErrInvalidTarget = errors.New("invalid bulk target")
 
 // BulkActionDef describes one bulk action exposed via resource meta.
 type BulkActionDef struct {

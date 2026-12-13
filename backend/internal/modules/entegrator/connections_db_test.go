@@ -62,11 +62,11 @@ func TestConnectionsSetup(t *testing.T) {
 	// A previous failure is cleared by new credentials.
 	row, _ := db.New(d.Pool).GetSourceConnection(ctx, db.GetSourceConnectionParams{TaxpayerID: tp, Uuid: c.UUID})
 	if _, err := db.New(d.Pool).SetSourceConnectionStatus(ctx, db.SetSourceConnectionStatusParams{
-		TaxpayerID: tp, ID: row.ID, Status: "auth_failed", LastError: []byte(`{"kind":"auth","message":"401"}`),
+		TaxpayerID: tp, ID: row.ID, Status: "auth_failed", LastError: []byte(`{"kind":"auth","code":"AUTH-401","message":"<html>upstream body from 10.0.0.5</html>"}`),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := svc.Get(ctx, tp, c.UUID); v.State != "auth_failed" || v.Error == nil || v.Error.Message != "401" {
+	if v, _ := svc.Get(ctx, tp, c.UUID); v.State != "auth_failed" || v.Error == nil || v.Error.Message != FailureText("auth", false) || v.Error.Code != "AUTH-401" {
 		t.Fatalf("failed view: %+v", v)
 	}
 
