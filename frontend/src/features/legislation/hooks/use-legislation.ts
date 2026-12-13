@@ -12,18 +12,18 @@ import { useAppMutation } from "@/lib/query/mutation";
 import {
   legislationKeys,
   legislationService,
-  type LegislationFilter,
+  type LegislationQuery,
   type LegislationPostInput,
   type LegislationPostUpdate,
 } from "../services/legislation.service";
 
 export const PAGE_SIZE = 30;
 
-export function useLegislation(filter: LegislationFilter, offset: number) {
+export function useLegislation(query: LegislationQuery, offset: number) {
   const { slug } = useTenant();
   return useQuery({
-    queryKey: legislationKeys.list(slug, filter, offset),
-    queryFn: () => legislationService.list(slug, filter, PAGE_SIZE, offset),
+    queryKey: legislationKeys.list(slug, query, offset),
+    queryFn: () => legislationService.list(slug, query, PAGE_SIZE, offset),
     placeholderData: keepPreviousData,
   });
 }
@@ -37,8 +37,22 @@ export function useMarkLegislationSeen() {
 
 export function useLegislationSummary() {
   const { slug } = useTenant();
+  const qc = useQueryClient();
   return useAppMutation({
     mutationFn: (item: string) => legislationService.summary(slug, item),
+    // Not maddeye yazılır: akış yeniden okunur.
+    onSuccess: (res) =>
+      res.status === "ready"
+        ? qc.invalidateQueries({ queryKey: legislationKeys.all(slug) })
+        : undefined,
+  });
+}
+
+/** Onaylı paylaşımın antetli PDF'i (indirir). */
+export function useLegislationPdf() {
+  const { slug } = useTenant();
+  return useAppMutation({
+    mutationFn: (post: string) => legislationService.pdf(slug, post),
   });
 }
 

@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { LegislationItem } from "../services/legislation.service";
-import { audienceKeys, formatIssueDate, groupByIssue, kindLabel } from "./feed";
+import {
+  audienceKeys,
+  formatIssueDate,
+  groupByIssue,
+  importance,
+  istanbulToday,
+  kindLabel,
+  parseSummary,
+  rangeFrom,
+  relativeDay,
+  shiftDay,
+  summaryAsNote,
+  summaryLead,
+} from "./feed";
 
 function item(over: Partial<LegislationItem>): LegislationItem {
   return {
@@ -67,5 +80,72 @@ describe("audienceKeys", () => {
     expect(audienceKeys(["Vergi"])).toEqual(["taxpayers"]);
     expect(audienceKeys(["Vergi", "e-Fatura"])).toEqual(["einvoice"]);
     expect(audienceKeys([])).toEqual([]);
+  });
+});
+
+describe("tarih grupları", () => {
+  it("bugünü İstanbul saatiyle bulur", () => {
+    // UTC 22:30 İstanbul'da ertesi gün 01:30.
+    expect(istanbulToday(new Date("2026-12-12T22:30:00Z"))).toBe("2026-12-13");
+    expect(istanbulToday(new Date("2026-12-13T09:00:00Z"))).toBe("2026-12-13");
+  });
+  it("bugün / dün / tarih", () => {
+    expect(relativeDay("2026-12-13", "2026-12-13")).toBe("today");
+    expect(relativeDay("2026-12-12", "2026-12-13")).toBe("yesterday");
+    expect(relativeDay("2026-12-11", "2026-12-13")).toBeNull();
+    // Ay ve yıl dönümü.
+    expect(relativeDay("2026-12-31", "2027-01-01")).toBe("yesterday");
+  });
+  it("son n gün süzgecinin başlangıcı", () => {
+    expect(rangeFrom("7", "2026-12-13")).toBe("2026-12-07");
+    expect(rangeFrom("30", "2026-03-01")).toBe("2026-01-31");
+    expect(rangeFrom("", "2026-12-13")).toBe("");
+    expect(shiftDay("2028-02-28", 1)).toBe("2028-02-29");
+  });
+});
+
+describe("önem", () => {
+  it("beyan ve bordro konuları yüksek, diğer ilgili orta, ilgisiz düşük", () => {
+    expect(importance(["KDV"])).toBe("high");
+    expect(importance(["Vergi", "e-Defter"])).toBe("high");
+    expect(importance(["Gümrük"])).toBe("medium");
+    expect(importance(["Teşvik"], "CUMHURBAŞKANI KARARLARI")).toBe("high");
+    expect(importance([], "KANUNLAR")).toBe("low");
+  });
+});
+
+describe("kısa not", () => {
+  const structured =
+    "Kimi ilgilendirir: KDV iadesi alan mükellefler.\nNe değişti: Belgeler sadeleşti\nNe yapmalı: Yeni listeye bakın.";
+
+  it("üç satırı bölümlere ayırır", () => {
+    expect(parseSummary(structured)).toEqual({
+      sections: [
+        { key: "who", text: "KDV iadesi alan mükellefler." },
+        { key: "what", text: "Belgeler sadeleşti" },
+        { key: "todo", text: "Yeni listeye bakın." },
+      ],
+      plain: null,
+    });
+    // Büyük harf ve sıra farkı.
+    expect(
+      parseSummary("NE DEĞİŞTİ: a\nKimi ilgilendirir: b").sections.map(
+        (s) => s.key,
+      ),
+    ).toEqual(["who", "what"]);
+  });
+  it("eski tek paragraflık not düz kalır", () => {
+    expect(parseSummary("Not: KDV oranları\nhakkında.")).toEqual({
+      sections: [],
+      plain: "Not: KDV oranları hakkında.",
+    });
+    expect(parseSummary(null)).toEqual({ sections: [], plain: null });
+  });
+  it("listede ne değiştiği, paylaşımda düz cümleler", () => {
+    expect(summaryLead(structured)).toBe("Belgeler sadeleşti");
+    expect(summaryLead("Tek paragraf.")).toBe("Tek paragraf.");
+    expect(summaryAsNote(structured)).toBe(
+      "Belgeler sadeleşti. KDV iadesi alan mükellefler. Yeni listeye bakın.",
+    );
   });
 });

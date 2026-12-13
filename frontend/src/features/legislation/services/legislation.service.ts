@@ -20,12 +20,31 @@ export type ShareChannel =
   components["schemas"]["LegislationShareInput"]["channel"];
 export type LegislationFilter = "relevant" | "all";
 
+/** Akış süzgeçleri (boş değer: süzülmez). */
+export type LegislationQuery = {
+  filter: LegislationFilter;
+  q?: string;
+  category?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+};
+
+/** Boş süzgeçleri atar (sorgu anahtarı ve adres kısa kalır). */
+function compact(q: LegislationQuery): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(q)) {
+    if (typeof v === "string" && v.trim() !== "") out[k] = v.trim();
+  }
+  return out;
+}
+
 const BASE = "/v1/tenant/legislation";
 
 export const legislationKeys = {
   all: (slug: string) => ["tenant", slug.toLowerCase(), "legislation"] as const,
-  list: (slug: string, filter: LegislationFilter, offset: number) =>
-    [...legislationKeys.all(slug), filter, offset] as const,
+  list: (slug: string, query: LegislationQuery, offset: number) =>
+    [...legislationKeys.all(slug), "list", compact(query), offset] as const,
   posts: (slug: string, offset: number) =>
     [...legislationKeys.all(slug), "posts", offset] as const,
   post: (slug: string, post: string) =>
@@ -37,9 +56,9 @@ export const legislationKeys = {
  * olanlar etiketli; ofis onaylayıp kendi başlığı ve notuyla hazırlar.
  */
 export const legislationService = {
-  list(slug: string, filter: LegislationFilter, limit: number, offset: number) {
+  list(slug: string, query: LegislationQuery, limit: number, offset: number) {
     return tenantRequest<LegislationPage>(slug, "GET", BASE, {
-      query: { filter, limit, offset },
+      query: { ...compact(query), limit, offset },
       silent: true,
     });
   },
