@@ -72,3 +72,48 @@ export function kindLabel(kind: string): string {
   const lower = k.toLocaleLowerCase("tr-TR");
   return lower.charAt(0).toLocaleUpperCase("tr-TR") + lower.slice(1);
 }
+
+/**
+ * Etiketten "kimi ilgilendirir" anahtarı (`legislation.audience_<key>`).
+ * Sunucudaki etiket adları (legislation.Tags) sabittir; genel "Vergi",
+ * "Gelir" ve "Hazine ve Maliye" yalnız başkası yoksa kullanılır.
+ */
+const AUDIENCE: Record<string, string> = {
+  KDV: "vat",
+  "Gelir vergisi": "income_tax",
+  "Kurumlar vergisi": "corporate",
+  "Damga vergisi": "stamp",
+  ÖTV: "sct",
+  Stopaj: "withholding",
+  Harçlar: "fees",
+  SGK: "employers",
+  "Asgari ücret": "payroll",
+  Muhasebe: "accountants",
+  "e-Fatura": "einvoice",
+  "e-Defter": "eledger",
+  Gümrük: "importers",
+  "Yeniden değerleme": "revaluation",
+  Teşvik: "incentives",
+  İhracat: "exporters",
+};
+const GENERIC_AUDIENCE: Record<string, string> = {
+  Vergi: "taxpayers",
+  Gelir: "taxpayers",
+  "Hazine ve Maliye": "taxpayers",
+};
+
+/** Maddenin kimi ilgilendirdiği (en çok `max` anahtar, sırayla, tekrarsız). */
+export function audienceKeys(tags: string[], max = 3): string[] {
+  const out: string[] = [];
+  for (const tag of tags) {
+    const k = AUDIENCE[tag];
+    if (k && !out.includes(k)) out.push(k);
+  }
+  if (out.length === 0) {
+    for (const tag of tags) {
+      const k = GENERIC_AUDIENCE[tag];
+      if (k && !out.includes(k)) out.push(k);
+    }
+  }
+  return out.slice(0, max);
+}

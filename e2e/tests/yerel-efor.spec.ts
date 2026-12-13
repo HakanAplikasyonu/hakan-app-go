@@ -136,9 +136,9 @@ test.describe("efor / adam-saat (#1167)", () => {
     await expect(page.getByTestId("effort-clock")).toHaveCount(0);
 
     await timer.getByRole("button", { name: "Sürelerim" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Sürelerim" }),
-    ).toContainText(`danışmanlık ${run}`);
+    await expect(page.getByRole("dialog", { name: "Sürelerim" })).toContainText(
+      `danışmanlık ${run}`,
+    );
     await page.keyboard.press("Escape");
 
     await page.goto(officePath("/effort"));
@@ -146,7 +146,18 @@ test.describe("efor / adam-saat (#1167)", () => {
       taxpayer.title,
     );
     await expect(page.getByTestId("effort-timesheet")).toBeVisible();
-    await expect(page.getByText(/Zorluk puanı/)).toBeVisible();
-    await expect(page.getByTestId("effort-rates")).toBeVisible();
+    // Özet kartlar; formül "?" ipucunda.
+    await expect(page.getByTestId("effort-totals")).toContainText(
+      "Toplam saat",
+    );
+    await expect(
+      page.getByRole("button", { name: /Zorluk puanı/ }),
+    ).toBeVisible();
+    // Saatlik maliyet tek tabloda, tek "Kaydet".
+    const rates = page.getByTestId("effort-rates");
+    await expect(rates).toBeVisible();
+    await expect(page.getByTestId("effort-rates-save")).toBeDisabled();
+    await rates.getByRole("textbox").first().fill("1.234,50");
+    await expect(page.getByTestId("effort-rates-save")).toBeEnabled();
   });
 });

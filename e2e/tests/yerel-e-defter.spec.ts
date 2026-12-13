@@ -159,6 +159,15 @@ test.describe("e-Defter beyan takibi (#1167)", () => {
     await expect(page.getByTestId("edefter-office-table")).toContainText(
       taxpayer.title,
     );
-    await expect(page.getByText(/Berat yükleme son günü/)).toBeVisible();
+    // Renk lejantı; kural "?" ipucunda; süre uzatması "Ayarlar"da kapalı.
+    await expect(page.getByTestId("edefter-legend")).toContainText(
+      "Berat bekleniyor",
+    );
+    await expect(
+      page.getByRole("button", { name: /Berat yükleme son günü/ }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Son gün")).toHaveCount(0);
+    await page.getByTestId("edefter-settings-toggle").click();
+    await expect(page.getByLabel("Son gün")).toBeVisible();
   });
 });

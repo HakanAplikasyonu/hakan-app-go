@@ -77,6 +77,8 @@ export const PALETTES: { id: string; primary: string; secondary: string }[] = [
   { id: "gece", primary: "#111827", secondary: "#38bdf8" },
   { id: "mor", primary: "#4c1d95", secondary: "#f472b6" },
   { id: "zeytin", primary: "#3f6212", secondary: "#facc15" },
+  { id: "okyanus", primary: "#0c4a6e", secondary: "#22d3ee" },
+  { id: "antrasit", primary: "#334155", secondary: "#f97316" },
 ];
 
 /** "www.ornek.com" → "https://www.ornek.com" (boş kalır boş). */

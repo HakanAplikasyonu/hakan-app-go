@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
@@ -37,7 +37,7 @@ import {
   type EffortReportRow,
 } from "../services/effort.service";
 import { useOfficePeriod } from "../period";
-import { Panel } from "./office-ui";
+import { Panel, StatTile } from "./office-ui";
 
 function AmountCell({
   id,
@@ -84,6 +84,88 @@ function AmountCell({
 }
 
 /**
+ * Saatlik maliyetler tek tabloda; değişenler tek "Kaydet" ile kaydedilir.
+ * Boş bırakılan tutar maliyeti kaldırır.
+ */
+function RatesTable({
+  items,
+  busy,
+  onSave,
+}: {
+  items: EffortRate[];
+  busy: boolean;
+  onSave: (changes: { user: string; amount: string | null }[]) => void;
+}) {
+  const { t } = useLocale();
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries(items.map((r) => [r.user_uuid, r.hourly_cost ?? ""])),
+  );
+  const changes = items
+    .filter((r) => (draft[r.user_uuid] ?? "").trim() !== (r.hourly_cost ?? ""))
+    .map((r) => {
+      const v = (draft[r.user_uuid] ?? "").trim();
+      return { user: r.user_uuid, amount: v === "" ? null : v };
+    });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changes.length > 0) onSave(changes);
+      }}
+    >
+      <Table
+        aria-label={t("office.effort.rates_title")}
+        data-testid="effort-rates"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("office.effort.col_person")}</TableHead>
+            <TableHead className="w-48 text-end">
+              {t("office.effort.col_rate")}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((r) => (
+            <TableRow key={r.user_uuid}>
+              <TableCell className="font-medium">{r.name}</TableCell>
+              <TableCell className="text-end">
+                <Input
+                  id={`effort-rate-${r.user_uuid}`}
+                  aria-label={t("office.effort.rate_label", { name: r.name })}
+                  className="ms-auto h-8 w-32 text-end"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={draft[r.user_uuid] ?? ""}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, [r.user_uuid]: e.target.value }))
+                  }
+                />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="flex items-center justify-end gap-3 border-t px-4 py-3">
+        {changes.length > 0 ? (
+          <span className="text-muted-foreground text-xs">
+            {t("office.effort.rates_changed", { count: changes.length })}
+          </span>
+        ) : null}
+        <Button
+          type="submit"
+          size="sm"
+          disabled={busy || changes.length === 0}
+          data-testid="effort-rates-save"
+        >
+          {t("office.effort.save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
  * Efor raporu (#1167): seçili ayda mükellef başına harcanan süre, çalışan
  * dağılımı, zorluk puanı; sahip / yönetici için maliyet, aylık ücret, kâr
  * ve çalışanların saatlik maliyeti. Puantaj: çalışan × gün. Excel indirilir.
@@ -120,19 +202,33 @@ export function OfficeEffortPage() {
     },
     onError: () => toast.error(t("office.effort.amount_error")),
   });
-  const setRate = useMutation({
-    mutationFn: (v: { user: string; amount: string | null }) =>
-      effortService.setRate(slug, v.user, v.amount),
+  const setRates = useMutation({
+    mutationFn: async (changes: { user: string; amount: string | null }[]) => {
+      for (const c of changes) {
+        await effortService.setRate(slug, c.user, c.amount);
+      }
+    },
     onSuccess: () => {
       refresh();
       toast.success(t("office.effort.rate_saved"));
     },
-    onError: () => toast.error(t("office.effort.amount_error")),
+    onError: () => {
+      refresh();
+      toast.error(t("office.effort.amount_error"));
+    },
   });
   const exportX = useMutation({
     mutationFn: () => effortService.exportExcel(slug, month),
     onError: () => toast.error(t("office.effort.export_error")),
   });
+
+  const numberLocale = locale === "tr" ? "tr-TR" : "en-GB";
+  // Kâr = toplam ücret − toplam maliyet (ikisi de varsa).
+  const margin = useMemo(() => {
+    if (!data?.cost || !data.fee) return null;
+    const v = Number(data.fee) - Number(data.cost);
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+  }, [data?.cost, data?.fee]);
 
   const staffLine = (r: EffortReportRow) =>
     (r.by_staff ?? [])
@@ -148,40 +244,67 @@ export function OfficeEffortPage() {
             ? t("office.effort.description_manager")
             : t("office.effort.description_staff")
         }
+        details={t("office.effort.difficulty_help")}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={exportX.isPending}
-              onClick={() => exportX.mutate()}
-            >
-              <Download className="size-4" aria-hidden />
-              {t("office.effort.export")}
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={exportX.isPending}
+            onClick={() => exportX.mutate()}
+          >
+            <Download className="size-4" aria-hidden />
+            {t("office.effort.export")}
+          </Button>
         }
       >
-        <div className="space-y-1 p-4 text-sm">
-          {data ? (
-            <p data-testid="effort-totals">
-              {t("office.effort.totals", {
-                time: durationLabel(data.seconds, locale),
-                taxpayers: data.rows.length,
-                average: durationLabel(data.average_seconds, locale),
-              })}
-              {manager && data.cost
-                ? ` · ${t("office.effort.totals_money", {
-                    cost: moneyLabel(data.cost, locale),
-                    fee: moneyLabel(data.fee, locale),
-                  })}`
-                : ""}
-            </p>
-          ) : null}
-          <p className="text-muted-foreground text-xs">
-            {t("office.effort.difficulty_help")}
-          </p>
-        </div>
+        {data ? (
+          <div
+            className={`grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 ${
+              manager && data.cost ? "xl:grid-cols-6" : ""
+            }`}
+            data-testid="effort-totals"
+          >
+            <StatTile
+              label={t("office.effort.stat_total")}
+              value={durationLabel(data.seconds, locale)}
+            />
+            <StatTile
+              label={t("office.effort.stat_taxpayers")}
+              value={data.rows.length.toLocaleString(numberLocale)}
+            />
+            <StatTile
+              label={t("office.effort.stat_average")}
+              value={durationLabel(data.average_seconds, locale)}
+              hint={t("office.effort.stat_average_hint")}
+            />
+            {manager && data.cost ? (
+              <>
+                <StatTile
+                  label={t("office.effort.stat_cost")}
+                  value={`${moneyLabel(data.cost, locale)} TL`}
+                />
+                <StatTile
+                  label={t("office.effort.stat_fee")}
+                  value={`${moneyLabel(data.fee, locale)} TL`}
+                />
+                <StatTile
+                  label={t("office.effort.stat_margin")}
+                  value={
+                    margin === null
+                      ? "—"
+                      : `${moneyLabel(String(margin), locale)} TL`
+                  }
+                  tone={
+                    margin === null ? undefined : margin < 0 ? "danger" : "ok"
+                  }
+                  testId="effort-stat-margin"
+                />
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <Skeleton className="m-4 h-20" />
+        )}
       </Panel>
 
       {q.isLoading ? (
@@ -351,33 +474,18 @@ export function OfficeEffortPage() {
           title={t("office.effort.rates_title")}
           description={t("office.effort.rates_description")}
         >
-          <div className="p-4">
-            {rates.isLoading ? (
-              <Skeleton className="h-24 w-full" />
-            ) : (
-              <ul className="space-y-2 text-sm" data-testid="effort-rates">
-                {(rates.data?.items ?? []).map((r: EffortRate) => (
-                  <li key={r.user_uuid} className="flex items-center gap-3">
-                    <span className="min-w-40 font-medium">{r.name}</span>
-                    <AmountCell
-                      key={`${r.user_uuid}-${r.hourly_cost ?? ""}`}
-                      saveLabel={t("office.effort.save")}
-                      id={`effort-rate-${r.user_uuid}`}
-                      label={t("office.effort.rate_label", { name: r.name })}
-                      value={r.hourly_cost}
-                      busy={setRate.isPending}
-                      onSave={(amount) =>
-                        setRate.mutate({ user: r.user_uuid, amount })
-                      }
-                    />
-                    <span className="text-muted-foreground">
-                      {t("office.effort.per_hour")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {rates.isLoading ? (
+            <Skeleton className="m-4 h-24" />
+          ) : (
+            <RatesTable
+              key={(rates.data?.items ?? [])
+                .map((r) => `${r.user_uuid}:${r.hourly_cost ?? ""}`)
+                .join("|")}
+              items={rates.data?.items ?? []}
+              busy={setRates.isPending}
+              onSave={(changes) => setRates.mutate(changes)}
+            />
+          )}
         </Panel>
       ) : null}
     </div>

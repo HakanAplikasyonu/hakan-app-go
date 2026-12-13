@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  chipTone,
   dayLabel,
   daysBetween,
   importCounts,
@@ -19,6 +20,15 @@ describe("e-Defter yardımcıları", () => {
     expect(statusTone("missing")).toBe("warn");
     expect(statusTone("open")).toBe("info");
     expect(statusTone("not_expected")).toBe("neutral");
+  });
+
+  it("ay çipinin rengi: lejanttaki dört durum ayrı renkte", () => {
+    expect(chipTone("complete")).toBe("ok");
+    expect(chipTone("missing")).toBe("warn");
+    expect(chipTone("berat_waiting")).toBe("info");
+    expect(chipTone("overdue")).toBe("danger");
+    expect(chipTone("open")).toBe("neutral");
+    expect(chipTone("not_expected")).toBe("neutral");
   });
 
   it("eksik sayılan durumlar", () => {
