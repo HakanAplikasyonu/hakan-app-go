@@ -136,7 +136,7 @@ test("Yapılacaklar: mükellef satırı sayıları ve Ay ekranını sorunlularla
       u.searchParams.get("sorunlu") === "1" &&
       u.searchParams.get("period") === PERIOD,
   );
-  await expect(page.getByTestId("month-tab-problems")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("month-attention-filter")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Aktarımlar: tür tür Luca durumu, Gönder Ay ekranını açar; kurulum kapalı", async ({ page }) => {

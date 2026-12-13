@@ -38,7 +38,11 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
   const { t } = useLocale();
   const { slug } = useTenant();
   // Mevzuat, Kurumsal kimlik, Web sitesi: dönemle ilgisiz, seçici yok.
-  const withPeriod = pageUsesPeriod(usePathname() ?? "");
+  const pathname = usePathname() ?? "";
+  const withPeriod = pageUsesPeriod(pathname);
+  // Ay ekranı zaten tek ayı gösterir (dönem seçicide); "… dönemine
+  // süzüldü · temizle" notu orada gösterilmez (#1167 UX). Listelerde kalır.
+  const onMonth = /\/engagements\/[^/]+\/month$/.test(pathname);
   return (
     <>
       <header className="bg-background md:bg-background/90 md:supports-[backdrop-filter]:bg-background/75 sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] md:backdrop-blur">
@@ -97,7 +101,9 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
           </div>
           {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı
               ve dönem seçicinin yerini daraltmaz. */}
-          <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
+          {onMonth ? null : (
+            <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
+          )}
         </>
       ) : null}
     </>

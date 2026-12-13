@@ -124,10 +124,11 @@ const GRID_COLS =
   "grid-cols-[4rem_5.5rem_3.5rem_8.5rem_minmax(10rem,1fr)_minmax(12rem,1.4fr)_8rem_5.5rem_7.5rem_7.5rem_3.5rem_6.5rem_minmax(11rem,1fr)]";
 const MIN_W = "min-w-[1360px]";
 
+// Ay ekranıyla aynı renk dili: taslak mavi, onaylı yeşil, aktarılan soluk.
 const statusTone: Record<PreviewEntry["status"], StatusTone> = {
-  draft: "neutral",
+  draft: "info",
   approved: "ok",
-  exported: "info",
+  exported: "neutral",
 };
 
 const toneText: Record<ReturnType<typeof issueTone>, string> = {

@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { isApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
@@ -242,6 +243,7 @@ export function BankStatementUpload({
   className,
   allowUndo = false,
   dropHandle,
+  hideTrigger = false,
 }: {
   engagement: string;
   /** Sayfanın birincil eylemiyse "default" (#710: tek birincil eylem). */
@@ -263,6 +265,11 @@ export function BankStatementUpload({
    * pencereler "Devam et" ile açılır.
    */
   dropHandle?: Ref<BankDropHandle>;
+  /**
+   * Kendi "Ekstre yükle" düğmesi çizilmez (ay ekranı, #1167): ekstre
+   * sayfanın "Yükle" akışından `dropHandle` ile gelir; pencereler aynıdır.
+   */
+  hideTrigger?: boolean;
 }) {
   const { t } = useLocale();
   const { slug } = useTenant();
@@ -821,7 +828,7 @@ export function BankStatementUpload({
       <Button
         variant={variant}
         size={size}
-        className={className}
+        className={cn(className, hideTrigger && "hidden")}
         disabled={busy}
         onClick={async () => {
           if (!source) {

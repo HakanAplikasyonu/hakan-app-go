@@ -2,7 +2,7 @@
 
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 
-import { type StatusTone } from "@/components/tables";
+import { statusToneClass, type StatusTone } from "@/components/tables";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -32,6 +32,33 @@ export const STATUS_TONE: Record<RecordStatus, StatusTone> = {
   transferred: "neutral",
 };
 
+/**
+ * Kaydın durumu (#1167 UX): tek renk dili; Kod bekliyor sarı, Öneri mavi,
+ * Onaylı yeşil, Aktarıldı soluk.
+ */
+export function RecordStatusBadge({
+  status,
+  className,
+}: {
+  status: RecordStatus;
+  className?: string;
+}) {
+  const { t } = useLocale();
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+        statusToneClass[STATUS_TONE[status]],
+        className,
+      )}
+      data-testid="month-record-status"
+      data-tone={STATUS_TONE[status]}
+    >
+      {t(`office.month_records.status.${status}`)}
+    </span>
+  );
+}
+
 /** Uyarının metni: veri uyarısı, kaydın kontrolü ya da fişin sorunu. */
 export function warningLabel(t: T, w: RecordWarning, locale: string) {
   if (w.kind === "issue") return issueLong(t, w.issue, locale);
@@ -48,6 +75,23 @@ export function warningLabel(t: T, w: RecordWarning, locale: string) {
     if (v !== key) return v;
   }
   return w.code;
+}
+
+/**
+ * Uyarının satırdaki kısa adı (#1167 UX): koddan (veri uyarısı, fişin
+ * sorunu, kaydın kontrolü) çevrilir; tam metin ipucunda ve yan panelde.
+ * Kısa adı olmayan kod genel "Uyarı" olur.
+ */
+export function warningShort(t: T, w: RecordWarning) {
+  const code = w.kind === "issue" ? w.issue.code : w.code;
+  for (const key of [
+    `office.month_records.short.${code}`,
+    `office.warning_group.${code}`,
+  ]) {
+    const v = t(key);
+    if (v !== key) return v;
+  }
+  return t("office.month_records.short_other");
 }
 
 export function severityClass(w: RecordWarning | undefined) {

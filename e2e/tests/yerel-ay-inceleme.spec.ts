@@ -127,6 +127,53 @@ test("kayıtlar varsayılan görünüm; kart sayıları listeyle aynı", async (
   await expect(rows()).toHaveCount(all);
 });
 
+test("dikkat süzgeci aramanın yanında; sayısı seçili türden, kartla aynı", async () => {
+  await office.goto(monthUrl());
+  const filter = office.getByTestId("month-attention-filter");
+  for (const kind of ["all", "sales_invoice", "z_report", "bank"] as const) {
+    const tab = office.getByTestId(`month-tab-${kind}`);
+    await tab.click();
+    await expect(rows().first()).toBeVisible();
+    await expect(filter).toHaveAttribute("data-count", (await tab.getAttribute("data-problems"))!);
+  }
+  // Ayrı "Dikkat isteyen" kartı yok; süzgeç yalnız dikkat isteyenleri gösterir.
+  await expect(office.getByTestId("month-tab-problems")).toHaveCount(0);
+  await office.getByTestId("month-tab-z_report").click();
+  const count = Number(await filter.getAttribute("data-count"));
+  await filter.click();
+  await expect(office).toHaveURL(/sorunlu=1/);
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect(rows()).toHaveCount(count);
+  await filter.click();
+  await expect(filter).toHaveAttribute("aria-pressed", "false");
+
+  // Kaydı olmayan tür sonda ve soluk; boş ekranı o türün yüklemesini önerir.
+  const empties = await office
+    .getByTestId("month-tabs")
+    .getByRole("tab")
+    .evaluateAll((els) => els.map((e) => e.hasAttribute("data-empty")));
+  expect(empties).toEqual([...empties].sort((a, b) => Number(a) - Number(b)));
+  await office.getByTestId("month-tab-expense").click();
+  await expect(office.getByTestId("month-kind-empty")).toHaveAttribute("data-kind", "expense");
+  await expect(office.getByTestId("month-kind-empty-upload")).toHaveText("Fiş / masraf yükle");
+});
+
+test("süre bildirimi bir kez: Anladım sonrası yenileyince görünmez", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await uiLogin(page, DEMO.owner);
+  await page.goto(monthUrl());
+  const note = page.getByTestId("effort-privacy");
+  await expect(note).toBeVisible();
+  // Tek satır, küçük.
+  expect((await note.boundingBox())!.height).toBeLessThan(60);
+  await note.getByRole("button", { name: "Anladım" }).click();
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("month-actions")).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await page.context().close();
+});
+
 test("satış faturalarının hepsi seçilir, kodları görünür; öneriler toplu onaylanır", async () => {
   await office.goto(monthUrl("&tur=sales_invoice"));
   await expect(rows()).toHaveCount(2);
@@ -140,6 +187,12 @@ test("satış faturalarının hepsi seçilir, kodları görünür; öneriler top
   await office.getByTestId("month-records-select-all").click();
   const bar = office.getByTestId("month-selection-bar");
   await expect(bar.getByTestId("month-selected")).toContainText("2 kayıt seçili");
+  // Çubuk ekranın altında yapışkan; eylemler tek sırada.
+  await office.evaluate(() => window.scrollTo(0, 0));
+  await expect(bar).toBeInViewport();
+  await expect(bar.getByRole("button").first()).toHaveText(/Seçilenleri aç/);
+  await expect(bar.getByTestId("month-records-approve")).toHaveText(/Onayla/);
+  await expect(bar.getByTestId("month-clear-selection")).toBeVisible();
   // Luca'ya aktar seçim çubuğunda kalır (yardımcı kapalıysa Fişler bağlantısı).
   await expect(bar.getByTestId("luca-send-month").or(bar.getByTestId("month-to-journals"))).toBeVisible();
 
@@ -168,7 +221,7 @@ test("Z raporu yan panelde incelenir: uyarı satırda ve panelde, önceki / sonr
   await expect(rows()).toHaveCount(2);
   const gap = rows().filter({ has: office.getByTestId("month-record-warning") });
   await expect(gap).toHaveCount(1);
-  await expect(gap.getByTestId("month-record-warning")).toContainText("Z numarası");
+  await expect(gap.getByTestId("month-record-warning-short")).toHaveText("Z numarası atlanmış");
 
   // Satıra tıklayınca panel; uyarı panelde de yazar.
   // Tarih hücresine tıklanır (kod hücresi hesap aramasını açar).
@@ -199,7 +252,9 @@ test("banka hareketi: uyarı satırda; panelde eşleştirme, klavye ile onay", a
   await expect(rows().first()).toBeVisible();
   if (uninvoiced) {
     const w = row(`bank_transaction:${uninvoiced}`);
-    await expect(w.getByTestId("month-record-warning")).toContainText("Faturası olmayan tahsilat");
+    // Satırda kısa ad, tam metin ipucunda (ve yan panelde).
+    await expect(w.getByTestId("month-record-warning-short")).toHaveText("Faturasız tahsilat");
+    await expect(w.getByTestId("month-record-warning")).toHaveAttribute("aria-label", /Faturası olmayan tahsilat/);
   }
 
   // Süzgeç: uyarılı kayıtlar; adreste kalır.

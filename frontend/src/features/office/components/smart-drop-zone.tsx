@@ -57,8 +57,14 @@ type Item = {
   outcome?: DropOutcome;
 };
 
-/** Sayfanın kendi bırakma yüzeyi (ay ekranı) dosyaları buraya verir. */
-export type SmartDropHandle = { take: (files: File[]) => void };
+/**
+ * Sayfanın kendi bırakma yüzeyi (ay ekranı) dosyaları buraya verir; `pick`
+ * dosya seçiciyi açar. İkisi de bir kerelik tür alır (yoksa alanın türü).
+ */
+export type SmartDropHandle = {
+  take: (files: File[], page?: DropPage) => void;
+  pick: (page?: DropPage) => void;
+};
 
 /** Aynı anda okunan dosya (AI okuması uzun sürer; sunucu da sınırlar). */
 const PARALLEL = 2;
@@ -128,6 +134,7 @@ export function SmartDropZone({
   otherWays,
   onSettled,
   compact = false,
+  bare = false,
   handle,
 }: {
   page: DropPage;
@@ -146,6 +153,11 @@ export function SmartDropZone({
   onSettled?: () => void;
   /** Tek satırlık alan (ay ekranı, #1167): sonuçlar altında kısa liste. */
   compact?: boolean;
+  /**
+   * Alan çizilmez (ay ekranı, #1167): dosya sayfanın "Yükle" düğmesinden
+   * seçilir ya da sayfanın her yerine bırakılır; yalnız sonuçlar görünür.
+   */
+  bare?: boolean;
   /** Sayfa genelinde bırakılan dosyalar için tutamak. */
   handle?: Ref<SmartDropHandle>;
 }) {
@@ -156,6 +168,8 @@ export function SmartDropZone({
   const [dragging, setDragging] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [othersOpen, setOthersOpen] = useState(false);
+  /** Seçicinin bir kerelik türü ("Yükle" menüsünden). */
+  const pickPage = useRef<DropPage | null>(null);
 
   const update = (itemId: number, outcome: DropOutcome) =>
     setItems((list) =>
@@ -164,7 +178,10 @@ export function SmartDropZone({
       ),
     );
 
-  const take = async (list: FileList | File[] | null) => {
+  const take = async (
+    list: FileList | File[] | null,
+    asPage: DropPage = page,
+  ) => {
     const files = Array.from(list ?? []);
     if (files.length === 0) return;
     const detected: DetectedFile[] = await Promise.all(
@@ -173,7 +190,7 @@ export function SmartDropZone({
         kind: detectKind(file.name, file.type, await headOf(file)),
       })),
     );
-    const jobs: { id: number; job: DropJob }[] = planJobs(page, detected, {
+    const jobs: { id: number; job: DropJob }[] = planJobs(asPage, detected, {
       zParts,
     }).map((job) => ({ id: ++seq.current, job }));
     setItems((prev) => [
@@ -210,7 +227,34 @@ export function SmartDropZone({
     if (queue.length) onSettled?.();
   };
 
-  useImperativeHandle(handle, () => ({ take: (files) => void take(files) }));
+  useImperativeHandle(handle, () => ({
+    take: (files, asPage) => void take(files, asPage),
+    pick: (asPage) => {
+      pickPage.current = asPage ?? null;
+      input.current?.click();
+    },
+  }));
+
+  const fileInput = (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      accept={DROP_ACCEPT}
+      className="sr-only"
+      tabIndex={-1}
+      aria-label={t("office.smart_drop.pick")}
+      data-testid="smart-drop-input"
+      onChange={(e) => {
+        const picked = Array.from(e.target.files ?? []);
+        // Aynı dosya yeniden seçilebilsin.
+        e.target.value = "";
+        const asPage = pickPage.current ?? page;
+        pickPage.current = null;
+        void take(picked, asPage);
+      }}
+    />
+  );
 
   const busy = items.some((x) => x.state === "reading");
   const counts = {
@@ -225,13 +269,22 @@ export function SmartDropZone({
     <section
       aria-labelledby={`${id}-title`}
       className={cn(
-        compact
-          ? "space-y-2"
-          : "bg-surface border-line space-y-3 rounded-xl border p-4",
+        bare && !items.length
+          ? "contents"
+          : compact || bare
+            ? "space-y-2"
+            : "bg-surface border-line space-y-3 rounded-xl border p-4",
       )}
       data-testid="smart-drop"
     >
-      {canUpload ? (
+      {bare ? (
+        <>
+          <h3 id={`${id}-title`} className="sr-only">
+            {t("office.smart_drop.title")}
+          </h3>
+          {canUpload ? fileInput : null}
+        </>
+      ) : canUpload ? (
         <div
           data-dragging={dragging || undefined}
           className={cn(
@@ -286,22 +339,7 @@ export function SmartDropZone({
           >
             {t("office.smart_drop.pick")}
           </Button>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept={DROP_ACCEPT}
-            className="sr-only"
-            tabIndex={-1}
-            aria-label={t("office.smart_drop.pick")}
-            data-testid="smart-drop-input"
-            onChange={(e) => {
-              const picked = Array.from(e.target.files ?? []);
-              // Aynı dosya yeniden seçilebilsin.
-              e.target.value = "";
-              void take(picked);
-            }}
-          />
+          {fileInput}
         </div>
       ) : (
         <h3 id={`${id}-title`} className="sr-only">
@@ -339,7 +377,7 @@ export function SmartDropZone({
           <ul
             className={cn(
               "divide-line border-line divide-y rounded-lg border",
-              compact && "max-h-48 overflow-auto",
+              (compact || bare) && "max-h-48 overflow-auto",
             )}
             data-testid="smart-drop-list"
           >
