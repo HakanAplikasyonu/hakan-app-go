@@ -17,7 +17,6 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/parse"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/taxid"
 )
 
@@ -377,22 +376,13 @@ func (im *Importer) Send(ctx context.Context, orgID int64, orgName string, userI
 		return ImportBatch{}, err
 	}
 	out := make([]ImportOutcome, len(rows))
-	// A transaction is not safe for concurrent use: every row gets its own,
-	// under the request's row level security scope when there is one.
-	scoped := rls.InScope(ctx)
-	scope := rls.FromRequest(ctx)
+	// A transaction is not safe for concurrent use: the rows do not share
+	// the request's. Each row is one Onboarding.Request, which does its work
+	// (and queues the consent email) in its own transaction across offices
+	// (rls.System), so a row holds exactly one connection.
 	rowCtx := dbtx.WithTx(ctx, nil)
 	request := func(in RequestInput) (OnboardingRequest, error) {
-		if !scoped {
-			return im.flow.Request(rowCtx, in)
-		}
-		var req OnboardingRequest
-		err := rls.WithScope(rowCtx, im.pool, scope, func(ctx context.Context, _ pgx.Tx) error {
-			var err error
-			req, err = im.flow.Request(ctx, in)
-			return err
-		})
-		return req, err
+		return im.flow.Request(rowCtx, in)
 	}
 	sem := make(chan struct{}, importConcurrency)
 	var wg sync.WaitGroup

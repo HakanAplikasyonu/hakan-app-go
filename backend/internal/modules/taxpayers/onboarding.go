@@ -160,7 +160,11 @@ func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRe
 			return err
 		}
 		if _, err := q.LockTaxpayerByTaxID(ctx, v.TaxID); err == nil {
-			return nil // on the platform already: consent flow
+			// On the platform already: consent flow. The email is queued in
+			// this transaction (best effort, a savepoint), so a caller never
+			// holds a second connection for it.
+			o.sendConsentEmail(ctx, in.OrgName, row, token)
+			return nil
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -189,10 +193,8 @@ func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRe
 	}
 	if engRef != nil {
 		_ = orgctx.Invalidate(ctx, o.inv, in.OrgID)
-		return o.view(row, engRef), nil
 	}
-	o.sendConsentEmail(ctx, in.OrgName, row, token)
-	return o.view(row, nil), nil
+	return o.view(row, engRef), nil
 }
 
 // withLockedTaxID runs fn in a transaction that holds a per-tax-id advisory
@@ -201,6 +203,9 @@ func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRe
 // on the platform is decided across offices (a scoped office role would not
 // see another office's client and would try to create it again). Nothing
 // read here is returned to the office beyond added / consent requested.
+// It uses its own connection: a caller in a request scope holds one more
+// for the call, so callers must not run it while holding many (see the
+// bulk import).
 func (o *Onboarding) withLockedTaxID(ctx context.Context, taxID string, fn func(ctx context.Context, q *db.Queries) error) error {
 	return rls.System(ctx, o.pool, "taxpayers: add a mükellef (is the tax id on the platform)", func(ctx context.Context, tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "taxpayer-add:"+taxID); err != nil {
