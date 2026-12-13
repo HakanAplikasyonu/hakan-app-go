@@ -33,9 +33,10 @@ func RegisterRoutes(
 
 	mux.Handle("GET /v1/tenant/engagements", middleware.Chain(http.HandlerFunc(h.list), authn, org, read))
 	// No office route opens an engagement directly: it would tell the office
-	// whether the taxpayer is active elsewhere (D1b). Engagements open when
-	// the mükellef approves an add request (/v1/tenant/taxpayer-requests,
-	// issue #7).
+	// whether the taxpayer is active elsewhere (D1b). Engagements open
+	// through an add request (/v1/tenant/taxpayer-requests): at once for a
+	// tax id new to the platform (#1167), on the mükellef's approval for one
+	// already on it (issue #7).
 
 	mux.Handle("GET /v1/tenant/engagements/{engagementUuid}", middleware.Chain(http.HandlerFunc(h.get), authn, org, read, engAny))
 	// Mükellef data routes follow this chain: active engagement only.

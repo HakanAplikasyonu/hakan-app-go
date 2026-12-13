@@ -18,9 +18,15 @@ import (
 // TestTaxIDExistenceSideChannels (#171) extends the D1b test of #7 to every
 // answer an office gets about a VKN/TCKN it adds: the create response
 // (status, headers, body, duration), the consent email the platform sends,
-// the office's request list and the cancel answer. More stored states than
-// #7: an ended engagement elsewhere, another office's pending request, an
-// individual (TCKN) and the same id typed with separators.
+// the office's request list and the cancel answer.
+//
+// Since direct add (#1167) a tax id that is not on the platform is added at
+// once (201 added), so new vs existing is visible to the office by design.
+// What must stay hidden is the state of an existing tax id: every stored
+// state (active elsewhere with an owner, ended elsewhere, an individual,
+// the same id typed with separators, one this office added earlier) gets
+// the same 202 answer, email, list entry and timing. New ids (unknown VKN/TCKN, one another office only has a pending
+// request for) are checked separately: added once, no email.
 func TestTaxIDExistenceSideChannels(t *testing.T) {
 	const minDur = 120 * time.Millisecond
 	e := newOnboardEnv(t, minDur)
@@ -39,19 +45,53 @@ func TestTaxIDExistenceSideChannels(t *testing.T) {
 	ended := e.d.Taxpayer(t, KindLegal, "1111111114") // only an ended engagement at C
 	e.d.EndEngagement(t, e.d.Engagement(t, orgC, ended))
 	e.d.Taxpayer(t, KindIndividual, "10000000146") // registered individual, idle
-	// Another office already asked for 0000000001 (no taxpayer row yet).
-	if _, err := e.flow.Request(ctx, RequestInput{OrgID: orgB, OrgName: "B", Kind: KindLegal, TaxID: "0000000001", Title: "X", ContactEmail: "x@b.test"}); err != nil {
+	// Office C has an old pending request for 0000000001 but no taxpayer row
+	// exists (stored before direct add): for office A it is a new tax id.
+	if _, err := e.d.Pool.Exec(ctx, `INSERT INTO taxpayer_onboarding_requests
+		(organization_id, kind, tax_id, title, contact_email, token_hash, expires_at)
+		VALUES ($1, 'legal', '0000000001', 'X', 'x@c.test', 'leak-test-hash', now() + interval '7 days')`, orgC); err != nil {
 		t.Fatal(err)
 	}
 
+	// New tax ids: added once, directly, without an email.
 	type kase struct{ name, kind, typed, canonical string }
-	cases := []kase{
+	added := []kase{
 		{"unknown VKN", KindLegal, "8790033575", "8790033575"},
+		{"unknown TCKN", KindIndividual, "10000000078", "10000000078"},
+		{"pending at another office", KindLegal, "0000000001", "0000000001"},
+	}
+	for _, c := range added {
+		e.mail.mu.Lock()
+		before := len(e.mail.sent)
+		e.mail.mu.Unlock()
+		body := fmt.Sprintf(`{"kind":%q,"tax_id":%q,"title":"Alfa","contact_email":"muhasebe@alfa.test"}`, c.kind, c.typed)
+		rec, took := serveCreate(h, orgA, userA, body)
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"status":"added"`) {
+			t.Fatalf("%s: status %d (%s), want 201 added", c.name, rec.Code, rec.Body.String())
+		}
+		if took < minDur {
+			t.Errorf("%s: answer %v below the padded minimum %v", c.name, took, minDur)
+		}
+		e.mail.mu.Lock()
+		after := len(e.mail.sent)
+		e.mail.mu.Unlock()
+		if after != before {
+			t.Errorf("%s: %d emails, want none", c.name, after-before)
+		}
+		var n int
+		_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements e JOIN taxpayers t ON t.id = e.taxpayer_id
+			WHERE e.organization_id = $1 AND t.tax_id = $2 AND e.ended_at IS NULL`, orgA, c.canonical).Scan(&n)
+		if n != 1 {
+			t.Errorf("%s: office A engagements = %d, want 1", c.name, n)
+		}
+	}
+
+	// Existing tax ids: one identical answer whatever their state.
+	cases := []kase{
 		{"active elsewhere, has owner", KindLegal, "1234567890", "1234567890"},
 		{"ended elsewhere", KindLegal, "1111111114", "1111111114"},
-		{"pending at another office", KindLegal, "0000000001", "0000000001"},
+		{"added earlier by this office", KindLegal, "8790033575", "8790033575"},
 		{"registered individual", KindIndividual, "10000000146", "10000000146"},
-		{"unknown TCKN", KindIndividual, "10000000078", "10000000078"},
 		{"active, typed with separators", KindLegal, "123 456-78.90", "1234567890"},
 	}
 
@@ -136,13 +176,27 @@ func TestTaxIDExistenceSideChannels(t *testing.T) {
 		t.Errorf("median response times differ by %v (> 40ms)", hi-lo)
 	}
 
-	// The office's list: every request reads the same (status, no engagement).
-	items, _, err := e.flow.List(ctx, orgA, 200, 0)
+	// The office's list: every consent request reads the same (status, no
+	// engagement); the direct adds are approved with their engagement.
+	all, _, err := e.flow.List(ctx, orgA, 200, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(all) != len(cases)*rounds+len(added) {
+		t.Fatalf("list has %d requests, want %d", len(all), len(cases)*rounds+len(added))
+	}
+	var items []OnboardingRequest
+	for _, it := range all {
+		if it.Status == RequestApproved {
+			if it.EngagementUUID == nil {
+				t.Errorf("approved %s without an engagement", it.TaxID)
+			}
+			continue
+		}
+		items = append(items, it)
+	}
 	if len(items) != len(cases)*rounds {
-		t.Fatalf("list has %d requests, want %d", len(items), len(cases)*rounds)
+		t.Fatalf("list has %d consent requests, want %d", len(items), len(cases)*rounds)
 	}
 	for _, it := range items {
 		shape := fmt.Sprintf("status=%s engagement=%v", it.Status, it.EngagementUUID)
@@ -163,10 +217,11 @@ func TestTaxIDExistenceSideChannels(t *testing.T) {
 		}
 	}
 
-	// Nothing about the stored taxpayers changed.
+	// Nothing about the stored taxpayers changed: office A only has the
+	// engagements of the tax ids it added new.
 	var n int
-	if err := e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements WHERE organization_id = $1`, orgA).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("office A engagements = %d (%v), want 0 before any approval", n, err)
+	if err := e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements WHERE organization_id = $1`, orgA).Scan(&n); err != nil || n != len(added) {
+		t.Fatalf("office A engagements = %d (%v), want %d", n, err, len(added))
 	}
 }
 

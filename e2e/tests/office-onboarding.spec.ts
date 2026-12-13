@@ -1,13 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  addNewTaxpayer,
   Api,
   DEMO,
   deriveUbl,
   engagementOf,
+  inviteTaxpayerOwner,
   mailToken,
+  officePath,
   pickTaxpayer,
   registerWithToken,
+  submitAddTaxpayer,
   uiLogin,
   uniqueEmail,
   uniqueVkn,
@@ -21,8 +25,10 @@ import { exportAndDownload, newApprovedEntry } from "./journal";
  * dosyalarla paralel koşabilir.
  *
  * ofis kaydı (platform yöneticisi açar, sahibi e-posta davetiyle katılır) →
- * mükellef ekleme (onay e-postası, kayıt, onay) → UBL yükle → hesap önerisi
- * onayı → yevmiye taslağı → Luca / Zirve indirme → mükellefin kendi paneli.
+ * mükellef ekleme (yeni VKN: onaysız hemen eklenir, #1167; sahibi uygulamaya
+ * davet edilir) → UBL yükle → hesap önerisi onayı → yevmiye taslağı → Luca /
+ * Zirve indirme → mükellefin kendi paneli → platformda kayıtlı VKN'yi başka
+ * bir ofis (demo) ekler: mükellefin onayı gerekir (onay e-postası, onay).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -73,26 +79,22 @@ test("ofis kaydı: platform yöneticisi ofisi açar ve sahibi davet eder", async
   await expect(owner.getByText("İnceleme bekleyen öneri")).toBeVisible();
 });
 
-test("mükellef ekleme: onay e-postası, mükellefin kaydı ve onayı", async ({ browser }) => {
+test("mükellef ekleme: yeni VKN hemen eklenir, sahibi davetle katılır", async ({ browser }) => {
   await owner.goto(`/t/${slug}/taxpayer-requests`);
-  await owner.locator('input[name="tax_id"]').fill(taxpayer.vkn);
-  await owner.locator('input[name="title"]').fill(taxpayer.title);
-  await owner.locator('input[name="contact_email"]').fill(taxpayerEmail);
-  await owner.getByRole("button", { name: "Onay iste" }).click();
-  await expect(owner.getByText(taxpayerEmail).first()).toBeVisible();
+  await addNewTaxpayer(owner, taxpayer, taxpayerEmail);
+  // Onay e-postası yok: mükellef hemen ofisin, sayfası açılır.
+  await owner.getByTestId("taxpayer-added").getByRole("link", { name: "Mükellefi aç" }).click();
+  await owner.waitForURL(/\/engagements\/[0-9a-f-]{36}/);
+  await expect(owner.getByText(taxpayer.title).first()).toBeVisible();
 
-  const token = await mailToken(taxpayerEmail, "/consent/");
-  const tp = await (await browser.newContext()).newPage();
+  // Mükellefin sahibi uygulamaya davet edilir (mükellef paneli için).
+  const api = await Api.login(ownerEmail, password, slug);
   try {
-    await registerWithToken(tp, token, `/consent/${token}`, { name: "Murat", surname: "Mükellef", password });
-    await expect(tp.getByText(officeName).first()).toBeVisible();
-    await expect(tp.getByRole("checkbox").first()).toBeVisible();
-    for (const box of await tp.getByRole("checkbox").all()) await box.check();
-    await tp.getByRole("button", { name: "Onayla" }).click();
-    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
-    await expect(tp.getByText(taxpayer.title).first()).toBeVisible();
+    const engagement = await engagementOf(api, taxpayer.title);
+    const tp = await api.json<{ uuid: string }>(await api.get(`/v1/tenant/engagements/${engagement}/taxpayer`));
+    await inviteTaxpayerOwner(browser, api, engagement, tp.uuid, taxpayerEmail, password);
   } finally {
-    await tp.context().close();
+    await api.dispose();
   }
 
   await owner.goto(`/t/${slug}/taxpayers`);
@@ -167,5 +169,49 @@ test("mükellef paneli: yeni mükellef ofisin yüklediği faturaları görüyor"
     expect((await res.json()).error.code).toBe("NO_TENANT_MEMBERSHIP");
   } finally {
     await api.dispose();
+  }
+});
+
+test("platformda kayıtlı VKN: başka ofis ekler, mükellefin onayı gerekir", async ({ browser }) => {
+  // Demo ofisi aynı VKN'yi ekler: mükellef bu ofisin; devralma yok, onay iste.
+  const demo = await (await browser.newContext()).newPage();
+  try {
+    await uiLogin(demo, DEMO.owner);
+    await demo.goto(officePath("/taxpayer-requests"));
+    await submitAddTaxpayer(demo, taxpayer, taxpayerEmail);
+    const notice = demo.getByTestId("taxpayer-consent-requested");
+    await expect(notice).toContainText("Mükellefin onayı bekleniyor");
+    await expect(notice).toContainText("platformda zaten kayıtlı");
+    await expect(demo.getByTestId("taxpayer-added")).toHaveCount(0);
+  } finally {
+    await demo.context().close();
+  }
+  // Onaydan önce mükellef hâlâ bu ofiste.
+  const api = await Api.login(ownerEmail, password, slug);
+  try {
+    await engagementOf(api, taxpayer.title);
+  } finally {
+    await api.dispose();
+  }
+
+  // Sahibi e-postadaki bağlantıyla onaylar: mükellef demo ofisine geçer.
+  const token = await mailToken(taxpayerEmail, "/consent/");
+  const tp = await (await browser.newContext()).newPage();
+  try {
+    await uiLogin(tp, taxpayerEmail, password);
+    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
+    await tp.goto(`/consent/${token}`);
+    await expect(tp.getByRole("checkbox").first()).toBeVisible();
+    for (const box of await tp.getByRole("checkbox").all()) await box.check();
+    await tp.getByRole("button", { name: "Onayla" }).click();
+    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
+  } finally {
+    await tp.context().close();
+  }
+  const demoApi = await Api.login(DEMO.owner);
+  try {
+    await engagementOf(demoApi, taxpayer.title);
+  } finally {
+    await demoApi.dispose();
   }
 });

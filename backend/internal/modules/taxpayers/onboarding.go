@@ -13,6 +13,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	notifmodel "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/notifications/model"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/taxpayerctx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -36,7 +37,8 @@ const (
 )
 
 // DefaultMinRequestDuration pads the office's add-mükellef answer so its
-// timing never depends on what happened inside (D1b).
+// timing never tells apart the states of a tax id already on the platform
+// (D1b; new vs existing is told by the answer itself since #1167).
 const DefaultMinRequestDuration = 400 * time.Millisecond
 
 // ConsentTemplate is the email sent to the mükellef.
@@ -54,9 +56,8 @@ type OnboardingConfig struct {
 	MinRequestDuration time.Duration
 }
 
-// Onboarding is the add-mükellef flow (issue #7). The office side never reads
-// the platform's taxpayer records: whether the tax id exists only matters once
-// the mükellef approves (D1b).
+// Onboarding is the add-mükellef flow (issue #7). A new tax id is added at
+// once; a tax id already on the platform needs the mükellef's consent.
 type Onboarding struct {
 	pool     *pgxpool.Pool
 	q        *db.Queries
@@ -118,9 +119,13 @@ type RequestInput struct {
 	ActivityCode string
 }
 
-// Request stores an add-mükellef request and emails the consent link. The
-// work, the answer and (through padding) the duration are the same whether
-// or not the tax id is on the platform: this code path never looks.
+// Request adds a mükellef for the office. A tax id that is not on the
+// platform yet is added at once: the taxpayer and the office's engagement
+// open in the same transaction and the request is stored as approved, no
+// email involved. A tax id that is already on the platform (another office's
+// client, or a company with its own users) still needs the mükellef's
+// consent: the request stays pending and the consent link is emailed, so no
+// office can take over another office's client by typing its tax id.
 // Validation errors are returned without padding: they depend only on the
 // input, never on stored data.
 func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRequest, error) {
@@ -140,17 +145,74 @@ func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRe
 	if err != nil {
 		return OnboardingRequest{}, err
 	}
-	row, err := o.q.CreateOnboardingRequest(ctx, db.CreateOnboardingRequestParams{
-		OrganizationID: in.OrgID, Kind: v.Kind, TaxID: v.TaxID, Title: v.Title, ContactEmail: email,
-		TaxOffice: v.TaxOffice, Address: v.Address, ActivityCode: v.ActivityCode,
-		TokenHash: hash, RequestedBy: pgtype.Int8{Int64: in.UserID, Valid: in.UserID > 0},
-		ExpiresAt: pgtype.Timestamptz{Time: o.now().Add(o.cfg.TTL), Valid: true},
+	var (
+		row    db.TaxpayerOnboardingRequest
+		engRef *uuid.UUID
+	)
+	err = o.withLockedTaxID(ctx, v.TaxID, func(ctx context.Context, q *db.Queries) error {
+		row, err = q.CreateOnboardingRequest(ctx, db.CreateOnboardingRequestParams{
+			OrganizationID: in.OrgID, Kind: v.Kind, TaxID: v.TaxID, Title: v.Title, ContactEmail: email,
+			TaxOffice: v.TaxOffice, Address: v.Address, ActivityCode: v.ActivityCode,
+			TokenHash: hash, RequestedBy: pgtype.Int8{Int64: in.UserID, Valid: in.UserID > 0},
+			ExpiresAt: pgtype.Timestamptz{Time: o.now().Add(o.cfg.TTL), Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := q.LockTaxpayerByTaxID(ctx, v.TaxID); err == nil {
+			// On the platform already: consent flow. The email is queued in
+			// this transaction (best effort, a savepoint), so a caller never
+			// holds a second connection for it.
+			o.sendConsentEmail(ctx, in.OrgName, row, token)
+			return nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		tp, err := q.CreateTaxpayer(ctx, db.CreateTaxpayerParams{Kind: v.Kind, TaxID: v.TaxID, Title: v.Title,
+			TaxOffice: v.TaxOffice, Address: v.Address, ActivityCode: v.ActivityCode})
+		if err != nil {
+			return err
+		}
+		eng, err := q.CreateEngagement(ctx, db.CreateEngagementParams{OrganizationID: in.OrgID, TaxpayerID: tp.ID})
+		if err != nil {
+			return err
+		}
+		if err := q.DecideOnboardingRequest(ctx, db.DecideOnboardingRequestParams{
+			Status: RequestApproved, DecidedBy: pgtype.Int8{Int64: in.UserID, Valid: in.UserID > 0},
+			TaxpayerID: pgtype.Int8{Int64: tp.ID, Valid: true}, EngagementID: pgtype.Int8{Int64: eng.ID, Valid: true},
+			ID: row.ID,
+		}); err != nil {
+			return err
+		}
+		row.Status = RequestApproved
+		engRef = &eng.Uuid
+		return nil
 	})
 	if err != nil {
 		return OnboardingRequest{}, err
 	}
-	o.sendConsentEmail(ctx, in.OrgName, row, token)
-	return o.view(row, nil), nil
+	if engRef != nil {
+		_ = orgctx.Invalidate(ctx, o.inv, in.OrgID)
+	}
+	return o.view(row, engRef), nil
+}
+
+// withLockedTaxID runs fn in a transaction that holds a per-tax-id advisory
+// lock, so two offices adding the same new tax id at once cannot both
+// create it. It bypasses row level security on purpose: whether a tax id is
+// on the platform is decided across offices (a scoped office role would not
+// see another office's client and would try to create it again). Nothing
+// read here is returned to the office beyond added / consent requested.
+// It uses its own connection: a caller in a request scope holds one more
+// for the call, so callers must not run it while holding many (see the
+// bulk import).
+func (o *Onboarding) withLockedTaxID(ctx context.Context, taxID string, fn func(ctx context.Context, q *db.Queries) error) error {
+	return rls.System(ctx, o.pool, "taxpayers: add a mükellef (is the tax id on the platform)", func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "taxpayer-add:"+taxID); err != nil {
+			return err
+		}
+		return fn(ctx, o.q.WithTx(tx))
+	})
 }
 
 // pad waits until start + MinRequestDuration.

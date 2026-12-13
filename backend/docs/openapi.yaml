@@ -77,9 +77,12 @@ tags:
     description: Global mükellef kimliği (VKN/TCKN). Platform kataloğu ve engagement üzerinden ofis görünümü.
   - name: TaxpayerOnboarding
     description: |
-      Mükellef ekleme (issue #7, D1b). Ofis VKN/TCKN ve iletişim bilgisini
-      girer; yanıt her durumda aynıdır ve aynı sürede döner. Engagement
-      yalnızca mükellef onaylayınca açılır.
+      Mükellef ekleme (issue #7, #1167). Ofis VKN/TCKN ve iletişim bilgisini
+      girer. Platformda olmayan bir vergi numarası hemen eklenir (`201 added`,
+      engagement açılır, e-posta gitmez). Platformda zaten kayıtlı bir vergi
+      numarası için mükellefin onayı gerekir (`202 consent_requested`); bu
+      durumda yanıt, kaydın hangi ofiste/ne durumda olduğundan bağımsız olarak
+      aynıdır ve aynı sürede döner (D1b).
   - name: OfficeTransfer
     description: |
       Ofis geçişi (issue #8, D2). Geçmiş veri yeni ofise yalnızca mükellefin
@@ -3926,16 +3929,28 @@ paths:
     post:
       tags: [TaxpayerOnboarding]
       operationId: postTenantTaxpayerRequest
-      summary: Add a mükellef (sends a consent request)
+      summary: Add a mükellef (at once, or with the mükellef's consent)
       description: |
         Requires `tenant.engagements.write`. Validates the VKN/TCKN offline
-        (format and check digit) and emails a consent link to
-        `contact_email`. **The answer never depends on whether the tax id is
-        already on the platform** (D1b): same status (`202`), same body shape
-        (`status: consent_requested`, echo of what the office sent) and a
-        response time padded to a fixed minimum. The platform's taxpayer
-        records are not read at all here. The engagement opens only when the
-        mükellef approves. Rate limited per office.
+        (format and check digit), then (#1167):
+
+        - **tax id not on the platform**: the taxpayer and the office's
+          engagement are created at once and the request is stored as
+          `approved`. `201`, `status: added`, `request.engagement_uuid` set.
+          No e-mail is sent.
+        - **tax id already on the platform** (another office's client, a
+          company with its own users, or any other stored state): the
+          mükellef must approve, so a consent link is emailed to
+          `contact_email` and the engagement opens only on approval. `202`,
+          `status: consent_requested`. This answer (status, body shape,
+          timing padded to a fixed minimum) is the same for every stored
+          state, so it never tells which office has the client (D1b). No
+          office takes over another office's client by typing its tax id.
+
+        New vs existing is visible to the office by design (product
+        decision, #1167). Two offices adding the same new tax id at once
+        cannot both create it (per-tax-id lock): one gets `added`, the
+        other `consent_requested`. Rate limited per office.
       security:
         - bearerAuth: []
       requestBody:
@@ -3945,8 +3960,14 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateTaxpayerRequestRequest"
       responses:
+        "201":
+          description: Added (the tax id was new to the platform)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTaxpayerRequestAccepted"
         "202":
-          description: Consent requested
+          description: Consent requested (the tax id is already on the platform)
           content:
             application/json:
               schema:
@@ -5067,12 +5088,14 @@ paths:
     post:
       tags: [Tenant]
       operationId: sendTaxpayerImport
-      summary: Invite the import's taxpayers (#273)
+      summary: Add the import's taxpayers (#273)
       description: |
-        Requires `tenant.engagements.write`. Opens one add-taxpayer request
-        (consent e-mail, #7) per valid row; invalid rows are `skipped`. Once
+        Requires `tenant.engagements.write`. Runs the add-taxpayer flow per
+        valid row: a tax id new to the platform is `added` at once (with its
+        `engagement_uuid`), one already on the platform gets a consent request
+        (`requested`, consent e-mail, #7); invalid rows are `skipped`. Once
         per import: a second call is `409 IMPORT_ALREADY_SENT`. The outcome
-        is reported per row (`requested`, `skipped`, `failed`). At most 3
+        is reported per row (`added`, `requested`, `skipped`, `failed`). At most 3
         sends and 30 uploads per office every 15 minutes (`429`).
       security:
         - bearerAuth: []
@@ -31124,8 +31147,12 @@ components:
       required: [row, status]
       properties:
         row: { type: integer }
-        status: { type: string, enum: [requested, skipped, failed] }
+        status: { type: string, enum: [added, requested, skipped, failed] }
         request_uuid: { type: string, format: uuid }
+        engagement_uuid:
+          type: string
+          format: uuid
+          description: The new engagement, when `status` is `added`.
         error: { type: string }
     TaxpayerImport:
       type: object
@@ -35377,7 +35404,10 @@ components:
       type: object
       required: [status, request]
       properties:
-        status: { type: string, enum: [consent_requested] }
+        status:
+          type: string
+          enum: [added, consent_requested]
+          description: "`added`: the tax id was new, the mükellef is the office's client now (`request.engagement_uuid`). `consent_requested`: the tax id is already on the platform, the mükellef must approve."
         request: { $ref: "#/components/schemas/TaxpayerRequest" }
 
     TaxpayerConsentPreview:

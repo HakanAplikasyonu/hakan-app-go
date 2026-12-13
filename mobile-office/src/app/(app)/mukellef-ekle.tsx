@@ -22,7 +22,8 @@ const CHECK = 'Kontrol et: levhadan okunamadı.';
 /**
  * Mükellef ekle (#780): vergi levhasının fotoğrafı çekilir ya da seçilir,
  * yapay zekâ VKN/TCKN, unvan, vergi dairesi, adres ve faaliyet kodunu okur;
- * müşavir kontrol edip kaydeder. Kayıt mükellefe onay e-postası gönderir.
+ * müşavir kontrol edip kaydeder. Yeni VKN hemen eklenir; platformda zaten
+ * kayıtlıysa mükellefe onay e-postası gider.
  */
 export default function AddTaxpayerScreen() {
   const router = useRouter();
@@ -97,13 +98,25 @@ export default function AddTaxpayerScreen() {
     );
   }
 
+  if (create.data?.status === 'added') {
+    return (
+      <Screen>
+        <Card>
+          <Text variant="heading">Mükellef eklendi</Text>
+          <Text>{create.data.request.title} mükellefleriniz arasına eklendi.</Text>
+        </Card>
+        <Button title="Tamam" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
   if (create.data) {
     return (
       <Screen>
         <Card>
-          <Text variant="heading">Onay isteği gönderildi</Text>
+          <Text variant="heading">Mükellefin onayı bekleniyor</Text>
           <Text>
-            {create.data.request.title} için {create.data.request.contact_email} adresine onay bağlantısı gitti. Mükellef onaylayınca listenizde görünür.
+            Bu VKN/TCKN platformda zaten kayıtlı, bu yüzden mükellefin onayı gerekiyor. {create.data.request.title} için {create.data.request.contact_email} adresine onay bağlantısı gitti. Mükellef onaylayınca listenizde görünür.
           </Text>
         </Card>
         <Button title="Tamam" onPress={() => router.back()} />

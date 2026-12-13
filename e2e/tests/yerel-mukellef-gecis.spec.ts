@@ -37,8 +37,11 @@ test("mükellef değişir, sekme ve dönem kalır", async ({ page }) => {
   const switcher = page.getByTestId("engagement-switcher");
   await expect(switcher).toBeVisible();
   const position = page.getByTestId("engagement-switcher-position");
-  await expect(position).toContainText(new RegExp(`^\\d+ / ${list.total}`));
+  // Paralel senaryolar demo ofisine mükellef ekliyor (yeni VKN hemen
+  // eklenir, #1167): toplam API'deki sayıdan büyük olabilir, küçük olamaz.
+  await expect(position).toContainText(/^\d+ \/ \d+/);
   const before = (await position.textContent()) ?? "";
+  expect(Number(before.match(/^\d+ \/ (\d+)/)![1])).toBeGreaterThanOrEqual(list.total);
 
   // Sondaysa geri, değilse ileri: her iki durumda aynı sekmede kalınır.
   const next = page.getByTestId("engagement-switcher-next");

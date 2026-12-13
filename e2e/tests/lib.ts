@@ -413,8 +413,35 @@ export function letterToken(letterUuid: string): string {
 }
 
 /**
- * Demo ofisine yeni bir mükellef: ofis onay ister, mükellef kaydolup onaylar.
- * Engagement uuid'ini döner. Dosyalar kendi mükellefine dokunur (#468, #469).
+ * "Mükellef ekle" formunu doldurup gönderir (ofis sayfası
+ * `/taxpayer-requests` açık olmalı). Formun kendi düğmesi: menüdeki
+ * "Mükellef ekle" bağlantısıyla karışmasın.
+ */
+export async function submitAddTaxpayer(
+  page: Page,
+  taxpayer: { vkn: string; title: string },
+  contact: string,
+) {
+  await page.locator('input[name="tax_id"]').fill(taxpayer.vkn);
+  await page.locator('input[name="title"]').fill(taxpayer.title);
+  await page.locator('input[name="contact_email"]').fill(contact);
+  await page.locator("#taxpayer-request-form button[type=submit]").click();
+}
+
+/**
+ * Platformda olmayan yeni bir VKN'yi ofise ekler (#1167): onay e-postası
+ * yok, mükellef hemen ofisin. Formda "Mükellef eklendi" görünür.
+ */
+export async function addNewTaxpayer(page: Page, taxpayer: { vkn: string; title: string }, contact: string) {
+  await submitAddTaxpayer(page, taxpayer, contact);
+  await expect(page.getByTestId("taxpayer-added")).toContainText("Mükellef eklendi");
+}
+
+/**
+ * Demo ofisine yeni bir mükellef: yeni VKN olduğu için onaysız hemen eklenir
+ * (#1167), sonra sahibi uygulamaya davet edilip kaydolur (eskiden onay
+ * veren kişi sahip oluyordu; mükellefin yine bir sahibi olsun). Engagement
+ * uuid'ini döner. Dosyalar kendi mükellefine dokunur (#468, #469).
  */
 export async function addConsentedTaxpayer(
   browser: Browser,
@@ -422,41 +449,15 @@ export async function addConsentedTaxpayer(
   taxpayer: { vkn: string; title: string },
   tag: string,
 ): Promise<string> {
-  const contact = uniqueEmail(tag);
-  const office = await (await browser.newContext()).newPage();
-  try {
-    await uiLogin(office, DEMO.owner);
-    await office.goto(officePath("/taxpayer-requests"));
-    await office.locator('input[name="tax_id"]').fill(taxpayer.vkn);
-    await office.locator('input[name="title"]').fill(taxpayer.title);
-    await office.locator('input[name="contact_email"]').fill(contact);
-    await office.getByRole("button", { name: "Onay iste" }).click();
-    await expect(office.getByText(contact).first()).toBeVisible();
-  } finally {
-    await office.context().close();
-  }
-  const token = await consentTokenFor(contact);
-  const tp = await (await browser.newContext()).newPage();
-  try {
-    await registerWithToken(tp, token, `/consent/${token}`, {
-      name: "E2E",
-      surname: "Mükellef",
-      password: "E2e-Parola-123!",
-    });
-    await expect(tp.getByRole("checkbox").first()).toBeVisible();
-    for (const box of await tp.getByRole("checkbox").all()) await box.check();
-    await tp.getByRole("button", { name: "Onayla" }).click();
-    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
-  } finally {
-    await tp.context().close();
-  }
-  return engagementOf(api, taxpayer.title);
+  return (await addConsentedTaxpayerWithUser(browser, api, taxpayer, tag)).engagement;
 }
 
 /**
- * addConsentedTaxpayer gibi, ama mükellef kullanıcısının giriş bilgisini de
- * döner: mükellef tarafındaki uçları (`/v1/taxpayer/...`, `X-Taxpayer`)
- * çağıran senaryolar için. `taxpayerUuid` X-Taxpayer başlığının değeridir.
+ * addConsentedTaxpayer gibi, ama mükellefin sahip kullanıcısının giriş
+ * bilgisini de döner: ofis mükellefi ekler, sahibi uygulamaya davet eder
+ * (rol: sahip), kişi davetle kaydolup kabul eder. Mükellef tarafındaki
+ * uçları (`/v1/taxpayer/...`, `X-Taxpayer`) çağıran senaryolar için.
+ * `taxpayerUuid` X-Taxpayer başlığının değeridir.
  */
 export async function addConsentedTaxpayerWithUser(
   browser: Browser,
@@ -470,28 +471,38 @@ export async function addConsentedTaxpayerWithUser(
   try {
     await uiLogin(office, DEMO.owner);
     await office.goto(officePath("/taxpayer-requests"));
-    await office.locator('input[name="tax_id"]').fill(taxpayer.vkn);
-    await office.locator('input[name="title"]').fill(taxpayer.title);
-    await office.locator('input[name="contact_email"]').fill(email);
-    await office.getByRole("button", { name: "Onay iste" }).click();
-    await expect(office.getByText(email).first()).toBeVisible();
+    await addNewTaxpayer(office, taxpayer, email);
   } finally {
     await office.context().close();
   }
-  const token = await consentTokenFor(email);
+  const engagement = await engagementOf(api, taxpayer.title);
+  const row = await api.json<{ uuid: string }>(await api.get(`/v1/tenant/engagements/${engagement}/taxpayer`));
+  await inviteTaxpayerOwner(browser, api, engagement, row.uuid, email, password);
+  return { engagement, taxpayerUuid: row.uuid, email, password };
+}
+
+/**
+ * Ofis, mükellefin sahibini uygulamaya davet eder; kişi davet bağlantısıyla
+ * kaydolur ve kabul eder (mükellef paneline düşer).
+ */
+export async function inviteTaxpayerOwner(
+  browser: Browser,
+  api: Api,
+  engagement: string,
+  taxpayerUuid: string,
+  email: string,
+  password: string,
+) {
+  await api.json(await api.post(`/v1/tenant/engagements/${engagement}/invitations`, { email, role: "owner" }));
+  const token = await mailToken(email, "/invite/m/");
   const tp = await (await browser.newContext()).newPage();
   try {
-    await registerWithToken(tp, token, `/consent/${token}`, { name: "E2E", surname: "Mükellef", password });
-    await expect(tp.getByRole("checkbox").first()).toBeVisible();
-    for (const box of await tp.getByRole("checkbox").all()) await box.check();
-    await tp.getByRole("button", { name: "Onayla" }).click();
-    await tp.waitForURL(/\/m\/[0-9a-f-]{36}/);
+    await registerWithToken(tp, token, `/invite/m/${token}`, { name: "E2E", surname: "Mükellef", password });
+    await tp.getByRole("button", { name: "Daveti kabul et" }).click();
+    await tp.waitForURL(new RegExp(`/m/${taxpayerUuid}`));
   } finally {
     await tp.context().close();
   }
-  const engagement = await engagementOf(api, taxpayer.title);
-  const row = await api.json<{ uuid: string }>(await api.get(`/v1/tenant/engagements/${engagement}/taxpayer`));
-  return { engagement, taxpayerUuid: row.uuid, email, password };
 }
 
 /** Seçim alanında (SelectField) seçenek seçer: değerle ya da `{ label }` ile. */

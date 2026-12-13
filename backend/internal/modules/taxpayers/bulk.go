@@ -17,22 +17,21 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/parse"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
-	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rls"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/taxid"
 )
 
 // Bulk taxpayer import (issue #273, setup wizard): an office uploads its
 // taxpayer list as Excel or CSV. The file is read with the excelimport
 // reader, every row is validated and the row-by-row report is stored as a
-// batch. Sending the batch opens one add-mükellef request per valid row
-// (consent email, #7): the same flow, the same answer and the same padding
-// as a single request, so the import reveals nothing about which tax ids
-// are on the platform (D1b).
+// batch. Sending the batch runs the single add-mükellef flow for every valid
+// row (same flow, same padding): a tax id new to the platform is added at
+// once ("added"), one already on the platform gets a consent request
+// ("requested", consent email, #7).
 
 // MaxImportRows bounds one file.
 const MaxImportRows = 1000
 
-// importConcurrency is how many consent requests are opened at once; each
+// importConcurrency is how many rows are sent at once; each
 // is padded to MinRequestDuration.
 const importConcurrency = 8
 
@@ -77,9 +76,11 @@ func (r ImportRow) Valid() bool { return len(r.Errors) == 0 }
 // ImportOutcome is the result of sending one row.
 type ImportOutcome struct {
 	Row         int        `json:"row"`
-	Status      string     `json:"status"` // requested | skipped | failed
+	Status      string     `json:"status"` // added | requested | skipped | failed
 	RequestUUID *uuid.UUID `json:"request_uuid,omitempty"`
-	Error       string     `json:"error,omitempty"`
+	// EngagementUUID is set when the row was added directly.
+	EngagementUUID *uuid.UUID `json:"engagement_uuid,omitempty"`
+	Error          string     `json:"error,omitempty"`
 }
 
 // ImportBatch is a stored import.
@@ -342,9 +343,10 @@ func (im *Importer) List(ctx context.Context, orgID int64) ([]ImportBatch, error
 	return out, nil
 }
 
-// Send opens an add-mükellef request for every valid row of the batch, once.
-// Rows are sent concurrently; each request is the normal single request
-// (padding, consent email). Failures are reported per row.
+// Send runs the add-mükellef flow for every valid row of the batch, once.
+// Rows are sent concurrently; each is the normal single request (padding;
+// direct add for a new tax id, consent email for an existing one).
+// Failures are reported per row.
 func (im *Importer) Send(ctx context.Context, orgID int64, orgName string, userID int64, id uuid.UUID) (ImportBatch, error) {
 	var b db.TaxpayerImportBatch
 	err := database.BeginFunc(ctx, im.pool, func(tx pgx.Tx) error {
@@ -374,22 +376,13 @@ func (im *Importer) Send(ctx context.Context, orgID int64, orgName string, userI
 		return ImportBatch{}, err
 	}
 	out := make([]ImportOutcome, len(rows))
-	// A transaction is not safe for concurrent use: every row gets its own,
-	// under the request's row level security scope when there is one.
-	scoped := rls.InScope(ctx)
-	scope := rls.FromRequest(ctx)
+	// A transaction is not safe for concurrent use: the rows do not share
+	// the request's. Each row is one Onboarding.Request, which does its work
+	// (and queues the consent email) in its own transaction across offices
+	// (rls.System), so a row holds exactly one connection.
 	rowCtx := dbtx.WithTx(ctx, nil)
 	request := func(in RequestInput) (OnboardingRequest, error) {
-		if !scoped {
-			return im.flow.Request(rowCtx, in)
-		}
-		var req OnboardingRequest
-		err := rls.WithScope(rowCtx, im.pool, scope, func(ctx context.Context, _ pgx.Tx) error {
-			var err error
-			req, err = im.flow.Request(ctx, in)
-			return err
-		})
-		return req, err
+		return im.flow.Request(rowCtx, in)
 	}
 	sem := make(chan struct{}, importConcurrency)
 	var wg sync.WaitGroup
@@ -412,6 +405,10 @@ func (im *Importer) Send(ctx context.Context, orgID int64, orgName string, userI
 				return
 			}
 			u := req.UUID
+			if req.Status == RequestApproved {
+				out[i] = ImportOutcome{Row: r.Row, Status: "added", RequestUUID: &u, EngagementUUID: req.EngagementUUID}
+				return
+			}
 			out[i] = ImportOutcome{Row: r.Row, Status: "requested", RequestUUID: &u}
 		}(i, r)
 	}

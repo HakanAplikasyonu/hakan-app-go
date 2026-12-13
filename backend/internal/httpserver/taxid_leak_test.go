@@ -17,10 +17,19 @@ import (
 
 // taxIDInputAllowed lists the only non-platform operations that may take a
 // VKN/TCKN as input. Each one must answer the same way whether or not the id
-// is on the platform (D1b) and has a test proving it:
+// is on the platform (D1b) and has a test proving it, with one deliberate,
+// product-owner-approved exception:
 //
 //	POST /v1/tenant/taxpayer-requests  internal/modules/taxpayers
-//	  TestAddTaxpayerAnswerDoesNotRevealExistence (#7)
+//	  Exception (#1167): a tax id new to the platform is added at once
+//	  (201 added), one already on the platform needs the mükellef's
+//	  consent (202 consent_requested), so new vs existing is visible to
+//	  the office that adds it. What stays hidden is the state of an
+//	  existing id (whose client, owners, ended, pending): every one gets
+//	  the same 202 answer, email and timing, and no office gets another
+//	  office's client without consent.
+//	  TestAddExistingTaxIDAnswersAlike, TestAddNewTaxIDIsAddedDirectly,
+//	  TestConcurrentAddOfSameNewTaxID (#7, #1167)
 //	  TestTaxIDExistenceSideChannels (#171)
 //	PUT /v1/tenant/engagements/{engagementUuid}/invoices/{invoiceUuid}/counterparty-tax-id
 //	  internal/modules/invoices/office

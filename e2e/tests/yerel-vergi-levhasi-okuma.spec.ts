@@ -7,8 +7,8 @@ import { Api, DEMO, officePath, uiLogin, uniqueEmail, uniqueVkn } from "./lib";
  * levhanın fotoğrafını yükler, yapay zekâ VKN/TCKN, unvan, vergi dairesi,
  * adres ve faaliyet kodunu forma yazar. Okunamayan / emin olunamayan /
  * geçersiz alanın yanında "Kontrol et" çıkar; hiçbir şey kendiliğinden
- * kaydedilmez, ofis "Onay iste"ye basınca talep vergi dairesi, adres ve
- * faaliyet koduyla saklanır. Taranmış PDF ve HEIC açık hatayla döner.
+ * kaydedilmez, ofis "Mükellef ekle"ye basınca (yeni VKN: hemen eklenir)
+ * talep vergi dairesi, adres ve faaliyet koduyla saklanır. Taranmış PDF ve HEIC açık hatayla döner.
  * Ofis ayarı kapalıyken düğme görünmez, uç 403 döner.
  *
  * Yapay zekâ e2e'de yok: okuma ucu diğer fiş testlerindeki gibi tarayıcıda
@@ -106,11 +106,11 @@ test("levha okunur, form dolar; eksik alan 'Kontrol et'; kayıt ofisin onayıyla
     const before = await api.json<Requests>(await api.get("/v1/tenant/taxpayer-requests?limit=100"));
     expect(before.items.some((r) => r.tax_id === vkn)).toBe(false);
 
-    // Ofis kontrol eder, eksik kodu girer ve onay ister.
+    // Ofis kontrol eder, eksik kodu girer ve ekler (yeni VKN: onaysız).
     await page.locator('input[name="activity_code"]').fill("471101");
     await page.locator('input[name="contact_email"]').fill(uniqueEmail("levha"));
-    await page.getByRole("button", { name: "Onay iste" }).click();
-    await expect(page.getByText("Mükellefe onay gönderildi").first()).toBeVisible();
+    await page.locator("#taxpayer-request-form button[type=submit]").click();
+    await expect(page.getByTestId("taxpayer-added")).toContainText("Mükellef eklendi");
     await expect(page.getByTestId("cert-check")).toHaveCount(0);
 
     const after = await api.json<Requests>(await api.get("/v1/tenant/taxpayer-requests?limit=100"));

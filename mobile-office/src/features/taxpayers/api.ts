@@ -58,7 +58,11 @@ export function useReadCertificate() {
 
 export type TaxpayerRequestAccepted = Schemas['TaxpayerRequestAccepted'];
 
-/** Mükellef ekle (`POST /v1/tenant/taxpayer-requests`): mükellefe onay e-postası gider. */
+/**
+ * Mükellef ekle (`POST /v1/tenant/taxpayer-requests`): platformda olmayan VKN
+ * hemen eklenir (`added`); zaten kayıtlıysa mükellefe onay e-postası gider
+ * (`consent_requested`).
+ */
 export function useCreateTaxpayerRequest() {
   const org = useOrganization();
   const qc = useQueryClient();

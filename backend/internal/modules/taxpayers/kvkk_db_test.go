@@ -70,6 +70,7 @@ func TestOnboardingApprovalRequiresPrivacyNotice(t *testing.T) {
 	h := NewOnboardingHandler(e.flow, nil).WithNotice(legalusecase.NewPostgres(e.d.Pool))
 	org, user := e.d.Organization(t), e.d.User(t)
 	e.d.Member(t, org, e.d.User(t), "owner")
+	e.d.Taxpayer(t, KindLegal, "1234567890") // on the platform: consent flow
 	token := e.request(t, org, "1234567890", "sahip@alfa.test")
 	var email string
 	_ = e.d.Pool.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, user).Scan(&email)

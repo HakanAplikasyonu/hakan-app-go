@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { API_URL, Api, DEMO, mailToken, registerWithToken, uniqueEmail } from "./lib";
+import { API_URL, Api, DEMO, engagementOf, mailToken, registerWithToken, uniqueEmail } from "./lib";
 
 /**
  * Pilot ofis kurulumu (#273), yalıtılmış: demo verisine dokunmaz, her koşuda
@@ -13,7 +13,8 @@ import { API_URL, Api, DEMO, mailToken, registerWithToken, uniqueEmail } from ".
  * scripts/new-office.sh ofisi açar ve sahibi davet eder → sahip kaydolur →
  * panelde kurulum kartı → sihirbaz: ofis bilgileri, ekip daveti, 200 satırlık
  * liste (3 hatalı satır satır satır raporlanır), Luca, entegratör adımı
- * atlanır, 197 mükellefe toplu onay e-postası.
+ * atlanır, 197 mükellef toplu eklenir (yeni VKN'ler: onay e-postası yok,
+ * #1167).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -136,16 +137,18 @@ test("yarıda bırakılır, kaldığı yerden devam eder", async () => {
   await expect(owner.getByRole("radio", { name: "Luca" })).toBeVisible();
 });
 
-test("Luca seçimi, entegratör adımı atlanır, toplu davet", async () => {
+test("Luca seçimi, entegratör adımı atlanır, toplu ekleme", async () => {
   await owner.getByRole("radio", { name: "Luca" }).check();
   await owner.getByRole("button", { name: "Kaydet ve devam et" }).click();
 
   await expect(owner.getByRole("button", { name: "Bu adımı atla" })).toBeVisible();
   await owner.getByRole("button", { name: "Bu adımı atla" }).click();
 
-  await expect(owner.getByText(`${ROWS - 3} mükellefe onay e-postası gönderilecek`)).toBeVisible();
-  await owner.getByRole("button", { name: "Davetleri gönder" }).click();
-  await expect(owner.getByText(`${ROWS - 3} davet gönderildi, 3 atlandı, 0 başarısız`)).toBeVisible({ timeout: 120_000 });
+  await expect(owner.getByText(`${ROWS - 3} mükellef eklenecek`)).toBeVisible();
+  await owner.getByRole("button", { name: "Listedeki mükellefleri ekle" }).click();
+  await expect(
+    owner.getByText(`${ROWS - 3} mükellef eklendi, 0 mükellefin onayı bekleniyor, 3 atlandı, 0 başarısız`),
+  ).toBeVisible({ timeout: 120_000 });
   await owner.getByRole("button", { name: "Kurulumu bitir" }).click();
   await owner.waitForURL((u) => u.pathname === `/t/${slug}`);
   await expect(owner.getByText("Ofis kurulumunu tamamlayın")).toHaveCount(0);
@@ -154,7 +157,7 @@ test("Luca seçimi, entegratör adımı atlanır, toplu davet", async () => {
   expect(elapsed, `kurulum ${Math.round(elapsed / 1000)} sn sürdü`).toBeLessThan(10 * 60_000);
 });
 
-test("sonuç: talepler ofiste, onay e-postası mükellefte, ayarlar kayıtlı", async () => {
+test("sonuç: mükellefler ofiste, ayarlar kayıtlı", async () => {
   const api = await Api.login(ownerEmail, password, slug);
   try {
     const setup = await api.json<{ accounting_program?: string; completed_at?: string; steps: Record<string, { status: string }> }>(
@@ -175,7 +178,9 @@ test("sonuç: talepler ofiste, onay e-postası mükellefte, ayarlar kayıtlı", 
     const batch = await api.json<{ outcome: { status: string }[] }>(
       await api.get(`/v1/tenant/taxpayer-imports/${imports.items[0].uuid}`),
     );
-    expect(batch.outcome.filter((o) => o.status === "requested")).toHaveLength(ROWS - 3);
+    expect(batch.outcome.filter((o) => o.status === "added")).toHaveLength(ROWS - 3);
+    // Listenin ilk mükellefi ofisin mükellefi oldu.
+    await engagementOf(api, list.first[1]);
 
     // İkinci gönderim yok.
     const again = await api.post(`/v1/tenant/taxpayer-imports/${imports.items[0].uuid}/send`);
@@ -183,6 +188,4 @@ test("sonuç: talepler ofiste, onay e-postası mükellefte, ayarlar kayıtlı", 
   } finally {
     await api.dispose();
   }
-  // Listenin ilk mükellefine onay e-postası gitti.
-  await mailToken(list.first[3], "/consent/");
 });

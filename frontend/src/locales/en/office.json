@@ -5154,7 +5154,7 @@
   "luca_onboarding.download_add": "Download firms to add ({{count}})",
   "luca_onboarding.download_selected": "Download selected",
   "luca_onboarding.open_setup": "Upload client list",
-  "luca_onboarding.add_hint": "{{add}} firms are not your clients in HAKAN: download the list, fill in the email column and upload it in the client list step of the setup wizard; each client gets an approval email and is added once they approve. {{manual}} firms have no tax ID in the Luca list; add them by hand.",
+  "luca_onboarding.add_hint": "{{add}} firms are not your clients in HAKAN: download the list, fill in the email column and upload it in the client list step of the setup wizard; firms not yet on the platform are added at once, those already registered get an approval email. {{manual}} firms have no tax ID in the Luca list; add them by hand.",
   "luca_onboarding.firms_empty": "No unlinked Luca firms.",
   "luca_onboarding.unlinked_taxpayers": "{{count}} clients have no Luca firm chosen; charts are only pulled for linked clients.",
   "luca_onboarding.progress": "Charts read for {{read}}/{{total}} clients",

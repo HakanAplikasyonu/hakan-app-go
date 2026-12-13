@@ -124,6 +124,10 @@ export RATE_LIMIT_TAXPAYER_PREVIEW_LIMIT="${E2E_TAXPAYER_PREVIEW_LIMIT:-1000}"
 # ortasından sonra 429 alınıyor, addConsentedTaxpayer e-postayı listede
 # göremiyordu.
 export RATE_LIMIT_TAXPAYER_REQUEST_LIMIT="${E2E_TAXPAYER_REQUEST_LIMIT:-1000}"
+# Mükellef uygulama daveti de ofis başına 15 dk'da 50: yeni VKN onaysız
+# eklendiği için (#1167) addConsentedTaxpayerWithUser mükellefin sahibini
+# davetle açıyor.
+export RATE_LIMIT_TAXPAYER_INVITE_LIMIT="${E2E_TAXPAYER_INVITE_LIMIT:-1000}"
 # Ofis ekip daveti önizlemesi de aynı (IP başına 15 dk'da 60).
 export RATE_LIMIT_TEAM_INVITE_PREVIEW_LIMIT="${E2E_TEAM_INVITE_PREVIEW_LIMIT:-1000}"
 # setsid: süreç grubu lideri olur, e2e-down grubu birlikte kapatır.
