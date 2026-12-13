@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -51,16 +52,42 @@ type Repository interface {
 	ListTenantRolePermissionSlugsByRoleID(ctx context.Context, roleID int64) ([]string, error)
 }
 
+// RealtimeRevoker drops a user's live realtime subscriptions to an office
+// (the Centrifugo client). Optional: without it a removed member's
+// subscription ends when its short-lived token can no longer be refreshed.
+type RealtimeRevoker interface {
+	RevokeOrganizationAccess(ctx context.Context, userUUID, orgUUID uuid.UUID) error
+}
+
 type Service struct {
 	repo        Repository
 	hooks       OrganizationHooks
 	invalidator orgctx.Invalidator
 	inv         *invitations
+	realtime    RealtimeRevoker
 	now         func() time.Time
 }
 
 func New(repo Repository, hooks OrganizationHooks) *Service {
 	return &Service{repo: repo, hooks: hooks, now: time.Now}
+}
+
+// SetRealtimeRevoker attaches the realtime client used on member removal.
+func (s *Service) SetRealtimeRevoker(r RealtimeRevoker) {
+	s.realtime = r
+}
+
+// revokeRealtime is best effort: the membership is already gone, and the
+// subscription token refresh refuses the channel anyway.
+func (s *Service) revokeRealtime(ctx context.Context, userUUID, orgUUID uuid.UUID) {
+	if s.realtime == nil {
+		return
+	}
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.realtime.RevokeOrganizationAccess(rctx, userUUID, orgUUID); err != nil {
+		slog.Default().WarnContext(ctx, "realtime_revoke_failed", "error", err)
+	}
 }
 
 func (s *Service) SetInvalidator(inv orgctx.Invalidator) {
@@ -356,6 +383,7 @@ func (s *Service) RemoveMember(ctx context.Context, orgUUID, userUUID uuid.UUID,
 		return err
 	}
 	_ = orgctx.Invalidate(ctx, s.invalidator, org.ID)
+	s.revokeRealtime(ctx, user.Uuid, org.Uuid)
 	return nil
 }
 

@@ -6,7 +6,9 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  CopyCheck,
   Flag,
+  ListTree,
   Loader2,
   LockOpen,
   RotateCcw,
@@ -113,6 +115,7 @@ import {
 import { ZReportQuickView } from "./zreport-quick-view";
 
 type CodeLock = ReturnType<typeof codeLockReason>;
+type AppliedCode = { code: string; count: number; undo: () => void };
 
 /** Kartın kendi kimliği: fatura kartı faturanın uuid'i, öbürleri kaydın anahtarı. */
 const cardIdOf = (r: Pick<MonthRecord, "source" | "uuid" | "key">) =>
@@ -276,6 +279,68 @@ export function MonthStackEditor({
     },
     [actions, track],
   );
+
+  /**
+   * "Bu kodu seçilenlerin hepsine uygula" (#1167 UX): kodu değiştirilebilen
+   * öbür kayıtlara (fatura dışı) aynı kod yazılır; bildirimdeki "Geri al"
+   * her kaydı önceki koduna döndürür (önceden kodu olmayan kayıt kodsuz
+   * kalamaz: yeni kodu kalır, bildirim söyler). "Geri al" kartın kod
+   * kutusunun altındadır: pencere kalıcı olduğundan bildirimdeki düğmeye
+   * tıklanamaz.
+   */
+  const [applied, setApplied] = useState<{
+    key: string;
+    code: string;
+    count: number;
+    undo: () => void;
+  } | null>(null);
+  const applyAll = useCallback(
+    (from: MonthRecord, code: string, name?: string) => {
+      const targets = listRef.current.filter(
+        (x) =>
+          x.key !== from.key &&
+          x.source !== "invoice" &&
+          codeEditable(x, perms) &&
+          (codesRef.current[x.key] ?? x.code) !== code,
+      );
+      if (!targets.length) return;
+      const prev = targets.map(
+        (x) => [x, codesRef.current[x.key] ?? x.code] as const,
+      );
+      for (const x of targets) saveCode(x, code, name);
+      setApplied({
+        key: from.key,
+        code,
+        count: targets.length,
+        undo: () => {
+          setApplied(null);
+          let kept = 0;
+          for (const [x, p] of prev) {
+            if (p) saveCode(x, p);
+            else kept++;
+          }
+          if (kept)
+            toast.info(
+              t("office.month_stack.apply_all_undo_kept", { count: kept }),
+            );
+        },
+      });
+    },
+    [perms, saveCode, t],
+  );
+  // Kodu değiştirilebilen kayıtlar ve kodlarına göre sayıları: kartın
+  // "hepsine uygula (N)" sayısı (bu kodu taşımayan öbür kayıtlar).
+  const applyCounts = useMemo(() => {
+    const by = new Map<string, number>();
+    let total = 0;
+    for (const x of list) {
+      if (x.source === "invoice" || !codeEditable(x, perms)) continue;
+      total++;
+      const c = codes[x.key] ?? x.code;
+      by.set(c, (by.get(c) ?? 0) + 1);
+    }
+    return { total, by };
+  }, [list, codes, perms]);
 
   /** Bu pencerede kodu verilmiş kayıt öneri gibi onaylanır. */
   const effective = (cur: MonthRecord): MonthRecord => {
@@ -861,6 +926,12 @@ export function MonthStackEditor({
                       localCode={codes[r.key]}
                       active={i === active}
                       codeEditable={codeEditable(r, perms)}
+                      applyCount={
+                        applyCounts.total -
+                        (applyCounts.by.get(codes[r.key] ?? r.code) ?? 0)
+                      }
+                      onApplyAll={applyAll}
+                      applied={applied?.key === r.key ? applied : null}
                       codeLock={codeLockReason(r, perms)}
                       canUnlock={canApproveAny && canUnapproveForCode(r)}
                       onUnlock={unlock}
@@ -997,7 +1068,7 @@ function RecordWarnings({
           className={cn("flex gap-1.5 text-sm", severityClass(w))}
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{warningLabel(t, w, locale)}</span>
+          <span>{warningLabel(t, w, locale, r.kind)}</span>
         </li>
       ))}
     </ul>
@@ -1015,6 +1086,11 @@ type RecordCardProps = {
   localCode: string | undefined;
   active: boolean;
   codeEditable: boolean;
+  /** Bu kodu taşımayan, kodu değiştirilebilen öbür kayıtların sayısı. */
+  applyCount: number;
+  onApplyAll: (r: MonthRecord, code: string, name?: string) => void;
+  /** Bu karttan az önce hepsine uygulanan kod (geri alınabilir). */
+  applied: AppliedCode | null;
   codeLock: CodeLock;
   /** Kod kilitli ama fişin onayı geri alınabilir (tek tıkla açılır). */
   canUnlock: boolean;
@@ -1039,6 +1115,9 @@ const RecordCard = memo(function RecordCard({
   localCode,
   active,
   codeEditable,
+  applyCount,
+  onApplyAll,
+  applied,
   codeLock,
   canUnlock,
   onUnlock,
@@ -1212,6 +1291,9 @@ const RecordCard = memo(function RecordCard({
             r={r}
             localCode={localCode}
             editable={codeEditable}
+            applyCount={applyCount}
+            onApplyAll={onApplyAll}
+            applied={applied}
             lock={codeLock}
             canUnlock={canUnlock}
             onUnlock={onUnlock}
@@ -1231,6 +1313,9 @@ function CodeBox({
   r,
   localCode,
   editable,
+  applyCount,
+  onApplyAll,
+  applied,
   lock,
   canUnlock,
   onUnlock,
@@ -1242,6 +1327,9 @@ function CodeBox({
   r: MonthRecord;
   localCode: string | undefined;
   editable: boolean;
+  applyCount: number;
+  onApplyAll: (r: MonthRecord, code: string, name?: string) => void;
+  applied: AppliedCode | null;
   /** Kod salt okunursa sebebi (altında yazar). */
   lock: CodeLock;
   canUnlock: boolean;
@@ -1301,6 +1389,7 @@ function CodeBox({
           <CodePicker
             engagement={engagement}
             current={shown}
+            kind={r.kind}
             open={picking}
             onOpenChange={setPicking}
             onPick={(code, name) => {
@@ -1318,8 +1407,8 @@ function CodeBox({
               onClick={() => setPicking(true)}
               data-testid="month-stack-code-search"
             >
-              <Search className="size-3.5" aria-hidden />
-              {t("office.month_stack.code_search")}
+              <ListTree className="size-3.5" aria-hidden />
+              {t("office.month_stack.code_pick")}
             </Button>
           </CodePicker>
           {saving ? (
@@ -1390,6 +1479,46 @@ function CodeBox({
         {r.codeName && shown === r.code ? <span>{r.codeName}</span> : null}
         <CodeBadge r={r} />
       </div>
+      {applied ? (
+        <p
+          className="text-text-2 flex flex-wrap items-center gap-2 text-xs"
+          role="status"
+          data-testid="month-stack-code-applied"
+        >
+          <Check className="text-status-approved size-3.5" aria-hidden />
+          {t("office.month_stack.apply_all_done", {
+            code: applied.code,
+            count: applied.count,
+          })}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-6 px-1.5 text-xs"
+            onClick={applied.undo}
+            data-testid="month-stack-code-apply-undo"
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            {t("office.month_stack.apply_all_undo")}
+          </Button>
+        </p>
+      ) : editable && shown && !invalid && applyCount > 0 ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 text-xs"
+          onClick={() => onApplyAll(r, shown)}
+          data-testid="month-stack-code-apply-all"
+          data-count={applyCount}
+        >
+          <CopyCheck className="size-3.5" aria-hidden />
+          {t("office.month_stack.apply_all", {
+            code: shown,
+            count: applyCount,
+          })}
+        </Button>
+      ) : null}
       {invalid ? (
         <p className="text-danger text-xs">
           {t("office.month_stack.code_invalid")}

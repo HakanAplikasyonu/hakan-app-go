@@ -10,6 +10,16 @@ const (
 	LocaleEN Locale = "en"
 )
 
+// JobFailed is the text stored on a failed background job (bulk action,
+// import, export) and shown to its user. The cause (database, storage or
+// Go error text) goes to the server log only.
+func JobFailed(locale Locale) string {
+	if locale == LocaleEN {
+		return "The job could not be completed. The cause is in the server log."
+	}
+	return "İş tamamlanamadı. Nedeni sunucu günlüğüne yazıldı."
+}
+
 // Normalize returns a supported locale or the fallback.
 func Normalize(locale string) Locale {
 	switch strings.ToLower(strings.TrimSpace(locale)) {

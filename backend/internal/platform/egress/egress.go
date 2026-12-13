@@ -170,7 +170,72 @@ func (c Config) HTTPClient(timeout time.Duration) (*http.Client, error) {
 			return nil, nil // not an allowlisting host: direct
 		}
 	}
-	return &http.Client{Transport: tr, Timeout: timeout}, nil
+	return &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: c.checkRedirect}, nil
+}
+
+// ErrRedirectRefused: the client refused to follow a redirect.
+var ErrRedirectRefused = errors.New("egress: redirect refused")
+
+// maxRedirects matches net/http's default limit.
+const maxRedirects = 10
+
+// checkRedirect follows a redirect only to http(s) and only when it stays
+// on the host that was called or goes to another public host. A call to a
+// host that leaves from the fixed IP (Proxied) may not be redirected to any
+// other host, and no redirect may reach a loopback, private, link-local or
+// unspecified address.
+func (c Config) checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("%w: more than %d redirects", ErrRedirectRefused, maxRedirects)
+	}
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+		return fmt.Errorf("%w: scheme %q", ErrRedirectRefused, req.URL.Scheme)
+	}
+	if len(via) == 0 {
+		return nil
+	}
+	from := via[0].URL.Hostname()
+	to := req.URL.Hostname()
+	if strings.EqualFold(strings.TrimSuffix(from, "."), strings.TrimSuffix(to, ".")) {
+		return nil
+	}
+	if c.Proxied(from) {
+		return fmt.Errorf("%w: cross-host redirect from an allowlisted host", ErrRedirectRefused)
+	}
+	if internalHost(req.Context(), to) {
+		return fmt.Errorf("%w: internal address", ErrRedirectRefused)
+	}
+	return nil
+}
+
+// internalHost reports whether host is, or resolves to, an address that
+// must never be the target of a redirect. A name that does not resolve is
+// left to the transport (the request then fails on its own).
+func internalHost(ctx context.Context, host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	if h == "" || h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return internalIP(ip)
+	}
+	lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupIPAddr(lctx, h)
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if internalIP(a.IP) {
+			return true
+		}
+	}
+	return false
+}
+
+func internalIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsUnspecified()
 }
 
 // Status is the result of one IP check.
@@ -204,7 +269,10 @@ func Check(ctx context.Context, hc Doer, cfg Config, now time.Time) (Status, err
 	}
 	ip, err := publicIP(ctx, hc, cfg.CheckURL)
 	if err != nil {
-		st.Error = err.Error()
+		// The stored status is shown on the platform page: a fixed text.
+		// The cause (transport or proxy error) is in the returned error,
+		// which the checker logs and reports.
+		st.Error = ErrCheck.Error()
 		return st, fmt.Errorf("%w: %v", ErrCheck, err)
 	}
 	st.ObservedIP = ip

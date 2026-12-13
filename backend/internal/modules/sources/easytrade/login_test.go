@@ -51,7 +51,7 @@ func loginServer(t *testing.T, status int, body string) (*loginFake, *httptest.S
 }
 
 func TestLogin401BadCredentialsWithMessage(t *testing.T) {
-	_, srv := loginServer(t, http.StatusUnauthorized, `{"message":"E-posta veya şifre hatalı."}`)
+	_, srv := loginServer(t, http.StatusUnauthorized, `{"message":"Kimlik doğrulanamadı (iç kod 17)."}`)
 	_, err := SignIn(context.Background(), srv.URL, srv.Client(), "a@b.c", "secret")
 	if !errors.Is(err, ErrBadLogin) || errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("err = %v, want ErrBadLogin", err)
@@ -64,6 +64,7 @@ func TestLogin401BadCredentialsWithMessage(t *testing.T) {
 	if le.Host != host || le.Status != http.StatusUnauthorized {
 		t.Fatalf("host/status = %q %d, want %q 401", le.Host, le.Status, host)
 	}
+	// Easytrade's own words are never shown, only a fixed text.
 	want := "Easytrade (" + host + ") 401: E-posta veya şifre hatalı."
 	if got := le.UserMessage(); got != want {
 		t.Fatalf("message = %q, want %q", got, want)
@@ -84,7 +85,7 @@ func TestLogin422InvalidInputWithField(t *testing.T) {
 	if le.Field != "password" || le.Reason() != "Şifre: Şifre en az 4 karakter olmalıdır." {
 		t.Fatalf("field = %q reason = %q", le.Field, le.Reason())
 	}
-	if !strings.HasSuffix(le.UserMessage(), " 422: Şifre: Şifre en az 4 karakter olmalıdır.") {
+	if !strings.HasSuffix(le.UserMessage(), " 422: Şifre: Easytrade bu değeri kabul etmedi (biçim veya uzunluk hatalı).") {
 		t.Fatalf("message = %q", le.UserMessage())
 	}
 }
@@ -185,7 +186,7 @@ func TestLogin403(t *testing.T) {
 		not       error
 	}{
 		"license expired": {`{"message":"Lisans süresi doldu","error_code":"LICENSE_EXPIRED"}`, "403: Easytrade lisansınızın süresi dolmuş.", ErrLicense, ErrForbidden},
-		"no permission":   {`{"message":"Bu kanal için yetkiniz yok."}`, "403: Bu kanal için yetkiniz yok.", ErrForbidden, ErrLicense},
+		"no permission":   {`{"message":"Bu kanal için yetkiniz yok."}`, "403: Bu Easytrade kullanıcısının bu kanaldan giriş yetkisi yok.", ErrForbidden, ErrLicense},
 	} {
 		_, srv := loginServer(t, http.StatusForbidden, c.body)
 		_, err := SignIn(context.Background(), srv.URL, srv.Client(), "a@b.c", "secret")
@@ -242,7 +243,12 @@ func TestLoginErrResponse(t *testing.T) {
 		if got["EASYTRADE_HOST"] != host || got["EASYTRADE_STATUS"] != strconv.Itoa(c.status) {
 			t.Errorf("%d: details %v", c.status, got)
 		}
-		if c.status == 422 && got["EASYTRADE_FIELD"] != "Şifre: Şifre en az 4 karakter olmalıdır." {
+		for _, raw := range []string{"geçersiz.", "karakter", "kanal için"} {
+			if strings.Contains(rec.Body.String(), raw) {
+				t.Errorf("%d: Easytrade's text %q reached the response: %s", c.status, raw, rec.Body.String())
+			}
+		}
+		if c.status == 422 && got["EASYTRADE_FIELD"] != "Şifre: Easytrade bu değeri kabul etmedi (biçim veya uzunluk hatalı)." {
 			t.Errorf("422: field detail %v", got)
 		}
 	}
@@ -286,6 +292,11 @@ func TestLoginOtherStatusesAreHTTPErrors(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "EASYTRADE_LOGIN_REJECTED") ||
 			!strings.Contains(rec.Body.String(), ") "+strconv.Itoa(c.status)+": ") {
 			t.Errorf("%d: response %d %s", c.status, rec.Code, rec.Body.String())
+		}
+		for _, raw := range []string{"İstek hatalı", "Cihaz türü android", "Server Error", "<html>"} {
+			if strings.Contains(rec.Body.String(), raw) {
+				t.Errorf("%d: upstream text %q reached the response: %s", c.status, raw, rec.Body.String())
+			}
 		}
 	}
 	// A 422 on email or password is still the invalid-input refusal, even

@@ -14,6 +14,7 @@ import {
   buildMonthRecords,
   canApprove,
   canChangeCode,
+  captureKind,
   filterRecords,
   flagEntity,
   needsAttention,
@@ -292,6 +293,29 @@ describe("buildMonthRecords", () => {
     expect(loose.code).toBe("770.01");
     expect(loose.warnings[0].severity).toBe("blocker");
     expect(canApprove(loose)).toBe(false);
+
+    // Her sekme yalnız kendi türünü gösterir: Masraf'ta Z raporu yok,
+    // Z raporu sekmesinde masraf yok; türlerin toplamı Tümü.
+    const tabs = recordTabCounts(records, PREVIEW_KINDS);
+    for (const k of PREVIEW_KINDS) {
+      const shown = filterRecords(records, { kind: k, filter: "", search: "" });
+      expect(shown.every((r) => r.kind === k)).toBe(true);
+      expect(shown).toHaveLength(tabs.find((x) => x.tab === k)!.total);
+    }
+    const expenses = filterRecords(records, {
+      kind: "expense",
+      filter: "",
+      search: "",
+    });
+    expect(expenses.map((r) => r.source).sort()).toEqual([
+      "expense",
+      "journal_draft",
+    ]);
+    expect(
+      filterRecords(records, { kind: "z_report", filter: "", search: "" }).map(
+        (r) => r.source,
+      ),
+    ).toEqual(["retail_sale"]);
   });
 });
 
@@ -375,6 +399,19 @@ describe("unreadable receipt photos", () => {
     expect(r.receipt).toBe(capture(1).uuid);
     expect(r.date).toBe("2026-10-05T09:00:00Z");
     expect(r.draft).toBeNull();
+  });
+
+  it("go to the tab of the kind the reader saw (unknown = Masraf)", () => {
+    const kinds = buildMonthRecords({
+      unreadable: [
+        capture(1, { kind: "fuel_receipt" }),
+        capture(2, { kind: "purchase_invoice" }),
+        capture(3, { kind: "other" }),
+        capture(4, { kind: null }),
+      ],
+    }).map((r) => r.kind);
+    expect(kinds).toEqual(["expense", "purchase_invoice", "other", "expense"]);
+    expect(captureKind("z_report")).toBe("z_report");
   });
 
   it("need attention, cannot be approved, coded or flagged", () => {

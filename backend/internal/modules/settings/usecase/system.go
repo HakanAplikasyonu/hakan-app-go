@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"runtime"
 	"time"
@@ -188,7 +189,7 @@ func (s *SystemService) checkServices(ctx context.Context) SystemServicesHealth 
 				ServiceHealth: ServiceHealth{
 					Status:    "down",
 					LatencyMS: lat,
-					Message:   err.Error(),
+					Message:   downMessage(ctx, "database", err),
 				},
 				Pool: poolStats,
 			}
@@ -223,7 +224,7 @@ func (s *SystemService) checkServices(ctx context.Context) SystemServicesHealth 
 			health.Redis = ServiceHealth{
 				Status:    "down",
 				LatencyMS: lat,
-				Message:   err.Error(),
+				Message:   downMessage(ctx, "redis", err),
 			}
 		} else {
 			status := "healthy"
@@ -256,7 +257,7 @@ func (s *SystemService) checkServices(ctx context.Context) SystemServicesHealth 
 				ServiceHealth: ServiceHealth{
 					Status:    "down",
 					LatencyMS: lat,
-					Message:   err.Error(),
+					Message:   downMessage(ctx, "storage", err),
 				},
 				Driver: driverName,
 			}
@@ -288,7 +289,7 @@ func (s *SystemService) checkServices(ctx context.Context) SystemServicesHealth 
 			health.Meilisearch = ServiceHealth{
 				Status:    "down",
 				LatencyMS: lat,
-				Message:   err.Error(),
+				Message:   downMessage(ctx, "meilisearch", err),
 			}
 		} else {
 			health.Meilisearch = ServiceHealth{
@@ -304,6 +305,15 @@ func (s *SystemService) checkServices(ctx context.Context) SystemServicesHealth 
 	}
 
 	return health
+}
+
+// ServiceDownMessage is what the platform system page shows for a failed
+// check. The cause (driver error with host names, ports, users) is logged.
+const ServiceDownMessage = "health check failed; see the server logs"
+
+func downMessage(ctx context.Context, service string, err error) string {
+	slog.Default().WarnContext(ctx, "system_health_check_failed", "service", service, "error", err)
+	return ServiceDownMessage
 }
 
 func roundLatency(d time.Duration) float64 {

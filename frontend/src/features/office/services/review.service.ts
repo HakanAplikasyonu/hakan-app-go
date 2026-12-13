@@ -200,12 +200,12 @@ export const reviewService = {
       { body: { codes }, silent: true },
     );
   },
-  accounts(slug: string, engagement: string, q: string) {
+  accounts(slug: string, engagement: string, q: string, limit = 50) {
     return tenantRequest<AccountPlanAccountPage>(
       slug,
       "GET",
       `/v1/tenant/engagements/${enc(engagement)}/account-plan/accounts`,
-      { query: { q, limit: 50 }, silent: true },
+      { query: { q, limit }, silent: true },
     );
   },
 };

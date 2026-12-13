@@ -260,6 +260,24 @@ function draftStatus(
 }
 
 /**
+ * Okunamayan fotoğrafın sekmesi: okuyucunun söylediği tür. Z raporu Z
+ * sekmesinde, fatura fotoğrafı Alış'ta, "diğer" Diğer'de; türü bilinmeyen
+ * ya da fiş olan fotoğraf Masraf'ta (mobilden gelen fişlerin çoğu).
+ */
+export function captureKind(kind: string | null | undefined): PreviewKind {
+  switch (kind) {
+    case "z_report":
+      return "z_report";
+    case "purchase_invoice":
+      return "purchase_invoice";
+    case "other":
+      return "other";
+    default:
+      return "expense";
+  }
+}
+
+/**
  * Ayın kayıtları: kaynak listelerden, fişleri ve uyarıları kayda bağlanmış.
  * Kaynağı listelenmeyen fiş (elle fiş, bordro ya da kaynağı başka ayda)
  * kendi satırıdır (kaynak `journal_draft`), böylece ayın her fişi bir
@@ -504,7 +522,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
     if (c.status !== "failed") continue;
     out.push(
       finish({
-        kind: c.kind === "z_report" ? "z_report" : "expense",
+        kind: captureKind(c.kind),
         source: "receipt_capture",
         uuid: c.uuid,
         date: c.created_at ?? null,

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/config"
+	"github.com/google/uuid"
 )
 
 // Publisher sends messages to Centrifugo channels.
@@ -151,6 +152,67 @@ func (c *CentrifugoClient) ActiveChannels(ctx context.Context, pattern string) (
 		channels = append(channels, name)
 	}
 	return channels, nil
+}
+
+type unsubscribeRequest struct {
+	Method string            `json:"method"`
+	Params unsubscribeParams `json:"params"`
+}
+
+type unsubscribeParams struct {
+	User    string `json:"user"`
+	Channel string `json:"channel"`
+}
+
+// Unsubscribe removes every live subscription of user (the connection
+// token's sub, the user UUID) to channel, on every Centrifugo node. The
+// client is told not to resubscribe; a later subscribe needs a new
+// subscription token, which checks the permission again.
+func (c *CentrifugoClient) Unsubscribe(ctx context.Context, user, channel string) error {
+	if c == nil {
+		return nil
+	}
+	if user == "" || channel == "" {
+		return fmt.Errorf("realtime: user and channel are required")
+	}
+	body, err := json.Marshal(unsubscribeRequest{
+		Method: "unsubscribe",
+		Params: unsubscribeParams{User: user, Channel: channel},
+	})
+	if err != nil {
+		return fmt.Errorf("realtime: marshal unsubscribe: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiURL+"/api", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("realtime: new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "apikey "+c.apiKey)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("realtime: unsubscribe request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("realtime: unsubscribe status %d", resp.StatusCode)
+	}
+	var out struct {
+		Error *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &out) == nil && out.Error != nil {
+		return fmt.Errorf("realtime: unsubscribe error %d: %s", out.Error.Code, out.Error.Message)
+	}
+	return nil
+}
+
+// RevokeOrganizationAccess drops the user's live subscriptions to the
+// office channel (org:{uuid}) after the membership was removed.
+func (c *CentrifugoClient) RevokeOrganizationAccess(ctx context.Context, userUUID, orgUUID uuid.UUID) error {
+	return c.Unsubscribe(ctx, userUUID.String(), OrganizationChannel(orgUUID))
 }
 
 // NoopPublisher discards publishes (tests / disabled realtime).

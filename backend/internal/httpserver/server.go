@@ -395,6 +395,10 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	legalSvc := legalusecase.NewPostgres(deps.DB)
 	orgRepo := orgrepository.NewPostgres(deps.DB, deps.Queries)
 	orgSvc := orgusecase.New(orgRepo, nil)
+	// A removed member's live org:{uuid} subscription is dropped at once.
+	if rv, ok := deps.Realtime.(orgusecase.RealtimeRevoker); ok {
+		orgSvc.SetRealtimeRevoker(rv)
+	}
 	organizationsmodule.RegisterRoutes(mux, orghandler.New(orgSvc, activityRec), tokens, loader)
 	var (
 		tenantResolver     orgctx.Resolver

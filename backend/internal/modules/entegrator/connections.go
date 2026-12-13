@@ -293,7 +293,7 @@ func (c *Connections) view(ctx context.Context, row db.SourceConnection) (Connec
 		v.LastSuccessAt = &t
 	}
 	if len(row.LastError) > 0 && row.Status != "active" {
-		v.Error = errorView(row.LastError)
+		v.Error = errorView(row.LastError, info.IPFiltered)
 	}
 	runs, err := c.q.ListSyncRuns(ctx, db.ListSyncRunsParams{TaxpayerID: row.TaxpayerID, ConnectionID: row.ID, Lim: 1})
 	if err != nil {
@@ -309,7 +309,7 @@ func (c *Connections) view(ctx context.Context, row db.SourceConnection) (Connec
 		_ = json.Unmarshal(r.Counters, &rv.Counters)
 		v.LastRun = &rv
 		if v.Error == nil && r.Status == "failed" && len(r.Error) > 0 {
-			v.Error = errorView(r.Error)
+			v.Error = errorView(r.Error, info.IPFiltered)
 		}
 	}
 	if Scheduled(row.SourceSystem) {
@@ -365,7 +365,7 @@ func (c *Connections) schedule(ctx context.Context, row db.SourceConnection, ipF
 		sv.NextSyncAt, sv.NextNightlyAt = &next, &n
 	}
 	if row.SyncFailures > 0 || !sv.Active {
-		if e := errorView(row.LastError); e != nil && len(row.LastError) > 0 {
+		if e := errorView(row.LastError, ipFiltered); e != nil && len(row.LastError) > 0 {
 			sv.LastError = &ScheduleError{Kind: e.Kind, Message: FailureText(e.Kind, ipFiltered)}
 		}
 	}
@@ -463,8 +463,11 @@ func ProgressFrom(now time.Time, rows []db.SyncWindowMonthsRow, ublPending int) 
 	return p
 }
 
-// errorView reads errorJSON's shape ({"kind", "message"}) or a plain message.
-func errorView(raw []byte) *ConnectionError {
+// errorView reads errorJSON's shape ({"kind", "code", "message"}). The
+// stored message is the raw error (integrator answer, transport or database
+// text) and stays server-side; the office sees the fixed Turkish text of the
+// kind and, when it looks like one, the integrator's short error code.
+func errorView(raw []byte, ipFiltered bool) *ConnectionError {
 	var e struct {
 		Kind    string `json:"kind"`
 		Code    string `json:"code"`
@@ -474,14 +477,27 @@ func errorView(raw []byte) *ConnectionError {
 	if json.Unmarshal(raw, &e) != nil {
 		return nil
 	}
-	msg := e.Message
-	if msg == "" {
-		msg = e.Error
-	}
-	if msg == "" && e.Kind == "" {
+	if e.Message == "" && e.Error == "" && e.Kind == "" {
 		return nil
 	}
-	return &ConnectionError{Kind: e.Kind, Code: e.Code, Message: msg}
+	return &ConnectionError{Kind: e.Kind, Code: safeCode(e.Code), Message: FailureText(e.Kind, ipFiltered)}
+}
+
+// safeCode keeps an integrator error code only when it is a short token
+// (letters, digits, "_", "-", ".", ":"), never free text.
+func safeCode(code string) string {
+	code = strings.TrimSpace(code)
+	if code == "" || len(code) > 40 {
+		return ""
+	}
+	for _, r := range code {
+		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+			r == '_' || r == '-' || r == '.' || r == ':'
+		if !ok {
+			return ""
+		}
+	}
+	return code
 }
 
 // List returns the taxpayer's integrator connections.
