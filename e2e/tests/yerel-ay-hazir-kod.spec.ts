@@ -108,8 +108,11 @@ test("masraf sekmesi yalnız masraf; kod satırda hazır listeden, Tab sıradaki
     await office.keyboard.press("c");
     await expect(picker).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  // Son kullanılan kod en üstte.
-  await expect(picker.getByTestId("code-picker-quick-item").first()).toHaveAttribute("data-code", "770.02");
+  // Üstte kaydın önerilen kodu (varsa), ardından son kullanılanlar.
+  const top = picker.getByTestId("code-picker-quick-item");
+  await expect(top.first()).toHaveAttribute("data-value", /^[sr]:/);
+  await expect(picker.locator('[data-testid="code-picker-quick-item"][data-value$=":770.02"]').first()).toBeVisible();
+  expect(await top.evaluateAll((els) => els.findIndex((e) => e.getAttribute("data-code") === "770.02"))).toBeLessThan(2);
   await office.keyboard.type("760.01");
   await expect(office.getByRole("option", { name: /760\.01/ }).first()).toBeVisible();
   await office.keyboard.press("Tab");
