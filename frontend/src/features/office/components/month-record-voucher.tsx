@@ -29,6 +29,7 @@ import { relatedHref } from "../lib/related-href";
 import { officeInvoiceService } from "../services/office-invoices.service";
 import { DocumentThumb, recordDocument } from "./month-record-document";
 import { severityClass, warningLabel } from "./month-record-parts";
+import { UnreadableActions } from "./month-record-unreadable";
 import { CodePicker } from "./review-code-picker";
 
 const amount = (v: string | undefined) =>
@@ -258,6 +259,8 @@ export function RecordVoucher({
         </div>
         {entry ? (
           <VoucherLines entry={entry} />
+        ) : r.source === "receipt_capture" ? (
+          <UnreadableActions engagement={engagement} record={r} />
         ) : (
           <div
             className="border-line text-muted-foreground flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-xs"

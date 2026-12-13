@@ -9,7 +9,11 @@
  */
 import type { BankPosting } from "../services/bank-posting.service";
 import type { OfficeInvoice } from "../services/office-invoices.service";
-import type { Expense, RetailSale } from "../services/receipts.service";
+import type {
+  Expense,
+  ReceiptCapture,
+  RetailSale,
+} from "../services/receipts.service";
 import type { ReviewSuggestion } from "../services/review.service";
 import type { ApiDataWarning } from "../services/warnings.service";
 import {
@@ -23,17 +27,29 @@ import { warningTransactions } from "./warning-transactions";
 
 /** Kaydın kaynağı; uyarının ve "İlişkili kayıtlar"ın tür adlarıyla aynı. */
 export type RecordSource =
-  "invoice" | "expense" | "retail_sale" | "bank_transaction" | "journal_draft";
+  | "invoice"
+  | "expense"
+  | "retail_sale"
+  | "bank_transaction"
+  | "journal_draft"
+  /** Okunamayan fiş fotoğrafı: taslağı yok (#568). */
+  | "receipt_capture";
 
 /** Kaydın bir bakışta durumu. */
 export type RecordStatus =
-  "needs_code" | "suggested" | "approved" | "transferred";
+  | "needs_code"
+  | "suggested"
+  | "approved"
+  | "transferred"
+  /** Fotoğraf okunamadı: kayıt elle girilir ya da yenisi istenir. */
+  | "unreadable";
 
 export const RECORD_STATUSES: readonly RecordStatus[] = [
   "needs_code",
   "suggested",
   "approved",
   "transferred",
+  "unreadable",
 ];
 
 /** Kodun nereden geldiği: atanmış, öneri, fiş ayarı (Z raporu) ya da yok. */
@@ -133,6 +149,7 @@ export function lowConfidence(r: Pick<MonthRecord, "confidence" | "status">) {
 export function needsAttention(r: MonthRecord) {
   return (
     r.status === "needs_code" ||
+    r.status === "unreadable" ||
     r.warnings.length > 0 ||
     !!r.flag ||
     lowConfidence(r)
@@ -150,6 +167,8 @@ export type MonthSources = {
   invoices?: readonly OfficeInvoice[];
   suggestions?: readonly ReviewSuggestion[];
   expenses?: readonly Expense[];
+  /** Okunamayan fiş yüklemeleri (status=failed, yükleme ayı). */
+  unreadable?: readonly ReceiptCapture[];
   retailSales?: readonly RetailSale[];
   bank?: readonly BankPosting[];
   warnings?: readonly ApiDataWarning[];
@@ -475,6 +494,39 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         origin: e.capture_method,
         sourceApproved: e.approval_status === "approved",
         checks: [...(e.checks ?? []), ...(e.read_checks ?? [])],
+      }),
+    );
+  }
+
+  // Okunamayan fotoğraflar (#568): taslak oluşmadı, ama ayın işi; ofis
+  // fotoğrafa bakar, elle girer ya da mükelleften yenisini ister.
+  for (const c of src.unreadable ?? []) {
+    if (c.status !== "failed") continue;
+    out.push(
+      finish({
+        kind: c.kind === "z_report" ? "z_report" : "expense",
+        source: "receipt_capture",
+        uuid: c.uuid,
+        date: c.created_at ?? null,
+        number: "",
+        party: "",
+        description: "",
+        amount: null,
+        currency: "TRY",
+        code: "",
+        codeName: "",
+        codeCount: 0,
+        codeOrigin: "none",
+        confidence: null,
+        reason: "",
+        reasonCode: "",
+        pending: [],
+        suggestions: [],
+        status: "unreadable",
+        draft: null,
+        receipt: c.uuid,
+        hasFile: true,
+        sourceApproved: false,
       }),
     );
   }
@@ -819,5 +871,7 @@ export function liveLineCode(s: ReviewSuggestion) {
 
 /** "İncelemeye işaretle" uyarısının varlık türü (fiş satırı işaretlenmez). */
 export function flagEntity(r: MonthRecord) {
-  return r.source === "journal_draft" ? null : r.source;
+  return r.source === "journal_draft" || r.source === "receipt_capture"
+    ? null
+    : r.source;
 }

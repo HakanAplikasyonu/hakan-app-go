@@ -366,7 +366,11 @@ export function MonthEditGrid({
                 {t(`office.month.kind_short.${rec.kind}`)}
               </span>
               <span className="truncate font-medium">
-                {rec.party || rec.description || "—"}
+                {rec.party ||
+                  rec.description ||
+                  (rec.status === "unreadable"
+                    ? t("office.month_unified.unreadable_title")
+                    : "—")}
               </span>
               {rec.number ? (
                 <span className="text-muted-foreground shrink-0 truncate text-[11px]">

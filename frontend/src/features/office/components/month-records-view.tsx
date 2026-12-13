@@ -43,6 +43,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { permissions } from "@/config/permissions";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useDialogs } from "@/providers/dialog-provider";
@@ -64,6 +65,7 @@ import {
   canApprove,
   codeEditable,
   filterRecords,
+  flagEntity,
   lowConfidence,
   needsAttention,
   rangeKeys,
@@ -91,6 +93,7 @@ import {
   warningShort,
 } from "./month-record-parts";
 import { MonthEditGrid } from "./month-edit-grid";
+import { UnreadableActions } from "./month-record-unreadable";
 import { RecordVoucher } from "./month-record-voucher";
 import { MonthStackEditor } from "./month-stack-editor";
 import { CodePicker } from "./review-code-picker";
@@ -353,7 +356,7 @@ function RecordSheet({
                 <ChevronRight className="size-4" aria-hidden />
               </Button>
               <div className="ml-auto flex flex-wrap gap-2">
-                {canFlag && r.source !== "journal_draft" ? (
+                {canFlag && flagEntity(r) ? (
                   <Button
                     type="button"
                     size="sm"
@@ -584,6 +587,8 @@ function RecordDetail({
       return <ExpenseQuickView engagement={engagement} expense={r.uuid} />;
     case "retail_sale":
       return <ZReportQuickView engagement={engagement} sale={r.uuid} />;
+    case "receipt_capture":
+      return <UnreadableActions engagement={engagement} record={r} />;
     case "bank_transaction":
       return (
         <BankTransactionMatchingPanel
@@ -639,6 +644,10 @@ export function MonthRecordsView({
   mode = "list",
 }: MonthRecordsViewProps) {
   const { t, locale } = useLocale();
+  // Düzenleme modu tablosu geniş ekran içindir (sütunlar ~1040 px); dar
+  // ekranda liste gösterilir, üstünde kısa bir not.
+  const narrow = useIsMobile();
+  const gridMode = mode === "edit" && !narrow;
   const { permissions: perms } = useTenant();
   const { confirm } = useDialogs();
   const actions = useMonthRecordActions(engagement, period);
@@ -699,8 +708,8 @@ export function MonthRecordsView({
   const openRecord = openIndex >= 0 ? shown[openIndex] : null;
   const entryOf = useMemo(() => entryMap(entries), [entries]);
   const gridRows = useMemo(
-    () => (mode === "edit" ? editRows(shown, entryOf) : []),
-    [mode, shown, entryOf],
+    () => (gridMode ? editRows(shown, entryOf) : []),
+    [gridMode, shown, entryOf],
   );
 
   const report = useCallback(
@@ -778,7 +787,7 @@ export function MonthRecordsView({
 
   const flag = useCallback(
     async (list: readonly MonthRecord[]) => {
-      const flaggable = list.filter((r) => r.source !== "journal_draft");
+      const flaggable = list.filter((r) => flagEntity(r) !== null);
       if (!flaggable.length) return;
       const on = flaggable.some((r) => !r.flag);
       await run(async () => {
@@ -958,6 +967,16 @@ export function MonthRecordsView({
         </span>
       </div>
 
+      {mode === "edit" && narrow ? (
+        <p
+          className="border-line bg-surface-2 text-text-2 rounded-lg border px-3 py-2 text-sm"
+          role="status"
+          data-testid="month-edit-narrow"
+        >
+          {t("office.month_unified.edit_narrow")}
+        </p>
+      ) : null}
+
       {loading && !records.length ? null : !shown.length ? (
         <EmptyState
           className="border-line rounded-lg border"
@@ -967,7 +986,7 @@ export function MonthRecordsView({
               : t("office.month_records.none")
           }
         />
-      ) : mode === "edit" ? (
+      ) : gridMode ? (
         <MonthEditGrid
           engagement={engagement}
           rows={gridRows}
@@ -1133,7 +1152,11 @@ export function MonthRecordsView({
                               </span>
                             ) : null}
                             <span className="truncate font-medium">
-                              {r.party || r.description || "—"}
+                              {r.party ||
+                                r.description ||
+                                (r.status === "unreadable"
+                                  ? t("office.month_unified.unreadable_title")
+                                  : "—")}
                             </span>
                           </span>
                           <span className="text-muted-foreground truncate text-xs">
