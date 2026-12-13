@@ -183,7 +183,7 @@ func fileCard(d documents.Document, batch string) FileCard {
 		EngagementUUID: d.EngagementUUID, TaxpayerTitle: d.TaxpayerTitle, Period: d.Period,
 		ResultUUID: d.ResultUUID, Detail: d.Detail, Batch: batch,
 	}
-	if d.Replayed {
+	if d.Replayed || alreadyThere(d) {
 		c.State = FileDuplicate
 	}
 	c.Category = category(d.Kind, d.Detail)
@@ -203,7 +203,11 @@ func fileCard(d documents.Document, batch string) FileCard {
 	}
 	switch c.State {
 	case FileDuplicate:
-		c.Note = "Bu dosya daha önce yüklenmiş (" + d.CreatedAt.Format("02.01.2006") + "); yeniden aktarılmadı."
+		if d.Replayed {
+			c.Note = "Bu dosya zaten yüklenmiş (" + d.CreatedAt.Format("02.01.2006") + "); yeniden aktarılmadı."
+		} else {
+			c.Note = "Bu belge zaten yüklenmiş; yeniden aktarılmadı."
+		}
 	case FileImported:
 		c.Note = importedNote(d)
 	case FileNeedsMatch:
@@ -217,6 +221,23 @@ func fileCard(d documents.Document, batch string) FileCard {
 	}
 	c.Link = cardLink(c)
 	return c
+}
+
+// alreadyThere reports an imported file that added nothing because all of
+// it was already in the books (an e-invoice imported before, a statement
+// whose every line exists): the chat shows it as "zaten yüklenmiş".
+func alreadyThere(d documents.Document) bool {
+	det := d.Detail
+	if d.Status != FileImported || det == nil {
+		return false
+	}
+	switch d.Kind {
+	case documents.KindEInvoice:
+		return det.InvoiceDuplicate > 0 && det.InvoiceAdded == 0 && det.InvoiceFailed == 0
+	case documents.KindBankStatement:
+		return det.BankStatus == statement.IntakeReplayed || (det.BankLines > 0 && det.BankInserted == 0 && det.BankStatus != statement.IntakePending)
+	}
+	return false
 }
 
 func importedNote(d documents.Document) string {

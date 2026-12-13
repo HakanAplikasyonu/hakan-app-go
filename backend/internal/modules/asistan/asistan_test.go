@@ -572,6 +572,27 @@ func TestBatchSummaryWording(t *testing.T) {
 	}
 }
 
+func TestAlreadyThereShowsDuplicate(t *testing.T) {
+	inv := documents.Document{Kind: documents.KindEInvoice, Status: FileImported, FileName: "f.xml",
+		Detail: &documents.Detail{InvoiceTotal: 1, InvoiceDuplicate: 1}}
+	if c := fileCard(inv, "b"); c.State != FileDuplicate || !strings.Contains(c.Note, "zaten yüklenmiş") {
+		t.Fatalf("e-invoice seen before: %+v", c)
+	}
+	inv.Detail = &documents.Detail{InvoiceTotal: 2, InvoiceAdded: 1, InvoiceDuplicate: 1}
+	if c := fileCard(inv, "b"); c.State != FileImported {
+		t.Fatalf("one new invoice is an import: %+v", c)
+	}
+	bank := documents.Document{Kind: documents.KindBankStatement, Status: FileImported,
+		Detail: &documents.Detail{BankLines: 3}}
+	if c := fileCard(bank, "b"); c.State != FileDuplicate {
+		t.Fatalf("every line known: %+v", c)
+	}
+	bank.Detail = &documents.Detail{BankLines: 3, BankInserted: 3}
+	if c := fileCard(bank, "b"); c.State != FileImported {
+		t.Fatalf("new lines: %+v", c)
+	}
+}
+
 func TestHelpers(t *testing.T) {
 	for in, want := range map[string]string{
 		"Ekim'deki tüm akaryakıt fişlerini 770.01'e kodla": "770.01",
