@@ -339,7 +339,7 @@ export function RecordVoucher({
             {r.warnings.map((w) => (
               <li key={w.key} className={cn("flex gap-1.5", severityClass(w))}>
                 <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0">{warningLabel(t, w, locale)}</span>
+                <span className="min-w-0">{warningLabel(t, w, locale, r.kind)}</span>
               </li>
             ))}
           </ul>

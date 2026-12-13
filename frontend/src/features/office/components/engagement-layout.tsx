@@ -824,7 +824,7 @@ const CHIP_DOT: Record<string, string> = {
 /**
  * Ay ekranındaki dönem şeridi (#1167 UX): tek satır ay çipleri. Çip ayın
  * kısa adı ve durum noktasıdır; durum ve açık uyarı sayısı adında okunur
- * ve ipucunda görünür. Seçim üst çubuktaki ofis dönemidir (tek kaynak).
+ * ve ipucunda görünür (sayı çipte yazmaz: ayın sayıları tür sekmelerinde). Seçim üst çubuktaki ofis dönemidir (tek kaynak).
  */
 const CompactPeriodStrip = memo(function CompactPeriodStrip({
   cells,
@@ -885,14 +885,6 @@ const CompactPeriodStrip = memo(function CompactPeriodStrip({
                   <span className="font-mono tabular-nums">
                     {month(cell.period)}
                   </span>
-                  {cell.open_warnings > 0 ? (
-                    <span
-                      className="bg-warn-tint text-warn rounded-full px-1.5 text-[10px] leading-4 tabular-nums"
-                      aria-hidden
-                    >
-                      {cell.open_warnings}
-                    </span>
-                  ) : null}
                 </Button>
               </Hint>
             </li>

@@ -2,10 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
+  CheckCheck,
   ChevronDown,
   CircleAlert,
+  Clock,
   Download,
   FileUp,
+  List,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -40,6 +43,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Hint } from "@/components/ui/hint";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -283,15 +287,7 @@ function KindEmpty({
  * Luca fiş Excel'i, sürücünün kendi dosyası. Dosyalar tıklanınca istenir;
  * hiçbir şey kaydedilmez, Luca'ya bir şey gitmez.
  */
-function LucaExcelButton({
-  engagement,
-  period,
-  kind,
-}: {
-  engagement: string;
-  period: string;
-  kind: PreviewKind | "";
-}) {
+function useLucaExcel(engagement: string, period: string, kind: MonthTab) {
   const { t } = useLocale();
   const { slug } = useTenant();
   const [busy, setBusy] = useState(false);
@@ -318,27 +314,62 @@ function LucaExcelButton({
       setBusy(false);
     }
   };
+  return { busy, download };
+}
+
+/**
+ * Görünüm: Liste ya da Düzenle (elektronik tablo). Kayıtların araç
+ * satırında, süzgeçlerin yanında; seçim adreste (`duzen=1`).
+ */
+function ViewToggle({
+  edit,
+  onChange,
+}: {
+  edit: boolean;
+  onChange: (edit: boolean) => void;
+}) {
+  const { t } = useLocale();
+  const item = (on: boolean) =>
+    cn(
+      "h-7 gap-1.5 px-2.5 text-xs font-medium max-md:min-h-9",
+      on
+        ? "bg-card text-foreground hover:bg-card shadow-sm"
+        : "text-text-2 hover:text-foreground hover:bg-transparent",
+    );
   return (
-    <Hint label={t("office.month_unified.excel_download_hint")}>
+    <div
+      role="group"
+      aria-label={t("office.month_unified.view_label")}
+      className="border-line bg-surface-2 inline-flex shrink-0 items-center rounded-md border p-0.5"
+      data-testid="month-view"
+    >
       <Button
         type="button"
         size="sm"
-        variant="outline"
-        disabled={busy}
-        onClick={() => void download()}
-        aria-label={t("office.month_unified.excel_download")}
-        data-testid="month-excel-download"
+        variant="ghost"
+        className={item(!edit)}
+        aria-pressed={!edit}
+        onClick={() => onChange(false)}
+        data-testid="month-view-list"
       >
-        {busy ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-        ) : (
-          <Download className="size-4" aria-hidden />
-        )}
-        <span className="max-md:sr-only">
-          {t("office.month_unified.excel_download")}
-        </span>
+        <List className="size-3.5" aria-hidden />
+        {t("office.month_unified.view_list")}
       </Button>
-    </Hint>
+      <Hint label={t("office.month_unified.edit_mode_hint")}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className={item(edit)}
+          aria-pressed={edit}
+          onClick={() => onChange(!edit)}
+          data-testid="month-edit-toggle"
+        >
+          <Pencil className="size-3.5" aria-hidden />
+          {t("office.month_unified.view_edit")}
+        </Button>
+      </Hint>
+    </div>
   );
 }
 
@@ -435,15 +466,10 @@ function MonthInner({ engagement }: { engagement: string }) {
   );
   const all = tabs[0];
   const current = tabs.find((x) => x.tab === tab) ?? all;
-  // Kartlar: Tümü başta, kaydı olan türler sabit sırada, boş türler sonda.
-  const orderedTabs = useMemo(
-    () => [
-      ...tabs.filter((x) => !x.tab || x.total > 0),
-      ...tabs.filter((x) => x.tab && x.total === 0),
-    ],
-    [tabs],
-  );
   const sync = useEinvoiceSync(engagement);
+  const excel = useLucaExcel(engagement, period, tab);
+  const canExcel =
+    perms.includes(permissions.tenant.journals.read) && !singleEntry;
   const links = useAttentionLinks(engagement, period);
   const pickFiles = (c: DropChoice) => dropRef.current?.pick(dropPageOf(c));
 
@@ -511,32 +537,89 @@ function MonthInner({ engagement }: { engagement: string }) {
         </div>
       ) : null}
 
-      {/* Tek araç satırı: solda düzenleme modu; sağda Luca Excel'i, Yükle,
-          asıl eylem (Fişler ve aktarım / Luca'ya aktar) ve "⋯" (toplu hesap
-          değişikliği, ayarlar, entegratörden çekme, öneri ve uyarı
-          ekranları). Dönem üst çubukta. */}
-      <div className="flex items-center gap-2" data-testid="month-actions">
-        <Hint label={t("office.month_unified.edit_mode_hint")}>
-          <Button
-            type="button"
-            size="sm"
-            variant={editMode ? "secondary" : "outline"}
-            className={cn(
-              "shrink-0",
-              editMode &&
-                "border-brand bg-brand-tint text-brand-text hover:bg-brand-tint border",
-            )}
-            aria-pressed={editMode}
-            onClick={() => setParam(EDIT_PARAM, editMode ? null : "1")}
-            data-testid="month-edit-toggle"
-          >
-            <Pencil className="size-4" aria-hidden />
-            <span className="max-sm:sr-only">
-              {t("office.month_unified.edit_mode")}
-            </span>
-          </Button>
-        </Hint>
-        <div className="ml-auto flex min-w-0 items-center gap-2">
+      {/* Tek araç satırı: solda türler (sayı bir kez; sarı nokta dikkat
+          isteyen kayıt, simge Luca aktarımı), sağda Yükle, asıl eylem
+          (Luca'ya aktar / Fişler ve aktarım) ve "⋯" (Luca Excel'i, toplu
+          hesap değişikliği, ayarlar, entegratörden çekme). Dönem üstteki ay
+          şeridinde; arama, dikkat süzgeci ve Liste | Düzenle listenin
+          üstünde. */}
+      <div
+        className="border-line flex flex-col-reverse gap-2 border-b md:flex-row md:items-end"
+        data-testid="month-actions"
+      >
+        <TabStrip
+          aria-label={t("office.month.kinds_label")}
+          // relative: sekmelerdeki ekran okuyucu metni kaydırma alanının
+          // dışına taşıp sayfayı telefonda yana genişletmez.
+          className="relative min-w-0 flex-1 border-b-0"
+          data-testid="month-tabs"
+        >
+          {tabs.map((x) => {
+            const st = x.tab ? stateOf(x.tab) : undefined;
+            const sent = transferText(t, st, date);
+            const empty = !!x.tab && !x.total;
+            const label = x.tab
+              ? t(`office.month.kind_short.${x.tab}`)
+              : t("office.month.tab_all");
+            const state = x.problems
+              ? t("office.month_records.tab_attention", { count: x.problems })
+              : x.total
+                ? t("office.month.tab_clean")
+                : t("office.month.tab_empty");
+            return (
+              <TabStripItem
+                key={x.tab || "all"}
+                selected={x.tab === tab}
+                onClick={() => setParam(MONTH_KIND_PARAM, x.tab || null)}
+                title={[label, state, sent].filter(Boolean).join(" · ")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-2.5",
+                  empty && x.tab !== tab && "text-muted-foreground/70",
+                )}
+                data-testid={`month-tab-${x.tab || "all"}`}
+                data-total={x.total}
+                data-problems={x.problems}
+                data-empty={empty || undefined}
+              >
+                <span>
+                  {label}{" "}
+                  <Figure className="text-muted-foreground font-normal">
+                    {x.total}
+                  </Figure>
+                </span>
+                {x.problems ? (
+                  <span
+                    className="bg-status-warning size-1.5 shrink-0 rounded-full"
+                    aria-hidden
+                  />
+                ) : null}
+                <span className="sr-only">{state}</span>
+                {sent ? (
+                  <span
+                    className={cn(
+                      "inline-flex",
+                      isOpenState(st)
+                        ? "text-status-review"
+                        : "text-muted-foreground",
+                    )}
+                    data-testid={`month-tab-transfer-${x.tab}`}
+                    data-state={st?.state}
+                  >
+                    {st?.state === "running" ? (
+                      <Loader2 className="size-3 animate-spin" aria-hidden />
+                    ) : isOpenState(st) ? (
+                      <Clock className="size-3" aria-hidden />
+                    ) : (
+                      <CheckCheck className="size-3" aria-hidden />
+                    )}
+                    <span className="sr-only">{sent}</span>
+                  </span>
+                ) : null}
+              </TabStripItem>
+            );
+          })}
+        </TabStrip>
+        <div className="flex shrink-0 items-center gap-2 pt-0.5 md:ml-auto md:pb-1.5">
           {perms.includes(permissions.tenant.bank.write) ? (
             // Ekstrenin pencereleri (hesap seçimi, kolon eşleme, geri al);
             // ekstre "Yükle"den ya da bırakılarak gelir.
@@ -548,13 +631,6 @@ function MonthInner({ engagement }: { engagement: string }) {
               hideTrigger
               dropHandle={bankDrop}
               onImported={refresh}
-            />
-          ) : null}
-          {perms.includes(permissions.tenant.journals.read) && !singleEntry ? (
-            <LucaExcelButton
-              engagement={engagement}
-              period={period}
-              kind={tab}
             />
           ) : null}
           {canUpload ? (
@@ -646,6 +722,29 @@ function MonthInner({ engagement }: { engagement: string }) {
                   <Link href={journalsHref}>
                     {t("office.month.to_journals")}
                   </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {canExcel ? (
+                <DropdownMenuItem
+                  disabled={excel.busy}
+                  onSelect={() => void excel.download()}
+                  className="items-start"
+                  data-testid="month-excel-download"
+                >
+                  {excel.busy ? (
+                    <Loader2
+                      className="mt-0.5 size-4 animate-spin"
+                      aria-hidden
+                    />
+                  ) : (
+                    <Download className="mt-0.5 size-4" aria-hidden />
+                  )}
+                  <span className="flex flex-col">
+                    {t("office.month_unified.excel_download")}
+                    <span className="text-muted-foreground text-xs">
+                      {t("office.month_unified.excel_download_hint")}
+                    </span>
+                  </span>
                 </DropdownMenuItem>
               ) : null}
               {canEdit ? (
@@ -755,85 +854,6 @@ function MonthInner({ engagement }: { engagement: string }) {
         />
       ) : null}
 
-      {/* Tür kartları: Tümü başta, kaydı olan türler, boş türler sonda ve
-          soluk; kayıt sayısı, dikkat isteyen sayısı ve Luca aktarımı. Telefonda
-          yatay kayar. */}
-      <div
-        role="tablist"
-        aria-label={t("office.month.kinds_label")}
-        className="-mx-1 flex items-stretch gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible"
-        data-testid="month-tabs"
-      >
-        {orderedTabs.map((x) => {
-          const on = x.tab === tab;
-          const st = x.tab ? stateOf(x.tab) : undefined;
-          const sent = transferText(t, st, date);
-          const empty = !!x.tab && !x.total;
-          return (
-            <Button
-              key={x.tab || "all"}
-              type="button"
-              variant="ghost"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setParam(MONTH_KIND_PARAM, x.tab || null)}
-              className={cn(
-                "border-line flex h-auto min-w-24 shrink-0 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
-                on
-                  ? "border-brand bg-brand-tint/50"
-                  : "bg-surface hover:bg-surface-2",
-                empty &&
-                  !on &&
-                  "text-muted-foreground border-dashed opacity-70",
-              )}
-              data-testid={`month-tab-${x.tab || "all"}`}
-              data-total={x.total}
-              data-problems={x.problems}
-              data-empty={empty || undefined}
-            >
-              <span className="font-medium">
-                {x.tab
-                  ? t(`office.month.kind_short.${x.tab}`)
-                  : t("office.month.tab_all")}{" "}
-                <Figure>{x.total}</Figure>
-              </span>
-              <span
-                className={cn(
-                  "text-xs",
-                  x.problems
-                    ? "text-status-warning"
-                    : x.total
-                      ? "text-status-approved"
-                      : "text-muted-foreground",
-                )}
-              >
-                {x.problems
-                  ? t("office.month_records.tab_attention", {
-                      count: x.problems,
-                    })
-                  : x.total
-                    ? t("office.month.tab_clean")
-                    : t("office.month.tab_empty")}
-              </span>
-              {sent ? (
-                <span
-                  className={cn(
-                    "text-[11px]",
-                    isOpenState(st)
-                      ? "text-status-review"
-                      : "text-muted-foreground",
-                  )}
-                  data-testid={`month-tab-transfer-${x.tab}`}
-                  data-state={st?.state}
-                >
-                  {sent}
-                </span>
-              ) : null}
-            </Button>
-          );
-        })}
-      </div>
-
       {loadingAll ? (
         <Skeleton
           className="h-96 w-full"
@@ -871,6 +891,12 @@ function MonthInner({ engagement }: { engagement: string }) {
           period={period}
           kind={tab}
           mode={editMode ? "edit" : "list"}
+          viewToggle={
+            <ViewToggle
+              edit={editMode}
+              onChange={(on) => setParam(EDIT_PARAM, on ? "1" : null)}
+            />
+          }
           attention={problemsOnly}
           onAttention={(on) => setParam(MONTH_PROBLEMS_PARAM, on ? "1" : null)}
           filter={recordFilter}
