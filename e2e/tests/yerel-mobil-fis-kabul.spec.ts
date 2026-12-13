@@ -118,6 +118,26 @@ test("mobil fiş ofisin onay listesine düşer, ofis bildirimi alır; ret mükel
     expect(failed.items.map((i) => i.uuid)).toContain(capture.uuid);
     await page.goto(officePath(`/engagements/${engagement}/expenses`));
     await expect(page.getByText(/Okunamayan fiş fotoğrafları \(1\)/)).toBeVisible();
+    // Web ayın çalışma alanı da gösterir: "Okunamadı" kaydı, fotoğrafı ve eylemleri.
+    const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit" })
+      .format(new Date())
+      .slice(0, 7);
+    await page.goto(officePath(`/engagements/${engagement}/month?period=${month}`));
+    const record = page.locator(`[data-testid="month-record"][data-record="receipt_capture:${capture.uuid}"]`);
+    await expect(record.getByTestId("month-record-status")).toHaveText("Okunamadı");
+    await record.getByTestId("month-record-expand").click();
+    const unreadable = page
+      .locator(`[data-testid="month-record-panel"][data-record="receipt_capture:${capture.uuid}"]`)
+      .getByTestId("month-record-unreadable");
+    await expect(unreadable).toContainText("Fotoğraf okunamadı");
+    await expect(unreadable.getByTestId("month-record-unreadable-manual")).toBeVisible();
+    await expect(unreadable.getByTestId("month-record-unreadable-request")).toBeVisible();
+    await expect(unreadable.getByTestId("month-record-unreadable-close")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("ay-okunamayan-fis.png") });
+    await test.info().attach("ay-okunamayan-fis.png", {
+      path: test.info().outputPath("ay-okunamayan-fis.png"),
+      contentType: "image/png",
+    });
   }
 
   // Ofis reddeder → Gönderdiklerim "rejected", mükellefe bildirim.
