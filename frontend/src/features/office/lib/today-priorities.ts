@@ -1,0 +1,203 @@
+/**
+ * Ana sayfanın "Bugün" listesi (#1167 UX): müşavirin "bugün ne yapmalıyım?"
+ * sorusunun cevabı. Panodaki sayılar, dönem matrisi, beyan takvimi ve
+ * panonun dikkat listesi (okunamayan fiş, başarısız aktarım) tek sıralı
+ * listeye döner; her satır tek tıkla işin yapıldığı ekrana gider. Saf
+ * modül; ekran today-priorities.tsx.
+ */
+import type { AgendaItem } from "./deadline-agenda";
+
+export type PriorityTone = "danger" | "warn" | "info";
+
+export type PriorityKind =
+  | "deadline_overdue"
+  | "blockers"
+  | "failed_transfer"
+  | "deadline_soon"
+  | "review"
+  | "missing_docs"
+  | "overdue_requests"
+  | "unreadable_receipt";
+
+/** Satırda adı geçen mükellef (en çok üç tanesi gösterilir). */
+export type PriorityTaxpayer = { engagement: string; title: string };
+
+export type Priority = {
+  kind: PriorityKind;
+  tone: PriorityTone;
+  /** Ekranda büyük yazılan sayı (iş adedi). */
+  count: number;
+  /** İşin dokunduğu mükellefler, çok işi olan önce. */
+  taxpayers: PriorityTaxpayer[];
+  /** Bütün mükellef sayısı (taxpayers kısaltılmış olabilir). */
+  taxpayerCount: number;
+};
+
+export type AttentionRow = {
+  kind: string;
+  engagement_uuid: string;
+  taxpayer_title: string;
+  count: number;
+};
+
+export type MatrixCellLike = {
+  open_blockers: number;
+  missing_items: readonly { requested: boolean }[];
+};
+
+export type MatrixRowLike = {
+  engagement_uuid: string;
+  taxpayer_title: string;
+  cell: MatrixCellLike | undefined;
+};
+
+export type PriorityInput = {
+  /** Onay bekleyen öneri (izin yoksa null). */
+  review: number | null;
+  /** Açık engelleyici uyarı (izin yoksa null). */
+  blockers: number | null;
+  /** Son tarihi geçmiş açık belge isteği (izin yoksa null). */
+  overdueRequests: number | null;
+  /** Seçili dönemin matris satırları. */
+  rows: readonly MatrixRowLike[];
+  /** Beyan takvimi (yüklenmediyse boş). */
+  deadlines: readonly AgendaItem[];
+  /** Panonun dikkat listesi. */
+  attention: readonly AttentionRow[];
+};
+
+/** "Yakında" sayılan son gün aralığı (gün). */
+export const SOON_DAYS = 7;
+/** Bir satırda adı yazılan en çok mükellef. */
+export const NAMES_SHOWN = 3;
+
+const TONE_RANK: Record<PriorityTone, number> = { danger: 0, warn: 1, info: 2 };
+
+/** Aynı tonda işlerin sırası: süresi olan ve dışarıya giden önce. */
+const KIND_RANK: Record<PriorityKind, number> = {
+  deadline_overdue: 0,
+  blockers: 1,
+  failed_transfer: 2,
+  deadline_soon: 3,
+  review: 4,
+  missing_docs: 5,
+  overdue_requests: 6,
+  unreadable_receipt: 7,
+};
+
+/** Mükellef başına iş sayısından adlar: çok olan önce, eşitse unvan. */
+function topTaxpayers(counts: Map<string, { title: string; n: number }>) {
+  const all = [...counts.entries()]
+    .map(([engagement, v]) => ({ engagement, title: v.title, n: v.n }))
+    .sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, "tr"));
+  return {
+    taxpayers: all
+      .slice(0, NAMES_SHOWN)
+      .map(({ engagement, title }) => ({ engagement, title })),
+    taxpayerCount: all.length,
+  };
+}
+
+function tally(
+  items: readonly { engagement: string; title: string; n: number }[],
+) {
+  const m = new Map<string, { title: string; n: number }>();
+  for (const i of items) {
+    const prev = m.get(i.engagement);
+    m.set(i.engagement, { title: i.title, n: (prev?.n ?? 0) + i.n });
+  }
+  return m;
+}
+
+/** Beyan takviminden açık (verilmemiş, kaydı olan) beyanlar. */
+function openDeadlines(items: readonly AgendaItem[]) {
+  return items.filter((i) => i.status !== "filed" && i.status !== "unknown");
+}
+
+/**
+ * Sıralı "Bugün" listesi. Sıfır olan iş listelenmez. Sıra: önce kırmızı
+ * (son günü geçen beyan, engelleyici uyarı, başarısız aktarım), sonra sarı
+ * (yaklaşan son gün, onay, eksik belge, geciken istek, okunamayan fiş).
+ */
+export function todayPriorities(input: PriorityInput): Priority[] {
+  const out: Priority[] = [];
+  const push = (
+    kind: PriorityKind,
+    tone: PriorityTone,
+    count: number,
+    counts: Map<string, { title: string; n: number }> = new Map(),
+  ) => {
+    if (count <= 0) return;
+    out.push({ kind, tone, count, ...topTaxpayers(counts) });
+  };
+
+  const open = openDeadlines(input.deadlines);
+  const overdue = open.filter((i) => i.daysLeft < 0);
+  const soon = open.filter((i) => i.daysLeft >= 0 && i.daysLeft <= SOON_DAYS);
+  const asTally = (xs: readonly AgendaItem[]) =>
+    tally(xs.map((i) => ({ engagement: i.engagement, title: i.taxpayer, n: 1 })));
+  push("deadline_overdue", "danger", overdue.length, asTally(overdue));
+  push("deadline_soon", "warn", soon.length, asTally(soon));
+
+  if (input.blockers !== null) {
+    push(
+      "blockers",
+      "danger",
+      input.blockers,
+      tally(
+        input.rows
+          .filter((r) => (r.cell?.open_blockers ?? 0) > 0)
+          .map((r) => ({
+            engagement: r.engagement_uuid,
+            title: r.taxpayer_title,
+            n: r.cell?.open_blockers ?? 0,
+          })),
+      ),
+    );
+  }
+
+  const missing = input.rows
+    .map((r) => ({
+      engagement: r.engagement_uuid,
+      title: r.taxpayer_title,
+      n: (r.cell?.missing_items ?? []).filter((i) => !i.requested).length,
+    }))
+    .filter((r) => r.n > 0);
+  push(
+    "missing_docs",
+    "warn",
+    missing.reduce((n, r) => n + r.n, 0),
+    tally(missing),
+  );
+
+  if (input.review !== null) push("review", "warn", input.review);
+  if (input.overdueRequests !== null)
+    push("overdue_requests", "warn", input.overdueRequests);
+
+  for (const kind of ["failed_transfer", "unreadable_receipt"] as const) {
+    const rows = input.attention.filter((a) => a.kind === kind);
+    push(
+      kind,
+      kind === "failed_transfer" ? "danger" : "warn",
+      rows.reduce((n, a) => n + a.count, 0),
+      tally(
+        rows.map((a) => ({
+          engagement: a.engagement_uuid,
+          title: a.taxpayer_title,
+          n: a.count,
+        })),
+      ),
+    );
+  }
+
+  return out.sort(
+    (a, b) =>
+      TONE_RANK[a.tone] - TONE_RANK[b.tone] ||
+      KIND_RANK[a.kind] - KIND_RANK[b.kind],
+  );
+}
+
+/** Kaç iş acil (kırmızı). */
+export function urgentCount(list: readonly Priority[]): number {
+  return list.filter((p) => p.tone === "danger").length;
+}
