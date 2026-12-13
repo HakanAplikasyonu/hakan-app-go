@@ -401,6 +401,10 @@ export default function CaptureScreen() {
           </View>
         ) : null}
         {live ? <View testID="capture-frame" pointerEvents="none" style={[styles.frame, kind === 'z_report' ? styles.frameZ : null]} /> : null}
+        {/* The in-app camera reported ready: the shutter takes the photo here.
+            Before that (or after a mount error) the shutter may open the
+            phone's own camera instead; smoke flows wait for this marker. */}
+        {live && cameraReady ? <View testID="capture-camera-ready" collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
         {focusRing ? (
           <View testID="capture-focus" pointerEvents="none" style={[styles.focus, { left: focusRing.x - 32, top: focusRing.y - 32, borderColor: BEYAZ }]} />
         ) : null}
