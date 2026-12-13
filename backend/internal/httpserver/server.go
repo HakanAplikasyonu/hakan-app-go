@@ -566,7 +566,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	}
 	entegrator.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
 		entegrator.NewHandler(entegrator.NewConnections(deps.DB, sourceVault, entegratorEnqueue).
-			WithTest(bankHTTP, deps.EntegratorEndpoints)))
+			WithTest(bankHTTP, deps.EntegratorEndpoints)).WithLimiter(limiter))
 	// KolayBi adaptörü (issue #48).
 	kolaybi.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
 		kolaybi.NewHandler(kolaybi.NewService(deps.DB, sourceVault, kolaybi.App{BaseURL: cfg.KolayBi.BaseURL, Channel: cfg.KolayBi.Channel}, nil)))
@@ -610,7 +610,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 				e := bankEnv(cfg.Bank.KuveytTurk, env)
 				return kuveytturk.New(e[0], e[1], bankHTTP)
 			},
-		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})).WithFollowUp(bankFollowUp))
+		}, bankws.Options{EgressIPs: cfg.Bank.EgressIPs, TechContact: cfg.Bank.TechContact})).WithFollowUp(bankFollowUp).WithLimiter(limiter))
 	taxpayersmodule.RegisterMemberRoutes(mux, tokens, loader, tenantResolver, engagementResolver, taxpayerResolver, memberHandler)
 	taxpayersmodule.RegisterOnboardingRoutes(mux, tokens, loader, tenantResolver, taxpayerResolver, onboardingHandler)
 	taxpayersmodule.RegisterImportRoutes(mux, tokens, loader, tenantResolver, importHandler)

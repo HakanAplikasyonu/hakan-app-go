@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,12 +21,49 @@ import (
 
 // Handler serves the bank connection routes.
 type Handler struct {
-	svc    *Service
-	follow FollowUp
+	svc     *Service
+	follow  FollowUp
+	limiter RateLimiter
 }
 
 // NewHandler builds the handler.
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// RateLimiter is a fixed-window limiter (satisfied by *ratelimit.Limiter).
+type RateLimiter interface {
+	Allow(ctx context.Context, action, subject string, limit int, window time.Duration) (bool, time.Duration)
+}
+
+// WithLimiter caps credential saves per connection: each save tries the
+// credentials at the bank, so without a cap the panel could be used to
+// guess passwords or lock the taxpayer's bank web-service user.
+func (h *Handler) WithLimiter(l RateLimiter) *Handler {
+	h.limiter = l
+	return h
+}
+
+// Credential tries per connection and window.
+const (
+	credentialTryLimit  = 10
+	credentialTryWindow = 10 * time.Minute
+)
+
+// allowTry reports whether another credential try is allowed; over the cap
+// it answers 429.
+func (h *Handler) allowTry(w http.ResponseWriter, r *http.Request, taxpayerID int64, id uuid.UUID) bool {
+	if h.limiter == nil {
+		return true
+	}
+	ok, retry := h.limiter.Allow(r.Context(), "bank_credential_try", strconv.FormatInt(taxpayerID, 10)+":"+id.String(), credentialTryLimit, credentialTryWindow)
+	if ok {
+		return true
+	}
+	if retry > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+	}
+	response.TooManyRequests(w, r, "")
+	return false
+}
 
 // FollowUp runs invoice matching and account suggestions after movements
 // arrive (banking/followup).
@@ -186,7 +224,11 @@ func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
 		return
 	}
-	c, err := h.svc.SetCredentials(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, in.Values)
+	tp := engagementctx.Must(r.Context()).TaxpayerID
+	if !h.allowTry(w, r, tp, id) {
+		return
+	}
+	c, err := h.svc.SetCredentials(r.Context(), tp, id, in.Values)
 	if err != nil {
 		writeErr(w, r, err)
 		return

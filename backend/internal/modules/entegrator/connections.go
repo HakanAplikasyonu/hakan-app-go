@@ -18,6 +18,7 @@ import (
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/entegrator/qnb"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/secrets"
 )
 
@@ -39,6 +40,15 @@ type Field struct {
 	// top-level credential field.
 	Option bool   `json:"option,omitempty"`
 	Help   string `json:"help,omitempty"`
+	// endpoint: the value is a service address the server will call; it
+	// must pass the integrator's address check (validEndpoint).
+	endpoint bool
+}
+
+// validEndpoint checks a user-entered service address of an integrator.
+// Only QNB eFinans takes addresses from the form today.
+func validEndpoint(integratorID, v string) bool {
+	return integratorID == qnb.Name && qnb.ValidEndpoint(v)
 }
 
 // IntegratorInfo is one entry of the integrator catalog.
@@ -83,9 +93,9 @@ var (
 		// QNB eFinans gives the live addresses per contract: they are entered
 		// with the user; the test environment uses the known test addresses.
 		{ID: "qnb", Name: "QNB eFinans", Unverified: true, Fields: []Field{fUser, fPass,
-			{Key: "endpoint", Label: "e-Fatura servis adresi (canlı)", Option: true,
+			{Key: "endpoint", Label: "e-Fatura servis adresi (canlı)", Option: true, endpoint: true,
 				Help: "QNB eFinans'ın verdiği connectorService adresi. Test ortamında boş bırakın."},
-			{Key: "earchive_endpoint", Label: "e-Arşiv servis adresi (canlı)", Option: true,
+			{Key: "earchive_endpoint", Label: "e-Arşiv servis adresi (canlı)", Option: true, endpoint: true,
 				Help: "QNB eFinans'ın verdiği EarsivWebService adresi. Test ortamında boş bırakın."},
 		}},
 	}
@@ -625,6 +635,9 @@ func buildCredentials(info IntegratorInfo, values map[string]string, test bool) 
 				return Credentials{}, fmt.Errorf("%w: %s", ErrBadCredentials, f.Key)
 			}
 			continue
+		}
+		if f.endpoint && !validEndpoint(info.ID, v) {
+			return Credentials{}, fmt.Errorf("%w: %s", ErrBadCredentials, f.Key)
 		}
 		if f.Option {
 			if cr.Options == nil {

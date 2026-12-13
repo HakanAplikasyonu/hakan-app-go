@@ -16,6 +16,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xls"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xlsxsafe"
 )
 
 // Limits (04 §2).
@@ -107,7 +108,7 @@ func Read(name string, data []byte) (Format, []Sheet, error) {
 }
 
 func readXLSX(data []byte) ([]Sheet, error) {
-	book, err := excelize.OpenReader(bytes.NewReader(data))
+	book, err := xlsxsafe.Open(data)
 	if err != nil {
 		// Not a workbook (a zip of something else, a damaged file): the
 		// caller's input, not a server fault (#453).

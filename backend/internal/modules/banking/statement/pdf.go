@@ -13,6 +13,7 @@ import (
 	"github.com/ledongthuc/pdf"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/pdfguard"
 )
 
 // ErrScannedPDF: the PDF has no text layer. Scanned statements need OCR
@@ -67,6 +68,10 @@ func pdfPageRows(data []byte) (rows [][]pdfText, err error) {
 	}()
 	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrPDFUnreadable, err)
+	}
+	// Bounded unpacking (no PDF bomb): over the limit it is unreadable.
+	if err := pdfguard.Check(r, r.NumPage()); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPDFUnreadable, err)
 	}
 	for i := 1; i <= r.NumPage(); i++ {

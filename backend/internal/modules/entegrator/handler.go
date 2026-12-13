@@ -1,10 +1,13 @@
 package entegrator
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -17,10 +20,49 @@ import (
 )
 
 // Handler serves the integrator connection routes.
-type Handler struct{ svc *Connections }
+type Handler struct {
+	svc     *Connections
+	limiter RateLimiter
+}
 
 // NewHandler builds the handler.
 func NewHandler(svc *Connections) *Handler { return &Handler{svc: svc} }
+
+// RateLimiter is a fixed-window limiter (satisfied by *ratelimit.Limiter).
+type RateLimiter interface {
+	Allow(ctx context.Context, action, subject string, limit int, window time.Duration) (bool, time.Duration)
+}
+
+// WithLimiter caps the calls that try web-service credentials at the
+// integrator (test, save credentials) per connection, so the panel cannot
+// be used to guess passwords or lock the taxpayer's integrator user.
+func (h *Handler) WithLimiter(l RateLimiter) *Handler {
+	h.limiter = l
+	return h
+}
+
+// Credential tries per connection and window (test + save together).
+const (
+	credentialTryLimit  = 10
+	credentialTryWindow = 10 * time.Minute
+)
+
+// allowTry reports whether another credential try is allowed; over the cap
+// it answers 429.
+func (h *Handler) allowTry(w http.ResponseWriter, r *http.Request, taxpayerID int64, id uuid.UUID) bool {
+	if h.limiter == nil {
+		return true
+	}
+	ok, retry := h.limiter.Allow(r.Context(), "einvoice_credential_try", strconv.FormatInt(taxpayerID, 10)+":"+id.String(), credentialTryLimit, credentialTryWindow)
+	if ok {
+		return true
+	}
+	if retry > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+	}
+	response.TooManyRequests(w, r, "")
+	return false
+}
 
 // RegisterRoutes mounts:
 //
@@ -136,7 +178,11 @@ func (h *Handler) credentials(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
 		return
 	}
-	c, err := h.svc.SetCredentials(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, in.Values)
+	tp := engagementctx.Must(r.Context()).TaxpayerID
+	if !h.allowTry(w, r, tp, id) {
+		return
+	}
+	c, err := h.svc.SetCredentials(r.Context(), tp, id, in.Values)
 	if err != nil {
 		writeErr(w, r, err)
 		return
@@ -174,7 +220,11 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, "INVALID_BODY", "invalid JSON body")
 		return
 	}
-	res, err := h.svc.Test(r.Context(), engagementctx.Must(r.Context()).TaxpayerID, id, in.Values)
+	tp := engagementctx.Must(r.Context()).TaxpayerID
+	if !h.allowTry(w, r, tp, id) {
+		return
+	}
+	res, err := h.svc.Test(r.Context(), tp, id, in.Values)
 	if err != nil {
 		writeErr(w, r, err)
 		return
