@@ -196,7 +196,7 @@ function WarningCell({ r }: { r: MonthRecord }) {
   const more = r.warnings.length - 1 + (first && r.flag ? 1 : 0);
   const full = [
     ...(r.flag ? [t("office.month_records.flagged")] : []),
-    ...r.warnings.map((w) => warningLabel(t, w, locale)),
+    ...r.warnings.map((w) => warningLabel(t, w, locale, r.kind)),
   ];
   return (
     <Tooltip>
@@ -473,7 +473,7 @@ function RecordSheet({
                         className="mt-0.5 size-4 shrink-0"
                         aria-hidden
                       />
-                      <span>{warningLabel(t, w, locale)}</span>
+                      <span>{warningLabel(t, w, locale, r.kind)}</span>
                     </li>
                   ))}
                 </ul>

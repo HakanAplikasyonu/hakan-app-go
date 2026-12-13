@@ -997,7 +997,7 @@ function RecordWarnings({
           className={cn("flex gap-1.5 text-sm", severityClass(w))}
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{warningLabel(t, w, locale)}</span>
+          <span>{warningLabel(t, w, locale, r.kind)}</span>
         </li>
       ))}
     </ul>

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { formatAmount } from "../lib/decimal";
-import { issueLong } from "../lib/luca-preview";
+import { issueLong, type PreviewKind } from "../lib/luca-preview";
 import {
   lowConfidence,
   type MonthRecord,
@@ -60,13 +60,25 @@ export function RecordStatusBadge({
   );
 }
 
-/** Uyarının metni: veri uyarısı, kaydın kontrolü ya da fişin sorunu. */
-export function warningLabel(t: T, w: RecordWarning, locale: string) {
+/**
+ * Uyarının metni: veri uyarısı, kaydın kontrolü ya da fişin sorunu. Okuma
+ * kontrollerinin (READ_*) Z raporu metni yalnız Z raporu kaydında; masraf
+ * fişinde fişin kendi metni (#1167 UX: masrafta Z raporu yazmaz).
+ */
+export function warningLabel(
+  t: T,
+  w: RecordWarning,
+  locale: string,
+  kind: PreviewKind,
+) {
   if (w.kind === "issue") return issueLong(t, w.issue, locale);
   const params = w.kind === "warning" ? w.params : {};
   const text = resolveWarningMessage(t, w.code, params);
   if (text) return text;
-  const zKey = (READ_CHECK_KEYS as Record<string, string>)[w.code];
+  const zKey =
+    kind === "z_report"
+      ? (READ_CHECK_KEYS as Record<string, string>)[w.code]
+      : undefined;
   for (const key of [
     ...(zKey ? [zKey] : []),
     `office.receipts.read_check.${w.code}`,
