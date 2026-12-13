@@ -18,7 +18,8 @@ import {
  * türlerden kayıtlar seçilir (satış faturası, masraf fişi, Z raporları,
  * banka hareketi) ve tek pencerede alt alta açılır; her tür kendi kartıyla.
  * Masraf kartında hesap kodu değiştirilir (kutudan çıkınca kaydedilir),
- * Z raporu kartı düğmeyle, banka kartı Ctrl+S ile onaylanır; sayaç
+ * Z raporu kartı düğmeyle, banka kartı Ctrl+S ile, satış faturası kartı
+ * listedeki gibi (öneriler, fiş kurulur ve onaylanır) onaylanır; sayaç
  * "x/y kaydedildi". Pencere kapanınca listede durumlar güncel.
  *
  * Veri: her koşuda yeni bir mükellef; Ekim 2026'ya bir satış faturası
@@ -197,6 +198,16 @@ test("karışık seçim tek pencerede açılır; masraf kodu değişir, Z ve ban
     .poll(async () => Number(await stack.getByTestId("month-stack-counter").getAttribute("data-saved")))
     .toBeGreaterThanOrEqual(2);
 
+  // Satış faturası kartı: onay listedeki gibi (öneriler kabul, fiş kurulur ve onaylanır).
+  const invoice = stack.locator(`[data-testid="month-stack-item"][data-record="${invoiceKey}"]`);
+  await expect(invoice).toHaveAttribute("data-badge", "needs_approval", { timeout: 60_000 });
+  await invoice.getByTestId("invoice-stack-approve").scrollIntoViewIfNeeded();
+  await invoice.getByTestId("invoice-stack-approve").click();
+  await expect(invoice).toHaveAttribute("data-badge", "saved", { timeout: 60_000 });
+  await expect
+    .poll(async () => Number(await stack.getByTestId("month-stack-counter").getAttribute("data-saved")))
+    .toBeGreaterThanOrEqual(3);
+
   // Kapat: onaylanmayan kayıt var, yine de kapatılır.
   await stack.getByTestId("month-stack-close").click();
   const confirm = office.getByTestId("month-stack-confirm-close");
@@ -205,6 +216,7 @@ test("karışık seçim tek pencerede açılır; masraf kodu değişir, Z ve ban
   await expect(stack).toHaveCount(0);
 
   // Listede durumlar güncel.
+  await expect(row(invoiceKey)).toHaveAttribute("data-status", "approved", { timeout: 30_000 });
   await expect(row(zOkKey)).toHaveAttribute("data-status", "approved", { timeout: 30_000 });
   await expect(row(bankKey)).toHaveAttribute("data-status", "approved", { timeout: 30_000 });
   await expect(row(expenseKey)).toHaveAttribute("data-code", targetCode, { timeout: 30_000 });

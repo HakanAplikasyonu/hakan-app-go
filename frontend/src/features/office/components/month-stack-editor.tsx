@@ -1,8 +1,7 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
-  BookOpenCheck,
   Check,
   ChevronDown,
   ChevronUp,
@@ -45,14 +44,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { permissions } from "@/config/permissions";
-import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { formatMoney } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
-import { useEngagementScope } from "../engagement-scope";
-import { useStackPosting, useUnsavedGuard } from "../hooks/use-invoice-stack";
+import { useUnsavedGuard } from "../hooks/use-invoice-stack";
 import { useMonthRecordActions } from "../hooks/use-month-records";
 import { ACCOUNT_CODE_RE } from "../hooks/use-review";
 import { formatAmount } from "../lib/decimal";
@@ -76,13 +73,11 @@ import {
   BADGE_CLASS,
   BadgeIcon,
   cardDomId,
-  draftKey,
   Hl,
   LazyCard,
   SaveCounter,
   searchFieldsOf,
   StackCard,
-  StackPostingResult,
   useInvoiceStackCards,
   type SearchState,
 } from "./invoice-stack-editor";
@@ -146,9 +141,7 @@ export function MonthStackEditor({
   onClose: () => void;
 }) {
   const { t } = useLocale();
-  const { slug, permissions: perms } = useTenant();
-  const scope = useEngagementScope();
-  const qc = useQueryClient();
+  const { permissions: perms } = useTenant();
   const canEditCode = perms.includes(permissions.tenant.journals.write);
   const canApproveAny = perms.includes(permissions.tenant.journals.approve);
   const actions = useMonthRecordActions(engagement, period);
@@ -279,11 +272,75 @@ export function MonthStackEditor({
     [actions, t, track],
   );
 
+  /** Kuyrukta kartın kaydı bitene kadar bekler. */
+  const settled = useCallback(
+    (card: string) =>
+      new Promise<void>((resolve) => {
+        const q = inv.queue;
+        if (!q.card(card).inFlight) return resolve();
+        const off = q.subscribe(() => {
+          if (q.card(card).inFlight) return;
+          off();
+          resolve();
+        });
+      }),
+    [inv.queue],
+  );
+
+  /**
+   * Fatura kartının onayı listedeki onayla aynı: öneriler kabul edilir
+   * (kartın kuyruğu), fiş kurulur ve onaylanır. Engelleyen sorunlu fiş
+   * taslakta kalır; sorun kartta yazar.
+   */
+  const approveInvoiceRef = useRef(inv.approveCard);
+  useEffect(() => {
+    approveInvoiceRef.current = inv.approveCard;
+  }, [inv.approveCard]);
+  const approveInvoice = useCallback(
+    (uuid: string) => {
+      const r = listRef.current.find(
+        (x) => x.source === "invoice" && x.uuid === uuid,
+      );
+      if (!r || r.status === "approved" || r.status === "transferred") return;
+      if (!canApproveAny) {
+        approveInvoiceRef.current(uuid);
+        return;
+      }
+      const go = () =>
+        void track(
+          r.key,
+          async () => {
+            await settled(uuid);
+            approveInvoiceRef.current(uuid);
+            await settled(uuid);
+            const q = inv.queue.card(uuid);
+            if (q.failed || q.invalid)
+              throw new Error(t("office.month_stack.invoice_not_saved"));
+            await actions.approveInvoice(uuid);
+            setApprovedHere((s) => new Set(s).add(r.key));
+          },
+          go,
+        );
+      go();
+    },
+    [actions, canApproveAny, inv.queue, settled, t, track],
+  );
+
   // --- Kart işaretleri ve sayaç ---
   const badgeOf = (r: MonthRecord): CardBadge => {
     if (r.source === "invoice") {
-      if (r.status === "approved" || r.status === "transferred") return "saved";
-      return inv.badges.get(r.uuid) ?? "loading";
+      const st = states[r.key];
+      if (st?.status === "saving") return "saving";
+      if (st?.status === "error") return "error";
+      if (
+        approvedHere.has(r.key) ||
+        r.status === "approved" ||
+        r.status === "transferred"
+      )
+        return "saved";
+      // Öneriler kabul edildi ama fiş onaylanmadı: onay bekler.
+      const b = inv.badges.get(r.uuid) ?? "loading";
+      return b === "saved" ? "needs_approval" : b;
     }
     return recordBadge(r, states[r.key], approvedHere.has(r.key));
   };
@@ -376,7 +433,7 @@ export function MonthStackEditor({
   const approveActive = () => {
     const r = opened[active];
     if (!r) return;
-    if (r.source === "invoice") inv.approveCard(r.uuid);
+    if (r.source === "invoice") approveInvoice(r.uuid);
     else if (canApproveAny) void approveRecord(r.key);
   };
 
@@ -425,28 +482,6 @@ export function MonthStackEditor({
       else close();
     });
   };
-
-  // --- Faturaların fişi (faturaların çoklu editöründeki gibi) ---
-  const canPost = canEditCode && invoiceIds.length > 0;
-  const posting = useStackPosting(engagement);
-  const readyInvoices = list.filter(
-    (r) => r.source === "invoice" && inv.badges.get(r.uuid) === "saved",
-  );
-  const postReady = async () => {
-    await posting.run(
-      readyInvoices.map((r) => ({ uuid: r.uuid, number: r.number || r.uuid })),
-    );
-    for (const r of readyInvoices)
-      void qc.invalidateQueries({
-        queryKey: draftKey(slug, engagement, r.uuid),
-      });
-    void actions.refresh();
-  };
-  const previewPeriod =
-    posting.rows?.find((r) => r.draft?.period)?.draft?.period ?? period;
-  const previewHref = scope
-    ? routes.tenant.engagementJournalsPreview(slug, engagement, previewPeriod)
-    : `${routes.tenant.journalsPreview(slug, previewPeriod)}${previewPeriod ? "&" : "?"}taxpayer=${encodeURIComponent(engagement)}`;
 
   return (
     <Dialog
@@ -571,6 +606,10 @@ export function MonthStackEditor({
                     data-badge={badges[i]}
                   >
                     <RecordWarnings r={r} className="mb-1" />
+                    <InvoiceApproveState
+                      state={states[r.key]}
+                      onRetry={() => retries.current.get(r.key)?.()}
+                    />
                     <LazyCard root={scroller} force={force}>
                       {data ? (
                         <StackCard
@@ -579,14 +618,18 @@ export function MonthStackEditor({
                           engagement={engagement}
                           data={data}
                           self={inv.self}
-                          badge={inv.badges.get(r.uuid) ?? "loading"}
+                          badge={
+                            badges[i] === "error"
+                              ? "needs_approval"
+                              : badges[i]!
+                          }
                           queue={inv.queue}
                           queueVersion={inv.queue.version()}
                           active={i === active}
                           canDecide={inv.canDecide}
                           search={search}
                           onActivate={setActive}
-                          onApprove={inv.approveCard}
+                          onApprove={approveInvoice}
                           rememberName={inv.rememberName}
                         />
                       ) : null}
@@ -627,46 +670,6 @@ export function MonthStackEditor({
             })}
           </ol>
         </div>
-
-        {canPost ? (
-          <footer className="bg-surface-1 space-y-2 border-t px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-text-2 text-sm">
-                {t("office.month_stack.post_hint", {
-                  ready: readyInvoices.length,
-                  total: invoiceIds.length,
-                })}
-              </p>
-              <Button
-                type="button"
-                className="ms-auto"
-                disabled={
-                  posting.running ||
-                  readyInvoices.length === 0 ||
-                  inv.unsaved.length > 0
-                }
-                onClick={() => void postReady()}
-                data-testid="month-stack-post"
-              >
-                <BookOpenCheck className="size-4" aria-hidden />
-                {posting.running
-                  ? t("office.invoice_stack.posting")
-                  : t("office.invoice_stack.post", {
-                      count: readyInvoices.length,
-                    })}
-              </Button>
-            </div>
-            {posting.rows ? (
-              <StackPostingResult
-                rows={posting.rows}
-                failed={posting.failed}
-                running={posting.running}
-                previewHref={previewHref}
-                onDismiss={posting.reset}
-              />
-            ) : null}
-          </footer>
-        ) : null}
       </DialogContent>
 
       <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
@@ -703,6 +706,52 @@ export function MonthStackEditor({
         </AlertDialogContent>
       </AlertDialog>
     </Dialog>
+  );
+}
+
+/** Fatura kartında onayın durumu: sürüyor ya da hata (sebebi ve tekrar dene). */
+function InvoiceApproveState({
+  state,
+  onRetry,
+}: {
+  state: CardState | undefined;
+  onRetry: () => void;
+}) {
+  const { t } = useLocale();
+  if (!state) return null;
+  if (state.status === "saving")
+    return (
+      <p
+        role="status"
+        className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs"
+      >
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        {t("office.month_stack.approving")}
+      </p>
+    );
+  return (
+    <div
+      role="alert"
+      className="bg-danger-tint text-danger mb-1 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm"
+      data-testid="month-stack-approve-error"
+    >
+      <CircleAlert className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">
+        {t("office.month_stack.approve_failed", {
+          reason: state.reason || t("office.journals.action_error"),
+        })}
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-7"
+        onClick={onRetry}
+      >
+        <RotateCcw className="size-3.5" aria-hidden />
+        {t("office.invoice_stack.retry")}
+      </Button>
+    </div>
   );
 }
 

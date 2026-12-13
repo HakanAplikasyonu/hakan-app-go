@@ -795,7 +795,7 @@ function combineSuggestions(
 }
 
 export const cardDomId = (uuid: string) => `fatura-karti-${uuid}`;
-export const draftKey = (slug: string, engagement: string, invoice: string) =>
+const draftKey = (slug: string, engagement: string, invoice: string) =>
   [
     ...officeInvoiceKeys.invoice(slug, engagement, invoice),
     "journal-draft",
@@ -1731,7 +1731,7 @@ function FieldStatusIcon({
 
 // --- Fiş sonucu ---------------------------------------------------------
 
-export function StackPostingResult({
+function StackPostingResult({
   rows,
   failed,
   running,

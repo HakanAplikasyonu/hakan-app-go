@@ -219,21 +219,33 @@ export function useMonthRecordActions(engagement: string, period: string) {
     [engagement, slug],
   );
 
+  /**
+   * Faturanın fişi kurulur (dokunulmamış fiş güncel hesaplarla yeniden) ve
+   * onaylanır; öneriler önceden kararlı olmalı. Engelleyen sorunlu fiş
+   * taslakta kalır (hata döner).
+   */
+  const postInvoice = useCallback(
+    async (invoice: string): Promise<void> => {
+      const res = await officeInvoiceService.postInvoice(
+        slug,
+        engagement,
+        invoice,
+        { rebuild: true },
+      );
+      if (res.outcome === "refused")
+        throw new Error(res.detail || res.reason || "refused");
+      if (res.draft?.status === "draft") await approveDraft(res.draft.uuid);
+    },
+    [approveDraft, engagement, slug],
+  );
+
   const approveOne = useCallback(
     async (r: MonthRecord): Promise<void> => {
       switch (r.source) {
         case "invoice": {
           for (const s of r.pending)
             await reviewService.decide(slug, engagement, s.uuid, "accept", {});
-          const res = await officeInvoiceService.postInvoice(
-            slug,
-            engagement,
-            r.uuid,
-            { rebuild: true },
-          );
-          if (res.outcome === "refused")
-            throw new Error(res.detail || res.reason || "refused");
-          if (res.draft?.status === "draft") await approveDraft(res.draft.uuid);
+          await postInvoice(r.uuid);
           return;
         }
         case "expense": {
@@ -272,7 +284,22 @@ export function useMonthRecordActions(engagement: string, period: string) {
           return;
       }
     },
-    [approveDraft, engagement, slug],
+    [approveDraft, engagement, postInvoice, slug],
+  );
+
+  /**
+   * Çoklu kayıt editöründe faturanın onayı: önerileri editörün kuyruğu
+   * kabul eder, burada fiş kurulur ve onaylanır (listedeki onayla aynı).
+   */
+  const approveInvoice = useCallback(
+    async (invoice: string): Promise<void> => {
+      try {
+        await postInvoice(invoice);
+      } finally {
+        await refresh();
+      }
+    },
+    [postInvoice, refresh],
   );
 
   /** Seçimin onaylanabilenleri tek tek; banka hareketleri tek istekte. */
@@ -439,5 +466,5 @@ export function useMonthRecordActions(engagement: string, period: string) {
     [engagement, period, refresh, slug],
   );
 
-  return { approve, setCode, flag, refresh };
+  return { approve, approveInvoice, setCode, flag, refresh };
 }
