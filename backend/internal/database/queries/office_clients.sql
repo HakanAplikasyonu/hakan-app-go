@@ -82,3 +82,12 @@ SELECT a.storage_key, a.content_type, a.size_bytes
 FROM receipt_captures r
 JOIN attachments a ON a.taxpayer_id = r.taxpayer_id AND a.id = r.attachment_id
 WHERE r.organization_id = @organization_id AND r.engagement_id = @engagement_id AND r.uuid = @receipt_uuid;
+
+-- name: GetEngagementExpenseFile :one
+-- Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
+-- programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
+-- RLS ayrıca korur.
+SELECT a.storage_key, a.content_type, a.size_bytes
+FROM expenses e
+JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = e.attachment_id
+WHERE e.taxpayer_id = @taxpayer_id AND e.uuid = @expense_uuid;

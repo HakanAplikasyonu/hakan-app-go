@@ -36,6 +36,7 @@ type ClientQueries interface {
 	ListEngagementTaxpayerMembers(ctx context.Context, arg db.ListEngagementTaxpayerMembersParams) ([]db.ListEngagementTaxpayerMembersRow, error)
 	GetEngagementReceiptImage(ctx context.Context, arg db.GetEngagementReceiptImageParams) (db.GetEngagementReceiptImageRow, error)
 	GetEngagementReceiptPartImage(ctx context.Context, arg db.GetEngagementReceiptPartImageParams) (db.GetEngagementReceiptPartImageRow, error)
+	GetEngagementExpenseFile(ctx context.Context, arg db.GetEngagementExpenseFileParams) (db.GetEngagementExpenseFileRow, error)
 }
 
 // Downloader reads stored objects (storage.Driver).
@@ -281,8 +282,38 @@ func (h *ClientsHandler) ReceiptImage(w http.ResponseWriter, r *http.Request) {
 		response.InternalErr(w, r, err, "Could not load the image")
 		return
 	}
-	ct := strings.ToLower(row.ContentType.String)
-	if ct != "image/jpeg" && ct != "image/png" && ct != "image/webp" && ct != "image/heic" {
+	h.serveFile(w, r, row.StorageKey, row.ContentType.String, false)
+}
+
+// ExpenseFile: GET /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/file.
+// The expense's document (#1167, the month screen): the photo it was read
+// from or the file a pre-accounting program sent; images and PDF only.
+func (h *ClientsHandler) ExpenseFile(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	e := engagementctx.Must(ctx)
+	id, err := uuid.Parse(r.PathValue("expenseUuid"))
+	if err != nil {
+		response.BadRequest(w, r, response.CodeValidationError, "expenseUuid is invalid")
+		return
+	}
+	row, err := h.Q.GetEngagementExpenseFile(ctx, db.GetEngagementExpenseFileParams{TaxpayerID: e.TaxpayerID, ExpenseUuid: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		response.NotFound(w, r, "Expense has no document")
+		return
+	}
+	if err != nil {
+		response.InternalErr(w, r, err, "Could not load the document")
+		return
+	}
+	h.serveFile(w, r, row.StorageKey, row.ContentType.String, true)
+}
+
+// serveFile streams a stored image (or, with pdf, a PDF) with the preview
+// headers; any other content type is 404.
+func (h *ClientsHandler) serveFile(w http.ResponseWriter, r *http.Request, key, contentType string, pdf bool) {
+	ctx := r.Context()
+	ct := strings.ToLower(contentType)
+	if ct != "image/jpeg" && ct != "image/png" && ct != "image/webp" && ct != "image/heic" && (!pdf || ct != "application/pdf") {
 		response.NotFound(w, r, "Receipt has no image")
 		return
 	}
@@ -290,7 +321,7 @@ func (h *ClientsHandler) ReceiptImage(w http.ResponseWriter, r *http.Request) {
 		response.InternalErr(w, r, errors.New("officedash: storage is not configured"), "Could not load the image")
 		return
 	}
-	rc, size, err := h.Store.Download(ctx, row.StorageKey)
+	rc, size, err := h.Store.Download(ctx, key)
 	if err != nil {
 		response.InternalErr(w, r, err, "Could not load the image")
 		return

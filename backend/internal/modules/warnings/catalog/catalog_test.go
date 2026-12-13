@@ -93,6 +93,8 @@ func TestCatalogMatchesDocAndSeed(t *testing.T) {
 		"SGK_NOTICE_DUE_SOON": true, "SGK_NOTICE_OVERDUE": true, "SGK_EXIT_NOTICE_MISSING": true,
 		// e-Defter berat son günü (#1167)
 		"EDEFTER_BERAT_MISSING": true,
+		// Ofisin incelemeye işareti (#1167 ay ekranı)
+		"REVIEW_FLAGGED": true,
 	}
 	for code, sev := range doc {
 		if _, ok := Lookup(code); !ok {

@@ -49,7 +49,7 @@ func setupClients(t *testing.T) clientsEnv {
 	t.Helper()
 	d := testdb.Open(t)
 	e := clientsEnv{d: d, org: d.Organization(t), otherOrg: d.Organization(t), owner: d.User(t), member: d.User(t)}
-	e.h = &ClientsHandler{Q: database.QueriesFor(d.Pool), Store: fakeStore{"receipt-key": []byte("JPEGDATA")}}
+	e.h = &ClientsHandler{Q: database.QueriesFor(d.Pool), Store: fakeStore{"receipt-key": []byte("JPEGDATA"), "expense-key": []byte("%PDF-1.4"), "expense-xml": []byte("<x/>")}}
 	d.Member(t, e.org, e.owner, "owner")
 	d.Member(t, e.org, e.member, "member")
 	for i := 1; i <= 5; i++ {
@@ -205,6 +205,51 @@ func TestContactsAndReceiptImage(t *testing.T) {
 	// The receipt belongs to engagement 1: asking through engagement 2 is 404.
 	if w := e.engagement(t, e.h.ReceiptImage, 1, map[string]string{"receiptUuid": rid.String()}); w.Code != http.StatusNotFound {
 		t.Fatalf("cross-engagement image = %d", w.Code)
+	}
+}
+
+// The expense's document (#1167): the photo or PDF behind an expense, read
+// through the engagement of the expense's taxpayer only.
+func TestExpenseFile(t *testing.T) {
+	e := setupClients(t)
+	ctx := context.Background()
+	expense := func(key, contentType, kind string) uuid.UUID {
+		t.Helper()
+		var att int64
+		var id uuid.UUID
+		if key != "" {
+			if err := e.d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
+				VALUES ($1, $2, $3, md5($3) || md5($3), 8, $4) RETURNING id`, e.tps[0], kind, key, contentType).Scan(&att); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := e.d.Pool.QueryRow(ctx, `INSERT INTO expenses (taxpayer_id, source_system, source_id, capture_method, period, receipt_type,
+				approval_status, attachment_id)
+			VALUES ($1, 'test', gen_random_uuid()::text, 'manual', '2026-10', 'purchase_invoice', 'pending', NULLIF($2, 0)) RETURNING uuid`,
+			e.tps[0], att).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	pdf := expense("expense-key", "application/pdf", "pdf")
+	w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": pdf.String()})
+	if w.Code != http.StatusOK || w.Body.String() != "%PDF-1.4" || w.Header().Get("Content-Type") != "application/pdf" ||
+		w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("expense file %d %q %s", w.Code, w.Body, w.Header())
+	}
+	// Another taxpayer's engagement does not see it.
+	if w := e.engagement(t, e.h.ExpenseFile, 1, map[string]string{"expenseUuid": pdf.String()}); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-taxpayer expense file = %d", w.Code)
+	}
+	// No document, or a document that is not an image / PDF: 404.
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("", "", "").String()}); w.Code != http.StatusNotFound {
+		t.Fatalf("expense without a document = %d", w.Code)
+	}
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": expense("expense-xml", "application/xml", "ubl_xml").String()}); w.Code != http.StatusNotFound {
+		t.Fatalf("xml document = %d", w.Code)
+	}
+	if w := e.engagement(t, e.h.ExpenseFile, 0, map[string]string{"expenseUuid": "x"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad uuid = %d", w.Code)
 	}
 }
 

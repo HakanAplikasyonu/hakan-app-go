@@ -838,6 +838,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 			// Bağlantı sağlığı uyarıları (#669 K) kontrollerle birlikte tazelenir.
 			WithControls(warningscontrols.New(deps.Queries, warningEngine).
 				WithConnections(warningsconnections.New(deps.Queries, warningEngine))).
+			WithFlags(warningsusecase.NewFlags(deps.Queries, warningEngine)).
 			WithActivity(activityRec),
 		review:       reviewhandler.New(reviewSvc, activityRec),
 		receipts:     receiptshandler.New(receiptsSvc).WithAudit(activityRec),

@@ -157,6 +157,42 @@ type PreviewEntry struct {
 	Issues       []PreviewIssue  `json:"issues"`
 	Export       *DraftExport    `json:"export,omitempty"`
 	Counterparty *PreviewParty   `json:"counterparty,omitempty"`
+	// Sources: the records the voucher was built from (invoice, expense,
+	// Z report, bank movement), so the month screen shows the voucher's
+	// status and issues on the record (#1167).
+	Sources []PreviewSource `json:"sources"`
+}
+
+// PreviewSource is one source record of a voucher.
+type PreviewSource struct {
+	// Kind: invoice, expense, retail_sale or bank_transaction.
+	Kind string    `json:"kind"`
+	UUID uuid.UUID `json:"uuid"`
+}
+
+// entrySources lists the voucher's source records once each, in line order.
+func entrySources(docs []docRef) []PreviewSource {
+	out := []PreviewSource{}
+	seen := map[PreviewSource]bool{}
+	for _, d := range docs {
+		var src PreviewSource
+		switch d.Kind {
+		case "invoice":
+			src = PreviewSource{Kind: "invoice", UUID: d.InvoiceUUID}
+		case "expense":
+			src = PreviewSource{Kind: "expense", UUID: d.ExpenseUUID}
+		case "retail_sale", BankSourceKind:
+			src = PreviewSource{Kind: d.Kind, UUID: d.RecordUUID}
+		default:
+			continue
+		}
+		if src.UUID == uuid.Nil || seen[src] {
+			continue
+		}
+		seen[src] = true
+		out = append(out, src)
+	}
+	return out
 }
 
 // PreviewCari is one counterparty of the period's invoice vouchers.
@@ -352,6 +388,7 @@ func assemblePreview(d previewData, f PreviewFilter) Preview {
 			UUID: r.Uuid, Period: r.Period, EntryNo: r.EntryNo, Date: r.EntryDate.Time, Type: r.EntryType,
 			Description: r.Description, DocumentType: e.DocumentType, LucaDocType: accountingexport.LucaDocType(e.DocumentType, d.codes),
 			Kind: kind, Status: r.Status, Lines: make([]PreviewLine, 0, len(lines)), Issues: []PreviewIssue{},
+			Sources: entrySources(d.docs[e.ID]),
 		}
 		if r.Status == "exported" {
 			pe.Export = d.exports[r.ID]

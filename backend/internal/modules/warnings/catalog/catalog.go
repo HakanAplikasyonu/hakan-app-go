@@ -165,6 +165,9 @@ var Codes = []Code{
 	{"SGK_EXIT_NOTICE_MISSING", "05", []string{EntityEmployee}},
 	// e-Defter beratı son günde yüklenmemiş (#1167). Seed: *_edefter_archive.up.sql.
 	{"EDEFTER_BERAT_MISSING", "3.2", []string{EntityPeriod}},
+	// Ofisin "İncelemeye işaretle" işareti (#1167 ay ekranı). Seed:
+	// *_review_flag.up.sql. Üretici control:review_flag.
+	{"REVIEW_FLAGGED", "3.3", []string{EntityInvoice, EntityExpense, EntityRetailSale, EntityBankTransaction}},
 }
 
 var bank = []string{EntityBankTransaction, EntityPeriod}
