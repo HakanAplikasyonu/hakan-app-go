@@ -203,7 +203,8 @@ export function BulkComposer({
         <p className="text-muted-foreground text-xs">
           {t("communication.variables_hint")}
         </p>
-        {channel === "sms" ? (
+        {/* Boş mesajda sayaç yok: operatör eki tek başına "5 karakter" gösterirdi. */}
+        {channel === "sms" && body.trim() ? (
           <p
             className={
               length.parts > BULK_SMS_PART_LIMIT

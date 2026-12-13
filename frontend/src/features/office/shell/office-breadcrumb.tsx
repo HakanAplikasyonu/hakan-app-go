@@ -145,7 +145,9 @@ function EngagementCrumbs({ engagement }: { engagement: string }) {
           page={subPath ? (tab?.label ?? "") : t("office.nav_taxpayers")}
         />
       </BreadcrumbItem>
-      <BreadcrumbItem>
+      {/* min-w-20: düğme en az 24 (6rem) geniş, -mx-2 ile 20'ye sığar; li
+          daha çok daralınca düğme ayraçların ve dönemin üstüne taşıyordu. */}
+      <BreadcrumbItem className="min-w-20">
         <TaxpayerSwitcher engagement={engagement} />
       </BreadcrumbItem>
       <BreadcrumbSeparator className="hidden md:list-item" />

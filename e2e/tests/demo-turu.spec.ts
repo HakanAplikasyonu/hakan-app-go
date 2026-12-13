@@ -17,10 +17,12 @@ import {
 } from "./lib";
 
 /**
- * Demo turu (geçici): ofis panelinin sunumda gezilecek ekranlarını iki
+ * Demo turu (#1167): ofis panelinin sunumda gezilecek ekranlarını iki
  * genişlikte (1440 ve 390) açar, tam sayfa görüntü alır ve bulguları
- * (konsol hatası, 4xx/5xx yanıt, ham metin, yatay taşma) dosyaya yazar.
- * Bulgular testi düşürmez: amaç görüntüleri ve listeyi toplamak.
+ * (konsol hatası, 4xx/5xx yanıt, ham metin, yatay taşma) bulgular.json'a
+ * yazar. Görüntüler bir adım düşse de alınır; sonda yalnız sunucu hatası
+ * (5xx), yakalanmamış sayfa hatası ve düşen adım testi düşürür. "son_gun"
+ * gibi şablon değişkenleri ham metin sayılmaz.
  *
  * Görüntüler e2e/demo-luca/demo-turu/ altına yazılır (CI "demo-luca"
  * artefaktı). Mükellef ekleme yeni bir VKN ile yapılır; Luca'ya bir şey
@@ -31,6 +33,9 @@ import {
 test.describe.configure({ mode: "serial" });
 
 const OUT = path.resolve(__dirname, "..", "demo-luca", "demo-turu");
+
+/** İletişim şablonlarının değişkenleri (:son_gun): ekranda bilerek görünür. */
+const TEMPLATE_VARS = new Set(["son_gun"]);
 
 type Finding = { screen: string; width: number; kind: string; detail: string };
 const findings: Finding[] = [];
@@ -68,7 +73,8 @@ async function inspect(page: Page, state: { screen: string }, width: number) {
     .replace(/\S+@\S+/g, " ")
     .replace(/https?:\/\/\S+/g, " ");
   const raw = [...new Set(text.match(RAW_TEXT) ?? [])];
-  if (raw.length) findings.push({ screen: state.screen, width, kind: "raw-text", detail: raw.join(", ") });
+  const rawReal = raw.filter((x) => !TEMPLATE_VARS.has(x));
+  if (rawReal.length) findings.push({ screen: state.screen, width, kind: "raw-text", detail: rawReal.join(", ") });
   const overflow = await page.evaluate(() => {
     const doc = document.documentElement;
     const over: string[] = [];
@@ -108,12 +114,14 @@ async function shot(page: Page, state: { screen: string }, width: number, name: 
   await page.screenshot({ path: path.join(OUT, String(width), `${name}.png`), fullPage: true });
 }
 
+let current = 0;
+
 async function step(name: string, fn: () => Promise<void>) {
   await test.step(name, async () => {
     try {
       await fn();
     } catch (e) {
-      findings.push({ screen: name, width: 0, kind: "step-failed", detail: String(e).slice(0, 400) });
+      findings.push({ screen: name, width: current, kind: "step-failed", detail: String(e).slice(0, 400) });
     }
   });
 }
@@ -135,6 +143,7 @@ test.afterAll(() => {
 for (const width of [1440, 390]) {
   test(`@demo demo turu ${width}`, async ({ page }) => {
     test.setTimeout(600_000);
+    current = width;
     await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
     const state = watch(page, width);
     const go = async (name: string, p: string, after?: () => Promise<void>) =>
@@ -254,5 +263,12 @@ for (const width of [1440, 390]) {
     await go("29-komuta", officePath("/command"));
     await go("30-uyarilar", officePath("/warnings"));
     await go("31-profil", officePath("/profil"));
+
+    const serious = findings.filter(
+      (f) =>
+        f.width === width &&
+        (f.kind === "pageerror" || f.kind === "step-failed" || (f.kind === "http" && /^5\d\d /.test(f.detail))),
+    );
+    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
   });
 }

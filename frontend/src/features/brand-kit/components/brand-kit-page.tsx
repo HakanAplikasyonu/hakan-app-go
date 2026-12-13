@@ -213,7 +213,7 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex flex-col gap-6">
         <EntitySectionCard title={t("brandkit.logos")}>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -468,7 +468,7 @@ function Editor({ view, canWrite }: { view: BrandKitView; canWrite: boolean }) {
         ) : null}
       </div>
 
-      <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-xl border p-4">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t("brandkit.preview")}</h2>
