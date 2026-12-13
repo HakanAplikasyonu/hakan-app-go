@@ -144,7 +144,7 @@ test("satış faturalarının hepsi seçilir, kodları görünür; öneriler top
   await expect(bar.getByTestId("luca-send-month").or(bar.getByTestId("month-to-journals"))).toBeVisible();
 
   await bar.getByTestId("month-records-approve").click();
-  await office.getByRole("alertdialog").getByRole("button", { name: "Onayla" }).click();
+  await office.getByRole("alertdialog").or(office.getByRole("dialog")).getByRole("button", { name: "Onayla" }).click();
   await expect(office.getByText(/kayıt onaylandı/)).toBeVisible({ timeout: 30_000 });
   for (const r of await rows().all()) await expect(r).toHaveAttribute("data-status", "approved", { timeout: 30_000 });
 });

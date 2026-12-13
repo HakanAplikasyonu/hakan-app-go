@@ -6269,5 +6269,6 @@
   "month_records.record": "Kayıt",
   "month_records.no_source": "Bu fişin bu ayda kaynak kaydı yok (elle fiş ya da bordro).",
   "month_records.check.NEEDS_SUB_ACCOUNT": "Ana hesap seçili; alt hesabını seçin",
-  "month_records.check.BREAKDOWN_MISMATCH": "KDV dökümü toplamı tutmuyor"
+  "month_records.check.BREAKDOWN_MISMATCH": "KDV dökümü toplamı tutmuyor",
+  "month_records.approve_description_all": "Önerilen kodlar kabul edilir ve kayıtların fişleri onaylanır."
 }

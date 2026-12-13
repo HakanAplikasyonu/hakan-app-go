@@ -6269,5 +6269,6 @@
   "month_records.record": "Record",
   "month_records.no_source": "This voucher has no source record in this month (manual voucher or payroll).",
   "month_records.check.NEEDS_SUB_ACCOUNT": "A parent account is chosen; pick its sub-account",
-  "month_records.check.BREAKDOWN_MISMATCH": "The VAT breakdown does not add up"
+  "month_records.check.BREAKDOWN_MISMATCH": "The VAT breakdown does not add up",
+  "month_records.approve_description_all": "Suggested codes are accepted and the records' vouchers approved."
 }

@@ -375,15 +375,14 @@ export async function pickTaxpayer(page: Page, title: string) {
   if (await picker.isVisible()) {
     const name = new RegExp(`^Mükellef: ${escapeRe(title)}`);
     if (name.test((await picker.getAttribute("aria-label")) ?? "")) return;
-    const before = new URL(page.url()).searchParams.get("taxpayer");
     await picker.click();
     await page.getByPlaceholder("Unvan ya da VKN ara").fill(title);
     await page.getByRole("option", { name: new RegExp(escapeRe(title)) }).first().click();
+    // Seçilen ad düğmede: seçim adresten okunur, yani adres de o mükellefi
+    // taşır. Adresin "değişmesi" beklenmez: liste yüklenince ilk mükellef
+    // adrese kendiliğinden yazılır; o mükellef zaten aranan olabilir.
     await expect(picker).toHaveAccessibleName(name);
-    await page.waitForURL((u) => {
-      const now = u.searchParams.get("taxpayer");
-      return !!now && now !== before;
-    });
+    await page.waitForURL((u) => !!u.searchParams.get("taxpayer"));
     return;
   }
   await pickOption(select, { label: title });

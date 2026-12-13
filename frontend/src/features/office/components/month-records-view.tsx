@@ -730,9 +730,12 @@ export function MonthRecordsView({
       if (ask) {
         const yes = await confirm({
           title: t("office.month_records.approve_title", { count: ok.length }),
-          description: t("office.month_records.approve_description", {
-            skipped: list.length - ok.length,
-          }),
+          description:
+            list.length > ok.length
+              ? t("office.month_records.approve_description", {
+                  skipped: list.length - ok.length,
+                })
+              : t("office.month_records.approve_description_all"),
           confirmLabel: t("office.month_records.approve"),
         });
         if (!yes) return;

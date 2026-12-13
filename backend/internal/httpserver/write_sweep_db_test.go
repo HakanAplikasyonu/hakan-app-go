@@ -137,6 +137,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/engagements/{engagementUuid}/warnings/{warningUuid}/acknowledge":       {body: `{"note":"tarama"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/warnings/{warningUuid}/resolve":           {body: `{"note":"tarama"}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/warnings/acknowledge-bulk":                {body: `{"code":"TAX_TOTAL_MISMATCH","period":"2026-10","note":"tarama"}`, late: true},
+	"POST /v1/tenant/engagements/{engagementUuid}/warnings/review-flags":                    {body: `{"entity_type":"expense","entity_uuid":"00000000-0000-4000-8000-000000000001","period":"2026-10","flagged":true}`},
 	"POST /v1/tenant/warnings/acknowledge-bulk":                                             {body: `{"code":"TAX_TOTAL_MISMATCH","note":"tarama"}`, late: true},
 	"PUT /v1/tenant/review/settings":                                                        {body: `{}`},
 	"DELETE /v1/tenant/review/settings/{kind}":                                              {},
