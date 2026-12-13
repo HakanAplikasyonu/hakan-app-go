@@ -166,8 +166,11 @@ test.describe("e-Defter beyan takibi (#1167)", () => {
     await expect(
       page.getByRole("button", { name: /Berat yükleme son günü/ }),
     ).toBeVisible();
-    await expect(page.getByLabel("Son gün", { exact: true })).toHaveCount(0);
+    await expect(page.locator("#edefter-ov-due")).toHaveCount(0);
     await page.getByTestId("edefter-settings-toggle").click();
-    await expect(page.getByLabel("Son gün", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("edefter-settings")).toContainText(
+      "Berat son günü (süre uzatması)",
+    );
+    await expect(page.locator("#edefter-ov-due")).toBeVisible();
   });
 });
