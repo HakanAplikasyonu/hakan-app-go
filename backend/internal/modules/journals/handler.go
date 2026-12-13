@@ -86,6 +86,8 @@ func RegisterRoutes(mux *http.ServeMux, tokens *jwt.Manager, loader middleware.I
 	// period and the latest transfers with their trial balance check.
 	mux.Handle("GET /v1/tenant/journal-transfers", tenant(read, h.listOfficeTransfers))
 	mux.Handle("GET /v1/tenant/journal-transfers/pending", tenant(read, h.listOfficePending))
+	// Aktarımlar özeti (#1167): the month's vouchers per taxpayer and kind.
+	mux.Handle("GET /v1/tenant/journal-transfers/kinds", tenant(read, h.officeMonthKinds))
 	base := "/v1/tenant/engagements/{" + engagementctx.PathParam + "}"
 	mux.Handle("GET "+base+"/journal-drafts", engaged(read, h.listDrafts))
 	mux.Handle("POST "+base+"/journal-drafts", engaged(write, h.createDraft))

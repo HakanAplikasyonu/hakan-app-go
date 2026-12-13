@@ -10333,6 +10333,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/journal-transfers/kinds": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Office-wide vouchers of a month per taxpayer and kind
+         * @description Requires `tenant.journals.read` (#1167 Aktarımlar). One row per
+         *     taxpayer and voucher kind (the Luca önizleme kinds) of the month:
+         *     how many vouchers there are, how many are approved and how many
+         *     were already exported to the accounting program. Kinds without a
+         *     voucher are left out. Read only. Without
+         *     `tenant.engagements.read_all` only the caller's assigned
+         *     engagements.
+         */
+        get: operations["listOfficeMonthJournalKinds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/engagements/{engagementUuid}/journal-drafts": {
         parameters: {
             query?: never;
@@ -30442,6 +30474,36 @@ export interface components {
             /** @enum {boolean} */
             success: true;
             data: components["schemas"]["PendingJournalTransferPage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        MonthJournalKind: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            /** @enum {string} */
+            kind: "purchase_invoice" | "sales_invoice" | "expense" | "z_report" | "bank" | "other";
+            /**
+             * Format: int64
+             * @description Vouchers of the kind in the month
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Approved vouchers without an export
+             */
+            approved: number;
+            /**
+             * Format: int64
+             * @description Vouchers exported to the accounting program
+             */
+            exported: number;
+        };
+        MonthJournalKindList: {
+            items: components["schemas"]["MonthJournalKind"][];
+        };
+        EnvelopeMonthJournalKindList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["MonthJournalKindList"];
             meta: components["schemas"]["ResponseMeta"];
         };
         PrivacyRequestInput: {
@@ -51634,6 +51696,38 @@ export interface operations {
                     "application/json": components["schemas"]["EnvelopePendingJournalTransferPage"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOfficeMonthJournalKinds: {
+        parameters: {
+            query: {
+                period: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Voucher counts of the month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMonthJournalKindList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
             500: components["responses"]["InternalError"];

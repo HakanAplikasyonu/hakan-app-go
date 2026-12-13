@@ -38,6 +38,17 @@ func TestOfficeTransferOverview(t *testing.T) {
 	e.approve(t, d)
 	// Taslak sayılmaz.
 	e.draft(t, oct, LineInput{Account: "770.01", Debit: dec("50")}, LineInput{Account: "320.01", Credit: dec("50")})
+	// Aktarımlar özeti (#1167): ayın fişleri türe göre, onaylı sayısıyla.
+	kinds, err := e.svc.OfficeMonthKinds(ctx, all, "2026-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kinds.Items) != 1 || kinds.Items[0].Total != 2 || kinds.Items[0].Approved != 1 || kinds.Items[0].Exported != 0 {
+		t.Fatalf("month kinds %+v", kinds.Items)
+	}
+	if other, err := e.svc.OfficeMonthKinds(ctx, all, "2026-09"); err != nil || len(other.Items) != 0 {
+		t.Fatalf("other month %+v %v", other.Items, err)
+	}
 	got := pending(all)
 	if len(got) != 1 || got[0].Period != "2026-10" || got[0].Approved != 1 || got[0].InTransfer != 0 || got[0].TaxpayerTitle == "" {
 		t.Fatalf("approved %+v", got)

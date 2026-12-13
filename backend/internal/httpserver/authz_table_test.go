@@ -775,6 +775,7 @@ var authzTable = map[string]authzClass{
 	"PUT /v1/tenant/journal-export-settings":                                                                               azTenantWrite,
 	"GET /v1/tenant/journal-transfers":                                                                                     azTenantRead,
 	"GET /v1/tenant/journal-transfers/pending":                                                                             azTenantRead,
+	"GET /v1/tenant/journal-transfers/kinds":                                                                               azTenantRead,
 	"GET /v1/tenant/invitations":                                                                                           azTenantRead,
 	"POST /v1/tenant/invitations":                                                                                          azTenantWrite,
 	"DELETE /v1/tenant/invitations/{uuid}":                                                                                 azTenantWrite,
