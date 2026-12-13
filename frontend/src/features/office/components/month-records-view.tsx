@@ -2,6 +2,7 @@
 
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+  Fragment,
   useCallback,
   useMemo,
   useRef,
@@ -68,6 +70,7 @@ import {
   type MonthRecord,
   type RecordFilter,
 } from "../lib/month-records";
+import { editRows, entryMap, voucherState } from "../lib/month-unified";
 import { relatedHref } from "../lib/related-href";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import { ExpenseQuickView } from "./expense-quick-view";
@@ -87,6 +90,8 @@ import {
   warningLabel,
   warningShort,
 } from "./month-record-parts";
+import { MonthEditGrid } from "./month-edit-grid";
+import { RecordVoucher } from "./month-record-voucher";
 import { MonthStackEditor } from "./month-stack-editor";
 import { CodePicker } from "./review-code-picker";
 import { ZReportQuickView } from "./zreport-quick-view";
@@ -608,6 +613,8 @@ export type MonthRecordsViewProps = {
   entries: readonly PreviewEntry[];
   loading: boolean;
   sendBar: (kinds: readonly PreviewKind[]) => ReactNode;
+  /** Liste ya da düzenleme modu (elektronik tablo). */
+  mode?: "list" | "edit";
 };
 
 /**
@@ -629,6 +636,7 @@ export function MonthRecordsView({
   entries,
   loading,
   sendBar,
+  mode = "list",
 }: MonthRecordsViewProps) {
   const { t, locale } = useLocale();
   const { permissions: perms } = useTenant();
@@ -654,6 +662,16 @@ export function MonthRecordsView({
   const [limit, setLimit] = useState(ROW_PAGE);
   /** "Seçilenleri aç": çoklu kayıt editöründe açılan kayıtlar. */
   const [stack, setStack] = useState<readonly string[] | null>(null);
+  /** Satırında fişi açık kayıtlar. */
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = useCallback((key: string, on?: boolean) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (on ?? !prev.has(key)) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   const listRef = useRef<HTMLDivElement>(null);
 
   const shown = useMemo(
@@ -679,11 +697,11 @@ export function MonthRecordsView({
   const picked = shown.filter((r) => selected.has(r.key));
   const openIndex = openKey ? shown.findIndex((r) => r.key === openKey) : -1;
   const openRecord = openIndex >= 0 ? shown[openIndex] : null;
-  const entryOf = useMemo(() => {
-    const m = new Map(entries.map((e) => [e.uuid, e]));
-    return (r: MonthRecord | null) =>
-      r?.draft ? (m.get(r.draft.uuid) ?? null) : null;
-  }, [entries]);
+  const entryOf = useMemo(() => entryMap(entries), [entries]);
+  const gridRows = useMemo(
+    () => (mode === "edit" ? editRows(shown, entryOf) : []),
+    [mode, shown, entryOf],
+  );
 
   const report = useCallback(
     (res: ActionResult, ok: string) => {
@@ -828,6 +846,12 @@ export function MonthRecordsView({
         if (n) focusRow(n.key);
         return;
       }
+      case "ArrowRight":
+      case "ArrowLeft":
+        if (!cur || target.closest("button:not([data-record-open])")) return;
+        e.preventDefault();
+        toggleExpanded(cur.key, e.key === "ArrowRight");
+        return;
       case " ":
         if (!cur || target.closest("button[role=checkbox]")) return;
         e.preventDefault();
@@ -943,6 +967,18 @@ export function MonthRecordsView({
               : t("office.month_records.none")
           }
         />
+      ) : mode === "edit" ? (
+        <MonthEditGrid
+          engagement={engagement}
+          rows={gridRows}
+          selected={selected}
+          busy={busy}
+          onToggle={toggle}
+          allSelected={allOn ? true : someOn ? "indeterminate" : false}
+          onToggleAll={toggleAll}
+          onOpen={(r) => setOpenKey(r.key)}
+          onRecordCode={(r, code, name) => void setCode([r], code, name)}
+        />
       ) : (
         <div
           ref={listRef}
@@ -959,7 +995,7 @@ export function MonthRecordsView({
           >
             <div
               role="row"
-              className="border-line bg-surface-2 text-muted-foreground grid grid-cols-[2rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_6.5rem_minmax(0,14rem)] items-center gap-2 border-b px-2 py-1.5 text-xs max-lg:hidden"
+              className="border-line bg-surface-2 text-muted-foreground grid grid-cols-[3.25rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_7.5rem_minmax(0,14rem)] items-center gap-2 border-b px-2 py-1.5 text-xs max-lg:hidden"
             >
               <span role="columnheader" className="flex items-center">
                 <Checkbox
@@ -993,119 +1029,192 @@ export function MonthRecordsView({
             <div className="divide-line divide-y">
               {visible.map((r, i) => {
                 const on = selected.has(r.key);
+                const open = expanded.has(r.key);
+                const entry = entryOf(r);
+                const vs = voucherState(r, entry);
                 return (
-                  <div
-                    key={r.key}
-                    role="row"
-                    aria-rowindex={i + 2}
-                    aria-selected={on}
-                    tabIndex={active === r.key || (!active && i === 0) ? 0 : -1}
-                    onFocus={() => setActive(r.key)}
-                    onClick={(e: MouseEvent) => {
-                      if (
-                        (e.target as HTMLElement).closest(
-                          "button, a, [role=checkbox]",
+                  <Fragment key={r.key}>
+                    <div
+                      role="row"
+                      aria-rowindex={i + 2}
+                      aria-selected={on}
+                      tabIndex={
+                        active === r.key || (!active && i === 0) ? 0 : -1
+                      }
+                      onFocus={() => setActive(r.key)}
+                      onClick={(e: MouseEvent) => {
+                        if (
+                          (e.target as HTMLElement).closest(
+                            "button, a, [role=checkbox]",
+                          )
                         )
-                      )
-                        return;
-                      if (e.shiftKey) toggle(r, true);
-                      else setOpenKey(r.key);
-                    }}
-                    className={cn(
-                      "grid cursor-pointer grid-cols-[2rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_6.5rem_minmax(0,14rem)] items-center gap-2 border-l-4 px-2 py-1.5 outline-none max-lg:grid-cols-[2rem_minmax(0,1fr)_auto] max-lg:gap-y-1",
-                      rowTone(r),
-                      on && "bg-brand-tint/40",
-                      "hover:bg-surface-2/70 focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset",
-                    )}
-                    data-testid="month-record"
-                    data-record={r.key}
-                    data-kind={r.kind}
-                    data-status={r.status}
-                    data-code={r.code}
-                    data-warnings={r.warnings.length}
-                  >
-                    <span role="gridcell" className="flex items-center">
-                      <Checkbox
-                        checked={on}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          toggle(r, e.shiftKey);
-                        }}
-                        aria-label={t("office.month_records.select_one", {
-                          record: r.number || r.party || r.key,
-                        })}
-                        data-testid="month-record-select"
-                      />
-                    </span>
-                    <span
-                      role="gridcell"
-                      className="text-muted-foreground text-xs tabular-nums max-lg:hidden"
+                          return;
+                        if (e.shiftKey) toggle(r, true);
+                        else setOpenKey(r.key);
+                      }}
+                      className={cn(
+                        "grid cursor-pointer grid-cols-[3.25rem_6rem_minmax(0,1fr)_7rem_minmax(9rem,13rem)_7.5rem_minmax(0,14rem)] items-center gap-2 border-l-4 px-2 py-1.5 outline-none max-lg:grid-cols-[3.25rem_minmax(0,1fr)_auto] max-lg:gap-y-1",
+                        rowTone(r),
+                        on && "bg-brand-tint/40",
+                        "hover:bg-surface-2/70 focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset",
+                      )}
+                      data-testid="month-record"
+                      data-record={r.key}
+                      data-kind={r.kind}
+                      data-status={r.status}
+                      data-code={r.code}
+                      data-warnings={r.warnings.length}
+                      data-voucher={vs}
+                      data-expanded={open || undefined}
                     >
-                      {dateText(r.date ?? undefined, locale)}
-                    </span>
-                    <span
-                      role="gridcell"
-                      className="flex min-w-0 items-center gap-2"
-                    >
-                      {recordDocument(r) ? (
-                        <DocumentThumb
-                          engagement={engagement}
-                          doc={recordDocument(r)!}
+                      <span
+                        role="gridcell"
+                        className="flex items-center gap-0.5"
+                      >
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-foreground -ml-1 size-6"
+                          aria-expanded={open}
+                          aria-label={
+                            open
+                              ? t("office.month_unified.collapse")
+                              : t("office.month_unified.expand")
+                          }
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleExpanded(r.key);
+                          }}
+                          data-testid="month-record-expand"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "size-4 transition-transform",
+                              !open && "-rotate-90",
+                            )}
+                            aria-hidden
+                          />
+                        </Button>
+                        <Checkbox
+                          checked={on}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            toggle(r, e.shiftKey);
+                          }}
+                          aria-label={t("office.month_records.select_one", {
+                            record: r.number || r.party || r.key,
+                          })}
+                          data-testid="month-record-select"
                         />
-                      ) : null}
-                      <span className="flex min-w-0 flex-col">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          {!kind ? (
-                            <span className="text-muted-foreground shrink-0 text-[11px]">
-                              {t(`office.month.kind_short.${r.kind}`)}
+                      </span>
+                      <span
+                        role="gridcell"
+                        className="text-muted-foreground text-xs tabular-nums max-lg:hidden"
+                      >
+                        {dateText(r.date ?? undefined, locale)}
+                      </span>
+                      <span
+                        role="gridcell"
+                        className="flex min-w-0 items-center gap-2"
+                      >
+                        {recordDocument(r) ? (
+                          <DocumentThumb
+                            engagement={engagement}
+                            doc={recordDocument(r)!}
+                          />
+                        ) : null}
+                        <span className="flex min-w-0 flex-col">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {!kind ? (
+                              <span className="text-muted-foreground shrink-0 text-[11px]">
+                                {t(`office.month.kind_short.${r.kind}`)}
+                              </span>
+                            ) : null}
+                            <span className="truncate font-medium">
+                              {r.party || r.description || "—"}
                             </span>
-                          ) : null}
-                          <span className="truncate font-medium">
-                            {r.party || r.description || "—"}
                           </span>
-                        </span>
-                        <span className="text-muted-foreground truncate text-xs">
-                          <span className="lg:hidden">
-                            {dateText(r.date ?? undefined, locale)} ·{" "}
+                          <span className="text-muted-foreground truncate text-xs">
+                            <span className="lg:hidden">
+                              {dateText(r.date ?? undefined, locale)} ·{" "}
+                            </span>
+                            {r.number}
+                            {r.party && r.description
+                              ? ` · ${r.description}`
+                              : ""}
                           </span>
-                          {r.number}
-                          {r.party && r.description
-                            ? ` · ${r.description}`
-                            : ""}
                         </span>
                       </span>
-                    </span>
-                    <span
-                      role="gridcell"
-                      className="text-right text-sm font-medium"
-                    >
-                      <Amount r={r} />
-                    </span>
-                    <span
-                      role="gridcell"
-                      className="min-w-0 max-lg:col-start-2"
-                    >
-                      <CodeCell
-                        r={r}
-                        engagement={engagement}
-                        editable={canEditCode(r) && !busy}
-                        onPick={(rec, code, name) =>
-                          void setCode([rec], code, name)
-                        }
-                      />
-                    </span>
-                    <span role="gridcell" className="max-lg:text-right">
-                      <RecordStatusBadge status={r.status} />
-                    </span>
-                    <span
-                      role="gridcell"
-                      className="min-w-0 max-lg:col-span-2 max-lg:col-start-2"
-                    >
-                      {r.warnings.length || r.flag ? (
-                        <WarningCell r={r} />
-                      ) : null}
-                    </span>
-                  </div>
+                      <span
+                        role="gridcell"
+                        className="text-right text-sm font-medium"
+                      >
+                        <Amount r={r} />
+                      </span>
+                      <span
+                        role="gridcell"
+                        className="min-w-0 max-lg:col-start-2"
+                      >
+                        <CodeCell
+                          r={r}
+                          engagement={engagement}
+                          editable={canEditCode(r) && !busy}
+                          onPick={(rec, code, name) =>
+                            void setCode([rec], code, name)
+                          }
+                        />
+                      </span>
+                      <span
+                        role="gridcell"
+                        className="flex flex-col items-start gap-0.5 max-lg:items-end"
+                      >
+                        <RecordStatusBadge status={r.status} />
+                        {vs === "none" ? (
+                          <span
+                            className="text-muted-foreground text-[11px]"
+                            data-testid="month-record-no-voucher"
+                          >
+                            {t("office.month_unified.no_voucher_short")}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span
+                        role="gridcell"
+                        className="min-w-0 max-lg:col-span-2 max-lg:col-start-2"
+                      >
+                        {r.warnings.length || r.flag ? (
+                          <WarningCell r={r} />
+                        ) : null}
+                      </span>
+                    </div>
+                    {open ? (
+                      <div
+                        role="row"
+                        className="bg-surface-2/40 border-l-4 border-l-transparent"
+                        data-testid="month-record-panel"
+                        data-record={r.key}
+                      >
+                        <div role="gridcell" aria-colspan={7}>
+                          <RecordVoucher
+                            engagement={engagement}
+                            record={r}
+                            entry={entry}
+                            canEditCode={canEditCode(r)}
+                            canApproveAny={canApproveAny}
+                            busy={busy}
+                            onApprove={(rec) => void approve([rec], false)}
+                            onCode={(rec, code, name) =>
+                              void setCode([rec], code, name)
+                            }
+                            onOpen={(rec) => setOpenKey(rec.key)}
+                            onChanged={() => void actions.refresh()}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </div>
@@ -1116,6 +1225,7 @@ export function MonthRecordsView({
               variant="ghost"
               className="w-full rounded-none"
               onClick={() => setLimit((n) => n + ROW_PAGE)}
+              data-testid="month-records-more"
             >
               {t("office.month_records.show_more", {
                 count: shown.length - limit,
@@ -1123,7 +1233,7 @@ export function MonthRecordsView({
             </Button>
           ) : null}
           <div className="border-line bg-surface-2 text-muted-foreground border-t px-3 py-1.5 text-xs max-md:hidden">
-            {t("office.month_records.keys_hint")}
+            {t("office.month_unified.list_keys_hint")}
           </div>
         </div>
       )}

@@ -131,6 +131,7 @@ export function CodePicker({
   onOpenChange,
   onPick,
   footer,
+  initialQuery,
   children,
 }: {
   engagement?: string;
@@ -141,10 +142,18 @@ export function CodePicker({
   onPick: (code: string, name?: string) => void;
   /** Listenin altında (ör. "bu karşı taraf için kural yap"). */
   footer?: React.ReactNode;
+  /** Açılınca arama kutusunda (tabloda yazılan ilk harf). */
+  initialQuery?: string;
   children: React.ReactNode;
 }) {
   const { t } = useLocale();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery ?? "");
+  // Dışarıdan açılınca (tablo hücresi) arama kutusu baştan başlar.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setQ(initialQuery ?? "");
+  }
   const search = useDeferredValue(q.trim());
   const accounts = useAccountPlanAccounts(engagement, search, open);
   const items = accounts.data?.items ?? [];

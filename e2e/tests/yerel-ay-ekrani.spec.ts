@@ -3,11 +3,11 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { addConsentedTaxpayer, Api, deriveUbl, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
 
 /**
- * Mükellefin ay ekranı (#1167): ayın fişleri tür kartlarında (bütün türler
- * sabit sırada, boş tür 0), her kartta kaç fiş ve kaçı sorunlu; "Sorunlu"
- * süzgeci yalnız sorunlu fişi gösterir, sorunlu fiş renkli ve sorunu
- * satırda yazar, sorunsuz fiş "Hazır" tikli; fişin yan panelinde sorun
- * açıklaması. Fiş seçilince altta yapışkan çubuk: seçilen fişlerin türü
+ * Mükellefin ay ekranı (#1167): ayın kayıtları tür kartlarında (bütün
+ * türler sabit sırada, boş tür 0), her kartta kaç kayıt ve kaçı dikkat
+ * istiyor; "Dikkat isteyenler" süzgeci, sorunlu kayıt renkli ve sorunu
+ * satırda yazar; satır açılınca fişin satırları, yan panelde sorun
+ * açıklaması. Kayıt seçilince altta yapışkan çubuk: seçilen kayıtların türü
  * "Luca'ya aktar" penceresine seçili gelir; türlerin bu ayki aktarım durumu
  * kartta yazar. Ekrana bırakılan e-Fatura XML'i mevcut yükleme yoluna gider.
  *
@@ -63,25 +63,27 @@ test.afterAll(async () => {
   await api?.dispose();
 });
 
-// Fiş görünümü (#1167: varsayılan görünüm ayın kayıtları; fişler `view=fis`).
-const monthUrl = (q = "") => officePath(`/engagements/${engagement}/month?period=${PERIOD}&view=fis${q}`);
-const entryRow = (uuid: string) => office.locator(`[data-testid="luca-preview-entry"][data-entry="${uuid}"]`);
+// Tek çalışma alanı (#1167 UX): kayıt ve fişi aynı satırda; elle girilen
+// fiş kaynak kaydı olmadığından kendi satırıdır (`journal_draft:<uuid>`).
+const monthUrl = (q = "") => officePath(`/engagements/${engagement}/month?period=${PERIOD}${q}`);
+const entryRow = (uuid: string) =>
+  office.locator(`[data-testid="month-record"][data-record="journal_draft:${uuid}"]`);
 
-test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async () => {
+test("sekmeler kayıt ve dikkat sayısını gösterir; Dikkat isteyenler süzgeci", async () => {
   await office.goto(monthUrl());
   const all = office.getByTestId("month-tab-all");
   await expect(all).toHaveAttribute("data-total", "3");
   await expect(all).toHaveAttribute("data-problems", "1");
   await expect(all).toContainText("Tümü 3");
-  await expect(all).toContainText("1 sorunlu");
+  await expect(all).toContainText("1 dikkat");
 
   const expense = office.getByTestId("month-tab-expense");
   await expect(expense).toContainText("Masraf 2");
-  await expect(expense).toContainText("1 sorunlu");
+  await expect(expense).toContainText("1 dikkat");
   const bank = office.getByTestId("month-tab-bank");
   await expect(bank).toContainText("Banka 1");
   await expect(bank).toContainText("Sorun yok");
-  // Bütün türler görünür: fişi olanlar sabit sırada önde, fişi olmayan
+  // Bütün türler görünür: kaydı olanlar sabit sırada önde, kaydı olmayan
   // türler sonda, soluk ve 0 der.
   const kinds = office.getByTestId("month-tabs").getByRole("tab");
   await expect(kinds).toHaveText([/^Tümü/, /^Masraf/, /^Banka/, /^Alış/, /^Satış/, /^Z raporu/, /^Diğer/]);
@@ -95,54 +97,83 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
   await expect(office.getByRole("heading", { name: "Ay ekranı", exact: true })).toHaveCount(0);
   await expect(office.getByTestId("period-strip-compact")).toBeVisible();
 
-  // Satırın durumu: sorunlu renkli ve sorunu satırda yazar, sorunsuz "Hazır".
-  await expect(entryRow(drafts["masraf-sorunlu"])).toHaveAttribute("data-state", "blocked");
-  await expect(entryRow(drafts["masraf-sorunlu"]).getByTestId("month-entry-issue-text")).toContainText(
-    "Borç ve alacak tutmuyor",
+  // Satırın durumu: dengesiz fiş kırmızı ve sorunu satırda yazar; temiz
+  // fişin uyarısı yok. Fişi kurulu (taslak).
+  await expect(entryRow(drafts["masraf-sorunlu"])).toHaveAttribute("data-warnings", /^[1-9]/);
+  await expect(entryRow(drafts["masraf-sorunlu"]).getByTestId("month-record-warning")).toHaveAttribute(
+    "data-codes",
+    /\bunbalanced\b/,
   );
-  await expect(entryRow(drafts["masraf-temiz"])).toHaveAttribute("data-state", "ready");
-  await expect(entryRow(drafts["masraf-temiz"]).getByTestId("month-entry-ready")).toBeVisible();
+  await expect(entryRow(drafts["masraf-sorunlu"]).getByTestId("month-record-warning")).toHaveAttribute(
+    "aria-label",
+    /Borç ve alacak tutmuyor/,
+  );
+  await expect(entryRow(drafts["masraf-sorunlu"])).toHaveAttribute("data-voucher", "draft");
+  await expect(entryRow(drafts["masraf-temiz"])).toHaveAttribute("data-warnings", "0");
+  await expect(entryRow(drafts["masraf-temiz"]).getByTestId("month-record-warning")).toHaveCount(0);
 
-  // Sorunlu süzgeci (aramanın yanında, sayısı seçili türden): yalnız
-  // sorunlu fiş; adreste kalır.
+  // Dikkat süzgeci (sayısı seçili türden): yalnız dikkat isteyen kayıt;
+  // adreste kalır.
   await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("data-count", "1");
   await office.getByTestId("month-attention-filter").click();
   await expect(office).toHaveURL(/sorunlu=1/);
-  await expect(office.getByTestId("luca-preview-entry")).toHaveCount(1);
+  await expect(office.getByTestId("month-record")).toHaveCount(1);
   await expect(entryRow(drafts["masraf-sorunlu"])).toBeVisible();
 
-  // Banka sekmesinde sorunlu fiş yok.
+  // Banka sekmesinde dikkat isteyen kayıt yok.
   await office.getByTestId("month-tab-bank").click();
   await expect(office).toHaveURL(/tur=bank/);
-  await expect(office.getByTestId("luca-preview-entry")).toHaveCount(0);
-  await expect(office.getByText("Bu türde sorunlu fiş yok.")).toBeVisible();
+  await expect(office.getByTestId("month-record")).toHaveCount(0);
+  await expect(office.getByText("Süzgece uyan kayıt yok")).toBeVisible();
 
-  // Fişi olmayan tür: boş ekran o türün yükleme eylemini önerir.
+  // Kaydı olmayan tür: boş ekran o türün yükleme eylemini önerir.
   await office.getByTestId("month-tab-z_report").click();
   await expect(office).toHaveURL(/tur=z_report/);
   await expect(office.getByTestId("month-kind-empty")).toHaveAttribute("data-kind", "z_report");
   await expect(office.getByTestId("month-kind-empty-upload")).toHaveText("Z raporu yükle");
   await office.getByTestId("month-tab-bank").click();
   await expect(office).toHaveURL(/tur=bank/);
-  await expect(office.getByText("Bu türde sorunlu fiş yok.")).toBeVisible();
+  await expect(office.getByText("Süzgece uyan kayıt yok")).toBeVisible();
 
-  // Yenileyince süzgeç yerinde; süzgeç kapanınca banka fişi görünür.
+  // Yenileyince süzgeç yerinde; süzgeç kapanınca banka kaydı görünür.
   await office.reload();
   await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("aria-pressed", "true");
   await expect(office.getByTestId("month-attention-filter")).toHaveAttribute("data-count", "0");
   await office.getByTestId("month-attention-filter").click();
-  await expect(office.getByTestId("luca-preview-entry")).toHaveCount(1);
+  await expect(office.getByTestId("month-record")).toHaveCount(1);
   await expect(entryRow(drafts.banka)).toBeVisible();
 });
 
-test("sorunlu fişin yan panelinde sorunun açıklaması", async () => {
+test("satır açılınca fişin satırları ve sorunu; yan panelde açıklama", async () => {
   await office.goto(monthUrl("&sorunlu=1"));
-  await entryRow(drafts["masraf-sorunlu"]).getByTestId("month-open-entry").click();
-  const sheet = office.getByTestId("month-entry-sheet");
+  const row = entryRow(drafts["masraf-sorunlu"]);
+  // Satırın içinde: fişin satırları (hesap, borç / alacak), toplam tutmuyor.
+  await row.getByTestId("month-record-expand").click();
+  await expect(row.getByTestId("month-record-expand")).toHaveAttribute("aria-expanded", "true");
+  const panel = office.locator(
+    `[data-testid="month-record-panel"][data-record="journal_draft:${drafts["masraf-sorunlu"]}"]`,
+  );
+  const voucher = panel.getByTestId("month-record-voucher");
+  await expect(voucher).toHaveAttribute("data-state", "draft");
+  const lines = voucher.getByTestId("month-record-voucher-line");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toHaveAttribute("data-account", "770.01");
+  await expect(voucher.getByTestId("month-record-voucher-lines")).toContainText("borç ve alacak tutmuyor");
+  await expect(voucher.getByTestId("month-record-voucher-warnings")).toContainText("Borç ve alacak tutmuyor");
+  // Engelleyen sorunlu kayıt satırdan onaylanmaz.
+  await expect(voucher.getByTestId("month-record-voucher-approve")).toHaveCount(0);
+  // Klavye: ← kapatır.
+  await row.focus();
+  await office.keyboard.press("ArrowLeft");
+  await expect(panel).toHaveCount(0);
+
+  // Yan panel: sorunun açıklaması; onay düğmesi yok.
+  await row.click();
+  const sheet = office.getByTestId("month-record-sheet");
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByTestId("month-entry-issues")).toContainText("Borç ve alacak tutmuyor");
-  // Engelleyen sorunlu fiş onaylanamaz.
-  await expect(sheet.getByTestId("month-entry-approve")).toHaveCount(0);
+  await expect(sheet.getByTestId("month-record-warnings")).toContainText("Borç ve alacak tutmuyor");
+  await expect(sheet.getByTestId("month-record-lines")).toBeVisible();
+  await expect(sheet.getByTestId("month-record-approve")).toHaveCount(0);
   await office.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 });
@@ -221,13 +252,13 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
   await expect(bankState).toHaveAttribute("data-state", "sent");
   await expect(bankState).toContainText("Luca'ya aktarıldı");
 
-  // Banka fişini seç: altta yapışkan seçim çubuğu; düğme banka türünü
+  // Banka kaydını seç: altta yapışkan seçim çubuğu; düğme banka türünü
   // söyler, pencerede banka seçili.
   await expect(office.getByTestId("month-selection-bar")).toHaveCount(0);
-  await entryRow(drafts.banka).getByTestId("month-select-entry").click();
+  await entryRow(drafts.banka).getByTestId("month-record-select").click();
   const bar = office.getByTestId("month-selection-bar");
   await expect(bar).toBeVisible();
-  await expect(bar.getByTestId("month-selected")).toContainText("1 fiş seçili");
+  await expect(bar.getByTestId("month-selected")).toContainText("1 kayıt seçili");
   const send = bar.getByTestId("luca-send-month");
   await expect(send).toContainText("Banka hareketleri");
   await send.click();
@@ -244,11 +275,15 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
   await office.unroute(/\/api\/v1\/tenant\/agent-tasks(\?|$)/);
 });
 
-test("tek araç satırı: görünüm, Yükle, asıl eylem ve ⋯; kalıcı bırakma satırı yok", async () => {
+test("tek araç satırı: düzenleme modu, Luca Excel'i, Yükle, asıl eylem ve ⋯; kalıcı bırakma satırı yok", async () => {
   await office.goto(monthUrl());
   const bar = office.getByTestId("month-actions");
   await expect(bar).toHaveCount(1);
-  await expect(bar.getByTestId("month-view-records")).toBeVisible();
+  // Ayrı Kayıtlar / Fişler / Excel görünümleri yok: tek liste ve düzenleme modu.
+  await expect(bar.getByTestId("month-view-records")).toHaveCount(0);
+  await expect(bar.getByTestId("month-view-excel")).toHaveCount(0);
+  await expect(bar.getByTestId("month-edit-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(bar.getByTestId("month-excel-download")).toBeVisible();
   await expect(bar.getByTestId("month-upload")).toBeVisible();
   await expect(bar.getByTestId("month-more")).toBeVisible();
   // Ekstre yükleme "Yükle"nin içinde; ayrı düğme, bırakma satırı ve sarı
