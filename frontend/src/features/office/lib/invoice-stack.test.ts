@@ -4,9 +4,15 @@ import {
   cardBadge,
   createSaveQueue,
   findAll,
+  pageCount,
+  pageOf,
+  pageRange,
   parseStackParam,
+  runInBatches,
   searchCards,
+  STACK_URL_MAX,
   stackKey,
+  stepCard,
   stepMatch,
   type SaveTask,
 } from "./invoice-stack";
@@ -322,5 +328,47 @@ describe("klavye ve adres", () => {
     const b = "0b4a3c1e-1111-4222-8333-444455557777";
     expect(parseStackParam(`${a},bad,${b.toUpperCase()},${a}`)).toEqual([a, b]);
     expect(parseStackParam(null)).toEqual([]);
+  });
+});
+
+describe("sayfalar", () => {
+  it("sayfa sayısı, kartın sayfası ve aralığı", () => {
+    expect(pageCount(0)).toBe(1);
+    expect(pageCount(120, 50)).toBe(3);
+    expect(pageOf(49, 50)).toBe(0);
+    expect(pageOf(50, 50)).toBe(1);
+    expect(pageRange(2, 120, 50)).toEqual([100, 120]);
+    expect(pageRange(5, 120, 50)).toEqual([120, 120]);
+  });
+  it("J / K sayfa sınırını geçer, uçlarda durur", () => {
+    expect(stepCard(49, 120, false)).toBe(50);
+    expect(stepCard(50, 120, true)).toBe(49);
+    expect(stepCard(119, 120, false)).toBe(119);
+    expect(stepCard(0, 120, true)).toBe(0);
+  });
+  it("adres en çok 100 fatura taşır", () => {
+    const ids = Array.from(
+      { length: 150 },
+      (_, i) => `0b4a3c1e-1111-4222-8333-${String(i).padStart(12, "0")}`,
+    );
+    expect(parseStackParam(ids.join(","))).toHaveLength(STACK_URL_MAX);
+  });
+  it("gruplar sırayla çalışır, durdurulunca yeni grup başlamaz", async () => {
+    const seen: number[] = [];
+    const control = { stopped: false };
+    const progress: number[] = [];
+    const done = await runInBatches(
+      [1, 2, 3, 4, 5],
+      2,
+      async (n) => {
+        seen.push(n);
+        if (n === 3) control.stopped = true;
+      },
+      control,
+      (d) => progress.push(d),
+    );
+    expect(seen).toEqual([1, 2, 3, 4]);
+    expect(done).toBe(4);
+    expect(progress).toEqual([1, 2, 3, 4]);
   });
 });

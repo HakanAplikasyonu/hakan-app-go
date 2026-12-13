@@ -363,9 +363,13 @@ export function stackKey(e: KeyLike): StackKey {
   return null;
 }
 
-/** Adresteki seçim: virgülle ayrılmış fatura uuid'leri, tekrarsız, sınırlı. */
+/**
+ * Adresteki seçim: virgülle ayrılmış fatura uuid'leri, tekrarsız. Adres
+ * uzamasın diye en çok `STACK_URL_MAX` fatura adrese yazılır; daha büyük
+ * seçim (yüzlerce fatura) pencerede tutulur.
+ */
 export const STACK_PARAM = "coklu";
-export const STACK_MAX = 100;
+export const STACK_URL_MAX = 100;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -376,7 +380,75 @@ export function parseStackParam(raw: string | null | undefined): string[] {
   for (const part of raw.split(",")) {
     const id = part.trim().toLowerCase();
     if (UUID_RE.test(id)) seen.add(id);
-    if (seen.size >= STACK_MAX) break;
+    if (seen.size >= STACK_URL_MAX) break;
   }
   return [...seen];
+}
+
+// --- Sayfalar ------------------------------------------------------------
+
+/**
+ * Bir sayfadaki kart sayısı: yüzlerce kayıt sayfa sayfa gösterilir; kartlar
+ * yalnız açık sayfa (ve arkasından gelen) için yüklenir.
+ */
+export const STACK_PAGE_SIZE = 50;
+
+export function pageCount(total: number, size = STACK_PAGE_SIZE) {
+  return Math.max(1, Math.ceil(total / size));
+}
+
+/** Kartın (sıradaki yerinin) sayfası, 0'dan. */
+export function pageOf(index: number, size = STACK_PAGE_SIZE) {
+  return Math.max(0, Math.floor(index / size));
+}
+
+/** Sayfanın kartları: [başlangıç, bitiş). */
+export function pageRange(
+  page: number,
+  total: number,
+  size = STACK_PAGE_SIZE,
+): readonly [number, number] {
+  const start = Math.min(Math.max(0, page) * size, total);
+  return [start, Math.min(start + size, total)];
+}
+
+/**
+ * J / K: sayfanın son kartında J sonraki sayfanın ilk kartına, ilk kartında
+ * K önceki sayfanın son kartına geçer (uçlarda durur).
+ */
+export function stepCard(index: number, total: number, back: boolean) {
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(total - 1, index + (back ? -1 : 1)));
+}
+
+export type BatchControl = { stopped: boolean };
+
+/**
+ * İşleri küçük gruplar hâlinde çalıştırır (grup içi aynı anda); her işten
+ * sonra ilerleme bildirilir. `control.stopped` olunca yeni grup başlamaz
+ * (süren grup biter). Dönen değer: biten iş sayısı.
+ */
+export async function runInBatches<T>(
+  items: readonly T[],
+  size: number,
+  fn: (item: T) => Promise<void>,
+  control: BatchControl,
+  onProgress?: (done: number) => void,
+): Promise<number> {
+  let done = 0;
+  const step = Math.max(1, size);
+  for (let i = 0; i < items.length; i += step) {
+    if (control.stopped) break;
+    await Promise.all(
+      items.slice(i, i + step).map(async (item) => {
+        try {
+          await fn(item);
+        } finally {
+          done++;
+          onProgress?.(done);
+        }
+      }),
+    );
+  }
+  return done;
 }

@@ -177,4 +177,34 @@ func TestExpensePostingAgainstPostgres(t *testing.T) {
 	if _, err := svc.SaveCategory(ctx, org, 0, user, CategoryInput{Code: "Kötü Kod", Name: "x", AccountCode: "770"}); err == nil {
 		t.Fatal("bad code accepted")
 	}
+
+	// Onaylı masrafın fişi taslakken hesap değişir (#1167, ay ekranı): kayıt
+	// ve fişin gider satırı birlikte; KDV ve kasa satırları yerinde kalır.
+	moved := "770.05"
+	v, err = svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{AccountCode: &moved})
+	must(err)
+	if *v.AccountCode != moved || v.ApprovalStatus != "approved" {
+		t.Fatalf("approved expense account %+v", v)
+	}
+	rows, err = pool.Query(ctx, `SELECT l.account_code FROM journal_draft_lines l
+		JOIN journal_drafts d ON d.id = l.journal_draft_id WHERE d.uuid = $1 ORDER BY l.line_no`, v.Journal.UUID)
+	must(err)
+	got = got[:0]
+	for rows.Next() {
+		var a string
+		must(rows.Scan(&a))
+		got = append(got, a)
+	}
+	if len(got) != 3 || got[0] != moved || got[1] != "191.01" || got[2] != "100.01" {
+		t.Fatalf("draft lines after account change %v", got)
+	}
+	// Kategori onaydan sonra değişmez; fişi onaylanan masrafın hesabı da.
+	if _, err := svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{CategoryCode: &cat}); err != ErrState {
+		t.Fatalf("category after approval: %v", err)
+	}
+	_, err = pool.Exec(ctx, `UPDATE journal_drafts SET status = 'approved' WHERE uuid = $1`, v.Journal.UUID)
+	must(err)
+	if _, err := svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{AccountCode: &acc}); err != ErrState {
+		t.Fatalf("account after the draft was approved: %v", err)
+	}
 }
