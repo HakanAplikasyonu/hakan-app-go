@@ -150,9 +150,12 @@ function EngagementCrumbs({ engagement }: { engagement: string }) {
       <BreadcrumbItem className="min-w-20">
         <TaxpayerSwitcher engagement={engagement} />
       </BreadcrumbItem>
-      <BreadcrumbSeparator className="hidden md:list-item" />
+      {/* Dönem halkası yalnız geniş ekranda: hemen yanındaki Dönem seçici
+          aynı ayı gösteriyor; 1440'ta sığmayınca sayfa adı seçicinin
+          üstüne taşıyordu. */}
+      <BreadcrumbSeparator className="hidden 2xl:list-item" />
       <BreadcrumbItem
-        className="text-text-2 hidden shrink-0 md:inline-flex"
+        className="text-text-2 hidden shrink-0 2xl:inline-flex"
         data-testid="crumb-period"
       >
         {periodText(focus)}
