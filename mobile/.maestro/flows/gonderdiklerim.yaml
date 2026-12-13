@@ -117,6 +117,9 @@ tags: [smoke]
     commands:
       - takeScreenshot: mukellef-gonderdiklerim
       - assertVisible: ".*(Müşavirinize ulaştı|Onaylandı|Reddedildi|Telefonda|Gönderiliyor|Okunamadı|Daha önce gönderilmiş|İstek kapatıldı).*"
+      # Gönderinin yolculuğu (#1167): Gönderildi → Müşavirinize ulaştı → İnceleniyor / Onaylandı.
+      - assertVisible:
+          id: "gonderim-adimlar"
       - tapOn:
           id: "gonderim-ac"
           index: 0
@@ -126,6 +129,26 @@ tags: [smoke]
           timeout: 30000
           optional: true
       - back
+      # Okunamayan ya da kabul edilmeyen fişte "Tekrar çek" aynı türle kamerayı açar (#1167).
+      - runFlow:
+          when:
+            visible:
+              id: "gonderim-tekrar-cek"
+          commands:
+            - tapOn:
+                id: "gonderim-tekrar-cek"
+                index: 0
+            - extendedWaitUntil:
+                visible:
+                  id: "capture-viewfinder"
+                timeout: 10000
+            - takeScreenshot: mukellef-tekrar-cek
+            - tapOn:
+                id: "capture-close"
+            - extendedWaitUntil:
+                visible:
+                  id: "gonderdiklerim-list"
+                timeout: 15000
 - runFlow:
     when:
       notVisible:

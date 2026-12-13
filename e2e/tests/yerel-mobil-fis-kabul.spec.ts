@@ -102,10 +102,20 @@ test("mobil fiş ofisin onay listesine düşer, ofis bildirimi alır; ret mükel
       await office.get(`/v1/tenant/inbox?period=${period}&engagement=${engagement}&type=expense`),
     );
     expect(inbox.items.map((i) => i.uuid)).toContain(capture.draft.uuid);
+    // Ayın kayıtları (#1167, web ve mobil ofis): masraf o ayın listesinde.
+    const month = await office.json<{ items: { uuid: string }[] }>(
+      await office.get(`/v1/tenant/engagements/${engagement}/expenses?period=${period}&limit=100`),
+    );
+    expect(month.items.map((i) => i.uuid)).toContain(capture.draft.uuid);
     await page.goto(officePath(`/engagements/${engagement}/review?view=inbox&period=${period}`));
     await expect(page.getByTestId("inbox-table").locator('tbody tr[data-type="expense"]')).toHaveCount(1);
   } else {
     // AI kapalı: fiş okunamayan fişler bölümünde, ofis bakıp yenisini ister.
+    // Mobil ofisin ayın kayıtları da okunamayanları bu uçtan gösterir (#1167).
+    const failed = await office.json<{ items: { uuid: string }[] }>(
+      await office.get(`/v1/tenant/engagements/${engagement}/receipts?status=failed&limit=100`),
+    );
+    expect(failed.items.map((i) => i.uuid)).toContain(capture.uuid);
     await page.goto(officePath(`/engagements/${engagement}/expenses`));
     await expect(page.getByText(/Okunamayan fiş fotoğrafları \(1\)/)).toBeVisible();
   }

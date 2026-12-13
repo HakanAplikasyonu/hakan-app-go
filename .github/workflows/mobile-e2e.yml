@@ -36,10 +36,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Mükellef uygulamasında arka kamera öykünülür (#1167): fiş
+          # gerçekten çekilip gönderilir (gonderdiklerim akışı), ofise
+          # ulaşır. Ofis uygulaması kamera kullanmaz.
           - app: mobile
             email: mukellef@demo.hakan.local
+            camera: emulated
           - app: mobile-office
             email: musavir@demo.hakan.local
+            camera: none
     env:
       # Emülatörden host makinedeki API'ye: 10.0.2.2 → host 127.0.0.1.
       EXPO_PUBLIC_API_URL: http://10.0.2.2:8080
@@ -148,7 +153,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back ${{ matrix.camera }} -camera-front none
           script: scripts/maestro-ci.sh ${{ matrix.app }} ${{ matrix.app }}/android/app/build/outputs/apk/release/app-release.apk "$OUT"
 
       - name: Özet

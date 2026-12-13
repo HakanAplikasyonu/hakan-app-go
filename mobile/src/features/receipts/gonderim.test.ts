@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  adimlar,
   asamaEtiketi,
   bekleyisNedeni,
   gonderimSatirlari,
@@ -9,6 +10,7 @@ import {
   sunucuAsamasi,
   sunucuNedeni,
   takiliMi,
+  tekrarCekilir,
   teslimDurumu,
   type SunucuGonderimi,
 } from './gonderim.ts';
@@ -146,6 +148,11 @@ test('rows merge the phone queue with the server, newest first', () => {
   assert.equal(onlyServer.baslik, 'Z raporu');
   assert.equal(onlyServer.yerelId, null);
   assert.equal(onlyServer.belge?.path, '/v1/taxpayer/receipts/r9/image');
+  // Tekrar çek (#1167): reddedilen fiş aynı türle yeniden çekilir; belge isteği değil.
+  assert.equal(rejected.tur, 'fuel_receipt');
+  assert.equal(tekrarCekilir(rejected), true);
+  assert.equal(tekrarCekilir(doc), false);
+  assert.equal(tekrarCekilir(onlyServer), false);
   const docOnly = gonderimSatirlari([], [server({ uuid: 'u2', source: 'document_request', task_uuid: 'k', title: 'Kira' })], 'tp1', true);
   assert.equal(docOnly[0].belge?.path, '/v1/taxpayer/document-tasks/k/uploads/u2/file');
 });
@@ -171,4 +178,16 @@ test('confirmation: reached with office and time, or queued with the reason', ()
   assert.equal(teslimDurumu([fail(422)], true, null).durum, 'gonderilemedi');
   assert.equal(teslimDurumu([markUploading(item())], true, null).durum, 'gonderiliyor');
   assert.match(teslimDurumu([item('a'), item('b')], false, null).aciklama, /^2 fotoğraf/);
+});
+
+test('steps: sent, reached the office, in review / approved; a problem on the last step (#1167)', () => {
+  const labels = (a: Parameters<typeof adimlar>[0]) => adimlar(a)?.map((x) => x.etiket + ':' + x.durum);
+  assert.deepEqual(labels('ulasti'), ['Gönderildi:tamam', 'Müşavirinize ulaştı:tamam', 'İnceleniyor:simdi']);
+  assert.deepEqual(labels('onaylandi'), ['Gönderildi:tamam', 'Müşavirinize ulaştı:tamam', 'Onaylandı:tamam']);
+  assert.deepEqual(labels('reddedildi'), ['Gönderildi:tamam', 'Müşavirinize ulaştı:tamam', 'Düzeltme istendi:sorun']);
+  assert.equal(adimlar('okunamadi')?.[2].durum, 'sorun');
+  assert.equal(adimlar('telefonda')?.[0].durum, 'simdi');
+  assert.equal(adimlar('mukerrer'), null);
+  assert.equal(tekrarCekilir({ asama: 'okunamadi', tur: 'fuel_receipt' }), true);
+  assert.equal(tekrarCekilir({ asama: 'ulasti', tur: 'fuel_receipt' }), false);
 });

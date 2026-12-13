@@ -81,7 +81,14 @@ export function Button({
         styles.button,
         { backgroundColor: bg, borderColor: variant === 'secondary' ? c.border : 'transparent', opacity: off ? 0.5 : pressed ? 0.85 : 1 },
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : <RNText style={[styles.buttonText, { color: fg }]}>{title}</RNText>}
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        // Dar yan yana düğmede başlık iki satıra bölünmesin (mobil denetim, #1167).
+        <RNText style={[styles.buttonText, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {title}
+        </RNText>
+      )}
     </Pressable>
   );
 }
@@ -134,7 +141,7 @@ const styles = StyleSheet.create({
   body: { fontFamily: tokens.font.sans, fontSize: tokens.type.body.size, lineHeight: tokens.type.body.line },
   caption: { fontFamily: tokens.font.sans, fontSize: tokens.type.small.size, lineHeight: tokens.type.small.line },
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.radius.lg, padding: 16, gap: 8 },
-  button: { minHeight: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  button: { minHeight: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   buttonText: { fontFamily: tokens.font.sansSemi, fontSize: 15 },
   input: { minHeight: 46, borderWidth: 1, borderRadius: tokens.radius.md, paddingHorizontal: 14, fontSize: 15, fontFamily: tokens.font.sans },
   notice: { borderWidth: 1, borderRadius: 12, padding: 12 },
