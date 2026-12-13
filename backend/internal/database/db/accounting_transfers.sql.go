@@ -700,6 +700,81 @@ func (q *Queries) ListOfficeAccountingTransfers(ctx context.Context, arg ListOff
 	return items, nil
 }
 
+const listOfficeDraftKindCounts = `-- name: ListOfficeDraftKindCounts :many
+WITH visible AS (
+    SELECT e.id, e.uuid
+    FROM engagements e
+    WHERE e.organization_id = $1
+      AND ($3::bool OR e.id IN (
+            SELECT a.engagement_id FROM engagement_assignments a
+            WHERE a.organization_id = $1 AND a.user_id = $4))
+)
+SELECT v.uuid AS engagement_uuid,
+       COALESCE(d.document_type, '')::text AS document_type,
+       COALESCE(d.origin->>'source', '')::text AS source,
+       COALESCE(d.origin->>'target_type', '')::text AS target_type,
+       d.status,
+       count(*)::bigint AS n
+FROM journal_drafts d
+JOIN visible v ON v.id = d.engagement_id
+WHERE d.organization_id = $1 AND d.period = $2
+GROUP BY v.uuid, d.document_type, d.origin->>'source', d.origin->>'target_type', d.status
+ORDER BY v.uuid
+LIMIT 5000
+`
+
+type ListOfficeDraftKindCountsParams struct {
+	OrganizationID int64  `json:"organization_id"`
+	Period         string `json:"period"`
+	AllEngagements bool   `json:"all_engagements"`
+	UserID         int64  `json:"user_id"`
+}
+
+type ListOfficeDraftKindCountsRow struct {
+	EngagementUuid uuid.UUID `json:"engagement_uuid"`
+	DocumentType   string    `json:"document_type"`
+	Source         string    `json:"source"`
+	TargetType     string    `json:"target_type"`
+	Status         string    `json:"status"`
+	N              int64     `json:"n"`
+}
+
+// tenant-lint: org-wide ofis ay özeti; read_all yoksa engagement_assignments ile süzülür
+// Aktarımlar özeti (#1167): seçili ayın fişleri mükellef, kaynak ve durum
+// bazında sayılır; tür (alış, satış, masraf, Z, banka, diğer) kodda
+// kaynaktan bulunur (Luca önizlemesiyle aynı kural). Yalnız okur.
+func (q *Queries) ListOfficeDraftKindCounts(ctx context.Context, arg ListOfficeDraftKindCountsParams) ([]ListOfficeDraftKindCountsRow, error) {
+	rows, err := q.db.Query(ctx, listOfficeDraftKindCounts,
+		arg.OrganizationID,
+		arg.Period,
+		arg.AllEngagements,
+		arg.UserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOfficeDraftKindCountsRow{}
+	for rows.Next() {
+		var i ListOfficeDraftKindCountsRow
+		if err := rows.Scan(
+			&i.EngagementUuid,
+			&i.DocumentType,
+			&i.Source,
+			&i.TargetType,
+			&i.Status,
+			&i.N,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOfficePendingTransfers = `-- name: ListOfficePendingTransfers :many
 WITH visible AS (
     SELECT e.id, e.uuid, t.title

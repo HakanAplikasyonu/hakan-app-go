@@ -26,8 +26,9 @@ export type TabCount = {
 
 /**
  * Sekmelerin sayıları sunucunun dönem özetinden: "Tümü" türlerin toplamı,
- * böylece sekmelerin toplamı her zaman Tümü'ye eşittir. Boş türün sekmesi
- * gösterilmez (Tümü her zaman görünür).
+ * böylece sekmelerin toplamı her zaman Tümü'ye eşittir. Bütün türler her
+ * zaman görünür, sıra sabit (Alış, Satış, Masraf, Z raporu, Banka, Diğer):
+ * boş tür 0 der, kart yerinden kaymaz.
  */
 export function tabCounts(
   summary: Pick<JournalPreview["summary"], "kinds" | "kind_problems"> | null,
@@ -42,7 +43,7 @@ export function tabCounts(
     total: kinds.reduce((n, k) => n + k.total, 0),
     problems: kinds.reduce((n, k) => n + k.problems, 0),
   };
-  return [all, ...kinds.filter((k) => k.total > 0)];
+  return [all, ...kinds];
 }
 
 /** Önizleme türünün "Luca'ya aktar" türü. */

@@ -130,3 +130,15 @@ export function monthName(period: string, locale: string) {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
+
+/**
+ * Dönemle ilgisi olmayan ofis sayfaları (#1167 UX): Mevzuat, Kurumsal kimlik
+ * ve Web sitesi. Üst çubuk bunlarda dönem seçiciyi göstermez.
+ */
+const PERIODLESS_PAGES = new Set(["mevzuat", "kurumsal-kimlik", "site"]);
+
+/** Ofis sayfası dönem seçiciyi kullanıyor mu (`/t/{slug}/{sayfa}/…`). */
+export function pageUsesPeriod(pathname: string): boolean {
+  const m = /^\/t\/[^/]+\/([^/?#]+)/.exec(pathname);
+  return !(m && PERIODLESS_PAGES.has(m[1]));
+}

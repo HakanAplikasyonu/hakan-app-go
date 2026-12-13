@@ -56,6 +56,7 @@ export function LucaSendButton({
   presetKinds,
   hideStates = false,
   label,
+  variant = "outline",
 }: {
   engagement: string;
   period: string;
@@ -68,6 +69,8 @@ export function LucaSendButton({
   /** Durumları ekran kendisi gösteriyorsa düğmenin altında yazılmaz. */
   hideStates?: boolean;
   label?: string;
+  /** Ay ekranının yapışkan çubuğunda birincil düğme. */
+  variant?: "outline" | "default";
 }) {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
@@ -126,7 +129,7 @@ export function LucaSendButton({
   return (
     <div className="flex flex-col items-start gap-1">
       <Button
-        variant="outline"
+        variant={variant}
         size="sm"
         className="max-md:min-h-11"
         onClick={openDialog}

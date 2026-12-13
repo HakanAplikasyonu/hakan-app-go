@@ -13444,6 +13444,37 @@ paths:
         "403": { $ref: "#/components/responses/TenantForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/journal-transfers/kinds:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Journals]
+      operationId: listOfficeMonthJournalKinds
+      summary: Office-wide vouchers of a month per taxpayer and kind
+      description: |
+        Requires `tenant.journals.read` (#1167 Aktarımlar). One row per
+        taxpayer and voucher kind (the Luca önizleme kinds) of the month:
+        how many vouchers there are, how many are approved and how many
+        were already exported to the accounting program. Kinds without a
+        voucher are left out. Read only. Without
+        `tenant.engagements.read_all` only the caller's assigned
+        engagements.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: period, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Voucher counts of the month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeMonthJournalKindList"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/engagements/{engagementUuid}/journal-drafts:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -37963,6 +37994,34 @@ components:
       properties:
         success: { type: boolean, enum: [true] }
         data: { $ref: "#/components/schemas/PendingJournalTransferPage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
+    MonthJournalKind:
+      type: object
+      required: [engagement_uuid, kind, total, approved, exported]
+      properties:
+        engagement_uuid: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [purchase_invoice, sales_invoice, expense, z_report, bank, other]
+        total: { type: integer, format: int64, description: Vouchers of the kind in the month }
+        approved: { type: integer, format: int64, description: Approved vouchers without an export }
+        exported: { type: integer, format: int64, description: Vouchers exported to the accounting program }
+
+    MonthJournalKindList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MonthJournalKind" }
+
+    EnvelopeMonthJournalKindList:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/MonthJournalKindList" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
     PrivacyRequestInput:

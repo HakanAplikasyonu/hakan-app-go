@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  CalendarDays,
   Check,
   CircleAlert,
   CircleCheck,
@@ -11,7 +10,10 @@ import {
   Loader2,
   RefreshCw,
   Replace,
+  Settings2,
   Sheet as SheetIcon,
+  Upload,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -26,11 +28,10 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { MonthPicker } from "@/components/ui/month-picker";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -39,9 +40,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill, type StatusTone } from "@/components/tables";
 import { permissions } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useDialogs } from "@/providers/dialog-provider";
 import { useLocale } from "@/providers/locale-provider";
@@ -64,10 +67,13 @@ import {
   LUCA_KIND_ORDER,
   monthKindStates,
   type KindMonthState,
+  type LucaKind,
 } from "../lib/luca-kinds";
 import {
   buildRows,
   dateText,
+  entryIssues,
+  entryTotals,
   filterEntries,
   issueLong,
   issueTone,
@@ -82,12 +88,13 @@ import {
   LUCA_KIND_OF,
   lucaKindsOf,
   rowState,
+  type RowState,
   tabCounts,
   type DropChoice,
   type MonthTab,
 } from "../lib/month-workspace";
 import { relatedHref } from "../lib/related-href";
-import { ALL_PERIODS, isPeriod, useUrlOfficePeriod } from "../period";
+import { useUrlOfficePeriod } from "../period";
 import {
   agentTaskKeys,
   agentTaskService,
@@ -538,6 +545,139 @@ function EntrySheet({
   );
 }
 
+const STATUS_TONE: Record<PreviewEntry["status"], StatusTone> = {
+  draft: "neutral",
+  approved: "ok",
+  exported: "info",
+};
+
+/** Kartın durum rengi: sorunlu fiş renkli zemin ve solda şerit. */
+const CARD_STATE: Record<RowState, string> = {
+  blocked: "border-l-4 border-l-status-blocking bg-danger-tint/50",
+  problem: "border-l-4 border-l-status-warning bg-warn-tint/50",
+  ready: "border-l-4 border-l-status-approved bg-surface",
+  exported: "bg-surface",
+};
+
+/** Telefonda bir kerede çizilen kart sayısı ("Daha fazla" ile artar). */
+const CARD_PAGE = 40;
+
+/**
+ * Telefonda geniş tablo yerine fiş kartları (#1167 UX): fiş no, tarih,
+ * tür, açıklama, durum, tutar ve sorunun kendisi; kutu seçer, kart yan
+ * paneli açar.
+ */
+function EntryCards({
+  entries,
+  selected,
+  onToggle,
+  onOpen,
+}: {
+  entries: readonly PreviewEntry[];
+  selected: ReadonlySet<string>;
+  onToggle: (e: PreviewEntry) => void;
+  onOpen: (e: PreviewEntry) => void;
+}) {
+  const { t, locale } = useLocale();
+  const [limit, setLimit] = useState(CARD_PAGE);
+  const shown = entries.slice(0, limit);
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-2" data-testid="month-cards">
+        {shown.map((e) => {
+          const state = rowState(e);
+          const issues = entryIssues(e);
+          return (
+            <li
+              key={e.uuid}
+              className={cn(
+                "border-line flex items-start gap-3 rounded-lg border p-3",
+                CARD_STATE[state],
+              )}
+              data-testid="luca-preview-entry"
+              data-entry={e.uuid}
+              data-state={state}
+            >
+              <Checkbox
+                className="mt-0.5"
+                checked={selected.has(e.uuid)}
+                onCheckedChange={() => onToggle(e)}
+                aria-label={t("office.month.select_entry", { no: e.entry_no })}
+                data-testid="month-select-entry"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                className="hover:bg-surface-2/60 -m-1 h-auto min-w-0 flex-1 flex-col items-stretch gap-1 p-1 text-left font-normal whitespace-normal"
+                onClick={() => onOpen(e)}
+                data-testid="month-open-entry"
+              >
+                <span className="text-muted-foreground flex items-center gap-2 text-xs tabular-nums">
+                  <span className="text-foreground font-semibold">
+                    {e.entry_no}
+                  </span>
+                  <span>{dateText(e.entry_date, locale)}</span>
+                  <span>{t(`office.luca_preview.kind.${e.kind}`)}</span>
+                </span>
+                <span className="block truncate text-sm font-medium">
+                  {e.description || "—"}
+                </span>
+                <span className="flex items-center justify-between gap-2">
+                  <StatusPill tone={STATUS_TONE[e.status]} className="py-0">
+                    {t(`office.luca_preview.status.${e.status}`)}
+                  </StatusPill>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {formatAmount(entryTotals(e).debit)}
+                  </span>
+                </span>
+                {issues.length ? (
+                  <span
+                    className={cn(
+                      "flex items-start gap-1 text-xs",
+                      issueTone(issues[0]) === "danger"
+                        ? "text-status-blocking"
+                        : issueTone(issues[0]) === "warn"
+                          ? "text-status-warning"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    <CircleAlert
+                      className="mt-0.5 size-3.5 shrink-0"
+                      aria-hidden
+                    />
+                    <span className="line-clamp-2">
+                      {issueLong(t, issues[0], locale)}
+                      {issues.length > 1
+                        ? ` ${t("office.month.more_issues", { count: issues.length - 1 })}`
+                        : ""}
+                    </span>
+                  </span>
+                ) : state === "ready" ? (
+                  <span className="text-status-approved flex items-center gap-1 text-xs">
+                    <CircleCheck className="size-3.5" aria-hidden />
+                    {t("office.month.ready")}
+                  </span>
+                ) : null}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {entries.length > limit ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setLimit((n) => n + CARD_PAGE)}
+          data-testid="month-cards-more"
+        >
+          {t("office.month.show_more", { count: entries.length - limit })}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function MonthInner({ engagement }: { engagement: string }) {
   const { t } = useLocale();
   const { slug, permissions: perms } = useTenant();
@@ -547,11 +687,9 @@ function MonthInner({ engagement }: { engagement: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { period: selectedPeriod, setPeriod: setGlobalPeriod } =
-    useUrlOfficePeriod();
+  // Dönem üst çubuktaki ofis dönemi (tek kaynak); "Tüm dönemler"de bu ay.
+  const { period: selectedPeriod } = useUrlOfficePeriod();
   const period = selectedPeriod ?? thisMonth();
-  const setPeriod = (value: string) =>
-    setGlobalPeriod(isPeriod(value) ? value : ALL_PERIODS);
 
   const canEdit = perms.includes(permissions.tenant.journals.write);
   const canApprove = perms.includes(permissions.tenant.journals.approve);
@@ -580,6 +718,8 @@ function MonthInner({ engagement }: { engagement: string }) {
   const [choice, setChoice] = useState<DropChoice>("auto");
   const [dragging, setDragging] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const isMobile = useIsMobile();
   const bankDrop = useRef<BankDropHandle>(null);
   const dropRef = useRef<SmartDropHandle>(null);
 
@@ -709,10 +849,21 @@ function MonthInner({ engagement }: { engagement: string }) {
     perms.includes(permissions.tenant.receipts.write) ||
     perms.includes(permissions.tenant.bank.write);
 
+  const settingsId = "month-settings";
+  const sendLabel = (kinds: readonly LucaKind[]) =>
+    kinds.length
+      ? t("office.month.send_kinds", {
+          kinds: kinds.map((k) => t(`office.luca_helper.file_${k}`)).join(", "),
+        })
+      : undefined;
+  // Luca yardımcısı kapalıysa aktarım Fişler ekranından (mevcut akış).
+  const journalsHref = `${routes.tenant.engagementJournals(slug, engagement)}?period=${encodeURIComponent(period)}`;
+
   return (
     <div
       className={cn(
         "relative space-y-3",
+        pickedEntries.length && "pb-20",
         dragging && "outline-brand rounded-lg outline-2 outline-dashed",
       )}
       onDragOver={onDragOver}
@@ -722,30 +873,12 @@ function MonthInner({ engagement }: { engagement: string }) {
       onDrop={onDrop}
       data-testid="month-page"
     >
-      <PageHeader
-        title={t("office.month.title")}
-        description={t("office.month.description")}
-        icon={<CalendarDays className="size-6" />}
-        headingLevel={2}
-      />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 text-xs">
-          <Label
-            htmlFor="month-period"
-            className="text-muted-foreground text-xs font-normal"
-          >
-            {t("office.api.col_period")}
-          </Label>
-          <MonthPicker
-            id="month-period"
-            stepper
-            className="h-8 w-40"
-            value={period}
-            onChange={setPeriod}
-          />
-        </div>
-        <SyncControl engagement={engagement} />
+      {/* Araç satırı: görünüm, entegratörden çekme, yükleme, ayarlar ve
+          asıl eylem (Luca'ya aktar). Dönem üst çubukta (tek kaynak). */}
+      <div
+        className="flex flex-wrap items-center gap-2"
+        data-testid="month-actions"
+      >
         <div
           role="group"
           aria-label={t("office.luca_sheet.view_label")}
@@ -773,7 +906,8 @@ function MonthInner({ engagement }: { engagement: string }) {
             </Button>
           ))}
         </div>
-        <div className="ml-auto flex flex-wrap items-start gap-2">
+        <SyncControl engagement={engagement} />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {perms.includes(permissions.tenant.bank.write) ? (
             <BankStatementUpload
               engagement={engagement}
@@ -796,8 +930,54 @@ function MonthInner({ engagement }: { engagement: string }) {
               {t("office.account_change.open")}
             </Button>
           ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant={settingsOpen ? "secondary" : "ghost"}
+            aria-expanded={settingsOpen}
+            aria-controls={settingsId}
+            onClick={() => setSettingsOpen((o) => !o)}
+            data-testid="month-settings-toggle"
+          >
+            <Settings2 className="size-4" aria-hidden />
+            {t("office.month.settings")}
+          </Button>
+          {pickedEntries.length ? null : lucaOn ? (
+            <LucaSendButton
+              engagement={engagement}
+              period={period}
+              page="month"
+              presetKinds={sendKinds}
+              hideStates
+              variant="default"
+              label={sendLabel(sendKinds)}
+            />
+          ) : (
+            <Button asChild size="sm" variant="outline">
+              <Link href={journalsHref} data-testid="month-to-journals">
+                {t("office.month.to_journals")}
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Ayarlar: fatura satır düzeni ve dönemin fişlerini yeniden kurma. */}
+      {settingsOpen && engagement ? (
+        <div
+          id={settingsId}
+          className="border-line bg-surface-2 rounded-lg border px-3 py-2"
+          data-testid="month-settings"
+        >
+          <LucaLineModeControl
+            key={engagement}
+            engagement={engagement}
+            period={period}
+            canChange={canExport}
+            canRebuild={canEdit}
+          />
+        </div>
+      ) : null}
 
       {canUpload ? (
         <SmartDropZone
@@ -809,32 +989,26 @@ function MonthInner({ engagement }: { engagement: string }) {
           process={processDrop}
           onSettled={refresh}
           options={
-            <>
-              <span className="text-muted-foreground">
-                {t("office.month.drop_kind")}
-              </span>
-              {DROP_CHOICES.map((c) => (
-                <Button
-                  key={c}
-                  type="button"
-                  size="sm"
-                  variant={choice === c ? "secondary" : "ghost"}
-                  className="h-6 px-2 text-xs"
-                  aria-pressed={choice === c}
-                  onClick={() => setChoice(c)}
-                  data-testid={`month-drop-${c}`}
-                >
-                  {t(`office.month.drop_${c}`)}
-                </Button>
-              ))}
-            </>
+            <SelectField
+              aria-label={t("office.month.drop_kind_label")}
+              size="sm"
+              className="h-7 w-auto gap-1 text-xs max-md:h-11"
+              value={choice}
+              onValueChange={(v) => setChoice(v as DropChoice)}
+              options={DROP_CHOICES.map((c) => ({
+                value: c,
+                label: t(`office.month.drop_${c}`),
+              }))}
+              data-testid="month-drop-kind"
+            />
           }
         />
       ) : null}
 
       <AttentionStrip engagement={engagement} period={period} />
 
-      {/* Tür sekmeleri: fiş sayısı, sorunlu sayısı ve Luca aktarımı. */}
+      {/* Tür kartları: her tür her zaman, sabit sırada; fiş sayısı, sorunlu
+          sayısı ve Luca aktarımı. */}
       <div className="flex flex-wrap items-stretch gap-1.5">
         <div
           role="tablist"
@@ -858,10 +1032,11 @@ function MonthInner({ engagement }: { engagement: string }) {
                   clearSelection();
                 }}
                 className={cn(
-                  "border-line flex h-auto min-w-28 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
+                  "border-line flex h-auto min-w-24 flex-col items-start gap-0 rounded-md border px-3 py-1.5 text-left text-sm font-normal whitespace-normal transition-colors",
                   on
                     ? "border-brand bg-brand-tint/50"
                     : "bg-surface hover:bg-surface-2",
+                  !x.total && !on && "text-muted-foreground",
                 )}
                 data-testid={`month-tab-${x.tab || "all"}`}
                 data-total={x.total}
@@ -869,14 +1044,18 @@ function MonthInner({ engagement }: { engagement: string }) {
               >
                 <span className="font-medium">
                   {x.tab
-                    ? t(`office.luca_preview.kind.${x.tab}`)
+                    ? t(`office.month.kind_short.${x.tab}`)
                     : t("office.month.tab_all")}{" "}
                   <Figure>{x.total}</Figure>
                 </span>
                 <span
                   className={cn(
                     "text-xs",
-                    x.problems ? "text-status-warning" : "text-status-approved",
+                    x.problems
+                      ? "text-status-warning"
+                      : x.total
+                        ? "text-status-approved"
+                        : "text-muted-foreground",
                   )}
                 >
                   {x.problems
@@ -932,91 +1111,6 @@ function MonthInner({ engagement }: { engagement: string }) {
         </Button>
       </div>
 
-      {/* Seçim ve aktarım çubuğu. */}
-      <div
-        className="border-line bg-surface flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-        data-testid="month-actions"
-      >
-        {pickedEntries.length ? (
-          <span data-testid="month-selected">
-            {t("office.month.selected", { count: pickedEntries.length })}
-          </span>
-        ) : (
-          <span className="text-muted-foreground text-xs">
-            {t("office.month.select_hint")}
-          </span>
-        )}
-        {filtered.length ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={pickedEntries.length ? clearSelection : selectShown}
-            data-testid="month-select-shown"
-          >
-            {pickedEntries.length
-              ? t("office.month.clear_selection")
-              : t("office.month.select_shown", { count: filtered.length })}
-          </Button>
-        ) : null}
-        <div className="ml-auto flex flex-wrap items-start gap-2">
-          {pickedEntries.length && canApprove ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={approving}
-              onClick={() => void approveSelected()}
-              data-testid="month-approve-selected"
-            >
-              {approving ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Check className="size-4" />
-              )}
-              {t("office.month.approve")}
-            </Button>
-          ) : null}
-          <LucaSendButton
-            engagement={engagement}
-            period={period}
-            page="month"
-            presetKinds={sendKinds}
-            hideStates
-            label={
-              sendKinds.length
-                ? t("office.month.send_kinds", {
-                    kinds: sendKinds
-                      .map((k) => t(`office.luca_helper.file_${k}`))
-                      .join(", "),
-                  })
-                : undefined
-            }
-          />
-          {!lucaOn ? (
-            <Button asChild size="sm" variant="outline">
-              <Link
-                href={`${routes.tenant.engagementJournals(slug, engagement)}?period=${encodeURIComponent(period)}`}
-                data-testid="month-to-journals"
-              >
-                {t("office.month.to_journals")}
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      {engagement ? (
-        <LucaLineModeControl
-          key={engagement}
-          engagement={engagement}
-          period={period}
-          canChange={canExport}
-          canRebuild={canEdit}
-        />
-      ) : null}
-
       {preview.isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : preview.isError ? (
@@ -1038,7 +1132,7 @@ function MonthInner({ engagement }: { engagement: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <Input
               type="search"
-              className="h-8 w-64 text-xs"
+              className="h-8 w-64 text-xs max-md:w-full"
               placeholder={t("office.luca_preview.search")}
               aria-label={t("office.luca_preview.search")}
               value={search}
@@ -1053,46 +1147,141 @@ function MonthInner({ engagement }: { engagement: string }) {
                 total: entries.length,
               })}
             </span>
+            {filtered.length ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={pickedEntries.length ? clearSelection : selectShown}
+                data-testid="month-select-shown"
+              >
+                {pickedEntries.length
+                  ? t("office.month.clear_selection")
+                  : t("office.month.select_shown", { count: filtered.length })}
+              </Button>
+            ) : null}
             {first?.truncated ? (
               <span className="text-status-warning text-xs">
                 {t("office.luca_preview.truncated")}
               </span>
             ) : null}
           </div>
-          <div className="border-line overflow-hidden rounded-lg border">
-            {rows.length ? (
-              <PreviewGrid
-                rows={rows}
-                canEdit={canEdit}
-                onFix={(entry, line) => setFix({ entry, line })}
-                month={monthRow}
+          {isMobile ? (
+            rows.length ? (
+              <EntryCards
+                entries={filtered}
+                selected={selected}
+                onToggle={toggle}
+                onOpen={(e) => setOpenUuid(e.uuid)}
               />
             ) : (
               <EmptyState
-                className="m-4"
                 title={
                   problemsOnly
                     ? t("office.month.no_problems")
                     : t("office.luca_preview.filtered_empty")
                 }
               />
-            )}
-            <div className="border-line bg-surface-2 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs">
-              <span>{t("office.month.keys_hint")}</span>
-              {preview.hasNextPage || preview.isFetchingNextPage ? (
-                <span className="inline-flex items-center gap-1">
-                  <Loader2 className="size-3 animate-spin" aria-hidden />
-                  {t("office.luca_preview.loading_more", {
-                    loaded: entries.length,
-                    total: first?.total ?? entries.length,
-                  })}
-                </span>
-              ) : null}
+            )
+          ) : (
+            <div className="border-line overflow-hidden rounded-lg border">
+              {rows.length ? (
+                <PreviewGrid
+                  rows={rows}
+                  canEdit={canEdit}
+                  onFix={(entry, line) => setFix({ entry, line })}
+                  month={monthRow}
+                />
+              ) : (
+                <EmptyState
+                  className="m-4"
+                  title={
+                    problemsOnly
+                      ? t("office.month.no_problems")
+                      : t("office.luca_preview.filtered_empty")
+                  }
+                />
+              )}
+              <div className="border-line bg-surface-2 text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs">
+                <span>{t("office.month.keys_hint")}</span>
+                {preview.hasNextPage || preview.isFetchingNextPage ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                    {t("office.luca_preview.loading_more", {
+                      loaded: entries.length,
+                      total: first?.total ?? entries.length,
+                    })}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
+          )}
           {first?.cari?.length ? <CariPanel cari={first.cari} /> : null}
         </>
       )}
+
+      {/* Seçim çubuğu: fiş seçilince altta yapışkan; asıl eylem burada. */}
+      {pickedEntries.length ? (
+        <div
+          role="region"
+          aria-label={t("office.month.selection_bar")}
+          className="border-line bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-30 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 shadow-lg backdrop-blur max-md:bottom-[calc(env(safe-area-inset-bottom)+4.5rem)]"
+          data-testid="month-selection-bar"
+        >
+          <span className="text-sm font-medium" data-testid="month-selected">
+            {t("office.month.selected", { count: pickedEntries.length })}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            onClick={clearSelection}
+            data-testid="month-clear-selection"
+          >
+            <X className="size-3.5" aria-hidden />
+            {t("office.month.clear_selection")}
+          </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canApprove ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={approving}
+                onClick={() => void approveSelected()}
+                data-testid="month-approve-selected"
+              >
+                {approving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Check className="size-4" />
+                )}
+                {t("office.month.approve")}
+              </Button>
+            ) : null}
+            {lucaOn ? (
+              <LucaSendButton
+                engagement={engagement}
+                period={period}
+                page="month"
+                presetKinds={sendKinds}
+                hideStates
+                variant="default"
+                label={sendLabel(sendKinds)}
+              />
+            ) : (
+              <Button asChild size="sm">
+                <Link href={journalsHref} data-testid="month-to-journals">
+                  <Upload className="size-4" aria-hidden />
+                  {t("office.luca_send.button")}
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <EntrySheet
         engagement={engagement}

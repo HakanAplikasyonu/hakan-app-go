@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Play, Square } from "lucide-react";
+import { History, Info, Play, Square } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/ui/hint";
 import {
   Dialog,
   DialogContent,
@@ -119,12 +120,17 @@ export function EffortPrivacyNote() {
     <div
       role="note"
       data-testid="effort-privacy"
-      className="bg-surface-2 flex flex-wrap items-start gap-3 rounded-lg border px-4 py-3 text-sm"
+      className="bg-surface-2 text-text-2 flex items-center gap-2 rounded-md border px-3 py-1 text-xs"
     >
-      <p className="min-w-0 flex-1">{t("office.effort.privacy")}</p>
+      <Info className="text-text-3 size-3.5 shrink-0" aria-hidden />
+      <p className="min-w-0 flex-1 truncate">
+        {t("office.effort.privacy_short")}
+      </p>
+      <InfoHint side="bottom">{t("office.effort.privacy")}</InfoHint>
       <Button
         size="sm"
-        variant="outline"
+        variant="ghost"
+        className="h-6 shrink-0 px-2 text-xs max-md:min-h-11"
         onClick={() => {
           try {
             window.localStorage.setItem(PRIVACY_NOTICE_STORAGE, "1");

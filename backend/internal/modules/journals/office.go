@@ -17,6 +17,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/periodq"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/pkg/response"
 )
@@ -144,6 +145,77 @@ func (s *Service) ListOfficeTransfers(ctx context.Context, sc OfficeScope, statu
 	return out, nil
 }
 
+// MonthKindCount is one taxpayer's vouchers of one kind in a month
+// (Aktarımlar özeti, #1167): how many there are, how many are approved and
+// how many already went to the accounting program.
+type MonthKindCount struct {
+	EngagementUUID uuid.UUID `json:"engagement_uuid"`
+	// Kind: the Luca önizleme kind (purchase_invoice, sales_invoice,
+	// expense, z_report, bank, other).
+	Kind     string `json:"kind"`
+	Total    int64  `json:"total"`
+	Approved int64  `json:"approved"`
+	Exported int64  `json:"exported"`
+}
+
+// MonthKindCountList lists MonthKindCount; kinds without vouchers are left
+// out.
+type MonthKindCountList struct {
+	Items []MonthKindCount `json:"items"`
+}
+
+// OfficeMonthKinds counts the month's vouchers of every visible taxpayer by
+// kind and status. Read only.
+func (s *Service) OfficeMonthKinds(ctx context.Context, sc OfficeScope, period string) (MonthKindCountList, error) {
+	rows, err := s.q.ListOfficeDraftKindCounts(ctx, db.ListOfficeDraftKindCountsParams{
+		OrganizationID: sc.OrganizationID, AllEngagements: sc.ReadAll, UserID: sc.UserID, Period: period,
+	})
+	if err != nil {
+		return MonthKindCountList{}, err
+	}
+	return MonthKindCountList{Items: monthKindCounts(rows)}, nil
+}
+
+// monthKindCounts folds the grouped rows into one count per taxpayer and
+// kind, in the order the rows came and PreviewKinds within a taxpayer.
+func monthKindCounts(rows []db.ListOfficeDraftKindCountsRow) []MonthKindCount {
+	type key struct {
+		engagement uuid.UUID
+		kind       string
+	}
+	byKey := map[key]*MonthKindCount{}
+	var order []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, r := range rows {
+		k := key{r.EngagementUuid, previewKindOf(r.DocumentType, r.Source, r.TargetType)}
+		c := byKey[k]
+		if c == nil {
+			c = &MonthKindCount{EngagementUUID: k.engagement, Kind: k.kind}
+			byKey[k] = c
+		}
+		c.Total += r.N
+		switch r.Status {
+		case "approved":
+			c.Approved += r.N
+		case "exported":
+			c.Exported += r.N
+		}
+		if !seen[k.engagement] {
+			seen[k.engagement] = true
+			order = append(order, k.engagement)
+		}
+	}
+	out := make([]MonthKindCount, 0, len(byKey))
+	for _, e := range order {
+		for _, kind := range PreviewKinds {
+			if c := byKey[key{e, kind}]; c != nil {
+				out = append(out, *c)
+			}
+		}
+	}
+	return out
+}
+
 // transferCheck states the trial balance check of an imported transfer: a
 // comparison run before the import does not cover the transferred entries.
 func transferCheck(checked bool, runAt *time.Time, issues int64, importedAt *time.Time) *TransferCheck {
@@ -196,4 +268,19 @@ func (h *Handler) listOfficeTransfers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, page)
+}
+
+// officeMonthKinds: GET /v1/tenant/journal-transfers/kinds?period=YYYY-MM.
+func (h *Handler) officeMonthKinds(w http.ResponseWriter, r *http.Request) {
+	period := strings.TrimSpace(r.URL.Query().Get("period"))
+	if !periodq.Valid(period) {
+		response.Error(w, r, http.StatusBadRequest, periodq.CodeInvalid, "period (YYYY-MM) is required")
+		return
+	}
+	list, err := h.svc.OfficeMonthKinds(r.Context(), officeScope(r), period)
+	if err != nil {
+		response.InternalErr(w, r, err, "could not count the month's vouchers")
+		return
+	}
+	response.JSON(w, r, http.StatusOK, list)
 }

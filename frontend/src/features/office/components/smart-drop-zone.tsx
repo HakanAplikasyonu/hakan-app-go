@@ -20,6 +20,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -224,8 +225,9 @@ export function SmartDropZone({
     <section
       aria-labelledby={`${id}-title`}
       className={cn(
-        "bg-surface border-line rounded-xl border",
-        compact ? "space-y-2 p-2" : "space-y-3 p-4",
+        compact
+          ? "space-y-2"
+          : "bg-surface border-line space-y-3 rounded-xl border p-4",
       )}
       data-testid="smart-drop"
     >
@@ -235,7 +237,7 @@ export function SmartDropZone({
           className={cn(
             "border-line data-dragging:border-brand data-dragging:bg-brand-tint/40 flex rounded-lg border-2 border-dashed transition-colors",
             compact
-              ? "flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-left"
+              ? "bg-surface flex-wrap items-center gap-x-2.5 gap-y-1.5 border px-3 py-1.5 text-left"
               : "flex-col items-center gap-2 px-4 py-6 text-center",
           )}
           onDragOver={(e) => {
@@ -251,29 +253,35 @@ export function SmartDropZone({
           data-testid="smart-drop-area"
         >
           <FileUp
-            className={cn("text-text-3", compact ? "size-5" : "size-7")}
+            className={cn("text-text-3", compact ? "size-4" : "size-7")}
             aria-hidden
           />
-          <h3 id={`${id}-title`} className="text-sm font-semibold">
-            {t("office.smart_drop.title")}
-          </h3>
-          <p
+          <h3
+            id={`${id}-title`}
             className={cn(
-              "text-text-2 text-sm",
-              compact ? "min-w-0 flex-1 text-xs" : "max-w-xl",
+              compact
+                ? "text-text-2 text-sm font-medium"
+                : "text-sm font-semibold",
             )}
           >
-            {hint}
-          </p>
-          {compact && options ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {options}
-            </div>
-          ) : null}
+            {t("office.smart_drop.title")}
+          </h3>
+          {compact ? (
+            // Tek satır: ne okunduğu ipucunda, tür seçimi küçük bir kutuda.
+            <>
+              <InfoHint>{hint}</InfoHint>
+              {options ? (
+                <div className="flex items-center gap-2 text-xs">{options}</div>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-text-2 max-w-xl text-sm">{hint}</p>
+          )}
           <Button
             type="button"
             size="sm"
-            className="max-md:min-h-11"
+            variant={compact ? "outline" : "default"}
+            className={cn("max-md:min-h-11", compact && "ml-auto h-7")}
             onClick={() => input.current?.click()}
           >
             {t("office.smart_drop.pick")}

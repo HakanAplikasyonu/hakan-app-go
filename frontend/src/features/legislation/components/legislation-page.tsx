@@ -20,9 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { permissions } from "@/config/permissions";
-import { routes } from "@/config/routes";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
-import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
 
@@ -49,20 +47,12 @@ import { ShareDialog, useBulkShare } from "./share-dialog";
  */
 export function LegislationPage() {
   const { t } = useLocale();
-  const tenant = useTenant();
   return (
     <EntityPage
       title={t("legislation.title")}
       description={t("legislation.description")}
       permission={permissions.tenant.settings.read}
       forbiddenFallback={<TenantForbidden />}
-      breadcrumbs={[
-        {
-          label: tenant.organization.name,
-          href: routes.tenant.home(tenant.slug),
-        },
-        { label: t("legislation.title") },
-      ]}
     >
       <Feed />
     </EntityPage>

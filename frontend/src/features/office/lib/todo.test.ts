@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PeriodMatrixRow } from "../services/periods.service";
-import { todoRows, todoTotals } from "./todo";
+import { todoRows, todoSeverity, todoTotals } from "./todo";
 
 const row = (
   engagement: string,
@@ -53,6 +53,42 @@ describe("todoRows", () => {
     expect(rows[1]).toMatchObject({ review: 4, warnings: 1, total: 5 });
     expect(rows[3].singleEntry).toBe(true);
     expect(rows[0].singleEntry).toBe(false);
+  });
+
+  it("orders by severity: blocker, warning, suggestion, unprocessed", () => {
+    const rows = todoRows(
+      [
+        row("p", "Pending", {
+          pending: { bank_transactions: 9, expenses: 0, retail_sales: 0 },
+        }),
+        row("r", "Review", {}),
+        row("w1", "Warn small", { open_warnings: 1 }),
+        row("w2", "Warn big", { open_warnings: 3 }),
+        row("b", "Block", { open_warnings: 1, open_blockers: 1 }),
+      ],
+      [{ engagement_uuid: "r", total: 20 }],
+      "2026-11",
+    );
+    expect(rows.map((r) => r.engagement)).toEqual(["b", "w2", "w1", "r", "p"]);
+    expect(rows.map((r) => r.severity)).toEqual([
+      "blocker",
+      "warning",
+      "warning",
+      "review",
+      "pending",
+    ]);
+  });
+
+  it("names the heaviest work of a row", () => {
+    expect(todoSeverity({ blockers: 0, warnings: 0, review: 0 })).toBe(
+      "pending",
+    );
+    expect(todoSeverity({ blockers: 0, warnings: 0, review: 2 })).toBe(
+      "review",
+    );
+    expect(todoSeverity({ blockers: 1, warnings: 1, review: 2 })).toBe(
+      "blocker",
+    );
   });
 
   it("totals the list", () => {

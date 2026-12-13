@@ -192,3 +192,29 @@ LEFT JOIN LATERAL (
 WHERE (sqlc.narg(status)::text IS NULL OR x.status = sqlc.narg(status))
 ORDER BY x.created_at DESC, x.id DESC
 LIMIT @lim OFFSET @off;
+
+-- tenant-lint: org-wide ofis ay özeti; read_all yoksa engagement_assignments ile süzülür
+-- name: ListOfficeDraftKindCounts :many
+-- Aktarımlar özeti (#1167): seçili ayın fişleri mükellef, kaynak ve durum
+-- bazında sayılır; tür (alış, satış, masraf, Z, banka, diğer) kodda
+-- kaynaktan bulunur (Luca önizlemesiyle aynı kural). Yalnız okur.
+WITH visible AS (
+    SELECT e.id, e.uuid
+    FROM engagements e
+    WHERE e.organization_id = @organization_id
+      AND (@all_engagements::bool OR e.id IN (
+            SELECT a.engagement_id FROM engagement_assignments a
+            WHERE a.organization_id = @organization_id AND a.user_id = @user_id))
+)
+SELECT v.uuid AS engagement_uuid,
+       COALESCE(d.document_type, '')::text AS document_type,
+       COALESCE(d.origin->>'source', '')::text AS source,
+       COALESCE(d.origin->>'target_type', '')::text AS target_type,
+       d.status,
+       count(*)::bigint AS n
+FROM journal_drafts d
+JOIN visible v ON v.id = d.engagement_id
+WHERE d.organization_id = @organization_id AND d.period = @period
+GROUP BY v.uuid, d.document_type, d.origin->>'source', d.origin->>'target_type', d.status
+ORDER BY v.uuid
+LIMIT 5000;

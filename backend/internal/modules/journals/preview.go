@@ -254,9 +254,15 @@ func previewKind(documentType string, origin []byte) string {
 		TargetType string `json:"target_type"`
 	}
 	_ = json.Unmarshal(origin, &o)
-	switch o.Source {
+	return previewKindOf(documentType, o.Source, o.TargetType)
+}
+
+// previewKindOf is previewKind with the origin's source and target type
+// already read (the office month overview groups on them in SQL).
+func previewKindOf(documentType, source, targetType string) string {
+	switch source {
 	case "receipt":
-		if o.TargetType == "retail_sale" {
+		if targetType == "retail_sale" {
 			return PreviewZReport
 		}
 		return PreviewExpense

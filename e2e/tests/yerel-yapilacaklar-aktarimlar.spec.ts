@@ -6,8 +6,9 @@ import { Api, DEMO, engagementOf, officePath, uiLogin } from "./lib";
  * Ofis menüsü sadeleşti (#1167):
  * - Yapılacaklar: onay bekleyen öneriler ve açık uyarılar mükellef
  *   mükellef; satır mükellefin Ay ekranını "Sorunlu" süzgeciyle açar.
- * - Aktarımlar: mükellefler × ay, her türün Luca durumu; "Gönder" Ay
- *   ekranını açar. Kurulum panelleri "Ayarlar ve kurulum" altında kapalı.
+ * - Aktarımlar: mükellefler × ay, her türün gerçek durumu (fiş sayısı,
+ *   bekleyen, aktarılan; yardımcının aktarımı); "Gönder" Ay ekranını açar.
+ *   Kurulum panelleri "Ayarlar ve kurulum" altında kapalı.
  * - Menüde İnceleme kuyruğu, Uyarılar, Fişler ve e-Fatura yükle yok; eski
  *   adresler açılır.
  *
@@ -111,8 +112,22 @@ test("Yapılacaklar: mükellef satırı sayıları ve Ay ekranını sorunlularla
   await expect(row.getByTestId("todo-review")).toHaveText("3");
   await expect(row.getByTestId("todo-warnings")).toHaveText("4");
   await expect(row.getByTestId("todo-blockers")).toHaveText("2");
-  // Engelleyicisi olan satır listenin başında.
+  // Engelleyicisi olan satır listenin başında; önem sırası korunur.
   await expect(page.getByTestId("todo-row").first()).toHaveAttribute("data-engagement", atlas);
+  await expect(row).toHaveAttribute("data-severity", "blocker");
+  const order = ["blocker", "warning", "review", "pending"];
+  const severities = await page.getByTestId("todo-row").evaluateAll((rows) =>
+    rows.map((r) => r.getAttribute("data-severity") ?? ""),
+  );
+  expect(severities.map((v) => order.indexOf(v))).toEqual(
+    [...severities.map((v) => order.indexOf(v))].sort((a, b) => a - b),
+  );
+  // Bağlantı her satırda aynı: "Ay ekranında aç".
+  for (const link of await page.getByTestId("todo-open-month").all()) {
+    await expect(link).toHaveText("Ay ekranında aç");
+  }
+  // Sayfada ayrı dönem seçici yok: dönem üst çubukta.
+  await expect(page.locator("#todo-period")).toHaveCount(0);
 
   await row.getByTestId("todo-open-month").click();
   await page.waitForURL(
@@ -162,15 +177,51 @@ test("Aktarımlar: tür tür Luca durumu, Gönder Ay ekranını açar; kurulum k
       },
     });
   });
+  // Ayın fişleri: alışta 3 fiş bekliyor, satışta 4'ün 1'i gitti, bankada 2
+  // fiş (yardımcı gönderdi), Z raporunda fiş yok.
+  await page.route(/\/v1\/tenant\/journal-transfers\/kinds(\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("period") !== PERIOD) return route.fallback();
+    const item = (kind: string, total: number, exported: number) => ({
+      engagement_uuid: atlas,
+      kind,
+      total,
+      approved: 0,
+      exported,
+    });
+    await route.fulfill({
+      json: {
+        success: true,
+        data: {
+          items: [
+            item("purchase_invoice", 3, 0),
+            item("sales_invoice", 4, 1),
+            item("bank", 2, 0),
+            item("expense", 1, 0),
+          ],
+        },
+        meta: {},
+      },
+    });
+  });
   await uiLogin(page, DEMO.owner);
   await page.goto(officePath("/transfers"));
   await expect(page.getByRole("heading", { level: 1, name: "Aktarımlar" })).toBeVisible();
+  // Sayfada ayrı dönem seçici yok: dönem üst çubukta.
+  await expect(page.locator("#transfers-period")).toHaveCount(0);
 
   const row = page.locator(`[data-testid="transfer-overview-row"][data-engagement="${atlas}"]`);
   await expect(row.locator('[data-kind="expenses"]')).toHaveAttribute("data-state", "running");
+  // Yardımcının gönderdiği tür "Gönderilmedi" demez: fiş sayısıyla aktarıldı.
   await expect(row.locator('[data-kind="bank"]')).toHaveAttribute("data-state", "sent");
-  await expect(row.locator('[data-kind="incoming_invoices"]')).toHaveAttribute("data-state", "none");
-  await expect(row.locator('[data-kind="bank"]')).toContainText("Aktarıldı");
+  await expect(row.locator('[data-kind="bank"]')).toContainText("2 fiş · aktarıldı");
+  await expect(row.locator('[data-kind="incoming_invoices"]')).toHaveAttribute("data-state", "waiting");
+  await expect(row.locator('[data-kind="incoming_invoices"]')).toContainText("3 fiş · bekliyor");
+  await expect(row.locator('[data-kind="outgoing_invoices"]')).toHaveAttribute("data-state", "partial");
+  await expect(row.locator('[data-kind="outgoing_invoices"]')).toContainText("4 fiş · 3 bekliyor");
+  await expect(row.locator('[data-kind="z"]')).toHaveAttribute("data-state", "none");
+  await expect(row.locator('[data-kind="z"]')).toContainText("Fiş yok");
+  await expect(row).not.toContainText("Gönderilmedi");
 
   // Kurulum panelleri kapalı; açılınca Luca yardımcısı görünür.
   await expect(page.getByTestId("luca-helper-start")).toHaveCount(0);

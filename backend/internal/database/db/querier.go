@@ -1923,6 +1923,11 @@ type Querier interface {
 	// tenant-lint: org-wide ofis mükellef listesi; read_all yoksa engagement_assignments ile süzülür
 	ListOfficeClients(ctx context.Context, arg ListOfficeClientsParams) ([]ListOfficeClientsRow, error)
 	ListOfficeDocumentUploads(ctx context.Context, arg ListOfficeDocumentUploadsParams) ([]ListOfficeDocumentUploadsRow, error)
+	// tenant-lint: org-wide ofis ay özeti; read_all yoksa engagement_assignments ile süzülür
+	// Aktarımlar özeti (#1167): seçili ayın fişleri mükellef, kaynak ve durum
+	// bazında sayılır; tür (alış, satış, masraf, Z, banka, diğer) kodda
+	// kaynaktan bulunur (Luca önizlemesiyle aynı kural). Yalnız okur.
+	ListOfficeDraftKindCounts(ctx context.Context, arg ListOfficeDraftKindCountsParams) ([]ListOfficeDraftKindCountsRow, error)
 	// Ofisin etkin mükelleflerinin tebligatları; aynı sıra. engagements satır
 	// güvenliği, çağıranın göremediği mükellefi dışarıda bırakır.
 	ListOfficeOfficialNotices(ctx context.Context, arg ListOfficeOfficialNoticesParams) ([]ListOfficeOfficialNoticesRow, error)

@@ -2,6 +2,7 @@
 
 import { Upload } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { SupportButton } from "@/components/support";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { SearchTrigger } from "@/features/search-engine";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { useLocale } from "@/providers/locale-provider";
 
-import { PeriodFilterNote, PeriodPicker } from "../period";
+import { pageUsesPeriod, PeriodFilterNote, PeriodPicker } from "../period";
 import { OfficeBreadcrumb } from "./office-breadcrumb";
 import { OfficeUserMenu } from "./office-user-menu";
 
@@ -35,16 +36,20 @@ import { OfficeUserMenu } from "./office-user-menu";
 export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
   const { t } = useLocale();
   const { slug } = useTenant();
+  // Mevzuat, Kurumsal kimlik, Web sitesi: dönemle ilgisiz, seçici yok.
+  const withPeriod = pageUsesPeriod(usePathname() ?? "");
   return (
     <>
       <header className="bg-background md:bg-background/90 md:supports-[backdrop-filter]:bg-background/75 sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] md:backdrop-blur">
         <div className="flex h-14 items-center gap-1 px-4 max-md:pe-2 md:h-16 md:gap-3 md:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
             <OfficeBreadcrumb catalog={catalog} className="shrink" />
-            <PeriodPicker
-              className="shrink-0"
-              wrapperClassName="hidden shrink-0 md:flex"
-            />
+            {withPeriod ? (
+              <PeriodPicker
+                className="shrink-0"
+                wrapperClassName="hidden shrink-0 md:flex"
+              />
+            ) : null}
           </div>
 
           <SearchTrigger className="hidden w-64 shrink-0 lg:flex" />
@@ -78,15 +83,19 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
           <OfficeUserMenu />
         </div>
       </header>
-      <div className="border-b px-4 md:hidden" data-testid="period-strip">
-        <PeriodPicker
-          wrapperClassName="-mx-2 w-[calc(100%+1rem)]"
-          className="min-w-0 flex-1 border-transparent bg-transparent px-2 shadow-none"
-        />
-      </div>
-      {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı ve
-          dönem seçicinin yerini daraltmaz. */}
-      <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
+      {withPeriod ? (
+        <>
+          <div className="border-b px-4 md:hidden" data-testid="period-strip">
+            <PeriodPicker
+              wrapperClassName="-mx-2 w-[calc(100%+1rem)]"
+              className="min-w-0 flex-1 border-transparent bg-transparent px-2 shadow-none"
+            />
+          </div>
+          {/* Gezinmenin seçtiği dönem: üst çubuğun altında tek satır; kırıntı
+              ve dönem seçicinin yerini daraltmaz. */}
+          <PeriodFilterNote className="mx-4 mt-2 inline-flex self-start md:mx-6" />
+        </>
+      ) : null}
     </>
   );
 }

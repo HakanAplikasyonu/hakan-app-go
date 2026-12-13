@@ -28,7 +28,7 @@ const entry = (over: Partial<PreviewEntry>): PreviewEntry =>
   }) as PreviewEntry;
 
 describe("tabCounts", () => {
-  it("adds the kinds up to Tümü and hides empty kinds", () => {
+  it("adds the kinds up to Tümü and keeps every kind in a fixed order", () => {
     const tabs = tabCounts({
       kinds: {
         purchase_invoice: 3,
@@ -43,13 +43,26 @@ describe("tabCounts", () => {
     expect(tabs).toEqual([
       { tab: "", total: 6, problems: 2 },
       { tab: "purchase_invoice", total: 3, problems: 1 },
+      { tab: "sales_invoice", total: 0, problems: 0 },
       { tab: "expense", total: 2, problems: 1 },
+      { tab: "z_report", total: 0, problems: 0 },
       { tab: "bank", total: 1, problems: 0 },
+      { tab: "other", total: 0, problems: 0 },
     ]);
   });
 
-  it("shows only Tümü with zero when nothing is loaded", () => {
-    expect(tabCounts(null)).toEqual([{ tab: "", total: 0, problems: 0 }]);
+  it("shows every kind at zero when nothing is loaded", () => {
+    const tabs = tabCounts(null);
+    expect(tabs.map((x) => x.tab)).toEqual([
+      "",
+      "purchase_invoice",
+      "sales_invoice",
+      "expense",
+      "z_report",
+      "bank",
+      "other",
+    ]);
+    expect(tabs.every((x) => x.total === 0 && x.problems === 0)).toBe(true);
   });
 });
 

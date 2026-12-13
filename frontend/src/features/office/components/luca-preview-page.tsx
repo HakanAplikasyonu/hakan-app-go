@@ -177,11 +177,46 @@ export type MonthRowProps = {
 };
 
 const STATE_ROW: Record<RowState, string> = {
-  blocked: "border-l-4 border-l-status-blocking bg-danger-tint/50",
-  problem: "border-l-4 border-l-status-warning bg-warn-tint/50",
+  blocked: "border-l-4 border-l-status-blocking bg-danger-tint",
+  problem: "border-l-4 border-l-status-warning bg-warn-tint",
   ready: "border-l-4 border-l-status-approved",
   exported: "border-l-4 border-l-transparent",
 };
+
+/**
+ * Sorunlu fişin bütün bloğu (satırlar ve toplam) açık renkli zeminde,
+ * solda aynı renkli şeritle: fiş bir bakışta ayrılır.
+ */
+const STATE_BLOCK: Record<RowState, string> = {
+  blocked: "border-l-4 border-l-status-blocking bg-danger-tint/40",
+  problem: "border-l-4 border-l-status-warning bg-warn-tint/40",
+  ready: "border-l-4 border-l-transparent",
+  exported: "border-l-4 border-l-transparent",
+};
+
+/** Fiş başlığında görünen sorun metni: ilki uzun, kalanı sayı. */
+function IssueText({ issues }: { issues: PreviewIssue[] }) {
+  const { t, locale } = useLocale();
+  if (!issues.length) return null;
+  const first = issues[0];
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1 text-[11px] font-medium",
+        toneText[issueTone(first)],
+      )}
+      data-testid="month-entry-issue-text"
+    >
+      <CircleAlert className="size-3 shrink-0" aria-hidden />
+      <span className="truncate">{issueLong(t, first, locale)}</span>
+      {issues.length > 1 ? (
+        <span className="shrink-0">
+          {t("office.month.more_issues", { count: issues.length - 1 })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 const cell = "truncate px-2";
 const num = "px-2 text-right tabular-nums";
@@ -270,6 +305,7 @@ function Row({
           <StatusPill tone={statusTone[e.status]} className="py-0">
             {t(`office.luca_preview.status.${e.status}`)}
           </StatusPill>
+          {month ? <IssueText issues={issues} /> : null}
           {month ? (
             <Button
               type="button"
@@ -298,7 +334,8 @@ function Row({
               {t("office.month.ready")}
             </span>
           ) : null}
-          <Issues issues={issues} />
+          {/* Ay ekranında sorun metni fiş başlığında görünür. */}
+          {month ? null : <Issues issues={issues} />}
         </span>
       </div>
     );
@@ -308,7 +345,11 @@ function Row({
     return (
       <div
         {...common}
-        className={cn(base, "border-line text-muted-foreground border-b")}
+        className={cn(
+          base,
+          "border-line text-muted-foreground border-b",
+          month && STATE_BLOCK[rowState(row.entry)],
+        )}
       >
         <span role="gridcell" className="col-span-8 px-2 text-right">
           {t("office.luca_preview.entry_total")}
@@ -341,7 +382,11 @@ function Row({
   const { entry, line, issues } = row;
   const editable = canEdit && entry.editable;
   return (
-    <div {...common} className={base} data-testid="luca-preview-line">
+    <div
+      {...common}
+      className={cn(base, month && STATE_BLOCK[rowState(entry)])}
+      data-testid="luca-preview-line"
+    >
       <span role="gridcell" className={cn(cell, "text-muted-foreground")}>
         {line.line_no}
       </span>

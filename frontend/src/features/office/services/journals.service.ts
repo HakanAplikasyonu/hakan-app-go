@@ -23,6 +23,10 @@ export type OfficeJournalTransferPage =
   components["schemas"]["OfficeJournalTransferPage"];
 export type PendingJournalTransfer =
   components["schemas"]["PendingJournalTransfer"];
+/** Ayın fişleri mükellef ve tür başına (#1167 Aktarımlar). */
+export type MonthJournalKind = components["schemas"]["MonthJournalKind"];
+export type MonthJournalKindList =
+  components["schemas"]["MonthJournalKindList"];
 export type PendingJournalTransferPage =
   components["schemas"]["PendingJournalTransferPage"];
 export type JournalExportDocument =
@@ -103,6 +107,14 @@ export const journalKeys = {
     ["tenant", slug.toLowerCase(), "journal-transfers"] as const,
   officePending: (slug: string) =>
     ["tenant", slug.toLowerCase(), "journal-transfers", "pending"] as const,
+  officeMonthKinds: (slug: string, period: string) =>
+    [
+      "tenant",
+      slug.toLowerCase(),
+      "journal-transfers",
+      "kinds",
+      period,
+    ] as const,
 };
 
 /**
@@ -479,6 +491,15 @@ export const journalService = {
       "GET",
       "/v1/tenant/journal-transfers/pending",
       { query: { limit: 200 } },
+    );
+  },
+  /** Ayın fişleri mükellef ve tür başına: kaç fiş, kaçı aktarıldı (#1167). */
+  officeMonthKinds(slug: string, period: string) {
+    return tenantRequest<MonthJournalKindList>(
+      slug,
+      "GET",
+      "/v1/tenant/journal-transfers/kinds",
+      { query: { period } },
     );
   },
   transfers(slug: string, engagement: string) {
