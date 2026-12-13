@@ -46,6 +46,7 @@ import {
   type SheetRow,
 } from "../lib/luca-sheet";
 import { journalService } from "../services/journals.service";
+import { LoadErrorState } from "./load-error-state";
 
 /** Row height (px); fixed, so only the visible rows render. */
 const ROW_H = 26;
@@ -141,16 +142,8 @@ export function LucaSheetView({
   const activeRow = rows[active.r];
 
   // Two header rows (column letters, titles) stay on top of the scroller.
-  const {
-    ref,
-    setRef,
-    onScroll,
-    viewport,
-    start,
-    end,
-    padTop,
-    padBottom,
-  } = useRowWindow({ count, rowHeight: ROW_H, headerHeight: 2 * ROW_H });
+  const { ref, setRef, onScroll, viewport, start, end, padTop, padBottom } =
+    useRowWindow({ count, rowHeight: ROW_H, headerHeight: 2 * ROW_H });
 
   const lockText = useCallback(
     (row: SheetRow, c: number) => {
@@ -358,7 +351,13 @@ export function LucaSheetView({
 
   if (query.isLoading) return <Skeleton className="h-96 w-full" />;
   if (query.isError || !sheet)
-    return <EmptyState title={t("office.api.load_error")} />;
+    return (
+      <LoadErrorState
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        testId="luca-sheet-error"
+      />
+    );
 
   const activeCell = activeRow?.cells[active.c] ?? null;
   const activeIssues = activeRow

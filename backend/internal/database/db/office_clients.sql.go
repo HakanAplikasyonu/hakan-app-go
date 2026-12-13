@@ -13,30 +13,62 @@ import (
 )
 
 const getEngagementExpenseFile = `-- name: GetEngagementExpenseFile :one
-SELECT a.storage_key, a.content_type, a.size_bytes
+SELECT e.id AS expense_id, e.source_system, e.source_id, e.capture_method, e.ocr_fields,
+       a.storage_key, a.content_type, a.size_bytes, a.source_url
 FROM expenses e
-JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = e.attachment_id
-WHERE e.taxpayer_id = $1 AND e.uuid = $2
+LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.organization_id = $1 AND c.engagement_id = $2
+    AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
+LEFT JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = COALESCE(e.attachment_id, c.attachment_id)
+WHERE e.taxpayer_id = $3 AND e.uuid = $4
+ORDER BY c.id DESC NULLS LAST
+LIMIT 1
 `
 
 type GetEngagementExpenseFileParams struct {
-	TaxpayerID  int64     `json:"taxpayer_id"`
-	ExpenseUuid uuid.UUID `json:"expense_uuid"`
+	OrganizationID int64     `json:"organization_id"`
+	EngagementID   int64     `json:"engagement_id"`
+	TaxpayerID     int64     `json:"taxpayer_id"`
+	ExpenseUuid    uuid.UUID `json:"expense_uuid"`
 }
 
 type GetEngagementExpenseFileRow struct {
-	StorageKey  string      `json:"storage_key"`
-	ContentType pgtype.Text `json:"content_type"`
-	SizeBytes   int64       `json:"size_bytes"`
+	ExpenseID     int64       `json:"expense_id"`
+	SourceSystem  string      `json:"source_system"`
+	SourceID      string      `json:"source_id"`
+	CaptureMethod string      `json:"capture_method"`
+	OcrFields     []byte      `json:"ocr_fields"`
+	StorageKey    pgtype.Text `json:"storage_key"`
+	ContentType   pgtype.Text `json:"content_type"`
+	SizeBytes     pgtype.Int8 `json:"size_bytes"`
+	SourceUrl     pgtype.Text `json:"source_url"`
 }
 
 // Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
 // programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
-// RLS ayrıca korur.
+// RLS ayrıca korur. Masrafın kendi dosyası yoksa onu doğuran fiş
+// yakalamasının fotoğrafı; ikisi de yoksa belge sütunları boş döner (masraf
+// var, belgesi yok): ekran nedenini kaynağından (source_system,
+// capture_method) yazar, ön muhasebe programının fişi istenince indirilir
+// (ocr_fields'teki fiş anahtarı, attachments.source_url ile karşılaştırılır).
 func (q *Queries) GetEngagementExpenseFile(ctx context.Context, arg GetEngagementExpenseFileParams) (GetEngagementExpenseFileRow, error) {
-	row := q.db.QueryRow(ctx, getEngagementExpenseFile, arg.TaxpayerID, arg.ExpenseUuid)
+	row := q.db.QueryRow(ctx, getEngagementExpenseFile,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.ExpenseUuid,
+	)
 	var i GetEngagementExpenseFileRow
-	err := row.Scan(&i.StorageKey, &i.ContentType, &i.SizeBytes)
+	err := row.Scan(
+		&i.ExpenseID,
+		&i.SourceSystem,
+		&i.SourceID,
+		&i.CaptureMethod,
+		&i.OcrFields,
+		&i.StorageKey,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.SourceUrl,
+	)
 	return i, err
 }
 
@@ -299,6 +331,35 @@ func (q *Queries) ListOfficeClients(ctx context.Context, arg ListOfficeClientsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSourceExpenseAttachment = `-- name: SetSourceExpenseAttachment :execrows
+UPDATE expenses SET attachment_id = $1, updated_at = NOW()
+WHERE taxpayer_id = $2 AND id = $3 AND source_system = $4 AND capture_method = 'api'
+`
+
+type SetSourceExpenseAttachmentParams struct {
+	AttachmentID pgtype.Int8 `json:"attachment_id"`
+	TaxpayerID   int64       `json:"taxpayer_id"`
+	ID           int64       `json:"id"`
+	SourceSystem string      `json:"source_system"`
+}
+
+// Ön muhasebe programından gelen masrafın fişi (#1167 ay ekranı) ilk
+// açılışta programdan indirilip saklanır; sonraki açılışlar saklanandan.
+// Yalnız program masrafı (capture_method 'api'); fotoğraf masrafının dosyası
+// değişmez.
+func (q *Queries) SetSourceExpenseAttachment(ctx context.Context, arg SetSourceExpenseAttachmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSourceExpenseAttachment,
+		arg.AttachmentID,
+		arg.TaxpayerID,
+		arg.ID,
+		arg.SourceSystem,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateEngagementTaxpayerContact = `-- name: UpdateEngagementTaxpayerContact :one

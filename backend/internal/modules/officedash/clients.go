@@ -38,6 +38,8 @@ type ClientQueries interface {
 	GetEngagementReceiptPartImage(ctx context.Context, arg db.GetEngagementReceiptPartImageParams) (db.GetEngagementReceiptPartImageRow, error)
 	GetEngagementExpenseFile(ctx context.Context, arg db.GetEngagementExpenseFileParams) (db.GetEngagementExpenseFileRow, error)
 	GetEngagementRetailSaleFile(ctx context.Context, arg db.GetEngagementRetailSaleFileParams) (db.GetEngagementRetailSaleFileRow, error)
+	UpsertAttachment(ctx context.Context, arg db.UpsertAttachmentParams) (db.UpsertAttachmentRow, error)
+	SetSourceExpenseAttachment(ctx context.Context, arg db.SetSourceExpenseAttachmentParams) (int64, error)
 }
 
 // Downloader reads stored objects (storage.Driver).
@@ -54,6 +56,13 @@ type ClientsHandler struct {
 	// Phones serves the taxpayer phone list (#1145); nil leaves the phone
 	// routes answering 500 and PUT .../contacts without list sync.
 	Phones PhoneQueries
+	// SourceReceipts fetches a pre-accounting program's receipt image of an
+	// expense that came without a stored document (#1167, Easytrade); nil:
+	// such an expense answers "the program's receipt could not be fetched".
+	SourceReceipts SourceReceipts
+	// Uploads keeps a fetched receipt image (storage.Driver); nil: it is
+	// served but fetched again next time.
+	Uploads Uploader
 }
 
 // Client is one row of the office client list.
@@ -283,30 +292,7 @@ func (h *ClientsHandler) ReceiptImage(w http.ResponseWriter, r *http.Request) {
 		response.InternalErr(w, r, err, "Could not load the image")
 		return
 	}
-	h.serveFile(w, r, row.StorageKey, row.ContentType.String, false)
-}
-
-// ExpenseFile: GET /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/file.
-// The expense's document (#1167, the month screen): the photo it was read
-// from or the file a pre-accounting program sent; images and PDF only.
-func (h *ClientsHandler) ExpenseFile(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	e := engagementctx.Must(ctx)
-	id, err := uuid.Parse(r.PathValue("expenseUuid"))
-	if err != nil {
-		response.BadRequest(w, r, response.CodeValidationError, "expenseUuid is invalid")
-		return
-	}
-	row, err := h.Q.GetEngagementExpenseFile(ctx, db.GetEngagementExpenseFileParams{TaxpayerID: e.TaxpayerID, ExpenseUuid: id})
-	if errors.Is(err, pgx.ErrNoRows) {
-		response.NotFound(w, r, "Expense has no document")
-		return
-	}
-	if err != nil {
-		response.InternalErr(w, r, err, "Could not load the document")
-		return
-	}
-	h.serveFile(w, r, row.StorageKey, row.ContentType.String, true)
+	h.serveFile(w, r, row.StorageKey, row.ContentType.String, docImage)
 }
 
 // RetailSaleFile: GET /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/file.
@@ -330,34 +316,5 @@ func (h *ClientsHandler) RetailSaleFile(w http.ResponseWriter, r *http.Request) 
 		response.InternalErr(w, r, err, "Could not load the document")
 		return
 	}
-	h.serveFile(w, r, row.StorageKey, row.ContentType.String, true)
-}
-
-// serveFile streams a stored image (or, with pdf, a PDF) with the preview
-// headers; any other content type is 404.
-func (h *ClientsHandler) serveFile(w http.ResponseWriter, r *http.Request, key, contentType string, pdf bool) {
-	ctx := r.Context()
-	ct := strings.ToLower(contentType)
-	if ct != "image/jpeg" && ct != "image/png" && ct != "image/webp" && ct != "image/heic" && (!pdf || ct != "application/pdf") {
-		response.NotFound(w, r, "Receipt has no image")
-		return
-	}
-	if h.Store == nil {
-		response.InternalErr(w, r, errors.New("officedash: storage is not configured"), "Could not load the image")
-		return
-	}
-	rc, size, err := h.Store.Download(ctx, key)
-	if err != nil {
-		response.InternalErr(w, r, err, "Could not load the image")
-		return
-	}
-	defer func() { _ = rc.Close() }()
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=300")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	if size > 0 {
-		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-	}
-	_, _ = io.Copy(w, rc)
+	h.serveFile(w, r, row.StorageKey, row.ContentType.String, docPDF)
 }

@@ -56,6 +56,7 @@ import {
   type PreviewEntry,
   type PreviewKind,
 } from "../lib/luca-preview";
+import { actionErrorText } from "../lib/action-errors";
 import {
   blocking,
   canApprove,
@@ -74,6 +75,7 @@ import { InvoiceQuickView } from "./invoice-quick-view";
 import {
   DocumentThumb,
   DocumentViewer,
+  MissingDocument,
   recordDocument,
 } from "./month-record-document";
 import {
@@ -479,7 +481,15 @@ function RecordSheet({
                   key={r.uuid}
                   engagement={engagement}
                   doc={doc}
+                  origin={r.origin}
                 />
+              </section>
+            ) : r.source === "expense" || r.source === "retail_sale" ? (
+              <section className="space-y-1">
+                <h3 className="text-sm font-semibold">
+                  {t("office.month_records.document")}
+                </h3>
+                <MissingDocument origin={r.origin} />
               </section>
             ) : null}
 
@@ -682,7 +692,9 @@ export function MonthRecordsView({
           t("office.month_records.partial", {
             ok: res.done,
             failed: res.failed,
-            reason: res.reason || t("office.journals.action_error"),
+            reason: res.error
+              ? actionErrorText(t, res.error)
+              : res.reason || t("office.journals.action_error"),
           }),
         );
       else if (res.done) toast.success(ok);

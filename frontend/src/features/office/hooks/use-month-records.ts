@@ -7,6 +7,7 @@ import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { tenantRequest } from "@/lib/api/tenant-request";
 
+import { PostingRefusedError } from "../lib/action-errors";
 import type { PreviewEntry } from "../lib/luca-preview";
 import {
   buildMonthRecords,
@@ -179,11 +180,23 @@ export function useMonthRecords(
     records,
     isLoading: parts.some((p) => p.isLoading),
     isError: parts.some((p) => p.isError),
+    /** İlk düşen listenin hatası (ekran nedenini yazar). */
+    error: parts.find((p) => p.isError)?.error ?? null,
+    /** Düşen listeler yeniden istenir. */
+    refetch: () => {
+      for (const p of parts) if (p.isError) void p.refetch();
+    },
     isFetching: parts.some((p) => p.isFetching),
   };
 }
 
-export type ActionResult = { done: number; failed: number; reason: string };
+export type ActionResult = {
+  done: number;
+  failed: number;
+  reason: string;
+  /** İlk hatanın kendisi: ekran Türkçe metnini çıkarır (actionErrorText). */
+  error?: unknown;
+};
 
 /** Hatanın kısa metni (sunucunun iletisi). */
 function errText(err: unknown) {
@@ -232,8 +245,8 @@ export function useMonthRecordActions(engagement: string, period: string) {
         invoice,
         { rebuild: true },
       );
-      if (res.outcome === "refused")
-        throw new Error(res.detail || res.reason || "refused");
+      // Nedeni kodla taşınır; ekran Türkçe yazar (ham kod gösterilmez).
+      if (res.outcome === "refused") throw new PostingRefusedError(res);
       if (res.draft?.status === "draft") await approveDraft(res.draft.uuid);
     },
     [approveDraft, engagement, slug],
@@ -326,6 +339,7 @@ export function useMonthRecordActions(engagement: string, period: string) {
         } catch (err) {
           res.failed += 1;
           res.reason ||= errText(err);
+          res.error ??= err;
         }
       }
       if (bank.length) {
@@ -348,6 +362,7 @@ export function useMonthRecordActions(engagement: string, period: string) {
         } catch (err) {
           res.failed += bank.length;
           res.reason ||= errText(err);
+          res.error ??= err;
         }
       }
       await refresh();
@@ -430,12 +445,31 @@ export function useMonthRecordActions(engagement: string, period: string) {
         } catch (err) {
           res.failed += 1;
           res.reason ||= errText(err);
+          res.error ??= err;
         }
       }
       await refresh();
       return res;
     },
     [refresh, setCodeOne],
+  );
+
+  /**
+   * Onaylı kaydın kodunu değiştirebilmek için fişinin onayı geri alınır
+   * (aktarılmamış fiş): fiş taslağa döner, kod değişir, yeniden onaylanır.
+   */
+  const unapproveForCode = useCallback(
+    async (r: MonthRecord, reason: string): Promise<void> => {
+      const draft =
+        r.draft?.uuid ?? (r.source === "journal_draft" ? r.uuid : "");
+      if (!draft) throw new Error("no entry");
+      try {
+        await journalService.unapprove(slug, engagement, draft, reason);
+      } finally {
+        await refresh();
+      }
+    },
+    [engagement, refresh, slug],
   );
 
   const flag = useCallback(
@@ -468,6 +502,7 @@ export function useMonthRecordActions(engagement: string, period: string) {
         } catch (err) {
           res.failed += 1;
           res.reason ||= errText(err);
+          res.error ??= err;
         }
       }
       await refresh();
@@ -480,6 +515,7 @@ export function useMonthRecordActions(engagement: string, period: string) {
     approve,
     approveInvoice,
     setCode,
+    unapproveForCode,
     flag,
     refresh,
     /** Tek kaydın onayı, liste yenilenmeden (toplu onay için). */

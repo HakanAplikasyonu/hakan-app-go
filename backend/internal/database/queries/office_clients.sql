@@ -86,11 +86,28 @@ WHERE r.organization_id = @organization_id AND r.engagement_id = @engagement_id 
 -- name: GetEngagementExpenseFile :one
 -- Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
 -- programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
--- RLS ayrıca korur.
-SELECT a.storage_key, a.content_type, a.size_bytes
+-- RLS ayrıca korur. Masrafın kendi dosyası yoksa onu doğuran fiş
+-- yakalamasının fotoğrafı; ikisi de yoksa belge sütunları boş döner (masraf
+-- var, belgesi yok): ekran nedenini kaynağından (source_system,
+-- capture_method) yazar, ön muhasebe programının fişi istenince indirilir
+-- (ocr_fields'teki fiş anahtarı, attachments.source_url ile karşılaştırılır).
+SELECT e.id AS expense_id, e.source_system, e.source_id, e.capture_method, e.ocr_fields,
+       a.storage_key, a.content_type, a.size_bytes, a.source_url
 FROM expenses e
-JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = e.attachment_id
-WHERE e.taxpayer_id = @taxpayer_id AND e.uuid = @expense_uuid;
+LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.organization_id = @organization_id AND c.engagement_id = @engagement_id
+    AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
+LEFT JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = COALESCE(e.attachment_id, c.attachment_id)
+WHERE e.taxpayer_id = @taxpayer_id AND e.uuid = @expense_uuid
+ORDER BY c.id DESC NULLS LAST
+LIMIT 1;
+
+-- name: SetSourceExpenseAttachment :execrows
+-- Ön muhasebe programından gelen masrafın fişi (#1167 ay ekranı) ilk
+-- açılışta programdan indirilip saklanır; sonraki açılışlar saklanandan.
+-- Yalnız program masrafı (capture_method 'api'); fotoğraf masrafının dosyası
+-- değişmez.
+UPDATE expenses SET attachment_id = @attachment_id, updated_at = NOW()
+WHERE taxpayer_id = @taxpayer_id AND id = @id AND source_system = @source_system AND capture_method = 'api';
 
 -- name: GetEngagementRetailSaleFile :one
 -- Z raporunun belgesi (#1167 ay ekranı): fiş fotoğrafı akışı dışında

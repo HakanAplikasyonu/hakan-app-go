@@ -14,7 +14,7 @@ function esc(s: string) {
 }
 
 /** Faturanın kendi gömülü XSLT'si ile tarayıcıda HTML üretir (varsa). */
-function renderEmbeddedXslt(xml: string): string | null {
+export function renderEmbeddedXslt(xml: string): string | null {
   if (typeof window === "undefined" || typeof XSLTProcessor === "undefined")
     return null;
   try {
