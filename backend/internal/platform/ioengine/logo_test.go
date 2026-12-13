@@ -27,6 +27,14 @@ func TestPDFLogoPNG(t *testing.T) {
 			t.Fatalf("%s: %v %d %dx%d", name, err, len(out), w, h)
 		}
 	}
+	huge := image.NewGray(image.Rect(0, 0, LogoMaxSide+1, 1))
+	var hb bytes.Buffer
+	if err := png.Encode(&hb, huge); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := PDFLogoPNG(hb.Bytes()); err == nil {
+		t.Fatal("oversized logo accepted")
+	}
 	if _, _, _, err := PDFLogoPNG([]byte("x")); err == nil {
 		t.Fatal("garbage accepted")
 	}

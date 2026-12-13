@@ -12,6 +12,9 @@ import (
 	_ "golang.org/x/image/webp" // logo decoder
 )
 
+// LogoMaxSide caps a logo's width and height in pixels.
+const LogoMaxSide = 4096
+
 // PDFLogoPNG turns an uploaded logo (PNG, JPEG or WEBP, any depth) into an
 // 8-bit PNG that gofpdf can draw, and returns its pixel size. gofpdf reads
 // neither WEBP nor 16-bit PNG, and png.Encode writes 16-bit for JPEG
@@ -19,6 +22,15 @@ import (
 // first. The result is tried on a scratch document: a failure there would
 // otherwise stick to the real document and fail the whole PDF.
 func PDFLogoPNG(data []byte) ([]byte, int, int, error) {
+	// A small file can declare a huge canvas (decompression bomb): check
+	// the size before decoding.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > LogoMaxSide || cfg.Height > LogoMaxSide {
+		return nil, 0, 0, fmt.Errorf("ioengine: logo %dx%d too large", cfg.Width, cfg.Height)
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, 0, err
