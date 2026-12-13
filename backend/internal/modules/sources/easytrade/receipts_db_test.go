@@ -3,6 +3,7 @@ package easytrade
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -203,6 +204,19 @@ func TestReceiptRatesToLucaAgainstPostgres(t *testing.T) {
 	}
 	if status["160.00"] != "read" || status["300.00"] != "mismatch" || status["120.00"] != "-" {
 		t.Fatalf("receipt_read %+v", status)
+	}
+
+	// Ay ekranı (#1167): masrafın fişi istenince Easytrade'den indirilir;
+	// fişi olmayan masraf ErrNoReceipt.
+	img, media, err := svc.ExpenseReceipt(ctx, tp, "901")
+	if err != nil || media != "image/png" || !bytes.Equal(img, bim) {
+		t.Fatalf("expense receipt %s %d bytes %v", media, len(img), err)
+	}
+	if _, _, err := svc.ExpenseReceipt(ctx, tp, "903"); !errors.Is(err, ErrNoReceipt) {
+		t.Fatalf("expense without receipt: %v", err)
+	}
+	if _, _, err := svc.ExpenseReceipt(ctx, d.Taxpayer(t, "legal", "9000000017"), "901"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("taxpayer without Easytrade: %v", err)
 	}
 
 	// Luca Excel: BİM fişinin her oranı kendi 191 satırında.

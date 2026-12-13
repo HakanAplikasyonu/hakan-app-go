@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -868,7 +869,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		legal:         legalhandler.New(legalSvc),
 		doctasks:      doctasksmodule.NewHandler(docTasksSvc),
 		officedash:    &officedashmodule.Handler{Q: deps.Queries},
-		officeClients: &officedashmodule.ClientsHandler{Q: deps.Queries, Store: deps.Storage, Audit: activityRec, Phones: deps.Queries},
+		officeClients: &officedashmodule.ClientsHandler{Q: deps.Queries, Store: deps.Storage, Audit: activityRec, Phones: deps.Queries, SourceReceipts: easytradeReceipts{easytradeSvc}, Uploads: deps.Storage},
 		officeReview:  &officedashmodule.ReviewHandler{Q: deps.Queries},
 		setup:         officesetup.NewHandler(officesetup.New(deps.DB)),
 		support:       supportmodule.NewHandler(deps.Queries, supportmodule.IdentitySecretFromEnv()),
@@ -1266,4 +1267,16 @@ func newLedgers(q *db.Queries, store ledgersmodule.ObjectStore, log *slog.Logger
 			}
 			return false
 		})
+}
+
+// easytradeReceipts gives the month screen an Easytrade expense's receipt
+// image (#1167); "no receipt" becomes officedash's own error.
+type easytradeReceipts struct{ svc *easytrade.Service }
+
+func (a easytradeReceipts) ExpenseReceipt(ctx context.Context, taxpayerID int64, sourceID string) ([]byte, string, error) {
+	img, media, err := a.svc.ExpenseReceipt(ctx, taxpayerID, sourceID)
+	if errors.Is(err, easytrade.ErrNoReceipt) {
+		return nil, "", officedashmodule.ErrSourceNoReceipt
+	}
+	return img, media, err
 }
