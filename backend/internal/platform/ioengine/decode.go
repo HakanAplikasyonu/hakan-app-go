@@ -1,14 +1,13 @@
 package ioengine
 
 import (
-	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 
-	"github.com/xuri/excelize/v2"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xlsxsafe"
 )
 
 // ParseUpload decodes an uploaded file into header-keyed raw rows.
@@ -85,7 +84,7 @@ func parseXLSX(r io.Reader) ([]string, []map[string]string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	f, err := xlsxsafe.Open(data)
 	if err != nil {
 		return nil, nil, fmt.Errorf("ioengine: xlsx open: %w", err)
 	}

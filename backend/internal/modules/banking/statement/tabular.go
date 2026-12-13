@@ -1,7 +1,6 @@
 package statement
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
@@ -18,6 +17,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xlsxsafe"
 )
 
 // Excel / CSV statements (23 §4). The 04 Excel engine with AI column mapping
@@ -67,7 +67,7 @@ var reIBANLoose = regexp.MustCompile(`TR\d{2}(?:\s?\d{4}){5}\s?\d{2}`)
 
 // ReadXLSX returns the first sheet's cells as text.
 func ReadXLSX(data []byte) ([][]string, error) {
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	f, err := xlsxsafe.Open(data)
 	if err != nil {
 		return nil, fmt.Errorf("excel: %w", err)
 	}

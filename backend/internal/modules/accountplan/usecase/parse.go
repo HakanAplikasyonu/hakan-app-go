@@ -11,10 +11,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
-	"github.com/xuri/excelize/v2"
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/parse"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/xlsxsafe"
 )
 
 // Source kinds.
@@ -332,7 +332,7 @@ func detectPeriod(rows [][]string, header int, fileName string) string {
 }
 
 func readXLSX(data []byte) ([][]string, error) {
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	f, err := xlsxsafe.Open(data)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
 	}

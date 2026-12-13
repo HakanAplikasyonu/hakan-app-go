@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ledongthuc/pdf"
+
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/pdfguard"
 )
 
 // ErrScannedPDF: the PDF has no text layer (a scan). No AI channel reads
@@ -34,6 +36,9 @@ func PDFText(data []byte) (text string, err error) {
 	}
 	if r.NumPage() < 1 {
 		return "", ErrScannedPDF
+	}
+	if err := pdfguard.Check(r, 1); err != nil {
+		return "", fmt.Errorf("extract: pdf: %w", err)
 	}
 	p := r.Page(1)
 	if p.V.IsNull() {
@@ -71,6 +76,9 @@ func DocumentText(data []byte) (text string, err error) {
 	}()
 	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
+		return "", fmt.Errorf("extract: pdf: %w", err)
+	}
+	if err := pdfguard.Check(r, maxDocPages); err != nil {
 		return "", fmt.Errorf("extract: pdf: %w", err)
 	}
 	var b strings.Builder

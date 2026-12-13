@@ -129,7 +129,16 @@ func Open(c provider.Config) (provider.Provider, error) {
 		Username: c.Username, Password: c.Password, VKN: c.VKN, Test: c.Test, HTTP: c.HTTP,
 		Endpoint: c.Endpoint, EArchiveEndpoint: c.Options["earchive_endpoint"],
 	}
+	// The Options addresses come from the connection form (user input):
+	// only QNB eFinans https hosts are called. c.Endpoint is the operator's
+	// override (configuration, tests), not user input.
+	if err := checkEndpoint("open", c.Options["earchive_endpoint"]); err != nil {
+		return nil, err
+	}
 	if cfg.Endpoint == "" {
+		if err := checkEndpoint("open", c.Options["endpoint"]); err != nil {
+			return nil, err
+		}
 		cfg.Endpoint = c.Options["endpoint"]
 	} else if cfg.EArchiveEndpoint == "" {
 		cfg.EArchiveEndpoint = c.Endpoint

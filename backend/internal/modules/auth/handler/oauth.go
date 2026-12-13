@@ -187,6 +187,10 @@ func (h *Handler) UnlinkIdentity(w http.ResponseWriter, r *http.Request) {
 		response.Unauthorized(w, r, "Authentication is required")
 		return
 	}
+	if p.ImpersonatorUserID != nil {
+		response.Forbidden(w, r, "Stop impersonating before changing sign-in methods")
+		return
+	}
 	provider := strings.ToLower(strings.TrimSpace(r.PathValue("provider")))
 	if !model.IsKnownOAuthProvider(provider) {
 		response.NotFound(w, r, "Unknown OAuth provider")

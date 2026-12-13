@@ -263,8 +263,8 @@ func TestEndpoints(t *testing.T) {
 	if err != nil || p.ws.URL != TestEndpoint || p.earsiv.URL != EArchiveTestEndpoint {
 		t.Fatalf("test endpoints: %v", err)
 	}
-	pp, err := Open(provider.Config{Username: "u", Password: "p", VKN: ownVKN, Options: map[string]string{"endpoint": "https://qnb.example.invalid/ws"}})
-	if err != nil || pp.(*Provider).ws.URL != "https://qnb.example.invalid/ws" || pp.(*Provider).earsiv != nil {
+	pp, err := Open(provider.Config{Username: "u", Password: "p", VKN: ownVKN, Options: map[string]string{"endpoint": "https://connector.efinans.com.tr/ws"}})
+	if err != nil || pp.(*Provider).ws.URL != "https://connector.efinans.com.tr/ws" || pp.(*Provider).earsiv != nil {
 		t.Fatalf("live from options: %v", err)
 	}
 	if _, err := pp.(*Provider).Fetch(context.Background(), provider.FetchQuery{Kind: provider.EArchive, UUID: "x"}); err == nil {

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"strings"
@@ -29,6 +30,8 @@ const (
 	defaultJWKSTTL    = time.Hour
 	minRefetchBackoff = time.Minute
 	clockLeeway       = time.Minute
+	// maxJWKSBody caps the provider key set answer (a few kB in practice).
+	maxJWKSBody = 1 << 20
 )
 
 var (
@@ -215,7 +218,7 @@ func (v *Verifier) fetch(ctx context.Context, url string, now time.Time) (*keySe
 		return nil, fmt.Errorf("fetch jwks: status %d", res.StatusCode)
 	}
 	var body jwks
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxJWKSBody)).Decode(&body); err != nil {
 		return nil, fmt.Errorf("decode jwks: %w", err)
 	}
 	keys := make(map[string]*rsa.PublicKey, len(body.Keys))

@@ -52,6 +52,12 @@ func (h *Handler) LinkNativeIdentity(w http.ResponseWriter, r *http.Request) {
 		response.Unauthorized(w, r, "Authentication is required")
 		return
 	}
+	// A sign-in method is the user's own: an impersonating admin never
+	// adds one (it would be a lasting way into the account).
+	if p.ImpersonatorUserID != nil {
+		response.Forbidden(w, r, "Stop impersonating before changing sign-in methods")
+		return
+	}
 	provider := strings.ToLower(strings.TrimSpace(r.PathValue("provider")))
 	if provider != model.OAuthProviderApple && provider != model.OAuthProviderGoogle {
 		response.NotFound(w, r, "Unknown OAuth provider")
