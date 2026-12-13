@@ -154,7 +154,8 @@ test("Z raporu yan panelde incelenir: uyarı satırda ve panelde, önceki / sonr
   await expect(gap.getByTestId("month-record-warning")).toContainText("Z numarası");
 
   // Satıra tıklayınca panel; uyarı panelde de yazar.
-  await rows().first().click();
+  // Tarih hücresine tıklanır (kod hücresi hesap aramasını açar).
+  await rows().first().click({ position: { x: 70, y: 12 } });
   const sheet = office.getByTestId("month-record-sheet");
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId("month-record-code-section")).toContainText("Hesap kodu");
@@ -213,7 +214,7 @@ test("masraf fişinin fotoğrafı satırda küçük, panelde büyük (yakınlaş
   const withPhoto = rows().filter({ has: office.getByTestId("month-record-thumb") }).first();
   await expect(withPhoto).toBeVisible();
   await expect(withPhoto.getByTestId("month-record-thumb").locator("img")).toBeVisible();
-  await withPhoto.click();
+  await withPhoto.click({ position: { x: 70, y: 12 } });
   const sheet = office.getByTestId("month-record-sheet");
   const img = sheet.getByTestId("month-record-image");
   await expect(img).toBeVisible();
