@@ -533,7 +533,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		}, nil)))
 	// Easytrade adaptörü (issue #46).
 	easytradeSvc := easytrade.NewService(deps.DB, sourceVault, cfg.Easytrade.BaseURL, nil)
-	easytrade.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, easytrade.NewHandler(easytradeSvc))
+	easytrade.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver, easytrade.NewHandler(easytradeSvc).WithLimiter(limiter))
 	// İmzalı Easytrade webhook'u (#385): EASYTRADE_WEBHOOK_SECRET boşsa kapalı (404).
 	var easytradeEnqueue func(context.Context, int64, uuid.UUID) error
 	if deps.Queue != nil {
@@ -569,7 +569,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 			WithTest(bankHTTP, deps.EntegratorEndpoints)).WithLimiter(limiter))
 	// KolayBi adaptörü (issue #48).
 	kolaybi.RegisterRoutes(mux, tokens, loader, tenantResolver, engagementResolver,
-		kolaybi.NewHandler(kolaybi.NewService(deps.DB, sourceVault, kolaybi.App{BaseURL: cfg.KolayBi.BaseURL, Channel: cfg.KolayBi.Channel}, nil)))
+		kolaybi.NewHandler(kolaybi.NewService(deps.DB, sourceVault, kolaybi.App{BaseURL: cfg.KolayBi.BaseURL, Channel: cfg.KolayBi.Channel}, nil)).WithLimiter(limiter))
 	// Banka web servisi (issue #49): şube talimatı + sabit IP ile ilk banka.
 	// Kimlik bilgileri sır kasasında (purpose bank_connection). Banka
 	// çağrıları egress vekilinden (EGRESS_PROXY_URL, EGRESS_PROXY_HOSTS)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
@@ -123,6 +124,9 @@ func (h *Handler) PutSettings(w http.ResponseWriter, r *http.Request) {
 
 // TestConnection: POST /v1/tenant/sms-settings/test (sender name list).
 func (h *Handler) TestConnection(w http.ResponseWriter, r *http.Request) {
+	if !h.allowTestSMS(w, r) {
+		return
+	}
 	v, err := h.svc.Test(r.Context(), orgctx.Must(r.Context()).ID)
 	if err != nil {
 		h.fail(w, r, err)
@@ -141,6 +145,9 @@ type testMessageBody struct {
 func (h *Handler) TestMessage(w http.ResponseWriter, r *http.Request) {
 	var in testMessageBody
 	if !decode(w, r, &in) {
+		return
+	}
+	if !h.allowTestSMS(w, r) {
 		return
 	}
 	if strings.TrimSpace(in.Text) == "" {
@@ -167,4 +174,29 @@ func (h *Handler) ListMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, map[string]any{"items": items})
+}
+
+// Test sends and connection tests per office and window: each one spends
+// the office's SMS credit (or tries its NetGSM credentials), and a test SMS
+// goes to any number the user types.
+const (
+	testSMSLimit  = 10
+	testSMSWindow = 10 * time.Minute
+)
+
+// allowTestSMS reports whether another test is allowed; over the cap it
+// answers 429.
+func (h *Handler) allowTestSMS(w http.ResponseWriter, r *http.Request) bool {
+	if h.limiter == nil {
+		return true
+	}
+	ok, retry := h.limiter.Allow(r.Context(), "sms_test", strconv.FormatInt(orgctx.Must(r.Context()).ID, 10), testSMSLimit, testSMSWindow)
+	if ok {
+		return true
+	}
+	if retry > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+	}
+	response.TooManyRequests(w, r, "")
+	return false
 }
