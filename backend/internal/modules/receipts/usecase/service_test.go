@@ -165,6 +165,16 @@ func TestCaptureAgainstPostgres(t *testing.T) {
 	if failed, n, err := svc.List(ctx, sc, StatusFailed, "", 50, 0); err != nil || n != 1 || failed[0].UUID != f.UUID {
 		t.Fatalf("failed list %d %v", n, err)
 	}
+	// Ay ekranı okunamayanları yükleme ayına göre ister (#1167): bu ay var,
+	// başka ay yok.
+	ist, err := time.LoadLocation("Europe/Istanbul")
+	must(err)
+	if _, n, err := svc.List(ctx, sc, StatusFailed, time.Now().In(ist).Format("2006-01"), 50, 0); err != nil || n != 1 {
+		t.Fatalf("failed list of this month %d %v", n, err)
+	}
+	if _, n, err := svc.List(ctx, sc, StatusFailed, "2001-01", 50, 0); err != nil || n != 0 {
+		t.Fatalf("failed list of another month %d %v", n, err)
+	}
 	if _, err := svc.Decide(ctx, sc, f.UUID, user, true); err != ErrState {
 		t.Fatalf("approve unreadable: %v", err)
 	}

@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import type { BankPosting } from "../services/bank-posting.service";
 import type { OfficeInvoice } from "../services/office-invoices.service";
-import type { Expense, RetailSale } from "../services/receipts.service";
+import type {
+  Expense,
+  ReceiptCapture,
+  RetailSale,
+} from "../services/receipts.service";
 import type { ReviewSuggestion } from "../services/review.service";
 import type { ApiDataWarning } from "../services/warnings.service";
 import type { PreviewEntry } from "./luca-preview";
 import {
   buildMonthRecords,
   canApprove,
+  canChangeCode,
   filterRecords,
+  flagEntity,
   needsAttention,
   rangeKeys,
   recordTabCounts,
@@ -331,5 +337,54 @@ describe("tabs, filters and ranges", () => {
     expect(rangeKeys(records, keys[2], keys[0])).toEqual(keys);
     expect(rangeKeys(records, keys[1], keys[1])).toEqual([keys[1]]);
     expect(rangeKeys(records, "yok", keys[1])).toEqual([keys[1]]);
+  });
+});
+
+describe("unreadable receipt photos", () => {
+  const capture = (n: number, over: Partial<ReceiptCapture> = {}) =>
+    ({
+      uuid: `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`,
+      status: "failed",
+      kind: "expense_receipt",
+      media_type: "image/jpeg",
+      fields: {},
+      model: null,
+      draft: null,
+      duplicate_of: null,
+      error: "okunamadı",
+      created_at: "2026-10-05T09:00:00Z",
+      updated_at: "2026-10-05T09:00:00Z",
+      ...over,
+    }) as ReceiptCapture;
+
+  it("become month records with status unreadable and their photo", () => {
+    const records = buildMonthRecords({
+      unreadable: [
+        capture(1),
+        capture(2, { kind: "z_report" }),
+        // Kapatılmış yükleme artık iş değil.
+        capture(3, { status: "rejected" }),
+      ],
+    });
+    expect(records.map((r) => [r.kind, r.source, r.status])).toEqual([
+      ["expense", "receipt_capture", "unreadable"],
+      ["z_report", "receipt_capture", "unreadable"],
+    ]);
+    const r = records[0];
+    expect(r.key).toBe(`receipt_capture:${capture(1).uuid}`);
+    expect(r.receipt).toBe(capture(1).uuid);
+    expect(r.date).toBe("2026-10-05T09:00:00Z");
+    expect(r.draft).toBeNull();
+  });
+
+  it("need attention, cannot be approved, coded or flagged", () => {
+    const [r] = buildMonthRecords({ unreadable: [capture(1)] });
+    expect(needsAttention(r)).toBe(true);
+    expect(canApprove(r)).toBe(false);
+    expect(canChangeCode(r)).toBe(false);
+    expect(flagEntity(r)).toBeNull();
+    expect(
+      filterRecords([r], { kind: "expense", filter: "attention", search: "" }),
+    ).toHaveLength(1);
   });
 });

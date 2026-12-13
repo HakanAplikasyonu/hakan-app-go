@@ -168,6 +168,44 @@ test("düzenleme modu: kodu hücrede değişir, toplu kod değişimi, seçilenle
   await expect(office.getByTestId("month-selection-bar")).toHaveCount(0);
 });
 
+test("düzenleme modu: taslak fişin kaydında kod değişince bütün gider satırları değişir, KDV ve kasa kalır", async () => {
+  test.setTimeout(120_000);
+  // Kaynağı listede olmayan elle fiş: iki gider satırı (770.01), KDV, kasa.
+  const res = await api.post(`${base()}/journal-drafts`, {
+    entry_type: "mahsup",
+    entry_date: `${PERIOD}-20T00:00:00Z`,
+    description: `E2E çok satırlı fiş ${run}`,
+    lines: [
+      { account: "770.01", debit: "100.00", credit: "0" },
+      { account: "770.01", debit: "50.00", credit: "0" },
+      { account: "191.01", debit: "30.00", credit: "0" },
+      { account: "100.01", debit: "0", credit: "180.00" },
+    ],
+  });
+  expect(res.status(), await res.text()).toBeLessThan(300);
+  const draft = await api.json<{ uuid: string }>(res);
+  const accounts = async () =>
+    (
+      await api.json<{ items: { line_no: number; account: string }[] }>(
+        await api.get(`${base()}/journal-drafts/${draft.uuid}`),
+      )
+    ).items
+      .sort((a, b) => a.line_no - b.line_no)
+      .map((l) => l.account);
+
+  await office.goto(officePath(`/engagements/${engagement}/month?period=${PERIOD}&tur=other&duzen=1`));
+  const row = office.locator(`[data-testid="month-edit-record"][data-record="journal_draft:${draft.uuid}"]`);
+  await expect(row.getByTestId("month-edit-code")).toHaveText("770.01");
+  await row.locator('[data-col="account"]').click();
+  await office.keyboard.press("Enter");
+  await pickCode("770.07");
+  await expect.poll(accounts, { timeout: 30_000 }).toEqual(["770.07", "770.07", "191.01", "100.01"]);
+  await expect(row.getByTestId("month-edit-code")).toHaveText("770.07", { timeout: 30_000 });
+  const lines = office.locator(`[data-testid="month-edit-line"][data-record="journal_draft:${draft.uuid}"]`);
+  await expect(lines).toHaveCount(4);
+  await shot("3b-duzenleme-modu-fis-kodu.png");
+});
+
 test("390 px: liste ve satırın fişi telefonda kullanılır", async () => {
   await office.setViewportSize({ width: 390, height: 844 });
   try {
@@ -185,8 +223,15 @@ test("390 px: liste ve satırın fişi telefonda kullanılır", async () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
     await shot("4-telefon-liste.png");
+    // Düzenleme modu geniş ekran içindir: telefonda not ve liste, yatay kaydırma yok.
     await office.goto(monthUrl("&duzen=1"));
-    await expect(office.getByTestId("month-edit-grid")).toBeVisible();
+    await expect(office.getByTestId("month-edit-narrow")).toContainText("geniş ekran");
+    await expect(office.getByTestId("month-record")).toHaveCount(COUNT);
+    await expect(office.getByTestId("month-edit-grid")).toHaveCount(0);
+    const editOverflow = await office.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(editOverflow).toBeLessThanOrEqual(1);
     await shot("5-telefon-duzenleme.png");
   } finally {
     await office.setViewportSize({ width: 1440, height: 900 });

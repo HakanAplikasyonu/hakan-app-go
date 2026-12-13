@@ -30,6 +30,7 @@ export const STATUS_TONE: Record<RecordStatus, StatusTone> = {
   suggested: "info",
   approved: "ok",
   transferred: "neutral",
+  unreadable: "danger",
 };
 
 /**

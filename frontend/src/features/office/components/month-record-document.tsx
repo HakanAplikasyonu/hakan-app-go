@@ -158,6 +158,9 @@ export function recordDocument(r: {
     return r.hasFile
       ? { kind: "expense", uuid: r.uuid, remote: !!r.fileRemote }
       : null;
+  // Okunamayan yükleme: fotoğrafın kendisi.
+  if (r.source === "receipt_capture")
+    return r.receipt ? { kind: "receipt", uuid: r.receipt } : null;
   if (r.source === "retail_sale") {
     if (r.receipt) return { kind: "receipt", uuid: r.receipt };
     return r.hasFile ? { kind: "retail_sale", uuid: r.uuid } : null;

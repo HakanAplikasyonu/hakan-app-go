@@ -180,3 +180,26 @@ export function cellEdit(
 
 /** Satırın seçim kaydı (fiş satırı kaydının seçimine bağlı). */
 export const recordKeyOf = (row: EditRow) => row.record.key;
+
+/** Fişin bir satırı: kayıt kodunun hangi satırlarda durduğunu bulmak için. */
+type CodeLine = { line_no: number; account: string; role?: string };
+
+/**
+ * Kayıt satırında kod değişince fişin değişecek satırları: kaydın kodunu
+ * taşıyan gider / gelir satırları (KDV ve cari satırları hariç). Kayıt kodu
+ * fişin ilk KDV / cari olmayan satırının hesabıdır; o hesaptaki bütün
+ * satırlar birlikte değişir (fatura ve masraf kod değişikliği gibi), başka
+ * hesaptaki satırlar (KDV, cari, bordro, stopaj, banka) olduğu gibi kalır.
+ * Kayıt kodu hiçbir satırda yoksa ilk KDV / cari olmayan satır.
+ */
+export function recordCodeLines(
+  lines: readonly CodeLine[],
+  current: string,
+): number[] {
+  const posting = lines.filter((l) => l.role !== "vat" && l.role !== "cari");
+  const code = current.trim();
+  const same = posting.filter((l) => l.account.trim() === code);
+  if (same.length) return same.map((l) => l.line_no);
+  const first = posting[0] ?? lines[0];
+  return first ? [first.line_no] : [];
+}

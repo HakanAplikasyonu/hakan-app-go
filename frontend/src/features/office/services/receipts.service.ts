@@ -182,6 +182,22 @@ export const receiptsService = {
       { query: { status, limit: 20 }, silent: true },
     );
   },
+  /**
+   * Ayın okunamayan yüklemeleri (#1167 ay ekranı): taslağı olmadığı için
+   * masraf listesinde yoktur; yükleme ayına göre süzülür.
+   */
+  failedCaptures(
+    slug: string,
+    engagement: string,
+    q: { period: string; limit: number; offset: number },
+  ) {
+    return tenantRequest<{ items: ReceiptCapture[]; total: number }>(
+      slug,
+      "GET",
+      `${eng(engagement)}/receipts`,
+      { query: { status: "failed", ...q }, silent: true },
+    );
+  },
   /** Okunamayan fotoğrafı kapatır (taslağı yoktur, #568). */
   closeCapture(
     slug: string,

@@ -87,6 +87,25 @@ func TestImportUploadAndSend(t *testing.T) {
 	if engA != 3 {
 		t.Fatalf("office A engagements = %d, want 3 (the new tax ids)", engA)
 	}
+	// A tax id added directly keeps the list's e-mail as its contact e-mail,
+	// like the single add form; a tax id already on the platform (consent
+	// pending) is not touched.
+	for i, id := range valid {
+		var email *string
+		if err := e.d.Pool.QueryRow(ctx, `SELECT contact_email::text FROM taxpayers WHERE tax_id = $1`, id).Scan(&email); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("f%d@example.test", i)
+		if i < 2 {
+			if email != nil {
+				t.Errorf("existing tax id %s got contact e-mail %q", id, *email)
+			}
+			continue
+		}
+		if email == nil || *email != want {
+			t.Errorf("added tax id %s contact e-mail = %v, want %s", id, email, want)
+		}
+	}
 	reqs, total, err := e.flow.List(ctx, orgA, 50, 0)
 	if err != nil || total != 5 || len(reqs) != 5 {
 		t.Fatalf("office requests %d %d %v", total, len(reqs), err)

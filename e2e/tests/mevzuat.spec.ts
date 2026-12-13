@@ -148,6 +148,8 @@ test("mevzuat: süzgeçler, okuma görünümü, antetli PDF", async ({ page }) =
   await status("Yayındakiler");
   await expect(rows.first()).toBeVisible();
   await expect(rows.filter({ hasNot: approved })).toHaveCount(0);
+  // Onaylanan / yayındaki maddede "Yeni" rozeti durmaz.
+  await expect(rows.getByTestId("legislation-new")).toHaveCount(0);
   await status("Onay bekleyen");
   await expect(rows.first()).toBeVisible();
   await expect(rows.filter({ has: approved })).toHaveCount(0);
@@ -158,6 +160,15 @@ test("mevzuat: süzgeçler, okuma görünümü, antetli PDF", async ({ page }) =
   await page.getByTestId("legislation-clear-filters").click();
   await expect(search).toHaveValue("");
   await expect(kdv).toBeVisible();
+
+  // Seçim kutusu olan ve olmayan satırların başlıkları aynı hizada.
+  const titleX = await rows
+    .getByTestId("legislation-preview-open")
+    .evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().left)),
+    );
+  expect(titleX.length).toBeGreaterThan(1);
+  expect(new Set(titleX).size).toBe(1);
 
   // Okuma görünümü: kısa notun bölümleri, özgün metin, antetli hali.
   await kdv.getByTestId("legislation-preview-open").click();
