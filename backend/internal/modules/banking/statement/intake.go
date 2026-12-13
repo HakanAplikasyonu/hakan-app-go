@@ -66,8 +66,12 @@ const (
 // waiting statement's last page is its next page.
 const IntakeBurst = 10
 
-// SourceWhatsApp is the only intake source today.
-const SourceWhatsApp = "whatsapp"
+// Intake sources (bank_statement_reviews.source).
+const (
+	SourceWhatsApp = "whatsapp"
+	// SourceAsistan: a statement dropped into the HAKAN Asistan chat.
+	SourceAsistan = "asistan"
+)
 
 // IntakeRequest is one received file.
 type IntakeRequest struct {

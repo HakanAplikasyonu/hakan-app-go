@@ -70,6 +70,7 @@ type Querier interface {
 	ApproveBankPosting(ctx context.Context, arg ApproveBankPostingParams) (BankTransactionPosting, error)
 	ApproveJournalDraft(ctx context.Context, arg ApproveJournalDraftParams) (int64, error)
 	ApprovePeriodSummary(ctx context.Context, arg ApprovePeriodSummaryParams) (PeriodSummary, error)
+	ArchiveAsistanMessages(ctx context.Context, arg ArchiveAsistanMessagesParams) (int64, error)
 	AssignUserRoleBySlug(ctx context.Context, arg AssignUserRoleBySlugParams) error
 	// Bekleyen cari görevi aktarım sırasına girer: onaylanır, sırada önce gelir.
 	AttachCariAgentTaskToRun(ctx context.Context, arg AttachCariAgentTaskToRunParams) (AgentTask, error)
@@ -391,6 +392,7 @@ type Querier interface {
 	CreateWebAuthnCredential(ctx context.Context, arg CreateWebAuthnCredentialParams) (WebauthnCredential, error)
 	// Self-service account deletion: keep every row, mark the user disabled.
 	DeactivateUser(ctx context.Context, id int64) (User, error)
+	DecideAsistanAction(ctx context.Context, arg DecideAsistanActionParams) (AsistanAction, error)
 	DecideChangeRequest(ctx context.Context, arg DecideChangeRequestParams) (int64, error)
 	DecideDataWarning(ctx context.Context, arg DecideDataWarningParams) (int64, error)
 	// Ofisin kararı; "pending" kararı geri alır.
@@ -708,6 +710,8 @@ type Querier interface {
 	GetAgentTaskFile(ctx context.Context, arg GetAgentTaskFileParams) (AgentTaskFile, error)
 	GetAppLogByUUID(ctx context.Context, argUuid uuid.UUID) (AppLog, error)
 	GetAppSettings(ctx context.Context) (AppSetting, error)
+	GetAsistanActionForUpdate(ctx context.Context, arg GetAsistanActionForUpdateParams) (GetAsistanActionForUpdateRow, error)
+	GetAsistanMessage(ctx context.Context, arg GetAsistanMessageParams) (AsistanMessage, error)
 	GetAttachmentBySHA256(ctx context.Context, arg GetAttachmentBySHA256Params) (Attachment, error)
 	GetAuthSettings(ctx context.Context) (GetAuthSettingsRow, error)
 	GetAutomationEngagementByUUID(ctx context.Context, arg GetAutomationEngagementByUUIDParams) (int64, error)
@@ -1133,6 +1137,9 @@ type Querier interface {
 	InsertAgentTaskFile(ctx context.Context, arg InsertAgentTaskFileParams) (AgentTaskFile, error)
 	InsertAppLog(ctx context.Context, arg InsertAppLogParams) error
 	InsertAppRelease(ctx context.Context, arg InsertAppReleaseParams) (InsertAppReleaseRow, error)
+	InsertAsistanAction(ctx context.Context, arg InsertAsistanActionParams) (AsistanAction, error)
+	// HAKAN Asistan (#1167): kullanıcının sohbet geçmişi ve onay kartları.
+	InsertAsistanMessage(ctx context.Context, arg InsertAsistanMessageParams) (AsistanMessage, error)
 	InsertAutomationRule(ctx context.Context, arg InsertAutomationRuleParams) (AutomationRule, error)
 	InsertAutomationRuleHistory(ctx context.Context, arg InsertAutomationRuleHistoryParams) error
 	// Tekil anahtar (kural + run_key) aynı mükellefe aynı dönemde ikinci
@@ -1437,6 +1444,9 @@ type Querier interface {
 	ListAppLogSources(ctx context.Context) ([]string, error)
 	ListAppLogs(ctx context.Context, arg ListAppLogsParams) ([]AppLog, error)
 	ListApprovedBankPostingsWithoutDraft(ctx context.Context, arg ListApprovedBankPostingsWithoutDraftParams) ([]ListApprovedBankPostingsWithoutDraftRow, error)
+	// Sohbetin son mesajları (after_id'den sonrakiler; 0 = en sonuncular),
+	// eskiden yeniye.
+	ListAsistanMessages(ctx context.Context, arg ListAsistanMessagesParams) ([]AsistanMessage, error)
 	// "Açılmalı" hesaplar (#319): mükellefe uygulanmış ama etkin planda
 	// olmayan hesap kodları; ad, cari hafızasından ya da önerinin önerdiği
 	// addan. Eksik hesap şablonunu (Luca) besler.
@@ -2729,6 +2739,7 @@ type Querier interface {
 	SetAgentTaskProgress(ctx context.Context, arg SetAgentTaskProgressParams) (AgentTask, error)
 	SetAgentTaskServerReport(ctx context.Context, arg SetAgentTaskServerReportParams) error
 	SetAppSettingsLogo(ctx context.Context, logoObjectKey pgtype.Text) (AppSetting, error)
+	SetAsistanActionMessage(ctx context.Context, arg SetAsistanActionMessageParams) error
 	SetAttachmentOwner(ctx context.Context, arg SetAttachmentOwnerParams) (int64, error)
 	SetAutomationRuleActive(ctx context.Context, arg SetAutomationRuleActiveParams) (AutomationRule, error)
 	// POS komisyonu (#565): yalnız fişe girmemiş harekette; boş değer siler.
@@ -3014,6 +3025,7 @@ type Querier interface {
 	UnconfirmForeignInvoice(ctx context.Context, arg UnconfirmForeignInvoiceParams) (ForeignServiceInvoice, error)
 	UnpublishOfficeSite(ctx context.Context, organizationID int64) (OfficeSite, error)
 	UpdateAppSettings(ctx context.Context, arg UpdateAppSettingsParams) (AppSetting, error)
+	UpdateAsistanMessagePayload(ctx context.Context, arg UpdateAsistanMessagePayloadParams) (AsistanMessage, error)
 	UpdateAuthSettings(ctx context.Context, arg UpdateAuthSettingsParams) (AuthSetting, error)
 	UpdateAutomationRule(ctx context.Context, arg UpdateAutomationRuleParams) (AutomationRule, error)
 	UpdateBankConnectionSetup(ctx context.Context, arg UpdateBankConnectionSetupParams) (SourceConnection, error)
