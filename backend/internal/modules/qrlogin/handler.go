@@ -76,6 +76,8 @@ func (h *Handler) Exchange(w http.ResponseWriter, r *http.Request) {
 		SessionID     string `json:"session_id"`
 		BrowserSecret string `json:"browser_secret"`
 		ExchangeToken string `json:"exchange_token"`
+		// Remember ("Beni hatırla"): the longer refresh lifetime.
+		Remember bool `json:"remember"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -83,7 +85,7 @@ func (h *Handler) Exchange(w http.ResponseWriter, r *http.Request) {
 	if !h.allow(w, r, "qr_exchange_ip", clientIP(r), exchangeIPLimit) {
 		return
 	}
-	out, err := h.svc.Exchange(r.Context(), in.SessionID, in.BrowserSecret, in.ExchangeToken)
+	out, err := h.svc.Exchange(r.Context(), in.SessionID, in.BrowserSecret, in.ExchangeToken, in.Remember)
 	if err != nil {
 		writeError(w, r, err)
 		return

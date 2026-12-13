@@ -101,6 +101,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 		TOTPCode string `json:"totp_code"`
+		// Remember ("Beni hatırla"): the longer refresh lifetime. Optional;
+		// absent keeps the default lifetime (mobile apps).
+		Remember bool `json:"remember"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
@@ -118,7 +121,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	tokens, err := h.uc.Login(r.Context(), in.Email, in.Password, in.TOTPCode, sessionMeta(r))
+	tokens, err := h.uc.Login(r.Context(), in.Email, in.Password, in.TOTPCode, rememberMeta(r, in.Remember))
 	if err != nil {
 		if h.limiter != nil && (errors.Is(err, usecase.ErrInvalidCredentials) || errors.Is(err, usecase.ErrInvalidMFACode)) {
 			if lock := h.limiter.LoginFailed(r.Context(), ip, in.Email); lock > 0 {
@@ -564,6 +567,13 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 // a trusted proxy), never parsed from headers here.
 func sessionMeta(r *http.Request) model.SessionMeta {
 	return model.SessionMeta{UserAgent: r.UserAgent(), IP: clientip.From(r)}
+}
+
+// rememberMeta is sessionMeta of a sign-in that asked "Beni hatırla".
+func rememberMeta(r *http.Request, remember bool) model.SessionMeta {
+	meta := sessionMeta(r)
+	meta.Remember = remember
+	return meta
 }
 
 func writeUsecaseError(w http.ResponseWriter, r *http.Request, err error) {

@@ -484,6 +484,8 @@ func (u *AuthUseCase) continueSession(ctx context.Context, session model.Refresh
 	// The rotated token continues the session: same sid in the new access token.
 	meta.SessionUUID = session.SessionUUID
 	meta.ParentSession = session.ParentSession
+	// A remembered sign-in keeps its longer lifetime on every rotation.
+	meta.Remember = session.Remember
 	meta.UserAgent = rotatedUserAgent(session.UserAgent, meta.UserAgent)
 	return u.issueTokensForUser(ctx, user, meta)
 }
@@ -663,7 +665,7 @@ func (u *AuthUseCase) issueTokensForUser(ctx context.Context, user model.User, m
 	if err != nil {
 		return model.Tokens{}, err
 	}
-	refreshExp := u.now().UTC().Add(u.tokens.RefreshTTL())
+	refreshExp := u.now().UTC().Add(u.tokens.RefreshTTLFor(meta.Remember))
 	sessionID, err := u.repo.SaveRefresh(ctx, user.ID, tokenHash(rawRefresh), refreshExp, meta)
 	if err != nil {
 		return model.Tokens{}, err

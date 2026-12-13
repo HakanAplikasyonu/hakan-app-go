@@ -299,6 +299,7 @@ func (r *Postgres) SaveRefresh(ctx context.Context, userID int64, hash string, e
 		ImpersonatorUserID: impersonator,
 		SessionUuid:        session,
 		ParentSessionUuid:  pgtype.UUID{Bytes: meta.ParentSession, Valid: meta.ParentSession != uuid.Nil},
+		Remember:           meta.Remember,
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -307,7 +308,7 @@ func (r *Postgres) SaveRefresh(ctx context.Context, userID int64, hash string, e
 }
 
 func refreshSession(row db.RefreshToken) model.RefreshSession {
-	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String}
+	out := model.RefreshSession{UUID: row.Uuid, UserID: row.UserID, SessionUUID: row.SessionUuid, UserAgent: row.UserAgent.String, Remember: row.Remember}
 	if row.ParentSessionUuid.Valid {
 		out.ParentSession = row.ParentSessionUuid.Bytes
 	}

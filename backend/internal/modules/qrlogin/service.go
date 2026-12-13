@@ -291,8 +291,9 @@ type ExchangedUser struct {
 	Name  string `json:"name"`
 }
 
-// Exchange redeems an approval exactly once.
-func (s *Service) Exchange(ctx context.Context, sessionID, browserSecret, exchangeToken string) (Exchanged, error) {
+// Exchange redeems an approval exactly once. remember asks for the longer
+// refresh lifetime ("Beni hatırla").
+func (s *Service) Exchange(ctx context.Context, sessionID, browserSecret, exchangeToken string, remember bool) (Exchanged, error) {
 	if !ValidID(sessionID) || !ValidID(browserSecret) || !ValidID(exchangeToken) {
 		return Exchanged{}, ErrInvalidSecret
 	}
@@ -305,7 +306,7 @@ func (s *Service) Exchange(ctx context.Context, sessionID, browserSecret, exchan
 		return Exchanged{}, ErrNotFound
 	}
 	tokens, user, err := s.accounts.IssueQRLoginSession(ctx, userUUID, model.SessionMeta{
-		UserAgent: consumed.UserAgent, IP: consumed.IP,
+		UserAgent: consumed.UserAgent, IP: consumed.IP, Remember: remember,
 	})
 	if err != nil {
 		return Exchanged{}, err

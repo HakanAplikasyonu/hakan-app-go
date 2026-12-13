@@ -253,11 +253,16 @@ export async function adapterDeleteAuthenticator(credentialId: string) {
 export async function adapterIssueSession(
   userUuid: string,
   authMethod: "passkey" | "oauth" = "oauth",
+  remember = false,
 ) {
   const result = await fetchUpstream("internal/auth/session", {
     method: "POST",
     headers: adapterHeaders(),
-    body: JSON.stringify({ user_uuid: userUuid, auth_method: authMethod }),
+    body: JSON.stringify({
+      user_uuid: userUuid,
+      auth_method: authMethod,
+      remember,
+    }),
   });
   return unwrap<GoTokensPayload>(result);
 }
@@ -267,6 +272,7 @@ export async function loginWithPassword(
   password: string,
   totpCode?: string,
   forwardedFor?: string | null,
+  remember = false,
 ) {
   const result = await fetchUpstream("auth/login", {
     method: "POST",
@@ -279,6 +285,7 @@ export async function loginWithPassword(
       email,
       password,
       ...(totpCode ? { totp_code: totpCode } : {}),
+      remember,
     }),
   });
   return unwrap<GoTokensPayload>(result);
@@ -290,6 +297,7 @@ export async function loginWithEmailCode(
   totpCode?: string,
   forwardedFor?: string | null,
   invitationToken?: string,
+  remember = false,
 ) {
   const result = await fetchUpstream("auth/email-code/verify", {
     method: "POST",
@@ -303,6 +311,7 @@ export async function loginWithEmailCode(
       code,
       ...(totpCode ? { totp_code: totpCode } : {}),
       ...(invitationToken ? { invitation_token: invitationToken } : {}),
+      remember,
     }),
   });
   return unwrap<GoTokensPayload>(result);
@@ -318,6 +327,7 @@ export async function exchangeQRLogin(
   browserSecret: string,
   exchangeToken: string,
   forwardedFor?: string | null,
+  remember = false,
 ) {
   const result = await fetchUpstream("auth/qr/exchange", {
     method: "POST",
@@ -330,6 +340,7 @@ export async function exchangeQRLogin(
       session_id: sessionId,
       browser_secret: browserSecret,
       exchange_token: exchangeToken,
+      remember,
     }),
   });
   return unwrap<QRLoginExchangePayload>(result);

@@ -165,7 +165,7 @@ func TestApproveExchangeHappyPath(t *testing.T) {
 	if err != nil || st.Status != StatusApproved || st.ExchangeToken != exch {
 		t.Fatalf("state %+v %v", st, err)
 	}
-	out, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch)
+	out, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestApproveExchangeHappyPath(t *testing.T) {
 		t.Fatalf("meta not carried: %+v", f.acc.lastMeta)
 	}
 	// Single use.
-	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch, false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("replay err = %v", err)
 	}
 }
@@ -190,12 +190,12 @@ func TestExchangeNeedsBrowserSecretAndBurnsAttempts(t *testing.T) {
 	other, _ := randomToken()
 	// Someone who only saw the channel event (or the QR) cannot redeem it.
 	for i := 0; i < maxSecretAttempts; i++ {
-		if _, err := f.svc.Exchange(ctx, c.SessionID, other, exch); !errors.Is(err, ErrInvalidSecret) {
+		if _, err := f.svc.Exchange(ctx, c.SessionID, other, exch, false); !errors.Is(err, ErrInvalidSecret) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
 	// After too many wrong secrets the session is gone, even for the real tab.
-	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, exch, false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("burned session err = %v", err)
 	}
 	if f.acc.issued.Load() != 0 {
@@ -208,10 +208,10 @@ func TestExchangeBeforeApprovalAndWrongToken(t *testing.T) {
 	ctx := context.Background()
 	c, _ := f.svc.Create(ctx, "ua", "1.2.3.4", Location{})
 	guess, _ := randomToken()
-	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, guess); !errors.Is(err, ErrInvalidSecret) {
+	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, guess, false); !errors.Is(err, ErrInvalidSecret) {
 		t.Fatalf("pending exchange err = %v", err)
 	}
-	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, "short"); !errors.Is(err, ErrInvalidSecret) {
+	if _, err := f.svc.Exchange(ctx, c.SessionID, c.BrowserSecret, "short", false); !errors.Is(err, ErrInvalidSecret) {
 		t.Fatalf("malformed token err = %v", err)
 	}
 }

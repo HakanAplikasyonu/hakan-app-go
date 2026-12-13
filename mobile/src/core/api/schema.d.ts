@@ -25129,6 +25129,11 @@ export interface components {
             password: string;
             /** @description Authenticator or recovery code when 2FA is enabled */
             totp_code?: string;
+            /**
+             * @description "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps that lifetime. Optional; absent means the default lifetime.
+             * @default false
+             */
+            remember: boolean;
         };
         TOTPCodeRequest: {
             code: string;
@@ -25450,6 +25455,11 @@ export interface components {
             totp_code?: string;
             /** @description Token from an organization invitation email (for the invited address only) */
             invitation_token?: string;
+            /**
+             * @description "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps that lifetime. Optional; absent means the default lifetime.
+             * @default false
+             */
+            remember: boolean;
         };
         NativeOAuthRequest: {
             /** @description Provider id_token from the native SDK */
@@ -31367,6 +31377,11 @@ export interface components {
             session_id: string;
             browser_secret: string;
             exchange_token: string;
+            /**
+             * @description "Remember me": the refresh token lives JWT_REFRESH_REMEMBER_TTL (default 720h) instead of JWT_REFRESH_TTL, and every rotation keeps that lifetime. Optional; absent means the default lifetime.
+             * @default false
+             */
+            remember: boolean;
         };
         QRLoginExchanged: components["schemas"]["Tokens"] & {
             user: {

@@ -139,6 +139,8 @@ func (h *Handler) AdapterIssueSession(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		UserUUID   string `json:"user_uuid"`
 		AuthMethod string `json:"auth_method"`
+		// Remember ("Beni hatırla"): the longer refresh lifetime.
+		Remember bool `json:"remember"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
@@ -148,7 +150,7 @@ func (h *Handler) AdapterIssueSession(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, response.CodeValidationError, "Invalid user uuid")
 		return
 	}
-	tokens, err := h.uc.IssueSessionForUser(r.Context(), userUUID, sessionMeta(r), in.AuthMethod)
+	tokens, err := h.uc.IssueSessionForUser(r.Context(), userUUID, rememberMeta(r, in.Remember), in.AuthMethod)
 	if err != nil {
 		writeUsecaseError(w, r, err)
 		return

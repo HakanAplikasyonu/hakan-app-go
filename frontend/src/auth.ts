@@ -21,7 +21,15 @@ import {
   loginWithPassword,
   type OAuthConfigPayload,
 } from "@/lib/auth/go-adapter-client";
+import { SESSION_MARKER_COOKIE, sessionMarkerValid } from "@/lib/auth/remember";
 import { logAuthError } from "@/lib/observability/auth-logger";
+import {
+  clearSessionMarker,
+  rememberFromRequest,
+  requestCookie,
+  startSessionMarker,
+} from "@/lib/server/session-marker";
+import { revokeApiSession } from "@/lib/server/session-revoke";
 import { forwardedForFromHeaders } from "@/lib/server/upstream";
 import { fetchAppPublicConfig } from "@/services/app-config.service";
 
@@ -170,6 +178,9 @@ async function _doBuildProviders(): Promise<Provider[]> {
               request instanceof Request
                 ? forwardedForFromHeaders(request.headers)
                 : null,
+              await rememberFromRequest(
+                request instanceof Request ? request : null,
+              ),
             );
             const user = await adapterGetUserByEmail(email);
             return {
@@ -225,6 +236,9 @@ async function _doBuildProviders(): Promise<Provider[]> {
               ? forwardedForFromHeaders(request.headers)
               : null,
             invitationToken || undefined,
+            await rememberFromRequest(
+              request instanceof Request ? request : null,
+            ),
           );
           const user = await adapterGetUserByEmail(email);
           return {
@@ -270,6 +284,9 @@ async function _doBuildProviders(): Promise<Provider[]> {
             request instanceof Request
               ? forwardedForFromHeaders(request.headers)
               : null,
+            await rememberFromRequest(
+              request instanceof Request ? request : null,
+            ),
           );
           return {
             id: result.user.uuid,
@@ -389,7 +406,7 @@ const oauthCheckCookies = secureOrigin
     }
   : undefined;
 
-const authHandlers = NextAuth(async () => ({
+const authHandlers = NextAuth(async (req) => ({
   adapter: goAdapter({ pendingGitHubLogins }),
   trustHost: process.env.AUTH_TRUST_HOST === "true",
   session: { strategy: "jwt" },
@@ -402,6 +419,11 @@ const authHandlers = NextAuth(async () => ({
   pages: {
     signIn: routes.guest.login,
     error: routes.guest.login,
+  },
+  events: {
+    async signOut() {
+      await clearSessionMarker();
+    },
   },
   callbacks: {
     authorized({ auth, request }) {
@@ -464,7 +486,32 @@ const authHandlers = NextAuth(async () => ({
       return `${routes.guest.login}?error=OAuthNotLinked`;
     },
     async jwt({ token, user, account, trigger, session }) {
+      const sessionMarker = token.sessionMarker as string | undefined;
+      if (!user && sessionMarker) {
+        // "Beni hatırla" unticked: the session ends with the browser. Its
+        // session-only marker cookie is gone after a restart (lib/auth/remember).
+        const marker = await requestCookie(req, SESSION_MARKER_COOKIE);
+        if (
+          marker !== undefined &&
+          !sessionMarkerValid(sessionMarker, marker)
+        ) {
+          await revokeApiSession(
+            token.accessToken as string | undefined,
+            token.refreshToken as string | undefined,
+          );
+          return null;
+        }
+      }
+
       if (user) {
+        // Sign-in: the "Beni hatırla" choice of the login form.
+        token.remember = await rememberFromRequest(req);
+        if (token.remember) {
+          delete token.sessionMarker;
+          await clearSessionMarker();
+        } else {
+          token.sessionMarker = await startSessionMarker();
+        }
         token.sub = user.id;
         token.email = user.email;
         const extended = user as typeof user & {
@@ -488,7 +535,11 @@ const authHandlers = NextAuth(async () => ({
         try {
           const authMethod =
             account.provider === "passkey" ? "passkey" : "oauth";
-          const tokens = await adapterIssueSession(token.sub, authMethod);
+          const tokens = await adapterIssueSession(
+            token.sub,
+            authMethod,
+            token.remember !== false,
+          );
           token.accessToken = tokens.access_token;
           token.refreshToken = tokens.refresh_token;
           token.expiresIn = tokens.expires_in;

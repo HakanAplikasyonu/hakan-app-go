@@ -279,6 +279,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("httpserver: jwt: %w", err)
 	}
+	tokens.SetRefreshRememberTTL(cfg.JWT.RefreshRememberTTL)
 
 	mailer := mail.NewSMTPSender(cfg.SMTP)
 	// İletişim merkezi (#780 A): ofisin NetGSM hesabı, SMS / e-posta kaydı.
