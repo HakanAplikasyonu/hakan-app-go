@@ -119,9 +119,12 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
 
   // Fişi olmayan tür: boş ekran o türün yükleme eylemini önerir.
   await office.getByTestId("month-tab-z_report").click();
+  await expect(office).toHaveURL(/tur=z_report/);
   await expect(office.getByTestId("month-kind-empty")).toHaveAttribute("data-kind", "z_report");
   await expect(office.getByTestId("month-kind-empty-upload")).toHaveText("Z raporu yükle");
   await office.getByTestId("month-tab-bank").click();
+  await expect(office).toHaveURL(/tur=bank/);
+  await expect(office.getByText("Bu türde sorunlu fiş yok.")).toBeVisible();
 
   // Yenileyince süzgeç yerinde; süzgeç kapanınca banka fişi görünür.
   await office.reload();
