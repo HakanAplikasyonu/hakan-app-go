@@ -100,7 +100,7 @@ export function LucaLineModeControl({
       <div
         role="radiogroup"
         aria-labelledby="luca-preview-line-mode-label"
-        className="border-line bg-surface-2 flex items-center rounded-md border p-0.5"
+        className="border-line bg-surface-2 flex flex-wrap items-center rounded-md border p-0.5"
       >
         {LUCA_INVOICE_LINE_MODES.filter((m) => canChange || m === current).map(
           (m) => (
