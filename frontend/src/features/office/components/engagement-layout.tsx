@@ -66,6 +66,11 @@ import {
   writePinned,
 } from "../lib/pinned-tabs";
 import { taxReturnBackHref } from "../lib/related-href";
+import {
+  EffortPrivacyNote,
+  EffortTimer,
+  useEffortHeartbeat,
+} from "./effort-timer";
 import { FocusedRecord } from "./related-records";
 import { LatePeriodNote } from "./late-documents";
 import { LockedPeriodNote } from "./locked-period-note";
@@ -818,6 +823,8 @@ export function EngagementLayout({
 }) {
   const { t } = useLocale();
   const { focus, period: selected, setPeriod } = useOfficePeriod();
+  // Efor (#1167): sayfa görünür ve çalışan etkinken süre tutulur.
+  useEffortHeartbeat(engagement);
   // Yalnız bu mükellefin satırı: ofis matrisi önbellekteyse başlık
   // ondan hemen çizilir; alt sayfa başlığı beklemez.
   const matrix = useEngagementMatrix(engagement, ENGAGEMENT_MONTHS);
@@ -880,10 +887,13 @@ export function EngagementLayout({
                 <LedgerBadge ledgerType={row.ledger_type ?? "bilanco"} />
               </p>
             </div>
+            {/* Süre başlat / durdur ve kendi süreleri (#1167). */}
+            <EffortTimer engagement={engagement} />
             {/* Mükellefler arası geçiş: aynı sekme ve dönem (#1167 Faz 5). */}
             <EngagementSwitcher engagement={engagement} />
           </div>
         )}
+        <EffortPrivacyNote />
         <EngagementTabs engagement={engagement} />
         {row ? (
           <PeriodStrip

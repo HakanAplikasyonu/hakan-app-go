@@ -196,6 +196,8 @@ export const routes = {
     warnings: (slug: string) => `/t/${encodeURIComponent(slug)}/warnings`,
     /** Mükellef raporları: toplu e-posta ve gönderim geçmişi (#386). */
     reports: (slug: string) => `/t/${encodeURIComponent(slug)}/reports`,
+    /** Efor / adam-saat raporu: mükellef başına süre, maliyet, puantaj (#1167). */
+    effort: (slug: string) => `/t/${encodeURIComponent(slug)}/effort`,
     command: (slug: string) => `/t/${encodeURIComponent(slug)}/command`,
     /** Co-pilot: sıradaki iş akışı ve komut çubuğu (#392). */
     copilot: (slug: string) => `/t/${encodeURIComponent(slug)}/copilot`,

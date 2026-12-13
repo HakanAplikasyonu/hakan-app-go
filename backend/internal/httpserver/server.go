@@ -70,6 +70,7 @@ import (
 	copilotmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/copilot"
 	doctasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks"
 	docuploadsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/docuploads"
+	effortmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/effort"
 	engagementsmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/engagements"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/entegrator"
 	excelcustomers "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/excelimport/customers"
@@ -900,6 +901,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		engagements:     engagementResolver,
 		related:         relatedmodule.NewHandler(relatedmodule.New(deps.Queries)),
 		latedocs:        latedocsmodule.NewHandler(latedocsmodule.New(deps.Queries)),
+		effort:          effortmodule.NewHandler(effortmodule.New(deps.Queries)),
 		foreigninvoices: foreigninvoicesmodule.NewHandler(foreignSvc.WithJournals(journalsmodule.New(deps.DB, deps.Storage))).WithIntake(foreignIntake, deps.Queries),
 		inbox:           inboxmodule.NewHandler(inboxmodule.New(deps.Queries)),
 		exchangerates:   exchangeratesmodule.NewHandler(exchangeratesmodule.New(deps.Queries, nil)),

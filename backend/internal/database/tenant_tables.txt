@@ -134,6 +134,9 @@ office_sites
 taxpayer_phones
 bank_statement_reviews engagement
 bank_statement_review_files engagement
+effort_sessions engagement
+effort_rates
+effort_fees engagement
 edefter_deadline_overrides
 legislation_posts
 legislation_reads

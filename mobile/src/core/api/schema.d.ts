@@ -3677,6 +3677,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/effort/report": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monthly effort report per taxpayer and staff member
+         * @description Requires `tenant.engagements.read` (#1167). Hours per taxpayer
+         *     (automatic and manual), per staff member, per category, the
+         *     difficulty score (taxpayer hours ÷ the month's average hours per
+         *     taxpayer) and the per-staff timesheet (puantaj, seconds per day).
+         *     Callers without `tenant.members.write` see only their own time and
+         *     no money; owners and admins see everyone, cost (hours × hourly
+         *     cost), the monthly fee and the margin. `month` is YYYY-MM (default
+         *     the current month, Europe/Istanbul).
+         */
+        get: operations["getEffortReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/effort/report/export": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monthly effort report as Excel
+         * @description Requires `tenant.engagements.read` (#1167). The report of
+         *     `GET /v1/tenant/effort/report` as .xlsx: sheet "Mükellefler" and
+         *     sheet "Puantaj" (hours per staff member per day). Money columns only
+         *     for owners and admins.
+         */
+        get: operations["exportEffortReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/effort/rates": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff members and their hourly cost
+         * @description Requires `tenant.members.write` (owners and admins,
+         */
+        get: operations["listEffortRates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/effort/rates/{userUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                userUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear a staff member's hourly cost
+         * @description Requires `tenant.members.write` (#1167). `amount` in TL ("850" or
+         *     "850,50"); null or empty clears it.
+         */
+        put: operations["putEffortRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/bank-statement-gaps": {
         parameters: {
             query?: never;
@@ -16275,6 +16392,196 @@ export interface paths {
          *     invoice is set separately (`PUT .../invoices/{invoiceUuid}/vat-deduction-period`).
          */
         post: operations["decideEngagementLateDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The caller's time on the taxpayer
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     The caller's running stopwatch (anywhere in the office; `here` when
+         *     it runs on this taxpayer), the last 50 finished entries on this
+         *     taxpayer and this month's total.
+         */
+        get: operations["getEngagementEffort"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/heartbeat": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record about 30 seconds of activity on the taxpayer
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     Sent by the browser about every 30 seconds while the page is visible
+         *     and the user was active in the last two minutes. Folded into the
+         *     current automatic session (a gap over two minutes starts a new one);
+         *     adds the seconds since the session's last update (at most 45).
+         *     `actions`: user actions since the previous beat (at most 500 count).
+         */
+        post: operations["postEngagementEffortHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/timer/start": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the caller's stopwatch on the taxpayer
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     One stopwatch per person: one running elsewhere is stopped first.
+         */
+        post: operations["startEngagementEffortTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/timer/stop": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the caller's stopwatch
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     Stops the caller's stopwatch wherever it runs; 404 when none runs.
+         */
+        post: operations["stopEngagementEffortTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/entries/{entryUuid}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                entryUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct one of the caller's manual entries
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     Only the caller's own finished manual entries.
+         */
+        put: operations["putEngagementEffortEntry"];
+        post?: never;
+        /**
+         * Delete one of the caller's manual entries
+         * @description Requires `tenant.engagements.read` and engagement access (#1167).
+         *     Only the caller's own finished manual entries.
+         */
+        delete: operations["deleteEngagementEffortEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/effort/fee": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The taxpayer's monthly fee
+         * @description Requires `tenant.members.write` (owners and admins) and engagement access (#1167).
+         */
+        get: operations["getEngagementEffortFee"];
+        /**
+         * Set or clear the taxpayer's monthly fee
+         * @description Requires `tenant.members.write` (owners and admins) and engagement
+         *     access (#1167). `amount` in TL; null or empty clears it.
+         */
+        put: operations["putEngagementEffortFee"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -32073,6 +32380,178 @@ export interface components {
             total: number;
             items: components["schemas"]["LateDocumentSummaryRow"][];
         };
+        /**
+         * @description Manual entry category (Görüşme, Danışmanlık, Beyanname, Diğer).
+         * @enum {string}
+         */
+        EffortCategory: "gorusme" | "danismanlik" | "beyanname" | "diger";
+        EffortEntry: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            source: "auto" | "manual";
+            category: components["schemas"]["EffortCategory"] | null;
+            note: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at: string | null;
+            active_seconds: number;
+            actions: number;
+        };
+        EffortTimer: {
+            /** Format: uuid */
+            uuid: string;
+            category: string;
+            note: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /** @description The stopwatch runs on this taxpayer. */
+            here: boolean;
+        };
+        EffortView: {
+            timer: components["schemas"]["EffortTimer"] | null;
+            entries: components["schemas"]["EffortEntry"][];
+            month_seconds: number;
+            categories: components["schemas"]["EffortCategory"][];
+            heartbeat_seconds: number;
+            idle_seconds: number;
+        };
+        EffortBeat: {
+            /** Format: uuid */
+            session_uuid: string;
+            /** Format: date-time */
+            started_at: string;
+            active_seconds: number;
+        };
+        EffortHeartbeatInput: {
+            actions?: number;
+        };
+        EffortTimerInput: {
+            category: components["schemas"]["EffortCategory"];
+            note?: string;
+        };
+        EffortEntryInput: {
+            category: components["schemas"]["EffortCategory"];
+            note?: string;
+            /** Format: date-time */
+            started_at: string;
+            minutes: number;
+        };
+        EffortAmountInput: {
+            /** @description TL amount; null or empty clears it */
+            amount?: string | null;
+        };
+        EffortFee: {
+            monthly_fee?: string | null;
+        };
+        EffortRate: {
+            /** Format: uuid */
+            user_uuid: string;
+            name: string;
+            role: string;
+            hourly_cost: string | null;
+        };
+        EffortRateList: {
+            items: components["schemas"]["EffortRate"][];
+        };
+        EffortStaffHours: {
+            /** Format: uuid */
+            user_uuid: string;
+            name: string;
+            seconds: number;
+            /** @description Owners and admins only. */
+            cost?: string;
+        };
+        EffortReportRow: {
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            taxpayer_tax_id: string;
+            seconds: number;
+            auto_seconds: number;
+            manual_seconds: number;
+            actions: number;
+            by_category: {
+                [key: string]: number;
+            };
+            by_staff: components["schemas"]["EffortStaffHours"][] | null;
+            /** @description Taxpayer seconds ÷ the month's average seconds per taxpayer (1 = average). */
+            difficulty: number;
+            cost?: string;
+            cost_missing?: boolean;
+            fee?: string;
+            margin?: string;
+        };
+        EffortTimesheet: {
+            /** Format: uuid */
+            user_uuid: string;
+            name: string;
+            days: number[];
+            seconds: number;
+            cost?: string;
+        };
+        EffortReport: {
+            month: string;
+            manager: boolean;
+            rows: components["schemas"]["EffortReportRow"][];
+            staff: components["schemas"]["EffortTimesheet"][];
+            seconds: number;
+            average_seconds: number;
+            cost?: string;
+            fee?: string;
+        };
+        EnvelopeEffortView: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortView"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortBeat: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortBeat"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortTimer: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortTimer"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortEntry: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortEntry"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortFee: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortFee"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortRate: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortRate"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortRateList: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortRateList"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeEffortReport: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["EffortReport"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         EnvelopeLateDocument: {
             /** @enum {boolean} */
             success: true;
@@ -41381,6 +41860,136 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEffortReport: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportEffortReport: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excel file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEffortRates: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortRateList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putEffortRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                userUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortAmountInput"];
+            };
+        };
+        responses: {
+            /** @description Staff member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortRate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -60586,6 +61195,277 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["EngagementForbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementEffort: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effort view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortView"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    postEngagementEffortHeartbeat: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortHeartbeatInput"];
+            };
+        };
+        responses: {
+            /** @description Session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortBeat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startEngagementEffortTimer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortTimerInput"];
+            };
+        };
+        responses: {
+            /** @description Running stopwatch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortTimer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    stopEngagementEffortTimer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Finished entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortEntry"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putEngagementEffortEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                entryUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteEngagementEffortEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                entryUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementEffortFee: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fee */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortFee"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    putEngagementEffortFee: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortAmountInput"];
+            };
+        };
+        responses: {
+            /** @description Fee */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEffortFee"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -37,6 +37,7 @@ import {
   Sparkles,
   Upload,
   Waypoints,
+  Timer,
 } from "lucide-react";
 
 import { permissions } from "@/config/permissions";
@@ -416,6 +417,12 @@ export function tenantNav(slug: string): NavCatalog {
             titleKey: "office.nav_reports",
             href: routes.tenant.reports(slug),
             icon: ChartColumn,
+          },
+          {
+            id: "effort",
+            titleKey: "office.effort.nav",
+            href: routes.tenant.effort(slug),
+            icon: Timer,
           },
           {
             id: "account-plan",
