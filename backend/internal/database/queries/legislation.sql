@@ -17,12 +17,35 @@ SELECT i.id, i.uuid, i.issue_date, i.repeated, i.position, i.section, i.kind, i.
 FROM legislation_items i
 LEFT JOIN legislation_posts p ON p.item_id = i.id AND p.organization_id = sqlc.arg(organization_id)
 WHERE (NOT sqlc.arg(relevant_only)::boolean OR i.relevant)
+  AND (sqlc.arg(search)::text = ''
+       OR i.title ILIKE '%' || sqlc.arg(search)::text || '%' ESCAPE '\'
+       OR coalesce(i.summary, '') ILIKE '%' || sqlc.arg(search)::text || '%' ESCAPE '\')
+  AND (coalesce(cardinality(sqlc.arg(any_tags)::text[]), 0) = 0 OR i.tags && sqlc.arg(any_tags)::text[])
+  AND (sqlc.narg(date_from)::date IS NULL OR i.issue_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR i.issue_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.arg(status)::text = ''
+       OR (sqlc.arg(status)::text = 'new' AND i.fetched_at > sqlc.arg(seen_since)::timestamptz)
+       OR (sqlc.arg(status)::text = 'pending' AND p.uuid IS NULL)
+       OR (sqlc.arg(status)::text = 'approved' AND p.uuid IS NOT NULL)
+       OR (sqlc.arg(status)::text = 'published' AND p.status = 'published'))
 ORDER BY i.issue_date DESC, i.repeated, i.position, i.id
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CountLegislationItems :one
 SELECT count(*) FROM legislation_items i
-WHERE (NOT sqlc.arg(relevant_only)::boolean OR i.relevant);
+LEFT JOIN legislation_posts p ON p.item_id = i.id AND p.organization_id = sqlc.arg(organization_id)
+WHERE (NOT sqlc.arg(relevant_only)::boolean OR i.relevant)
+  AND (sqlc.arg(search)::text = ''
+       OR i.title ILIKE '%' || sqlc.arg(search)::text || '%' ESCAPE '\'
+       OR coalesce(i.summary, '') ILIKE '%' || sqlc.arg(search)::text || '%' ESCAPE '\')
+  AND (coalesce(cardinality(sqlc.arg(any_tags)::text[]), 0) = 0 OR i.tags && sqlc.arg(any_tags)::text[])
+  AND (sqlc.narg(date_from)::date IS NULL OR i.issue_date >= sqlc.narg(date_from)::date)
+  AND (sqlc.narg(date_to)::date IS NULL OR i.issue_date <= sqlc.narg(date_to)::date)
+  AND (sqlc.arg(status)::text = ''
+       OR (sqlc.arg(status)::text = 'new' AND i.fetched_at > sqlc.arg(seen_since)::timestamptz)
+       OR (sqlc.arg(status)::text = 'pending' AND p.uuid IS NULL)
+       OR (sqlc.arg(status)::text = 'approved' AND p.uuid IS NOT NULL)
+       OR (sqlc.arg(status)::text = 'published' AND p.status = 'published'));
 
 -- name: CountLegislationItemsSince :one
 SELECT count(*) FROM legislation_items i

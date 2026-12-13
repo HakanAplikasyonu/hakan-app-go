@@ -159,6 +159,20 @@ var tagRules = []struct {
 	{"Yeniden değerleme", []string{"yeniden değerleme"}},
 	{"Teşvik", []string{"teşvik", "yatırım indirim", "destek programı"}},
 	{"İhracat", []string{"ihracat", "ihracatçı"}},
+	{"Ticaret", []string{"ticaret sicil", "ticaret kanun", "şirket", "kooperatif"}},
+}
+
+// Categories group the tags into the feed's filter chips (GET
+// /v1/tenant/legislation?category=…). An item is in a category when it
+// has any of its tags.
+var Categories = map[string][]string{
+	"vergi": {"Vergi", "Gelir", "KDV", "Gelir vergisi", "Kurumlar vergisi", "Damga vergisi", "ÖTV", "Stopaj",
+		"Harçlar", "Hazine ve Maliye", "Yeniden değerleme"},
+	"kdv":      {"KDV"},
+	"sgk":      {"SGK", "Asgari ücret"},
+	"ebelge":   {"e-Fatura", "e-Defter"},
+	"ticaret":  {"Ticaret", "Gümrük", "İhracat", "Teşvik"},
+	"muhasebe": {"Muhasebe"},
 }
 
 // specific tags make the generic "Vergi" and "Gelir" redundant.

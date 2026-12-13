@@ -197,8 +197,32 @@ type Page struct {
 // ListFilter selects a page.
 type ListFilter struct {
 	RelevantOnly bool
-	Limit        int32
-	Offset       int32
+	// Search: words in the title or the short note (case-insensitive).
+	Search string
+	// Category: a key of Categories (empty: any).
+	Category string
+	// From, To: issue dates, inclusive (zero: open).
+	From, To time.Time
+	// Status: "" (any), "new" (since the user's last visit), "pending"
+	// (not approved by the office), "approved" or "published".
+	Status string
+	Limit  int32
+	Offset int32
+}
+
+// Statuses of ListFilter.Status.
+var Statuses = map[string]bool{"": true, "new": true, "pending": true, "approved": true, "published": true}
+
+// likePattern escapes the LIKE wildcards of a search text.
+func likePattern(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(s))
+}
+
+func pgDate(t time.Time) pgtype.Date {
+	if t.IsZero() {
+		return pgtype.Date{}
+	}
+	return pgtype.Date{Time: t, Valid: true}
 }
 
 // List returns the feed for the office, newest first. "New" is relative
@@ -215,17 +239,25 @@ func (s *Service) List(ctx context.Context, org orgctx.Scope, userID int64, f Li
 			return Page{}, err
 		}
 	}
+	tags := Categories[f.Category]
+	if tags == nil {
+		tags = []string{}
+	}
+	since := pgtype.Timestamptz{Time: seen, Valid: true}
 	rows, err := s.q.ListLegislationItems(ctx, db.ListLegislationItemsParams{OrganizationID: org.ID,
-		RelevantOnly: f.RelevantOnly, Lim: f.Limit, Off: f.Offset})
+		RelevantOnly: f.RelevantOnly, Search: likePattern(f.Search), AnyTags: tags, DateFrom: pgDate(f.From),
+		DateTo: pgDate(f.To), Status: f.Status, SeenSince: since, Lim: f.Limit, Off: f.Offset})
 	if err != nil {
 		return Page{}, err
 	}
-	total, err := s.q.CountLegislationItems(ctx, f.RelevantOnly)
+	total, err := s.q.CountLegislationItems(ctx, db.CountLegislationItemsParams{OrganizationID: org.ID,
+		RelevantOnly: f.RelevantOnly, Search: likePattern(f.Search), AnyTags: tags, DateFrom: pgDate(f.From),
+		DateTo: pgDate(f.To), Status: f.Status, SeenSince: since})
 	if err != nil {
 		return Page{}, err
 	}
 	fresh, err := s.q.CountLegislationItemsSince(ctx, db.CountLegislationItemsSinceParams{
-		Since: pgtype.Timestamptz{Time: seen, Valid: true}, RelevantOnly: f.RelevantOnly})
+		Since: since, RelevantOnly: f.RelevantOnly})
 	if err != nil {
 		return Page{}, err
 	}
@@ -277,9 +309,18 @@ type SummaryResult struct {
 	Summary *string `json:"summary"`
 }
 
+// summaryPrompt asks for three labeled lines (SummaryLabels); tidySummary
+// keeps them, the web app shows them as "Kimi ilgilendirir / Ne değişti /
+// Ne yapmalı". A reply without the labels is kept as one paragraph.
 const summaryPrompt = `Bir mali müşavirlik ofisinin müşterilerine (işletme sahiplerine) kısa bilgi notu yazıyorsun.
-Sana Resmî Gazete'de yayımlanan bir düzenlemenin bölümü, türü ve başlığı verilir. Yalnız bu bilgilere dayanarak düzenlemenin ne hakkında olduğunu ve kimleri ilgilendirebileceğini en çok iki kısa cümleyle, sade Türkçe yaz.
-Kurallar: Başlıkta olmayan oran, tutar, tarih ya da ayrıntı uydurma. Hukuki yorum ve tavsiye verme. Selamlama, başlık, madde işareti kullanma. Yalnız notu yaz.`
+Sana Resmî Gazete'de yayımlanan bir düzenlemenin bölümü, türü ve başlığı verilir. Yalnız bu bilgilere dayanarak sade Türkçeyle tam olarak şu üç satırı yaz:
+Kimi ilgilendirir: <etkilenebilecek işletmeler ya da kişiler, tek kısa cümle>
+Ne değişti: <düzenlemenin ne hakkında olduğu, tek kısa cümle>
+Ne yapmalı: <işletmenin atabileceği genel bir adım, ör. mali müşaviriyle görüşmek ya da belgelerini gözden geçirmek, tek kısa cümle>
+Kurallar: Başlıkta olmayan oran, tutar, tarih ya da ayrıntı uydurma. Hukuki yorum ve kesin tavsiye verme. Selamlama, başlık, madde işareti, kalın yazı kullanma. Bu üç satırdan başka bir şey yazma.`
+
+// SummaryLabels are the labels of a structured short note, in order.
+var SummaryLabels = []string{"Kimi ilgilendirir", "Ne değişti", "Ne yapmalı"}
 
 // Summary returns the item's short note, writing it with AI on first use
 // (only relevant items, with AI on and the daily cap not reached). The
@@ -318,7 +359,7 @@ func (s *Service) Summary(ctx context.Context, org orgctx.Scope, userID int64, i
 	}
 	input := fmt.Sprintf("Bölüm: %s\nTür: %s\nBaşlık: %s", it.Section, it.Kind, it.Title)
 	res, err := s.ai.Complete(ctx, aiusecase.Call{
-		OrganizationID: org.ID, UserID: uid, Purpose: "legislation_summary", MaxTokens: 300,
+		OrganizationID: org.ID, UserID: uid, Purpose: "legislation_summary", MaxTokens: 400,
 		System:   []provider.SystemBlock{{Text: summaryPrompt}},
 		Messages: []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{provider.TextBlock(input)}}},
 	})
@@ -337,15 +378,46 @@ func (s *Service) Summary(ctx context.Context, org orgctx.Scope, userID int64, i
 	return SummaryResult{Status: SummaryReady, Summary: &note}, nil
 }
 
-// tidySummary keeps plain text: no markup characters, one paragraph, at
-// most 600 characters.
+// tidySummary keeps plain text without markup. A reply with at least two
+// of the SummaryLabels lines becomes those lines ("Label: text", in
+// order, each at most 260 characters); anything else becomes one
+// paragraph of at most 600 characters.
 func tidySummary(s string) string {
 	s = tagRe.ReplaceAllString(s, "")
 	s = strings.NewReplacer("<", "", ">", "", "*", "", "#", "", "`", "").Replace(s)
-	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) > 600 {
-		s = string([]rune(s)[:600])
-		if i := strings.LastIndex(s, ". "); i > 200 {
+	found := map[string]string{}
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimLeft(strings.TrimSpace(line), "-•–· ")
+		label, text, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		for _, l := range SummaryLabels {
+			if lower(strings.TrimSpace(label)) == lower(l) {
+				if t := clipSentence(strings.Join(strings.Fields(text), " "), 260); t != "" && found[l] == "" {
+					found[l] = t
+				}
+			}
+		}
+	}
+	if len(found) >= 2 {
+		lines := make([]string, 0, len(found))
+		for _, l := range SummaryLabels {
+			if t := found[l]; t != "" {
+				lines = append(lines, l+": "+t)
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	return clipSentence(strings.Join(strings.Fields(s), " "), 600)
+}
+
+// clipSentence cuts s to n runes, at the last full sentence when there is
+// one past a third of the way.
+func clipSentence(s string, n int) string {
+	if utf8.RuneCountInString(s) > n {
+		s = string([]rune(s)[:n])
+		if i := strings.LastIndex(s, ". "); i > len(s)/3 {
 			s = s[:i+1]
 		}
 	}

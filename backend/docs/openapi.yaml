@@ -26964,10 +26964,20 @@ paths:
         offices (tax, social security, e-invoice…), `all` keeps every item.
         `new`: fetched after the caller last opened the page (`POST
         /v1/tenant/legislation/seen`). `post`: this office approved the item.
+        `q` searches the title and the short note; `category` keeps items
+        with any tag of the category (vergi, kdv, sgk, ebelge, ticaret,
+        muhasebe); `from`/`to` bound the issue date (inclusive); `status`
+        keeps the caller's new items, the office's pending (not approved),
+        approved or published ones. `total` counts the filtered items.
       security:
         - bearerAuth: []
       parameters:
         - { name: filter, in: query, required: false, schema: { type: string, enum: [relevant, all] } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: category, in: query, required: false, schema: { type: string, enum: [vergi, kdv, sgk, ebelge, ticaret, muhasebe] } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [new, pending, approved, published] } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
       responses:
@@ -43787,7 +43797,12 @@ components:
         url: { type: string, description: "The original text on the Resmî Gazete (https)" }
         relevant: { type: boolean }
         tags: { type: array, items: { type: string } }
-        summary: { type: [string, "null"], description: "Short plain-Turkish AI note, when written" }
+        summary:
+          type: [string, "null"]
+          description: >-
+            Short plain-Turkish AI note, when written: the newline-separated lines
+            "Kimi ilgilendirir: …", "Ne değişti: …", "Ne yapmalı: …" (at least two of them)
+            or one paragraph (older notes).
         fetched_at: { type: string, format: date-time }
         new: { type: boolean, description: "Fetched after the caller last opened the page" }
         post:

@@ -2,6 +2,7 @@ package brandkit
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 
 	"github.com/jung-kurt/gofpdf/v2"
@@ -31,11 +32,14 @@ const Font = ioengine.PDFFontFamily
 // header (logo, name, slogan, brand rule) and the footer (contact line,
 // brand band). Draw the content between ContentTop and ContentBottm.
 type Letterhead struct {
-	PDF   *gofpdf.Fpdf
-	brand Brand
-	logo  string
-	logoW float64
-	logoH float64
+	PDF *gofpdf.Fpdf
+	// PageNumbers adds "Sayfa 1 / 2" to the footer (documents, not the
+	// blank letterhead). Set it before Bytes.
+	PageNumbers bool
+	brand       Brand
+	logo        string
+	logoW       float64
+	logoH       float64
 }
 
 // NewLetterhead starts a document; logo may be nil (the office's initials
@@ -56,6 +60,7 @@ func NewLetterhead(b Brand, logo []byte) (*Letterhead, error) {
 			l.logo = "" // unreadable logo: initials
 		}
 	}
+	pdf.AliasNbPages("")
 	pdf.SetHeaderFuncMode(l.header, true)
 	pdf.SetFooterFunc(l.footer)
 	pdf.AddPage()
@@ -155,12 +160,44 @@ func (l *Letterhead) footer() {
 	pdf.SetFont(Font, "", 8.5)
 	pdf.SetTextColor(100, 106, 115)
 	pdf.SetXY(Margin, footerRuleY+3)
-	pdf.CellFormat(PageW-2*Margin, 5, line, "", 0, "C", false, 0, "")
+	if l.PageNumbers {
+		// Contact line on the left, page number on the right. The total
+		// is an alias ({nb}) filled in at output: the number is placed as
+		// if the total were one digit, so it ends at the margin.
+		num := fmt.Sprintf("Sayfa %d / ", pdf.PageNo())
+		pw := pdf.GetStringWidth(num + "9")
+		cw := PageW - 2*Margin - pw - 6
+		// The contact line takes at most two lines.
+		lines := pdf.SplitText(line, cw)
+		if len(lines) > 2 {
+			lines = []string{lines[0], FitText(pdf, strings.Join(lines[1:], " "), cw)}
+		}
+		for i, ln := range lines {
+			pdf.SetXY(Margin, footerRuleY+3+float64(i)*4.2)
+			pdf.CellFormat(cw, 5, ln, "", 0, "L", false, 0, "")
+		}
+		pdf.SetXY(PageW-Margin-pw, footerRuleY+3)
+		pdf.CellFormat(pw+4, 5, num+"{nb}", "", 0, "L", false, 0, "")
+	} else {
+		pdf.CellFormat(PageW-2*Margin, 5, line, "", 0, "C", false, 0, "")
+	}
 	// Bottom band: primary with a secondary end.
 	l.fill(b.PrimaryColor)
 	pdf.Rect(0, PageH-5, PageW, 5, "F")
 	l.fill(b.SecondaryColor)
 	pdf.Rect(PageW-42, PageH-5, 42, 5, "F")
+}
+
+// FitText cuts s with "…" so it fits w at the current font.
+func FitText(pdf *gofpdf.Fpdf, s string, w float64) string {
+	if pdf.GetStringWidth(s) <= w {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 1 && pdf.GetStringWidth(string(r)+"…") > w {
+		r = r[:len(r)-1]
+	}
+	return strings.TrimSpace(string(r)) + "…"
 }
 
 // Bytes finishes the document.

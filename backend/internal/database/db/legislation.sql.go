@@ -14,11 +14,43 @@ import (
 
 const countLegislationItems = `-- name: CountLegislationItems :one
 SELECT count(*) FROM legislation_items i
-WHERE (NOT $1::boolean OR i.relevant)
+LEFT JOIN legislation_posts p ON p.item_id = i.id AND p.organization_id = $1
+WHERE (NOT $2::boolean OR i.relevant)
+  AND ($3::text = ''
+       OR i.title ILIKE '%' || $3::text || '%' ESCAPE '\'
+       OR coalesce(i.summary, '') ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND (coalesce(cardinality($4::text[]), 0) = 0 OR i.tags && $4::text[])
+  AND ($5::date IS NULL OR i.issue_date >= $5::date)
+  AND ($6::date IS NULL OR i.issue_date <= $6::date)
+  AND ($7::text = ''
+       OR ($7::text = 'new' AND i.fetched_at > $8::timestamptz)
+       OR ($7::text = 'pending' AND p.uuid IS NULL)
+       OR ($7::text = 'approved' AND p.uuid IS NOT NULL)
+       OR ($7::text = 'published' AND p.status = 'published'))
 `
 
-func (q *Queries) CountLegislationItems(ctx context.Context, relevantOnly bool) (int64, error) {
-	row := q.db.QueryRow(ctx, countLegislationItems, relevantOnly)
+type CountLegislationItemsParams struct {
+	OrganizationID int64              `json:"organization_id"`
+	RelevantOnly   bool               `json:"relevant_only"`
+	Search         string             `json:"search"`
+	AnyTags        []string           `json:"any_tags"`
+	DateFrom       pgtype.Date        `json:"date_from"`
+	DateTo         pgtype.Date        `json:"date_to"`
+	Status         string             `json:"status"`
+	SeenSince      pgtype.Timestamptz `json:"seen_since"`
+}
+
+func (q *Queries) CountLegislationItems(ctx context.Context, arg CountLegislationItemsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLegislationItems,
+		arg.OrganizationID,
+		arg.RelevantOnly,
+		arg.Search,
+		arg.AnyTags,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Status,
+		arg.SeenSince,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -384,15 +416,32 @@ SELECT i.id, i.uuid, i.issue_date, i.repeated, i.position, i.section, i.kind, i.
 FROM legislation_items i
 LEFT JOIN legislation_posts p ON p.item_id = i.id AND p.organization_id = $1
 WHERE (NOT $2::boolean OR i.relevant)
+  AND ($3::text = ''
+       OR i.title ILIKE '%' || $3::text || '%' ESCAPE '\'
+       OR coalesce(i.summary, '') ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND (coalesce(cardinality($4::text[]), 0) = 0 OR i.tags && $4::text[])
+  AND ($5::date IS NULL OR i.issue_date >= $5::date)
+  AND ($6::date IS NULL OR i.issue_date <= $6::date)
+  AND ($7::text = ''
+       OR ($7::text = 'new' AND i.fetched_at > $8::timestamptz)
+       OR ($7::text = 'pending' AND p.uuid IS NULL)
+       OR ($7::text = 'approved' AND p.uuid IS NOT NULL)
+       OR ($7::text = 'published' AND p.status = 'published'))
 ORDER BY i.issue_date DESC, i.repeated, i.position, i.id
-LIMIT $4 OFFSET $3
+LIMIT $10 OFFSET $9
 `
 
 type ListLegislationItemsParams struct {
-	OrganizationID int64 `json:"organization_id"`
-	RelevantOnly   bool  `json:"relevant_only"`
-	Off            int32 `json:"off"`
-	Lim            int32 `json:"lim"`
+	OrganizationID int64              `json:"organization_id"`
+	RelevantOnly   bool               `json:"relevant_only"`
+	Search         string             `json:"search"`
+	AnyTags        []string           `json:"any_tags"`
+	DateFrom       pgtype.Date        `json:"date_from"`
+	DateTo         pgtype.Date        `json:"date_to"`
+	Status         string             `json:"status"`
+	SeenSince      pgtype.Timestamptz `json:"seen_since"`
+	Off            int32              `json:"off"`
+	Lim            int32              `json:"lim"`
 }
 
 type ListLegislationItemsRow struct {
@@ -417,6 +466,12 @@ func (q *Queries) ListLegislationItems(ctx context.Context, arg ListLegislationI
 	rows, err := q.db.Query(ctx, listLegislationItems,
 		arg.OrganizationID,
 		arg.RelevantOnly,
+		arg.Search,
+		arg.AnyTags,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Status,
+		arg.SeenSince,
 		arg.Off,
 		arg.Lim,
 	)
