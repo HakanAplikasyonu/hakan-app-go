@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -105,12 +106,71 @@ func normalize(env map[string]any) string {
 	return string(b)
 }
 
-// TestAddTaxpayerAnswerDoesNotRevealExistence is the D1b acceptance test of
-// issue #7: an office adding a VKN gets the same status code, the same body
-// and the same response time whether the VKN is unknown, registered with an
-// active engagement at another office, already with this office, or
-// registered without an engagement.
-func TestAddTaxpayerAnswerDoesNotRevealExistence(t *testing.T) {
+// TestAddNewTaxIDIsAddedDirectly: a tax id that is not on the platform is
+// added at once (201 added): the taxpayer and the office's engagement open,
+// the request is stored as approved and no consent email goes out. The
+// answer is padded like every other one.
+func TestAddNewTaxIDIsAddedDirectly(t *testing.T) {
+	const minDur = 60 * time.Millisecond
+	e := newOnboardEnv(t, minDur)
+	h := NewOnboardingHandler(e.flow, nil)
+	ctx := context.Background()
+	orgA := e.d.Organization(t)
+	userA := e.d.User(t)
+	e.d.Member(t, orgA, userA, "owner")
+
+	body := `{"kind":"legal","tax_id":"8790033575","title":"Alfa A.Ş.","contact_email":"muhasebe@alfa.test","tax_office":"Merkez"}`
+	code, env, took := postRequest(t, h, orgA, userA, body)
+	if code != http.StatusCreated {
+		t.Fatalf("status %d, want 201 (%v)", code, env)
+	}
+	if took < minDur {
+		t.Errorf("answer %v below the padded minimum %v", took, minDur)
+	}
+	data, _ := env["data"].(map[string]any)
+	if data["status"] != "added" {
+		t.Fatalf("status = %v, want added", data["status"])
+	}
+	req, _ := data["request"].(map[string]any)
+	if req["status"] != RequestApproved || req["engagement_uuid"] == nil {
+		t.Fatalf("request = %v", req)
+	}
+	e.mail.mu.Lock()
+	emails := len(e.mail.sent)
+	e.mail.mu.Unlock()
+	if emails != 0 {
+		t.Fatalf("emails = %d, want none for a new tax id", emails)
+	}
+	var taxpayers, engagements int
+	var taxOffice string
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*), max(tax_office) FROM taxpayers WHERE tax_id = '8790033575'`).Scan(&taxpayers, &taxOffice)
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements e JOIN taxpayers t ON t.id = e.taxpayer_id
+		WHERE e.organization_id = $1 AND t.tax_id = '8790033575' AND e.ended_at IS NULL AND e.uuid::text = $2`, orgA, req["engagement_uuid"]).Scan(&engagements)
+	if taxpayers != 1 || engagements != 1 || taxOffice != "Merkez" {
+		t.Fatalf("taxpayers=%d engagements=%d tax_office=%q, want 1/1/Merkez", taxpayers, engagements, taxOffice)
+	}
+	list, _, err := e.flow.List(ctx, orgA, 50, 0)
+	if err != nil || len(list) != 1 || list[0].Status != RequestApproved || list[0].EngagementUUID == nil {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	// The same tax id again is now on the platform: consent, not a second taxpayer.
+	code, env, _ = postRequest(t, h, orgA, userA, body)
+	if code != http.StatusAccepted {
+		t.Fatalf("second add: status %d (%v)", code, env)
+	}
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM taxpayers WHERE tax_id = '8790033575'`).Scan(&taxpayers)
+	if taxpayers != 1 {
+		t.Fatalf("taxpayers = %d after the second add, want 1", taxpayers)
+	}
+}
+
+// TestAddExistingTaxIDAnswersAlike: a tax id already on the platform always
+// gets 202 consent_requested with the same body and the same padded timing,
+// whether it is active at another office (with an owner), already with this
+// office, or registered without an engagement. Office B's client stays with
+// office B until the mükellef decides. (New-vs-existing is visible to the
+// office since direct add; existing states stay indistinguishable.)
+func TestAddExistingTaxIDAnswersAlike(t *testing.T) {
 	const minDur = 120 * time.Millisecond
 	e := newOnboardEnv(t, minDur)
 	h := NewOnboardingHandler(e.flow, nil)
@@ -130,10 +190,8 @@ func TestAddTaxpayerAnswerDoesNotRevealExistence(t *testing.T) {
 	e.d.Engagement(t, orgA, atA)
 	// Registered, no engagement.
 	e.d.Taxpayer(t, KindLegal, "1111111114")
-	// Unknown: 8790033575 (valid check digit, never inserted).
 
 	cases := map[string]string{
-		"unknown":          "8790033575",
 		"active elsewhere": "1234567890",
 		"already ours":     "0000000001",
 		"registered idle":  "1111111114",
@@ -164,6 +222,9 @@ func TestAddTaxpayerAnswerDoesNotRevealExistence(t *testing.T) {
 	}
 	var ref string
 	for name, b := range bodies {
+		if !strings.Contains(b, `"status":"consent_requested"`) {
+			t.Errorf("%s: %s, want consent_requested", name, b)
+		}
 		if ref == "" {
 			ref = b
 			continue
@@ -185,11 +246,19 @@ func TestAddTaxpayerAnswerDoesNotRevealExistence(t *testing.T) {
 	if hi-lo > 40*time.Millisecond {
 		t.Errorf("median response times differ by %v (> 40ms): %v", hi-lo, medians)
 	}
-	// Nothing the office can see changed for the registered taxpayers.
-	var active int
+	// Office B's client is not taken over by typing its tax id.
+	var active, atAEngagements, taxpayers int
 	_ = e.d.Pool.QueryRow(context.Background(), `SELECT count(*) FROM engagements WHERE taxpayer_id = $1 AND ended_at IS NULL AND organization_id = $2`, atB, orgB).Scan(&active)
 	if active != 1 {
 		t.Fatal("a request alone changed office B's engagement")
+	}
+	_ = e.d.Pool.QueryRow(context.Background(), `SELECT count(*) FROM engagements WHERE taxpayer_id = $1 AND organization_id = $2`, atB, orgA).Scan(&atAEngagements)
+	if atAEngagements != 0 {
+		t.Fatal("office A got an engagement for office B's client without consent")
+	}
+	_ = e.d.Pool.QueryRow(context.Background(), `SELECT count(*) FROM taxpayers WHERE tax_id IN ('1234567890','0000000001','1111111114')`).Scan(&taxpayers)
+	if taxpayers != 3 {
+		t.Fatalf("taxpayers = %d, want 3 (no duplicates)", taxpayers)
 	}
 	// Invalid input is refused before anything else: a format answer, not
 	// an existence answer.
@@ -199,8 +268,64 @@ func TestAddTaxpayerAnswerDoesNotRevealExistence(t *testing.T) {
 	}
 }
 
-// TestOfficeSeesNothingBeforeApproval: kabul kriteri 2. Onaydan önce ofisin
-// engagement'ı yok; mükellef verisine yol yok. Onayla engagement açılır.
+// TestConcurrentAddOfSameNewTaxID: two offices adding the same new tax id at
+// the same moment end with exactly one taxpayer and one engagement; the
+// other office's add becomes a consent request.
+func TestConcurrentAddOfSameNewTaxID(t *testing.T) {
+	e := newOnboardEnv(t, time.Millisecond)
+	ctx := context.Background()
+	orgs := []int64{e.d.Organization(t), e.d.Organization(t)}
+	type result struct {
+		req OnboardingRequest
+		err error
+	}
+	results := make([]result, len(orgs))
+	var wg sync.WaitGroup
+	startGate := make(chan struct{})
+	for i, org := range orgs {
+		wg.Add(1)
+		go func(i int, org int64) {
+			defer wg.Done()
+			<-startGate
+			r, err := e.flow.Request(ctx, RequestInput{OrgID: org, OrgName: "Ofis", Kind: KindLegal,
+				TaxID: "8790033575", Title: "Alfa A.Ş.", ContactEmail: "muhasebe@alfa.test"})
+			results[i] = result{r, err}
+		}(i, org)
+	}
+	close(startGate)
+	wg.Wait()
+	added, pending := 0, 0
+	for i, r := range results {
+		if r.err != nil {
+			t.Fatalf("office %d: %v", i, r.err)
+		}
+		switch r.req.Status {
+		case RequestApproved:
+			added++
+		case RequestPending:
+			pending++
+		}
+	}
+	if added != 1 || pending != 1 {
+		t.Fatalf("added=%d pending=%d, want 1/1 (%+v)", added, pending, results)
+	}
+	var taxpayers, engagements int
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM taxpayers WHERE tax_id = '8790033575'`).Scan(&taxpayers)
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements e JOIN taxpayers t ON t.id = e.taxpayer_id WHERE t.tax_id = '8790033575'`).Scan(&engagements)
+	if taxpayers != 1 || engagements != 1 {
+		t.Fatalf("taxpayers=%d engagements=%d, want 1/1", taxpayers, engagements)
+	}
+	e.mail.mu.Lock()
+	emails := len(e.mail.sent)
+	e.mail.mu.Unlock()
+	if emails != 1 {
+		t.Fatalf("consent emails = %d, want 1 (the second office)", emails)
+	}
+}
+
+// TestOfficeSeesNothingBeforeApproval: kabul kriteri 2. Platformda zaten
+// kayıtlı bir vergi numarası için onaydan önce ofisin engagement'ı yok;
+// mükellef verisine yol yok. Onayla engagement açılır.
 func TestOfficeSeesNothingBeforeApproval(t *testing.T) {
 	e := newOnboardEnv(t, time.Millisecond)
 	ctx := context.Background()
@@ -208,6 +333,8 @@ func TestOfficeSeesNothingBeforeApproval(t *testing.T) {
 	staff := e.d.User(t)
 	e.d.Member(t, org, staff, "owner")
 	contact := e.d.User(t)
+	// On the platform already (no owner, no office): the add needs consent.
+	e.d.Taxpayer(t, KindLegal, "8790033575")
 
 	token := e.request(t, org, "8790033575", e.email(t, contact))
 	list, _, err := e.flow.List(ctx, org, 50, 0)
@@ -217,8 +344,8 @@ func TestOfficeSeesNothingBeforeApproval(t *testing.T) {
 	var engagements, taxpayers int
 	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements WHERE organization_id = $1`, org).Scan(&engagements)
 	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM taxpayers WHERE tax_id = '8790033575'`).Scan(&taxpayers)
-	if engagements != 0 || taxpayers != 0 {
-		t.Fatalf("before approval: engagements=%d taxpayers=%d, want 0/0", engagements, taxpayers)
+	if engagements != 0 || taxpayers != 1 {
+		t.Fatalf("before approval: engagements=%d taxpayers=%d, want 0/1", engagements, taxpayers)
 	}
 
 	if _, err := e.flow.ApproveByLink(ctx, token, staff); !errors.Is(err, ErrInvitationEmailMismatch) {
@@ -299,6 +426,7 @@ func TestRejectCancelAndSignupGate(t *testing.T) {
 	org := e.d.Organization(t)
 	contact := e.d.User(t)
 	email := e.email(t, contact)
+	e.d.Taxpayer(t, KindLegal, "8790033575") // on the platform: consent flow
 
 	token := e.request(t, org, "8790033575", email)
 	if err := e.flow.CheckSignupInvitation(ctx, token, strings.ToUpper(email)); err != nil {

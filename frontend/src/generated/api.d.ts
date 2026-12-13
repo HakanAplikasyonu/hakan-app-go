@@ -2382,15 +2382,27 @@ export interface paths {
         get: operations["getTenantTaxpayerRequests"];
         put?: never;
         /**
-         * Add a mükellef (sends a consent request)
+         * Add a mükellef (at once, or with the mükellef's consent)
          * @description Requires `tenant.engagements.write`. Validates the VKN/TCKN offline
-         *     (format and check digit) and emails a consent link to
-         *     `contact_email`. **The answer never depends on whether the tax id is
-         *     already on the platform** (D1b): same status (`202`), same body shape
-         *     (`status: consent_requested`, echo of what the office sent) and a
-         *     response time padded to a fixed minimum. The platform's taxpayer
-         *     records are not read at all here. The engagement opens only when the
-         *     mükellef approves. Rate limited per office.
+         *     (format and check digit), then (#1167):
+         *
+         *     - **tax id not on the platform**: the taxpayer and the office's
+         *       engagement are created at once and the request is stored as
+         *       `approved`. `201`, `status: added`, `request.engagement_uuid` set.
+         *       No e-mail is sent.
+         *     - **tax id already on the platform** (another office's client, a
+         *       company with its own users, or any other stored state): the
+         *       mükellef must approve, so a consent link is emailed to
+         *       `contact_email` and the engagement opens only on approval. `202`,
+         *       `status: consent_requested`. This answer (status, body shape,
+         *       timing padded to a fixed minimum) is the same for every stored
+         *       state, so it never tells which office has the client (D1b). No
+         *       office takes over another office's client by typing its tax id.
+         *
+         *     New vs existing is visible to the office by design (product
+         *     decision, #1167). Two offices adding the same new tax id at once
+         *     cannot both create it (per-tax-id lock): one gets `added`, the
+         *     other `consent_requested`. Rate limited per office.
          */
         post: operations["postTenantTaxpayerRequest"];
         delete?: never;
@@ -3410,11 +3422,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Invite the import's taxpayers (#273)
-         * @description Requires `tenant.engagements.write`. Opens one add-taxpayer request
-         *     (consent e-mail, #7) per valid row; invalid rows are `skipped`. Once
+         * Add the import's taxpayers (#273)
+         * @description Requires `tenant.engagements.write`. Runs the add-taxpayer flow per
+         *     valid row: a tax id new to the platform is `added` at once (with its
+         *     `engagement_uuid`), one already on the platform gets a consent request
+         *     (`requested`, consent e-mail, #7); invalid rows are `skipped`. Once
          *     per import: a second call is `409 IMPORT_ALREADY_SENT`. The outcome
-         *     is reported per row (`requested`, `skipped`, `failed`). At most 3
+         *     is reported per row (`added`, `requested`, `skipped`, `failed`). At most 3
          *     sends and 30 uploads per office every 15 minutes (`429`).
          */
         post: operations["sendTaxpayerImport"];
@@ -24544,9 +24558,14 @@ export interface components {
         TaxpayerImportOutcome: {
             row: number;
             /** @enum {string} */
-            status: "requested" | "skipped" | "failed";
+            status: "added" | "requested" | "skipped" | "failed";
             /** Format: uuid */
             request_uuid?: string;
+            /**
+             * Format: uuid
+             * @description The new engagement, when `status` is `added`.
+             */
+            engagement_uuid?: string;
             error?: string;
         };
         TaxpayerImport: {
@@ -28222,8 +28241,11 @@ export interface components {
             offset: number;
         };
         TaxpayerRequestAccepted: {
-            /** @enum {string} */
-            status: "consent_requested";
+            /**
+             * @description `added`: the tax id was new, the mükellef is the office's client now (`request.engagement_uuid`). `consent_requested`: the tax id is already on the platform, the mükellef must approve.
+             * @enum {string}
+             */
+            status: "added" | "consent_requested";
             request: components["schemas"]["TaxpayerRequest"];
         };
         TaxpayerConsentPreview: {
@@ -40332,7 +40354,16 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Consent requested */
+            /** @description Added (the tax id was new to the platform) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTaxpayerRequestAccepted"];
+                };
+            };
+            /** @description Consent requested (the tax id is already on the platform) */
             202: {
                 headers: {
                     [name: string]: unknown;

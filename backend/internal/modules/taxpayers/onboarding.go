@@ -37,7 +37,8 @@ const (
 )
 
 // DefaultMinRequestDuration pads the office's add-mükellef answer so its
-// timing never depends on what happened inside (D1b).
+// timing never tells apart the states of a tax id already on the platform
+// (D1b; new vs existing is told by the answer itself since #1167).
 const DefaultMinRequestDuration = 400 * time.Millisecond
 
 // ConsentTemplate is the email sent to the mükellef.

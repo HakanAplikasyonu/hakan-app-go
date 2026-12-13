@@ -17,15 +17,21 @@ import (
 )
 
 // TestImportUploadAndSend (issue #273): a list is stored with its row
-// report; sending opens one add-mükellef request (consent email) per valid
-// row, once, inside the office's request scope; another office cannot see
-// the batch.
+// report; sending runs the add-mükellef flow per valid row, once, inside the
+// office's request scope: new tax ids are added directly, tax ids already on
+// the platform (even another office's client, invisible to this office's
+// scope) get a consent request and are not created twice; another office
+// cannot see the batch.
 func TestImportUploadAndSend(t *testing.T) {
 	e := newOnboardEnv(t, 5*time.Millisecond)
 	im := NewImporter(e.d.Pool, e.flow)
 	orgA, orgB := e.d.Organization(t), e.d.Organization(t)
 	user := e.d.User(t)
 	e.d.Member(t, orgA, user, "owner")
+	// On the platform already: office B's client (outside office A's row
+	// level security scope) and an idle taxpayer.
+	e.d.Engagement(t, orgB, e.d.Taxpayer(t, KindLegal, "1234567890"))
+	e.d.Taxpayer(t, KindLegal, "1111111114")
 
 	var b strings.Builder
 	b.WriteString("Unvan;VKN;E-posta\n")
@@ -61,12 +67,25 @@ func TestImportUploadAndSend(t *testing.T) {
 	counts := map[string]int{}
 	for _, o := range sent.Outcome {
 		counts[o.Status]++
-		if o.Status == "requested" && o.RequestUUID == nil {
-			t.Errorf("row %d requested without a request uuid", o.Row)
+		if (o.Status == "requested" || o.Status == "added") && o.RequestUUID == nil {
+			t.Errorf("row %d %s without a request uuid", o.Row, o.Status)
+		}
+		if o.Status == "added" && o.EngagementUUID == nil {
+			t.Errorf("row %d added without an engagement uuid", o.Row)
 		}
 	}
-	if counts["requested"] != 5 || counts["skipped"] != 1 {
+	if counts["added"] != 3 || counts["requested"] != 2 || counts["skipped"] != 1 || counts["failed"] != 0 {
 		t.Fatalf("outcome counts %v", counts)
+	}
+	var dup int
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM taxpayers WHERE tax_id IN ('1234567890', '1111111114')`).Scan(&dup)
+	if dup != 2 {
+		t.Fatalf("existing taxpayers = %d, want 2 (no duplicate create)", dup)
+	}
+	var engA int
+	_ = e.d.Pool.QueryRow(ctx, `SELECT count(*) FROM engagements WHERE organization_id = $1`, orgA).Scan(&engA)
+	if engA != 3 {
+		t.Fatalf("office A engagements = %d, want 3 (the new tax ids)", engA)
 	}
 	reqs, total, err := e.flow.List(ctx, orgA, 50, 0)
 	if err != nil || total != 5 || len(reqs) != 5 {
@@ -75,8 +94,8 @@ func TestImportUploadAndSend(t *testing.T) {
 	e.mail.mu.Lock()
 	emails := len(e.mail.sent)
 	e.mail.mu.Unlock()
-	if emails != 5 {
-		t.Fatalf("consent emails = %d, want 5", emails)
+	if emails != 2 {
+		t.Fatalf("consent emails = %d, want 2 (existing tax ids only)", emails)
 	}
 
 	// Once only.
