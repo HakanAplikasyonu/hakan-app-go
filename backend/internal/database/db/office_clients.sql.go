@@ -16,16 +16,19 @@ const getEngagementExpenseFile = `-- name: GetEngagementExpenseFile :one
 SELECT e.id AS expense_id, e.source_system, e.source_id, e.capture_method, e.ocr_fields,
        a.storage_key, a.content_type, a.size_bytes, a.source_url
 FROM expenses e
-LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
+LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.organization_id = $1 AND c.engagement_id = $2
+    AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
 LEFT JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = COALESCE(e.attachment_id, c.attachment_id)
-WHERE e.taxpayer_id = $1 AND e.uuid = $2
+WHERE e.taxpayer_id = $3 AND e.uuid = $4
 ORDER BY c.id DESC NULLS LAST
 LIMIT 1
 `
 
 type GetEngagementExpenseFileParams struct {
-	TaxpayerID  int64     `json:"taxpayer_id"`
-	ExpenseUuid uuid.UUID `json:"expense_uuid"`
+	OrganizationID int64     `json:"organization_id"`
+	EngagementID   int64     `json:"engagement_id"`
+	TaxpayerID     int64     `json:"taxpayer_id"`
+	ExpenseUuid    uuid.UUID `json:"expense_uuid"`
 }
 
 type GetEngagementExpenseFileRow struct {
@@ -48,7 +51,12 @@ type GetEngagementExpenseFileRow struct {
 // capture_method) yazar, ön muhasebe programının fişi istenince indirilir
 // (ocr_fields'teki fiş anahtarı, attachments.source_url ile karşılaştırılır).
 func (q *Queries) GetEngagementExpenseFile(ctx context.Context, arg GetEngagementExpenseFileParams) (GetEngagementExpenseFileRow, error) {
-	row := q.db.QueryRow(ctx, getEngagementExpenseFile, arg.TaxpayerID, arg.ExpenseUuid)
+	row := q.db.QueryRow(ctx, getEngagementExpenseFile,
+		arg.OrganizationID,
+		arg.EngagementID,
+		arg.TaxpayerID,
+		arg.ExpenseUuid,
+	)
 	var i GetEngagementExpenseFileRow
 	err := row.Scan(
 		&i.ExpenseID,

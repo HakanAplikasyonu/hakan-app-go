@@ -94,7 +94,8 @@ WHERE r.organization_id = @organization_id AND r.engagement_id = @engagement_id 
 SELECT e.id AS expense_id, e.source_system, e.source_id, e.capture_method, e.ocr_fields,
        a.storage_key, a.content_type, a.size_bytes, a.source_url
 FROM expenses e
-LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
+LEFT JOIN receipt_captures c ON e.attachment_id IS NULL AND c.organization_id = @organization_id AND c.engagement_id = @engagement_id
+    AND c.taxpayer_id = e.taxpayer_id AND c.expense_id = e.id
 LEFT JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = COALESCE(e.attachment_id, c.attachment_id)
 WHERE e.taxpayer_id = @taxpayer_id AND e.uuid = @expense_uuid
 ORDER BY c.id DESC NULLS LAST

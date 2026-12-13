@@ -125,7 +125,7 @@ func (h *ClientsHandler) ExpenseFile(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, response.CodeValidationError, "expenseUuid is invalid")
 		return
 	}
-	row, err := h.Q.GetEngagementExpenseFile(ctx, db.GetEngagementExpenseFileParams{TaxpayerID: e.TaxpayerID, ExpenseUuid: id})
+	row, err := h.Q.GetEngagementExpenseFile(ctx, db.GetEngagementExpenseFileParams{OrganizationID: e.OrganizationID, EngagementID: e.ID, TaxpayerID: e.TaxpayerID, ExpenseUuid: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		response.NotFound(w, r, "Expense not found")
 		return
