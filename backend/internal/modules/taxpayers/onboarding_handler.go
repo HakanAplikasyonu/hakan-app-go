@@ -109,8 +109,9 @@ type requestAccepted struct {
 	Request OnboardingRequest `json:"request"`
 }
 
-// createRequest answers 202 consent_requested in every case that passes
-// input validation (D1b): nothing here depends on stored taxpayers.
+// createRequest answers 201 added when the tax id was new and the mükellef is
+// now the office's client, 202 consent_requested when the mükellef has to
+// approve (the tax id is already on the platform).
 func (h *OnboardingHandler) createRequest(w http.ResponseWriter, r *http.Request) {
 	s := orgctx.Must(r.Context())
 	p, _ := authctx.PrincipalFrom(r.Context())
@@ -128,6 +129,10 @@ func (h *OnboardingHandler) createRequest(w http.ResponseWriter, r *http.Request
 	})
 	if err != nil {
 		writeOnboardingError(w, r, err)
+		return
+	}
+	if out.Status == RequestApproved {
+		response.JSON(w, r, http.StatusCreated, requestAccepted{Status: "added", Request: out})
 		return
 	}
 	response.JSON(w, r, http.StatusAccepted, requestAccepted{Status: "consent_requested", Request: out})
