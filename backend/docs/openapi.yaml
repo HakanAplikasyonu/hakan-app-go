@@ -5901,6 +5901,35 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/file:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: retailSaleUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Dashboard]
+      operationId: getEngagementRetailSaleFile
+      summary: Z report document (preview)
+      description: |
+        Requires `tenant.receipts.read` and engagement access (#1167, month
+        screen). The Z report's own file when it did not come from a receipt
+        photo (a pre-accounting program or an upload): JPEG, PNG, WebP, HEIC
+        or PDF; 404 when the Z report has no such document.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Image or PDF
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/warnings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"

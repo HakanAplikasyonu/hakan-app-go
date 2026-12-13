@@ -4194,6 +4194,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/retail-sales/{retailSaleUuid}/file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                retailSaleUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Z report document (preview)
+         * @description Requires `tenant.receipts.read` and engagement access (#1167, month
+         *     screen). The Z report's own file when it did not come from a receipt
+         *     photo (a pre-accounting program or an upload): JPEG, PNG, WebP, HEIC
+         *     or PDF; 404 when the Z report has no such document.
+         */
+        get: operations["getEngagementRetailSaleFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/warnings": {
         parameters: {
             query?: never;
@@ -42702,6 +42734,41 @@ export interface operations {
             path: {
                 engagementUuid: components["parameters"]["EngagementUuid"];
                 expenseUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image or PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getEngagementRetailSaleFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                retailSaleUuid: string;
             };
             cookie?: never;
         };

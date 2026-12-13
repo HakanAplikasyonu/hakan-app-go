@@ -66,6 +66,34 @@ func (q *Queries) GetEngagementReceiptImage(ctx context.Context, arg GetEngageme
 	return i, err
 }
 
+const getEngagementRetailSaleFile = `-- name: GetEngagementRetailSaleFile :one
+SELECT a.storage_key, a.content_type, a.size_bytes
+FROM retail_sales s
+JOIN attachments a ON a.taxpayer_id = s.taxpayer_id AND a.id = s.attachment_id
+WHERE s.taxpayer_id = $1 AND s.uuid = $2
+`
+
+type GetEngagementRetailSaleFileParams struct {
+	TaxpayerID     int64     `json:"taxpayer_id"`
+	RetailSaleUuid uuid.UUID `json:"retail_sale_uuid"`
+}
+
+type GetEngagementRetailSaleFileRow struct {
+	StorageKey  string      `json:"storage_key"`
+	ContentType pgtype.Text `json:"content_type"`
+	SizeBytes   int64       `json:"size_bytes"`
+}
+
+// Z raporunun belgesi (#1167 ay ekranı): fiş fotoğrafı akışı dışında
+// (ön muhasebe programı, dosya yükleme) gelen Z'nin dosyası. Z mükellefindir
+// (taxpayer_id); RLS ayrıca korur.
+func (q *Queries) GetEngagementRetailSaleFile(ctx context.Context, arg GetEngagementRetailSaleFileParams) (GetEngagementRetailSaleFileRow, error) {
+	row := q.db.QueryRow(ctx, getEngagementRetailSaleFile, arg.TaxpayerID, arg.RetailSaleUuid)
+	var i GetEngagementRetailSaleFileRow
+	err := row.Scan(&i.StorageKey, &i.ContentType, &i.SizeBytes)
+	return i, err
+}
+
 const getEngagementTaxpayerContact = `-- name: GetEngagementTaxpayerContact :one
 SELECT t.uuid, t.kind, t.tax_id, t.title, t.tax_office, COALESCE(t.contact_phone, '')::text AS contact_phone, COALESCE(t.contact_email::text, '')::text AS contact_email,
        COALESCE(t.contact_person_name, '')::text AS contact_person_name,

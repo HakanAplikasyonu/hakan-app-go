@@ -71,7 +71,11 @@ import { relatedHref } from "../lib/related-href";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import { ExpenseQuickView } from "./expense-quick-view";
 import { InvoiceQuickView } from "./invoice-quick-view";
-import { DocumentThumb, DocumentViewer } from "./month-record-document";
+import {
+  DocumentThumb,
+  DocumentViewer,
+  recordDocument,
+} from "./month-record-document";
 import {
   Amount,
   CodeBadge,
@@ -266,6 +270,7 @@ function RecordSheet({
   const { slug } = useTenant();
   const [picking, setPicking] = useState(false);
   const r = record;
+  const doc = r ? recordDocument(r) : null;
   const draftHref =
     r?.draft &&
     relatedHref(slug, engagement, {
@@ -465,7 +470,7 @@ function RecordSheet({
               </section>
             ) : null}
 
-            {r.source === "expense" && r.hasFile ? (
+            {doc ? (
               <section className="space-y-1">
                 <h3 className="text-sm font-semibold">
                   {t("office.month_records.document")}
@@ -473,18 +478,7 @@ function RecordSheet({
                 <DocumentViewer
                   key={r.uuid}
                   engagement={engagement}
-                  doc={{ kind: "expense", uuid: r.uuid }}
-                />
-              </section>
-            ) : r.source === "retail_sale" && r.receipt ? (
-              <section className="space-y-1">
-                <h3 className="text-sm font-semibold">
-                  {t("office.month_records.document")}
-                </h3>
-                <DocumentViewer
-                  key={r.uuid}
-                  engagement={engagement}
-                  doc={{ kind: "receipt", uuid: r.receipt }}
+                  doc={doc}
                 />
               </section>
             ) : null}
@@ -1041,10 +1035,10 @@ export function MonthRecordsView({
                       role="gridcell"
                       className="flex min-w-0 items-center gap-2"
                     >
-                      {r.source === "expense" && r.hasFile ? (
+                      {recordDocument(r) ? (
                         <DocumentThumb
                           engagement={engagement}
-                          doc={{ kind: "expense", uuid: r.uuid }}
+                          doc={recordDocument(r)!}
                         />
                       ) : null}
                       <span className="flex min-w-0 flex-col">

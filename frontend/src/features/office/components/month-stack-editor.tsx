@@ -84,7 +84,7 @@ import {
   useInvoiceStackCards,
   type SearchState,
 } from "./invoice-stack-editor";
-import { DocumentViewer } from "./month-record-document";
+import { DocumentViewer, recordDocument } from "./month-record-document";
 import {
   Amount,
   CodeBadge,
@@ -1037,18 +1037,10 @@ const RecordCard = memo(function RecordCard({
   const hl = (field: string, text: string) => (
     <Hl text={text} card={r.key} field={field} search={search} />
   );
-  const doc =
-    r.source === "expense" && r.hasFile ? (
-      <DocumentViewer
-        engagement={engagement}
-        doc={{ kind: "expense", uuid: r.uuid }}
-      />
-    ) : r.source === "retail_sale" && r.receipt ? (
-      <DocumentViewer
-        engagement={engagement}
-        doc={{ kind: "receipt", uuid: r.receipt }}
-      />
-    ) : null;
+  const docRef = recordDocument(r);
+  const doc = docRef ? (
+    <DocumentViewer engagement={engagement} doc={docRef} />
+  ) : null;
   const approvable =
     canApproveAny && r.status !== "approved" && r.status !== "transferred";
   return (

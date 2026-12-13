@@ -223,6 +223,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("DELETE "+base+"/phones/{phoneUuid}", rbac.PermTenantEngagementsWrite, c.DeletePhone, wr)
 	r.Tenant("GET "+base+"/receipts/{receiptUuid}/image", rbac.PermTenantReceiptsRead, c.ReceiptImage, eng...)
 	r.Tenant("GET "+base+"/expenses/{expenseUuid}/file", rbac.PermTenantReceiptsRead, c.ExpenseFile, eng...)
+	r.Tenant("GET "+base+"/retail-sales/{retailSaleUuid}/file", rbac.PermTenantReceiptsRead, c.RetailSaleFile, eng...)
 
 	rv := m.Review
 	if rv == nil {
