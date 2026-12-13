@@ -223,11 +223,11 @@ test.describe("asistan", () => {
     await expect(dup.getByRole("link")).toHaveCount(1);
 
     // Karttaki bağlantı ay ekranına götürür.
-    await fileCard(drawer, sta.name).getByRole("link").click();
+    await fileCard(drawer, sta.name).first().getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`/engagements/${eng}/`));
   });
 
-  test("eşleşmeyen dosya: tür ve mükellef sorulur", async ({ page }) => {
+  test("eşleşmeyen dosya: mükellef sorulur, cevapla kaydedilir", async ({ page }) => {
     test.setTimeout(120_000);
     await uiLogin(page, DEMO.owner);
     await setOfficePeriod(page, PERIOD);
@@ -240,8 +240,8 @@ test.describe("asistan", () => {
     await chat.getByTestId("asistan-file-input").setInputFiles(photo(`IMG_${run}.jpg`));
     const card = fileCard(chat, `IMG_${run}.jpg`);
     await expect(card).toHaveAttribute("data-state", "needs_match", { timeout: 30_000 });
-    await expect(card.getByText("Bu dosya ne?")).toBeVisible();
-    await card.getByRole("button", { name: "Masraf fişi" }).click();
+    // Fotoğraf olduğu belli (fiş); adında ne tür ne VKN var, sohbet de ofis
+    // geneli: tek soru, hangi mükellef.
     await expect(card.getByText("Hangi mükellefin?")).toBeVisible();
     await card.getByRole("textbox", { name: "Mükellef ara" }).fill(SHORT);
     await card.getByRole("button", { name: new RegExp(SHORT) }).first().click();
@@ -252,7 +252,8 @@ test.describe("asistan", () => {
       await card.getByRole("button", { name: "Bu aya kaydet" }).click();
     }
     await expect(card).toHaveAttribute("data-state", "imported", { timeout: 30_000 });
-    await expect(card).toContainText(`Masraf fişi · ${SHORT}`);
+    await expect(card).toContainText(`Fiş · ${SHORT}`);
+    await expect(card.getByRole("link")).toHaveCount(1);
   });
 
   test("onay kartı: onaylanmadan hiçbir şey değişmez", async ({ page }) => {
