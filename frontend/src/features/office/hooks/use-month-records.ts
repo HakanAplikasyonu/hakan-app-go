@@ -302,6 +302,16 @@ export function useMonthRecordActions(engagement: string, period: string) {
     [postInvoice, refresh],
   );
 
+  /**
+   * Onaylanan banka karşı hesaplarının fiş taslakları kurulur ve onaylanır
+   * (toplu onayın sonunda bir kez).
+   */
+  const approveBankDrafts = useCallback(async () => {
+    const made = await bankPostingService.drafts(slug, engagement, period);
+    for (const d of made.drafts)
+      if (d.status === "draft") await approveDraft(d.uuid).catch(() => {});
+  }, [approveDraft, engagement, period, slug]);
+
   /** Seçimin onaylanabilenleri tek tek; banka hareketleri tek istekte. */
   const approve = useCallback(
     async (list: readonly MonthRecord[]): Promise<ActionResult> => {
@@ -466,5 +476,16 @@ export function useMonthRecordActions(engagement: string, period: string) {
     [engagement, period, refresh, slug],
   );
 
-  return { approve, approveInvoice, setCode, flag, refresh };
+  return {
+    approve,
+    approveInvoice,
+    setCode,
+    flag,
+    refresh,
+    /** Tek kaydın onayı, liste yenilenmeden (toplu onay için). */
+    approveQuiet: approveOne,
+    /** Faturanın fişi kurulur ve onaylanır, liste yenilenmeden. */
+    postInvoice,
+    approveBankDrafts,
+  };
 }

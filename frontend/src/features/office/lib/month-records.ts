@@ -742,6 +742,38 @@ export function canChangeCode(r: MonthRecord) {
   }
 }
 
+/**
+ * Kodu değiştirme yetkisinin adı: masrafın hesabı masraf ucundan yazılır
+ * (masraf yazma yetkisi), öbür kayıtlarınki fiş yazma yetkisiyle.
+ */
+export function codePermission(r: Pick<MonthRecord, "source">) {
+  return r.source === "expense"
+    ? "tenant.receipts.write"
+    : "tenant.journals.write";
+}
+
+/** Kodu bu ekrandan, bu kullanıcının yetkisiyle değiştirilebilir kayıt. */
+export function codeEditable(r: MonthRecord, perms: readonly string[]) {
+  return perms.includes(codePermission(r)) && canChangeCode(r);
+}
+
+/**
+ * Kodun neden değiştirilemediği (kutu salt okunur gösterilirken altında
+ * yazar): onaylı / aktarılmış kayıt, kodu ayardan gelen kayıt ya da yetki.
+ */
+export function codeLockReason(
+  r: MonthRecord,
+  perms: readonly string[],
+): "transferred" | "approved" | "setting" | "permission" | null {
+  if (codeEditable(r, perms)) return null;
+  if (r.status === "transferred") return "transferred";
+  if (r.status === "approved") return "approved";
+  if (!perms.includes(codePermission(r))) return "permission";
+  if (r.source === "retail_sale" || r.codeOrigin === "setting")
+    return "setting";
+  return null;
+}
+
 /** Kaydın kod değişiminde düzeltilecek fatura önerileri: satır hesapları. */
 export function lineSuggestions(r: Pick<MonthRecord, "suggestions">) {
   return r.suggestions.filter(isLineCode);

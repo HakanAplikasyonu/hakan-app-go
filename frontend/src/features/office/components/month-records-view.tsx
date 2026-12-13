@@ -59,7 +59,7 @@ import {
 import {
   blocking,
   canApprove,
-  canChangeCode,
+  codeEditable,
   filterRecords,
   lowConfidence,
   needsAttention,
@@ -67,7 +67,6 @@ import {
   type MonthRecord,
   type RecordFilter,
 } from "../lib/month-records";
-import { STACK_MAX } from "../lib/invoice-stack";
 import { relatedHref } from "../lib/related-href";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import { ExpenseQuickView } from "./expense-quick-view";
@@ -253,7 +252,7 @@ function RecordSheet({
   entry: PreviewEntry | null;
   index: number;
   count: number;
-  canEditCode: boolean;
+  canEditCode: (r: MonthRecord) => boolean;
   canApproveAny: boolean;
   canFlag: boolean;
   busy: boolean;
@@ -385,7 +384,7 @@ function RecordSheet({
                 <h3 className="text-sm font-semibold">
                   {t("office.month_records.code_title")}
                 </h3>
-                {canEditCode && canChangeCode(r) ? (
+                {canEditCode(r) ? (
                   <CodePicker
                     engagement={engagement}
                     current={r.code}
@@ -632,7 +631,13 @@ export function MonthRecordsView({
   const { confirm } = useDialogs();
   const actions = useMonthRecordActions(engagement, period);
   const canApproveAny = perms.includes(permissions.tenant.journals.approve);
-  const canEditCode = perms.includes(permissions.tenant.journals.write);
+  const canEditCode = useCallback(
+    (r: MonthRecord) => codeEditable(r, perms),
+    [perms],
+  );
+  const canEditAnyCode =
+    perms.includes(permissions.tenant.journals.write) ||
+    perms.includes(permissions.tenant.receipts.write);
   const canFlag = perms.includes(permissions.tenant.warnings.write);
 
   const [search, setSearch] = useState("");
@@ -731,7 +736,7 @@ export function MonthRecordsView({
 
   const setCode = useCallback(
     async (list: readonly MonthRecord[], code: string, name?: string) => {
-      const ok = list.filter(canChangeCode);
+      const ok = list.filter(canEditCode);
       if (!ok.length) {
         toast.info(t("office.month_records.code_none"));
         return;
@@ -744,7 +749,7 @@ export function MonthRecordsView({
         );
       });
     },
-    [actions, report, run, t],
+    [actions, canEditCode, report, run, t],
   );
 
   const flag = useCallback(
@@ -845,11 +850,8 @@ export function MonthRecordsView({
     }
   };
 
-  const openStack = () => {
-    if (picked.length > STACK_MAX)
-      toast.info(t("office.month_stack.too_many", { max: STACK_MAX }));
-    setStack(picked.slice(0, STACK_MAX).map((r) => r.key));
-  };
+  // Seçimin tamamı açılır (yüzlerce kayıt): editör sayfa sayfa gösterir.
+  const openStack = () => setStack(picked.map((r) => r.key));
 
   const sendKinds = useMemo(() => {
     const ks = new Set<PreviewKind>();
@@ -1080,7 +1082,7 @@ export function MonthRecordsView({
                       <CodeCell
                         r={r}
                         engagement={engagement}
-                        editable={canEditCode && canChangeCode(r) && !busy}
+                        editable={canEditCode(r) && !busy}
                         onPick={(rec, code, name) =>
                           void setCode([rec], code, name)
                         }
@@ -1164,7 +1166,7 @@ export function MonthRecordsView({
                 </span>
               </Button>
             ) : null}
-            {canEditCode ? (
+            {canEditAnyCode ? (
               <CodePicker
                 engagement={engagement}
                 open={bulkPick}

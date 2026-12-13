@@ -82,7 +82,9 @@ import {
   cardBadge,
   findAll,
   searchCards,
+  STACK_PAGE_SIZE,
   stackKey,
+  stepCard,
   stepMatch,
   type CardBadge,
   type SaveQueue,
@@ -103,6 +105,15 @@ import {
 } from "../services/review.service";
 import { InvoiceQuickView } from "./invoice-quick-view";
 import { Figure } from "./office-ui";
+import {
+  ApproveAllButtons,
+  StackIssueList,
+  StackPager,
+  useApproveAll,
+  useStackPaging,
+  type ApproveOutcome,
+  type IssueItem,
+} from "./stack-paging";
 
 type Translate = (
   key: string,
@@ -176,8 +187,14 @@ function pendingLines(lines: readonly PostingLine[]) {
   );
 }
 
+/** Listedeki faturanın aramada kullanılan bilgisi (kart yüklenmeden). */
+export type StackListRow = Pick<
+  OfficeInvoiceDetail,
+  "invoice_number" | "direction" | "counterparty_name" | "counterparty_tax_id"
+>;
+
 function parties(
-  detail: OfficeInvoiceDetail,
+  detail: StackListRow,
   self: Party,
 ): { sender: Party; receiver: Party } {
   const other = {
@@ -206,6 +223,24 @@ export function searchFieldsOf(
     out.push({ id: `line-${it.line_no}`, text: it.name });
   if (detail.notes) out.push({ id: "note", text: detail.notes });
   return out;
+}
+
+/**
+ * Henüz yüklenmemiş kartın aranan alanları: listedeki bilgiden (fatura no,
+ * gönderen, alıcı). Arama böylece bütün seçimde çalışır.
+ */
+export function listSearchFields(
+  row: StackListRow,
+  self: Party,
+): SearchField[] {
+  const { sender, receiver } = parties(row, self);
+  return [
+    { id: "no", text: row.invoice_number },
+    { id: "sender", text: sender.title },
+    { id: "sender_tax", text: sender.taxId },
+    { id: "receiver", text: receiver.title },
+    { id: "receiver_tax", text: receiver.taxId },
+  ];
 }
 
 export type SearchState = { query: string; current: SearchMatch | null };
@@ -271,8 +306,16 @@ export function Hl({
 export function useInvoiceStackCards(
   engagement: string,
   invoices: readonly string[],
+  /**
+   * Verisi yüklenecek faturalar (açık sayfa, arkasından gelen sayfa ve
+   * gezilmiş sayfalar). Verilmezse hepsi. Öbür kartlar boş durur; sayaç
+   * ve kuyruk yine bütün seçimin üstündedir.
+   */
+  loadIds?: readonly string[],
 ) {
   const { slug } = useTenant();
+  const { t } = useLocale();
+  const qc = useQueryClient();
   const { can } = usePermission();
   const canDecide = can(DECIDE_PERMISSION);
   const { queue, register, rememberName } = useInvoiceStackSave(engagement);
@@ -290,10 +333,11 @@ export function useInvoiceStackCards(
     [taxpayer.data],
   );
 
-  // Faturalar ve önerileri baştan yüklenir: sayaç ve arama bütün kartları
-  // görür; kartların kendisi göründükçe çizilir.
+  // Yalnız yüklenecek faturaların verisi ve önerileri istenir (yüzlerce
+  // faturada sayfa hızlı kalır); kartlar göründükçe çizilir.
+  const loading = loadIds ?? invoices;
   const details = useQueries({
-    queries: invoices.map((id) => ({
+    queries: loading.map((id) => ({
       queryKey: officeInvoiceKeys.invoice(slug, engagement, id),
       queryFn: () => officeInvoiceService.invoice(slug, engagement, id),
       staleTime: 60_000,
@@ -301,7 +345,7 @@ export function useInvoiceStackCards(
     combine: combineDetails,
   });
   const suggestionLists = useQueries({
-    queries: invoices.map((id) => {
+    queries: loading.map((id) => {
       const filter = stackSuggestionFilter(engagement, id);
       return {
         queryKey: reviewKeys.list(slug, filter),
@@ -311,17 +355,19 @@ export function useInvoiceStackCards(
     combine: combineSuggestions,
   });
 
-  const cards: CardData[] = useMemo(
-    () =>
-      invoices.map((uuid, i) => ({
+  const cards: CardData[] = useMemo(() => {
+    const at = new Map(loading.map((id, i) => [id, i]));
+    return invoices.map((uuid) => {
+      const i = at.get(uuid);
+      return {
         uuid,
-        detail: details[i]?.data,
-        detailError: !!details[i]?.isError,
-        suggestions: suggestionLists[i],
-        suggestionsLoaded: !!suggestionLists[i],
-      })),
-    [invoices, details, suggestionLists],
-  );
+        detail: i === undefined ? undefined : details[i]?.data,
+        detailError: i === undefined ? false : !!details[i]?.isError,
+        suggestions: i === undefined ? undefined : suggestionLists[i],
+        suggestionsLoaded: i === undefined ? false : !!suggestionLists[i],
+      };
+    });
+  }, [invoices, loading, details, suggestionLists]);
 
   // Kayıt kuyruğu öneriyi uuid'iyle bulur.
   useEffect(() => {
@@ -398,6 +444,71 @@ export function useInvoiceStackCards(
     [canDecide, queue],
   );
 
+  /** Kuyrukta kartın kaydı bitene kadar bekler. */
+  const settled = useCallback(
+    (card: string) =>
+      new Promise<void>((resolve) => {
+        if (!queue.card(card).inFlight) return resolve();
+        const off = queue.subscribe(() => {
+          if (queue.card(card).inFlight) return;
+          off();
+          resolve();
+        });
+      }),
+    [queue],
+  );
+
+  /**
+   * "Tümünü onayla" için kartın onayı: kart henüz yüklenmediyse fatura ve
+   * önerileri istenir; bekleyen öneriler kabul edilir ve kayıt beklenir.
+   * Hesabı olmayan satır, önerisi olmayan ya da kaydedilemeyen kart
+   * sebebiyle onaylanamaz.
+   */
+  const approveCardAsync = useCallback(
+    async (uuid: string): Promise<ApproveOutcome> => {
+      if (!canDecide)
+        return {
+          ok: false,
+          reason: t("office.stack_pages.reason_no_permission"),
+        };
+      if (queue.card(uuid).invalid)
+        return { ok: false, reason: t("office.invoice_stack.badge_invalid") };
+      const detail = await qc.fetchQuery({
+        queryKey: officeInvoiceKeys.invoice(slug, engagement, uuid),
+        queryFn: () => officeInvoiceService.invoice(slug, engagement, uuid),
+        staleTime: 60_000,
+      });
+      const filter = stackSuggestionFilter(engagement, uuid);
+      const page = await qc.fetchQuery({
+        queryKey: reviewKeys.list(slug, filter),
+        queryFn: () => reviewService.list(slug, filter),
+        staleTime: 30_000,
+      });
+      register(page.items);
+      const latest = latestFirst(page.items);
+      if (!latest.length)
+        return {
+          ok: false,
+          reason: t("office.invoice_stack.badge_no_suggestions"),
+        };
+      const shown = postingOf(detail, withLocal(queue, uuid, latest));
+      if (shown.lines.some((l) => !l.code && l.role !== "withholding"))
+        return {
+          ok: false,
+          reason: t("office.stack_pages.reason_missing_code"),
+        };
+      for (const l of pendingLines(shown.lines))
+        queue.edit(uuid, l.suggestion!.uuid, { kind: "accept" });
+      queue.retry(uuid);
+      await settled(uuid);
+      const q = queue.card(uuid);
+      if (q.failed || q.invalid)
+        return { ok: false, reason: t("office.stack_pages.reason_not_saved") };
+      return { ok: true };
+    },
+    [canDecide, engagement, qc, queue, register, settled, slug, t],
+  );
+
   return {
     self,
     cards,
@@ -406,6 +517,8 @@ export function useInvoiceStackCards(
     register,
     rememberName,
     approveCard,
+    approveCardAsync,
+    settled,
     canDecide,
     savedCount,
     unsaved,
@@ -417,11 +530,14 @@ export function useInvoiceStackCards(
 export function InvoiceStackEditor({
   engagement,
   invoices,
+  rows,
   period,
   onClose,
 }: {
   engagement: string;
   invoices: readonly string[];
+  /** Listedeki bilgiler: yüklenmemiş kartlarda arama bunlarla yapılır. */
+  rows?: ReadonlyMap<string, StackListRow>;
   /** Liste ekranının dönemi: Luca önizlemesi bu dönemle açılır. */
   period: string;
   onClose: () => void;
@@ -431,6 +547,13 @@ export function InvoiceStackEditor({
   const { can } = usePermission();
   const scope = useEngagementScope();
   const canPost = can(permissions.tenant.journals.write);
+
+  // --- Sayfalar ---
+  const domIdAt = useCallback(
+    (i: number) => (invoices[i] ? cardDomId(invoices[i]) : undefined),
+    [invoices],
+  );
+  const paging = useStackPaging(invoices, domIdAt);
   const {
     self,
     cards,
@@ -438,26 +561,40 @@ export function InvoiceStackEditor({
     queue,
     rememberName,
     approveCard,
+    approveCardAsync,
     canDecide,
     savedCount,
     unsaved,
     notApproved,
     failed,
-  } = useInvoiceStackCards(engagement, invoices);
+  } = useInvoiceStackCards(engagement, invoices, paging.loadItems);
   useUnsavedGuard(unsaved.length > 0);
+  const indexOf = useMemo(
+    () => new Map(invoices.map((id, i) => [id, i])),
+    [invoices],
+  );
+  const labelOf = useCallback(
+    (uuid: string) =>
+      cards[indexOf.get(uuid) ?? -1]?.detail?.invoice_number ??
+      rows?.get(uuid)?.invoice_number ??
+      uuid.slice(0, 8),
+    [cards, indexOf, rows],
+  );
 
-  // --- Arama ---
+  // --- Arama (bütün seçimde: yüklenmemiş kartta listedeki bilgiyle) ---
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const fieldsByCard = useMemo(
     () =>
-      cards
-        .filter((c) => c.detail)
-        .map((c) => ({
-          card: c.uuid,
-          fields: searchFieldsOf(c.detail!, self),
-        })),
-    [self, cards],
+      cards.flatMap((c) => {
+        if (c.detail)
+          return [{ card: c.uuid, fields: searchFieldsOf(c.detail, self) }];
+        const row = rows?.get(c.uuid);
+        return row
+          ? [{ card: c.uuid, fields: listSearchFields(row, self) }]
+          : [];
+      }),
+    [self, cards, rows],
   );
   const matches = useMemo(
     () => searchCards(fieldsByCard, deferred),
@@ -480,16 +617,26 @@ export function InvoiceStackEditor({
   const force = useCallback((uuid: string) => {
     setForced((s) => (s.has(uuid) ? s : new Set(s).add(uuid)));
   }, []);
-  const goTo = useCallback(
-    (index: number, focus = true) => {
-      const i = Math.max(0, Math.min(invoices.length - 1, index));
-      setActive(i);
-      const el = document.getElementById(cardDomId(invoices[i]!));
-      el?.scrollIntoView({ block: "start", behavior: "smooth" });
-      if (focus) el?.focus({ preventScroll: true });
-    },
-    [invoices],
-  );
+  /** Karta gider: başka sayfadaysa o sayfa açılır. */
+  const goTo = (index: number, focus = true) => {
+    const i = Math.max(0, Math.min(invoices.length - 1, index));
+    const samePage = paging.pageOf(i) === paging.page;
+    if (!samePage) paging.showPage(paging.pageOf(i));
+    setActive(i);
+    paging.reveal(i, focus, samePage);
+  };
+  const showPage = (p: number) => {
+    const next = paging.showPage(p);
+    const first = next * STACK_PAGE_SIZE;
+    setActive(first);
+    paging.reveal(first, false);
+  };
+  const jumpTo = (uuid: string) => {
+    const i = indexOf.get(uuid);
+    if (i === undefined) return;
+    force(uuid);
+    goTo(i);
+  };
 
   const step = (back: boolean) => {
     const next = stepMatch(matchIndex, matches.length, back);
@@ -497,16 +644,18 @@ export function InvoiceStackEditor({
     const m = matches[next];
     if (!m) return;
     force(m.card);
-    setActive(invoices.indexOf(m.card));
+    const i = indexOf.get(m.card) ?? 0;
+    if (paging.pageOf(i) !== paging.page) paging.showPage(paging.pageOf(i));
+    setActive(i);
   };
-  // Geçerli eşleşme görünür olsun (kart yeni çizildiyse bir kare sonra).
+  // Geçerli eşleşme görünür olsun (kart yeni çizildiyse birkaç kare sonra).
   useEffect(() => {
     if (!current) return;
     let tries = 0;
     const tick = () => {
       const el = scroller.current?.querySelector("[data-match-current]");
       if (el) el.scrollIntoView({ block: "center" });
-      else if (tries++ < 10) requestAnimationFrame(tick);
+      else if (tries++ < 40) requestAnimationFrame(tick);
     };
     tick();
   }, [current]);
@@ -516,7 +665,11 @@ export function InvoiceStackEditor({
     const inField =
       target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.getAttribute("role") === "combobox" ||
       target.isContentEditable;
+    // Açılır listedeyken (sayfa seçimi) tuşlar listenin.
+    if (target.closest("[cmdk-root], [role=listbox]")) return;
     const action = stackKey({
       key: e.key,
       ctrlKey: e.ctrlKey,
@@ -534,18 +687,38 @@ export function InvoiceStackEditor({
       if (uuid) approveCard(uuid);
       return;
     }
-    goTo(active + (action === "next" ? 1 : -1));
+    goTo(stepCard(active, invoices.length, action === "prev"));
   };
+
+  // --- Tümünü onayla ---
+  const approveAll = useApproveAll(approveCardAsync);
+  const pageIds = invoices.slice(paging.start, paging.end);
+  const failedItems: IssueItem[] = invoices
+    .filter((id) => badges.get(id) === "error")
+    .map((id) => ({
+      id,
+      label: labelOf(id),
+      reason: t("office.stack_pages.reason_not_saved"),
+    }));
+  const blockedItems: IssueItem[] = approveAll.blocked.map((b) => ({
+    id: b.id,
+    label: labelOf(b.id),
+    reason: b.reason || t("office.journals.action_error"),
+  }));
 
   // --- Kapatma ---
   const [confirmClose, setConfirmClose] = useState(false);
+  const close = () => {
+    approveAll.stop();
+    onClose();
+  };
   const requestClose = () => {
     const el = document.activeElement as HTMLElement | null;
     el?.blur?.();
     // Kutudan çıkış kaydı sıraya koyar; durum bir sonraki karede okunur.
     requestAnimationFrame(() => {
       if (queue.unsavedCards().length || notApproved) setConfirmClose(true);
-      else onClose();
+      else close();
     });
   };
 
@@ -596,6 +769,12 @@ export function InvoiceStackEditor({
               {t("office.invoice_stack.keys_hint")}
             </DialogDescription>
           </div>
+          <StackPager
+            page={paging.page}
+            pages={paging.pages}
+            onPage={showPage}
+            testId="invoice-stack-pager"
+          />
           <div className="relative ms-auto flex items-center gap-1.5">
             <Search
               className="text-muted-foreground pointer-events-none absolute start-2 size-4"
@@ -653,6 +832,14 @@ export function InvoiceStackEditor({
               <ChevronDown className="size-4" aria-hidden />
             </Button>
           </div>
+          {canDecide ? (
+            <ApproveAllButtons
+              run={approveAll}
+              pageIds={pageIds}
+              allIds={invoices}
+              testId="invoice-stack-approve-all"
+            />
+          ) : null}
           <SaveCounter
             saved={savedCount}
             total={invoices.length}
@@ -672,38 +859,80 @@ export function InvoiceStackEditor({
           </Button>
         </header>
 
+        <StackIssueList
+          title={t("office.stack_pages.failed_title", {
+            count: failedItems.length,
+          })}
+          items={failedItems}
+          onJump={jumpTo}
+          testId="invoice-stack-failed"
+        />
+        <StackIssueList
+          title={t("office.stack_pages.blocked_title", {
+            count: blockedItems.length,
+          })}
+          summary={
+            approveAll.finished
+              ? approveAll.stopped
+                ? t("office.stack_pages.stopped", {
+                    done: approveAll.done,
+                    total: approveAll.total,
+                  })
+                : t("office.stack_pages.finished", {
+                    ok: approveAll.ok,
+                    blocked: approveAll.blocked.length,
+                  })
+              : undefined
+          }
+          items={blockedItems}
+          onJump={jumpTo}
+          onDismiss={approveAll.finished ? approveAll.reset : undefined}
+          testId="invoice-stack-blocked"
+        />
+
         <div
           ref={scroller}
           className="bg-surface-2 flex-1 overflow-y-auto px-3 py-4 md:px-6"
           data-testid="invoice-stack-scroller"
         >
           <ol className="mx-auto flex max-w-[1500px] flex-col gap-5">
-            {cards.map((c, i) => (
-              <li key={c.uuid}>
-                <LazyCard
-                  root={scroller}
-                  force={forced.has(c.uuid) || i === active}
-                >
-                  <StackCard
-                    index={i}
-                    total={invoices.length}
-                    engagement={engagement}
-                    data={c}
-                    self={self}
-                    badge={badges.get(c.uuid) ?? "loading"}
-                    queue={queue}
-                    queueVersion={queue.version()}
-                    active={i === active}
-                    canDecide={canDecide}
-                    search={search}
-                    onActivate={setActive}
-                    onApprove={approveCard}
-                    rememberName={rememberName}
-                  />
-                </LazyCard>
-              </li>
-            ))}
+            {cards.slice(paging.start, paging.end).map((c, k) => {
+              const i = paging.start + k;
+              return (
+                <li key={c.uuid}>
+                  <LazyCard
+                    root={scroller}
+                    force={forced.has(c.uuid) || i === active}
+                  >
+                    <StackCard
+                      index={i}
+                      total={invoices.length}
+                      engagement={engagement}
+                      data={c}
+                      self={self}
+                      badge={badges.get(c.uuid) ?? "loading"}
+                      queue={queue}
+                      queueVersion={queue.version()}
+                      active={i === active}
+                      canDecide={canDecide}
+                      search={search}
+                      onActivate={setActive}
+                      onApprove={approveCard}
+                      rememberName={rememberName}
+                    />
+                  </LazyCard>
+                </li>
+              );
+            })}
           </ol>
+          <div className="mx-auto mt-4 flex max-w-[1500px] justify-center">
+            <StackPager
+              page={paging.page}
+              pages={paging.pages}
+              onPage={showPage}
+              testId="invoice-stack-pager-bottom"
+            />
+          </div>
         </div>
 
         {canPost ? (
@@ -768,7 +997,7 @@ export function InvoiceStackEditor({
             <AlertDialogAction
               onClick={() => {
                 setConfirmClose(false);
-                onClose();
+                close();
               }}
             >
               {t("office.invoice_stack.close_anyway")}
