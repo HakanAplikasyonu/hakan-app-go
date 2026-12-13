@@ -7,6 +7,7 @@ import {
   CircleCheck,
   ExternalLink,
   List,
+  ListChecks,
   Loader2,
   RefreshCw,
   Replace,
@@ -52,6 +53,7 @@ import { useLocale } from "@/providers/locale-provider";
 import { useMonthTransfers } from "../hooks/use-agent-tasks";
 import { useEinvoiceConnections } from "../hooks/use-einvoice-connections";
 import { useJournalActions, useJournalPreview } from "../hooks/use-journals";
+import { useMonthRecords } from "../hooks/use-month-records";
 import { useRelatedRecords } from "../hooks/use-related";
 import { useReviewSuggestions } from "../hooks/use-review";
 import { useWarnings } from "../hooks/use-warnings";
@@ -93,6 +95,7 @@ import {
   type DropChoice,
   type MonthTab,
 } from "../lib/month-workspace";
+import { recordTabCounts } from "../lib/month-records";
 import { relatedHref } from "../lib/related-href";
 import { useUrlOfficePeriod } from "../period";
 import {
@@ -118,6 +121,7 @@ import {
 } from "./luca-preview-page";
 import { LucaSendButton } from "./luca-send-button";
 import { LucaSheetView } from "./luca-sheet-view";
+import { MonthRecordsView } from "./month-records-view";
 import { Figure } from "./office-ui";
 import { useSmartDropProcessor } from "./smart-drop-routes";
 import { SmartDropZone, type SmartDropHandle } from "./smart-drop-zone";
@@ -128,6 +132,15 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 export const MONTH_KIND_PARAM = "tur";
 export const MONTH_PROBLEMS_PARAM = "sorunlu";
 const VIEW_PARAM = "view";
+/** Kayıtlar görünümünün ek süzgeci: düşük güven ya da uyarılı. */
+const RECORD_FILTER_PARAM = "suz";
+/** Görünümler: kayıtlar (varsayılan), fişler, Excel. */
+const VIEWS = ["records", "list", "excel"] as const;
+const VIEW_VALUE: Record<(typeof VIEWS)[number], string | null> = {
+  records: null,
+  list: "fis",
+  excel: "excel",
+};
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -708,7 +721,17 @@ function MonthInner({ engagement }: { engagement: string }) {
     ? (rawKind as PreviewKind)
     : "";
   const problemsOnly = params.get(MONTH_PROBLEMS_PARAM) === "1";
-  const excel = params.get(VIEW_PARAM) === "excel";
+  const viewParam = params.get(VIEW_PARAM);
+  const excel = viewParam === "excel";
+  const view: (typeof VIEWS)[number] = excel
+    ? "excel"
+    : viewParam === "fis"
+      ? "list"
+      : "records";
+  const recordsView = view === "records";
+  const rawFilter = params.get(RECORD_FILTER_PARAM);
+  const recordFilter =
+    rawFilter === "low" || rawFilter === "warnings" ? rawFilter : "";
   const changePanel = params.get(PANEL_PARAM) === ACCOUNT_CHANGE_PANEL;
 
   const [search, setSearch] = useState("");
@@ -750,7 +773,26 @@ function MonthInner({ engagement }: { engagement: string }) {
   const pages = preview.data?.pages;
   const entries = useMemo(() => (pages ?? []).flatMap((p) => p.items), [pages]);
   const first = pages?.[0];
-  const tabs = useMemo(() => tabCounts(first?.summary ?? null), [first]);
+  const monthRecords = useMonthRecords(
+    engagement,
+    period,
+    entries,
+    recordsView,
+  );
+  const records = monthRecords.records;
+  // Kayıtlar görünümünde kart sayıları listelenen kayıtlardan (sayılar
+  // listeyle aynı); fiş görünümünde önizlemenin özetinden.
+  const tabs = useMemo(
+    () =>
+      recordsView
+        ? recordTabCounts(records, PREVIEW_KINDS).map((x) => ({
+            tab: x.tab,
+            total: x.total,
+            problems: x.attention,
+          }))
+        : tabCounts(first?.summary ?? null),
+    [recordsView, records, first],
+  );
   const filtered = useMemo(
     () => filterEntries(entries, { kind: tab, problemsOnly, search }),
     [entries, tab, problemsOnly, search],
@@ -884,25 +926,32 @@ function MonthInner({ engagement }: { engagement: string }) {
           aria-label={t("office.luca_sheet.view_label")}
           className="border-line bg-surface-2 flex items-center rounded-md border p-0.5"
         >
-          {(["list", "excel"] as const).map((v) => (
+          {VIEWS.map((v) => (
             <Button
               key={v}
               type="button"
               size="sm"
-              variant={(v === "excel") === excel ? "secondary" : "ghost"}
+              variant={v === view ? "secondary" : "ghost"}
               className="h-7 px-3 text-xs"
-              aria-pressed={(v === "excel") === excel}
-              onClick={() =>
-                setParam(VIEW_PARAM, v === "excel" ? "excel" : null)
-              }
+              aria-pressed={v === view}
+              onClick={() => {
+                setParam(VIEW_PARAM, VIEW_VALUE[v]);
+                clearSelection();
+              }}
               data-testid={`month-view-${v}`}
             >
               {v === "excel" ? (
                 <SheetIcon className="size-3.5" aria-hidden />
-              ) : (
+              ) : v === "list" ? (
                 <List className="size-3.5" aria-hidden />
+              ) : (
+                <ListChecks className="size-3.5" aria-hidden />
               )}
-              {t(`office.luca_sheet.view_${v}`)}
+              {v === "records"
+                ? t("office.month_records.view")
+                : v === "list"
+                  ? t("office.month_records.view_entries")
+                  : t(`office.luca_sheet.view_${v}`)}
             </Button>
           ))}
         </div>
@@ -1059,7 +1108,11 @@ function MonthInner({ engagement }: { engagement: string }) {
                   )}
                 >
                   {x.problems
-                    ? t("office.month.tab_problems", { count: x.problems })
+                    ? recordsView
+                      ? t("office.month_records.tab_attention", {
+                          count: x.problems,
+                        })
+                      : t("office.month.tab_problems", { count: x.problems })
                     : x.total
                       ? t("office.month.tab_clean")
                       : t("office.month.tab_empty")}
@@ -1100,18 +1153,69 @@ function MonthInner({ engagement }: { engagement: string }) {
         >
           <span className="text-status-warning inline-flex items-center gap-1 font-medium">
             <CircleAlert className="size-3.5" aria-hidden />
-            {t("office.month.problems_filter")}{" "}
+            {recordsView
+              ? t("office.month_records.attention_filter")
+              : t("office.month.problems_filter")}{" "}
             <Figure>{current.problems}</Figure>
           </span>
           <span className="text-muted-foreground text-xs">
-            {problemsOnly
-              ? t("office.month.problems_on")
-              : t("office.month.problems_off")}
+            {recordsView
+              ? problemsOnly
+                ? t("office.month_records.attention_on")
+                : t("office.month_records.attention_off")
+              : problemsOnly
+                ? t("office.month.problems_on")
+                : t("office.month.problems_off")}
           </span>
         </Button>
       </div>
 
-      {preview.isLoading ? (
+      {recordsView ? (
+        preview.isLoading || (monthRecords.isLoading && !records.length) ? (
+          <Skeleton className="h-96 w-full" />
+        ) : preview.isError && monthRecords.isError ? (
+          <EmptyState title={t("office.api.load_error")} />
+        ) : !records.length ? (
+          <EmptyState
+            title={t("office.month.empty", { count: 0 })}
+            description={t("office.month.empty_hint")}
+          />
+        ) : (
+          <MonthRecordsView
+            key={`${engagement}:${period}:${tab}`}
+            engagement={engagement}
+            period={period}
+            kind={tab}
+            attention={problemsOnly}
+            filter={recordFilter}
+            onFilter={(f) => setParam(RECORD_FILTER_PARAM, f || null)}
+            records={records}
+            entries={entries}
+            loading={monthRecords.isFetching}
+            sendBar={(kinds) => {
+              const ks = lucaKindsOf(kinds);
+              return lucaOn ? (
+                <LucaSendButton
+                  engagement={engagement}
+                  period={period}
+                  page="month"
+                  presetKinds={ks}
+                  hideStates
+                  variant="default"
+                  label={sendLabel(ks)}
+                />
+              ) : (
+                <Button asChild size="sm">
+                  <Link href={journalsHref} data-testid="month-to-journals">
+                    <Upload className="size-4" aria-hidden />
+                    {t("office.luca_send.button")}
+                  </Link>
+                </Button>
+              );
+            }}
+          />
+        )
+      ) : preview.isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : preview.isError ? (
         <EmptyState title={t("office.api.load_error")} />
@@ -1222,7 +1326,7 @@ function MonthInner({ engagement }: { engagement: string }) {
       )}
 
       {/* Seçim çubuğu: fiş seçilince altta yapışkan; asıl eylem burada. */}
-      {pickedEntries.length ? (
+      {pickedEntries.length && !recordsView ? (
         <div
           role="region"
           aria-label={t("office.month.selection_bar")}

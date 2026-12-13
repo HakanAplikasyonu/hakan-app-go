@@ -63,7 +63,8 @@ test.afterAll(async () => {
   await api?.dispose();
 });
 
-const monthUrl = (q = "") => officePath(`/engagements/${engagement}/month?period=${PERIOD}${q}`);
+// Fiş görünümü (#1167: varsayılan görünüm ayın kayıtları; fişler `view=fis`).
+const monthUrl = (q = "") => officePath(`/engagements/${engagement}/month?period=${PERIOD}&view=fis${q}`);
 const entryRow = (uuid: string) => office.locator(`[data-testid="luca-preview-entry"][data-entry="${uuid}"]`);
 
 test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async () => {
