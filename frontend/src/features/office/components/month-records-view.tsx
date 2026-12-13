@@ -170,10 +170,10 @@ function CodeCell({
           e.stopPropagation();
           setOpen(true);
         }}
-        aria-label={t("office.month_records.edit_code")}
         data-testid="month-record-code-edit"
       >
         {body}
+        <span className="sr-only">{t("office.month_records.edit_code")}</span>
         <Pencil
           className="text-muted-foreground size-3 shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
           aria-hidden

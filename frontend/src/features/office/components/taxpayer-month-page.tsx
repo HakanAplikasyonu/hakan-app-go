@@ -259,26 +259,22 @@ function KindEmpty({
       </Button>,
     );
   return (
-    <EmptyState
-      className="border-line rounded-lg border"
-      title={t("office.month.kind_empty", {
-        kind: t(`office.month.kind_short.${kind}`),
-      })}
-      description={
-        actions.length ? t("office.month.kind_empty_hint") : undefined
-      }
-      action={
-        actions.length ? (
-          <div
-            className="flex flex-wrap justify-center gap-2"
-            data-testid="month-kind-empty"
-            data-kind={kind}
-          >
-            {actions}
-          </div>
-        ) : undefined
-      }
-    />
+    <div data-testid="month-kind-empty" data-kind={kind}>
+      <EmptyState
+        className="border-line rounded-lg border"
+        title={t("office.month.kind_empty", {
+          kind: t(`office.month.kind_short.${kind}`),
+        })}
+        description={
+          actions.length ? t("office.month.kind_empty_hint") : undefined
+        }
+        action={
+          actions.length ? (
+            <div className="flex flex-wrap justify-center gap-2">{actions}</div>
+          ) : undefined
+        }
+      />
+    </div>
   );
 }
 

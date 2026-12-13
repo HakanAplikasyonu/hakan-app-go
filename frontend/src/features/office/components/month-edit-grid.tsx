@@ -321,9 +321,13 @@ export function MonthEditGrid({
     }
   };
 
-  const activeLock = activeRow
-    ? lockText(activeRow, EDIT_COLUMNS[active.c])
-    : "";
+  // Kayıt satırının kodu dışındaki hücrelerde Enter kaydı açar: kilit
+  // yazılmaz, tuş ipucu yazar.
+  const activeLock =
+    activeRow &&
+    !(activeRow.type === "record" && EDIT_COLUMNS[active.c] !== "account")
+      ? lockText(activeRow, EDIT_COLUMNS[active.c])
+      : "";
   const activeEditable =
     !!activeRow && "edit" in cellEdit(activeRow, EDIT_COLUMNS[active.c], perms);
   const sticky: CSSProperties = { gridTemplateColumns: TEMPLATE };

@@ -49,7 +49,7 @@ const record = () => office.locator(`[data-testid="month-record"][data-record="$
 const panel = () => office.locator(`[data-testid="month-record-panel"][data-record="${recordKey()}"]`);
 const editLines = () => office.locator(`[data-testid="month-edit-line"][data-record="${recordKey()}"]`);
 
-type Draft = { uuid: string; lines: { line_no: number; account: string; description: string }[] };
+type Draft = { uuid: string; items: { line_no: number; account: string; description: string }[] };
 /** Faturanın fişi (taslak) satırlarıyla. */
 async function invoiceDraft(): Promise<Draft | null> {
   const res = await api.json<{ draft: { uuid: string } | null }>(
@@ -185,7 +185,7 @@ test("düzenleme modu: fiş satırının açıklaması ve hesap kodu yerinde de�
   await office.goto(monthUrl("&duzen=1"));
   const draft = (await invoiceDraft())!;
   expect(draft).not.toBeNull();
-  const line = draft.lines.find((l) => l.account === "600.01") ?? draft.lines[0];
+  const line = draft.items.find((l) => l.account === "600.01") ?? draft.items[0];
   const row = office.locator(
     `[data-testid="month-edit-line"][data-record="${recordKey()}"][data-line="${line.line_no}"]`,
   );
@@ -200,7 +200,7 @@ test("düzenleme modu: fiş satırının açıklaması ve hesap kodu yerinde de�
   await input.fill(text);
   await input.press("Enter");
   await expect
-    .poll(async () => (await invoiceDraft())?.lines.find((l) => l.line_no === line.line_no)?.description, {
+    .poll(async () => (await invoiceDraft())?.items.find((l) => l.line_no === line.line_no)?.description, {
       timeout: 30_000,
     })
     .toBe(text);
@@ -215,7 +215,7 @@ test("düzenleme modu: fiş satırının açıklaması ve hesap kodu yerinde de�
   await expect(office.getByRole("option", { name: "600.02" }).first()).toBeVisible();
   await search.press("Enter");
   await expect
-    .poll(async () => (await invoiceDraft())?.lines.find((l) => l.line_no === line.line_no)?.account, {
+    .poll(async () => (await invoiceDraft())?.items.find((l) => l.line_no === line.line_no)?.account, {
       timeout: 30_000,
     })
     .toBe("600.02");

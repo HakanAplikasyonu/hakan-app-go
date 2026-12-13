@@ -167,8 +167,9 @@ test("satır açılınca fişin satırları ve sorunu; yan panelde açıklama", 
   await office.keyboard.press("ArrowLeft");
   await expect(panel).toHaveCount(0);
 
-  // Yan panel: sorunun açıklaması; onay düğmesi yok.
-  await row.click();
+  // Yan panel (satırın kayıt hücresine tıklanır): sorunun açıklaması; onay
+  // düğmesi yok.
+  await row.getByRole("gridcell").nth(2).click();
   const sheet = office.getByTestId("month-record-sheet");
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId("month-record-warnings")).toContainText("Borç ve alacak tutmuyor");

@@ -192,7 +192,8 @@ for (const width of [1440, 390]) {
       await page.goto(eng(`/month?period=${DEMO_PERIOD}`));
       await settle(page);
       const row = page.getByTestId("month-record").first();
-      await row.click();
+      // Kayıt hücresine tıklanır (kod hücresi hesap aramasını açar).
+      await row.getByRole("gridcell").nth(2).click();
       await expect(page.getByTestId("month-record-sheet")).toBeVisible();
       await shot(page, state, width, "08-ay-kayit-paneli");
       await page.keyboard.press("Escape");
