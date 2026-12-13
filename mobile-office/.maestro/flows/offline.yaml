@@ -34,10 +34,12 @@ tags: [smoke]
 - setAirplaneMode: enabled
 - tapOn:
     id: "client-documents-payroll"
+# Uçak modunda açık kalan bağlantı sessizce asılabiliyor; istemci 20 sn
+# zaman aşımını bir kez yeniden dener (~41 sn), bu yüzden 60 sn beklenir.
 - extendedWaitUntil:
     visible:
       id: "load-retry"
-    timeout: 30000
+    timeout: 60000
 - assertVisible: "Bordrolar alınamadı"
 - assertNotVisible: "Bordro yok"
 - takeScreenshot: musavir-cevrimdisi
