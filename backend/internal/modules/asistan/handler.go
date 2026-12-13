@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -83,7 +84,11 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		}
 		after = &id
 	}
-	out, err := h.svc.Conversation(r.Context(), viewer(r), after)
+	limit, ok := limitParam(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.Conversation(r.Context(), viewer(r), after, limit)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -266,12 +271,30 @@ func (h *Handler) Taxpayers(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
 	}
-	out, err := h.svc.Taxpayers(r.Context(), viewer(r), r.URL.Query().Get("q"))
+	limit, ok := limitParam(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.taxpayers(r.Context(), viewer(r), r.URL.Query().Get("q"), limit)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	response.JSON(w, r, http.StatusOK, map[string]any{"items": out})
+}
+
+// limitParam reads ?limit (1..200; empty: the default).
+func limitParam(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v := strings.TrimSpace(r.URL.Query().Get("limit"))
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		response.BadRequest(w, r, response.CodeValidationError, "limit must be a positive number")
+		return 0, false
+	}
+	return min(n, historyLimit), true
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

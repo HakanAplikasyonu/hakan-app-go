@@ -20,6 +20,10 @@ SELECT * FROM (
 SELECT * FROM asistan_messages
 WHERE organization_id = @organization_id AND user_id = @user_id AND uuid = @uuid;
 
+-- name: GetAsistanMessageByID :one
+SELECT * FROM asistan_messages
+WHERE organization_id = @organization_id AND user_id = @user_id AND id = @id;
+
 -- name: UpdateAsistanMessagePayload :one
 UPDATE asistan_messages SET payload = @payload
 WHERE organization_id = @organization_id AND user_id = @user_id AND id = @id

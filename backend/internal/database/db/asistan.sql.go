@@ -155,6 +155,37 @@ func (q *Queries) GetAsistanMessage(ctx context.Context, arg GetAsistanMessagePa
 	return i, err
 }
 
+const getAsistanMessageByID = `-- name: GetAsistanMessageByID :one
+SELECT id, uuid, organization_id, user_id, role, text, payload, batch_key, agent_document_id, archived_at, created_at, updated_at FROM asistan_messages
+WHERE organization_id = $1 AND user_id = $2 AND id = $3
+`
+
+type GetAsistanMessageByIDParams struct {
+	OrganizationID int64 `json:"organization_id"`
+	UserID         int64 `json:"user_id"`
+	ID             int64 `json:"id"`
+}
+
+func (q *Queries) GetAsistanMessageByID(ctx context.Context, arg GetAsistanMessageByIDParams) (AsistanMessage, error) {
+	row := q.db.QueryRow(ctx, getAsistanMessageByID, arg.OrganizationID, arg.UserID, arg.ID)
+	var i AsistanMessage
+	err := row.Scan(
+		&i.ID,
+		&i.Uuid,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.Role,
+		&i.Text,
+		&i.Payload,
+		&i.BatchKey,
+		&i.AgentDocumentID,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertAsistanAction = `-- name: InsertAsistanAction :one
 INSERT INTO asistan_actions (organization_id, user_id, kind, engagement_id, params)
 VALUES ($1, $2, $3, $4, $5)

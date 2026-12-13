@@ -48,6 +48,7 @@ type Queries interface {
 	InsertAsistanMessage(ctx context.Context, arg db.InsertAsistanMessageParams) (db.AsistanMessage, error)
 	ListAsistanMessages(ctx context.Context, arg db.ListAsistanMessagesParams) ([]db.AsistanMessage, error)
 	GetAsistanMessage(ctx context.Context, arg db.GetAsistanMessageParams) (db.AsistanMessage, error)
+	GetAsistanMessageByID(ctx context.Context, arg db.GetAsistanMessageByIDParams) (db.AsistanMessage, error)
 	UpdateAsistanMessagePayload(ctx context.Context, arg db.UpdateAsistanMessagePayloadParams) (db.AsistanMessage, error)
 	ArchiveAsistanMessages(ctx context.Context, arg db.ArchiveAsistanMessagesParams) (int64, error)
 	InsertAsistanAction(ctx context.Context, arg db.InsertAsistanActionParams) (db.AsistanAction, error)
@@ -169,7 +170,10 @@ func (s *Service) scope(ctx context.Context, v Viewer, id uuid.UUID) (engagement
 
 // Conversation returns the user's chat: the latest messages, or those after
 // a message (polling: after = the last message the client has).
-func (s *Service) Conversation(ctx context.Context, v Viewer, after *uuid.UUID) (Conversation, error) {
+func (s *Service) Conversation(ctx context.Context, v Viewer, after *uuid.UUID, limit int) (Conversation, error) {
+	if limit <= 0 || limit > historyLimit {
+		limit = historyLimit
+	}
 	afterID := int64(0)
 	if after != nil {
 		m, err := s.q.GetAsistanMessage(ctx, db.GetAsistanMessageParams{OrganizationID: v.orgID(), UserID: v.UserID, Uuid: *after})
@@ -178,7 +182,7 @@ func (s *Service) Conversation(ctx context.Context, v Viewer, after *uuid.UUID) 
 		}
 		afterID = m.ID
 	}
-	rows, err := s.q.ListAsistanMessages(ctx, db.ListAsistanMessagesParams{OrganizationID: v.orgID(), UserID: v.UserID, AfterID: afterID, Lim: historyLimit})
+	rows, err := s.q.ListAsistanMessages(ctx, db.ListAsistanMessagesParams{OrganizationID: v.orgID(), UserID: v.UserID, AfterID: afterID, Lim: int32(limit)})
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -397,6 +401,13 @@ type TaxpayerOption struct {
 // Taxpayers searches the engagements the user reaches (the question's
 // picker; mobile uses the same list).
 func (s *Service) Taxpayers(ctx context.Context, v Viewer, q string) ([]TaxpayerOption, error) {
+	return s.taxpayers(ctx, v, q, 20)
+}
+
+func (s *Service) taxpayers(ctx context.Context, v Viewer, q string, limit int) ([]TaxpayerOption, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 20
+	}
 	if s.d.Workflow == nil {
 		return []TaxpayerOption{}, nil
 	}
@@ -404,9 +415,9 @@ func (s *Service) Taxpayers(ctx context.Context, v Viewer, q string) ([]Taxpayer
 	if err != nil {
 		return nil, err
 	}
-	out := make([]TaxpayerOption, 0, min(len(refs), 20))
+	out := make([]TaxpayerOption, 0, min(len(refs), limit))
 	for _, r := range refs {
-		if len(out) == 20 {
+		if len(out) == limit {
 			break
 		}
 		out = append(out, TaxpayerOption{EngagementUUID: r.UUID, Title: r.TaxpayerTitle})

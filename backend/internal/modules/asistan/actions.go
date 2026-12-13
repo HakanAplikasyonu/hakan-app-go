@@ -300,12 +300,12 @@ func expenseError(err error) string {
 
 // updateActionCard rewrites the action card inside its message.
 func (s *Service) updateActionCard(ctx context.Context, v Viewer, msgID int64, view ActionView) {
-	rows, err := s.q.ListAsistanMessages(ctx, db.ListAsistanMessagesParams{OrganizationID: v.orgID(), UserID: v.UserID, AfterID: msgID - 1, Lim: 1})
-	if err != nil || len(rows) == 0 || rows[0].ID != msgID {
+	row, err := s.q.GetAsistanMessageByID(ctx, db.GetAsistanMessageByIDParams{OrganizationID: v.orgID(), UserID: v.UserID, ID: msgID})
+	if err != nil {
 		return
 	}
 	var p payload
-	if json.Unmarshal(rows[0].Payload, &p) != nil {
+	if json.Unmarshal(row.Payload, &p) != nil {
 		return
 	}
 	for i := range p.Cards {

@@ -712,6 +712,7 @@ type Querier interface {
 	GetAppSettings(ctx context.Context) (AppSetting, error)
 	GetAsistanActionForUpdate(ctx context.Context, arg GetAsistanActionForUpdateParams) (GetAsistanActionForUpdateRow, error)
 	GetAsistanMessage(ctx context.Context, arg GetAsistanMessageParams) (AsistanMessage, error)
+	GetAsistanMessageByID(ctx context.Context, arg GetAsistanMessageByIDParams) (AsistanMessage, error)
 	GetAttachmentBySHA256(ctx context.Context, arg GetAttachmentBySHA256Params) (Attachment, error)
 	GetAuthSettings(ctx context.Context) (GetAuthSettingsRow, error)
 	GetAutomationEngagementByUUID(ctx context.Context, arg GetAutomationEngagementByUUIDParams) (int64, error)
