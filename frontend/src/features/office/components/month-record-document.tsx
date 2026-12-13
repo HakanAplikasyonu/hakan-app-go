@@ -230,9 +230,13 @@ export function DocumentViewer({
         <img
           src={url}
           alt={t("office.review.receipt_image_alt")}
-          className="h-auto max-w-none origin-center object-contain transition-transform"
+          className={
+            zoom === 1
+              ? "h-auto max-h-[56svh] w-auto max-w-full object-contain transition-transform"
+              : "h-auto max-w-none origin-center object-contain transition-transform"
+          }
           style={{
-            width: `${zoom * 100}%`,
+            width: zoom === 1 ? undefined : `${zoom * 100}%`,
             transform: turn ? `rotate(${turn}deg)` : undefined,
           }}
           data-testid="month-record-image"

@@ -72,6 +72,7 @@ import { relatedHref } from "../lib/related-href";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import { ExpenseQuickView } from "./expense-quick-view";
 import { InvoiceQuickView } from "./invoice-quick-view";
+import { READ_CHECK_KEYS } from "./engagement-zreports-page";
 import { DocumentThumb, DocumentViewer } from "./month-record-document";
 import { resolveWarningMessage } from "./office-ui";
 import { CodePicker } from "./review-code-picker";
@@ -95,7 +96,9 @@ export function warningLabel(t: T, w: RecordWarning, locale: string) {
   const params = w.kind === "warning" ? w.params : {};
   const text = resolveWarningMessage(t, w.code, params);
   if (text) return text;
+  const zKey = (READ_CHECK_KEYS as Record<string, string>)[w.code];
   for (const key of [
+    ...(zKey ? [zKey] : []),
     `office.receipts.read_check.${w.code}`,
     `office.month_records.check.${w.code}`,
   ]) {
@@ -112,6 +115,21 @@ function severityClass(w: RecordWarning | undefined) {
     : w.severity === "warning"
       ? "text-status-warning"
       : "text-muted-foreground";
+}
+
+/** Önerinin gerekçesi: kod ekranda çevrilir, yoksa saklanan metin. */
+export function reasonLabel(t: T, r: MonthRecord) {
+  if (r.reasonCode) {
+    const key =
+      r.source === "expense"
+        ? `office.expenses.source_${r.reasonCode}`
+        : r.source === "bank_transaction"
+          ? `office.bank.posting.reason_${r.reasonCode}`
+          : "";
+    const v = key ? t(key, { code: r.code, name: r.codeName }) : key;
+    if (v && v !== key) return v;
+  }
+  return r.reason;
 }
 
 /** Satırın rengi: engelleyen kırmızı, uyarılı sarı. */
@@ -136,7 +154,7 @@ function CodeBadge({ r }: { r: MonthRecord }) {
             : "bg-brand-tint text-brand-text",
         )}
         data-testid="month-record-confidence"
-        title={r.reason || undefined}
+        title={reasonLabel(t, r) || undefined}
       >
         {r.confidence !== null
           ? t("office.month_records.confidence", {
@@ -311,7 +329,14 @@ function RecordSheet({
             <SheetHeader className="pr-8">
               <SheetTitle className="flex flex-wrap items-center gap-2">
                 <span>{t(`office.month.kind_short.${r.kind}`)}</span>
-                <span className="font-mono text-base">{r.number || "—"}</span>
+                <span
+                  className={cn(
+                    "text-base",
+                    r.source !== "bank_transaction" && "font-mono",
+                  )}
+                >
+                  {r.number || "—"}
+                </span>
                 <StatusPill tone={STATUS_TONE[r.status]} className="py-0">
                   {t(`office.month_records.status.${r.status}`)}
                 </StatusPill>
@@ -430,12 +455,14 @@ function RecordSheet({
                 {r.codeName ? <span>{r.codeName}</span> : null}
                 <CodeBadge r={r} />
               </div>
-              {r.reason ? (
+              {reasonLabel(t, r) ? (
                 <p
                   className="text-muted-foreground text-xs"
                   data-testid="month-record-reason"
                 >
-                  {t("office.month_records.reason", { reason: r.reason })}
+                  {t("office.month_records.reason", {
+                    reason: reasonLabel(t, r),
+                  })}
                 </p>
               ) : null}
               {r.codeOrigin === "setting" ? (

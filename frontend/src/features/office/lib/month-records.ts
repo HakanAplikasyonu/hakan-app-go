@@ -86,6 +86,11 @@ export type MonthRecord = {
   confidence: number | null;
   /** Önerinin gerekçesi (kural, geçmiş, yapay zekâ). */
   reason: string;
+  /**
+   * Gerekçenin kodu (ekranda çevrilir): masrafta hesabın kaynağı
+   * (`account_source`), banka hareketinde `reason_code`.
+   */
+  reasonCode: string;
   /** Onay bekleyen hesap kodu önerileri (fatura). */
   pending: ReviewSuggestion[];
   /** Kaydın bütün canlı hesap kodu önerileri (fatura; kod değiştirme). */
@@ -393,6 +398,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         confidence:
           pending.length || origin === "suggested" ? c.confidence : null,
         reason: c.reason,
+        reasonCode: "",
         pending,
         suggestions: list,
         status,
@@ -449,7 +455,8 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
           e.suggested && e.account_confidence != null
             ? Number(e.account_confidence)
             : null,
-        reason: e.account_source ?? "",
+        reason: "",
+        reasonCode: e.account_source ?? "",
         pending: [],
         suggestions: [],
         status,
@@ -503,6 +510,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         codeOrigin: l ? "assigned" : "setting",
         confidence: null,
         reason: "",
+        reasonCode: "",
         pending: [],
         suggestions: [],
         status,
@@ -563,6 +571,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
             ? Number(b.confidence)
             : null,
         reason: b.reason ?? "",
+        reasonCode: b.reason_code ?? "",
         pending: [],
         suggestions: [],
         status,
@@ -570,7 +579,13 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         receipt: null,
         hasFile: false,
         sourceApproved: false,
-        checks: b.needs_sub_account ? ["NEEDS_SUB_ACCOUNT"] : [],
+        // Fişe dönmüş hareketin ana hesap uyarısı artık iş değil.
+        checks:
+          b.needs_sub_account &&
+          b.status !== "drafted" &&
+          b.status !== "approved"
+            ? ["NEEDS_SUB_ACCOUNT"]
+            : [],
       }),
     );
   }
@@ -599,6 +614,7 @@ export function buildMonthRecords(src: MonthSources): MonthRecord[] {
         codeOrigin: l?.account ? "assigned" : "none",
         confidence: null,
         reason: "",
+        reasonCode: "",
         pending: [],
         suggestions: [],
         status: draftStatus(draft, "suggested"),
