@@ -688,7 +688,7 @@ function ZReportsInner({ engagement }: { engagement: string }) {
  * ÖKC seri no ve tarih uyarısını gösterir. Kırılım toplamı uyarısı zaten
  * varsa aynı şeyi söyleyen READ_VAT_SUM_MISMATCH tekrar yazılmaz.
  */
-const READ_CHECK_KEYS = {
+export const READ_CHECK_KEYS = {
   READ_VAT_SUM_MISMATCH: "office.zreports.read_check_vat_sum",
   READ_VAT_TOTAL_MISMATCH: "office.zreports.read_check_vat_total",
   READ_VAT_RATE_MISMATCH: "office.zreports.read_check_vat_rate",

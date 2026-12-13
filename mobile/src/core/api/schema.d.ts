@@ -4162,6 +4162,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/file": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                expenseUuid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Expense document (preview)
+         * @description Requires `tenant.receipts.read` and engagement access (#1167, month
+         *     screen). The document behind an expense: the photo it was read from
+         *     or the file a pre-accounting program sent (JPEG, PNG, WebP, HEIC or
+         *     PDF); 404 when the expense has no such document.
+         */
+        get: operations["getEngagementExpenseFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/warnings": {
         parameters: {
             query?: never;
@@ -4400,6 +4432,39 @@ export interface paths {
          *     A later sync with the same condition does not reopen it.
          */
         post: operations["resolveEngagementWarning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/engagements/{engagementUuid}/warnings/review-flags": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flag a record for review (or clear the flag)
+         * @description Requires `tenant.warnings.write` and engagement access (#1167, month
+         *     screen "İncelemeye işaretle"). `flagged: true` raises a
+         *     `REVIEW_FLAGGED` warning on the record (producer
+         *     `control:review_flag`, period = the given month); `flagged: false`
+         *     auto-resolves it. Resolving the warning also clears the flag. 404
+         *     when the record is not the engagement's.
+         */
+        post: operations["flagEngagementRecord"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28858,6 +28923,13 @@ export interface components {
             issues: components["schemas"]["JournalPreviewIssue"][];
             export?: components["schemas"]["JournalDraftExport"];
             counterparty?: components["schemas"]["JournalPreviewParty"];
+            /** @description The records the voucher was built from, once each (#1167): the month screen shows the voucher's status and issues on its source record */
+            sources: {
+                /** @enum {string} */
+                kind: "invoice" | "expense" | "retail_sale" | "bank_transaction";
+                /** Format: uuid */
+                uuid: string;
+            }[];
         };
         JournalPreviewCari: {
             tax_id: string;
@@ -42602,6 +42674,41 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getEngagementExpenseFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+                expenseUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image or PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["EngagementForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listOfficeWarnings: {
         parameters: {
             query?: {
@@ -42896,6 +43003,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeWarningDecision"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    flagEngagementRecord: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                engagementUuid: components["parameters"]["EngagementUuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    entity_type: "invoice" | "expense" | "retail_sale" | "bank_transaction";
+                    /** Format: uuid */
+                    entity_uuid: string;
+                    period: string;
+                    flagged: boolean;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The record's flag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: true;
+                        data: {
+                            flagged: boolean;
+                        };
+                        meta: components["schemas"]["ResponseMeta"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];

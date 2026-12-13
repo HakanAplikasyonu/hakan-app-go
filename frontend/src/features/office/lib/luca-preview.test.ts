@@ -52,6 +52,7 @@ const entry = (
   credit: "0",
   lines,
   issues: [],
+  sources: [],
   ...extra,
 });
 

@@ -779,6 +779,10 @@ type Querier interface {
 	GetEngagementAlertNames(ctx context.Context, arg GetEngagementAlertNamesParams) (GetEngagementAlertNamesRow, error)
 	GetEngagementByUUID(ctx context.Context, arg GetEngagementByUUIDParams) (GetEngagementByUUIDRow, error)
 	GetEngagementContactForMessage(ctx context.Context, arg GetEngagementContactForMessageParams) (GetEngagementContactForMessageRow, error)
+	// Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
+	// programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
+	// RLS ayrıca korur.
+	GetEngagementExpenseFile(ctx context.Context, arg GetEngagementExpenseFileParams) (GetEngagementExpenseFileRow, error)
 	GetEngagementInvoice(ctx context.Context, arg GetEngagementInvoiceParams) (Invoice, error)
 	// Defter türü ve işletme hesabı (#780). İşletme defteri ve serbest meslek
 	// kazanç defteri tutan mükellefte hesap planı yoktur: alış faturası, masraf

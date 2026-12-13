@@ -54,5 +54,7 @@ func (m Module) Routes(r *module.Router) {
 	r.Tenant("POST /v1/tenant/engagements/{engagementUuid}/warnings/acknowledge-bulk", decide, h.AcknowledgeEngagementWarnings, eng...)
 	r.Tenant("POST /v1/tenant/engagements/{engagementUuid}/warnings/{warningUuid}/acknowledge", decide, h.AcknowledgeWarning, eng...)
 	r.Tenant("POST /v1/tenant/engagements/{engagementUuid}/warnings/{warningUuid}/resolve", decide, h.ResolveWarning, eng...)
+	// İncelemeye işaretle (#1167, ay ekranı): kaydın üstünde kendi kodlu uyarı.
+	r.Tenant("POST /v1/tenant/engagements/{engagementUuid}/warnings/review-flags", decide, h.FlagRecord, eng...)
 	r.Tenant("POST /v1/tenant/engagements/{engagementUuid}/controls/run", decide, h.RunControls, eng...)
 }

@@ -29,6 +29,7 @@ type Handler struct {
 	rules    Rules
 	warnings Warnings
 	controls ControlRunner
+	flags    Flagger
 	activity *activity.Recorder
 }
 

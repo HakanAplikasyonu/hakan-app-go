@@ -58,6 +58,9 @@ type docRef struct {
 	// fiş file, and the other way round.
 	Kind        string
 	ExpenseUUID uuid.UUID
+	// RecordUUID: the Z report or bank movement behind the line (#1167, the
+	// month screen joins a voucher to its source record).
+	RecordUUID uuid.UUID
 	Key         string // ETTN, or "inv:<invoice uuid>" when the invoice has none
 	ETTN        string
 	InvoiceUUID uuid.UUID
@@ -93,7 +96,7 @@ func (s *Service) resolveDocuments(ctx context.Context, scope engagementctx.Scop
 				continue
 			}
 			if id, ok := RetailSaleSourceUUID(l.Source.Kind, l.Source.ID); ok {
-				docs[srcKey{l.Source.Kind, l.Source.ID}] = docRef{Kind: "retail_sale", Key: ZReportDocumentKey(id)}
+				docs[srcKey{l.Source.Kind, l.Source.ID}] = docRef{Kind: "retail_sale", RecordUUID: id, Key: ZReportDocumentKey(id)}
 				continue
 			}
 			id, err := strconv.ParseInt(l.Source.ID, 10, 64)
@@ -120,7 +123,7 @@ func (s *Service) resolveDocuments(ctx context.Context, scope engagementctx.Scop
 			return nil, err
 		}
 		for _, r := range banks {
-			d := docRef{Kind: BankSourceKind, Key: BankDocumentKey(r.Uuid)}
+			d := docRef{Kind: BankSourceKind, RecordUUID: r.Uuid, Key: BankDocumentKey(r.Uuid)}
 			if r.TransactionDate.Valid {
 				t := r.TransactionDate.Time
 				d.Date = &t

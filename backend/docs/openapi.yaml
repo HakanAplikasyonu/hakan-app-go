@@ -5872,6 +5872,35 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/expenses/{expenseUuid}/file:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+      - { name: expenseUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Dashboard]
+      operationId: getEngagementExpenseFile
+      summary: Expense document (preview)
+      description: |
+        Requires `tenant.receipts.read` and engagement access (#1167, month
+        screen). The document behind an expense: the photo it was read from
+        or the file a pre-accounting program sent (JPEG, PNG, WebP, HEIC or
+        PDF); 404 when the expense has no such document.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Image or PDF
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/EngagementForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/tenant/warnings:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -6134,6 +6163,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnvelopeWarningDecision"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/tenant/engagements/{engagementUuid}/warnings/review-flags:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - $ref: "#/components/parameters/EngagementUuid"
+    post:
+      tags: [Warnings]
+      operationId: flagEngagementRecord
+      summary: Flag a record for review (or clear the flag)
+      description: |
+        Requires `tenant.warnings.write` and engagement access (#1167, month
+        screen "İncelemeye işaretle"). `flagged: true` raises a
+        `REVIEW_FLAGGED` warning on the record (producer
+        `control:review_flag`, period = the given month); `flagged: false`
+        auto-resolves it. Resolving the warning also clears the flag. 404
+        when the record is not the engagement's.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [entity_type, entity_uuid, period, flagged]
+              properties:
+                entity_type: { type: string, enum: [invoice, expense, retail_sale, bank_transaction] }
+                entity_uuid: { type: string, format: uuid }
+                period: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+                flagged: { type: boolean }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: The record's flag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [flagged]
+                    properties:
+                      flagged: { type: boolean }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/TenantForbidden" }
@@ -36015,7 +36096,7 @@ components:
 
     JournalPreviewEntry:
       type: object
-      required: [uuid, period, entry_no, entry_date, entry_type, description, kind, status, editable, debit, credit, lines, issues]
+      required: [uuid, period, entry_no, entry_date, entry_type, description, kind, status, editable, debit, credit, lines, issues, sources]
       properties:
         uuid: { type: string, format: uuid }
         period: { type: string }
@@ -36038,6 +36119,15 @@ components:
           items: { $ref: "#/components/schemas/JournalPreviewIssue" }
         export: { $ref: "#/components/schemas/JournalDraftExport" }
         counterparty: { $ref: "#/components/schemas/JournalPreviewParty" }
+        sources:
+          type: array
+          description: "The records the voucher was built from, once each (#1167): the month screen shows the voucher's status and issues on its source record"
+          items:
+            type: object
+            required: [kind, uuid]
+            properties:
+              kind: { type: string, enum: [invoice, expense, retail_sale, bank_transaction] }
+              uuid: { type: string, format: uuid }
 
     JournalPreviewCari:
       type: object

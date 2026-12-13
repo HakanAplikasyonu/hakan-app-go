@@ -49,6 +49,7 @@ export const warningText: Record<string, string> = {
   REJECTED: "Alıcı faturayı reddetti.",
   RETAIL_ALREADY_INVOICED: "Perakende satış zaten faturalanmış",
   RETURNED: "Fatura iade yanıtı aldı; işleme karar verin.",
+  REVIEW_FLAGGED: "Ofis incelemeye işaretledi",
   ROUNDING_DIFFERENCE: "Kuruş farkı eşiği aşıldı: fark {{difference}} TL, eşik {{tolerance}} TL; fiş oluşturulmadı.",
   SGK_EXIT_NOTICE_MISSING: "{{employee}} için {{exit_date}} tarihli çıkış var, işten çıkış bildirgesi kaydı yok (son gün {{due_date}})",
   SGK_NOTICE_DUE_SOON: "{{employee}} için SGK bildirgesinin son günü {{due_date}}",

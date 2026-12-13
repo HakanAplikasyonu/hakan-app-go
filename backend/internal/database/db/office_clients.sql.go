@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getEngagementExpenseFile = `-- name: GetEngagementExpenseFile :one
+SELECT a.storage_key, a.content_type, a.size_bytes
+FROM expenses e
+JOIN attachments a ON a.taxpayer_id = e.taxpayer_id AND a.id = e.attachment_id
+WHERE e.taxpayer_id = $1 AND e.uuid = $2
+`
+
+type GetEngagementExpenseFileParams struct {
+	TaxpayerID  int64     `json:"taxpayer_id"`
+	ExpenseUuid uuid.UUID `json:"expense_uuid"`
+}
+
+type GetEngagementExpenseFileRow struct {
+	StorageKey  string      `json:"storage_key"`
+	ContentType pgtype.Text `json:"content_type"`
+	SizeBytes   int64       `json:"size_bytes"`
+}
+
+// Masrafın belgesi (#1167 ay ekranı): fotoğraftan okunan ya da ön muhasebe
+// programından gelen fişin dosyası. Masraf mükellefindir (taxpayer_id);
+// RLS ayrıca korur.
+func (q *Queries) GetEngagementExpenseFile(ctx context.Context, arg GetEngagementExpenseFileParams) (GetEngagementExpenseFileRow, error) {
+	row := q.db.QueryRow(ctx, getEngagementExpenseFile, arg.TaxpayerID, arg.ExpenseUuid)
+	var i GetEngagementExpenseFileRow
+	err := row.Scan(&i.StorageKey, &i.ContentType, &i.SizeBytes)
+	return i, err
+}
+
 const getEngagementReceiptImage = `-- name: GetEngagementReceiptImage :one
 SELECT a.storage_key, a.content_type, a.size_bytes
 FROM receipt_captures r

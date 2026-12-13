@@ -249,3 +249,31 @@ func TestAssemblePreviewEmpty(t *testing.T) {
 		t.Fatalf("empty: %+v", p)
 	}
 }
+
+func TestEntrySources(t *testing.T) {
+	inv, exp, z, bank := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	got := entrySources([]docRef{
+		{Kind: "invoice", InvoiceUUID: inv, Key: "a"},
+		{Kind: "invoice", InvoiceUUID: inv, Key: "a"}, // once
+		{Kind: "expense", ExpenseUUID: exp},
+		{Kind: "retail_sale", RecordUUID: z},
+		{Kind: BankSourceKind, RecordUUID: bank},
+		{Kind: "retail_sale"}, // no uuid: left out
+		{Kind: "payroll_run"},
+	})
+	want := []PreviewSource{
+		{Kind: "invoice", UUID: inv}, {Kind: "expense", UUID: exp},
+		{Kind: "retail_sale", UUID: z}, {Kind: BankSourceKind, UUID: bank},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("sources = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("source %d = %v, want %v", i, got[i], want[i])
+		}
+	}
+	if s := entrySources(nil); s == nil || len(s) != 0 {
+		t.Errorf("no documents: %v, want an empty list", s)
+	}
+}
