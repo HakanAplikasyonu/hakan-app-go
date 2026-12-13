@@ -49,7 +49,7 @@ export default function AraclarScreen() {
   return (
     <Screen style={{ maxWidth: 640, width: '100%', alignSelf: 'center' }}>
       <Text tone="muted">
-        Şirketinizin araçları. Akaryakıt fişindeki plaka bu listede yoksa fiş uyarıyla müşavirinize gider. Listeyi müşaviriniz de görür.
+        Akaryakıt fişindeki plaka listede yoksa fiş uyarıyla gider.
       </Text>
 
       <Card>

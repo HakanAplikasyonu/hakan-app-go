@@ -54,10 +54,7 @@ export default function InboxScreen() {
           <Text variant="heading" accessibilityRole="header">
             Gelen kutusu{period ? ` · ${period}` : ''}
           </Text>
-          <Text tone="muted">
-            Bu dönem sizi bekleyen işler. Türe dokunun; masraf fişi ve Z raporunu tek dokunuşla onaylayın, diğerlerinde mükellef ekranı
-            açılır.
-          </Text>
+          <Text tone="muted">Masraf fişi ve Z raporu tek dokunuşla onaylanır; diğerleri mükellefi açar.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityLabel="Türe göre bekleyen işler">
             <TypeChip testID="inbox-type-all" label="Tümü" count={counts?.total} active={type === null} onPress={() => setType(null)} />
             {inboxTypes.map((t) => (

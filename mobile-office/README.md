@@ -23,6 +23,7 @@ EXPO_PUBLIC_API_URL=http://<bilgisayar-ip>:8080 npx expo start
 | `EXPO_PUBLIC_SENTRY_DSN` | Sentry DSN (https). Boşsa çökme raporu kapalı (#241). |
 | `EXPO_PUBLIC_CLICKFIX_WIDGET_ID` | Destek (#387): ofis → yazılım sağlayıcısı ClickFix widget kimliği (web'deki `NEXT_PUBLIC_CLICKFIX_WIDGET_ID` ile aynı). Boşsa ana sayfada Destek düğmesi yok. Backend'de `CLICKFIX_IDENTITY_SECRET` tanımlıysa kullanıcı doğrulanmış tanıtılır. |
 | `EXPO_PUBLIC_HELP_URL` | Web yardım merkezinin https adresi (`…/yardim`, #522). Ana sayfadaki **Yardım** düğmesi rolün kılavuzunu açar: sahip ve yönetici ofis yöneticisi, diğer roller ofis çalışanı kılavuzu. Boşsa düğme görünmez. |
+| `EXPO_PUBLIC_WEB_URL` | Ofis panelinin (web) adresi (#1167). Mevzuat ekranındaki **Paylaş** düğmesi paylaşımın herkese açık bağlantısını (`/mevzuat/<ofis>/<paylaşım>`) bu adresle kurar. Boşsa API adresinden türetilir (`api.` → `app.`; yerelde 3000 portu); türetilemezse metin bağlantısız gider. |
 | `EXPO_PUBLIC_CLICKFIX_EMBED_URL` | ClickFix webview sayfası (https). Boşsa `https://getclickfix.com/widget-embed.html`. |
 | `EAS_OFFICE_PROJECT_ID` | `eas init` öncesinde push için EAS proje kimliği (mükellef uygulamasınınkinden ayrı). |
 
@@ -52,6 +53,19 @@ Mükellef ayrıntısındaki İSG satırı süresi dolan ve 30 gün içinde biten
 Panodaki **Sıradaki iş** satırı ofisin mükelleflerini dönem kapanışının sıradaki adımıyla listeler (`GET /v1/tenant/copilot/workflow`, `tenant.engagements.read`). İşi olanlar önce gelir. Dönem sunucudan gelir: önceki ay, ofis paneliyle aynı. Mükellef ayrıntısındaki **Sıradaki iş** kartı o mükellefin altı adımlık zincirini durumlarıyla gösterir (`GET .../engagements/{uuid}/copilot/workflow`): belgeler → banka → öneriler → fişler → aktarım → rapor.
 
 Mobil salt okumadır. Ekran açan adımlar uygulamadaki ekrana gider: "Önerileri incele" onay kuyruğunu, "Eksik belgelere bak" görevleri açar. Onay isteyen adımlar (banka eşleştirme, fiş oluşturma ve onayı, aktarım, rapor) ofis panelinde çalışır. Metinler ofis panelinin çevirisiyle aynıdır (`src/features/copilot/format.ts`).
+
+## Ofis dönemi, Mevzuat, e-Defter ve ayarlar (#1167)
+
+Pano, **Gelen kutusu** ve **Sıradaki iş** tek ofis dönemini gösterir: beyan dönemi (önceki ay, Türkiye saati), "Kasım 2026" biçiminde. Gelen kutusunun sunucu varsayılanı içinde bulunulan ay olduğundan `period` açıkça gönderilir. Bugün gelen yüklemeler mükellefe göre tek satırdır ("5 fiş · 06:41").
+
+| Ekran | İzin | Uç |
+|---|---|---|
+| Mevzuat (`mevzuat`) | `tenant.settings.read`, onay `tenant.settings.write` | `GET /v1/tenant/legislation?filter=relevant`, `POST …/seen`, `POST …/items/{uuid}/approve`, `GET …/posts/{uuid}`, `POST …/shares` |
+| e-Defter (`e-defter`) | `tenant.documents.read` | `GET /v1/tenant/e-defter?only_incomplete=true` (bu yıl) |
+
+Mevzuat'ta madde ofisin başlığı ve notuyla onaylanır; **Paylaş** telefonun paylaş menüsünü açar (WhatsApp vb.). Metin başlık, not, herkese açık sayfa bağlantısı (`EXPO_PUBLIC_WEB_URL` + `/mevzuat/<ofis>/<paylaşım>`) ve ofis adıdır. Panodaki e-Defter satırı yalnız eksik ya da süresi geçmiş berat varsa görünür.
+
+Görünüm (palet, açık/koyu), Yardım, Destek, Ofis değiştir ve Çıkış **Profil ve ayarlar** ekranındadır (`ayarlar`); panonun sağ üstündeki baş harfler açar.
 
 ## Bildirimler ve derin bağlantılar (#241)
 

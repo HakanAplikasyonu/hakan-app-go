@@ -64,8 +64,7 @@ export default function MesajlarScreen() {
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={c.brandText} />}
         ListHeaderComponent={
           <Text style={[metin.sm, { color: c.text2, padding: 16 }]}>
-            Mali müşavirinizin size gönderdiği SMS ve e-postalar. Son ödeme günü ya da eksik belge hatırlatmasını kaçırdıysanız buradan yeniden
-            okuyabilirsiniz. Tamamını görmek için mesaja dokunun.
+            Müşavirinizin gönderdiği SMS ve e-postalar. Tamamı için mesaja dokunun.
           </Text>
         }
         ListFooterComponent={

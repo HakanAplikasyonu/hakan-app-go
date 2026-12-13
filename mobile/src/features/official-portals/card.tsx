@@ -35,7 +35,7 @@ export function OfficialPortalsCard() {
         Resmi portallar
       </Text>
       <Text style={[metin.xs, { color: c.text3 }]}>
-        Resmi site tarayıcınızda açılır. HAKAN bu sitelerin şifresini bilmez; şifrenizi tarayıcınızın şifre yöneticisinde saklayabilirsiniz.
+        Tarayıcınızda açılır; şifreniz HAKAN&apos;a gelmez.
       </Text>
       {portals.map((p) => (
         <Pressable

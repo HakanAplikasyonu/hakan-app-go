@@ -19,14 +19,14 @@ export function EkstreKarti() {
     <Pressable
       testID="home-statement"
       accessibilityRole="button"
-      accessibilityLabel="Banka ekstresi gönder. PDF, Excel ya da fotoğraf; hareketler ofisinize aktarılır."
+      accessibilityLabel="Banka ekstresi gönder. PDF, Excel ya da fotoğraf."
       onPress={() => router.push('/ekstre-gonder')}
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
       <Kart style={styles.kart}>
         <Ikon ad="yukle" renk={c.brandText} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[metin.sm, { fontFamily: 'Inter_600SemiBold', color: c.text }]}>Banka ekstresi gönder</Text>
-          <Text style={[metin.xs, { color: c.text3 }]}>PDF, Excel ya da fotoğraf; hareketler ofisinize aktarılır</Text>
+          <Text style={[metin.xs, { color: c.text3 }]}>PDF, Excel ya da fotoğraf</Text>
         </View>
         <Ikon ad="sag" boyut={16} renk={c.text3} />
       </Kart>

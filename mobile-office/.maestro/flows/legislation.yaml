@@ -1,0 +1,71 @@
+# Mevzuat ve e-Defter (#1167, mobil): panodan Mevzuat açılır, ilk ilgili
+# madde ofisin başlığı ve notuyla onaylanır, onaydan sonra Paylaş düğmesi
+# (telefonun paylaş menüsü) görünür; menünün kendisi açılmaz. Demo seed
+# Resmî Gazete maddelerini yazar (backend/cmd/demo-seed/legislation.go).
+# e-Defter uyarısı varsa (eksik ya da süresi geçmiş berat) listesi açılır.
+appId: app.hakan.office
+name: legislation
+tags: [smoke]
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "stat-uploads"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "open-legislation"
+    direction: DOWN
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: "open-edefter"
+    commands:
+      - tapOn:
+          id: "open-edefter"
+      - extendedWaitUntil:
+          visible:
+            id: "edefter-list"
+          timeout: 20000
+      - takeScreenshot: musavir-edefter
+      - back
+      - scrollUntilVisible:
+          element:
+            id: "open-legislation"
+          direction: DOWN
+          timeout: 15000
+- tapOn:
+    id: "open-legislation"
+- extendedWaitUntil:
+    visible:
+      id: "legislation-row"
+    timeout: 20000
+- assertVisible: "Resmî Gazete"
+- takeScreenshot: musavir-mevzuat
+- tapOn:
+    id: "legislation-approve"
+    index: 0
+- assertVisible:
+    id: "legislation-approve-title"
+- assertVisible:
+    id: "legislation-approve-note"
+- scrollUntilVisible:
+    element:
+      id: "legislation-approve-confirm"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "legislation-approve-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "legislation-share-now"
+    timeout: 15000
+- takeScreenshot: musavir-mevzuat-onaylandi
+- tapOn:
+    id: "legislation-approved-close"
+- extendedWaitUntil:
+    visible:
+      id: "legislation-share"
+    timeout: 15000
+- back
