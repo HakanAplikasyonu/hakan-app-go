@@ -80,7 +80,6 @@ import { SiteView, type SiteViewData } from "./site-view";
  */
 export function SiteBuilderPage() {
   const { t } = useLocale();
-  const tenant = useTenant();
   const { can } = usePermission();
   const canWrite = can(permissions.tenant.settings.write);
   const query = useOfficeSite();
@@ -94,13 +93,6 @@ export function SiteBuilderPage() {
       description={t("site.description")}
       permission={permissions.tenant.settings.read}
       forbiddenFallback={<TenantForbidden />}
-      breadcrumbs={[
-        {
-          label: tenant.organization.name,
-          href: routes.tenant.home(tenant.slug),
-        },
-        { label: t("site.title") },
-      ]}
     >
       <TabStrip aria-label={t("site.tabs_label")} className="mb-4">
         <TabStripItem

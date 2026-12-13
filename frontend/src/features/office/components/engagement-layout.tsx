@@ -19,6 +19,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
 import {
   Command,
   CommandEmpty,
@@ -809,6 +810,99 @@ const PeriodStrip = memo(function PeriodStrip({
   );
 });
 
+/** Ay çipinin durum rengi (taçla aynı anlam). */
+const CHIP_DOT: Record<string, string> = {
+  locked: "bg-step-done",
+  blocked: "bg-status-blocking",
+  pending: "bg-status-warning",
+  changes: "bg-status-warning",
+  ready: "bg-status-approved",
+  open: "bg-step-pending",
+  no_data: "bg-step-pending",
+};
+
+/**
+ * Ay ekranındaki dönem şeridi (#1167 UX): tek satır ay çipleri. Çip ayın
+ * kısa adı ve durum noktasıdır; durum ve açık uyarı sayısı adında okunur
+ * ve ipucunda görünür. Seçim üst çubuktaki ofis dönemidir (tek kaynak).
+ */
+const CompactPeriodStrip = memo(function CompactPeriodStrip({
+  cells,
+  current,
+  onPick,
+}: {
+  cells: Cell[];
+  current: string | undefined;
+  onPick: (period: string) => void;
+}) {
+  const { t, locale } = useLocale();
+  const month = (p: string) =>
+    dayLabel(`${p}-01`, locale, { month: "short", year: "2-digit" });
+  return (
+    <section
+      aria-labelledby="period-strip-title"
+      className="flex min-w-0 items-center gap-2"
+      data-testid="period-strip-compact"
+    >
+      <h2 id="period-strip-title" className="sr-only">
+        {t("office.engagement.strip_title")}
+      </h2>
+      <ol className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5">
+        {cells.map((cell) => {
+          const { key } = periodCrown(cell);
+          const on = cell.period === current;
+          const label = t(`office.engagement.state_${key}`);
+          const warnings =
+            cell.open_warnings > 0
+              ? t("office.engagement.strip_open_warnings", {
+                  count: cell.open_warnings,
+                })
+              : "";
+          const name = [periodLabel(cell.period, locale), label, warnings]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <li key={cell.period} className="shrink-0">
+              <Hint label={name}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={on}
+                  aria-label={name}
+                  onClick={() => onPick(cell.period)}
+                  className={cn(
+                    "h-8 gap-1.5 rounded-full border px-3 text-xs font-medium max-md:min-h-11",
+                    on
+                      ? "border-brand bg-brand-tint text-brand-text hover:bg-brand-tint"
+                      : "border-line bg-surface hover:bg-surface-2",
+                  )}
+                >
+                  <span
+                    className={cn("size-2 rounded-full", CHIP_DOT[key])}
+                    aria-hidden
+                  />
+                  <span className="font-mono tabular-nums">
+                    {month(cell.period)}
+                  </span>
+                  {cell.open_warnings > 0 ? (
+                    <span
+                      className="bg-warn-tint text-warn rounded-full px-1.5 text-[10px] leading-4 tabular-nums"
+                      aria-hidden
+                    >
+                      {cell.open_warnings}
+                    </span>
+                  ) : null}
+                </Button>
+              </Hint>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+});
+
 /**
  * Mükellef detayının ortak düzeni (#468): başlık (unvan, VKN), sekme çubuğu
  * ve dönem şeridi her alt sayfada tek kaynaktan çizilir; alt sayfalar
@@ -823,6 +917,8 @@ export function EngagementLayout({
 }) {
   const { t } = useLocale();
   const { focus, period: selected, setPeriod } = useOfficePeriod();
+  // Ay ekranında şerit tek satırlık çiplerdir (#1167 UX).
+  const onMonth = (usePathname() ?? "").endsWith("/month");
   // Efor (#1167): sayfa görünür ve çalışan etkinken süre tutulur.
   useEffortHeartbeat(engagement);
   // Yalnız bu mükellefin satırı: ofis matrisi önbellekteyse başlık
@@ -840,7 +936,9 @@ export function EngagementLayout({
     [data, engagement],
   );
   const showAll = useCallback(() => setPeriod(ALL_PERIODS), [setPeriod]);
-  const period = (cells.find((c) => c.period === focus) ?? cells.at(-1))
+  // Ay ekranı "Tüm dönemler"de bu ayı gösterir; notlar da o ay için.
+  const shown = onMonth ? (selected ?? cells.at(-1)?.period) : focus;
+  const period = (cells.find((c) => c.period === shown) ?? cells.at(-1))
     ?.period;
   const selectedCell = cells.find((c) => c.period === period);
 
@@ -895,7 +993,14 @@ export function EngagementLayout({
         )}
         <EffortPrivacyNote />
         <EngagementTabs engagement={engagement} />
-        {row ? (
+        {row && onMonth ? (
+          // Ay ekranı tek bir ayı gösterir: seçim yoksa bu ay (son çip).
+          <CompactPeriodStrip
+            cells={cells}
+            current={selected ?? cells.at(-1)?.period}
+            onPick={setPeriod}
+          />
+        ) : row ? (
           <PeriodStrip
             cells={cells}
             selected={selected}
@@ -903,7 +1008,7 @@ export function EngagementLayout({
             onAll={showAll}
           />
         ) : matrix.isLoading ? (
-          <Skeleton className="h-24 w-full" />
+          <Skeleton className={onMonth ? "h-8 w-full" : "h-24 w-full"} />
         ) : null}
         {period && cells.find((c) => c.period === period)?.locked ? (
           <LockedPeriodNote engagement={engagement} period={period} />

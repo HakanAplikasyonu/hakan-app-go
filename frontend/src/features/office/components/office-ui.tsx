@@ -2,6 +2,7 @@
 
 import { type ReactNode, useId } from "react";
 
+import { InfoHint } from "@/components/ui/hint";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
@@ -142,6 +143,7 @@ export function Panel({
   id,
   title,
   description,
+  details,
   actions,
   children,
   className,
@@ -150,6 +152,8 @@ export function Panel({
   id?: string;
   title?: ReactNode;
   description?: ReactNode;
+  /** Açıklamanın ayrıntısı: "?" ipucunda (açıklama tek satır kalır). */
+  details?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -168,7 +172,10 @@ export function Panel({
           <div>
             {title ? <h2 className="text-sm font-semibold">{title}</h2> : null}
             {description ? (
-              <p className="text-muted-foreground text-xs">{description}</p>
+              <p className="text-muted-foreground flex items-center gap-1 text-xs">
+                <span>{description}</span>
+                {details ? <InfoHint>{details}</InfoHint> : null}
+              </p>
             ) : null}
           </div>
           {actions}

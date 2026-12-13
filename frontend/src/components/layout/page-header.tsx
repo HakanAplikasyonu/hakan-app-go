@@ -4,10 +4,13 @@ import {
   Breadcrumb,
   type BreadcrumbItem,
 } from "@/components/layout/breadcrumb";
+import { InfoHint } from "@/components/ui/hint";
 
 type PageHeaderProps = {
   title: string;
   description?: string;
+  /** Açıklamanın ayrıntısı: tek satırlık açıklamanın yanında "?" ipucu. */
+  details?: ReactNode;
   icon?: ReactNode;
   breadcrumbs?: BreadcrumbItem[];
   actions?: ReactNode;
@@ -21,6 +24,7 @@ type PageHeaderProps = {
 export function PageHeader({
   title,
   description,
+  details,
   icon,
   breadcrumbs,
   actions,
@@ -47,7 +51,10 @@ export function PageHeader({
             {title}
           </Heading>
           {description ? (
-            <p className="text-text-2 max-w-3xl text-sm">{description}</p>
+            <p className="text-text-2 flex max-w-3xl items-center gap-1 text-sm">
+              <span>{description}</span>
+              {details ? <InfoHint>{details}</InfoHint> : null}
+            </p>
           ) : null}
         </div>
         {actions ? (

@@ -244,6 +244,15 @@ export function useOfficePendingTransfers(slug: string) {
   });
 }
 
+/** Ayın fişleri mükellef ve tür başına (Aktarımlar özeti, #1167). */
+export function useOfficeMonthKinds(slug: string, period: string) {
+  return useQuery({
+    queryKey: journalKeys.officeMonthKinds(slug, period),
+    queryFn: () => journalService.officeMonthKinds(slug, period),
+    enabled: !!period,
+  });
+}
+
 export function useOfficeTransfers(slug: string) {
   return useQuery({
     queryKey: journalKeys.officeTransfers(slug),

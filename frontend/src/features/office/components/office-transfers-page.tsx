@@ -254,6 +254,7 @@ export function OfficeTransfersPage() {
       <PageHeader
         title={t("office.transfers.title")}
         description={t("office.transfers.description")}
+        details={t("office.transfers.description_details")}
         icon={<ArrowRightLeft className="size-6" />}
       />
       <TransferOverviewTable />
@@ -267,6 +268,7 @@ export function OfficeTransfersPage() {
               })
             : t("office.transfers.pending_description")
         }
+        details={t("office.transfers.pending_details")}
       >
         <div className="p-4">
           <EntityTable<PendingJournalTransfer>
@@ -290,6 +292,7 @@ export function OfficeTransfersPage() {
       <Panel
         title={t("office.transfers.recent_title")}
         description={t("office.transfers.recent_description")}
+        details={t("office.transfers.recent_details")}
       >
         <div className="p-4">
           <EntityTable<OfficeJournalTransfer>

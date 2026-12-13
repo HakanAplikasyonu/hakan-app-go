@@ -10,7 +10,6 @@ import { EmptyState } from "@/components/common/empty-state";
 import { StatusPill } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MonthPicker } from "@/components/ui/month-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -37,6 +36,7 @@ import {
   type EffortRate,
   type EffortReportRow,
 } from "../services/effort.service";
+import { useOfficePeriod } from "../period";
 import { Panel } from "./office-ui";
 
 function AmountCell({
@@ -93,7 +93,9 @@ export function OfficeEffortPage() {
   const { t, locale } = useLocale();
   const { slug } = useTenant();
   const qc = useQueryClient();
-  const [month, setMonth] = useState(currentMonth());
+  // Ay, üst çubuktaki ofis dönemi (tek kaynak); "Tüm dönemler"de bu ay.
+  const { period } = useOfficePeriod();
+  const month = period ?? currentMonth();
 
   const q = useQuery({
     queryKey: effortKeys.report(slug, month),
@@ -148,12 +150,6 @@ export function OfficeEffortPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <MonthPicker
-              id="effort-month"
-              aria-label={t("office.effort.month")}
-              value={month}
-              onChange={(v) => v && setMonth(v)}
-            />
             <Button
               size="sm"
               variant="outline"

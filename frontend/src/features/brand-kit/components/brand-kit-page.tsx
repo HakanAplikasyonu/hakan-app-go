@@ -14,7 +14,6 @@ import { Switch } from "@/components/ui/switch";
 import { TabStrip, TabStripItem } from "@/components/ui/tab-strip";
 import { Textarea } from "@/components/ui/textarea";
 import { permissions } from "@/config/permissions";
-import { routes } from "@/config/routes";
 import { TenantForbidden } from "@/features/tenant/components/tenant-forbidden";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { resolveLogoSrc } from "@/lib/branding/logo-url";
@@ -65,7 +64,6 @@ import {
  */
 export function BrandKitPage() {
   const { t } = useLocale();
-  const tenant = useTenant();
   const { can } = usePermission();
   const query = useBrandKit();
 
@@ -75,13 +73,6 @@ export function BrandKitPage() {
       description={t("brandkit.description")}
       permission={permissions.tenant.settings.read}
       forbiddenFallback={<TenantForbidden />}
-      breadcrumbs={[
-        {
-          label: tenant.organization.name,
-          href: routes.tenant.home(tenant.slug),
-        },
-        { label: t("brandkit.title") },
-      ]}
     >
       {query.isPending ? (
         <Loading />

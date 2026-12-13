@@ -8,6 +8,28 @@
 import type { PeriodMatrixRow } from "../services/periods.service";
 import { isSingleEntry } from "./ledger-type";
 
+/**
+ * Satırın en ağır işi: engelleyici uyarı > uyarı > onay bekleyen öneri >
+ * işlenmemiş kayıt / eksik belge.
+ */
+export type TodoSeverity = "blocker" | "warning" | "review" | "pending";
+
+const SEVERITY_RANK: Record<TodoSeverity, number> = {
+  blocker: 0,
+  warning: 1,
+  review: 2,
+  pending: 3,
+};
+
+export function todoSeverity(
+  r: Pick<TodoRow, "blockers" | "warnings" | "review">,
+): TodoSeverity {
+  if (r.blockers > 0) return "blocker";
+  if (r.warnings > 0) return "warning";
+  if (r.review > 0) return "review";
+  return "pending";
+}
+
 export type TodoRow = {
   engagement: string;
   title: string;
@@ -21,6 +43,7 @@ export type TodoRow = {
   total: number;
   /** İşletme defteri / serbest meslek: fiş yok, ay ekranı yerine özet. */
   singleEntry: boolean;
+  severity: TodoSeverity;
 };
 
 type Cell = PeriodMatrixRow["cells"][number];
@@ -32,8 +55,8 @@ function pendingOf(cell: Cell | undefined): number {
 
 /**
  * Satırlar: dönem matrisinin o ayki hücresi ve kuyruğun mükellef sayıları.
- * Hiç işi olmayan mükellef listelenmez. Engelleyici uyarısı olan önce, sonra
- * işi çok olan; eşitlikte unvan sırası.
+ * Hiç işi olmayan mükellef listelenmez. Önem sırası: engelleyici, uyarı,
+ * öneri, işlenmemiş kayıt; aynı önemde o işi çok olan; eşitlikte unvan.
  */
 export function todoRows(
   matrix: readonly PeriodMatrixRow[],
@@ -57,8 +80,10 @@ export function todoRows(
       missing: cell?.missing_documents ?? 0,
       total: 0,
       singleEntry: isSingleEntry(m.ledger_type),
+      severity: "pending",
     };
     row.total = row.review + row.warnings + row.pending + row.missing;
+    row.severity = todoSeverity(row);
     if (row.total > 0) rows.push(row);
   }
   // Matriste olmayan (ör. yeni) mükellefin önerileri de kaybolmasın.
@@ -75,11 +100,22 @@ export function todoRows(
       missing: 0,
       total: r.total,
       singleEntry: false,
+      severity: "review",
     });
   }
+  // Önem sırası; aynı önemde o işin sayısı, sonra toplam iş, sonra unvan.
+  const weight = (r: TodoRow) =>
+    r.severity === "blocker"
+      ? r.blockers
+      : r.severity === "warning"
+        ? r.warnings
+        : r.severity === "review"
+          ? r.review
+          : r.pending + r.missing;
   return rows.sort(
     (a, b) =>
-      Number(b.blockers > 0) - Number(a.blockers > 0) ||
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+      weight(b) - weight(a) ||
       b.total - a.total ||
       a.title.localeCompare(b.title, "tr"),
   );

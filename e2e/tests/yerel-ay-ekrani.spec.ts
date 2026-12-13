@@ -3,12 +3,13 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { addConsentedTaxpayer, Api, deriveUbl, DEMO, officePath, uiLogin, uniqueVkn } from "./lib";
 
 /**
- * Mükellefin ay ekranı (#1167): ayın fişleri tür sekmelerinde, her sekmede
- * kaç fiş ve kaçı sorunlu; "Sorunlu" süzgeci yalnız sorunlu fişi gösterir,
- * sorunlu fiş renkli, sorunsuz fiş "Hazır" tikli; fişin yan panelinde sorun
- * açıklaması. Seçilen fişlerin türü "Luca'ya aktar" penceresine seçili
- * gelir; türlerin bu ayki aktarım durumu sekmede yazar. Ekrana bırakılan
- * e-Fatura XML'i mevcut yükleme yoluna gider.
+ * Mükellefin ay ekranı (#1167): ayın fişleri tür kartlarında (bütün türler
+ * sabit sırada, boş tür 0), her kartta kaç fiş ve kaçı sorunlu; "Sorunlu"
+ * süzgeci yalnız sorunlu fişi gösterir, sorunlu fiş renkli ve sorunu
+ * satırda yazar, sorunsuz fiş "Hazır" tikli; fişin yan panelinde sorun
+ * açıklaması. Fiş seçilince altta yapışkan çubuk: seçilen fişlerin türü
+ * "Luca'ya aktar" penceresine seçili gelir; türlerin bu ayki aktarım durumu
+ * kartta yazar. Ekrana bırakılan e-Fatura XML'i mevcut yükleme yoluna gider.
  *
  * Luca'ya bir şey gönderilmez: yardımcı ayarı ve ayın aktarım görevleri
  * page.route ile taklit edilir, pencere başlatılmadan kapatılır.
@@ -79,11 +80,22 @@ test("sekmeler fiş ve sorunlu sayısını gösterir; Sorunlu süzgeci", async (
   const bank = office.getByTestId("month-tab-bank");
   await expect(bank).toContainText("Banka 1");
   await expect(bank).toContainText("Sorun yok");
-  // Fişi olmayan türün sekmesi yok.
-  await expect(office.getByTestId("month-tab-sales_invoice")).toHaveCount(0);
+  // Bütün türler sabit sırada, fişi olmayan tür 0 der.
+  const kinds = office.getByTestId("month-tabs").getByRole("tab");
+  await expect(kinds).toHaveText([/^Tümü/, /^Alış/, /^Satış/, /^Masraf/, /^Z raporu/, /^Banka/, /^Diğer/]);
+  await expect(office.getByTestId("month-tab-sales_invoice")).toHaveAttribute("data-total", "0");
+  await expect(office.getByTestId("month-tab-sales_invoice")).toContainText("Kayıt yok");
 
-  // Satırın durumu: sorunlu renkli, sorunsuz "Hazır".
+  // Dönem tek kaynaktan: sayfada ayrı dönem seçici ve "Ay ekranı" başlığı yok.
+  await expect(office.getByTestId("month-page").getByRole("combobox", { name: "Dönem" })).toHaveCount(0);
+  await expect(office.getByRole("heading", { name: "Ay ekranı" })).toHaveCount(0);
+  await expect(office.getByTestId("period-strip-compact")).toBeVisible();
+
+  // Satırın durumu: sorunlu renkli ve sorunu satırda yazar, sorunsuz "Hazır".
   await expect(entryRow(drafts["masraf-sorunlu"])).toHaveAttribute("data-state", "blocked");
+  await expect(entryRow(drafts["masraf-sorunlu"]).getByTestId("month-entry-issue-text")).toContainText(
+    "Borç ve alacak tutmuyor",
+  );
   await expect(entryRow(drafts["masraf-temiz"])).toHaveAttribute("data-state", "ready");
   await expect(entryRow(drafts["masraf-temiz"]).getByTestId("month-entry-ready")).toBeVisible();
 
@@ -193,10 +205,14 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
   await expect(bankState).toHaveAttribute("data-state", "sent");
   await expect(bankState).toContainText("Luca'ya aktarıldı");
 
-  // Banka fişini seç: düğme banka türünü söyler, pencerede banka seçili.
+  // Banka fişini seç: altta yapışkan seçim çubuğu; düğme banka türünü
+  // söyler, pencerede banka seçili.
+  await expect(office.getByTestId("month-selection-bar")).toHaveCount(0);
   await entryRow(drafts.banka).getByTestId("month-select-entry").click();
-  await expect(office.getByTestId("month-selected")).toContainText("1 fiş seçili");
-  const send = office.getByTestId("luca-send-month");
+  const bar = office.getByTestId("month-selection-bar");
+  await expect(bar).toBeVisible();
+  await expect(bar.getByTestId("month-selected")).toContainText("1 fiş seçili");
+  const send = bar.getByTestId("luca-send-month");
   await expect(send).toContainText("Banka hareketleri");
   await send.click();
   await expect(office.getByTestId("luca-send-kind-bank")).toBeChecked();
@@ -204,6 +220,9 @@ test("türün aktarım durumu sekmede; seçilen türler aktarım penceresine gel
   // Masrafların aktarımı sürüyor: o tür yeniden seçilemez.
   await expect(office.getByTestId("luca-send-kind-expenses")).toBeDisabled();
   await office.getByRole("button", { name: "Vazgeç" }).click();
+  // Seçim kalkınca çubuk gider.
+  await bar.getByTestId("month-clear-selection").click();
+  await expect(office.getByTestId("month-selection-bar")).toHaveCount(0);
 
   await office.unroute(/\/api\/v1\/tenant\/desktop-helper-settings(\?|$)/);
   await office.unroute(/\/api\/v1\/tenant\/agent-tasks(\?|$)/);
