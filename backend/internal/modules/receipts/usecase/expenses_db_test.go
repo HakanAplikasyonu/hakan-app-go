@@ -202,7 +202,7 @@ func TestExpensePostingAgainstPostgres(t *testing.T) {
 	if _, err := svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{CategoryCode: &cat}); err != ErrState {
 		t.Fatalf("category after approval: %v", err)
 	}
-	_, err = pool.Exec(ctx, `UPDATE journal_drafts SET status = 'approved' WHERE uuid = $1`, v.Journal.UUID)
+	_, err = pool.Exec(ctx, `UPDATE journal_drafts SET status = 'approved', approved_at = NOW() WHERE uuid = $1`, v.Journal.UUID)
 	must(err)
 	if _, err := svc.SetExpensePosting(ctx, sc, x.UUID, user, PostingInput{AccountCode: &acc}); err != ErrState {
 		t.Fatalf("account after the draft was approved: %v", err)
