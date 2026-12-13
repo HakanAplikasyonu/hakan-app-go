@@ -548,7 +548,7 @@ func (t *turn) recentUploads(ctx context.Context, _ json.RawMessage) (aitools.Re
 		out = append(out, row{File: f.FileName, Title: f.Title, State: f.State})
 	}
 	if len(out) == 0 {
-		t.say("Bu sohbete henüz dosya bırakılmadı. Fiş fotoğraflarını, ekstreleri ve e-faturaları buraya sürükleyebilirsiniz.")
+		t.say("Bu sohbete henüz dosya bırakılmadı. Fiş fotoğraflarını, ekstreleri ve e-Faturaları buraya sürükleyebilirsiniz.")
 		return aitools.JSONResult(map[string]any{"files": []row{}}), nil
 	}
 	t.card(c)

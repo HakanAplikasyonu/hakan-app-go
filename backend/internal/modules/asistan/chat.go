@@ -100,6 +100,10 @@ func (s *Service) Ask(ctx context.Context, v Viewer, in AskInput, emit Emit) (As
 	}
 	t := &turn{s: s, v: v, text: text, ctxEng: in.EngagementUUID, emit: emit}
 	t.period = copilot.ParsePeriod(text, s.now())
+	if in.Period != "" && relativeThisMonth(text) && t.period == copilot.ParsePeriod("bu ay", s.now()) {
+		// "Bu ay" on a page of another month means that page's month.
+		t.period = ""
+	}
 	t.explicitPeriod = t.period != ""
 	if t.period == "" {
 		t.period = in.Period
@@ -290,7 +294,7 @@ func (s *Service) askRules(ctx context.Context, t *turn) error {
 	case has(f, "durum", "ozet", "kapanis", "nerede", "sirada", "ne var") || name != "":
 		return run(ToolMonth)
 	case has(f, "merhaba", "selam", "yardim", "neler yap"):
-		t.say("Merhaba! Mükelleften gelen dosyaları buraya bırakın; Z raporunu, fişi, ekstreyi ve e-faturayı yerine ben koyarım. Sorularınızı da yanıtlarım.")
+		t.say("Merhaba! Mükelleften gelen dosyaları buraya bırakın; Z raporunu, fişi, ekstreyi ve e-Faturayı yerine ben koyarım. Sorularınızı da yanıtlarım.")
 		t.suggestions = starterSuggestions()
 		return nil
 	}
@@ -434,3 +438,9 @@ func (t *turn) periodArg(p string) string {
 }
 
 func pgInt8(id int64) pgtype.Int8 { return pgtype.Int8{Int64: id, Valid: id > 0} }
+
+// relativeThisMonth reports a sentence that says "bu ay" (this month, bu
+// ayın …): with a chat month set, that month stands for it.
+func relativeThisMonth(text string) bool {
+	return strings.Contains(" "+copilot.Fold(text)+" ", " bu ay")
+}

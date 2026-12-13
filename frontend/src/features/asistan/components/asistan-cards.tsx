@@ -166,6 +166,14 @@ export function FileCardView({
   );
 }
 
+/** The common answers of "Bu dosya ne?"; the rest sit behind "Diğer". */
+const MAIN_KINDS = new Set([
+  "z_report",
+  "expense_receipt",
+  "bank_statement",
+  "e_invoice",
+]);
+
 function Question({
   card,
   onResolve,
@@ -177,6 +185,7 @@ function Question({
   const [busy, setBusy] = useState(false);
   const q = card.question!;
   const qid = `q-${card.message_uuid}`;
+  const [allKinds, setAllKinds] = useState(false);
   const run = async (body: ResolveBody) => {
     setBusy(true);
     try {
@@ -199,7 +208,10 @@ function Question({
         <PeriodAnswer onPick={(period) => run({ period })} />
       ) : (
         <div className="flex flex-wrap gap-1.5">
-          {q.options.map((o) => (
+          {(q.code === "kind" && !allKinds
+            ? q.options.filter((o) => MAIN_KINDS.has(o.value))
+            : q.options
+          ).map((o) => (
             <Button
               key={o.value}
               size="sm"
@@ -216,6 +228,16 @@ function Question({
               {o.label}
             </Button>
           ))}
+          {q.code === "kind" && !allKinds ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setAllKinds(true)}
+            >
+              {t("office.asistan.other_kinds")}
+            </Button>
+          ) : null}
         </div>
       )}
       {q.code === "taxpayer" ? (

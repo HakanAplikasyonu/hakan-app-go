@@ -6582,6 +6582,7 @@
   "asistan.state_dismissed": "Ignored",
   "asistan.state_duplicate": "Already uploaded",
   "asistan.dismiss": "Ignore",
+  "asistan.other_kinds": "Other kinds…",
   "asistan.search_taxpayer": "Search clients",
   "asistan.period_label": "Month",
   "asistan.period_apply": "Save to this month",

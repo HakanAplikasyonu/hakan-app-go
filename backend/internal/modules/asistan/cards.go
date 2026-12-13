@@ -30,7 +30,7 @@ const (
 
 var categoryLabels = map[string]string{
 	CatZReport: "Z raporu", CatExpense: "Masraf fişi", CatFuel: "Akaryakıt fişi", CatPurchase: "Alış faturası",
-	CatReceipt: "Fiş", CatBank: "Banka ekstresi", CatEInvoice: "E-fatura", CatPayroll: "Bordro dökümü",
+	CatReceipt: "Fiş", CatBank: "Banka ekstresi", CatEInvoice: "e-Fatura", CatPayroll: "Bordro dökümü",
 	CatTrialBalance: "Mizan", CatAccountPlan: "Hesap planı", CatForeign: "Yabancı fatura", CatUnknown: "Tanınmadı",
 }
 
@@ -85,7 +85,7 @@ var kindChoices = []struct {
 	{"fuel_receipt", documents.KindReceipt, extract.KindFuel, "Akaryakıt fişi"},
 	{"purchase_invoice", documents.KindReceipt, extract.KindPurchaseInvoice, "Alış faturası"},
 	{"bank_statement", documents.KindBankStatement, "", "Banka ekstresi"},
-	{"e_invoice", documents.KindEInvoice, "", "E-fatura (XML)"},
+	{"e_invoice", documents.KindEInvoice, "", "e-Fatura (XML)"},
 	{"payroll", documents.KindPayroll, "", "Bordro dökümü"},
 	{"trial_balance", documents.KindTrialBalance, "", "Mizan"},
 	{"foreign_invoice", documents.KindForeignInvoice, "", "Yabancı fatura"},
@@ -345,7 +345,7 @@ func cardLink(c FileCard) *Link {
 }
 
 // BatchSummary is the line after a drop: "12 dosya: 5 masraf, 3 Z raporu,
-// 1 banka ekstresi (48 hareket), 2 e-fatura, 1 tanınmadı".
+// 1 banka ekstresi (48 hareket), 2 e-Fatura, 1 tanınmadı".
 func BatchSummary(cards []FileCard) string {
 	if len(cards) == 0 {
 		return ""
@@ -353,7 +353,7 @@ func BatchSummary(cards []FileCard) string {
 	order := []string{CatExpense, CatFuel, CatReceipt, CatPurchase, CatZReport, CatBank, CatEInvoice, CatPayroll, CatTrialBalance, CatAccountPlan, CatForeign}
 	words := map[string]string{
 		CatExpense: "masraf", CatFuel: "akaryakıt fişi", CatReceipt: "fiş", CatPurchase: "alış faturası",
-		CatZReport: "Z raporu", CatBank: "banka ekstresi", CatEInvoice: "e-fatura", CatPayroll: "bordro",
+		CatZReport: "Z raporu", CatBank: "banka ekstresi", CatEInvoice: "e-Fatura", CatPayroll: "bordro",
 		CatTrialBalance: "mizan", CatAccountPlan: "hesap planı", CatForeign: "yabancı fatura",
 	}
 	count := map[string]int{}

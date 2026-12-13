@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/asistan"
@@ -76,6 +77,8 @@ func TestAsistanRoutesFilesIntoIntakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A new ETTN: the demo office already holds the seeded invoice.
+	ubl = bytes.ReplaceAll(ubl, []byte("349D1B09-0E30-5F7B-9DA5-18F15F4029C2"), []byte(strings.ToUpper(uuid.NewString())))
 	cards := asistanCards(t, e.asistanUpload(t, e.ownerTok, "fatura.xml", ubl, batch))
 	if len(cards) != 1 || cards[0].Kind != "e_invoice" || cards[0].State != asistan.FileImported ||
 		cards[0].EngagementUUID == nil || cards[0].EngagementUUID.String() != atlas {
@@ -92,8 +95,9 @@ func TestAsistanRoutesFilesIntoIntakes(t *testing.T) {
 	}
 
 	// MT940 bank statement: no VKN inside, the chat's taxpayer is used.
+	ref := strings.ToUpper(uuid.NewString()[:8])
 	sta := ":20:ASISTANDB\n:25:TR760001000519786457841326\n:60F:C250301TRY1000,00\n" +
-		":61:2503050305C250,00NTRFNONREF//ADB1\n:86:EFT GELEN ASISTAN DB TESTI\n:62F:C250305TRY1250,00\n"
+		":61:2503050305C250,00NTRFNONREF//A" + ref + "\n:86:EFT GELEN ASISTAN " + ref + "\n:62F:C250305TRY1250,00\n"
 	cards = asistanCards(t, e.asistanUpload(t, e.ownerTok, "ekstre.sta", []byte(sta),
 		map[string]string{"batch": "db-test", "engagement_uuid": atlas}))
 	if len(cards) != 1 || cards[0].Kind != "bank_statement" || cards[0].State != asistan.FileImported ||
@@ -113,7 +117,7 @@ func TestAsistanRoutesFilesIntoIntakes(t *testing.T) {
 	req.Header.Set("X-Organization", "demo-smmm")
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "e-fatura") || !strings.Contains(rec.Body.String(), "tanınmadı") {
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "e-Fatura") || !strings.Contains(rec.Body.String(), "tanınmadı") {
 		t.Fatalf("summary = %d %s", rec.Code, rec.Body)
 	}
 }

@@ -12,6 +12,7 @@ import { Api, DEMO, deriveUbl, engagementOf, officePath, setOfficePeriod, uiLogi
  * yok (CI): yanıtlar kurallarla verilir.
  *
  * Veri: demo ofisi, Atlas Gıda, başka testlerin kullanmadığı Mart 2025.
+ * Fotoğrafın ayı okunan tarihten gelir (CI'de okuma yok, başlıkta ay yok).
  * Her koşu benzersiz dosya üretir (fotoğrafa rastgele kuyruk, ekstreye
  * benzersiz referans, e-faturaya yeni ETTN); tekrar koşu "zaten yüklü" olmaz.
  * Sohbet kullanıcı başına tutulduğu için dosyadaki testler sırayla koşar.
@@ -116,26 +117,25 @@ function zip(name: string, files: FilePayload[]): FilePayload {
   return { name, mimeType: "application/zip", buffer: Buffer.concat([...locals, cd, end]) };
 }
 
-/** Karışık paket: Z, masraf, ekstre, e-fatura, ZIP (seed faturası + akaryakıt), tanınmayan dosya. */
-function batch(): FilePayload[] {
-  const seeded = readFileSync(path.join(DEMO.ublDir, "atlas-01-temel-satis.xml"));
+/** Karışık paket: Z, masraf, ekstre, e-fatura, ZIP (e-fatura + akaryakıt), tanınmayan dosya. */
+function batch(sta: FilePayload = statement()): FilePayload[] {
   return [
     photo("z-raporu.jpg"),
     photo("masraf-fisi.jpg"),
-    statement(),
+    sta,
     eInvoice(),
-    zip(`belgeler-${run}.zip`, [
-      { name: "atlas-01-temel-satis.xml", mimeType: "application/xml", buffer: seeded },
-      photo("akaryakit-fisi.jpg"),
-    ]),
-    { name: "notlar.txt", mimeType: "text/plain", buffer: Buffer.from(`Toplantı notları ${run}\n`, "utf8") },
+    zip(`belgeler-${run}.zip`, [{ ...eInvoice(), name: `zip-fatura-${run}.xml` }, photo("akaryakit-fisi.jpg")]),
+    { name: "notlar.txt", mimeType: "text/plain", buffer: Buffer.from(`Toplantı notları ${randomUUID()}\n`, "utf8") },
   ];
 }
 
 const monthUrl = () => officePath(`/engagements/${atlas}/month?period=${PERIOD}`);
 
 async function openDrawer(page: Page): Promise<Locator> {
-  await page.getByTestId("asistan-open").click();
+  // Telefonda üst çubukta düğme yok (üç ikon kuralı): kısayol aynı çekmeceyi açar.
+  const button = page.getByTestId("asistan-open");
+  if (await button.isVisible()) await button.click();
+  else await page.keyboard.press("Control+j");
   const drawer = page.getByTestId("asistan-drawer");
   await expect(drawer).toBeVisible();
   return drawer;
@@ -155,8 +155,8 @@ function fileCard(scope: Locator, name: string) {
   return scope.getByTestId("asistan-file").filter({ hasText: name });
 }
 
-async function dropBatch(scope: Locator) {
-  await scope.getByTestId("asistan-file-input").setInputFiles(batch());
+async function dropBatch(scope: Locator, sta?: FilePayload) {
+  await scope.getByTestId("asistan-file-input").setInputFiles(batch(sta));
   // 6 dosya, ZIP iki dosya açar: 7 kart; özet en sonda.
   await expect(scope.getByTestId("asistan-file")).toHaveCount(7, { timeout: 60_000 });
   await expect(scope.getByTestId("asistan-upload")).toHaveCount(0, { timeout: 60_000 });
@@ -177,18 +177,16 @@ test.describe("asistan", () => {
     const drawer = await openDrawer(page);
     await expect(drawer.getByText(/Atlas Gıda · Mart 2025/)).toBeVisible();
     await freshChat(drawer);
-    await dropBatch(drawer);
+    const sta = statement();
+    await dropBatch(drawer, sta);
 
-    await expect(fileCard(drawer, "z-raporu.jpg")).toContainText("Z raporu · Atlas Gıda · Mart 2025");
+    await expect(fileCard(drawer, "z-raporu.jpg")).toContainText("Z raporu · Atlas Gıda");
     await expect(fileCard(drawer, "masraf-fisi.jpg")).toContainText("Masraf fişi · Atlas Gıda");
     await expect(fileCard(drawer, "akaryakit-fisi.jpg")).toContainText("Akaryakıt fişi · Atlas Gıda");
-    await expect(fileCard(drawer, ".sta")).toContainText("Banka ekstresi · Atlas Gıda · Mart 2025");
-    await expect(fileCard(drawer, `efatura-${run}.xml`)).toContainText("E-fatura · Atlas Gıda · Mart 2025");
+    await expect(fileCard(drawer, sta.name)).toContainText("Banka ekstresi · Atlas Gıda · Mart 2025");
+    await expect(fileCard(drawer, `efatura-${run}.xml`)).toContainText("e-Fatura · Atlas Gıda · Mart 2025");
     await expect(fileCard(drawer, `efatura-${run}.xml`)).toHaveAttribute("data-state", "imported");
-    // Demo faturası zaten yüklü: tekrar yazılmaz, bağlantısı verilir.
-    const dup = fileCard(drawer, "atlas-01-temel-satis.xml");
-    await expect(dup).toHaveAttribute("data-state", "duplicate");
-    await expect(dup).toContainText("zaten yüklenmiş");
+    await expect(fileCard(drawer, `zip-fatura-${run}.xml`)).toContainText("e-Fatura · Atlas Gıda");
     // Her kaydedilen kartın tek bir sonraki adımı var.
     await expect(fileCard(drawer, "z-raporu.jpg").getByRole("link")).toHaveCount(1);
 
@@ -199,8 +197,15 @@ test.describe("asistan", () => {
     await unknown.getByRole("button", { name: "Yok say" }).click();
     await expect(unknown).toHaveAttribute("data-state", "dismissed");
 
+    // Aynı ekstre yeniden: yazılmaz, "zaten yüklenmiş" ve bağlantısı.
+    await drawer.getByTestId("asistan-file-input").setInputFiles({ ...sta, name: "ekstre-tekrar.sta" });
+    const dup = fileCard(drawer, "ekstre-tekrar.sta");
+    await expect(dup).toHaveAttribute("data-state", "duplicate", { timeout: 30_000 });
+    await expect(dup).toContainText("zaten yüklenmiş");
+    await expect(dup.getByRole("link")).toHaveCount(1);
+
     // Karttaki bağlantı ay ekranına götürür.
-    await fileCard(drawer, ".sta").getByRole("link").click();
+    await fileCard(drawer, sta.name).getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`/engagements/${atlas}/`));
   });
 

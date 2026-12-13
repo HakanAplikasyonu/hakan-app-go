@@ -65,7 +65,10 @@ export function AsistanPanel({
 
   const takeFiles = (files: FileList | File[] | null | undefined) => {
     const list = Array.from(files ?? []);
-    if (list.length) void chat.uploadFiles(list);
+    if (!list.length) return;
+    void chat.uploadFiles(list);
+    // Not the attach button: its hint would stay open over the input.
+    input.current?.focus();
   };
 
   const empty = chat.loaded && count === 0 && !chat.streaming;

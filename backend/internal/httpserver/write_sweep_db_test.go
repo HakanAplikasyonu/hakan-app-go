@@ -206,7 +206,7 @@ var tenantWrites = map[string]sweepCase{
 	"POST /v1/tenant/asistan/batches/{batch}/close":                                       {late: true},
 	"POST /v1/tenant/asistan/actions/{actionUuid}/confirm":                                {late: true},
 	"POST /v1/tenant/asistan/actions/{actionUuid}/cancel":                                 {late: true},
-	"POST /v1/tenant/asistan/conversation/archive":                                        {last: true},
+	"POST /v1/tenant/asistan/conversation/archive":                                        {late: true},
 	"POST /v1/tenant/engagements/{engagementUuid}/period-summaries":                       {body: `{"period":"2026-10"}`},
 	"PUT /v1/tenant/engagements/{engagementUuid}/period-summaries/{summaryUuid}":          {body: `{"body":"Ekim dönemi özeti (tarama)."}`},
 	"POST /v1/tenant/engagements/{engagementUuid}/period-summaries/{summaryUuid}/approve": {},

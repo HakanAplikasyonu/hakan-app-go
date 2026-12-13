@@ -389,6 +389,18 @@ func TestRulesOtherQuestions(t *testing.T) {
 	}
 }
 
+func TestThisMonthMeansTheChatMonth(t *testing.T) {
+	f := newFixture(nil)
+	eng := atlasEng
+	out, err := f.svc.Ask(context.Background(), office, AskInput{Text: "Bu ayın onaysız masrafları", EngagementUUID: &eng, Period: "2025-03"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.rec.period != "2025-03" {
+		t.Fatalf("period %s, reply %q", f.rec.period, out.Reply.Text)
+	}
+}
+
 func cardTitles(m Message) string {
 	var b strings.Builder
 	for _, c := range m.Cards {
@@ -566,7 +578,7 @@ func TestBatchSummaryWording(t *testing.T) {
 		{Category: CatExpense, State: FileDuplicate},
 	}
 	got := BatchSummary(cards)
-	want := "8 dosya: 2 masraf, 1 Z raporu, 1 banka ekstresi (48 hareket), 2 e-fatura, 1 tanınmadı, 1 zaten yüklü"
+	want := "8 dosya: 2 masraf, 1 Z raporu, 1 banka ekstresi (48 hareket), 2 e-Fatura, 1 tanınmadı, 1 zaten yüklü"
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
