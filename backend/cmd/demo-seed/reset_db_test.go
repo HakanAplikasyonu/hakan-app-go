@@ -185,7 +185,10 @@ func TestSeedLinksTaxpayerUser(t *testing.T) {
 		`SELECT count(*) FROM foreign_invoice_journal_links`:                                                                            2,
 		`SELECT count(*) FROM foreign_service_invoices WHERE source_kind = 'taxpayer_upload' AND prefilled AND source_uuid IS NOT NULL`: 1,
 		// #780 Defterler: Kaya'nın iki işletme defteri ve Atlas'ın e-defter yevmiyesi, özetleri okunmuş.
-		`SELECT count(*) FROM ledger_files WHERE readable`: 3,
+		`SELECT count(*) FROM ledger_files WHERE readable AND tax_id IS NULL`: 3,
+		// #1167 e-Defter: içe aktarılan yevmiye ve beratlar (VKN dosyadan):
+		// Atlas 29, Selin 25, Çelik 11 dosya (edefter.go).
+		`SELECT count(*) FROM ledger_files WHERE tax_id IS NOT NULL`: 65,
 	} {
 		if n := count(t, d, q); n != want {
 			t.Errorf("%s = %d, want %d", q, n, want)

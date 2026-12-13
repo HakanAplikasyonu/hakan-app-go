@@ -48,6 +48,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/support"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/taxpayers"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/engagementctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/password"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/storage"
 )
@@ -416,6 +417,21 @@ func seed(ctx context.Context, pool *pgxpool.Pool, pass, clickfixWidgetID string
 	// bir ay eksik) ve Atlas'ın geçen ayki e-defter yevmiyesi.
 	if err := seedLedgers(ctx, pool, org.ID, time.Now()); err != nil {
 		return fmt.Errorf("ledgers: %w", err)
+	}
+	// Yeni ofis sayfaları (#1167): yayında web sitesi, onaylı mevzuat
+	// maddeleri, üç mükellefin e-defter dönemleri ve iki aylık efor.
+	scope := orgctx.Scope{ID: org.ID, UUID: org.UUID, Slug: org.Slug, Name: org.Name}
+	if err := seedLegislationPosts(ctx, pool, scope, owner.ID, time.Now()); err != nil {
+		return fmt.Errorf("legislation posts: %w", err)
+	}
+	if err := seedOfficeSite(ctx, pool, scope, owner.ID, time.Now()); err != nil {
+		return fmt.Errorf("office site: %w", err)
+	}
+	if err := seedEDefter(ctx, pool, org.ID, byEmail[demo.Members[1].Email].ID, time.Now()); err != nil {
+		return fmt.Errorf("e-defter: %w", err)
+	}
+	if err := seedEffort(ctx, pool, org.ID, byEmail, time.Now()); err != nil {
+		return fmt.Errorf("effort: %w", err)
 	}
 	// KDV nöbetçisi eşiği 10.000 TL; üç mükellef bu ay eşiği geçer (#780 B).
 	if err := seedVATThreshold(ctx, pool, org.ID, time.Now()); err != nil {
