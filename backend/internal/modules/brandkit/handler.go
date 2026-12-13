@@ -1,16 +1,19 @@
 package brandkit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/authctx"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ioengine"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/module"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/orgctx"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/rbac"
@@ -191,6 +194,18 @@ func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
 		response.BadRequest(w, r, response.CodeValidationError, "Logo en fazla 2 MB olabilir.")
 		return
 	}
+	// Read it whole (at most 2 MiB) and check the canvas: a small file can
+	// declare a huge one, and every PDF and image draws the logo.
+	data, err := io.ReadAll(io.LimitReader(io.MultiReader(bytes.NewReader(head[:n]), file), storage.MaxLogoBytes+1))
+	if err != nil || len(data) > storage.MaxLogoBytes {
+		response.BadRequest(w, r, response.CodeValidationError, "Logo en fazla 2 MB olabilir.")
+		return
+	}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil ||
+		cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > ioengine.LogoMaxSide || cfg.Height > ioengine.LogoMaxSide {
+		response.BadRequest(w, r, response.CodeValidationError, "Logo okunamadı ya da çok büyük (en çok 4096 × 4096 piksel).")
+		return
+	}
 	ext, _ := storage.LogoExtForMIME(mime)
 	org := orgctx.Must(r.Context())
 	cur, err := h.svc.Get(r.Context(), org)
@@ -200,8 +215,7 @@ func (h *Handler) UploadLogo(w http.ResponseWriter, r *http.Request) {
 	}
 	old := cur.LogoKey(variant)
 	key := LogoObjectKey(org.UUID, variant, ext)
-	body := io.MultiReader(strings.NewReader(string(head[:n])), file)
-	if err := h.files.Upload(r.Context(), storage.File{Body: body, Size: header.Size, ContentType: mime,
+	if err := h.files.Upload(r.Context(), storage.File{Body: bytes.NewReader(data), Size: int64(len(data)), ContentType: mime,
 		Filename: "brand-logo-" + variant + "." + ext}, key); err != nil {
 		response.InternalErr(w, r, err, "Logo yüklenemedi.")
 		return

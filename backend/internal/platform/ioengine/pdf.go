@@ -118,9 +118,12 @@ func pdfMultiCellHeight(pdf *gofpdf.Fpdf, w, lineH float64, txt string) float64 
 
 func drawPDFLetterhead(pdf *gofpdf.Fpdf, lh *Letterhead, y float64) float64 {
 	if len(lh.LogoBytes) > 0 {
-		opt := gofpdf.ImageOptions{ImageType: logoImageType(lh.LogoMIME), ReadDpi: true}
-		pdf.RegisterImageOptionsReader("logo", opt, bytes.NewReader(lh.LogoBytes))
-		pdf.ImageOptions("logo", 10, y, 18, 0, false, opt, 0, "")
+		// Unreadable logo: the letterhead goes on without it.
+		if logo, _, _, err := PDFLogoPNG(lh.LogoBytes); err == nil {
+			opt := gofpdf.ImageOptions{ImageType: "PNG"}
+			pdf.RegisterImageOptionsReader("logo", opt, bytes.NewReader(logo))
+			pdf.ImageOptions("logo", 10, y, 18, 0, false, opt, 0, "")
+		}
 	}
 	x := 32.0
 	if lh.CompanyName != "" {
@@ -143,17 +146,6 @@ func drawPDFLetterhead(pdf *gofpdf.Fpdf, lh *Letterhead, y float64) float64 {
 		y += 5
 	}
 	return y + 4
-}
-
-func logoImageType(mime string) string {
-	switch mime {
-	case "image/png":
-		return "PNG"
-	case "image/webp":
-		return "WEBP"
-	default:
-		return "JPG"
-	}
 }
 
 func parseRGB(lh *Letterhead, _ bool) (int, int, int) {

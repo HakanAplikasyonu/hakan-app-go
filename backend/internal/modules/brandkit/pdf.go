@@ -2,14 +2,9 @@ package brandkit
 
 import (
 	"bytes"
-	"fmt"
-	"image"
-	_ "image/jpeg" // logo decoders
-	"image/png"
 	"strings"
 
 	"github.com/jung-kurt/gofpdf/v2"
-	_ "golang.org/x/image/webp" // logo decoder
 
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/ioengine"
 )
@@ -68,26 +63,18 @@ func NewLetterhead(b Brand, logo []byte) (*Letterhead, error) {
 }
 
 func (l *Letterhead) registerLogo(data []byte) error {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	logo, pw, ph, err := ioengine.PDFLogoPNG(data)
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return err
-	}
-	bounds := img.Bounds()
-	w, h := float64(bounds.Dx()), float64(bounds.Dy())
-	if w <= 0 || h <= 0 {
-		return fmt.Errorf("brandkit: empty logo")
-	}
+	w, h := float64(pw), float64(ph)
 	l.logoH = logoMaxH
 	l.logoW = w / h * l.logoH
 	if l.logoW > logoMaxW {
 		l.logoW = logoMaxW
 		l.logoH = h / w * l.logoW
 	}
-	l.PDF.RegisterImageOptionsReader("logo", gofpdf.ImageOptions{ImageType: "PNG"}, &buf)
+	l.PDF.RegisterImageOptionsReader("logo", gofpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(logo))
 	l.logo = "logo"
 	return l.PDF.Error()
 }
