@@ -191,7 +191,7 @@ function CodeCell({
         type="button"
         variant="ghost"
         className={cn(
-          "group -mx-1.5 h-auto w-full max-w-full justify-between gap-1 rounded-md border px-1.5 py-1 text-left font-normal",
+          "group h-auto w-full max-w-full justify-between gap-1 rounded-md border px-1.5 py-1 text-left font-normal",
           missing
             ? "border-status-warning/50 hover:border-status-warning border-dashed"
             : "hover:border-line hover:bg-surface-2 border-transparent",

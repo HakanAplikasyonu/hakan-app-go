@@ -549,7 +549,9 @@ function MonthInner({ engagement }: { engagement: string }) {
       >
         <TabStrip
           aria-label={t("office.month.kinds_label")}
-          className="min-w-0 flex-1 border-b-0"
+          // relative: sekmelerdeki ekran okuyucu metni kaydırma alanının
+          // dışına taşıp sayfayı telefonda yana genişletmez.
+          className="relative min-w-0 flex-1 border-b-0"
           data-testid="month-tabs"
         >
           {tabs.map((x) => {
