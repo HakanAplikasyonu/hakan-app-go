@@ -145,7 +145,7 @@ export default function ReviewScreen() {
     }
     const d = approveDecision(proposedCode(s.proposed_value), chosen[s.uuid]?.code);
     void (d.action === 'accept'
-      ? run(s, { action: 'accept' }, `${proposedText(s.proposed_value) || 'Öneri'} onaylandı.`)
+      ? run(s, { action: 'accept' }, `${approvedName(proposedText(s.proposed_value))} onaylandı.`)
       : run(s, { action: 'correct', reason: d.reason, accountCode: d.accountCode }, `${d.accountCode} hesabıyla onaylandı.`));
   };
   const editCode = (s: Suggestion, cur: string | null) => setPicker({ s, current: cur });
@@ -705,3 +705,8 @@ const styles = StyleSheet.create({
   outline: { borderWidth: 1 },
   bigBtnText: { fontFamily: 'Inter_600SemiBold', fontSize: 16 },
 });
+
+/** Onay bildiriminin öznesi: değer okunamadıysa ("—") "Öneri". */
+function approvedName(text: string): string {
+  return text && text !== '—' ? text : 'Öneri';
+}

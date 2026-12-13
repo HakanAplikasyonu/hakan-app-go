@@ -70,13 +70,19 @@ test('unknown or malformed links are dropped', () => {
   assert.equal(resolveLink(null), null);
 });
 
-test('receipt from a taxpayer opens the inbox (#780 Senaryo B)', () => {
+test("receipt from a taxpayer opens that taxpayer's month records (#780 Senaryo B, #1167)", () => {
   assert.deepEqual(resolveLink(`https://panel.example/t/demir-smmm/engagements/${ENG}/review?view=inbox&period=2026-11`), {
-    route: '/gelen-kutusu',
+    route: '/kayitlar/[engagement]',
+    params: { engagement: ENG, period: '2026-11' },
     office: 'demir-smmm',
   });
   assert.deepEqual(resolveLink(`/t/demir-smmm/engagements/${ENG}/expenses`), {
-    route: '/clients/[engagement]',
+    route: '/kayitlar/[engagement]',
+    params: { engagement: ENG },
+    office: 'demir-smmm',
+  });
+  assert.deepEqual(resolveLink(`/t/demir-smmm/engagements/${ENG}/review?view=inbox&period=bad`), {
+    route: '/kayitlar/[engagement]',
     params: { engagement: ENG },
     office: 'demir-smmm',
   });

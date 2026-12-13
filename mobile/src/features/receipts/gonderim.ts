@@ -183,6 +183,8 @@ export type GonderimSatiri = {
   yerelId: string | null;
   takili: boolean;
   belge: GonderimBelgesi | null;
+  /** Fiş türü (expense_receipt, fuel_receipt, z_report, purchase_invoice); belge isteğinde null. */
+  tur: string | null;
 };
 
 function serverUuid(item: QueueItem): string | null {
@@ -235,7 +237,8 @@ export function gonderimSatirlari(
     rows.push({
       key: `q:${item.id}`,
       baslik,
-      alt: [isTask ? 'Belge isteği' : turEtiketi(item.kind), saat(zaman), asama === 'telefonda' || asama === 'gonderiliyor' ? null : ofis]
+      // Başlık zaten türse ("Z raporu") alt satırda tekrarlanmaz.
+      alt: [isTask ? 'Belge isteği' : turEtiketi(item.kind) === baslik ? null : turEtiketi(item.kind), saat(zaman), asama === 'telefonda' || asama === 'gonderiliyor' ? null : ofis]
         .filter(Boolean)
         .join(' · '),
       asama,
@@ -246,6 +249,7 @@ export function gonderimSatirlari(
       yerelId: item.id,
       takili: takiliMi(item),
       belge: { title: baslik, localUri: item.fileUri, contentType: item.mimeType, id: item.id, prefix: 'kuyruk' },
+      tur: isTask ? null : item.kind,
     });
   }
   for (const s of server) {
@@ -256,7 +260,7 @@ export function gonderimSatirlari(
     rows.push({
       key: `s:${s.uuid}`,
       baslik,
-      alt: [s.source === 'document_request' ? 'Belge isteği' : turEtiketi(s.kind), saat(zaman), s.office_name].filter(Boolean).join(' · '),
+      alt: [s.source === 'document_request' ? (baslik === 'Belge isteği' ? null : 'Belge isteği') : turEtiketi(s.kind) === baslik ? null : turEtiketi(s.kind), saat(zaman), s.office_name].filter(Boolean).join(' · '),
       asama,
       etiket: ETIKET[asama],
       ton: TON[asama],
@@ -265,9 +269,69 @@ export function gonderimSatirlari(
       yerelId: null,
       takili: false,
       belge: serverBelge(s, baslik),
+      tur: s.source === 'receipt' ? s.kind || null : null,
     });
   }
   return rows.sort((a, b) => b.zaman - a.zaman);
+}
+
+export type AdimDurumu = 'tamam' | 'simdi' | 'sorun' | 'bekliyor';
+export type Adim = { etiket: string; durum: AdimDurumu };
+
+/**
+ * Gönderinin yolculuğu (mobil denetim, #1167): "Gönderildi → Müşavirinize
+ * ulaştı → İnceleniyor / Onaylandı". Okunamayan ya da reddedilen fişte son
+ * adım sorunludur ("Tekrar çek"). Mükerrer ve kapatılan istekte adım yok.
+ */
+export function adimlar(asama: Asama): Adim[] | null {
+  switch (asama) {
+    case 'telefonda':
+      return [
+        { etiket: 'Telefonda', durum: 'simdi' },
+        { etiket: 'Müşavirinize ulaşacak', durum: 'bekliyor' },
+        { etiket: 'İncelenecek', durum: 'bekliyor' },
+      ];
+    case 'gonderiliyor':
+      return [
+        { etiket: 'Gönderiliyor', durum: 'simdi' },
+        { etiket: 'Müşavirinize ulaşacak', durum: 'bekliyor' },
+        { etiket: 'İncelenecek', durum: 'bekliyor' },
+      ];
+    case 'ulasti':
+      return [
+        { etiket: 'Gönderildi', durum: 'tamam' },
+        { etiket: 'Müşavirinize ulaştı', durum: 'tamam' },
+        { etiket: 'İnceleniyor', durum: 'simdi' },
+      ];
+    case 'onaylandi':
+      return [
+        { etiket: 'Gönderildi', durum: 'tamam' },
+        { etiket: 'Müşavirinize ulaştı', durum: 'tamam' },
+        { etiket: 'Onaylandı', durum: 'tamam' },
+      ];
+    case 'okunamadi':
+      return [
+        { etiket: 'Gönderildi', durum: 'tamam' },
+        { etiket: 'Müşavirinize ulaştı', durum: 'tamam' },
+        { etiket: 'Okunamadı', durum: 'sorun' },
+      ];
+    case 'reddedildi':
+      return [
+        { etiket: 'Gönderildi', durum: 'tamam' },
+        { etiket: 'Müşavirinize ulaştı', durum: 'tamam' },
+        { etiket: 'Düzeltme istendi', durum: 'sorun' },
+      ];
+    default:
+      return null;
+  }
+}
+
+/**
+ * "Tekrar çek": müşavir fişi kabul etmediyse ya da fotoğraf okunamadıysa,
+ * aynı türle kamera açılır. Belge isteği kendi ekranından yeniden yüklenir.
+ */
+export function tekrarCekilir(r: Pick<GonderimSatiri, 'asama' | 'tur'>): boolean {
+  return !!r.tur && (r.asama === 'okunamadi' || r.asama === 'reddedildi');
 }
 
 export type Teslim = {

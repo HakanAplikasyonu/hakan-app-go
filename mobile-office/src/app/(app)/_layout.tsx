@@ -18,6 +18,8 @@ export default function AppLayout() {
       <Stack.Screen name="clients/[engagement]" options={{ headerShown: true, title: 'Mükellef' }} />
       <Stack.Screen name="belgeler/[engagement]" options={{ headerShown: true, title: 'Belgeler' }} />
       <Stack.Screen name="donem/[engagement]" options={{ headerShown: true, title: 'Dönem' }} />
+      <Stack.Screen name="kayitlar/[engagement]" options={{ headerShown: true, title: 'Ayın kayıtları' }} />
+      <Stack.Screen name="kayit" options={{ headerShown: true, title: 'Kayıt' }} />
       <Stack.Screen name="belge/[uuid]" options={{ headerShown: true, title: 'Belge' }} />
       <Stack.Screen name="gorsel" options={{ headerShown: true, title: 'Fiş görseli' }} />
       <Stack.Screen name="tasks/index" options={{ headerShown: true, title: 'Belge görevleri' }} />

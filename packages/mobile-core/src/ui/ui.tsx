@@ -1,4 +1,4 @@
-import type { ComponentRef, ReactNode, Ref } from 'react';
+import { use, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,15 +11,21 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
+// Yığın başlığının yüksekliği (expo-router'ın gömülü react-navigation'ı):
+// başlık varsa üst güvenli alanı başlık zaten bırakır.
+import { HeaderHeightContext } from 'expo-router/build/react-navigation/elements/Header/HeaderHeightContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { tokens, useColors } from './theme.ts';
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const c = useColors();
+  // Başlıklı yığın ekranında üst boşluk iki kez bırakılıyordu (başlığın
+  // altında boş bant; mobil denetim, #1167): başlık varsa üst kenar yok.
+  const headerHeight = use(HeaderHeightContext) ?? 0;
   const body = <View style={[styles.screenBody, style]}>{children}</View>;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={headerHeight > 0 ? ['left', 'right', 'bottom'] : ['top', 'left', 'right', 'bottom']}>
       {scroll ? (
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
           {body}
@@ -75,7 +81,14 @@ export function Button({
         styles.button,
         { backgroundColor: bg, borderColor: variant === 'secondary' ? c.border : 'transparent', opacity: off ? 0.5 : pressed ? 0.85 : 1 },
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : <RNText style={[styles.buttonText, { color: fg }]}>{title}</RNText>}
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        // Dar yan yana düğmede başlık iki satıra bölünmesin (mobil denetim, #1167).
+        <RNText style={[styles.buttonText, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {title}
+        </RNText>
+      )}
     </Pressable>
   );
 }
@@ -128,7 +141,7 @@ const styles = StyleSheet.create({
   body: { fontFamily: tokens.font.sans, fontSize: tokens.type.body.size, lineHeight: tokens.type.body.line },
   caption: { fontFamily: tokens.font.sans, fontSize: tokens.type.small.size, lineHeight: tokens.type.small.line },
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.radius.lg, padding: 16, gap: 8 },
-  button: { minHeight: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  button: { minHeight: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   buttonText: { fontFamily: tokens.font.sansSemi, fontSize: 15 },
   input: { minHeight: 46, borderWidth: 1, borderRadius: tokens.radius.md, paddingHorizontal: 14, fontSize: 15, fontFamily: tokens.font.sans },
   notice: { borderWidth: 1, borderRadius: 12, padding: 12 },

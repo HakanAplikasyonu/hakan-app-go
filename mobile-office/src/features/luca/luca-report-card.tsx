@@ -1,4 +1,3 @@
-import { getLocales } from 'expo-localization';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -14,7 +13,6 @@ import {
   clampStart,
   codeMessage,
   failureText,
-  langOf,
   lastMonths,
   latestOf,
   monthName,
@@ -45,7 +43,8 @@ const TONE: Record<Phase, 'neutral' | 'brand' | 'success' | 'danger'> = {
 export function LucaReportCard({ engagement, title }: { engagement: string; title: string }) {
   const { can } = useAuth();
   const router = useRouter();
-  const lang: Lang = langOf(getLocales()[0]?.languageTag);
+  // Uygulama Türkçe: cihaz dili İngilizce olsa da kart Türkçe (mobil denetim, #1167).
+  const lang: Lang = 'tr';
   const tx = texts(lang);
   const canTrial = can('tenant.account_plan.write') && can('tenant.journals.read');
   const canPayroll = can('tenant.payroll.write') && can('tenant.journals.read');

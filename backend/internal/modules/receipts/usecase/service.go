@@ -438,6 +438,12 @@ func (s *Service) record(ctx context.Context, sc engagementctx.Scope, pre prepar
 	if kindHint == extract.KindPurchaseInvoice && extract.ExpenseLike(res.Kind) {
 		res.Kind = extract.KindPurchaseInvoice
 	}
+	// "Akaryakıt fişi" (mobil denetim, #1167): the uploader chose fuel and
+	// the model read a plain receipt (or could not name the kind); the
+	// expense is a fuel receipt, so it is coded like one (akaryakıt).
+	if kindHint == extract.KindFuel && (res.Kind == extract.KindExpense || res.Kind == extract.KindOther) {
+		res.Kind = extract.KindFuel
+	}
 	// Read checks: amounts that do not agree are marked for review, not
 	// stored silently (validate.go).
 	if checks := extract.MarkInconsistent(res.Kind, res.Fields); len(checks) > 0 {

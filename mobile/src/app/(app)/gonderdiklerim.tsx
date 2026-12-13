@@ -7,7 +7,7 @@ import { Button, Chip, Text } from '@/components/ui';
 import { useAuth } from '@/core/auth/auth-provider';
 import { useColors } from '@/core/theme';
 import { belgeyiAc } from '@/features/documents/ac';
-import { gonderimSatirlari, type GonderimSatiri } from '@/features/receipts/gonderim';
+import { adimlar, gonderimSatirlari, tekrarCekilir, type Adim, type GonderimSatiri } from '@/features/receipts/gonderim';
 import { useReceipts } from '@/features/receipts/provider';
 import { useGonderimler } from '@/features/receipts/use-gonderimler';
 import { taskTitle } from '@/features/tasks/tasks';
@@ -110,12 +110,21 @@ export default function GonderdiklerimScreen() {
                 <Chip label={r.etiket} tone={r.ton} />
               </View>
             </View>
+            <Adimlar adimlar={adimlar(r.asama)} />
             {r.neden ? (
               <Text testID="gonderim-neden" variant="caption" tone={r.ton === 'danger' ? 'danger' : 'muted'}>
                 {r.neden}
               </Text>
             ) : null}
           </Pressable>
+          {tekrarCekilir(r) ? (
+            <Button
+              testID="gonderim-tekrar-cek"
+              title="Tekrar çek"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/capture', params: { kind: r.tur ?? 'expense_receipt' } })}
+            />
+          ) : null}
           {r.takili && r.yerelId ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
@@ -132,6 +141,36 @@ export default function GonderdiklerimScreen() {
   );
 }
 
+/** "Gönderildi → Müşavirinize ulaştı → İnceleniyor / Onaylandı" (mobil denetim, #1167). */
+function Adimlar({ adimlar }: { adimlar: Adim[] | null }) {
+  const c = useColors();
+  if (!adimlar) return null;
+  const renk = (d: Adim['durum']) => (d === 'tamam' ? c.success : d === 'sorun' ? c.danger : d === 'simdi' ? c.brand : c.border);
+  return (
+    <View
+      testID="gonderim-adimlar"
+      accessible
+      accessibilityLabel={adimlar.map((a) => `${a.etiket}${a.durum === 'tamam' ? ', tamam' : a.durum === 'simdi' ? ', şu an' : a.durum === 'sorun' ? ', sorun var' : ''}`).join('; ')}
+      style={styles.adimlar}>
+      {adimlar.map((a, i) => (
+        <View key={a.etiket} style={styles.adim}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={[styles.nokta, { backgroundColor: a.durum === 'bekliyor' ? 'transparent' : renk(a.durum), borderColor: renk(a.durum) }]} />
+            {i < adimlar.length - 1 ? <View style={[styles.cizgi, { backgroundColor: a.durum === 'tamam' ? c.success : c.border }]} /> : null}
+          </View>
+          <Text variant="caption" numberOfLines={2} style={{ color: a.durum === 'bekliyor' ? c.muted : a.durum === 'sorun' ? c.danger : c.text, fontWeight: a.durum === 'simdi' || a.durum === 'sorun' ? '600' : '400' }}>
+            {a.etiket}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
+  adimlar: { flexDirection: 'row', gap: 4, paddingTop: 2 },
+  adim: { flex: 1, gap: 4 },
+  nokta: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
+  cizgi: { flex: 1, height: 2, marginHorizontal: 4 },
 });

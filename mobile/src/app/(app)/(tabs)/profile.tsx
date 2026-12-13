@@ -1,12 +1,13 @@
 import { GorunumAyari, Kart } from '@hakan/mobile-core/ui/parcalar';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Notice, Screen, Text } from '@/components/ui';
 import { api } from '@/core/api/client';
 import { errorMessage } from '@/core/api/envelope';
 import { useAuth } from '@/core/auth/auth-provider';
+import { useColors } from '@/core/theme';
 import { env } from '@/core/config/env';
 import { versionLabel } from '@/core/config/version';
 import { contactRows } from '@/features/profile/contact';
@@ -93,25 +94,31 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      <Card>
+      {/* Mobil denetim (#1167): ortada duran düz yazı düğmeler yerine
+          açıklamalı, oklu liste satırları (dokunma alanı ≥ 52 pt). */}
+      <Card style={{ paddingVertical: 4, gap: 0 }}>
+        <MenuRow testID="open-gonderdiklerim" title="Gönderdiklerim" subtitle="Fişleriniz ulaştı mı, onaylandı mı?" onPress={() => router.push('/gonderdiklerim')} />
         {/* Mesajlarım (#780): ofisten gelen SMS ve e-postalar, her üyeye açık. */}
-        <Button testID="open-gonderdiklerim" title="Gönderdiklerim" variant="ghost" onPress={() => router.push('/gonderdiklerim')} />
-        <Button testID="open-messages" title="Mesajlarım" variant="ghost" onPress={() => router.push('/mesajlar')} />
+        <MenuRow testID="open-messages" title="Mesajlarım" subtitle="Müşavirinizin gönderdiği SMS ve e-postalar" onPress={() => router.push('/mesajlar')} />
         {/* Araçlarım (Fiş yapay zekâ kontrolleri): akaryakıt fişindeki plaka bu listeyle karşılaştırılır. */}
-        <Button testID="open-vehicles" title="Araçlarım" variant="ghost" onPress={() => router.push('/araclar')} />
+        <MenuRow testID="open-vehicles" title="Araçlarım" subtitle="Akaryakıt fişlerindeki plakalar" onPress={() => router.push('/araclar')} last />
       </Card>
 
       {env.privacyUrl || env.helpUrl || hasSupport || taxpayer?.role === 'owner' ? (
-        <Card>
-          {taxpayer?.role === 'owner' ? <Button testID="open-documents" title="Belgelerim" variant="ghost" onPress={() => router.push('/belgelerim')} /> : null}
-          {taxpayer?.role === 'owner' ? <Button testID="open-payroll" title="Bordro belgeleri" variant="ghost" onPress={() => router.push('/payroll')} /> : null}
+        <Card style={{ paddingVertical: 4, gap: 0 }}>
+          {taxpayer?.role === 'owner' ? (
+            <MenuRow testID="open-documents" title="Belgelerim" subtitle="Vekâletname, sözleşmeler, vergi levhası" onPress={() => router.push('/belgelerim')} />
+          ) : null}
+          {taxpayer?.role === 'owner' ? (
+            <MenuRow testID="open-payroll" title="Bordro belgeleri" subtitle="Bordro dökümü ve SGK tahakkukları" onPress={() => router.push('/payroll')} />
+          ) : null}
           {/* Yardım (#522): mükellef kılavuzu, web yardım merkezinde. */}
-          {env.helpUrl ? <Button testID="open-help" title="Yardım" variant="ghost" onPress={() => open(`${env.helpUrl}/mukellef`)} /> : null}
-          {env.privacyUrl ? <Button title="Gizlilik ve KVKK aydınlatma metni" variant="ghost" onPress={() => open(env.privacyUrl)} /> : null}
+          {env.helpUrl ? <MenuRow testID="open-help" title="Yardım" onPress={() => open(`${env.helpUrl}/mukellef`)} /> : null}
+          {env.privacyUrl ? <MenuRow title="Gizlilik ve KVKK aydınlatma metni" onPress={() => open(env.privacyUrl)} /> : null}
           {support.widgetId ? (
-            <Button title="Destek" variant="ghost" onPress={() => router.push('/destek')} />
+            <MenuRow title="Destek" onPress={() => router.push('/destek')} />
           ) : env.supportUrl ? (
-            <Button title="Destek" variant="ghost" onPress={() => open(env.supportUrl)} />
+            <MenuRow title="Destek" onPress={() => open(env.supportUrl)} />
           ) : null}
         </Card>
       ) : null}
@@ -147,3 +154,32 @@ export default function ProfileScreen() {
     </Screen>
   );
 }
+
+/** Profil menüsünün satırı: başlık, kısa açıklama, ok; bütün satır dokunulur. */
+function MenuRow({ title, subtitle, onPress, testID, last }: { title: string; subtitle?: string; onPress: () => void; testID?: string; last?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      onPress={onPress}
+      style={({ pressed }) => [menu.row, { borderBottomColor: c.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.7 : 1 }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ fontWeight: '600' }}>{title}</Text>
+        {subtitle ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      <Text tone="muted" style={{ fontSize: 20 }} accessibilityElementsHidden importantForAccessibility="no">
+        ›
+      </Text>
+    </Pressable>
+  );
+}
+
+const menu = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
+});
