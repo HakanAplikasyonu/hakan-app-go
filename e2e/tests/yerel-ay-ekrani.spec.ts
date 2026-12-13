@@ -253,7 +253,7 @@ test("tek araç satırı: görünüm, Yükle, asıl eylem ve ⋯; kalıcı bıra
   await expect(bar.getByTestId("month-more")).toBeVisible();
   // Ekstre yükleme "Yükle"nin içinde; ayrı düğme, bırakma satırı ve sarı
   // dikkat şeridi yok.
-  await expect(bar.getByRole("button", { name: "Ekstre yükle" })).toBeHidden();
+  await expect(bar.locator("button:visible", { hasText: "Ekstre yükle" })).toHaveCount(0);
   await expect(office.getByTestId("smart-drop-area")).toHaveCount(0);
   await expect(office.getByTestId("month-attention")).toHaveCount(0);
   await expect(office.getByTestId("month-tab-problems")).toHaveCount(0);
