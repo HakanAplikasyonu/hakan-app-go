@@ -177,6 +177,16 @@ func (o *Onboarding) Request(ctx context.Context, in RequestInput) (OnboardingRe
 		if err != nil {
 			return err
 		}
+		// The address typed in the form is the new taxpayer's contact
+		// e-mail: without it the taxpayer page said "Kayıtlı değil" right
+		// after the office had entered one. The taxpayer is new, so no
+		// other contact field is overwritten.
+		if _, err := q.UpdateEngagementTaxpayerContact(ctx, db.UpdateEngagementTaxpayerContactParams{
+			ContactEmail:   pgtype.Text{String: email, Valid: true},
+			OrganizationID: in.OrgID, EngagementID: eng.ID,
+		}); err != nil {
+			return err
+		}
 		if err := q.DecideOnboardingRequest(ctx, db.DecideOnboardingRequestParams{
 			Status: RequestApproved, DecidedBy: pgtype.Int8{Int64: in.UserID, Valid: in.UserID > 0},
 			TaxpayerID: pgtype.Int8{Int64: tp.ID, Valid: true}, EngagementID: pgtype.Int8{Int64: eng.ID, Valid: true},
