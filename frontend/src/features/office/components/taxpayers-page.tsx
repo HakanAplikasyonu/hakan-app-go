@@ -741,8 +741,6 @@ function TaxpayersList() {
           manual={{ sorting: false, filtering: false, pagination: false }}
           initialState={{ pagination: { pageIndex: 0, pageSize: 50 } }}
           pageSizeOptions={[25, 50, 100]}
-          // Arama yukarıdaki kutuda (Türkçe harf ve VKN). Seçili satırlara
-          // "Toplu mesaj" (#780 B), mükellef yazma yetkisiyle.
           // Seçili satırlara "Belge iste" (#1167 UX, belge toplamayla aynı uç)
           // ve "Toplu mesaj" (#780 B); iki ayrı düğme, menüde saklanmaz.
           bulkActions={(selected) =>
