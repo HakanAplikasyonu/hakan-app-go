@@ -9,7 +9,7 @@ import { useAuth } from '@/core/auth/auth-provider';
 import { safeLink } from '@/core/config/safe-link';
 import { useLegislation, useMarkLegislationSeen, type LegislationItem } from '@/features/legislation/api';
 import { ApproveSheet } from '@/features/legislation/approve-sheet';
-import { issueDateLabel, kindLabel, postState } from '@/features/legislation/format';
+import { issueDateLabel, kindLabel, postState, summaryText } from '@/features/legislation/format';
 import { useSharePost } from '@/features/legislation/share';
 
 /**
@@ -127,7 +127,7 @@ function ItemCard({
         </Text>
         {item.summary ? (
           <Text variant="caption" numberOfLines={3}>
-            {item.summary}
+            {summaryText(item.summary)}
           </Text>
         ) : null}
       </View>

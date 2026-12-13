@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { approveBody, defaultNote, issueDateLabel, kindLabel, MAX_TITLE, postState, shareText, SHARE_NOTE_MAX } from './format.ts';
+import { approveBody, defaultNote, issueDateLabel, kindLabel, MAX_TITLE, postState, shareText, SHARE_NOTE_MAX, summaryText } from './format.ts';
 
 test('issue date and kind labels', () => {
   assert.equal(issueDateLabel('2026-12-01'), '1 Aralık 2026');
@@ -15,6 +15,17 @@ test('default note: the item summary when there is one', () => {
   assert.match(defaultNote({ issue_date: '2026-12-01', summary: null }), /^Bu düzenleme 1 Aralık 2026 tarihli/);
   const withSummary = defaultNote({ issue_date: '2026-12-01', summary: ' Kısa not. ' });
   assert.ok(withSummary.startsWith('Kısa not.\n\n'));
+  const structured = defaultNote({
+    issue_date: '2026-12-01',
+    summary: 'Kimi ilgilendirir: KDV iadesi alanlar.\nNe değişti: Belgeler sadeleşti\nNe yapmalı: Listeye bakın.',
+  });
+  assert.ok(structured.startsWith('Belgeler sadeleşti. KDV iadesi alanlar. Listeye bakın.\n\n'));
+});
+
+test('summary text: labeled lines become sentences, old notes stay', () => {
+  assert.equal(summaryText('NE DEĞİŞTİ: a\nKimi ilgilendirir: b.'), 'a. b.');
+  assert.equal(summaryText('Not: tek\nparagraf.'), 'Not: tek paragraf.');
+  assert.equal(summaryText(null), '');
 });
 
 test('approve body is validated', () => {
