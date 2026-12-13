@@ -151,6 +151,18 @@ func ValidCategory(c string) bool {
 	return false
 }
 
+// small is a bounded count (seconds of one entry, actions of one beat) as
+// int32; out of range values are clamped (callers validate the range).
+func small(v int) int32 {
+	if v < 0 {
+		return 0
+	}
+	if v > 86400 {
+		return 86400
+	}
+	return int32(v)
+}
+
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
 func timePtr(t pgtype.Timestamptz) *time.Time {
@@ -242,7 +254,7 @@ func (s *Service) Heartbeat(ctx context.Context, sub Subject, actions int) (Beat
 	}
 	credit := Credit(now, lastAt)
 	row, err := s.q.ExtendEffortSession(ctx, db.ExtendEffortSessionParams{
-		Now: ts(now), Credit: int32(credit), Actions: int32(actions),
+		Now: ts(now), Credit: small(credit), Actions: small(actions),
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
 		IdleSeconds: IdleSeconds, DayStart: ts(DayStart(now)),
 	})
@@ -262,7 +274,7 @@ func (s *Service) Heartbeat(ctx context.Context, sub Subject, actions int) (Beat
 	ins, err := s.q.InsertEffortSession(ctx, db.InsertEffortSessionParams{
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
 		Source: SourceAuto, StartedAt: ts(start), EndedAt: ts(now),
-		ActiveSeconds: int32(credit), Actions: int32(actions),
+		ActiveSeconds: small(credit), Actions: small(actions),
 	})
 	if err != nil {
 		return BeatResult{}, err
@@ -466,7 +478,7 @@ func (s *Service) AddEntry(ctx context.Context, sub Subject, in EntryInput) (Ent
 	row, err := s.q.InsertEffortSession(ctx, db.InsertEffortSessionParams{
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, UserID: sub.UserID,
 		Source: SourceManual, Category: pgtype.Text{String: in.Category, Valid: true}, Note: note,
-		StartedAt: ts(start), EndedAt: ts(end), ActiveSeconds: int32(in.Minutes * 60),
+		StartedAt: ts(start), EndedAt: ts(end), ActiveSeconds: small(in.Minutes * 60),
 	})
 	if err != nil {
 		return Entry{}, err
@@ -486,7 +498,7 @@ func (s *Service) UpdateEntry(ctx context.Context, sub Subject, id uuid.UUID, in
 	}
 	row, err := s.q.UpdateEffortEntry(ctx, db.UpdateEffortEntryParams{
 		Category: pgtype.Text{String: in.Category, Valid: true}, Note: note,
-		StartedAt: ts(start), EndedAt: ts(end), ActiveSeconds: int32(in.Minutes * 60),
+		StartedAt: ts(start), EndedAt: ts(end), ActiveSeconds: small(in.Minutes * 60),
 		OrganizationID: sub.OrganizationID, EngagementID: sub.EngagementID, Uuid: id, UserID: sub.UserID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
