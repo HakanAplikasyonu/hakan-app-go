@@ -36,8 +36,13 @@ tags: [smoke]
       id: "copilot-step-report"
     direction: DOWN
     timeout: 20000
-- assertVisible:
-    id: "copilot-card"
+# Kart uzun; üst kenarı kaydırmayla ekran dışında kalabiliyor. Kartın içindeki
+# adım görünüyorsa kart da açıktır.
+- scrollUntilVisible:
+    element:
+      id: "copilot-step-documents"
+    direction: DOWN
+    timeout: 10000
 - assertVisible:
     id: "copilot-step-documents"
 - assertVisible: "Sıradaki iş · .*"
