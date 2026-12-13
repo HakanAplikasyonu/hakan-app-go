@@ -1,13 +1,12 @@
 "use client";
 
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
   Flag,
+  Layers,
   Loader2,
   Pencil,
   Replace,
@@ -26,7 +25,7 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
-import { StatusPill, type StatusTone } from "@/components/tables";
+import { StatusPill } from "@/components/tables";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -50,7 +49,6 @@ import {
 import { formatAmount } from "../lib/decimal";
 import {
   dateText,
-  issueLong,
   type PreviewEntry,
   type PreviewKind,
 } from "../lib/luca-preview";
@@ -59,78 +57,32 @@ import {
   canApprove,
   canChangeCode,
   filterRecords,
-  lowConfidence,
   needsAttention,
   rangeKeys,
   RECORD_FILTERS,
   type MonthRecord,
   type RecordFilter,
-  type RecordStatus,
-  type RecordWarning,
 } from "../lib/month-records";
+import { STACK_MAX } from "../lib/invoice-stack";
 import { relatedHref } from "../lib/related-href";
 import { BankTransactionMatchingPanel } from "./bank-transaction-matching";
 import { ExpenseQuickView } from "./expense-quick-view";
 import { InvoiceQuickView } from "./invoice-quick-view";
-import { READ_CHECK_KEYS } from "./engagement-zreports-page";
 import { DocumentThumb, DocumentViewer } from "./month-record-document";
-import { resolveWarningMessage } from "./office-ui";
+import {
+  Amount,
+  CodeBadge,
+  reasonLabel,
+  severityClass,
+  STATUS_TONE,
+  warningLabel,
+} from "./month-record-parts";
+import { MonthStackEditor } from "./month-stack-editor";
 import { CodePicker } from "./review-code-picker";
 import { ZReportQuickView } from "./zreport-quick-view";
 
-type T = (key: string, params?: Record<string, string | number>) => string;
-
-const STATUS_TONE: Record<RecordStatus, StatusTone> = {
-  needs_code: "warn",
-  suggested: "info",
-  approved: "ok",
-  transferred: "neutral",
-};
-
 /** Ekranda bir kerede çizilen satır ("Daha fazla" ile artar). */
 const ROW_PAGE = 300;
-
-/** Uyarının metni: veri uyarısı, kaydın kontrolü ya da fişin sorunu. */
-export function warningLabel(t: T, w: RecordWarning, locale: string) {
-  if (w.kind === "issue") return issueLong(t, w.issue, locale);
-  const params = w.kind === "warning" ? w.params : {};
-  const text = resolveWarningMessage(t, w.code, params);
-  if (text) return text;
-  const zKey = (READ_CHECK_KEYS as Record<string, string>)[w.code];
-  for (const key of [
-    ...(zKey ? [zKey] : []),
-    `office.receipts.read_check.${w.code}`,
-    `office.month_records.check.${w.code}`,
-  ]) {
-    const v = t(key);
-    if (v !== key) return v;
-  }
-  return w.code;
-}
-
-function severityClass(w: RecordWarning | undefined) {
-  if (!w) return "";
-  return w.severity === "blocker"
-    ? "text-status-blocking"
-    : w.severity === "warning"
-      ? "text-status-warning"
-      : "text-muted-foreground";
-}
-
-/** Önerinin gerekçesi: kod ekranda çevrilir, yoksa saklanan metin. */
-export function reasonLabel(t: T, r: MonthRecord) {
-  if (r.reasonCode) {
-    const key =
-      r.source === "expense"
-        ? `office.expenses.source_${r.reasonCode}`
-        : r.source === "bank_transaction"
-          ? `office.bank.posting.reason_${r.reasonCode}`
-          : "";
-    const v = key ? t(key, { code: r.code, name: r.codeName }) : key;
-    if (v && v !== key) return v;
-  }
-  return r.reason;
-}
 
 /** Satırın rengi: engelleyen kırmızı, uyarılı sarı. */
 function rowTone(r: MonthRecord) {
@@ -139,39 +91,6 @@ function rowTone(r: MonthRecord) {
   if (r.warnings.some((w) => w.severity !== "info") || r.flag)
     return "bg-warn-tint/50 border-l-status-warning";
   return "border-l-transparent";
-}
-
-/** Kodun yanındaki rozet: güven yüzdesi ya da "öneri". */
-function CodeBadge({ r }: { r: MonthRecord }) {
-  const { t } = useLocale();
-  if (r.codeOrigin === "suggested") {
-    const low = lowConfidence(r);
-    return (
-      <span
-        className={cn(
-          "rounded px-1 py-px text-[10px] font-medium",
-          low
-            ? "bg-warn-tint text-status-warning"
-            : "bg-brand-tint text-brand-text",
-        )}
-        data-testid="month-record-confidence"
-        title={reasonLabel(t, r) || undefined}
-      >
-        {r.confidence !== null
-          ? t("office.month_records.confidence", {
-              percent: Math.round(r.confidence * 100),
-            })
-          : t("office.month_records.suggestion")}
-      </span>
-    );
-  }
-  if (r.codeOrigin === "setting")
-    return (
-      <span className="text-muted-foreground text-[10px]">
-        {t("office.month_records.from_settings")}
-      </span>
-    );
-  return null;
 }
 
 /** Hesap kodu hücresi: kod, adı, rozet; tıklanınca hesap arama açılır. */
@@ -244,23 +163,6 @@ function CodeCell({
         />
       </Button>
     </CodePicker>
-  );
-}
-
-function Amount({ r }: { r: MonthRecord }) {
-  if (!r.amount) return null;
-  return (
-    <span className="inline-flex items-center gap-1 tabular-nums">
-      {r.direction === "in" ? (
-        <ArrowDownLeft className="text-status-approved size-3" aria-hidden />
-      ) : r.direction === "out" ? (
-        <ArrowUpRight className="text-muted-foreground size-3" aria-hidden />
-      ) : null}
-      {formatAmount(r.amount)}
-      {r.currency && r.currency !== "TRY" ? (
-        <span className="text-muted-foreground text-[10px]">{r.currency}</span>
-      ) : null}
-    </span>
   );
 }
 
@@ -675,6 +577,8 @@ export function MonthRecordsView({
   const [busy, setBusy] = useState(false);
   const [bulkPick, setBulkPick] = useState(false);
   const [limit, setLimit] = useState(ROW_PAGE);
+  /** "Seçilenleri aç": çoklu kayıt editöründe açılan kayıtlar. */
+  const [stack, setStack] = useState<readonly string[] | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const shown = useMemo(
@@ -863,6 +767,12 @@ export function MonthRecordsView({
       setOpenKey(n.key);
       setActive(n.key);
     }
+  };
+
+  const openStack = () => {
+    if (picked.length > STACK_MAX)
+      toast.info(t("office.month_stack.too_many", { max: STACK_MAX }));
+    setStack(picked.slice(0, STACK_MAX).map((r) => r.key));
   };
 
   const sendKinds = useMemo(() => {
@@ -1175,6 +1085,17 @@ export function MonthRecordsView({
             {t("office.month.clear_selection")}
           </Button>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={openStack}
+              data-testid="month-records-open-selected"
+            >
+              <Layers className="size-4" aria-hidden />
+              {t("office.month_stack.open_selected")}
+            </Button>
             {canFlag ? (
               <Button
                 type="button"
@@ -1233,6 +1154,20 @@ export function MonthRecordsView({
             {sendBar(sendKinds)}
           </div>
         </div>
+      ) : null}
+
+      {stack ? (
+        <MonthStackEditor
+          engagement={engagement}
+          period={period}
+          keys={stack}
+          records={records}
+          entries={entries}
+          onClose={() => {
+            setStack(null);
+            setSelected(new Set());
+          }}
+        />
       ) : null}
 
       <RecordSheet
