@@ -10,6 +10,7 @@ import { Button, Field, Notice, Text } from '@/components/ui';
 import { useAuth } from '@/core/auth/auth-provider';
 import { useColors } from '@/core/theme';
 import { AccountPicker } from '@/features/accounts/account-picker';
+import { OpenAsistanButton } from '@/features/asistan/open-asistan';
 import { isPeriod, pastPeriods, shortPeriodLabel } from '@/features/month/format';
 import { resultText, useMonthRecords, useRecordActions } from '@/features/records/api';
 import { RecordRow, UnreadCaptures } from '@/features/records/parts';
@@ -200,7 +201,9 @@ export default function MonthRecordsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['left', 'right', 'bottom']}>
-      <Stack.Screen options={{ title: 'Ayın kayıtları' }} />
+      <Stack.Screen
+        options={{ title: 'Ayın kayıtları', headerRight: () => <OpenAsistanButton engagement={engagement} period={period} title={title} /> }}
+      />
       <FlatList
         testID="records-list"
         data={q.isLoading || q.error ? [] : shown}

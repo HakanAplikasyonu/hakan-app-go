@@ -37,6 +37,7 @@ export default function AppLayout() {
       <Stack.Screen name="mukellef-ekle" options={{ headerShown: true, title: 'Mükellef ekle' }} />
       <Stack.Screen name="mevzuat" options={{ headerShown: true, title: 'Mevzuat' }} />
       <Stack.Screen name="e-defter" options={{ headerShown: true, title: 'e-Defter' }} />
+      <Stack.Screen name="asistan/[engagement]" options={{ headerShown: true, title: 'HAKAN Asistan' }} />
       <Stack.Screen name="ayarlar" options={{ headerShown: true, title: 'Profil ve ayarlar' }} />
     </Stack>
   );

@@ -20,6 +20,7 @@ import {
 import { contactBody, contactFieldErrors, contactPerson, type ContactValues } from '@/features/clients/contact';
 import { mailHref, money, recentPeriods, telHref } from '@/features/clients/format';
 import { useArchiveCounts } from '@/features/archive/api';
+import { OpenAsistanButton } from '@/features/asistan/open-asistan';
 import { NextWorkCard } from '@/features/copilot/next-work';
 import { expiryWarning } from '@/features/archive/format';
 import { ForeignInvoicesCard } from '@/features/foreign-invoices/foreign-invoices-card';
@@ -71,7 +72,12 @@ export default function ClientDetailScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: ct?.title ?? title ?? 'Mükellef' }} />
+      <Stack.Screen
+        options={{
+          title: ct?.title ?? title ?? 'Mükellef',
+          headerRight: () => <OpenAsistanButton engagement={engagement} title={ct?.title ?? title ?? ''} />,
+        }}
+      />
       {contacts.error ? <Notice>{errorMessage(contacts.error)}</Notice> : null}
 
       <View style={{ gap: 4 }}>

@@ -1,0 +1,77 @@
+# HAKAN Asistan (#1167, mobil): alt sekmeden tek dokunuşla açılır; bağlam
+# "Tüm ofis". Yazılan soruya cevap gelir (yapay zekâ anahtarı yoksa kurallar
+# yanıtlar). Atlas Gıda için eksik belge istenince onay kartı çıkar; akış
+# kartı "Vazgeç" ile kapatır (mükellefe hiçbir şey gitmez). Demo verisinde
+# istenmemiş eksik belge kalmadıysa kart çıkmaz, o adım atlanır.
+# Kamera ve galeri emülatörde açılmaz: dosya ekleme yalnızca menüsüyle
+# denetlenir. Maestro Android'de ASCII dışı harf yazamadığı için sorular
+# Türkçe karaktersiz yazılır (kurallar katlanmış metne bakar).
+appId: app.hakan.office
+name: asistan
+tags: [smoke]
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "stat-uploads"
+    timeout: 20000
+- tapOn:
+    id: "tab-asistan"
+- extendedWaitUntil:
+    visible:
+      id: "asistan-input"
+    timeout: 20000
+- assertVisible:
+    id: "asistan-context"
+- assertVisible: "Tüm ofis"
+- tapOn:
+    id: "asistan-attach"
+- assertVisible:
+    id: "asistan-camera"
+- assertVisible:
+    id: "asistan-library"
+- assertVisible:
+    id: "asistan-documents"
+- takeScreenshot: musavir-asistan
+- tapOn:
+    id: "asistan-attach"
+- tapOn:
+    id: "asistan-input"
+- inputText: "merhaba"
+- hideKeyboard
+- tapOn:
+    id: "asistan-send"
+- extendedWaitUntil:
+    visible:
+      id: "asistan-reply"
+    timeout: 30000
+- takeScreenshot: musavir-asistan-yanit
+- tapOn:
+    id: "asistan-input"
+- inputText: "Atlas icin eksik belgeleri iste"
+- hideKeyboard
+- tapOn:
+    id: "asistan-send"
+- extendedWaitUntil:
+    visible:
+      id: "asistan-action"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "asistan-action"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "asistan-action-cancel"
+          direction: DOWN
+          timeout: 10000
+      - takeScreenshot: musavir-asistan-onay-karti
+      - tapOn:
+          id: "asistan-action-cancel"
+      - extendedWaitUntil:
+          visible:
+            id: "asistan-action-cancelled"
+          timeout: 15000
+      - takeScreenshot: musavir-asistan-vazgecildi
