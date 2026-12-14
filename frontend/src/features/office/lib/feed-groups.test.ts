@@ -21,18 +21,17 @@ function up(
 }
 
 describe("groupFeed", () => {
-  it("art arda aynı mükellef ve tür tek satır; saat en yenininki", () => {
+  it("aynı mükellef ve tür tek satır (araya başkası girse de); saat en yenininki", () => {
     const g = groupFeed([
       up("invoice", "a", "02:51"),
       up("invoice", "a", "02:50"),
-      up("invoice", "a", "02:49"),
-      up("receipt", "a", "02:40"),
-      up("invoice", "a", "02:30"),
+      up("receipt", "a", "02:49"),
+      up("invoice", "a", "02:40"),
+      up("receipt", "a", "02:30"),
     ]);
     expect(g.map((x) => [x.latest.kind, x.count])).toEqual([
       ["invoice", 3],
-      ["receipt", 1],
-      ["invoice", 1],
+      ["receipt", 2],
     ]);
     expect(g[0].latest.created_at).toBe("2026-12-14T02:51:00Z");
   });

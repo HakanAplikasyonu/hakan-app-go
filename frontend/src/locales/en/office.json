@@ -814,7 +814,7 @@
   "home.feed_receipt_many": "{{name}} uploaded {{count}} receipts",
   "home.feed_invoice_many": "{{count}} e-invoices uploaded for {{name}}",
   "home.feed_document_many": "{{name}} sent {{count}} documents",
-  "home.feed_failed": "Failed",
+  "home.feed_failed": "could not be processed",
   "home.period_kdv1": "VAT returns filed",
   "home.period_due": "Due {{date}}",
   "home.period_vat": "VAT payable (estimate)",

@@ -814,7 +814,7 @@
   "home.feed_receipt_many": "{{name}} {{count}} fiş yükledi",
   "home.feed_invoice_many": "{{name}} için {{count}} e-Fatura yüklendi",
   "home.feed_document_many": "{{name}} {{count}} belge gönderdi",
-  "home.feed_failed": "Başarısız",
+  "home.feed_failed": "işlenemedi",
   "home.period_kdv1": "KDV1 verildi",
   "home.period_due": "Son gün {{date}}",
   "home.period_vat": "Ödenecek KDV (tahmin)",

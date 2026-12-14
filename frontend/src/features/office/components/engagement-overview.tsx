@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
-import { BosDurum } from "@/components/hakan";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DOC_TASK_PARAM, DOC_TASKS_ANCHOR, routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
@@ -161,19 +160,21 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
               retryLabel={t("common.retry")}
             />
           ) : (tasks.data ?? []).length === 0 ? (
-            <BosDurum
-              className="border-0 py-4"
-              baslik={t("office.engagement.tasks_empty")}
-              aciklama={t("office.engagement.tasks_empty_hint")}
-              eylem={
+            // Boş durum kısa (#1167 UX): resimsiz, tek paragraf.
+            <div className="text-sm">
+              <p className="font-medium">
+                {t("office.engagement.tasks_empty")}
+              </p>
+              <p className="text-text-2 mt-0.5">
+                {t("office.engagement.tasks_empty_hint")}{" "}
                 <Link
                   href={routes.tenant.engagementWarnings(slug, engagement)}
-                  className="text-brand text-sm font-semibold underline-offset-2 hover:underline"
+                  className="text-brand-text font-semibold underline-offset-2 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   {t("office.engagement.tasks_empty_action")}
                 </Link>
-              }
-            />
+              </p>
+            </div>
           ) : (
             <ul className="divide-line divide-y">
               {tasks.data!.map((x) => (

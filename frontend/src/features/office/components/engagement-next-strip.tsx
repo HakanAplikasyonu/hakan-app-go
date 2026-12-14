@@ -2,7 +2,7 @@
 
 import { ArrowRight, CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useMemo } from "react";
+import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -128,25 +128,31 @@ export function EngagementNextStrip({
               </Button>
             </div>
             {rest.length ? (
-              <p className="text-text-2 mt-1.5 text-xs">
-                {t("office.engagement.next_then")}{" "}
+              <div className="text-text-2 mt-1.5 flex flex-col text-xs md:flex-row md:flex-wrap md:items-baseline md:gap-x-1">
+                <span>{t("office.engagement.next_then")}</span>
                 {rest.slice(0, NEXT_SHOWN).map((p, i) => (
-                  <Fragment key={p.kind}>
-                    {i > 0 ? " · " : null}
+                  <span key={p.kind} className="md:inline">
+                    {i > 0 ? (
+                      <span aria-hidden className="max-md:hidden">
+                        {"· "}
+                      </span>
+                    ) : null}
                     <Link
                       href={href(p)}
-                      className="hover:text-foreground underline-offset-2 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                      className="hover:text-foreground underline-offset-2 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
                     >
                       {t(`office.today.kind_${p.kind}`, { count: p.count })}
                     </Link>
-                  </Fragment>
+                  </span>
                 ))}
-                {rest.length > NEXT_SHOWN
-                  ? ` ${t("office.engagement.next_more", {
+                {rest.length > NEXT_SHOWN ? (
+                  <span>
+                    {t("office.engagement.next_more", {
                       count: rest.length - NEXT_SHOWN,
-                    })}`
-                  : null}
-              </p>
+                    })}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
           </>
         ) : (

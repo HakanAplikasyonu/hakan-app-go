@@ -28,27 +28,31 @@ export function isFailedUpload(status: string): boolean {
 }
 
 /**
- * Yeniden eskiye sıralı olayları art arda aynı olanlarda toplar. Belge
+ * Yeniden eskiye sıralı olayları (akış bugünün olaylarıdır) aynı mükellef,
+ * tür ve sonuçta toplar; grup en yeni olayının yerinde durur. Belge
  * gönderimleri isteğe göre ayrı kalır (her biri başka bir isteği açar).
  */
 export function groupFeed<U extends FeedUpload>(
   items: readonly U[],
 ): FeedGroup<U>[] {
   const out: FeedGroup<U>[] = [];
+  const byKey = new Map<string, FeedGroup<U>>();
   for (const u of items) {
     const failed = isFailedUpload(u.status);
-    const prev = out.at(-1);
-    if (
-      prev &&
-      prev.latest.kind === u.kind &&
-      prev.latest.engagement_uuid === u.engagement_uuid &&
-      prev.failed === failed &&
-      (u.kind !== "document" || prev.latest.task_uuid === u.task_uuid)
-    ) {
+    const key = [
+      u.engagement_uuid,
+      u.kind,
+      failed ? "failed" : "ok",
+      u.kind === "document" ? (u.task_uuid ?? u.uuid) : "",
+    ].join("|");
+    const prev = byKey.get(key);
+    if (prev) {
       prev.count += 1;
       continue;
     }
-    out.push({ latest: u, count: 1, failed });
+    const g = { latest: u, count: 1, failed };
+    byKey.set(key, g);
+    out.push(g);
   }
   return out;
 }

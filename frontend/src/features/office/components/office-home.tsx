@@ -78,14 +78,17 @@ function FeedRow({
         aria-hidden
         className={cn(
           "size-2 shrink-0 rounded-full",
-          g.failed ? "bg-status-blocking" : "bg-step-done",
+          g.failed ? "bg-status-blocking" : "bg-text-3",
         )}
       />
       <span className="min-w-0 flex-1 truncate">
-        {g.failed ? (
-          <span className="sr-only">{t("office.home.feed_failed")}: </span>
-        ) : null}
         {text}
+        {g.failed ? (
+          <span className="text-danger">
+            {" · "}
+            {t("office.home.feed_failed")}
+          </span>
+        ) : null}
       </span>
       <time
         className="text-text-3 shrink-0 font-mono text-xs tabular-nums"

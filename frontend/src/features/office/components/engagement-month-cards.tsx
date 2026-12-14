@@ -531,7 +531,8 @@ export function EngagementOtherSections({
       >
         {t("office.engagement.sections.title")}
       </h2>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {/* Tek kutuda sade liste (#1167 UX): kartların altında daha az yer. */}
+      <ul className="bg-surface border-line grid gap-x-2 rounded-xl border p-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {items.map((x) => {
           const key = `office.engagement.sections.hint_${x.segment.replace(/-/g, "_")}`;
           const hint = t(key);
@@ -539,7 +540,7 @@ export function EngagementOtherSections({
             <li key={x.href}>
               <Link
                 href={x.href}
-                className="bg-surface border-line hover:border-brand focus-visible:ring-brand flex h-full flex-col gap-0.5 rounded-lg border px-3 py-2.5 outline-none focus-visible:ring-2"
+                className="hover:bg-surface-2 focus-visible:ring-brand flex h-full min-h-11 flex-col justify-center gap-0.5 rounded-md px-2.5 py-1.5 outline-none focus-visible:ring-2"
               >
                 <span className="text-sm font-semibold">{x.label}</span>
                 {hint !== key ? (

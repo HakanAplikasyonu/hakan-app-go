@@ -766,7 +766,9 @@ const CompactPeriodStrip = memo(function CompactPeriodStrip({
                   aria-label={onAll ? undefined : name}
                   onClick={() => onPick(cell.period)}
                   className={cn(
-                    "h-8 gap-1.5 rounded-full border px-3 text-xs font-medium max-md:min-h-11",
+                    // relative: gizli durum metni kayan şeridin dışına
+                    // taşıp sayfayı genişletmesin (dar ekran).
+                    "relative h-8 gap-1.5 rounded-full border px-3 text-xs font-medium max-md:min-h-11",
                     on
                       ? "border-brand bg-brand-tint text-brand-text hover:bg-brand-tint"
                       : "border-line bg-surface hover:bg-surface-2",
