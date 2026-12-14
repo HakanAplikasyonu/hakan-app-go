@@ -31,6 +31,13 @@ import (
 // RecentLimit caps the uploads listed on the dashboard.
 const RecentLimit = 10
 
+// AttentionLimit caps the attention rows (taxpayers with unreadable receipt
+// photos or failed transfers).
+const AttentionLimit = 50
+
+// TransferWindow is how far back a failed transfer still needs attention.
+const TransferWindow = 30 * 24 * time.Hour
+
 // Istanbul is the day boundary of "today" (offices work in Turkish time).
 var Istanbul = func() *time.Location {
 	loc, err := time.LoadLocation("Europe/Istanbul")
@@ -44,6 +51,7 @@ var Istanbul = func() *time.Location {
 type Queries interface {
 	OfficeDashboardCounts(ctx context.Context, arg db.OfficeDashboardCountsParams) (db.OfficeDashboardCountsRow, error)
 	OfficeDashboardRecentUploads(ctx context.Context, arg db.OfficeDashboardRecentUploadsParams) ([]db.OfficeDashboardRecentUploadsRow, error)
+	OfficeDashboardAttention(ctx context.Context, arg db.OfficeDashboardAttentionParams) ([]db.OfficeDashboardAttentionRow, error)
 }
 
 // Handler serves GET /v1/tenant/dashboard.
@@ -60,6 +68,21 @@ type Dashboard struct {
 	DocTasks    *DocTasks `json:"doc_tasks"`
 	Warnings    *Warnings `json:"warnings"`
 	Uploads     *Uploads  `json:"uploads"`
+	// Attention lists, per taxpayer, what the office must look at today
+	// besides the counts above (#1167 UX): unreadable receipt photos
+	// (needs tenant.receipts.read) and outputs whose last transfer to the
+	// accounting program failed in the last 30 days (needs
+	// tenant.journals.read). Kinds the caller may not read are left out.
+	Attention []Attention `json:"attention"`
+}
+
+// Attention is one taxpayer's open problem of one kind.
+type Attention struct {
+	Kind           string    `json:"kind"`
+	EngagementUUID uuid.UUID `json:"engagement_uuid"`
+	TaxpayerTitle  string    `json:"taxpayer_title"`
+	Count          int64     `json:"count"`
+	LatestAt       time.Time `json:"latest_at"`
 }
 
 // Review counts the pending suggestions of the review queue (issue #14).
@@ -171,6 +194,28 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		up.Recent = append(up.Recent, u)
 	}
 	out.Uploads = up
+
+	out.Attention = []Attention{}
+	canReceipts, canJournals := s.Has(rbac.PermTenantReceiptsRead), s.Has(rbac.PermTenantJournalsRead)
+	if canReceipts || canJournals {
+		att, err := h.Q.OfficeDashboardAttention(ctx, db.OfficeDashboardAttentionParams{
+			OrganizationID: s.ID, AllEngagements: all, UserID: user,
+			TransfersSince: ts(now.Add(-TransferWindow)), Lim: AttentionLimit,
+		})
+		if err != nil {
+			response.InternalErr(w, r, err, "Could not load the dashboard")
+			return
+		}
+		for _, a := range att {
+			if (a.Kind == "unreadable_receipt" && !canReceipts) || (a.Kind == "failed_transfer" && !canJournals) {
+				continue
+			}
+			out.Attention = append(out.Attention, Attention{
+				Kind: a.Kind, EngagementUUID: a.EngagementUuid, TaxpayerTitle: a.TaxpayerTitle,
+				Count: a.ItemCount, LatestAt: a.Latest.Time,
+			})
+		}
+	}
 	response.JSON(w, r, http.StatusOK, out)
 }
 

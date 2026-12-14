@@ -57,12 +57,12 @@ export function missingLabel(item: MissingDocumentItem, t: Translate) {
 }
 
 /** Satırın istenmemiş eksikleri. */
-function openItems(cell: PeriodMatrixCell | undefined) {
+export function openItems(cell: PeriodMatrixCell | undefined) {
   return (cell?.missing_items ?? []).filter((i) => !i.requested);
 }
 
 /** Ofisin SMS'i açık mı (Ayarlar > SMS); okuma izni yoksa SMS sunulmaz. */
-function useSmsAvailable() {
+export function useSmsAvailable() {
   const { slug } = useTenant();
   const { can } = usePermission();
   const q = useQuery({
@@ -78,7 +78,7 @@ function useSmsAvailable() {
 }
 
 /** İstek sonrası toast: kaç istek açıldı, kaçı zaten açıktı, SMS ne oldu. */
-function useResultToast() {
+export function useResultToast() {
   const { t } = useLocale();
   return (results: MissingDocumentsRequestResult[]) => {
     const created = results.reduce((n, r) => n + r.created.length, 0);
@@ -108,7 +108,7 @@ function useResultToast() {
 }
 
 /** İstek sonrası matris ve görev listeleri tazelenir. */
-function useRefresh() {
+export function useRefresh() {
   const { slug } = useTenant();
   const qc = useQueryClient();
   return (engagement?: string) => {
@@ -125,7 +125,7 @@ function useRefresh() {
 }
 
 /** Kanal seçimi: uygulama + e-posta her zaman; SMS ofiste açıksa. */
-function ChannelChoice({
+export function ChannelChoice({
   id,
   sms,
   onSms,
@@ -341,8 +341,7 @@ function CollectionPage() {
   const pathname = usePathname();
   const only = params.get(COLLECTION_ENGAGEMENT_PARAM);
   const onlyTitle = only
-    ? matrix.data?.items.find((r) => r.engagement_uuid === only)
-        ?.taxpayer_title
+    ? matrix.data?.items.find((r) => r.engagement_uuid === only)?.taxpayer_title
     : undefined;
   const clearOnly = () => {
     const next = new URLSearchParams(params.toString());

@@ -31747,7 +31747,7 @@ components:
 
     OfficeDashboard:
       type: object
-      required: [generated_at, since, review, doc_tasks, warnings, uploads]
+      required: [generated_at, since, review, doc_tasks, warnings, uploads, attention]
       properties:
         generated_at: { type: string, format: date-time }
         since: { type: string, format: date-time, description: "Start of today (Europe/Istanbul)" }
@@ -31788,6 +31788,24 @@ components:
             recent:
               type: array
               items: { $ref: "#/components/schemas/OfficeDashboardUpload" }
+        attention:
+          type: array
+          description: >-
+            Per taxpayer, what needs a look today besides the counts (#1167 UX):
+            unreadable receipt photos (needs tenant.receipts.read) and outputs
+            whose last transfer to the accounting program failed in the last 30
+            days (needs tenant.journals.read). Most items first within a kind;
+            kinds the caller may not read are left out. Never null.
+          items: { $ref: "#/components/schemas/OfficeDashboardAttention" }
+    OfficeDashboardAttention:
+      type: object
+      required: [kind, engagement_uuid, taxpayer_title, count, latest_at]
+      properties:
+        kind: { type: string, enum: [unreadable_receipt, failed_transfer] }
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        count: { type: integer, format: int64 }
+        latest_at: { type: string, format: date-time }
     OfficeDashboardUpload:
       type: object
       required: [kind, uuid, engagement_uuid, taxpayer_uuid, taxpayer_title, status, task_uuid, created_at]

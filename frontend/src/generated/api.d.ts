@@ -25176,6 +25176,19 @@ export interface components {
                 documents: number;
                 recent: components["schemas"]["OfficeDashboardUpload"][];
             };
+            /** @description Per taxpayer, what needs a look today besides the counts (#1167 UX): unreadable receipt photos (needs tenant.receipts.read) and outputs whose last transfer to the accounting program failed in the last 30 days (needs tenant.journals.read). Most items first within a kind; kinds the caller may not read are left out. Never null. */
+            attention: components["schemas"]["OfficeDashboardAttention"][];
+        };
+        OfficeDashboardAttention: {
+            /** @enum {string} */
+            kind: "unreadable_receipt" | "failed_transfer";
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            /** Format: int64 */
+            count: number;
+            /** Format: date-time */
+            latest_at: string;
         };
         OfficeDashboardUpload: {
             /** @enum {string} */

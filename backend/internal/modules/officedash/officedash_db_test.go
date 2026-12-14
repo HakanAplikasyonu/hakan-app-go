@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -162,6 +163,53 @@ func TestDashboardEndedEngagementHidden(t *testing.T) {
 	_, d := f.get(t, f.orgA, f.viewer, readAll...)
 	if d.Review.Pending != 2 || d.Warnings.Open != 2 || d.Uploads.Total != 1 {
 		t.Fatalf("after ending engagement: review %+v warnings %+v uploads %d", d.Review, d.Warnings, d.Uploads.Total)
+	}
+}
+
+// unreadable adds a receipt photo the reader could not read (status
+// 'failed'), three days old so today's upload counts stay the same.
+func (f fixture) unreadable(t *testing.T, org, eng, tp int64) {
+	t.Helper()
+	ctx := context.Background()
+	var att int64
+	// sha256 is unique per taxpayer: each photo gets its own.
+	n := strconv.FormatInt(testdb.Next(), 10)
+	if err := f.d.Pool.QueryRow(ctx, `INSERT INTO attachments (taxpayer_id, kind, storage_key, sha256, size_bytes, content_type)
+		VALUES ($1, 'image', $2, encode(sha256(convert_to($2, 'UTF8')), 'hex'), 8, 'image/jpeg') RETURNING id`, tp, "dash-unreadable-"+n).Scan(&att); err != nil {
+		t.Fatalf("attachment: %v", err)
+	}
+	if _, err := f.d.Pool.Exec(ctx, `INSERT INTO receipt_captures (organization_id, engagement_id, taxpayer_id, attachment_id, media_type, status, created_at)
+		VALUES ($1, $2, $3, $4, 'image/jpeg', 'failed', NOW() - interval '3 days')`, org, eng, tp, att); err != nil {
+		t.Fatalf("receipt capture: %v", err)
+	}
+}
+
+func TestDashboardAttentionUnreadableReceipts(t *testing.T) {
+	f := setup(t)
+	f.unreadable(t, f.orgA, f.engA1, f.tpA1)
+	f.unreadable(t, f.orgA, f.engA1, f.tpA1)
+	f.unreadable(t, f.orgA, f.engA2, f.tpA2)
+
+	// With receipts.read: one row per taxpayer, most first; uploads unchanged.
+	_, d := f.get(t, f.orgA, f.viewer, append(append([]string{}, readAll...), rbac.PermTenantReceiptsRead)...)
+	if len(d.Attention) != 2 || d.Attention[0].Kind != "unreadable_receipt" || d.Attention[0].Count != 2 ||
+		d.Attention[0].TaxpayerTitle != "Mükellef 1111111111" || d.Attention[1].Count != 1 {
+		t.Fatalf("attention = %+v", d.Attention)
+	}
+	if d.Uploads.Total != 2 {
+		t.Fatalf("uploads total = %d, old failed captures must not count as today's", d.Uploads.Total)
+	}
+
+	// Assigned member: only the assigned taxpayer.
+	_, d = f.get(t, f.orgA, f.assigned, rbac.PermTenantEngagementsRead, rbac.PermTenantReceiptsRead)
+	if len(d.Attention) != 1 || d.Attention[0].Count != 2 {
+		t.Fatalf("assigned attention = %+v", d.Attention)
+	}
+
+	// Without receipts.read the list is empty, never null.
+	_, d = f.get(t, f.orgA, f.viewer, readAll...)
+	if d.Attention == nil || len(d.Attention) != 0 {
+		t.Fatalf("attention without receipts.read = %+v", d.Attention)
 	}
 }
 

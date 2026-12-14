@@ -76,7 +76,7 @@ test("ofis kaydı: platform yöneticisi ofisi açar ve sahibi davet eder", async
   await owner.getByRole("button", { name: "Daveti kabul et" }).click();
   await owner.waitForURL((u) => u.pathname.startsWith(`/t/${slug}`));
   await owner.goto(`/t/${slug}`);
-  await expect(owner.getByText("İnceleme bekleyen öneri")).toBeVisible();
+  await expect(owner.getByTestId("today-priorities")).toBeVisible();
 });
 
 test("mükellef ekleme: yeni VKN hemen eklenir, sahibi davetle katılır", async ({ browser }) => {

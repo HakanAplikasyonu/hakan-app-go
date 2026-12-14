@@ -1,9 +1,12 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 import { MarkaLogosu } from "@/components/hakan";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
@@ -32,6 +35,16 @@ import type { ShellCounts } from "./use-shell-counts";
 const fmt = (n: number) => (n > 999 ? "999+" : String(n));
 
 /**
+ * Açılıp kapanan bölüm ("Diğer"): varsayılanla başlar; içindeki sayfa
+ * açıkken her zaman açıktır.
+ */
+function useOpenGroups(defaults: Record<string, boolean>) {
+  const [open, setOpen] = useState<Record<string, boolean>>(defaults);
+  const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !o[id] }));
+  return { open, toggle };
+}
+
+/**
  * Ofis kenar menüsü (OfisNav): ≥1280 px 240 px tam menü, 768–1279 px 72 px
  * ikon rayı (aynı bileşen, `collapsible="icon"`), <768 px alt sekme
  * çubuğunun "Daha" düğmesiyle açılan çekmece.
@@ -51,6 +64,13 @@ export function OfficeMenu({
   const { can, canAny } = usePermission();
   const { isMobile, setOpenMobile, state } = useSidebar();
   const rail = !isMobile && state === "collapsed";
+  const { open, toggle } = useOpenGroups(
+    Object.fromEntries(
+      catalog.groups
+        .filter((g) => g.collapsible)
+        .map((g) => [g.id, g.defaultOpen ?? false]),
+    ),
+  );
 
   return (
     <Sidebar collapsible="icon" aria-label={t("office.shell.menu_label")}>
@@ -73,70 +93,131 @@ export function OfficeMenu({
         {catalog.groups.map((group) => {
           const items = visibleNavItems(group, { can, canAny });
           if (!items.length) return null;
+          // Açılıp kapanan bölüm ("Diğer"): içindeki sayfa açıkken hep açık.
+          const holdsActive = items.some((item) =>
+            isNavHrefActive(pathname, item.href, homeHref),
+          );
+          const expanded =
+            !group.collapsible || holdsActive || !!open[group.id];
+          const label = t(group.labelKey);
+          const GroupIcon = group.icon;
           return (
             <SidebarGroup key={group.id} className="py-1">
-              {rail ? (
+              {group.collapsible ? (
+                rail ? (
+                  <>
+                    <div
+                      className="bg-border mx-auto my-1 h-px w-8"
+                      aria-hidden
+                    />
+                    <SidebarMenu className="items-center">
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          tooltip={label}
+                          aria-expanded={expanded}
+                          onClick={() => toggle(group.id)}
+                          data-testid={`menu-group-${group.id}`}
+                          className="group-data-[collapsible=icon]:h-11! group-data-[collapsible=icon]:w-12! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-xl"
+                        >
+                          {GroupIcon ? (
+                            <GroupIcon
+                              className="size-[18px]!"
+                              strokeWidth={1.75}
+                            />
+                          ) : null}
+                          <span className="sr-only">
+                            {t("office.shell.group_more_toggle")}
+                          </span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    </SidebarMenu>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-expanded={expanded}
+                    onClick={() => toggle(group.id)}
+                    data-testid={`menu-group-${group.id}`}
+                    className="text-muted-foreground hover:text-foreground h-8 w-full justify-between rounded-md px-2 font-mono text-[10px] font-semibold tracking-[0.08em] uppercase hover:bg-transparent max-md:h-11 [&_svg]:size-3.5"
+                  >
+                    {label}
+                    <ChevronDown
+                      aria-hidden
+                      className={cn(
+                        "transition-transform",
+                        expanded && "rotate-180",
+                      )}
+                    />
+                  </Button>
+                )
+              ) : rail ? (
                 <div className="bg-border mx-auto my-1 h-px w-8" aria-hidden />
               ) : (
                 <SidebarGroupLabel className="text-muted-foreground font-mono text-[10px] font-semibold tracking-[0.08em] uppercase">
-                  {t(group.labelKey)}
+                  {label}
                 </SidebarGroupLabel>
               )}
-              <SidebarGroupContent>
-                <SidebarMenu className={cn(rail && "items-center gap-1.5")}>
-                  {items.map((item) => {
-                    const active = isNavHrefActive(
-                      pathname,
-                      item.href,
-                      homeHref,
-                    );
-                    const count = counts.items[item.id];
-                    const title = t(item.titleKey);
-                    // Uyarılar sayacı açık ENGELLEYİCİ sayısıdır (#576):
-                    // sayfadaki "Açık" toplamıyla karışmasın diye birimiyle.
-                    const countText = !count
-                      ? ""
-                      : item.id === "warnings"
-                        ? t("office.shell.count_blockers", {
-                            count: fmt(count),
-                          })
-                        : fmt(count);
-                    const Icon = item.icon;
-                    return (
-                      <SidebarMenuItem key={item.id}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={active}
-                          tooltip={count ? `${title} · ${countText}` : title}
-                          className={cn(
-                            "h-9 gap-2.5 rounded-md max-md:h-11 pointer-coarse:h-11",
-                            "data-[active=true]:bg-brand-tint data-[active=true]:text-brand-text",
-                            "group-data-[collapsible=icon]:h-11! group-data-[collapsible=icon]:w-12! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-xl",
-                          )}
-                        >
-                          <Link
-                            href={item.href}
-                            aria-current={active ? "page" : undefined}
-                            data-tour={item.id}
-                            onClick={() => isMobile && setOpenMobile(false)}
+              {expanded ? (
+                <SidebarGroupContent>
+                  <SidebarMenu className={cn(rail && "items-center gap-1.5")}>
+                    {items.map((item) => {
+                      const active = isNavHrefActive(
+                        pathname,
+                        item.href,
+                        homeHref,
+                      );
+                      const count = counts.items[item.id];
+                      const title = t(item.titleKey);
+                      // Uyarılar sayacı açık ENGELLEYİCİ sayısıdır (#576):
+                      // sayfadaki "Açık" toplamıyla karışmasın diye birimiyle.
+                      const countText = !count
+                        ? ""
+                        : item.id === "warnings"
+                          ? t("office.shell.count_blockers", {
+                              count: fmt(count),
+                            })
+                          : fmt(count);
+                      const Icon = item.icon;
+                      return (
+                        <SidebarMenuItem key={item.id}>
+                          <SidebarMenuButton
+                            asChild
+                            isActive={active}
+                            tooltip={count ? `${title} · ${countText}` : title}
+                            className={cn(
+                              "h-9 gap-2.5 rounded-md max-md:h-11 pointer-coarse:h-11",
+                              "data-[active=true]:bg-brand-tint data-[active=true]:text-brand-text",
+                              "group-data-[collapsible=icon]:h-11! group-data-[collapsible=icon]:w-12! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-xl",
+                            )}
                           >
-                            <Icon className="size-[18px]!" strokeWidth={1.75} />
-                            <span className={cn("flex-1", rail && "sr-only")}>
-                              {title}
-                            </span>
-                            {count && !rail ? (
-                              <span className="text-muted-foreground font-mono text-[11px] font-semibold tabular-nums">
-                                <span className="sr-only">, </span>
-                                {countText}
+                            <Link
+                              href={item.href}
+                              aria-current={active ? "page" : undefined}
+                              data-tour={item.id}
+                              onClick={() => isMobile && setOpenMobile(false)}
+                            >
+                              <Icon
+                                className="size-[18px]!"
+                                strokeWidth={1.75}
+                              />
+                              <span className={cn("flex-1", rail && "sr-only")}>
+                                {title}
                               </span>
-                            ) : null}
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
+                              {count && !rail ? (
+                                <span className="text-muted-foreground font-mono text-[11px] font-semibold tabular-nums">
+                                  <span className="sr-only">, </span>
+                                  {countText}
+                                </span>
+                              ) : null}
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              ) : null}
             </SidebarGroup>
           );
         })}
