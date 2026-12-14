@@ -57,6 +57,17 @@ test("ekstre kapsama: geçen ay eksik, öncesi hesap yok; hücre banka sayfasın
     // Arayüz: genel bakışta tablo, hücre durumu ve banka sayfasına bağlantı.
     await uiLogin(page, DEMO.owner);
     await page.goto(officePath());
+    // #1167 UX: eksik ekstreler "Bugün"de tek satır; "Hepsini iste" önce
+    // kimden ne isteneceğini gösterir (burada gönderilmez).
+    const statements = page.locator('[data-testid="today-priority"][data-kind="missing_statements"]');
+    await expect(statements).toBeVisible();
+    await statements.getByTestId("today-priority-action").click();
+    const dialog = page.getByTestId("bulk-statement-request");
+    await expect(dialog).toContainText(taxpayer.title);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    // #1167 UX: tablo ana sayfada "Ayrıntılar" altında, açılınca yüklenir.
+    await page.getByTestId("home-details-toggle").click();
     const grid = page.getByTestId("bank-coverage-grid");
     await expect(grid).toBeVisible();
     const gridRow = grid.getByTestId("bank-coverage-row").filter({ hasText: taxpayer.title });

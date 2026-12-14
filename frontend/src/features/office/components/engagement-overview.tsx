@@ -2,94 +2,50 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
-import { BosDurum } from "@/components/hakan";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EngagementNextWork } from "@/features/copilot";
 import { DOC_TASK_PARAM, DOC_TASKS_ANCHOR, routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
 import { useEngagementMatrix } from "../hooks/use-office-data";
-import { useEngagementInvoices } from "../hooks/use-office-invoices";
 import {
   usePendingDocTasks,
   type PendingDocTask,
 } from "../hooks/use-pending-doc-tasks";
-import { useWarningGroups } from "../hooks/use-warnings";
-import { useOfficePeriod, usePeriodText } from "../period";
+import { useOfficePeriod } from "../period";
 import { BankAccountsSection } from "./bank-accounts-section";
 import { DocRequestForm, DocTaskChannels } from "./doc-request-channels";
 import { DocTaskSubmission } from "./doc-task-submission";
 import { EngagementMissingDocuments } from "./document-collection";
-import { ENGAGEMENT_MONTHS, periodCrown } from "./engagement-layout";
+import { ENGAGEMENT_MONTHS } from "./engagement-layout";
 import {
   EngagementMonthCards,
   EngagementOtherSections,
 } from "./engagement-month-cards";
+import { EngagementNextStrip } from "./engagement-next-strip";
 import { ImportantDocumentsSection } from "./important-documents-section";
 import { LedgerTypeCard } from "./ledger-type";
 import { TaxpayerContactSection } from "./taxpayer-contact-section";
 import { TaxpayerPhonesSection } from "./taxpayer-phones-section";
 import { TaxpayerInvitationsSection } from "./taxpayer-invitations-section";
 
-function Stat({
-  label,
-  value,
-  tone,
-  href,
-}: {
-  label: string;
-  value: ReactNode;
-  tone?: "danger" | "ok";
-  href?: string;
-}) {
-  const body = (
-    <>
-      <span className="text-text-2 text-sm">{label}</span>
-      <span
-        className={cn(
-          "font-mono text-sm font-semibold tabular-nums",
-          tone === "danger" && "text-danger",
-          tone === "ok" && "text-ok",
-        )}
-      >
-        {value}
-      </span>
-    </>
-  );
-  return (
-    <li>
-      {href ? (
-        <Link
-          href={href}
-          className="hover:bg-surface-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-1.5"
-        >
-          {body}
-        </Link>
-      ) : (
-        <div className="flex min-h-11 items-center justify-between gap-3 px-2 py-1.5">
-          {body}
-        </div>
-      )}
-    </li>
-  );
-}
-
 type DocTask = PendingDocTask;
 
 /**
- * `/t/{slug}/engagements/{uuid}` (arayüz 6/9, #329; tuval OfisMukellefler):
- * başlık, sekmeler, dönem şeridi; üstte dönemin dört kartı (Fatura, Z raporu,
- * Masraf, Banka) ve "Excel indir (elle yükleme)", altında diğer bölümler, seçili dönemin
- * hazırlığı ve açık belge istekleri.
+ * `/t/{slug}/engagements/{uuid}` (arayüz 6/9, #329; tuval OfisMukellefler;
+ * #1167 UX): başlık, sekmeler ve dönem çipleri düzende. Özet'te sırasıyla:
+ * "Sıradaki iş" ve ayın durumu (tek şerit), dönemin dört kartı (Fatura, Z
+ * raporu, Masraf, Banka) ve "Excel indir (elle yükleme)", dönemin eksik
+ * belgeleri ve açık belge istekleri, diğer bölümler, en altta mükellef
+ * bilgileri (defter türü, iletişim, banka hesapları, önemli belgeler,
+ * uygulama daveti).
  */
 export function EngagementOverviewPage({ engagement }: { engagement: string }) {
   const { t, locale } = useLocale();
-  const periodText = usePeriodText();
   const { slug } = useTenant();
   const { focus } = useOfficePeriod();
   // Başlık, sekmeler ve dönem şeridi düzende (#468); aynı sorgu önbellekten.
@@ -102,16 +58,6 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
   const cell = cells.find((c) => c.period === focus) ?? cells.at(-1);
   const period = cell?.period ?? focus;
 
-  const invoices = useEngagementInvoices(slug, engagement, {
-    period,
-    limit: 1,
-    offset: 0,
-  });
-  const warnings = useWarningGroups(
-    slug,
-    { period, status: "open" },
-    engagement,
-  );
   // Seçili dönemin bekleyen istekleri: açık olanlar ve mükellefin gönderip
   // kontrol bekleyenleri. "Sıradaki iş" kartı da aynı ikisini sayar (#563).
   // Kartla aynı ay (focus): seçili ay şeritte yoksa liste başka ayı
@@ -135,10 +81,6 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
     !!selectedTask &&
     !!taskRows &&
     !taskRows.some((x) => x.uuid === selectedTask);
-  const openWarnings = (warnings.data?.items ?? []).reduce(
-    (n, g) => n + g.count,
-    0,
-  );
 
   if (matrix.isLoading) {
     return (
@@ -163,84 +105,31 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
 
   return (
     <div className="space-y-5">
-      {/* Üstte dönemin dört ana işi ve "Excel indir (elle yükleme)" (Oğuz'un demo geri
-          bildirimi); altında diğer bölümler. */}
+      {/* Sıradaki iş ve ayın durumu: Özet'te sayıların tek yeri. */}
+      <EngagementNextStrip
+        engagement={engagement}
+        row={row}
+        cell={cell}
+        period={period}
+        overdueRequests={
+          tasks.data
+            ? tasks.data.filter((x) => x.status === "open" && x.overdue).length
+            : null
+        }
+      />
+
+      {/* Dönemin dört ana işi ve "Excel indir (elle yükleme)" (demo
+          geri bildirimi). */}
       <EngagementMonthCards
         engagement={engagement}
         period={period}
         cell={cell}
       />
-      <EngagementOtherSections engagement={engagement} />
-
-      <EngagementNextWork engagement={engagement} variant="card" />
-      {/* Mükellef ayarı: defter türü (#780). */}
-      <LedgerTypeCard engagement={engagement} />
 
       {/* Ay başı belge toplama (#780): dönemin eksik belgeleri. */}
       <EngagementMissingDocuments engagement={engagement} cell={cell} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section
-          aria-labelledby="readiness-title"
-          className="bg-surface border-line rounded-xl border p-4 md:p-5"
-        >
-          <h2
-            id="readiness-title"
-            className="font-display mb-2 text-base font-bold"
-          >
-            {t("office.engagement.readiness_title", {
-              period: periodText(period),
-            })}
-          </h2>
-          {cell ? (
-            <p
-              className={cn(
-                "mb-2 text-sm font-semibold",
-                cell.open_blockers ? "text-danger" : "text-text-2",
-              )}
-            >
-              {t(`office.engagement.state_${periodCrown(cell).key}`)}
-            </p>
-          ) : null}
-          <ul className="divide-line divide-y">
-            <Stat
-              label={t("office.engagement.stat_invoices")}
-              value={
-                invoices.isLoading || invoices.isError
-                  ? "–"
-                  : (invoices.data?.total ?? 0)
-              }
-              href={routes.tenant.engagementInvoices(slug, engagement)}
-            />
-            <Stat
-              label={t("office.engagement.stat_blockers")}
-              value={cell?.open_blockers ?? 0}
-              tone={cell?.open_blockers ? "danger" : "ok"}
-              href={routes.tenant.engagementWarnings(slug, engagement)}
-            />
-            <Stat
-              label={t("office.engagement.stat_warnings")}
-              value={
-                warnings.isLoading || warnings.isError ? "–" : openWarnings
-              }
-              href={routes.tenant.engagementWarnings(slug, engagement)}
-            />
-            <Stat
-              label={t("office.engagement.stat_changes")}
-              value={cell?.open_change_requests ?? 0}
-            />
-            <Stat
-              label={t("office.engagement.stat_tasks")}
-              value={
-                tasks.isLoading || tasks.isError
-                  ? "–"
-                  : (tasks.data?.length ?? 0)
-              }
-              href={`#${DOC_TASKS_ANCHOR}`}
-            />
-          </ul>
-        </section>
-
+      <div>
         <section
           id={DOC_TASKS_ANCHOR}
           tabIndex={-1}
@@ -271,19 +160,21 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
               retryLabel={t("common.retry")}
             />
           ) : (tasks.data ?? []).length === 0 ? (
-            <BosDurum
-              className="border-0 py-4"
-              baslik={t("office.engagement.tasks_empty")}
-              aciklama={t("office.engagement.tasks_empty_hint")}
-              eylem={
+            // Boş durum kısa (#1167 UX): resimsiz, tek paragraf.
+            <div className="text-sm">
+              <p className="font-medium">
+                {t("office.engagement.tasks_empty")}
+              </p>
+              <p className="text-text-2 mt-0.5">
+                {t("office.engagement.tasks_empty_hint")}{" "}
                 <Link
                   href={routes.tenant.engagementWarnings(slug, engagement)}
-                  className="text-brand text-sm font-semibold underline-offset-2 hover:underline"
+                  className="text-brand-text font-semibold underline-offset-2 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   {t("office.engagement.tasks_empty_action")}
                 </Link>
-              }
-            />
+              </p>
+            </div>
           ) : (
             <ul className="divide-line divide-y">
               {tasks.data!.map((x) => (
@@ -347,6 +238,11 @@ export function EngagementOverviewPage({ engagement }: { engagement: string }) {
           )}
         </section>
       </div>
+
+      <EngagementOtherSections engagement={engagement} />
+
+      {/* Mükellef ayarı: defter türü (#780). */}
+      <LedgerTypeCard engagement={engagement} />
 
       {/* İletişim bilgileri (#780): telefon, e-posta, yetkili kişi; yazma
           yetkisi olan düzenler. */}

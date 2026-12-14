@@ -5,6 +5,7 @@ import {
   priorityHref,
   taxpayerHref,
   todayPriorities,
+  taxpayerPriorities,
   urgentCount,
 } from "./today-priorities";
 
@@ -209,5 +210,97 @@ describe("priorityHref", () => {
     expect(taxpayerHref("failed_transfer", "a", slug, "2026-11")).toBe(
       "/t/ofis/engagements/a/month?period=2026-11",
     );
+  });
+});
+
+describe("missing statements", () => {
+  it("yalnız istenmemiş ekstreler sayılır; mükellef adları ve banka sayfası", () => {
+    const list = todayPriorities({
+      ...empty,
+      statementGaps: [
+        { engagement_uuid: "a", taxpayer_title: "Atlas", requested: false },
+        { engagement_uuid: "a", taxpayer_title: "Atlas", requested: false },
+        { engagement_uuid: "b", taxpayer_title: "Deniz", requested: false },
+        { engagement_uuid: "c", taxpayer_title: "Emre", requested: true },
+      ],
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      kind: "missing_statements",
+      tone: "warn",
+      count: 3,
+      taxpayerCount: 2,
+    });
+    expect(list[0].taxpayers[0].title).toBe("Atlas");
+    expect(taxpayerHref("missing_statements", "b", "ofis", "2026-11")).toBe(
+      "/t/ofis/engagements/b/bank",
+    );
+  });
+
+  it("hepsi istenmişse satır yok", () => {
+    expect(
+      todayPriorities({
+        ...empty,
+        statementGaps: [
+          { engagement_uuid: "a", taxpayer_title: "Atlas", requested: true },
+        ],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("taxpayerPriorities", () => {
+  it("yalnız mükellefin işleri; ofis sayıları mükellefinkiyle değişir", () => {
+    const rows = [
+      {
+        engagement_uuid: "a",
+        taxpayer_title: "Atlas",
+        cell: { open_blockers: 1, missing_items: [{ requested: false }] },
+      },
+      {
+        engagement_uuid: "b",
+        taxpayer_title: "Deniz",
+        cell: { open_blockers: 4, missing_items: [{ requested: false }] },
+      },
+    ];
+    const list = taxpayerPriorities(
+      {
+        ...empty,
+        review: 30,
+        blockers: 5,
+        overdueRequests: 9,
+        rows,
+        deadlines: [deadline("a", "Atlas", -2), deadline("b", "Deniz", -1)],
+        attention: [
+          {
+            kind: "unreadable_receipt",
+            engagement_uuid: "b",
+            taxpayer_title: "Deniz",
+            count: 3,
+          },
+        ],
+        reviewTaxpayers: [
+          { engagement_uuid: "a", total: 7 },
+          { engagement_uuid: "b", total: 23 },
+        ],
+      },
+      "a",
+      { blockers: 1, overdueRequests: 0 },
+    );
+    expect(list.map((p) => [p.kind, p.count])).toEqual([
+      ["deadline_overdue", 1],
+      ["blockers", 1],
+      ["review", 7],
+      ["missing_docs", 1],
+    ]);
+    expect(list.every((p) => p.taxpayerCount === 1)).toBe(true);
+  });
+
+  it("izin yoksa onay satırı yok", () => {
+    const list = taxpayerPriorities({ ...empty, review: null }, "a", {
+      blockers: null,
+      overdueRequests: null,
+    });
+    expect(list).toEqual([]);
   });
 });

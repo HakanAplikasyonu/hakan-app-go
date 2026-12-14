@@ -63,16 +63,25 @@ export function OfficeSetupCard() {
   return (
     <section
       aria-labelledby="office-setup-card-title"
-      className="bg-card text-card-foreground flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2"
+      className="bg-card text-card-foreground flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 md:flex-nowrap"
     >
       <ListChecks className="text-primary size-4 shrink-0" aria-hidden />
-      <h2 id="office-setup-card-title" className="text-sm font-semibold">
+      <h2
+        id="office-setup-card-title"
+        className="shrink-0 text-sm font-semibold"
+      >
         {t("setup.card_title")}
       </h2>
-      <p className="text-text-2 min-w-0 text-sm">
-        {progress} · {t("setup.card_why")}
+      {/* Tek satır (#1167 UX): neden yazısı sığmazsa kısalır, tamamı
+          ipucunda. */}
+      <p
+        className="text-text-2 min-w-0 text-sm md:flex-1 md:truncate"
+        title={t("setup.card_why")}
+      >
+        {progress}
+        <span className="max-md:hidden"> · {t("setup.card_why")}</span>
       </p>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <Button
           type="button"
           size="sm"

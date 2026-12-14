@@ -3,11 +3,12 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { DEMO, DEMO_PERIOD, officePath, setOfficePeriod, uiLogin } from "./lib";
+import { Api, DEMO, DEMO_PERIOD, engagementOf, officePath, setOfficePeriod, uiLogin } from "./lib";
 
 /**
- * Müşavirin günü görüntüleri (#1167 UX): ana sayfa ("Bugün" listesi),
- * Mükellefler listesi ve kenar menü üç genişlikte. Yatay taşma
+ * Müşavirin günü görüntüleri (#1167 UX): ana sayfa ("Bugün" listesi;
+ * "Ayrıntılar" açık hali), Mükellefler listesi, bir mükellefin Özet'i ve
+ * Faturalar sekmesi, kenar menü üç genişlikte. Yatay taşma
  * bulgular.json'a yazılır. Yalnız okur; hiçbir şey göndermez.
  *
  *   npx playwright test --grep @demo demo-musavir-gunu
@@ -55,6 +56,20 @@ for (const width of [1440, 1280, 390]) {
 
     await page.goto(officePath());
     await shot(page, width, "ana-sayfa");
+    const details = page.getByTestId("home-details-toggle");
+    if (await details.count()) {
+      await details.click();
+      await shot(page, width, "ana-sayfa-ayrintilar");
+    }
+
+    // Mükellef sayfası: Özet (Sıradaki iş + ayın durumu) ve bir sekme.
+    const api = await Api.login(DEMO.owner);
+    const atlas = await engagementOf(api, DEMO.atlas.title);
+    await api.dispose();
+    await page.goto(officePath(`/engagements/${atlas}`));
+    await shot(page, width, "mukellef-ozet");
+    await page.goto(officePath(`/engagements/${atlas}/invoices`));
+    await shot(page, width, "mukellef-faturalar");
 
     await page.goto(officePath("/taxpayers"));
     await shot(page, width, "mukellefler");
