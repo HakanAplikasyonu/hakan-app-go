@@ -108,10 +108,13 @@ test.describe("mükellef sekmeleri", () => {
     await uiLogin(page, DEMO.owner);
     const base = `/engagements/${engagement}`;
 
-    // Genel bakıştaki "Açık uyarı" sayacı Uyarılar sekmesine gider.
+    // Özet'teki ayın durumu ("N açık uyarı", uyarı varsa) ya da sekme
+    // Uyarılar'a gider (#1167 UX: sayaç listesi kalktı).
     await page.goto(officePath(base));
     await expectShell(page, taxpayer.title);
-    await page.getByRole("link", { name: /Açık uyarı/ }).click();
+    const warningsLink = page.getByTestId("engagement-month-status").getByRole("link", { name: /açık uyarı/ });
+    if (await warningsLink.isVisible()) await warningsLink.click();
+    else await openTab(page, "Uyarılar");
     await page.waitForURL((u) => u.pathname.endsWith(`${base}/warnings`));
     await expectShell(page, taxpayer.title);
     await expect(tabs(page).getByRole("link", { name: "Uyarılar" })).toHaveAttribute("aria-current", "page");
