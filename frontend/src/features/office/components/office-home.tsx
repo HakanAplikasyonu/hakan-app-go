@@ -81,7 +81,7 @@ function FeedRow({
           g.failed ? "bg-status-blocking" : "bg-text-3",
         )}
       />
-      <span className="min-w-0 flex-1 truncate">
+      <span className="line-clamp-2 min-w-0 flex-1 md:truncate">
         {text}
         {g.failed ? (
           <span className="text-danger">
