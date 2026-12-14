@@ -51,6 +51,13 @@ type Classified struct {
 	// TaxIDs are the 10 (VKN) or 11 (TCKN) digit numbers in the title rows
 	// and the file name.
 	TaxIDs []string
+	// ReceiptKind is the receipt capture hint of a KindReceipt (z_report,
+	// fuel_receipt, expense_receipt, purchase_invoice; "" = the read decides).
+	ReceiptKind string
+	// Lines: the movements a bank statement holds.
+	Lines int
+	// Detail: e_arsiv for an e-Arşiv UBL.
+	Detail string
 }
 
 // minAccounts: fewer parsed codes than this is not a plan or a mizan.

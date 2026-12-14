@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { AsistanPage } from "@/features/asistan";
 import { routes } from "@/config/routes";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useOfficePeriod } from "@/features/office/period";
@@ -303,6 +304,8 @@ export function CopilotPage() {
           })}
         </p>
       </div>
+      {/* HAKAN Asistan tam ekran (#1167): çekmecedeki sohbetin aynısı. */}
+      <AsistanPage />
       <Card>
         <CardContent className="space-y-5">
           <CommandBar />

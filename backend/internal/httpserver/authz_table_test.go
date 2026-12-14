@@ -102,6 +102,17 @@ var authzTable = map[string]authzClass{
 	"GET /v1/tenant/copilot/plans/{planUuid}":                      azTenantRead,
 	"POST /v1/tenant/copilot/plans/{planUuid}/steps/{stepIndex}":   azTenantWrite,
 	"POST /v1/tenant/copilot/plans/{planUuid}/cancel":              azTenantWrite,
+	// HAKAN Asistan (#1167): engagement read; each file kind and each
+	// confirmed action checks its own permission in the service.
+	"GET /v1/tenant/asistan/messages":                      azTenantRead,
+	"POST /v1/tenant/asistan/messages":                     azTenantReadAction,
+	"POST /v1/tenant/asistan/conversation/archive":         azTenantReadAction,
+	"POST /v1/tenant/asistan/files":                        azTenantReadAction,
+	"POST /v1/tenant/asistan/files/{messageUuid}/resolve":  azTenantReadAction,
+	"POST /v1/tenant/asistan/batches/{batch}/close":        azTenantReadAction,
+	"POST /v1/tenant/asistan/actions/{actionUuid}/confirm": azTenantReadAction,
+	"POST /v1/tenant/asistan/actions/{actionUuid}/cancel":  azTenantReadAction,
+	"GET /v1/tenant/asistan/taxpayers":                     azTenantRead,
 
 	// Mükellef raporu (#386).
 	"GET /v1/tenant/engagements/{engagementUuid}/report":             azTenantRead,

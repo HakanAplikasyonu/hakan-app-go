@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { SupportButton } from "@/components/support";
+import { AsistanButton } from "@/features/asistan";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { routes } from "@/config/routes";
@@ -74,6 +75,8 @@ export function OfficeTopbar({ catalog }: { catalog: NavCatalog }) {
             <SupportButton className="hidden sm:inline-flex" />
             <NotificationInbox />
           </div>
+          {/* HAKAN Asistan (#1167): dosya bırak, soru sor (⌘I). Telefonda üst çubuk üç ikonda kalır (#928); asistan Co-pilot sayfasında tam ekran. */}
+          <AsistanButton className="shrink-0 max-md:hidden" />
           <Separator
             orientation="vertical"
             className="hidden h-6 md:block"

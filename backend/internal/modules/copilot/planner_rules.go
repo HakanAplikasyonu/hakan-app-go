@@ -225,6 +225,12 @@ func matchEngagements(command string, refs []EngagementRef) []EngagementRef {
 	return out
 }
 
+// MatchEngagements finds the engagements a sentence names (the HAKAN
+// Asistan's rules reuse the command bar's matching).
+func MatchEngagements(sentence string, refs []EngagementRef) []EngagementRef {
+	return matchEngagements(sentence, refs)
+}
+
 func wordMatch(cmdWord, titleWord string) bool {
 	if len(titleWord) < 3 {
 		return cmdWord == titleWord
