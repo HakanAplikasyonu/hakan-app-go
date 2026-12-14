@@ -1,19 +1,16 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
-import { DonemTaci, TacRozeti } from "@/components/hakan";
-import type { TacDurumu } from "@/components/hakan";
-import { DataTable, createColumn } from "@/components/tables";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Permission } from "@/config/permissions";
 import { routes } from "@/config/routes";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
-import { trPossessive } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useLocale } from "@/providers/locale-provider";
 import { usePermission } from "@/providers/permission-provider";
@@ -24,11 +21,12 @@ import {
   usePeriodMatrixAt,
   useReviewPeriodTotals,
 } from "../hooks/use-office-data";
-import { cellAt, sortByProgress } from "../lib/command";
+import { cellAt } from "../lib/command";
+import { formatMoney } from "../lib/decimal";
 import { feedHref } from "../lib/feed-href";
-import { BankCoverageGrid } from "./bank-coverage-grid";
-import { MissingStatementsPanel } from "./missing-statements";
+import { groupFeed, type FeedGroup } from "../lib/feed-groups";
 import { greetingKey } from "../lib/greeting";
+import { todayPriorities } from "../lib/today-priorities";
 import {
   dayLabel,
   daysUntil,
@@ -38,26 +36,13 @@ import {
   usePeriodText,
 } from "../period";
 import type { OfficeDashboardUpload } from "../services/dashboard.service";
-import type {
-  PeriodMatrixCell,
-  PeriodMatrixRow,
-} from "../services/periods.service";
 import { OfflineAgentsCard } from "./agents-page";
-import { Figure, Money, Panel } from "./office-ui";
-import { TodayPriorities } from "./today-priorities";
+import { BankCoverageGrid } from "./bank-coverage-grid";
+import { Money } from "./office-ui";
+import { TodayPriorities, usePriorityInput } from "./today-priorities";
 
-const LIST_LIMIT = 8;
-
-/** Mükellefin dönem hücresi → taç durumu (README "Üç taraf, bir taç"). */
-function cellCrown(c: PeriodMatrixCell | undefined): TacDurumu {
-  if (!c) return "bekleniyor";
-  if (c.open_blockers > 0) return "sorun";
-  if (c.locked) return "aktarildi";
-  // Verisi olmayan dönem "Beyana hazır" görünmez (#34 denetim).
-  if (c.has_data === false) return "bekleniyor";
-  if (c.ready) return "onaylandi";
-  return "yuklendi";
-}
+/** "Bugün olanlar"da en çok satır (toplanmış). */
+const FEED_ROWS = 6;
 
 const feedKey: Record<OfficeDashboardUpload["kind"], string> = {
   receipt: "office.home.feed_receipt",
@@ -65,183 +50,166 @@ const feedKey: Record<OfficeDashboardUpload["kind"], string> = {
   document: "office.home.feed_document",
 };
 
-const cellKey: Record<TacDurumu, string> = {
-  bekleniyor: "office.home.cell_bekleniyor",
-  yuklendi: "office.home.cell_yuklendi",
-  onaylandi: "office.home.cell_onaylandi",
-  aktarildi: "office.home.cell_aktarildi",
-  sorun: "office.home.cell_sorun",
-};
+/** Mükellefler listesinin "Dikkat ister" süzgeci (taxpayers-page). */
+const ATTENTION_QUERY = "dikkat=1";
 
-/**
- * "İşi geride olan mükellefler" kolonları (#381). Sıra ilerlemeye göre
- * (sortByProgress) anlamlı olduğundan tablo sıralaması kapalı.
- */
-function useBehindColumns(focus: string) {
-  const { t } = useLocale();
-  // Mükellef adı mükellef detayına (#469).
-  const { slug } = useTenant();
-  return useMemo<ColumnDef<PeriodMatrixRow, unknown>[]>(
-    () => [
-      createColumn<PeriodMatrixRow>({
-        id: "taxpayer",
-        labelKey: "office.col_taxpayer",
-        accessorKey: "taxpayer_title",
-        enableHiding: false,
-        gridPrimary: true,
-        cell: ({ row }) => (
-          <>
-            <Link
-              href={routes.tenant.engagement(
-                slug,
-                row.original.engagement_uuid,
-              )}
-              className="block font-medium hover:underline"
-            >
-              {row.original.taxpayer_title}
-            </Link>
-            <Figure className="text-text-2 text-xs">
-              {row.original.taxpayer_tax_id}
-            </Figure>
-          </>
-        ),
-      }),
-      createColumn<PeriodMatrixRow>({
-        id: "status",
-        labelKey: "office.col_status",
-        accessorFn: (r) => cellCrown(cellAt(r, focus)),
-        enableHiding: false,
-        cell: ({ row }) => {
-          const crown = cellCrown(cellAt(row.original, focus));
-          const badge = (
-            <TacRozeti
-              durum={crown}
-              etiket
-              metin={t(cellKey[crown])}
-              className="text-xs"
-            />
-          );
-          // "Engel var": doğrudan o mükellefin engelleyici uyarılarına (#562).
-          if (crown !== "sorun") return badge;
-          return (
-            <Link
-              href={routes.tenant.engagementBlockers(
-                slug,
-                row.original.engagement_uuid,
-              )}
-              className="inline-flex rounded-md hover:underline"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {badge}
-            </Link>
-          );
-        },
-      }),
-      // Engelleyici ve değişiklik talebi masaüstünde; mobil kartta yok (önceki
-      // `hidden md:table-cell` davranışı).
-      createColumn<PeriodMatrixRow>({
-        id: "blockers",
-        labelKey: "office.col_blockers",
-        accessorFn: (r) => cellAt(r, focus)?.open_blockers ?? 0,
-        enableHiding: false,
-        meta: { align: "end", cardHidden: true },
-        cell: ({ getValue }) => <Figure>{getValue() as number}</Figure>,
-      }),
-      // Açık uyarıların tamamı (engelleyenler dâhil, #529).
-      createColumn<PeriodMatrixRow>({
-        id: "open_warnings",
-        labelKey: "office.col_open_warnings",
-        accessorFn: (r) => cellAt(r, focus)?.open_warnings ?? 0,
-        meta: { align: "end", cardHidden: true },
-        cell: ({ getValue }) => <Figure>{getValue() as number}</Figure>,
-      }),
-      createColumn<PeriodMatrixRow>({
-        id: "change_requests",
-        labelKey: "office.col_change_requests",
-        accessorFn: (r) => cellAt(r, focus)?.open_change_requests ?? 0,
-        enableHiding: false,
-        meta: { align: "end", cardHidden: true },
-        cell: ({ getValue }) => <Figure>{getValue() as number}</Figure>,
-      }),
-    ],
-    [focus, slug, t],
-  );
-}
-
-function FeedItem({ u, slug }: { u: OfficeDashboardUpload; slug: string }) {
+function FeedRow({
+  g,
+  slug,
+}: {
+  g: FeedGroup<OfficeDashboardUpload>;
+  slug: string;
+}) {
   const { t, locale } = useLocale();
-  const failed = /fail|error|rejected/i.test(u.status);
+  const u = g.latest;
   const time = new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
     timeZone: "Europe/Istanbul",
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(u.created_at));
-  // Each item opens the taxpayer's page that lists the upload.
   const href = feedHref(slug, u);
+  const text =
+    g.count > 1
+      ? t(`${feedKey[u.kind]}_many`, { name: u.taxpayer_title, count: g.count })
+      : t(feedKey[u.kind], { name: u.taxpayer_title });
   const body = (
     <>
-      <TacRozeti durum={failed ? "sorun" : "yuklendi"} className="mt-1" />
-      <div className="min-w-0">
-        <div className="truncate text-sm">
-          {t(feedKey[u.kind], { name: u.taxpayer_title })}
-        </div>
-        <time className="text-text-2 text-xs" dateTime={u.created_at}>
-          {time}
-        </time>
-      </div>
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          g.failed ? "bg-status-blocking" : "bg-step-done",
+        )}
+      />
+      <span className="min-w-0 flex-1 truncate">
+        {g.failed ? (
+          <span className="sr-only">{t("office.home.feed_failed")}: </span>
+        ) : null}
+        {text}
+      </span>
+      <time
+        className="text-text-3 shrink-0 font-mono text-xs tabular-nums"
+        dateTime={u.created_at}
+      >
+        {time}
+      </time>
     </>
   );
+  const row =
+    "flex min-h-9 items-center gap-3 px-4 py-1.5 text-sm max-md:min-h-11";
   return (
     <li>
       {href ? (
         <Link
           href={href}
           data-testid="office-feed-item"
-          className="hover:bg-muted/50 focus-visible:ring-ring -mx-2 flex items-start gap-3 rounded-md px-2 py-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          data-count={g.count}
+          className={cn(
+            row,
+            "hover:bg-muted/50 focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+          )}
         >
           {body}
         </Link>
       ) : (
-        <div className="flex items-start gap-3">{body}</div>
+        <div className={row} data-testid="office-feed-item">
+          {body}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Dönem satırının bir hücresi: küçük etiket, sayı, ayrıntıya bağlantı. */
+function PeriodFigure({
+  label,
+  href,
+  testId,
+  children,
+  sub,
+}: {
+  label: string;
+  href?: string;
+  testId?: string;
+  children: ReactNode;
+  sub?: ReactNode;
+}) {
+  const body = (
+    <>
+      <span className="text-text-2 block text-xs">{label}</span>
+      <span className="mt-0.5 flex items-baseline gap-1.5 text-base font-semibold tabular-nums">
+        {children}
+        {href ? (
+          <ArrowRight
+            className="text-text-3 size-3.5 self-center opacity-0 transition-opacity group-hover:opacity-100"
+            aria-hidden
+          />
+        ) : null}
+      </span>
+      {sub ? (
+        <span className="text-text-2 mt-0.5 block truncate text-xs">{sub}</span>
+      ) : null}
+    </>
+  );
+  const box = "bg-card block min-w-0 px-4 py-3";
+  return (
+    <li className="min-w-0">
+      {href ? (
+        <Link
+          href={href}
+          data-testid={testId}
+          className={cn(
+            box,
+            "group hover:bg-muted/50 focus-visible:ring-ring h-full transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+          )}
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className={box} data-testid={testId}>
+          {body}
+        </div>
       )}
     </li>
   );
 }
 
 /**
- * Genel bakış (#326, OfisPano; #1167 UX): selamlama ve KDV son günü, "Bugün"
- * listesi (günün işleri, sayılar yalnız orada), dönem durumu, işi geride
- * olan mükellefler, KDV tahmini, "Bugün olanlar" ve en altta ekstre işleri.
- * Dönem üst çubuktaki seçiciden. `notices` (kurulum hatırlatması) ve
- * çevrimdışı ajan satırı dönem durumunun altında (#710).
+ * Genel bakış (#326, OfisPano; #1167 UX ikinci geçiş): tek satır selamlama,
+ * "Bugün" listesi (günün işleri; sayılar yalnız orada), kısa "Dönem durumu"
+ * satırı (beyana hazır, onay, KDV1, KDV tahmini; her biri ayrıntısına
+ * gider) ve toplanmış "Bugün olanlar". Ekstre kapsaması "Ayrıntılar"
+ * altında; işi geride olan mükellefler Mükellefler listesinin "Dikkat
+ * ister" süzgecinde. `notices` (kurulum hatırlatması) dönem satırının
+ * altında (#710).
  */
 export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
   const { t, locale } = useLocale();
   const periodText = usePeriodText();
   const { slug } = useTenant();
   const { user } = useAuth();
-  const router = useRouter();
   const { focus } = useOfficePeriod();
   const matrix = usePeriodMatrixAt(focus);
   const dashboard = useOfficeDashboard();
   const totals = useReviewPeriodTotals(focus);
   const vat = useOfficeVATForecast(focus);
-
-  const rows = useMemo(() => matrix.data?.items ?? [], [matrix.data]);
-  const cells = rows.map((r) => cellAt(r, focus));
-  const ready = cells.filter((c) => c && (c.ready || c.locked)).length;
-  const blocked = cells.filter((c) => c && c.open_blockers > 0).length;
-  // Beyan durumu ana sayfadan da görünsün: dönemin verilen KDV1 sayısı.
   const { can } = usePermission();
   const canReturns = can(Permission.TenantTaxReturnsRead);
+  const [details, setDetails] = useState(false);
+
+  const rows = useMemo(() => matrix.data?.items ?? [], [matrix.data]);
+  const { input, gaps } = usePriorityInput({
+    dashboard: dashboard.data,
+    rows,
+    period: focus,
+  });
+  const list = useMemo(() => todayPriorities(input), [input]);
+
+  const cells = rows.map((r) => cellAt(r, focus));
+  const ready = cells.filter((c) => c && (c.ready || c.locked)).length;
   const kdv1Filed = cells.filter((c) =>
     c?.returns.some((r) => r.kind === "kdv1" && r.status === "filed"),
   ).length;
-  const behind = useMemo(
-    () => sortByProgress(rows, focus).slice(0, LIST_LIMIT),
-    [rows, focus],
-  );
-  const behindColumns = useBehindColumns(focus);
   const vatSum = useMemo(() => {
     const items = vat.data?.items ?? [];
     let payable = 0;
@@ -258,19 +226,13 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
     totals.data && totals.data.all > 0
       ? (totals.data.all - totals.data.pending) / totals.data.all
       : null;
-  const tasks = d?.doc_tasks;
-  const requested = tasks ? tasks.open + tasks.submitted : 0;
-  const data = tasks && requested > 0 ? tasks.submitted / requested : null;
 
-  // KDV1 son günü sunucudan (hafta sonu / resmi tatil kayması dahil): dönem
-  // matrisinin son günleri, yoksa KDV tahmininin takvimi. Tarih burada
-  // hesaplanmaz; yüklenene kadar gün sayısı gösterilmez.
+  // KDV1 son günü sunucudan (hafta sonu / resmi tatil kayması dahil).
   const due =
     dueDateOf(matrix.data?.deadlines, focus, "kdv1") ??
     vat.data?.items[0]?.calendar.due_date ??
     null;
   const left = due ? daysUntil(due) : null;
-  const dueLabel = due ? dayLabel(due, locale) : "—";
   const today = new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
     weekday: "long",
     day: "numeric",
@@ -278,246 +240,230 @@ export function OfficeHome({ notices }: { notices?: ReactNode } = {}) {
     timeZone: "Europe/Istanbul",
   }).format(new Date());
   const firstName = user?.name?.trim().split(/\s+/)[0] ?? "";
-  const month = monthName(focus, locale);
+  // Son gün "Bugün" listesinde yazıyorsa selamlamada tekrar yazılmaz.
+  const deadlineListed = list.some(
+    (p) => p.kind === "deadline_overdue" || p.kind === "deadline_soon",
+  );
+  const deadlineLine =
+    deadlineListed || left === null
+      ? null
+      : left >= 0
+        ? t("office.home.days_to_declaration", {
+            month: monthName(focus, locale),
+            count: left,
+          })
+        : t("office.home.declaration_passed", {
+            month: monthName(focus, locale),
+          });
+  const feed = useMemo(
+    () => groupFeed(d?.uploads.recent ?? []).slice(0, FEED_ROWS),
+    [d],
+  );
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-text-2 text-sm capitalize" data-visual-mask>
-            {today}
-          </p>
-          <h1
-            className="font-display text-2xl font-semibold tracking-tight sm:text-3xl"
-            data-visual-mask
-          >
-            {t(greetingKey(), { name: firstName })}{" "}
-            {left === null
-              ? null
-              : left >= 0
-                ? t("office.home.days_to_declaration", {
-                    month,
-                    count: left,
-                  })
-                : t("office.home.declaration_passed", { month })}
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <p className="text-text-2 text-sm" data-visual-mask>
-            {t("office.home.vat_due")}{" "}
-            <b className="text-foreground">{dueLabel}</b>
-          </p>
-          {canReturns ? (
-            <Link
-              href={`${routes.tenant.taxReturns(slug)}?period=${focus}`}
-              data-testid="home-tax-returns-link"
-              data-visual-mask
-              className="text-brand-text flex min-h-11 items-center text-sm hover:underline md:min-h-0"
-            >
-              {rows.length > 0
-                ? t("office.home.returns_link", {
-                    filed: kdv1Filed,
-                    total: rows.length,
-                  })
-                : t("office.nav_tax_returns")}
-            </Link>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1
+          className="font-display text-xl font-semibold tracking-tight sm:text-2xl"
+          data-visual-mask
+        >
+          {t(greetingKey(), { name: firstName })}
+          {deadlineLine ? (
+            <span className="text-text-2 font-sans text-base font-normal tracking-normal">
+              {" "}
+              {deadlineLine}
+            </span>
           ) : null}
-        </div>
+        </h1>
+        <p className="text-text-2 text-sm capitalize" data-visual-mask>
+          {today}
+        </p>
       </div>
 
       {/* Bugün (#1167 UX): günün işleri tek sıralı listede; sayılar
           ana sayfada yalnız burada yazar. */}
       <TodayPriorities
-        dashboard={d}
-        dashboardLoading={dashboard.isLoading}
-        rows={rows}
+        list={list}
+        gaps={gaps}
+        loading={dashboard.isLoading}
         period={focus}
       />
 
-      {matrix.isLoading ? (
-        <Skeleton className="h-64 w-full rounded-lg" />
-      ) : (
-        <DonemTaci
-          baslik={t("office.home.crown_title", { period: periodText(focus) })}
-          hazir={ready}
-          toplam={rows.length}
-          veri={data}
-          onay={approval}
-          etiketler={{
-            hazirSatiri: t("office.home.crown_ready_line", {
-              total: rows.length,
-            }),
-            veri: t("office.home.crown_data"),
-            hazir: t("office.home.crown_ready"),
-            onay: t("office.home.crown_approval"),
-          }}
-          ozet={[
-            approval !== null
-              ? t("office.home.crown_summary_approval", {
-                  pct:
-                    locale === "tr"
-                      ? trPossessive(Math.round(approval * 100))
-                      : Math.round(approval * 100),
-                })
-              : undefined,
-            // Sade cümle (#710): "5 mükellefin 5 tanesinde" yerine "hepsinde".
-            rows.length - ready > 0
-              ? t(
-                  blocked === 0
-                    ? "office.home.crown_summary_left_none"
-                    : blocked >= rows.length - ready
-                      ? "office.home.crown_summary_left_all"
-                      : "office.home.crown_summary_left",
-                  { left: rows.length - ready, blocked },
-                )
-              : undefined,
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        />
-      )}
-
       <OfflineAgentsCard />
+
+      {/* Dönem durumu: dört küçük sayı, her biri ayrıntısına gider. */}
+      <section
+        aria-labelledby="home-period-title"
+        data-testid="home-period"
+        className="bg-card overflow-hidden rounded-xl border"
+      >
+        <h2
+          id="home-period-title"
+          className="border-b px-4 py-3 text-base font-semibold"
+        >
+          {t("office.home.crown_title", { period: periodText(focus) })}
+        </h2>
+        {matrix.isLoading ? (
+          <div className="p-4">
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : (
+          <ul
+            className="bg-border grid grid-cols-2 gap-px lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none"
+            data-visual-mask
+          >
+            <PeriodFigure
+              label={t("office.home.crown_ready")}
+              href={`${routes.tenant.taxpayers(slug)}?${ATTENTION_QUERY}`}
+              testId="home-period-ready"
+            >
+              {ready}
+              <span className="text-text-2 text-sm font-normal">
+                / {rows.length}
+              </span>
+            </PeriodFigure>
+            <PeriodFigure
+              label={t("office.home.crown_approval")}
+              href={routes.tenant.review(slug)}
+              testId="home-period-approval"
+            >
+              {approval === null ? "—" : `%${Math.round(approval * 100)}`}
+            </PeriodFigure>
+            {canReturns ? (
+              <PeriodFigure
+                label={t("office.home.period_kdv1")}
+                href={`${routes.tenant.taxReturns(slug)}?period=${focus}`}
+                testId="home-tax-returns-link"
+                sub={
+                  due
+                    ? t("office.home.period_due", {
+                        date: dayLabel(due, locale),
+                      })
+                    : undefined
+                }
+              >
+                {kdv1Filed}
+                <span className="text-text-2 text-sm font-normal">
+                  / {rows.length}
+                </span>
+              </PeriodFigure>
+            ) : null}
+            <PeriodFigure
+              label={t("office.home.period_vat")}
+              href={vatSum.count > 0 ? routes.tenant.reports(slug) : undefined}
+              testId="home-period-vat"
+              sub={
+                vat.isError
+                  ? t("office.home_vat_unavailable")
+                  : vatSum.count === 0
+                    ? t("office.home_vat_empty")
+                    : vat.data?.complete === false
+                      ? t("office.home.vat_basis_partial", {
+                          count: vatSum.count,
+                          total: vat.data.total,
+                        })
+                      : t("office.home.period_vat_carry", {
+                          amount: formatMoney(String(vatSum.carry), "TRY"),
+                        })
+              }
+            >
+              {vat.isLoading ? (
+                <Skeleton className="h-5 w-24" />
+              ) : vatSum.count > 0 && !vat.isError ? (
+                <Money value={String(vatSum.payable)} />
+              ) : (
+                "—"
+              )}
+            </PeriodFigure>
+          </ul>
+        )}
+      </section>
+
       {notices}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <Panel
-          title={t("office.home_behind_title", { period: periodText(focus) })}
-          description={t("office.home_behind_description")}
-          actions={
+      {/* Bugün olanlar: art arda aynı olaylar tek satırda. */}
+      <section
+        aria-labelledby="home-feed-title"
+        className="bg-card rounded-xl border"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b px-4 py-3">
+          <h2 id="home-feed-title" className="text-base font-semibold">
+            {t("office.home.feed_title")}
+          </h2>
+          {d ? (
             <Link
-              href={routes.tenant.taxpayers(slug)}
-              className="text-brand-text inline-flex min-h-6 items-center justify-center text-sm font-semibold hover:underline max-md:min-h-11 max-md:min-w-11"
+              href={routes.tenant.upload(slug)}
+              data-testid="home-today-uploads"
+              data-visual-mask
+              className="text-text-2 hover:text-foreground text-xs hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
             >
-              {t("office.home.all")}
+              {t("office.home.feed_total", {
+                total: d.uploads.total,
+                invoices: d.uploads.invoices,
+                receipts: d.uploads.receipts,
+                documents: d.uploads.documents,
+              })}
             </Link>
-          }
-        >
-          {matrix.isLoading ? (
-            <div className="space-y-2 p-4">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-            </div>
-          ) : matrix.isError ? (
-            <p className="text-danger p-4 text-sm">{t("office.load_failed")}</p>
-          ) : behind.length === 0 ? (
-            <p className="text-text-2 p-6 text-center text-sm">
-              {t("office.taxpayers_empty")}
-            </p>
-          ) : (
-            <DataTable<PeriodMatrixRow>
-              columns={behindColumns}
-              data={behind}
-              getRowId={(r) => r.engagement_uuid}
-              onRowClick={(r) =>
-                router.push(routes.tenant.engagement(slug, r.engagement_uuid))
-              }
-              bordered={false}
-              features={{
-                toolbar: false,
-                sorting: false,
-                pagination: false,
-                rowSelection: false,
-                columnFilters: false,
-                globalFilter: false,
-                facetedFilters: false,
-                viewMode: false,
-                columnVisibility: false,
-                columnResizing: false,
-                columnPinning: false,
-                columnOrdering: false,
-                density: false,
-              }}
-            />
-          )}
-        </Panel>
-
-        <div className="flex flex-col gap-4">
-          <section className="bg-card rounded-lg border p-4">
-            <h2 className="mb-3 text-base font-semibold">
-              {t("office.home_vat_title", { period: periodText(focus) })}
-            </h2>
-            {vat.isLoading ? (
-              <Skeleton className="h-16 w-full" />
-            ) : vat.isError ? (
-              <p className="text-text-2 text-sm">
-                {t("office.home_vat_unavailable")}
-              </p>
-            ) : vatSum.count === 0 ? (
-              <p className="text-text-2 text-sm">
-                {t("office.home_vat_empty")}
-              </p>
-            ) : (
-              <dl className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-text-2">{t("office.col_vat_payable")}</dt>
-                  <dd className="font-semibold">
-                    <Money value={String(vatSum.payable)} />
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-text-2">{t("office.col_vat_carry")}</dt>
-                  <dd className="font-semibold">
-                    <Money value={String(vatSum.carry)} />
-                  </dd>
-                </div>
-              </dl>
-            )}
-            {vatSum.count > 0 && !vat.isLoading && !vat.isError ? (
-              <p className="text-text-2 mt-2 border-t pt-2 text-xs">
-                {/* Toplam bütün mükelleflerden (#1145); bir sayfa
-                    alınamadıysa eksik olduğu açıkça yazılır. */}
-                {vat.data?.complete === false
-                  ? t("office.home.vat_basis_partial", {
-                      count: vatSum.count,
-                      total: vat.data.total,
-                    })
-                  : t("office.home.vat_basis", { count: vatSum.count })}
-              </p>
-            ) : null}
-          </section>
-
-          <section className="bg-card rounded-lg border p-4">
-            <div className="mb-3 flex flex-col gap-0.5">
-              <h2 className="text-base font-semibold">
-                {t("office.home.feed_title")}
-              </h2>
-              {d ? (
-                <Link
-                  href={routes.tenant.upload(slug)}
-                  data-testid="home-today-uploads"
-                  className="text-text-2 hover:text-foreground text-xs hover:underline"
-                >
-                  {t("office.home.feed_total", {
-                    total: d.uploads.total,
-                    invoices: d.uploads.invoices,
-                    receipts: d.uploads.receipts,
-                    documents: d.uploads.documents,
-                  })}
-                </Link>
-              ) : null}
-            </div>
-            {dashboard.isLoading ? (
-              <Skeleton className="h-24 w-full" />
-            ) : d?.uploads.recent.length ? (
-              <ul className="space-y-2">
-                {d.uploads.recent.slice(0, 6).map((u) => (
-                  <FeedItem key={`${u.kind}-${u.uuid}`} u={u} slug={slug} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-text-2 text-sm">
-                {t("office.home.feed_empty")}
-              </p>
-            )}
-          </section>
+          ) : null}
         </div>
-      </div>
+        {dashboard.isLoading ? (
+          <div className="p-4">
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : feed.length ? (
+          <ul className="py-1" data-visual-mask>
+            {feed.map((g) => (
+              <FeedRow
+                key={`${g.latest.kind}-${g.latest.uuid}`}
+                g={g}
+                slug={slug}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-text-2 px-4 py-4 text-sm">
+            {t("office.home.feed_empty")}
+          </p>
+        )}
+      </section>
 
-      {/* Ekstre işleri en altta (#1167 UX): eksik ekstreler (hesap + ay,
-          tek tıkla iste) ve kapsama (mükellef × son altı kapanmış ay). */}
-      <MissingStatementsPanel />
-      <BankCoverageGrid />
+      {/* Ayrıntılar: seyrek bakılan tablolar kapalı durur; açılınca
+          yüklenir. */}
+      <div className="space-y-3">
+        <Button
+          id="home-details-toggle"
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={details}
+          aria-controls={details ? "home-details" : undefined}
+          data-testid="home-details-toggle"
+          onClick={() => setDetails((v) => !v)}
+          className="text-text-2 hover:text-foreground -ms-2 gap-1.5 max-md:min-h-11"
+        >
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "size-4 transition-transform",
+              details ? "rotate-0" : "-rotate-90",
+            )}
+          />
+          {t("office.home.details")}
+        </Button>
+        {details ? (
+          <div id="home-details" className="space-y-4">
+            <p className="text-text-2 text-sm">
+              <Link
+                href={`${routes.tenant.taxpayers(slug)}?${ATTENTION_QUERY}`}
+                className="text-brand-text font-medium hover:underline"
+              >
+                {t("office.home.details_behind")}
+              </Link>
+            </p>
+            <BankCoverageGrid />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

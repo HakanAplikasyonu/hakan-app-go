@@ -19,6 +19,7 @@ export type PriorityKind =
   | "deadline_soon"
   | "review"
   | "missing_docs"
+  | "missing_statements"
   | "overdue_requests"
   | "unreadable_receipt";
 
@@ -71,6 +72,17 @@ export type PriorityInput = {
   attention: readonly AttentionRow[];
   /** Onay bekleyenler mükellef mükellef (yüklenmediyse boş). */
   reviewTaxpayers?: readonly { engagement_uuid: string; total: number }[];
+  /**
+   * Eksik banka ekstreleri (hesap + ay); yalnız henüz istenmemiş olanlar
+   * sayılır. Takip kapalıysa ya da izin yoksa boş.
+   */
+  statementGaps?: readonly StatementGapLike[];
+};
+
+export type StatementGapLike = {
+  engagement_uuid: string;
+  taxpayer_title: string;
+  requested: boolean;
 };
 
 /** "Yakında" sayılan son gün aralığı (gün). */
@@ -88,8 +100,9 @@ const KIND_RANK: Record<PriorityKind, number> = {
   deadline_soon: 3,
   review: 4,
   missing_docs: 5,
-  overdue_requests: 6,
-  unreadable_receipt: 7,
+  missing_statements: 6,
+  overdue_requests: 7,
+  unreadable_receipt: 8,
 };
 
 /** Mükellef başına iş sayısından adlar: çok olan önce, eşitse unvan. */
@@ -194,6 +207,20 @@ export function todayPriorities(input: PriorityInput): Priority[] {
     tally(missing),
   );
 
+  const gaps = (input.statementGaps ?? []).filter((g) => !g.requested);
+  push(
+    "missing_statements",
+    "warn",
+    gaps.length,
+    tally(
+      gaps.map((g) => ({
+        engagement: g.engagement_uuid,
+        title: g.taxpayer_title,
+        n: 1,
+      })),
+    ),
+  );
+
   if (input.review !== null) {
     const titles = new Map(
       input.rows.map((r) => [r.engagement_uuid, r.taxpayer_title]),
@@ -280,6 +307,8 @@ export function priorityHref(
       return single ? t.engagementReview(slug, single) : t.review(slug);
     case "missing_docs":
       return t.documentCollection(slug, period, single);
+    case "missing_statements":
+      return top ? t.engagementBank(slug, top) : t.home(slug);
     case "overdue_requests":
       return t.lateDocuments(slug);
     case "unreadable_receipt":
@@ -307,7 +336,45 @@ export function taxpayerHref(
       return t.documentCollection(slug, period, engagement);
     case "unreadable_receipt":
       return t.engagementExpenses(slug, engagement);
+    case "missing_statements":
+      return t.engagementBank(slug, engagement);
     default:
       return t.engagementMonth(slug, engagement, { period });
   }
+}
+
+/**
+ * Tek mükellefin "Sıradaki iş" listesi (#1167 UX, mükellef sayfası): ana
+ * sayfadaki "Bugün" ile aynı kurallar, yalnız bu mükellefin işleri. Ofis
+ * geneli sayılar (onay, engelleyici, geciken istek) mükellefin kendi
+ * sayılarıyla değiştirilir.
+ */
+export function taxpayerPriorities(
+  input: PriorityInput,
+  engagement: string,
+  own: {
+    /** Mükellefin dönemdeki engelleyici uyarısı (izin yoksa null). */
+    blockers: number | null;
+    /** Mükellefin son tarihi geçmiş açık belge isteği (bilinmiyorsa null). */
+    overdueRequests: number | null;
+  },
+): Priority[] {
+  const reviewTaxpayers = (input.reviewTaxpayers ?? []).filter(
+    (r) => r.engagement_uuid === engagement,
+  );
+  return todayPriorities({
+    review:
+      input.review === null
+        ? null
+        : reviewTaxpayers.reduce((n, r) => n + r.total, 0),
+    blockers: own.blockers,
+    overdueRequests: own.overdueRequests,
+    rows: input.rows.filter((r) => r.engagement_uuid === engagement),
+    deadlines: input.deadlines.filter((d) => d.engagement === engagement),
+    attention: input.attention.filter((a) => a.engagement_uuid === engagement),
+    reviewTaxpayers,
+    statementGaps: (input.statementGaps ?? []).filter(
+      (g) => g.engagement_uuid === engagement,
+    ),
+  });
 }

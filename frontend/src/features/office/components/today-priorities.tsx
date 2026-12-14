@@ -1,14 +1,17 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { permissions } from "@/config/permissions";
 import { useTenant } from "@/features/tenant/providers/tenant-provider";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import { usePermission } from "@/providers/permission-provider";
 
 import { useOfficeDeadlines } from "../hooks/use-office-data";
 import { cellAt } from "../lib/command";
@@ -16,13 +19,19 @@ import { agendaRange, deadlineItems } from "../lib/deadline-agenda";
 import {
   priorityHref,
   taxpayerHref,
-  todayPriorities,
   urgentCount,
   type Priority,
+  type PriorityInput,
 } from "../lib/today-priorities";
 import { todayInOffice } from "../period";
+import {
+  bankCoverageKeys,
+  bankCoverageService,
+  type BankStatementGap,
+} from "../services/bank-coverage.service";
 import type { OfficeDashboard } from "../services/dashboard.service";
 import type { PeriodMatrixRow } from "../services/periods.service";
+import { BulkStatementRequestDialog } from "./bulk-statement-request";
 import { useReviewTaxpayers } from "./review-taxpayers";
 
 const toneDot: Record<Priority["tone"], string> = {
@@ -31,8 +40,81 @@ const toneDot: Record<Priority["tone"], string> = {
   info: "bg-text-3",
 };
 
+/** Ofisin eksik ekstre sayfası; "Bugün" için bir seferde (en çok 200). */
+const GAPS_LIMIT = 200;
+
+/**
+ * Ofisin bütün eksik banka ekstreleri (hesap + ay). Takip kapalıysa ya da
+ * banka okuma izni yoksa boş.
+ */
+export function useStatementGaps(): {
+  items: readonly BankStatementGap[];
+  loading: boolean;
+} {
+  const { slug } = useTenant();
+  const { can } = usePermission();
+  const enabled = can(permissions.tenant.bank.read);
+  const q = useQuery({
+    queryKey: [...bankCoverageKeys.gaps(slug), "all"],
+    queryFn: () => bankCoverageService.gaps(slug, GAPS_LIMIT, 0),
+    enabled,
+    staleTime: 60_000,
+  });
+  return useMemo(
+    () => ({
+      items: q.data?.enabled ? q.data.items : [],
+      loading: enabled && q.isLoading,
+    }),
+    [q.data, q.isLoading, enabled],
+  );
+}
+
+/**
+ * "Bugün" ve mükellef sayfasının "Sıradaki iş" şeridi için ortak girdi:
+ * pano sayıları, dönem matrisi, beyan takvimi, dikkat listesi, onay
+ * bekleyenler ve eksik ekstreler. Sorgular önbellekte paylaşılır.
+ */
+export function usePriorityInput({
+  dashboard,
+  rows,
+  period,
+}: {
+  dashboard: OfficeDashboard | undefined;
+  rows: readonly PeriodMatrixRow[];
+  period: string;
+}): { input: PriorityInput; gaps: readonly BankStatementGap[] } {
+  const today = todayInOffice();
+  const range = useMemo(() => agendaRange(today, 30), [today]);
+  const deadlines = useOfficeDeadlines(range);
+  // Onay bekleyenlerin adları; kuyruğu okuyamayan kullanıcıda istenmez.
+  const review = useReviewTaxpayers({}, !!dashboard?.review?.pending);
+  const gaps = useStatementGaps();
+  const input = useMemo<PriorityInput>(
+    () => ({
+      review: dashboard?.review ? dashboard.review.pending : null,
+      blockers: dashboard?.warnings ? dashboard.warnings.blocker : null,
+      overdueRequests: dashboard?.doc_tasks
+        ? dashboard.doc_tasks.overdue
+        : null,
+      rows: rows.map((r) => ({
+        engagement_uuid: r.engagement_uuid,
+        taxpayer_title: r.taxpayer_title,
+        cell: cellAt(r, period),
+      })),
+      deadlines: deadlines.data
+        ? deadlineItems(deadlines.data.items, today)
+        : [],
+      attention: dashboard?.attention ?? [],
+      reviewTaxpayers: review.data?.items ?? [],
+      statementGaps: gaps.items,
+    }),
+    [dashboard, rows, period, deadlines.data, today, review.data, gaps.items],
+  );
+  return { input, gaps: gaps.items };
+}
+
 /** Satırın düğmesi: iş tek mükellefteyse onun yeri, değilse ofis listesi. */
-function actionKey(p: Priority): string {
+export function actionKey(p: Priority): string {
   const single = p.taxpayerCount === 1;
   switch (p.kind) {
     case "deadline_overdue":
@@ -46,6 +128,8 @@ function actionKey(p: Priority): string {
       return "office.today.go_review";
     case "missing_docs":
       return "office.today.go_request";
+    case "missing_statements":
+      return "office.today.go_bank";
     case "overdue_requests":
       return "office.today.go_late";
     case "unreadable_receipt":
@@ -53,10 +137,26 @@ function actionKey(p: Priority): string {
   }
 }
 
-function PriorityRow({ p, period }: { p: Priority; period: string }) {
+function PriorityRow({
+  p,
+  period,
+  onRequestStatements,
+}: {
+  p: Priority;
+  period: string;
+  /** Eksik ekstre satırında "Hepsini iste" (izin yoksa yok). */
+  onRequestStatements?: () => void;
+}) {
   const { t } = useLocale();
   const { slug } = useTenant();
   const more = p.taxpayerCount - p.taxpayers.length;
+  const bulk = p.kind === "missing_statements" && onRequestStatements;
+  const label = (
+    <>
+      {t(bulk ? "office.today.go_request_all" : actionKey(p))}
+      <ArrowRight className="size-3.5" aria-hidden />
+    </>
+  );
   return (
     <li
       data-testid="today-priority"
@@ -94,20 +194,32 @@ function PriorityRow({ p, period }: { p: Priority; period: string }) {
           </p>
         ) : null}
       </div>
-      <Button
-        asChild
-        size="sm"
-        variant={p.tone === "danger" ? "default" : "outline"}
-        className="col-start-2 justify-self-start max-sm:min-h-11 sm:col-start-3 sm:justify-self-end"
-      >
-        <Link
-          href={priorityHref(p, slug, period)}
+      {bulk ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
           data-testid="today-priority-action"
+          onClick={onRequestStatements}
+          className="col-start-2 justify-self-start max-sm:min-h-11 sm:col-start-3 sm:justify-self-end"
         >
-          {t(actionKey(p))}
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      </Button>
+          {label}
+        </Button>
+      ) : (
+        <Button
+          asChild
+          size="sm"
+          variant={p.tone === "danger" ? "default" : "outline"}
+          className="col-start-2 justify-self-start max-sm:min-h-11 sm:col-start-3 sm:justify-self-end"
+        >
+          <Link
+            href={priorityHref(p, slug, period)}
+            data-testid="today-priority-action"
+          >
+            {label}
+          </Link>
+        </Button>
+      )}
     </li>
   );
 }
@@ -115,48 +227,26 @@ function PriorityRow({ p, period }: { p: Priority; period: string }) {
 /**
  * Ana sayfanın "Bugün" listesi (#1167 UX): müşavirin bugün yapacağı işler
  * tek sıralı listede (son günü geçen / yaklaşan beyan, engelleyici uyarı,
- * başarısız aktarım, onay, eksik belge, geciken istek, okunamayan fiş).
- * Her satır: ne, hangi mükellef, tek düğme. Sayılar ana sayfada yalnız
- * burada yazar.
+ * başarısız aktarım, onay, eksik belge, eksik ekstre, geciken istek,
+ * okunamayan fiş). Her satır: ne, hangi mükellef, tek düğme. Sayılar ana
+ * sayfada yalnız burada yazar.
  */
 export function TodayPriorities({
-  dashboard,
-  dashboardLoading,
-  rows,
+  list,
+  gaps,
+  loading,
   period,
 }: {
-  dashboard: OfficeDashboard | undefined;
-  dashboardLoading: boolean;
-  rows: readonly PeriodMatrixRow[];
+  list: readonly Priority[];
+  /** Eksik ekstreler ("Hepsini iste" penceresi için). */
+  gaps: readonly BankStatementGap[];
+  loading: boolean;
   period: string;
 }) {
   const { t } = useLocale();
-  const today = todayInOffice();
-  const range = useMemo(() => agendaRange(today, 30), [today]);
-  const deadlines = useOfficeDeadlines(range);
-  // Onay bekleyenlerin adları; kuyruğu okuyamayan kullanıcıda istenmez.
-  const review = useReviewTaxpayers({}, !!dashboard?.review?.pending);
-  const list = useMemo(
-    () =>
-      todayPriorities({
-        review: dashboard?.review ? dashboard.review.pending : null,
-        blockers: dashboard?.warnings ? dashboard.warnings.blocker : null,
-        overdueRequests: dashboard?.doc_tasks
-          ? dashboard.doc_tasks.overdue
-          : null,
-        rows: rows.map((r) => ({
-          engagement_uuid: r.engagement_uuid,
-          taxpayer_title: r.taxpayer_title,
-          cell: cellAt(r, period),
-        })),
-        deadlines: deadlines.data
-          ? deadlineItems(deadlines.data.items, today)
-          : [],
-        attention: dashboard?.attention ?? [],
-        reviewTaxpayers: review.data?.items ?? [],
-      }),
-    [dashboard, rows, period, deadlines.data, today, review.data],
-  );
+  const { can } = usePermission();
+  const canRequest = can(permissions.tenant.docTasks.write);
+  const [asking, setAsking] = useState(false);
   const urgent = urgentCount(list);
 
   return (
@@ -169,7 +259,7 @@ export function TodayPriorities({
         <h2 id="today-priorities-title" className="text-base font-semibold">
           {t("office.today.title")}
         </h2>
-        {!dashboardLoading && list.length ? (
+        {!loading && list.length ? (
           <p className="text-text-2 text-sm" data-visual-mask>
             {urgent
               ? t("office.today.summary", { count: list.length, urgent })
@@ -177,7 +267,7 @@ export function TodayPriorities({
           </p>
         ) : null}
       </header>
-      {dashboardLoading ? (
+      {loading ? (
         <div className="space-y-2 p-4">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
@@ -194,10 +284,24 @@ export function TodayPriorities({
       ) : (
         <ol className="divide-y" data-visual-mask>
           {list.map((p) => (
-            <PriorityRow key={p.kind} p={p} period={period} />
+            <PriorityRow
+              key={p.kind}
+              p={p}
+              period={period}
+              onRequestStatements={
+                canRequest ? () => setAsking(true) : undefined
+              }
+            />
           ))}
         </ol>
       )}
+      {asking ? (
+        <BulkStatementRequestDialog
+          gaps={gaps}
+          open
+          onOpenChange={(o) => setAsking(o)}
+        />
+      ) : null}
     </section>
   );
 }
